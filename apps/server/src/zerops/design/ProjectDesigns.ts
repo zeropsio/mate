@@ -72,6 +72,7 @@ import {
   isDesignTextFile,
   revisionOf,
 } from "./designFiles.ts";
+import { holdsSaid, type HoldsSaid } from "@t3tools/shared/design/holds";
 import {
   type FileIdentity,
   type FileSeen,
@@ -131,6 +132,7 @@ import {
   folderFile,
   folderFiles,
   type Held,
+  type Logged,
   idListOf,
   idMapOf,
   makeDesignRecords,
@@ -164,6 +166,8 @@ import {
   AFTER_MS,
   changedAfter,
   HOLDS_SAID_MS,
+  logBook,
+  savedUpTo,
   lossKey,
   type LastSteps,
   type LostHere,
@@ -845,6 +849,16 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
     return known?.seen != null && stillAsSeen(known.seen, now) ? known.id : null;
   };
 
+  /** Whose saves of a file a text's holds say: the seats with a step on it logged here lately. */
+  const saidLately = (log: ReadonlyArray<Logged>, now: number) => {
+    const lately = new Set(
+      log.flatMap(({ step, at }) =>
+        at + HOLDS_SAID_MS > now ? [`${step.seat}\n${step.file}`] : [],
+      ),
+    );
+    return (seat: string, file: string) => lately.has(`${seat}\n${file}`);
+  };
+
   /** A file as a canvas is shown it: its ids, and what its text holds where that is known. */
   interface Shown {
     readonly ids: ReadonlyArray<string>;
@@ -1439,6 +1453,8 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
                 : writers.has(one.conversation))),
         );
         const read: Array<IdText | null> = [];
+        /** What each text the write may have been made on holds, where that is known. */
+        const holdsOn = new Map<IdText, HoldsSaid>();
         /** Those a call that ended read: what is not in them its agent did not know. */
         const looks: Array<IdText> = [];
         if (person === undefined)
@@ -1456,6 +1472,8 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
             );
             // A version its own later steps took the page away from holds no page.
             const version = versionWithOwn(file, text.value, later);
+            if (version !== null && held.holds !== undefined)
+              holdsOn.set(version, holdsSaid(later, new Map(), held.holds));
             read.push(version);
             if (held.read && version !== null) looks.push(version);
           }
@@ -1505,7 +1523,10 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           read.length > 0
             ? read
             : yield* Effect.forEach(known.length > 0 ? known : bases, (held) =>
-                idTextOf(target, held),
+                Effect.map(idTextOf(target, held), (it) => {
+                  if (it !== null && held.holds !== undefined) holdsOn.set(it, held.holds);
+                  return it;
+                }),
               );
         // A page somebody took away, written by an agent whose call began after (nothing changed
         // here since it began, or it began where no page stood): made anew, never a change of
@@ -1636,7 +1657,21 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           delete kept[file];
           continue;
         }
-        kept[file] = { id: now.id, ids: idListOf(idsAfter(file, base, written, now.text, stamp)) };
+        // What these bytes hold: the version they were made on and this step, where folding the
+        // step on it gives them exactly; else they are no fold of steps, and say nothing.
+        const asStep = ops.length === 0 ? [] : [{ ...stamp, file: target, ops }];
+        const madeOn = base === null ? [] : holdsOn.get(base);
+        const holds =
+          target === file &&
+          madeOn !== undefined &&
+          fileNow(target, base, asStep).file?.text === now.text
+            ? holdsSaid(asStep, new Map(), madeOn)
+            : undefined;
+        kept[file] = {
+          id: now.id,
+          ids: idListOf(idsAfter(file, base, written, now.text, stamp)),
+          ...(holds === undefined ? {} : { holds }),
+        };
         if (now.text !== null && isDesignTextFile(file)) remember(now.text);
       }
       if (made.length > 0) untold.set(name, [...(untold.get(name) ?? []), ...made]);
@@ -1801,9 +1836,19 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       if (from !== null)
         for (const { since, to } of stretchesOf(from, yield* git.commitsSince(tip, from)))
           yield* take(yield* git.lineSince(to, since, name));
-      const files: Record<string, Held> = {};
-      for (const [file, it] of standing.project) files[file] = yield* heldOf(file, it);
       const { mine, theirs, log, clock } = standing;
+      // A text of the project holds what its saves hold of it.
+      const book = logBook(laidOf(log));
+      const said = saidLately(log, yield* Clock.currentTimeMillis);
+      const files: Record<string, Held> = {};
+      for (const [file, it] of standing.project)
+        files[file] = {
+          ...(yield* heldOf(file, it)),
+          holds: holdsSaid(
+            [],
+            savedUpTo(book, file, (seat) => said(seat, file)),
+          ),
+        };
       return { ...record, brought: tip, project: files, mine, theirs, log, clock };
     });
 
@@ -1922,12 +1967,6 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       );
       const { mine, theirs } = record;
       const now = yield* Clock.currentTimeMillis;
-      // The seats whose steps on a file were logged here lately: whose saves a text's holds say.
-      const lately = new Set(
-        record.log.flatMap(({ step, at }) =>
-          at + HOLDS_SAID_MS > now ? [`${step.seat}\n${step.file}`] : [],
-        ),
-      );
       const put = putTogether({
         seat: (yield* options.mate).id,
         project,
@@ -1936,7 +1975,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         log: laidOf(record.log),
         now,
         within: OTHERS_SAVE_WITHIN_MS,
-        saidOf: (seat, file) => lately.has(`${seat}\n${file}`),
+        saidOf: saidLately(record.log, now),
       });
       const shown: Record<string, Held> = {};
       for (const [file, it] of put.see) {

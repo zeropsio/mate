@@ -94,6 +94,8 @@ const Version = Schema.Struct({
   ids: Schema.Array(Schema.String),
   /** The record's step counter then: this Mate's steps up to it stand in it. */
   clock: Schema.optionalKey(Schema.Number),
+  /** The steps it held, where the folder entry it was had them (`Held.holds`). */
+  holds: Schema.optionalKey(Schema.Array(Schema.Tuple([Schema.String, Schema.String]))),
 });
 
 /**
@@ -384,6 +386,7 @@ export const readsAfter = (input: {
     id: held?.id ?? null,
     ids: held?.ids ?? [],
     ...(clock === undefined ? {} : { clock }),
+    ...(held?.holds === undefined ? {} : { holds: held.holds }),
   });
   for (const file of changed) {
     const versions = [...(files[file] ?? [])];
@@ -502,13 +505,13 @@ export const readVersions = (
     wrote === undefined
       ? -1
       : versions.findIndex(({ clock }) => clock !== undefined && clock >= wrote);
-  return versions.flatMap(({ id, ids, clock, at }, place) => {
+  return versions.flatMap(({ id, ids, clock, at, holds }, place) => {
     // Held from its own change (the first: from before any kept) until the next.
     const from = place === 0 ? -Infinity : at;
     const until = versions[place + 1]?.at ?? Infinity;
     const during = ({ start, end }: Reading) => from <= end && until > start;
     return until === Infinity || place === left || readings.some(during)
-      ? [{ id, ids, clock, read: ended.some(during) }]
+      ? [{ id, ids, clock, read: ended.some(during), ...(holds === undefined ? {} : { holds }) }]
       : [];
   });
 };

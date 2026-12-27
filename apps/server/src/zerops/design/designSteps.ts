@@ -531,6 +531,35 @@ export const AFTER_MS = 10 * 60_000;
  */
 export const HOLDS_SAID_MS = 10 * 60_000;
 
+/**
+ * What the project's saves hold, by seat and file: the latest counter of their steps known here
+ * (the log); every step of that seat on that file up to it is in the project's text.
+ */
+export const logBook = (
+  log: ReadonlyArray<OpStep>,
+): ReadonlyMap<string, ReadonlyMap<string, number>> => {
+  const book = new Map<string, Map<string, number>>();
+  for (const step of log) {
+    const files = book.get(step.seat) ?? new Map<string, number>();
+    files.set(step.file, Math.max(files.get(step.file) ?? -Infinity, step.clock));
+    book.set(step.seat, files);
+  }
+  return book;
+};
+
+/** Of `file`, per seat `said` names, the counter up to which the saves hold its steps. */
+export const savedUpTo = (
+  book: ReadonlyMap<string, ReadonlyMap<string, number>>,
+  file: string,
+  said: (seat: string) => boolean,
+): ReadonlyMap<string, number> =>
+  new Map(
+    [...book].flatMap(([seat, files]) => {
+      const to = files.get(file);
+      return to === undefined || !said(seat) ? [] : [[seat, to] as const];
+    }),
+  );
+
 /** A step as it comes to a Mate: whose hand, and when it was taken here. */
 export interface CameStep {
   readonly step: OpStep;
@@ -1565,14 +1594,8 @@ export function putTogether(input: {
   const late = (one: Theirs) => lastAt.get(key(one.step))! + input.within <= input.now;
   const dropped = input.theirs.filter(late);
   const theirs = input.theirs.filter((one) => !late(one));
-  // What the project's saves hold, by seat and file: the latest of their steps known here (the
-  // log). A page made again folds from the project only where these hold its make (`fileNow`).
-  const holds = new Map<string, Map<string, number>>();
-  for (const step of input.log) {
-    const files = holds.get(step.seat) ?? new Map<string, number>();
-    files.set(step.file, Math.max(files.get(step.file) ?? -Infinity, step.clock));
-    holds.set(step.seat, files);
-  }
+  // A page made again folds from the project only where its saves hold its make (`fileNow`).
+  const holds = logBook(input.log);
   const put = designOps({
     project: input.project,
     holds,
@@ -1605,14 +1628,8 @@ export function putTogether(input: {
         step.file === file ? [step] : [],
       );
       const liveSeats = new Set(live.map(({ seat }) => seat));
-      const upTo = new Map(
-        [...holds].flatMap(([seat, files]) => {
-          const to = files.get(file);
-          return to === undefined || !(liveSeats.has(seat) || (input.saidOf?.(seat, file) ?? true))
-            ? []
-            : [[seat, to] as const];
-        }),
-      );
+      const said = (seat: string) => liveSeats.has(seat) || (input.saidOf?.(seat, file) ?? true);
+      const upTo = savedUpTo(holds, file, said);
       return [file, holdsSaid(live, upTo)] as const;
     }),
   );

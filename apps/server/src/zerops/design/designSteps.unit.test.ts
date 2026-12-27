@@ -124,7 +124,7 @@ describe("a design's steps and saves, as ops on element ids", () => {
     ]);
   });
 
-  // witness: apps/server/src/zerops/design/designSteps.ts | !(liveSeats.has(seat) || (input.saidOf?.(seat, file) ?? true)) → !(liveSeats.has(seat) || true)
+  // witness: apps/server/src/zerops/design/designSteps.ts | const said = (seat: string) => liveSeats.has(seat) || (input.saidOf?.(seat, file) ?? true); → const said = (seat: string) => liveSeats.has(seat) || true;
   it("DG-HOLDSLATELY: What a text holds names the saves of a seat only where that seat drew on the file lately, or has a live step on it, never every seat that ever drew; breaks: a design worked on for weeks sends hundreds of seats with every page", () => {
     const text = page("one");
     const ids = idsOf(text, K1);
@@ -151,7 +151,7 @@ describe("a design's steps and saves, as ops on element ids", () => {
     ]);
   });
 
-  // witness: packages/shared/src/design/holds.ts |         if (last !== undefined && clock <= last[1] + 1) last[1] = Math.max(last[1], clock); → if (last !== undefined && clock <= last[1]) last[1] = Math.max(last[1], clock);
+  // witness: packages/shared/src/design/holds.ts |         if (last !== undefined && from <= last[1] + 1) last[1] = Math.max(last[1], end); →         if (last !== undefined && from <= last[1]) last[1] = Math.max(last[1], end);
   it("DG-HOLDSRANGES: What a text holds is said per seat in ranges, a step right after the saves' counter or the step before joining its range; breaks: a canvas reads a held step as one apart and folds it again", () => {
     const text = page("one");
     const ids = idsOf(text, K1);
