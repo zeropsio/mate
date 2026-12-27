@@ -163,22 +163,30 @@ it("MN-HELD-ONE: A Draft holding work it was not started from names that problem
   expect(other.basePresses.map(({ label }) => label)).toEqual(['Rebuild without "Layout"']);
 });
 
-// witness: packages/client-runtime/src/zerops/work/changeSheetWords.ts | changeSide?.kind === "conflict" ? [] : [clashWords] → changeSide?.kind !== "conflict" ? [] : [clashWords]
-it("MN-SHEETCLASH: A Draft that clashes with the merged code says so in its sheet, in which repositories where it touches several, and a Draft that does not says nothing of it; breaks: a person opens a Draft that cannot land and reads only that it is ready to accept", () => {
+// witness: packages/client-runtime/src/zerops/work/changeSheetWords.ts | : [[clashWords, clashTurnLine].filter(Boolean).join(" ")]; → : [];
+// witness: packages/client-runtime/src/zerops/work/changeSheetWords.ts | : [[clashWords, clashTurnLine].filter(Boolean).join(" ")]; → : [clashWords];
+it("MN-SHEETCLASH: A Draft that clashes with the merged code says so in its sheet, in which repositories where it touches several, and whose turn it is as HQ names it, and a Draft that does not says nothing of it; breaks: a person opens a Draft that cannot land and reads only that it is ready to accept", () => {
   const {
     acceptedVersion: _accepted,
     versions: _versions,
     ...record
   } = changeNoticeLiterals.accepted;
-  const notes = (repos: ReadonlyArray<string>, clashes: ReadonlyArray<string>) => {
+  const notes = (
+    repos: ReadonlyArray<string>,
+    clashes: ReadonlyArray<string>,
+    next?: unknown,
+    notice?: string,
+  ) => {
     const change = Schema.decodeUnknownSync(HqChange)({
       ...record,
       ...S.ready,
       repos: repos.map((repo) => ({ ...record.repos[0], repo })),
+      ...(next === undefined ? {} : { next }),
       standing: {
         change: null,
         draft: {
           kind: "ready",
+          ...(notice === undefined ? {} : { notice }),
           ...(clashes.length === 0
             ? {}
             : { note: CLASHES_WITH_MAIN, repo: clashes[0], repos: clashes }),
@@ -202,6 +210,19 @@ it("MN-SHEETCLASH: A Draft that clashes with the merged code says so in its shee
   expect(notes(["api", "web"], ["web"])).toEqual(["It clashes with the merged code in web."]);
   expect(notes(["web"], ["web"])).toEqual(["It clashes with the merged code."]);
   expect(notes(["api", "web"], [])).toEqual([]);
+  const mate = { who: "mate", move: "merge-main" };
+  expect(notes(["web"], ["web"], mate, "taken")).toEqual([
+    "It clashes with the merged code. Wren is bringing in the merged code.",
+  ]);
+  expect(notes(["web"], ["web"], mate, "waiting")).toEqual([
+    "It clashes with the merged code. Wren brings in the merged code once it picks this up.",
+  ]);
+  expect(notes(["web"], ["web"], { who: ["dana"], move: "review" })).toEqual([
+    "It clashes with the merged code. Review it.",
+  ]);
+  expect(notes(["web"], ["web"], { who: ["Omar"], move: "review" })).toEqual([
+    "It clashes with the merged code. Omar reviews it.",
+  ]);
 });
 
 // witness: packages/client-runtime/src/zerops/work/changeSheetWords.ts |       status.build?.kind === "waiting" && status.build.reason.kind !== "queued", →       status.build?.kind === "waiting",
