@@ -1443,15 +1443,17 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         // has now. The name's own page is then written back as the steps leave it.
         const target = person === undefined && now.text !== null ? writtenOn(its, file) : file;
         const on = target === file ? found.on : [record.folder[target] ?? { id: null, ids: [] }];
-        // A page an agent left with nothing in it is an unfinished write: while a call that can
-        // write runs, it may be between its open and its write, so nothing is taken; once none
-        // runs, no step either, and the page is put down again as the steps leave it.
+        // A page an agent left with nothing in it is an unfinished write: while calls that can
+        // write run and none has ended since (its write may be between its open and its write),
+        // nothing is taken; once one has ended or none runs, no step either, and the page is put
+        // down again as the steps leave it.
         if (
           person === undefined &&
           now.text !== null &&
           unfinishedWrite(target, now.text, record.folder[target])
         ) {
-          if ([...calls.values()].some((call) => call.write)) continue;
+          const ended = (endedSince.get(name) ?? []).length > 0;
+          if (!ended && [...calls.values()].some((call) => call.write)) continue;
           yield* Effect.logWarning("An agent's write left a page empty: it is put down again", {
             design: name,
             file: target,
@@ -3945,12 +3947,23 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         writes.map(({ path: file }) => file),
       );
       if (taken !== record) yield* keepRecord(name, taken);
+      // A page this write left empty that the take settled as unfinished (no step) is put down too.
+      const unfinished = new Set(
+        writes.flatMap(({ path: file, text }) =>
+          text !== null &&
+          unfinishedWrite(file, text, record.folder[file]) &&
+          taken.folder[file]?.id !== record.folder[file]?.id
+            ? [file]
+            : [],
+        ),
+      );
       // Only a step made here is an act: a canvas's write its steps already took is none again.
-      if (taken.clock !== record.clock) {
-        yield* drawnNow(name, yield* Clock.currentTimeMillis);
-        // What a canvas is told is the fold of the steps, never the bytes as written: where they
-        // leave out what the steps keep (a box drawn since the agent's read), the folder is put
-        // right now, under the lock the caller holds, before anybody reads it.
+      if (taken.clock !== record.clock) yield* drawnNow(name, yield* Clock.currentTimeMillis);
+      // What a canvas is told is the fold of the steps, never the bytes as written: where they
+      // leave out what the steps keep (a box drawn since the agent's read, a page an unfinished
+      // write left empty), the folder is put right now, under the lock the caller holds, before
+      // anybody reads it.
+      if (unfinished.size > 0 || taken.clock !== record.clock) {
         const folder = folderOf(name);
         const held = yield* readFolder(folder);
         const ours = held?.files ?? NO_FILES;
