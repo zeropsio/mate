@@ -4982,15 +4982,39 @@ export function useDesignSessionStore(): DesignSessionStore {
   return store;
 }
 
+/** The elements whose looks the side sheet shows for a selection: its nodes, or one page's body. */
+export function lookedFor(
+  state: DesignSession,
+): { readonly screen: string; readonly nodes: ReadonlyArray<NodeId> } | null {
+  const selection = state.selection;
+  if (selection.kind === "nodes") return { screen: selection.screen, nodes: selection.nodes };
+  if (selection.kind === "screens" && selection.screens.length === 1) {
+    const screen = selection.screens[0]!;
+    const tree = state.tree(screen);
+    return tree ? { screen, nodes: [tree.body] } : null;
+  }
+  return null;
+}
+
+/** Whether the looks of what is chosen are measured: a page woken from its picture brings them late. */
+function lookedAt(state: DesignSession): boolean {
+  const wanted = lookedFor(state);
+  return (
+    wanted === null || wanted.nodes.every((node) => state.looks.some((look) => look.node === node))
+  );
+}
+
 /**
  * The session as a side sheet reads it: while a hand moves elements, as it stood when the hand
- * took them. Nothing the sheet shows changes under a move, so it renders nothing in the
- * drag's frames, and it changes with the page that holds the move, in one picture.
+ * took them; a new choice once its looks are measured (a page woken from its picture answers some
+ * 250 ms later). Nothing the sheet shows changes under a move or ahead of its values, so it renders
+ * nothing in the drag's frames, and it changes once, whole: its head with its values.
  */
 export function useSheetSession(store: DesignSessionStore): DesignSessionStore {
   return useMemo(() => {
-    const held = (state: DesignSession) => state.drag?.kind === "move";
     let shown = store.getState();
+    const held = (state: DesignSession) =>
+      state.drag?.kind === "move" || (state.selection !== shown.selection && !lookedAt(state));
     let pinned = false;
     const listeners = new Set<(state: DesignSession, previous: DesignSession) => void>();
     let stop: (() => void) | null = null;
@@ -5004,13 +5028,13 @@ export function useSheetSession(store: DesignSessionStore): DesignSessionStore {
           stop = store.subscribe((state) => {
             // Held, its chosen page's tree is the one its selection names things in.
             if (held(state)) {
-              if (!pinned) {
+              if (!pinned && state.drag?.kind === "move") {
                 const { selection, tree } = shown;
                 const screen = selection.kind === "nodes" ? selection.screen : null;
                 const own = screen === null ? null : tree(screen);
                 shown = { ...shown, tree: (one) => (one === screen ? own : tree(one)) };
+                pinned = true;
               }
-              pinned = true;
               return;
             }
             if (state === shown) return;

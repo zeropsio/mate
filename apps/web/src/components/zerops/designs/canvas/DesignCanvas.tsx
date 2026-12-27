@@ -59,6 +59,7 @@ import {
   createDesignSession,
   DesignSessionContext,
   NOTHING_SELECTED,
+  lookedFor,
   screenBox,
   screenInView,
   useDesignSession,
@@ -1273,7 +1274,7 @@ function CanvasStage({
             key="inspector"
             label="Inspector"
             line={
-              <>
+              <DesignSessionContext value={sheetStore}>
                 {/* The same head as the column's: where the thing stands, over its name. */}
                 <span className="flex min-w-0 flex-1 flex-col justify-center">
                   {/* Folded, the line is one press that opens the sheet: its parts are words. */}
@@ -1294,17 +1295,17 @@ function CanvasStage({
                   </>
                 )}
                 <hand.PhoneSign phone={phone} />
-              </>
+              </DesignSessionContext>
             }
             onClose={() => store.getState().select(NOTHING_SELECTED)}
             onUp={pullInspector}
             up={sheetUp}
           >
-            {/* What can be done with it, as under the column's name; nothing where there is none. */}
-            <div className="flex shrink-0 border-b border-rule px-3 pb-2 has-[>:empty]:hidden">
-              <hand.HeadActs picture={picture} />
-            </div>
             <DesignSessionContext value={sheetStore}>
+              {/* What can be done with it, as under the column's name; nothing where there is none. */}
+              <div className="flex shrink-0 border-b border-rule px-3 pb-2 has-[>:empty]:hidden">
+                <hand.HeadActs picture={picture} />
+              </div>
               <hand.InspectorInSheet value>{inspector}</hand.InspectorInSheet>
             </DesignSessionContext>
           </hand.CanvasSheet>
@@ -2392,20 +2393,10 @@ function useSelectionLooks(store: DesignSessionStore) {
   useEffect(() => {
     let asked = 0;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const target = (state: ReturnType<DesignSessionStore["getState"]>) => {
-      const selection = state.selection;
-      if (selection.kind === "nodes") return { screen: selection.screen, nodes: selection.nodes };
-      if (selection.kind === "screens" && selection.screens.length === 1) {
-        const screen = selection.screens[0]!;
-        const tree = state.tree(screen);
-        return tree ? { screen, nodes: [tree.body] } : null;
-      }
-      return null;
-    };
     const ask = () => {
       const state = store.getState();
       const token = ++asked;
-      const wanted = target(state);
+      const wanted = lookedFor(state);
       if (!wanted) {
         if (state.looks.length > 0) state.setLooks([]);
         return;
@@ -2438,7 +2429,7 @@ function useSelectionLooks(store: DesignSessionStore) {
     };
     ask();
     return store.subscribe((state, previous) => {
-      const screen = target(state)?.screen ?? null;
+      const screen = lookedFor(state)?.screen ?? null;
       // A change its frame has drawn is measured at once: the looks are the new text's.
       if (screen !== null && state.drawn.get(screen) !== previous.drawn.get(screen)) {
         retries = 0;

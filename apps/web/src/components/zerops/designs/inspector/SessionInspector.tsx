@@ -19,7 +19,7 @@ import { propBindingsOf } from "@t3tools/shared/design/props";
 import { drawnFrom } from "@t3tools/shared/design/system";
 import { readTokens, themeAxes } from "@t3tools/shared/design/tokens";
 import { followNodes, nodeSource, readScreen } from "@t3tools/shared/design/tree";
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useRef } from "react";
 
 import { LinkLine } from "../code/LinkLine";
 import {
@@ -48,21 +48,8 @@ import { selectionFromCanvas, usedInDesign, type LayoutGap } from "./inspector.l
 
 export function SessionInspector() {
   const store = useDesignSessionStore();
-  // The selection shown is the one its looks were measured for: walking from one thing to the next,
-  // the last stays until the next one's looks are there, never "Select a screen…" in between.
-  const live = useDesignSession((s) => s.selection);
-  const measured = useDesignSession((s) => {
-    const now = s.selection;
-    const has = (node: NodeId) => s.looks.some((look) => look.node === node);
-    if (now.kind === "nodes") return now.nodes.every(has);
-    if (now.kind === "screens" && now.screens.length === 1) {
-      const body = s.tree(now.screens[0]!)?.body;
-      return body !== undefined && has(body);
-    }
-    return true;
-  });
-  const [selection, setSelection] = useState(live);
-  if (selection !== live && measured) setSelection(live);
+  // The sheet's session shows a choice once its looks are measured (`useSheetSession`).
+  const selection = useDesignSession((s) => s.selection);
   const looks = useDesignSession((s) => s.looks);
   const files = useDesignSession((s) => s.files);
   const assets = useDesignSession((s) => s.assets);
