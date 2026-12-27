@@ -6,6 +6,7 @@
  * word reaches each seat 0 to 80 ms late, one in twenty never, and every three seconds nothing
  * for 400 ms, then all that waited at once, in order.
  */
+import type { OpStep } from "@t3tools/shared/design/ops";
 import type { ToldHand } from "@t3tools/shared/design/toldHands";
 
 import type {
@@ -69,6 +70,8 @@ export function loopRoom(rough = false): LoopRoom {
   const ears = new Set<Ear>();
   const drawing = new Map<string, RoomMateHands>();
   const handEars = new Set<(mates: ReadonlyArray<RoomMateHands>) => void>();
+  /** Each seat's ears for the others' steps, by seat. */
+  const stepEars = new Map<string, Set<(steps: ReadonlyArray<OpStep>) => void>>();
   let queued: ReturnType<typeof setTimeout> | null = null;
   const others = (id: string) => [...seats.values()].filter((one) => one.id !== id);
   const chance = chances(11);
@@ -126,6 +129,22 @@ export function loopRoom(rough = false): LoopRoom {
         // Everyone the shared room has seen, by their own picture.
         pictureOf: (personId: string) =>
           [...seats.values()].find((one) => one.personId === personId)?.picture ?? null,
+        // Steps pass at once, whole, to every other seat: before the next tick's moves. A rough
+        // room loses one in twenty, as it loses words.
+        saySteps: (steps) => {
+          if (left || (rough && chance() < ROUGH.lost)) return;
+          for (const [other, ears] of stepEars)
+            if (other !== id) for (const ear of ears) setTimeout(() => ear(steps), 0);
+        },
+        hearSteps: (listener) => {
+          const ears = stepEars.get(id) ?? new Set();
+          stepEars.set(id, ears.add(listener));
+          mine.add(listener);
+          return () => {
+            ears.delete(listener);
+            mine.delete(listener);
+          };
+        },
         say: (here: RoomHere) => {
           const was = seats.get(id);
           if (left || !was) return;
@@ -157,6 +176,8 @@ export function loopRoom(rough = false): LoopRoom {
           left = true;
           for (const ear of [...ears]) if (mine.has(ear)) ears.delete(ear);
           for (const ear of handEars) if (mine.has(ear)) handEars.delete(ear);
+          for (const ear of stepEars.get(id) ?? [])
+            if (mine.has(ear)) stepEars.get(id)?.delete(ear);
           seats.delete(id);
           moved();
         },

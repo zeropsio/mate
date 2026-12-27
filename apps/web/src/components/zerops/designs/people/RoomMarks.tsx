@@ -10,6 +10,7 @@
  */
 import { runsOf } from "@t3tools/shared/design/edit";
 import type { Box, NodeId, WordRun } from "@t3tools/shared/design/model";
+import type { OpStep } from "@t3tools/shared/design/ops";
 import { readScreen } from "@t3tools/shared/design/tree";
 import { clashWords, names, takenWords } from "./clashLines";
 import {
@@ -78,6 +79,7 @@ import {
   laidSaid,
   MAX_TYPED,
   seatNames,
+  stepsSaid,
   type DesignRoom,
   type RoomChoice,
   type RoomElements,
@@ -340,6 +342,9 @@ export function useSayHere(room: DesignRoom | undefined, stage: HTMLElement | nu
   const boxEnds = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const tell = useMemo(() => (room === undefined ? null : tellerOf(room)), [room]);
   useEffect(() => (tell ? () => tell.stop() : undefined), [tell]);
+  // The person's steps go to the others as they are made; theirs are drawn here (`hearSteps`).
+  useEffect(() => (tell ? store.getState().tellSteps(tell.steps) : undefined), [tell, store]);
+  useEffect(() => room?.hearSteps?.((steps) => store.getState().hearSteps(steps)), [room, store]);
 
   // The pointer, in the screen's own pixels, wherever it moves on the canvas (from the nearest
   // screen), with the path it took since a little before the last word; and where it rests on the
@@ -731,10 +736,20 @@ function pageWordsOf(store: DesignSessionStore, screen: string, node: NodeId): s
 function tellerOf(room: DesignRoom) {
   let said: RoomHere = {};
   let wanted: RoomHere = {};
+  /** Steps made since the last word, the newest of each stamp: sent before what is said with them. */
+  const steps = new Map<string, OpStep>();
   let timer: ReturnType<typeof setTimeout> | null = null;
   let last = 0;
+  const soon = () => {
+    timer ??= setTimeout(flush, Math.max(0, SAY_EVERY_MS - (performance.now() - last)));
+  };
   const flush = () => {
     timer = null;
+    if (steps.size > 0) {
+      for (const word of stepsSaid([...steps.values()])) room.saySteps?.(word);
+      steps.clear();
+      last = performance.now();
+    }
     // Within HQ's bound for a person's whole here: what was made goes as plain boxes, then not.
     if (JSON.stringify(wanted).length > HERE_MOST_BYTES && wanted.made)
       wanted = {
@@ -751,8 +766,11 @@ function tellerOf(room: DesignRoom) {
   return {
     want: (here: RoomHere) => {
       wanted = { ...wanted, ...here };
-      if (timer !== null) return;
-      timer = setTimeout(flush, Math.max(0, SAY_EVERY_MS - (performance.now() - last)));
+      soon();
+    },
+    steps: (made: ReadonlyArray<OpStep>) => {
+      for (const step of made) steps.set(`${step.seat}:${String(step.clock)}`, step);
+      soon();
     },
     stop: () => {
       if (timer !== null) clearTimeout(timer);

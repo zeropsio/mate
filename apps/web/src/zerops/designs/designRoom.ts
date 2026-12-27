@@ -10,6 +10,7 @@ import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import type { ToldHand } from "@t3tools/shared/design/toldHands";
 import type { DesignBy } from "@t3tools/contracts";
 import type { NodeId } from "@t3tools/shared/design/model";
+import type { OpStep } from "@t3tools/shared/design/ops";
 
 /** A point on a screen, in the screen's own CSS pixels from its top left. */
 export interface RoomPoint {
@@ -124,6 +125,28 @@ export interface RoomGone {
   readonly s: string;
   readonly t: number;
   readonly i: ReadonlyArray<string>;
+}
+
+/** The most steps one word of steps carries, and its most bytes: HQ's bound for a frame. */
+export const STEPS_MOST = { steps: 64, bytes: 49_152 } as const;
+
+/** Steps said within `STEPS_MOST`, in their order: one past the bound alone is never sent. */
+export function stepsSaid(steps: ReadonlyArray<OpStep>): ReadonlyArray<ReadonlyArray<OpStep>> {
+  const words: Array<Array<OpStep>> = [];
+  let bytes = 0;
+  for (const step of steps) {
+    const size = JSON.stringify(step).length + 1;
+    if (size + 2 > STEPS_MOST.bytes) continue;
+    const word = words.at(-1);
+    if (word && word.length < STEPS_MOST.steps && bytes + size + 2 <= STEPS_MOST.bytes) {
+      word.push(step);
+      bytes += size;
+    } else {
+      words.push([step]);
+      bytes = size;
+    }
+  }
+  return words;
 }
 
 /** The most a made thing says: things, words, and bytes of the whole member. */
@@ -427,6 +450,13 @@ export interface RoomMateHands {
 export interface DesignRoom {
   /** Says what of mine changed; the room sends at most about 20 a second and only what changed. */
   readonly say: (here: RoomHere) => void;
+  /**
+   * Sends this canvas's steps to the other seats whole, before anything said after them: they draw
+   * them until their Mate's text holds them. Absent where the room carries no steps.
+   */
+  readonly saySteps?: (steps: ReadonlyArray<OpStep>) => void;
+  /** Hears the other seats' steps, in the order each sent them. */
+  readonly hearSteps?: (listener: (steps: ReadonlyArray<OpStep>) => void) => () => void;
   /** Hears the other seats (never one's own): the whole room at once, then each change. */
   readonly hear: (listener: (seats: ReadonlyArray<RoomSeat>) => void) => () => void;
   /**

@@ -968,6 +968,14 @@ export interface DesignSessionActions {
   readonly setHover: (hover: CanvasHover | null) => void;
   readonly setDrag: (drag: CanvasDrag | null) => void;
   /**
+   * Others' steps heard over the room, as they made them (the newest of a stamp counts): drawn here
+   * on the Mate's text as this canvas's own until a text of the Mate's holds them, never sent, kept,
+   * counted or taken back here (`HEARD_MS`).
+   */
+  readonly hearSteps: (steps: ReadonlyArray<OpStep>) => void;
+  /** Hears this canvas's steps as they are made, and each again as it grows: for the room. */
+  readonly tellSteps: (listener: (steps: ReadonlyArray<OpStep>) => void) => () => void;
+  /**
    * Pages another person holds, as this canvas plays it, by which hold of theirs (`who`): pulled by
    * their names, or a page's bottom edge; null: let go of.
    */
@@ -1370,6 +1378,11 @@ const PRESSES_RUN_MS = 600;
 const HAND_ENDED_MS = 1000;
 /** How soon edits the Mate could not take are sent again while it reads as live. */
 const SEND_AGAIN_MS = 4000;
+/**
+ * How long another's step heard over the room stays here without a text of the Mate's that holds it:
+ * the while every Mate lets another Mate's live change stand without that Mate's save.
+ */
+const HEARD_MS = 45_000;
 /** Pages a dragged value of a variable makes live, at most. */
 const PREVIEW_LIVE_MOST = 8;
 /** A page seen too small to go live: by its longer side, as a phone's page is narrow and tall. */
@@ -1627,6 +1640,10 @@ export function createDesignSession(
   let confirmed = new Map<string, DesignText>();
   /** The person's steps the Mate has not taken yet, in the order they were made. */
   let pending: PendingStep[] = [];
+  /** Others' steps heard over the room, by stamp, the newest of each, as long as `HEARD_MS`. */
+  const heard = new Map<string, { step: OpStep; at: number }>();
+  /** Whoever hears this canvas's steps as they are made (`tellSteps`). */
+  const stepEars = new Set<(steps: ReadonlyArray<OpStep>) => void>();
   /** Pages others hold now, by who and which hold (`pull`). */
   const pulls = new Map<string, { pages: ReadonlyArray<string>; held: PageHeld }>();
   /** By file, the newest state of the Mate a write's answer gave it in. */
@@ -2225,6 +2242,8 @@ export function createDesignSession(
       file: string,
       mayHold: (on: DesignText | undefined) => ReadonlySet<string>,
       answered = true,
+      /** Others' steps heard over the room: only on a text that says what it holds. */
+      others: ReadonlyArray<OpStep> = [],
     ): ReadonlyArray<OpStep> => {
       const said = on?.holds;
       if (said === undefined)
@@ -2237,9 +2256,10 @@ export function createDesignSession(
       const holds = (step: OpStep) => holdsStep(said, step.seat, step.clock);
       const atHand = new Map(kept);
       for (const step of all) if (holds(step)) atHand.set(stampKey(step), step);
+      for (const step of others) atHand.set(stampKey(step), step);
       return stepsToFold(
         file,
-        all.filter((step) => !holds(step)),
+        [...all, ...others].filter((step) => !holds(step)),
         atHand,
       );
     };
@@ -2249,9 +2269,15 @@ export function createDesignSession(
      * step finds no place here is never told from here: only the Mate, which holds every step,
      * says what is lost (its clashes).
      */
-    const fold = (): { files: Map<string, DesignText> } => {
+    const fold = (
+      /** Others' steps heard too (`hearSteps`); not in what goes to the Mate. */
+      withHeard = true,
+    ): { files: Map<string, DesignText> } => {
       const files = new Map(confirmed);
-      const touched = [...new Set(pending.map(({ step }) => step.file))];
+      const others = withHeard ? [...heard.values()].map(({ step }) => step) : [];
+      const touched = [
+        ...new Set([...pending, ...others.map((step) => ({ step }))].map(({ step }) => step.file)),
+      ];
       // The theme first: a page's look ops write classes by it.
       touched.sort((a, b) => (a === THEME_FILE ? -1 : b === THEME_FILE ? 1 : 0));
       const all = pending.map(({ step }) => madeAgain.get(stampKey(step)) ?? step);
@@ -2275,7 +2301,8 @@ export function createDesignSession(
           );
         // On the Mate's newest page only what it has not taken: a step it took is in that page,
         // with what of others' this canvas cannot know.
-        const steps = toFoldOn(base, all, file, mayHold);
+        const theirs = others.filter((step) => step.file === file);
+        const steps = toFoldOn(base, all, file, mayHold, true, theirs);
         const folded = folds.get(file);
         let shown: IdText | null;
         if (folded !== undefined && folded.base === base && sameSteps(folded.steps, steps)) {
@@ -2295,7 +2322,11 @@ export function createDesignSession(
         );
         if (lines.size === 0) waitingOn.delete(file);
         else if (held !== base && shown !== null && held !== undefined) {
-          const typedOn = foldFile(file, idText(held), toFoldOn(held, all, file, mayHold, false));
+          const typedOn = foldFile(
+            file,
+            idText(held),
+            toFoldOn(held, all, file, mayHold, false, theirs),
+          );
           if (typedOn !== null) shown = linesFrom(shown, typedOn, lines);
         }
         if (shown === null) files.delete(file);
@@ -3076,6 +3107,7 @@ export function createDesignSession(
     };
     /** The person's new steps, shown at once, kept in the browser and sent. */
     const queue = (made: ReadonlyArray<PendingStep>, extra: Parameters<typeof show>[1] = {}) => {
+      const from = pending.length;
       workedOn =
         made.find(({ step }) => designFileKind(step.file) === "screen")?.step.file ?? workedOn;
       pending = [...pending, ...made];
@@ -3123,6 +3155,8 @@ export function createDesignSession(
         else if (designFileKind(file) === "screen") ownTexts.set(file, text);
       }
       show(files, { ...extra, ownTexts }, true);
+      const told = pending.slice(from).map(({ step }) => step);
+      for (const listener of stepEars) listener(told);
       keepUnsent();
       void flush();
     };
@@ -3155,7 +3189,7 @@ export function createDesignSession(
       set({ writing: true });
       try {
         while (pending.length > 0) {
-          const { files: shown } = fold();
+          const { files: shown } = fold(false);
           const batch = pending;
           const touched = new Set(batch.map(({ step }) => step.file));
           const edits: DesignEdit[] = [...touched].map((file) => ({
@@ -4067,6 +4101,25 @@ export function createDesignSession(
         set({ hover });
       },
       glideScreens: () => glide(),
+      hearSteps: (steps) => {
+        const at = performance.now();
+        for (const step of steps) {
+          heard.set(stampKey(step), { step, at });
+          // The person's next step is later than every step they saw.
+          clockSeen = Math.max(clockSeen, step.clock);
+        }
+        setTimeout(() => {
+          const before = heard.size;
+          for (const [key, one] of heard)
+            if (performance.now() - one.at >= HEARD_MS) heard.delete(key);
+          if (heard.size !== before) show(fold().files);
+        }, HEARD_MS);
+        show(fold().files);
+      },
+      tellSteps: (listener) => {
+        stepEars.add(listener);
+        return () => stepEars.delete(listener);
+      },
       pull: (who, pull) => {
         if (pull === null) {
           if (!pulls.delete(who)) return;
