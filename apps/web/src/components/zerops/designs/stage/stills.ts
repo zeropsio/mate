@@ -29,7 +29,8 @@ import type { PageStill, PageStills } from "./pageStills";
 import { groundOf, pageTheme } from "./ground";
 import { FAILS_GIVEN_UP, PICTURE_BYTES, stillNeed, stillWidths } from "./stillNeed";
 import { watchViewMoving } from "./viewMoving";
-import { encodedPicture, holdPagePicture, pageContentKey, pagePicture } from "./pagePictures";
+import { holdPagePicture, pageContentKey, pagePicture } from "./pagePictures";
+import { encodedPicture } from "./pictureEncoder";
 
 /**
  * How many unseen frames draw pictures at once. Measured at 2, 3 and 5 (M3 Max): 300 pages took
@@ -49,6 +50,8 @@ const HELD_WIDTH = 256;
  * faces set its height): past it the frame reads what is left itself.
  */
 const LAY_WAIT_MS = 1500;
+/** How long the design rests before its pages' new pictures are written for the browser's memory. */
+const KEPT_AFTER_REST_MS = 4000;
 /** The longest a page waits for the browser's memory before a frame draws it. */
 const RECALL_WAIT_MS = 120;
 /**
@@ -571,32 +574,50 @@ export function createPageStills(store: DesignSessionStore): PageStillsMaker {
     if (generation === started) pump();
   };
 
-  /** A whole picture just made is kept in the browser for the next opening, the browser idle. */
+  /**
+   * Pages whose whole picture is owed to the browser's memory: kept once the design rests some
+   * seconds, is let go or its tab hidden, never between two presses (encoding one cost the page
+   * 8 to 11 ms a press while somebody nudged). A picture redrawn meanwhile is kept as it is then.
+   */
+  const owed = new Map<string, NonNullable<ReturnType<typeof pageOf>>>();
+  let owedTimer: ReturnType<typeof setTimeout> | undefined;
+  const keepOwed = () => {
+    clearTimeout(owedTimer);
+    const pages = [...owed];
+    owed.clear();
+    for (const [screen, page] of pages) void keepInMemory(screen, page);
+  };
   const remember = (
     screen: string,
     page: NonNullable<ReturnType<typeof pageOf>>,
     made: FrameStill,
   ) => {
     if (!made.whole) return;
-    const width = Math.min(KEPT_PAGE_WIDTH, made.bitmap.width);
-    whenIdle(() => {
-      void page.content().then(async (content) => {
-        const state = store.getState();
-        const height = state.heights.get(screen);
-        if (content === null || height === undefined) return;
-        const entry = kept.get(screen);
-        if (entry?.key !== page.key) return;
-        const picture = await encodedPicture(entry.still.bitmap, width);
-        if (picture === null) return;
-        holdPagePicture(content, {
-          picture,
-          width: Math.min(width, entry.still.bitmap.width),
-          page: entry.still.page,
-          height,
-          design: state.path,
-        });
-      });
+    owed.set(screen, page);
+    clearTimeout(owedTimer);
+    owedTimer = setTimeout(keepOwed, KEPT_AFTER_REST_MS);
+  };
+  /** The page's picture as it stands, written off the page's thread and kept under its content key. */
+  const keepInMemory = async (screen: string, page: NonNullable<ReturnType<typeof pageOf>>) => {
+    const content = await page.content();
+    const state = store.getState();
+    const height = state.heights.get(screen);
+    const entry = kept.get(screen);
+    // Changed since, or gone: a picture of what it was is no picture of it.
+    if (content === null || height === undefined || entry?.key !== page.key) return;
+    const width = Math.min(KEPT_PAGE_WIDTH, entry.still.bitmap.width);
+    const picture = await encodedPicture(entry.still.bitmap, width);
+    if (picture === null) return;
+    holdPagePicture(content, {
+      picture,
+      width,
+      page: entry.still.page,
+      height,
+      design: state.path,
     });
+  };
+  const hidden = () => {
+    if (document.visibilityState === "hidden") keepOwed();
   };
 
   const keep = (screen: string, key: string, made: FrameStill, drawn: number) => {
@@ -1015,6 +1036,8 @@ export function createPageStills(store: DesignSessionStore): PageStillsMaker {
       // The tab's other designs, shown no more, stand small: this one takes the budget.
       for (const each of designsInTab()) if (each !== member && !each.running()) each.shrink();
       document.addEventListener("visibilitychange", pump);
+      document.addEventListener("visibilitychange", hidden);
+      window.addEventListener("pagehide", keepOwed);
       workers = Array.from({ length: drawsItself() ? WORKERS : 1 }, () =>
         makeWorker((screen) => frameHeightOf(store.getState(), screen), measured),
       );
@@ -1066,6 +1089,10 @@ export function createPageStills(store: DesignSessionStore): PageStillsMaker {
     stop: () => {
       running = false;
       document.removeEventListener("visibilitychange", pump);
+      document.removeEventListener("visibilitychange", hidden);
+      window.removeEventListener("pagehide", keepOwed);
+      // The design let go: what it owes the browser's memory is kept now.
+      keepOwed();
       pumpQueued = false;
       clearTimeout(restTimer);
       cancelAnimationFrame(nextFrame);
@@ -1083,16 +1110,6 @@ export function createPageStills(store: DesignSessionStore): PageStillsMaker {
     },
   };
 }
-
-type IdleWindow = Window & {
-  requestIdleCallback?: (run: () => void, options?: { timeout: number }) => number;
-};
-
-const whenIdle = (run: () => void) => {
-  const own = window as IdleWindow;
-  if (own.requestIdleCallback === undefined) window.setTimeout(run, 0);
-  else own.requestIdleCallback(run, { timeout: 3000 });
-};
 
 /** Each design session's pictures, as long as the session lives. */
 const made = new WeakMap<DesignSessionStore, PageStillsMaker>();

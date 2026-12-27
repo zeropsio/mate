@@ -75,21 +75,3 @@ export function holdPagePicture(content: string, picture: PageMemory): void {
   held.set(content, picture);
   void keepPage(content, picture);
 }
-
-/** A picture made at most `width` wide, encoded as the browser keeps it; null where it cannot. */
-export async function encodedPicture(bitmap: ImageBitmap, width: number): Promise<Blob | null> {
-  try {
-    const scale = Math.min(1, width / bitmap.width);
-    const canvas = new OffscreenCanvas(
-      Math.max(1, Math.round(bitmap.width * scale)),
-      Math.max(1, Math.round(bitmap.height * scale)),
-    );
-    const draw = canvas.getContext("2d");
-    if (draw === null) return null;
-    draw.imageSmoothingQuality = "high";
-    draw.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-    return await canvas.convertToBlob({ type: "image/webp", quality: 0.85 });
-  } catch {
-    return null;
-  }
-}

@@ -12,13 +12,9 @@ import { useEffect, useState } from "react";
 
 import { composeFrame, composeInputsOf, SHOWN_AS_DESIGNED } from "../frame/composeFrame";
 import type { DesignSource } from "../source";
-import {
-  encodedPicture,
-  holdPagePicture,
-  pageContentKey,
-  pagePicture,
-} from "../stage/pagePictures";
+import { holdPagePicture, pageContentKey, pagePicture } from "../stage/pagePictures";
 import { pageBytes } from "../stage/ownPictures";
+import { encodedPicture } from "../stage/pictureEncoder";
 import { makeWorker } from "../stage/stills";
 import { onAccountLifetimeClose } from "~/zerops/accountLifetime";
 

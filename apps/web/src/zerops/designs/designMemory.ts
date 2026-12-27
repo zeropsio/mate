@@ -190,6 +190,24 @@ export async function keepPage(content: string, memory: PageMemory): Promise<voi
 }
 
 /**
+ * Forgets the view's picture alone: a page in it changed, and until the view is kept again a
+ * reload shows no picture of it rather than one of the page before (its pages' own pictures, each
+ * by what it is drawn from, stay).
+ */
+export async function forgetView(design: string): Promise<void> {
+  const key = keyOf(design);
+  const db = key === null ? null : await database();
+  if (key === null || db === null) return;
+  try {
+    const writing = db.transaction(STORE, "readwrite");
+    writing.objectStore(STORE).delete(key);
+    await done(writing);
+  } catch {
+    /* Nothing kept, nothing to forget. */
+  }
+}
+
+/**
  * Forgets the design under the open account, and its pages' pictures by its folder (`path`): it is
  * gone, or this person may not see it.
  */

@@ -15,6 +15,7 @@ import { prefersReducedMotion } from "~/lib/reducedMotion";
 import { accountMemory } from "~/zerops/accountMemory";
 import {
   forgetDesign,
+  forgetView,
   keepDesign,
   recallDesign,
   type DesignMemory,
@@ -27,10 +28,14 @@ import {
   type DesignSessionState,
 } from "../designSession";
 import type { PageStills } from "../stage/pageStills";
+import { encodePicture } from "../stage/pictureEncoder";
 import { PageStillsContext } from "../stage/stillsContext";
 
-/** How long the view rests before what it shows is kept. */
-const KEEP_AFTER_MS = 1000;
+/**
+ * How long the view and its pictures rest before what they show is kept: some seconds, never
+ * between two presses (it is drawn and written off the page's thread even so).
+ */
+const KEEP_AFTER_MS = 4000;
 /** The sharpest a kept picture is drawn: twice the page's pixels, as a sharp screen shows them. */
 const KEPT_SCALE = 2;
 
@@ -155,14 +160,23 @@ export function useKeepPicture(keeps: string | undefined, stage: HTMLElement | n
     let timer: ReturnType<typeof setTimeout> | undefined;
     let idle = 0;
     let last = "";
+    /**
+     * The view's picture kept (this visit's or an earlier one's) is of the pages as they stand:
+     * none once one changes after they were read.
+     */
+    let current = true;
+    /** Raised with each change of the pages: a picture drawn before one is never kept after it. */
+    let edition = 0;
     const keep = () => {
       const state = store.getState();
+      const drawnAt = edition;
       const picture = pictureOf(state, stills);
       if (picture === null || picture.said === last) return;
       last = picture.said;
       void drawKept(state, picture.pages, ground(stage)).then((blob) => {
-        if (blob === null) return;
+        if (blob === null || drawnAt !== edition) return;
         const { view, viewport } = state;
+        current = true;
         void keepDesign(keeps, {
           view: { x: view.x, y: view.y, zoom: view.zoom },
           width: viewport.width,
@@ -180,10 +194,20 @@ export function useKeepPicture(keeps: string | undefined, stage: HTMLElement | n
         idle = whenIdle(keep);
       }, KEEP_AFTER_MS);
     };
+
     const unsubscribe = store.subscribe((now, before) => {
       if (now.sourceState === "gone" || now.sourceState === "refused") {
         if (before.sourceState !== now.sourceState) void forgetDesign(keeps, now.path);
         return;
+      }
+      // A page changed: a reload now shows no picture of the view rather than one of before.
+      if (now.files !== before.files && before.files.size > 0) {
+        edition += 1;
+        last = "";
+        if (current) {
+          current = false;
+          void forgetView(keeps);
+        }
       }
       if (
         now.shown !== before.shown ||
@@ -194,10 +218,19 @@ export function useKeepPicture(keeps: string | undefined, stage: HTMLElement | n
         rest();
     });
     const unheard = stills.subscribe(rest);
+    // Leaving (a reload, another tab): what stands is kept now, not after the rest.
+    const leaving = () => {
+      if (document.visibilityState !== "hidden" || !store.getState().shown) return;
+      clearTimeout(timer);
+      cancelIdle(idle);
+      keep();
+    };
+    document.addEventListener("visibilitychange", leaving);
     rest();
     return () => {
       unsubscribe();
       unheard();
+      document.removeEventListener("visibilitychange", leaving);
       clearTimeout(timer);
       cancelIdle(idle);
     };
@@ -267,43 +300,33 @@ function ground(stage: HTMLElement): string {
   return getComputedStyle(stage).backgroundColor;
 }
 
-async function drawKept(
+/** The view's picture, drawn and written off the page's thread (`pictureEncoder`). */
+function drawKept(
   state: DesignSessionState,
   pages: ReadonlyArray<InView>,
   colour: string,
 ): Promise<Blob | null> {
-  try {
-    const { view, viewport } = state;
-    const scale = Math.min(KEPT_SCALE, window.devicePixelRatio || 1);
-    const canvas = new OffscreenCanvas(
-      Math.round(viewport.width * scale),
-      Math.round(viewport.height * scale),
-    );
-    const draw = canvas.getContext("2d");
-    if (draw === null) return null;
-    draw.fillStyle = colour;
-    draw.fillRect(0, 0, canvas.width, canvas.height);
-    draw.imageSmoothingQuality = "high";
-    for (const { box, bitmap, page } of pages) {
-      const x = (view.x + box.x * view.zoom) * scale;
-      const y = (view.y + box.y * view.zoom) * scale;
-      const width = box.width * view.zoom * scale;
+  const { view, viewport } = state;
+  const scale = Math.min(KEPT_SCALE, window.devicePixelRatio || 1);
+  return encodePicture({
+    width: Math.round(viewport.width * scale),
+    height: Math.round(viewport.height * scale),
+    ground: colour,
+    pieces: pages.map(({ box, bitmap, page }) => ({
+      bitmap,
       // The picture holds the page as tall as it holds; the box may cut it at its named height.
-      const shows = Math.min(1, box.height / Math.max(1, page.height));
-      draw.drawImage(
-        bitmap,
-        0,
-        0,
-        bitmap.width,
-        bitmap.height * shows,
-        x,
-        y,
-        width,
-        box.height * view.zoom * scale,
-      );
-    }
-    return await canvas.convertToBlob({ type: "image/webp", quality: 0.85 });
-  } catch {
-    return null;
-  }
+      from: {
+        x: 0,
+        y: 0,
+        width: bitmap.width,
+        height: bitmap.height * Math.min(1, box.height / Math.max(1, page.height)),
+      },
+      to: {
+        x: (view.x + box.x * view.zoom) * scale,
+        y: (view.y + box.y * view.zoom) * scale,
+        width: box.width * view.zoom * scale,
+        height: box.height * view.zoom * scale,
+      },
+    })),
+  });
 }
