@@ -706,6 +706,12 @@ export const ItemTaskSource = forwardCompatibleUnion({
 export type ItemTaskSource = typeof ItemTaskSource.Type;
 
 /**
+ * The comment on a change whose reply the agent was asked for with this message: only a run whose message says so has
+ * its last words posted, under that comment alone. Absent: no reply was asked for.
+ */
+const replyTo = Schema.optionalKey(TrimmedNonEmptyString);
+
+/**
  * Where a person item came from, one member per source, each with what that source brings. A kind
  * a later engine adds reads as `unknown` (its kind kept as `type`), never a refusal, so a new
  * source never makes the message unreadable to an older client, which draws it as the person's.
@@ -766,12 +772,13 @@ export const ItemFrom = forwardCompatibleUnion({
       kind: Schema.Literal("task-message"),
       taskId: Schema.optionalKey(TrimmedNonEmptyString),
       message: MateTaskMessage,
+      replyTo,
     }),
     /**
      * Sent by another Mate of the same person (`MateMessageItem`): drawn as that Mate's row, never
      * as the person's. Its words are the sending Mate's.
      */
-    Schema.Struct({ kind: Schema.Literal("mate"), message: MateMessageItem }),
+    Schema.Struct({ kind: Schema.Literal("mate"), message: MateMessageItem, replyTo }),
     /**
      * The person's answer to a question its agent asked by message: the answer stands on that
      * question's record, as one given on its card does, and the message draws nothing of its own.

@@ -15,11 +15,10 @@ import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 
 import * as ServerConfig from "../../config.ts";
-import type { MateEngine } from "../../engine/MateEngine.ts";
 import { requestWithMateKey, ZeropsMateKey } from "../ZeropsMateKey.ts";
 
 /** What the Mate's agent hears after the comment itself: where its last message goes. */
-export const COMMENT_REPLY =
+const COMMENT_REPLY =
   "Your last message of this turn is posted as your reply under that comment on the change, where everyone who may open the change reads it. Write it for the person who commented, and leave out anything said only in this conversation.";
 
 /** An answer cut to at most {@link MATE_MESSAGE_ANSWER_MAX} characters, a trailing "…" when cut. */
@@ -38,22 +37,32 @@ export const commentOf = (message: MateMessage): MateCommentNotice | undefined =
 export const commentIdOf = (message: Pick<MateTaskMessage, "id">): string | undefined =>
   message.id.startsWith("comment:") ? message.id.slice("comment:".length) : undefined;
 
-type MessageRun = NonNullable<Effect.Success<ReturnType<MateEngine["Service"]["runOf"]>>>;
+/**
+ * Asks the agent for a reply to a comment: what it hears after the comment's own words, and the mark on the message's
+ * item (`ItemFrom.replyTo`) by which its words may be posted. Both are made here alone, so neither goes without the
+ * other; for no comment, neither.
+ */
+export const askForReply = (
+  commentId: string | undefined,
+): { readonly told: ReadonlyArray<string>; readonly from: { readonly replyTo?: string } } =>
+  commentId === undefined
+    ? { told: [], from: {} }
+    : { told: [COMMENT_REPLY], from: { replyTo: commentId } };
 
 /**
- * The words to post under the comment: the run's own last words, once it completed for the comment alone. None where
- * a person wrote into its runs or their answer carried them on, as the end may then answer that person instead, nor
- * where the agent was never told its last message is posted (a comment an earlier version delivered).
+ * The words to post under the comment: the run's own last words, once it completed for the comment alone and its
+ * message was marked as asking for this comment's reply.
  */
-export const commentReplyWords = (
-  run: Pick<MessageRun, "end" | "principal" | "message" | "lastWords">,
+export const replyWords = (
+  commentId: string,
+  run: {
+    readonly completed: boolean;
+    readonly alone: boolean;
+    readonly replyTo?: string | undefined;
+    readonly lastWords?: string | undefined;
+  },
 ): string | undefined =>
-  run.end?.kind === "completed" &&
-  run.principal.kind === "mate" &&
-  run.message?.alone === true &&
-  run.message.told?.includes(COMMENT_REPLY) === true
-    ? run.lastWords?.text
-    : undefined;
+  run.completed && run.alone && run.replyTo === commentId ? run.lastWords : undefined;
 
 /**
  * Posts a reply to HQ with the Mate's project key. `settled` once HQ took it or refused it for good (the change

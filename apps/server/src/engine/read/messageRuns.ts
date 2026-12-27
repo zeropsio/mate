@@ -81,8 +81,20 @@ export const messageLastWords = (find: MessageFind, carriers: ReadonlyArray<stri
   });
 
 /**
- * Whether the message alone was put into the runs it started: no person, task or other Mate wrote into them, nor
- * answered a question there, so what the agent says at their end answers this message.
+ * Whether a restart cut the run in the middle of an answer: the run that goes on says only the rest of it, as the agent
+ * is told not to repeat what stood (`continueText`).
+ */
+const cutInAnswer = (sql: SqlClient.SqlClient) => sql`
+  json_extract(run.end_json, '$.kind') IS 'cut-by-restart' AND (
+    SELECT last.kind FROM engine_item AS last
+    WHERE last.run_id = run.run_id AND last.kind IN ('note', 'thought', 'call', 'work')
+    ORDER BY last.opened_seq DESC LIMIT 1
+  ) IS 'note'
+`;
+
+/**
+ * Whether the last words of the runs a message started answer that message, whole: no person, task or other Mate wrote
+ * into them or answered a question there, and no restart cut the answer in two.
  */
 export const messageRunsAlone = (find: MessageFind) =>
   Effect.gen(function* () {
@@ -102,38 +114,47 @@ export const messageRunsAlone = (find: MessageFind) =>
           AND request.answer_json IS NOT NULL AND request.kind <> 'approval'
           AND json_extract(run.principal_json, '$.kind') = 'mate'
           AND json_extract(run.principal_json, '$.messageId') = ${find.messageId}
+      ) OR EXISTS (
+        SELECT 1 FROM engine_run AS run
+        WHERE run.conversation_id = ${find.conversationId}
+          AND json_extract(run.principal_json, '$.kind') = 'mate'
+          AND json_extract(run.principal_json, '$.messageId') = ${find.messageId}
+          AND ${cutInAnswer(sql)}
       ) AS others
     `;
     return row?.others === 0;
   });
 
-/** What the agent was told with a Mate's message, as the run it last opened was queued; none while it opened none. */
-export const messageTold = (find: MessageFind) =>
+/** The comment whose reply the agent was asked for with a Mate's message, as its item says; none for one not asked. */
+export const messageReplyTo = (find: MessageFind) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
-    const [row] = yield* sql<{ readonly told: string | null }>`
-      SELECT json_extract(event.payload_json, '$.text') AS told FROM engine_run AS run
-      JOIN engine_event AS event
-        ON event.conversation_id = run.conversation_id AND event.seq = run.seq
-      WHERE run.conversation_id = ${find.conversationId} AND event.type = 'RunQueued'
-        AND json_extract(run.principal_json, '$.kind') = 'mate'
-        AND json_extract(run.principal_json, '$.messageId') = ${find.messageId}
-        AND json_extract(run.trigger_json, '$.kind') = 'person'
-      ORDER BY run.ordinal DESC LIMIT 1
+    const [row] = yield* sql<{ readonly reply_to: string | null }>`
+      SELECT json_extract(body_json, '$.from.replyTo') AS reply_to FROM engine_item
+      WHERE conversation_id = ${find.conversationId} AND kind = 'person'
+        AND json_extract(body_json, '$.from.kind') = 'mate'
+        AND json_extract(body_json, '$.from.message.id') = ${find.messageId}
+      ORDER BY opened_seq DESC LIMIT 1
     `;
-    return row?.told ?? undefined;
+    return row?.reply_to ?? undefined;
   });
 
 /**
  * The work a person's follow-up on a task started, by the follow-up's id: the run it went into and those a restart or
- * a usage limit went on with by itself. It says whether the last of them ended and completed, whether nobody else
- * wrote or answered a question there, and the agent's last words. None while no run holds it.
+ * a usage limit went on with by itself. It says whether the last of them ended and completed, whether its
+ * words are the follow-up's alone (`messageRunsAlone`), the comment whose reply was asked for with it, and the agent's
+ * last words. None while no run holds it.
  */
 export const taskWordRun = (find: MessageFind) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
-    const [asked] = yield* sql<{ readonly item_id: string; readonly run_id: string }>`
-      SELECT item.item_id, item.run_id FROM engine_item AS item
+    const [asked] = yield* sql<{
+      readonly item_id: string;
+      readonly run_id: string;
+      readonly reply_to: string | null;
+    }>`
+      SELECT item.item_id, item.run_id, json_extract(item.body_json, '$.from.replyTo') AS reply_to
+      FROM engine_item AS item
       JOIN engine_run AS run ON run.run_id = item.run_id
       WHERE item.conversation_id = ${find.conversationId} AND item.kind = 'person'
         AND json_extract(item.body_json, '$.from.kind') = 'task-message'
@@ -164,7 +185,7 @@ export const taskWordRun = (find: MessageFind) =>
           SELECT 1 FROM engine_request AS request
           WHERE request.run_id = run.run_id AND request.answer_json IS NOT NULL
             AND request.kind <> 'approval'
-        ) AS others
+        ) OR (${cutInAnswer(sql)}) AS others
       FROM engine_run AS run JOIN work ON work.run_id = run.run_id
       ORDER BY run.ordinal
     `;
@@ -185,6 +206,7 @@ export const taskWordRun = (find: MessageFind) =>
         run.end_kind !== "cut-by-restart",
       completed: run.end_kind === "completed",
       alone: runs.every(({ others }) => others === 0),
+      ...(asked.reply_to === null ? {} : { replyTo: asked.reply_to }),
       ...(lastWords === undefined ? {} : { lastWords }),
     };
   });

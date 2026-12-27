@@ -39,7 +39,7 @@ import {
   latestMessageRun,
   messageLastWords,
   messageRunsAlone,
-  messageTold,
+  messageReplyTo,
   taskWordRun,
   type RunEndRow,
 } from "./read/messageRuns.ts";
@@ -565,13 +565,13 @@ const makeLiveMateEngine = (options: LiveEngineOptions = {}) =>
           ) AS reached
       `.pipe(
         Effect.flatMap(([row]) =>
-          Effect.all([messageRunsAlone(find), messageTold(find)]).pipe(
+          Effect.all([messageRunsAlone(find), messageReplyTo(find)]).pipe(
             Effect.provideService(SqlClient.SqlClient, sql),
-            Effect.map(([alone, told]) => ({
+            Effect.map(([alone, replyTo]) => ({
               opened: row?.trigger_kind === "person",
               reached: row?.reached === 1,
               alone,
-              ...(told === undefined ? {} : { told }),
+              ...(replyTo === undefined ? {} : { replyTo }),
             })),
           ),
         ),

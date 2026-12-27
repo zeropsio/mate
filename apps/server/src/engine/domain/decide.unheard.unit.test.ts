@@ -392,7 +392,7 @@ it("ED-UNREAD-TAKEN-LATE: A message the agent took as its turn ended by itself, 
 /** Their work and another person's message steered into it, unread as the session went. */
 const steeredByBo = [...claude, { command: steer, by: bo }, steered];
 
-// witness: apps/server/src/engine/domain/evolve.ts | body.from.kind !== "mate" && !moved → body.from.kind !== "mate"
+// witness: apps/server/src/engine/domain/evolve.ts | "queued" && replaces && !moved → "queued" && replaces
 it("ED-UNREAD-WORK-GOES-ON: A message sent into a turn a restart cut goes again once, under its own sender and in the turn's own mode, and the turn's work goes on after it under the sender it had; breaks: the work is dropped for a message that came into it, or a word on a plan starts the work", () => {
   const plan = [
     send("plan it", { interactionMode: "plan" }),

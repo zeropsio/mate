@@ -46,7 +46,7 @@ it("ED-FOLLOWUP-LIMIT: Work a usage limit cut goes on at the reset before the fo
   expect(order([...working, limited, send("Leave it."), lifted])).toEqual(["Leave it."]);
 });
 
-// witness: apps/server/src/engine/domain/decide.runs.ts | b.state.archived || behindCutWork(b.state); → b.state.archived;
+// witness: apps/server/src/engine/domain/decide.runs.ts | held || behindCutWork(b.state) ? undefined → held ? undefined
 it("ED-FOLLOWUP-RESTART: Work a restart cut goes on before the follow-ups on the task that wait, while a Stop or a person's typed message ends it; breaks: the agent takes the second comment first and never goes back to the first", () => {
   const continued = `restart-continuation of ${r(1)}`;
   expect(order([...working, comment(2), comment(3), recovered])).toEqual([

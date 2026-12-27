@@ -133,7 +133,7 @@ import { ZeropsStandUpReceipt } from "./ZeropsStandUpReceipt.ts";
 import { ZeropsTaskLedger, type TaskEntry } from "./ZeropsTaskLedger.ts";
 import { claimTaskBrief, makeTakenTaskDelivery, readTaskBrief } from "./ZeropsTakenTasks.ts";
 import { standUpAgents } from "./zeropsSetupSteps.ts";
-import { COMMENT_REPLY, commentIdOf } from "./work/commentReply.ts";
+import { askForReply, commentIdOf } from "./work/commentReply.ts";
 import { makeTaskCommentReplies } from "./work/taskCommentReplies.ts";
 import {
   type WorkingCopiesHeld,
@@ -1393,9 +1393,10 @@ export const make = Effect.gen(function* () {
           }
           // A comment gets the words its run ends on as the reply, queued behind another run too.
           const comment = change === undefined ? undefined : commentIdOf(message);
+          const reply = askForReply(comment);
           const context = [
             ...words.context,
-            ...(comment === undefined ? [] : [COMMENT_REPLY]),
+            ...reply.told,
             ...(brief === undefined ? [] : [EARLIER_TASK, brief]),
             ...(onItsChange ? [ON_ITS_CHANGE] : []),
           ];
@@ -1405,7 +1406,7 @@ export const make = Effect.gen(function* () {
               _tag: "Send",
               text: words.text,
               context,
-              from: { kind: "task-message", taskId, message },
+              from: { kind: "task-message", taskId, message, ...reply.from },
             },
             CommandId.make(`task-message:${message.id}`),
             principalOf(taskId),

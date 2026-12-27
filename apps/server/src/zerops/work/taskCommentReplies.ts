@@ -12,7 +12,7 @@ import * as Stream from "effect/Stream";
 
 import { MateEngine } from "../../engine/MateEngine.ts";
 import { ZeropsTaskLedger, type ReplyOwed } from "../ZeropsTaskLedger.ts";
-import { makeCommentReplyPost } from "./commentReply.ts";
+import { makeCommentReplyPost, replyWords } from "./commentReply.ts";
 
 /** How often a reply HQ has not taken is tried again, and how long it is owed: past a weekly usage limit. */
 const TRY_AGAIN_MS = 60_000;
@@ -40,9 +40,7 @@ export const makeTaskCommentReplies = Effect.fn("makeTaskCommentReplies")(functi
         messageId: `comment:${owed.commentId}`,
       });
       if (run?.ended !== true) return;
-      // Words the run also owes somebody else, or cut short, are no reply to this comment.
-      const said = run.completed && run.alone ? run.lastWords : undefined;
-      const { question, rest } = taskQuestionOf(said ?? "");
+      const { question, rest } = taskQuestionOf(replyWords(owed.commentId, run) ?? "");
       const words = [rest, question ?? ""].filter((part) => part.trim() !== "").join("\n\n");
       if (words !== "" && (yield* post(owed, words)) === "open") return;
       yield* settle(owed);

@@ -14,9 +14,9 @@ import { makeTaskCommentReplies } from "./taskCommentReplies.ts";
 
 const conversationId = ConversationId.make("tasks");
 
-// witness: apps/server/src/zerops/work/taskCommentReplies.ts | const said = run.completed && run.alone ? run.lastWords : undefined; → const said = run.lastWords;
+// witness: apps/server/src/zerops/work/taskCommentReplies.ts | taskQuestionOf(replyWords(owed.commentId, run) ?? "") → taskQuestionOf(run.lastWords ?? "")
 it.effect(
-  "WM-TASKREPLY: An automated Mate's last words after a comment on its change are posted under the comment once its run completed, tried again until HQ takes them, and posted once; a run cut or shared with somebody else's words posts nothing; breaks: a person's comment on an automated Mate's change is answered only where nobody of the change reads it",
+  "WM-TASKREPLY: An automated Mate's last words after a comment on its change are posted under the comment once its run completed, tried again until HQ takes them, and posted once; a run cut, shared with somebody else's words or never asked for the reply posts nothing; breaks: a person's comment on an automated Mate's change is answered only where nobody of the change reads it",
   () =>
     Effect.gen(function* () {
       const walk = (runs: ReadonlyArray<unknown>, statuses: ReadonlyArray<number>) =>
@@ -70,7 +70,8 @@ it.effect(
           return { posts, owed: Object.keys(entries.get("task-1")?.replies ?? {}) };
         }).pipe(Effect.scoped);
       const on = { ended: false, completed: false, alone: true };
-      const done = { ended: true, completed: true, alone: true, lastWords: "It saves the draft." };
+      const said = { ended: true, completed: true, alone: true, lastWords: "It saves the draft." };
+      const done = { ...said, replyTo: "c-1" };
       const post =
         'POST https://hq.test/api/mate/changes/5/comments/c-1/reply {"body":"It saves the draft."}';
       expect(yield* walk([on, done], [503, 204])).toEqual({
@@ -83,6 +84,7 @@ it.effect(
       ]);
       expect(yield* walk([{ ...done, alone: false }], [])).toEqual({ posts: [], owed: [] });
       expect(yield* walk([{ ...done, completed: false }], [])).toEqual({ posts: [], owed: [] });
+      expect(yield* walk([said], [])).toEqual({ posts: [], owed: [] });
       expect(yield* walk([on], [])).toEqual({ posts: [], owed: ["c-1"] });
     }),
 );

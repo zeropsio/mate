@@ -23,7 +23,7 @@ import {
   latestMessageRun,
   messageLastWords,
   messageRunsAlone,
-  messageTold,
+  messageReplyTo,
   taskWordRun,
 } from "./messageRuns.ts";
 
@@ -210,7 +210,7 @@ it.effect(
         sql`UPDATE engine_run SET joins = ${`r-${from}`} WHERE run_id = ${`r-${n}`}`;
       yield* cut(1, "usage-limit");
       assert.isFalse((yield* taskWordRun(word))?.ended);
-      yield* run(2, wake("usage-resume"), "Halfway.");
+      yield* run(2, wake("usage-resume"), null);
       yield* goesOn(2, 1);
       yield* cut(2, "cut-by-restart");
       assert.isFalse((yield* taskWordRun(word))?.ended);
@@ -226,24 +226,83 @@ it.effect(
     }).pipe(Effect.provide(engineDatabase())),
 );
 
-// witness: apps/server/src/engine/read/messageRuns.ts | json_extract(event.payload_json, '$.text') AS told → json_extract(event.payload_json, '$.from') AS told
+// witness: apps/server/src/engine/read/messageRuns.ts | SELECT json_extract(body_json, '$.from.replyTo') AS reply_to → SELECT json_extract(body_json, '$.from.message.id') AS reply_to
 it.effect(
-  "RS-MESSAGE-TOLD: What the agent was told with a Mate's message is read back as its run was queued, before and after it starts; breaks: words written before the agent knew they are posted go out as its public reply",
+  "RS-MESSAGE-REPLYTO: The comment whose reply the agent was asked for is read from the message's own item, queued and once it ran; a message without the mark was asked for none, whatever its words say; breaks: words an earlier version had asked for in private go out as the public reply",
   () =>
     Effect.gen(function* () {
       const store = yield* makeEngineStore();
-      const by = { kind: "mate", messageId: "m-1", ownerUserId: "u-1" } as const;
-      const own = { conversationId: conversation, messageId: "m-1" };
-      const { state } = yield* drive(store, initialState(conversation), [
+      const told = (id: string, mark: { readonly replyTo?: string }) =>
         envelope(
-          { _tag: "Send", text: "A comment.", told: "A comment. Your reply is posted." },
-          { by },
-        ),
+          {
+            _tag: "Send",
+            text: "A comment.",
+            told: "A comment.\n\nYour last message is posted as your reply.",
+            from: {
+              kind: "mate",
+              message: {
+                id,
+                kind: "notice",
+                about: {
+                  appId: "app",
+                  repo: "web",
+                  number: 5,
+                  branch: "lending",
+                  head: "a".repeat(40),
+                  commentId: "c-1",
+                },
+              },
+              ...mark,
+            },
+          },
+          { by: { kind: "mate", messageId: id, ownerUserId: "u-1" } },
+        );
+      const asked = (messageId: string) =>
+        messageReplyTo({ conversationId: conversation, messageId });
+      const { state } = yield* drive(store, initialState(conversation), [
+        told("m-1", { replyTo: "c-1" }),
       ]);
-      assert.strictEqual(yield* messageTold(own), "A comment. Your reply is posted.");
-      yield* drive(store, state, [prepared(1), opened(1), sent(1), ended(1)]);
-      assert.strictEqual(yield* messageTold(own), "A comment. Your reply is posted.");
-      assert.isUndefined(yield* messageTold({ ...own, messageId: "m-2" }));
+      assert.strictEqual(yield* asked("m-1"), "c-1");
+      yield* drive(store, state, [prepared(1), opened(1), sent(1), ended(1), told("m-2", {})]);
+      assert.strictEqual(yield* asked("m-1"), "c-1");
+      assert.isUndefined(yield* asked("m-2"));
+    }).pipe(Effect.provide(engineDatabase())),
+);
+
+// witness: apps/server/src/engine/read/messageRuns.ts | ) IS 'note' → ) IS 'none'
+it.effect(
+  "RS-MESSAGE-CUT: The words after a restart cut an answer in the middle are not the whole answer, for a Mate's message and a follow-up on a task, while a restart between answers leaves them whole; breaks: an ending without its beginning stands as the reply on the change",
+  () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const word = { conversationId: "c", messageId: "comment:7" };
+      yield* sql`
+        INSERT INTO engine_item (item_id, conversation_id, run_id, kind, state, by_json, body_json,
+          opened_seq, rev, at)
+        VALUES ('own', 'c', 'r-1', 'person', 'closed', '{"kind":"person"}',
+          ${JSON.stringify({ kind: "person", text: "…", from: { kind: "task-message", message: { id: "comment:7" } } })},
+          9, 1, 1)
+      `;
+      yield* run(1, person(1), "It saves the");
+      yield* run(2, wake("restart-continuation"), "draft.");
+      yield* sql`UPDATE engine_run SET joins = 'r-1' WHERE run_id = 'r-2'`;
+      yield* sql`UPDATE engine_run SET end_json = '{"kind":"cut-by-restart"}' WHERE run_id = 'r-1'`;
+      const alone = Effect.gen(function* () {
+        // The one item stands for each reader's own message in turn.
+        yield* sql`UPDATE engine_item SET body_json = json_set(body_json, '$.from.message.id', 'm-1')
+          WHERE item_id = 'own'`;
+        const message = yield* messageRunsAlone(find);
+        yield* sql`UPDATE engine_item SET body_json = json_set(body_json, '$.from.message.id', 'comment:7')
+          WHERE item_id = 'own'`;
+        return { message, task: (yield* taskWordRun(word))?.alone };
+      });
+      assert.deepStrictEqual(yield* alone, { message: false, task: false });
+      yield* sql`
+        INSERT INTO engine_item (item_id, conversation_id, run_id, kind, state, by_json, body_json,
+          opened_seq, rev, at)
+        VALUES ('step', 'c', 'r-1', 'call', 'closed', '{"kind":"mate"}', '{}', 12, 1, 1)
+      `;
+      assert.deepStrictEqual(yield* alone, { message: true, task: true });
     }).pipe(Effect.provide(engineDatabase())),
 );
 
@@ -265,6 +324,7 @@ it.effect(
               kind: "task-message",
               taskId: "t",
               message: { id: `comment:${n}`, from: "comment", author: "u-2", text: `Comment ${n}` },
+              replyTo: `${n}`,
             },
           },
           { by, conversation: tasks },
@@ -287,8 +347,8 @@ it.effect(
       const first = yield* word(1);
       const second = yield* word(2);
       assert.deepStrictEqual(
-        [first?.ended, first?.alone, second?.ended, second?.alone],
-        [true, true, false, true],
+        [first?.ended, first?.alone, first?.replyTo, second?.ended, second?.alone],
+        [true, true, "1", false, true],
       );
     }).pipe(Effect.provide(engineDatabase())),
 );

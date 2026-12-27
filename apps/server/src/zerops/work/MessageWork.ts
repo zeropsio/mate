@@ -140,10 +140,10 @@ import {
 } from "./messageLifecycle.ts";
 import {
   answerWordsOf,
-  COMMENT_REPLY,
+  askForReply,
   commentOf,
-  commentReplyWords,
   makeCommentReplyPost,
+  replyWords,
 } from "./commentReply.ts";
 import { MATE_MESSAGES_OWNER, WORK_STEP_PREFIX, workDomain } from "./WorkOwner.ts";
 
@@ -172,15 +172,12 @@ const approvedWords = (by: string | undefined, ownerUserId: string): string =>
       : `A person other than your owner (Zerops user ${by}) approved sending this message.`;
 
 /**
- * What the agent hears: HQ's words alone for a notice, a comment's with where its reply goes; a peer's words with their sender and the
+ * What the agent hears: HQ's words alone for a notice; a peer's words with their sender and the
  * message's context otherwise. HQ's one name is split into a Mate and project where it gives no
  * project's; either can name the sender, "Another Mate" with neither.
  */
 export const toldOf = (message: MateMessage, ownerUserId: string): string => {
-  if (message.kind === "notice")
-    return commentOf(message) === undefined
-      ? message.words
-      : [message.words, COMMENT_REPLY].join("\n\n");
+  if (message.kind === "notice") return message.words;
   const name = mateMessageSenderName(message.from);
   // HQ's one name ("Notes App - Mavi") is the Mate and its project (`mateMessageNamesOf`).
   const { mate, project } = mateMessageNamesOf(message.from);
@@ -789,14 +786,15 @@ export const makeMessageWork = Effect.gen(function* () {
         return;
       const conversationId = ConversationId.make(place);
       if (given !== undefined && !(yield* engine.assignAgent(conversationId, given))) return;
+      const reply = askForReply(commentOf(message)?.commentId);
       const result = yield* engine.deliver(
         conversationId,
         settledNotice === undefined
           ? {
               _tag: "Send",
               text: wordsOf(message),
-              told: toldOf(message, ownerUserId),
-              from: { kind: "mate", message: mateMessageItemOf(message) },
+              told: [toldOf(message, ownerUserId), ...reply.told].join("\n\n"),
+              from: { kind: "mate", message: mateMessageItemOf(message), ...reply.from },
             }
           : { _tag: "RecordSettledNotice", item: settledNotice },
         CommandId.make(
@@ -927,7 +925,16 @@ export const makeMessageWork = Effect.gen(function* () {
       if (end === undefined) return;
       // A comment's end waits until HQ took the reply, or refused it for good: once it is settled nothing posts it.
       const comment = commentOf(record.message);
-      const reply = comment === undefined ? undefined : commentReplyWords(run);
+      const reply =
+        comment === undefined
+          ? undefined
+          : replyWords(comment.commentId, {
+              // Its person's answer that carried the work on made it theirs.
+              completed: run.end?.kind === "completed" && run.principal.kind === "mate",
+              alone: run.message?.alone === true,
+              replyTo: run.message?.replyTo,
+              lastWords: run.lastWords?.text,
+            });
       if (comment !== undefined && reply !== undefined) {
         const late = (yield* Clock.currentTimeMillis) - record.takenAt > TAKEN_BACK_WAIT_MS;
         if (!(yield* linkUp) && !late) return;

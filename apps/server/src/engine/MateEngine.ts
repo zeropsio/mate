@@ -413,14 +413,14 @@ export interface MateEngineService {
         /**
          * A Mate message's runs only: whether this run is the one the message itself opened (its
          * trigger is the message), not a continuation of it; and whether any run of it reached
-         * the agent; whether nobody else wrote into its runs or answered a question there, so their
-         * last words answer it; and what the agent was told with it.
+         * the agent; whether its runs' last words answer it alone, and whole (`messageRunsAlone`); and
+         * the comment whose reply the agent was asked for with it.
          */
         readonly message?: {
           readonly opened: boolean;
           readonly reached: boolean;
           readonly alone: boolean;
-          readonly told?: string;
+          readonly replyTo?: string;
         };
         /**
          * A Mate message's runs only: a session's end cut it while it waited on a question, asked
@@ -432,8 +432,8 @@ export interface MateEngineService {
   >;
   /**
    * The run a person's follow-up on a task went into, by the follow-up's id, and those a restart or a usage limit went
-   * on with, with the agent's last words there; `alone` while nobody else wrote or answered a question in them. None
-   * while no run holds it.
+   * on with, with the agent's last words there; `alone` while they answer it alone, and whole; `replyTo` the comment whose reply
+   * was asked for with it. None while no run holds it.
    */
   readonly taskWord: (find: {
     readonly conversationId: ConversationId;
@@ -443,6 +443,7 @@ export interface MateEngineService {
         readonly ended: boolean;
         readonly completed: boolean;
         readonly alone: boolean;
+        readonly replyTo?: string;
         readonly lastWords?: string;
       }
     | undefined

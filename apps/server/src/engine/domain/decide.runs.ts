@@ -150,8 +150,8 @@ const behindCutWork = (state: ConversationState): boolean =>
  */
 export const admitNext = (b: StepBuilder): void => {
   if (b.state.activeRunId !== null) return;
-  const held = paused(b) || b.state.heldBy !== null || b.state.archived || behindCutWork(b.state);
-  const head = held ? undefined : b.state.queue[0];
+  const held = paused(b) || b.state.heldBy !== null || b.state.archived;
+  const head = held || behindCutWork(b.state) ? undefined : b.state.queue[0];
   if (head === undefined) {
     releaseLostWork(b);
     endStaleTools(b);

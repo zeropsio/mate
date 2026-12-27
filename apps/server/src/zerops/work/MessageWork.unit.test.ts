@@ -24,7 +24,6 @@ import { ZeropsMateState } from "../ZeropsMateState.ts";
 import { ZeropsProjectSigners } from "../ZeropsProjectSigners.ts";
 import { ZeropsStandUpReceipt } from "../ZeropsStandUpReceipt.ts";
 import { ZeropsTurnAdmission } from "../ZeropsTurnAdmission.ts";
-import { COMMENT_REPLY } from "./commentReply.ts";
 import { makeMessageWork, toldOf } from "./MessageWork.ts";
 
 const message = (kind: "ask" | "answer" | "follow-up") =>
@@ -179,11 +178,6 @@ const comment = {
   sentAt: "2026-12-27T06:00:00.000Z",
 } satisfies MateMessage;
 
-// witness: apps/server/src/zerops/work/MessageWork.ts | [message.words, COMMENT_REPLY].join → [message.words].join
-it("WM-COMMENTTOLD: A Mate told of a comment on its change hears that its last message goes under it, for everyone who may open the change; breaks: words meant for its person alone stand on the change", () => {
-  expect(toldOf(comment, OWNER)).toBe(`${comment.words}\n\n${COMMENT_REPLY}`);
-});
-
 // witness: apps/server/src/zerops/work/MessageWork.ts | === "open" && !late) return; → === "open" && late) return;
 it.live(
   "WM-COMMENTREPLY: What a Mate answers a comment on its change stands under the comment before the message ends, posted again after HQ was unreachable; a turn its person wrote into, one they stopped and one their answer carried on post nothing; breaks: the comment stays unanswered on the change, or words for the Mate's person are read by everyone on it",
@@ -194,7 +188,7 @@ it.live(
         runId: "run-1",
         end: { kind: "completed" },
         principal,
-        message: { opened: true, reached: true, alone: true, told: COMMENT_REPLY },
+        message: { opened: true, reached: true, alone: true, replyTo: "c-1" },
         lastWords: { itemId: "i-1", text: "One saves, one sends." },
       };
       const walk = (run: object, statuses: ReadonlyArray<number>) =>
