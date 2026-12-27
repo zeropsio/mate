@@ -43,5 +43,10 @@ export default {
       label: "The same, 1.5 s late, and a page one change older for 50 ms a second after",
     },
     { id: "bench", group: together, label: "The everyday acts' page: three grey boxes on Home" },
+    {
+      id: "bench-agent",
+      group: together,
+      label: "The same, Juno's agent putting a section before Box 2 and back every 2 s",
+    },
   ],
 } as const;

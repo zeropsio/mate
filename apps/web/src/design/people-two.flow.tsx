@@ -21,5 +21,6 @@ export default defineFlow(states, {
     "free-later": twoPeople("free-later"),
     "free-back": twoPeople("free-back"),
     bench: twoPeople("bench"),
+    "bench-agent": twoPeople("bench-agent"),
   },
 });

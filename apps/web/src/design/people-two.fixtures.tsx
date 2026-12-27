@@ -10,6 +10,8 @@
  * `free` the page of `rewrite`, whose things stand free, with no agent at it; in `free-late` and
  * `free-later` there, every step reaches the other Mate 1.5 s and 8 s late; in `free-back` 1.5 s,
  * and a second after each Mira's page shows the one before it again for 50 ms, as a live play's did.
+ * In `bench-agent`, on the everyday acts' three boxes, Juno's agent puts a section before Box 2 and
+ * takes it away every 2 s: whatever a hand holds after it is named anew under the hand.
  */
 
 import type { DesignCanvasProps } from "~/components/zerops/designs/canvas/DesignCanvas";
@@ -38,7 +40,8 @@ export type TwoPeopleKind =
   | "free-late"
   | "free-later"
   | "free-back"
-  | "bench";
+  | "bench"
+  | "bench-agent";
 
 interface SeatAt {
   readonly name: string;
@@ -147,6 +150,10 @@ const BENCH_HOME = `<!doctype html>
 <body class="relative h-[900px] bg-white">
 ${[122, 504, 886].map((left, at) => `  <div class="absolute left-[${String(left)}px] top-[345px] h-[270px] w-[316px] bg-neutral-300" data-name="Box ${String(at + 1)}"></div>\n`).join("")}</body>
 `;
+/** Box 2's start in `BENCH_HOME`, and what Juno's agent puts before it in `bench-agent`. */
+const BOX_TWO = `  <div class="absolute left-[504px]`;
+const BENCH_SECTION = `  <section class="absolute left-[40px] top-[700px] h-[60px] w-[300px] bg-neutral-400" data-name="Section">Agent</section>\n`;
+const BENCH_AGENT_MS = 2000;
 const pageFiles = (home: string): Record<string, string> => ({
   ...Object.fromEntries(
     Object.entries(DESIGN_FILES).filter(([file]) => file.includes("/") || !file.endsWith(".html")),
@@ -187,7 +194,7 @@ export function twoPeople(kind: TwoPeopleKind): { readonly sides: ReadonlyArray<
     return least + chance() * (most - least);
   };
   const mates = designMates(
-    kind === "bench"
+    kind === "bench" || kind === "bench-agent"
       ? pageFiles(BENCH_HOME)
       : kind === "rewrite" || kind.startsWith("free")
         ? rewriteFiles()
@@ -252,6 +259,25 @@ export function twoPeople(kind: TwoPeopleKind): { readonly sides: ReadonlyArray<
         text.replace(agentLine(n - 3), "").replace("</body>", `${line}</body>`),
       );
       setTimeout(write, REWRITE_MS);
+    };
+    agentStarts = () => {
+      agentStarts = () => {};
+      setTimeout(write, REWRITE_FROM_MS);
+    };
+  }
+  // In `bench-agent` Juno's agent puts a section before Box 2 and takes it away again, every
+  // BENCH_AGENT_MS: everything after it is named anew under whoever holds something there.
+  if (kind === "bench-agent") {
+    const juno = mates.get("juno")!;
+    let shown = false;
+    const write = () => {
+      shown = !shown;
+      agentWritesWhole(juno, "home.html", (text) =>
+        shown
+          ? text.replace(BOX_TWO, `${BENCH_SECTION}${BOX_TWO}`)
+          : text.replace(BENCH_SECTION, ""),
+      );
+      setTimeout(write, BENCH_AGENT_MS);
     };
     agentStarts = () => {
       agentStarts = () => {};
