@@ -49,3 +49,16 @@ export const reviewedRepo = (
     repos.find(({ head, hasHead }) => hasHead ?? head != null) ??
     repos.at(0)
   )?.repo;
+
+/**
+ * The repositories of a change there is something to read in, in its own order: where its work is or landed. A
+ * repository it was only opened in is not one.
+ */
+export const readableRepos = (
+  repos: ReadonlyArray<{
+    readonly repo: string;
+    readonly head?: string | null | undefined;
+    readonly landedHead?: string | null | undefined;
+  }>,
+): ReadonlyArray<string> =>
+  repos.flatMap(({ repo, head, landedHead }) => (head == null && landedHead == null ? [] : [repo]));

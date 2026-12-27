@@ -92,7 +92,7 @@ import { githubConnectLocation, githubSettingsOf, repoPageLocation } from "../gi
 import { projectRepositories } from "@t3tools/client-runtime/data/projections/project";
 import { UNREAD_REPOSITORIES } from "~/zerops/projectDoor";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
-import { reviewedRepo } from "@t3tools/client-runtime/zerops/work/changeRepos";
+import { readableRepos, reviewedRepo } from "@t3tools/client-runtime/zerops/work/changeRepos";
 import { changeHoldRepo, standsAtDraft } from "@t3tools/client-runtime/zerops/work/workStep";
 import type { ReviewFrame } from "./ZeropsReview.logic";
 import { useReviewWide, WorkSheetChecksPassed } from "./WorkSheet";
@@ -246,7 +246,9 @@ function AdmittedChangeReview({
       files={side.files}
       frame={frame}
       repoChoice={
-        change.repos.length < 2 ? undefined : { value: side.files.shown.repo, onChange: onRepo }
+        readableRepos(change.repos).length < 2
+          ? undefined
+          : { value: side.files.shown.repo, onChange: onRepo }
       }
       mateNameOf={side.mateNameOf}
       githubSettingsOf={(each) => githubSettingsOf(githubRepos, each)}
@@ -1093,7 +1095,7 @@ export function ChangeReviewView({
   const repoChoice =
     props.repoChoice === undefined ? null : (
       <div className="mb-2">
-        <RepoChoice choice={props.repoChoice} repos={change.repos.map(({ repo }) => repo)} />
+        <RepoChoice choice={props.repoChoice} repos={readableRepos(change.repos)} />
       </div>
     );
   // The screens of the Mate's designs it changes, each before and after, beside its files.

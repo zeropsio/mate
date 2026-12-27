@@ -1,7 +1,13 @@
 import { RECIPE_REPO } from "@t3tools/shared/recipeRepo";
 import { expect, it } from "vite-plus/test";
 
-import { reposRead, reposToldApart, reviewedRepo, sideRepos } from "./changeRepos.ts";
+import {
+  readableRepos,
+  reposRead,
+  reposToldApart,
+  reviewedRepo,
+  sideRepos,
+} from "./changeRepos.ts";
 import { changeHoldRepo } from "./workStep.ts";
 
 // witness: packages/client-runtime/src/zerops/work/changeRepos.ts |     repos.find(({ landing }) => landing === "lands" || landing === "landed") ?? →
@@ -21,6 +27,17 @@ it("R-REVIEW-REPO: Where nobody chose a repository a change's review is of the f
     open({ repo: "api", head: null, landing: "none" }, { repo: "web", head: null }),
     open(),
   ]).toEqual(["web", "web", "web", "web", "api", undefined]);
+});
+
+// witness: packages/client-runtime/src/zerops/work/changeRepos.ts | (head == null && landedHead == null ? [] : [repo]) → [repo]
+it("R-READABLE: A change's files are offered in the repositories its work is or landed in, never in one it was only opened in; breaks: a change opened in one repository with its work in another offers an empty list of files", () => {
+  expect(
+    readableRepos([
+      { repo: "api", head: "a" },
+      { repo: "app", head: null, landedHead: "b" },
+      { repo: "web", head: null, landedHead: null },
+    ]),
+  ).toEqual(["api", "app"]);
 });
 
 // witness: packages/client-runtime/src/zerops/work/changeRepos.ts |   side?.repos ?? (side?.repo →   (side?.repo
