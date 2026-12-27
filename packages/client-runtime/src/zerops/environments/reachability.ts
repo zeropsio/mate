@@ -12,6 +12,7 @@ import type { EnvironmentId } from "@t3tools/contracts";
 import type { AbsenceEvidence } from "../knowledge/known.ts";
 import { serviceStands, type ProjectStatus, type ServiceStatus } from "../platformStatus.ts";
 import { MINIMUM_MATE_SERVER_VERSION, mateServerCompatibility } from "../serverCompatibility.ts";
+import type { ContainerLevel } from "./containerMachine.ts";
 import {
   identityRestartOffered,
   type ContainerVerdict,
@@ -332,18 +333,30 @@ const CONNECTING: Record<ConnectingOn, string> = {
  */
 export const RESTARTING_PHRASE = "This Mate is restarting.";
 
-const RESTARTING_BY: Record<
-  Extract<ContainerVerdict, { readonly level: "restarting" }>["by"],
-  string
-> = {
-  platform: "Zerops is restarting this Mate.",
-  you: "Restarting this Mate.",
-  announced: RESTARTING_PHRASE,
-  update: "Updating this Mate.",
-};
+const UPDATE = { word: "updating", text: "Updating this Mate." } as const;
+const RESTARTING_BY = {
+  platform: { word: "restarting", text: "Zerops is restarting this Mate." },
+  you: { word: "restarting", text: "Restarting this Mate." },
+  announced: { word: "restarting", text: RESTARTING_PHRASE },
+  update: UPDATE,
+} as const;
 
-const noticePhrase = (notice: ContainerNotice): string =>
-  notice.level === "restarting" ? RESTARTING_BY[notice.by] : "Updating this Mate.";
+type ChangeLevel = ContainerNotice | Extract<ContainerLevel, { level: ContainerNotice["level"] }>;
+
+const changeOf = (notice: ChangeLevel) =>
+  notice.level === "restarting" ? RESTARTING_BY[notice.by] : UPDATE;
+
+export const containerChangeOf = (notice: ChangeLevel) => changeOf(notice).word;
+
+export function reachabilityChange(verdict: Reachability | null) {
+  const notice =
+    verdict?.kind === "ready"
+      ? verdict.notice
+      : verdict?.kind === "container"
+        ? noticeOf(verdict.container)
+        : null;
+  return notice !== null && !notice.overdue ? containerChangeOf(notice) : undefined;
+}
 
 /** A container that is down, by how it stands: Start only where it is stopped. */
 const inactivePhrase = (status: ServiceStatus | ProjectStatus): ReachabilityPhrase => {
@@ -376,7 +389,7 @@ const containerPhrase = (
       return phrase("Almost there.");
     case "restarting":
     case "updating":
-      return phrase(noticePhrase(container));
+      return phrase(changeOf(container).text);
     case "inactive":
       return inactivePhrase(container.status);
     // Asking again changes nothing while its flag reads off: Enable is the one way on.
@@ -437,7 +450,7 @@ export function reachabilityPhrase(
         verdict.waitingOn === "mate-link" ? ["try-now"] : [],
       );
     case "ready":
-      return phrase(verdict.notice === null ? null : noticePhrase(verdict.notice));
+      return phrase(verdict.notice === null ? null : changeOf(verdict.notice).text);
     case "no-address":
       return phrase("This Mate has no public address.", ["open-in-zerops"]);
     case "address-unreachable":

@@ -10,9 +10,31 @@ import {
   type EnvironmentEvent,
   type EnvironmentMachine,
 } from "./environmentMachine.ts";
-import { selectReachability } from "./reachability.ts";
+import { mateVoice } from "./mateVoice.ts";
+import { reachabilityPhrase, selectReachability, type Reachability } from "./reachability.ts";
 
 const ENV_A = EnvironmentId.make("env-a");
+
+// witness: packages/client-runtime/src/zerops/environments/reachability.ts | return phrase(changeOf(container).text); → return phrase(RESTARTING_PHRASE);
+it("EN-CHANGEWORDS: The route and link identify an update whether this tab requested it or the Mate announced it.", () => {
+  const local = { level: "updating", overdue: false } as const;
+  const restart = { level: "restarting", overdue: false } as const;
+  const cases: ReadonlyArray<readonly [Reachability, RegExp]> = [
+    [{ kind: "ready", notice: local }, /updating/i],
+    [{ kind: "container", container: local }, /updating/i],
+    [{ kind: "container", container: { ...restart, by: "update" } }, /updating/i],
+    [{ kind: "container", container: { ...restart, by: "announced" } }, /restarting/i],
+    [{ kind: "container", container: { ...restart, by: "platform" } }, /restarting/i],
+    [{ kind: "ready", notice: { ...restart, by: "you" } }, /restarting/i],
+  ];
+  for (const [reachability, word] of cases) {
+    const input = { reachability, nowMs: 0, mateName: "The Mate" };
+    expect(reachabilityPhrase(reachability, input).text).toMatch(word);
+    expect(mateVoice({ ...input, conversationShown: true, heldMs: 0 })).toMatchObject({
+      text: expect.stringMatching(word),
+    });
+  }
+});
 
 interface Step {
   readonly machine: EnvironmentMachine;

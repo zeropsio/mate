@@ -3,8 +3,13 @@
  * surfaces already hold — nothing here reads anything remote. A cue is a fact that holds now; the
  * face plays it when it becomes true while the face is on screen (`mateFaceMoment.logic.ts`).
  */
-import type { ContainerMachine, TargetKey } from "@t3tools/client-runtime/zerops/environments";
-import type { Reachability } from "@t3tools/client-runtime/zerops/environments";
+import {
+  containerChangeOf,
+  reachabilityChange,
+  type ContainerMachine,
+  type Reachability,
+  type TargetKey,
+} from "@t3tools/client-runtime/zerops/environments";
 import type { ThreadStatusKind } from "@t3tools/shared/threadStatus";
 import type { ExecutionEnvironmentUpdate } from "@t3tools/contracts";
 
@@ -105,7 +110,7 @@ export function standUpDoneCue(previous: string, next: string): MateFaceCue | un
     : undefined;
 }
 
-/** Whether a Mate's container is restarting, said by its link's verdict either way it can be. */
+/** The face follows the restart itself, even when the Mate restarts for an update. */
 export function mateRestarting(reachability: Reachability | null): boolean {
   if (reachability === null) return false;
   if (reachability.kind === "container") return reachability.container.level === "restarting";
@@ -121,38 +126,16 @@ export function mateUpdateRunning(answer: ExecutionEnvironmentUpdate | null | un
   return phase !== undefined && LOADER_SWITCHING.has(phase);
 }
 
-/**
- * Whether a Mate is updating, as its row, its face and the conversation's banner say it ("… is
- * updating to the new version"): the connected Mate says its updater runs, an update it may have
- * taken by itself; or its link holds our update's level, on its way, never past its cap — then its
- * link's own words.
- */
+/** A connected Mate can report its own update before the socket closes. */
 export function mateUpdating(
   reachability: Reachability | null,
   live: ExecutionEnvironmentUpdate | null | undefined,
 ): boolean {
   if (mateUpdateRunning(live)) return true;
-  if (reachability === null) return false;
-  const level =
-    reachability.kind === "container"
-      ? reachability.container
-      : reachability.kind === "ready"
-        ? reachability.notice
-        : null;
-  return (
-    (level?.level === "updating" || (level?.level === "restarting" && level.by === "update")) &&
-    !level.overdue
-  );
+  return reachabilityChange(reachability) === "updating";
 }
 
-/**
- * Whether a Mate's row and card say it is away, and which word: its container's own level, read by
- * its target, which holds from the press until the Mate is proven back, with or without a socket to
- * it. A restart its Mate announced for its update — its release loader switching it in place, the
- * service never restarted — is `updating`; any other restart (a person's press, the platform's, a
- * restart the Mate announced) is `restarting`. Past the cap they stop saying it.
- */
-export type MateAwayWord = "restarting" | "updating";
+export type MateAwayWord = ReturnType<typeof containerChangeOf>;
 
 export function mateAwaySaid(
   containers: ReadonlyMap<TargetKey, ContainerMachine>,
@@ -161,7 +144,7 @@ export function mateAwaySaid(
   const container = containers.get(key);
   const state = container?.state;
   if (state?.level !== "restarting" || container?.overdue === true) return undefined;
-  return state.by === "update" ? "updating" : "restarting";
+  return containerChangeOf(state);
 }
 
 /** Where a restart is, for the beat it ends on: how many restarts came back while watched. */

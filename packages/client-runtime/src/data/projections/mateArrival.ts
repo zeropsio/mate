@@ -11,6 +11,7 @@ import {
   isTerminalReachability,
   opensQuietly,
   type Reachability,
+  reachabilityChange,
   reachabilityPhrase,
 } from "../../zerops/environments/reachability.ts";
 import type { MateLink } from "../../zerops/environments/mateLink.ts";
@@ -716,12 +717,7 @@ export function mateNoticeDecision(input: {
 }) {
   const { reachability } = input;
   const surface = input.conversationShown ? ("banner" as const) : ("stage" as const);
-  const notice =
-    reachability?.kind === "ready"
-      ? reachability.notice
-      : reachability?.kind === "container"
-        ? reachability.container
-        : null;
+  const change = reachabilityChange(reachability);
   const namedRefusal = isNamedChiefRefusal(reachability);
   const containerRecovery =
     namedRefusal || input.recovery === undefined
@@ -765,8 +761,8 @@ export function mateNoticeDecision(input: {
         ? "access"
         : recovery !== null
           ? "recovery"
-          : (notice?.level === "restarting" || notice?.level === "updating") && !notice.overdue
-            ? notice.level
+          : change !== undefined
+            ? change
             : reachability === null || opensQuietly(reachability)
               ? input.conversationShown
                 ? "none"

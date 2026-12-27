@@ -20,8 +20,9 @@
  * (gone, replaced) is the route's own view, not the link's voice. Pure.
  */
 import {
+  containerChangeOf,
+  reachabilityChange,
   reachabilityPhrase,
-  type ContainerNotice,
   type Reachability,
   type ReachabilityAction,
 } from "./reachability.ts";
@@ -60,12 +61,6 @@ export interface MateVoiceInput {
   readonly mateName: string;
 }
 
-/** A restart or an update, in the Mate's name. */
-const containerWords = (notice: ContainerNotice, name: string): string =>
-  notice.level === "updating" || notice.by === "update"
-    ? `${name} is updating.`
-    : `${name} is restarting.`;
-
 /** What the link says, and where (the module's table). */
 export function mateVoice(input: MateVoiceInput): MateVoice {
   const { reachability, conversationShown, heldMs, nowMs, mateName } = input;
@@ -97,15 +92,10 @@ export function mateVoice(input: MateVoiceInput): MateVoice {
     case "ready":
       return reachability.notice === null
         ? NONE
-        : speak(containerWords(reachability.notice, mateName));
+        : speak(`${mateName} is ${containerChangeOf(reachability.notice)}.`);
     case "container": {
-      const container = reachability.container;
-      if (
-        (container.level === "restarting" || container.level === "updating") &&
-        !("overdue" in container && container.overdue === true)
-      ) {
-        return speak(containerWords(container, mateName));
-      }
+      const change = reachabilityChange(reachability);
+      if (change !== undefined) return speak(`${mateName} is ${change}.`);
       const phrase = reachabilityPhrase(reachability, { nowMs, mateName });
       return speak(phrase.text, phrase.actions);
     }

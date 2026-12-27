@@ -1,7 +1,54 @@
+import {
+  containerVerdict,
+  initialContainer,
+  initialEnvironment,
+  selectReachability,
+  transitionContainer,
+  type ContainerEvent,
+} from "@t3tools/client-runtime/zerops/environments";
 import { expect, it } from "vite-plus/test";
 
 import { spokenPastTimestamp } from "../timestampFormat";
 import { mateNoticeVoice } from "./mateNoticeVoice";
+
+// witness: packages/client-runtime/src/data/projections/mateArrival.ts | ? change → ? (reachability?.kind === "container" ? reachability.container.level : change)
+it("CDS-UPDATE-NOTICE: If the socket or HQ announces an update, the conversation banner and opening stage both say updating.", () => {
+  const connected = { type: "LINK", connected: true } as const;
+  const close = { type: "LINK", connected: false, mateClosed: "restart" } as const;
+  const update = { type: "HQ", presence: "updating" } as const;
+  const check = (word: string, ...events: ContainerEvent[]) => {
+    let machine = initialContainer();
+    let ms = 0;
+    for (const event of events) {
+      ms += 1;
+      machine = transitionContainer(machine, event, {
+        now: { wall: ms, mono: ms },
+        watched: true,
+      }).state;
+    }
+    const reachability = selectReachability(
+      { ...initialEnvironment({ record: null }), container: containerVerdict(machine) },
+      null,
+    );
+    for (const conversationShown of [true, false]) {
+      const voice = mateNoticeVoice({
+        reachability,
+        conversationShown,
+        nowMs: ms,
+        mateName: "The Mate",
+      });
+      expect(voice).toMatchObject({
+        surface: conversationShown ? "banner" : "stage",
+        headline: expect.stringContaining(word),
+      });
+    }
+  };
+  check("updating", connected, { ...close, mateClosed: "update" });
+  check("updating", update);
+  check("updating", connected, close, update);
+  check("updating", connected, update, close);
+  check("restarting", connected, close);
+});
 
 // witness: apps/web/src/zerops/mateNoticeVoice.ts | const lastKnown = surface === "banner" ? undefined : input.lastKnown; → const lastKnown = input.lastKnown;
 it("CDS-CONVERSATION-NOTICE: A stopped Mate's notice over its conversation says it is stopped and how to start it, and only where no conversation is shown what it was last known to do; breaks: the banner repeats, cut short, the answer standing right above it", () => {

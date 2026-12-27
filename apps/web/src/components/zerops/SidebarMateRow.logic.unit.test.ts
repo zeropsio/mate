@@ -7,6 +7,7 @@ import {
   transitionContainer,
   type ContainerEvent,
   type ContainerMachine,
+  type Reachability,
   type TargetKey,
 } from "@t3tools/client-runtime/zerops/environments";
 import {
@@ -285,7 +286,22 @@ it("MN-STOP-OVER-AWAY: A Mate whose computer stops, is off or starts says so whi
   expect(second("stopped")).toMatchObject({ kind: "stop", text: "Stopped" });
 });
 
-// witness: apps/web/src/zerops/mateMoments.logic.ts | return state.by === "update" ? "updating" : "restarting"; → return "restarting";
+// witness: apps/web/src/zerops/mateMoments.logic.ts | return reachabilityChange(reachability) === "updating"; → return reachability?.kind === "ready" && reachabilityChange(reachability) === "updating";
+it("MN-UPDATELINK: The Mate page shows a link's update with or without a socket until the deadline passes.", () => {
+  const local = { level: "updating", overdue: false } as const;
+  const announced = { level: "restarting", by: "update", overdue: false } as const;
+  const cases: ReadonlyArray<readonly [Reachability, boolean]> = [
+    [{ kind: "ready", notice: local }, true],
+    [{ kind: "container", container: local }, true],
+    [{ kind: "container", container: announced }, true],
+    [{ kind: "ready", notice: { ...local, overdue: true } }, false],
+    [{ kind: "container", container: { ...local, overdue: true } }, false],
+    [{ kind: "container", container: { ...announced, by: "announced" } }, false],
+  ];
+  for (const [link, updating] of cases) expect(mateUpdating(link, null)).toBe(updating);
+});
+
+// witness: apps/web/src/zerops/mateMoments.logic.ts | return containerChangeOf(state); → return state.level;
 it("MN-UPDATING: A Mate its release loader switches to a new version in place reads Updating… on its row and card, and a Restart its person pressed reads Restarting…; breaks: every version update says the Mate is restarting", () => {
   const key = "p1:s1" as TargetKey;
   const at = (ms: number) => ({ wall: ms, mono: ms });
