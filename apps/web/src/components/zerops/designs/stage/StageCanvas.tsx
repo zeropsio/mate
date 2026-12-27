@@ -363,9 +363,9 @@ export function StageCanvas() {
         state.drag !== before.drag ||
         state.standing !== before.standing ||
         state.walkingIn !== before.walkingIn ||
-        // A page's empty blocks are drawn by name in its frame while somebody draws.
-        state.hands !== before.hands ||
-        (state.hands.length > 0 && state.files !== before.files) ||
+        // A page's empty blocks are drawn by name in its frame while an agent is at work.
+        state.working !== before.working ||
+        (state.working && state.files !== before.files) ||
         state.framed !== before.framed ||
         state.previewing !== before.previewing ||
         state.zoomHeld !== before.zoomHeld ||

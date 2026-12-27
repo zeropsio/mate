@@ -10,10 +10,10 @@ import type { DesignSession } from "../designSession";
 const BLOCKS = new Set(["section", "header", "footer", "main", "article", "aside", "nav", "form"]);
 
 export function showsEmptyBlocks(
-  state: Pick<DesignSession, "hands" | "waitingHands" | "tree">,
+  state: Pick<DesignSession, "working" | "tree">,
   screen: string,
 ): boolean {
-  if (state.hands.length === 0 && state.waitingHands.length === 0) return false;
+  if (!state.working) return false;
   const tree = state.tree(screen);
   if (tree === null) return false;
   for (const node of tree.nodes.values())

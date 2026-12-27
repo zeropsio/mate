@@ -719,17 +719,20 @@ const phoneWhole = (page: (typeof HELPER_PAGES)[number]) =>
     : page.whole.replace("width=1440", "width=390").replace("</title>", ", phone</title>");
 
 /** A page as a Mate's outline stands before its helper draws it: its header and empty blocks. */
-const outlineOf = (title: string, width = 1440) =>
-  new URLSearchParams(globalThis.location?.search ?? "").get("frame") === "plain"
+const outlineOf = (title: string, width = 1440) => {
+  const frame = new URLSearchParams(globalThis.location?.search ?? "").get("frame");
+  // `frame=bands`: the theme came after the frame, its blocks taking the page's colours.
+  const band = frame === "bands" ? ' class="bg-brand"' : "";
+  return frame === "plain" || frame === "bands"
     ? // `frame=plain`: as the guide's first step has an agent write it, its blocks bare.
       `<!doctype html>
 <title>${title}</title>
 <meta name="viewport" content="width=${width}" />
 <body>
   <header data-name="Header" style="min-height:80px"></header>
-  <section data-name="Heading" style="min-height:640px"></section>
+  <section data-name="Heading"${band} style="min-height:640px"></section>
   <section data-name="Content" style="min-height:900px"></section>
-  <section data-name="More" style="min-height:400px"></section>
+  <section data-name="More"${band} style="min-height:400px"></section>
 </body>
 `
     : `<!doctype html>
@@ -742,6 +745,7 @@ const outlineOf = (title: string, width = 1440) =>
   <section data-name="More" class="mx-20 my-8 h-40 rounded-3xl border border-line bg-card"></section>
 </body>
 `;
+};
 
 /** Ben's page Ana deleted, with his line in it; the page an agent made under its name since. */
 const BENS_MENU = HOME.replace("<title>Home</title>", "<title>Menu</title>").replace(
@@ -1336,6 +1340,14 @@ export function canvasScene(kind: CanvasSceneKind): DesignCanvasProps {
       ofFace: "sky",
       writing: false,
     });
+    // `think=N`: Juno thinks N seconds first, at work but on no page, before its helpers start.
+    const thinks = Number(asked.get("think") ?? "0") * 1000;
+    if (thinks > 0) {
+      setTimeout(() => {
+        hands = [{ ...juno, waiting: false }];
+        session?.getState().sync(sourceNow());
+      }, HELPERS_START_MS / 2);
+    }
     setTimeout(() => {
       // Each reads first (its guide, the theme), then thinks until it writes.
       hands = [juno, ...HELPER_PAGES.map((page) => ({ ...helper(page), step: "read" }))];
@@ -1366,7 +1378,7 @@ export function canvasScene(kind: CanvasSceneKind): DesignCanvasProps {
         });
         session?.getState().sync(sourceNow());
       }, 1600);
-    }, HELPERS_START_MS);
+    }, HELPERS_START_MS + thinks);
     for (const [at, page] of HELPER_PAGES.entries()) {
       setTimeout(() => {
         const next = new Map(files).set(page.file, agentWrote(page.file, page.whole));
@@ -1374,14 +1386,14 @@ export function canvasScene(kind: CanvasSceneKind): DesignCanvasProps {
           next.set(phoneOf(page.file), agentWrote(phoneOf(page.file), phoneWhole(page)));
         files = next;
         session?.getState().sync(sourceNow());
-      }, HELPER_WRITES_MS[at]);
+      }, HELPER_WRITES_MS[at]! + thinks);
     }
     setTimeout(
       () => {
         hands = [];
         session?.getState().sync(sourceNow());
       },
-      HELPER_WRITES_MS[HELPER_WRITES_MS.length - 1]! + HELPERS_END_MS,
+      HELPER_WRITES_MS[HELPER_WRITES_MS.length - 1]! + HELPERS_END_MS + thinks,
     );
   };
   /**

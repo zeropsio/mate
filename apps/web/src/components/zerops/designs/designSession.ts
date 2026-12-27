@@ -517,6 +517,13 @@ export interface DesignSessionState {
    * pointer waits at the design's edge with their name until they draw.
    */
   readonly waitingHands: ReadonlyArray<DesignHand>;
+  /**
+   * An agent is at work in the design: a turn of this Mate's that drew or works here runs (its
+   * writers, placed or not, waiting for subagents or thinking), or another Mate tells hands here.
+   * While it holds, what the page will hold is drawn calm (a frame's named blocks, a component
+   * not drawn yet), and nothing that stands moves by itself.
+   */
+  readonly working: boolean;
   /** What the conversation beside the canvas has its Mate do now (`DesignSource.doing`). */
   readonly doing: { readonly conversation: string; readonly words: string } | null;
   /**
@@ -3048,6 +3055,7 @@ export function createDesignSession(
       // Nothing is read yet: every hand waits until the first files say where.
       hands: NO_PLACED_HANDS,
       waitingHands: notYetDrawing(source.hands, NO_PLACED_HANDS, source.doing ?? null),
+      working: source.hands.length > 0,
       doing: source.doing ?? null,
       askedScreen: null,
       files: new Map(),
@@ -3293,6 +3301,7 @@ export function createDesignSession(
           pagesOffered: next.bringPage !== undefined,
           fontsFound: next.findFonts !== undefined,
           hands: placed,
+          working: next.hands.length > 0 || theirs.length > 0,
           waitingHands: notYetDrawing(
             theirs.length === 0 ? next.hands : [...next.hands, ...theirs],
             placed,

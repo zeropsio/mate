@@ -165,8 +165,8 @@ export function useLiveScreens(store: DesignSessionStore) {
         state.previewing !== before.previewing ||
         state.moving !== before.moving ||
         state.screens !== before.screens ||
-        state.waitingHands !== before.waitingHands ||
-        (state.hands.length > 0 && state.files !== before.files)
+        state.working !== before.working ||
+        (state.working && state.files !== before.files)
       ) {
         settle();
       }

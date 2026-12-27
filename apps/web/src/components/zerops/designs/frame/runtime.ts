@@ -151,15 +151,15 @@ function frameRuntime(
     'html[data-mate-drawing] :is([data-mate-missing*="footer" i]){min-height:160px}' +
     'html[data-mate-drawing] :is([data-mate-missing*="card" i],[data-mate-missing*="tile" i]){min-height:280px}' +
     'html[data-mate-drawing] :is([data-mate-missing*="button" i],[data-mate-missing*="btn" i],[data-mate-missing*="badge" i],[data-mate-missing*="chip" i],[data-mate-missing*="tag" i]){display:inline-block!important;min-width:120px;min-height:40px;border-radius:999px}' +
-    // While somebody draws, a named block of a page with nothing in it yet (a frame's) is a calm
-    // block with its name, in the page's own ink, light or dark: never in the file, nor in a
-    // picture or a copy of the page (`data-mate-frames` is the live page's alone), and gone the
-    // moment it holds something. A block written empty on purpose stands as written once nobody draws.
-    // One block from the next by tint, so a frame reads as its bands far out too, where a line or
-    // a name is under a pixel.
-    "html[data-mate-frames] :is(section,header,footer,main,article,aside,nav,form)[data-name]:empty{background:color-mix(in srgb,currentColor 5%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,currentColor 8%,transparent)}" +
-    "html[data-mate-frames] :is(section,header,footer,main,article,aside,nav,form)[data-name]:empty:nth-child(even){background:color-mix(in srgb,currentColor 10%,transparent)}" +
-    "html[data-mate-frames] :is(section,header,footer,main,article,aside,nav,form)[data-name]:empty::before{content:attr(data-name);display:block;padding:24px 32px;font:500 24px/32px ui-sans-serif,system-ui,sans-serif;color:color-mix(in srgb,currentColor 40%,transparent)}" +
+    // While an agent is at work, a named block of a page with nothing in it yet (a frame's) has a
+    // calm veil over it with its name, in the page's own ink, light or dark: over the block's own
+    // look (its colour, its picture), never instead of it, out of its layout; never in the file,
+    // nor in a picture or a copy of the page (`data-mate-frames` is the live page's alone); gone
+    // the moment the block holds something. Every second block's veil is twice as strong, so a
+    // frame reads as its bands far out too, where a line or a name is under a pixel.
+    "html[data-mate-frames] :is(section,header,footer,main,article,aside,nav,form)[data-name]:empty{contain:layout}" +
+    "html[data-mate-frames] :is(section,header,footer,main,article,aside,nav,form)[data-name]:empty::before{content:attr(data-name);position:absolute;inset:0;pointer-events:none;padding:24px 32px;font:500 24px/32px ui-sans-serif,system-ui,sans-serif;color:color-mix(in srgb,currentColor 40%,transparent);background:color-mix(in srgb,currentColor 5%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,currentColor 8%,transparent);border-radius:inherit}" +
+    "html[data-mate-frames] :is(section,header,footer,main,article,aside,nav,form)[data-name]:empty:nth-child(even)::before{background:color-mix(in srgb,currentColor 10%,transparent)}" +
     "[data-mate-editing]{outline:none!important;cursor:text}" +
     // The browser breaks long words of what is written in (`overflow-wrap: break-word` for every
     // contenteditable): words typed stand as they will stand after, by the page's own rule.

@@ -406,8 +406,7 @@ export const ScreenFrame = memo(function ScreenFrame({
     });
     // A picture a Mate is still making is no failure: while anybody draws, its missing file
     // waits, and is said only if their turn ends without it.
-    const drawing = (state: DesignSession) =>
-      state.hands.length > 0 || state.waitingHands.length > 0;
+    const drawing = (state: DesignSession) => state.working;
     const named = (files: Iterable<string>, name: string) =>
       name !== "" && [...files].some((file) => file === name || file.endsWith(`/${name}`));
     // One put into the design a moment ago waits for the design's list to hold it: a page drawn
