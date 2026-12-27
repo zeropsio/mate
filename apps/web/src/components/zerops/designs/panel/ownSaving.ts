@@ -38,3 +38,50 @@ export function ownSaving(
   const answered = held.answered ?? now.now;
   return now.now - answered > OWN_SAVING_MS ? null : { ...held, answered };
 }
+
+/**
+ * How long a person's work stands unsaved after their last act before the sign says so. A Mate
+ * saves a lone act a second after the drawing rests, a run of acts three seconds after, and the
+ * save itself takes one to three more: measured live, 1.9 to 5.8 s from the act to saved.
+ */
+export const SAVING_QUIET_MS = 10_000;
+/**
+ * How long anything stands unsaved, however busy the drawing, before the sign says so: a Mate
+ * saves a design drawn on without a pause at least every twenty seconds, and the save takes more.
+ */
+export const SAVING_LONGEST_MS = 30_000;
+
+/** A spell of unsaved work: since when, and the person's last write in it. */
+export interface SavingSpell {
+  readonly from: number;
+  /** Null: none of theirs, only the Mate's own saving (an agent's drawing). */
+  readonly last: number | null;
+  readonly writing: boolean;
+}
+
+/**
+ * The spell of unsaved work as it stands now: it begins when saving does, takes each of the
+ * person's writes as it begins, and ends with the saving. The same spell while nothing changed.
+ */
+export function savingSpell(
+  spell: SavingSpell | null,
+  now: { readonly saving: boolean; readonly writing: boolean; readonly now: number },
+): SavingSpell | null {
+  if (!now.saving) return null;
+  if (spell !== null && spell.writing === now.writing) return spell;
+  return {
+    from: spell?.from ?? now.now,
+    last: now.writing ? now.now : (spell?.last ?? null),
+    writing: now.writing,
+  };
+}
+
+/**
+ * When the sign says the spell's saving: once its work stood unsaved longer than a save ordinarily
+ * takes. Until then the sign keeps what it said, as nothing in it has changed for anybody else.
+ */
+export const savingSaidAt = (spell: SavingSpell): number =>
+  Math.min(
+    spell.from + SAVING_LONGEST_MS,
+    spell.last === null ? Infinity : spell.last + SAVING_QUIET_MS,
+  );

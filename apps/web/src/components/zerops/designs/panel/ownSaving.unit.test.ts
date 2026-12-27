@@ -1,6 +1,12 @@
 import { expect, it } from "vite-plus/test";
 
-import { ownSaving, type OwnSaving } from "./ownSaving";
+import {
+  ownSaving,
+  savingSaidAt,
+  savingSpell,
+  type OwnSaving,
+  type SavingSpell,
+} from "./ownSaving";
 
 // witness: apps/web/src/components/zerops/designs/panel/ownSaving.ts | if (saved?._tag !== "saved" || at !== held.at) return null; → if (saved?._tag === "saved" && at !== held.at) return null;
 it("DP-OWNSAVING: What a person drew is said as saving from their write until the Mate says it saves or saved anew, or says nothing for the client's bound; never saved between the answer and the Mate's word; breaks: Ana draws a box and takes it back at once, the Mate saves nothing, and her sign says Saving, Merge gone, for twenty seconds", () => {
@@ -66,4 +72,64 @@ it("DP-OWNSAVING: What a person drew is said as saving from their write until th
       { writing: false, saved: at(T0), now: 100, path: "design/other" },
     ]),
   ).toEqual([true, false]);
+});
+
+// witness: apps/web/src/components/zerops/designs/panel/ownSaving.ts | spell.last === null ? Infinity : spell.last + SAVING_QUIET_MS, → spell.last === null ? Infinity : spell.from + SAVING_QUIET_MS,
+it("DP-QUIETSAVING: While a person's work saves as a Mate ordinarily saves it, the sign keeps what it said; it says Saving once their work stood unsaved ten seconds after their last act, or anything thirty seconds however busy the drawing; breaks: Ana nudges and the bar jumps to Saving and back with every act, or a save that never comes is never said", () => {
+  /** Moments of saving and the person's writing: at each, whether the sign says Saving. */
+  const play = (
+    moments: ReadonlyArray<{
+      readonly saving: boolean;
+      readonly writing: boolean;
+      readonly now: number;
+    }>,
+  ) => {
+    let spell: SavingSpell | null = null;
+    return moments.map((one) => {
+      spell = savingSpell(spell, one);
+      return spell !== null && one.now >= savingSaidAt(spell);
+    });
+  };
+  // One act saved in four seconds: never said.
+  expect(
+    play([
+      { saving: true, writing: true, now: 0 },
+      { saving: true, writing: false, now: 80 },
+      { saving: true, writing: false, now: 3_900 },
+      { saving: false, writing: false, now: 4_000 },
+    ]),
+  ).toEqual([false, false, false, false]);
+  // Acts every few seconds, the Mate saving all along: said only ten seconds after the last.
+  expect(
+    play([
+      { saving: true, writing: true, now: 0 },
+      { saving: true, writing: false, now: 80 },
+      { saving: true, writing: true, now: 5_000 },
+      { saving: true, writing: false, now: 5_080 },
+      { saving: true, writing: true, now: 9_000 },
+      { saving: true, writing: false, now: 9_080 },
+      { saving: true, writing: false, now: 18_000 },
+      { saving: true, writing: false, now: 19_000 },
+    ]),
+  ).toEqual([false, false, false, false, false, false, false, true]);
+  // Drawn on without a pause and never saved: said at thirty seconds.
+  expect(
+    play(
+      Array.from({ length: 31 }, (_, second) => ({
+        saving: true,
+        writing: second % 2 === 0,
+        now: second * 1_000,
+      })),
+    ).indexOf(true),
+  ).toBe(30);
+  // Saved, then a new act: its own spell, from that act.
+  expect(
+    play([
+      { saving: true, writing: true, now: 0 },
+      { saving: false, writing: false, now: 4_000 },
+      { saving: true, writing: true, now: 20_000 },
+      { saving: true, writing: false, now: 29_000 },
+      { saving: true, writing: false, now: 30_000 },
+    ]),
+  ).toEqual([false, false, false, false, true]);
 });

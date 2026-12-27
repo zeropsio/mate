@@ -434,6 +434,8 @@ const canvasOf = (
     <DesignSign
       name={name}
       onStep={async () => "No answer yet: try again in a moment"}
+      // As the panel keeps it: the saving's room at rest, the word before it while saving.
+      room={scene.standing.saving === true ? "Not merged yet" : "Saving"}
       standing={scene.standing}
     />
   ),
@@ -976,6 +978,19 @@ export const designsScenes = {
       moving: false,
       held: false,
       listed: true,
+    },
+  }),
+  "saving-long": scene({
+    ...base,
+    open: CHECKOUT_PATH,
+    standing: {
+      word: "Saving",
+      line: null,
+      step: null,
+      moving: true,
+      held: false,
+      listed: true,
+      saving: true,
     },
   }),
   chip: scene({ ...base, open: CHECKOUT_PATH, pointed: HERO, chip: true }),

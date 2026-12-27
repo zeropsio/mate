@@ -3,7 +3,7 @@
  * means and the one press that takes the design further. It saves by itself, so nothing here saves.
  */
 import type { DesignStanding, DesignStep } from "@t3tools/client-runtime/zerops/designStanding";
-import { CloudCheckIcon, CloudOffIcon } from "lucide-react";
+import { CloudCheckIcon, CloudIcon, CloudOffIcon } from "lucide-react";
 import { useContext, useState } from "react";
 
 import { Button } from "~/components/ui/button";
@@ -17,6 +17,11 @@ import { BarGiveWay, SIGN_FOLDED } from "../canvas/barGiveWay";
 export function DesignSign(props: {
   readonly name: string;
   readonly standing: DesignStanding;
+  /**
+   * A word it may say next whose room it keeps (the saving's, or the one it said before it), so
+   * that its words coming and going move nothing beside it.
+   */
+  readonly room?: string | undefined;
   readonly onOpen?: (open: boolean) => void;
   /** Answers why it could not, or null once it is done. */
   readonly onStep: (step: DesignStep) => Promise<string | null>;
@@ -49,13 +54,24 @@ export function DesignSign(props: {
         }
       >
         {going || standing.moving ? (
-          <Spinner size="xs" />
+          <Spinner />
         ) : standing.held ? (
           <CloudOffIcon aria-hidden="true" />
-        ) : (
+        ) : standing.same ? (
           <CloudCheckIcon aria-hidden="true" />
+        ) : (
+          <CloudIcon aria-hidden="true" />
         )}
-        {folded ? null : <span>{standing.word}</span>}
+        {folded ? null : props.room === undefined || props.room === standing.word ? (
+          <span>{standing.word}</span>
+        ) : (
+          <span className="grid justify-items-start">
+            <span className="[grid-area:1/1]">{standing.word}</span>
+            <span aria-hidden className="invisible [grid-area:1/1]">
+              {props.room}
+            </span>
+          </span>
+        )}
       </PopoverTrigger>
       <PopoverPopup align="start" side="bottom" sideOffset={8} width="lg">
         <div className="flex flex-col gap-3">

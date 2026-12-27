@@ -46,6 +46,11 @@ export default {
     { id: "juno-draws", group: open, label: "While Juno draws: its change after my third" },
     { id: "deleted", group: open, label: "A colleague deleted it while it was open here" },
     { id: "newer-than-draft", group: open, label: "Drawn on since its Draft went to review" },
+    {
+      id: "saving-long",
+      group: open,
+      label: "Drawn on, and not saved after longer than a save takes: it says Saving in its room",
+    },
     { id: "chip", group: open, label: "The Hero pointed at: a chip in the composer" },
     { id: "sent", group: open, label: "The message sent with its chip" },
     { id: "at", group: open, label: "@b in the composer: the Bag, the Button, then files" },

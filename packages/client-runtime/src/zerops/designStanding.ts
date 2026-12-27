@@ -30,6 +30,13 @@ export interface DesignStanding {
    * in a Draft, only with a Mate); false where it says only that it is saved.
    */
   readonly listed: boolean;
+  /** It is the word of the saving under way (`SAVING`). */
+  readonly saving?: true;
+  /**
+   * It says the design stands as the project, the merged code or its Draft holds it: never said
+   * over a drawing not saved yet, and the only word its mark says saved beside.
+   */
+  readonly same?: true;
 }
 
 const BRING_IN = { does: "bring-in", label: "Bring it in" } as const;
@@ -43,10 +50,15 @@ const at = (word: string, line: string | null = null): DesignStanding => ({
   listed: true,
 });
 
+/** What the sign says while the design is being saved. */
+export const SAVING = "Saving";
+const saving = (): DesignStanding => ({ ...at(SAVING), moving: true, saving: true });
+
 /** Saved and nothing more to say of it: its canvas says so, the list leaves it out. */
 const onlySaved = (line: string | null = null): DesignStanding => ({
   ...at("Saved", line),
   listed: false,
+  same: true,
 });
 
 /**
@@ -104,9 +116,9 @@ export function designStanding(
       }),
       held: true,
     };
-  if (moment?.writing === true && mayDraw) return { ...at("Saving"), moving: true };
+  if (moment?.writing === true && mayDraw) return saving();
   if (saved === undefined) return null;
-  if (saved._tag === "saving") return { ...at("Saving"), moving: true };
+  if (saved._tag === "saving") return saving();
   if (saved._tag === "waiting")
     return {
       ...at(
@@ -143,8 +155,8 @@ export function designStanding(
     const draft = `Draft #${String(number)}`;
     if (holds && !newer)
       return place.main === "apart" || place.main === "behind"
-        ? offered(`In ${draft}`, "The merged one changed too.", BRING_IN)
-        : at(`In ${draft}`, `It merges with the Draft “${title}”.`);
+        ? { ...offered(`In ${draft}`, "The merged one changed too.", BRING_IN), same: true }
+        : { ...at(`In ${draft}`, `It merges with the Draft “${title}”.`), same: true };
     return offered(
       holds ? `Newer than ${draft}` : `Not in ${draft}`,
       "Adding it sends the Draft back to review.",
@@ -171,7 +183,7 @@ export function designStanding(
     case "ahead":
       return offered("Newer than merged", drawnLast ?? "Merging adds what was drawn since.", merge);
     case "same":
-      return at("Merged");
+      return { ...at("Merged"), same: true };
     case "behind":
       return offered(
         "Merged one is newer",

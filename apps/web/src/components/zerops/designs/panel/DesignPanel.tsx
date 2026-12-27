@@ -5,7 +5,12 @@
  */
 import { designFileKind, folderInWords } from "@t3tools/shared/design/format";
 import { loadDesignStyle } from "@t3tools/shared/design/styles";
-import { designStanding, type DesignStep } from "@t3tools/client-runtime/zerops/designStanding";
+import {
+  designStanding,
+  SAVING,
+  type DesignStanding,
+  type DesignStep,
+} from "@t3tools/client-runtime/zerops/designStanding";
 import { drewSince } from "@t3tools/client-runtime/zerops/designSitting";
 import { failureWords } from "@t3tools/shared/failureWords";
 import { agoWords } from "@t3tools/shared/timeWords";
@@ -51,7 +56,14 @@ import {
   useDesignMateRestarting,
   useOpenMadeHere,
 } from "./designData";
-import { OWN_SAVING_MS, ownSaving, type OwnSaving } from "./ownSaving";
+import {
+  OWN_SAVING_MS,
+  ownSaving,
+  savingSaidAt,
+  savingSpell,
+  type OwnSaving,
+  type SavingSpell,
+} from "./ownSaving";
 import { DesignDrawers } from "./DesignDrawers";
 import { heldSession, holdSession } from "../canvas/heldSessions";
 import { DesignInTime } from "./DesignInTime";
@@ -193,6 +205,41 @@ function useOwnSaving(
     return () => clearTimeout(bound);
   }, [answered, ask]);
   return next !== null;
+}
+
+/**
+ * The design's sign as the bar says it: while saving goes as it ordinarily does, what it said
+ * before stays, unless that said the drawing is saved (`same`); the word comes once work stood
+ * unsaved longer than ordinary (`savingSaidAt`), or as the person opens the sign to read it.
+ * `room`: the other word whose room the sign keeps, so neither coming nor going moves anything.
+ */
+function useQuietSign(
+  canvas: DesignSessionStore | null,
+  now: DesignStanding | null,
+  open: boolean,
+): { readonly standing: DesignStanding | null; readonly room: string | undefined } {
+  const writing = useSyncExternalStore(
+    useCallback((told: () => void) => canvas?.subscribe(told) ?? (() => {}), [canvas]),
+    () => canvas?.getState().writing ?? false,
+  );
+  const saving = now?.saving === true;
+  const [spell, setSpell] = useState<SavingSpell | null>(null);
+  const next = savingSpell(spell, { saving, writing, now: Date.now() });
+  if (next !== spell) setSpell(next);
+  const [rest, setRest] = useState<DesignStanding | null>(null);
+  if (!saving && now !== null && (now.word !== rest?.word || now.line !== rest.line)) setRest(now);
+  const saidAt = next === null ? null : savingSaidAt(next);
+  // Asked again as the spell's work has stood unsaved too long.
+  const ask = useState(0)[1];
+  useEffect(() => {
+    if (saidAt === null) return;
+    const bound = setTimeout(() => ask((one) => one + 1), Math.max(0, saidAt - Date.now()) + 1);
+    return () => clearTimeout(bound);
+  }, [saidAt, ask]);
+  const quiet =
+    saving && saidAt !== null && Date.now() < saidAt && !open && rest !== null && !rest.same;
+  const standing = quiet ? rest : now;
+  return { standing, room: standing?.saving === true ? rest?.word : SAVING };
 }
 
 /** The designs, the one at `path` said as saving. */
@@ -777,7 +824,8 @@ export function DesignPanel(props: DesignPanelProps) {
   const said = (one: typeof standingNow) =>
     one === null ? null : `${one.word}\n${one.line ?? ""}`;
   if (!othersSave && said(standingNow) !== said(standingKept)) keepStanding(standingNow);
-  const standing = othersSave ? standingKept : standingNow;
+  const quiet = useQuietSign(canvas, standingNow, signOpen);
+  const standing = othersSave ? standingKept : quiet.standing;
   // A save the Mate has not made yet of what is on its way is no newest save to tell of.
   const saved = !savingOwn && shown?.saved?._tag === "saved" ? shown.saved : null;
   // What the conversation's turn does now, as its working card says it: its Mate's hand says so.
@@ -989,6 +1037,7 @@ export function DesignPanel(props: DesignPanelProps) {
                           name={shown.name}
                           onOpen={setSignOpen}
                           onStep={(step) => takeFurther(shown.path, step)}
+                          room={othersSave ? undefined : quiet.room}
                           standing={standing}
                         />
                       )
@@ -1024,7 +1073,11 @@ export function DesignPanel(props: DesignPanelProps) {
                 </div>
               )
             }
-            list={savingOwn && path !== null ? savingIn(inOrder, path) : inOrder}
+            list={
+              savingOwn && quiet.standing?.saving === true && path !== null
+                ? savingIn(inOrder, path)
+                : inOrder
+            }
             away={away}
             listSaved={read.saved}
             waiting={uses && read.saved === "read" && away == null}
