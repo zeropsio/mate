@@ -756,6 +756,11 @@ export interface DesignSessionState {
   readonly writing: boolean;
   /** The text each screen shows after the person's own last edit: it lands without motion. */
   readonly ownTexts: ReadonlyMap<string, string>;
+  /**
+   * The text each screen shows after a colleague's step heard over the room: it lands as at its
+   * maker's, without motion (their hand was the motion), as the Mate's text that holds it later.
+   */
+  readonly heardTexts: ReadonlyMap<string, string>;
   /** What two people changed at once, as the source last told it; a reader says each `seq` once. */
   readonly clashes: DesignSource["clashes"] | null;
   /**
@@ -3071,6 +3076,7 @@ export function createDesignSession(
           heights: moved(now.heights),
           boxes: moved(now.boxes),
           ownTexts: moved(now.ownTexts),
+          heardTexts: moved(now.heardTexts),
           undo: steps(now.undo),
           redo: steps(now.redo),
           editingText: editingText && { ...editingText, screen: named(editingText.screen) },
@@ -3689,6 +3695,7 @@ export function createDesignSession(
       cardVariants: {},
       writing: false,
       ownTexts: new Map(),
+      heardTexts: new Map(),
       clashes: source.clashes ?? null,
       taken: [],
       lastChange: null,
@@ -4134,7 +4141,14 @@ export function createDesignSession(
         if (seatsIn?.has(seat) !== true && !seatLeft.has(seat))
           seatLeft.set(seat, performance.now());
         letHeardGo();
-        show(fold().files, { heardFrom: { seat } });
+        const { files } = fold();
+        const heardTexts = new Map(get().heardTexts);
+        for (const file of new Set(steps.map((step) => step.file))) {
+          const text = files.get(file)?.text;
+          if (text === undefined) heardTexts.delete(file);
+          else if (designFileKind(file) === "screen") heardTexts.set(file, text);
+        }
+        show(files, { heardFrom: { seat }, heardTexts });
       },
       seatsHere: (seats) => {
         seatsIn = seats;

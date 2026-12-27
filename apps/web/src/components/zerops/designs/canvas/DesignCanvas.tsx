@@ -1994,7 +1994,11 @@ const CanvasScreen = memo(function CanvasScreen({
   }, [screen, store]);
   const now = useDesignSession((s) => s.files.get(screen)?.text ?? "");
   const text = from ?? now;
-  const own = useDesignSession((s) => s.ownTexts.get(screen) === s.files.get(screen)?.text);
+  // Drawn at once, as at its maker's: the person's own edit, or a colleague's heard step.
+  const own = useDesignSession((s) => {
+    const text = s.files.get(screen)?.text;
+    return s.ownTexts.get(screen) === text || s.heardTexts.get(screen) === text;
+  });
   const place = useDesignSession((s) => s.places.get(screen));
   // Where it stands in hand (`heldPageBox`): pulled, sized, or a loose text being written.
   const at = useDesignSession(
