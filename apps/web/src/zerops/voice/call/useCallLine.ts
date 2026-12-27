@@ -3,7 +3,7 @@
  * what the server is told of the conversation, and why it ends a call.
  */
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
-import type { EnvironmentId, VoiceRefusal } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts";
 import { AsyncResult } from "effect/reactivity";
 import { useLayoutEffect, useMemo, useRef } from "react";
 
@@ -14,7 +14,7 @@ import { voiceEnvironment } from "~/state/voice";
 import { useMateCommand } from "~/zerops/accountEnvironments";
 import { isTabShown } from "~/zerops/browserSignals";
 import { type CallWho, openingOf } from "~/zerops/voice/call/callDoor";
-import type { CallEnding, ConnectCall } from "~/zerops/voice/call/callEngine";
+import { type ConnectCall, endingOf } from "~/zerops/voice/call/callEngine";
 import { callLink } from "~/zerops/voice/call/callLink";
 import { CallRefused, liveCall } from "~/zerops/voice/call/liveCall";
 import { voiceRefusalOf } from "~/zerops/voice/useMateVoice";
@@ -35,20 +35,6 @@ async function tellUntilHeard(tell: () => Promise<{ readonly _tag: string }>): P
 
 /** The call begins without what the page has not read by then. */
 const READ_WITHIN_MS = 1500;
-
-const ENDINGS: Record<VoiceRefusal, CallEnding> = {
-  "no-key": "key-removed",
-  "not-yours": "key-removed",
-  "no-language": "no-language",
-  "key-refused": "key-refused",
-  "model-refused": "key-not-allowed",
-  "no-credit": "no-credit",
-  "too-busy": "openai-busy",
-  "openai-failed": "openai-failed",
-  "storage-failed": "openai-failed",
-  moved: "moved",
-  longest: "longest",
-};
 
 export function useCallLine(environmentId: EnvironmentId, who: CallWho): ConnectCall {
   const openCall = useAtomCommand(voiceEnvironment.openCall, QUIET);
@@ -72,7 +58,7 @@ export function useCallLine(environmentId: EnvironmentId, who: CallWho): Connect
         if (result._tag === "Success") return result.value;
         const cause = squashAtomCommandFailure(result);
         const refusal = voiceRefusalOf(cause);
-        throw new CallRefused(refusal === undefined ? "unreachable" : ENDINGS[refusal], cause);
+        throw new CallRefused(refusal === undefined ? "unreachable" : endingOf(refusal), cause);
       },
       watch: (callId, since, ended) => {
         const link = callLink({ since, now: () => performance.now(), hidden: () => !isTabShown() });

@@ -21,6 +21,7 @@ import * as Schema from "effect/Schema";
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
 import { VoiceCallId, VoiceError, type VoiceCallOpened } from "@t3tools/contracts";
 import { maskSecrets } from "@t3tools/shared/messagePreview";
+import { type OpenAiRefusal, openAiRefusal } from "@t3tools/shared/openAiRefusal";
 
 import { ServerConfig } from "../config.ts";
 import { readServerVersion } from "../environment/serverVersion.ts";
@@ -86,30 +87,21 @@ const decodeErrorBody = Schema.decodeUnknownOption(Schema.fromJsonString(ErrorBo
 export const forLog = (text: string): string =>
   maskSecrets(text.replace(/\bsk-\S+|\S*\*{2,}\S*/gu, "(key)")).slice(0, 400);
 
+const REFUSED: Record<OpenAiRefusal["refusal"], (status: number) => string> = {
+  "key-refused": () => "OpenAI refused this key.",
+  "model-refused": () => "This key may not use OpenAI's voice model.",
+  "no-credit": () => "OpenAI says this key's account has no credit left or reached its limit.",
+  "too-busy": () => "OpenAI is too busy right now.",
+  "openai-failed": (status) => `OpenAI answered with an error (${status}). Try again.`,
+};
+
 /** What OpenAI's refusal means for the person: their key, their credit, or OpenAI itself. */
 export const refusalOf = (status: number, body: string): VoiceError => {
   const error = Option.getOrUndefined(decodeErrorBody(body))?.error;
-  const says = (...codes: ReadonlyArray<string>) =>
-    codes.includes(error?.code ?? "") || codes.includes(error?.type ?? "");
-  // A key with limited permissions gets 401 too, though the key itself is good.
-  if (status === 403 || says("model_not_found", "missing_scope", "insufficient_permissions"))
-    return new VoiceError({
-      refusal: "model-refused",
-      detail: "This key may not use OpenAI's voice model.",
-    });
-  if (status === 401)
-    return new VoiceError({ refusal: "key-refused", detail: "OpenAI refused this key." });
-  if (says("insufficient_quota", "credit_balance_exhausted", "billing_hard_limit_reached"))
-    return new VoiceError({
-      refusal: "no-credit",
-      detail: "OpenAI says this key's account has no credit left or reached its limit.",
-    });
-  if (status === 429 || status === 503)
-    return new VoiceError({ refusal: "too-busy", detail: "OpenAI is too busy right now." });
-  return new VoiceError({
-    refusal: "openai-failed",
-    detail: `OpenAI answered with an error (${status}). Try again.`,
-  });
+  const told = openAiRefusal({ code: error?.code, type: error?.type, status }) ?? {
+    refusal: "openai-failed" as const,
+  };
+  return new VoiceError({ ...told, detail: REFUSED[told.refusal](status) });
 };
 
 const unreachable = () =>

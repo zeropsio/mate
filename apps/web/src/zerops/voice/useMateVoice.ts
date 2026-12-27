@@ -11,7 +11,6 @@ import { mateVoiceRead } from "@t3tools/client-runtime/state/voice";
 import type {
   EnvironmentId,
   VoiceLanguage,
-  VoiceRefusal,
   VoiceSetSpeechInput,
   VoiceState,
 } from "@t3tools/contracts";
@@ -22,7 +21,7 @@ import { voiceEnvironment } from "~/state/voice";
 import { zeropsFeeds } from "~/zerops/feeds";
 import { usePersonNames } from "~/zerops/useZeropsMateOwners";
 
-import { keyRefusedWords, type VoiceWords } from "./voice.logic";
+import { keyRefusedWords, type VoiceRefused, type VoiceWords } from "./voice.logic";
 
 /** A Mate's voice key as this person may know it. */
 export type MateVoiceState = VoiceState;
@@ -38,9 +37,9 @@ export function useVoiceUnread(environmentId: EnvironmentId): boolean {
 }
 
 /** The refusal the Mate's server answered with; undefined when it did not answer. */
-export const voiceRefusalOf = (cause: unknown): VoiceRefusal | undefined =>
+export const voiceRefusalOf = (cause: unknown): VoiceRefused | undefined =>
   typeof cause === "object" && cause !== null && "refusal" in cause
-    ? (cause as { readonly refusal: VoiceRefusal }).refusal
+    ? (cause as VoiceRefused)
     : undefined;
 
 const QUIET = { reportFailure: false, reportDefect: false } as const;

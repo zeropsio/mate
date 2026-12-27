@@ -71,8 +71,23 @@ export const VoiceRefusal = Schema.Literals([
 ]);
 export type VoiceRefusal = typeof VoiceRefusal.Type;
 
+/** Beside `no-credit`: what is spent, by where it is raised at OpenAI. */
+export const VoiceLimit = Schema.Literals([
+  /** The account's credit. */
+  "credit",
+  /** The spending limit of the key itself, of its project, or of its organization. */
+  "key",
+  "project",
+  "organization",
+  /** The usage OpenAI allows the organization. */
+  "assigned",
+]);
+export type VoiceLimit = typeof VoiceLimit.Type;
+
 export class VoiceError extends Schema.TaggedError<VoiceError>()("VoiceError", {
   refusal: VoiceRefusal,
+  /** Absent where OpenAI did not say which, and from a Mate of before it was told. */
+  limit: Schema.optionalKey(VoiceLimit),
   detail: Schema.String,
 }) {
   override get message(): string {
@@ -95,6 +110,8 @@ export const VoiceKeyView = Schema.Struct({
   sound: VoiceSound,
   /** OpenAI turned it down after it was added: set again or replaced. */
   refused: Schema.optionalKey(VoiceRefusal),
+  /** Which limit, as in `VoiceError`. */
+  limit: Schema.optionalKey(VoiceLimit),
 });
 export type VoiceKeyView = typeof VoiceKeyView.Type;
 

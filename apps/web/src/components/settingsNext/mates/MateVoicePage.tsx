@@ -277,7 +277,7 @@ export function MateVoicePageView({
             </Card>
             <div className="grid gap-2">
               <Text render={<p />} variant="note">
-                OpenAI bills your key: 3 to 5 dollars for an hour of a call.
+                OpenAI bills your key $3 for an hour of a call, plus the model’s requests.
               </Text>
               {reach}
             </div>
@@ -376,7 +376,7 @@ export function MateVoicePageView({
                 ) : undefined
               }
               data-mate-voice-key=""
-              line={`Added by you${key.hint === undefined ? "" : ` · ends ${key.hint}`} · 3 to 5 dollars an hour`}
+              line={`Added by you${key.hint === undefined ? "" : ` · ends ${key.hint}`} · $3 an hour plus the model’s requests`}
               lineWraps
               size="sm"
               title="OpenAI key"
@@ -395,7 +395,11 @@ export function MateVoicePageView({
         </Card>
       ) : key.refused === undefined ? null : (
         <Failure
-          cause={<VoiceSentence words={keptKeyRefusedWords(key.refused, mateName)} />}
+          cause={
+            <VoiceSentence
+              words={keptKeyRefusedWords({ refusal: key.refused, limit: key.limit }, mateName)}
+            />
+          }
           size="line"
         />
       )}

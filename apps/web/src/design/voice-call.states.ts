@@ -21,6 +21,7 @@ export default {
     { id: "no-sound", label: "The browser holds the sound", group: "Trouble" },
     { id: "blocked", label: "The browser gives no microphone", group: "Trouble" },
     { id: "no-credit", label: "The credit has run out", group: "Trouble" },
+    { id: "key-limit", label: "The key reached its spending limit", group: "Trouble" },
     { id: "not-left", label: "You ended it before the order left", group: "Trouble" },
     { id: "quiet-end", label: "Nobody spoke for five minutes", group: "Trouble" },
     { id: "folded", label: "The phone’s folded row, ready", group: "Folded" },

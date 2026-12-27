@@ -7,10 +7,13 @@
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import type { EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
 import { useNavigate } from "@tanstack/react-router";
-import { use, useCallback, useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { use, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 import type { ComposerThreadTarget } from "~/composerDraftStore";
+import { mateVoiceDoor } from "~/components/settingsNext/mates/mates.logic";
+import { MateVoiceDialog } from "~/components/settingsNext/mates/MateVoiceDialog";
+import { MateVoicePage } from "~/components/settingsNext/mates/MateVoicePage";
 import { useMateSettingsLocation } from "~/components/settingsNext/mates/useMateSettingsLocation";
 import { mateTintStyle } from "~/components/zerops/mateTint";
 import { DesignInSightContext, pageInSight } from "~/components/zerops/designs/panel/designInSight";
@@ -67,8 +70,10 @@ export function ComposerCall(box: ComposerCallProps) {
   const voice = useVoiceState(environmentId);
   const mate = useKnownMate(environmentId);
   const { services } = useProjectServices(mate?.projectId);
-  const nameOf = usePersonNames(useAccountOrgId() ?? undefined);
-  const settings = useMateSettingsLocation(mate?.groupId, mate?.projectId);
+  const orgId = useAccountOrgId();
+  const nameOf = usePersonNames(orgId ?? undefined);
+  const voiceDoor = mateVoiceDoor(useMateSettingsLocation(mate?.groupId, mate?.projectId));
+  const [voiceHere, setVoiceHere] = useState(false);
   const navigate = useNavigate();
   const key = voice?.key?.mine === true ? voice.key : null;
   const line = useCallLine(environmentId, {
@@ -157,18 +162,28 @@ export function ComposerCall(box: ComposerCallProps) {
       case "let-speak":
         return here?.letSpeak ?? null;
       case "settings":
-        return settings === null
-          ? null
-          : () => {
-              dismissCall();
-              void navigate({ ...settings, search: { ...settings.search, sub: "voice" as const } });
-            };
+        return () => {
+          dismissCall();
+          if (voiceDoor.kind === "page") void navigate(voiceDoor.page);
+          else setVoiceHere(true);
+        };
       default:
         return callAgain;
     }
   };
   return (
     <>
+      {mate?.projectId === undefined ? null : (
+        <MateVoiceDialog mateName={mate.name} onOpenChange={setVoiceHere} open={voiceHere}>
+          <MateVoicePage
+            environmentId={environmentId}
+            mateName={mate.name}
+            orgId={orgId}
+            projectId={mate.projectId}
+            writable
+          />
+        </MateVoiceDialog>
+      )}
       {box.entry !== null &&
       key !== null &&
       mate !== undefined &&

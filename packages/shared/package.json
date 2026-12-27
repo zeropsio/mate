@@ -467,6 +467,10 @@
       "types": "./src/mcpCredential.ts",
       "import": "./src/mcpCredential.ts"
     },
+    "./openAiRefusal": {
+      "types": "./src/openAiRefusal.ts",
+      "import": "./src/openAiRefusal.ts"
+    },
     "./failureWords": {
       "types": "./src/failureWords.ts",
       "import": "./src/failureWords.ts"

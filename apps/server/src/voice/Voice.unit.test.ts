@@ -109,6 +109,25 @@ it.effect(
     }),
 );
 
+// witness: apps/server/src/voice/Voice.ts | ...(stored.addedBy !== subject || → ...(false ||
+it.effect(
+  "VC-UNSEENLIMIT: Which limit of its account a key reached is told to its own person; another reader learns only that the key is out of credit",
+  () =>
+    Effect.gen(function* () {
+      const { voice, refusing } = yield* setUp(theosKey);
+      yield* Ref.set(
+        refusing,
+        new VoiceError({ refusal: "no-credit", limit: "organization", detail: "Limit reached." }),
+      );
+      yield* Effect.flip(voice.openCall(THEO, calling));
+      const mine = Option.getOrThrow(yield* voice.state(THEO).pipe(Stream.runHead));
+      const theirs = Option.getOrThrow(yield* voice.state(EVA).pipe(Stream.runHead));
+      expect(mine.key).toMatchObject({ refused: "no-credit", limit: "organization" });
+      expect(theirs.key).toMatchObject({ refused: "no-credit" });
+      expect(theirs.key).not.toHaveProperty("limit");
+    }),
+);
+
 // witness: apps/server/src/voice/OpenAiVoice.ts | if (!version.includes("-dev.")) return OPENAI_URL; → if (false) return OPENAI_URL;
 it("VC-DEVPEER: Only a dev build talks to a scripted OpenAI, and only on a loopback port", () => {
   expect(openAiUrlFor("0.16.821", "http://127.0.0.1:18890")).toBe(OPENAI_URL);
@@ -183,7 +202,7 @@ it.effect(
     }),
 );
 
-// witness: apps/server/src/voice/Voice.ts | ? keys.heard(key, error.refusal) → ? Effect.void
+// witness: apps/server/src/voice/Voice.ts | ? keys.heard(key, error) → ? Effect.void
 it.effect(
   "VC-REFUSED: A key OpenAI refuses on use shows as refused until OpenAI opens a call on it; a key OpenAI refuses is never kept",
   () =>
@@ -199,9 +218,19 @@ it.effect(
       yield* Ref.set(refusing, new VoiceError({ refusal: "openai-failed", detail: "down" }));
       yield* Effect.flip(voice.openCall(THEO, calling));
       expect(yield* refused).toBe("no-credit");
+      const limit = Effect.map(
+        voice.state(THEO).pipe(Stream.runHead),
+        (state) => Option.getOrThrow(state).key?.limit,
+      );
+      yield* Ref.set(
+        refusing,
+        new VoiceError({ refusal: "no-credit", limit: "key", detail: "limit reached" }),
+      );
+      yield* Effect.flip(voice.openCall(THEO, calling));
+      expect(yield* limit).toBe("key");
       yield* Ref.set(refusing, undefined);
       yield* voice.openCall(THEO, calling);
-      expect(yield* refused).toBeUndefined();
+      expect([yield* refused, yield* limit]).toEqual([undefined, undefined]);
       yield* Ref.set(refusing, new VoiceError({ refusal: "key-refused", detail: "refused" }));
       const next = yield* Effect.flip(voice.setKey(THEO, { key: " sk-other ", language: "cs" }));
       expect(next.refusal).toBe("key-refused");
@@ -482,7 +511,33 @@ it("VC-MASKED: What OpenAI repeats of a key it refuses never stands in the log",
   );
 });
 
-// witness: apps/server/src/voice/OpenAiVoice.ts | if (status === 401) → if (status === 499)
+// witness: packages/shared/src/openAiRefusal.ts | api_key_spend_limit_exceeded: spent("key"), →
+it("VC-SPENT: Each limit or credit OpenAI documents is told as which one is spent, never as a busy OpenAI, beside its real rate limits", () => {
+  const told = (status: number, code: string | null, type?: string) => {
+    const { refusal, limit } = refusalOf(status, JSON.stringify({ error: { code, type } }));
+    return [refusal, limit];
+  };
+  expect(told(429, "credit_balance_exhausted", "insufficient_quota")).toEqual([
+    "no-credit",
+    "credit",
+  ]);
+  expect(told(429, "api_key_spend_limit_exceeded", "insufficient_quota")).toEqual([
+    "no-credit",
+    "key",
+  ]);
+  expect(told(429, "project_spend_limit_exceeded")).toEqual(["no-credit", "project"]);
+  expect(told(429, "organization_spend_limit_exceeded")).toEqual(["no-credit", "organization"]);
+  expect(told(429, "organization_usage_limit_exceeded")).toEqual(["no-credit", "assigned"]);
+  expect(told(429, "insufficient_quota")).toEqual(["no-credit", undefined]);
+  expect(told(429, null, "insufficient_quota")).toEqual(["no-credit", undefined]);
+  expect(told(429, "billing_not_active")).toEqual(["no-credit", undefined]);
+  expect(told(429, "rate_limit_exceeded", "requests")).toEqual(["too-busy", undefined]);
+  expect(told(429, "slow_down", "rate_limit_error")).toEqual(["too-busy", undefined]);
+  expect(told(503, "server_is_overloaded")).toEqual(["too-busy", undefined]);
+  expect(told(429, "one_not_known_yet")).toEqual(["too-busy", undefined]);
+});
+
+// witness: packages/shared/src/openAiRefusal.ts | if (status === 401) → if (status === 499)
 it("VC-BLAME: OpenAI's refusal names the person's key, what the key may use, their credit, a busy OpenAI, or OpenAI itself", () => {
   const coded = (status: number, code: string) =>
     refusalOf(status, JSON.stringify({ error: { code } })).refusal;
@@ -491,7 +546,6 @@ it("VC-BLAME: OpenAI's refusal names the person's key, what the key may use, the
   expect(coded(401, "missing_scope")).toBe("model-refused");
   expect(refusalOf(403, "").refusal).toBe("model-refused");
   expect(coded(404, "model_not_found")).toBe("model-refused");
-  expect(coded(429, "insufficient_quota")).toBe("no-credit");
   expect(coded(429, "rate_limit_exceeded")).toBe("too-busy");
   expect(refusalOf(503, "").refusal).toBe("too-busy");
   expect(refusalOf(500, "boom").refusal).toBe("openai-failed");

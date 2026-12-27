@@ -77,7 +77,11 @@ export const voiceStateOf = (subject: string, keyState: VoiceKeyState): VoiceSta
       ...(addedBy === undefined ? {} : { addedBy }),
       ...(stored.language === undefined ? {} : { language: stored.language }),
       sound: soundOf(stored),
-      ...(keyState.refused === undefined ? {} : { refused: keyState.refused }),
+      ...(keyState.refused === undefined ? {} : { refused: keyState.refused.refusal }),
+      // The limit is a fact of the key's own OpenAI account, so only its person is told which.
+      ...(stored.addedBy !== subject || keyState.refused?.limit === undefined
+        ? {}
+        : { limit: keyState.refused.limit }),
     },
   };
 };
@@ -144,7 +148,7 @@ export const make = Effect.gen(function* () {
       effect.pipe(
         Effect.tap(() => keys.heard(key, undefined)),
         Effect.tapError((error) =>
-          ABOUT_THE_KEY.has(error.refusal) ? keys.heard(key, error.refusal) : Effect.void,
+          ABOUT_THE_KEY.has(error.refusal) ? keys.heard(key, error) : Effect.void,
         ),
       );
 

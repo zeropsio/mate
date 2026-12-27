@@ -5,7 +5,14 @@
  */
 import type { VoiceCallTrace } from "@t3tools/contracts";
 
-import type { CallEnding, CallEngine, CallEvent, CallNews, ConnectCall } from "./callEngine";
+import {
+  type CallEnding,
+  type CallEngine,
+  type CallEvent,
+  type CallNews,
+  type ConnectCall,
+  mayPass,
+} from "./callEngine";
 import type { CallConversation } from "./callHands";
 import {
   type CallChannel,
@@ -49,8 +56,6 @@ const MUTED_TALK = 0.45;
 
 /** Endings by which nothing goes over the line any more. */
 const LINE_GONE: ReadonlySet<CallEnding> = new Set(["not-restored", "locked"]);
-/** Refusals that may pass by the next try. */
-const PASSES: ReadonlySet<CallEnding> = new Set(["unreachable", "openai-busy", "openai-failed"]);
 /** As the Mate's log has the end of a line another session took over. */
 const DROPPED = "line-dropped";
 
@@ -375,7 +380,7 @@ export const liveCall =
           next.finished = "not-taken-up";
           tellServer(next);
           next.peer.close();
-          if (cause instanceof CallRefused && !PASSES.has(cause.why)) return endWith(cause.why);
+          if (cause instanceof CallRefused && !mayPass(cause.why)) return endWith(cause.why);
         }
         await pause(TRIES_APART_MS);
       }

@@ -208,6 +208,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "voiceRowLine",
       "keyRefusedWords",
       "keptKeyRefusedWords",
+      "voiceSpentWords",
       "MateVoiceState",
       "SpokenLanguage",
       "SPOKEN_LANGUAGES",

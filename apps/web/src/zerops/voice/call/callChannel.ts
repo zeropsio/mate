@@ -8,15 +8,18 @@
  * which goes back to OpenAI alone when a new session takes a dropped line over. It is never shown or
  * logged.
  */
+import { openAiRefusal } from "@t3tools/shared/openAiRefusal";
+
 import { BROWSER_CLOCK, type CallClock, pauseOn } from "./callClock";
 import { sameWords } from "./callHands";
-import type {
-  CallCounts,
-  CallEnding,
-  CallEvent,
-  CallHands,
-  CallNews,
-  SendAnswer,
+import {
+  type CallCounts,
+  type CallEnding,
+  type CallEvent,
+  type CallHands,
+  type CallNews,
+  endingOf,
+  type SendAnswer,
 } from "./callEngine";
 
 /** Quiet this long, they have finished. */
@@ -149,22 +152,6 @@ const parsed = (raw: string): Json => {
     return {};
   }
 };
-
-/** Why an error OpenAI sends ends the call; `null` for one it goes on after. */
-function endingOf(code: string): CallEnding | null {
-  switch (code) {
-    case "responses_validation_failed":
-    case "server_error":
-    case "session_failed":
-      return "openai-failed";
-    case "insufficient_quota":
-      return "no-credit";
-    case "rate_limit_exceeded":
-      return "openai-busy";
-    default:
-      return null;
-  }
-}
 
 /** An order that left, or is not known yet to have: `sure`. */
 interface Order {
@@ -899,14 +886,25 @@ export function callChannel({
           if (inner.type !== "response.completed" && running === 0 && handOver?.lost !== true)
             notHandedOver(handOver);
           headMoved(was);
+          const { code, type, message } = jsonOf(jsonOf(inner.response).error);
+          const failed = openAiRefusal({ code, type });
+          // Every further answer would fail on it too; another failure may be this answer's alone.
+          if (failed?.refusal === "no-credit") {
+            error = {
+              code: (textOf(code) || textOf(type)).slice(0, 100),
+              message: textOf(message).slice(0, 400),
+            };
+            return end(endingOf(failed));
+          }
         }
         return;
       }
       case "error": {
-        const { code, param, message } = jsonOf(event.error);
-        const why = endingOf(textOf(code));
+        const { code, type, param, message } = jsonOf(event.error);
+        const refused = openAiRefusal({ code, type });
+        const why = refused === null ? null : endingOf(refused);
         error = {
-          code: textOf(code).slice(0, 100),
+          code: (textOf(code) || textOf(type)).slice(0, 100),
           ...(typeof param === "string" ? { param: param.slice(0, 200) } : {}),
           // Of a command it refused, the message may hold the words that were in it.
           ...(why === null ? {} : { message: textOf(message).slice(0, 400) }),

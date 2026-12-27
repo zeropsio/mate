@@ -2,15 +2,22 @@ import {
   MateVoicePageView,
   type MateVoicePageViewProps,
 } from "~/components/settingsNext/mates/MateVoicePage";
+import { MateVoiceDialog } from "~/components/settingsNext/mates/MateVoiceDialog";
 import { SettingsSubPage } from "~/components/settingsNext/SettingsSubPage";
 import { Page } from "~/components/ui/page";
 
 import states from "./mate-voice.states";
 import { defineFlow } from "./mount";
 
+type VoiceState = MateVoicePageViewProps & { readonly overChat?: boolean };
+
 /** The Voice page as Mate Settings draws it: under the Mate's trail, in the page's column. */
-function MateSettingsVoice(props: MateVoicePageViewProps) {
-  return (
+function MateSettingsVoice({ overChat = false, ...props }: VoiceState) {
+  return overChat ? (
+    <MateVoiceDialog mateName={props.mateName} onOpenChange={() => undefined} open>
+      <MateVoicePageView {...props} />
+    </MateVoiceDialog>
+  ) : (
     <Page>
       <SettingsSubPage trail={[{ label: props.mateName }, { label: "Voice" }]}>
         <MateVoicePageView {...props} />
@@ -39,7 +46,7 @@ const key = (mine: boolean, extra: object = {}) => ({
 });
 const typed = "sk-design-state";
 
-export default defineFlow<(typeof states.states)[number], MateVoicePageViewProps>(states, {
+export default defineFlow<(typeof states.states)[number], VoiceState>(states, {
   view: MateSettingsVoice,
   frame: "page",
   states: {
@@ -68,6 +75,16 @@ export default defineFlow<(typeof states.states)[number], MateVoicePageViewProps
     mine: { ...base, state: key(true, { language: "cs" }) },
     "no-language": { ...base, state: key(true) },
     "refused-later": { ...base, state: key(true, { language: "cs", refused: "key-refused" }) },
+    "limit-later": {
+      ...base,
+      state: key(true, { language: "cs", refused: "no-credit", limit: "key" }),
+    },
+    chief: {
+      ...base,
+      mateName: "Chief",
+      overChat: true,
+      state: key(true, { language: "cs", refused: "key-refused" }),
+    },
     other: { ...base, keyOwner: "Theo", state: key(false) },
     reader: { ...base, writable: false, state: none },
     ownerless: { ...base, writable: false, ownerless: true, state: none },

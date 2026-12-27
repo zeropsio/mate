@@ -2,8 +2,9 @@
  * A call as its surfaces read it: what happened on it (`callAfter`), what the Mate's face does
  * (`callPose`) and what stands beside it (`voiceCallLine`).
  */
-import type { VoiceWords } from "../voice.logic";
-import { OPENAI_BILLING_URL } from "../voice.logic";
+import type { VoiceLimit } from "@t3tools/contracts";
+
+import { voiceSpentWords, type VoiceWords } from "../voice.logic";
 import type { CallEnding, CallEvent } from "./callEngine";
 import type { CallPose } from "./callFigure";
 
@@ -208,6 +209,11 @@ export function endingLine(
     failed: false,
   });
   const failed = (text: string, press: CallPress) => ({ words: { text }, press, failed: true });
+  const spent = (limit?: VoiceLimit) => ({
+    words: voiceSpentWords(limit),
+    press: "call-again" as const,
+    failed: true,
+  });
   switch (ending) {
     case "pressed":
     case "said":
@@ -230,14 +236,17 @@ export function endingLine(
     case "key-not-allowed":
       return failed("Your key may not use OpenAI’s voice model.", "settings");
     case "no-credit":
-      return {
-        words: {
-          text: "Your OpenAI credit has run out. ",
-          link: { label: "Add more ↗", href: OPENAI_BILLING_URL },
-        },
-        press: "call-again",
-        failed: true,
-      };
+      return spent();
+    case "spent-credit":
+      return spent("credit");
+    case "spent-key":
+      return spent("key");
+    case "spent-project":
+      return spent("project");
+    case "spent-organization":
+      return spent("organization");
+    case "spent-assigned":
+      return spent("assigned");
     case "openai-busy":
       return failed("OpenAI is too busy right now.", "call-again");
     case "openai-failed":

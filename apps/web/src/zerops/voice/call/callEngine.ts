@@ -3,7 +3,7 @@
  * line and asks the page's hands for everything it does; it never reaches the page, the message box
  * or the conversation itself.
  */
-import type { VoiceCallTrace } from "@t3tools/contracts";
+import type { VoiceCallTrace, VoiceLimit, VoiceRefusal } from "@t3tools/contracts";
 
 import type { CallLevels } from "./callFigure";
 import type { CallConversation } from "./callHands";
@@ -19,7 +19,13 @@ export type CallEnding =
   | "no-language"
   | "key-refused"
   | "key-not-allowed"
+  /** Credit or a limit is spent, and OpenAI did not say which; beside it, the one it named. */
   | "no-credit"
+  | "spent-credit"
+  | "spent-key"
+  | "spent-project"
+  | "spent-organization"
+  | "spent-assigned"
   | "openai-busy"
   | "openai-failed"
   | "unreachable"
@@ -29,6 +35,35 @@ export type CallEnding =
   | "quiet"
   | "locked"
   | "longest";
+
+const ENDINGS: Record<VoiceRefusal, CallEnding> = {
+  "no-key": "key-removed",
+  "not-yours": "key-removed",
+  "no-language": "no-language",
+  "key-refused": "key-refused",
+  "model-refused": "key-not-allowed",
+  "no-credit": "no-credit",
+  "too-busy": "openai-busy",
+  "openai-failed": "openai-failed",
+  "storage-failed": "openai-failed",
+  moved: "moved",
+  longest: "longest",
+};
+
+/** How a refusal ends a call, the same before it began and on it. */
+export const endingOf = ({
+  refusal,
+  limit,
+}: {
+  readonly refusal: VoiceRefusal;
+  readonly limit?: VoiceLimit | undefined;
+}): CallEnding =>
+  refusal === "no-credit" && limit !== undefined ? `spent-${limit}` : ENDINGS[refusal];
+
+const PASSES: ReadonlySet<CallEnding> = new Set(["unreachable", "openai-busy", "openai-failed"]);
+
+/** Whether a dropped call is called again after this refusal: it may pass by the next try. */
+export const mayPass = (why: CallEnding): boolean => PASSES.has(why);
 
 export type CallEvent =
   | { readonly kind: "connected" }

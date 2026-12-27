@@ -26,7 +26,6 @@ import {
   SessionSubject,
   VoiceError,
   VoiceLanguage,
-  type VoiceRefusal,
   type VoiceSetSpeechInput,
   VoiceSound,
   zeropsUserIdOf,
@@ -125,11 +124,13 @@ export const rootFileKeyStore = (
   };
 };
 
+export type VoiceKeyRefused = Pick<VoiceError, "refusal" | "limit">;
+
 /** The key's state as the Mate knows it now. */
 export interface VoiceKeyState {
   readonly stored: Option.Option<StoredVoiceKey>;
   /** OpenAI turned the key down after it was added. */
-  readonly refused: VoiceRefusal | undefined;
+  readonly refused: VoiceKeyRefused | undefined;
 }
 
 export class VoiceKeys extends Context.Service<
@@ -156,7 +157,7 @@ export class VoiceKeys extends Context.Service<
     readonly speaks: (speech: VoiceSetSpeechInput) => Effect.Effect<void, VoiceError>;
     readonly remove: Effect.Effect<void, VoiceError>;
     /** OpenAI's answer on a use of the key: a refusal marks it, a success clears the mark. */
-    readonly heard: (key: string, refused: VoiceRefusal | undefined) => Effect.Effect<void>;
+    readonly heard: (key: string, refused: VoiceKeyRefused | undefined) => Effect.Effect<void>;
   }
 >()("t3/voice/VoiceKeys") {}
 
@@ -239,7 +240,9 @@ export const make = (store: VoiceKeyStore, mateOwner?: VoiceKeyOwner) =>
       remove: SubscriptionRef.updateEffect(state, () => Effect.as(store.remove, NO_KEY)),
       heard: (key, refused) =>
         SubscriptionRef.update(state, (now) =>
-          Option.isSome(now.stored) && now.stored.value.key === key && now.refused !== refused
+          Option.isSome(now.stored) &&
+          now.stored.value.key === key &&
+          (now.refused?.refusal !== refused?.refusal || now.refused?.limit !== refused?.limit)
             ? { ...now, refused }
             : now,
         ),

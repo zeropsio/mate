@@ -2,10 +2,18 @@
  * Voice's words: the languages a person may say they speak, the voices a Mate may have, its Voice
  * row, and every failure of a key.
  */
-import type { VoiceLanguage, VoiceRefusal, VoiceSound, VoiceState } from "@t3tools/contracts";
+import type {
+  VoiceError,
+  VoiceLanguage,
+  VoiceLimit,
+  VoiceSound,
+  VoiceState,
+} from "@t3tools/contracts";
 
 export const OPENAI_KEYS_URL = "https://platform.openai.com/api-keys";
-export const OPENAI_BILLING_URL = "https://platform.openai.com/settings/organization/billing";
+const OPENAI_BILLING_URL = "https://platform.openai.com/settings/organization/billing";
+const OPENAI_LIMITS_URL = "https://platform.openai.com/settings/organization/limits";
+const OPENAI_SETTINGS_URL = "https://platform.openai.com/settings/";
 
 /** A language a person may say they speak. */
 export type SpokenLanguage = VoiceLanguage;
@@ -65,10 +73,16 @@ export const VOICE_SOUNDS = Object.entries(VOICE_SOUND_NAMES).flatMap(([value, l
   isSound(value) ? [{ value, label }] : [],
 );
 
+const spentRow = (limit: VoiceLimit | undefined): string => {
+  if (limit === undefined) return "OpenAI credit or limit spent";
+  return limit === "credit" ? "OpenAI credit ran out" : "OpenAI limit reached";
+};
+
 /** The Voice row's line on the Mate's page. */
 export function voiceRowLine(state: VoiceState | null, mateName: string): string | undefined {
   if (state === null) return undefined;
   if (state.key === null) return `Off · Talk with ${mateName} instead of typing`;
+  if (state.key.refused === "no-credit") return spentRow(state.key.limit);
   if (state.key.refused !== undefined) return "Key refused";
   if (!state.key.mine) return "On another person’s key";
   return state.key.language === undefined ? "Choose your language" : "On";
@@ -81,8 +95,49 @@ export interface VoiceWords {
   readonly rest?: string;
 }
 
+/** What of the key's account is spent, with the page of OpenAI's where it is raised. */
+export function voiceSpentWords(limit: VoiceLimit | undefined): VoiceWords {
+  switch (limit) {
+    case "credit":
+      return {
+        text: "Your OpenAI credit has run out. ",
+        link: { label: "Add more ↗", href: OPENAI_BILLING_URL },
+      };
+    case "key":
+      return {
+        text: "Your OpenAI key reached its spending limit. ",
+        link: { label: "Raise it ↗", href: OPENAI_KEYS_URL },
+      };
+    case "project":
+      return {
+        text: "Your key’s OpenAI project reached its spending limit. ",
+        link: { label: "Raise it in the project’s limits ↗", href: OPENAI_SETTINGS_URL },
+      };
+    case "organization":
+      return {
+        text: "Your OpenAI organization reached its spending limit. ",
+        link: { label: "Raise it ↗", href: OPENAI_LIMITS_URL },
+      };
+    case "assigned":
+      return {
+        text: "Your OpenAI organization reached the limit OpenAI gives it. ",
+        link: { label: "Ask for more ↗", href: OPENAI_LIMITS_URL },
+      };
+    case undefined:
+      return {
+        text: "Your OpenAI credit has run out or a spending limit was reached. ",
+        link: { label: "Check it ↗", href: OPENAI_BILLING_URL },
+      };
+  }
+}
+
+export interface VoiceRefused {
+  readonly refusal: VoiceError["refusal"];
+  readonly limit?: VoiceLimit | undefined;
+}
+
 /** Why a key was not kept, said under its field. */
-export function keyRefusedWords(refusal: VoiceRefusal, mateName: string): VoiceWords {
+export function keyRefusedWords({ refusal, limit }: VoiceRefused, mateName: string): VoiceWords {
   switch (refusal) {
     case "key-refused":
       return { text: "OpenAI refused this key. Check that you copied all of it." };
@@ -93,10 +148,7 @@ export function keyRefusedWords(refusal: VoiceRefusal, mateName: string): VoiceW
         rest: ", or use another key.",
       };
     case "no-credit":
-      return {
-        text: "This key’s OpenAI account has no credit. ",
-        link: { label: "Add some ↗", href: OPENAI_BILLING_URL },
-      };
+      return voiceSpentWords(limit);
     case "too-busy":
       return { text: "OpenAI is too busy to check the key right now." };
     case "storage-failed":
@@ -109,7 +161,7 @@ export function keyRefusedWords(refusal: VoiceRefusal, mateName: string): VoiceW
 }
 
 /** Why a kept key stopped working, said beside it. */
-export const keptKeyRefusedWords = (refusal: VoiceRefusal, mateName: string): VoiceWords =>
-  refusal === "key-refused"
+export const keptKeyRefusedWords = (refused: VoiceRefused, mateName: string): VoiceWords =>
+  refused.refusal === "key-refused"
     ? { text: "OpenAI no longer takes this key. Replace it." }
-    : keyRefusedWords(refusal, mateName);
+    : keyRefusedWords(refused, mateName);

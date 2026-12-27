@@ -860,6 +860,31 @@ describe("a call's line", () => {
     expect(later.channel.counts().error).toEqual({ code: "closed:content" });
   });
 
+  // witness: apps/web/src/zerops/voice/call/callChannel.ts | if (failed?.refusal === "no-credit") → if (false)
+  it("VCH-LIMIT: A limit reached during a call ends it by that limit's name, said as the call's error or as a failed answer; a failed answer of another kind does not end it", () => {
+    const over = (event: Sent) => {
+      const line = onTheLine();
+      line.says({ type: "session.started" });
+      line.says(event);
+      return line.events.filter(({ kind }) => kind === "ended");
+    };
+    const failed = (code: string) => ({
+      type: "response.event",
+      event: { type: "response.failed", response: { error: { code } } },
+    });
+    const key = [{ kind: "ended", why: "spent-key" }];
+    expect(over({ type: "error", error: { code: "api_key_spend_limit_exceeded" } })).toEqual(key);
+    expect(over(failed("api_key_spend_limit_exceeded"))).toEqual(key);
+    expect(over({ type: "error", error: { code: null, type: "insufficient_quota" } })).toEqual([
+      { kind: "ended", why: "no-credit" },
+    ]);
+    expect(over({ type: "error", error: { code: "rate_limit_exceeded" } })).toEqual([
+      { kind: "ended", why: "openai-busy" },
+    ]);
+    expect(over(failed("rate_limit_exceeded"))).toEqual([]);
+    expect(over({ type: "error", error: { code: "immutable_field_update" } })).toEqual([]);
+  });
+
   // witness: apps/web/src/zerops/voice/call/callChannel.ts | [{ text: leavesNow, sure: false }] → []
   it("VCH-NOTSURE: The next line hears of an order still on its way as of one nobody knows of yet", async () => {
     let arrives: (answer: SendAnswer) => void = () => undefined;
