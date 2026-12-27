@@ -3,10 +3,12 @@ import type { HqPushCi } from "@t3tools/shared/hqDeploys";
 import type { HqGitNavigationEnvironment, HqPushNavigationJob } from "@t3tools/shared/hqStream";
 import { expect, it } from "vite-plus/test";
 
+import { applicationPlaceFacts } from "../../data/projections/place/placeLine.ts";
 import { stageStanding, workStageStanding } from "../../data/projections/stageStanding.ts";
 import { applicationLadder } from "../applicationLadder.ts";
 import { canonicalGroupStopsOf } from "../groupDeploys.ts";
 import type { GroupFlowStop } from "../groupFlow.ts";
+import { deployedVersion } from "../groupRows.ts";
 import type { HqJob } from "../hq/environments.ts";
 import { operationFailureWords } from "../hq/operationFailure.ts";
 import {
@@ -342,10 +344,10 @@ it("WSA-BRANCHBUILDING: A Stage that follows a branch says it is building that b
       sources: ["demo"],
       services: [{ hostname: "web", deploy: { latest: { sha, state } as HqJob, live: null } }],
     };
-    const standing = stageStanding(
+    const { standing } = stageStanding(
       { ...flow, environmentInputs: [stage], ladder: { ...ladder, mainStages: [] } },
       undefined,
-      { stop: { id: place } as unknown as GroupFlowStop },
+      { stop: { id: place, state: "deployed" } as unknown as GroupFlowStop, lines: undefined },
     );
     return placeStandingLine({ kind: "stage", standing, addresses: [] }, board);
   };
@@ -355,7 +357,53 @@ it("WSA-BRANCHBUILDING: A Stage that follows a branch says it is building that b
   expect(line("live")?.tone).not.toBe("busy");
 });
 
-// witness: packages/client-runtime/src/data/projections/stageStanding.ts | return stop.state === "deploying" ? underDeploy(own) : own; → return own;
+// witness: packages/client-runtime/src/data/projections/stageStanding.ts | if (chip?.state === "unknown") → if (chip?.state === "unknown" && flow === undefined)
+it("WSA-STAGEPROJECT: If Zerops reports a failed project, Stage shows that reason even when HQ knows the branch and its last deploy", () => {
+  const flow = gitFlow(push("none"), []);
+  const [environment] = flow.environmentInputs;
+  if (environment === undefined) throw new Error("expected the Stage");
+  const live = { sha, state: "live" } as HqJob;
+  const stage = {
+    ...environment,
+    target: { kind: "zerops" as const, projectId: ProjectId.make("stage-project") },
+    sources: ["demo"],
+    services: [{ hostname: "web", deploy: { latest: live, live } }],
+  };
+  const version = deployedVersion(sha);
+  const stop = {
+    id: place,
+    name: "Stage",
+    source: "demo",
+    state: "deployed",
+    version,
+    served: version,
+    addresses: [],
+  } as const;
+  const lines = applicationPlaceFacts({
+    flow: {
+      stages: [stop],
+      main: { head: undefined, hasCode: true, notLive: 0, notLiveAtLeast: false },
+      production: { kind: "absent" },
+      creatingStages: [],
+    },
+    itemOf: () => ({ status: "FAILED" }),
+    nameOf: (stop) => stop.name,
+    deploymentOf: () => undefined,
+    releases: undefined,
+    releaseFailed: false,
+    untold: [],
+  });
+  const { standing } = stageStanding(
+    { ...flow, environmentInputs: [stage], ladder: { ...flow.ladder, mainStages: [] } },
+    undefined,
+    { stop, lines },
+  );
+  expect(placeStandingLine({ kind: "stage", standing, addresses: [] }, board)?.text).toBe(
+    "Unknown · project Failed",
+  );
+});
+
+// witness: packages/client-runtime/src/data/projections/stageStanding.ts | own !== undefined && stop.state === "deploying" → own !== undefined && stop.state === "failed"
 it("WSA-DEPLOYFIRST: A Stage Zerops deploys to now is building, whatever HQ last recorded there; breaks: the project page says On demo in green while the Stage's own page says Deploying", () => {
   const { environmentInputs, ladder, ...flow } = gitFlow(push("none"), []);
   const [environment] = environmentInputs;
@@ -367,10 +415,10 @@ it("WSA-DEPLOYFIRST: A Stage Zerops deploys to now is building, whatever HQ last
       sources: ["demo"],
       services: [{ hostname: "web", deploy: { latest: { sha, state } as HqJob, live: null } }],
     };
-    const standing = stageStanding(
+    const { standing } = stageStanding(
       { ...flow, environmentInputs: [stage], ladder: { ...ladder, mainStages: [] } },
       undefined,
-      { stop: { id: place, state: runtime } as unknown as GroupFlowStop },
+      { stop: { id: place, state: runtime } as unknown as GroupFlowStop, lines: undefined },
     );
     return placeStandingLine({ kind: "stage", standing, addresses: [] }, board);
   };

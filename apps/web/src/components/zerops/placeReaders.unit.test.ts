@@ -1,14 +1,24 @@
 import { HqEnvironmentId, ProjectId } from "@t3tools/contracts";
-import { appPlaceStops, placeAddressLines } from "@t3tools/client-runtime/data";
+import {
+  applicationPlaceFacts,
+  appPlaceStops,
+  placeAddressLines,
+  UNREAD_APPLICATION_FLOW,
+} from "@t3tools/client-runtime/data";
 import {
   deployedVersion,
+  groupFlow as readFlow,
+  summarizeEnvironmentServices,
   type GroupFlow,
   type GroupFlowStop,
 } from "@t3tools/client-runtime/zerops";
+import { stopDeploymentOf, stopServices } from "@t3tools/client-runtime/zerops/flow";
+import { record, servicesRead, work } from "@t3tools/client-runtime/zerops/flow/fixtures";
 import { WORK_CARD_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import { expect, it } from "vite-plus/test";
 
 import { placeLines } from "./projects/projectCard.logic.ts";
+import { placeLineView } from "./system/PlaceLine.logic.ts";
 
 const at = "2026-12-01T08:03:00.000Z";
 const formatMoment = (moment: string | undefined, prefix = "") =>
@@ -78,4 +88,56 @@ it("MN519: For one Stage still serving its previous merge while the next one bui
   const [overview] = placeLines({ flow: groupFlow, addresses, versions });
   expect(overview?.addressVersion?.label).toBe(running);
   expect(overview?.words).toEqual([overview?.stageStanding?.text]);
+});
+
+// witness: packages/client-runtime/src/data/projections/stageStanding.ts | if (chip?.state === "unknown") → if (chip?.state === "unknown" && stop.state !== "deployed")
+it("MN-STAGE-RUNTIME: If a new Stage runtime awaits its first deploy, the Overview shows why the Stage is unknown even when another service runs a version, and clears it when both run", () => {
+  const live = { id: "version", name: "v1", source: "GIT", lastUpdate: at };
+  const serviceStackTypeInfo = { serviceStackTypeCategory: "USER" };
+  const api = { ...record("a", "api", null), serviceStackTypeInfo, activeAppVersion: live };
+  const web = { ...record("w", "web", null), serviceStackTypeInfo };
+  const read = (ready: boolean) => {
+    const services = [
+      api,
+      ready
+        ? { ...web, activeAppVersion: { ...live, id: "second" } }
+        : { ...web, status: "READY_TO_DEPLOY" as const },
+    ];
+    const deployment = stopDeploymentOf(
+      stopServices(
+        {
+          services: servicesRead(services),
+          work: work(),
+          versions: new Map(),
+          stated: new Map(),
+          detail: false,
+        },
+        0,
+      ),
+    );
+    const flow = readFlow({
+      ...UNREAD_APPLICATION_FLOW,
+      groupId: "app",
+      mates: [],
+      pending: [],
+      stops: [
+        { id: stageId, tier: "stage", name: "Stage", addresses: [], row: undefined, deployment },
+      ],
+    });
+    const lines = applicationPlaceFacts({
+      flow,
+      itemOf: () => ({ status: "ACTIVE", services: summarizeEnvironmentServices(services) }),
+      nameOf: (stage) => stage.name,
+      deploymentOf: () => deployment,
+      releases: { releasesRead: "answered" },
+      releaseFailed: false,
+      untold: [],
+    });
+    const [stage] = placeLines({ flow, lines });
+    const { tone, facts } = placeLineView(stage!);
+    return [lines.stages?.state, tone, facts];
+  };
+  const blocked = ["unknown", "neutral", ["Unknown · web Ready to deploy"]];
+  const running = ["ok", "success", ["runs v1"]];
+  expect([read(true), read(false), read(true)]).toEqual([running, blocked, running]);
 });

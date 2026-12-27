@@ -32,7 +32,6 @@ import type { MateAttentionQuestion } from "@t3tools/contracts";
 
 import type {
   PlaceLineRead,
-  ProductionChip,
   AppAddress,
   PlaceVersionLine,
 } from "@t3tools/client-runtime/data/projections/place";
@@ -143,11 +142,13 @@ export function setupHolds(
 function stagePlaceLine(
   stop: GroupFlowStop,
   addresses: ReadonlyArray<AppAddress>,
-  chip: ProductionChip | undefined,
-  down: ReadonlyArray<string>,
-  pending: boolean | undefined,
+  lines: PlaceLineRead | undefined,
   read: CanonicalProjectFlow | undefined,
 ): PlaceLine {
+  const facts = lines?.places[stop.id];
+  const chip = facts?.chip;
+  const pending = facts?.addressPending;
+  const down = facts?.down ?? [];
   const base = { projectId: stop.id, kind: "stage" as const, name: stop.name, addresses };
   // Being made: it says so and how far, as its page does, from the press until it runs — never
   // "Checking what runs here…" with a grey dot (Karel, 12-20: "nevidím, že se něco děje").
@@ -173,29 +174,23 @@ function stagePlaceLine(
         : [stageLacksState(lacks), missingValues(lacks.missing)],
       trouble: false,
     };
-  if (chip?.work !== undefined)
-    return { ...base, dot: "releasing", words: [chip.work], trouble: false };
-  const serviceState =
-    chip?.state === "down" || chip?.state === "stopped" || chip?.state === "unverified"
-      ? chip.state
-      : undefined;
-  const standing = stageStanding(read, undefined, { stop, serviceState, readLine: chip?.readLine });
+  const { standing, state } = stageStanding(read, undefined, { stop, lines });
   const line = placeStandingLine(
     { kind: "stage", name: stop.name, addresses, standing },
     { kind: "board", canAdd: false },
   );
   const dot: PlaceDot =
-    serviceState === "down"
+    state === "down"
       ? "down"
       : line?.tone === "failed"
         ? "failed"
         : line?.tone === "busy"
           ? "releasing"
-          : serviceState === "unverified" || stop.state === "checking"
+          : state === "unknown" || state === "checking" || state === "git"
             ? "unknown"
-            : serviceState === "stopped" || stop.git !== undefined || stop.state === "empty"
-              ? "none"
-              : "running";
+            : state === "running"
+              ? "running"
+              : "none";
   if (dot === "running" && addressComing({ addresses: stop.addresses.length, pending }))
     return { ...base, dot: "unknown", words: ["Turning its address on…"], trouble: false };
 
@@ -238,19 +233,9 @@ export function placeLines(input: {
     input.versions?.find(
       (version) => version.kind === kind && version.environmentId === environmentId,
     );
-  const factsOf = (stopId: string | undefined) =>
-    stopId === undefined ? undefined : input.lines?.places[stopId];
-  const downOf = (stopId: string | undefined) => factsOf(stopId)?.down ?? [];
   const staged: ReadonlyArray<PlaceLine> = [
     ...stages.map((stop) => ({
-      ...stagePlaceLine(
-        stop,
-        addressesOf("stage", stop.id),
-        factsOf(stop.id)?.chip,
-        downOf(stop.id),
-        factsOf(stop.id)?.addressPending,
-        input.read,
-      ),
+      ...stagePlaceLine(stop, addressesOf("stage", stop.id), input.lines, input.read),
       addressVersion: versionOf("stage", stop.id),
     })),
     ...(input.flow.unreadStages ?? []).map((name): PlaceLine => ({
@@ -280,7 +265,7 @@ export function placeLines(input: {
         : git.blocked || git.standing === "partly"
           ? "failed"
           : "none";
-  const down = downOf(stop?.id);
+  const down = stop === undefined ? [] : (input.lines?.places[stop.id]?.down ?? []);
   // A release on its way draws the meter and clock its first one drew (Karel 12-20 15:53).
   const run = productionLine.kind === "releasing" ? input.read?.productionRun : undefined;
   const words = [productionLine.text];

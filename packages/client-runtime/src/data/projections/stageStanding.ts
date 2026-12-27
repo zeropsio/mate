@@ -28,6 +28,7 @@ import {
 import { workBuildFailed } from "../../zerops/work/workStep.ts";
 import { changeWorkKey, type AppWorkRead, type AppWorkRow } from "./appWork.ts";
 import { hqOperationOf } from "./hqOperation.ts";
+import { unknownWords, type PlaceLineRead } from "./place/placeLine.ts";
 import { placeCreation } from "./placeOperations.ts";
 import type { CanonicalProjectFlow } from "./projectFlow.ts";
 
@@ -67,30 +68,81 @@ function stageCarries(work: AppWorkRead | undefined) {
   return work?.answer?.release.carries?.map((key) => work.rows.get(key));
 }
 
-/** What one Stage's runtime says where its own evidence says nothing, or its service is down. */
+/** The place line holds the runtime evidence for each Stage by its stop id. */
 export interface StageRuntime {
   readonly stop: GroupFlowStop;
-  readonly serviceState?: "down" | "stopped" | "unverified" | undefined;
-  readonly readLine?: string | undefined;
+  readonly lines: PlaceLineRead | undefined;
 }
 
-/**
- * Where a Stage stands, independent of the Board's selected person or Work: the application's
- * main Stage, or with `at` that one place — its own evidence, else what its runtime says.
- */
+type Runtime = Extract<StageStanding, { kind: "runtime" }>;
+
+declare const read: unique symbol;
+type StageAtPlace = {
+  [S in Runtime["state"]]: {
+    readonly standing: StageStanding;
+    readonly state: S;
+    readonly [read]: S;
+  };
+}[Runtime["state"]];
+
+function atPlace(runtime: Runtime, standing: StageStanding = runtime): StageAtPlace {
+  return { standing, state: runtime.state } as StageAtPlace;
+}
+
+function namedStage(
+  flow: StageFlow | undefined,
+  work: AppWorkRead | undefined,
+  { stop, lines }: StageRuntime,
+): StageAtPlace {
+  const chip = lines?.places[stop.id]?.chip;
+  if (chip?.state === "stopped") return atPlace({ kind: "runtime", state: "stopped" });
+  if (chip?.state === "down") return atPlace({ kind: "runtime", state: "down" });
+  if (chip?.state === "unknown") {
+    const reason = unknownWords(chip.platform);
+    return atPlace({
+      kind: "runtime",
+      state: "unknown",
+      line: reason.charAt(0).toUpperCase() + reason.slice(1),
+    });
+  }
+  if (chip?.work !== undefined)
+    return atPlace({ kind: "runtime", state: "moving", line: chip.work });
+
+  const own = chip?.state === "unverified" ? undefined : placeStanding(flow, stop.id, work);
+  const standing =
+    stop.lacks !== undefined
+      ? { kind: "lacking" as const, place: undefined, lacks: stop.lacks }
+      : own !== undefined && stop.state === "deploying"
+        ? underDeploy(own)
+        : own;
+  if (stop.git !== undefined)
+    return atPlace({ kind: "runtime", state: "git", git: stop.git }, standing);
+  if (chip?.state === "unverified" || stop.state === "checking")
+    return atPlace(
+      { kind: "runtime", state: "checking", line: chip?.readLine ?? stop.readLine },
+      standing,
+    );
+  if (stop.state === "deployed")
+    return atPlace({ kind: "runtime", state: "running", version: stop.served?.label }, standing);
+  return atPlace({ kind: "runtime", state: stop.state }, standing);
+}
+
+/** A named Stage reads its own runtime. The main Stage reads the application's release and Work. */
+export function stageStanding(
+  flow: StageFlow | undefined,
+  work: AppWorkRead | undefined,
+  at: StageRuntime,
+): StageAtPlace;
+export function stageStanding(
+  flow: StageFlow | undefined,
+  work: AppWorkRead | undefined,
+): StageStanding | undefined;
 export function stageStanding(
   flow: StageFlow | undefined,
   work: AppWorkRead | undefined,
   at?: StageRuntime,
-): StageStanding | undefined {
-  if (at !== undefined) {
-    const { stop, serviceState, readLine } = at;
-    if (stop.lacks !== undefined && serviceState !== "stopped")
-      return { kind: "lacking", place: undefined, lacks: stop.lacks };
-    const own = serviceState === undefined ? placeStanding(flow, stop.id, work) : undefined;
-    if (own === undefined) return { kind: "runtime", stop, serviceState, readLine };
-    return stop.state === "deploying" ? underDeploy(own) : own;
-  }
+): StageStanding | StageAtPlace | undefined {
+  if (at !== undefined) return namedStage(flow, work, at);
   if (flow === undefined) return undefined;
   const { ladder } = flow;
   const carried = stageCarries(work);

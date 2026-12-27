@@ -3,7 +3,7 @@ import type { EnvironmentId, HqEnvironmentId } from "@t3tools/contracts";
 import type { HqDeliveryNavigationJob, HqPushNavigationJob } from "@t3tools/shared/hqStream";
 import type { HqWorkRow } from "@t3tools/shared/hqWork";
 
-import type { GroupFlowStop } from "../groupFlow.ts";
+import type { GitDelivery } from "../gitDelivery.ts";
 import { WORK_PLACE_WORDS } from "../phaseWords.ts";
 import { stageLacksSentence, stageLacksWords, type StageLacks } from "../stageLacks.ts";
 import { sameCommit } from "../versionName.ts";
@@ -78,9 +78,15 @@ export type StageStanding =
   | (StagePlace & { readonly kind: "other-source"; readonly branches: ReadonlyArray<string> })
   | {
       readonly kind: "runtime";
-      readonly stop: GroupFlowStop;
-      readonly serviceState?: "down" | "stopped" | "unverified" | undefined;
-      readonly readLine?: string | undefined;
+      readonly state: "down" | "stopped" | "empty" | "deploying" | "failed";
+    }
+  | { readonly kind: "runtime"; readonly state: "moving" | "unknown"; readonly line: string }
+  | { readonly kind: "runtime"; readonly state: "checking"; readonly line: string | undefined }
+  | { readonly kind: "runtime"; readonly state: "running"; readonly version: string | undefined }
+  | {
+      readonly kind: "runtime";
+      readonly state: "git";
+      readonly git: GitDelivery;
     };
 
 export type StageReader =
@@ -361,29 +367,32 @@ export function stageLine(
       };
     }
     case "runtime": {
-      const { stop } = state;
       if (!board) return undefined;
-      if (state.serviceState === "down") return { text: "Down", tone: "failed" };
-      if (state.serviceState === "stopped") return { text: "Stopped" };
-      if (stop.git !== undefined) {
-        return {
-          text: stop.git.line,
-          tone: stop.git.standing === "pushing" ? "busy" : stop.git.blocked ? "failed" : undefined,
-        };
-      }
-      if (state.serviceState === "unverified" || stop.state === "checking")
-        return { text: state.readLine ?? stop.readLine ?? "Checking what runs…" };
-      switch (stop.state) {
+      switch (state.state) {
+        case "down":
+          return { text: "Down", tone: "failed" };
+        case "stopped":
+          return { text: "Stopped" };
+        case "unknown":
+          return { text: state.line };
+        case "moving":
+          return { text: state.line, tone: "busy" };
+        case "git":
+          return {
+            text: state.git.line,
+            tone:
+              state.git.standing === "pushing" ? "busy" : state.git.blocked ? "failed" : undefined,
+          };
+        case "checking":
+          return { text: state.line ?? "Checking what runs…" };
         case "failed":
           return { text: "Deploy failed", tone: "failed" };
         case "deploying":
           return { text: "building the merged code", tone: "busy" };
         case "empty":
           return { text: "Not deployed yet" };
-        case "deployed": {
-          const runs = stop.served?.label;
-          return { text: runs === undefined ? "Running" : `runs ${runs}` };
-        }
+        case "running":
+          return { text: state.version === undefined ? "Running" : `runs ${state.version}` };
       }
     }
   }
