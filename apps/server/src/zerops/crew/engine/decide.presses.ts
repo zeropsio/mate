@@ -477,7 +477,7 @@ export const pressed = (
       b.emit({ _tag: "MemoryChanged", handle: press.handle, op: press });
       return;
     case "removeCrew":
-      return removeCrew(b, press.discardUnlanded === true);
+      return removeCrew(b, press.discardUnlanded === true ? (press.drops ?? []) : []);
     case "removeCrewmate":
       return removeCrewmate(b, b.member(press.handle), press.discardUnlanded);
     case "appRun":
@@ -1044,16 +1044,9 @@ const takeOffCrew = (b: Builder, member: MemberRecord, discardUnlanded: boolean)
   );
 };
 
-/**
- * Whether Remove crew's question named a builder's work (`crewWorkDroppedWithCrew`): a piece not
- * finished, commits not landed, or a copy the crew can't read.
- */
-const holdsNamedWork = (b: Builder, member: MemberRecord): boolean =>
-  (member.lane?.stats?.ahead ?? 0) > 0 ||
-  isCopyUnread(b.state, member.handle) ||
-  tasksOf(b.state, member.handle).some((task) => !CREW_FINISHED_TASK_STATES.has(task.state));
-
-const removeCrew = (b: Builder, discardUnlanded: boolean): void => {
+/** `drops`: the builders whose work the person was asked about and let go. */
+const removeCrew = (b: Builder, drops: ReadonlyArray<{ readonly handle: string }>): void => {
+  const dropped = new Set(drops.map(({ handle }) => handle));
   if (runFrom(b.state.run) !== "none") {
     throw wrongState("the crew is working on its own: stop it first");
   }
@@ -1065,7 +1058,7 @@ const removeCrew = (b: Builder, discardUnlanded: boolean): void => {
   const unlanded: string[] = [];
   for (const member of members) {
     try {
-      requireRemovable(b, member, discardUnlanded);
+      requireRemovable(b, member, dropped.has(member.handle));
     } catch (error) {
       if (!(error instanceof Rejected) || error.reason !== "unlanded-commits") throw error;
       unlanded.push(
@@ -1074,9 +1067,7 @@ const removeCrew = (b: Builder, discardUnlanded: boolean): void => {
     }
   }
   if (unlanded.length > 0) throw new Rejected("unlanded-commits", unlanded.join(". "));
-  // A yes to dropping one builder's work is no yes to another's: the question named only these.
-  for (const member of members)
-    takeOffCrew(b, member, discardUnlanded && holdsNamedWork(b, member));
+  for (const member of members) takeOffCrew(b, member, dropped.has(member.handle));
   for (const id of Object.keys(b.state.wakes)) {
     b.emit({ _tag: "WakeCancelled", wakeId: WakeId.make(id), reason: "the crew was removed" });
   }

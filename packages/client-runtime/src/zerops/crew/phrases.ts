@@ -1549,6 +1549,9 @@ export const crewRemoveQuestion = (input: {
   return input.last || input.from === "page" ? crewRemoveConfirm(input.name, input.last) : null;
 };
 
+export const crewRemoveUnreadConfirm = (name: string): string =>
+  `${crewPossessive(name)} copy of the code can't be read, so what it holds isn't known. Drop it and remove ${name}?`;
+
 export const crewRemoveUnlandedConfirm = (name: string, mateName: string): string =>
   `Some of ${crewPossessive(name)} work isn't in ${crewPossessive(mateName)} code. Drop it and remove ${name}?`;
 

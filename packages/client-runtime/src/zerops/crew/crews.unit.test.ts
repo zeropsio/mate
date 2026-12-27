@@ -212,9 +212,9 @@ it("CA-CREWDROPS: Removing a crew names the work that goes with it: each crewmat
       [{ kind: "interrupted", handle: "pip", retry: true }],
     ),
   ).toEqual([
-    { kind: "piece", name: "Pot size" },
-    { kind: "copy", name: "Bram" },
-    { kind: "copy", name: "Pip" },
+    { kind: "piece", name: "Pot size", handle: "theo" },
+    { kind: "copy", name: "Bram", handle: "bram" },
+    { kind: "copy", name: "Pip", handle: "pip", unread: true },
   ]);
 });
 

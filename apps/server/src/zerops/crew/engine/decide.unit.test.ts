@@ -2278,7 +2278,7 @@ it("CD26: Remove the crew is refused while a run is on or a crewmate's copy hold
   expect(w.state).toBe(before);
 });
 
-// witness: apps/server/src/zerops/crew/engine/decide.presses.ts | return removeCrew(b, press.discardUnlanded === true); → return removeCrew(b, false);
+// witness: apps/server/src/zerops/crew/engine/decide.presses.ts | return removeCrew(b, press.discardUnlanded === true ? (press.drops ?? []) : []); → return removeCrew(b, []);
 it("CD-REMOVEALL: Remove the crew with its unlanded work let go removes it in one press, a builder's work not landed going with it; breaks: the person must remove each builder first before the crew can go", () => {
   const w = new CrewWorld().apply(home(bobOnPool));
   newTask(w, "bob", "Edit the board");
@@ -2288,7 +2288,7 @@ it("CD-REMOVEALL: Remove the crew with its unlanded work let go removes it in on
     _tag: "committed",
     stats: { ahead: 1, insertions: 1, deletions: 0, dirty: false },
   });
-  w.press({ _tag: "removeCrew", discardUnlanded: true });
+  w.press({ _tag: "removeCrew", discardUnlanded: true, drops: [{ handle: "bob" }] });
   expect([w.rejection(), w.state.applied]).toEqual([undefined, null]);
 });
 
@@ -7623,7 +7623,7 @@ it("CD-UNREADONCE: A copy the crew can't read is one need however often the Mate
   expect(needs(w)).toEqual([]);
 });
 
-// witness: apps/server/src/zerops/crew/engine/decide.presses.ts | takeOffCrew(b, member, discardUnlanded && holdsNamedWork(b, member)); → takeOffCrew(b, member, discardUnlanded);
+// witness: apps/server/src/zerops/crew/engine/decide.presses.ts | for (const member of members) takeOffCrew(b, member, dropped.has(member.handle)); → for (const member of members) takeOffCrew(b, member, dropped.size > 0);
 it("CD-UNREADREMOVE: A copy the crew can't read holds its crewmate's removal until a person lets it go, and Remove crew lets go only the builders its question named; breaks: a yes to one builder's copy deletes another's unsaved files", () => {
   const unread = () => {
     const w = new CrewWorld();
@@ -7639,10 +7639,30 @@ it("CD-UNREADREMOVE: A copy the crew can't read holds its crewmate's removal unt
   const all = unread();
   all.press({ _tag: "removeCrew" });
   expect(all.rejection()).toBe("unlanded-commits");
+  // An older page can't say whose work its question named.
   all.press({ _tag: "removeCrew", discardUnlanded: true });
+  expect(all.rejection()).toBe("unlanded-commits");
+  all.press({ _tag: "removeCrew", discardUnlanded: true, drops: [{ handle: "backend" }] });
   expect(
     ["backend", "frontend"].map((handle) => all.pending("crew.lane.remove", handle)?.payload),
   ).toMatchObject([{ discardUnlanded: true }, { discardUnlanded: false }]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.presses.ts |       requireRemovable(b, member, dropped.has(member.handle)); →       requireRemovable(b, member, dropped.size > 0);
+it("CD-DROPSNAMED: Work saved on a builder's copy after Remove crew was asked refuses the press, which named another builder's only; breaks: a sweep that saves Frontend's edits while the press waits has them deleted without a word", () => {
+  const w = new CrewWorld();
+  w.apply(home(writer("backend"), writer("frontend")));
+  restarted(w, 2);
+  w.settle("crew.sweep", "backend", COPY_UNMOUNTED);
+  w.settle("crew.sweep", "frontend", {
+    swept: true,
+    copy: { _tag: "committed", commit: "c1", paths: ["a.ts"] },
+    stats: { ahead: 1, insertions: 1, deletions: 0, dirty: false },
+  });
+  const before = w.state;
+  w.press({ _tag: "removeCrew", discardUnlanded: true, drops: [{ handle: "backend" }] });
+  expect(w.rejection()).toBe("unlanded-commits");
+  expect(w.state).toBe(before);
 });
 
 // witness: apps/server/src/zerops/crew/engine/decide.host.ts |     if (isOldSweepRow(b.state, row.id)) b.emit({ _tag: "AttentionCleared", id: row.id }); →     continue;

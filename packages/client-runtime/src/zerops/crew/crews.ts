@@ -494,9 +494,16 @@ export function crewWorkDroppedWithCrew(
   );
   return crewmates.flatMap(({ handle, displayName, lane }): ReadonlyArray<CrewDroppedWork> => {
     const pieces = crewWorkDroppedWith(tasks, handle);
-    if (pieces.length > 0) return pieces.map((name) => ({ kind: "piece", name }));
+    if (pieces.length > 0) return pieces.map((name) => ({ kind: "piece", name, handle }));
     return (lane?.ahead ?? 0) > 0 || unread.has(handle)
-      ? [{ kind: "copy", name: displayName }]
+      ? [
+          {
+            kind: "copy",
+            name: displayName,
+            handle,
+            ...(unread.has(handle) ? { unread: true } : {}),
+          },
+        ]
       : [];
   });
 }
@@ -505,4 +512,8 @@ export function crewWorkDroppedWithCrew(
 export interface CrewDroppedWork {
   readonly kind: "piece" | "copy";
   readonly name: string;
+  /** Whose it is. */
+  readonly handle: string;
+  /** The copy can't be read, so nobody knows what it holds. */
+  readonly unread?: true;
 }

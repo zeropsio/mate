@@ -1213,9 +1213,13 @@ const crewCommandVariants = {
   /**
    * *Remove crew*: every crewmate leaves it as *Remove from the crew* does, and the crew is gone.
    * `discardUnlanded`: a builder's work not landed goes with it, as *Remove from the crew*'s does;
-   * absent or false, such work refuses the removal.
+   * absent or false, such work refuses the removal. `drops` are the builders whose work the
+   * question named: any other's refuses the removal, as nobody was asked about it.
    */
-  removeCrew: { discardUnlanded: Schema.optionalKey(Schema.Boolean) },
+  removeCrew: {
+    discardUnlanded: Schema.optionalKey(Schema.Boolean),
+    drops: Schema.optionalKey(Schema.Array(Schema.Struct(handleRef))),
+  },
   /** *Look for lost crew work*: finds `crew/*` branches no crewmate owns. */
   orphanScan: {},
   adopt: { ...hostRef, branch: TrimmedNonEmptyString },

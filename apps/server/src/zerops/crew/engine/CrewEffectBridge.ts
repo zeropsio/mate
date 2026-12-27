@@ -210,8 +210,12 @@ const bridged = <K extends CrewEffectKind, P, V>(
   };
 };
 
-/** What a recovery found gone, in the crew's words: landings, branches, saved work. */
-const lossesOf = (value: RecoverValue, crew: string): ReadonlyArray<string> => {
+/** What a recovery found gone, in the crew's words: landings, branches, saved work; `lost` are the copies not there. */
+const lossesOf = (
+  value: RecoverValue,
+  crew: string,
+  lost: ReadonlyArray<string>,
+): ReadonlyArray<string> => {
   switch (value._tag) {
     case "lost":
       return [
@@ -223,7 +227,9 @@ const lossesOf = (value: RecoverValue, crew: string): ReadonlyArray<string> => {
     case "landings-lost":
       return value.landings.map((landing) => `landing of ${landing.title}`);
     case "recovered":
-      return value.unread.map((handle) => `${laneBranch({ crew, handle })}, which git can't read`);
+      return value.unread
+        .filter((handle) => lost.includes(handle))
+        .map((handle) => `${laneBranch({ crew, handle })}, which git can't read`);
     default:
       return [];
   }
@@ -752,7 +758,7 @@ export const makeCrewEngineEffectHandlers = Effect.gen(function* () {
           ),
           (lost) => ({
             lost,
-            losses: lossesOf(value, crewIdOfOwner(row.conversationId)),
+            losses: lossesOf(value, crewIdOfOwner(row.conversationId), lost),
             setupsFailed: setupsFailedOf(value, asked.specs),
           }),
         ),

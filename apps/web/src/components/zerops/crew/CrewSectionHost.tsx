@@ -66,6 +66,7 @@ import {
   crewPlannedWords,
   crewRemoveQuestion,
   crewRemoveUnlandedConfirm,
+  crewRemoveUnreadConfirm,
 } from "@t3tools/client-runtime/zerops/crew/phrases";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import type { CrewView } from "@t3tools/client-runtime/zerops/projections/crew";
@@ -476,9 +477,19 @@ export function CrewSectionHost({
    * with a task up next is not removed: the line offers its Put back, and the Mate refuses.
    */
   const removeCrew = async () => {
-    // The question named the work that goes with it: its press drops it.
+    // The question named the work that goes with it: its press drops that, and nobody else's.
     const removed = await commands.send(
-      { _tag: "removeCrew", ...(crewDrops.length === 0 ? {} : { discardUnlanded: true }) },
+      {
+        _tag: "removeCrew",
+        ...(crewDrops.length === 0
+          ? {}
+          : {
+              discardUnlanded: true,
+              drops: [...new Set(crewDrops.map((drop) => drop.handle))].map((handle) => ({
+                handle,
+              })),
+            }),
+      },
       CREW_ORIGIN.run,
     );
     if (removed === null) return;
@@ -551,7 +562,9 @@ export function CrewSectionHost({
     }
     if (dropsWork || commands.lastFailure()?.reason !== "unlanded-commits") return;
     const drop = await askConfirm({
-      title: crewRemoveUnlandedConfirm(name, mateName),
+      title: crewDrops.some((drop) => drop.handle === handle && drop.unread === true)
+        ? crewRemoveUnreadConfirm(name)
+        : crewRemoveUnlandedConfirm(name, mateName),
       confirm: "Drop and remove",
       tone: "destructive",
     });

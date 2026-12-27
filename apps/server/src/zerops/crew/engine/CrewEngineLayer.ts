@@ -1604,8 +1604,11 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
             const checkGone = membersInOrder(current).filter(
               (member) =>
                 member.pool !== null &&
-                ((member.lane?.stats?.ahead ?? 0) > 0 || isCopyUnread(current, member.handle)) &&
-                ((press._tag === "removeCrew" && press.discardUnlanded !== true) ||
+                (member.lane?.stats?.ahead ?? 0) > 0 &&
+                // A copy whose service is only unmounted looks the same from here: a person decides.
+                !isCopyUnread(current, member.handle) &&
+                ((press._tag === "removeCrew" &&
+                  !press.drops?.some(({ handle }) => handle === member.handle)) ||
                   (press._tag === "removeCrewmate"
                     ? press.handle === member.handle && !press.discardUnlanded
                     : definition !== undefined &&
