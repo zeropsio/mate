@@ -83,8 +83,6 @@ export interface SettingsBarViewProps {
 
 const ROOMS = ["organization", "you"] as const;
 const EVERY_PAGE = ROOMS.flatMap((room) => SETTINGS_ROOMS[room].map(({ to }) => to));
-/** What scrolls the room's pages where the bar has no room for all of them. */
-const PAGES_VIEWPORT = "[data-slot=scroll-area-viewport]";
 
 /** The bar itself. */
 export function SettingsBarView({
@@ -99,13 +97,14 @@ export function SettingsBarView({
   end,
   onPoint,
 }: SettingsBarViewProps) {
+  /** What scrolls the room's pages where the bar has no room for all of them. */
   const pagesRef = useRef<HTMLDivElement>(null);
   // The open page stands in the middle of the room there is, which the page's own presses take
   // from once they are drawn.
   const drawnRoom = useRef<SettingsRoomId | null>(null);
   useLayoutEffect(() => {
-    const scroll = pagesRef.current?.querySelector(PAGES_VIEWPORT);
-    if (scroll == null) return;
+    const scroll = pagesRef.current;
+    if (scroll === null) return;
     // Another page of the same room is gone to; a room just drawn stands there at once.
     const behavior =
       drawnRoom.current === room && !prefersReducedMotion() ? ("smooth" as const) : undefined;
@@ -173,9 +172,9 @@ export function SettingsBarView({
           className="h-auto w-auto min-w-0"
           data-settings-pages=""
           hideScrollbars
-          ref={pagesRef}
           scrollFade
           scrollFadePadding={false}
+          viewportRef={pagesRef}
           viewportTabIndex={-1}
         >
           <div className="w-max p-px">

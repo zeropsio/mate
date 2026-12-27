@@ -38,6 +38,26 @@ export function tabsCompact(input: {
   return named > input.room + 1;
 }
 
+/** The rooms the strip sets aside, in pixels: each follows the interface size. */
+export function stripRooms(drawn: {
+  /** One rem, the interface size. */
+  readonly rem: number;
+  /** The scrolling viewport's computed style: its scroll padding is what its faded edges take. */
+  readonly viewport: { readonly scrollPaddingLeft: string; readonly scrollPaddingRight: string };
+}) {
+  const fade = (padding: string) => Number.parseFloat(padding) || 0;
+  return {
+    /** The faded edges, both together. */
+    fades: fade(drawn.viewport.scrollPaddingLeft) + fade(drawn.viewport.scrollPaddingRight),
+    /** Between two tabs, and around them on their ground (`gap-0.75`, `p-0.75`). */
+    tabGap: drawn.rem * 0.1875,
+    /** Between the strip's list and its action (`gap-1`). */
+    stripGap: drawn.rem * 0.25,
+    /** The "N more" menu folded to its chevron (`icon-sm`). */
+    moreFolded: drawn.rem * 1.75,
+  };
+}
+
 /**
  * Whether the strip shows the open tab alone, the others all in its "N more" menu: once they are
  * folded and the open tab's whole name, with the strip's faded edges on both sides, no longer fits

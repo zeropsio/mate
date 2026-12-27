@@ -22,7 +22,13 @@ import { Button } from "./button";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "./menu";
 import { PLACE_GROUND, PLACE_RAISED } from "./place-switch";
 import { ScrollArea } from "./scroll-area";
-import { hiddenTabsLabel, tabsAlone, tabsCompact, tabsOutOfView } from "./tabStrip.logic";
+import {
+  hiddenTabsLabel,
+  stripRooms,
+  tabsAlone,
+  tabsCompact,
+  tabsOutOfView,
+} from "./tabStrip.logic";
 
 /** A tab as the overflow menu lists it once the strip's edges cut it off. */
 interface TabStripItem {
@@ -100,7 +106,7 @@ function TabRow({ className, render, ...props }: useRender.ComponentProps<"div">
  */
 function TabStrip({ items, activeId, onSelect, action, children, dragRegion }: TabStripProps) {
   const rootRef = useRef<HTMLDivElement | null>(null);
-  const listRef = useRef<HTMLDivElement | null>(null);
+  const viewportRef = useRef<HTMLDivElement | null>(null);
   const actionRef = useRef<HTMLSpanElement | null>(null);
   const [hiddenIds, setHiddenIds] = useState<readonly string[]>([]);
   const [compact, setCompact] = useState(false);
@@ -110,31 +116,33 @@ function TabStrip({ items, activeId, onSelect, action, children, dragRegion }: T
   /** The open tab's most width while it stands alone, so a cut name is not taken for its whole. */
   const openRoom = useRef(Number.POSITIVE_INFINITY);
   const hasOverflowMenu = onSelect !== undefined;
-  const revealActive = useEffectEvent(() => revealTab(listRef.current, activeId));
+  const revealActive = useEffectEvent(() => revealTab(viewportRef.current, activeId));
   /** Each tab's width as last measured with its name shown: a folded tab keeps its named width. */
   const namedWidths = useRef(new Map<string, number>());
 
   useEffect(() => {
     // After the strip's first layout: on mount its viewport has no width to scroll in yet.
-    const frame = requestAnimationFrame(() => revealTab(listRef.current, activeId));
+    const frame = requestAnimationFrame(() => revealTab(viewportRef.current, activeId));
     return () => cancelAnimationFrame(frame);
   }, [activeId]);
 
   // The tabs the strip's edges cut off, re-read as it scrolls or resizes; on a resize (a tab
   // opened or closed, the "N more" menu appearing, the panel resized) the open tab is kept in view.
   useLayoutEffect(() => {
-    const viewport = listRef.current?.querySelector<HTMLElement>(
-      "[data-slot='scroll-area-viewport']",
-    );
+    const viewport = viewportRef.current;
     if (!viewport) return;
+    const rooms = () =>
+      stripRooms({
+        rem: Number.parseFloat(getComputedStyle(document.documentElement).fontSize),
+        viewport: getComputedStyle(viewport),
+      });
     /** What the tabs have to stand in beside the strip's action, "N more" not counted. */
     const roomFor = (count: number) => {
+      const { stripGap, tabGap } = rooms();
       const root = rootRef.current?.getBoundingClientRect().width ?? 0;
       const action = actionRef.current?.getBoundingClientRect().width;
       return (
-        root -
-        (action === undefined ? 0 : action + TAB_STRIP_GAP) -
-        TAB_GAP * (Math.max(count, 1) + 1)
+        root - (action === undefined ? 0 : action + stripGap) - tabGap * (Math.max(count, 1) + 1)
       );
     };
     /** Decides the fold; whether the tabs drawn now are already folded as it decided. */
@@ -160,15 +168,16 @@ function TabStrip({ items, activeId, onSelect, action, children, dragRegion }: T
       }
       const more = rootRef.current?.querySelector<HTMLElement>("[data-slot='tab-strip-more']");
       if (more?.dataset.words === "true") moreWords.current = more.getBoundingClientRect().width;
-      const beside = roomFor(1) + TAB_GAP * 2;
+      const { fades, moreFolded, stripGap, tabGap } = rooms();
+      const beside = roomFor(1) + tabGap * 2;
       const alone = tabsAlone({
         folds,
         open: namedWidths.current.get(activeId) ?? 0,
-        room: beside - moreWords.current - TAB_STRIP_GAP - TAB_GAP * 2,
-        fades: SCROLL_FADE * 2,
+        room: beside - moreWords.current - stripGap - tabGap * 2,
+        fades,
       });
       openRoom.current = alone
-        ? beside - MORE_FOLDED - TAB_STRIP_GAP - TAB_GAP * 2
+        ? beside - moreFolded - stripGap - tabGap * 2
         : Number.POSITIVE_INFINITY;
       rootRef.current?.style.setProperty(
         "--tab-room",
@@ -225,8 +234,8 @@ function TabStrip({ items, activeId, onSelect, action, children, dragRegion }: T
               data-slot="tab-strip-list"
               hideScrollbars
               radius="none"
-              ref={listRef}
               scrollFade
+              viewportRef={viewportRef}
             >
               {/* The room around them scrolls with them, so the raised tab's shadow is never cut. */}
               <div className="flex h-full w-max min-w-full items-center gap-0.75 p-0.75">
@@ -285,18 +294,6 @@ function TabStrip({ items, activeId, onSelect, action, children, dragRegion }: T
 
 /** The "N more" menu's width with its words before it is measured: "3 more" and its chevron. */
 const MORE_WORDS_GUESS = 80;
-
-/** The "N more" menu folded to its chevron (`icon-sm`). */
-const MORE_FOLDED = 28;
-
-/** The strip's faded edges, each (`ScrollArea`'s `--fade-size`, its scroll padding). */
-const SCROLL_FADE = 24;
-
-/** The room between the strip's list and its action (`gap-1`). */
-const TAB_STRIP_GAP = 4;
-
-/** The room between two tabs, and around them on their ground (`gap-0.75`, `p-0.75`). */
-const TAB_GAP = 3;
 
 const tabVariants = cva(
   "group/tab relative flex shrink-0 cursor-pointer items-center outline-none transition-colors duration-150 ease-out-strong focus-visible:ring-2 focus-visible:ring-ring has-[[data-slot=tab-press]:focus-visible]:ring-2 has-[[data-slot=tab-press]:focus-visible]:ring-ring",
