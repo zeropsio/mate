@@ -38,6 +38,7 @@ import {
   MANIFEST_FILE,
   PARTS_FOLDER,
   THEME_FILE,
+  keepStanding,
   layDesign,
   rowArrivals,
   versionRows,
@@ -996,6 +997,15 @@ export interface DesignSessionActions {
     change: (manifest: DesignManifest) => DesignManifest,
     options?: { readonly history?: boolean; readonly run?: string },
   ) => void;
+  /**
+   * `after` as a person's act leaves the design, every screen it does not place standing where it
+   * stands now (`keepStanding`); `made`: the screens the act makes, by their texts.
+   */
+  readonly standStill: (
+    before: DesignManifest,
+    after: DesignManifest,
+    made?: ReadonlyMap<string, string>,
+  ) => DesignManifest;
   /** Writes a whole new file (a pasted screen, a new part); base null. */
   readonly createFile: (file: string, text: string) => void;
   /**
@@ -4231,8 +4241,17 @@ export function createDesignSession(
         for (const file of unplace) held.delete(file);
         if (options?.glide) glide();
         const at = Date.now();
+        // Placed by hand, the rest stands where it stands; a tidy lays them all anew.
+        const still = flow.length === 0 && unplace.length === 0;
         get().changeManifest(
-          (manifest) => ({
+          (manifest) => {
+            const after = placed(manifest);
+            return still ? get().standStill(manifest, after) : after;
+          },
+          options?.run === undefined ? undefined : { run: options.run },
+        );
+        function placed(manifest: DesignManifest): DesignManifest {
+          return {
             ...manifest,
             places: Object.fromEntries(
               Object.entries({ ...manifest.places, ...Object.fromEntries(moves) }).filter(
@@ -4258,9 +4277,29 @@ export function createDesignSession(
               flow.length > 0
                 ? manifest.live.map((page) => (page.placed ? { ...page, placed: false } : page))
                 : manifest.live,
-          }),
-          options?.run === undefined ? undefined : { run: options.run },
+          };
+        }
+      },
+      standStill: (before, after, made = new Map()) => {
+        const { files, screens, heights } = get();
+        const laid = (also: ReadonlyMap<string, string>) =>
+          [...screens, ...[...also.keys()].filter((file) => !screens.includes(file))].flatMap(
+            (file) => {
+              const text = also.get(file) ?? files.get(file)?.text;
+              return text === undefined ? [] : [{ file, head: headOf(file, text) }];
+            },
+          );
+        // What the canvas held of the places the act puts is the act's, never where they stood.
+        const stood = new Map(
+          [...held].filter(([file]) => after.places[file] === before.places[file]),
         );
+        const kept = keepStanding(
+          { screens: laid(new Map()), manifest: before, held: stood, heights },
+          { screens: laid(made), manifest: after, held: stood, heights },
+        );
+        for (const [file, at] of Object.entries(kept.places))
+          if (after.places[file] === undefined) held.set(file, at);
+        return kept;
       },
       changeManifest: (change, options) => {
         get().changeDesign({

@@ -3,6 +3,7 @@ import { expect, it } from "vite-plus/test";
 import {
   EMPTY_MANIFEST,
   layDesign,
+  keepStanding,
   placeScreens,
   readManifest,
   SCREEN_GAP,
@@ -209,4 +210,45 @@ it("DSG-PASTNOTES: An earlier state of a design comes back with the notes it has
   });
   expect(read(withNotesOf(null, now))).toEqual(talk);
   expect([withNotesOf(then, then), withNotesOf(null, null)]).toEqual([then, null]);
+});
+
+// witness: packages/shared/src/design/format.ts |     if (moved.length === 0) break; →     break;
+it("DSG-STAND-STILL: What a person puts down stands where they put it and moves nothing else: a screen nudged or dragged out of its row leaves its neighbours where they stood, and a page drawn half over a row lies over it while the row stays; breaks: Ana nudges Home one pixel and every other page of the design jumps a row down, or draws a box over the corner of Cart and all the pages under it fall six hundred pixels", () => {
+  const head: { title: string; width: number; height: number | null } = {
+    title: "",
+    width: 1440,
+    height: null,
+  };
+  const screens = ["a.html", "b.html", "c.html", "d.html"].map((file) => ({ file, head }));
+  const rows = {
+    "a.html": { at: 1, n: 0 },
+    "b.html": { at: 1, n: 1 },
+    "c.html": { at: 2, n: 0 },
+    "d.html": { at: 2, n: 1 },
+  };
+  const before = { screens, manifest: { ...EMPTY_MANIFEST, rows }, held: new Map() };
+  const was = placeScreens(before);
+  const standing = (after: typeof before, moved: string) => {
+    const now = placeScreens({ ...after, manifest: keepStanding(before, after) });
+    for (const file of ["a.html", "b.html", "c.html", "d.html"].filter((one) => one !== moved))
+      expect(now.get(file), file).toEqual(was.get(file));
+    return now;
+  };
+  // a nudged by 11 out of its row: b stays beside where it was, the second row stays.
+  const nudged = standing(
+    { ...before, manifest: { ...before.manifest, places: { "a.html": { x: 11, y: 0 } } } },
+    "a.html",
+  );
+  expect(nudged.get("a.html")).toMatchObject({ x: 11, y: 0 });
+  // A page drawn over the corner of the second row: the row stays under it.
+  const box = { file: "box.html", head: { title: "", width: 300, height: 200 } };
+  const drawn = standing(
+    {
+      screens: [...screens, box],
+      manifest: { ...before.manifest, places: { "box.html": { x: -100, y: 1000 } } },
+      held: new Map(),
+    },
+    "box.html",
+  );
+  expect(drawn.get("box.html")).toMatchObject({ x: -100, y: 1000 });
 });

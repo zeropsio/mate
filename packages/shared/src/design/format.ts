@@ -733,6 +733,41 @@ export const rowUnder = (standing: ReadonlyArray<Box>): RowCursor =>
       };
 
 /**
+ * `after` as a person's act leaves the design, every other screen standing where it stood: what a
+ * person puts down (drawn, dragged, nudged, pasted, duplicated) moves nothing else, and may lie
+ * over what stands. A screen the act would move (its row closing up behind one taken out of it, or
+ * starting under one put in its way) is given the place it stands at now, out of its row; the rows
+ * of what an agent lays still flow. Overlapping is allowed.
+ */
+export const keepStanding = (
+  before: Parameters<typeof layDesign>[0],
+  after: Parameters<typeof layDesign>[0],
+): DesignManifest => {
+  const was = layDesign(before).screens;
+  let manifest = after.manifest;
+  // A screen given its place lets its row close up behind it: each round holds what that moves.
+  for (let round = 0; round < was.size; round += 1) {
+    const now = layDesign({ ...after, manifest }).screens;
+    const moved = [...was].filter(([file, box]) => {
+      const there = now.get(file);
+      return (
+        manifest.places[file] === undefined &&
+        there !== undefined &&
+        (there.x !== box.x || there.y !== box.y)
+      );
+    });
+    if (moved.length === 0) break;
+    const pins = Object.fromEntries(moved.map(([file, box]) => [file, { x: box.x, y: box.y }]));
+    manifest = {
+      ...manifest,
+      places: { ...manifest.places, ...pins },
+      rows: Object.fromEntries(Object.entries(manifest.rows).filter(([file]) => !(file in pins))),
+    };
+  }
+  return manifest;
+};
+
+/**
  * Where every screen stands, the canvas's one derivation (`layDesign`), the screens alone.
  */
 export const placeScreens = (input: Parameters<typeof layDesign>[0]): ReadonlyMap<string, Box> =>

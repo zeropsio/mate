@@ -16,14 +16,26 @@ import { stillsOf } from "../stage/stills";
 /** The room a copy made beside its screen leaves between them, as screens stand in a row. */
 const COPY_GAP = 120;
 
-const placesChange = (places: ReadonlyMap<string, Point>): FileChange => ({
+/**
+ * The new screens' places in `design.json`, every screen standing where it stands (`standStill`):
+ * a page put down by hand moves nothing else. `made`: the new screens' texts.
+ */
+const placesChange = (
+  session: DesignSession,
+  places: ReadonlyMap<string, Point>,
+  made: ReadonlyMap<string, string>,
+): FileChange => ({
   file: "design.json",
   apply: (text) => {
     const manifest = readManifest(text);
-    return writeManifest(text, {
-      ...manifest,
-      places: { ...manifest.places, ...Object.fromEntries(places) },
-    });
+    return writeManifest(
+      text,
+      session.standStill(
+        manifest,
+        { ...manifest, places: { ...manifest.places, ...Object.fromEntries(places) } },
+        made,
+      ),
+    );
   },
   refused: "The design's places could not be saved.",
 });
@@ -78,7 +90,10 @@ export function newScreenAt(
   });
   const place = { x: Math.round(box.x), y: Math.round(box.y) };
   session.changeDesign({
-    files: [created(session.files, file, text), placesChange(new Map([[file, place]]))],
+    files: [
+      created(session.files, file, text),
+      placesChange(session, new Map([[file, place]]), new Map([[file, text]])),
+    ],
   });
   session.select({ kind: "screens", screens: [file] });
   return file;
@@ -131,6 +146,7 @@ export function copyScreens(
   const places = new Map<string, Point>();
   const copies: string[] = [];
   const sources: string[] = [];
+  const copiedTexts: string[] = [];
   const boxes: Box[] = [];
   /** Past the last screen (or copy) standing level with this height: free room in its row. */
   const rowEnd = (y: number, height: number) => {
@@ -173,6 +189,7 @@ export function copyScreens(
       at?.(screen, { ...place, height }) ??
       (by === null ? { x: rowEnd(place.y, height), y: place.y } : { x: place.x + by, y: place.y });
     const copied = copyText(text, named);
+    copiedTexts.push(copied);
     // As tall as what it copies from the first frame, its rows standing where they will stay.
     const theme = session.files.get("theme.css")?.text ?? null;
     const holds = measuredFor(session.path, screen, text, theme);
@@ -184,7 +201,8 @@ export function copyScreens(
     boxes.push({ x: where.x, y: where.y, width: place.width, height });
   }
   if (copies.length === 0) return [];
-  session.changeDesign({ files: [...files, placesChange(places)] });
+  const made = new Map(copies.map((copy, at) => [copy, copiedTexts[at]!]));
+  session.changeDesign({ files: [...files, placesChange(session, places, made)] });
   const stills = stillsOf(store);
   copies.forEach((copy, at) => stills.standIn(copy, sources[at]!));
   session.select({ kind: "screens", screens: copies });
