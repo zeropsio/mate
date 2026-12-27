@@ -2217,15 +2217,51 @@ export function createDesignSession(
       heardGoes = setTimeout(
         () => {
           const before = heard.size;
+          const gone: OpStep[] = [];
           for (const [key, one] of heard)
-            if (heardGoesAt(one) <= performance.now()) heard.delete(key);
+            if (heardGoesAt(one) <= performance.now()) {
+              heard.delete(key);
+              if (one.known === null) gone.push(one.step);
+            }
           for (const seat of seatLeft.keys())
             if (![...heard.values()].some((one) => one.seat === seat)) seatLeft.delete(seat);
+          letGoOnGone(gone);
           if (heard.size !== before) show(fold().files);
           letHeardGo();
         },
         Math.max(0, soonest - performance.now()),
       );
+    };
+    /**
+     * What another made and never brought to a Mate (their seat left, the step let go) is gone, and
+     * so is what the person did on it: her own steps on it, which wait at her Mate for a thing it
+     * will never hold, go to it again under their stamps with nothing in them, and she is told once.
+     */
+    const letGoOnGone = (gone: ReadonlyArray<OpStep>) => {
+      if (gone.length === 0) return;
+      // What a step made is named by its stamp (`s:<seat>:<clock>:<n>`).
+      const made = gone.map((step) => `"s:${step.seat}:${String(step.clock)}:`);
+      const on = (step: OpStep) => {
+        const said = JSON.stringify(step.ops);
+        return step.ops.length > 0 && made.some((prefix) => said.includes(prefix));
+      };
+      const emptied = new Set<string>();
+      pending = pending.map((one) => {
+        if (!on(one.step)) return one;
+        emptied.add(stampKey(one.step));
+        return { ...one, step: { ...one.step, ops: [] } };
+      });
+      for (const [key, step] of kept)
+        if (!emptied.has(key) && on(step)) {
+          emptied.add(key);
+          pending = [...pending, { step: { ...step, ops: [] } }];
+        }
+      if (emptied.size === 0) return;
+      say(
+        "Someone left before what they made reached the design: what you did to it went with it.",
+      );
+      keepUnsent();
+      void flush();
     };
     /** The Mate knows a heard step for good from now (see `heard`). */
     const heardKnownNow = (step: OpStep) => {
