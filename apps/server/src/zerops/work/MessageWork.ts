@@ -925,29 +925,30 @@ export const makeMessageWork = Effect.gen(function* () {
       if (end === undefined) return;
       // A comment's end waits until HQ took the reply, or refused it for good: once it is settled nothing posts it.
       const comment = commentOf(record.message);
-      const reply =
-        comment === undefined
+      // Its person's answer that carried the work on made it theirs.
+      const said =
+        comment === undefined || run.principal.kind !== "mate"
           ? undefined
-          : replyWords(comment.commentId, {
-              // Its person's answer that carried the work on made it theirs.
-              completed: run.end?.kind === "completed" && run.principal.kind === "mate",
-              alone: run.message?.alone === true,
-              replyTo: run.message?.replyTo,
-              lastWords: run.lastWords?.text,
-            });
+          : yield* engine.replyRun({ conversationId, messageId: id });
+      const reply =
+        comment === undefined || said === undefined
+          ? undefined
+          : replyWords(comment.commentId, said);
       if (comment !== undefined && reply !== undefined) {
-        const late = (yield* Clock.currentTimeMillis) - record.takenAt > TAKEN_BACK_WAIT_MS;
+        // From the answer's own end: a usage limit may have held the work for days.
+        const answeredAt = said?.endedAt ?? record.takenAt;
+        const late = (yield* Clock.currentTimeMillis) - answeredAt > TAKEN_BACK_WAIT_MS;
         if (!(yield* linkUp) && !late) return;
         if ((yield* postCommentReply(comment, reply)) === "open" && !late) return;
       }
       // An ask's end carries what its agent last said, its note marked as gone to the asking Mate
       // first; an answer's carries nothing.
-      const said = record.message.kind === "ask" ? run.lastWords : undefined;
-      if (said !== undefined && record.message.kind === "ask")
+      const answered = record.message.kind === "ask" ? run.lastWords : undefined;
+      if (answered !== undefined && record.message.kind === "ask")
         yield* markAnswer(
           conversationId,
           id,
-          said.itemId,
+          answered.itemId,
           record.message.from,
           ownerUserId,
           `mate-answer:${id}`,
@@ -958,7 +959,7 @@ export const makeMessageWork = Effect.gen(function* () {
         id,
         record,
         end,
-        said === undefined ? null : answerWordsOf(said.text),
+        answered === undefined ? null : answerWordsOf(answered.text),
         null,
         goesOn ? (yield* Clock.currentTimeMillis) + FOLLOW_UP_WATCH_MS : undefined,
       );

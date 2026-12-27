@@ -2750,7 +2750,7 @@ it("WSA-CLASHREPOS: A change of several repositories says in which ones it clash
   });
 });
 
-// witness: packages/client-runtime/src/zerops/work/workStep.ts |           ? draft.notice →           ? undefined
+// witness: packages/client-runtime/src/zerops/work/workStep.ts |         ? draft.notice →         ? undefined
 it("WSA-CLASHDRAFT: A handed-over Draft that clashes with main, while HQ's next move is its Mate's merge-main, says its Mate is fixing it, its face working, with nothing to press and nobody asked; while HQ's notice still waits for the Mate it says the Mate hasn't picked it up yet, at rest; breaks: a Draft whose Mate never heard of its clash reads as being fixed, or one being fixed asks its person to Accept it", () => {
   const told = (notice: "waiting" | "taken") =>
     ({

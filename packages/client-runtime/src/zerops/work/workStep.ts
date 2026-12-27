@@ -145,10 +145,10 @@ export function clashTurn(change: {
   if (who === "mate" && change.next?.move === "merge-main") {
     const { change: moved, draft } = change.standing ?? {};
     const notice =
-      moved?.kind === "conflict"
-        ? moved.notice
-        : draft?.note === CLASHES_WITH_MAIN
-          ? draft.notice
+      draft?.note === CLASHES_WITH_MAIN
+        ? draft.notice
+        : moved?.kind === "conflict"
+          ? moved.notice
           : undefined;
     return notice === "waiting" ? "mate-away" : "mate";
   }

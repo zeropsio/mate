@@ -38,9 +38,7 @@ import {
   followUpRunsOf,
   latestMessageRun,
   messageLastWords,
-  messageRunsAlone,
-  messageReplyTo,
-  taskWordRun,
+  replyRun as readReplyRun,
   type RunEndRow,
 } from "./read/messageRuns.ts";
 import { turnRun } from "./read/turnRun.ts";
@@ -564,17 +562,10 @@ const makeLiveMateEngine = (options: LiveEngineOptions = {}) =>
               AND started_at IS NOT NULL
           ) AS reached
       `.pipe(
-        Effect.flatMap(([row]) =>
-          Effect.all([messageRunsAlone(find), messageReplyTo(find)]).pipe(
-            Effect.provideService(SqlClient.SqlClient, sql),
-            Effect.map(([alone, replyTo]) => ({
-              opened: row?.trigger_kind === "person",
-              reached: row?.reached === 1,
-              alone,
-              ...(replyTo === undefined ? {} : { replyTo }),
-            })),
-          ),
-        ),
+        Effect.map(([row]) => ({
+          opened: row?.trigger_kind === "person",
+          reached: row?.reached === 1,
+        })),
       );
 
     /**
@@ -628,11 +619,11 @@ const makeLiveMateEngine = (options: LiveEngineOptions = {}) =>
         Effect.orElseSucceed(() => []),
       );
 
-    const taskWord: MateEngineService["taskWord"] = (find) =>
-      Effect.provideService(taskWordRun(find), SqlClient.SqlClient, sql).pipe(
+    const replyRun: MateEngineService["replyRun"] = (find) =>
+      Effect.provideService(readReplyRun(find), SqlClient.SqlClient, sql).pipe(
         // Unread is as not run yet: the reply stays owed and is looked at again.
         Effect.catch((cause) =>
-          Effect.logWarning("engine: a follow-up's run could not be read", cause).pipe(
+          Effect.logWarning("engine: a comment's run could not be read", cause).pipe(
             Effect.as(undefined),
           ),
         ),
@@ -861,7 +852,7 @@ const makeLiveMateEngine = (options: LiveEngineOptions = {}) =>
       lastDrawn,
       runOf,
       followUpRuns,
-      taskWord,
+      replyRun,
       deliver,
       taskTake: store.taskTake,
       eventsAfter,

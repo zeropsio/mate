@@ -81,71 +81,26 @@ export const messageLastWords = (find: MessageFind, carriers: ReadonlyArray<stri
   });
 
 /**
- * Whether a restart cut the run in the middle of an answer: the run that goes on says only the rest of it, as the agent
- * is told not to repeat what stood (`continueText`).
+ * Whether a restart cut the run after words of its agent's own (`lastSaidOf`): the run that goes on says only the rest
+ * of an answer, as the agent is told not to repeat what stood. Words that were whole look the same.
  */
 const cutInAnswer = (sql: SqlClient.SqlClient) => sql`
   json_extract(run.end_json, '$.kind') IS 'cut-by-restart' AND (
     SELECT last.kind FROM engine_item AS last
     WHERE last.run_id = run.run_id AND last.kind IN ('note', 'thought', 'call', 'work')
+      AND json_extract(last.by_json, '$.kind') = 'mate'
     ORDER BY last.opened_seq DESC LIMIT 1
   ) IS 'note'
 `;
 
 /**
- * Whether the last words of the runs a message started answer that message, whole: no person, task or other Mate wrote
- * into them or answered a question there, and no restart cut the answer in two.
+ * The run a comment went into, by its message's id: a follow-up on a task, or HQ's notice. It is read with those a
+ * restart or a usage limit went on with by itself, and no other run made for the message, whose words may be private.
+ * It says whether the last of them ended and completed, whether the words answer the comment alone and whole (nobody
+ * else wrote into the runs or answered a question there, and no restart cut the answer), the comment whose reply the
+ * agent was asked for, and its last words. None while no run holds it.
  */
-export const messageRunsAlone = (find: MessageFind) =>
-  Effect.gen(function* () {
-    const sql = yield* SqlClient.SqlClient;
-    const [row] = yield* sql<{ readonly others: number }>`
-      SELECT EXISTS (
-        SELECT 1 FROM engine_item AS item
-        JOIN engine_run AS run ON run.run_id = item.run_id
-        WHERE item.conversation_id = ${find.conversationId} AND item.kind = 'person'
-          AND json_extract(run.principal_json, '$.kind') = 'mate'
-          AND json_extract(run.principal_json, '$.messageId') = ${find.messageId}
-          AND json_extract(item.body_json, '$.from.message.id') IS NOT ${find.messageId}
-      ) OR EXISTS (
-        SELECT 1 FROM engine_request AS request
-        JOIN engine_run AS run ON run.run_id = request.run_id
-        WHERE request.conversation_id = ${find.conversationId}
-          AND request.answer_json IS NOT NULL AND request.kind <> 'approval'
-          AND json_extract(run.principal_json, '$.kind') = 'mate'
-          AND json_extract(run.principal_json, '$.messageId') = ${find.messageId}
-      ) OR EXISTS (
-        SELECT 1 FROM engine_run AS run
-        WHERE run.conversation_id = ${find.conversationId}
-          AND json_extract(run.principal_json, '$.kind') = 'mate'
-          AND json_extract(run.principal_json, '$.messageId') = ${find.messageId}
-          AND ${cutInAnswer(sql)}
-      ) AS others
-    `;
-    return row?.others === 0;
-  });
-
-/** The comment whose reply the agent was asked for with a Mate's message, as its item says; none for one not asked. */
-export const messageReplyTo = (find: MessageFind) =>
-  Effect.gen(function* () {
-    const sql = yield* SqlClient.SqlClient;
-    const [row] = yield* sql<{ readonly reply_to: string | null }>`
-      SELECT json_extract(body_json, '$.from.replyTo') AS reply_to FROM engine_item
-      WHERE conversation_id = ${find.conversationId} AND kind = 'person'
-        AND json_extract(body_json, '$.from.kind') = 'mate'
-        AND json_extract(body_json, '$.from.message.id') = ${find.messageId}
-      ORDER BY opened_seq DESC LIMIT 1
-    `;
-    return row?.reply_to ?? undefined;
-  });
-
-/**
- * The work a person's follow-up on a task started, by the follow-up's id: the run it went into and those a restart or
- * a usage limit went on with by itself. It says whether the last of them ended and completed, whether its
- * words are the follow-up's alone (`messageRunsAlone`), the comment whose reply was asked for with it, and the agent's
- * last words. None while no run holds it.
- */
-export const taskWordRun = (find: MessageFind) =>
+export const replyRun = (find: MessageFind) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
     const [asked] = yield* sql<{
@@ -157,7 +112,7 @@ export const taskWordRun = (find: MessageFind) =>
       FROM engine_item AS item
       JOIN engine_run AS run ON run.run_id = item.run_id
       WHERE item.conversation_id = ${find.conversationId} AND item.kind = 'person'
-        AND json_extract(item.body_json, '$.from.kind') = 'task-message'
+        AND json_extract(item.body_json, '$.from.kind') IN ('task-message', 'mate')
         AND json_extract(item.body_json, '$.from.message.id') = ${find.messageId}
       ORDER BY run.ordinal DESC LIMIT 1
     `;
@@ -165,6 +120,7 @@ export const taskWordRun = (find: MessageFind) =>
     const runs = yield* sql<{
       readonly run_id: string;
       readonly end_kind: string | null;
+      readonly ended_at: number | null;
       readonly others: number;
     }>`
       WITH RECURSIVE work (run_id) AS (
@@ -176,7 +132,7 @@ export const taskWordRun = (find: MessageFind) =>
           AND json_extract(next.trigger_json, '$.cause')
             IN ('usage-resume', 'usage-probe', 'restart-continuation')
       )
-      SELECT run.run_id, json_extract(run.end_json, '$.kind') AS end_kind,
+      SELECT run.run_id, json_extract(run.end_json, '$.kind') AS end_kind, run.ended_at,
         EXISTS (
           SELECT 1 FROM engine_item AS other
           WHERE other.run_id = run.run_id AND other.kind = 'person'
@@ -204,6 +160,7 @@ export const taskWordRun = (find: MessageFind) =>
         run.end_kind !== null &&
         run.end_kind !== "usage-limit" &&
         run.end_kind !== "cut-by-restart",
+      endedAt: run.ended_at,
       completed: run.end_kind === "completed",
       alone: runs.every(({ others }) => others === 0),
       ...(asked.reply_to === null ? {} : { replyTo: asked.reply_to }),

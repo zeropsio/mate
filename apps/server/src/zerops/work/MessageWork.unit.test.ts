@@ -180,7 +180,7 @@ const comment = {
 
 // witness: apps/server/src/zerops/work/MessageWork.ts | === "open" && !late) return; → === "open" && late) return;
 it.live(
-  "WM-COMMENTREPLY: What a Mate answers a comment on its change stands under the comment before the message ends, posted again after HQ was unreachable; a turn its person wrote into, one they stopped and one their answer carried on post nothing; breaks: the comment stays unanswered on the change, or words for the Mate's person are read by everyone on it",
+  "WM-COMMENTREPLY: What a Mate answers a comment on its change stands under the comment before the message ends, posted again after HQ was unreachable, days after a limit held the work too; a turn its person wrote into, one they stopped and one their answer carried on post nothing; breaks: the comment stays unanswered on the change, or words for the Mate's person are read by everyone on it",
   () =>
     Effect.gen(function* () {
       const principal = { kind: "mate", messageId: comment.id, ownerUserId: OWNER };
@@ -188,10 +188,19 @@ it.live(
         runId: "run-1",
         end: { kind: "completed" },
         principal,
-        message: { opened: true, reached: true, alone: true, replyTo: "c-1" },
-        lastWords: { itemId: "i-1", text: "One saves, one sends." },
+        message: { opened: true, reached: true },
+        // Said by a later turn made for the same message, which nobody asked to publish.
+        lastWords: { itemId: "i-2", text: "The nightly job found two errors." },
       };
-      const walk = (run: object, statuses: ReadonlyArray<number>) =>
+      const answered = {
+        ended: true,
+        endedAt: yield* Clock.currentTimeMillis,
+        completed: true,
+        alone: true,
+        replyTo: "c-1",
+        lastWords: "One saves, one sends.",
+      };
+      const walk = (run: object, statuses: ReadonlyArray<number>, reply: object = answered) =>
         Effect.gen(function* () {
           const steps: Array<string> = [];
           const ended = yield* Deferred.make<void>();
@@ -201,7 +210,8 @@ it.live(
               phase: "sent",
               message: comment,
               ownerUserId: OWNER,
-              takenAt: yield* Clock.currentTimeMillis,
+              // A weekly usage limit held it.
+              takenAt: (yield* Clock.currentTimeMillis) - 3 * 24 * 60 * 60_000,
               place: {},
               attempt: 0,
               sentTo: "chat",
@@ -224,6 +234,7 @@ it.live(
               Effect.succeed({ queued: [], lastEnded: null, background: null, activeRun: null }),
             conversations: Effect.succeed({ views: [], unread: [], complete: true }),
             runOf: () => Effect.succeed(run),
+            replyRun: () => Effect.succeed(reply),
           };
           const answers = [...statuses];
           const http = HttpClient.make((request) =>
@@ -254,12 +265,15 @@ it.live(
         "EndMessage answered",
       ]);
       expect(yield* walk(completed, [409])).toEqual([`${post} 409`, "EndMessage answered"]);
-      expect(
-        yield* walk({ ...completed, message: { ...completed.message, alone: false } }, []),
-      ).toEqual(["EndMessage answered"]);
-      expect(yield* walk({ ...completed, end: { kind: "stopped" } }, [])).toEqual([
-        "EndMessage stopped",
+      expect(yield* walk(completed, [], { ...answered, alone: false })).toEqual([
+        "EndMessage answered",
       ]);
+      expect(
+        yield* walk({ ...completed, end: { kind: "stopped" } }, [], {
+          ...answered,
+          completed: false,
+        }),
+      ).toEqual(["EndMessage stopped"]);
       expect(
         yield* walk({ ...completed, principal: { kind: "person", userId: OWNER } }, []),
       ).toEqual(["EndMessage answered"]);

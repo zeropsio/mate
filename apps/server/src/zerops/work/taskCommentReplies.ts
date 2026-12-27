@@ -35,7 +35,7 @@ export const makeTaskCommentReplies = Effect.fn("makeTaskCommentReplies")(functi
   const look = (owed: ReplyOwed) =>
     Effect.gen(function* () {
       if ((yield* Clock.currentTimeMillis) - owed.at > OWED_MS) return yield* settle(owed);
-      const run = yield* engine.taskWord({
+      const run = yield* engine.replyRun({
         conversationId: owed.conversationId,
         messageId: `comment:${owed.commentId}`,
       });

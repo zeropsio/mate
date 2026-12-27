@@ -55,7 +55,7 @@ it.effect(
           );
           const replies = yield* makeTaskCommentReplies(Stream.never).pipe(
             Effect.provideService(MateEngine, {
-              taskWord: () => Effect.sync(() => (seen.length > 1 ? seen.shift() : seen[0])),
+              replyRun: () => Effect.sync(() => (seen.length > 1 ? seen.shift() : seen[0])),
             } as never),
             Effect.provideService(ZeropsTaskLedger, ledger as never),
             Effect.provideService(HttpClient.HttpClient, http),

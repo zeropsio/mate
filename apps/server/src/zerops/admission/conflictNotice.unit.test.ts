@@ -263,7 +263,7 @@ it.effect(
           view,
           {
             runId: repair,
-            message: { opened: true, reached: starts === "before-read", alone: true },
+            message: { opened: true, reached: starts === "before-read" },
           },
           (message) =>
             (starts === "during-read" ? startRepair : Effect.void).pipe(

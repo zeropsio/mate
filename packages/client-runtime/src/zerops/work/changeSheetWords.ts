@@ -401,7 +401,7 @@ export function changeSheetVerdict(
         : "";
   // A Draft that clashes: the moment says it is ready, never why it cannot land.
   const draftClash =
-    clashes === undefined || changeSide?.kind === "conflict"
+    clashes === undefined || cell === "C8"
       ? []
       : [[clashWords, clashTurnLine].filter(Boolean).join(" ")];
   const sheet = (
