@@ -1499,6 +1499,8 @@ function useLooked(
   type Shown = {
     /** Each gesture its own: one let go stands until its change is in while the next goes. */
     who: string;
+    /** Its place among this person's gestures: a later one's values are newer. */
+    seq: number;
     s: string;
     /** Its elements by id where said, else as named. */
     key: string;
@@ -1638,6 +1640,18 @@ function useLooked(
             continue;
           }
           one.standing.held = null;
+          // A later gesture of theirs on the same elements holds newer values: this one is never
+          // shown again over it (told again, the frame would lay it on top).
+          const key = new Set(one.i ?? one.n);
+          if (
+            [...all.current].some(
+              (other) =>
+                other.seq > one.seq &&
+                other.s === one.s &&
+                (other.i ?? other.n).some((element) => key.has(element)),
+            )
+          )
+            continue;
           if (!one.standing.shown || state.files !== previous.files) {
             show(one, one.said.length - 1);
             one.standing.shown = true;
@@ -1664,6 +1678,7 @@ function useLooked(
       gestures.current += 1;
       one = {
         who: `${person.id}\u0000look\u0000${String(gestures.current)}`,
+        seq: gestures.current,
         s: look.s,
         key,
         n: look.n,
