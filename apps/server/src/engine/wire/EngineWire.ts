@@ -1078,13 +1078,7 @@ export const makeEngineWire = (options: EngineWireOptions = {}) =>
       return Effect.gen(function* () {
         const whole = yield* records.part(input.conversationId, input.itemId, input.part);
         if (whole === undefined) return { _tag: "Missing" } as const;
-        const budget = ENGINE_WIRE_BUDGETS.detailBytes;
-        const total = new TextEncoder().encode(whole).length;
-        const range = input.range;
-        const read =
-          range === "tail"
-            ? sliceUtf8(whole, Math.max(0, total - budget), budget)
-            : sliceUtf8(whole, range?.from ?? 0, Math.min(range?.bytes ?? budget, budget));
+        const read = sliceUtf8(whole, input.range, ENGINE_WIRE_BUDGETS.detailBytes);
         return { _tag: "Detail", ...read } as const;
       }).pipe(Effect.catch(wireError(UNREADABLE)));
     };

@@ -8,6 +8,7 @@
 import {
   ENGINE_WIRE_BUDGETS,
   type EngineConversationFrame,
+  type EngineReadDetailInput,
   type Item,
   type ItemId,
   type Request,
@@ -16,27 +17,31 @@ import {
 import { closedCardDocument } from "@t3tools/client-runtime/zerops/model";
 
 const encoder = new TextEncoder();
-const decoder = new TextDecoder();
+const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
 
 /** UTF-8 bytes of a value as the wire writes it. */
 export const bytesOf = (value: unknown): number => encoder.encode(JSON.stringify(value)).length;
 
 const utf8Length = (text: string): number => encoder.encode(text).length;
 
-/** The longest start of `text` within `max` UTF-8 bytes, never splitting a character. */
-export const cutUtf8 = (text: string, max: number): string => {
-  const bytes = encoder.encode(text);
-  if (bytes.length <= max) return text;
-  return decoder.decode(bytes.subarray(0, max)).replace(/�+$/u, "");
+/** Keep only complete characters inside the requested byte range. */
+export const sliceUtf8 = (text: string, range: EngineReadDetailInput["range"], budget: number) => {
+  const all = encoder.encode(text);
+  const total = all.length;
+  const tail = range === "tail";
+  const start = tail ? total - budget : (range?.from ?? 0);
+  const bytes = tail ? budget : Math.max(0, Math.min(range?.bytes ?? budget, budget));
+  let from = Math.min(Math.max(0, start), total);
+  let to = Math.min(from + bytes, total);
+  const continuation = (index: number) => index < total && (all[index]! & 0xc0) === 0x80;
+  while (continuation(from)) from++;
+  while (to > from && continuation(to)) to--;
+  to = Math.max(from, to);
+  const slice = from === 0 && to === total ? text : decoder.decode(all.subarray(from, to));
+  return { text: slice, from, to, total };
 };
 
-/** UTF-8 byte range of a text: `[from, from + bytes)`, never splitting a character. */
-export const sliceUtf8 = (text: string, from: number, bytes: number) => {
-  const all = encoder.encode(text);
-  const start = Math.min(Math.max(0, from), all.length);
-  const slice = decoder.decode(all.subarray(start, start + bytes)).replace(/�+$/u, "");
-  return { text: slice, from: start, to: start + utf8Length(slice), total: all.length };
-};
+export const cutUtf8 = (text: string, max: number): string => sliceUtf8(text, undefined, max).text;
 
 const SHORT = 280;
 const LINE = 1024;

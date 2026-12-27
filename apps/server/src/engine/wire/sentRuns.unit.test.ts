@@ -176,6 +176,34 @@ it.effect(
     }),
 );
 
+// witness: apps/server/src/engine/wire/budget.ts | new TextDecoder("utf-8", { ignoreBOM: true }) → new TextDecoder()
+it.effect(
+  "EW-UTF: A detail read preserves complete characters at both ends of a message range",
+  () =>
+    Effect.gen(function* () {
+      const { world, opens } = yield* inWorld;
+      const { wire } = yield* world.engine;
+      const text = "a".repeat(17_997) + "\uFEFF\uFFFD";
+      yield* world.tell({ _tag: "Send", text });
+      const [frame] = yield* reads([yield* opens]);
+      if (frame.type !== "snapshot") throw new Error(frame.type);
+      const input = {
+        protocol: MATE_ENGINE_PROTOCOLS.at(-1)!,
+        conversationId: mate,
+        itemId: frame.items[0]!.id,
+        part: "text",
+      };
+      const whole = yield* wire.readDetail(input);
+      expect(whole).toMatchObject({ to: 18_003, total: 18_003 });
+      const end = yield* wire.readDetail({ ...input, range: { from: 17_997 } });
+      expect(end).toMatchObject({ from: 17_997, to: 18_003, text: "\uFEFF\uFFFD" });
+      const inside = yield* wire.readDetail({ ...input, range: { from: 17_998 } });
+      expect(inside).toMatchObject({ from: 18_000, to: 18_003, text: "\uFFFD" });
+      const start = yield* wire.readDetail({ ...input, range: { from: 0, bytes: 17_999 } });
+      expect(start).toMatchObject({ from: 0, to: 17_997, text: "a".repeat(17_997) });
+    }),
+);
+
 // witness: apps/server/src/engine/wire/records.ts | membership: required, → membership: optionalWork,
 it.effect(
   "EW-ANSWER-BUDGET: If one run exceeds the opening budget, every question and reply can still be read in full after reload",

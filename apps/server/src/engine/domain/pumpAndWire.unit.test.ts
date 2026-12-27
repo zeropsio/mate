@@ -446,7 +446,7 @@ it("ED190: A call whose driver carries its input in its own item (Codex's MCP ca
   });
 });
 
-// witness: apps/server/src/engine/wire/budget.ts | return decoder.decode(bytes.subarray(0, max)).replace(/�+$/u, ""); → return decoder.decode(bytes.subarray(0, max));
+// witness: apps/server/src/engine/wire/budget.ts | while (to > from && continuation(to)) to--; → while (to > from && continuation(to - 1)) to--;
 it("ED121: A message over the inline budget is cut to it, naming the part and its whole length in bytes, never splitting a character, and a message within it goes whole", () => {
   const text = "é".repeat(ENGINE_WIRE_BUDGETS.itemTextBytes);
   const fitted = fitItem(note(1, text));
@@ -458,6 +458,7 @@ it("ED121: A message over the inline budget is cut to it, naming the part and it
 
   expect(fitItem(note(1, "Deployed."))).toEqual(note(1, "Deployed."));
 
+  expect(cutUtf8("a\uFFFDé", 5)).toBe("a\uFFFD");
   expect(cutUtf8("aé", 2)).toBe("a");
   expect(cutUtf8("aé", 3)).toBe("aé");
 });
