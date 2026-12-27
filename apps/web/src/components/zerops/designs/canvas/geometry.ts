@@ -116,8 +116,9 @@ export function pressable(
 
 /**
  * What a press picks from the elements under it (`pressable`, outermost first). A plain press
- * picks the outermost, or, beside an element already selected, its sibling at the same depth:
- * the person went in, and stays in. `in` is a second press on what is selected: exactly one level
+ * picks the outermost that does not hold what is selected: beside a word chosen in a row, another
+ * word of that row, and on the next row that row. The person went in, and stays in. On the empty
+ * ground of what holds it the press picks that. `in` is a second press on what is selected: exactly one level
  * in from it, towards the pointer, and nothing when it holds nothing there. `deeper` goes one
  * level in from the selection (a double press), and straight to the words under the pointer when
  * the selection is not on its way to them; `deepest` takes the innermost (⌘).
@@ -155,14 +156,24 @@ export function pickNode(input: {
   }
   // Already selected under the pointer: keep it, so a drag takes all of the selection.
   for (const node of chain) if (selected.includes(node)) return node;
-  // The deepest element whose parent holds something selected: the same level as the selection.
-  for (let index = chain.length - 1; index > 0; index -= 1) {
-    const parent = chain[index - 1]!;
-    if (selected.some((node) => input.tree.nodes.get(node)?.parent === parent))
-      return chain[index]!;
-  }
-  return chain[0]!;
+  return (
+    chain.find((node) => !selected.some((each) => isWithin(input.tree, each, node))) ??
+    chain.at(-1)!
+  );
 }
+
+/**
+ * `node` chosen besides `chosen` (⇧ on the canvas, ⌘ in the layers). A thing is never chosen
+ * together with what holds it: what holds `node` and what it holds leave.
+ */
+export const withAlso = (
+  tree: ScreenTree,
+  chosen: ReadonlyArray<NodeId>,
+  node: NodeId,
+): ReadonlyArray<NodeId> => [
+  ...chosen.filter((each) => !isWithin(tree, each, node) && !isWithin(tree, node, each)),
+  node,
+];
 
 /**
  * How things lie, read from their boxes: side by side (a row) when their middles spread wider

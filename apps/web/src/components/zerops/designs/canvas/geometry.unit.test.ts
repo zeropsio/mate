@@ -2,7 +2,7 @@ import { expect, it } from "vite-plus/test";
 
 import type { ScreenTree } from "@t3tools/shared/design/model";
 
-import { lieOf, pickNode, placeAmongNow, resizeBox } from "./geometry";
+import { lieOf, pickNode, placeAmongNow, resizeBox, withAlso } from "./geometry";
 
 // witness: apps/web/src/components/zerops/designs/canvas/geometry.ts |   const row = spread("x") > spread("y"); →   const row = false;
 it("CNV-LIE: Things wrapped in a layout keep how they lie: side by side they become a row, one under another a column, with the room that stood between them as the gap; breaks: three links in a line turn into a column eight pixels apart, and the person sets direction and gap by hand each time", () => {
@@ -47,6 +47,34 @@ it("CNV-PRESS-IN: A second press on what is already selected goes exactly one le
   expect(pick(["name"], "in")).toBeNull();
   // Beside a selected card a first press takes its neighbour's level, not the section.
   expect(pick(["other"], "outer")).toBe("card");
+});
+
+// witness: apps/web/src/components/zerops/designs/canvas/geometry.ts |     chain.find((node) => !selected.some((each) => isWithin(input.tree, each, node))) ?? →     chain.find((node) => node === chain[0]) ??
+it("CNV-PRESS-BESIDE: With a word of one row chosen, a press on the next row takes that row, on the ground between them what holds them, and ⇧ never keeps a thing chosen together with what holds it; breaks: the press jumps out to the whole section, and with ⇧ the section and its own word are chosen at once and no arrow moves them", () => {
+  const parents: Record<string, string | null> = {
+    section: null,
+    list: "section",
+    brakes: "list",
+    brakesName: "brakes",
+    gears: "list",
+    gearsName: "gears",
+  };
+  const tree = {
+    nodes: new Map(Object.entries(parents).map(([id, parent]) => [id, { id, parent }])),
+  } as unknown as ScreenTree;
+  const press = (chain: string[], chosen: string) =>
+    pickNode({
+      chain,
+      selection: { kind: "nodes", screen: "home.html", nodes: [chosen] },
+      screen: "home.html",
+      tree,
+      mode: "outer",
+    });
+  expect(press(["section", "list", "gears", "gearsName"], "brakesName")).toBe("gears");
+  expect(press(["section", "list"], "brakesName")).toBe("list");
+  expect(withAlso(tree, ["brakesName"], "gears")).toEqual(["brakesName", "gears"]);
+  expect(withAlso(tree, ["brakesName"], "section")).toEqual(["section"]);
+  expect(withAlso(tree, ["list", "section"], "brakesName")).toEqual(["brakesName"]);
 });
 
 // witness: apps/web/src/components/zerops/designs/canvas/geometry.ts |     const words = chain.find((node) => { →     const words = chain.findLast((node) => {

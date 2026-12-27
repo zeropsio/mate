@@ -102,6 +102,7 @@ import {
   toScreen,
   toWorld,
   type ResizeHandle,
+  withAlso,
 } from "./geometry";
 import {
   canvasHears,
@@ -1909,7 +1910,7 @@ export function useCanvasHands(
           const nodes = wasSelected.includes(node)
             ? wasSelected
             : shift
-              ? [...wasSelected, node]
+              ? withAlso(tree, wasSelected, node)
               : [node];
           const also = shift && current.kind === "nodes" ? current.also : undefined;
           s().select({ kind: "nodes", screen: at.file, nodes, ...(also ? { also } : {}) });

@@ -36,6 +36,7 @@ import {
 import { prefersReducedMotion } from "~/lib/reducedMotion";
 
 import { goOut, layersKeyOf } from "../canvas/canvasActs";
+import { withAlso } from "../canvas/geometry";
 import { focusCanvas } from "../canvas/canvasFocus";
 import { MENU_HOLD_MS } from "../canvas/useCanvasHands";
 import { RoomPeopleContext } from "../people/RoomMarks";
@@ -539,7 +540,7 @@ function LayerList({ layers }: { readonly layers: LayersStore }) {
     } else if (keys.meta) {
       nodes = already.includes(row.node)
         ? already.filter((node) => node !== row.node)
-        : [...already, row.node];
+        : withAlso(state.tree(row.screen)!, already, row.node);
     }
     if (!keys.shift) anchor.current = row.key;
     // What is chosen on other pages stays chosen while ⇧ or ⌘ adds here.
