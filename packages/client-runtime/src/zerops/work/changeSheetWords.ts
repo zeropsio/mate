@@ -43,7 +43,7 @@ import {
   requiredChecksOf,
 } from "../githubWait.ts";
 import type { PreviewBuildPart } from "../partLook.ts";
-import type { WorkCellId } from "../phaseWords.ts";
+import { clashMateWords, type WorkCellId } from "../phaseWords.ts";
 import {
   ACCEPTANCE_MODE_WORDS,
   changeGithubFree,
@@ -52,7 +52,13 @@ import {
 } from "../standingTable.ts";
 import { changeReviewWriteOffers, workRevisionInProgress } from "./changeReviewOffers.ts";
 import { reposToldApart } from "./changeRepos.ts";
-import { changeHoldRepo, copyStanding, publicationRefusalOf } from "./workStep.ts";
+import {
+  changeHoldRepo,
+  clashReviewer,
+  clashTurn,
+  copyStanding,
+  publicationRefusalOf,
+} from "./workStep.ts";
 
 /** Reconciliation brings both histories into one change on Mate. */
 export function reconcileMirrorAsk(repo: string): string {
@@ -377,8 +383,22 @@ export function changeSheetVerdict(
   const { clashes } = copyStanding(change);
   const clashIn = reposToldApart(clashes ?? [], change.repos);
   const clashWords = `It clashes with the merged code${clashIn === undefined ? "" : ` in ${clashIn}`}.`;
+  // Whose turn the clash is, as HQ's next move says it: its Mate's, or the people asked to review.
+  const turn = clashTurn(change);
+  const reviewer = clashReviewer(change.next, { userId: viewerId, person: nameOf });
+  const clashTurnLine =
+    turn === "mate" || turn === "mate-away"
+      ? clashMateWords(turn, mateName)
+      : turn === "people" && change.next?.move === "review"
+        ? reviewer.owner === undefined
+          ? "Review it."
+          : `${reviewer.owner} reviews it.`
+        : "";
   // A Draft that clashes: the moment says it is ready, never why it cannot land.
-  const draftClash = clashes === undefined || changeSide?.kind === "conflict" ? [] : [clashWords];
+  const draftClash =
+    clashes === undefined || changeSide?.kind === "conflict"
+      ? []
+      : [[clashWords, clashTurnLine].filter(Boolean).join(" ")];
   const sheet = (
     words: Omit<ReviewSheetWords, "title"> & { readonly title?: string },
     offeredBases = basePresses,
@@ -736,7 +756,10 @@ export function changeSheetVerdict(
                 "1 file conflicts with the merged code.",
                 `${conflictCount} files conflict with the merged code.`,
               );
-      return sheet({ body: files, tone: "attention" });
+      return sheet({
+        body: [files, clashTurnLine].filter(Boolean).join(" "),
+        tone: "attention",
+      });
     }
     case "C10-not-yet": {
       const { detail } = previewNotYetWords(mateName, accept, work);

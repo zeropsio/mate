@@ -2,6 +2,7 @@ import { HqEnvironmentId } from "@t3tools/contracts";
 import { HqDraftStanding, type HqChange } from "@t3tools/shared/hqChanges";
 import { HqWorkVerdict, type HqWorkAsk } from "@t3tools/shared/hqWork";
 import * as Schema from "effect/Schema";
+import { RECIPE_REPO } from "@t3tools/shared/recipeRepo";
 import { expect, it } from "vite-plus/test";
 
 import { acceptingPreviewBuild } from "../__fixtures__/acceptingPreviewBuild.ts";
@@ -336,7 +337,7 @@ it("WSA-OUTSIDE: A draft reason this client does not know reads as work from out
   );
 });
 
-// witness: packages/client-runtime/src/zerops/work/workStep.ts | automatic ? "C2" : "C1" → automatic ? "C2" : "C2"
+// witness: packages/client-runtime/src/zerops/work/workStep.ts | goesOn === undefined ? "C1" : "C2" → goesOn === undefined ? "C2" : "C2"
 it("WSA23: C1 keeps Stop separate while the accepted version is checking", () => {
   check(
     {
@@ -352,7 +353,7 @@ it("WSA23: C1 keeps Stop separate while the accepted version is checking", () =>
   );
 });
 
-// witness: packages/client-runtime/src/zerops/work/workStep.ts | automatic ? "C2" : "C1" → automatic ? "C1" : "C1"
+// witness: packages/client-runtime/src/zerops/work/workStep.ts | goesOn === undefined ? "C1" : "C2" → goesOn === undefined ? "C1" : "C1"
 it("WSA24: C2 distinguishes a running combined Accept and merge", () => {
   check(
     {
@@ -368,7 +369,7 @@ it("WSA24: C2 distinguishes a running combined Accept and merge", () => {
   );
 });
 
-// witness: packages/client-runtime/src/zerops/standingTable.ts | if (acceptWish === "merge" || item.note === "then merges") return "merges"; → if (item.note !== undefined) return "merges";
+// witness: packages/client-runtime/src/zerops/standingTable.ts | if (acceptWish === "merge" || note === "then merges") return "merges"; → if (note !== undefined) return "merges";
 it("WSA-CLASHNOTE: A running Accept whose Draft HQ notes clashes with main runs as far as HQ says that Accept goes: a plain Accept's check, or one that then merges where its wish says so; breaks: the first clash HQ notes turns an Accept into Accept and merge, or an Accept and merge into a plain one", () => {
   const standing = decodeDraftStanding({
     kind: "accepting",
@@ -1183,4 +1184,63 @@ it("WSA-WATCHER-PRESSES: A person watching another's Mate gets the change presse
     ["C10-main-moved", "rebuild-merge", "rebuild", "none"],
     ["D3", "accept", "none"],
   ]);
+});
+
+// witness: packages/client-runtime/src/zerops/standingTable.ts | if (item?.kind !== "accepting" && item?.kind !== "rebuilding") return undefined; → if (item?.kind !== "accepting") return undefined;
+it("WSA-REBUILDGOESON: An update of an accepted version says it then merges where HQ's wish for it says so, and only then; breaks: a person watches an update run with no word that it merges by itself", () => {
+  for (const [acceptWish, cell] of [
+    [undefined, "C1"],
+    ["change", "C1"],
+    ["merge", "C2"],
+  ] as const)
+    check(
+      {
+        ...change,
+        detail: {
+          ...accepted,
+          ...(acceptWish === undefined ? {} : { acceptWish }),
+          standing: { draft: null, change: { kind: "rebuilding" } },
+          may: ["review"],
+          next: null,
+        },
+      },
+      { cell, tone: "busy", waits: false },
+    );
+});
+
+// witness: packages/client-runtime/src/zerops/work/workStep.ts |     if (change == null && evidence?.next?.move === "wait-core") →     if (evidence?.next?.move === "never")
+it("WSA-JUDGING: A checked change Git has yet to compare with main says so and asks nobody to merge it, and one whose merge comes by itself says it merges; breaks: the card waits for a merger while no Merge is offered to anyone", () => {
+  for (const [move, cell, menu] of [
+    ["wait-core", "C3-judging", ["drop"]],
+    ["wait-merge", "C11", []],
+  ] as const)
+    check(
+      {
+        ...change,
+        detail: {
+          ...accepted,
+          standing: { draft: null, change: null },
+          may: ["review", "drop"],
+          next: { who: null, move },
+        },
+      },
+      { cell, tone: "busy", waits: false, menu: [...menu] },
+    );
+});
+
+// witness: packages/client-runtime/src/zerops/work/workStep.ts |     if (next?.move === "review" && next.who === null) { →     if (next?.move === "never") {
+it("WSA-SETUPNOBODY: A setup change HQ asks nobody to review says nobody may merge it, with Drop where HQ offers it; breaks: it waits for a reviewer HQ never named", () => {
+  check(
+    {
+      ...change,
+      detail: {
+        ...accepted,
+        repos: [{ repo: RECIPE_REPO, hasHead: true }],
+        standing: { draft: null, change: { kind: "conflict" } },
+        may: ["review", "drop"],
+        next: { who: null, move: "review" },
+      },
+    } as never,
+    { cell: "S8", primary: "drop", menu: [] },
+  );
 });

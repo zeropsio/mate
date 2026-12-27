@@ -36,6 +36,7 @@ export function changeRowHolder(
 ): BoardChangeRow["holder"] {
   switch (holder.kind) {
     case "mate":
+    case "nobody":
       return holder;
     case "role":
       return { kind: "nobody", words: `Waits for ${holder.words}` };
@@ -68,7 +69,6 @@ export interface BoardChangeRow {
   readonly status: ChangeStatus;
   /** The next move HQ names, where the status has not already said it. */
   readonly next: string | undefined;
-  readonly waitsOnAuthor?: string | undefined;
   /** HQ's Work ask of the reader: their row ends in the act it needs (`workNeedWord`). */
   readonly need?: HqWorkAsk["kind"];
   /** The reader's one press, where the move is theirs: their row says what it asks. */
@@ -168,14 +168,6 @@ export function overviewSections(input: {
       const asks = ask !== undefined;
       const author = pull.authorUserId ?? undefined;
       const authorName = author === undefined ? undefined : reader.person(author);
-      const waitsOnAuthor =
-        author !== undefined &&
-        author !== reader.userId &&
-        (pull.next?.move === "accept" ||
-          pull.next?.move === "accept-merge" ||
-          pull.next?.move === "merge")
-          ? WORK_CARD_WORDS.waitsOn(authorName ?? "the author")
-          : undefined;
       const who =
         mate?.automated === true
           ? mate.name
@@ -199,7 +191,6 @@ export function overviewSections(input: {
           byline: workByline(pull, reader),
           numberLabel: `#${pull.number}`,
           status: { ...line.status, kind: "building" },
-          waitsOnAuthor: undefined,
           next: undefined,
           button: undefined,
           tone: mark.rung,
@@ -215,7 +206,6 @@ export function overviewSections(input: {
         byline: workByline(pull, reader),
         numberLabel: `#${pull.number}`,
         status: line.status,
-        waitsOnAuthor,
         next:
           asks ||
           (pull.standing?.change?.kind === "mergeable" &&

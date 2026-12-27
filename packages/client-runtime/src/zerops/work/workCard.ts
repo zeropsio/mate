@@ -39,6 +39,7 @@ import {
 import {
   PLACE_WORDS,
   PROCESS_STEP_WORDS,
+  ROLE_ACTORS,
   WORK_PHASE,
   type MergedSetup,
   WORK_PHASE_WORDS,
@@ -392,12 +393,6 @@ function newerWorkRemark(
   return `${held}; this ${act} takes ${version}`;
 }
 
-/** The roles HQ names in place of people, as a line names them. */
-const ROLE_ACTORS = {
-  mergers: "a merger",
-  "structure-writers": "an Owner or Admin",
-} as const;
-
 /** Whom HQ names for a change's next move (`workNamed`). */
 export interface WorkNamed {
   /**
@@ -447,6 +442,8 @@ export interface ChangeWorkPeople {
   readonly owner: ProcessPerson;
   /** Who merges it once checked. */
   readonly merger: ProcessWho;
+  /** Whom HQ names next, whatever it offers the reader; `nobody` where it names none. */
+  readonly turn: ProcessWho;
   /** Whose move it is now: a hold's step (`workHold`'s `who`) and the Board row's lead. */
   readonly holder: ProcessWho;
 }
@@ -469,8 +466,8 @@ export function namedPerson(
 /**
  * Who a change's card, its sheet, its standing line and its Board row name, from HQ's facts and
  * what HQ offers the reader. Its move is the reader's where HQ offers them the step (Accept,
- * Merge) or waits on them; else whom HQ names next (`workNamed`); else its Mate's, whose work it
- * is, never its author's where HQ did not name them. The author owns the change. With no author,
+ * Merge) or waits on them; else whom HQ names next (`workNamed`); else nobody's, never its Mate's
+ * or its author's where HQ did not name them. The author owns the change. With no author,
  * the Accept offer or person HQ names supplies the owner. Its merger and the reader's offer can
  * differ from its owner.
  */
@@ -501,10 +498,15 @@ export function changeWorkPeople(
   const merger: ProcessWho = offers.merge
     ? { kind: "person", person: you }
     : (mergeNamed?.who ?? { kind: "role", words: ROLE_ACTORS.mergers });
-  const holder: ProcessWho = offers.waits
-    ? { kind: "person", person: you }
-    : (named?.who ?? { kind: "mate" });
-  return { reader: you, owner, merger, holder };
+  // Several people named and the reader not among them: all of them, as one name would be a pick.
+  const turn: ProcessWho =
+    named === undefined
+      ? { kind: "nobody" }
+      : named.who.kind === "person" && named.plural && named.who.person.id !== reader.userId
+        ? { kind: "role", words: named.name }
+        : named.who;
+  const holder: ProcessWho = offers.waits ? { kind: "person", person: you } : turn;
+  return { reader: you, owner, merger, turn, holder };
 }
 
 /* ------------------------------------------------------------ the head */
@@ -644,6 +646,8 @@ export interface WorkChangeFacts {
   readonly mayTryAgain?: boolean | undefined;
   /** HQ offers the reader Send back on it, "Ask ‹Mate› to change it" (`may`). */
   readonly maySendBack?: boolean | undefined;
+  /** Whom HQ names next (`changeWorkPeople`). */
+  readonly turn?: ProcessWho | undefined;
   /** Its head clashes with main (`copyStanding`), and whose turn it is (`clashTurn`). */
   readonly clashes?: ClashTurn | undefined;
   /** Where it clashes, and where main moved since its check, told apart among several repositories. */
@@ -744,6 +748,7 @@ export function workMoment(frame: WorkFrame, change: WorkChangeFacts): WorkProce
     ...(change.maySendBack === true && !merging && !mergeFollows
       ? { maySendBack: true as const }
       : {}),
+    ...(change.turn === undefined ? {} : { turn: change.turn }),
     ...(change.clashes === undefined ? {} : { clashes: change.clashes }),
     ...(change.clashIn === undefined ? {} : { clashIn: change.clashIn }),
     ...(change.movedIn === undefined ? {} : { movedIn: change.movedIn }),

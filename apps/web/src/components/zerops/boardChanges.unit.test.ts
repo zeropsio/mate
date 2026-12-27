@@ -251,7 +251,7 @@ it("MN534: A merged change whose failure HQ asks the reader to fix ends its Boar
   expect(changeRowAsk(failedOnStage())).toBe("fix");
 });
 
-// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts |         ongoing ? null : (change.waitsOnAuthor ?? change.next), →         change.waitsOnAuthor ?? change.next,
+// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts |         ongoing ? null : change.next, →         change.next,
 it("MN568: The Board shows the Preview underway for both Accept and a rebuild without adding who builds it", () => {
   const { inProgress, inReview } = read(boardPreviewChanges);
   for (const [lane, number] of [

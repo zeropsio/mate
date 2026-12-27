@@ -822,6 +822,10 @@ function noteOf(note: ChangeNote, { mate, reader }: Reading): CardStatus {
       return { says: PROCESS_STEP.nothingToMerge, short: { says: "Nothing to merge" } };
     case "waits-for":
       return { says: "Waits for", drafts: [note.draft] };
+    case "turn":
+      return typeof note.who === "string"
+        ? { says: `Waits for ${note.who}` }
+        : { who: { face: note.who, at: "rest" }, says: `Waits for ${note.who.name}` };
     case "github":
       return { says: "Merge needs GitHub" };
   }

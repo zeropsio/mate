@@ -15,6 +15,7 @@ import { changePastActor, type StandingReader } from "../standingReader.ts";
 import { changeReviewLook } from "../draftLook.ts";
 import {
   NEED_WORDS,
+  ROLE_ACTORS,
   workCellText,
   workTurnWord,
   WORK_PRESS_WORDS,
@@ -154,6 +155,29 @@ export function clashTurn(change: {
   return (Array.isArray(who) && who.length > 0) || who === "mergers" || who === "structure-writers"
     ? "people"
     : "nobody";
+}
+
+const capitalized = (said: string): string => said.charAt(0).toUpperCase() + said.slice(1);
+
+/**
+ * Who reviews a clash HQ hands to people: the reader where HQ names or asks them, else the others
+ * by name or role, as a sentence starts with them.
+ */
+export function clashReviewer(
+  next: Pick<NonNullable<HqChange["next"]>, "who"> | null | undefined,
+  reader: Pick<StandingReader, "userId" | "person">,
+  asked = false,
+): { readonly watcher: boolean; readonly owner?: string } {
+  const who = next?.who;
+  const named = Array.isArray(who) ? who : [];
+  if (asked || (reader.userId !== undefined && named.includes(reader.userId)))
+    return { watcher: false };
+  if (who === "mergers" || who === "structure-writers")
+    return { watcher: true, owner: capitalized(ROLE_ACTORS[who]) };
+  const names = named.map((id) => reader.person(id) ?? "a teammate");
+  return names.length === 0
+    ? { watcher: true }
+    : { watcher: true, owner: capitalized(listWords(names, "or")) };
 }
 
 export const WORK_ASK_PRESSES = {
@@ -914,12 +938,12 @@ export function workStep(row: WorkStepRow, reader: WorkStepReader): WorkStep {
       return cell("C10", {}, writesWith(fix ?? (ask === "rebuild" ? again : undefined)));
     }
     if (busy.includes("preview") || draft?.kind === "accepting" || change?.kind === "rebuilding") {
-      // An update that carries a waiting merge: HQ offers Not now only while that merge waits.
-      const goesOn = acceptGoesOn(draft, evidence?.acceptWish);
-      const automatic =
-        goesOn !== undefined || (change?.kind === "rebuilding" && write("not-now") !== undefined);
+      const goesOn = acceptGoesOn(
+        draft?.kind === "accepting" ? draft : change,
+        evidence?.acceptWish,
+      );
       return cell(
-        automatic ? "C2" : "C1",
+        goesOn === undefined ? "C1" : "C2",
         {
           rebuilding: change?.kind === "rebuilding",
           moved: change?.kind === "rebuilding" ? reposRead(sideRepos(change)) : undefined,
@@ -1068,8 +1092,7 @@ export function workStep(row: WorkStepRow, reader: WorkStepReader): WorkStep {
       "C8",
       {
         clashTurn: clashTurn(evidence ?? {}),
-        watcher: watcher || (!own && ask === undefined),
-        owner: row.holderOwner,
+        ...clashReviewer(evidence?.next, reader, ask !== undefined),
         ...(clashWith === undefined ? {} : { clashWith }),
         ...(clashIn === undefined ? {} : { clashIn }),
       },
@@ -1168,6 +1191,10 @@ export function workStep(row: WorkStepRow, reader: WorkStepReader): WorkStep {
         writesWith(change.reason === "check failed" ? recovery("preview") : write("merge")),
       );
     }
+    // A Force's merge comes by itself, and Git has yet to judge a version against main: nobody's turn.
+    if (change == null && evidence?.next?.move === "wait-merge") return cell("C11");
+    if (change == null && evidence?.next?.move === "wait-core")
+      return cell("C3-judging", {}, writesWith());
     const merge = write("merge");
     const canMerge = evidence?.may?.includes("merge") === true;
     const acceptedBy =
@@ -1216,8 +1243,8 @@ export function workStep(row: WorkStepRow, reader: WorkStepReader): WorkStep {
    * An open setup change, by HQ's next move: HQ merging it by itself (`wait-core`), its Mate
    * repairing what HQ can't merge (`merge-main`, `describe`), its merge waiting for the setup it
    * builds on (`merge-waits` for `setup`), the person HQ asks to review what it can't land and its Mate
-   * won't repair, gone or never told (`review`), or a person's Merge; no move at all (`null`), when
-   * HQ lets nobody merge what its Mate won't repair. HQ tells its
+   * won't repair, gone or never told (`review`, by nobody where HQ lets nobody merge it), or a
+   * person's Merge. HQ tells its
    * Mate by itself, so a clash its Mate is named for is being brought in. Never a Draft: no Accept,
    * no Preview check, whatever its standing.
    */
@@ -1226,6 +1253,10 @@ export function workStep(row: WorkStepRow, reader: WorkStepReader): WorkStep {
     const mateRepairs = next?.who === "mate";
     if (change?.kind === "merging") return cell("C11");
     // HQ can't land it and its Mate won't repair it: HQ asks its owner, or its mergers, to review it.
+    if (next?.move === "review" && next.who === null) {
+      const drop = write("drop");
+      return cell("S8", { canDrop: drop !== undefined }, writesWith(drop));
+    }
     if (next?.move === "review") {
       const merge = write("merge");
       const drop = write("drop");
@@ -1267,11 +1298,6 @@ export function workStep(row: WorkStepRow, reader: WorkStepReader): WorkStep {
       const actor =
         askedNames ?? row.askedOfName ?? (named === undefined ? undefined : reader.person(named));
       return cell("S4", { actor }, writesWith());
-    }
-    // HQ answered no next move: its Mate won't repair it and HQ lets nobody merge it.
-    if (next === null) {
-      const drop = write("drop");
-      return cell("S8", { canDrop: drop !== undefined }, writesWith(drop));
     }
     return cell("S0", { design }, writesWith());
   }

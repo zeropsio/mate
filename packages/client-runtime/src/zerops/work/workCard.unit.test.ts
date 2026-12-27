@@ -1490,8 +1490,8 @@ it("WSA144: A work's sheet offers its Description once, as its own section: the 
   expect(acts(inSheet)).toEqual(acts(onCard).filter((act) => act !== "what-changed"));
 });
 
-// witness: packages/client-runtime/src/zerops/work/workCard.ts |     : (named?.who ?? { kind: "mate" }); →     : (named?.who ?? { kind: "person", person: owner });
-it("WSA162: A change's move is held by the reader where HQ waits on them, else by whom HQ names next — the reader where it names them among others — else by its Mate, never by its author where HQ named nobody; breaks: a Board row leads with the author's face over a Draft its Mate is still building, or with a colleague's face where the move is the reader's", () => {
+// witness: packages/client-runtime/src/zerops/work/workCard.ts |       ? { kind: "nobody" } →       ? { kind: "person", person: owner }
+it("WSA162: A change's move is held by the reader where HQ waits on them, else by whom HQ names next — the reader where it names them among others — else by nobody, never by its Mate or its author where HQ named nobody; breaks: a Board row leads with a face HQ never named, or with a colleague's face where the move is the reader's", () => {
   const standingReader = {
     mateName: "Opal",
     userId: "dana",
@@ -1515,9 +1515,13 @@ it("WSA162: A change's move is held by the reader where HQ waits on them, else b
     { kind: "person", person: { id: "rhea", name: "Rhea" } },
     { kind: "person", person: { id: "dana", name: "Dana" } },
     { kind: "mate" },
-    { kind: "mate" },
+    { kind: "nobody" },
     { kind: "role", words: "a merger" },
   ]);
+  expect(holder({ who: ["rhea", "ivo"], move: "merge" })).toEqual({
+    kind: "role",
+    words: "Rhea or Ivo",
+  });
 });
 
 // witness: packages/client-runtime/src/zerops/work/changeNow.ts | if (hold.merge === true) return { → if (hold.merge !== true) return {
@@ -2253,8 +2257,8 @@ it("WSA-MERGE-ORDER: A checked change that merges into several repositories says
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/work/changeNow.ts | if (who.kind === "person") return { is: "waits-for", who: who.person, trouble }; → if (who.kind === "person") return { is: "said", ...saidBy(work) };
-it("WSA-CARDWAITS: A checked change whose Merge is a colleague's says it waits for that colleague beside their face, and names nobody where a role merges; breaks: the card says nothing of who it waits for, and the person cannot tell whom to ask", () => {
+// witness: packages/client-runtime/src/zerops/work/changeNow.ts |     : { is: "waits-for", who, trouble }; →     : { is: "said", ...saidBy(work) };
+it("WSA-CARDWAITS: A checked change whose Merge is a colleague's says it waits for that colleague beside their face, and for the role where HQ names one; breaks: the card says nothing of who it waits for, and the person cannot tell whom to ask", () => {
   const checked = (merger: Extract<WorkProcess, { at: "checked" }>["merger"]): WorkProcess => ({
     process: "work",
     mate: lark,
@@ -2264,6 +2268,7 @@ it("WSA-CARDWAITS: A checked change whose Merge is a colleague's says it waits f
     accepted: { by: dana, at: "2026-12-06T14:10:00Z" },
     checkParts: 1,
     merger,
+    turn: merger,
   });
   const leads = (work: WorkProcess) => {
     const card = cardSeen(work, reader(dana));
@@ -2274,7 +2279,7 @@ it("WSA-CARDWAITS: A checked change whose Merge is a colleague's says it waits f
     leads(checked({ kind: "role", words: "a merger" })),
   ]).toEqual([
     ["Waits for Rhea", "rhea"],
-    [undefined, undefined],
+    ["Waits for a merger", undefined],
   ]);
 });
 
@@ -2832,7 +2837,7 @@ it("WSA-NOTHING: A checked change main already holds whole says there is nothing
         may,
         asks: false,
         standing: { draft: null, change: null },
-        next: null,
+        next: mergeability === "clean" ? { who: "mergers", move: "merge" } : null,
         work: { state: "checked" },
       } as never,
       "dana",
@@ -2939,6 +2944,7 @@ it("WSA-CLASHPEOPLE: An accepted version that clashes with main, which HQ hands 
     accepted: { by: dana, at: "2026-12-06T16:31:00Z" },
     checkParts: 1,
     merger: { kind: "person", person: dana },
+    turn: { kind: "person", person: dana },
     clashes: "people",
   };
   const card = cardSeen(clashing, reader(dana));
@@ -3461,7 +3467,7 @@ it("WSA-GITHUBWHOM: A change GitHub's lost connection holds says its merge needs
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/work/changeNow.ts | return who.kind === "role" && (work.step.cell === "C3" || work.at === "setup") → return false
+// witness: packages/client-runtime/src/zerops/work/changeNow.ts |   if (turn?.kind === "role") return turn.words; →   if (turn?.kind === "role") return undefined;
 it("WSA-MERGERROLE: A checked change for a reader who may not merge, where HQ names a role and no person, says it waits for that role; breaks: the card says who accepted it, as if nothing waited on anyone", () => {
   const checked: WorkProcess = {
     process: "work",
@@ -3472,6 +3478,7 @@ it("WSA-MERGERROLE: A checked change for a reader who may not merge, where HQ na
     accepted: { by: dana },
     checkParts: 1,
     merger: { kind: "role", words: "a merger" },
+    turn: { kind: "role", words: "a merger" },
   };
   const card = cardSeen(checked, reader(dana));
   expect([card.says, card.presses.map(({ act }) => act)]).toEqual(["Waits for a merger", []]);
@@ -3630,4 +3637,42 @@ it("WSA-DESIGNCHANGE: A change that merges a design alone speaks of the design a
   );
   expect(moments).toEqual(moments.map(() => [true, 2, false]));
   expect(told("none", "judged", "Add a cache")).toEqual([true, 3, true]);
+});
+
+// witness: packages/client-runtime/src/zerops/work/processSteps.ts |   return turn?.kind === "person" && !whoIsReader(turn, reader) ? turn : { kind: "nobody" }; →   return { kind: "person", person: work.owner };
+it("WSA-ONEANSWER: For every open change, its card and its standing line name the same person HQ names for its next move, and nobody where HQ names nobody; breaks: the card waits for the author while the Board waits for a merger", () => {
+  const draft = { draft: { kind: "ready" }, change: null } as const;
+  const change = { draft: null, change: { kind: "mergeable" } } as const;
+  const judging = { draft: null, change: null } as const;
+  const people = (id: string) => (id === "dana" ? "Dana" : "Sam");
+  const cells = [
+    [draft, { who: ["dana"], move: "accept" }, "Dana"],
+    [draft, { who: ["dana", "kim"], move: "review" }, "Dana or Sam"],
+    [draft, { who: null, move: "wait-core" }, undefined],
+    [draft, null, undefined],
+    [change, { who: ["dana"], move: "merge" }, "Dana"],
+    [change, { who: "mergers", move: "merge" }, "a merger"],
+    [change, null, undefined],
+    [judging, { who: null, move: "wait-core" }, undefined],
+    [judging, { who: null, move: "wait-merge" }, undefined],
+  ] as const;
+  for (const [standing, next, named] of cells) {
+    const answer = { standing, next, may: ["review"], asks: false } as never;
+    const says = cardFrom(answer, "sam").says ?? "";
+    const { holder } = changeWorkPeople(
+      { ...navigationStandingLiteral(15, "Opening hours", answer), authorUserId: "dana" },
+      { accept: false, merge: false, waits: false },
+      { mateName: "Lark", userId: "sam", person: people },
+    );
+    const lineNames =
+      holder.kind === "person"
+        ? holder.person.name
+        : holder.kind === "role"
+          ? holder.words
+          : undefined;
+    expect(
+      [lineNames, says.startsWith("Waits for") ? says : undefined],
+      JSON.stringify(next),
+    ).toEqual([named, named === undefined ? undefined : `Waits for ${named}`]);
+  }
 });

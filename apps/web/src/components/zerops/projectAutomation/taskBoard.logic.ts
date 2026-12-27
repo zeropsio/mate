@@ -1473,7 +1473,7 @@ function itemLook(input: Omit<Parameters<typeof rowLook>[0], "heading">): RowLoo
               kind: "person",
               userId: holder.userId,
               name: holder.name,
-              said: change.waitsOnAuthor ?? WORK_CARD_WORDS.waitsOn(holder.name),
+              said: WORK_CARD_WORDS.waitsOn(holder.name),
             },
       ink: failed ? "failed" : "own",
       // An ended change (dropped) still wears its number, in no stop's ink.
@@ -1491,7 +1491,7 @@ function itemLook(input: Omit<Parameters<typeof rowLook>[0], "heading">): RowLoo
         change.numberLabel,
         failedTask === null ? status.word : FAILED_WORD,
         failedTask?.why,
-        ongoing ? null : (change.waitsOnAuthor ?? change.next),
+        ongoing ? null : change.next,
         input.age,
       ]),
     };

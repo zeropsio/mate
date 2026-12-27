@@ -59,7 +59,9 @@ export interface ProcessPerson {
 export type ProcessWho =
   | { readonly kind: "person"; readonly person: ProcessPerson }
   | { readonly kind: "mate" }
-  | { readonly kind: "role"; readonly words: string };
+  | { readonly kind: "role"; readonly words: string }
+  /** It goes on by itself, or HQ did not say: no surface names anyone. */
+  | { readonly kind: "nobody" };
 
 /** A crew: its name, its lead (if it has one) and its builders, faces in that order. */
 export interface ProcessCrew {
@@ -464,6 +466,8 @@ export type WorkProcess = {
    * nobody, where its Mate takes no notice.
    */
   readonly clashes?: ClashTurn | undefined;
+  /** Whom HQ names next (`changeWorkPeople`); absent where the host read no change. */
+  readonly turn?: ProcessWho | undefined;
   /** Where it clashes with main, for a change of several repositories: "api and web". */
   readonly clashIn?: string | undefined;
   /** Where main moved since its check, for a change of several repositories. */
@@ -867,12 +871,22 @@ const mateActor = (
   state: "idle" | "working" | "needs" = "idle",
 ): ProcessActor => ({ kind: "mate", name: mate.name, mate, state });
 /** Whose step it is, as its actor line names them: the work's Mate by its face, a role by its words. */
-const whoActor = (who: ProcessWho, mate: ProcessMate, reader: ProcessReader): ProcessActor =>
-  who.kind === "person"
-    ? personActor(who.person, reader)
-    : who.kind === "mate"
-      ? mateActor(mate)
-      : { kind: "role", name: who.words };
+const whoActor = (
+  who: ProcessWho,
+  mate: ProcessMate,
+  reader: ProcessReader,
+): ProcessActor | undefined => {
+  switch (who.kind) {
+    case "person":
+      return personActor(who.person, reader);
+    case "mate":
+      return mateActor(mate);
+    case "role":
+      return { kind: "role", name: who.words };
+    case "nobody":
+      return undefined;
+  }
+};
 /**
  * Who merges, as the Merge step names them: the person HQ names, or its Mate; a role HQ names in
  * place of people ("a merger") names nobody, so the step says none.
@@ -1115,13 +1129,14 @@ type DraftWork = Extract<WorkProcess, { readonly at: "draft" }>;
 
 /**
  * Who takes a Draft's Accept. Where its host read what HQ offers the reader (`accepts` given),
- * only HQ's offer makes it the reader's, whoever authored the work; without one it is its owner's
- * where that is someone else, its holder's where another Draft holds it (`held`), else nobody's.
+ * only HQ's offer makes it the reader's, whoever authored the work; without one it is its holder's
+ * where another Draft holds it (`held`), else whom HQ names next (`turn`), else nobody's.
  * Where its host read no offers, its owner's, with one plain Accept.
  */
 export type DraftAcceptor =
   | { readonly kind: "reader"; readonly accepts: ReadonlyArray<ProcessAccept> }
   | { readonly kind: "person"; readonly person: ProcessPerson }
+  | { readonly kind: "role"; readonly words: string }
   | { readonly kind: "held"; readonly by: number }
   | { readonly kind: "nobody" };
 
@@ -1138,7 +1153,9 @@ export function draftAcceptor(work: DraftWork, reader: ProcessReader): DraftAcce
   }
   if (work.accepts.length > 0) return { kind: "reader", accepts: work.accepts };
   if (work.heldBy !== undefined) return { kind: "held", by: work.heldBy };
-  return owns ? { kind: "nobody" } : { kind: "person", person: work.owner };
+  const { turn } = work;
+  if (turn?.kind === "role") return turn;
+  return turn?.kind === "person" && !whoIsReader(turn, reader) ? turn : { kind: "nobody" };
 }
 
 /** A Draft another Draft holds, in the words its relation has everywhere (`baseNote`). */
@@ -1158,6 +1175,8 @@ function acceptDraft(work: DraftWork, reader: ProcessReader, changer: string): P
       return step("accept", "waiting", plain, {
         actor: personActor(acceptor.person, reader),
       });
+    case "role":
+      return step("accept", "waiting", plain, { actor: { kind: "role", name: acceptor.words } });
     case "held":
       return step("accept", "waiting", heldDraftWords(acceptor.by));
     case "nobody":

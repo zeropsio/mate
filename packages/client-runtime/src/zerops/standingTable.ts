@@ -81,9 +81,11 @@ export function acceptGoesOn(
   item: ItemStanding | null | undefined,
   acceptWish: string | undefined,
 ): "merges" | "live" | undefined {
-  if (item?.kind !== "accepting") return undefined;
-  if (acceptWish === "live" || item.note === "then puts live") return "live";
-  if (acceptWish === "merge" || item.note === "then merges") return "merges";
+  // An update of an accepted version carries its waiting merge too, which only HQ's wish says.
+  if (item?.kind !== "accepting" && item?.kind !== "rebuilding") return undefined;
+  const note = item.kind === "accepting" ? item.note : undefined;
+  if (acceptWish === "live" || note === "then puts live") return "live";
+  if (acceptWish === "merge" || note === "then merges") return "merges";
   return undefined;
 }
 

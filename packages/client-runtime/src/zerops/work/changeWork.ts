@@ -312,6 +312,7 @@ export function changeWorkProcess(
     ...(pullRequest === undefined ? {} : { pullRequest }),
     check: previewCheck(change.previewBuild),
     merger: people.merger,
+    turn: people.turn,
     // Several repositories merge one after another, in HQ's order: the Merge step names those left
     // and each merged, in Mate or on GitHub outside it (HQ's `landedOutside`).
     ...(change.repos !== undefined && change.repos.length > 1

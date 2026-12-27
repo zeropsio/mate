@@ -10,6 +10,7 @@ import {
   workPhaseLine,
   type WorkCellId,
   PROCESS_STEP_WORDS as PROCESS_STEP,
+  ROLE_ACTORS,
 } from "../phaseWords.ts";
 import type { ProcessMergeAsk } from "./mergeAsk.ts";
 import {
@@ -22,7 +23,6 @@ import {
   type ProcessPart,
   type ProcessPerson,
   type ProcessReader,
-  type ProcessWho,
   type WorkProcess,
 } from "./processSteps.ts";
 
@@ -53,6 +53,7 @@ export type ChangeNote =
   | { readonly is: "main-moved"; readonly repo?: string | undefined }
   | { readonly is: "nothing-to-merge" }
   | { readonly is: "waits-for"; readonly draft: ProcessNamedDraft }
+  | { readonly is: "turn"; readonly who: ProcessPerson | string }
   | { readonly is: "github" };
 
 export type ChangeNow =
@@ -162,6 +163,7 @@ export const goesOnAlone = (now: ChangeSituation): boolean =>
 /** The steps the card says in HQ's own words. */
 type SaidCell =
   | `C6${"" | "b" | "c" | "d"}`
+  | "C3-judging"
   | "C7"
   | "C9"
   | `C10${"" | "-not-yet" | "-unavailable"}`
@@ -286,6 +288,7 @@ function stepNow(work: Open, reader: ProcessReader, trouble: ChangeTrouble | und
     if (acceptor.kind === "reader" || work.mayTryAgain === true)
       return { is: "yours", trouble, note: draftNote(work) };
     if (acceptor.kind === "person") return { is: "waits-for", who: acceptor.person, trouble };
+    if (acceptor.kind === "role") return { is: "waits-for", who: acceptor.words, trouble };
     if (acceptor.kind === "held") return { is: "waits-for", who: { number: acceptor.by }, trouble };
     return { is: "said", ...saidBy(work), trouble };
   }
@@ -296,34 +299,52 @@ function stepNow(work: Open, reader: ProcessReader, trouble: ChangeTrouble | und
         : { is: "waits-for", draft: { number: work.setupWith } };
     if (work.mayMerge === true || setupDrop(work)) return { is: "yours", trouble, note };
     if (work.mergeAsking !== undefined) return { is: "merge-ask", ask: work.mergeAsking, trouble };
-    return work.by === "merger" || work.by === "review"
-      ? waitsFor(work.merger, work, trouble)
-      : { is: "said", ...saidBy(work), trouble };
+    return waitsFor(work, reader, trouble);
   }
   // Main already holds all of it: HQ offers nobody its Merge, so it waits for no merger.
   if (work.at === "checked" && work.nothingToMerge === true)
     return work.mayDrop === true
       ? { is: "yours", trouble, note: { is: "nothing-to-merge" } }
       : { is: "said", words: PROCESS_STEP.nothingToMerge, trouble };
-  const merger = work.at === "checked" ? work.merger : ({ kind: "mate" } as const);
-  if (whoIsReader(merger, reader)) return { is: "yours", trouble };
+  // HQ offers the reader its Merge, whoever it names for it: their press, and whose move it is.
+  if (work.at === "checked" && whoIsReader(work.merger, reader))
+    return { is: "yours", trouble, note: turnNote(work, reader) };
   return work.at === "checked" && work.mergeAsking !== undefined
     ? { is: "merge-ask", ask: work.mergeAsking, trouble }
-    : waitsFor(merger, work, trouble);
+    : waitsFor(work, reader, trouble);
 }
 
 /** While HQ asks a review of a setup change, Drop stands where HQ offers it to the reader. */
 export const setupDrop = (work: Extract<Open, { readonly at: "setup" }>): boolean =>
   work.mayDrop === true && (work.by === "review" || work.by === "no-merger");
 
-function waitsFor(who: ProcessWho, work: Open, trouble: ChangeTrouble | undefined): ChangeNow {
-  if (who.kind === "person") return { is: "waits-for", who: who.person, trouble };
-  // A role waits only where nothing else does (C3): its check on GitHub, its review, its base say so themselves.
-  return who.kind === "role" && (work.step.cell === "C3" || work.at === "setup")
-    ? { is: "waits-for", who: who.words, trouble }
-    : { is: "said", ...(trouble === undefined ? saidBy(work) : { trouble }) };
+/** Whom HQ names next, where that is somebody else: one person, or several and a role in words. */
+function awaited(work: Open, reader: ProcessReader): ProcessPerson | string | undefined {
+  const { turn } = work;
+  if (turn?.kind === "role") return turn.words;
+  return turn?.kind === "person" && !whoIsReader(turn, reader) ? turn.person : undefined;
 }
 
+function turnNote(work: Open, reader: ProcessReader): ChangeNote | undefined {
+  // "Waits for a merger" says nothing to one who may merge it.
+  if (work.turn?.kind === "role" && work.turn.words === ROLE_ACTORS.mergers) return undefined;
+  const who = awaited(work, reader);
+  return who === undefined ? undefined : { is: "turn", who };
+}
+
+/** Whom it waits for, by HQ's next move alone; where HQ names nobody, or its Mate, what the step says. */
+function waitsFor(
+  work: Open,
+  reader: ProcessReader,
+  trouble: ChangeTrouble | undefined,
+): ChangeNow {
+  const who = awaited(work, reader);
+  // GitHub's checks or its refusal hold it: the step says which, never that a merger is awaited.
+  const held = /^C[67]/u.test(work.step.cell ?? "");
+  return who === undefined || (held && typeof who === "string")
+    ? { is: "said", ...(trouble === undefined ? saidBy(work) : { trouble }) }
+    : { is: "waits-for", who, trouble };
+}
 /** What is wrong with it: its clash with the merged code, else why its check or merge did not pass. */
 function troubleOf(work: Open): ChangeTrouble | undefined {
   const { hold } = work;

@@ -234,6 +234,18 @@ export const WORK_CONVERSATION_WORDS = {
   current: "this conversation",
 } as const;
 
+/** How a clash's sentence says its Mate settles it, now or once it is back. */
+export const clashMateWords = (turn: "mate" | "mate-away", mate: string): string =>
+  turn === "mate"
+    ? `${mate} is bringing in the merged code.`
+    : `${mate} brings in the merged code once it picks this up.`;
+
+/** The roles HQ names in place of people, as a line names them. */
+export const ROLE_ACTORS = {
+  mergers: "a merger",
+  "structure-writers": "an Owner or Admin",
+} as const;
+
 /**
  * A work's card in its Mate's conversation: the word at its head's line, and its number once a Draft
  * numbers it.
@@ -1104,6 +1116,11 @@ export const WORK_CELLS = {
           : `ready to merge · ${ACCEPTANCE_MODE_WORDS[acceptance]}`,
     };
   },
+  "C3-judging": () =>
+    running(
+      "comparing with the merged code",
+      "Checked. It’s being compared with the merged code; Merge appears once that’s done.",
+    ),
   C4: ({ actor }) =>
     quiet(
       actor === undefined ? checked : `waits for ${actor}`,
@@ -1193,9 +1210,8 @@ export const WORK_CELLS = {
     const word = `clashes with ${clash}`;
     switch (clashTurn) {
       case "mate":
-        return running(word, `${mate} is bringing in the merged code.`);
       case "mate-away":
-        return running(word, `${mate} brings in the merged code once it picks this up.`);
+        return running(word, clashMateWords(clashTurn, mate));
       case "people":
         return quiet(
           word,
