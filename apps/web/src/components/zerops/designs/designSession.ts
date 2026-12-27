@@ -859,9 +859,15 @@ export interface DesignSessionActions {
   readonly panBy: (dx: number, dy: number) => void;
   /** Zooms by `factor` keeping the screen point `at` still. */
   readonly zoomAt: (at: Point, factor: number) => void;
+  /** Glides to `zoom` about the stage's middle (the zoom's keys and menu). */
   readonly zoomTo: (zoom: number) => void;
-  /** Fits the boxes (world) in view; none: every screen. */
-  readonly fit: (boxes?: ReadonlyArray<Box>, options?: { readonly upTo?: number }) => void;
+  /** Glides to `factor` times the zoom the view is at, or going to (⌘+, ⌘−). */
+  readonly zoomBy: (factor: number) => void;
+  /** Glides to fit the boxes (world) in view; none: every screen. */
+  readonly fit: (
+    boxes?: ReadonlyArray<Box>,
+    options?: { readonly upTo?: number; readonly glide?: boolean },
+  ) => void;
   /**
    * Zooms to what is selected, at most `upTo` (8 for ⇧2, 1 for a first view: a design never
    * opens past 100 %).
@@ -947,7 +953,7 @@ export interface DesignSessionActions {
   readonly setKeysHeld: (held: boolean) => void;
   readonly setWriteNote: (note: string | null) => void;
   readonly setOpenNote: (note: string | null) => void;
-  /** The person takes the view (a press on the canvas): from now on it moves only by their hand. */
+  /** The person takes the view (a press on the canvas): a glide stops; from now on it moves only by their hand. */
   readonly holdView: () => void;
   /** One who may only look tried to change something (a double press on words). */
   readonly askEdit: () => void;
@@ -1227,6 +1233,8 @@ const idText = (file: DesignText): IdText => {
 
 /** How long the view takes to glide to a place it is asked to show. */
 const GLIDE_MS = 420;
+/** How long the person's zoom takes (⇧1, ⇧2, ⌘0, ⌘+, ⌘−, a page's name pressed twice): Figma's. */
+const ZOOM_GLIDE_MS = 200;
 /** The room a note on the ground takes, about: what a whole design's view keeps it in. */
 const NOTE_ROOM = { width: 240, height: 120 };
 /** How far down the corner bar reaches over the canvas, and the room a screen's name takes. */
@@ -1846,11 +1854,13 @@ export function createDesignSession(
     return head;
   };
 
-  /** The glide under way, stopped by any other move of the view. */
+  /** The glide under way and where it ends, stopped by any other move of the view. */
   let gliding: number | null = null;
+  let glidingTo: CanvasView | null = null;
   const stopGlide = () => {
     if (gliding !== null) cancelAnimationFrame(gliding);
     gliding = null;
+    glidingTo = null;
   };
 
   /**
@@ -2003,12 +2013,18 @@ export function createDesignSession(
       const now = get();
       if (now.drag !== null) return;
       if (!forKeys && (now.keysHeld || now.editingText !== null)) return;
+      easeView(to, ms);
+    };
+
+    /** The view eased to `to` over `ms`, exact at its end; at once with reduced motion. */
+    const easeView = (to: CanvasView, ms: number) => {
       stopGlide();
       const from = get().view;
       if (prefersReducedMotion() || typeof requestAnimationFrame === "undefined") {
         set({ view: to });
         return;
       }
+      glidingTo = to;
       const start = performance.now();
       const { width, height } = get().viewport;
       // The world point at the stage's centre travels straight; zoom eases in its own scale, so a
@@ -2028,6 +2044,7 @@ export function createDesignSession(
           view: t === 1 ? to : { zoom, x: width / 2 - x * zoom, y: height / 2 - y * zoom },
         });
         gliding = t < 1 ? requestAnimationFrame(step) : null;
+        if (t === 1) glidingTo = null;
       };
       gliding = requestAnimationFrame(step);
     };
@@ -2362,9 +2379,11 @@ export function createDesignSession(
       const kept = fitKept;
       if (kept === null || changed.length === 0) return;
       const state = get();
+      // The fit may still be gliding there: it goes on to where the pages now say.
+      const going = glidingTo === kept.view;
       if (
         state.viewOwner !== "fit" ||
-        state.view !== kept.view ||
+        (state.view !== kept.view && !going) ||
         changed.some((screen) => !kept.unmeasured.has(screen))
       ) {
         fitKept = null;
@@ -2376,11 +2395,12 @@ export function createDesignSession(
         owner: "fit",
         cause: "measured",
         aims: box ? [viewToFit(box, kept.upTo)] : [],
-        now: state.view,
+        now: kept.view,
       });
       if (view === null) return;
       fitKept = { ...kept, view };
-      set({ view });
+      if (going) easeView(view, ZOOM_GLIDE_MS);
+      else set({ view });
     };
 
     /**
@@ -3662,8 +3682,17 @@ export function createDesignSession(
       },
       zoomTo: (zoom) => {
         const { viewport } = get();
-        get().zoomAt({ x: viewport.width / 2, y: viewport.height / 2 }, zoom / get().view.zoom);
+        const from = glidingTo ?? get().view;
+        const to = clamp(zoom, MIN_ZOOM, MAX_ZOOM);
+        const k = to / from.zoom;
+        const at = { x: viewport.width / 2, y: viewport.height / 2 };
+        set({ following: null, viewOwner: "person" });
+        easeView(
+          { zoom: to, x: at.x - (at.x - from.x) * k, y: at.y - (at.y - from.y) * k },
+          ZOOM_GLIDE_MS,
+        );
       },
+      zoomBy: (factor) => get().zoomTo((glidingTo ?? get().view).zoom * factor),
       fit: (boxes, options) => {
         const state = get();
         const all = boxes ?? wholeDesign(state);
@@ -3674,11 +3703,13 @@ export function createDesignSession(
         if (union) {
           const upTo = options?.upTo ?? 1;
           const view = viewToFit(union, upTo);
-          set({ view, following: null, viewOwner: boxes === undefined ? "fit" : "person" });
+          set({ following: null, viewOwner: boxes === undefined ? "fit" : "person" });
           fitKept =
             boxes === undefined
               ? { view, upTo, box: () => unionBox(wholeDesign(get())), unmeasured: unmeasured() }
               : null;
+          if (options?.glide === false) set({ view });
+          else easeView(view, ZOOM_GLIDE_MS);
         }
       },
       fitSelection: (options) => {
@@ -3983,6 +4014,7 @@ export function createDesignSession(
         if (get().openNote !== openNote) set({ openNote });
       },
       holdView: () => {
+        stopGlide();
         if (get().viewOwner !== "person") set({ viewOwner: "person" });
         fitKept = null;
       },
@@ -4030,7 +4062,7 @@ export function createDesignSession(
         get().fitSelection({ upTo: 1 });
         set({ viewOwner: "fit" });
         fitKept = {
-          view: get().view,
+          view: glidingTo ?? get().view,
           upTo: 1,
           box: () => screenBox(get(), file),
           unmeasured: unmeasured(),
@@ -4038,7 +4070,8 @@ export function createDesignSession(
       },
       setPage: (page) => {
         show(get().files, { page, selection: NOTHING_SELECTED });
-        get().fit();
+        // Another page's pages stand elsewhere: nothing to glide from.
+        get().fit(undefined, { glide: false });
       },
       moveToPage: (screens, page) => {
         if (!get().mayEdit) return;

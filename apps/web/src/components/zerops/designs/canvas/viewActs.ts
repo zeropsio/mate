@@ -76,7 +76,7 @@ export const ZOOM_ACTS: ReadonlyArray<CanvasAct> = [
     group: "View",
     keys: "+",
     can: always,
-    run: (store) => store.getState().zoomTo(store.getState().view.zoom * 2),
+    run: (store) => store.getState().zoomBy(2),
   },
   {
     id: "zoom-out",
@@ -84,7 +84,7 @@ export const ZOOM_ACTS: ReadonlyArray<CanvasAct> = [
     group: "View",
     keys: "−",
     can: always,
-    run: (store) => store.getState().zoomTo(store.getState().view.zoom / 2),
+    run: (store) => store.getState().zoomBy(1 / 2),
   },
 ];
 

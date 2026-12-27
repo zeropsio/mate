@@ -264,8 +264,8 @@ export function ZoomMenu() {
 
 /** The zoom's acts as a menu's rows, each named and keyed as its act is in ⌘P and the shortcuts sheet. */
 function ZoomItems() {
-  const zoom = useDesignSession((s) => s.view.zoom);
   const zoomTo = useDesignSession((s) => s.zoomTo);
+  const zoomBy = useDesignSession((s) => s.zoomBy);
   const fit = useDesignSession((s) => s.fit);
   const fitSelection = useDesignSession((s) => s.fitSelection);
   const hasSelection = useDesignSession((s) => s.selection.kind !== "none");
@@ -276,8 +276,8 @@ function ZoomItems() {
       <ZoomItem act="zoom-selection" disabled={!hasSelection} onClick={() => fitSelection()} />
       <ZoomItem act="zoom-100" onClick={() => zoomTo(1)} />
       <MenuSeparator />
-      <ZoomItem act="zoom-in" keepOpen onClick={() => zoomTo(zoom * 2)} />
-      <ZoomItem act="zoom-out" keepOpen onClick={() => zoomTo(zoom / 2)} />
+      <ZoomItem act="zoom-in" keepOpen onClick={() => zoomBy(2)} />
+      <ZoomItem act="zoom-out" keepOpen onClick={() => zoomBy(1 / 2)} />
       <hand.ViewItems />
     </>
   );
