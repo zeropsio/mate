@@ -1144,7 +1144,7 @@ function frameRuntime(
     clearPreview();
     clearStandIns();
     clearArranged();
-    clearCarried(true);
+    clearCarried();
     // Somebody's words heard on this page are named by its elements: a new page renames them, so
     // the canvas sends them again on the new names (or not, where gone). Till then they stand on
     // the very elements the change keeps, never the page's own words for a frame.
@@ -1995,33 +1995,27 @@ function frameRuntime(
       moves: Record<string, readonly [number, number]>;
       /** Values they are changing by hand (a size, a radius, a colour dragged), by element. */
       looks: Record<string, Record<string, string | null>>;
-      landing: boolean;
     }
   >();
   /** How long what somebody's hand showed, broken off, takes to go back. */
   const LOOK_BACK_MS = 300;
   /** Elements carried, with their own style and how far they stand off it. */
-  const carriedStyle = new Map<
-    Element,
-    { style: string | null; by: readonly [number, number]; landing: boolean }
-  >();
-  const clearCarried = (landed: boolean) => {
+  const carriedStyle = new Map<Element, { style: string | null; by: readonly [number, number] }>();
+  const clearCarried = () => {
     for (const [element, { style }] of carriedStyle) {
       if (style === null) element.removeAttribute("style");
       else element.setAttribute("style", style);
     }
     carriedStyle.clear();
-    // A drag let go stood where it was dropped until the page that holds the change came.
-    if (landed) for (const [who, one] of carried) if (one.landing) carried.delete(who);
   };
   /** Whether this person's own hand is on it: what she drags or scrubs, or writes in. */
   const ownHandOn = (element: Element) =>
     previewed.has(element) ||
     (editing !== null && (editing.element === element || editing.element.contains(element)));
   const applyCarried = () => {
-    clearCarried(false);
+    clearCarried();
     // In the order they were told: a later gesture's values over an earlier one's that still stands.
-    for (const { looks, landing } of carried.values()) {
+    for (const { looks } of carried.values()) {
       for (const [node, set] of Object.entries(looks)) {
         for (const element of outermostOf(node)) {
           if (ownHandOn(element)) continue;
@@ -2029,18 +2023,17 @@ function frameRuntime(
             carriedStyle.set(element, {
               style: element.getAttribute("style"),
               by: [0, 0],
-              landing,
             });
           for (const [name, value] of Object.entries(set))
             element.style.setProperty(name, value ?? "unset", "important");
         }
       }
     }
-    for (const { moves, landing } of carried.values()) {
+    for (const { moves } of carried.values()) {
       for (const [node, [x, y]] of Object.entries(moves)) {
         for (const element of outermostOf(node)) {
           if (previewed.has(element) || carriedStyle.has(element)) continue;
-          carriedStyle.set(element, { style: element.getAttribute("style"), by: [x, y], landing });
+          carriedStyle.set(element, { style: element.getAttribute("style"), by: [x, y] });
           element.style.setProperty("translate", `${x}px ${y}px`, "important");
           element.style.setProperty("z-index", "2147483646", "important");
           if (getComputedStyle(element).position === "static")
@@ -3518,7 +3511,7 @@ function frameRuntime(
         const looks = (message.looks ?? {}) as Record<string, Record<string, string | null>>;
         const was = carried.get(who);
         if (Object.keys(moves).length === 0 && Object.keys(looks).length === 0) carried.delete(who);
-        else carried.set(who, { moves, looks, landing: message.landing === true });
+        else carried.set(who, { moves, looks });
         // Broken off: what their hand showed goes back calmly to what the page says.
         const easing =
           message.ease === true && was

@@ -71,7 +71,7 @@ export function loopRoom(rough = false): LoopRoom {
   const drawing = new Map<string, RoomMateHands>();
   const handEars = new Set<(mates: ReadonlyArray<RoomMateHands>) => void>();
   /** Each seat's ears for the others' steps, by seat. */
-  const stepEars = new Map<string, Set<(steps: ReadonlyArray<OpStep>) => void>>();
+  const stepEars = new Map<string, Set<(steps: ReadonlyArray<OpStep>, seat: string) => void>>();
   let queued: ReturnType<typeof setTimeout> | null = null;
   const others = (id: string) => [...seats.values()].filter((one) => one.id !== id);
   const chance = chances(11);
@@ -134,7 +134,7 @@ export function loopRoom(rough = false): LoopRoom {
         saySteps: (steps) => {
           if (left || (rough && chance() < ROUGH.lost)) return;
           for (const [other, ears] of stepEars)
-            if (other !== id) for (const ear of ears) setTimeout(() => ear(steps), 0);
+            if (other !== id) for (const ear of ears) setTimeout(() => ear(steps, id), 0);
         },
         hearSteps: (listener) => {
           const ears = stepEars.get(id) ?? new Set();

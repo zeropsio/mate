@@ -1300,27 +1300,6 @@ it("PPL-SINCESHOWN: Ben takes back a box he pasted, inside which Ana changed som
   expect(textOf(ben)).toBe(mira.files().get(HOME)?.text);
 });
 
-// witness: apps/web/src/components/zerops/designs/designSession.ts |         if (handMade === null) continue; →         if (handMade !== undefined) continue;
-it("PPL-UNDOSAID: Ana deletes a line, takes it back and deletes it again with ⇧⌘Z: each time the others are told at once which thing went or came, by the same id; breaks: a deletion taken back reaches the others only with the save, and their canvas still told it gone", () => {
-  const mates = designMates({ [HOME]: PAGE }, ["juno"], {
-    later: (then) => void Promise.resolve().then(then),
-    lateMs: () => 1,
-    twice: () => false,
-  });
-  const { store } = canvas(mates.get("juno")!);
-  const said = () => {
-    const { made, gone } = store.getState().handMade ?? { made: [], gone: [] };
-    return { made, gone };
-  };
-  store.getState().edit(HOME, { kind: "remove", nodes: [nodeOf(store, "Fig")] });
-  const { gone } = said();
-  expect(gone).toHaveLength(1);
-  store.getState().undoChange();
-  expect(said()).toEqual({ made: gone, gone: [] });
-  store.getState().redoChange();
-  expect(said()).toEqual({ made: [], gone });
-});
-
 // witness: apps/web/src/components/zerops/designs/designSession.ts |           if (sameMate && read !== undefined && read < at) behind.set(file, at); →           void at;
 it("PPL-READBEHIND: Ana recolours the heading, takes it back and at once makes the next line bold; her Mate answers each, and only then her canvas reads the page as it stood after the recolour: it keeps showing what her Mate's answers gave, the heading plain and the line bold, never the colour again; and a newer page of her Mate's (its agent's) still stands at once; breaks: the colour comes back on her canvas while her Mate has it taken back, and the next move names what is not there", async () => {
   const juno = designMates({ [HOME]: PAGE }, ["juno"], {

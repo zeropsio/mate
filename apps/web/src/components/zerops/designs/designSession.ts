@@ -74,7 +74,6 @@ import {
   carriedSource,
   elementOrder,
   followNodes,
-  readScreen,
   readScreenSource,
   type ScreenSource,
 } from "@t3tools/shared/design/tree";
@@ -279,51 +278,6 @@ export interface HandLook {
   readonly eased: boolean;
   readonly ended: "kept" | "dropped" | null;
 }
-
-/** Elements one of this person's changes made or took away, by id, at `at` on this page's clock. */
-export interface HandMade {
-  readonly screen: string;
-  readonly made: ReadonlyArray<string>;
-  readonly gone: ReadonlyArray<string>;
-  readonly at: number;
-}
-
-/**
- * What a change made and took away of a page's elements, by their ids; null where neither. A thing
- * that held things still standing after it (a group dissolved, a box emptied) is not said gone:
- * hidden at the others it would hide them too, and they never went.
- */
-const handMadeOf = (
-  screen: string,
-  was: Pick<DesignText, "text" | "ids"> | undefined,
-  now: ReadonlyArray<string>,
-): HandMade | null => {
-  const ids = was?.ids ?? [];
-  const before = new Set(ids);
-  const after = new Set(now);
-  const made = [...after].filter((id) => !before.has(id));
-  const tree = was === undefined ? null : readScreen(was.text);
-  const order = tree === null ? [] : elementOrder(tree);
-  const holdsStanding = (id: string) => {
-    const node = order[ids.indexOf(id)];
-    const range = node === undefined ? undefined : tree?.nodes.get(node)?.range;
-    if (range === undefined || tree === null) return false;
-    return order.some((other, at) => {
-      const inner = tree.nodes.get(other)?.range;
-      return (
-        other !== node &&
-        inner !== undefined &&
-        inner[0] >= range[0] &&
-        inner[1] <= range[1] &&
-        after.has(ids[at] ?? "")
-      );
-    });
-  };
-  const gone = [...before].filter((id) => !after.has(id) && !holdsStanding(id));
-  return made.length === 0 && gone.length === 0
-    ? null
-    : { screen, made, gone, at: performance.now() };
-};
 
 /** What a hand is doing right now; world coordinates. */
 export type CanvasDrag =
@@ -715,8 +669,8 @@ export interface DesignSessionState {
   readonly previewing: ReadonlyArray<string>;
   /** What this person's hand changes now, for the others in the room to see while it goes. */
   readonly handLook: HandLook | null;
-  /** What this person's last change made or took away, for the others to see before it reaches them. */
-  readonly handMade: HandMade | null;
+  /** Whose steps were heard last over the room: what their hand let go is in the page now. */
+  readonly heardFrom: { readonly seat: string } | null;
   /**
    * The canvas stands, seen: from the moment what is in its view has drawn (`showCanvas`) until
    * it goes (a tab left). Before, nothing on it moves by itself and nothing glides.
@@ -972,7 +926,7 @@ export interface DesignSessionActions {
    * on the Mate's text as this canvas's own until a text of the Mate's holds them, never sent, kept,
    * counted or taken back here (`HEARD_MS`).
    */
-  readonly hearSteps: (steps: ReadonlyArray<OpStep>) => void;
+  readonly hearSteps: (steps: ReadonlyArray<OpStep>, seat: string) => void;
   /** Hears this canvas's steps as they are made, and each again as it grows: for the room. */
   readonly tellSteps: (listener: (steps: ReadonlyArray<OpStep>) => void) => () => void;
   /**
@@ -3493,14 +3447,6 @@ export function createDesignSession(
         for (const card of place?.cards ?? []) get().openPart(card);
         set({ selection: place === null ? NOTHING_SELECTED : chosen });
       }
-      // What it brings back or takes away again is said to the others at once, as any change of the
-      // hand is.
-      for (const file of files) {
-        const handMade = handMadeOf(file, shownBefore.get(file), get().files.get(file)?.ids ?? []);
-        if (handMade === null) continue;
-        set({ handMade });
-        break;
-      }
       // What the steps it takes back name, and where a deleted piece stood: what comes into sight.
       const touched = new Map<string, Id[]>();
       for (const step of named)
@@ -3638,7 +3584,7 @@ export function createDesignSession(
       woken: [],
       previewing: [],
       handLook: null,
-      handMade: null,
+      heardFrom: null,
       shown: false,
       openAt: null,
       openLook: null,
@@ -4101,7 +4047,7 @@ export function createDesignSession(
         set({ hover });
       },
       glideScreens: () => glide(),
-      hearSteps: (steps) => {
+      hearSteps: (steps, seat) => {
         const at = performance.now();
         for (const step of steps) {
           heard.set(stampKey(step), { step, at });
@@ -4114,7 +4060,7 @@ export function createDesignSession(
             if (performance.now() - one.at >= HEARD_MS) heard.delete(key);
           if (heard.size !== before) show(fold().files);
         }, HEARD_MS);
-        show(fold().files);
+        show(fold().files, { heardFrom: { seat } });
       },
       tellSteps: (listener) => {
         stepEars.add(listener);
@@ -4706,8 +4652,6 @@ export function createDesignSession(
         const entries: Array<DesignChange["files"][number]> = [];
         const made: Array<OpStep> = [];
         let applied: AppliedEdit | null = null;
-        /** Elements this change made or took away, by id, for the room (`handMade`). */
-        let handMade: HandMade | null = null;
         /** What the inspector reads a property's value as, where the file itself sets one. */
         const valueOf = (node: NodeId, prop: string) =>
           state.looks.find((look) => look.node === node)?.declared[prop] ?? null;
@@ -4785,8 +4729,6 @@ export function createDesignSession(
                 ? { text: after, ids: page.ids }
                 : applyOps(screen.file, page.text, page.ids, ops);
             }
-            if (page.ids !== idText(current).ids)
-              handMade = handMadeOf(screen.file, current, [...page.ids.values()]);
             // A page changed by an edit that no step says would stand here and never reach any Mate:
             // it must not happen. The press is refused, said to the person, and logged as a defect.
             if (unsaid !== null) {
@@ -4911,7 +4853,6 @@ export function createDesignSession(
                     : NOTHING_SELECTED,
               },
         );
-        if (handMade && history !== false) set({ handMade });
         return applied;
       },
       previewToken: (name, theme, value) => {

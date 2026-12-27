@@ -107,9 +107,8 @@ export type ToFrame =
     }
   /**
    * What somebody else drags, by how far, and the values they change by hand (`looks`: a size, a
-   * radius, a colour dragged), as their room says it (neither: nothing any more). `landing`: let
-   * go, it stands there until the page's next change, which holds it. `ease`: broken off, what it
-   * showed goes back calmly. Never over what this person's own hand holds or writes in; never in
+   * radius, a colour dragged), as their room says it (neither: nothing any more). `ease`: broken
+   * off, what it showed goes back calmly. Never over what this person's own hand holds or writes in; never in
    * the looks' boxes.
    */
   | {
@@ -117,7 +116,6 @@ export type ToFrame =
       readonly who: string;
       readonly moves: Readonly<Record<NodeId, readonly [x: number, y: number]>>;
       readonly looks?: Readonly<Record<NodeId, Readonly<Record<string, string | null>>>>;
-      readonly landing?: boolean;
       readonly ease?: boolean;
     }
   /**
