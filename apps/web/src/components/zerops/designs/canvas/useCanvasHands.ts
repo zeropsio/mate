@@ -3747,6 +3747,9 @@ export function useCanvasHands(
             });
         }
         if (!s().edit(target.screen, edits)) s().say("That cannot be put here.");
+        // What was put in is seen: out of sight (pasted beside a thing scrolled away), the view
+        // comes just far enough, at its zoom, as for an undo; in sight, nothing moves.
+        else s().seeChosen();
       })();
     };
 
