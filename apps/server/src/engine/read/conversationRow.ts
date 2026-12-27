@@ -205,9 +205,14 @@ export const waitedOn = (
  * The row's state: a question first, then the run on, an ask on a card, the queue, a
  * pause, a failure, rest.
  */
-export const rowStateOf = (view: ConversationView): ConversationRowState => {
+export const rowStateOf = (view: ConversationView): ConversationRowState =>
+  stateFor(view, waitedOn(view));
+
+const stateFor = (
+  view: ConversationView,
+  waits: ReturnType<typeof waitedOn>,
+): ConversationRowState => {
   const active = view.activeRun;
-  const waits = waitedOn(view);
   if (waits !== undefined) {
     return { kind: "waiting", on: waits.on, words: askWords(waits.request), ...aboutOf(view) };
   }
@@ -352,14 +357,12 @@ export const conversationRowOf = (
 ): ConversationRow => {
   const latest = latestOf(view);
   const settled = lastEndedSettled(view);
-  const state = rowStateOf(view);
+  const waits = waitedOn(view);
+  const state = stateFor(view, waits);
   const pause = pauseOf(view);
   const said = view.latestAsk;
   const answer = answerOf(view);
   const saidBy = said === null ? undefined : saidByOf(said);
-  const asked =
-    view.openRequests.find((request) => request.runId === view.activeRun?.id) ??
-    (state.kind === "waiting" && isCardAsk(state.on) ? cardAsk(view) : undefined);
   return {
     conversationId: view.conversationId,
     agent: view.agent,
@@ -386,7 +389,7 @@ export const conversationRowOf = (
     // Mask while quoted credentials are intact. Remove destinations before the row limit.
     snippet: rowText(answer === null ? null : messageWords(maskSecrets(answer.text))),
     at: view.updatedAt,
-    askedAt: asked?.at ?? null,
+    askedAt: waits?.request.at ?? null,
     ...(view.awaits.length === 0
       ? {}
       : {

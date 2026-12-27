@@ -667,8 +667,8 @@ it("RS23: A row says since when its latest run stopped answering while that run 
   }
 });
 
-// witness: apps/server/src/engine/read/conversationRow.ts | view.openRequests.find((request) => request.runId === view.activeRun?.id) ?? → view.openRequests.find((request) => request.runId !== view.activeRun?.id) ??
-it("RS17: The row says when the agent asked what its running turn waits on", () => {
+// witness: apps/server/src/engine/read/conversationRow.ts | askedAt: waits?.request.at ?? null, → askedAt: view.openRequests[0]?.at ?? null,
+it("RS17: The row dates the request that it names even when a helper and a card both ask", () => {
   const row = conversationRowOf(
     view({
       activeRun: run(1, { state: "waiting" }),
@@ -677,6 +677,20 @@ it("RS17: The row says when the agent asked what its running turn waits on", () 
     revision,
   );
   expect(row.askedAt).toBe(300);
+
+  const helper = request({ kind: "approval", requestKind: "command", detail: "wc -l *" });
+  const card = { ...request(stripeAsk), id: RequestId.make("q2") };
+  const lastEnded = ended(1, { kind: "completed" });
+  for (const [first, second, askedAt] of [
+    [card, helper, 400],
+    [helper, card, 300],
+  ] as const) {
+    const openRequests = [first, { ...second, at: 400 }];
+    expect(conversationRowOf(view({ lastEnded, openRequests }), revision)).toMatchObject({
+      state: { kind: "waiting", on: "approval" },
+      askedAt,
+    });
+  }
 });
 
 // witness: apps/server/src/engine/read/conversationRow.ts | if (task !== null) return task; → void task;
@@ -767,7 +781,10 @@ it("RS-REASKED: A question a restart left open on the run it cut is the row wait
     dismissible: true,
   } as ViewRequest["ask"];
   const cutOnQuestion = ended(1, cut({ notContinued: QUESTION_WAITS }));
-  expect(stateOf({ lastEnded: cutOnQuestion, openRequests: [request(question)] })).toEqual({
+  const openRequests = [{ ...request(question), at: 500 }];
+  const row = conversationRowOf(view({ lastEnded: cutOnQuestion, openRequests }), revision);
+  expect(row.askedAt).toBe(500);
+  expect(row.state).toEqual({
     kind: "waiting",
     on: "question",
     words: "Run your own GitLab, or develop its code?",
@@ -776,8 +793,9 @@ it("RS-REASKED: A question a restart left open on the run it cut is the row wait
     kind: "failed",
     errorLine: "Fen was restarted by Ana at 2026-10-07T10:00:00.000Z. Send a message to go on.",
   });
-  expect(
-    stateOf({ activeRun: run(2), lastEnded: cutOnQuestion, openRequests: [request(question)] })
-      .kind,
-  ).toBe("working");
+  const resumed = view({ activeRun: run(2), lastEnded: cutOnQuestion, openRequests });
+  expect(conversationRowOf(resumed, revision)).toMatchObject({
+    state: { kind: "working" },
+    askedAt: null,
+  });
 });
