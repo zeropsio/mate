@@ -750,6 +750,19 @@ it("AK-REVIEWDRAWN: A review that stopped is drawn in the row of the piece it re
   }).toEqual({ total: 1, rows: [["task-built", "task-review", "erik", "failed"]] });
 });
 
+// witness: apps/web/src/components/ask/crewRunCard.logic.ts | (piece) => piece.tone !== "off" && !piece.proposed → (piece) => piece.tone !== "off"
+it("AK-PROPOSEDMETER: A crew run card counts the pieces the person agreed to: none while the lead's first plan waits on them, and a later proposed piece joins the count once accepted; breaks: the card says 0 of 4 before the plan is accepted, and 1 of 3 where the Crew tab says 1 of 2", () => {
+  const proposed: CrewTask = { ...taskOf("task-12"), id: "task-later", state: "proposed" };
+  const meterOf = (...tasks: ReadonlyArray<CrewTask>) => {
+    const card = crewRunCard(input(crewOn({ board: { tasks }, attention: [] })));
+    return { total: card?.meter?.total ?? null, rows: card?.pieces.length };
+  };
+  expect([meterOf(proposed), meterOf(taskOf("task-12"), proposed)]).toEqual([
+    { total: null, rows: 1 },
+    { total: 1, rows: 2 },
+  ]);
+});
+
 // witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts |     if (showFailed !== null) return showFailed; →     if (false) return showFailed;
 it("AK-SHOWFAILED: A crew run card says, on the row of the piece a builder works on, why its copy did not start on dev at its last Show on dev, until its next ask; breaks: Show on dev fails and the card says nothing while Try it waits", () => {
   const built: CrewTask = { ...taskOf("task-12"), state: "ready" };
@@ -1015,6 +1028,7 @@ it("AK-PIECESHELVES: A crew's pieces read what waits on the reader, what broke a
     done: false,
     built: false,
     dropped: false,
+    proposed: false,
     time: null,
     ...fields,
   });

@@ -220,6 +220,8 @@ export interface CrewRunPiece {
   readonly built: boolean;
   /** It was taken off the plan: its work is not added. */
   readonly dropped: boolean;
+  /** Its lead proposes it: the person has not agreed to it yet. */
+  readonly proposed: boolean;
   /** How long it has taken so far, or took (`crewPieceTime`). */
   readonly time: CrewPieceTime | null;
 }
@@ -357,7 +359,7 @@ export interface CrewRunCard {
   readonly watch: string | null;
   /** The crew in its seats, Leads, Builds, Reviews, each face's corner its state. */
   readonly seats: ReadonlyArray<CrewRunSeat>;
-  /** Pieces done of pieces planned; `null` before a plan. */
+  /** Pieces done of the pieces the person agreed to; `null` before they accept a plan. */
   readonly meter: CrewRunMeter | null;
   /**
    * The card is one row where the run happened: the run ended and nothing of it is left for the
@@ -489,7 +491,7 @@ function crewRunLook(
         words: face.words,
       })),
   })).filter((seat) => seat.faces.length > 0);
-  const work = card.pieces.filter((piece) => piece.tone !== "off");
+  const work = card.pieces.filter((piece) => piece.tone !== "off" && !piece.proposed);
   const segment = (piece: CrewRunPiece): CrewRunSegment =>
     piece.done
       ? "done"
@@ -1075,6 +1077,7 @@ function crewRunStandingCard(input: CrewRunCardInput): StandingCard | null {
           done: piece.lane === "code" || (piece.lane === "off" && piece.task.state !== "discarded"),
           built: piece.lane === "review",
           dropped: piece.lane === "off" && piece.task.state === "discarded",
+          proposed: piece.task.state === "proposed",
           time: crewPieceTime(piece.task, !stopped && crew?.run?.state === "running", {
             attention: crew?.attention ?? [],
             works: drawn.kind === "builds",

@@ -1,6 +1,6 @@
 /**
  * What the Mate says of its crew's run, as every surface reads it: each piece's standing
- * (`CrewTask.stands`) and what the run is made of (`CrewSnapshot.work`). An older Mate sends
+ * (`CrewTask.standing`) and what the run is made of (`CrewSnapshot.work`). An older Mate sends
  * neither: only here is a standing told from its piece's state, and its count, where it sends none,
  * is not known.
  */

@@ -58,7 +58,7 @@ export const CREW_NO_CODE_TASK_STATES: ReadonlySet<CrewTaskState> = new Set([
 ]);
 
 /**
- * What a piece is at and who has to act on it, one word for every surface (`CrewTask.stands`):
+ * What a piece is at and who has to act on it, one word for every surface (`CrewTask.standing`):
  *
  * - `proposed`: waits for the person's yes to the plan; `next`: agreed, not begun;
  * - `building`: its crewmate's turn runs; `started`: begun, and nobody works on it now;
