@@ -1,15 +1,21 @@
 // @effect-diagnostics nodeBuiltinImport:off
+import * as NodeEvents from "node:events";
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
+import * as NodeStream from "node:stream";
 
 import { expect, it } from "@effect/vitest";
+import type { ZeropsComputerAct } from "@t3tools/contracts";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 
 import { admit, arrived } from "./attach.ts";
-import { forgetComputer } from "./client.ts";
+import { forgetComputer, saidWhy, updateWaits } from "./client.ts";
+import { misplaced } from "./host/beside.ts";
 import { confine } from "./host/confine.ts";
 import { copyName } from "./copyName.ts";
 import { filesOf, newestMade, plan, receive, wanted } from "./host/files.ts";
@@ -17,6 +23,7 @@ import { labelOf, makeRuns } from "./host/runs.ts";
 import { makeScreen } from "./host/screen.ts";
 import { isFront, listOf, personWorking, pressRefused, withheldIn, workOver } from "./host/apps.ts";
 import { keepAnswer, readSettings, writeSettings } from "./host/settings.ts";
+import { makeStop } from "./host/stop.ts";
 import { makeNamedFrames, pickWindow, streamedWindow } from "./host/window.ts";
 import {
   ATTACH_ELSEWHERE,
@@ -24,6 +31,7 @@ import {
   END,
   type FileHead,
   FilesCut,
+  forward,
   hasEnd,
   headLine,
   makeSilence,
@@ -39,6 +47,7 @@ import {
   type ComputerRecord,
   describeComputer,
   keptComputers,
+  renderComputerStatus,
   reported,
 } from "./record.ts";
 import { openWhole, putWhereFree } from "./whole.ts";
@@ -104,7 +113,7 @@ it("YC-SLOWLINE: A link is given up only when no byte came since the last two qu
   expect([1, 2, 3, 4, 4, 5, 5, 5].map(silent)).toEqual([...Array(7).fill(false), true]);
 });
 
-// witness: apps/server/src/zerops/computer/host/runs.ts | if (!id.includes(".") && endedIn(file)) { → if (id === "") {
+// witness: apps/server/src/zerops/computer/host/runs.ts | if (endedIn(file)) return → if (id === "") return
 it("YC-RUNKEPT: What a finished run said is there after the program starts again, and what was cut off is not; breaks: a render ends while the Mate updates and its result is gone", () =>
   withFolder(async (dir) => {
     const said = Buffer.concat([
@@ -590,17 +599,18 @@ it("YC-POINT: A click on the picture of a window lands on the same spot of the w
 // witness: apps/server/src/zerops/computer/record.ts | askToAllow(listedName(computer.listedAs), computer.missing) → askToAllow("Zerops Mate Connector", computer.missing)
 it("YC-LISTED: The Mate names the entry the Mac's own settings show; breaks: a person whose Mac still lists node is sent to look for an app that is not there", () => {
   const blocked = { ...computer, apps: "blocked" as const, missing: ["Accessibility"] };
-  expect(reported(blocked, true).allow).toContain(
+  expect(reported({ id: "mac", computer: blocked }, true).allow).toContain(
     'turn on node (the Zerops Mate Connector) under "Accessibility".',
   );
-  expect(reported({ ...blocked, listedAs: "Zerops Mate Connector" }, true).allow).toContain(
-    'turn on Zerops Mate Connector under "Accessibility".',
-  );
+  expect(
+    reported({ id: "mac", computer: { ...blocked, listedAs: "Zerops Mate Connector" } }, true)
+      .allow,
+  ).toContain('turn on Zerops Mate Connector under "Accessibility".');
 });
 
 // witness: apps/server/src/zerops/computer/record.ts | asking: computer.settingUp → asking: false
 it("YC-READY: A Mac still getting ready after the person allowed it says that; breaks: the person is sent to a question that no longer stands on their Mac", () => {
-  const asking = { ...reported({ ...computer, apps: "asking" }, true), id: "mac" };
+  const asking = reported({ id: "mac", computer: { ...computer, apps: "asking" } }, true);
   expect(describeComputer(asking, connect)).toContain("is being asked");
   expect(describeComputer({ ...asking, settingUp: true }, connect)).toContain("still gets ready");
 });
@@ -665,6 +675,236 @@ it("YC-PRESSEDON: Words typed for one window name that window however late they 
   // A page from before presses named their window.
   expect(pressOf({ kind: "text", text: "a" }, seen)).toEqual({ app: "Notes", bounds, text: "a" });
 });
+
+// witness: apps/server/src/zerops/computer/host/stop.ts | let held = stoppedIn(root); → let held: number | undefined = undefined;
+it("YC-STOPHOLDS: A Stop holds over a restart and the line pasted again until the person ends that very one; breaks: the Mate works again on a computer its person stopped it on", () =>
+  withFolder(async (root) => {
+    const settings = {
+      project: "P1",
+      host: "zcp",
+      id: kept.id,
+      claim: false,
+      workspace: root,
+      path: "/bin",
+      apps: true,
+    };
+    writeSettings(root, settings);
+    const first = makeStop(root);
+    const before = first.admit();
+    expect(before()).toBe(true);
+    expect(first.press()).toBe(true);
+    const seen = first.held()!;
+    writeSettings(root, settings);
+    const next = makeStop(root);
+    expect(next.held()).toBe(seen);
+    expect(next.admit()()).toBe(false);
+    expect(next.press()).toBe(true);
+    // The page still shows the first one.
+    expect(next.goOn(seen)).toContain("stopped again");
+    expect(next.goOn(next.held()!)).toBeUndefined();
+    expect(next.admit()()).toBe(true);
+    expect(makeStop(root).held()).toBeUndefined();
+    // Asked for before the Stop: that never comes after it.
+    first.goOn(seen);
+    expect([first.admit()(), before()]).toEqual([true, false]);
+  }));
+
+// witness: apps/server/src/zerops/computer/host/stop.ts | const at = held === undefined ? presses : undefined; → const at = presses;
+it("YC-STOPEARLY: What was asked for while the person's Stop held never acts, also once they let the Mate go on; breaks: a refused run starts by itself later", () =>
+  withFolder(async (root) => {
+    const stop = makeStop(root);
+    stop.press();
+    const asked = stop.admit();
+    stop.goOn(stop.held()!);
+    expect([asked(), stop.admit()()]).toEqual([false, true]);
+  }));
+
+// witness: apps/server/src/zerops/computer/host/stop.ts | for (const one of lent) one.close → for (const one of [] as Lent[]) one.close
+it("YC-STOPCUTS: Stop cuts a picture the Mate still waits for and files on their way; breaks: the Mate gets a picture of a window the person opened after Stop", () =>
+  withFolder(async (root) => {
+    const cut: string[] = [];
+    const answer = (name: string) =>
+      Object.assign(new NodeEvents.EventEmitter(), {
+        close: (code: number) => cut.push(`${name} ${code}`),
+      });
+    const stop = makeStop(root);
+    const [over, waiting] = [answer("over"), answer("waiting")];
+    stop.lend(over);
+    stop.lend(waiting);
+    over.emit("close");
+    stop.press();
+    expect(cut).toEqual(["waiting 2"]);
+  }));
+
+// witness: apps/server/src/zerops/computer/host/files.ts | if (gone()) throw → if (false) throw
+it("YC-COPYSTOPPED: A copy that came whole and waited when the person stopped it replaces nothing; breaks: files change on the computer after Stop", () =>
+  withFolder(async (folder) => {
+    const all = [{ to: "a.txt", size: 1, at: 5_000, mode: 0o644 }];
+    const files = async function* () {
+      yield headLine(all[0]!);
+      yield Buffer.from("a");
+      yield headLine({ last: true, all });
+    };
+    const answered = await receive(folder, "app", files(), () => true).catch(String);
+    expect(String(answered)).toContain("nothing was");
+    expect(NodeFS.existsSync(NodePath.join(folder, "app", "a.txt"))).toBe(false);
+  }));
+
+// witness: apps/server/src/zerops/computer/host/files.ts | if (cut) throw new FilesCut( → if (false) throw new FilesCut(
+it("YC-COPYHALTED: A copy the person stops in the middle finishes the file it is at and touches no other, and the next copy knows which came; breaks: files go on changing after Stop, or the next copy takes the Mate's own files for the person's", () =>
+  withFolder(async (folder) => {
+    const text = (name: string) => {
+      const path = NodePath.join(folder, "app", name);
+      return NodeFS.existsSync(path) ? NodeFS.readFileSync(path, "utf8") : undefined;
+    };
+    const files = async function* (contents: Record<string, string>, at: number) {
+      const all = Object.entries(contents).map(([to, { length: size }]) => ({
+        to,
+        size,
+        at,
+        mode: 0o644,
+      }));
+      for (const head of all) {
+        yield headLine(head);
+        yield Buffer.from(contents[head.to]!);
+      }
+      yield headLine({ last: true, all });
+    };
+    await receive(
+      folder,
+      "app",
+      files({ "b.txt": "old b", "c.txt": "old c", "d.txt": "old d" }, 5_000),
+    );
+    const next = { "a.txt": "new", "b.txt": "new b", "c.txt": "new c" };
+    const stopped = () => text("b.txt") === "new b";
+    const answered = await receive(folder, "app", files(next, 9_000), stopped).catch(String);
+    expect(String(answered)).toContain("only a part");
+    const names = ["a.txt", "b.txt", "c.txt", "d.txt"];
+    expect(names.map(text)).toEqual(["new", "new b", "old c", undefined]);
+    expect((await receive(folder, "app", files(next, 9_000))).kept).toEqual([]);
+    expect(names.map(text)).toEqual(["new", "new b", "new c", undefined]);
+    // Stopped while the disk still got the next file's place ready.
+    const deeper = files({ ...next, "deep/e.txt": "new" }, 9_000);
+    const meanwhile = () => NodeFS.existsSync(NodePath.join(folder, "app/deep"));
+    expect(String(await receive(folder, "app", deeper, meanwhile).catch(String))).toContain("part");
+    expect(text("deep/e.txt")).toBeUndefined();
+  }));
+
+// witness: apps/server/src/zerops/computer/client.ts | state.program !== newest && state.runs.length > 0 → state.program !== newest && state.runs.length > 1
+it("YC-UPDATEWAITS: A computer whose work keeps a newer connector waiting says so; breaks: a server left on there for days holds every update and nobody knows why", () => {
+  const state = { computer, runs: [], made: [], inUse: false, program: "old" };
+  const busy = { ...state, runs: [{ id: "1", label: "npm run dev", startedAt: 0 }] };
+  expect(updateWaits(busy, "new")).toBe(true);
+  expect(updateWaits(state, "new")).toBe(false);
+  expect(updateWaits(busy, "old")).toBe(false);
+  expect(updateWaits({ ...state, appWaits: true }, "old")).toBe(true);
+});
+
+// witness: apps/server/src/zerops/computer/wire.ts | !asked.headersSent && !asked.closed → !asked.headersSent && !asked.destroyed
+it("YC-CUTPASSED: A copy cut on the computer is cut for whoever asked, and the link to the computer stays; breaks: Stop in the middle of a copy reads as a computer that went away", () => {
+  const passed = Object.assign(new NodeStream.PassThrough(), { close: () => {} });
+  let cut = 0;
+  // As Node's own: closed is not destroyed yet, and answering a closed one throws.
+  const asked = Object.assign(new NodeStream.PassThrough(), {
+    headersSent: false,
+    respond: () => {
+      if (cut > 0) throw new Error("The stream has been destroyed");
+    },
+    close: (code: number) => {
+      cut = code;
+    },
+  });
+  Object.defineProperty(asked, "closed", { get: () => cut > 0 });
+  const session = { destroyed: false, closed: false, request: () => passed };
+  forward(session as never, asked as never, {});
+  passed.emit("error", new Error("reset"));
+  expect(() => passed.emit("close")).not.toThrow();
+  expect(cut).toBe(2);
+});
+
+// witness: apps/server/src/zerops/computer/client.ts | return typeof why === "string" ? why : body → return body
+it("YC-SAIDWHY: The Mate reads why the computer refused as a plain sentence; breaks: Stop answers it in quotes and escapes, like a fault", () => {
+  expect(saidWhy('"Stopped. \\"Go on\\" is in Your computers."')).toBe(
+    'Stopped. "Go on" is in Your computers.',
+  );
+  expect(saidWhy("The computer is not here now.")).toBe("The computer is not here now.");
+});
+
+// witness: apps/server/src/zerops/computer/record.ts | on.length >= SHORT_ID && id.startsWith(on) → id === on
+it("YC-SAMENAME: Of two computers with one name each is named by the start of its id; breaks: a command cannot say which Mac it is for, or runs on the wrong one", () => {
+  const records = ["aaaa1111", "aaaa2222"].map((id) => ({ id, computer }));
+  const refused = chooseComputer(records, computer.name, connect);
+  expect("refused" in refused && refused.refused).toContain("--on aaaa1 for");
+  expect(chooseComputer(records, "aaaa2", connect)).toBe(records[1]);
+  expect("refused" in chooseComputer(records, "aaaa", connect)).toBe(true);
+  expect("refused" in chooseComputer(records, "aa", connect)).toBe(true);
+});
+
+// witness: packages/shared/src/computerNames.ts | !names.includes(start.toLowerCase()) && → true &&
+it("YC-NAMEDALIKE: What the Mate is told to name a computer by means that very one, and status shows it; breaks: a computer named like the start of another's id is forgotten instead of it", () => {
+  const records = [
+    { id: "a81f20c4", computer },
+    { id: "5d03e7b9", computer },
+    { id: "77aa0011", computer: { ...computer, name: "A81F" } },
+  ];
+  const { text } = renderComputerStatus({
+    connect,
+    computers: records.map((record) => reported(record, true)),
+  });
+  const told = [...text.matchAll(/--on ([0-9a-f]+)\)/g)].map(([, on]) => on!);
+  expect(told).toEqual(["a81f2", "5d03"]);
+  expect(told.map((on) => chooseComputer(records, on, connect))).toEqual(records.slice(0, 2));
+});
+
+// witness: apps/server/src/zerops/computer/record.ts | if (computer.stopped !== undefined) { → if (false) {
+it("YC-TOLD: The Mate is told that the person stopped it on a computer; breaks: it tries again and again and calls it a fault", () => {
+  const { text } = renderComputerStatus({
+    connect,
+    computers: [reported({ id: "mac", computer: { ...computer, stopped: 5 } }, true)],
+  });
+  expect(text).toContain("the person stopped you there");
+});
+
+// witness: apps/server/src/zerops/computer/host/beside.ts | priority <= BACKGROUND_PRIORITY !== background → priority > BACKGROUND_PRIORITY
+it("YC-BESIDE: What the Mate runs moves behind the person's work and back, and nothing else does; breaks: a render slows the Mac its person works on, or their own program is held back", () => {
+  const ps = " 10 10 31\n 11 10  4\n 12 12 31\n";
+  expect(misplaced(ps, new Set([10]), true)).toEqual([10]);
+  expect(misplaced(ps, new Set([10]), false)).toEqual([11]);
+});
+
+// witness: apps/server/src/zerops/ZeropsComputers.ts | (stops.get(computer) ?? 0) === before ? acted → true ? acted
+it.effect(
+  "YC-STOPFIRST: Stop waits behind no click, and a click that still waited is never made after it; breaks: Stop comes a minute late, or words are typed on a stopped computer",
+  () =>
+    Effect.gen(function* () {
+      const done: string[] = [];
+      const release = yield* Deferred.make<void>();
+      const service = yield* make({
+        connect: connectLines("P1", "zcp"),
+        readKept: Effect.succeed({ computers: [kept], unreadable: false }),
+        watch: Effect.succeed({ next: Effect.never }),
+        openLink: () => Effect.succeed(undefined),
+        act: (_id, act) =>
+          Effect.gen(function* () {
+            done.push(act.kind === "text" ? act.text : act.kind);
+            if (act.kind === "text") yield* Deferred.await(release);
+            return undefined;
+          }),
+        picture: () => Effect.succeed({}),
+      });
+      const act = (one: ZeropsComputerAct) =>
+        service.act({ computer: kept.id, act: one, readsAnswer: true });
+      const first = yield* Effect.forkChild(act({ kind: "text", text: "a" }));
+      yield* Effect.yieldNow;
+      const second = yield* Effect.forkChild(act({ kind: "text", text: "b" }));
+      yield* Effect.yieldNow;
+      yield* act({ kind: "stop-all" });
+      yield* Deferred.succeed(release, undefined);
+      yield* Fiber.join(first);
+      expect((yield* Fiber.join(second))?.drop).toBe(true);
+      expect(done).toEqual(["a", "stop-all"]);
+    }),
+);
 
 // witness: apps/server/src/zerops/computer/host/window.ts | return last === undefined ? undefined : named(last); → return undefined;
 it("YC-NAMED: Each picture names the window it is of, a still one too once another took its place; breaks: words typed on one document go into another that stands in the same spot, or a still window never takes a word", () => {

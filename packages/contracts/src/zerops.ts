@@ -1155,6 +1155,8 @@ export const ZeropsComputer = Schema.Struct({
   missing: Schema.Array(Schema.String),
   /** The program's name in the system's own lists; a Mac without it still lists `node`. */
   listedAs: Schema.optional(Schema.String),
+  /** The person stopped the Mate there, by the name of that Stop: nothing starts until they let it. */
+  stopped: Schema.optional(Schema.Number),
 });
 export type ZeropsComputer = typeof ZeropsComputer.Type;
 
@@ -1203,6 +1205,8 @@ export const ZeropsConnectedComputer = Schema.Struct({
   runs: Schema.Array(ZeropsComputerRun),
   /** Someone is working on the computer now, so the Mate's clicks wait. */
   inUse: Schema.Boolean,
+  /** A newer connector is ready and starts once nothing of the person's Mates runs there. */
+  updateWaits: Schema.optional(Schema.Literal(true)),
   /** The app the Mate opened last, whose window the frames show. */
   app: Schema.optional(Schema.String),
 });
@@ -1215,6 +1219,8 @@ export const ZeropsComputersState = Schema.Struct({
   connect: ZeropsComputerConnect,
   /** The Mate cannot read all it keeps of its computers, so there may be more than these. */
   unreadable: Schema.Boolean,
+  /** The Mate knows `stop-all` and `go-on`; one from before them does not say it. */
+  stops: Schema.optional(Schema.Literal(true)),
 });
 export type ZeropsComputersState = typeof ZeropsComputersState.Type;
 
@@ -1265,7 +1271,8 @@ const ComputerPressedOn = Schema.optionalKey(
 
 /**
  * What the person presses in the tab, on one computer. `click` and `text` go to the open app,
- * `stop` ends a run, `apps` asks on the computer to let the Mate see and use apps (or takes that
+ * `stop` ends a run, `stop-all` ends everything and lets nothing start until `go-on`, which names
+ * the Stop the person saw. `apps` asks on the computer to let the Mate see and use apps (or takes that
  * back), `forget` ends the connection from both sides.
  */
 export const ZeropsComputerAct = Schema.Union([
@@ -1287,6 +1294,8 @@ export const ZeropsComputerAct = Schema.Union([
     /** What the page calls this Mate, for the question on the computer. */
     mate: Schema.optionalKey(Schema.String),
   }),
+  Schema.Struct({ kind: Schema.Literal("stop-all") }),
+  Schema.Struct({ kind: Schema.Literal("go-on"), stopped: Schema.Number }),
   Schema.Struct({ kind: Schema.Literal("forget") }),
 ]);
 export type ZeropsComputerAct = typeof ZeropsComputerAct.Type;
@@ -1301,15 +1310,17 @@ export const ZeropsComputerActInput = Schema.Struct({
 export type ZeropsComputerActInput = typeof ZeropsComputerActInput.Type;
 
 /**
- * `zerops.computer.act`'s answer: why the computer took neither the click nor the words, in its own
- * sentence. Nothing says only that it was not kept back: the computer may be away, or the Mate from
- * before this answer.
+ * `zerops.computer.act`'s answer: why the computer took neither the click nor the words, nor a Stop or
+ * a go-on, in a sentence. Nothing says only that it was not kept back: the computer may be away, or
+ * the Mate from before this answer.
  */
 export const ZeropsComputerActed = Schema.Union([
   Schema.Struct({
     refused: Schema.String,
     /** Words not to be sent again: their window is gone, or they may have gone in already. */
     drop: Schema.optionalKey(Schema.Literal(true)),
+    /** What it says is about a Stop that holds all the same. */
+    stopHolds: Schema.optionalKey(Schema.Literal(true)),
   }),
   Schema.Void,
 ]);

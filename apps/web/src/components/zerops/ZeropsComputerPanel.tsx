@@ -31,7 +31,13 @@ import { Row } from "../ui/row";
 import { Skeleton } from "../ui/skeleton";
 import { Spinner } from "../ui/spinner";
 import { StateWord } from "../ui/state-word";
-import { appPlainName, browserSystem, shownComputer, type ComputerActed } from "./computer.logic";
+import {
+  appPlainName,
+  browserSystem,
+  computerName,
+  shownComputer,
+  type ComputerActed,
+} from "./computer.logic";
 import { ConnectSteps } from "./ZeropsComputerConnect";
 import {
   CanDo,
@@ -153,7 +159,8 @@ function Presence({ one }: { readonly one: ComputerView }) {
 /** What a computer the page does not stand on has going, said in its row. */
 function Glance({ one }: { readonly one: ComputerView }) {
   if (one.presence !== "here") return systemWords(one);
-  const { apps, settingUp } = one.computer;
+  const { apps, settingUp, stopped } = one.computer;
+  if (stopped !== undefined) return <StateWord tone="neutral">Stopped by you</StateWord>;
   if (apps === "asking" && settingUp === true) {
     return (
       <StateWord pulse tone="info">
@@ -247,7 +254,7 @@ function Computers({
                 picked={stood}
                 pressable
                 render={<button onClick={() => setPicked(one.id)} type="button" />}
-                title={one.computer.name}
+                title={computerName(one, computers)}
               />
             ) : (
               <Row
@@ -285,6 +292,7 @@ function Computers({
               mateName={mateName}
               onAct={(act) => onAct(shown.id, act)}
               one={shown}
+              stops={view.stops === true}
               readPicture={(path) => readPicture(shown.id, path)}
             />
           )}
@@ -338,7 +346,7 @@ function Computers({
                   data-zerops-computer-forget=""
                   onClick={() => {
                     void askConfirm({
-                      title: `Forget ${shown.computer.name}?`,
+                      title: `Forget ${computerName(shown, computers)}?`,
                       description: `${mateName} can no longer work on it. ${shown.presence === "away" ? "Its connection is removed there once the computer is back on this project's VPN. " : ""}The files ${mateName} made there stay in the ZeropsMate folder.`,
                       confirm: "Forget it",
                       tone: "destructive",
@@ -349,7 +357,7 @@ function Computers({
                   size="xs"
                   variant="outline"
                 >
-                  {several ? `Forget ${shown.computer.name}` : "Forget this computer"}
+                  {several ? `Forget ${computerName(shown, computers)}` : "Forget this computer"}
                 </Button>
               )}
             </div>

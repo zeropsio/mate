@@ -33,6 +33,8 @@ export interface HostState {
   readonly inUse: boolean;
   /** The app the Mate opened last; `GET /window` follows it. */
   readonly app?: string | undefined;
+  /** A newer app of the connector is there and waits for what runs on that Mac to end. */
+  readonly appWaits?: true | undefined;
   /** The digest of the program that runs there. */
   readonly program: string;
 }
@@ -108,6 +110,13 @@ export const parseEnd = (bytes: Uint8Array): RunEnd => {
 
 /** How a command ends that another Mate's screen, or the person working, keeps back. */
 export const IN_USE_EXIT = 75;
+/** How one ends that the person does not let the Mate do: worth asking them, not another try. */
+export const NOT_ALLOWED_EXIT = 77;
+
+/** How something the person stopped ends, whatever the program itself answered: never as a success. */
+export const STOPPED_CODE = 130;
+export const STOPPED_WORDS =
+  "The person stopped your work on this computer. Do not try again: they let you go on in Your computers, in the side panel.";
 
 /** Takes whole pieces out of a byte stream; `read` counts the bytes of those, to go on from there. */
 export const makePieceReader = () => {
@@ -330,7 +339,7 @@ export const forward = (
   });
   asked.pipe(passed);
   passed.on("response", (answer) => {
-    if (!asked.destroyed) asked.respond({ ":status": answer[":status"] ?? 502 });
+    if (!asked.closed) asked.respond({ ":status": answer[":status"] ?? 502 });
   });
   passed.pipe(asked);
   // A cut is no end: whoever asked must not take what came for all there was.
@@ -338,7 +347,7 @@ export const forward = (
   asked.on("error", () => passed.close(CANCEL));
   asked.on("close", () => passed.close(CANCEL));
   passed.on("close", () => {
-    if (!asked.headersSent && !asked.destroyed)
-      asked.respond({ ":status": 503 }, { endStream: true });
+    // One we cut is closed before it is destroyed, and answering it throws, which would end the link.
+    if (!asked.headersSent && !asked.closed) asked.respond({ ":status": 503 }, { endStream: true });
   });
 };

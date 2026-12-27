@@ -1,9 +1,16 @@
-// @effect-diagnostics nodeBuiltinImport:off globalDate:off globalTimers:off
+// @effect-diagnostics nodeBuiltinImport:off globalConsole:off globalDate:off globalTimers:off
 /**
  * What the Mate has running on this computer. A run belongs to the computer, not to the connection
  * it was asked on: its output goes to a file here, and whoever asked reads it from where they were,
  * so a dropped VPN or a sleeping laptop costs nothing but the wait. One that ended is read back by the
  * program's next start, so a new release costs no result either.
+ *
+ * A run is over when nothing of its process group goes on, also what it left in the background; only
+ * then does its file say so, and everything that asks whether something runs here goes by that. Whoever
+ * waits for its result has it as soon as the run itself ended.
+ *
+ * Stopped, it ends with everything in its process group. What left the group on its own, or was
+ * handed to another app, is not known here.
  *
  * @module computer/host/runs
  */
@@ -16,7 +23,7 @@ import type * as NodeStream from "node:stream";
 
 import type { ZeropsComputerRun, ZeropsComputerSystem } from "@t3tools/contracts";
 
-import { END, ERR, hasEnd, OUT, piece } from "../wire.ts";
+import { END, ERR, hasEnd, OUT, piece, type RunEnd, STOPPED_CODE } from "../wire.ts";
 import type { Command } from "./confine.ts";
 
 /** Finished runs whose output is kept, so a call that lost its connection still reads the end. */
@@ -29,13 +36,27 @@ interface Run {
   readonly label: string;
   readonly startedAt: number;
   readonly file: string;
-  /** None for one that ended before this program started. */
+  /** None for one from before this program started. */
   readonly child?: NodeChildProcess.ChildProcess;
+  /** None where the system has no groups, and for one that did not start or was over before. */
+  readonly group?: number | undefined;
   size: number;
-  ended: boolean;
+  /** How it ended, once the run itself did: its file has this when the run is over. */
+  last?: Buffer;
+  over: boolean;
   stopped: boolean;
+  /** Said at its end, when it was stopped with everything else. */
+  words?: string;
   readonly waiting: Set<() => void>;
 }
+
+/** What a start after a crash knows a run by that still goes on; its file's time is when it was seen last. */
+interface Note {
+  readonly group: number;
+  readonly label: string;
+  readonly startedAt: number;
+}
+const noteOf = (file: string) => `${file}.group`;
 
 export interface RunsOptions {
   readonly system: ZeropsComputerSystem;
@@ -43,7 +64,18 @@ export interface RunsOptions {
   readonly env: Readonly<Record<string, string>>;
   readonly held: (command: Command) => Command;
   readonly changed: () => void;
+  /** Told each run's process as it starts. */
+  readonly started?: (pid: number) => void;
 }
+
+/** Asked to end, a run has this long; then it is ended. */
+const ASKED_MS = 4_000;
+const STOP_WAIT_MS = 6_000;
+/** Often enough that the number of a group that is gone is not another program's yet. */
+const LOOK_EVERY_MS = 2_000;
+const NOTE_EVERY_MS = 60_000;
+const RESULT_LOST =
+  "The connector on the computer started again while this ran, so its result is not known. What of it still runs there is in computer runs.\n";
 
 /** Interpreters whose script says more than their own name. */
 const INTERPRETERS = new Set(["node", "python", "python3", "bun", "deno", "ruby", "sh", "bash"]);
@@ -134,43 +166,107 @@ export const anyRuns = (dir: string): boolean => {
   }
 };
 
-/** The runs that ended before this program started, the oldest first; what it cut off goes. */
-const endedBefore = (dir: string): ReadonlyArray<Run> =>
+const signal = (group: number, name: NodeJS.Signals | 0): boolean => {
+  try {
+    process.kill(-group, name);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * Whether a group seen at `seenAt` is there still. Its number is nobody else's while one of it lives,
+ * so another program's group has only processes that started later.
+ */
+const sameGroup = (group: number, seenAt: number): boolean => {
+  if (!signal(group, 0)) return false;
+  const said = NodeChildProcess.spawnSync("ps", ["-axo", "pgid=,etime="], {
+    encoding: "utf8",
+    timeout: 5_000,
+  });
+  return (said.stdout ?? "").split("\n").some((line) => {
+    const [of, age = ""] = line.trim().split(/\s+/);
+    if (Number(of) !== group) return false;
+    // [[days-]hours:]minutes:seconds, whole ones.
+    const [seconds = 0, minutes = 0, hours = 0, days = 0] = age.split(/[-:]/).map(Number).reverse();
+    const lived = ((days * 24 + hours) * 60 + minutes) * 60 + seconds;
+    return Date.now() - lived * 1_000 <= seenAt + 1_000;
+  });
+};
+
+/** The runs from before this program started, the oldest first; what it cut off goes. */
+const foundIn = (dir: string): ReadonlyArray<Run> =>
   NodeFS.readdirSync(dir)
     .flatMap((id): ReadonlyArray<Run> => {
       const file = NodePath.join(dir, id);
+      if (id.endsWith(".group")) return [];
       try {
-        if (!id.includes(".") && endedIn(file)) {
+        if (!id.includes(".")) {
           const { size, mtimeMs } = NodeFS.statSync(file);
-          const run = {
-            id,
-            file,
-            size,
-            startedAt: mtimeMs,
-            label: "",
-            waiting: new Set<() => void>(),
-          };
-          return [{ ...run, ended: true, stopped: false }];
+          const run = { id, file, size, stopped: false, waiting: new Set<() => void>() };
+          if (endedIn(file)) return [{ ...run, startedAt: mtimeMs, label: "", over: true }];
+          const note = JSON.parse(NodeFS.readFileSync(noteOf(file), "utf8")) as Note;
+          if (sameGroup(note.group, NodeFS.statSync(noteOf(file)).mtimeMs)) {
+            return [{ ...run, ...note, last: endOf({ code: 1 }, RESULT_LOST), over: false }];
+          }
         }
       } catch {
         // Not to be read: no result of anybody's.
       }
       NodeFS.rmSync(file, { recursive: true, force: true });
+      NodeFS.rmSync(noteOf(file), { force: true });
       return [];
     })
     .sort((a, b) => a.startedAt - b.startedAt);
 
+const endOf = (end: RunEnd, words: string | undefined): Buffer =>
+  Buffer.concat([
+    ...(words === undefined ? [] : [piece(ERR, Buffer.from(words))]),
+    piece(END, Buffer.from(JSON.stringify(end))),
+  ]);
+
 export const makeRuns = (options: RunsOptions) => {
   NodeFS.mkdirSync(options.dir, { recursive: true });
-  const runs = new Map(endedBefore(options.dir).map((run) => [run.id, run]));
+  const runs = new Map(foundIn(options.dir).map((run) => [run.id, run]));
 
-  const prune = () => {
-    const ended = [...runs.values()].filter((run) => run.ended);
-    for (const run of ended.slice(0, Math.max(0, ended.length - KEPT_RUNS))) {
-      runs.delete(run.id);
-      NodeFS.rmSync(run.file, { force: true });
+  /** The one way a run becomes over: its file says so, and so does the computer. */
+  const finish = (run: Run) => {
+    run.over = true;
+    if (run.last !== undefined) {
+      NodeFS.appendFileSync(run.file, run.last);
+      run.size += run.last.length;
+    }
+    NodeFS.rmSync(noteOf(run.file), { force: true });
+    const over = [...runs.values()].filter((one) => one.over);
+    for (const one of over.slice(0, Math.max(0, over.length - KEPT_RUNS))) {
+      runs.delete(one.id);
+      NodeFS.rmSync(one.file, { force: true });
+    }
+    options.changed();
+  };
+  /** Whether anything of it goes on: a computer with one is at work, and Stop ends it. */
+  const going = (run: Run): boolean => {
+    const left = run.last === undefined || (run.group !== undefined && signal(run.group, 0));
+    if (!run.over && !left) finish(run);
+    return !run.over;
+  };
+  /** Only a start after a crash reads it, so a run whose note cannot be kept runs all the same. */
+  const note = ({ file, group, label, startedAt }: Run) => {
+    if (group === undefined) return;
+    try {
+      NodeFS.writeFileSync(noteOf(file), JSON.stringify({ group, label, startedAt }));
+    } catch (error) {
+      console.error(error);
     }
   };
+  let notedAt = Date.now();
+  setInterval(() => {
+    const now = [...runs.values()].filter(going);
+    if (Date.now() - notedAt < NOTE_EVERY_MS) return;
+    notedAt = Date.now();
+    for (const run of now) note(run);
+  }, LOOK_EVERY_MS).unref();
 
   const start = (input: {
     readonly line: string;
@@ -193,8 +289,9 @@ export const makeRuns = (options: RunsOptions) => {
       startedAt: Date.now(),
       file: NodePath.join(options.dir, id),
       child,
+      group: options.system === "windows" ? undefined : child.pid,
       size: 0,
-      ended: false,
+      over: false,
       stopped: false,
       waiting: new Set(),
     };
@@ -213,12 +310,16 @@ export const makeRuns = (options: RunsOptions) => {
       for (const wake of run.waiting) wake();
     };
     const end = (code: number) => {
-      if (run.ended) return;
-      run.ended = true;
-      add(END, Buffer.from(JSON.stringify({ code, ...(run.stopped ? { stopped: true } : {}) })));
+      if (run.last !== undefined) return;
+      run.last = endOf(
+        run.stopped ? { code: STOPPED_CODE, stopped: true } : { code },
+        run.words === undefined ? undefined : `${run.words}\n`,
+      );
       NodeFS.closeSync(log);
       NodeFS.rmSync(`${run.file}.ps1`, { force: true });
-      prune();
+      for (const wake of run.waiting) wake();
+      if (!going(run)) return;
+      note(run);
       options.changed();
     };
     child.stdin?.on("error", () => {});
@@ -232,38 +333,50 @@ export const makeRuns = (options: RunsOptions) => {
       end(code ?? 128 + (NodeOS.constants.signals[signal ?? "SIGKILL"] ?? 9)),
     );
     runs.set(id, run);
+    note(run);
+    if (child.pid !== undefined) options.started?.(child.pid);
     options.changed();
     return id;
   };
 
-  const kill = (run: Run, signal: NodeJS.Signals) => {
+  const kill = (run: Run, name: NodeJS.Signals) => {
+    if (run.group !== undefined) return void signal(run.group, name);
     const pid = run.child?.pid;
-    if (pid === undefined) return;
-    if (options.system === "windows") {
-      NodeChildProcess.spawn("taskkill", ["/T", "/F", "/PID", String(pid)], {
-        stdio: "ignore",
-        windowsHide: true,
-      }).on("error", () => {});
-      return;
-    }
-    try {
-      process.kill(-pid, signal);
-    } catch {
-      // It ended in between.
-    }
+    if (options.system !== "windows" || pid === undefined) return;
+    NodeChildProcess.spawn("taskkill", ["/T", "/F", "/PID", String(pid)], {
+      stdio: "ignore",
+      windowsHide: true,
+    }).on("error", () => {});
   };
 
   /** Asks it to end, and ends it when it does not: a render may ignore the first. */
   const stop = (id: string): boolean => {
     const run = runs.get(id);
     if (run === undefined) return false;
-    if (run.ended) return true;
+    if (!going(run)) return true;
     run.stopped = true;
     kill(run, "SIGTERM");
     setTimeout(() => {
-      if (!run.ended) kill(run, "SIGKILL");
-    }, 4_000).unref();
+      if (going(run)) kill(run, "SIGKILL");
+    }, ASKED_MS).unref();
     return true;
+  };
+
+  /**
+   * Ends everything the Mate runs here and says how much of it had not ended after a while; `words`
+   * go to whoever reads a run.
+   */
+  const stopEach = async (words: string): Promise<number> => {
+    const meant = [...runs.values()].filter(going);
+    for (const run of meant) {
+      run.words = words;
+      stop(run.id);
+    }
+    const left = () => meant.filter(going).length;
+    for (const until = Date.now() + STOP_WAIT_MS; left() > 0 && Date.now() < until;) {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    return left();
   };
 
   /** Writes the run's output to `to` from byte `from`, following it to its end. */
@@ -294,10 +407,15 @@ export const makeRuns = (options: RunsOptions) => {
           }
           continue;
         }
-        if (run.ended) break;
+        if (run.over) break;
+        // What it left goes on: whoever waits for the run itself waits no longer.
+        if (run.last !== undefined) {
+          to.write(run.last.subarray(at - run.size));
+          break;
+        }
         await new Promise<void>((resolve) => {
           wake = resolve;
-          if (at < run.size || run.ended || gone) resolve();
+          if (at < run.size || run.last !== undefined || gone) resolve();
         });
       }
     } finally {
@@ -310,16 +428,26 @@ export const makeRuns = (options: RunsOptions) => {
   return {
     start,
     stop,
+    stopEach,
     follow,
     has: (id: string) => runs.has(id),
     input: (id: string) => runs.get(id)?.child?.stdin ?? undefined,
+    /** What goes on here, also what a run that ended left going. */
     running: (): ReadonlyArray<ZeropsComputerRun> =>
       [...runs.values()]
-        .filter((run) => !run.ended)
+        .filter(going)
         .map(({ id, label, startedAt }) => ({ id, label, startedAt })),
+    /** The process groups of what runs. */
+    groups: (): ReadonlyArray<number> =>
+      [...runs.values()]
+        .filter(going)
+        .flatMap((run) => (run.group === undefined ? [] : [run.group])),
     /** The program is leaving: nothing it started outlives it unseen. */
     stopAll: () => {
-      for (const run of runs.values()) if (!run.ended) kill(run, "SIGKILL");
+      for (const run of [...runs.values()].filter(going)) {
+        kill(run, "SIGKILL");
+        if (run.last !== undefined) finish(run);
+      }
     },
   };
 };

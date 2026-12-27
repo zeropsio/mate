@@ -24,6 +24,24 @@ export const readProgram = (): Buffer | undefined => {
   return file === undefined ? undefined : NodeFS.readFileSync(file);
 };
 
+const digestOf = (program: Uint8Array) =>
+  NodeCrypto.createHash("sha256").update(program).digest("hex");
+
+let packed: { readonly digest: string | undefined } | undefined;
+/** The digest of this release's program, which stays what it was for as long as the server runs. */
+export const packedDigest = (): string | undefined => {
+  if (packed === undefined) {
+    const program = readProgram();
+    packed = { digest: program && digestOf(program) };
+  }
+  return packed.digest;
+};
+
+/** Whether a newer connector waits there for what runs to end; `newest` is this release's program. */
+export const updateWaits = (state: HostState, newest: string | undefined): boolean =>
+  state.appWaits === true ||
+  (newest !== undefined && state.program !== newest && state.runs.length > 0);
+
 export type Session = NodeHttp2.ClientHttp2Session;
 
 /** A session on the link, or nothing while no computer is connected. */
@@ -49,6 +67,16 @@ export class ComputerAnswer extends Error {
   }
 }
 
+/** The computer says why as a JSON string; the Mate reads the sentence, not its quotes. */
+export const saidWhy = (body: string): string => {
+  try {
+    const why: unknown = JSON.parse(body);
+    return typeof why === "string" ? why : body;
+  } catch {
+    return body;
+  }
+};
+
 export type Asked = NodeHttp2.ClientHttp2Stream;
 
 /** Asks and resolves with the answer's stream once it is a good one; the rest is thrown as said. */
@@ -65,9 +93,12 @@ export const ask = (
     }
     const asked = session.request({ ":method": method, ":path": path });
     asked.once("error", reject);
-    asked.once("close", () => reject(new ComputerAnswer(503, "The computer is not here now.")));
+    let status = 0;
+    asked.once("close", () => {
+      if (status === 0) reject(new ComputerAnswer(503, "The computer is not here now."));
+    });
     asked.once("response", (headers) => {
-      const status = Number(headers[":status"] ?? 502);
+      status = Number(headers[":status"] ?? 502);
       if (status === 200) {
         asked.on("error", () => {});
         resolve(asked);
@@ -75,8 +106,11 @@ export const ask = (
       }
       readAll(asked).then(
         (words) =>
-          reject(new ComputerAnswer(status, words.toString("utf8") || "It did not answer.")),
-        reject,
+          reject(
+            new ComputerAnswer(status, saidWhy(words.toString("utf8")) || "It did not answer."),
+          ),
+        // Cut off after its status, which is an answer already.
+        () => reject(new ComputerAnswer(status, "It did not answer.")),
       );
     });
     if (send === undefined) asked.end();
@@ -166,7 +200,7 @@ export const openCurrentLink = async (socket: string): Promise<CurrentLink | und
   const link = await openStated(socket);
   const program = readProgram();
   if (link === undefined || program === undefined) return link;
-  const digest = NodeCrypto.createHash("sha256").update(program).digest("hex");
+  const digest = digestOf(program);
   if (link.state.program === digest || link.state.runs.length > 0) return link;
   // It ends to start again as the new one, and may take the link with it before it answers.
   await ask(link.session, "PUT", "/program", (stream) => stream.end(program)).catch(() => {});
@@ -178,4 +212,55 @@ export const openCurrentLink = async (socket: string): Promise<CurrentLink | und
     next?.session.close();
   }
   return undefined;
+};
+
+/** Longer than the computer itself waits for what it ends, and than an update takes. */
+const STOP_WAIT_MS = 45_000;
+const OLD_ENDS_MS = 8_000;
+
+/** What came of a Stop: how much had not ended yet, and whether a restart of the computer knows it. */
+export interface Stopped {
+  readonly left: number;
+  readonly kept: boolean;
+}
+
+/**
+ * Stops the Mate on a computer until the person lets it go on; nothing where that is not known to
+ * have happened. A connector from before Stop has its runs ended one by one, which lets it take the
+ * program of this release, and that one is told.
+ */
+export const stopComputer = async (socket: string): Promise<Stopped | undefined> => {
+  let session: Session | undefined;
+  const late = { is: false };
+  const timer = setTimeout(() => {
+    late.is = true;
+    session?.destroy();
+  }, STOP_WAIT_MS);
+  const press = async (): Promise<Stopped | "too old" | undefined> => {
+    if (session === undefined) return undefined;
+    return askJson<Stopped>(session, "POST", "/stop", {}).catch((error: unknown) =>
+      error instanceof ComputerAnswer && error.status === 404 ? "too old" : undefined,
+    );
+  };
+  try {
+    session = await openLink(socket);
+    const first = await press();
+    if (first !== "too old" || session === undefined)
+      return first === "too old" ? undefined : first;
+    for (const since = Date.now(); Date.now() - since < OLD_ENDS_MS && !late.is;) {
+      const { runs } = await askJson<HostState>(session, "GET", "/state");
+      if (runs.length === 0) break;
+      for (const { id } of runs) await askJson(session, "DELETE", `/runs/${id}`).catch(() => {});
+      await new Promise((resolve) => setTimeout(resolve, 500));
+    }
+    session.close();
+    session = (await openCurrentLink(socket))?.session;
+    const second = await press();
+    return second === "too old" ? undefined : second;
+  } catch {
+    return undefined;
+  } finally {
+    clearTimeout(timer);
+    session?.close();
+  }
 };

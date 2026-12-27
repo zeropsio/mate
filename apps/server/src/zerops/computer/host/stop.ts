@@ -1,0 +1,84 @@
+// @effect-diagnostics nodeBuiltinImport:off globalDate:off
+/**
+ * The one answer to whether the Mate may do anything on this computer now. The person's Stop holds in
+ * memory first, so nothing new starts even where the disk takes no word of it, and is kept in a file
+ * of its own at once: the line pasted again writes the settings and never this, so it holds over a
+ * restart, an update and a repair. Only the person's "go on" for that very Stop ends it: a page that
+ * has not heard of a newer one cannot.
+ *
+ * @module computer/host/stop
+ */
+import * as NodeFS from "node:fs";
+import * as NodeHttp2 from "node:http2";
+import * as NodePath from "node:path";
+
+const STOPPED_AGAIN =
+  "It was stopped again since this page last heard from it. Press once more to let it go on.";
+const NOT_KEPT = "The computer couldn't save that, so it stays stopped. Its disk may be full.";
+
+const fileOf = (root: string) => NodePath.join(root, "stopped");
+
+/** The Stop that holds, by its name. A file cut short is one too. */
+export const stoppedIn = (root: string): number | undefined => {
+  try {
+    return Number(NodeFS.readFileSync(fileOf(root), "utf8")) || 1;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "ENOENT" ? undefined : 1;
+  }
+};
+
+/** An answer on its way to the Mate. */
+interface Lent {
+  readonly close: (code: number) => void;
+  readonly on: (event: "close", gone: () => void) => unknown;
+}
+
+export const makeStop = (root: string) => {
+  let held = stoppedIn(root);
+  let newest = held ?? 0;
+  /** What was asked before a Stop never acts after it, also once the Mate was let go on. */
+  let presses = 0;
+  const lent = new Set<Lent>();
+  return {
+    /** The Stop that holds; nothing while the Mate may work. */
+    held: () => held,
+    /** Taken as a request comes in, asked again right where it would act. */
+    admit: (): (() => boolean) => {
+      const at = held === undefined ? presses : undefined;
+      return () => held === undefined && at === presses;
+    },
+    /** This answer goes on only until the next Stop: files on their way, a picture not made yet. */
+    lend: (one: Lent) => {
+      lent.add(one);
+      one.on("close", () => lent.delete(one));
+    },
+    /** Stops, and says whether the next start knows it too. */
+    press: (): boolean => {
+      presses += 1;
+      // A clock set back still gives each Stop a name of its own.
+      newest = held = Math.max(Date.now(), newest + 1);
+      // Cut, not ended: whoever reads one must not take what came for all there was.
+      for (const one of lent) one.close(NodeHttp2.constants.NGHTTP2_INTERNAL_ERROR);
+      try {
+        NodeFS.writeFileSync(fileOf(root), String(held));
+        return true;
+      } catch {
+        // A full disk still makes the file, which is enough.
+        return stoppedIn(root) !== undefined;
+      }
+    },
+    /** Lets it go on after the Stop named; why not, where it does not. */
+    goOn: (named: number): string | undefined => {
+      if (held === undefined) return undefined;
+      if (named !== held) return STOPPED_AGAIN;
+      try {
+        NodeFS.rmSync(fileOf(root), { force: true });
+      } catch {
+        return NOT_KEPT;
+      }
+      held = undefined;
+      return undefined;
+    },
+  };
+};
+export type Stop = ReturnType<typeof makeStop>;

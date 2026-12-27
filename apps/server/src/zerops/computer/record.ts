@@ -10,6 +10,7 @@ import {
   type ZeropsComputerSystem,
 } from "@t3tools/contracts";
 import { DEFAULT_HOSTED_APP_URL } from "@t3tools/shared/hostedApp";
+import { idWhereNamedAlike, SHORT_ID } from "@t3tools/shared/computerNames";
 import { askToAllow, listedName } from "@t3tools/shared/macAccess";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -81,6 +82,7 @@ export interface ComputerStatusReport {
   readonly connect: ZeropsComputerConnect;
   readonly computers: ReadonlyArray<
     ZeropsComputer & {
+      readonly id: string;
       readonly here: boolean;
       /** With `blocked`: what to ask the person for, which zcp repeats. */
       readonly allow?: string;
@@ -90,10 +92,11 @@ export interface ComputerStatusReport {
 
 /** One computer as `computer status` reports it. */
 export const reported = (
-  computer: ZeropsComputer,
+  { id, computer }: Pick<ComputerRecord, "id" | "computer">,
   here: boolean,
 ): ComputerStatusReport["computers"][number] => ({
   ...computer,
+  id,
   here,
   ...(computer.apps === "blocked"
     ? { allow: askToAllow(listedName(computer.listedAs), computer.missing) }
@@ -119,11 +122,14 @@ const noneText = (connect: ZeropsComputerConnect): string =>
     "It installs the Zerops Mate Connector and what it needs, asks them to sign in in the browser, and connects the project's VPN.",
   ].join("\n");
 
-/** How a command names one of them: by its name, or by its id where another has the same name. */
-const nameOf = (record: ComputerRecord, kept: ReadonlyArray<ComputerRecord>): string =>
-  kept.some(({ id, computer }) => id !== record.id && computer.name === record.computer.name)
-    ? record.id
-    : `"${record.computer.name}"`;
+const named = (name: string) => (record: ComputerRecord) =>
+  record.computer.name.toLowerCase() === name.toLowerCase();
+/** How a command names one of them: by its name, or by the start of its id where another has that name. */
+const nameOf = ({ id, computer: { name } }: ComputerRecord, kept: ReadonlyArray<ComputerRecord>) =>
+  idWhereNamedAlike(
+    { id, name },
+    kept.map((one) => ({ id: one.id, name: one.computer.name })),
+  ) ?? `"${name}"`;
 const listed = (kept: ReadonlyArray<ComputerRecord>): string =>
   kept
     .map(
@@ -139,12 +145,11 @@ export const chooseComputer = (
   connect: ZeropsComputerConnect,
 ): ComputerRecord | { readonly refused: string; readonly exitCode: number } => {
   if (kept.length === 0) return { refused: noneText(connect), exitCode: NONE_EXIT };
+  const byName = on === undefined ? kept : kept.filter(named(on));
   const meant =
-    on === undefined
-      ? kept
-      : kept.filter(
-          ({ id, computer }) => id === on || computer.name.toLowerCase() === on.toLowerCase(),
-        );
+    on === undefined || byName.length > 0
+      ? byName
+      : kept.filter(({ id }) => on.length >= SHORT_ID && id.startsWith(on));
   const [one, another] = meant;
   if (one !== undefined && another === undefined) return one;
   const why =
@@ -159,14 +164,19 @@ export const chooseComputer = (
   };
 };
 
-/** One computer in words, as `computer status` tells it. */
+/** One computer in words, as `computer status` tells it; `on` is what a command takes for it where its name is not enough. */
 export const describeComputer = (
-  computer: ComputerStatusReport["computers"][number],
+  computer: Omit<ComputerStatusReport["computers"][number], "id">,
   connect: ZeropsComputerConnect,
+  on?: string,
 ): string => {
-  const who = `${computer.name} (${SYSTEM_NAMES[computer.system]} ${computer.version})`;
+  const by = on === undefined ? "" : `, --on ${on}`;
+  const who = `${computer.name} (${SYSTEM_NAMES[computer.system]} ${computer.version}${by})`;
   if (!computer.here) {
     return `${who} is not here now. It comes back by itself when it wakes. If it was restarted or its VPN is off, the person pastes the line there again: ${connect[computer.system]}`;
+  }
+  if (computer.stopped !== undefined) {
+    return `${who} is connected, but the person stopped you there. Do not try again: they let you go on in Your computers, in the side panel.`;
   }
   const apps = {
     none: "",
@@ -190,10 +200,12 @@ export const renderComputerStatus = ({
     : {
         exitCode: computers.some(({ here }) => here) ? 0 : 1,
         text: [
-          ...computers.map((computer) => describeComputer(computer, connect)),
+          ...computers.map((computer) =>
+            describeComputer(computer, connect, idWhereNamedAlike(computer, computers)),
+          ),
           ...(computers.length > 1
             ? [
-                "With several, every command says which it is for, right after its first word: --on <name>.",
+                "With several, every command says which it is for, right after its first word: --on and its name.",
               ]
             : []),
         ].join("\n"),

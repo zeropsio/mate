@@ -66,13 +66,17 @@ const one = (
   ...rest,
 });
 
-const mac = (rest: Partial<Omit<ComputerView, "id" | "computer">> = {}, apps = macBook.apps) =>
-  one("mac", { ...macBook, apps }, rest);
+const mac = (
+  rest: Partial<Omit<ComputerView, "id" | "computer">> = {},
+  apps = macBook.apps,
+  stopped?: number,
+) => one("mac", { ...macBook, apps, ...(stopped === undefined ? {} : { stopped }) }, rest);
 
 const view = (...computers: ReadonlyArray<ComputerView>): ComputersView => ({
   computers,
   connect,
   unreadable: false,
+  stops: true,
 });
 
 const made: ReadonlyArray<ComputerMade> = [
@@ -237,6 +241,17 @@ export const yourComputerFixtures: Record<
   "apps-on": page(view(mac({}, "on"))),
   windows: page(view(one("pc", studioPc))),
   "running-made": page(view(mac({ runs: [render], made }, "on"))),
+  "update-waits": page(
+    view(
+      mac(
+        {
+          runs: [{ id: "run-3", label: "npm run dev", startedAt: NOW - 187_200_000 }],
+          updateWaits: true,
+        },
+        "on",
+      ),
+    ),
+  ),
   "two-runs": page(
     view(
       one("box", renderBox, {
@@ -244,6 +259,18 @@ export const yourComputerFixtures: Record<
       }),
     ),
   ),
+  stopped: page(view(mac({ made }, "on", NOW))),
+  "stop-unsure": page(view(mac({ runs: [render] }, "on")), {
+    onAct: () =>
+      Promise.resolve({
+        took: true,
+        refused: "The computer did not answer, so your Mate may still work there. Try again.",
+      }),
+  }),
+  "stop-lost": page(view(mac({ runs: [render] }, "on")), {
+    onAct: () => Promise.resolve({ took: false }),
+  }),
+  "stopped-windows": page(view(one("pc", { ...studioPc, stopped: NOW }))),
   "app-waiting": page(view(mac({ app: blender.app }, "on"))),
   "app-live": page(view(mac({ ...blender, made }, "on"))),
   "app-in-use": page(view(mac({ ...blender, inUse: true }, "on"))),
@@ -276,6 +303,13 @@ export const yourComputerFixtures: Record<
       one("pc", studioPc, { presence: "asking" }),
     ),
     { opened: { computer: "mac" } },
+  ),
+  "two-same-name": page(
+    view(
+      one("a81f20c4", { ...macBook, stopped: NOW }),
+      one("5d03e7b9", macBook, { runs: [render] }),
+    ),
+    { opened: { computer: "5d03e7b9" } },
   ),
   "long-names": page(
     view(

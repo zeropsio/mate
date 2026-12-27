@@ -31,9 +31,11 @@ import {
   piece,
   type Press,
   socketOf,
+  STOPPED_WORDS,
   WINDOW,
 } from "../wire.ts";
-import { type Apps, makeApps } from "./apps.ts";
+import { type Apps, makeApps, somebodyAtIt } from "./apps.ts";
+import { lowered, makeBeside } from "./beside.ts";
 import {
   canConfine,
   confine,
@@ -56,6 +58,7 @@ import {
   KEEPER,
   LEFT_FOR_GOOD,
   nameStarter,
+  newAppWaits,
   programRuns,
   startedByApp,
   type Service,
@@ -70,6 +73,7 @@ import {
   settingsFile,
   writeSettings,
 } from "./settings.ts";
+import { makeStop, stoppedIn } from "./stop.ts";
 import { streamWindow } from "./window.ts";
 
 const SYSTEM: ZeropsComputerSystem =
@@ -84,6 +88,8 @@ const IN_USE_EVERY_MS = 3_000;
 const WAITING_EVERY_MS = 60_000;
 /** An answer is on its way for a moment after its stream closed: the program ends after it. */
 const LAST_WORD_MS = 300;
+/** How the Mate is told that the person stopped it here. */
+const STOPPED = 409;
 const PROGRAM = NodePath.resolve(NodeProcess.argv[1] ?? "");
 
 const linkFile = (root: string) => NodePath.join(root, "link.json");
@@ -197,6 +203,8 @@ const run = async (root: string): Promise<void> => {
   const hold = (command: Command): Command => confine(place, command, held);
   const env = runEnv(settings, place);
   const about = describe();
+  const stop = makeStop(root);
+  const screen = screenOf(settings.project);
   let made: ReadonlyArray<HostMade> = [];
   let inUse = false;
   const watching = new Set<() => void>();
@@ -260,11 +268,17 @@ const run = async (root: string): Promise<void> => {
     system: SYSTEM,
     dir: NodePath.join(root, "runs"),
     env,
-    held: hold,
+    held: (command) => lowered(SYSTEM, hold(command)),
+    started: (pid) => beside.started(pid),
     changed: () => {
       changed();
       if (watching.size > 0) void lookForMade();
     },
+  });
+  const beside = makeBeside({
+    system: SYSTEM,
+    groups: runs.groups,
+    somebody: () => somebodyAtIt(screen),
   });
   const apps: Apps | undefined =
     SYSTEM === "mac"
@@ -276,7 +290,8 @@ const run = async (root: string): Promise<void> => {
           listedAs: listedName(listedAs),
           version: about.version,
           allowed: settings.apps,
-          screen: screenOf(settings.project),
+          screen,
+          stopped: () => stop.held() !== undefined,
           keep: (allowed) => change({ apps: allowed }),
           changed,
         })
@@ -284,9 +299,11 @@ const run = async (root: string): Promise<void> => {
 
   const state = (): HostState => {
     const seen = apps?.state();
+    const stopped = stop.held();
     return {
       computer: {
         ...about,
+        ...(stopped === undefined ? {} : { stopped }),
         system: SYSTEM,
         confined: held,
         apps: seen?.apps ?? "none",
@@ -298,6 +315,7 @@ const run = async (root: string): Promise<void> => {
       made,
       inUse,
       ...(seen?.app === undefined ? {} : { app: seen.app }),
+      ...(newAppWaits() ? { appWaits: true } : {}),
       program: digest,
     };
   };
@@ -361,8 +379,15 @@ const run = async (root: string): Promise<void> => {
     const url = new URL(headers[":path"] ?? "/", "http://computer");
     const [, first = "", id = "", part] = url.pathname.split("/");
     const route = `${headers[":method"]} /${first}`;
+    const may = stop.admit();
+    const refuse = () => answer(stream, STOPPED_WORDS, STOPPED);
     if (first === "copy" || first === "get") {
       if (hand === undefined) return answer(stream, "Not ready.", 503);
+      // The person's own page still shows them what was made.
+      if (first === "copy" || !url.searchParams.has("shown")) {
+        if (!may()) return refuse();
+        stop.lend(stream);
+      }
       return forward(hand, stream, headers);
     }
     if (route === "GET /state") return answer(stream, state());
@@ -390,8 +415,21 @@ const run = async (root: string): Promise<void> => {
       stream.on("close", () => setTimeout(() => leave(0), LAST_WORD_MS));
       return;
     }
+    if (route === "POST /stop") {
+      const kept = stop.press();
+      apps?.halt();
+      changed();
+      return answer(stream, { left: await runs.stopEach(STOPPED_WORDS), kept });
+    }
+    if (route === "POST /go-on") {
+      const refused = stop.goOn((await readJson<{ stopped: number }>(stream)).stopped);
+      if (refused === undefined) apps?.goOn();
+      changed();
+      return answer(stream, refused === undefined ? {} : { refused });
+    }
     if (route === "POST /runs") {
       const asked = await readJson<{ line: string; copy?: string; label?: string }>(stream);
+      if (!may()) return refuse();
       const cwd = folderOf(asked.copy);
       return answer(stream, {
         id: runs.start({ line: asked.line, cwd, label: asked.label }),
@@ -421,6 +459,7 @@ const run = async (root: string): Promise<void> => {
       const asked = await readJson<{ copy?: string; app?: string; words?: ReadonlyArray<string> }>(
         stream,
       );
+      if (!may()) return refuse();
       stream.respond({ ":status": 200 });
       if (apps === undefined) {
         stream.write(
@@ -430,21 +469,23 @@ const run = async (root: string): Promise<void> => {
         return;
       }
       return first === "open"
-        ? apps.open(folderOf(asked.copy), asked.app ?? "", stream)
-        : apps.device(asked.words ?? [], stream);
+        ? apps.open(folderOf(asked.copy), asked.app ?? "", stream, may)
+        : apps.device(asked.words ?? [], stream, may);
     }
     if (route === "POST /press") {
       const press = await readJson<Press>(stream);
-      return answer(stream, apps === undefined ? {} : await apps.press(press));
+      return answer(stream, apps === undefined ? {} : await apps.press(press, may));
     }
     if (route === "GET /window") {
       // The Mate's own look at it is work with it.
       const own = url.searchParams.has("own");
+      if (own && !may()) return refuse();
       if (own) apps?.work();
       const app = apps?.state().apps === "on" ? apps.state().app : undefined;
       if (apps === undefined || app === undefined) return answer(stream, "No app is open.", 404);
       stream.respond({ ":status": 200 });
-      if (!own) {
+      if (own) stop.lend(stream);
+      else {
         pictures.add(stream);
         stream.on("close", () => pictures.delete(stream));
       }
@@ -460,7 +501,7 @@ const run = async (root: string): Promise<void> => {
   server.on("stream", (stream, headers) => {
     stream.on("error", () => {});
     serve(stream, headers).catch((error: unknown) => {
-      if (stream.destroyed) return;
+      if (stream.closed) return;
       if (stream.headersSent) return stream.close(NodeHttp2.constants.NGHTTP2_INTERNAL_ERROR);
       answer(stream, error instanceof Error ? error.message : String(error), 500);
     });
@@ -593,6 +634,11 @@ const setup = async (word: string): Promise<void> => {
     }
     const stops = whenItStops(serviceOf(root, given.project));
     if (stops !== undefined) console.log(stops);
+    if (stoppedIn(root) !== undefined) {
+      console.log(
+        "You stopped your Mate here, and it stays stopped. Let it go on in Your computers in Mate.",
+      );
+    }
     if (working && before.path !== path) {
       console.log("Your Mate runs something here now. Your new PATH is used once that ends.");
     }

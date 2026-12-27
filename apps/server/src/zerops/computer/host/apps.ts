@@ -18,7 +18,18 @@ import type * as NodeStream from "node:stream";
 import type { ZeropsComputerApps } from "@t3tools/contracts";
 import { ADDED_BY_HAND, askToAllow } from "@t3tools/shared/macAccess";
 
-import { END, ERR, IN_USE_EXIT, OUT, piece, type Press, type Pressed } from "../wire.ts";
+import {
+  END,
+  ERR,
+  IN_USE_EXIT,
+  NOT_ALLOWED_EXIT,
+  OUT,
+  piece,
+  type Press,
+  type Pressed,
+  STOPPED_CODE,
+  STOPPED_WORDS,
+} from "../wire.ts";
 import { APP_NAME, appIcon } from "./macApp.ts";
 import { toolsIn } from "./macTools.ts";
 import type { Screen } from "./screen.ts";
@@ -27,7 +38,6 @@ import { appNow, type HostWindow, pickWindow } from "./window.ts";
 export const AGENT_DEVICE_VERSION = "0.21.24";
 /** Seconds since the last keyboard or mouse input after which the Mac counts as free. */
 const IDLE_SECONDS = 60;
-const NOT_ALLOWED_EXIT = 77;
 /** The word that goes ahead while the person works, with their say-so. */
 export const WHILE_IN_USE = "--while-in-use";
 
@@ -84,11 +94,26 @@ export const idleSeconds = (ioreg: string): number | undefined => {
 };
 
 /**
- * Whether someone is working on the Mac: input inside the last minute that came after the Mate's own
- * last click, which is input too.
+ * Whether someone is working on the Mac: input inside the last minute, or `within`, that came after
+ * the Mate's own last click, which is input too.
  */
-export const personWorking = (idle: number | undefined, now: number, lastDrive: number): boolean =>
-  idle !== undefined && idle < IDLE_SECONDS && now - lastDrive > idle + 2;
+export const personWorking = (
+  idle: number | undefined,
+  now: number,
+  lastDrive: number,
+  within = IDLE_SECONDS,
+): boolean => idle !== undefined && idle < within && now - lastDrive > idle + 2;
+
+/** How long after their last touch a Mac still counts as somebody's: they may be reading. */
+const AT_IT_SECONDS = 5 * 60;
+
+const workingWithin = async (lastDrive: number, within?: number): Promise<boolean> => {
+  const { stdout } = await output("/usr/sbin/ioreg", ["-c", "IOHIDSystem"]);
+  return personWorking(idleSeconds(stdout), Math.floor(Date.now() / 1000), lastDrive, within);
+};
+/** Whether somebody is at this Mac, so what runs beside them keeps back. */
+export const somebodyAtIt = (screen: Screen): Promise<boolean> =>
+  workingWithin(screen.driven(), AT_IT_SECONDS);
 
 /**
  * What runs of the build at `path` in `ps`'s list of processes and their commands: what the Mate
@@ -231,6 +256,8 @@ export interface AppsOptions {
   readonly allowed: boolean;
   /** Held while something here moves on it, so two Mates never do at once. */
   readonly screen: Screen;
+  /** The person's Stop holds: nothing that drives apps runs. */
+  readonly stopped: () => boolean;
   /** Keeps the person's answer. */
   readonly keep: (allowed: boolean) => void;
   readonly changed: () => void;
@@ -270,8 +297,11 @@ export const makeApps = (options: AppsOptions) => {
     options.changed();
   };
 
+  /** What does something in an app for the Mate just now. */
+  const commands = new Set<NodeChildProcess.ChildProcess>();
+
   const startDaemon = () => {
-    if (daemon !== undefined) return;
+    if (daemon !== undefined || options.stopped()) return;
     NodeFS.rmSync(NodePath.join(state, "daemon.json"), { force: true });
     const child = NodeChildProcess.spawn(
       options.node,
@@ -401,9 +431,12 @@ export const makeApps = (options: AppsOptions) => {
     // An install that failed while the person answered is tried once more.
     await install();
     if (mine !== turn) return;
+    // Allowed and ready as far as it goes: the rest starts once the person lets the Mate go on.
+    if (options.stopped()) return say("on");
     startDaemon();
     const up = await daemonUp();
     if (mine !== turn) return;
+    if (options.stopped()) return say("on");
     // What drives the apps did not install or start: turning it on again tries again.
     if (!up) {
       console.error("agent-device did not install or start.");
@@ -476,12 +509,7 @@ export const makeApps = (options: AppsOptions) => {
 
   const inUse = async (): Promise<boolean> => {
     if (status !== "on") return false;
-    const { stdout } = await output("/usr/sbin/ioreg", ["-c", "IOHIDSystem"]);
-    return personWorking(
-      idleSeconds(stdout),
-      Math.floor(Date.now() / 1000),
-      options.screen.driven(),
-    );
+    return workingWithin(options.screen.driven());
   };
 
   const lists = () => missing.map((permission) => listOf(permission, options.version));
@@ -495,18 +523,22 @@ export const makeApps = (options: AppsOptions) => {
           ? "The person allowed it and this Mac is still getting ready for apps. Try again in a minute."
           : 'The person has not allowed seeing and using apps on this Mac. Ask them to turn on "See and use apps" in Your computers, in the side panel. Renders, builds and a headless browser need none of it.';
 
-  /** Runs one command for the Mate, telling its output in pieces to `to`. */
+  /** Runs one command for the Mate, telling its output in pieces to `to`; none once it was stopped. */
   const tell = (
+    may: () => boolean,
     file: string,
     args: ReadonlyArray<string>,
     to: NodeStream.Writable,
     runEnv: NodeJS.ProcessEnv,
   ) =>
     new Promise<{ readonly code: number; readonly stdout: string }>((resolve) => {
+      if (!may()) return resolve({ code: STOPPED_CODE, stdout: "" });
       const child = NodeChildProcess.spawn(file, [...args], {
         env: runEnv,
         stdio: ["ignore", "pipe", "pipe"],
       });
+      commands.add(child);
+      child.on("exit", () => commands.delete(child));
       let stdout = "";
       child.stdout.on("data", (bytes: Buffer) => {
         stdout = (stdout + bytes.toString("utf8")).slice(-4_000);
@@ -563,30 +595,39 @@ export const makeApps = (options: AppsOptions) => {
     },
     work: () => work(),
     /** A press in the tab: into the window its picture showed, or nowhere. */
-    press: async (press: Press): Promise<Pressed> => {
+    press: async (press: Press, may: () => boolean): Promise<Pressed> => {
       const no = refused();
       if (no !== undefined) return { refused: no };
+      // First, so that the window is looked up right before the press, not before a wait.
+      if (!(await options.screen.take())) return { refused: LENT_WORDS };
+      const back = (answer: Pressed): Pressed => {
+        options.screen.done(false);
+        return answer;
+      };
       const shown = working ? app : undefined;
       const { bundle, windows } =
         shown === press.app ? await appNow(shown) : { bundle: undefined, windows: [] };
       const window = pickWindow(windows.filter((one) => one.onscreen));
       const gone = pressRefused(press, shown, window, picturedWindow);
-      if (gone !== undefined) return { refused: gone, drop: true };
+      if (!may())
+        return back({ refused: "This computer is stopped, so nothing was pressed.", drop: true });
+      if (gone !== undefined) return back({ refused: gone, drop: true });
       if (bundle === undefined) {
-        return { refused: "Another copy of this app runs there too, so nothing was pressed." };
+        return back({
+          refused: "Another copy of this app runs there too, so nothing was pressed.",
+        });
       }
       const words =
         press.at === undefined
           ? ["type", "--text", press.text ?? ""]
           : ["press", "--x", String(press.at.x), "--y", String(press.at.y), "--surface", "app"];
-      if (!(await options.screen.take())) return { refused: LENT_WORDS };
       const { ok } = await output(
         NodePath.join(tools, "agent-device-macos-helper"),
         [...words, "--bundle-id", bundle],
         env,
       );
       options.screen.done(true);
-      work();
+      if (may()) work();
       return ok
         ? {}
         : {
@@ -598,7 +639,8 @@ export const makeApps = (options: AppsOptions) => {
       picturedWindow = window;
     },
     streamer: () => (NodeFS.existsSync(streamer) ? streamer : undefined),
-    open: async (cwd: string, name: string, to: NodeStream.Writable) => {
+    open: async (cwd: string, name: string, to: NodeStream.Writable, may: () => boolean) => {
+      if (!may()) return finish(to, NOT_ALLOWED_EXIT, STOPPED_WORDS);
       const no = refused();
       if (no !== undefined) return finish(to, NOT_ALLOWED_EXIT, no);
       const path = NodePath.resolve(cwd, name);
@@ -624,16 +666,25 @@ export const makeApps = (options: AppsOptions) => {
           ),
         );
       }
-      const { code, stdout } = await tell("/bin/sh", ["-c", openScript(cwd, name, own)], to, env);
+      const { code, stdout } = await tell(
+        may,
+        "/bin/sh",
+        ["-c", openScript(cwd, name, own)],
+        to,
+        env,
+      );
       options.screen.done(false);
       const opened = stdout.trim().split("\n").at(-1);
+      const now = code === 0 && opened ? (await running(build)).others : [];
+      if (!may()) return finish(to, STOPPED_CODE, STOPPED_WORDS);
       if (code === 0 && opened) {
-        for (const pid of (await running(build)).others) if (!others.includes(pid)) mine.add(pid);
+        for (const pid of now) if (!others.includes(pid)) mine.add(pid);
         work(opened);
       }
       finish(to, code);
     },
-    device: async (words: ReadonlyArray<string>, to: NodeStream.Writable) => {
+    device: async (words: ReadonlyArray<string>, to: NodeStream.Writable, may: () => boolean) => {
+      if (!may()) return finish(to, NOT_ALLOWED_EXIT, STOPPED_WORDS);
       const no = refused();
       if (no !== undefined) return finish(to, NOT_ALLOWED_EXIT, no);
       const goesAhead = words[0] === WHILE_IN_USE;
@@ -650,8 +701,9 @@ export const makeApps = (options: AppsOptions) => {
       const platform = args.some((arg) => arg.startsWith("--platform"))
         ? []
         : ["--platform", "macos"];
-      const { code, stdout } = await tell(options.node, [cli, ...args, ...platform], to, env);
+      const { code, stdout } = await tell(may, options.node, [cli, ...args, ...platform], to, env);
       if (moves) options.screen.done(true);
+      if (!may()) return finish(to, STOPPED_CODE, STOPPED_WORDS);
       // Also where nothing answered to it: the Mate is done with the app either way.
       if (args[0] === "close") leaveApp();
       else if (code === 0 && moves) work(openedApp(args));
@@ -665,6 +717,20 @@ export const makeApps = (options: AppsOptions) => {
           ? `macOS may be keeping this app from you: the person allows each one. Ask them to answer the question on their Mac, or to add the app in System Settings > Privacy & Security > ${ADDED_BY_HAND} > ${options.listedAs}. Then try again.`
           : undefined,
       );
+    },
+    /** The person stopped the Mate here: what it does in apps ends, and the apps are theirs. */
+    halt: () => {
+      for (const child of commands) child.kill();
+      stopDaemon();
+      mine.clear();
+      leaveApp();
+    },
+    /** What `halt` ended starts again, once the person let the Mate go on. */
+    goOn: () => {
+      if (status !== "on" && status !== "setting-up") return;
+      turn += 1;
+      say("setting-up");
+      void bringUp(turn, false);
     },
     stop: () => {
       turn += 1;

@@ -60,10 +60,14 @@ import {
   type FileHead,
   FilesCut,
   headLine,
+  type HostState,
   makePieceReader,
+  NOT_ALLOWED_EXIT,
   parseEnd,
   readFiles,
   type RunEnd,
+  STOPPED_CODE,
+  STOPPED_WORDS,
 } from "../zerops/computer/wire.ts";
 import { copyName } from "../zerops/computer/copyName.ts";
 import { openWhole } from "../zerops/computer/whole.ts";
@@ -107,7 +111,7 @@ const report = async (paths: ComputerPaths): Promise<ComputerStatusReport> => ({
     keptOf(paths).map(async ({ id, computer }) => {
       const link = await openCurrentLink(paths.socket(id));
       link?.session.close();
-      return reported(link?.state.computer ?? computer, link !== undefined);
+      return reported({ id, computer: link?.state.computer ?? computer }, link !== undefined);
     }),
   ),
 });
@@ -174,7 +178,9 @@ const follow = async (target: Target, first: Session, id: string): Promise<RunEn
       const asked = await ask(session, "GET", `/runs/${id}?from=${reader.read}`).catch(
         (error: unknown) => {
           if (error instanceof ComputerAnswer && error.status === 404) {
-            throw new ComputerFailure(`The computer has no run ${id} any more: it was restarted.`);
+            throw new ComputerFailure(
+              `The computer has no output for run ${id}. Its result is unknown.`,
+            );
           }
           return undefined;
         },
@@ -190,19 +196,17 @@ const follow = async (target: Target, first: Session, id: string): Promise<RunEn
     }
     if (awaySince === undefined) {
       awaySince = Date.now();
-      console.error(
-        `[The computer dropped off. The run goes on there; waiting for it to come back.]`,
-      );
+      console.error(`[The computer dropped off. Waiting for it to come back.]`);
     }
     if (readComputerRecord(target.file) === undefined) {
       throw new ComputerFailure(
-        "The person stopped using that computer, and the run ended with it.",
+        `The computer is no longer connected to this Mate. How run ${id} ended is unknown.`,
         NONE_EXIT,
       );
     }
     if (Date.now() - awaySince > COME_BACK_MS) {
       throw new ComputerFailure(
-        `The computer is still away. The run goes on there: computer wait${target.on} ${id} reads on when it is back.`,
+        `The computer is still away. When it is back, computer wait${target.on} ${id} reads on.`,
         AWAY_EXIT,
       );
     }
@@ -212,8 +216,10 @@ const follow = async (target: Target, first: Session, id: string): Promise<RunEn
 };
 
 const endCode = (end: RunEnd): number => {
-  if (end.stopped) console.error("[Stopped.]");
-  return end.code;
+  if (!end.stopped) return end.code;
+  console.error("[Stopped.]");
+  // Whatever the program answered as it was ended, and a connector from before says: it did not finish.
+  return STOPPED_CODE;
 };
 
 const run = async (target: Target, line: string, label: string | undefined): Promise<number> => {
@@ -387,7 +393,8 @@ const get = async (target: Target, from: string, to: string | undefined): Promis
 /** The open app's window as the tab shows it: silent, so it waits for nobody. */
 const screenshot = async (target: Target, out: string): Promise<number> => {
   const session = await connected(target);
-  const asked = await ask(session, "GET", "/window?own").catch(() => {
+  const asked = await ask(session, "GET", "/window?own").catch((error: unknown) => {
+    if (error instanceof ComputerAnswer && error.status === 409) throw error;
     throw new ComputerFailure(
       "No app is open there. Open one with computer open <app>; a render or a headless browser makes its own pictures (computer get).",
       66,
@@ -416,6 +423,18 @@ const app = async (target: Target, route: string, body: object): Promise<number>
   return end?.code ?? AWAY_EXIT;
 };
 
+/** What was on its way is cut when the person stops the Mate there: that is why, not a bad link. */
+const unlessStopped = async (target: Target, coming: Promise<number>): Promise<number> => {
+  try {
+    return await coming;
+  } catch (error) {
+    const session = await openLink(target.socket);
+    const state = session && askJson<HostState>(session, "GET", "/state");
+    if ((await state?.catch(() => undefined))?.computer.stopped === undefined) throw error;
+    throw new ComputerFailure(STOPPED_WORDS, NOT_ALLOWED_EXIT);
+  }
+};
+
 const runComputer = async (args: ReadonlyArray<string>, baseDir: string): Promise<number> => {
   const paths = computerPaths(baseDir);
   const { on, command } = parseComputerCall(args);
@@ -436,10 +455,14 @@ const runComputer = async (args: ReadonlyArray<string>, baseDir: string): Promis
       console.log(text);
       return exitCode;
     }
-    case "copy":
-      return copy(target());
-    case "get":
-      return get(target(), command.from, command.to);
+    case "copy": {
+      const meant = target();
+      return unlessStopped(meant, copy(meant));
+    }
+    case "get": {
+      const meant = target();
+      return unlessStopped(meant, get(meant, command.from, command.to));
+    }
     case "run":
       return run(target(), command.line, command.label);
     case "runs": {
@@ -463,8 +486,11 @@ const runComputer = async (args: ReadonlyArray<string>, baseDir: string): Promis
     }
     case "device":
       return app(target(), "/device", { words: command.words });
-    case "screenshot":
-      return screenshot(target(), command.out ?? `/tmp/computer-screenshots/${Date.now()}.jpg`);
+    case "screenshot": {
+      const meant = target();
+      const out = command.out ?? `/tmp/computer-screenshots/${Date.now()}.jpg`;
+      return unlessStopped(meant, screenshot(meant, out));
+    }
     case "forget": {
       const { record } = target();
       const wasHere = await forgetComputer(paths, record.id);
@@ -527,7 +553,9 @@ const runReportingFailure = async (
     }
     if (!(cause instanceof ComputerFailure) && !(cause instanceof ComputerAnswer)) throw cause;
     console.error(cause.message);
-    return cause instanceof ComputerFailure ? cause.exitCode : cause.status === 503 ? AWAY_EXIT : 1;
+    if (cause instanceof ComputerFailure) return cause.exitCode;
+    if (cause.status === 409) return NOT_ALLOWED_EXIT;
+    return cause.status === 503 ? AWAY_EXIT : 1;
   }
 };
 

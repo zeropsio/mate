@@ -42,6 +42,18 @@ because a Mate's container cannot build it.
   short id after it (`copyName.ts`).
 - **An app that runs is quit only when the Mate opened it itself**, from a build in its folder, and nobody took it over.
   It is asked to quit as by its own Quit: one that asks about unsaved work stays, and the Mate is told.
+- **Stop holds until its person ends it.** The computer keeps it, in a file `stopped` of its own beside the settings
+  (`host/stop.ts`), so a restart, an update and the line pasted again change nothing. Letting the Mate go on names the
+  Stop the person saw, so an old page never ends a newer one. Work taken before a Stop is asked again right before it
+  acts, and never resumes after it. A stopped run ends with 130. A run is over when nothing of its
+  process group goes on, also what it left in the background: until then it is among what runs, an update and the line
+  pasted again wait for it, the tab says so, and Stop ends it. Its result is there as soon as the run itself ended. A
+  start after a crash finds it by its group and start time; its result is then lost, and whoever waits is told. What moved
+  out of the group is not followed, on Windows nothing left behind is, and an opened app stays open. A copy stopped while it takes its place
+  leaves a part of it there, and the list of what it brought says which. A connector from before Stop has its runs ended
+  one by one, then updates, and only then is the Stop confirmed.
+- **What the Mate runs keeps back while somebody is at the computer** (`host/beside.ts`): macOS's background class,
+  taken off again five minutes after their last touch; a low priority on Windows and Linux.
 - **What a finished run said stays** in the program's `runs` for its next start, the newest 30.
 - **The person sees and presses one thing.** The tab shows a window only while it is open, on this desktop or another, and the Mate works
   with its app, and a press goes into that window or nowhere (`host/window.ts`, `host/apps.ts`). Of two windows of one app in the very

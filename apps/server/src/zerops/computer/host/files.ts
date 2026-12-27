@@ -176,7 +176,8 @@ export interface Received {
 
 /**
  * Puts a copy that came whole in its place. What stands in the way is taken out of it first and looked
- * at there, so a save at that very moment is kept too, and nothing is ever put over a file.
+ * at there, so a save at that very moment is kept too, and nothing is ever put over a file. Once the sender is `gone`, no
+ * further file is touched, and the list says what stands here of this copy and of the last one.
  */
 const lay = async (
   folder: string,
@@ -184,6 +185,7 @@ const lay = async (
   staging: string,
   came: ReadonlyMap<string, { path: string; staged: string; head: FileHead }>,
   all: ReadonlyArray<FileHead>,
+  gone: () => boolean,
 ): Promise<Received> => {
   const { root, list } = copyOf(folder, name);
   const brought = new Map((await readList(list)).map((file) => [file.to, file]));
@@ -201,51 +203,65 @@ const lay = async (
     aside = `${CHANGED_HERE}/${stamp} ${n}`;
   }
   const kept: string[] = [];
-  const left: FileHead[] = [];
+  const stands = new Map(brought);
   const old: Array<{ readonly to: string; readonly at: string }> = [];
   const asBrought = (to: string, mine: NonNullable<Awaited<ReturnType<typeof standing>>>) => {
     const was = brought.get(to);
     return was !== undefined && !mine.folder && wanted([was], () => mine).length === 0;
   };
-  const keep = async (path: string, to: string) => {
+  const asideOf = async (to: string) => {
     const away = NodePath.join(folder, aside, to);
     await fs.mkdir(NodePath.dirname(away), { recursive: true });
-    const free = freeName(away);
+    return away;
+  };
+  const keep = async (path: string, to: string, ready?: string) => {
+    const free = freeName(ready ?? (await asideOf(to)));
     await fs.rename(path, free);
     const as = NodePath.join(NodePath.dirname(to), NodePath.basename(free));
     kept.push(as);
   };
-  /** Clears `path`: what the last copy brought waits to be deleted, anything else is kept. */
-  const take = async (path: string, to: string) => {
+  /**
+   * Looks at `path` and gives what clears it: what the last copy brought waits to be deleted, anything
+   * else is kept. Nothing there changes before that is called.
+   */
+  const cleared = async (path: string, to: string): Promise<() => Promise<void>> => {
     const mine = await standing(path);
-    if (mine === undefined) return;
+    if (mine === undefined) return async () => {};
     if (asBrought(to, mine)) {
       const at = NodePath.join(staging, `old${old.length}`);
-      await fs.rename(path, at);
-      old.push({ to, at });
-      return;
+      return async () => {
+        await fs.rename(path, at);
+        old.push({ to, at });
+      };
     }
-    const empty =
-      mine.folder &&
-      (await fs.rmdir(path).then(
-        () => true,
-        () => false,
-      ));
-    if (!empty) await keep(path, to);
+    if (mine.folder && (await fs.readdir(path).catch(() => [""])).length === 0) {
+      return () => fs.rmdir(path).catch(() => keep(path, to));
+    }
+    const away = await asideOf(to);
+    return () => keep(path, to, away);
   };
   try {
     await fs.mkdir(root, { recursive: true });
     // Only what an earlier copy brought goes: what was built or made here stays.
-    for (const [to, file] of brought) {
+    let cut = false;
+    for (const to of brought.keys()) {
       const path = sent.has(to) ? undefined : inside(root, to);
       if (path === undefined) continue;
-      await take(path, to).catch((error: NodeJS.ErrnoException) => {
-        // Windows moves no file a program has open: it stays for the next copy to take.
-        if (!["EBUSY", "EPERM", "EACCES"].includes(error.code ?? "")) throw error;
-        left.push(file);
-      });
+      const clear = await cleared(path, to);
+      // Asked right before the first change to a file, and that file is then finished.
+      cut = gone();
+      if (cut) break;
+      await clear().then(
+        () => stands.delete(to),
+        (error: NodeJS.ErrnoException) => {
+          // Windows moves no file a program has open: it stays for the next copy to take.
+          if (!["EBUSY", "EPERM", "EACCES"].includes(error.code ?? "")) throw error;
+        },
+      );
     }
     for (const [to, { path, staged, head }] of came) {
+      if (cut) break;
+      let changing = false;
       const put = async (): Promise<boolean> => {
         if (head.link === undefined) return putWhereFree(staged, path);
         // Windows lets only an administrator make one: the file it names is there by itself.
@@ -257,11 +273,18 @@ const lay = async (
       // Somebody may save there again and again: each of theirs is kept.
       do {
         await fs.mkdir(NodePath.dirname(path), { recursive: true });
-        await take(path, to);
+        const clear = await cleared(path, to);
+        cut = !changing && gone();
+        if (cut) break;
+        changing = true;
+        await clear();
       } while (!(await put()));
+      if (!cut) stands.set(to, head);
     }
-    await fs.writeFile(`${list}.new`, JSON.stringify([...sent.values(), ...left]));
+    if (!cut) for (const [to, head] of sent) stands.set(to, head);
+    await fs.writeFile(`${list}.new`, JSON.stringify([...stands.values()]));
     await fs.rename(`${list}.new`, list);
+    if (cut) throw new FilesCut("The copy was stopped, so only a part of it is there. Copy again.");
   } finally {
     // A save between the look and the move is in the old one.
     for (const { to, at } of old) {
@@ -275,11 +298,15 @@ const lay = async (
 /** Copies take their places one after another. */
 let laying: Promise<unknown> = Promise.resolve();
 
-/** Takes a copy whole: until its last line came, all of it waits beside, and one that is cut changes nothing. */
+/**
+ * Takes a copy whole: until its last line came, all of it waits beside, and one that is cut changes
+ * nothing. Nor does one whose sender is `gone` when its turn comes: the person stopped it, say.
+ */
 export const receive = async (
   folder: string,
   name: string,
   source: AsyncIterable<Uint8Array>,
+  gone: () => boolean = () => false,
 ): Promise<Received> => {
   const { root } = copyOf(folder, name);
   const staging = NodePath.join(
@@ -310,7 +337,10 @@ export const receive = async (
     });
     if (all === undefined)
       throw new FilesCut("The Mate did not say what the copy has. Copy again.");
-    const next = () => lay(folder, name, staging, came, all);
+    const next = () => {
+      if (gone()) throw new FilesCut("The copy was cut off, so nothing was replaced. Copy again.");
+      return lay(folder, name, staging, came, all, gone);
+    };
     const laid = laying.then(next, next);
     laying = laid;
     return await laid;
@@ -467,7 +497,7 @@ export const serveFiles = async (folder: string): Promise<void> => {
             await plan(folder, path, (await readJson(stream)) as ReadonlyArray<FileHead>),
           );
         case "PUT /copy/files":
-          return answer(stream, await receive(folder, path, stream));
+          return answer(stream, await receive(folder, path, stream, () => stream.destroyed));
         case "GET /get":
           return send(folder, path, stream);
         case "GET /made":
@@ -477,7 +507,7 @@ export const serveFiles = async (folder: string): Promise<void> => {
       }
     };
     work().catch((error: unknown) => {
-      if (stream.destroyed) return;
+      if (stream.closed) return;
       if (stream.headersSent) return stream.close(NodeHttp2.constants.NGHTTP2_INTERNAL_ERROR);
       stream.respond({ ":status": 500 });
       stream.end(error instanceof Error ? error.message : String(error));

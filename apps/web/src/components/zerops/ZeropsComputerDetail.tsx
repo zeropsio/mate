@@ -23,10 +23,13 @@ import { agoWords, elapsedWords } from "@t3tools/shared/timeWords";
 import {
   AppWindowIcon,
   BoxIcon,
+  CircleAlertIcon,
   CirclePauseIcon,
+  CircleStopIcon,
   FileVideoIcon,
   FolderIcon,
   ImageIcon,
+  ClockIcon,
   MoonIcon,
   UsersIcon,
 } from "lucide-react";
@@ -81,6 +84,13 @@ const COMES_BACK: Record<ComputerSystem, string> = {
     "It comes back by itself when it wakes or you sign in. If its VPN is off, connect it again.",
   linux:
     "It comes back by itself when it wakes. If it was restarted or its VPN is off, connect it again.",
+};
+
+/** What a Stop leaves there: an opened app is the person's, and Windows doesn't say what a run left behind. */
+const STAYS: Record<ComputerSystem, string> = {
+  mac: " Apps it opened stay open.",
+  windows: " What it left in the background may still run.",
+  linux: "",
 };
 
 /** A key that types a character: one printable character, without a shortcut's modifier. */
@@ -385,20 +395,30 @@ function OpenApp({
   );
 }
 
+/** What the computer said of a Stop of everything, or of letting the Mate go on. */
+interface StopSaid {
+  readonly words: string;
+  /** The Mate is stopped there all the same; else nobody knows whether it is. */
+  readonly holds: boolean;
+}
+
 /**
  * What goes on there right now, in one card: each thing running with its Stop, then the open app,
- * live. With nothing going on its one row says so; for a computer that is away it says when it
+ * live. The Stop at its head ends all of it and holds until the person lets the Mate go on, which
+ * is then the card's first row. With nothing going on its one row says so; for a computer that is away it says when it
  * comes back, with the way to connect it again; while the Mate still looks for it, its shape.
  */
 function RightNow({
   one,
   mateName,
   lines,
+  stops,
   onAct,
 }: {
   readonly one: ComputerView;
   readonly mateName: string;
   readonly lines: ComputerLines;
+  readonly stops: boolean;
   readonly onAct: ComputerAct;
 }) {
   const now = useSecondsNowMs(one.runs.length > 0);
@@ -417,14 +437,96 @@ function RightNow({
       });
     });
   };
-  const { name } = one.computer;
+  const { name, stopped } = one.computer;
+  const [pressed, setPressed] = useState<"stop-all" | "go-on" | undefined>(undefined);
+  const [said, setSaid] = useState<StopSaid | undefined>(undefined);
+  const press = (act: Extract<ComputerPress, { kind: "stop-all" | "go-on" }>) => {
+    setPressed(act.kind);
+    setSaid(undefined);
+    void onAct(act)
+      .then(({ took, refused, stopHolds }) => {
+        if (took && refused === undefined) return;
+        const unheard = act.kind === "go-on" ? "" : ", so it may still work there";
+        const words = refused ?? `${mateName} did not answer${unheard}. Try again.`;
+        setSaid({ words, holds: act.kind === "go-on" || stopHolds === true });
+      })
+      .finally(() => setPressed(undefined));
+  };
+  const unsure = stopped === undefined && said?.holds === false ? said.words : undefined;
+  const left = stopped !== undefined && said?.holds === true ? said.words : undefined;
   const away = one.presence === "away";
   const here = one.presence === "here";
   // Back and away again, it offers the way to connect it anew, folded.
   if (!away && again) setAgain(false);
   return (
-    <PanelGroup data-zerops-computer-now={one.presence} title="Right now">
+    <PanelGroup
+      action={
+        stops && here && (stopped === undefined || left !== undefined) ? (
+          <Button
+            aria-busy={pressed === "stop-all" || undefined}
+            data-zerops-computer-stop=""
+            disabled={pressed !== undefined}
+            onClick={() => press({ kind: "stop-all" })}
+            size="xs"
+            variant="outline"
+          >
+            <SpinnerOver waitsFor={pressed === "stop-all" ? `Stopping ${mateName}` : undefined}>
+              {`Stop ${mateName}`}
+            </SpinnerOver>
+          </Button>
+        ) : undefined
+      }
+      data-zerops-computer-now={one.presence}
+      title="Right now"
+    >
       <PanelRows>
+        <Fold show={here && stopped !== undefined}>
+          <Row
+            control={
+              <Button
+                aria-busy={pressed === "go-on" || undefined}
+                disabled={pressed !== undefined}
+                onClick={() => {
+                  if (stopped !== undefined) press({ kind: "go-on", stopped });
+                }}
+                size="sm"
+                variant="secondary"
+              >
+                <SpinnerOver
+                  waitsFor={pressed === "go-on" ? `Letting ${mateName} go on` : undefined}
+                >
+                  {`Let ${mateName} go on`}
+                </SpinnerOver>
+              </Button>
+            }
+            data-zerops-computer-stopped=""
+            lead={
+              <LogoTile>
+                <CircleStopIcon />
+              </LogoTile>
+            }
+            line={
+              left ??
+              `Nothing new starts there until you let it go on.${STAYS[one.computer.system]}`
+            }
+            lineWraps
+            title={`You stopped ${mateName}`}
+          />
+        </Fold>
+        <Fold show={unsure !== undefined}>
+          <Row
+            data-zerops-computer-unsure=""
+            lead={
+              <LogoTile>
+                <CircleAlertIcon />
+              </LogoTile>
+            }
+            line={unsure}
+            lineWraps
+            role="alert"
+            title={`${mateName} may not be stopped`}
+          />
+        </Fold>
         {/* One of these rows stands at a time, or the rows of what runs: they trade places. */}
         <Fold show={one.presence === "asking"}>
           <Row
@@ -461,10 +563,30 @@ function RightNow({
         </Fold>
         {runs.rows.map(({ item: run, here: running, joined }) => (
           <Fold arrives={joined} key={run.id} onGone={() => runs.drop(run.id)} show={running}>
-            <RunRow busy={stopping.has(run.id)} now={now} onStop={() => stop(run.id)} run={run} />
+            <RunRow
+              busy={stopping.has(run.id) || pressed === "stop-all"}
+              now={now}
+              onStop={() => stop(run.id)}
+              run={run}
+            />
           </Fold>
         ))}
-        <Fold show={here && one.app === undefined && one.runs.length === 0}>
+        <Fold show={here && one.updateWaits === true}>
+          <Row
+            data-zerops-computer-update-waits=""
+            lead={
+              <LogoTile>
+                <ClockIcon />
+              </LogoTile>
+            }
+            line="A newer Zerops Mate Connector starts there once your Mates have nothing running."
+            lineWraps
+            title="An update is waiting"
+          />
+        </Fold>
+        <Fold
+          show={here && stopped === undefined && one.app === undefined && one.runs.length === 0}
+        >
           <Row
             data-zerops-computer-quiet=""
             lead={
@@ -726,19 +848,22 @@ export function ComputerActivity({
   one,
   mateName,
   lines,
+  stops,
   onAct,
   readPicture,
 }: {
   readonly one: ComputerView;
   readonly mateName: string;
   readonly lines: ComputerLines;
+  /** The Mate knows a Stop of everything; one from before it does not. */
+  readonly stops: boolean;
   readonly onAct: ComputerAct;
   readonly readPicture: ReadPicture;
 }) {
   return (
     <>
       <Part>
-        <RightNow lines={lines} mateName={mateName} onAct={onAct} one={one} />
+        <RightNow lines={lines} mateName={mateName} onAct={onAct} one={one} stops={stops} />
       </Part>
       <Fold show={one.made.length > 0}>
         <Part>

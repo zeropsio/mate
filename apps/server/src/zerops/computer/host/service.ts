@@ -239,6 +239,9 @@ const bringNewest = (service: Service): string => {
   return root;
 };
 
+/** Whether a newer app waits for what runs on this Mac to end. */
+export const newAppWaits = (): boolean => appWaits;
+
 /** Brings the app that waited for what ran on this Mac to end. */
 export const bringWaiting = (service: Service): void => {
   try {

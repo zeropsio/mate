@@ -45,8 +45,11 @@ import {
   ComputerAnswer,
   forgetComputer,
   openCurrentLink,
+  packedDigest,
+  updateWaits,
   openLink,
   type Session,
+  stopComputer,
 } from "./computer/client.ts";
 import {
   computerPaths,
@@ -131,6 +134,7 @@ export const computersState = (
   })),
   connect,
   unreadable: kept.unreadable,
+  stops: true,
 });
 
 export const make = (options: ZeropsComputersOptions) =>
@@ -230,6 +234,7 @@ export const make = (options: ZeropsComputersOptions) =>
                 presence: "here",
                 runs: state.runs,
                 inUse: state.inUse,
+                ...(updateWaits(state, packedDigest()) ? { updateWaits: true } : {}),
                 ...(app === undefined || windowless.has(id) ? {} : { app }),
               });
               if (window === undefined && app !== undefined) {
@@ -335,6 +340,8 @@ export const make = (options: ZeropsComputersOptions) =>
 
     // Clicks and text reach the app in the order the person made them.
     const order = yield* Semaphore.make(1);
+    /** How often each was stopped: what still waited for its turn then is never made. */
+    const stops = new Map<string, number>();
     return {
       subscribe,
       act: ({ computer, act, readsAnswer }) =>
@@ -343,7 +350,16 @@ export const make = (options: ZeropsComputersOptions) =>
           const app = heard.get(computer)?.app;
           const frame = frames.get(computer);
           const seen = app === undefined || frame === undefined ? undefined : { app, frame };
-          return order.withPermits(1)(options.act(computer, act, seen));
+          const acted = options.act(computer, act, seen);
+          const before = stops.get(computer) ?? 0;
+          if (act.kind === "stop-all") stops.set(computer, before + 1);
+          // Only what the person does in the app waits: a Stop never does, behind anything.
+          if (act.kind !== "click" && act.kind !== "text") return acted;
+          return order.withPermits(1)(
+            Effect.suspend(() =>
+              (stops.get(computer) ?? 0) === before ? acted : Effect.succeed(STOPPED_MEANWHILE),
+            ),
+          );
         }).pipe(Effect.map((acted) => (readsAnswer === true ? acted : undefined))),
       picture: options.picture,
     } satisfies ZeropsComputers["Service"];
@@ -381,6 +397,16 @@ const OLD_CONNECTOR_WORDS =
   "The connector on this computer updates once what runs there has ended, so nothing was pressed.";
 const JUST_UPDATED_WORDS =
   "The connector on this computer has just updated, so nothing was pressed. Try again.";
+const STOPPED_MEANWHILE: ZeropsComputerActed = {
+  refused: "This computer was stopped meanwhile, so nothing was pressed.",
+  drop: true,
+};
+/** What the page says under a Stop or a go-on. */
+const STOP_UNKNOWN = "The computer did not answer, so your Mate may still work there. Try again.";
+const STOP_LEFT = "Something there has not ended yet. Press Stop again.";
+const STOP_UNSAVED =
+  "Stopped now, but the computer couldn't save that, so a restart may let your Mate go on. Its disk may be full.";
+const GO_ON_UNKNOWN = "The computer did not answer. Try again.";
 const NO_ANSWER: Pressed = {
   refused: "The computer did not answer. Look at the window before you try again.",
   drop: true,
@@ -397,7 +423,7 @@ const loadSharp = () => import("sharp").then((module) => module.default);
 /** One picture from the computer as a JPEG no larger than `side`, base64. */
 const readPicture = async (session: Session, path: string, side: number): Promise<string> => {
   const chunks: Buffer[] = [];
-  const asked = await ask(session, "GET", `/get?path=${encodeURIComponent(path)}`);
+  const asked = await ask(session, "GET", `/get?path=${encodeURIComponent(path)}&shown=1`);
   await readFiles(asked as AsyncIterable<Uint8Array>, async (head) => {
     if (head.size > PICTURE_BYTES) {
       asked.close();
@@ -513,11 +539,30 @@ export const layer = Layer.effect(
       act: (id, act, seen) =>
         whenKept<ZeropsComputerActed>(
           id,
-          undefined,
+          { refused: "This computer is no longer connected.", drop: true },
           Effect.suspend((): Effect.Effect<ZeropsComputerActed> => {
             switch (act.kind) {
               case "forget":
                 return Effect.asVoid(Effect.promise(() => forgetComputer(paths, id)));
+              case "stop-all":
+                return Effect.map(
+                  Effect.promise(() => stopComputer(paths.socket(id))),
+                  (came) => {
+                    if (came === undefined) return { refused: STOP_UNKNOWN };
+                    if (came.left > 0) return { refused: STOP_LEFT, stopHolds: true };
+                    return came.kept ? undefined : { refused: STOP_UNSAVED, stopHolds: true };
+                  },
+                );
+              case "go-on":
+                return Effect.map(
+                  once(id, (session) =>
+                    askJson<Pressed>(session, "POST", "/go-on", { stopped: act.stopped }),
+                  ),
+                  (read) => {
+                    const refused = read === "not-answered" ? GO_ON_UNKNOWN : read.answer.refused;
+                    return refused === undefined ? undefined : { refused };
+                  },
+                );
               case "stop":
                 return Effect.asVoid(
                   once(id, (session) => askJson(session, "DELETE", `/runs/${act.run}`)),

@@ -4,6 +4,7 @@ import { expect, it } from "vite-plus/test";
 import {
   appPlainName,
   browserSystem,
+  computerName,
   makeWindowInput,
   shownComputer,
   type ComputerActed,
@@ -97,6 +98,13 @@ it("MN-WINDOWINPUT: What the computer kept back, or never reached it, waits in t
     { kind: "text", text: "for the other", on: { app: "Mail", bounds: other } },
     { kind: "click", x: 6, y: 7, on: { app: "Mail", bounds: other } },
   ]);
+});
+
+// witness: packages/shared/src/computerNames.ts | name.toLowerCase()).length < 2) → name.toLowerCase()).length < 9)
+it("MN-SAMENAME: Two computers of one name are told apart by the start of their ids; breaks: the person forgets or stops the wrong Mac", () => {
+  const named = (id: string, name: string) => ({ id, computer: { name } }) as ComputerView;
+  const all = [named("a81f20c4", "Mac"), named("5d03e7b9", "mac"), named("77aa0011", "Studio")];
+  expect(all.map((one) => computerName(one, all))).toEqual(["Mac (a81f)", "mac (5d03)", "Studio"]);
 });
 
 // witness: apps/web/src/components/zerops/computer.logic.ts | const words = typed; → const words: typeof typed = [];

@@ -122,9 +122,13 @@ export const COMPUTER_HELP = `computer - work on the person's own computers: a M
                              before the command names it for the person, who sees it and can stop it.
   computer get <path> [to]   Bring a file or a folder back from there.
   computer runs              What runs there now. computer wait <id> reads on, computer stop <id> ends it.
+                             What a run leaves going behind it stays in that list and ends when the
+                             connector restarts; on Windows it is not listed. Keep a server as a run
+                             of its own.
 
   With more than one connected, each command says which it is for, right after its first word:
   computer run --on "Studio PC" --as "Building for Windows" <command>
+  Where two have one name, --on takes the start of the id that computer status shows.
 
   What runs there works in a folder of its own, with the person's programs and graphics card. That
   folder is no lock on their other files: leave those alone, and never promise the person that they
@@ -144,5 +148,9 @@ export const COMPUTER_HELP = `computer - work on the person's own computers: a M
                              --while-in-use as the first word goes ahead with their say-so.
   computer screenshot [to]   A picture of the open app's window; silent, any time.
   An opened app is the person's own, with their files and accounts.
+
+  The person can stop you on a computer. What ran there ends with 130 and is not finished, whatever
+  it printed (on Windows, what a run left in the background may go on); everything else is refused with 77 until they let you go on in Your computers. Do not
+  try again, and do not work around it: ask them.
 
   computer forget            End the connection and remove it from there; the files stay.`;

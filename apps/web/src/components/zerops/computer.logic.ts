@@ -7,6 +7,7 @@ import type {
   ComputerSystem,
   ComputerView,
 } from "@t3tools/client-runtime/zerops/computers";
+import { idWhereNamedAlike } from "@t3tools/shared/computerNames";
 
 /**
  * The system the line starts on: the one the person's browser runs on (`navigator.platform`),
@@ -33,6 +34,13 @@ export function appPlainName(app: string): string {
   return last.charAt(0).toUpperCase() + last.slice(1);
 }
 
+/** A computer's name, with the start of its id where another here has the same name. */
+export function computerName(one: ComputerView, all: ReadonlyArray<ComputerView>): string {
+  const named = ({ id, computer }: ComputerView) => ({ id, name: computer.name });
+  const id = idWhereNamedAlike(named(one), all.map(named));
+  return id === undefined ? one.computer.name : `${one.computer.name} (${id})`;
+}
+
 /** What a press in the tab came to: whether the Mate took it, and why the computer kept it back. */
 export interface ComputerActed {
   readonly took: boolean;
@@ -40,6 +48,8 @@ export interface ComputerActed {
   readonly refused?: string;
   /** What was typed is not to be sent again: its window is gone, or it may have gone in. */
   readonly drop?: true;
+  /** It is about a Stop that holds all the same. */
+  readonly stopHolds?: true;
 }
 
 /** What the Mate takes in one piece of text (`ZeropsComputerAct`). */
