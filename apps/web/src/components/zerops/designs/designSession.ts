@@ -118,7 +118,7 @@ import type { DesignEdit, DesignHand, DesignLibrary, DesignSource } from "./sour
 import type { Piece } from "./stage/closePiece";
 import type { RoomView } from "~/zerops/designs/designRoom";
 
-import { holdsStep } from "@t3tools/shared/design/holds";
+import { holdsStep, letGoStep } from "@t3tools/shared/design/holds";
 import {
   foldFile,
   linesFrom,
@@ -2324,9 +2324,11 @@ export function createDesignSession(
           (op) =>
             op.op === "drop" && (op.ids ?? []).length > 0 && !op.ids!.some((id) => ids.has(id)),
         );
+      // The Mate said it let the step go (another's, unsaved past its while): its wait is over too.
+      const letGo = (step: OpStep) => letGoStep(said, step.seat, step.clock);
       for (const step of others) {
         atHand.set(stampKey(step), step);
-        if (holds(step) || anotherMake(step)) heardKnownNow(step);
+        if (holds(step) || letGo(step) || anotherMake(step)) heardKnownNow(step);
       }
       // What the Mate knows of a heard step it no longer shows (the file it was on went, and a
       // file now stands under that name) is only at hand: the Mate's file stands.
