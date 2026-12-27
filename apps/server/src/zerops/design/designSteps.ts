@@ -6,7 +6,7 @@
  */
 import type { DesignBy, DesignClash } from "@t3tools/contracts";
 import type { WordRun } from "@t3tools/shared/design/model";
-import { holdsSaid } from "@t3tools/shared/design/holds";
+import { type HoldsSaid, holdsSaid } from "@t3tools/shared/design/holds";
 import { readScreen } from "@t3tools/shared/design/tree";
 import { designFileKind, freeName, MANIFEST_FILE } from "@t3tools/shared/design/format";
 import {
@@ -1771,6 +1771,12 @@ export function putTogether(input: {
   readonly mine: ReadonlyArray<Mine>;
   readonly theirs: ReadonlyArray<Theirs>;
   readonly log: ReadonlyArray<OpStep>;
+  /** The others' steps let go here before (`DesignRecord.dropped`): named let go in `holds`. */
+  readonly letGo?: ReadonlyArray<{
+    readonly seat: string;
+    readonly clock: number;
+    readonly file: string;
+  }>;
   readonly now: number;
   readonly within: number;
   /**
@@ -1782,7 +1788,7 @@ export function putTogether(input: {
   readonly save: ReadonlyMap<string, IdText>;
   readonly see: ReadonlyMap<string, IdText>;
   /** Per file of `see`, the steps its text holds (`holdsSaid`). */
-  readonly holds: ReadonlyMap<string, ReadonlyArray<readonly [string, string]>>;
+  readonly holds: ReadonlyMap<string, HoldsSaid>;
   /** The steps the save holds. */
   readonly ready: ReadonlyArray<Mine>;
   /** What stays of this Mate's own: every step, whole, until a save holds it. */
@@ -1838,9 +1844,12 @@ export function putTogether(input: {
       const liveSeats = new Set(live.map(({ seat }) => seat));
       const said = (seat: string) => liveSeats.has(seat) || (input.saidOf?.(seat, file) ?? true);
       const upTo = savedUpTo(holds, file, said);
+      const gone = [...(input.letGo ?? []), ...dropped.map(({ step }) => step)].filter(
+        (step) => step.file === file,
+      );
       return [
         file,
-        holdsSaid([...live, ...above.filter((step) => step.file === file)], upTo),
+        holdsSaid([...live, ...above.filter((step) => step.file === file)], upTo, [], gone),
       ] as const;
     }),
   );

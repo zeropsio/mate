@@ -154,6 +154,17 @@ export type DesignListEvent = typeof DesignListEvent.Type;
 export const DesignHandOrigin = Schema.Literals(["person", "project", "server"]);
 export type DesignHandOrigin = typeof DesignHandOrigin.Type;
 
+/**
+ * The steps a text folds, by their stamps, as a Mate's record keeps them beside the text: per seat
+ * its clocks as ranges (`["id-Juno.k2", "1-14,16"]`), then, where there are any, the clocks of that
+ * seat's steps on the file the Mate heard and let go (`["id-Mira.k7", "", "3-4"]`). Told to a canvas
+ * as `DesignFile`'s `holds` and `letGo`, each a pair per seat (a canvas built on pairs reads past
+ * `letGo`).
+ */
+export const DesignHolds = Schema.Array(
+  Schema.Tuple([Schema.String, Schema.String, Schema.optionalKey(Schema.String)]),
+);
+
 /** A text file as it stood on disk; `revision` names exactly these contents. */
 export const DesignFile = Schema.Struct({
   file: DesignFileName,
@@ -186,6 +197,12 @@ export const DesignFile = Schema.Struct({
    * it does not hold. Absent from an older Mate.
    */
   holds: Schema.optionalKey(Schema.Array(Schema.Tuple([Schema.String, Schema.String]))),
+  /**
+   * The steps on this file its Mate heard and let go, by their stamps as `holds` says them
+   * (`["id-Mira.k7", "3-4"]`): a canvas drops them. Absent from an older Mate and where none are;
+   * an older canvas reads past it.
+   */
+  letGo: Schema.optionalKey(Schema.Array(Schema.Tuple([Schema.String, Schema.String]))),
   /**
    * Which make a page or component is, as this Mate's record folds it: the step that made it, or
    * `before` where it stood before every step the record holds. The same while its page is written

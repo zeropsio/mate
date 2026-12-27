@@ -571,7 +571,7 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
         clashes: ReadonlyArray<DesignClash>,
         asides: ReadonlyArray<DesignAside>,
       ) => Effect.Effect<void>;
-      /** Pages made again as they were: told with the ids of their elements now. */
+      /** Files told again as their text stands: with their ids and holds now (`madeAgain`). */
       readonly madeAgain: (files: ReadonlySet<string>) => Effect.Effect<void>;
     }
   >();

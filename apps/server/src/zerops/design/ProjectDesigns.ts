@@ -130,6 +130,7 @@ import {
 import {
   announcedWrite,
   type DesignRecord,
+  droppedNow,
   EMPTY_RECORD,
   firstSight,
   folderFile,
@@ -155,6 +156,7 @@ import {
   writtenOn,
   readsOf,
   readVersions,
+  sameTextLetGo,
   sameTextOtherIds,
   stepsKept,
   type Theirs,
@@ -699,6 +701,8 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       // One rule for every writer: no step vanishes from what this Mate holds unsaved. One that
       // would is kept where it was, and said aloud; a save that holds it takes it as ever.
       const steady = stepsKept(last, wanted, letGo);
+      const at = yield* Clock.currentTimeMillis;
+      const dropped = droppedNow(last, steady.record, letGo, at);
       for (const { step, from } of steady.vanished)
         yield* Effect.logWarning("A step was about to vanish from a design's record: kept", {
           design: name,
@@ -706,7 +710,8 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           from,
           brought: { was: last.brought, now: wanted.brought },
         });
-      const record = steady.record;
+      const { dropped: _, ...rest } = steady.record;
+      const record = dropped.length === 0 ? rest : { ...rest, dropped };
       // What agents may have read is the record's own: every change of the folder passes here.
       const was = readsNow ?? readsOf(last);
       const reads = readsAfter({
@@ -739,7 +744,10 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       );
       recorded.set(name, kept);
       yield* records.write(name, kept);
-      const again = sameTextOtherIds(last.folder, kept.folder);
+      const again = new Set([
+        ...sameTextOtherIds(last.folder, kept.folder),
+        ...sameTextLetGo(last.folder, kept.folder),
+      ]);
       if (again.size > 0) yield* PubSub.publish(madeAgain, { name, files: again });
       if (settledHere(name) === undefined) return;
       const first = firstSettles.get(name);
@@ -844,7 +852,10 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
     readonly asides: ReadonlyArray<DesignAside>;
   }>();
 
-  /** Designs a page of which is made again as it was: its text stands, its elements are others. */
+  /**
+   * Designs a file of which is told again as its text stands: a page made again as it was (its
+   * elements are others), or a file whose holds name steps let go since (`sameTextLetGo`).
+   */
   const madeAgain = yield* PubSub.unbounded<{
     readonly name: string;
     readonly files: ReadonlySet<string>;
@@ -1042,8 +1053,19 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
   /** A file as a canvas is shown it: its ids, and what its text holds where that is known. */
   interface Shown {
     readonly ids: ReadonlyArray<string>;
-    readonly holds?: NonNullable<Held["holds"]>;
+    readonly holds?: ReadonlyArray<readonly [string, string]>;
+    readonly letGo?: ReadonlyArray<readonly [string, string]>;
   }
+  /** What a text holds, as a canvas is told it: the held per seat, and apart, the let go. */
+  const toldHolds = (said: NonNullable<Held["holds"]>): Pick<Shown, "holds" | "letGo"> => {
+    const letGo = said.flatMap(([seat, , gone]) =>
+      gone === undefined ? [] : [[seat, gone] as const],
+    );
+    return {
+      holds: said.map(([seat, clocks]) => [seat, clocks] as const),
+      ...(letGo.length === 0 ? {} : { letGo }),
+    };
+  };
 
   interface FolderRead {
     readonly files: DesignFiles;
@@ -2381,6 +2403,8 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           holds: holdsSaid(
             above.filter((step) => step.file === file),
             savedUpTo(book, file, (seat) => said(seat, file)),
+            [],
+            (record.dropped ?? []).flatMap(({ step }) => (step.file === file ? [step] : [])),
           ),
         };
       return { ...record, brought: tip, project: files, mine, theirs, log, clock };
@@ -2511,6 +2535,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         mine,
         theirs,
         log: laidOf(record.log),
+        letGo: (record.dropped ?? []).map(({ step }) => step),
         now,
         within: OTHERS_SAVE_WITHIN_MS,
         saidOf: saidLately(record.log, now),
@@ -5483,7 +5508,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         // What the text holds goes with every file whose text this Mate knows it of (a page, its
         // design.json, its theme): put down by a fold, taken as a step on a version that said it,
         // or a save brought in. Only pages and parts have ids.
-        const holds = held?.holds === undefined ? {} : { holds: held.holds };
+        const holds = held?.holds === undefined ? {} : toldHolds(held.holds);
         if (!page) return [{ ...file, ids: [], ...holds }];
         if (held === undefined) return [];
         // Which make the page is, as the record folds it: told, decided nowhere by it.

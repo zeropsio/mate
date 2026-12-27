@@ -9,10 +9,10 @@
  * what the folder should hold, and the folder held before, tells a write the folder never got from
  * a write somebody made on it since.
  */
-import { DesignBy, DesignOp } from "@t3tools/contracts";
+import { DesignBy, DesignHolds, DesignOp } from "@t3tools/contracts";
 import { designFileKind } from "@t3tools/shared/design/format";
 import { type Id, type IdText, idsOf, keptAfter, type OpStep } from "@t3tools/shared/design/ops";
-import { AFTER_MS, drawnOn, stepFileKey } from "./designSteps.ts";
+import { AFTER_MS, drawnOn, HOLDS_SAID_MS, stepFileKey } from "./designSteps.ts";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
@@ -35,7 +35,7 @@ const OpStepSchema = Schema.Struct({
 const Held = Schema.Struct({
   id: Schema.NullOr(Schema.String),
   ids: Schema.Array(Schema.String),
-  holds: Schema.optionalKey(Schema.Array(Schema.Tuple([Schema.String, Schema.String]))),
+  holds: Schema.optionalKey(DesignHolds),
 });
 export type Held = typeof Held.Type;
 
@@ -97,7 +97,7 @@ const Version = Schema.Struct({
   /** The record's step counter then: this Mate's steps up to it stand in it. */
   clock: Schema.optionalKey(Schema.Number),
   /** The steps it held, where the folder entry it was had them (`Held.holds`). */
-  holds: Schema.optionalKey(Schema.Array(Schema.Tuple([Schema.String, Schema.String]))),
+  holds: Schema.optionalKey(DesignHolds),
 });
 
 /**
@@ -169,6 +169,19 @@ export const DesignRecord = Schema.Struct({
    * its while lasts (`AFTER_MS`) or its op waits unsaved here. Absent: nothing told yet.
    */
   told: Schema.optionalKey(Schema.Record(Schema.String, Schema.Number)),
+  /**
+   * The others' live steps this Mate let go, past their while with no save of their Mate's
+   * (`putTogether`'s `dropped`), and when: every told text of their file names them let go
+   * (`DesignHolds`) while `HOLDS_SAID_MS` lasts, after a restart too. Absent: none.
+   */
+  dropped: Schema.optionalKey(
+    Schema.Array(
+      Schema.Struct({
+        step: Schema.Struct({ seat: Schema.String, clock: Schema.Number, file: Schema.String }),
+        at: Schema.Number,
+      }),
+    ),
+  ),
 });
 export type DesignRecord = typeof DesignRecord.Type;
 
@@ -255,6 +268,31 @@ export const stepsKept = (
       ...theirs.map(({ step }) => ({ step: stepFileKey(step), from: "theirs" as const })),
     ],
   };
+};
+
+/**
+ * The others' steps let go as the record keeps them (`DesignRecord.dropped`): those `letGo` takes
+ * out of `before`'s live ones now that `after` holds nowhere, and those let go before while
+ * `HOLDS_SAID_MS` lasts.
+ */
+export const droppedNow = (
+  before: DesignRecord,
+  after: DesignRecord,
+  letGo: ReadonlySet<string>,
+  now: number,
+): NonNullable<DesignRecord["dropped"]> => {
+  const stays = new Set(
+    [...after.mine, ...after.theirs, ...after.log].map(({ step }) => stepFileKey(step)),
+  );
+  const fresh = before.theirs.flatMap(({ step }) =>
+    letGo.has(stepFileKey(step)) && !stays.has(stepFileKey(step))
+      ? [{ step: { seat: step.seat, clock: step.clock, file: step.file }, at: now }]
+      : [],
+  );
+  const kept = (before.dropped ?? []).filter(
+    ({ step, at }) => at + HOLDS_SAID_MS > now && !stays.has(stepFileKey(step)),
+  );
+  return [...kept, ...fresh];
 };
 
 /**
@@ -913,6 +951,29 @@ export const sameTextOtherIds = (
     Object.entries(after).flatMap(([file, { id, ids }]) => {
       const was = before[file];
       return id !== null && was?.id === id && !sameIds(was.ids, ids) ? [file] : [];
+    }),
+  );
+
+/**
+ * The files whose text stands while their holds name steps let go that the last did not: told
+ * again, so a canvas that folds one of those steps over the text drops it.
+ */
+export const sameTextLetGo = (
+  before: Readonly<Record<string, Held>>,
+  after: Readonly<Record<string, Held>>,
+): ReadonlySet<string> =>
+  new Set(
+    Object.entries(after).flatMap(([file, { id, holds }]) => {
+      const was = before[file];
+      const gone = (said: Held["holds"]) =>
+        (said ?? []).flatMap(([seat, , letGo]) =>
+          letGo === undefined ? [] : [`${seat} ${letGo}`],
+        );
+      return id !== null &&
+        was?.id === id &&
+        gone(holds).some((one) => !gone(was.holds).includes(one))
+        ? [file]
+        : [];
     }),
   );
 

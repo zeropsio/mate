@@ -120,10 +120,32 @@ describe("a design's steps and saves, as ops on element ids", () => {
     const put = heldPage();
     assert.strictEqual(put.dropped.length, 1);
     assert.deepStrictEqual(put.holds.get(HOME), [
+      ["ann.a", "", "4"],
       ["ben.b", "7"],
       ["juno.j", "5-6,8-9"],
       ["mira.m", "1-3"],
     ]);
+  });
+
+  // witness: apps/server/src/zerops/design/designSteps.ts |       const gone = [...(input.letGo ?? []), ...dropped.map(({ step }) => step)].filter( →       const gone = [...dropped.map(({ step }) => step)].filter(
+  it("DG-LETGONAMED: A text names let go every step of another Mate's this Mate let go on its file, now or in an earlier fold, after a restart too, never one of another file; breaks: a canvas at rest keeps a colleague's heard step Juno let go a fold ago, and shows its old value for ever", () => {
+    const text = page("one");
+    const ids = idsOf(text, K1);
+    const put = putTogether({
+      seat: "juno.j",
+      project: new Map([[HOME, { text, ids }]]),
+      mine: [],
+      theirs: [],
+      log: [],
+      letGo: [
+        { seat: "cid.c", clock: 3, file: HOME },
+        { seat: "cid.c", clock: 4, file: HOME },
+        { seat: "cid.c", clock: 5, file: "plans.html" },
+      ],
+      now: 100_000,
+      within: 45_000,
+    });
+    assert.deepStrictEqual(put.holds.get(HOME), [["cid.c", "", "3-4"]]);
   });
 
   // witness: apps/server/src/zerops/design/designSteps.ts | const said = (seat: string) => liveSeats.has(seat) || (input.saidOf?.(seat, file) ?? true); → const said = (seat: string) => liveSeats.has(seat) || true;
@@ -153,7 +175,7 @@ describe("a design's steps and saves, as ops on element ids", () => {
     ]);
   });
 
-  // witness: packages/shared/src/design/holds.ts |         if (last !== undefined && from <= last[1] + 1) last[1] = Math.max(last[1], end); →         if (last !== undefined && from <= last[1]) last[1] = Math.max(last[1], end);
+  // witness: packages/shared/src/design/holds.ts |     if (last !== undefined && from <= last[1] + 1) last[1] = Math.max(last[1], end); →     if (last !== undefined && from <= last[1]) last[1] = Math.max(last[1], end);
   it("DG-HOLDSRANGES: What a text holds is said per seat in ranges, a step right after the saves' counter or the step before joining its range; breaks: a canvas reads a held step as one apart and folds it again", () => {
     const text = page("one");
     const ids = idsOf(text, K1);

@@ -3,6 +3,8 @@
  * The file's text is the truth; everything here is read from it and written back into it.
  */
 
+import type { HoldsSaid } from "./holds.ts";
+
 /** A text file of a design as it stands: `home.html`, `theme.css`, `parts/button.html`. */
 export interface DesignText {
   readonly file: string;
@@ -35,10 +37,10 @@ export interface DesignText {
    */
   readonly ids?: ReadonlyArray<string> | undefined;
   /**
-   * The steps this text folds, by their stamps (`holds.ts`): a canvas folds over it only the steps
-   * it does not hold. Absent from an older Mate.
+   * The steps this text folds, and those its Mate let go, by their stamps (`holds.ts`): a canvas
+   * folds over it only the steps it does not hold, and none let go. Absent from an older Mate.
    */
-  readonly holds?: ReadonlyArray<readonly [string, string]> | undefined;
+  readonly holds?: HoldsSaid | undefined;
   /**
    * Which make a page is, as its Mate's record folds it: the step that made it, or `before` where
    * it stood before every step the record holds. Absent from an older Mate.

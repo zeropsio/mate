@@ -7,6 +7,7 @@ import * as FileSystem from "effect/FileSystem";
 
 import {
   announcedWrite,
+  droppedNow,
   EMPTY_RECORD,
   firstSight,
   folderFiles,
@@ -21,6 +22,7 @@ import {
   readsOf,
   writtenOn,
   readVersions,
+  sameTextLetGo,
   unfinishedWrite,
   sameTextOtherIds,
   stepsKept,
@@ -133,6 +135,45 @@ describe("a design's record beside its folder", () => {
         { [waiting]: at },
       ],
     );
+  });
+  // witness: apps/server/src/zerops/design/designRecord.ts |     ({ step, at }) => at + HOLDS_SAID_MS > now && !stays.has(stepFileKey(step)), →     ({ step, at }) => at > now && !stays.has(stepFileKey(step)),
+  it("DG-LETGOKEPT: Another Mate's live step this Mate lets go is kept in its record with when, for ten minutes, unless a save holds it after all; breaks: after a restart, or at the next fold, the Mate no longer names a step it let go, and a canvas keeps it for ever", () => {
+    const step = (clock: number) => ({ seat: "mira.b", clock, file: "home.html", ops: [] });
+    const theirs = (clock: number) => ({
+      step: step(clock),
+      at: 0,
+      from: "mira",
+      by: { kind: "person" as const, id: "u-ben", name: "Ben" },
+    });
+    const before = { ...EMPTY_RECORD, theirs: [theirs(3), theirs(4), theirs(5)] };
+    const after = { ...EMPTY_RECORD, theirs: [theirs(5)] };
+    const letGo = new Set(["mira.b\n3\nhome.html", "mira.b\n4\nhome.html"]);
+    const now = 1_000_000;
+    const kept = droppedNow(before, after, letGo, now);
+    const stamp = (clock: number) => ({ seat: "mira.b", clock, file: "home.html" });
+    assert.deepStrictEqual(kept, [
+      { step: stamp(3), at: now },
+      { step: stamp(4), at: now },
+    ]);
+    const later = { ...after, theirs: [], dropped: kept };
+    // Nine minutes on, both stand; a save that holds 4 after all ends its; ten minutes on, none.
+    assert.deepStrictEqual(droppedNow(later, later, new Set(), now + 9 * 60_000), kept);
+    const saved = { ...later, log: [{ step: step(4), at: now }] };
+    assert.deepStrictEqual(droppedNow(saved, saved, new Set(), now + 60_000), kept.slice(0, 1));
+    assert.deepStrictEqual(droppedNow(later, later, new Set(), now + 10 * 60_000), []);
+  });
+  // witness: apps/server/src/zerops/design/designRecord.ts |         gone(holds).some((one) => !gone(was.holds).includes(one)) →         false
+  it("DG-LETGOTOLD: A file whose text stands while its holds newly name a step let go is told to the open canvases again, unlike one whose let-go steps were named already or whose text changed; breaks: a heard step that changed nothing is let go, and the canvas at rest never hears it", () => {
+    const held = (id: string | null, letGo?: string) => ({
+      id,
+      ids: [],
+      holds: [
+        letGo === undefined ? (["mira.b", "1-2"] as const) : (["mira.b", "1-2", letGo] as const),
+      ],
+    });
+    const before = { a: held("1"), b: held("1", "3"), c: held("1") };
+    const after = { a: held("1", "3"), b: held("1", "3"), c: held("2", "3") };
+    assert.deepStrictEqual([...sameTextLetGo(before, after)], ["a"]);
   });
   // witness: apps/server/src/zerops/design/designRecord.ts | was?.id === id && !sameIds(was.ids, ids) → was?.id === id && false
   it("DG-SAMETEXT: A page whose text stands while its elements became others is one the open canvases are told of, unlike one whose text changed too or that is new or gone; breaks: Ben's open canvas keeps the old elements of a page Ana made again as it was, and every word he types there goes back", () => {
