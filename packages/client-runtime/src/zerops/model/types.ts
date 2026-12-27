@@ -127,6 +127,8 @@ export interface ZeropsOperationStep {
    * the agent actually did on the page. Absent for every other step.
    */
   readonly kind?: "tail";
+  /** A batch deploy's service: somebody cancelled its build. */
+  readonly cancelled?: true;
 }
 
 /** A change in HQ: its repository's name in the application, and its number. */
@@ -465,7 +467,6 @@ export interface ZeropsOperation {
    * in HQ — the change a run's result follows — by its number.
    */
   readonly pullRequest?: ZeropsOperationPullRequest;
-  readonly resultStatus?: string;
   readonly hasResult: boolean;
   /** `deploy` only, once the result names one. */
   readonly version?: ZeropsOperationVersion;
@@ -527,20 +528,6 @@ export type ZeropsTimelineEntry =
     };
 
 /**
- * One work-session attempt — zcp's own per-host count and reading of it
- * (`workflow.AttemptInfo`), which a failed deploy/verify card may cite.
- */
-export interface ZeropsWorkAttempt {
-  readonly success: boolean;
-  /** zcp's per-work-session, per-host count. */
-  readonly iteration: number;
-  readonly reason?: string;
-  /** zcp's coarse failure class, e.g. `build`, `start`, `credential`. */
-  readonly failureClass?: string;
-  readonly summary?: string;
-}
-
-/**
  * `envelope.phase` composed with what this layer derives — the strip, the
  * map's running state and the band all read this instead of the raw envelope
  * (§2.1 principle 5).
@@ -564,7 +551,5 @@ export interface ZeropsSessionView {
     readonly key: `work:${string}`;
     readonly intent: string;
     readonly services: ReadonlyArray<string>;
-    readonly deploys?: Record<string, ReadonlyArray<ZeropsWorkAttempt>>;
-    readonly verifies?: Record<string, ReadonlyArray<ZeropsWorkAttempt>>;
   };
 }

@@ -41,6 +41,16 @@ it("MN556: An operation's card says under its body only what its head and its bo
   expect(
     drawnClosing(settled({ kind: "subdomain", statusWord: "Enabled", closing: "Enabled." })),
   ).toBeUndefined();
+  expect(
+    drawnClosing(
+      settled({
+        kind: "deploy",
+        phase: "failed",
+        statusWord: "Cancelled",
+        closing: "The deploy was cancelled.",
+      }),
+    ),
+  ).toBeUndefined();
   expect(drawnClosing(settled({ closing: "appdev now runs 2 containers." }))).toBe(
     "appdev now runs 2 containers.",
   );

@@ -83,6 +83,7 @@ const card = (call: ZeropsCall, read: Read) => {
     settledAt: operation?.settledAt,
     steps: operation?.steps.map((step) => step.state),
     links: operation?.links.map((link) => link.label),
+    versions: operation?.appVersionIds ?? [operation?.version?.id],
   };
 };
 
@@ -102,6 +103,11 @@ it("ZM-HANDEDDEPLOY: A deploy zcp answered before its end reads as the build it 
     ),
   ];
   for (const deploy of deploys) {
+    // The page reads the project's history only for a build it can name.
+    expect(card(deploy, { build: "unread" })).toMatchObject({
+      phase: "running",
+      versions: ["av-api"],
+    });
     expect(card(deploy, { build: "running" })).toMatchObject({
       phase: "running",
       closing: undefined,
@@ -111,7 +117,7 @@ it("ZM-HANDEDDEPLOY: A deploy zcp answered before its end reads as the build it 
   }
 });
 
-// witness: packages/client-runtime/src/zerops/model/builders/deploy.ts | card.status.endsWith("FAILED") || wasCancelled(card); → card.status.endsWith("FAILED");
+// witness: packages/client-runtime/src/zerops/model/deployEnd.ts | if (status === "CANCELED") return "cancelled"; → if (status === "STOPPED") return "cancelled";
 it("ZM-DEPLOYCANCELLED: A deploy cancelled in Zerops reads as not deployed and says it was cancelled, alone and in a batch; breaks: its card turns from Failed to Deployed, and the person opens an app that never changed", () => {
   const result = {
     status: "CANCELED",
@@ -215,7 +221,7 @@ it("ZM-HANDEDWORK: Any other call zcp answered before its end reads as the proce
     expect(card(call, { evidence: work("FAILED", "no space left") }).phase).toBe("failed");
     expect(card(call, {}).phase).toBe("uncertain");
   }
-  expect(card(calls[0]![0], {})).toEqual({
+  expect(card(calls[0]![0], {})).toMatchObject({
     phase: "uncertain",
     word: "Unconfirmed",
     closing: "No result yet. Check it in Platform.",
@@ -250,7 +256,7 @@ it("ZM-HANDEDIMPORT: An import zcp answered before its end runs until each of it
   expect(cache()).toMatchObject({ phase: "failed", steps: ["failed", "queued"] });
 });
 
-// witness: packages/client-runtime/src/zerops/model/builders/deploy.ts | : BUILD_PHASE[builds(result.appVersionId)] → : "running"
+// witness: packages/client-runtime/src/zerops/model/builders/deploy.ts | const standing = phaseOfEnd(end); → const standing: string = "running";
 it("ZM-HANDEDBATCH: Each service of a batch zcp answered before its end reads as its own build stands, and the batch runs until all of them ended; one whose build zcp named none for stays unconfirmed until the Mate's wait brings the batch's own result; breaks: a service that is live reads failed because another one's build failed", () => {
   const targets = (...services: ReadonlyArray<string>) => ({
     targets: services.map((targetService) => ({ targetService })),

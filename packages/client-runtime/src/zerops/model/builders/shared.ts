@@ -81,7 +81,6 @@ export interface BuiltCardFields {
   readonly standupStop?: ZeropsOperation["standupStop"];
   /** `deploy` with the git-push strategy only: the pull request the branch lands through. */
   readonly pullRequest?: ZeropsOperationPullRequest;
-  readonly resultStatus?: string;
   readonly hasResult: boolean;
   readonly version?: ZeropsOperationVersion;
   readonly processIds?: ReadonlyArray<string>;

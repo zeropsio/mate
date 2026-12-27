@@ -379,7 +379,6 @@ function buildStandaloneOperation(
     ...(fields.standIn !== undefined ? { standIn: fields.standIn } : {}),
     ...(fields.standupStop === undefined ? {} : { standupStop: fields.standupStop }),
     ...(fields.pullRequest !== undefined ? { pullRequest: fields.pullRequest } : {}),
-    ...(fields.resultStatus !== undefined ? { resultStatus: fields.resultStatus } : {}),
     hasResult: fields.hasResult,
     ...(fields.version !== undefined ? { version: fields.version } : {}),
     ...(fields.processIds !== undefined ? { processIds: fields.processIds } : {}),

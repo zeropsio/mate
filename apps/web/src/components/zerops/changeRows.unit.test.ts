@@ -451,6 +451,41 @@ it("MN-DEVLOGS: A dev server's log read in a turn says nothing about whether it 
   expect(report([call("logs", "logs")])).toEqual([]);
 });
 
+// witness: apps/web/src/components/chat/conversation.logic.ts | ? null : failureOf(operation) → ? failureOf(operation) : failureOf(operation)
+it('MN-CANCELLEDREPORT: A deploy somebody cancelled is reported as cancelled, alone and in a batch, and gives no failure; breaks: the turn ends on "Deploy failed" for a build a person stopped', () => {
+  const deploy = {
+    kind: "deploy",
+    phase: "failed",
+    anchorAt: "2026-12-07T13:00:00Z",
+    settledAt: "2026-12-07T13:00:00Z",
+    subject: "api",
+    links: [],
+    explanation: { reason: "The deploy was cancelled." },
+  };
+  const step = { id: "api", label: "api", state: "failed", stateLabel: "Failed" };
+  for (const operation of [
+    { ...deploy, key: "one", target: { hostname: "api" }, statusWord: "Cancelled", steps: [] },
+    {
+      ...deploy,
+      key: "two",
+      batch: true,
+      statusWord: "Failed",
+      steps: [{ ...step, cancelled: true }],
+    },
+  ]) {
+    const turn = {
+      key: "t1",
+      live: false,
+      limitOnly: false,
+      span: { opener: null },
+      stretches: [{ entries: [{ kind: "operation", operation }] }],
+    } as unknown as Parameters<typeof deriveOutcome>[0]["turn"];
+    expect(deriveOutcome({ turn, landed: [], stoodBy: [] })?.live).toMatchObject([
+      { hostname: "api", word: "Deploy cancelled", failure: null },
+    ]);
+  }
+});
+
 // witness: apps/web/src/components/chat/conversation.logic.ts |         (!found && !devServerWasUp.has(host)) || →         false ||
 it('MN-DEVLOOK: A turn that only looked whether a dev server runs reports nothing of one that does not; one the turn had up and left down is reported; breaks: a turn whose server was started by hand, and answers, ends on "appdev Dev server not running"', () => {
   const call = (action: string, running: boolean) =>

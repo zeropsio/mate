@@ -5,28 +5,9 @@
  * own decoded plan, not the envelope. See
  * `mate-session-model-2026-09-05-designs/C-client-domain.md` §1.6.
  */
-import type { ZeropsAttemptInfo, ZeropsConversationEnvelope } from "@t3tools/contracts";
+import type { ZeropsConversationEnvelope } from "@t3tools/contracts";
 
-import type { ZeropsOperation, ZeropsSessionView, ZeropsWorkAttempt } from "./types.ts";
-
-function toWorkAttempts(
-  attempts: Record<string, ReadonlyArray<ZeropsAttemptInfo>> | undefined,
-): Record<string, ReadonlyArray<ZeropsWorkAttempt>> | undefined {
-  if (attempts === undefined) {
-    return undefined;
-  }
-  const out: Record<string, ReadonlyArray<ZeropsWorkAttempt>> = {};
-  for (const [hostname, list] of Object.entries(attempts)) {
-    out[hostname] = list.map((attempt) => ({
-      success: attempt.success,
-      iteration: attempt.iteration,
-      ...(attempt.reason !== undefined ? { reason: attempt.reason } : {}),
-      ...(attempt.failureClass !== undefined ? { failureClass: attempt.failureClass } : {}),
-      ...(attempt.summary !== undefined ? { summary: attempt.summary } : {}),
-    }));
-  }
-  return out;
-}
+import type { ZeropsOperation, ZeropsSessionView } from "./types.ts";
 
 /** The running step's label, for the strip's "setting up infrastructure · <step>". */
 function currentBootstrapStep(operation: ZeropsOperation): string | undefined {
@@ -85,14 +66,10 @@ export function composeSession(
     if (workSession === undefined) {
       return undefined;
     }
-    const deploys = toWorkAttempts(workSession.deploys);
-    const verifies = toWorkAttempts(workSession.verifies);
     return {
       key: `work:${workSession.createdAt}` as const,
       intent: workSession.intent,
       services: workSession.services,
-      ...(deploys !== undefined ? { deploys } : {}),
-      ...(verifies !== undefined ? { verifies } : {}),
     };
   })();
 

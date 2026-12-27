@@ -3,6 +3,7 @@ export {
   browserCheckUrl,
   browserLiveCaption,
   browserPageWords,
+  DEPLOY_CANCELLED,
   devServerAction,
   envChangeWords,
   humanizeToolName,

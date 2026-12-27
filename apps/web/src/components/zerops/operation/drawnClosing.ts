@@ -27,6 +27,7 @@ const STATE_ONLY: ReadonlySet<string> = new Set([
   "pushed",
   "reset",
   "stopped",
+  "the deploy was cancelled",
 ]);
 
 function said(words: string): string {

@@ -11,12 +11,23 @@ import type { Known } from "../knowledge/index.ts";
 import { attributeActivity } from "./attribution.ts";
 import type { ActivityProcess } from "./dto.ts";
 import { outcomeFor } from "./observe.ts";
+import type { ProcessStatus } from "../platformStatus.ts";
 
 /**
  * `unread` until a read of the project could show the build; `unobservable` where none can —
  * the project is not readable, or what Zerops lists of it no longer holds the build.
  */
-export type DeployBuildRead = "unread" | "running" | "finished" | "failed" | "unobservable";
+export type DeployBuildRead =
+  | "unread"
+  | "running"
+  | "finished"
+  | "failed"
+  | "cancelled"
+  | "unobservable";
+
+/** An ended process as the end of what it built. */
+export const buildReadOf = (status: ProcessStatus): DeployBuildRead =>
+  status === "FINISHED" ? "finished" : status === "CANCELED" ? "cancelled" : "failed";
 
 /** What the account store holds of a project's processes. */
 interface ProjectBuildsRead {
@@ -48,9 +59,7 @@ export function readDeployBuild(
       ? "unobservable"
       : "unread";
   }
-  const outcome = outcomeFor(build);
-  if (outcome === undefined) return "running";
-  return outcome === "finished" ? "finished" : "failed";
+  return outcomeFor(build) ?? "running";
 }
 
 /** The project a thread works in: named, still being read, or none to read builds by. */

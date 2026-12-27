@@ -63,6 +63,17 @@ export function getPipelineState(appVersion?: ActivityAppVersion): PipelineState
       return ALL("cancelled");
     }
 
+    // Not in the FE source, which names no step for a build cancelled after it started.
+    if (status === "CANCELLED") {
+      return {
+        INIT_BUILD_CONTAINER: "finished",
+        RUN_BUILD_COMMANDS: prepare ? "finished" : "cancelled",
+        INIT_PREPARE_CONTAINER: prepare?.startDate ? "finished" : "cancelled",
+        RUN_PREPARE_COMMANDS: "cancelled",
+        DEPLOY: "cancelled",
+      };
+    }
+
     if (status === "BUILDING" && !!build?.startDate && !build?.endDate) {
       return {
         INIT_BUILD_CONTAINER: "finished",
@@ -186,11 +197,13 @@ export function getPipelineState(appVersion?: ActivityAppVersion): PipelineState
  * The DEPLOY step is the pipeline's last step, so it is the one whose state
  * says whether the whole pipeline has settled. `undefined` covers both "still
  * running" and the `noop` fallback for missing/unrecognised data — neither is
- * a terminal reading, so a caller must not mistake it for one.
+ * a terminal reading, so a caller must not mistake it for one. Zerops' steps
+ * after a failed one read "cancelled", so a failed step decides first.
  */
 export function pipelineTerminalOutcome(
   pipeline: PipelineState,
 ): "finished" | "failed" | "cancelled" | undefined {
+  if (Object.values(pipeline).includes("failed")) return "failed";
   return pipeline.DEPLOY === "finished" ||
     pipeline.DEPLOY === "failed" ||
     pipeline.DEPLOY === "cancelled"

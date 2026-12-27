@@ -5,25 +5,17 @@ import {
   readStringArray,
   callCardSource,
 } from "../../cards/decode.ts";
-import { deployFailureWords, readFailureClassification } from "../../operations/failureWords.ts";
+import { type DeployEnd, readPushEnds } from "../deployEnd.ts";
 import type { ZeropsCall, ZeropsOperationPullRequest } from "../types.ts";
 
 /**
  * What a git push came to (`internal/tools/deploy_git_push.go`): `pushed` —
  * nothing built by this call, whether nothing is wired to build (a Mate's own
  * change in HQ among them) or zcp could not watch; `upToDate` — the remote
- * already had every commit; `delivered` — the build the push triggered was
- * watched to ACTIVE; `buildFailed` — that build failed or was cancelled;
- * `buildUnconfirmed` — it never appeared, or was still running when zcp
- * stopped watching; `refused` — zcp's `gitPushPrerequisites`, nothing pushed.
+ * already had every commit; `built` — it started builds, whose ends say the
+ * rest; `refused` — zcp's `gitPushPrerequisites`, nothing pushed.
  */
-export type GitPushOutcome =
-  | "pushed"
-  | "upToDate"
-  | "delivered"
-  | "buildFailed"
-  | "buildUnconfirmed"
-  | "refused";
+type GitPushOutcome = "pushed" | "upToDate" | "built" | "refused";
 
 /**
  * `internal/ops/deploy_common.go` `GitPushResult`, with the change
@@ -36,45 +28,18 @@ export interface GitPushResult {
   readonly status: string;
   readonly branch: string | undefined;
   readonly message: string | undefined;
-  /** Where the push's build lands — a standard pair's stage half. */
-  readonly buildTarget: string | undefined;
-  /** The watched build's last appVersion status, or `NOT_OBSERVED`. */
-  readonly buildStatus: string | undefined;
-  readonly verifyTarget: string | undefined;
-  readonly failureCause: string | undefined;
+  readonly ends: ReadonlyArray<DeployEnd>;
   readonly buildLogs: ReadonlyArray<string>;
+  readonly runtimeLogs: ReadonlyArray<string>;
   readonly pullRequest: ZeropsOperationPullRequest | undefined;
 }
 
-/**
- * A build that did not land: an appVersion's `*_FAILED`, or the watch's own
- * `FAILED` / `CANCELED`. zcp's watch ends only on ACTIVE, FAILED and
- * CANCELED (`internal/ops/build_watch.go`), so a `BUILD_FAILED` comes back as
- * a watch that gave up — and still failed.
- */
-const FAILED_BUILD_STATUS = /FAIL|CANCEL/u;
-
-function gitPushOutcome(
-  status: string,
-  buildStatus: string | undefined,
-): GitPushOutcome | undefined {
-  switch (status) {
-    case "DELIVERED":
-      return "delivered";
-    case "NOTHING_TO_PUSH":
-      return "upToDate";
-    case "GIT_TOKEN_MISSING":
-      return "refused";
-    case "PUSHED":
-      return buildStatus === undefined
-        ? "pushed"
-        : FAILED_BUILD_STATUS.test(buildStatus)
-          ? "buildFailed"
-          : "buildUnconfirmed";
-    default:
-      return undefined;
-  }
-}
+const OUTCOMES: Readonly<Record<string, GitPushOutcome>> = {
+  DELIVERED: "built",
+  PUSHED: "pushed",
+  NOTHING_TO_PUSH: "upToDate",
+  GIT_TOKEN_MISSING: "refused",
+};
 
 /** A git push's result, or undefined for any other document — a deploy's among them. */
 export function decodeGitPushResult(
@@ -84,21 +49,19 @@ export function decodeGitPushResult(
   if (document === undefined || status === undefined) {
     return undefined;
   }
-  const buildStatus = readString(document.buildStatus);
-  const outcome = gitPushOutcome(status, buildStatus);
+  const outcome = OUTCOMES[status];
   if (outcome === undefined) {
     return undefined;
   }
+  const ends = readPushEnds(document);
   return {
-    outcome,
+    outcome: ends.length > 0 ? "built" : outcome,
     status,
     branch: readString(document.branch),
     message: readString(document.message),
-    buildTarget: readString(document.buildTarget),
-    buildStatus,
-    verifyTarget: readString(document.verifyTarget),
-    failureCause: deployFailureWords(readFailureClassification(document.failureClassification)),
+    ends,
     buildLogs: readStringArray(document.buildLogs),
+    runtimeLogs: readStringArray(document.runtimeLogs),
     pullRequest: decodePullRequest(readRecord(document.pullRequest)),
   };
 }

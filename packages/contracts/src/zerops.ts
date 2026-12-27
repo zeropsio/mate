@@ -155,19 +155,6 @@ export const ZeropsServiceSnapshot = Schema.Struct({
 });
 export type ZeropsServiceSnapshot = typeof ZeropsServiceSnapshot.Type;
 
-/** One deploy or verify attempt — `workflow.AttemptInfo`. */
-export const ZeropsAttemptInfo = Schema.Struct({
-  at: IsoDateTime,
-  success: Schema.Boolean,
-  iteration: Schema.Number,
-  setup: Schema.optional(Schema.String),
-  strategy: Schema.optional(Schema.String),
-  reason: Schema.optional(Schema.String),
-  failureClass: Schema.optional(Schema.String),
-  summary: Schema.optional(Schema.String),
-});
-export type ZeropsAttemptInfo = typeof ZeropsAttemptInfo.Type;
-
 export const ZeropsWorkSession = Schema.Struct({
   intent: Schema.String,
   services: Schema.Array(Schema.String),
@@ -176,8 +163,6 @@ export const ZeropsWorkSession = Schema.Struct({
   createdAt: IsoDateTime,
   closedAt: Schema.optional(IsoDateTime),
   closeReason: Schema.optional(Schema.String),
-  deploys: Schema.optional(Schema.Record(Schema.String, Schema.Array(ZeropsAttemptInfo))),
-  verifies: Schema.optional(Schema.Record(Schema.String, Schema.Array(ZeropsAttemptInfo))),
 });
 export type ZeropsWorkSession = typeof ZeropsWorkSession.Type;
 

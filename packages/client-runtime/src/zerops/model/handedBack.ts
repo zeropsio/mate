@@ -4,7 +4,7 @@
  * call's own return.
  */
 import { callCardSource, readRecordArray, readString } from "../cards/decode.ts";
-import type { DeployBuildRead } from "../activity/deployBuild.ts";
+import { type DeployBuildRead, buildReadOf } from "../activity/deployBuild.ts";
 import { processEnded, processStatusOf } from "../platformStatus.ts";
 import { NO_RESTARTS, readRestart, type RestartProcess, type RestartReading } from "../restart.ts";
 import {
@@ -12,6 +12,7 @@ import {
   type OwnResult,
   UNREPORTED_STEP_STATUS,
 } from "./builders/shared.ts";
+import { finishedDeploy, startedDeploy } from "./deployEnd.ts";
 import type { ZeropsCall } from "./types.ts";
 
 export interface HandedBack {
@@ -141,7 +142,7 @@ export function withWaitAnswers(
     for (const { processId, appVersionId } of processes) {
       const end = ends.get(processId);
       if (appVersionId !== undefined && end !== undefined) {
-        builds.set(appVersionId, end.status === "FINISHED" ? "finished" : "failed");
+        builds.set(appVersionId, buildReadOf(end.status));
       }
     }
   }
@@ -181,18 +182,14 @@ export function readHandedBack(
     };
   }
 
-  const builds = processes.map(({ service, appVersionId }) => ({
-    targetService: service,
-    status: "BUILD_TRIGGERED",
-    appVersionId,
-  }));
+  const builds = processes.map(({ service, appVersionId }) => startedDeploy(service, appVersionId));
   if (call.toolName === "zerops_deploy_batch") {
     // A service zcp named no build for ended before the others' builds began: how, only the
     // batch's own result says.
     const unnamed = readRecordArray(call.input.targets)
-      .map((target) => readString(target.targetService))
+      .map((target) => readString(target.targetService) ?? "")
       .filter((service) => processes.every((process) => process.service !== service))
-      .map((service) => ({ targetService: service, status: "BUILD_TRIGGERED" }));
+      .map((service) => startedDeploy(service, undefined));
     return {
       call: answered({
         entries: [...builds, ...unnamed].map((result) => ({
@@ -202,7 +199,7 @@ export function readHandedBack(
       }),
     };
   }
-  if (call.toolName === "zerops_deploy" && builds[0]?.appVersionId !== undefined) {
+  if (call.toolName === "zerops_deploy" && builds[0]?.end.version !== undefined) {
     // What it pushed is built now: from here it reads as any deploy whose build runs.
     const { strategy: _, ...input } = call.input;
     return { call: { ...answered(builds[0]), input } };
@@ -267,7 +264,7 @@ export function readHandedBack(
   return {
     call:
       call.toolName === "zerops_deploy" && first !== undefined
-        ? answered({ targetService: first.service, status: "DEPLOYED" })
+        ? answered(finishedDeploy(first.service))
         : unanswered,
     processIds,
   };

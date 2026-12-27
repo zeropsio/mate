@@ -35,6 +35,7 @@ import {
 import {
   browserCheckCaption,
   browserCheckUrl,
+  DEPLOY_CANCELLED,
   devServerAction,
   envChangeWords,
   handedChangeOfCall,
@@ -1317,7 +1318,9 @@ export function splitBatchDeploy(operation: ZeropsOperation): ZeropsOperation[] 
         phase === "done"
           ? "Deployed"
           : phase === "failed"
-            ? "Failed"
+            ? step.cancelled === true
+              ? DEPLOY_CANCELLED
+              : "Failed"
             : phase === "uncertain"
               ? "Unconfirmed"
               : step.state === "queued"
@@ -2222,6 +2225,7 @@ const STARTS_DEV_SERVER: ReadonlySet<string> = new Set(["start", "restart"]);
 function brokenWord(operation: ZeropsOperation): string {
   if (operation.kind === "verify") return "Not healthy";
   if (operation.kind === "devServer") return "Dev server not running";
+  if (operation.statusWord === DEPLOY_CANCELLED) return "Deploy cancelled";
   const failed = operation.steps.filter((step) => step.state === "failed");
   return failed.length === 1 && BUILD_STEP_IDS.has(failed[0]!.id)
     ? "Build failing"
@@ -2778,7 +2782,7 @@ export function deriveOutcome(input: {
         word: brokenWord(operation),
         url: known?.url ?? null,
         at: lastToldAt(operation),
-        failure: failureOf(operation),
+        failure: operation.statusWord === DEPLOY_CANCELLED ? null : failureOf(operation),
       });
       continue;
     }

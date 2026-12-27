@@ -364,11 +364,18 @@ export interface OperationStatusWordContext {
   readonly processOutcome?: "failed" | "timedOut" | "canceled" | undefined;
   /** `deploy` only: the call pushes to a git remote (`strategy: "git-push"`) — see `GIT_PUSH_LABEL`. */
   readonly gitPush?: boolean | undefined;
+  /** `deploy` only: its call ended and its build runs on. */
+  readonly building?: boolean | undefined;
+  /** `deploy` only: somebody cancelled its build. */
+  readonly cancelled?: boolean | undefined;
 }
 
+/** The status word of a deploy whose build somebody cancelled. */
+export const DEPLOY_CANCELLED = "Cancelled";
+
 /**
- * A git push that settled without a build of its own says what it did; a
- * `DELIVERED` one, whose triggered build zcp watched to ACTIVE, is "Deployed".
+ * A git push that settled without a build of its own says what it did; one
+ * whose build went up is "Deployed".
  */
 const GIT_PUSH_DONE_WORD: Readonly<Record<string, string>> = {
   PUSHED: "Pushed",
@@ -440,7 +447,7 @@ export function operationStatusWord(
     return settledPhaseWord(phase);
   }
   if (phase === "running") {
-    if (kind === "deploy" && context.resultStatus === "BUILD_TRIGGERED") {
+    if (kind === "deploy" && context.building === true) {
       return "Build triggered";
     }
     if (kind === "deploy" && context.gitPush === true) {
@@ -498,7 +505,7 @@ export function operationStatusWord(
       case "mount":
         return "Mount failed";
       default:
-        return "Failed";
+        return context.cancelled === true ? DEPLOY_CANCELLED : "Failed";
     }
   }
   // phase === "done"
@@ -949,7 +956,9 @@ export function operationLineWords(operation: ZeropsOperation): string {
   /** How it ended when it did not end well: no "Unconfirmed app", no "Failed app". */
   const short =
     operation.phase === "failed"
-      ? "failed"
+      ? operation.statusWord === DEPLOY_CANCELLED
+        ? "cancelled"
+        : "failed"
       : operation.phase === "uncertain"
         ? "unconfirmed"
         : undefined;
@@ -988,10 +997,12 @@ export function operationLineWords(operation: ZeropsOperation): string {
         ? `${subject} is healthy`
         : `${subject}: ${statusWord.toLowerCase()}`;
     }
-    case "deploy":
-      return short === undefined || isGitPushOnly(operation)
-        ? `${statusWord} ${subject}`
-        : `Deploy to ${subject} ${short}`;
+    case "deploy": {
+      if (isGitPushOnly(operation)) return `${statusWord} ${subject}`;
+      // A push from one service builds another: the build's own service is what was deployed.
+      const service = operation.target?.hostname ?? subject;
+      return short === undefined ? `${statusWord} ${service}` : `Deploy to ${service} ${short}`;
+    }
     // What it imports: the services it named, as the head of a card that says how it ended.
     case "import": {
       const services = listWords(subject.split(", "));

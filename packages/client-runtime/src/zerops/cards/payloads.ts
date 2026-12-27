@@ -14,6 +14,7 @@ import { ForwardCompatibleArray, ZeropsDevServer, ZeropsLease } from "@t3tools/c
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
+import { type DeployEnd, readDeployEnd, readNotSent } from "../model/deployEnd.ts";
 import { leaseDevServersIn } from "../serviceMap.ts";
 import {
   type ZeropsCardSource,
@@ -37,29 +38,18 @@ interface ZeropsCheckLine {
 export interface ZeropsDeployCard {
   readonly kind: "deploy";
   readonly target: string;
-  readonly status: string;
-  readonly message?: string;
-  readonly buildStatus?: string;
+  readonly end: DeployEnd;
   readonly buildDuration?: string;
   readonly subdomainUrl?: string;
-  readonly failedPhase?: string;
-  /** zcp's `failureClassification.category`: what kind of failure, for the person's words. */
-  readonly failureClass?: string;
-  /** zcp's `failureClassification.signals`: which pattern matched ("phase:init", "prepare:missing-sudo"). */
-  readonly failureSignals?: ReadonlyArray<string>;
   readonly warnings: ReadonlyArray<string>;
   /** The platform service id of `target`. */
   readonly targetServiceId?: string;
-  /** The appVersion this build produced — absent until the build resolves, and on a failed or timed-out build. */
-  readonly appVersionId?: string;
   /** The `--version-name` zcp passed to the push (the commit sha, `-dirty` when uncommitted). */
   readonly versionName?: string;
   /** The build container's last lines, attached on a failed build or prepare. */
   readonly buildLogs?: ReadonlyArray<string>;
   /** The runtime container's last lines, attached on a failed init. */
   readonly runtimeLogs?: ReadonlyArray<string>;
-  /** zcp stopped waiting for the build; it may still be running on the platform. */
-  readonly timedOut?: true;
   readonly nextActions?: string;
 }
 
@@ -81,6 +71,7 @@ export type ZeropsCardPayload =
       /** One per target, in the order the agent named them. */
       readonly entries: ReadonlyArray<{
         readonly target: string;
+        readonly end: DeployEnd;
         /** Absent when the kickoff itself failed — `error` says why. */
         readonly result?: ZeropsDeployCard;
         readonly error?: string;
@@ -323,31 +314,21 @@ export function decodeDeployResult(
   document: Record<string, unknown>,
 ): ZeropsDeployCard | undefined {
   const target = readString(document.targetService);
-  const status = readString(document.status);
-  if (target === undefined || status === undefined) {
+  const end = readDeployEnd(document);
+  if (target === undefined || end === undefined) {
     return undefined;
   }
-  const classification = readRecord(document.failureClassification);
   return {
     kind: "deploy",
     target,
-    status,
-    ...optional("message", readString(document.message)),
-    ...optional("buildStatus", readString(document.buildStatus)),
+    end,
     ...optional("buildDuration", readString(document.buildDuration)),
     ...optional("subdomainUrl", readString(document.subdomainUrl)),
-    ...optional("failedPhase", readString(document.failedPhase)),
-    ...optional("failureClass", readString(classification?.category)),
-    ...(classification === undefined || readStringArray(classification.signals).length === 0
-      ? {}
-      : { failureSignals: readStringArray(classification.signals) }),
     warnings: readStringArray(document.warnings),
     ...optional("targetServiceId", readString(document.targetServiceId)),
-    ...optional("appVersionId", readString(document.appVersionId)),
     ...optional("versionName", readString(document.versionName)),
     ...nonEmptyLines("buildLogs", document.buildLogs),
     ...nonEmptyLines("runtimeLogs", document.runtimeLogs),
-    ...(document.timedOut === true ? { timedOut: true as const } : {}),
     ...optional("nextActions", readString(document.nextActions)),
   };
 }
@@ -364,6 +345,7 @@ function decodeDeployBatch(document: Record<string, unknown>): ZeropsCardPayload
     return [
       {
         target,
+        end: decoded?.end ?? readNotSent(target, entry),
         ...(decoded === undefined ? {} : { result: decoded }),
         ...optional("error", readString(entry.error)),
       },
