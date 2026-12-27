@@ -4457,7 +4457,7 @@ function diffPage(
   page: IdText,
   after: string,
   step: { readonly seat: string; readonly clock: number },
-  anew?: NodeId,
+  anew?: ReadonlySet<NodeId>,
 ): { readonly ops: ReadonlyArray<Op>; readonly ids: ReadonlyMap<NodeId, Id> } {
   const was = readScreen(page.text);
   const now = readScreen(after);
@@ -4465,7 +4465,7 @@ function diffPage(
   const idOf = (node: NodeId) => (node === was.body ? "body" : page.ids.get(order.indexOf(node))!);
   const inAnew = (node: NodeId): boolean => {
     for (let at: NodeId | null = node; at !== null; at = now.nodes.get(at)!.parent)
-      if (at === anew) return true;
+      if (anew?.has(at) === true) return true;
     return false;
   };
   const to = new Map(
@@ -4995,8 +4995,9 @@ const BLOCK_TAG =
 /**
  * A write of a page as ops that, folded on the page before, give the page after (SAVES-OPS.md §2).
  * Where likeness's ops do not, what they miss is said the plainest way that does: the smallest
- * element around it deleted and put in whole, everything else keeping its ids; else the one around
- * that, up to the body. A write is never taken with a word of it lost or doubled.
+ * element around each miss deleted and put in whole, each by itself, everything else keeping its
+ * ids; where that still does not, the one around it, up to the body. A write is never taken with a
+ * word of it lost or doubled.
  */
 function pageOps(
   file: string,
@@ -5009,28 +5010,38 @@ function pageOps(
   const put = applyOps(file, before.text, before.ids, first.ops);
   if (meaningOf(put.text) === meant) return first.ops;
   const now = readScreen(after);
-  const read = readScreen(put.text);
-  const putIds = new Map(ordered(read).map((node, at) => [node, put.ids.get(at)!] as const));
-  const putOf = new Map([...putIds].map(([node, id]) => [id, node] as const));
-  const writtenOf = new Map([...first.ids].map(([node, id]) => [id, node] as const));
   const meaningAt = (text: string, tree: ScreenTree, node: NodeId) => {
     const [x, y] = tree.nodes.get(node)!.range;
     return meaningOf(text.slice(x, y));
   };
-  // What the ops make otherwise than written, or do not make; and around what they make that was
-  // not written, the nearest element written.
-  const missed = ordered(now).filter((node) => {
-    const there = putOf.get(first.ids.get(node) ?? "");
-    return there === undefined || meaningAt(put.text, read, there) !== meaningAt(after, now, node);
-  });
-  for (const [node, id] of putIds) {
-    if (writtenOf.has(id)) continue;
-    let up = read.nodes.get(node)!.parent;
-    while (up !== null && up !== read.body && !writtenOf.has(putIds.get(up)!))
-      up = read.nodes.get(up)!.parent;
-    missed.push(up === null || up === read.body ? now.body : writtenOf.get(putIds.get(up)!)!);
-  }
-  // The smallest element around all of it: the end of the chain from the body their chains share.
+  /**
+   * What ops that gave `put` (the page after's elements by `ids`) make otherwise than written, or
+   * do not make; and around what they make that was not written, the nearest element written.
+   */
+  const missedBy = (put: IdText, ids: ReadonlyMap<NodeId, Id>): Array<NodeId> => {
+    const read = readScreen(put.text);
+    const putIds = new Map(ordered(read).map((node, at) => [node, put.ids.get(at)!] as const));
+    const putOf = new Map([...putIds].map(([node, id]) => [id, node] as const));
+    const writtenOf = new Map([...ids].map(([node, id]) => [id, node] as const));
+    const missed = ordered(now).filter((node) => {
+      const there = putOf.get(ids.get(node) ?? "");
+      return (
+        there === undefined || meaningAt(put.text, read, there) !== meaningAt(after, now, node)
+      );
+    });
+    for (const [node, id] of putIds) {
+      if (writtenOf.has(id)) continue;
+      let up = read.nodes.get(node)!.parent;
+      while (up !== null && up !== read.body && !writtenOf.has(putIds.get(up)!))
+        up = read.nodes.get(up)!.parent;
+      missed.push(up === null || up === read.body ? now.body : writtenOf.get(putIds.get(up)!)!);
+    }
+    return missed;
+  };
+  const missed = missedBy(put, first.ids);
+  // Each missed thing's own smallest element is said anew by itself (one per chain from the body,
+  // the innermost; an element around one missed is missed by it); only one that still does not
+  // come right goes one up. A spelling nobody thought of costs one small element, never the page.
   const chainOf = (node: NodeId) => {
     const out: Array<NodeId> = [];
     for (
@@ -5041,23 +5052,47 @@ function pageOps(
       out.unshift(at);
     return out;
   };
-  // (An element around one missed is missed by it: the innermost say it.)
-  const chains = missed
-    .map(chainOf)
-    .filter(
-      (one, n, all) =>
-        !all.some((other) => other.length > one.length && other.includes(one.at(-1) ?? now.body)),
+  const innermost = (nodes: ReadonlyArray<NodeId>) => {
+    const chains = nodes.map(chainOf);
+    return new Set(
+      chains
+        .filter(
+          (one, n, all) =>
+            !all.some(
+              (other, m) =>
+                m !== n && other.length > one.length && other.includes(one.at(-1) ?? now.body),
+            ),
+        )
+        .map((one) => one.at(-1) ?? now.body),
     );
-  let around: NodeId = now.body;
-  for (let depth = 0; chains.length > 0; depth++) {
-    const at = chains[0]![depth];
-    if (at === undefined || chains.some((one) => one[depth] !== at)) break;
-    around = at;
-  }
-  for (let at: NodeId = around; ; at = now.nodes.get(at)!.parent ?? now.body) {
-    const { ops } = diffPage(before, after, stamp, at);
-    if (meaningOf(applyOps(file, before.text, before.ids, ops).text) === meant) return ops;
-    if (at === now.body) break;
+  };
+  const within = (node: NodeId, around: NodeId) => {
+    for (let at: NodeId | null = node; at !== null; at = now.nodes.get(at)!.parent)
+      if (at === around) return true;
+    return false;
+  };
+  let anew = innermost(missed);
+  for (;;) {
+    const tried = diffPage(before, after, stamp, anew);
+    const put = applyOps(file, before.text, before.ids, tried.ops);
+    if (meaningOf(put.text) === meant) return tried.ops;
+    if (anew.has(now.body)) break;
+    // What this try still misses: the elements said anew around it go one up, a new miss elsewhere
+    // is said anew by itself.
+    const still = missedBy(put, tried.ids);
+    const up = new Set<NodeId>();
+    for (const node of still) {
+      const around = [...anew].find((one) => within(node, one));
+      if (around !== undefined) up.add(around);
+    }
+    const next = new Set(
+      [...anew].map((one) =>
+        up.has(one) || still.length === 0 ? (now.nodes.get(one)!.parent ?? now.body) : one,
+      ),
+    );
+    for (const node of innermost(still.filter((one) => ![...anew].some((a) => within(one, a)))))
+      next.add(node);
+    anew = innermost([...next]);
   }
   return Object.assign([...first.ops], {
     unsaid: `its ops on the page before do not give the page after (${file})`,

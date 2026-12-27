@@ -5190,3 +5190,21 @@ it("DSG-OPS-SLASHCLOSED: A whole write whose elements are closed with a slash (`
   const ops = fileOps(FILE, before, after, { seat: "juno", clock: 9 });
   expect(ops.map((op) => op.op)).toEqual(["runs", "insert"]);
 });
+
+// witness: packages/shared/src/design/ops.ts |   let anew = innermost(missed); →   let anew = new Set([now.body]);
+it("DSG-OPS-SMALLANEW: A whole write the ops miss in two places says only the smallest element around each anew, every other thing keeping its id; breaks: two small changes in two sections say the whole page anew, and what a person changed anywhere on it goes", () => {
+  const section = (name: string, gap: string) =>
+    `<section data-name="${name}"><h2>${name}</h2><svg></svg>${gap}<x-a></x-a></section>`;
+  const written = (gap: string) =>
+    page("<h1>Title</h1>", section("One", gap), section("Two", gap), "<p>End</p>");
+  const before = project(written(""));
+  const ops = fileOps(FILE, before, written(" "), { seat: "juno", clock: 9 });
+  const gone = ops.flatMap((op) => (op.op === "delete" ? [op.id] : []));
+  // Each section is said anew by itself; the title and the end keep theirs.
+  expect(gone).toHaveLength(2);
+  const ids = [...before.ids.values()];
+  for (const kept of [ids[0], ids.at(-1)]) expect(gone).not.toContain(kept);
+  expect(meaningOf(applyOps(FILE, before.text, before.ids, ops).text)).toBe(
+    meaningOf(written(" ")),
+  );
+});
