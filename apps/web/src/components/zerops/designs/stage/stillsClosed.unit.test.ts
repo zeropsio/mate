@@ -93,6 +93,8 @@ it("STG-STILLCLOSED: A design closed and opened again while a page's picture is 
   };
   const store = createDesignSession(source);
   store.getState().sync(source);
+  // Its height known already, as a page drawn before: a frame draws its picture at once.
+  store.getState().setHeights(new Map([["home.html", 900]]));
   const browser = silentBrowser();
   try {
     const { createPageStills } = await import("./stills");
@@ -109,7 +111,8 @@ it("STG-STILLCLOSED: A design closed and opened again while a page's picture is 
     });
     stills.start();
     stills.want([{ screen: "home.html", width: 512 }]);
-    await browser.pass(0);
+    // Past the browser's memory, which holds nothing here, a frame takes the page.
+    await browser.pass(200);
     stills.stop();
     await browser.pass(PAGE_WAIT_MS - 1000);
     stills.start();

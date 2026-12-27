@@ -44,6 +44,8 @@ const REST_MS = 400;
 const PAGE_WAIT_MS = 12_000;
 /** The widest a design's pictures stand while another design is shown in the tab. */
 const HELD_WIDTH = 256;
+/** The longest a page waits for the browser's memory before a frame draws it. */
+const RECALL_WAIT_MS = 120;
 /**
  * The widest a page's picture is kept in the browser for the next opening (`designMemory`): enough
  * for a page seen whole; a sharper one is drawn again when the view asks for it.
@@ -482,6 +484,11 @@ export function createPageStills(store: DesignSessionStore): PageStillsMaker {
     recalled.set(screen, page.key);
     recalling.add(screen);
     const generation = started;
+    // The memory answers in milliseconds; one that does not is not waited for: a frame draws the
+    // page meanwhile, and a picture the memory brings later still stands until the frame's comes.
+    const late = setTimeout(() => {
+      if (recalling.delete(screen)) pump();
+    }, RECALL_WAIT_MS);
     void page
       .content()
       .then((content) => (content === null ? null : pagePicture(content)))
@@ -503,8 +510,8 @@ export function createPageStills(store: DesignSessionStore): PageStillsMaker {
       })
       .catch(() => undefined)
       .finally(() => {
-        recalling.delete(screen);
-        pump();
+        clearTimeout(late);
+        if (recalling.delete(screen)) pump();
       });
     return true;
   };
@@ -520,7 +527,12 @@ export function createPageStills(store: DesignSessionStore): PageStillsMaker {
     try {
       const painter = workers[worker];
       const state = store.getState();
-      if (painter) await painter.lay(screen, page.composed(), pageWidthOf(state, screen));
+      // A page that hung is let go with its frame, as one being drawn is: the next loads anew.
+      if (
+        painter &&
+        (await painter.lay(screen, page.composed(), pageWidthOf(state, screen))) === null
+      )
+        painter.reset();
     } finally {
       if (generation === started) {
         making.delete(screen);
