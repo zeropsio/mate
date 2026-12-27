@@ -544,6 +544,10 @@
       "types": "./src/design/model.ts",
       "import": "./src/design/model.ts"
     },
+    "./design/carry": {
+      "types": "./src/design/carry.ts",
+      "import": "./src/design/carry.ts"
+    },
     "./design/toldHands": {
       "types": "./src/design/toldHands.ts",
       "import": "./src/design/toldHands.ts"
