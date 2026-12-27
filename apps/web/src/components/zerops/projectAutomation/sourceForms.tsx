@@ -685,7 +685,7 @@ function ScheduleForm({
         <TextField
           label={`${name}'s new schedule`}
           onChange={setTitle}
-          readOnly={initial !== undefined}
+          disabled={initial !== undefined}
           value={title}
           width="w-48"
         />
