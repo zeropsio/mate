@@ -2001,6 +2001,12 @@ function frameRuntime(
       /** Values they are changing by hand (a size, a radius, a colour dragged), by element. */
       looks: Record<string, Record<string, string | null>>;
       landing: boolean;
+      /**
+       * Where each moved element stood in the page when their hand took it, in the page's pixels:
+       * let go, it stands at that place moved by their offset, wherever the page puts it meanwhile
+       * (the page holding the move already, it stands as the page has it).
+       */
+      from: Map<string, readonly [number, number]>;
     }
   >();
   /** How long what somebody's hand showed, broken off, takes to go back. */
@@ -2047,10 +2053,17 @@ function frameRuntime(
         }
       }
     }
-    for (const { moves, landing } of carried.values()) {
-      for (const [node, [x, y]] of Object.entries(moves)) {
+    for (const { moves, landing, from } of carried.values()) {
+      for (const [node, [dx, dy]] of Object.entries(moves)) {
         for (const element of outermostOf(node)) {
           if (previewed.has(element) || carriedStyle.has(element)) continue;
+          const box = element.getBoundingClientRect();
+          const at = from.get(node);
+          if (!at && !landing) from.set(node, [box.left + scrollX, box.top + scrollY]);
+          const [x, y] =
+            landing && at
+              ? [at[0] + dx - box.left - scrollX, at[1] + dy - box.top - scrollY]
+              : [dx, dy];
           carriedStyle.set(element, { style: element.getAttribute("style"), by: [x, y], landing });
           element.style.setProperty("translate", `${x}px ${y}px`, "important");
           element.style.setProperty("z-index", "2147483646", "important");
@@ -3529,7 +3542,14 @@ function frameRuntime(
         const looks = (message.looks ?? {}) as Record<string, Record<string, string | null>>;
         const was = carried.get(who);
         if (Object.keys(moves).length === 0 && Object.keys(looks).length === 0) carried.delete(who);
-        else carried.set(who, { moves, looks, landing: message.landing === true });
+        else
+          carried.set(who, {
+            moves,
+            looks,
+            landing: message.landing === true,
+            // A new hold of theirs measures afresh.
+            from: was && !was.landing ? was.from : new Map(),
+          });
         // Broken off: what their hand showed goes back calmly to what the page says.
         const easing =
           message.ease === true && was
