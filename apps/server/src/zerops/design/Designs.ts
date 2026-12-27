@@ -2596,15 +2596,20 @@ export type AgentCall =
   /** A turn of the conversation began: what its agents do from now is work it was asked for. */
   | { readonly _tag: "asked"; readonly conversation: string };
 
-/** A provider's event as an agent's call, for the conversation `of` its thread names. */
-export const agentCall =
-  (of: (thread: string) => string | undefined) =>
-  (event: SpiEvent): ReadonlyArray<AgentCall> => {
+/**
+ * A provider's event as an agent's call, for the conversation `of` its thread names. Where a driver
+ * keeps one shell per thread, the folder each thread's shell was left in is kept here, from its
+ * commands' `cd`s; its process gone, nothing is known of it.
+ */
+export const agentCall = (of: (thread: string) => string | undefined) => {
+  const shells = new Map<string, string>();
+  return (event: SpiEvent): ReadonlyArray<AgentCall> => {
     // A turn ends however it ends: done, stopped by the person, or with its agent's process.
     const ends =
       event.type === "turn.completed" ||
       event.type === "turn.aborted" ||
       event.type === "session.exited";
+    if (event.type === "session.exited") shells.delete(event.threadId);
     const asked = event.type === "turn.started";
     if (event.type !== "item.started" && event.type !== "item.completed" && !ends && !asked)
       return [];
@@ -2625,6 +2630,15 @@ export const agentCall =
               write: itemType === "command_execution" || itemType === "file_change",
             },
           ];
+    const { looks, leftIn } = designLooksIn(
+      event.fileUse,
+      shells.get(event.threadId),
+      event.toolCall?.arguments,
+    );
+    if (event.fileUse?.carried === true) {
+      if (leftIn === undefined) shells.delete(event.threadId);
+      else shells.set(event.threadId, leftIn);
+    }
     return [
       {
         _tag: "ended",
@@ -2632,10 +2646,11 @@ export const agentCall =
         call,
         names: designsNamedIn(event.payload),
         wrote: itemType === "file_change",
-        looks: designLooksIn(event.toolCall?.name, event.toolCall?.arguments ?? event.payload),
+        looks,
       },
     ];
   };
+};
 
 /**
  * A refusal of an agent's write, in Claude Code's own words for a file changed since it was read,

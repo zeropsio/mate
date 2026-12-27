@@ -17,7 +17,7 @@ import { makeInstallSlot, type ThreadTool, type ThreadToolPolicy } from "./threa
 import { callPrinted } from "./callRecord.ts";
 import { readToolCall } from "./toolCall.ts";
 
-// witness: apps/server/src/spi/ProviderRuntimeEventBus.ts | if (result.kind === "toolCall") { → if (result.kind === "notATool") {
+// witness: apps/server/src/spi/enrich.ts | ...(call.kind === "toolCall" ? { toolCall: call.call } : {}), → ...{},
 it.effect(
   "SP1: A tool item the bus recognizes reaches its subscribers with the tool call's name and result text added, and every other event reaches them unaltered, in the order the provider published them",
   () =>

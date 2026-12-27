@@ -29,13 +29,14 @@ import * as Stream from "effect/Stream";
 
 import {
   PROVIDER_RUNTIME_SPI_VERSION,
+  type CanonicalItemType,
   type SpiEnrichmentFailure,
   type SpiEvent,
   type ProviderRuntimeEvent,
 } from "@t3tools/contracts";
 
 import { ProviderService } from "../provider/Services/ProviderService.ts";
-import { readToolCall } from "./toolCall.ts";
+import { enrichedEvent } from "./enrich.ts";
 
 export interface ProviderRuntimeEventBusShape {
   readonly eventBarrier?: {
@@ -52,8 +53,8 @@ export interface ProviderRuntimeEventBusShape {
 
   /**
    * The canonical provider runtime event stream, decoupled from
-   * `~/provider/**` and carrying the owned `toolCall` enrichment
-   * (`apps/server/src/spi/toolCall.ts`). Every access is a fresh
+   * `~/provider/**` and carrying the owned `toolCall` and `fileUse`
+   * enrichments (`apps/server/src/spi/toolCall.ts`, `fileUse.ts`). Every access is a fresh
    * subscription, exactly as `ProviderService.streamEvents` is today: an
    * event published before a given subscriber starts running is invisible
    * to it, and a subscriber that falls behind is never dropped or blocked
@@ -64,7 +65,7 @@ export interface ProviderRuntimeEventBusShape {
   /**
    * One entry per tool-lifecycle item whose `data` shape enrichment could
    * not read — the loud side channel for what would otherwise be a silent
-   * `event.toolCall === undefined` on a driver shape change. Every
+   * `event.toolCall` or `event.fileUse` missing on a driver shape change. Every
    * occurrence is published here (for a caller that wants a count); the
    * corresponding `Effect.logWarning` fires only once per (provider,
    * itemType, reason) signature over this bus's lifetime. A fresh
@@ -94,21 +95,13 @@ const enrich = (
     const failuresHub = yield* PubSub.unbounded<SpiEnrichmentFailure>();
     const warnedSignatures = yield* Ref.make(new Set<string>());
 
-    const enrichEvent = (event: ProviderRuntimeEvent) =>
+    const report = (event: ProviderRuntimeEvent, itemType: CanonicalItemType, reason: string) =>
       Effect.gen(function* () {
-        const result = readToolCall(event);
-        if (result.kind === "toolCall") {
-          return { ...event, toolCall: result.call } satisfies SpiEvent;
-        }
-        if (result.kind === "notATool") {
-          return event;
-        }
-
         const failure: SpiEnrichmentFailure = {
           eventId: event.eventId,
           provider: event.provider,
-          itemType: result.itemType,
-          reason: result.reason,
+          itemType,
+          reason,
         };
         const signature = `${failure.provider}:${failure.itemType}:${failure.reason}`;
         const alreadyWarned = (yield* Ref.get(warnedSignatures)).has(signature);
@@ -120,7 +113,13 @@ const enrich = (
           );
         }
         yield* PubSub.publish(failuresHub, failure);
-        return event;
+      });
+
+    const enrichEvent = (event: ProviderRuntimeEvent) =>
+      Effect.gen(function* () {
+        const enriched = enrichedEvent(event);
+        for (const { itemType, reason } of enriched.unread) yield* report(event, itemType, reason);
+        return enriched.event;
       });
     const events = rawEvents.pipe(Stream.mapEffect(enrichEvent));
     return { events, enrichmentFailures: Stream.fromPubSub(failuresHub), enrichEvent };

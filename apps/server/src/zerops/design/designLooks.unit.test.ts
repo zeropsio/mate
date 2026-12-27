@@ -5,8 +5,19 @@ import { designLooksIn } from "./designLooks.ts";
 const D = "/var/www/app-designs/design/shop";
 
 /** What a call showed of the design `shop`: whole, part and taken and written back, by file. */
-const shown = (tool: string | undefined, args: unknown) => {
-  const one = designLooksIn(tool, args).get("shop");
+const shown = (tool: string | undefined, args: { readonly [key: string]: unknown }) => {
+  const file = typeof args.file_path === "string" ? args.file_path : undefined;
+  const use =
+    typeof args.command === "string"
+      ? { shell: args.command, read: [], edited: [], written: [] }
+      : file !== undefined
+        ? {
+            read: tool === "Read" ? [{ path: file, whole: true }] : [],
+            edited: [],
+            written: tool === "Write" ? [file] : [],
+          }
+        : undefined;
+  const one = designLooksIn(use, undefined, args).looks.get("shop");
   return one === undefined
     ? null
     : {

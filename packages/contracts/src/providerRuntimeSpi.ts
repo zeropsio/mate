@@ -142,6 +142,13 @@
  * - 2.14 (2026-12-27): `user-input.resolved` says how the question closed. Only an answered
  *   question carries answers. Cancellation dismisses the question. A pending form lapses when
  *   its turn ends.
+ * - 2.15 (2026-12-27): every `SpiEvent` of a completed tool call may carry `fileUse: SpiFileUse`,
+ *   what the call did with files in one form for every driver
+ *   (`apps/server/src/spi/fileUse.ts`): the shell text it ran (a runtime's `<shell> -lc "…"`
+ *   unwrapped) and the folder it began in, the files it was shown whole or in part, and those
+ *   it changed in place, wrote whole or took away, and whether the driver cut the answer its agent got.
+ *   Read on the call's start too, from what it was given. A tool item of a driver whose call cannot be read so is
+ *   reported on `enrichmentFailures` and logged once. Additive.
  *
  * @module providerRuntimeSpi
  */
@@ -155,7 +162,7 @@ import type { CanonicalItemType, ProviderRuntimeEvent } from "./providerRuntime.
  * enrichment) changes what owned code may depend on (a new member, a
  * renamed field, a narrowed payload shape).
  */
-export const PROVIDER_RUNTIME_SPI_VERSION = "2.14";
+export const PROVIDER_RUNTIME_SPI_VERSION = "2.15";
 
 /**
  * One image content block an MCP tool result carried, e.g. a
@@ -205,7 +212,34 @@ export interface SpiToolCall {
  * itself emits — populated by the bus, never decoded from `payload.data` by
  * anything outside that one file.
  */
-export type SpiEvent = ProviderRuntimeEvent & { readonly toolCall?: SpiToolCall };
+export type SpiEvent = ProviderRuntimeEvent & {
+  readonly toolCall?: SpiToolCall;
+  readonly fileUse?: SpiFileUse;
+};
+
+/**
+ * What one completed tool call did with files, the same for every driver (owned enrichment,
+ * `apps/server/src/spi/fileUse.ts`). Paths are as the call named them: a relative one stands in
+ * `cwd`, or, where `carried`, in the folder the thread's shell was left in.
+ */
+export interface SpiFileUse {
+  /** The shell text it ran, as the shell got it. */
+  readonly shell?: string;
+  /** The folder it began in, where the driver says so for the call. */
+  readonly cwd?: string;
+  /** The driver keeps one shell per thread: a call that names no folder begins where the last left it. */
+  readonly carried?: true;
+  /** Files it was shown by a read tool: whole, or a range of them. */
+  readonly read: ReadonlyArray<{ readonly path: string; readonly whole: boolean }>;
+  /** Files it changed where they stood: an edit, a patch. */
+  readonly edited: ReadonlyArray<string>;
+  /** Files it wrote whole. */
+  readonly written: ReadonlyArray<string>;
+  /** Files it took away by name: a delete in a patch or a file change. */
+  readonly removed?: ReadonlyArray<string>;
+  /** Its driver showed the agent only part of the call's answer: a long output cut. */
+  readonly cut?: true;
+}
 
 /**
  * Reported on the bus's `enrichmentFailures` side channel (and logged, once

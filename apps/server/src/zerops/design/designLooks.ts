@@ -1,13 +1,16 @@
+// @effect-diagnostics nodeBuiltinImport:off
 /**
- * What an agent's tool call showed of the project's designs: a page shown WHOLE (`cat` of it, a
- * loop of `cat`, a `sed -n p` of it, its picture by the screen address, a read tool on it), a part
- * (a range, `head`, a `grep` that prints lines), and a page it took and wrote back in the same
- * call (`sed -i`, a script that reads the page and writes it). A name in a script that only writes,
- * `grep -c`, `ls` or `wc` shows nothing. Relative names are read against the command's own `cd`.
- * In doubt: nothing shown.
+ * What an agent's tool call showed of the project's designs, read from what the call did with files
+ * (`SpiFileUse`, the same for every driver): a page shown WHOLE (`cat` of it, a loop of `cat`, a
+ * `sed -n p` of it, its picture by the screen address, a read tool on all of it), a part (a range,
+ * `head`, a `grep` that prints lines, a read tool on some lines), and a page it took and wrote back
+ * in the same call (`sed -i`, a script that reads the page and writes it, an edit or a patch). A
+ * name in a script that only writes, `grep -c`, `ls` or `wc` shows nothing. Relative names are read
+ * against the folder the call began in, then its own `cd`s; a folder not known shows nothing.
  */
-import * as path from "node:path";
+import * as NodePath from "node:path";
 
+import type { SpiFileUse } from "@t3tools/contracts";
 import { DESIGNS_FOLDER, PROJECT_HOME } from "@t3tools/shared/design/format";
 
 /** Of one design: the files shown whole, in part, and taken and written back; `any`: every page. */
@@ -32,9 +35,15 @@ const SCREEN_ADDRESS =
   /[?&]design=([^&\s"'#]+)&screen=([^&\s"'#]+)|[?&]screen=([^&\s"'#]+)&design=([^&\s"'#]+)/gu;
 const GLOB = /[*?[{]/u;
 
-/** Where a path stands, against `cwd`: the design and the path in it; null outside the designs. */
-const inDesign = (cwd: string, name: string): { design: string; file: string } | null => {
-  const at = path.posix.normalize(name.startsWith("/") ? name : path.posix.join(cwd, name));
+/** Where a path stands, against `cwd`: the design and the path in it; null outside the designs or where not known. */
+const inDesign = (
+  cwd: string | undefined,
+  name: string,
+): { design: string; file: string } | null => {
+  if (!name.startsWith("/") && cwd === undefined) return null;
+  const at = NodePath.posix.normalize(
+    name.startsWith("/") ? name : NodePath.posix.join(cwd!, name),
+  );
   const match = IN_DESIGN.exec(at);
   return match === null ? null : { design: match[1]!, file: (match[2] ?? "").replace(/\/$/u, "") };
 };
@@ -94,10 +103,10 @@ const note = (found: Map<string, Found>, design: string) => {
   return one;
 };
 
-/** One shell command's looks, its `cd`s followed in order. */
-const shellLooks = (text: string, found: Map<string, Found>) => {
+/** One shell command's looks, its `cd`s followed in order from `began`; the folder it ends in. */
+const shellLooks = (text: string, began: string | undefined, found: Map<string, Found>) => {
   const { run, bodies } = heredocs(text);
-  let cwd = "/";
+  let cwd = began;
   const loops = new Map<string, Array<string>>();
   const shown = (name: string, whole: boolean) => {
     const where = inDesign(cwd, unquote(name));
@@ -126,8 +135,16 @@ const shellLooks = (text: string, found: Map<string, Found>) => {
     if (/<<-?\s*['"]?[A-Za-z_]/u.test(piece)) heredoc++;
     if (verb === undefined) continue;
     if (verb === "cd") {
-      cwd = args[0] === undefined ? "/" : path.posix.join(cwd, unquote(args[0]));
-      if (args[0]?.startsWith("/")) cwd = path.posix.normalize(unquote(args[0]));
+      // `cd` alone, `cd -`, `cd ~` or a variable: somewhere not known.
+      const to = args[0] === undefined ? undefined : unquote(args[0]);
+      cwd =
+        to === undefined || /^[-~]|\$/u.test(to)
+          ? undefined
+          : to.startsWith("/")
+            ? NodePath.posix.normalize(to)
+            : cwd === undefined
+              ? undefined
+              : NodePath.posix.join(cwd, to);
     } else if (verb === "for" && args[1] === "in") loops.set(args[0]!, args.slice(2));
     else if (args.some((arg) => arg.startsWith(">"))) continue;
     else if (verb === "cat") for (const file of files(args)) shown(file, true);
@@ -157,6 +174,7 @@ const shellLooks = (text: string, found: Map<string, Found>) => {
       }
     }
   }
+  return cwd;
 };
 
 /** Strings in a call's arguments, to a few levels. */
@@ -168,36 +186,31 @@ const stringsOf = (value: unknown, depth = 0): Array<string> =>
       : [];
 
 /**
- * What a tool call showed of each design. `tool`: its name, where the driver says it (a read tool
- * shows its file whole); without one, a call given only a file path is a read.
+ * What a tool call showed of each design (`use`: what it did with files, `began`: where the
+ * thread's shell was left, for a driver that keeps one), and where it leaves that shell. `said`:
+ * the call's arguments, any picture address in them a look at that page whole.
  */
 export const designLooksIn = (
-  tool: string | undefined,
-  args: unknown,
-): ReadonlyMap<string, DesignLooks> => {
+  use: SpiFileUse | undefined,
+  began: string | undefined,
+  said: unknown,
+): { readonly looks: ReadonlyMap<string, DesignLooks>; readonly leftIn: string | undefined } => {
   const found = new Map<string, Found>();
-  const given = typeof args === "object" && args !== null ? (args as Record<string, unknown>) : {};
-  const command = Array.isArray(given.command)
-    ? given.command.filter((one) => typeof one === "string").join(" ")
-    : given.command;
-  if (typeof command === "string") shellLooks(command, found);
-  const file = given.file_path ?? given.path ?? given.filePath;
-  const read =
-    tool === undefined ? Object.keys(given).length === 1 : /^(read|read_?file|view)$/iu.test(tool);
-  if (typeof file === "string" && read) {
-    const where = inDesign("/", file);
-    if (where !== null && where.file !== "") {
-      note(found, where.design).whole.add(where.file);
-      note(found, where.design).part.add(where.file);
-    }
+  const cwd = use?.cwd ?? (use?.carried === true ? began : undefined);
+  const leftIn = use?.shell === undefined ? cwd : shellLooks(use.shell, cwd, found);
+  for (const { path: file, whole } of use?.read ?? []) {
+    const where = inDesign(cwd, file);
+    if (where === null || where.file === "") continue;
+    const one = note(found, where.design);
+    if (whole) one.whole.add(where.file);
+    one.part.add(where.file);
   }
-  // An edit tool takes the page as it stands and writes it back.
-  const edit = typeof file === "string" && ("old_string" in given || /^edit$/iu.test(tool ?? ""));
-  if (typeof file === "string" && edit) {
-    const where = inDesign("/", file);
+  // An edit or a patch takes the page as it stands and writes it back.
+  for (const file of use?.edited ?? []) {
+    const where = inDesign(cwd, file);
     if (where !== null && where.file !== "") note(found, where.design).edited.add(where.file);
   }
-  for (const text of stringsOf(args))
+  for (const text of [...(use?.shell === undefined ? [] : [use.shell]), ...stringsOf(said)])
     for (const match of text.matchAll(SCREEN_ADDRESS)) {
       const [design, screen] =
         match[1] !== undefined ? [match[1], match[2]!] : [match[4]!, match[3]!];
@@ -205,7 +218,7 @@ export const designLooksIn = (
       one.whole.add(decodeURIComponent(screen));
       one.part.add(decodeURIComponent(screen));
     }
-  return new Map(
+  const looks = new Map(
     [...found].map(([design, one]) => [
       design,
       {
@@ -217,4 +230,5 @@ export const designLooksIn = (
       },
     ]),
   );
+  return { looks, leftIn: use?.carried === true ? leftIn : undefined };
 };

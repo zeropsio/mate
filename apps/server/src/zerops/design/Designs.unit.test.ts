@@ -15,6 +15,7 @@ import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 
 import { AssetSigningKey } from "../../assets/AssetSigningKey.ts";
+import { enrichedEvent } from "../../spi/enrich.ts";
 import { revisionOf } from "./designFiles.ts";
 import { EMPTY_DESIGN, identityOf, readDesign } from "./designRead.ts";
 import { makeDesignDisk } from "./designDisk.ts";
@@ -778,6 +779,332 @@ it("DG-TURNENDS: A conversation's turn ends for the designs however it ends, don
   assert.deepStrictEqual(of(event("turn.started")), [{ _tag: "asked", conversation: "c1" }]);
   for (const type of ["session.started", "runtime.error"])
     assert.deepStrictEqual(of(event(type)), [], type);
+});
+
+// witness: apps/server/src/spi/fileUse.ts |     return filesOf({ shell: unwrapShell(command), ...(cwd === undefined ? {} : { cwd }), read }); →     return filesOf({ shell: command, ...(cwd === undefined ? {} : { cwd }), read });
+it("DG-DRIVERS: Every driver's read of a page, read of some of its lines, edit, patch and shell command show it to the designs alike, whole, in part, or taken and written back, a command's relative names read in the folder its call began in or, where a driver keeps one shell per thread, where its last command left it, and in no folder not known; breaks: a Codex or Antigravity agent is never seen to look at a page, so all a person changed stands against its writes and the change she asks of it is dropped", () => {
+  const D = "/var/www/app-designs/design/shop";
+  const H = `${D}/home.html`;
+  const none: Array<string> = [];
+  const whole = { whole: ["home.html"], part: ["home.html"], edited: none };
+  const part = { whole: none, part: ["home.html"], edited: none };
+  const edited = { whole: none, part: none, edited: ["home.html"] };
+  const of = Designs.agentCall(() => "c1");
+  let n = 0;
+  /** What one completed call of `provider` in `thread` showed of the design `shop`. */
+  const shown = (provider: string, thread: string, itemType: string, data: unknown) => {
+    const event = {
+      type: "item.completed",
+      provider,
+      threadId: thread,
+      itemId: `i${++n}`,
+      payload: { itemType, status: "completed", data },
+    } as unknown as Parameters<typeof enrichedEvent>[0];
+    const [ended] = of(enrichedEvent(event).event);
+    const one = ended?._tag === "ended" ? ended.looks.get("shop") : undefined;
+    return one === undefined
+      ? null
+      : { whole: [...one.whole], part: [...one.part], edited: [...one.edited] };
+  };
+  const rows: ReadonlyArray<readonly [string, ReturnType<typeof shown>, ReturnType<typeof shown>]> =
+    [
+      // Claude, recorded (the design runs' tool inputs); MultiEdit from code alone.
+      [
+        "claude read",
+        shown("claudeAgent", "t-claude", "dynamic_tool_call", {
+          toolName: "Read",
+          input: { file_path: H },
+        }),
+        whole,
+      ],
+      [
+        "claude range",
+        shown("claudeAgent", "t-claude", "dynamic_tool_call", {
+          toolName: "Read",
+          input: { file_path: H, offset: 1, limit: 40 },
+        }),
+        part,
+      ],
+      [
+        "claude edit",
+        shown("claudeAgent", "t-claude", "file_change", {
+          toolName: "Edit",
+          input: { file_path: H, old_string: "a", new_string: "b" },
+        }),
+        edited,
+      ],
+      [
+        "claude multiedit",
+        shown("claudeAgent", "t-claude", "file_change", {
+          toolName: "MultiEdit",
+          input: { file_path: H, edits: [{ old_string: "a", new_string: "b" }] },
+        }),
+        edited,
+      ],
+      [
+        "claude shell with cd",
+        shown("claudeAgent", "t-claude", "command_execution", {
+          toolName: "Bash",
+          input: { command: `cd ${D} && cat home.html` },
+        }),
+        whole,
+      ],
+      [
+        "claude shell in the folder left",
+        shown("claudeAgent", "t-claude", "command_execution", {
+          toolName: "Bash",
+          input: { command: "sed -n 1,20p home.html" },
+        }),
+        part,
+      ],
+      [
+        "claude shell, no folder yet",
+        shown("claudeAgent", "t-claude2", "command_execution", {
+          toolName: "Bash",
+          input: { command: "cat home.html" },
+        }),
+        null,
+      ],
+      // Codex, from code alone (its app-server's item schema, CodexAdapter's payload).
+      [
+        "codex shell",
+        shown("codex", "t-codex", "command_execution", {
+          item: {
+            type: "commandExecution",
+            id: "x",
+            command: "/bin/zsh -lc 'cat home.html'",
+            cwd: D,
+            commandActions: [
+              { type: "read", command: "cat home.html", name: "home.html", path: H },
+            ],
+            status: "completed",
+          },
+        }),
+        whole,
+      ],
+      [
+        "codex range",
+        shown("codex", "t-codex", "command_execution", {
+          item: {
+            type: "commandExecution",
+            id: "x",
+            command: `/bin/zsh -lc "sed -n '1,40p' home.html"`,
+            cwd: D,
+            commandActions: [
+              { type: "read", command: "sed -n '1,40p' home.html", name: "home.html", path: H },
+            ],
+            status: "completed",
+          },
+        }),
+        part,
+      ],
+      [
+        "codex shell with cd",
+        shown("codex", "t-codex", "command_execution", {
+          item: {
+            type: "commandExecution",
+            id: "x",
+            command: `/bin/zsh -lc 'cd ${D} && cat home.html'`,
+            cwd: "/var/www",
+            commandActions: [],
+            status: "completed",
+          },
+        }),
+        whole,
+      ],
+      [
+        "codex patch",
+        shown("codex", "t-codex", "file_change", {
+          item: {
+            type: "fileChange",
+            id: "x",
+            changes: [{ path: H, kind: { type: "update", move_path: null }, diff: "@@\n-a\n+b\n" }],
+            status: "completed",
+          },
+        }),
+        edited,
+      ],
+      // OpenCode: read, edit and apply_patch inputs as the activity unit's fixtures hold them; bash from code alone.
+      [
+        "opencode read",
+        shown("opencode", "t-oc", "dynamic_tool_call", {
+          tool: "read",
+          state: { status: "completed", input: { filePath: H } },
+        }),
+        whole,
+      ],
+      [
+        "opencode range",
+        shown("opencode", "t-oc", "dynamic_tool_call", {
+          tool: "read",
+          state: { status: "completed", input: { filePath: H, offset: 0, limit: 40 } },
+        }),
+        part,
+      ],
+      [
+        "opencode edit",
+        shown("opencode", "t-oc", "file_change", {
+          tool: "edit",
+          state: { status: "completed", input: { filePath: H, oldString: "a", newString: "b" } },
+        }),
+        edited,
+      ],
+      [
+        "opencode patch",
+        shown("opencode", "t-oc", "file_change", {
+          tool: "apply_patch",
+          state: {
+            status: "completed",
+            input: {
+              patchText: `*** Begin Patch\n*** Update File: ${H}\n@@\n-a\n+b\n*** End Patch`,
+            },
+          },
+        }),
+        edited,
+      ],
+      [
+        "opencode shell with cd",
+        shown("opencode", "t-oc", "command_execution", {
+          tool: "bash",
+          state: {
+            status: "completed",
+            input: { command: `cd ${D} && cat home.html`, description: "Shows Home" },
+          },
+        }),
+        whole,
+      ],
+      [
+        "opencode shell, each call afresh",
+        shown("opencode", "t-oc", "command_execution", {
+          tool: "bash",
+          state: {
+            status: "completed",
+            input: { command: "cat home.html", description: "Shows Home" },
+          },
+        }),
+        null,
+      ],
+      // Grok Build, from code alone (its `variant` inputs as GrokAdapter and XAiAcpExtension read them).
+      [
+        "grok read",
+        shown("grok", "t-grok", "dynamic_tool_call", {
+          toolCallId: "g1",
+          kind: "read",
+          rawInput: { variant: "Read", file_path: H },
+          locations: [{ path: H }],
+        }),
+        whole,
+      ],
+      [
+        "grok range",
+        shown("grok", "t-grok", "dynamic_tool_call", {
+          toolCallId: "g2",
+          kind: "read",
+          rawInput: { variant: "Read", file_path: H, offset: 1, limit: 40 },
+        }),
+        part,
+      ],
+      [
+        "grok edit",
+        shown("grok", "t-grok", "file_change", {
+          toolCallId: "g3",
+          kind: "edit",
+          rawInput: { variant: "Edit", file_path: H, old_string: "a", new_string: "b" },
+        }),
+        edited,
+      ],
+      [
+        "grok shell with cd",
+        shown("grok", "t-grok", "command_execution", {
+          toolCallId: "g4",
+          kind: "execute",
+          rawInput: { variant: "Bash", command: `cd ${D} && cat home.html`, description: "Show" },
+        }),
+        whole,
+      ],
+      [
+        "grok shell, folder not said",
+        shown("grok", "t-grok", "command_execution", {
+          toolCallId: "g5",
+          kind: "execute",
+          rawInput: { variant: "Bash", command: "cat home.html" },
+        }),
+        null,
+      ],
+      // Antigravity: run_command as the ACP unit's fixture holds it; view_file and replace_file_content from code alone.
+      [
+        "agy shell in its Cwd",
+        shown("antigravity", "t-agy", "command_execution", {
+          toolCallId: "a1",
+          kind: "execute",
+          title: "run_command",
+          rawInput: { CommandLine: "cat home.html", Cwd: D },
+        }),
+        whole,
+      ],
+      [
+        "agy read",
+        shown("antigravity", "t-agy", "dynamic_tool_call", {
+          toolCallId: "a2",
+          kind: "read",
+          title: "view_file",
+          rawInput: { AbsolutePath: H },
+        }),
+        whole,
+      ],
+      [
+        "agy range",
+        shown("antigravity", "t-agy", "dynamic_tool_call", {
+          toolCallId: "a3",
+          kind: "read",
+          title: "view_file",
+          rawInput: { AbsolutePath: H, StartLine: 1, EndLine: 40 },
+        }),
+        part,
+      ],
+      [
+        "agy edit",
+        shown("antigravity", "t-agy", "file_change", {
+          toolCallId: "a4",
+          kind: "edit",
+          title: "replace_file_content",
+          rawInput: {
+            TargetFile: H,
+            ReplacementChunks: [{ TargetContent: "a", ReplacementContent: "b" }],
+          },
+        }),
+        edited,
+      ],
+      // Cursor, from code alone: ACP's own locations and diff content.
+      [
+        "cursor read",
+        shown("cursor", "t-cursor", "dynamic_tool_call", {
+          toolCallId: "u1",
+          kind: "read",
+          locations: [{ path: H }],
+        }),
+        whole,
+      ],
+      [
+        "cursor edit",
+        shown("cursor", "t-cursor", "file_change", {
+          toolCallId: "u2",
+          kind: "edit",
+          content: [{ type: "diff", path: H, oldText: "a", newText: "b" }],
+        }),
+        edited,
+      ],
+    ];
+  for (const [label, got, want] of rows) assert.deepStrictEqual(got, want, label);
+  // A driver nobody taught: its tool item said, never silently nothing.
+  const unknown = enrichedEvent({
+    type: "item.completed",
+    provider: "newagent",
+    threadId: "t-new",
+    itemId: "i-new",
+    payload: { itemType: "command_execution", status: "completed", data: { cmd: "cat home.html" } },
+  } as unknown as Parameters<typeof enrichedEvent>[0]);
+  assert.isAbove(unknown.unread.length, 0);
 });
 
 // witness: apps/server/src/zerops/design/Designs.ts |   event.type === "turn.started" || →   false ||
