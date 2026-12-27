@@ -28,6 +28,7 @@ export default defineFlow(states, {
     ledger: canvasScene("ledger"),
     "sixty-long": canvasScene("sixty-long"),
     rows: canvasScene("rows"),
+    opening: canvasScene("opening"),
     grain: canvasScene("grain"),
     words: canvasScene("words"),
     "use-words": canvasScene("use-words"),

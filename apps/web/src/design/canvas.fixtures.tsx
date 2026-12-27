@@ -673,7 +673,8 @@ export type CanvasSceneKind =
   | "bars"
   | "back-beside"
   | "helpers"
-  | "theirs";
+  | "theirs"
+  | "opening";
 
 /**
  * Three pages a Mate laid out as outlines side by side, each then drawn whole in one write by a
@@ -916,6 +917,7 @@ function initialFiles(kind: CanvasSceneKind): Record<string, string> {
         "theme.css": DESIGN_FILES["theme.css"]!,
       };
     case "gone":
+    case "opening":
       return {};
     case "fonts":
       return fontsFiles();
@@ -1035,6 +1037,8 @@ function barsChrome(): Partial<DesignCanvasProps> {
  */
 export function canvasScene(kind: CanvasSceneKind): DesignCanvasProps {
   let files: ReadonlyMap<string, DesignText> = memoryFiles(initialFiles(kind));
+  // `opening`: the Mate answers `?answer=` ms after the canvas comes (900 by default, as one did live).
+  let answered = kind !== "opening";
   let hands: ReadonlyArray<DesignHand> = [];
   let removedBy: NonNullable<DesignSource["removedBy"]> = new Map();
   const appCode =
@@ -1056,7 +1060,7 @@ export function canvasScene(kind: CanvasSceneKind): DesignCanvasProps {
   const assets = memoryAssets(() => session?.getState().sync(sourceNow()));
   const sourceNow = (): DesignSource => ({
     path: DESIGN_PATH,
-    state: kind === "away" ? "away" : kind === "gone" ? "gone" : "live",
+    state: !answered ? "reading" : kind === "away" ? "away" : kind === "gone" ? "gone" : "live",
     files,
     assets: assets.now(),
     mayEdit: kind !== "look-only",
@@ -1433,6 +1437,8 @@ export function canvasScene(kind: CanvasSceneKind): DesignCanvasProps {
     inspector: <SessionInspector />,
     // Ask stands in the bar as it does beside a conversation.
     mate: "Juno",
+    // Where the view was left is kept as the panel keeps it, so a reload opens there.
+    ...(kind === "opening" ? { keeps: "harness:opening" } : {}),
     ...(kind === "bars" ? barsChrome() : {}),
     ...(theirs === null
       ? {}
@@ -1481,6 +1487,16 @@ export function canvasScene(kind: CanvasSceneKind): DesignCanvasProps {
       if (kind === "new-pages") drawPages();
       if (kind === "selected" || kind === "several" || kind === "words") select(store);
       if (kind === "slow") slow(store);
+      if (kind === "opening" && !answered) {
+        const after = Number(
+          new URLSearchParams(globalThis.location?.search ?? "").get("answer") ?? "900",
+        );
+        setTimeout(() => {
+          files = memoryFiles({ ...fontsFiles(), "design.json": ROWS_MANIFEST });
+          answered = true;
+          session?.getState().sync(sourceNow());
+        }, after);
+      }
       if (kind === "bars") bars();
       if (kind === "back-beside") backBeside(store);
       if (kind === "helpers") helpers(store);
