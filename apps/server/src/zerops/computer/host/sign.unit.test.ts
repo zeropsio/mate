@@ -3,7 +3,7 @@ import { expect, it } from "@effect/vitest";
 import { signPart } from "./sign.ts";
 
 const facts = {
-  who: "Juno",
+  who: "Juno (project shop)",
   system: "windows",
   level: "programs",
   apps: false,
@@ -15,12 +15,12 @@ const facts = {
 // witness: apps/server/src/zerops/computer/host/sign.ts | runs.length > 0 → false
 it("YC-SIGNWORDS: The sign says what the Mate may do here, what it runs, and that a stopped one still ends something; breaks: the person walks away from a computer that says nothing runs while it does", () => {
   expect(signPart(facts)).toMatchObject({
-    title: "Juno can use this PC's programs, files and accounts",
+    title: "Juno (project shop) can use this PC's programs, files and accounts",
     line: "Nothing running.",
     presses: [{ label: "Stop Juno here", pressed: { act: "stop" } }],
   });
   expect(signPart({ ...facts, level: "files" }).title).toBe(
-    "Juno can only exchange files with this PC",
+    "Juno (project shop) can only exchange files with this PC",
   );
   expect(signPart({ ...facts, runs: ["npm test"], app: "Numbers" })).toMatchObject({
     line: "2 things running",

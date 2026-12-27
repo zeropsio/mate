@@ -59,6 +59,8 @@ const clock = (at: number): string => {
 };
 
 export const signPart = ({ who, system, level, apps, stopped, runs, app }: SignFacts): SignPart => {
+  // The project tells two Mates of one name apart; once is enough.
+  const name = who.replace(/ \(project .*\)$/u, "");
   if (stopped !== undefined) {
     return {
       who,
@@ -66,8 +68,8 @@ export const signPart = ({ who, system, level, apps, stopped, runs, app }: SignF
       line:
         runs.length > 0
           ? "What it started here is still ending."
-          : `Nothing ${who} started here is running. What it changed or sent stays.`,
-      presses: [{ label: `Let ${who} go on`, pressed: { act: "go-on", stopped } }],
+          : `Nothing ${name} started here is running. What it changed or sent stays.`,
+      presses: [{ label: `Let ${name} go on`, pressed: { act: "go-on", stopped } }],
     };
   }
   const doing = [...(app === undefined ? [] : [`Using ${app}`]), ...runs];
@@ -89,7 +91,7 @@ export const signPart = ({ who, system, level, apps, stopped, runs, app }: SignF
       ...(doing.length === 0
         ? []
         : [{ label: "Stop what runs now", pressed: { act: "end-runs" } as const }]),
-      { label: `Stop ${who} here`, pressed: { act: "stop" } },
+      { label: `Stop ${name} here`, pressed: { act: "stop" } },
     ],
   };
 };

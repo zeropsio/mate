@@ -269,7 +269,7 @@ it("YC-LINEREAD: Only a line as the page writes it is taken, and the question na
   const who = "Juno (project juno-shop)";
   expect(readConnecting(["P-1_a", "zcp", "apps", who])).toEqual({
     project: "P-1_a",
-    host: "zcp",
+    host: "zcp.zerops",
     choice: "apps",
     who,
   });
@@ -278,6 +278,7 @@ it("YC-LINEREAD: Only a line as the page writes it is taken, and the question na
     [],
     ["../P1", "zcp"],
     ["P1", "-oProxyCommand"],
+    ["P1", "zcp.zerops"],
     ["P1", "zcp", "everything"],
   ]) {
     expect(readConnecting(words)).toBeUndefined();

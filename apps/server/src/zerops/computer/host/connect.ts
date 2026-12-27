@@ -29,10 +29,16 @@ const WHO = /^[\p{L}\p{N}][\p{L}\p{N} ().,_-]{0,79}$/u;
 export const readConnecting = (words: ReadonlyArray<string>): Connecting | undefined => {
   const [project = "", host = "", said = "", who = ""] = words;
   // Both go into paths, and the host into a command.
-  if (!/^[\w-]{1,64}$/.test(project) || !/^[a-z0-9][a-z0-9.-]{0,62}$/.test(host)) return undefined;
+  if (!/^[\w-]{1,64}$/.test(project) || !/^[a-z0-9][a-z0-9-]{0,62}$/.test(host)) return undefined;
   const choice = CHOICES.find((one) => one === said);
   if (choice === undefined && said !== "") return undefined;
-  return { project, host, choice, who: WHO.test(who) ? who : "This project's Mate" };
+  // Named in full: a short name is nobody's outside a project's own network.
+  return {
+    project,
+    host: `${host}.zerops`,
+    choice,
+    who: WHO.test(who) ? who : "This project's Mate",
+  };
 };
 
 /** What this computer allows before the line; nothing on one that is not connected. */
