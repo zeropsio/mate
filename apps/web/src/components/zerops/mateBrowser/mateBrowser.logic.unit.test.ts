@@ -232,6 +232,15 @@ it("MB-PANELCOPY: A panel switch keeps the chosen Draft even if the pool reassig
   }
 });
 
+// witness: apps/web/src/components/zerops/mateBrowser/mateBrowser.logic.ts | if (copy !== undefined && (explicit → if (url !== undefined && copy !== undefined && (explicit
+it("MB-NOADDRESS: A browser opened on a change that has no address yet says how the change stands and shows its page once it runs, never another version meanwhile; breaks: Stage stands where the asked version should", () => {
+  const on = (follow: Parameters<typeof browserView>[5]) =>
+    browserView([stage, draft], undefined, "ready", application, { number: 4 }, follow);
+  expect(on({ kind: "checking" })).toEqual({ kind: "draft-away", number: 4, where: "checking" });
+  expect(on(undefined)).toEqual({ kind: "reading" });
+  expect(on({ kind: "runs", url: draft.url })).toMatchObject({ kind: "target", target: draft });
+});
+
 // witness: apps/web/src/components/zerops/mateBrowser/mateBrowser.logic.ts | if (address.kind !== "main" && address.change?.number !== copy.number) return { kind: "reading" }; →
 it("MB-STALECOPY: While HQ still reports the old host, the browser waits when the lease already belongs to another Draft.", () => {
   const follow = { kind: "runs", url: poolUrl } as const;

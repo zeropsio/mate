@@ -29,6 +29,7 @@ function called(read: WorkNow | null) {
     from: null,
     czech: false,
     box: {} as never,
+    panel: { show: () => ({ shown: false, why: "nothing to show here" }) },
     conversation: () => (read === null ? null : { now: () => read, unseenSince: () => null }),
     connect: (hears, _hands, _czech, conversation) => {
       line.hears = hears;

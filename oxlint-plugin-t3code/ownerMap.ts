@@ -204,6 +204,8 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       `${WEB}/zerops/voice/call/callSession.ts`,
       `${WEB}/zerops/voice/call/call.logic.ts`,
       `${WEB}/components/chat/call/ComposerCall.tsx`,
+      `${WEB}/components/chat/call/callShow.ts`,
+      `${WEB}/components/chat/call/callPanel.ts`,
       `${WEB}/zerops/voice/call/played/usePlayedCall.ts`,
     ],
     answer: [
@@ -216,6 +218,8 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "useVoiceOrganization",
       "useOrganizationVoice",
       "useVoiceUsage",
+      "planShow",
+      "useCallPanel",
       "VoiceStanding",
       "VoiceTrouble",
       "VoiceAsk",

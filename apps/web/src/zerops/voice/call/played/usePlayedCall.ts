@@ -84,6 +84,7 @@ export function usePlayedCall(mate: Pick<CallPlace, "mateName" | "tint" | "shape
         stop: done,
         answer: done,
       },
+      panel: { show: () => ({ shown: false, why: "nothing to show here" }) },
       conversation: () => ({
         now: () => work.current,
         unseenSince: () => null,

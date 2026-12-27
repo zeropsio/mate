@@ -10,6 +10,7 @@ import { INLINE_FILE_PLACEHOLDER, INLINE_PICTURE_PLACEHOLDER } from "~/lib/compo
 import { BROWSER_CLOCK, type CallClock, pauseOn } from "./callClock";
 import type { CallHands, CallNews, Here, SendAnswer, StopAnswer } from "./callEngine";
 import type { CallMessage } from "./call.logic";
+import type { CallPanel } from "./callStand";
 import {
   clock as hourOf,
   hereOf,
@@ -133,6 +134,7 @@ const wentWords = (message: WorkMessage | undefined, before: WorkNow, now: numbe
 export function callHands({
   box,
   conversation,
+  panel,
   shows,
   tell,
   czech,
@@ -141,6 +143,7 @@ export function callHands({
   readonly box: CallBox;
   /** `null` while the page has not read it. */
   readonly conversation: () => CallConversation | null;
+  readonly panel: Pick<CallPanel, "show">;
   /** The call's message, as the call shows it. */
   readonly shows: (message: CallMessage | null) => void;
   /** Tells what came out only after a hand had answered. */
@@ -390,6 +393,7 @@ export function callHands({
     stop,
     answer,
     here,
+    show: panel.show,
     running,
     told: (questionId) => {
       asked = questionId;

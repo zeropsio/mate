@@ -1,7 +1,7 @@
 import { expect, it } from "vite-plus/test";
 
 import type { CallConversation } from "./callHands";
-import { asItStands, type CallStand } from "./callStand";
+import { asItStands, type CallStand, panelWhile } from "./callStand";
 import { NOT_BEGUN } from "./callWork";
 
 const view = (name: string) => {
@@ -25,6 +25,7 @@ const view = (name: string) => {
       answer: async () => false,
     },
     conversation: () => (held.read ? page : null),
+    panel: { show: () => ({ shown: true, now: name }) },
   };
   return { stand, held };
 };
@@ -34,7 +35,7 @@ it("VCH-MOVES: A conversation whose first message moved it to another view is re
   const draft = view("draft");
   const server = view("server");
   let at = draft.stand;
-  const { box, conversation } = asItStands(() => at);
+  const { box, conversation, panel } = asItStands(() => at);
   expect(conversation()).toBeNull();
   draft.held.read = true;
   const page = conversation()!;
@@ -42,8 +43,25 @@ it("VCH-MOVES: A conversation whose first message moved it to another view is re
 
   at = server.stand;
   expect(box.read()).toBe("server");
+  expect(panel.show("vault", null)).toEqual({ shown: true, now: "server" });
   // Not read there yet: as it was read last.
   expect(page.now().waits?.id).toBe("draft");
   server.held.read = true;
   expect(page.now().waits?.id).toBe("server");
+});
+
+// witness: apps/web/src/zerops/voice/call/callStand.ts | (isHere() ? panel()?.show(what, which) : undefined) → panel()?.show(what, which)
+it("VCH-ITSPANEL: A call opens the panel of its own conversation alone: with another on the screen nothing opens and it says so; breaks: a page opens beside somebody else's conversation", () => {
+  let here = true;
+  const { panel } = view("mine").stand;
+  const guarded = panelWhile(
+    () => here,
+    () => panel,
+  );
+  expect(guarded.show("vault", null)).toEqual({ shown: true, now: "mine" });
+  here = false;
+  expect(guarded.show("vault", null)).toEqual({
+    shown: false,
+    why: "their conversation is not on the screen now",
+  });
 });

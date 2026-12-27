@@ -382,6 +382,7 @@ import { ConversationTranscript } from "./chat/ConversationTranscript";
 import { OpenMateProvider } from "./zerops/MateMessageRow";
 import { OpenDraftHolderProvider } from "./chat/draftHolder";
 import { useStableHandlers } from "../hooks/useStableHandlers";
+import { CallPanelContext, useCallPanel } from "./chat/call/callPanel";
 import {
   ConversationOpeningArrival,
   ConversationOpeningWaits,
@@ -2997,6 +2998,8 @@ function ConversationView(props: ChatViewProps) {
     browserAddresses,
     read: appAddressesRead,
     from: appAddressesFrom,
+    changes: appChanges,
+    making,
   } = useConversationAddresses(activeThreadRef);
   const designAppService = useMemo(
     () => soleAppService(appAddresses, appAddressesFrom),
@@ -5651,6 +5654,24 @@ function ConversationView(props: ChatViewProps) {
       rightPanelAvailability,
     ],
   );
+  const callPanel = useCallPanel({
+    thread: activeThreadRef,
+    pages: sidePanel.actions,
+    addresses: browserAddresses,
+    read: appAddressesRead,
+    from: appAddressesFrom,
+    making,
+    changes: appChanges,
+    working: isWorking,
+    entries: zeropsThreadModel.entries,
+    appId: viewGroupId,
+    mates: zeropsMates,
+    covers: {
+      panel: shouldUseRightPanelSheet || panelMaximizedByPerson,
+      design: !designBeside.fits,
+    },
+    close: closePreviewPanel,
+  });
 
   // Empty state: no active thread
   if (!activeThread) {
@@ -6695,9 +6716,11 @@ function ConversationView(props: ChatViewProps) {
           <CrewAskSignInContext value={zeropsSignInDialog.openFor}>
             <ScheduleAskContext value={scheduleAsksSetAside}>
               <TurnAppServiceContext value={designAppService}>
-                {/* A call from the box tells its voice the design in sight. */}
+                {/* A call from the box tells its voice the design in sight, and opens the panel. */}
                 <DesignInSightContext value={designInView}>
-                  <LocalPreviewRelease value={releaseLocalPreview}>{page}</LocalPreviewRelease>
+                  <CallPanelContext value={callPanel}>
+                    <LocalPreviewRelease value={releaseLocalPreview}>{page}</LocalPreviewRelease>
+                  </CallPanelContext>
                 </DesignInSightContext>
               </TurnAppServiceContext>
             </ScheduleAskContext>

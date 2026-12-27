@@ -112,6 +112,8 @@ export const VoiceCallSessionInput = Schema.Struct({
   messages: Schema.Array(
     Schema.Struct({ by: Schema.Literals(["person", "mate"]), text: VoiceFact }),
   ).check(Schema.isMaxLength(VOICE_CALL_MESSAGES_MAX)),
+  /** The page can show a version or a page of its panel beside the conversation (`show`). */
+  shows: Schema.optionalKey(Schema.Boolean),
 });
 export type VoiceCallSessionInput = typeof VoiceCallSessionInput.Type;
 
@@ -161,6 +163,8 @@ export const VoiceCallTrace = Schema.Struct({
       said: Schema.optionalKey(Count),
       /** It asked how the work stands. */
       looked: Schema.optionalKey(Count),
+      /** It asked for a page or a version beside the conversation. */
+      shown: Schema.optionalKey(Count),
       /** Its order was held back, and none left. */
       held: Schema.optionalKey(Count),
       answered: Schema.optionalKey(Count),

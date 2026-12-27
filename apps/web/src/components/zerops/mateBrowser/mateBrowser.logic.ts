@@ -238,11 +238,7 @@ export function browserView(
 ): BrowserView {
   if (read === "unavailable") return { kind: "unavailable" };
   const explicit = url === undefined ? undefined : addressAtUrl(addresses, url);
-  if (
-    url !== undefined &&
-    copy !== undefined &&
-    (explicit === undefined || !servesCopy(explicit, copy))
-  )
+  if (copy !== undefined && (explicit === undefined || !servesCopy(explicit, copy)))
     return followedView(addresses, read, copy, follow);
   if (explicit !== undefined)
     return framedPlace(explicit.place)

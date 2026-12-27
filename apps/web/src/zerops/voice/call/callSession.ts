@@ -157,8 +157,9 @@ export function startCall(start: CallStart): void {
       useCallStore.setState({ session });
     });
     apply({ kind: "ended", why });
-    if (!byPerson) return;
+    // The panel can lie over the bar that says why.
     playCallSound("off");
+    if (!byPerson) return;
     later("leaves", LEAVES_MS, () => dismissCall(start));
   };
 
@@ -248,7 +249,7 @@ export function startCall(start: CallStart): void {
     },
     movesTo: (to) => {
       stand = to;
-      session = { ...session, box: to.box, conversation: to.conversation };
+      session = { ...session, box: to.box, conversation: to.conversation, panel: to.panel };
       if (useCallStore.getState().session?.place === start.place)
         useCallStore.setState({ session });
     },

@@ -74,6 +74,7 @@ it("VCH-DOOR: Everything a call sends to OpenAI goes out by one door, masked and
         needs_press: LEAK,
         waiting: 0,
       }),
+      show: () => ({ shown: false, why: LEAK }),
     },
   });
   door.listen(channel.receive, () => undefined);
@@ -156,6 +157,7 @@ it("VCH-OPENING: What a call is opened with is masked and cut to what the Mate t
     personName: LEAK,
     projectName: LEAK,
     known: [LEAK],
+    shows: false,
   } as const;
   const { names, mateName, messages, waits, ...rest } = openingOf(who, work, 0);
   expect(JSON.stringify({ names, mateName, messages, waits, rest })).not.toContain(SECRET);
@@ -240,6 +242,7 @@ it("VCH-NEVEROUT: Terminal output, data, a file's lines, a tool's result, a comm
     personName: undefined,
     projectName: undefined,
     known: [],
+    shows: false,
   } as const;
   const opened = [asking, failed].map((work) => openingOf(who, work, 0));
   const { door, sent, opens } = line();

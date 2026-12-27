@@ -279,34 +279,41 @@ export function useAppAddresses(
           },
         }),
   });
+  /** The changes the conversation holds a Draft of, whether it runs or sleeps. */
+  const making = useMemo<ReadonlyArray<number>>(
+    () =>
+      source === undefined
+        ? []
+        : (inventory[source.mateProjectId]?.work.lines ?? []).flatMap((line) =>
+            line.kind !== "helper" &&
+            line.kind !== "crew-copy" &&
+            line.holder?.conversationId === source.conversationId &&
+            line.change !== undefined
+              ? [line.change]
+              : [],
+          ),
+    [inventory, source],
+  );
   const from = useMemo<VersionsFrom>(() => {
     if (source === undefined) return { kind: "application" };
-    const { mateProjectId, conversationId } = source;
-    const lines = inventory[mateProjectId]?.work.lines;
+    const { mateProjectId } = source;
     const own = addresses.filter((row) => row.mate?.projectId === mateProjectId && row.open);
     const draftKey = own.find(
       ({ kind, change }) =>
-        kind === "draft" &&
-        change !== undefined &&
-        lines?.some(
-          (line) =>
-            line.kind !== "helper" &&
-            line.kind !== "crew-copy" &&
-            line.holder?.conversationId === conversationId &&
-            line.change === change.number,
-        ),
+        kind === "draft" && change !== undefined && making.includes(change.number),
     )?.key;
     return {
       kind: "conversation",
       mateProjectId,
       ...(draftKey === undefined ? {} : { draftKey }),
     };
-  }, [addresses, inventory, source]);
+  }, [addresses, making, source]);
   return {
     groupName,
     addresses,
     read,
     from,
+    making,
     changes: standing.history,
     browserAddresses,
     placeVersions,

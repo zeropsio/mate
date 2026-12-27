@@ -292,6 +292,17 @@ export function changesLeftIn(
   return left.length === 0 ? NO_CHANGES : new Set(left);
 }
 
+/** The change a conversation's runs left last, of `changesLeftIn`, however early it was first left. */
+export const lastChangeLeftIn = (
+  entries: ReadonlyArray<ZeropsTimelineEntry>,
+): number | undefined => {
+  for (const entry of entries.toReversed()) {
+    const number = changeLeftBy(entry, isHandoverCall);
+    if (number !== null) return number;
+  }
+  return undefined;
+};
+
 /** A change a call left: its number, with its application where the call named one (a push, none). */
 export interface LeftDraft {
   readonly number: number;

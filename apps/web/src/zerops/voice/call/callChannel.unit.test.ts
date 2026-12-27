@@ -38,6 +38,7 @@ function onTheLine(hands: Partial<CallHands> = {}, before: CallLeft | null = nul
       here: () => {
         throw new Error("not asked here");
       },
+      show: () => ({ shown: false, why: "not asked here" }),
       ...hands,
     },
   });
@@ -162,6 +163,61 @@ describe("a call's line", () => {
     line.through();
     await line.pass(20_000);
     expect(line.looks()).toBe(1);
+  });
+
+  // witness: apps/web/src/zerops/voice/call/callChannel.ts | if (closing !== null || leaving || gone) return { shown: false, why: "the call is over" }; →
+  it("VCH-SHOWS: What they ask to see opens beside the call and takes nothing from the work: an order in the same breath leaves too, whatever show answered, a television that opens a page costs no order, and nothing opens once the call is over; breaks: the panel moves after the call, or an order is lost to it", async () => {
+    const shown: unknown[] = [];
+    const show: CallHands["show"] = (what, which) => {
+      shown.push([what, which]);
+      return { shown: false, why: "no version runs yet" };
+    };
+    const line = onTheLine({ show });
+    await line.begins();
+    line.you("oprav to a ukaž mi to");
+    line.thinks();
+    line.calls("show", { what: "change", which: null }, "s");
+    line.calls("send", { text: "Oprav to." }, "o");
+    await line.pass(1300);
+    expect(shown).toEqual([["change", null]]);
+    expect(line.orders).toEqual(["Oprav to."]);
+    expect(line.results()).toContainEqual({ shown: false, why: "no version runs yet" });
+
+    const over = onTheLine({ show });
+    await over.begins();
+    over.you("ukaž mi vault");
+    over.thinks();
+    const end = over.channel.close();
+    over.calls("show", { what: "vault", which: null }, "s");
+    await over.pass(7100);
+    await end;
+    expect(shown).toHaveLength(1);
+    expect(over.results()).toEqual([{ shown: false, why: "the call is over" }]);
+  });
+
+  // witness: apps/web/src/zerops/voice/call/callChannel.ts | closing !== null || handOver?.shown === true) return; → closing !== null) return;
+  it("VCH-SHOWFAILS: With something opened beside the call, the head's broken answer does not say that nothing came of it, and an End before the order said with it tells that it may not have left; breaks: they are told to repeat what stands before them, or an order is lost in silence", async () => {
+    const show: CallHands["show"] = () => ({ shown: true, now: "Vault" });
+    const line = onTheLine({ show });
+    await line.begins();
+    line.you("otevři vault");
+    line.thinks();
+    line.calls("show", { what: "vault", which: null }, "s");
+    line.through();
+    await line.pass();
+    line.breaks();
+    await line.pass(5000);
+    expect(line.told()).toEqual([]);
+
+    const cut = onTheLine({ show });
+    await cut.begins();
+    cut.you("ukaž mi vault a oprav to");
+    cut.thinks();
+    cut.calls("show", { what: "vault", which: null }, "s");
+    cut.through();
+    const unsure = cut.channel.close();
+    await cut.pass(10_000);
+    expect(await unsure).toBe(true);
   });
 
   // witness: apps/web/src/zerops/voice/call/callChannel.ts | if (handOver?.done === true) return; →

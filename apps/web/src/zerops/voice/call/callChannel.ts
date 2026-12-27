@@ -112,6 +112,7 @@ const CAME = [
   "said",
   "failed",
   "looked",
+  "shown",
   /** What it asked for was not done: an order held back, a Stop or an answer with nothing to take it. */
   "held",
   "hungUp",
@@ -137,6 +138,8 @@ interface HandOver {
   lost: boolean;
   /** It only asked how the work stands. */
   looked: boolean;
+  /** Something opened beside the call on it: that nothing came of it would be false. */
+  shown: boolean;
   /** The send by which it was told that these words left already: a later one goes. */
   toldAlready: number;
   /** The Mate said by itself that it takes it up, and OpenAI's own word of it was called off. */
@@ -427,6 +430,7 @@ export function callChannel({
     done: false,
     lost: false,
     looked: false,
+    shown: false,
     toldAlready: Infinity,
     takenUp: false,
     wordAt: heardAt,
@@ -599,7 +603,7 @@ export function callChannel({
     orderOver();
     if (handOver?.done === true) return;
     if (closing !== null && handOver !== null) unsent.set(handOver, null);
-    if (over || closing !== null) return;
+    if (over || closing !== null || handOver?.shown === true) return;
     news.push({ kind: "say", text: NOT_HANDED_OVER[czech ? "cs" : "en"], at: clock.now() });
   };
 
@@ -863,6 +867,17 @@ export function callChannel({
         handOver.looked = true;
         comes(handOver, "looked");
         return hands.here();
+      case "show": {
+        // It gives nothing to the work: their words stay unspent, and an order beside it leaves.
+        if (closing !== null || leaving || gone) return { shown: false, why: "the call is over" };
+        const answer = hands.show(
+          textOf(args.what),
+          typeof args.which === "string" ? args.which : null,
+        );
+        handOver.shown = answer.shown;
+        comes(handOver, "shown");
+        return answer;
+      }
       case "hang_up":
         handOver.done = true;
         comes(handOver, "hungUp");

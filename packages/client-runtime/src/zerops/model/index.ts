@@ -46,6 +46,7 @@ export {
   draftsLeftByTurn,
   changesLeftIn,
   handedChangeOfCall,
+  lastChangeLeftIn,
   takenDraftOfCall,
   type LeftDraft,
 } from "./handedChange.ts";

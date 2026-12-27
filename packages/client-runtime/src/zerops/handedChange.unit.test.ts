@@ -4,6 +4,7 @@ import {
   changeRefusalNotice,
   changesLeftIn,
   handedChangeOfCall,
+  lastChangeLeftIn,
   refusedChangeOfCall,
   takenDraftOfCall,
 } from "./model/handedChange.ts";
@@ -103,6 +104,16 @@ it("ZV219: A conversation's own changes are each one its runs pushed or a finish
       "2026-11-27T22:32:00.000Z",
     ).size,
   ).toBe(0);
+});
+
+// witness: packages/client-runtime/src/zerops/model/handedChange.ts | of entries.toReversed() → of entries
+it("ZV-LASTLEFT: The change a conversation left last is the one its latest push or handover names, also when another was first left after it; breaks: a call opens an older version than the one just handed over", () => {
+  const left = [7, 9, 7].map((number, at) =>
+    callEntry(`${at}`, "open-change", "completed", answer(number, `app-1/${number}`)),
+  );
+  expect(lastChangeLeftIn(left)).toBe(7);
+  expect(lastChangeLeftIn(left.slice(0, 2))).toBe(9);
+  expect(lastChangeLeftIn([])).toBeUndefined();
 });
 
 // witness: packages/client-runtime/src/zerops/model/handedChange.ts | if (call.status !== "failed" || !isDraftHandoverCall(call.toolName, call.input)) return undefined; → if (!isDraftHandoverCall(call.toolName, call.input)) return undefined;

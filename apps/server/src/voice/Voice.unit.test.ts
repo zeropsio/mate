@@ -43,6 +43,39 @@ it("VC-FACTS: What the page tells a call stands in it on one line and without cr
   expect(body.client.data_channel.allowed_client_events).not.toContain("session.update");
 });
 
+// witness: apps/server/src/voice/callPrompts.ts | name !== "show" || shows → true
+it("VC-SHOWS: A call from a page that can show is offered every word of it, the same in each call, and one from an older page is told nothing of it; breaks: the Mate promises to open what the page cannot", () => {
+  const words = [
+    ...["change", "merged", "stage", "production", "code", "files", "data", "vault", "services"],
+    ...["design", "tools", "helpers", "crew", "close"],
+  ];
+  for (const language of ["cs", "en"] as const) {
+    const told = (shows?: boolean) =>
+      callSessionBody({
+        input: { ...calling, ...(shows === undefined ? {} : { shows }) },
+        language,
+        sound: "marin",
+        persona: undefined,
+      });
+    const some = told(true);
+    expect(some.delegation.responses.tools).toHaveLength(6);
+    const show = some.delegation.responses.tools.find(({ name }) => name === "show");
+    expect(show?.parameters).toMatchObject({
+      properties: { what: { enum: words } },
+      required: ["what", "which"],
+    });
+    expect(some.instructions).toContain("- show:");
+    expect(some.delegation.responses.instructions).toMatch(/UKÁZAT|SHOWING/u);
+    expect(JSON.stringify(some)).not.toMatch(/\{\p{Ll}+\}/u);
+    for (const none of [told(), told(false)]) {
+      expect(none.delegation.responses.tools).toHaveLength(5);
+      expect(none.instructions).not.toContain("show:");
+      expect(none.delegation.responses.instructions).not.toMatch(/UKÁZAT|SHOWING/u);
+      expect(JSON.stringify(none)).not.toMatch(/\{\p{Ll}+\}/u);
+    }
+  }
+});
+
 // witness: apps/server/src/voice/callPrompts.ts | service_tier: "default", → service_tier: "priority",
 it("VC-CHEAP: The one behind the voice runs at the ordinary price, and what it is told begins the same whatever the work and its names; breaks: a call's thinking costs double", () => {
   for (const language of ["cs", "en"] as const) {

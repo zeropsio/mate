@@ -125,6 +125,23 @@ export interface Here {
   readonly waiting: number;
 }
 
+/** A version they may have meant instead. */
+export interface ShownOther {
+  readonly number: number;
+  readonly title: string;
+  readonly where: string;
+}
+
+/** What stands beside the conversation now, or why nothing opened. */
+export type ShowAnswer =
+  | {
+      readonly shown: true;
+      readonly now: string;
+      readonly note?: string;
+      readonly others?: ReadonlyArray<ShownOther>;
+    }
+  | { readonly shown: false; readonly why: string; readonly others?: ReadonlyArray<ShownOther> };
+
 /** What the call may do in the conversation it belongs to. */
 export interface CallHands {
   /**
@@ -155,6 +172,8 @@ export interface CallHands {
     heard: string | null,
   ) => Promise<GivenAnswer>;
   readonly here: () => Here;
+  /** Opens a page or a version beside the conversation, or closes what stands there. */
+  readonly show: (what: string, which: string | null) => ShowAnswer;
   /** The voice was given this question to ask. */
   readonly told: (questionId: string) => void;
   /** The question the voice or the head was given last. */
