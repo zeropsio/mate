@@ -23,6 +23,7 @@ import {
   socketOf,
   WINDOW,
 } from "../wire.ts";
+import { freeName, putWhereFree } from "../whole.ts";
 
 const fs = NodeFS.promises;
 
@@ -70,7 +71,8 @@ const outOfReach = (error: NodeJS.ErrnoException): undefined =>
     ? undefined
     : absent(error);
 
-const seconds = (ms: number): number => Math.floor(ms / 1000) * 1000;
+/** One time, as a disk gives back the one it was told. */
+const sameTime = (a: number, b: number): boolean => Math.abs(a - b) < 1;
 
 /** The files of a copy that are not here as they are there: a size or a time that differs. */
 export const wanted = (
@@ -84,9 +86,7 @@ export const wanted = (
       const mine = here(file.to);
       if (mine === undefined) return true;
       return file.link === undefined
-        ? mine.link !== undefined ||
-            mine.size !== file.size ||
-            seconds(mine.at) !== seconds(file.at)
+        ? mine.link !== undefined || mine.size !== file.size || !sameTime(mine.at, file.at)
         : mine.link !== file.link;
     })
     .map((file) => file.to);
@@ -174,13 +174,106 @@ export interface Received {
   readonly in: string;
 }
 
+/**
+ * Puts a copy that came whole in its place. What stands in the way is taken out of it first and looked
+ * at there, so a save at that very moment is kept too, and nothing is ever put over a file.
+ */
+const lay = async (
+  folder: string,
+  name: string,
+  staging: string,
+  came: ReadonlyMap<string, { path: string; staged: string; head: FileHead }>,
+  all: ReadonlyArray<FileHead>,
+): Promise<Received> => {
+  const { root, list } = copyOf(folder, name);
+  const brought = new Map((await readList(list)).map((file) => [file.to, file]));
+  const sent = new Map(all.map((file) => [file.to, came.get(file.to)?.head ?? file]));
+  if ((await plan(folder, name, [...sent.values()])).some((to) => !came.has(to))) {
+    throw new FilesCut(
+      "The copy on the computer changed while this one was on its way, so nothing was replaced. Copy again.",
+    );
+  }
+  const when = new Date(Date.now() - new Date().getTimezoneOffset() * 60_000);
+  const stamp = `${name} ${when.toISOString().slice(0, 19).replace("T", " ").replaceAll(":", "-")}`;
+  let aside = `${CHANGED_HERE}/${stamp}`;
+  // A clock can show one second twice.
+  for (let n = 2; NodeFS.existsSync(NodePath.join(folder, aside)); n += 1) {
+    aside = `${CHANGED_HERE}/${stamp} ${n}`;
+  }
+  const kept: string[] = [];
+  const old: Array<{ readonly to: string; readonly at: string }> = [];
+  const asBrought = (to: string, mine: NonNullable<Awaited<ReturnType<typeof standing>>>) => {
+    const was = brought.get(to);
+    return was !== undefined && !mine.folder && wanted([was], () => mine).length === 0;
+  };
+  const keep = async (path: string, to: string) => {
+    const away = NodePath.join(folder, aside, to);
+    await fs.mkdir(NodePath.dirname(away), { recursive: true });
+    await fs.rename(path, freeName(away));
+    kept.push(to);
+  };
+  /** Clears `path`: what the last copy brought waits to be deleted, anything else is kept. */
+  const take = async (path: string, to: string) => {
+    const mine = await standing(path);
+    if (mine === undefined) return;
+    if (asBrought(to, mine)) {
+      const at = NodePath.join(staging, `old${old.length}`);
+      await fs.rename(path, at);
+      old.push({ to, at });
+      return;
+    }
+    const empty =
+      mine.folder &&
+      (await fs.rmdir(path).then(
+        () => true,
+        () => false,
+      ));
+    if (!empty) await keep(path, to);
+  };
+  try {
+    await fs.mkdir(root, { recursive: true });
+    // Only what an earlier copy brought goes: what was built or made here stays.
+    for (const to of brought.keys()) {
+      const path = sent.has(to) ? undefined : inside(root, to);
+      if (path !== undefined) await take(path, to);
+    }
+    for (const [to, { path, staged, head }] of came) {
+      const put = async (): Promise<boolean> => {
+        if (head.link === undefined) return putWhereFree(staged, path);
+        // Windows lets only an administrator make one: the file it names is there by itself.
+        return fs.symlink(head.link, path).then(
+          () => true,
+          (error: NodeJS.ErrnoException) => error.code !== "EEXIST",
+        );
+      };
+      // Somebody may save there again and again: each of theirs is kept.
+      do {
+        await take(path, to);
+        await fs.mkdir(NodePath.dirname(path), { recursive: true });
+      } while (!(await put()));
+    }
+    await fs.writeFile(`${list}.new`, JSON.stringify([...sent.values()]));
+    await fs.rename(`${list}.new`, list);
+  } finally {
+    // A save between the look and the move is in the old one.
+    for (const { to, at } of old) {
+      const mine = await standing(at);
+      if (mine !== undefined && !asBrought(to, mine)) await keep(at, to);
+    }
+  }
+  return { kept, in: aside };
+};
+
+/** Copies take their places one after another. */
+let laying: Promise<unknown> = Promise.resolve();
+
 /** Takes a copy whole: until its last line came, all of it waits beside, and one that is cut changes nothing. */
 export const receive = async (
   folder: string,
   name: string,
   source: AsyncIterable<Uint8Array>,
 ): Promise<Received> => {
-  const { root, list } = copyOf(folder, name);
+  const { root } = copyOf(folder, name);
   const staging = NodePath.join(
     folder,
     LISTS,
@@ -198,9 +291,8 @@ export const receive = async (
       if (head.link !== undefined) return { write: async () => {}, end: async () => {} };
       const file = await fs.open(staged, "w", head.mode & 0o777);
       return {
-        write: async (bytes) => {
-          await file.write(bytes);
-        },
+        // The whole piece: a plain write may take only a part of it and say so in its answer.
+        write: (bytes) => file.writeFile(bytes),
         end: async () => {
           await file.close();
           await fs.utimes(staged, head.at / 1000, head.at / 1000);
@@ -210,61 +302,18 @@ export const receive = async (
     });
     if (all === undefined)
       throw new FilesCut("The Mate did not say what the copy has. Copy again.");
-    const brought = new Map((await readList(list)).map((file) => [file.to, file]));
-    const sent = new Map(all.map((file) => [file.to, came.get(file.to)?.head ?? file]));
-    const when = new Date(Date.now() - new Date().getTimezoneOffset() * 60_000);
-    const aside = `${CHANGED_HERE}/${name} ${when.toISOString().slice(0, 19).replace("T", " ").replaceAll(":", "-")}`;
-    const kept: string[] = [];
-    /** Moves away what stands at `path` unless the last copy brought it as it is. */
-    const keepOwn = async (path: string, to: string) => {
-      const mine = await standing(path);
-      const was = brought.get(to);
-      if (mine === undefined) return;
-      if (
-        mine.folder
-          ? await fs.rmdir(path).then(
-              () => true,
-              () => false,
-            )
-          : was !== undefined && wanted([was], () => mine).length === 0
-      )
-        return;
-      const away = NodePath.join(folder, aside, to);
-      await fs.mkdir(NodePath.dirname(away), { recursive: true });
-      await fs.rename(path, away);
-      kept.push(to);
-    };
-    await fs.mkdir(root, { recursive: true });
-    // Only what an earlier copy brought goes: what was built or made here stays.
-    for (const to of brought.keys()) {
-      const path = sent.has(to) ? undefined : inside(root, to);
-      if (path === undefined) continue;
-      await keepOwn(path, to);
-      await fs.rm(path, { force: true }).catch(() => {});
-    }
-    for (const [to, { path, staged, head }] of came) {
-      await keepOwn(path, to);
-      await fs.mkdir(NodePath.dirname(path), { recursive: true });
-      if (head.link === undefined) {
-        await fs.rename(staged, path);
-        continue;
-      }
-      await fs.rm(path, { force: true });
-      // Windows lets only an administrator make one: the file it names is there by itself.
-      await fs.symlink(head.link, path).catch(() => {});
-    }
-    await fs.writeFile(`${list}.new`, JSON.stringify([...sent.values()]));
-    await fs.rename(`${list}.new`, list);
-    return { kept, in: aside };
+    const next = () => lay(folder, name, staging, came, all);
+    const laid = laying.then(next, next);
+    laying = laid;
+    return await laid;
   } finally {
     await fs.rm(staging, { recursive: true, force: true });
   }
 };
-
 /** The tree under `path` as heads, in the order it is walked; a file alone is itself. */
 async function* walk(path: string, to: string): AsyncGenerator<{ path: string; head: FileHead }> {
   const stat = await fs.lstat(path);
-  const at = seconds(stat.mtimeMs);
+  const at = stat.mtimeMs;
   if (stat.isSymbolicLink()) {
     yield { path, head: { to, size: 0, at, mode: 0o777, link: await fs.readlink(path) } };
   } else if (stat.isFile()) {
@@ -276,6 +325,45 @@ async function* walk(path: string, to: string): AsyncGenerator<{ path: string; h
   }
 }
 
+/** The files under `from` as they go over the link. */
+export async function* filesOf(from: string): AsyncGenerator<Buffer> {
+  let within = false;
+  try {
+    for await (const { path: file, head } of walk(from, NodePath.basename(from))) {
+      // Opened before it is announced: one that cannot be read ends the files, with the reason.
+      const handle = head.link === undefined ? await fs.open(file, "r") : undefined;
+      try {
+        yield headLine(head);
+        if (handle === undefined) continue;
+        within = true;
+        for (let at = 0; at < head.size;) {
+          const buffer = Buffer.alloc(Math.min(256 * 1024, head.size - at));
+          const { bytesRead } = await handle.read(buffer, 0, buffer.length, at);
+          at += bytesRead;
+          const now = await handle.stat();
+          // One that only grows is sent as long as it was announced. For one that changed otherwise
+          // the files end here, short of its last bytes, so the other end takes no torn file for whole.
+          if (
+            bytesRead === 0 ||
+            now.size < head.size ||
+            (now.size === head.size && !sameTime(now.mtimeMs, head.at))
+          )
+            return;
+          yield buffer.subarray(0, bytesRead);
+        }
+        within = false;
+      } finally {
+        await handle?.close();
+      }
+    }
+    yield headLine({ last: true });
+  } catch (error) {
+    // Inside a file the reason would be read as its bytes.
+    if (within) return;
+    yield headLine({ last: true, error: error instanceof Error ? error.message : String(error) });
+  }
+}
+
 const send = async (folder: string, path: string, to: NodeHttp2.ServerHttp2Stream) => {
   const from = inside(folder, path);
   if (from === undefined || !NodeFS.existsSync(from)) {
@@ -284,33 +372,7 @@ const send = async (folder: string, path: string, to: NodeHttp2.ServerHttp2Strea
     return;
   }
   to.respond({ ":status": 200 });
-  const source = async function* () {
-    try {
-      for await (const { path: file, head } of walk(from, NodePath.basename(from))) {
-        // Opened before it is announced: one that cannot be read ends the files, with the reason.
-        const handle = head.link === undefined ? await fs.open(file, "r") : undefined;
-        try {
-          yield headLine(head);
-          if (handle === undefined) continue;
-          for (let at = 0; at < head.size;) {
-            const buffer = Buffer.alloc(Math.min(256 * 1024, head.size - at));
-            const { bytesRead } = await handle.read(buffer, 0, buffer.length, at);
-            // The bytes sent are the bytes announced, whatever a run writes to the file meanwhile.
-            if (bytesRead === 0) buffer.fill(0);
-            const bytes = bytesRead === 0 ? buffer : buffer.subarray(0, bytesRead);
-            at += bytes.length;
-            yield bytes;
-          }
-        } finally {
-          await handle?.close();
-        }
-      }
-      yield headLine({ last: true });
-    } catch (error) {
-      yield headLine({ last: true, error: error instanceof Error ? error.message : String(error) });
-    }
-  };
-  await NodeStreamPromises.pipeline(source, to);
+  await NodeStreamPromises.pipeline(filesOf(from), to);
 };
 
 const made = async (folder: string): Promise<ReadonlyArray<HostMade>> => {
@@ -338,7 +400,7 @@ const made = async (folder: string): Promise<ReadonlyArray<HostMade>> => {
       const stat = await fs.stat(path).catch(outOfReach);
       if (stat === undefined || stat.size === 0) continue;
       const sent = copied.get(name);
-      if (sent?.size === stat.size && seconds(sent.at) === seconds(stat.mtimeMs)) continue;
+      if (sent?.size === stat.size && sameTime(sent.at, stat.mtimeMs)) continue;
       found.push({ path: name, name: entry.name, kind, at: stat.mtimeMs, size: stat.size });
     }
   };

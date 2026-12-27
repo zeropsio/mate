@@ -11,7 +11,8 @@ import * as Stream from "effect/Stream";
 import { admit, arrived } from "./attach.ts";
 import { forgetComputer } from "./client.ts";
 import { confine } from "./host/confine.ts";
-import { newestMade, plan, receive, wanted } from "./host/files.ts";
+import { copyName } from "./copyName.ts";
+import { filesOf, newestMade, plan, receive, wanted } from "./host/files.ts";
 import { labelOf, makeRuns } from "./host/runs.ts";
 import { makeScreen } from "./host/screen.ts";
 import { isFront, listOf, personWorking, pressRefused, withheldIn, workOver } from "./host/apps.ts";
@@ -40,7 +41,7 @@ import {
   keptComputers,
   reported,
 } from "./record.ts";
-import { openWhole } from "./whole.ts";
+import { openWhole, putWhereFree } from "./whole.ts";
 import type { WindowMessage } from "./windowWire.ts";
 import { computersState, make, pressOf, screenPoint } from "../ZeropsComputers.ts";
 
@@ -171,6 +172,96 @@ it("YC-COPYKEEPS: A copy that is cut changes nothing on the computer, and a whol
     expect(here()).toEqual({ "a.txt": "newer", "b.txt": "two", "built.txt": "made here" });
   }));
 
+// witness: apps/server/src/zerops/computer/host/files.ts | (to) => !came.has(to) → () => false
+it("YC-COPYMEANWHILE: A file saved on the computer while a copy is on its way stays, also one saved in the second of the last copy; breaks: a person's edit is replaced and nobody is told", () =>
+  withFolder(async (folder) => {
+    const own = NodePath.join(folder, "app", "a.txt");
+    const copy = async (text: string, at: number, meanwhile = () => {}) => {
+      const all: ReadonlyArray<FileHead> = [{ to: "a.txt", size: text.length, at, mode: 0o644 }];
+      const wants = await plan(folder, "app", all);
+      meanwhile();
+      return receive(
+        folder,
+        "app",
+        (async function* () {
+          if (wants.length > 0) yield Buffer.concat([headLine(all[0]!), Buffer.from(text)]);
+          yield headLine({ last: true, all });
+        })(),
+      );
+    };
+    await copy("one", 5_000);
+    // The same length, 680 ms after the time it came with.
+    NodeFS.writeFileSync(own, "two");
+    NodeFS.utimesSync(own, 5.68, 5.68);
+    const first = await copy("six", 9_000);
+    expect(first.kept).toEqual(["a.txt"]);
+    expect(NodeFS.readFileSync(NodePath.join(folder, first.in, "a.txt"), "utf8")).toBe("two");
+    // Nothing to send when it was planned, and saved before the last line came.
+    const stale = await copy("six", 9_000, () => NodeFS.writeFileSync(own, "the person's")).then(
+      () => "replaced",
+      (error: unknown) => error instanceof FilesCut,
+    );
+    expect([stale, NodeFS.readFileSync(own, "utf8")]).toEqual([true, "the person's"]);
+    // Twice in one second: the second never takes the first one's place in Changed here.
+    const again = await copy("ten", 11_000);
+    NodeFS.writeFileSync(own, "more of theirs");
+    const third = await copy("six", 12_000);
+    expect(NodeFS.readFileSync(NodePath.join(folder, again.in, "a.txt"), "utf8")).toBe(
+      "the person's",
+    );
+    expect(NodeFS.readFileSync(NodePath.join(folder, third.in, "a.txt"), "utf8")).toBe(
+      "more of theirs",
+    );
+  }));
+
+// witness: apps/server/src/zerops/computer/host/files.ts | (now.size === head.size && → (false &&
+it("YC-SHORTFILE: A file that is cut or rewritten while it is read fails the transfer; breaks: a render still being written comes back as a whole file filled up with zeros, or half old and half new", () =>
+  withFolder(async (folder) => {
+    const film = NodePath.join(folder, "film.mov");
+    const sent = async (meanwhile: () => void) => {
+      NodeFS.writeFileSync(film, Buffer.alloc(600 * 1024, 1));
+      let pieces = 0;
+      let whole = 0;
+      const ended = await readFiles(
+        (async function* () {
+          for await (const bytes of filesOf(film)) {
+            pieces += 1;
+            yield bytes;
+            // After its head and its first bytes.
+            if (pieces === 2) meanwhile();
+          }
+        })(),
+        async () => ({ write: async () => {}, end: async () => void (whole += 1) }),
+      ).then(
+        () => "whole",
+        (error: unknown) => error instanceof FilesCut,
+      );
+      return [ended, whole];
+    };
+    expect(await sent(() => NodeFS.truncateSync(film, 300 * 1024))).toEqual([true, 0]);
+    expect(
+      await sent(() => {
+        const file = NodeFS.openSync(film, "r+");
+        NodeFS.writeSync(file, Buffer.alloc(600 * 1024, 2));
+        NodeFS.closeSync(file);
+        NodeFS.utimesSync(film, 7, 7);
+      }),
+    ).toEqual([true, 0]);
+    // A log that only grows is sent as long as it was.
+    expect(await sent(() => NodeFS.appendFileSync(film, "more"))).toEqual(["whole", 1]);
+  }));
+
+// witness: apps/server/src/zerops/computer/copyName.ts | if (NodeFS.readFileSync(file, "utf8") === cwd) return name; → return name;
+it("YC-COPYNAME: Two folders of one name have a copy each on the computer, always the same one; breaks: the copy of one project removes the files of another", () =>
+  withFolder(async (folder) => {
+    const first = copyName(folder, "/var/www/shop/app");
+    const second = copyName(folder, "/var/www/admin/App");
+    expect(first).toBe("app");
+    expect(second).toMatch(/^App-[0-9a-f]{4}$/);
+    expect(copyName(folder, "/var/www/shop/app")).toBe(first);
+    expect(copyName(folder, "/var/www/admin/App")).toBe(second);
+  }));
+
 // witness: apps/server/src/zerops/computer/host/files.ts | if (old.has(to.slice(0, at).toLowerCase())) return true; → if (at < 0) return true;
 it("YC-COPYLINK: A folder that takes the place of a link comes whole; breaks: the copy says it is done and the folder is empty there", () =>
   withFolder(async (folder) => {
@@ -256,6 +347,39 @@ it("YC-GETWHOLE: A file brought back changes its own place only, and only once i
     expect(NodeFS.readFileSync(at("releases/film.mov"), "utf8")).toBe("new");
   }));
 
+// witness: apps/server/src/zerops/computer/whole.ts | now.mtimeMs === before.mtimeMs → now.mtimeMs > 0
+it("YC-GETMEANWHILE: A file saved in the Mate while the computer's is on its way stays, and both are there; breaks: an edit of the last minute is gone under a file that took a minute to come", () =>
+  withFolder(async (folder) => {
+    const at = (name: string) => NodePath.join(folder, name);
+    const bring = async (name: string, meanwhile: () => void) => {
+      const file = await openWhole(at(name), 5_000);
+      await file.write(Buffer.from("computer's"));
+      meanwhile();
+      return NodePath.basename(await file.end());
+    };
+    const save = (name: string, text: string) => () => NodeFS.writeFileSync(at(name), text);
+    save("a.txt", "one")();
+    NodeFS.utimesSync(at("a.txt"), 5, 5);
+    // As many bytes as before, in the same file.
+    expect(await bring("a.txt", save("a.txt", "two"))).toBe("a (from the computer).txt");
+    expect(await bring("a.txt", save("a.txt", "six"))).toBe("a (from the computer) 2.txt");
+    // Nothing was there when it was asked for.
+    expect(await bring("new.txt", save("new.txt", "mine"))).toBe("new (from the computer).txt");
+    expect(await bring("new.txt", () => {})).toBe("new.txt");
+    expect(
+      NodeFS.readdirSync(folder)
+        .toSorted()
+        .map((name) => [name, NodeFS.readFileSync(at(name), "utf8")]),
+    ).toEqual([
+      ["a (from the computer) 2.txt", "computer's"],
+      ["a (from the computer).txt", "computer's"],
+      ["a.txt", "six"],
+      ["new (from the computer).txt", "computer's"],
+      ["new.txt", "computer's"],
+    ]);
+    expect(putWhereFree(at("new.txt"), at("a.txt"))).toBe(false);
+  }));
+
 // witness: apps/server/src/zerops/computer/wire.ts | read += size; → read += size - PIECE_HEADER;
 it("YC-RESUME: A run's output read on after a dropped connection starts right after the last whole piece; breaks: a line of a long render is printed twice, or lost, when the VPN drops", () => {
   const all = Buffer.concat(["one", "two", "three"].map((text) => piece(OUT, Buffer.from(text))));
@@ -285,7 +409,7 @@ it("YC-LINE: The line connects a project whose id starts with a dash; breaks: th
   expect(windows).toMatch(/ '-abc' zcp2$/);
 });
 
-// witness: apps/server/src/zerops/computer/wire.ts | throw new FilesCut("The files did not all arrive: the connection was cut."); → return;
+// witness: apps/server/src/zerops/computer/wire.ts | throw new FilesCut(why); → return last!;
 it("YC-CUT: Files that stop coming before their last line are not taken for all of them; breaks: half a folder of renders is brought back and called done", async () => {
   const head: FileHead = { to: "a.txt", size: 1, at: 0, mode: 0o644 };
   const got: string[] = [];
@@ -315,19 +439,20 @@ it("YC-CUT: Files that stop coming before their last line are not taken for all 
   expect(over).toBe(true);
 });
 
-// witness: apps/server/src/zerops/computer/host/files.ts | mine.size !== file.size || → mine.size < 0 ||
+// witness: apps/server/src/zerops/computer/host/files.ts | !sameTime(mine.at, file.at) → Math.floor(mine.at / 1000) !== Math.floor(file.at / 1000)
 it("YC-WANTED: A copy sends the files that differ and no others; breaks: a changed file stays old on the computer, or every copy sends everything", () => {
   const sent: ReadonlyArray<FileHead> = [
     { to: "same", size: 3, at: 5_000, mode: 0o644 },
     { to: "longer", size: 4, at: 5_000, mode: 0o644 },
-    { to: "newer", size: 3, at: 9_000, mode: 0o644 },
+    // Edited in the very second of the last copy, to as many bytes.
+    { to: "newer", size: 3, at: 5_680, mode: 0o644 },
     { to: "new", size: 3, at: 5_000, mode: 0o644 },
     { to: "link", size: 0, at: 5_000, mode: 0o777, link: "same" },
     { to: "moved-link", size: 0, at: 5_000, mode: 0o777, link: "same" },
   ];
   const here = new Map<string, { size: number; at: number; link?: string }>([
-    // The computer keeps a time finer than a second.
-    ["same", { size: 3, at: 5_421 }],
+    // A disk gives a time back with a little less than it was told.
+    ["same", { size: 3, at: 4_999.9998 }],
     ["longer", { size: 3, at: 5_000 }],
     ["newer", { size: 3, at: 5_000 }],
     ["link", { size: 4, at: 1, link: "same" }],

@@ -270,6 +270,7 @@ const run = async (root: string): Promise<void> => {
     SYSTEM === "mac"
       ? makeApps({
           root,
+          workspace: place.workspace,
           node: NodeProcess.execPath,
           path: settings.path,
           listedAs: listedName(listedAs),

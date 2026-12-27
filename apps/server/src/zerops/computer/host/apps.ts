@@ -92,13 +92,14 @@ export const personWorking = (idle: number | undefined, now: number, lastDrive: 
 
 /**
  * Opens an app behind the person's windows, taking no focus. A .app path is the copy's build: a build
- * of it still running is quit first, or macOS would only bring the old one back. An app that
+ * of it still running is quit first, or macOS would only bring the old one back; `workspace` is the
+ * Mate's folder, its links followed, and an app that runs from anywhere else is the person's. An app that
  * activates itself on launch gets the front taken back for the app the person was in. Prints what the
  * window follows: the app's real path, or the bundle id or name as given.
  */
-export const openScript = (cwd: string, app: string): string => {
+export const openScript = (cwd: string, app: string, workspace: string): string => {
   const isPath = app.includes("/") || app.endsWith(".app");
-  const running = `ps -A -o pid= -o command= | P="$app/Contents/MacOS/" awk 'index($0, ENVIRON["P"]) { print $1 }'`;
+  const running = `ps -A -o pid= -o command= | P="$app/Contents/MacOS/" awk '{ pid = $1; sub(/^ *[0-9]+ /, "") } index($0, ENVIRON["P"]) == 1 { print pid }'`;
   const [open, key] = isPath
     ? [`open -g "$app"`, "bundlepath"]
     : BUNDLE_ID.test(app)
@@ -113,7 +114,8 @@ export const openScript = (cwd: string, app: string): string => {
           `cd ${quote(cwd)} || exit 66`,
           `[ -d "$app" ] || { printf '%s\\n' "No app at $app in the Mate's folder. Build it there first (computer run), or open an installed app by its bundle id or name." >&2; exit 66; }`,
           `app=$(cd "$app" && pwd -P)`,
-          `pids=$(${running})`,
+          // Any other copy of it that runs is the person's, with what they have not saved.
+          `case "$app" in ${quote(workspace)}/*) pids=$(${running});; *) pids=;; esac`,
           `if [ -n "$pids" ]; then kill $pids 2>/dev/null; i=0; while [ $i -lt 30 ] && [ -n "$(${running})" ]; do sleep 0.1; i=$((i + 1)); done; fi`,
         ]
       : []),
@@ -195,6 +197,8 @@ export const withheldIn = (said: string): ReadonlyArray<Permission> =>
 export interface AppsOptions {
   /** The program's own folder on this Mac. */
   readonly root: string;
+  /** The Mate's folder there: what lies in it is its own build. */
+  readonly workspace: string;
   readonly node: string;
   readonly path: string;
   /** What macOS calls the program in its questions and lists. */
@@ -562,8 +566,27 @@ export const makeApps = (options: AppsOptions) => {
     open: async (cwd: string, name: string, to: NodeStream.Writable) => {
       const no = refused();
       if (no !== undefined) return finish(to, NOT_ALLOWED_EXIT, no);
+      // Its own build is quit to open the new one, unless the person is in it just now.
+      const path = NodePath.resolve(cwd, name);
+      const build = NodeFS.existsSync(path) ? NodeFS.realpathSync(path) : undefined;
+      if (
+        build?.startsWith(options.workspace + NodePath.sep) &&
+        (await inUse()) &&
+        (await inFront(build))
+      ) {
+        return finish(
+          to,
+          IN_USE_EXIT,
+          "The person is using this app right now, and opening it again would quit it. Ask them, or wait until they step away.",
+        );
+      }
       if (!(await options.screen.take())) return finish(to, IN_USE_EXIT, LENT_WORDS);
-      const { code, stdout } = await tell("/bin/sh", ["-c", openScript(cwd, name)], to, env);
+      const { code, stdout } = await tell(
+        "/bin/sh",
+        ["-c", openScript(cwd, name, options.workspace)],
+        to,
+        env,
+      );
       options.screen.done(false);
       const opened = stdout.trim().split("\n").at(-1);
       if (code === 0 && opened) work(opened);

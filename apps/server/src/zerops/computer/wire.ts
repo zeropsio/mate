@@ -168,7 +168,7 @@ export interface Pressed {
 export interface FileHead {
   readonly to: string;
   readonly size: number;
-  /** Milliseconds, whole seconds as rsync compares them. */
+  /** Milliseconds, with what the disk keeps below one. A Mate or a connector from before sends whole seconds. */
   readonly at: number;
   readonly mode: number;
   readonly link?: string | undefined;
@@ -197,6 +197,7 @@ export const readFiles = async (
   let buffer: Buffer = Buffer.alloc(0);
   let open: Awaited<ReturnType<typeof onFile>> | undefined;
   let left = 0;
+  let name = "";
   let last: FilesEnd | undefined;
   for await (const chunk of source) {
     if (last !== undefined) continue;
@@ -223,10 +224,15 @@ export const readFiles = async (
       }
       open = await onFile(head);
       left = head.size;
+      name = head.to;
     }
   }
   if (last !== undefined) return last;
-  throw new FilesCut("The files did not all arrive: the connection was cut.");
+  const why =
+    open === undefined
+      ? "The files did not all arrive: the connection was cut."
+      : `${name} did not come whole: it is still being written there, or the connection was cut. Try again when it is done.`;
+  throw new FilesCut(why);
 };
 
 const ASK_EVERY_MS = 15_000;

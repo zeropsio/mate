@@ -65,6 +65,7 @@ import {
   readFiles,
   type RunEnd,
 } from "../zerops/computer/wire.ts";
+import { copyName } from "../zerops/computer/copyName.ts";
 import { openWhole } from "../zerops/computer/whole.ts";
 import { makeWindowReader } from "../zerops/computer/windowWire.ts";
 
@@ -116,6 +117,8 @@ interface Target {
   readonly record: ComputerRecord;
   readonly file: string;
   readonly socket: string;
+  /** What this directory is called there. */
+  readonly copy: () => string;
   /** What another command adds to mean this one too. */
   readonly on: string;
 }
@@ -127,6 +130,7 @@ const targetOf = (paths: ComputerPaths, on: string | undefined): Target => {
     record,
     file: paths.record(record.id),
     socket: paths.socket(record.id),
+    copy: () => copyName(paths.copies, process.cwd()),
     on: on === undefined ? "" : ` --on "${on}"`,
   };
 };
@@ -214,7 +218,7 @@ const endCode = (end: RunEnd): number => {
 
 const run = async (target: Target, line: string, label: string | undefined): Promise<number> => {
   const session = await connected(target);
-  const copy = NodePath.basename(process.cwd());
+  const copy = target.copy();
   const { id, copied } = await askJson<{ id: string; copied: boolean }>(session, "POST", "/runs", {
     line,
     copy,
@@ -262,7 +266,7 @@ const listed = (cwd: string): ReadonlyArray<FileHead> => {
     if (to === "" || to.endsWith("/")) return [];
     const stat = NodeFS.lstatSync(NodePath.join(cwd, to), { throwIfNoEntry: false });
     if (stat === undefined) return [];
-    const at = Math.floor(stat.mtimeMs / 1000) * 1000;
+    const at = stat.mtimeMs;
     if (stat.isSymbolicLink()) {
       return [{ to, size: 0, at, mode: 0o777, link: NodeFS.readlinkSync(NodePath.join(cwd, to)) }];
     }
@@ -273,7 +277,7 @@ const listed = (cwd: string): ReadonlyArray<FileHead> => {
 const copy = async (target: Target): Promise<number> => {
   const session = await connected(target);
   const cwd = process.cwd();
-  const name = NodePath.basename(cwd);
+  const name = target.copy();
   const files = listed(cwd);
   const path = `path=${encodeURIComponent(name)}`;
   const wanted = new Set(
@@ -318,7 +322,7 @@ const copy = async (target: Target): Promise<number> => {
 
 const get = async (target: Target, from: string, to: string | undefined): Promise<number> => {
   const session = await connected(target);
-  const ofCopy = `${NodePath.basename(process.cwd())}/${from}`;
+  const ofCopy = `${target.copy()}/${from}`;
   const fetch = (path: string) => ask(session, "GET", `/get?path=${encodeURIComponent(path)}`);
   const asked = await fetch(ofCopy)
     .catch((error: unknown) => {
@@ -362,9 +366,13 @@ const get = async (target: Target, from: string, to: string | undefined): Promis
     return {
       write: file.write,
       end: async () => {
-        await file.end();
+        const stands = await file.end();
         part = undefined;
-        if (count <= 20) console.log(path);
+        if (stands !== path) {
+          console.log(
+            `${path} changed here while it came, so that one stays. The computer's is ${stands}`,
+          );
+        } else if (count <= 20) console.log(path);
       },
     };
   }).catch(async (error: unknown) => {
@@ -449,8 +457,10 @@ const runComputer = async (args: ReadonlyArray<string>, baseDir: string): Promis
     case "stop":
       await askJson(await connected(target()), "DELETE", `/runs/${command.id}`);
       return 0;
-    case "open":
-      return app(target(), "/open", { app: command.app, copy: NodePath.basename(process.cwd()) });
+    case "open": {
+      const meant = target();
+      return app(meant, "/open", { app: command.app, copy: meant.copy() });
+    }
     case "device":
       return app(target(), "/device", { words: command.words });
     case "screenshot":

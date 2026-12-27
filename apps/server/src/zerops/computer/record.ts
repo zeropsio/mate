@@ -53,6 +53,8 @@ export const computerPaths = (baseDir: string) => {
     dir,
     record: (id: string) => `${dir}/${id}.json`,
     socket: (id: string) => `${dir}/${id}.sock`,
+    /** Which directory of the Mate has which name on its computers. */
+    copies: `${dir}/copies`,
     /** There once its connection was ended here: a missing record alone never sends a computer away. */
     ended: (id: string) => `${dir}/${id}.ended`,
   };
