@@ -88,6 +88,23 @@ it("ZV-ENV-UNREAD: a value asked for in production whose variables could not be 
   ).toBe("Didn't ask for MAIL_KEY: Shop production's vault could not be read");
 });
 
+// witness: packages/client-runtime/src/zerops/model/builders/simple.ts | if (readObject(document?.brought) !== undefined) return { unasked: "brought" }; →
+it("ZV-ENV-BROUGHT: a value main's recipe brings reads as coming with it, and says nobody was asked; breaks: the conversation draws a card that asks a person for a value nobody needs from them", () => {
+  const read = callRead(
+    "zerops_propose_env",
+    { environment: "production", scope: "project", key: "MAIL_KEY", secret: true },
+    {
+      brought: {
+        key: "MAIL_KEY",
+        environment: { kind: "production", projectId: "p-prod", name: "Shop production" },
+      },
+    },
+  );
+  expect(operationLineWords(read)).toBe(
+    "Didn't ask for MAIL_KEY: the recipe brings it to Shop production",
+  );
+});
+
 // witness: packages/client-runtime/src/zerops/model/builders/simple.ts | SENSITIVE_NAME.test(name) && !SETTING_NAME.test(name) → SENSITIVE_NAME.test(name)
 it("ZV-SETTING-NAME: before zcp answers, a name that ends in what it says about a secret is asked for as a plain value; breaks: the card hides a setting while it is typed and shows it once zcp answers", () => {
   const sensitive = (key: string) =>

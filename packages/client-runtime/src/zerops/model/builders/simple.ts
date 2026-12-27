@@ -276,6 +276,7 @@ function unaskedOf(
 ): Pick<ZeropsVaultRequest, "unasked" | "alreadyAsked"> {
   if (readObject(document?.alreadySet) !== undefined)
     return { unasked: document?.leftEmpty === true ? "leftEmpty" : "alreadySet" };
+  if (readObject(document?.brought) !== undefined) return { unasked: "brought" };
   if (readObject(document?.unread) !== undefined) return { unasked: "unread" };
   if (readString(document?.declined) !== undefined) return { unasked: "declined" };
   const alreadyAsked = readString(document?.alreadyAsked);
@@ -296,7 +297,11 @@ function readEnvironmentSecretAsk(
   const scope = readInputString(input, "scope")?.trim() === "service" ? "service" : "project";
   const key = readInputString(input, "key")?.trim() || undefined;
   const already = readObject(document?.alreadySet);
-  const answered = already ?? readObject(document?.unread) ?? readObject(document?.requested);
+  const answered =
+    already ??
+    readObject(document?.brought) ??
+    readObject(document?.unread) ??
+    readObject(document?.requested);
   const reason = readInputString(input, "reason");
   const label =
     typeof answered?.label === "string" && answered.label !== "" ? answered.label : undefined;
