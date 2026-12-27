@@ -434,6 +434,26 @@ it("GA-HQ-READS: One more question the client asks HQ beside its stream is refus
   expect(checkOwnerMap(asks(board, board), base)).toHaveLength(1);
 });
 
+// witness: scripts/check-owner-map.ts | const path = named.split("?")[0]!; → const path = named;
+it("GA-HQ-READ-PATH: A question the client asks HQ is named by its method and path, whatever its query, and an address no path can be read from keeps its whole text; breaks: one more filter of a page HQ already answers is refused as a new question, or two addresses unlike each other count as one", () => {
+  const client = "packages/client-runtime/src/zerops/hq/client.ts";
+  const asks = (...calls: ReadonlyArray<string>) =>
+    inspectOwnerMap([], new Map([[client, calls.join("\n")]]), []);
+  const before =
+    'authorized(before === null ? "/api/activity" : `/api/activity?before=${encodeURIComponent(before)}`);';
+  const now = 'authorized(query === "" ? "/api/activity" : `/api/activity?${query}`);';
+  const base = baselineOf(asks(before));
+  expect(Object.keys(base.hqReads)).toEqual([`${client} GET /api/activity`]);
+  expect(checkOwnerMap(asks(now), base)).toEqual([]);
+  expect(checkOwnerMap(asks(now, 'authorized("/api/activity?by=people");'), base)).toHaveLength(1);
+  expect(
+    checkOwnerMap(asks('authorized(people ? "/api/activity" : "/api/people");'), base),
+  ).toEqual([expect.stringContaining('GET people ? "/api/activity" : "/api/people",')]);
+  const held = baselineOf(asks("authorized(`${changes}?by=people`);"));
+  expect(Object.keys(held.hqReads)).toEqual([`${client} GET {}?by=people`]);
+  expect(checkOwnerMap(asks("authorized(`${mates}?by=mate`);"), held)).toHaveLength(1);
+});
+
 // witness: scripts/check-owner-map.ts | finding.count === 1 && askedByASheet.has(key) → finding.count === 1
 it("GA-HQ-SHEET-READ: The one question a press's sheet asks HQ, a rollback's plan, passes by its name, once; breaks: its exception lets any page ask HQ beside its stream", () => {
   const client = "packages/client-runtime/src/zerops/hq/client.ts";

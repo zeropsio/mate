@@ -40,7 +40,7 @@ interface Inspection {
   readonly mapProblems: ReadonlyArray<string>;
   readonly exports: ReadonlyMap<string, Finding>;
   readonly clones: ReadonlyMap<string, Finding>;
-  /** What the client asks HQ over HTTP, beside its stream: each path read, by the file that reads it. */
+  /** What the client asks HQ over HTTP, beside its stream: each method and path read, by the file that reads it. */
   readonly hqReads: ReadonlyMap<string, Finding>;
 }
 
@@ -232,12 +232,31 @@ const hqClient = "packages/client-runtime/src/zerops/hq/";
 /** The questions HQ is asked beside the stream by a press's sheet, never by a page's opening: once each, with why. */
 const askedByASheet: ReadonlyMap<string, string> = new Map([
   [
-    `${hqClient}client.ts {}/{}/rollback`,
+    `${hqClient}client.ts GET {}/{}/rollback`,
     "HQ computes a rollback's plan from what Zerops runs at that moment; only its sheet asks, while it offers the press (rollbackPlanAsked)",
   ],
 ]);
 
-/** The questions of one source of HQ's client: its `authorized` calls that name no method. */
+/** An address's text, each interpolation as `{}`; undefined for an expression. */
+function addressText(address: Node): string | undefined {
+  if (address.type === "TemplateLiteral")
+    return address.quasis.map(({ value }) => value.cooked ?? "").join("{}");
+  return address.type === "Literal" ? String(address.value) : undefined;
+}
+
+/** The path an address asks, without its query; undefined where its text or its two choices name no one path. */
+function addressPath(address: Node): string | undefined {
+  if (address.type === "ConditionalExpression") {
+    const path = addressPath(address.consequent);
+    return path === addressPath(address.alternate) ? path : undefined;
+  }
+  const named = addressText(address);
+  if (named === undefined) return undefined;
+  const path = named.split("?")[0]!;
+  return /\w/u.test(path) ? path : undefined;
+}
+
+/** The questions of one source of HQ's client, by method and path: its `authorized` calls that name no method, so GET. */
 function hqReadsIn(path: string, source: string, program: Program): ReadonlyArray<string> {
   const reads: string[] = [];
   new Visitor({
@@ -245,12 +264,8 @@ function hqReadsIn(path: string, source: string, program: Program): ReadonlyArra
       if (callee.type !== "Identifier" || callee.name !== "authorized" || !address) return;
       if (init !== undefined && /\bmethod\b/u.test(source.slice(init.start, init.end))) return;
       const named =
-        address.type === "TemplateLiteral"
-          ? address.quasis.map(({ value }) => value.cooked ?? "").join("{}")
-          : address.type === "Literal"
-            ? String(address.value)
-            : source.slice(address.start, address.end);
-      reads.push(named);
+        addressPath(address) ?? addressText(address) ?? source.slice(address.start, address.end);
+      reads.push(`GET ${named}`);
     },
   }).visit(program);
   return reads;
