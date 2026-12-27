@@ -894,7 +894,7 @@ it("DG-DRIVERS: Every driver's read of a page, read of some of its lines, edit, 
         }),
         part,
       ],
-      // Codex, from code alone (its app-server's item schema, CodexAdapter's payload).
+      // Codex: codex-cli 0.142.5's own app-server schema (`codex app-server generate-json-schema`), CodexAdapter's payload.
       [
         "codex shell",
         shown("codex", "t-codex", "command_execution", {
