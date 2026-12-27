@@ -9,7 +9,9 @@ import {
   settingsOf,
   limitsOf,
   linesOn,
+  linesStanding,
   PLATFORM_LIMITS,
+  answersKnown,
   shapesSaying,
   type PlanEdits,
   type PlanService,
@@ -207,13 +209,15 @@ describe("productionPlan", () => {
   });
 
   // witness: apps/web/src/zerops/productionPlan.logic.ts |     if (!both && choice.shape === "available") return []; →     if (both && choice.shape === "available") return [];
-  it("CDS-PLAN-GIVES: High availability is an answer only where it would keep some part online that Standard does not, or while that is not known yet; breaks: a person pays $10 more a month for an app that goes offline just the same", () => {
+  it("CDS-PLAN-GIVES: High availability is an answer only where it would keep some part online that Standard does not, or where nobody could say; breaks: a person pays $10 more a month for an app that goes offline just the same", () => {
     const shapes: ReadonlyArray<PutLiveShapeChoice> = [
       { shape: "small", title: "Standard", figures: "" },
       { shape: "available", title: "High availability", figures: "" },
     ];
     const answers = (...services: ReadonlyArray<PlanService>) =>
-      shapesSaying(shapes, services, {})?.map(({ shape }) => shape);
+      shapesSaying(shapes, services, {}, answersKnown("unknown", true, services))?.map(
+        ({ shape }) => shape,
+      );
     expect(answers(files)).toEqual(["small"]);
     expect(answers(old, search)).toEqual(["small"]);
     expect(answers(files, db)).toEqual(["small", "available"]);
@@ -222,8 +226,38 @@ describe("productionPlan", () => {
     expect(answers(unread)).toEqual(["small", "available"]);
   });
 
+  // witness: apps/web/src/zerops/productionPlan.logic.ts |   return read ?? (checking ? kept : undefined); →   return checking ? kept : undefined;
+  it("CDS-PLAN-LINES-READ: What the review says of the merged code stands from the render it answers in, an older merge's only while the newer is read; breaks: for one render the review has answered and says nothing, and Put live asks a question the project does not have", () => {
+    const old = { of: "a" };
+    const now = { of: "b" };
+    const of = "b";
+    expect(linesStanding({ of, kept: undefined, read: now, checking: false })).toBe(now);
+    expect(linesStanding({ of, kept: old, read: now, checking: false })).toBe(now);
+    expect(linesStanding({ of, kept: old, read: undefined, checking: true })).toBe(old);
+    expect(linesStanding({ of, kept: old, read: undefined, checking: false })).toBeUndefined();
+    expect(linesStanding({ of, kept: now, read: undefined, checking: false })).toBe(now);
+  });
+
+  // witness: apps/web/src/zerops/productionPlan.logic.ts |   if (before === "both" || !read) return before; →   if (before === "both") return before;
+  it("CDS-PLAN-KNOWN: No answer, price or question is said before everything it stands on is read, two answers once asked stay whatever is read later, and one becomes two with a newer merge; breaks: Put live asks how the app should run, then takes the question away", () => {
+    const shapes: ReadonlyArray<PutLiveShapeChoice> = [
+      { shape: "small", title: "Standard", figures: "" },
+      { shape: "available", title: "High availability", figures: "" },
+    ];
+    const { line: _line, ...unread } = files;
+    for (const services of [[], [unread], [unread, db], [files], [app]]) {
+      const known = answersKnown("unknown", false, services);
+      expect(shapesSaying(shapes, services, {}, known)).toBeUndefined();
+    }
+    expect(answersKnown("unknown", true, [files])).toBe("one");
+    expect(answersKnown("one", false, [app])).toBe("one");
+    expect(answersKnown("one", true, [app])).toBe("both");
+    expect(answersKnown("both", true, [files])).toBe("both");
+    expect(shapesSaying([], [], {}, "unknown")).toEqual([]);
+  });
+
   // witness: apps/web/src/zerops/productionPlan.logic.ts |     total: services.some(unread) ? undefined : total, →     total,
-  it("CDS-PLAN-LINES: Each runtime takes the line HQ's review names for it, none where it names no row, one says its reason beside its number, and until the review answers no runtime has a number and no answer for customers a price; breaks: a person reads 1 container before anyone knows, or a part runs one with no word why", () => {
+  it("CDS-PLAN-LINES: Each runtime takes the line HQ's review names for it, none where it names no row, one says its reason beside its number, and where no review answered no runtime has a number and no answer for customers a price; breaks: a person reads 1 container before anyone knows, or a part runs one with no word why", () => {
     const said = (services: ReadonlyArray<PlanService>) =>
       productionPlan(services, "available", {}).rows.map(({ why, parts }) => why ?? parts[0]);
     const bare = [app, files, old].map((service) => ({ ...service, line: undefined }));
@@ -247,7 +281,7 @@ describe("productionPlan", () => {
       { shape: "available", title: "", figures: "" },
     ];
     const prices = (services: ReadonlyArray<PlanService>) =>
-      shapesSaying(shapes, services, {})?.map(({ from }) => from !== undefined);
+      shapesSaying(shapes, services, {}, "both")?.map(({ from }) => from !== undefined);
     expect(prices(bare)).toEqual([true, false]);
     expect(prices(read)).toEqual([true, true]);
   });

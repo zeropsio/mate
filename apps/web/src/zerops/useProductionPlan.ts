@@ -9,6 +9,7 @@ import type { PutLiveShapeChoice } from "./putLive.logic";
 type ProductionShape = PutLiveShapeChoice["shape"];
 
 import {
+  answersKnown,
   editPlan,
   productionPlan,
   shapesSaying,
@@ -33,6 +34,8 @@ export function useProductionPlan(
   first: ProductionShape,
   firstEdits: PlanEdits = {},
   shapes?: ReadonlyArray<PutLiveShapeChoice>,
+  /** HQ's review answered, or could not (`answersRead`). */
+  read = true,
 ): ProductionPlanState {
   const [shape, pick] = useState<ProductionShape>(first);
   const [edits, setEdits] = useState<PlanEdits>(firstEdits);
@@ -40,7 +43,7 @@ export function useProductionPlan(
   return {
     shape,
     plan,
-    shapes: shapesSaying(shapes, services, edits),
+    shapes: shapesSaying(shapes, services, edits, answersKnown("unknown", read, services)),
     pick,
     edit: (hostname, change) => {
       const service = services.find((each) => each.hostname === hostname);

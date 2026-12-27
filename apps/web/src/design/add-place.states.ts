@@ -139,7 +139,12 @@ export default {
     },
     {
       id: "plan-unread",
-      label: "Put live while HQ's review is read: no number and no total yet",
+      label:
+        "Put live before it is known whether there is anything to ask: the answer's room, no word of it",
+    },
+    {
+      id: "plan-unanswered",
+      label: "Put live where HQ's review did not answer: both ways, the dearer one with no price",
     },
     {
       id: "plan-max",
@@ -166,10 +171,6 @@ export default {
     {
       id: "public-none",
       label: "Put live with every part closed: nobody outside opens it",
-    },
-    {
-      id: "public-reading",
-      label: "Put live with several parts while HQ reads who can reach them: the row's room held",
     },
     { id: "live-sending", label: "First release pressed: on its way to HQ" },
     { id: "live-creating", label: "Production being created: its row opens its steps" },

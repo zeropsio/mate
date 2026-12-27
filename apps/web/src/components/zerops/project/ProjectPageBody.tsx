@@ -61,6 +61,7 @@ import { useOpenReview } from "~/zerops/review";
 import { useStageUpdate } from "~/zerops/useStageUpdate";
 import { OutsideProductionForm, type OutsideControl } from "./OutsideProduction";
 import { useProductionSlot } from "~/zerops/putLive";
+import { FirstReleaseAhead } from "~/zerops/useFirstReleaseReads";
 import { ProductionRow } from "../ProductionRow";
 import { MERGING_TITLE } from "../projectMerging/projectMerging.logic";
 import { flowProjectIds } from "../projects/ProjectCards";
@@ -650,6 +651,8 @@ function ProjectPlaces<T>({
       data-zerops-surface="project-places"
       title="Production and stage"
     >
+      {/* Put live opens on an answer: what it asks is read while its press stands here. */}
+      {productionSlot.slot.kind === "offer" ? <FirstReleaseAhead groupId={groupId} /> : null}
       <Card>
         {!facts.declared ? (
           lines.length === 0 ? (

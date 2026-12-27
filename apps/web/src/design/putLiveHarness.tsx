@@ -998,7 +998,9 @@ function Sheet() {
               <ZeropsUnplacedProject projectId="0f1e2d3c4b5a69788796a5b4c3d2e1f0" />
             ) : undefined
           }
-          chosen={shapesSaying(shapes, SHEET_PLAN, {})?.find((choice) => choice.shape === shape)}
+          chosen={shapesSaying(shapes, SHEET_PLAN, {}, "both")?.find(
+            (choice) => choice.shape === shape,
+          )}
           place={{ groupId: "g-1", environmentId: "production" }}
           onChange={noop}
           onClose={noop}

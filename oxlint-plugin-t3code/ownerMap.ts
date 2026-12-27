@@ -1315,13 +1315,14 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       `${WEB}/zerops/useProductionPlan.ts`,
       `${WEB}/zerops/publicParts.logic.ts`,
       `${WEB}/zerops/usePublicParts.ts`,
+      `${WEB}/zerops/useFirstReleaseReads.ts`,
     ],
     answer: [
       "ElsewhereRepositories",
+      "FirstReleaseAhead",
       "PRODUCTION_SLOT_WORDS",
       "PUT_LIVE_AFTER_CREATION",
       "ProductionSlot",
-      "PublicPartsRead",
       "PutLiveService",
       "PutLiveShapeChoice",
       "PutLiveSheetView",
@@ -1333,7 +1334,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "usePublicParts",
     ],
     derive: [],
-    read: "production's row reads `useProductionSlot`, the sheet `usePutLiveSheet`, and the app bar `usePutLiveStanding`",
+    read: "production's row reads `useProductionSlot`, the sheet `usePutLiveSheet`, and the app bar `usePutLiveStanding`; a page offering Put live holds the sheet's reads by `FirstReleaseAhead`",
   },
   {
     // The conversation's head: the button's count and the panel's groups come from one view of the

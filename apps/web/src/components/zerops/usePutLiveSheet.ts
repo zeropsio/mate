@@ -5,11 +5,7 @@
  * other answer, *Already live elsewhere…* (who may say so, and the repositories Mate may push to);
  * and the Git form's inputs for a repository's branch. The sheet's faces draw this answer.
  */
-import {
-  applicationEnvironments,
-  openFrontDoor,
-  recipeTierRunning,
-} from "@t3tools/client-runtime/zerops";
+import { openFrontDoor } from "@t3tools/client-runtime/zerops";
 import { RELEASE_STEPS_AHEAD } from "@t3tools/client-runtime/zerops/work/releaseSteps";
 import type {
   ProcessPress,
@@ -17,7 +13,6 @@ import type {
 } from "@t3tools/client-runtime/zerops/work/processSteps";
 import { failedDeployWayOut, wayOutInputOf } from "@t3tools/client-runtime/zerops/flow";
 import { useAtomValue } from "@effect/atom-react";
-import { appWideOperation, placeStartHeld } from "@t3tools/client-runtime/data";
 import { problemSaid, problemsFix } from "@t3tools/client-runtime/zerops/hq";
 import { useMemo, useState } from "react";
 
@@ -37,13 +32,12 @@ import {
 import { placeLineAtom } from "~/zerops/applicationFlow";
 import { useAskMateToFix } from "~/zerops/fixRequest";
 import { useFixMates } from "~/zerops/fixMates";
-import { useCompactProjectFlows, useMateNames, useProductionPlace } from "~/zerops/projectFlows";
-import { useProjectInventoryEntry } from "~/zerops/projectsInventory";
+import { useMateNames, useProductionPlace } from "~/zerops/projectFlows";
 import { usePutLiveStanding } from "~/zerops/putLive";
 import {
   firstFindingsOf,
+  answersRead,
   firstReleaseOf,
-  firstReviewWanted,
   makerOf,
   mayStillOpen,
   putLiveAddressFollows,
@@ -52,36 +46,30 @@ import {
   putLiveCause,
   reviewMoved,
   putLiveCorePackage,
-  putLivePlanServices,
-  putLiveServices,
-  putLiveShapes,
   putLiveSheetOf,
   startRefusalStands,
   type PutLiveShapeChoice,
   type PutLiveStanding,
 } from "~/zerops/putLive.logic";
-import { useReleaseServicePlan } from "~/zerops/useReleaseServicePlan";
 import {
   editPlan,
   keptForGood,
   linesOn,
+  linesStanding,
   productionPlan,
   productionServicesOf,
   shapesSaying,
-  limitsOf,
+  answersKnown,
+  type AnswersKnown,
   type PlanEdits,
   type ServiceSettings,
 } from "~/zerops/productionPlan.logic";
 import { usePublicParts } from "~/zerops/usePublicParts";
-import { useServiceTypeLimits } from "~/zerops/useServiceTypeLimits";
-import { useApplicationEnvironmentFacts, useEnvironmentOffers } from "~/zerops/useAddEnvironment";
+import { useFirstReleaseReads } from "~/zerops/useFirstReleaseReads";
 import { useAppOutsideProduction } from "~/zerops/useAppOutsideProduction";
-import { useAppWork } from "~/zerops/useAppWork";
-import { applicationOperationAtom } from "~/zerops/useEnvironmentOperation";
 import { useNowMs, useSecondsNowMs } from "~/zerops/useNowMs";
 import { usePlaceAddresses } from "~/zerops/usePlaceAddresses";
 import { releaseOfferRows, reviewRowsOf, useReleaseSheetReader } from "~/zerops/useReleaseSheet";
-import { useZeropsGroupRecipe } from "~/zerops/useZeropsGroupRecipe";
 import { releaseFailureFix, wayOutStepPresses } from "~/zerops/releaseSheet.logic";
 import { useReleaseWayOut } from "~/zerops/useReleaseWayOut";
 import { useZeropsReviewMates } from "~/zerops/useZeropsReviewMates";
@@ -89,17 +77,11 @@ import { writeTrouble } from "~/zerops/zeropsWrite";
 import { useOperationPresses } from "~/zerops/useOperationPresses";
 import { endOperationIntent } from "./ZeropsOperationEnd.logic";
 
-const NOTHING_ON_MAIN = "Nothing is merged yet, so there is nothing to release.";
-const RECIPE_READING = "Reading how the project runs…";
-const SETUP_MISSING =
-  "The project has no setup files for production yet: ask the Mate to add them.";
 /** What the reader's Mate is asked where Production has no setup files. */
 const SETUP_ASK = {
   what: "The project has no setup files for production yet",
   ask: "Add them in a change, so it can be put live.",
 } as const;
-const SETUP_UNREADABLE = "Mate can't read the setup files right now.";
-const READING_WHAT_GOES_LIVE = "Reading what goes live…";
 
 type PutLiveIntent = Extract<
   Parameters<AccountOperations["submit"]>[0],
@@ -140,16 +122,6 @@ export type ElsewhereRepositories = NonNullable<
 >;
 
 export function usePutLiveSheet(groupId: string) {
-  const entry = useProjectInventoryEntry(groupId);
-  const flow = useCompactProjectFlows(useMemo(() => [groupId], [groupId])).flows.get(groupId);
-  const environmentFacts = useApplicationEnvironmentFacts();
-  const environments = useMemo(
-    () => applicationEnvironments(environmentFacts(groupId, flow)),
-    [groupId, environmentFacts, flow],
-  );
-  const offers = useEnvironmentOffers()(groupId);
-  const recipe = useZeropsGroupRecipe({ appId: groupId, tier: "production", enabled: true });
-  const operation = useAtomValue(applicationOperationAtom(groupId));
   const operations = useAccountOperations();
   const outside = useAppOutsideProduction(groupId);
   const orgId = useAccountOrgId();
@@ -173,13 +145,23 @@ export function usePutLiveSheet(groupId: string) {
   // How production runs, as picked; until then Standard, the lower cost (Karel 12-20 19:24:
   // a press held for an unpicked answer reads as broken, never as a choice to make).
   const [picked, setShape] = useState<PutLiveShapeChoice["shape"] | undefined>(undefined);
-  const project = entry?.group.name ?? "The project";
-  const work = useAppWork(groupId);
   const mates = useZeropsReviewMates(groupId);
   const mateNames = useMateNames();
   const now = useNowMs();
   const { viewer, nameOf, personOf, readerAt } = useReleaseSheetReader();
   const reader = readerAt(now);
+  // What the window's answer stands on, which the project's page already asked for.
+  const reads = useFirstReleaseReads(groupId, {
+    standing,
+    picked,
+    refused:
+      press.kind === "refused" && press.problems === undefined && press.moved !== true
+        ? press.reason
+        : undefined,
+  });
+  const { entry, flow, offers, recipe, work, shapes, shape, planServices, creates } = reads;
+  const { placed, hold, reading, nothingMerged, offered, wanted, firstReview } = reads;
+  const project = entry?.group.name ?? "The project";
   const release = flow?.release;
   const offeredChanges = useMemo(() => {
     const rows = releaseOfferRows(work);
@@ -195,35 +177,8 @@ export function usePutLiveSheet(groupId: string) {
     readonly at: number;
   }>();
   const pressedAt = went?.at;
-  const creates = useMemo(
-    () => (recipe.tier === undefined ? undefined : putLiveServices(recipe.tier.yaml)),
-    [recipe.tier],
-  );
-  const shapes = useMemo(
-    () => (recipe.tier === undefined ? undefined : putLiveShapes(recipe.tier.yaml)),
-    [recipe.tier],
-  );
-  const shape = picked ?? (shapes !== undefined && shapes.length > 0 ? "small" : undefined);
   // Each service's settings as the person set them over the answer (Karel 12-21 14:39, 14:40): the
   // press creates production with them.
-  // Each within what Zerops lets this organization set its type to.
-  const planTypes = useMemo(
-    () =>
-      recipe.tier === undefined
-        ? []
-        : (recipeTierRunning(recipe.tier.yaml) ?? []).map((service) => service.type),
-    [recipe.tier],
-  );
-  const typeLimits = useServiceTypeLimits(planTypes);
-  const planServices = useMemo(
-    () =>
-      recipe.tier === undefined
-        ? []
-        : putLivePlanServices(recipe.tier.yaml, (type) =>
-            limitsOf(typeLimits.of(type), typeLimits.freeTier),
-          ),
-    [recipe.tier, typeLimits],
-  );
   const [planEdits, setPlanEdits] = useState<PlanEdits>({});
   // Asked to fix what HQ found: the reader's own Mate in the project, the one they used last (`fixMates.ts`).
   const [asker] = useFixMates({ projectId: groupId, groupId });
@@ -239,58 +194,10 @@ export function usePutLiveSheet(groupId: string) {
   const version = useAtomValue(placeLineAtom(groupId)).production?.version;
   // Its release's failed step offers the way out a release's sheet offers, from the same facts.
   const wayOut = useReleaseWayOut(flow, production?.release?.tag);
-  const placed = environments.tiers.production || release?.releaseTarget !== undefined;
-  // HQ's admission, as every press reads it (`placeStartHeld`): the project's rename or deletion
-  // refuses this start (`operation_in_flight`); a Stage being created goes on beside it. Its own
-  // put-live is this sheet's run (`standing`), never its hold.
-  const otherSetup = placeStartHeld(
-    { appName: entry?.group.name, places: [], appOperation: appWideOperation({ operation }) },
-    { act: "put-live" },
-  );
-  const hold =
-    recipe.state === "loading"
-      ? RECIPE_READING
-      : recipe.state === "absent"
-        ? SETUP_MISSING
-        : recipe.state === "unreadable"
-          ? SETUP_UNREADABLE
-          : otherSetup !== undefined
-            ? otherSetup
-            : work.answer === undefined || flow === undefined
-              ? READING_WHAT_GOES_LIVE
-              : release?.groupHead === undefined || release.entries.length === 0
-                ? NOTHING_ON_MAIN
-                : press.kind === "refused" && press.problems === undefined && press.moved !== true
-                  ? press.reason
-                  : undefined;
-  // Read once what main holds is: no head, or none of its entries merged.
-  const nothingMerged =
-    work.answer !== undefined &&
-    flow !== undefined &&
-    (release?.groupHead === undefined || release.entries.length === 0);
   const gitOffered = git?.offered.add === true;
-  const offered =
-    environments.production.kind === "offered" ||
-    // Again after a stop: HQ's Put live verdict itself, never the Git setup offered beside it.
-    (standing.kind === "failed" && (offers?.zerops?.production ?? offers?.production) === true);
-  // HQ's review of the first release, before anything is set up: production is set up only for a
-  // release that can go out. Asked while the sheet could offer Put live, with who it is for.
-  const wanted = firstReviewWanted({
-    standing,
-    placed,
-    offered,
-    hold,
-  });
-  const firstReview = useReleaseServicePlan(
-    flow,
-    release?.suggestion,
-    wanted,
-    work.answer?.release?.candidate ?? undefined,
-    shape,
-  );
   // How many containers each part can run, and who can reach it, is the merged code's, whoever
-  // production is for: held while the other answer's review is read, so no row loses its number on a
-  // change of answer.
+  // production is for: held while another review is read, the other answer's or a newer merge's, so
+  // no row loses its number.
   const mergedKey =
     release === undefined
       ? ""
@@ -299,21 +206,13 @@ export function usePutLiveSheet(groupId: string) {
           ...release.entries.map(({ service, commit }) => `${service}@${commit}`),
         ].join();
   const reviewed = firstReview.view.kind === "ready" ? firstReview.view.plan : undefined;
-  const [lines, setLines] = useState<{
+  const [kept, setLines] = useState<{
     readonly of: string;
     readonly containers: NonNullable<typeof reviewed>["containers"];
     readonly answered: NonNullable<typeof reviewed>["public"];
   }>();
-  if (reviewed !== undefined && lines?.of !== mergedKey)
+  if (reviewed !== undefined && kept?.of !== mergedKey)
     setLines({ of: mergedKey, containers: reviewed.containers, answered: reviewed.public });
-  const services = useMemo(
-    () => linesOn(planServices, lines?.of === mergedKey ? lines.containers : undefined),
-    [lines, mergedKey, planServices],
-  );
-  const plan =
-    shape === undefined || services.length === 0
-      ? undefined
-      : productionPlan(services, shape, planEdits);
   const first = {
     wanted,
     reviewing: firstReview.owner,
@@ -324,13 +223,40 @@ export function usePutLiveSheet(groupId: string) {
         : undefined,
   };
   const firstRelease = firstReleaseOf(first);
-  const publicParts = usePublicParts({
-    answered: lines?.of === mergedKey ? lines.answered : undefined,
-    reading:
-      firstRelease === "checking" &&
-      lines?.of !== mergedKey &&
-      services.filter(({ managed }) => !managed).length > 1,
+  const said = linesStanding({
+    of: mergedKey,
+    kept,
+    read:
+      reviewed === undefined
+        ? undefined
+        : { of: mergedKey, containers: reviewed.containers, answered: reviewed.public },
+    checking: firstRelease === "checking",
   });
+  const services = useMemo(
+    () => linesOn(planServices, said?.containers),
+    [planServices, said?.containers],
+  );
+  const plan =
+    shape === undefined || services.length === 0
+      ? undefined
+      : productionPlan(services, shape, planEdits);
+  // Whether there is anything to ask, once everything that could take the question back is read.
+  const [asked, setAsked] = useState<AnswersKnown>("unknown");
+  const known = answersKnown(
+    asked,
+    answersRead({
+      limits: reads.limitsRead,
+      reading,
+      told: offers !== null,
+      offered,
+      wanted,
+      firstRelease,
+    }),
+    services,
+  );
+  // What HQ does not offer (yet) it never reviewed: nothing to stand by once it does.
+  if (offered && known !== asked) setAsked(known);
+  const publicParts = usePublicParts(known === "unknown" ? undefined : said?.answered);
   // What HQ found, the start's own refusal first while no newer review answered.
   const findings = firstFindingsOf(first);
   // Pressed here: the run stands from the press until HQ shows it, on any device.
@@ -358,12 +284,13 @@ export function usePutLiveSheet(groupId: string) {
     shapes: shapes?.length,
     shape,
     hold,
-    reading: hold === RECIPE_READING || hold === READING_WHAT_GOES_LIVE,
+    reading,
     elsewhereOffered: outside.editable === true || gitOffered,
     readerId: viewer,
     nameOf,
     asker: asker?.name,
-    firstRelease,
+    // Never a press over an answer still on its way.
+    firstRelease: known === "unknown" && firstRelease === "clear" ? "checking" : firstRelease,
     release:
       production?.release == null
         ? undefined
@@ -519,10 +446,7 @@ export function usePutLiveSheet(groupId: string) {
       ? { opening: true as const }
       : {}),
   };
-  const shaped = shapesSaying(shapes, services, planEdits);
-  // Picked before its setup said it would keep nothing more online: the answer that is left stands.
-  if (picked !== undefined && shaped?.some((choice) => choice.shape === picked) === false)
-    setShape(undefined);
+  const shaped = shapesSaying(shapes, services, planEdits, known);
   // The Zerops project the press makes, as its start names it.
   const zeropsName =
     entry === undefined
@@ -579,7 +503,7 @@ export function usePutLiveSheet(groupId: string) {
         );
     },
     reader,
-    /** The answers with what each costs, the picked one saying what the person changed of it. */
+    /** The answers with what each costs, the picked one saying what the person changed of it; absent until it is known whether there are two. */
     shapes: shaped,
     shape,
     /** The answer the person gave here; none where the window opened on a run already under way. */
@@ -595,7 +519,7 @@ export function usePutLiveSheet(groupId: string) {
         setPlanEdits((now) => editPlan(now, service, shape, change));
     },
     resetPlan: () => setPlanEdits({}),
-    /** The row naming the parts that get a public address; its room while HQ reads several. */
+    /** The row naming the parts that get a public address; once it is known. */
     publicRow: publicParts.row,
     /** No part of it gets a public address: nobody outside opens it. */
     unreached: publicParts.unreached,

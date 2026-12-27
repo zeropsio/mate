@@ -40,7 +40,7 @@ import {
   liveRunOf,
   LIVE_REPOS,
   LIVE_SHAPES,
-  LIVE_SHAPES_READING,
+  LIVE_SHAPES_UNPRICED,
   LIVE_SLOTS,
   LIVE_VIEW,
 } from "./add-place.fixtures";
@@ -450,38 +450,34 @@ const PLANS: Partial<
       readonly edits?: PlanEdits;
       readonly opened?: string;
       readonly reach?: ComponentProps<typeof PutLivePlanned>["reach"];
+      readonly read?: boolean;
     }
   >
 > = {
   "public-several": {
     services: PLAN_PARTS,
     shape: "small",
-    reach: { answered: REACH, reading: false },
+    reach: { answered: REACH },
   },
   "public-open": {
     services: PLAN_PARTS,
     shape: "small",
-    reach: { answered: REACH, reading: false, opened: true },
+    reach: { answered: REACH, opened: true },
   },
   "public-all": {
     services: PLAN_PARTS,
     shape: "small",
-    reach: { answered: REACH, reading: false, edits: { api: true }, opened: true },
+    reach: { answered: REACH, edits: { api: true }, opened: true },
   },
   "public-unknown": {
     services: PLAN_PARTS,
     shape: "small",
-    reach: { answered: REACH_UNKNOWN, reading: false, opened: true },
+    reach: { answered: REACH_UNKNOWN, opened: true },
   },
   "public-none": {
     services: PLAN_PARTS,
     shape: "small",
-    reach: { answered: REACH, reading: false, edits: { web: false } },
-  },
-  "public-reading": {
-    services: PLAN_PARTS,
-    shape: "small",
-    reach: { answered: undefined, reading: true },
+    reach: { answered: REACH, edits: { web: false } },
   },
   "plan-untouched": { services: PLAN_ALMANAC, shape: "small" },
   "plan-runtime": { services: PLAN_ALMANAC, shape: "available", opened: "app" },
@@ -516,7 +512,8 @@ const PLANS: Partial<
     edits: { app: { ha: true, upTo: 4 } },
     opened: "app",
   },
-  "plan-unread": { services: almanacApp(undefined), shape: "available" },
+  "plan-unread": { services: almanacApp(undefined), shape: "small", read: false },
+  "plan-unanswered": { services: almanacApp(undefined), shape: "small" },
   "plan-max": {
     services: PLAN_ALMANAC,
     shape: "available",
@@ -541,17 +538,14 @@ function PlanDialog({ state }: { readonly state: State }) {
       ahead={undefined}
       opened={plan.opened}
       reach={plan.reach}
+      read={plan.read}
       project="Almanac"
       sending={false}
       way={undefined}
       services={plan.services}
       shape={plan.shape}
-      shapes={state === "plan-unread" ? LIVE_SHAPES_READING : LIVE_SHAPES}
-      view={
-        state === "plan-unread" || state === "public-reading"
-          ? LIVE_VIEW.checking
-          : LIVE_VIEW.picked
-      }
+      shapes={state === "plan-unanswered" ? LIVE_SHAPES_UNPRICED : LIVE_SHAPES}
+      view={state === "plan-unread" ? LIVE_VIEW.checking : LIVE_VIEW.picked}
       zeropsName="Almanac - production"
     />
   );

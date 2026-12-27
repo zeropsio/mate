@@ -18,6 +18,7 @@ import {
   putLiveSheetOf,
   nextReleaseDoor,
   firstFindingsOf,
+  answersRead,
   firstReleaseOf,
   firstReviewWanted,
   putLiveAddressFollows,
@@ -605,6 +606,32 @@ it("MN-PUT-LIVE-REVIEW-GATE: The first release is reviewed only while the sheet 
       { ...gate, standing: { kind: "review", by: "dana" } as const },
     ].map(firstReviewWanted),
   ).toEqual([false, false, false, false]);
+});
+
+// witness: apps/web/src/zerops/putLive.logic.ts |   if (!input.limits || input.reading || !input.told) return false; →   if (!input.limits || !input.told) return false;
+it("MN-PUT-LIVE-ANSWER-READ: Whether Put live has something to ask is known only once what goes live, HQ's offer, its prices' limits and HQ's review of the first release are read, and at once where HQ offers it to someone else; breaks: a question stands before the review, then its findings or the one answer take it away", () => {
+  const read = {
+    limits: true,
+    reading: false,
+    told: true,
+    offered: true,
+    wanted: true,
+    firstRelease: "clear",
+  } as const;
+  expect(answersRead(read)).toBe(true);
+  expect(answersRead({ ...read, firstRelease: { refused: "Only a developer can." } })).toBe(true);
+  expect(answersRead({ ...read, offered: false, wanted: false })).toBe(true);
+  expect(
+    [
+      { ...read, limits: false },
+      { ...read, told: false, offered: false, wanted: false },
+      { ...read, reading: true, offered: false, wanted: false },
+      { ...read, wanted: false },
+      { ...read, firstRelease: "checking" as const },
+      { ...read, firstRelease: "blocked" as const },
+      { ...read, firstRelease: "moved" as const },
+    ].map(answersRead),
+  ).toEqual(Array(7).fill(false));
 });
 
 // witness: apps/web/src/zerops/putLive.logic.ts |         operation.kind === "create" ? [operation.service] : [], →         [operation.service],

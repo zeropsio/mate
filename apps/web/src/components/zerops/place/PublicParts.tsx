@@ -12,10 +12,9 @@ import { Switch } from "../../ui/switch";
 import { Text } from "../../ui/text";
 import { WhatRow } from "./WhatRow";
 
-/** The row as the sheet holds it: its parts, or its room while HQ reads their setup. */
+/** The row as the sheet holds it, once HQ said who can reach each part. */
 export interface PublicRow {
-  /** `undefined` while HQ's review of the first release is read. */
-  readonly parts: ReadonlyArray<PublicPart> | undefined;
+  readonly parts: ReadonlyArray<PublicPart>;
   readonly onSwitch: (hostname: string, open: boolean) => void;
   /** Stands open as the dialog opens: a design state. */
   readonly opened?: boolean;
@@ -34,16 +33,11 @@ export function PublicPartsRow({
   opened = false,
   disabled,
 }: PublicRow & { readonly disabled: boolean }) {
-  const inside = (parts ?? []).filter(({ visitors }) => visitors === "no");
+  const inside = parts.filter(({ visitors }) => visitors === "no");
   return (
-    <WhatRow
-      defaultOpen={opened}
-      held={parts === undefined}
-      meta={parts === undefined ? "" : publicNames(parts)}
-      title="Public address"
-    >
+    <WhatRow defaultOpen={opened} meta={publicNames(parts)} title="Public address">
       <div className="grid gap-1 pb-3">
-        {(parts ?? []).map((part) =>
+        {parts.map((part) =>
           part.visitors === "no" ? null : (
             <Row
               control={

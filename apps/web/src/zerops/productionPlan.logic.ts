@@ -494,10 +494,42 @@ const kindsOf = (services: ReadonlyArray<PlanService>): ReadonlyArray<string> =>
   ...new Set(services.map(({ kind }) => kind.replace(/ [\d.]+$/u, ""))),
 ];
 
-/** What High availability gives of its own: some part on several servers, or not known yet. */
+/** What High availability gives of its own: some part on several servers, or nobody could say. */
 function availableGives(services: ReadonlyArray<PlanService>): boolean {
   const { rows, total } = productionPlan(services, "available", {});
   return total === undefined || rows.some(({ settings }) => settings.ha);
+}
+
+/**
+ * What HQ's review says of the merged code (`of`): as kept from its first answer, else as the
+ * review says it now, in the very render that answers. What was said of an older merge stands only
+ * while the newer one is `checking`.
+ */
+export function linesStanding<T extends { readonly of: string }>(input: {
+  readonly of: string;
+  readonly kept: T | undefined;
+  readonly read: T | undefined;
+  readonly checking: boolean;
+}): T | undefined {
+  const { of, kept, read, checking } = input;
+  if (kept?.of === of) return kept;
+  return read ?? (checking ? kept : undefined);
+}
+
+/** Whether *Put live* has something to ask: how many answers there are, once that is known. */
+export type AnswersKnown = "unknown" | "one" | "both";
+
+/**
+ * Two answers, once asked, stay for as long as the window is open; one may become two with a newer
+ * merge. Until everything they stand on is `read` (`answersRead`) nothing new is known.
+ */
+export function answersKnown(
+  before: AnswersKnown,
+  read: boolean,
+  services: ReadonlyArray<PlanService>,
+): AnswersKnown {
+  if (before === "both" || !read) return before;
+  return services.length === 0 || availableGives(services) ? "both" : "one";
 }
 
 /** A part the person may still put on more servers themselves, whatever the answer. */
@@ -506,7 +538,8 @@ const growsByHand = ({ managed, haOffered, line }: PlanService): boolean =>
 
 /**
  * The answers as the services stand under them: what each means, costs and keeps online. High
- * availability is no answer where it would keep nothing more online: the first stands alone.
+ * availability is no answer where it would keep nothing more online: the first stands alone. None
+ * is said before it is known how many there are.
  */
 export function shapesSaying<
   T extends {
@@ -522,8 +555,11 @@ export function shapesSaying<
   shapes: ReadonlyArray<T> | undefined,
   services: ReadonlyArray<PlanService>,
   edits: PlanEdits,
+  known: AnswersKnown,
 ): ReadonlyArray<T> | undefined {
-  const both = services.length === 0 || availableGives(services);
+  // No answers to give (no setup files) is known at once: nothing will be asked.
+  if (known === "unknown" && shapes?.length !== 0) return undefined;
+  const both = known !== "one";
   return shapes?.flatMap((choice) => {
     if (!both && choice.shape === "available") return [];
     const plan = productionPlan(services, choice.shape, edits);
@@ -532,7 +568,7 @@ export function shapesSaying<
       from: plan.total?.from,
       ...(plan.total === undefined ? {} : priceSaid(plan.total)),
       online: onlineLines(plan),
-      // While some part's number is not known, what holds of any plan.
+      // Where some part's number could not be read, what holds of any plan.
       figures: plan.total === undefined ? choice.figures : onlineSaid(plan),
       ...(!both && plan.alone.length > 0 && services.some(growsByHand) ? { grows: true } : {}),
     };

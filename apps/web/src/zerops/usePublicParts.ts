@@ -13,18 +13,11 @@ import {
   type PublicPart,
 } from "./publicParts.logic";
 
-export interface PublicPartsRead {
-  /** HQ's reading; absent before its answer, and from an HQ that says nothing of it. */
-  readonly answered: ReadonlyArray<ServicePublic> | undefined;
-  /** HQ still reads several parts: the row's room is held. */
-  readonly reading: boolean;
-}
-
 export interface PublicPartsState {
-  /** The row naming the parts, `parts` absent while HQ reads; none where there is nothing to name. */
+  /** The row naming the parts; none before HQ's answer, and where there is nothing to name. */
   readonly row:
     | {
-        readonly parts: ReadonlyArray<PublicPart> | undefined;
+        readonly parts: ReadonlyArray<PublicPart>;
         readonly onSwitch: (hostname: string, open: boolean) => void;
       }
     | undefined;
@@ -35,19 +28,20 @@ export interface PublicPartsState {
 }
 
 export function usePublicParts(
-  { answered, reading }: PublicPartsRead,
+  /** HQ's reading; absent before its answer, and from an HQ that says nothing of it. */
+  answered: ReadonlyArray<ServicePublic> | undefined,
   firstEdits: PublicEdits = {},
 ): PublicPartsState {
   const [edits, setEdits] = useState<PublicEdits>(firstEdits);
   const parts = answered === undefined ? undefined : publicPartsOf(answered, edits);
-  const named = answered === undefined ? reading : publicAsks(answered);
   return {
-    row: named
-      ? {
-          parts,
-          onSwitch: (hostname, open) => setEdits((now) => ({ ...now, [hostname]: open })),
-        }
-      : undefined,
+    row:
+      parts !== undefined && answered !== undefined && publicAsks(answered)
+        ? {
+            parts,
+            onSwitch: (hostname, open) => setEdits((now) => ({ ...now, [hostname]: open })),
+          }
+        : undefined,
     unreached: parts?.every((part) => !part.public) === true,
     sent: parts === undefined ? undefined : publicSent(parts),
   };

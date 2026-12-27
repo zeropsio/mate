@@ -46,8 +46,8 @@ export const LIVE_SHAPES = [
   },
 ] as const;
 
-/** The answers while HQ's review is read: what holds of any plan, no price of the dearer one. */
-export const LIVE_SHAPES_READING = [
+/** The answers where HQ's review could not be read: what holds of any plan, no price of the dearer one. */
+export const LIVE_SHAPES_UNPRICED = [
   LIVE_SHAPES[0],
   {
     shape: "available",

@@ -538,6 +538,27 @@ export function firstReviewWanted(input: {
   );
 }
 
+/**
+ * Whether everything that could take the window's question back is read: what goes live and what
+ * HQ offers, the limits its prices stand on, and, where Put live is offered, HQ's review of the
+ * first release. What the review finds stands in the question's place, so it is never read as one.
+ */
+export function answersRead(input: {
+  /** Each service type's limits (`useServiceTypeLimits`). */
+  readonly limits: boolean;
+  /** The setup files or what goes live are still read. */
+  readonly reading: boolean;
+  /** HQ said what it offers here. */
+  readonly told: boolean;
+  readonly offered: boolean;
+  readonly wanted: boolean;
+  readonly firstRelease: FirstRelease;
+}): boolean {
+  if (!input.limits || input.reading || !input.told) return false;
+  if (!input.offered) return true;
+  return input.wanted && (input.firstRelease === "clear" || typeof input.firstRelease === "object");
+}
+
 /** A finding HQ's review answers, as `problemSaid` reads it. */
 type Finding = Parameters<typeof problemSaid>[0];
 

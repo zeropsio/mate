@@ -100,6 +100,7 @@ export function PutLiveConfirm({
 }: {
   readonly project: string;
   readonly view: PutLiveSheetView;
+  /** The answers there are; `undefined` until it is known whether there is anything to ask. */
   readonly shapes: ReadonlyArray<PutLiveShapeChoice> | undefined;
   readonly shape: PutLiveShapeChoice["shape"] | undefined;
   readonly onShape: (shape: PutLiveShapeChoice["shape"]) => void;
@@ -175,6 +176,8 @@ export function PutLiveConfirm({
     ahead === undefined &&
     !found &&
     (shapes === undefined || shapes.length > 0);
+  // Not known yet: its own state. No question, price or word stands that the answer would take back.
+  const unread = asks && shapes === undefined;
   const only = shapes?.length === 1 ? shapes[0] : undefined;
   const { press } = view;
   const says =
@@ -217,6 +220,8 @@ export function PutLiveConfirm({
             onGrow={busy ? undefined : () => setRunsOnOpen(true)}
             title={PUT_LIVE_WORDS.runs(project)}
           />
+        ) : way === "zerops" && unread ? (
+          <AnswerRoom />
         ) : way === "zerops" && asks ? (
           <div className="grid gap-3">
             <Text render={<p />} variant="heading">
@@ -227,7 +232,7 @@ export function PutLiveConfirm({
               disabled={sending || !view.shapeOpen}
               onShape={onShape}
               shape={shape}
-              shapes={shapes}
+              shapes={shapes ?? []}
             />
             {kept.length === 0 ? null : (
               <Text render={<p />} variant="remark">
@@ -299,11 +304,15 @@ export function PutLiveConfirm({
       foot={says.foot}
       headingRef={headingRef}
       line={
-        way !== "zerops"
-          ? OTHER_WAYS[way].line
-          : unreached
-            ? PUT_LIVE_WORDS.unreached
-            : PUT_LIVE_WORDS.line
+        way !== "zerops" ? (
+          OTHER_WAYS[way].line
+        ) : unread ? (
+          <Skeleton className="my-0.5 h-4 w-80 max-w-full" />
+        ) : unreached ? (
+          PUT_LIVE_WORDS.unreached
+        ) : (
+          PUT_LIVE_WORDS.line
+        )
       }
       makes={
         way !== "zerops" || says.notice === "limit" ? undefined : ahead !== undefined ? (
@@ -460,6 +469,25 @@ function Online({ lines }: { readonly lines: ReadonlyArray<OnlineLine> }) {
   );
 }
 
+/**
+ * Where the answer will stand, until it is known whether there is anything to ask: the room of the
+ * shorter one (`OneAnswer`), so the window grows once at most and never shrinks.
+ */
+function AnswerRoom() {
+  return (
+    <div aria-hidden="true" className="grid gap-1.5" data-put-live-unread="">
+      <div className="flex h-5 items-center justify-between gap-x-4">
+        <Skeleton className="h-4 w-36" />
+        <Skeleton className="h-4 w-28" />
+      </div>
+      <div className="grid">
+        <Skeleton className="my-0.5 h-4 w-full" />
+        <Skeleton className="my-0.5 h-4 w-2/5" />
+      </div>
+    </div>
+  );
+}
+
 /** The one way it can run, so nothing is asked: what it means for its people, and what it costs. */
 function OneAnswer({
   title,
@@ -477,9 +505,7 @@ function OneAnswer({
         <Text render={<p />} variant="heading">
           {title}
         </Text>
-        <span className="text-body font-semibold tabular-nums">
-          {choice.monthly ?? <Skeleton className="h-4 w-28" />}
-        </span>
+        <span className="text-body font-semibold tabular-nums">{choice.monthly}</span>
       </div>
       <Text render={<p />} variant="description">
         {choice.figures}
@@ -506,13 +532,11 @@ function ShapeCards({
   disabled,
 }: {
   readonly label: string;
-  readonly shapes: ReadonlyArray<PutLiveShapeChoice> | undefined;
+  readonly shapes: ReadonlyArray<PutLiveShapeChoice>;
   readonly shape: PutLiveShapeChoice["shape"] | undefined;
   readonly onShape: (shape: PutLiveShapeChoice["shape"]) => void;
   readonly disabled: boolean;
 }) {
-  // Both cards' room, held while the setup files are read.
-  if (shapes === undefined) return <span aria-hidden="true" className="block min-h-49" />;
   return (
     <RadioGroup
       aria-label={label}
@@ -525,7 +549,6 @@ function ShapeCards({
       value={shape ?? null}
     >
       {shapes.map((choice) => {
-        const monthly = choice.monthly ?? <Skeleton className="h-4 w-28" />;
         return (
           <RadioCard
             key={choice.shape}
@@ -533,7 +556,7 @@ function ShapeCards({
               <>
                 {choice.title}
                 <span className="ml-auto text-body font-semibold tabular-nums sm:hidden">
-                  {monthly}
+                  {choice.monthly}
                 </span>
               </>
             }
@@ -547,7 +570,7 @@ function ShapeCards({
               )}
               <span className="text-pretty sm:min-h-20">{choice.figures}</span>
               <span className="flex min-h-5 items-center text-body font-semibold text-foreground tabular-nums max-sm:hidden">
-                {monthly}
+                {choice.monthly}
               </span>
             </span>
           </RadioCard>
