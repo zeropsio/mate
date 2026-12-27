@@ -37,10 +37,10 @@ export const decideCrew = (state: CrewState, envelope: CrewEnvelope, now: number
   const b = new Builder(state, envelope, now);
   try {
     handle(b, envelope.input);
-    const waitsOnPerson = (at: CrewState) => crewNeedsYou(at, now).length > 0;
-    if (b.state.applied !== null) settle(b, waitsOnPerson);
+    const needsOf = (at: CrewState) => crewNeedsYou(at, now);
+    if (b.state.applied !== null) settle(b, (at) => needsOf(at).length > 0);
     releaseOnceStarted(b);
-    tellTaskProgress(b, state, waitsOnPerson);
+    tellTaskProgress(b, state, needsOf);
   } catch (error) {
     if (error instanceof Rejected) {
       return { _tag: "Reject", rejection: { reason: error.reason, detail: error.detail } };

@@ -57,6 +57,37 @@ export const CREW_NO_CODE_TASK_STATES: ReadonlySet<CrewTaskState> = new Set([
   "reviewed",
 ]);
 
+/**
+ * What a piece is at and who has to act on it, one word for every surface (`CrewTask.stands`):
+ *
+ * - `proposed`: waits for the person's yes to the plan; `next`: agreed, not begun;
+ * - `building`: its crewmate's turn runs; `started`: begun, and nobody works on it now;
+ * - `asks`, `asks-lead`, `asks-mate`: it stands on a question the person, the lead or the Mate answers;
+ * - `with-lead`: it stopped, and the lead moves it; `broke`: it stopped, and the person moves it;
+ * - `checking`: built, its check, its reviewers or its landing runs; `lead-reviews`: the lead reads it;
+ * - `review`: built, it waits for the person's Accept;
+ * - `in`, `answered`, `reviewed`, `dropped`: over.
+ */
+export const CREW_PIECE_STANDS = [
+  "proposed",
+  "next",
+  "building",
+  "started",
+  "asks",
+  "asks-lead",
+  "asks-mate",
+  "with-lead",
+  "broke",
+  "checking",
+  "lead-reviews",
+  "review",
+  "in",
+  "answered",
+  "reviewed",
+  "dropped",
+] as const;
+export type CrewPieceStands = (typeof CREW_PIECE_STANDS)[number];
+
 /** Where a task came from (PRD §6.1). */
 export const CrewTaskSource = Schema.Literals(["you", "lead", "message"]);
 export type CrewTaskSource = typeof CrewTaskSource.Type;

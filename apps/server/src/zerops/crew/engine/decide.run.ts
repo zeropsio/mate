@@ -8,6 +8,7 @@ import {
   CREW_NO_CODE_TASK_STATES,
   ConversationId,
   crewIdOfOwner,
+  type CrewAttention,
   type CrewCommand,
   type CrewCard,
   type CrewLandedPlace,
@@ -21,7 +22,6 @@ import {
   type Principal,
   type RunId,
 } from "@t3tools/contracts";
-import { crewCountsAsPiece, crewOffPlan, crewTaskOfRun } from "@t3tools/shared/crewPieces";
 import type { HqTaskProgressState } from "@t3tools/shared/hqIntake";
 import {
   crewLeadMateAsk,
@@ -68,6 +68,7 @@ import type {
   LandTree,
   MateChangesRead,
 } from "./command.ts";
+import { runWorkOf, tasksOfRun } from "./runWork.ts";
 import {
   agentRefused,
   handsOver,
@@ -1696,13 +1697,17 @@ export const shareLandings = (b: Builder): void => {
   }
 };
 
-/** The run's landings on a host its shared branch does not hold yet, in the order they landed. */
+/**
+ * What landed on a host since the run began and its shared branch does not hold yet, in the order
+ * it landed: a landing made after the run ended waits for the next one to hand it over.
+ */
 const unhandedOn = (state: CrewState, run: RunRecord, host: string): ReadonlyArray<string> => {
   const handed = new Set(sharedBranch(state, run).handed);
-  return runTasks(state, run)
+  return tasksInOrder(state)
     .filter(
       (task) =>
         task.state === "landed" &&
+        (task.runId === run.id || (task.landedAt ?? 0) >= run.startedAt) &&
         task.landedHost === host &&
         task.landedCommit !== null &&
         !handed.has(task.landedCommit),
@@ -1969,13 +1974,9 @@ const dropUnstarted = (b: Builder, run: RunRecord): void => {
   }
 };
 
-/** The run owns the tasks it made and the work it landed from an earlier run. */
+/** The run's tasks still on its plan. */
 const runTasks = (state: CrewState, run: RunRecord): ReadonlyArray<TaskRecord> =>
-  tasksInOrder(state).filter(
-    (task) =>
-      task.state !== "discarded" &&
-      (task.runId === run.id || (task.landedAt !== null && task.landedAt >= run.startedAt)),
-  );
+  tasksOfRun(state, run).filter((task) => task.state !== "discarded");
 
 type PieceTask =
   | {
@@ -2035,32 +2036,24 @@ export interface RunProgress {
 }
 
 /**
- * A run's progress on its Board task. `total` counts the run's pieces of work on its plan, proposed
- * ones excluded; `done` those landed. An ended run says how it ended; one still on waits on its person while
- * `waitsOnPerson` (the frame's *Needs you*, `crewNeedsYou`), and is otherwise at work, or paused.
+ * A run's progress on its Board task, its pieces as `runWorkOf` counts them. It waits on its person
+ * while `needs` (the frame's *Needs you*, `crewNeedsYou`) holds a row, an ended run while one is on
+ * a piece of its own; else an ended run says how it ended, and one still on is at work, or paused.
  */
 export const runProgress = (
   state: CrewState,
   run: RunRecord,
-  waitsOnPerson: boolean,
+  needs: ReadonlyArray<Pick<CrewAttention, "taskId">>,
 ): RunProgress => {
-  // As every client counts them (`crewPieces.ts`), a plan not accepted yet aside.
-  const pieces = tasksInOrder(state).filter(
-    (task) =>
-      task.state !== "proposed" &&
-      !crewOffPlan(task) &&
-      crewCountsAsPiece(task) &&
-      crewTaskOfRun(task, run.startedAt),
-  );
-  const done = pieces.filter((task) => task.state === "landed").length;
+  const work = runWorkOf(state, run);
+  const ended = run.state === "finished" || run.state === "stopped";
   // Its person's wait outranks how the run ended: a stopped run's built piece still waits on their
-  // Accept, as its Needs you says.
-  const progress = waitsOnPerson
-    ? "waiting"
-    : run.state === "finished" || run.state === "stopped" || run.state === "paused"
-      ? run.state
-      : "working";
-  return { state: progress, done, total: pieces.length };
+  // Accept, as its Needs you says. What waits beside an ended run is no more of it.
+  const waits = ended
+    ? needs.some((need) => need.taskId !== null && work.tasks.includes(need.taskId))
+    : needs.length > 0;
+  const progress = waits ? "waiting" : ended || run.state === "paused" ? run.state : "working";
+  return { state: progress, done: work.done, total: work.counted.length };
 };
 
 /**
@@ -2104,15 +2097,14 @@ export const boardTaskStopped = (b: Builder, task: string): void => {
 export const tellTaskProgress = (
   b: Builder,
   before: CrewState,
-  waitsOnPerson: (state: CrewState) => boolean,
+  needsOf: (state: CrewState) => ReadonlyArray<CrewAttention>,
 ): void => {
   const run = b.state.run;
   const from = run?.from;
   const taskId = from?.task;
   if (run == null || from === undefined || taskId === undefined) return;
-  const now = runProgress(b.state, run, waitsOnPerson(b.state));
-  const was =
-    before.run?.id === run.id ? runProgress(before, before.run, waitsOnPerson(before)) : null;
+  const now = runProgress(b.state, run, needsOf(b.state));
+  const was = before.run?.id === run.id ? runProgress(before, before.run, needsOf(before)) : null;
   if (was !== null && was.state === now.state && was.done === now.done && was.total === now.total) {
     return;
   }

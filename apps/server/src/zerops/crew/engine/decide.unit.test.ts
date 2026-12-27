@@ -2,6 +2,7 @@ import { expect, it } from "@effect/vitest";
 import {
   BootId,
   ConversationId,
+  type CrewCommand,
   type CrewCopyShown,
   crewOwnerId,
   EffectId,
@@ -2106,6 +2107,12 @@ it("CD19: The crew's door lets a colleague who may run no login pause and stop a
 
 const bobOnPool = writer("bob", { pool: "tinypool", host: "tinypool-1", leaseId: "lease-1" });
 
+/** The kept copies a frame shows. */
+const keptRows = (w: CrewWorld) =>
+  crewSnapshotOf(w.state, VIEW).attention.flatMap(({ handle, host, kept }) =>
+    kept === undefined ? [] : [{ handle, host, kept }],
+  );
+
 /** Bob's pool copy kept after his crew's run: giving it back was refused for work not landed. */
 const keptOnPool = (...others: ReadonlyArray<CrewMemberSpec>): CrewWorld => {
   const w = new CrewWorld().apply(home(...others, bobOnPool));
@@ -2144,8 +2151,8 @@ it("CD-SAVEWORKING: A save that drops a crewmate whose turn is running is refuse
   expect(w.controls("bob")).not.toContain("Archive");
 });
 
-// witness: apps/server/src/zerops/crew/engine/decide.effects.ts | "" : ` on ${pending.host}`; → "" : ` on ${pending.handle}`;
-it("CD21: A copy's lease zcp keeps at its removal is named, and the crewmate is still removed", () => {
+// witness: apps/server/src/zerops/crew/engine/decide.effects.ts | : [answer.unsaved?.names, answer.unsaved?.commits]; → : [undefined, undefined];
+it("CD21: A copy kept at its crewmate's removal is one row naming whose it is, where, and what only it holds, and the crewmate is still removed; breaks: work nobody can reach stays on the service with no word of it", () => {
   const w = keptOnPool();
   w.press({ _tag: "removeCrewmate", handle: "bob", discardUnlanded: false });
   expect(w.pending("crew.lane.remove", "bob")?.payload).toMatchObject({
@@ -2158,11 +2165,16 @@ it("CD21: A copy's lease zcp keeps at its removal is named, and the crewmate is 
     unsaved: { files: 4, names: ["uploads/", "a", "b", "c"], commits: 1 },
   });
   expect(w.state.members.bob).toBeUndefined();
-  expect(w.state.lastError?.text).toContain("@bob's copy on tinypool-1 stays");
-  expect(w.state.lastError?.text).toContain("(uploads/, a, b, 1 more, 1 commit)");
+  expect(keptRows(w)).toEqual([
+    {
+      handle: "bob",
+      host: "tinypool-1",
+      kept: { displayName: "Bob", files: ["uploads/", "a", "b", "c"], commits: 1 },
+    },
+  ]);
 });
 
-// witness: apps/server/src/zerops/crew/engine/decide.effects.ts | ${stays}: ${leaseKeptWords(removed.unsaved)}` → ${stays}: ${removed.reason}`
+// witness: apps/server/src/zerops/crew/engine/decide.effects.ts | ${lease} stays: ${leaseKeptWords(removed.unsaved)}` → ${lease} stays: ${removed.reason}`
 it("CD-PLAINLEASE: A copy's lease zcp could not give back at its removal says so in plain words, never zcp's own words about why; breaks: the person reads zcp's raw failure they can do nothing with", () => {
   const w = keptOnPool();
   w.press({ _tag: "removeCrewmate", handle: "bob", discardUnlanded: false });
@@ -2183,6 +2195,90 @@ it("CD-NOHOSTLEASE: A crewmate removed before it had a copy on any service is to
   expect(w.state.lastError?.text).toBe(
     "@bob's copy is removed; its lease stays: it couldn't be given back just now.",
   );
+});
+
+/** Bob removed from his crew, his copy kept for a file nobody named; the crew applied without him. */
+const keptBehind = () => {
+  const w = new CrewWorld().apply(home(lead(), writer("backend"), writer("bob")));
+  w.press({ _tag: "removeCrewmate", handle: "bob", discardUnlanded: false });
+  w.settle("crew.lane.remove", "bob", { _tag: "unlanded-commits", commits: 2, files: ["a.ts"] });
+  return w;
+};
+
+const dropShown = (w: CrewWorld): CrewCommand => {
+  const row = crewSnapshotOf(w.state, VIEW).attention.find(({ kept }) => kept !== undefined);
+  if (row?.kept === undefined) throw new Error("no kept copy is shown");
+  const { files, commits } = row.kept;
+  return { _tag: "copyDrop", handle: row.handle!, row: row.id, at: row.at, files, commits };
+};
+
+// witness: apps/server/src/zerops/crew/engine/decide.effects.ts | if (removed._tag === "unlanded-commits") return copyKept(b, pending, removed); → if (removed._tag === "unlanded-commits") return;
+it("CD-KEPTDROP: A copy kept as its builder left is dropped by its row, naming what it held, once; breaks: the copy of a builder who is gone stays on the service for good", () => {
+  const w = keptBehind();
+  const drop = dropShown(w);
+  w.press(drop);
+  const asked = w.pending("crew.lane.remove", "bob")?.payload;
+  const meanwhile = keptRows(w);
+  w.press(drop);
+  const twice = w.rejection();
+  w.settle("crew.lane.remove", "bob", { _tag: "removed" });
+  w.press(drop);
+  expect([asked, meanwhile, twice, keptRows(w), w.rejection()]).toEqual([
+    {
+      kind: "crew.lane.remove",
+      handle: "bob",
+      discardUnlanded: true,
+      letGo: ["a.ts"],
+    },
+    [],
+    "wrong-state",
+    [],
+    "wrong-state",
+  ]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.presses.ts | if (DateTime.formatIso(DateTime.makeUnsafe(row.at)) !== press.at) → if (press.at === "")
+it("CD-KEPTMORE: A kept copy found holding more than its Drop named stays, its row naming that too, and the Drop from before is refused; breaks: a Drop throws away work the person was never shown", () => {
+  const w = keptBehind();
+  const old = dropShown(w);
+  w.press(old);
+  w.now += 1_000;
+  w.settle("crew.lane.remove", "bob", { _tag: "unlanded-commits", commits: 2, files: ["b.ts"] });
+  const named = keptRows(w).map(({ kept }) => kept.files);
+  w.press(old);
+  expect([named, w.rejection()]).toEqual([[["b.ts"]], "wrong-state"]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/evolve.ts | (row) => row.kept === undefined || members[row.handle ?? ""] === undefined, → () => true,
+it("CD-KEPTBACK: A builder seated again on their service has the kept copy for their own, and the Drop from before is refused; breaks: an old Drop deletes the work of the builder who took the copy over", () => {
+  const w = keptBehind();
+  const old = dropShown(w);
+  w.apply(home(lead(), writer("backend"), writer("bob")));
+  w.press(old);
+  expect([keptRows(w), w.rejection(), w.pending("crew.lane.remove", "bob")]).toEqual([
+    [],
+    "wrong-state",
+    undefined,
+  ]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/evolve.ts | attention: state.attention.filter((row) => row.kept !== undefined), → attention: [],
+it("CD-KEPTCREW: A kept copy outlives its crew: with the crew removed its row stands and its Drop is taken; breaks: removing the crew hides the copy it left, which nobody can drop any more", () => {
+  const w = keptBehind();
+  w.press({ _tag: "removeCrew" });
+  const frame = crewSnapshotOf(w.state, VIEW);
+  w.press(dropShown(w));
+  expect([frame.status, frame.attention.map(({ handle }) => handle), w.rejection()]).toEqual([
+    "none",
+    ["bob"],
+    undefined,
+  ]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/project.ts | entry.kept === undefined, → true,
+it("CD-KEPTASIDE: A kept copy is no need of the crew's run: it neither holds the run's progress as waiting nor stands among what its lead waits for; breaks: the run says it waits on the person for a copy no piece needs", () => {
+  const w = keptBehind();
+  expect([keptRows(w).length, crewNeedsYou(w.state, w.now)]).toEqual([1, []]);
 });
 
 // witness: apps/server/src/zerops/crew/engine/decide.home.ts | leaseId: writer ? (spec.leaseId ?? null) : null → leaseId: writer && existing === undefined ? (spec.leaseId ?? null) : null
@@ -2306,6 +2402,96 @@ it("CD179: Remove the crew is taken for a crew whose home was written and that w
   expect(w.state.applied).toBeNull();
   w.press({ _tag: "start", ...OPTIONS });
   expect(w.rejection()).toBe("no-crew");
+});
+
+/** What the crew's snapshot says of each piece, and what its run is made of. */
+const saidOf = (w: CrewWorld) => {
+  const { board, work, attention } = crewSnapshotOf(w.state, { ...VIEW, nowMs: w.now });
+  return {
+    stands: board.tasks.map(({ number, stands }) => [number, stands]),
+    counted: work?.counted.length,
+    done: work?.done,
+    proposed: work?.proposed,
+    needs: attention.map(({ kind }) => kind),
+  };
+};
+
+// witness: apps/server/src/zerops/crew/engine/pieceStands.ts | if (row !== undefined) return ROW_STANDS[row.kind] ?? "broke"; → if (row === undefined) return "broke";
+it("CD-ONEPIECE: One piece stays one piece of its run from its proposal to its landing, its review beside it never a second one, and only the question asked of the person is theirs; breaks: the card counts the review as a piece, or says the builder works while it waits for an answer", () => {
+  const w = new CrewWorld();
+  w.apply({
+    ...home(lead(), writer("backend"), reader("reviewer")),
+    leadAsksFirst: true,
+  });
+  w.press({ _tag: "start", ...LEAD_LANDS }, OTHER);
+  w.quiet();
+  w.run("lead");
+  w.tool("lead", {
+    tool: "propose",
+    plan: [
+      { owner: "backend", title: "Build it", brief: "Build it." },
+      { owner: "reviewer", title: "Review it", brief: "Check it.", reviews: "Build it" },
+    ],
+  });
+  w.end("lead");
+  const proposed = saidOf(w);
+  w.press({ _tag: "planAccept", taskIds: [w.task(1).id, w.task(2).id] });
+  w.start("backend");
+  const building = saidOf(w);
+  asks(w, "backend", "CZK or EUR?");
+  w.end("backend");
+  w.checkpoint("backend");
+  const withLead = saidOf(w);
+  w.press({ _tag: "answer", handle: "backend", taskId: w.task(1).id, text: "EUR." });
+  w.run("backend");
+  finish(w, "backend");
+  w.run("reviewer");
+  const reviewing = saidOf(w);
+  w.tool("reviewer", { tool: "review", input: { task: 1, verdict: "reject", note: "No." } });
+  w.tool("reviewer", { tool: "report", input: { status: "done", summary: "Rejected." } });
+  w.end("reviewer");
+  const judged = saidOf(w);
+  const count = { counted: 1, done: 0, proposed: 0, needs: [] };
+  expect([proposed, building, withLead, reviewing, judged]).toEqual([
+    {
+      stands: [
+        [1, "proposed"],
+        [2, "proposed"],
+      ],
+      counted: 0,
+      done: 0,
+      proposed: 1,
+      needs: ["plan"],
+    },
+    {
+      ...count,
+      stands: [
+        [1, "building"],
+        [2, "next"],
+      ],
+    },
+    {
+      ...count,
+      stands: [
+        [1, "asks-lead"],
+        [2, "next"],
+      ],
+    },
+    {
+      ...count,
+      stands: [
+        [1, "checking"],
+        [2, "building"],
+      ],
+    },
+    {
+      ...count,
+      stands: [
+        [1, "lead-reviews"],
+        [2, "reviewed"],
+      ],
+    },
+  ]);
 });
 
 /** The lead plans a reader's review of a writer's task, which queues as planned. */
@@ -4896,7 +5082,7 @@ it("CD116: A crew run started for a Board task tells HQ its progress once per mo
   expect(progressWords(plain)).toEqual([]);
 });
 
-// witness: apps/server/src/zerops/crew/engine/decide.run.ts |       !crewOffPlan(task) && →       true &&
+// witness: apps/server/src/zerops/crew/engine/runWork.ts | crewCountsAsPiece(task) && !crewOffPlan(task) → crewCountsAsPiece(task)
 it("CD117: A run's progress counts its pieces of work on its plan by the rule every client counts them, a proposed one, a review and one that closed with no code aside, done the landed ones, and waits on its person while its Needs you holds a row; breaks: the Board says one count and the crew's card another, or says the crew works while it waits on you", () => {
   const w = new CrewWorld();
   w.apply(home(lead(), writer("backend"), reader("reviewer")));
@@ -4919,34 +5105,41 @@ it("CD117: A run's progress counts its pieces of work on its plan by the rule ev
     review: { ...piece, id: "review", owner: "reviewer", state: "working", reviews: "working" },
     answered: { ...piece, id: "answered", owner: "reviewer", state: "answered" },
   } as const;
-  const table: ReadonlyArray<readonly [CrewState["run"], boolean]> = [
-    [run, false],
-    [run, true],
-    [{ ...run, state: "paused" }, false],
-    [{ ...run, state: "finished" }, false],
+  const beside = [{ taskId: null }];
+  const table: ReadonlyArray<
+    readonly [CrewState["run"], ReadonlyArray<{ readonly taskId: string | null }>]
+  > = [
+    [run, []],
+    [run, beside],
+    [{ ...run, state: "paused" }, []],
+    [{ ...run, state: "finished" }, []],
+    // What waits beside an ended run is no more of it: it stays as it ended.
+    [{ ...run, state: "finished" }, beside],
   ];
   expect(table.map(([at, waits]) => runProgress({ ...base, tasks, run: at }, at!, waits))).toEqual([
     { state: "working", done: 1, total: 3 },
     { state: "waiting", done: 1, total: 3 },
     { state: "paused", done: 1, total: 3 },
     { state: "finished", done: 1, total: 3 },
+    { state: "finished", done: 1, total: 3 },
   ]);
 });
 
-// witness: apps/server/src/zerops/crew/engine/decide.run.ts |   const progress = waitsOnPerson →   const progress = waitsOnPerson && run.state !== "stopped"
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts |   const progress = waits →   const progress = waits && run.state !== "stopped"
 it("CD-STOPWAIT: A stopped run's progress on its Board task waits on its person while its Needs you holds a row, its built piece still to accept, and says it stopped once nothing waits; breaks: the Board says Crew stopped, or Replied, while Needs you says Accept the builder's work", () => {
   const w = new CrewWorld();
   w.apply(home(lead(), writer("backend")));
   w.press({ _tag: "start", ...OPTIONS, from: FOR_TASK }, OTHER);
   newTask(w, "backend", "Build it");
   const stopped = { ...w.state.run!, state: "stopped" as const };
-  expect([true, false].map((waits) => runProgress(w.state, stopped, waits).state)).toEqual([
+  const onIt = [{ taskId: w.task(1).id }];
+  expect([onIt, []].map((needs) => runProgress(w.state, stopped, needs).state)).toEqual([
     "waiting",
     "stopped",
   ]);
 });
 
-// witness: apps/server/src/zerops/crew/engine/decide.ts | const waitsOnPerson = (at: CrewState) => crewNeedsYou(at, now).length > 0; → const waitsOnPerson = (at: CrewState) => at.attention.length > 0;
+// witness: apps/server/src/zerops/crew/engine/decide.ts | const needsOf = (at: CrewState) => crewNeedsYou(at, now); → const needsOf = (_at: CrewState) => [];
 it("CD-NEEDS: A run for a Board task tells HQ it waits on its person once a piece waits for the person's Accept, the same row the crew's Needs you shows; breaks: the Board row says the crew works, no needs-you mark, while the menu says Accept the builder's work", () => {
   const w = new CrewWorld();
   w.apply(home(writer("backend")));

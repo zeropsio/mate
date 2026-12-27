@@ -21,6 +21,7 @@ import {
 } from "./command.ts";
 import type { TaskPatch } from "./events.ts";
 import {
+  copyKeptRowId,
   copyUnreadRowId,
   copyUnreadWords,
   type CopyUnreadCause,
@@ -273,28 +274,27 @@ export const settled = (
     }
     case "crew.lane.remove": {
       const removed = valueOf("crew.lane.remove", value);
+      if (removed._tag === "unlanded-commits") return copyKept(b, pending, removed);
       if (removed._tag === "lease-kept") {
-        const where = pending.host === null ? "" : ` on ${pending.host}`;
+        if (removed.copyStands === true) return copyKept(b, pending, removed);
         const lease = pending.host === null ? "its lease" : `its lease ${pending.host}`;
-        const stays = removed.copyStands ? `copy${where} stays` : `copy is removed; ${lease} stays`;
         b.emit({
           _tag: "ErrorNoted",
-          text: `@${pending.handle}'s ${stays}: ${leaseKeptWords(removed.unsaved)}`,
+          text: `@${pending.handle}'s copy is removed; ${lease} stays: ${leaseKeptWords(removed.unsaved)}`,
           about: "crew",
         });
-      } else if (removed._tag === "lease-ended") {
+      }
+      const row = copyKeptRowId(pending.handle ?? "");
+      if (b.state.attention.some(({ id }) => id === row)) {
+        b.emit({ _tag: "AttentionCleared", id: row });
+      }
+      if (removed._tag === "lease-ended") {
         // Never given a copy, it had none to lose: zcp answers "ended" for a lease nobody took.
         if (pending.host === null) return;
         const displayName = pending.payload.displayName ?? pending.handle;
         b.emit({
           _tag: "ErrorNoted",
           text: `@${pending.handle}'s copy on ${pending.host} had already ended (its lease was lost); ${displayName} is removed.`,
-          about: "crew",
-        });
-      } else if (removed._tag === "unlanded-commits") {
-        b.emit({
-          _tag: "ErrorNoted",
-          text: `@${pending.handle}'s copy kept: it has work not landed`,
           about: "crew",
         });
       }
@@ -680,6 +680,46 @@ const copyUnread = (b: Builder, member: MemberRecord, cause: CopyUnreadCause): v
   });
 };
 
+/**
+ * A crewmate's copy stays though they left the crew: one row names it and what only it holds, and
+ * its *Drop* lets it go. A handle seated again has that copy for its own, so nothing is left over.
+ */
+const copyKept = (
+  b: Builder,
+  pending: PendingEffect,
+  answer: Extract<
+    CrewEffectValues["crew.lane.remove"],
+    { _tag: "lease-kept" | "unlanded-commits" }
+  >,
+): void => {
+  const { handle, payload } = pending;
+  if (payload.kind !== "crew.lane.remove" || handle === null) return;
+  if (b.state.members[handle] !== undefined) return;
+  const [files, commits] =
+    answer._tag === "unlanded-commits"
+      ? [answer.files, answer.commits]
+      : [answer.unsaved?.names, answer.unsaved?.commits];
+  const displayName = payload.displayName ?? handle;
+  b.emit({
+    _tag: "AttentionRaised",
+    row: {
+      id: copyKeptRowId(handle),
+      handle,
+      taskId: null,
+      at: b.now,
+      text: `${displayName}'s copy of the code is kept.`,
+      kept: {
+        displayName,
+        host: pending.host ?? payload.host ?? null,
+        ...(payload.lease === undefined ? {} : { leaseId: payload.lease.id }),
+        ...(payload.pool === undefined ? {} : { pool: payload.pool }),
+        files: files ?? null,
+        commits: commits ?? 0,
+      },
+    },
+  });
+};
+
 /** A first run that began tells its lead the goal now. */
 const goalOnceBegun = (b: Builder, begun: StartingRun | undefined): void => {
   if (begun?.goal != null && b.state.members[begun.goal.handle] !== undefined) {
@@ -756,7 +796,6 @@ const FAILED_WORDS: Readonly<Partial<Record<string, string>>> = {
   "crew.lane.create": "Its own copy of the code couldn't be made.",
   "crew.lane.reset": "Its own copy of the code couldn't be made ready for its piece.",
   "crew.lane.keep": "Its piece's work couldn't be put aside.",
-  "crew.lane.remove": "Its own copy of the code couldn't be removed.",
   "crew.checkpoint": "Its work couldn't be saved.",
   "crew.mergeIn": "The newest code couldn't be merged into its copy.",
   "crew.check": "Its check couldn't run.",
@@ -803,6 +842,9 @@ const failedForGood = (b: Builder, effectId: EffectId, pending: PendingEffect): 
   }
   if (pending.kind === "crew.copy.release" && member !== undefined) {
     return goalOnceBegun(b, copyReleased(b, member, { _tag: "lease-kept", reason: "failed" }));
+  }
+  if (pending.kind === "crew.lane.remove") {
+    return copyKept(b, pending, { _tag: "lease-kept", reason: "failed" });
   }
   if (pending.kind === "crew.sweep") {
     return member === undefined ? undefined : copyUnread(b, member, "failed");

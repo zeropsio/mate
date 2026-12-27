@@ -8,11 +8,13 @@ import { continueCard, fixCard, nudgeCard, resolveCard, reworkCard } from "./car
 import {
   handsOver,
   hostFrozen,
+  isAtWork,
   isFree,
   loginHold,
   membersInOrder,
   openTaskOf,
   runLands,
+  runOn,
   runningRun,
   tasksInOrder,
   tasksOf,
@@ -176,14 +178,23 @@ export const advanceMember = (b: Builder, handle: string): void => {
 };
 
 /**
- * What the lead planned while no run was on is the running run's own from its start: its progress,
- * its end and its lead's tools count the pieces it carries out, not those it made alone.
+ * What the lead planned while no run was on, agreed to or not, is the run's own from its start, and
+ * so is what lands while it lasts, whoever's it was: its progress, its end and its lead's tools count
+ * the pieces it carries out (`runWork.ts`).
  */
 const takeIntoRun = (b: Builder): void => {
-  const run = runningRun(b.state);
-  if (run === undefined) return;
+  const run = b.state.run;
+  if (run === null || !isAtWork({ run, starting: null })) return;
+  const on = runOn(b.state) !== undefined;
   for (const task of tasksInOrder(b.state)) {
-    if (task.source !== "lead" || task.state !== "queued" || task.runId !== null) continue;
+    const planned =
+      on &&
+      task.source === "lead" &&
+      task.runId === null &&
+      (task.state === "queued" || task.state === "proposed");
+    const landed =
+      task.runId !== run.id && task.landedAt !== null && task.landedAt >= run.startedAt;
+    if (!planned && !landed) continue;
     b.emit({ _tag: "TaskUpdated", taskId: task.id, set: { runId: run.id } });
   }
 };

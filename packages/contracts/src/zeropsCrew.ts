@@ -39,6 +39,7 @@ import { MatePersona } from "./settings.ts";
 import { ZeropsAgentId } from "./zerops.ts";
 import {
   CREW_HANDLE_PATTERN,
+  CREW_PIECE_STANDS,
   CREW_PULSE_KINDS,
   CREW_PULSE_STEPS,
   CREW_PULSE_WAITS,
@@ -371,6 +372,8 @@ export const CrewTask = Schema.Struct({
   title: TrimmedNonEmptyString,
   owner: CrewHandle,
   state: CrewTaskState,
+  /** What it is at and who has to act on it, as every surface says it; absent from an older server. */
+  stands: Schema.optionalKey(forwardCompatibleLiterals(CREW_PIECE_STANDS)),
   source: CrewTaskSource,
   /** The Zerops user whose press or message created it; `null` for a task the lead started without asking. */
   createdBy: Schema.NullOr(TrimmedNonEmptyString),
@@ -768,6 +771,18 @@ export const CrewAttention = Schema.Struct({
    */
   retry: Schema.optionalKey(Schema.Literal(true)),
   /**
+   * An `interrupted` row that is a copy kept as its crewmate left the crew: `handle` was theirs, and
+   * `copyDrop` lets it go. `files`: what only this copy holds, `null` where that couldn't be read;
+   * `commits`: how many commits are in no code of yours.
+   */
+  kept: Schema.optionalKey(
+    Schema.Struct({
+      displayName: TrimmedNonEmptyString,
+      files: Schema.NullOr(Schema.Array(Schema.String)),
+      commits: NonNegativeInt,
+    }),
+  ),
+  /**
    * Since when the row stands; for `stalled`, when the task's last turn ended;
    * for `review-wait`, when the task went into review.
    */
@@ -778,10 +793,14 @@ export type CrewAttention = typeof CrewAttention.Type;
 /**
  * A row's kind as every list of what waits names it (the crew's digest, its open vocabulary): a
  * `parked` row its crewmate's agent refused (`agentRefused`) is `agent-refused`, whose way on is
- * another model; any other row its own kind.
+ * another model; a copy kept as its crewmate left is `copy-kept`; any other row its own kind.
  */
-export const crewNeedKind = (row: Pick<CrewAttention, "kind" | "agentRefused">): string =>
-  row.kind === "parked" && row.agentRefused === true ? "agent-refused" : row.kind;
+export const crewNeedKind = (row: Pick<CrewAttention, "kind" | "agentRefused" | "kept">): string =>
+  row.kept !== undefined
+    ? "copy-kept"
+    : row.kind === "parked" && row.agentRefused === true
+      ? "agent-refused"
+      : row.kind;
 
 /** The crew as a whole, for the section's header and brief row. */
 export const CrewSummary = Schema.Struct({
@@ -911,6 +930,20 @@ export type CrewSaid = typeof CrewSaid.Type;
 export const CrewProgress = Schema.Struct({ done: NonNegativeInt, total: NonNegativeInt });
 export type CrewProgress = typeof CrewProgress.Type;
 
+/**
+ * Which pieces make up the crew's run, by their ids in the plan's order. `tasks`: everything of
+ * it, its reviews and what was dropped included; `counted`: its pieces of work agreed to, which are
+ * the count every surface says, `done` of them in the code; `proposed`: how many wait for a yes.
+ */
+export const CrewRunWork = Schema.Struct({
+  run: CrewRunId,
+  tasks: Schema.Array(CrewTaskId),
+  counted: Schema.Array(CrewTaskId),
+  done: NonNegativeInt,
+  proposed: NonNegativeInt,
+});
+export type CrewRunWork = typeof CrewRunWork.Type;
+
 export const CrewSnapshot = Schema.Struct({
   /** The crew this frame is of; absent from a Mate of one crew, which is its first. */
   crewId: CrewId.pipe(Schema.withDecodingDefault(Effect.succeed(FIRST_CREW_ID))),
@@ -919,6 +952,11 @@ export const CrewSnapshot = Schema.Struct({
    * a feed of its own. Absent from a Mate of one crew.
    */
   crews: Schema.Array(CrewId).pipe(Schema.withDecodingDefault(Effect.succeed([]))),
+  /**
+   * The Mate's removed crews that still keep a copy: each one's own feed says which (`kept`), and
+   * takes its `copyDrop`. Absent where there is none.
+   */
+  crewsKept: Schema.optionalKey(Schema.Array(CrewId)),
   status: CrewStatus,
   /** Rises with every change the engine records; a client keeps the highest. */
   seq: NonNegativeInt,
@@ -934,6 +972,8 @@ export const CrewSnapshot = Schema.Struct({
   hosts: Schema.Array(CrewHost),
   board: Schema.Struct({ tasks: Schema.Array(CrewTask) }),
   run: Schema.NullOr(CrewRun),
+  /** What `run` is made of; absent with no run, and from an older server. */
+  work: Schema.optionalKey(CrewRunWork),
   /** A run Start recorded, still getting its copies; absent while none waits. */
   starting: Schema.optionalKey(CrewRunStarting),
   /** A run Start recorded while another crew of the Mate works, which begins once none does. */
@@ -1235,6 +1275,17 @@ const crewCommandVariants = {
     copy: Schema.optionalKey(CrewCopyShown),
   },
   /**
+   * *Drop* on a copy kept as its crewmate left the crew (`CrewAttention.kept`): `row` and `at` are
+   * the row's own, and `files` and `commits` what it named. Work the copy holds since is kept.
+   */
+  copyDrop: {
+    ...handleRef,
+    row: TrimmedNonEmptyString,
+    at: IsoDateTime,
+    files: Schema.NullOr(Schema.Array(Schema.String)),
+    commits: NonNegativeInt,
+  },
+  /**
    * *Remove crew*: every crewmate leaves it as *Remove from the crew* does, and the crew is gone.
    * `discardUnlanded`: a builder's work not landed goes with it, as *Remove from the crew*'s does;
    * absent or false, such work refuses the removal. `drops` are the copies whose work the
@@ -1348,6 +1399,7 @@ export function crewCommandReach(command: CrewCommand): CrewCommandReach {
     case "memoryRemove":
     case "forgetMemory":
     case "removeCrewmate":
+    case "copyDrop":
     case "appRun":
     case "appStop":
       return { kind: "crewmates", handles: [command.handle] };

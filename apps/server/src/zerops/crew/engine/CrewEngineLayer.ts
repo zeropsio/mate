@@ -109,6 +109,7 @@ import { copyHeldOnlyAcquired } from "./copyHeld.ts";
 import {
   crewOfVerb,
   crewWriteRefusal,
+  copyKeptCrewIds,
   recordedCrewIds,
   shownCrewOf,
   takenCrewIds,
@@ -183,7 +184,9 @@ import {
   diffSourceOf,
   type CrewState,
   type MemberRecord,
+  copyBeingRemoved,
   isCopyUnread,
+  keepsCopy,
 } from "./state.ts";
 
 /** The press starts a run now, or waits for its turn: a start, and a new crew's first run. */
@@ -486,6 +489,11 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
       Effect.provideService(SqlClient.SqlClient, sql),
       Effect.orDie,
     );
+    /** The crews whose record names a kept copy (`copyKeptCrewIds`). */
+    const keptIds = copyKeptCrewIds.pipe(
+      Effect.provideService(SqlClient.SqlClient, sql),
+      Effect.orDie,
+    );
     /** Every crew id the Mate has used, by the same rule (`takenCrewIds`). */
     const usedCrewIds = Effect.flatMap(home.list, (homes) =>
       takenCrewIds(homes).pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.orDie),
@@ -493,6 +501,14 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
     /** The Mate's crews in their order, each feed naming them all. */
     const crewList = yield* SubscriptionRef.make<ReadonlyArray<string>>([]);
     const fronts = new Map<string, FrontOfOne>();
+    /** The removed crews that still keep a copy, which every crew's frame names. */
+    const keptList = yield* SubscriptionRef.make<ReadonlyArray<string>>([]);
+    const listKept: Effect.Effect<void> = Effect.gen(function* () {
+      const kept: Array<string> = [];
+      for (const [id, front] of fronts) if (keepsCopy(yield* front.state)) kept.push(id);
+      const now = yield* SubscriptionRef.get(keptList);
+      if (now.join() !== kept.join()) yield* SubscriptionRef.set(keptList, kept);
+    });
     /** The starts refused on the screen that pressed them, until the Mate's next turn hears them. */
     const refusedStarts = makeRefusedStarts();
     /** How presses for the crew so named ended, which the Mate hears where one is a refused start. */
@@ -850,6 +866,7 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
             }
             return {
               crews: yield* SubscriptionRef.get(crewList),
+              crewsKept: yield* SubscriptionRef.get(keptList),
               nowMs: yield* Clock.currentTimeMillis,
               epoch: yield* epochOf(current.headSeq).pipe(Effect.orDie),
               logins: loginsByHandle,
@@ -906,6 +923,7 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
             crewMoves((afterSeq) => door.subscribe(ownerId, afterSeq), (yield* state).headSeq),
             Stream.map(SubscriptionRef.changes(devHosts), () => undefined),
             Stream.map(SubscriptionRef.changes(crewList), () => undefined),
+            Stream.map(SubscriptionRef.changes(keptList), () => undefined),
             Stream.map(SubscriptionRef.changes(landsRead), () => undefined),
             Stream.map(SubscriptionRef.changes(turnHeldBy), () => undefined),
             // A crewmate's turn the update holds back, or lets go: its frame says so.
@@ -915,6 +933,8 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
         ).pipe(
           Stream.runForEach((moved) =>
             refresh.pipe(
+              Effect.andThen(state),
+              Effect.flatMap((current) => (current.applied === null ? listKept : Effect.void)),
               Effect.andThen(PubSub.publish(updateChanged, undefined)),
               Effect.andThen(
                 moved === undefined || moved === "turn"
@@ -999,6 +1019,27 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
             const members: CrewMemberSpec[] = [];
             for (const spec of parsed.definition.members) {
               const old = current.members[spec.handle];
+              const kept = current.attention.find(
+                (row) => row.kept !== undefined && row.handle === spec.handle,
+              )?.kept;
+              if (old === undefined && copyBeingRemoved(current, spec.handle)) {
+                return yield* refuse(
+                  "wrong-state",
+                  `@${spec.handle}'s previous copy is still being removed.`,
+                );
+              }
+              // The same dev service gives them the kept copy back; anywhere else it would be left
+              // with nobody's name on it.
+              if (
+                old === undefined &&
+                kept !== undefined &&
+                (spec.host === undefined || spec.pool !== undefined || spec.host !== kept.host)
+              ) {
+                return yield* refuse(
+                  "wrong-state",
+                  `${kept.displayName}'s copy${kept.host === null ? "" : ` on ${kept.host}`} is kept. Drop it first, or give the new crewmate another handle.`,
+                );
+              }
               if (old && (old.pool ?? null) !== (spec.pool ?? null)) {
                 return yield* refuse(
                   "invalid-definition",
@@ -2354,6 +2395,8 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
 
     yield* listCrews;
     for (const crewId of yield* SubscriptionRef.get(crewList)) yield* frontOf(crewId);
+    for (const crewId of yield* keptIds) yield* frontOf(crewId);
+    yield* listKept;
     // A run of the Mate's own ended: it may be the one that shipped a crew's work.
     yield* engine.runEnds.pipe(
       Stream.filter((conversationId) => crewOfConversation(conversationId) === undefined),

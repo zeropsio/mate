@@ -619,7 +619,13 @@ export interface LaneStatsValue {
  * landed, so it stays.
  */
 type CopyGivenBackValue =
-  | { readonly _tag: "removed" | "lease-ended" | "unlanded-commits" }
+  | { readonly _tag: "removed" | "lease-ended" }
+  /** What stays: its commits not landed, and the files only it holds, where they were read. */
+  | {
+      readonly _tag: "unlanded-commits";
+      readonly commits?: number;
+      readonly files?: ReadonlyArray<string>;
+    }
   /**
    * The copy, or its lease, stays: `copyStands` unless this side removed the copy; `unsaved`, the
    * work it holds that nothing else does, when that is why; `reason`, for diagnosis only.

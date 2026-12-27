@@ -174,6 +174,6 @@ export const crewProgressOf = (
 ): CrewProgress | undefined => {
   const run = runAtWork(state);
   if (run === null) return undefined;
-  const { done, total } = runProgress(state, run, needs.length > 0);
+  const { done, total } = runProgress(state, run, needs);
   return total === 0 ? undefined : { done, total };
 };

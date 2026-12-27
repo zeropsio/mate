@@ -278,8 +278,8 @@ it("CD32: A merge conflict, a crewmate's question and a task admission refused e
   const backend = snapshot.crewmates.find((mate) => mate.handle === "backend")!;
   expect([backend.openTaskId, backend.queuedTaskIds]).toEqual(["t-2", ["t-3"]]);
   expect(snapshot.attention.map((row) => [row.id, row.kind, row.paths])).toEqual([
-    ["conflict:t-2", "conflict", ["a.ts"]],
     ["question:t-4", "question", []],
+    ["conflict:t-2", "conflict", ["a.ts"]],
     ["cant-start:t-5", "cant-start", []],
   ]);
 });

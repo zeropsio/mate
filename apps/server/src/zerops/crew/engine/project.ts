@@ -51,7 +51,9 @@ import {
   type LandsRead,
 } from "./decide.run.ts";
 import { attemptsOf, INDEX_LOCK } from "./decide.step.ts";
+import { pieceStands } from "./pieceStands.ts";
 import { crewProgressOf, crewPulseOf, crewSaidOf } from "./pulse.ts";
+import { runWorkOf } from "./runWork.ts";
 import { landingsToRead } from "./shipReads.ts";
 import {
   agentRefused,
@@ -59,6 +61,7 @@ import {
   hostFrozen,
   isOpenTask,
   leadAnswers,
+  copyBeingRemoved,
   isCopyUnreadRow,
   isDeliveryRow,
   crewWorkTitle,
@@ -90,6 +93,8 @@ import {
 export interface CrewView {
   /** The Mate's crews, in their order: the feed of each names them all. */
   readonly crews: ReadonlyArray<string>;
+  /** The crews removed that still keep a copy (`keepsCopy`). */
+  readonly crewsKept?: ReadonlyArray<string>;
   /** The clock at this frame, for how long a question or a task has waited. */
   readonly nowMs: number;
   /** The Mate's start epoch: a client compares the revision epoch first. */
@@ -187,7 +192,11 @@ const laneState = (
   return { state: "ready", detail: null };
 };
 
-const toTask = (state: CrewState, task: TaskRecord): CrewTask => {
+const toTask = (
+  state: CrewState,
+  task: TaskRecord,
+  needs: ReadonlyArray<CrewAttention>,
+): CrewTask => {
   const stats = state.members[task.owner]?.lane?.stats ?? null;
   return {
     id: task.id,
@@ -195,6 +204,7 @@ const toTask = (state: CrewState, task: TaskRecord): CrewTask => {
     title: task.title,
     owner: task.owner,
     state: shownStateOf(task),
+    stands: pieceStands(state, task, needs),
     source: task.source,
     createdBy: task.createdBy,
     createdAt: iso(task.createdAt),
@@ -573,7 +583,10 @@ const crewAttention = (state: CrewState): ReadonlyArray<CrewAttention> => [
   ...state.attention
     .filter(
       (entry) =>
-        entry.operation?.row !== false && entry.withMate !== true && entry.limit === undefined,
+        entry.operation?.row !== false &&
+        entry.withMate !== true &&
+        entry.limit === undefined &&
+        entry.kept === undefined,
     )
     .map((entry): CrewAttention => ({
       id: entry.id,
@@ -604,6 +617,29 @@ const crewAttention = (state: CrewState): ReadonlyArray<CrewAttention> => [
       at: iso(entry.at),
     })),
 ];
+
+/**
+ * The copies kept as their crewmates left, applied or not: the crew waits for none of them, so
+ * they are no need of its run (`crewNeedsYou`). One being dropped is not asked about again.
+ */
+const keptCopies = (state: CrewState): ReadonlyArray<CrewAttention> =>
+  state.attention.flatMap(({ id, handle, text, at, kept }) =>
+    kept === undefined || copyBeingRemoved(state, handle)
+      ? []
+      : [
+          {
+            id,
+            kind: "interrupted" as const,
+            handle,
+            taskId: null,
+            text,
+            kept: { displayName: kept.displayName, files: kept.files, commits: kept.commits },
+            paths: [],
+            host: kept.host,
+            at: iso(at),
+          },
+        ],
+  );
 
 const toCrewmate = (
   state: CrewState,
@@ -720,13 +756,19 @@ const toRun = (state: CrewState): CrewRun | null => {
   };
 };
 
-/** The board as the frame carries it: everything open, and each crewmate's newest finished. */
+/**
+ * The board as the frame carries it: everything open, everything of the run, and each crewmate's
+ * newest finished.
+ */
 const boardTasks = (state: CrewState): ReadonlyArray<TaskRecord> => {
   const tasks = tasksInOrder(state);
   const kept = new Set<string>();
   const finishedBy = new Map<string, number>();
   for (const task of tasks.toReversed()) {
-    if (!CREW_FINISHED_TASK_STATES.has(task.state)) {
+    if (
+      !CREW_FINISHED_TASK_STATES.has(task.state) ||
+      (state.run !== null && task.runId === state.run.id)
+    ) {
       kept.add(task.id);
       continue;
     }
@@ -769,8 +811,30 @@ export const nextCrewFrame = (
 };
 
 /**
- * What the crew waits on its person for at `nowMs`, one row each, in board order: its tasks', its
- * lead's, its dev-address claims', its own; with none of these, a running run its lead left
+ * Which wait of several the crew names first, on every surface: what holds the most of its work.
+ * A kind not here comes after them, in board order.
+ */
+const WAIT_ORDER: ReadonlyArray<CrewAttention["kind"]> = [
+  "usage-limit",
+  "plan",
+  "question",
+  "show-on-dev",
+  "ready-to-land",
+  "review-wait",
+  "landing-wait",
+];
+
+const byWait = (rows: ReadonlyArray<CrewAttention>): ReadonlyArray<CrewAttention> => {
+  const rank = (row: CrewAttention): number => {
+    const at = WAIT_ORDER.indexOf(row.kind);
+    return at === -1 ? WAIT_ORDER.length : at;
+  };
+  return rows.toSorted((a, b) => rank(a) - rank(b));
+};
+
+/**
+ * What the crew waits on its person for at `nowMs`, one row each, what it waits for first first
+ * (`WAIT_ORDER`): its tasks', its lead's, its dev-address claims', its own; with none of these, a running run its lead left
  * standing (`leftStanding`: with nothing planned, or with pieces nothing moves) or with all landed
  * and unfinished (`leftUnfinished`). The frame's *Needs you* and the run's progress on its Board
  * task (`runProgress`) both read this list, so the Board never says a crew is at work while the
@@ -778,7 +842,7 @@ export const nextCrewFrame = (
  */
 export const crewNeedsYou = (state: CrewState, nowMs: number): ReadonlyArray<CrewAttention> => {
   const all = tasksInOrder(state);
-  const needs: ReadonlyArray<CrewAttention> = [
+  const needs: ReadonlyArray<CrewAttention> = byWait([
     ...all.flatMap((task) => taskAttention(state, task, nowMs) ?? []),
     ...leadAttention(state, all),
     ...Object.entries(state.claims)
@@ -794,7 +858,7 @@ export const crewNeedsYou = (state: CrewState, nowMs: number): ReadonlyArray<Cre
         at: iso(claim.requestedAt),
       })),
     ...crewAttention(state),
-  ];
+  ]);
   if (needs.length > 0) return needs;
   // With nothing else waiting on the person, a run its lead left standing, or with everything
   // landed and unfinished, does: the lead's last words, which the person answers, or the run ends.
@@ -880,6 +944,7 @@ export const crewSnapshotOf = (state: CrewState, view: CrewView): CrewSnapshot =
             ...(missed.from === undefined ? {} : { from: missed.from }),
           },
         };
+  const crewsKept = view.crewsKept?.length ? { crewsKept: view.crewsKept } : {};
   if (applied === null) {
     return {
       ...CREW_OFF_SNAPSHOT,
@@ -889,6 +954,8 @@ export const crewSnapshotOf = (state: CrewState, view: CrewView): CrewSnapshot =
       seq: state.headSeq,
       revision,
       devHosts: devHostsOf(view),
+      attention: keptCopies(state),
+      ...crewsKept,
       lastError: state.lastError?.text ?? null,
     };
   }
@@ -939,10 +1006,12 @@ export const crewSnapshotOf = (state: CrewState, view: CrewView): CrewSnapshot =
           },
         };
       }),
-    board: { tasks: tasks.map((task) => toTask(state, task)) },
+    board: { tasks: tasks.map((task) => toTask(state, task, needs)) },
     run: toRun(state),
+    ...(state.run === null ? {} : { work: runWorkOf(state, state.run) }),
     ...(state.starting === null ? {} : { starting: startingOf(state, state.starting) }),
-    attention: needs,
+    attention: [...needs, ...keptCopies(state)],
+    ...crewsKept,
     ...pulseOf(state, view, needs),
     operations: state.attention.flatMap((entry) => operationOf(state, entry) ?? []),
     devHosts: devHostsOf(view),
@@ -994,7 +1063,7 @@ export const crewTaskPage = (state: CrewState, input: CrewTaskPageInput): CrewTa
     .toReversed();
   const page = finished.slice(0, limit);
   return {
-    tasks: page.map((task) => toTask(state, task)),
+    tasks: page.map((task) => toTask(state, task, [])),
     next: finished.length > limit ? String(page.at(-1)!.number) : null,
   };
 };

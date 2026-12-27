@@ -70,9 +70,11 @@ export const makeCopyGiveBack = Effect.gen(function* () {
         if (needsCleanup) {
           const goesWithLease = leased && !asked.discardUnlanded && asked.letGo === undefined;
           let stoodAs: string | null | undefined;
+          let files: ReadonlyArray<string> | null = null;
           if (!goesWithLease) {
             const read = yield* copyHolds(seat, { leased, stop: true });
             const held = read.files;
+            files = held;
             // Nothing asks again once the crewmate is gone, so a read that fails is tried again.
             if (held === null && asked.letGo !== null)
               return { _tag: "Retry", reason: "What the copy holds cannot be read." } as const;
@@ -94,7 +96,11 @@ export const makeCopyGiveBack = Effect.gen(function* () {
             // A file came or went since that read: the next try reads it and names it.
             if (typeof stoodAs === "string" && cleaned.unlanded === 0)
               return { _tag: "Retry", reason: "The copy changed as it was removed." } as const;
-            return done({ _tag: "unlanded-commits" });
+            return done({
+              _tag: "unlanded-commits",
+              commits: cleaned.unlanded,
+              ...(files === null ? {} : { files }),
+            });
           }
           needsCleanup = cleaned._tag === "clear";
           removedHere = !needsCleanup;

@@ -787,7 +787,36 @@ export interface AttentionRecord {
   readonly limit?: LimitFacts;
   /** The Mate was told of it, whose it is to set right: no row asks the person. */
   readonly withMate?: true;
+  /** A copy kept as its crewmate left the crew (`copyKeptRowId`), which *Drop* lets go. */
+  readonly kept?: KeptCopy;
 }
+
+/** A copy that outlived its crewmate's place in the crew: whose, where, and what only it holds. */
+export interface KeptCopy {
+  readonly displayName: string;
+  readonly host: string | null;
+  readonly leaseId?: string;
+  readonly pool?: string;
+  /** `null`: it couldn't be read. */
+  readonly files: ReadonlyArray<string> | null;
+  readonly commits: number;
+}
+
+/** The one row of a copy kept as its crewmate left. */
+export const copyKeptRowId = (handle: string): string => `copy-kept:${handle}`;
+
+/** Whether a copy that left with its crewmate is being removed now. */
+export const copyBeingRemoved = (
+  state: Pick<CrewState, "effects">,
+  handle: string | null,
+): boolean =>
+  Object.values(state.effects).some(
+    (effect) => effect.kind === "crew.lane.remove" && effect.handle === handle,
+  );
+
+/** Whether a crew is gone and a copy of its is not. */
+export const keepsCopy = (state: Pick<CrewState, "applied" | "attention">): boolean =>
+  state.applied === null && state.attention.some((row) => row.kept !== undefined);
 
 /**
  * A crewmate's agent at its plan's usage limit: the login, when the plan lifts (`null`: unsaid), and

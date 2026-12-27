@@ -27,7 +27,9 @@ import {
   type TaskSeen,
 } from "./command.ts";
 import {
+  copyBeingRemoved,
   copyBusy,
+  copyKeptRowId,
   copyWriting,
   hostFrozen,
   isCopyUnreadRow,
@@ -251,7 +253,10 @@ export const pressed = (
   }
   const as = b.envelope.principal;
   // A crew whose home was written and never made is removed like any other: its home goes with it.
-  if (press._tag !== "apply" && press._tag !== "removeCrew") requireApplied(b);
+  // A kept copy outlives its crew, and is dropped with or without one.
+  if (press._tag !== "apply" && press._tag !== "removeCrew" && press._tag !== "copyDrop") {
+    requireApplied(b);
+  }
   switch (press._tag) {
     case "apply": {
       if (home === undefined)
@@ -486,6 +491,8 @@ export const pressed = (
       b.member(press.handle);
       b.emit({ _tag: "MemoryChanged", handle: press.handle, op: press });
       return;
+    case "copyDrop":
+      return dropKeptCopy(b, press);
     case "removeCrew":
       return removeCrew(b, press.discardUnlanded === true, press.drops);
     case "removeCrewmate":
@@ -571,6 +578,8 @@ export const pressed = (
     case "operationDiscard": {
       const row = b.state.attention.find((entry) => entry.id === press.operationId);
       if (row === undefined) throw wrongState("that row is gone");
+      // A kept copy goes only by its own Drop, which names what it holds.
+      if (row.kept !== undefined) throw wrongState(`${row.text} Drop it by name`);
       // Only a read that answers takes it away: hidden, the copy would still be unread.
       if (press._tag === "operationContinue" && isCopyUnreadRow(row.id)) {
         if (!readCopyAgain(b, row.handle!)) throw wrongState(busyWords(row.handle!));
@@ -1071,6 +1080,43 @@ const pageOutOfDate = (whose: string): Rejected =>
   );
 
 /** `drops`: the copies whose work the question named. */
+/**
+ * *Drop* on a copy kept as its crewmate left: it lets go what its row named and no more, so a file
+ * the copy holds since keeps it, and its row names that one too.
+ */
+const dropKeptCopy = (
+  b: Builder,
+  press: Extract<CrewCommand, { readonly _tag: "copyDrop" }>,
+): void => {
+  const { handle } = press;
+  if (copyBeingRemoved(b.state, handle)) throw wrongState("that copy is already being removed");
+  const row = b.state.attention.find(
+    ({ id, handle: of }) => id === press.row && of === handle && id === copyKeptRowId(handle),
+  );
+  if (row?.kept === undefined || b.state.members[handle] !== undefined) {
+    throw wrongState("that copy is no longer kept");
+  }
+  if (DateTime.formatIso(DateTime.makeUnsafe(row.at)) !== press.at)
+    throw wrongState("what that copy holds has changed since");
+  const { displayName, host, leaseId, pool } = row.kept;
+  b.effect(
+    {
+      kind: "crew.lane.remove",
+      handle,
+      discardUnlanded: true,
+      letGo: press.files,
+      ...(leaseId !== undefined && host !== null
+        ? { host, lease: { id: leaseId } }
+        : pool !== undefined
+          ? { pool }
+          : {}),
+    },
+    handle,
+    { handle, host },
+    { displayName },
+  );
+};
+
 const removeCrew = (
   b: Builder,
   discardUnlanded: boolean,
