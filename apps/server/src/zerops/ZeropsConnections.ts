@@ -2,13 +2,14 @@
  * Live sockets are the sessions. A socket's first frame presents a ticket, which the Mate redeems
  * at HQ (`ZeropsTicketDoor`): HQ's answer admits the person to operate or watch, and a connection
  * keeps its admission until a later ticket names another. HQ ends a person's connections when
- * their standing changes, by closing their sessions (`close-session`), and a refusal of the
- * Mate's key ends everyone's. Either, told while a redeem waits on HQ, holds for its answer too:
+ * their standing changes, by closing their sessions (`close-session`), and HQ closing the link
+ * for a refused Mate key ends everyone's. Either, told while a redeem waits on HQ, holds for its answer too:
  * the connection that answer would open is never opened.
  *
  * A connection lives only as long as its grant: until `grantSeconds` after the Mate asked HQ
  * about the ticket that opened or last extended it, then it ends (4401) unless a fresh ticket came
- * first, so HQ re-reads the person's role at Zerops at least once per grant. While the Mate's link
+ * first, so HQ re-reads the person's role at Zerops at least once per grant. One whose fresh ticket
+ * is out at HQ when its grant runs out waits for that one answer (bounded by the redeem). While the Mate's link
  * to HQ is down nothing ends for its grant; when the link returns, a grant that ran out meanwhile
  * or runs out within a minute gets that minute to be extended.
  */
@@ -29,6 +30,7 @@ import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import {
   presentedTicket,
+  REDEEM_WAIT,
   type RedeemedTicket,
   type TicketAdmission,
   ZeropsTicketDoor,
@@ -134,7 +136,7 @@ export class ZeropsConnections extends Context.Service<
     readonly changes: Stream.Stream<void>;
     /**
      * Whether the Mate's link to HQ is up (`ZeropsHqLink`'s state), down until first told. A
-     * connection ends at its deadline only while it is up; when it comes back up, every deadline
+     * connection ends at its deadline only while it is up and no fresh ticket of it is out at HQ; when it comes back up, every deadline
      * that passed or passes within a minute moves to a minute from then, never earlier.
      */
     readonly linked: (up: boolean) => Effect.Effect<void>;
@@ -174,12 +176,12 @@ export const make = Effect.gen(function* () {
   /** Each redeem HQ has not answered yet, with the ends told since it was asked. */
   const redeeming = new Set<{ everyone: boolean; readonly sessions: Set<string> }>();
   /**
-   * Asks HQ about `ticket` and decides on its answer under the lock, with whether the answer's
+   * Asks HQ about a ticket (`ask`) and decides on its answer under the lock, with whether the answer's
    * session ended since the ask. Only the wait on HQ can be interrupted: what the answer opens is
    * registered whole or not at all.
    */
   const redeemed = <A, R>(
-    ticket: string,
+    ask: Effect.Effect<RedeemedTicket>,
     decide: (
       answer: RedeemedTicket,
       ended: (sessionId: string) => boolean,
@@ -189,7 +191,7 @@ export const make = Effect.gen(function* () {
       Effect.suspend(() => {
         const waiting = { everyone: false, sessions: new Set<string>() };
         redeeming.add(waiting);
-        return restore(tickets.redeem(ticket)).pipe(
+        return restore(ask).pipe(
           Effect.flatMap((answer) =>
             decide(answer, (sessionId) => waiting.everyone || waiting.sessions.has(sessionId)).pipe(
               lock.withPermits(1),
@@ -200,8 +202,15 @@ export const make = Effect.gen(function* () {
       }),
     );
   /** Asks HQ about a registered connection's fresh ticket, and extends it on HQ's answer. */
-  const extendAsked = (connectionId: string, ticket: string) =>
-    redeemed(ticket, (answer) =>
+  const extendAsked = (connectionId: string, ticket: string) => {
+    // One bound over the whole ask: a ticket under a key the Mate lacks reads HQ's keys first.
+    const ask = tickets.redeem(ticket).pipe(
+      Effect.timeoutOrElse({
+        duration: REDEEM_WAIT,
+        orElse: () => Effect.succeed<RedeemedTicket>({ kind: "unanswered" }),
+      }),
+    );
+    return redeemed(ask, (answer) =>
       Effect.gen(function* () {
         // A session closed or a key refused while HQ was asked removed the connection itself.
         const connection = Array.from(connections.values()).find(
@@ -223,17 +232,18 @@ export const make = Effect.gen(function* () {
                   ? "ticket of another person"
                   : answer.sessionId !== connection.sessionId
                     ? "ticket of another HQ session"
-                    : secondsLeft < 1
-                      ? "grant already run out"
-                      : undefined;
+                    : undefined;
+        // A yes that arrives after its own grant refuses nobody: a fresh ticket is asked again.
+        const late = refused === undefined && answer.kind === "admitted" && secondsLeft < 1;
         if (
           refused !== undefined ||
+          late ||
           connection === undefined ||
           answer.kind !== "admitted" ||
           deadlineMs === undefined
         ) {
           // HQ's silence decides nothing and is no refusal: a fresh ticket may still extend.
-          if (connection !== undefined && answer.kind === "unanswered") {
+          if (connection !== undefined && (answer.kind === "unanswered" || late)) {
             yield* Effect.logInfo("connection extension unanswered", { connectionId });
             return { kind: "unanswered" } as const;
           }
@@ -258,8 +268,9 @@ export const make = Effect.gen(function* () {
         return { kind: "extended", grantSeconds: secondsLeft } as const;
       }),
     );
-  /** The connections whose extension waits on HQ: one at a time each. */
-  const extending = new Set<string>();
+  };
+  /** The connections whose extension waits on HQ, one at a time each, with when it was asked. */
+  const extending = new Map<string, number>();
   /** The HQ link's state as last told; down until the link first says otherwise. */
   let linkUp = false;
   /** Wakes the deadline fiber to re-read the deadlines and the link; one wake covers many. */
@@ -307,6 +318,10 @@ export const make = Effect.gen(function* () {
     const now = yield* Clock.currentTimeMillis;
     let earliest: number | undefined;
     for (const [id, connection] of connections) {
+      // Its fresh ticket went to HQ in time: that answer decides, and its end wakes this fiber
+      // again. One presented after the deadline holds nothing, so no flood of them keeps a socket.
+      const extensionAskedMs = extending.get(connection.connectionId) ?? Infinity;
+      if (connection.deadlineMs <= now && extensionAskedMs < connection.deadlineMs) continue;
       if (connection.deadlineMs <= now) {
         yield* Effect.logInfo("connection grant ended", {
           connectionId: connection.connectionId,
@@ -336,7 +351,7 @@ export const make = Effect.gen(function* () {
       Option.match(presentedTicket(firstFrame), {
         onNone: () => lock.withPermits(1)(refuseAdmission),
         onSome: (id) =>
-          redeemed(id, (answer, ended) =>
+          redeemed(tickets.redeem(id), (answer, ended) =>
             Effect.gen(function* () {
               if (answer.kind === "unanswered") return { kind: "unanswered" } as const;
               if (answer.kind === "refused") return yield* refuseAdmission;
@@ -374,7 +389,7 @@ export const make = Effect.gen(function* () {
       }),
     current,
     extend: (connectionId, ticket) =>
-      Effect.suspend((): Effect.Effect<Extended> => {
+      Effect.flatMap(Clock.currentTimeMillis, (askedMs): Effect.Effect<Extended> => {
         // Only a registered connection's ticket is asked about, and only one at a time: a
         // stranger's frames, or one socket's flood of them, cost HQ nothing (Jan's re-audit L-2).
         if (!Array.from(connections.values()).some((input) => input.connectionId === connectionId))
@@ -394,9 +409,14 @@ export const make = Effect.gen(function* () {
             { kind: "unanswered" } as const,
           );
         }
-        extending.add(connectionId);
+        extending.set(connectionId, askedMs);
         return extendAsked(connectionId, ticket).pipe(
-          Effect.ensuring(Effect.sync(() => extending.delete(connectionId))),
+          Effect.ensuring(
+            Effect.suspend(() => {
+              extending.delete(connectionId);
+              return rearm;
+            }),
+          ),
         );
       }),
     counts: lock.withPermits(1)(

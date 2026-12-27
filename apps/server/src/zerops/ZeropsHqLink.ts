@@ -73,11 +73,12 @@ import { ZeropsToldToStop, type StopCause } from "./ZeropsToldToStop.ts";
  *   an admission that could not resolve the key (`1011`, {@link KEY_UNRESOLVED}) unless a refusal
  *   stands; a link superseded by the Mate's own newer one (`4409`) is expected.
  * - **A dead key:** each welcome names the admission of the key its link presented. Zerops refusing
- *   that key outright (`401`) to a request started under the admission HQ last named, while the
- *   env still holds it, or HQ closing `4401 key_refused`, marks that admission dead first; then
- *   everyone's connections end (`ZeropsConnections`), and the Mate tells HQ
- *   `key-refused` on the link that named it and again on each welcome naming it, until one names
- *   another admission. A refusal from before HQ's first welcome names no admission and is dropped.
+ *   that key (`401`) to a request started under the admission HQ last named, while the env still
+ *   holds it, is told to HQ (`key-refused`) on the link that named it, one report per
+ *   {@link KEY_REFUSED_PAUSE}, and again on each welcome naming that admission. Until Zerops takes the
+ *   key again the Mate also asks Zerops itself, and tells each refusal the same way. It ends nobody:
+ *   HQ asks Zerops, and only HQ closing `4401 key_refused` ends everyone's connections
+ *   (`ZeropsConnections`). A refusal from before HQ's first welcome names no admission and is dropped.
  *
  * A link HQ admitted and then handed over (`1001`, `1012`: HQ going away or restarting) is dialled
  * again after a random wait within the relink spread HQ's welcome named (none: at once, at most 30 s),
@@ -131,6 +132,7 @@ import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
+import * as FiberHandle from "effect/FiberHandle";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
@@ -181,7 +183,7 @@ import { makeMateStateFile, type MateLinkEnd, type MateStateFile } from "./Zerop
 import { ZeropsObserveCredentialFile } from "./ZeropsObserveCredentialFile.ts";
 import { ZeropsProjectFeed } from "./ZeropsProjectFeed.ts";
 import { untilContainerKey, ZeropsMateKey, type ZeropsMateKeyReader } from "./ZeropsMateKey.ts";
-import type { ZeropsKeyRefusal } from "./ZeropsKeyRefusal.ts";
+import type { KeyRefusal, ZeropsKeyRefusal } from "./ZeropsKeyRefusal.ts";
 import { ZeropsAutomation } from "./ZeropsAutomation.ts";
 import { ZeropsMateState } from "./ZeropsMateState.ts";
 import { makeDraftMerged, type DraftMerged } from "./draftMerged.ts";
@@ -784,42 +786,81 @@ export const makeZeropsHqLink = (
     const up = yield* SubscriptionRef.make(false);
     const keyVerdict = yield* SubscriptionRef.make<KeyVerdict | undefined>(undefined);
     // The admission HQ last named in a welcome, and the key the link presented for it: kept across
-    // this process's links. Its key once refused, it is `fenced` until a state names another.
+    // this process's links. Once Zerops refused its key, `refused` names it until a welcome names another.
     let admitted: { readonly admission: string; readonly key: string } | undefined;
-    let fenced: string | undefined;
+    let refused: string | undefined;
     // The relink spread the latest welcome named (`relinkSpreadMs`), bounded: 0 while none did.
     let relinkSpreadMs = 0;
+    /**
+     * Completes once Zerops takes the key HQ did not admit `count` times in a row. The first
+     * question waits by that count, up to `bound`, so a key only HQ refuses is dialled ever more
+     * rarely; each further one waits twice as long, up to ten minutes. Each wait is 5 to 30 %
+     * shorter: Mates refused in one second do not ask together, and the longest leaves time for the
+     * question and the dial within its ten minutes.
+     */
+    const zeropsTakesRefusedKey = (count: number, bound: number) =>
+      Effect.gen(function* () {
+        const takesKey = options.zeropsTakesKey;
+        if (takesKey === undefined) return yield* Effect.never;
+        let wait = Math.min(REFUSED_FIRST_ASK_MS * 2 ** (count - 1), bound);
+        for (;;) {
+          yield* Effect.sleep(
+            Duration.millis(
+              yield* Random.nextIntBetween(Math.floor(wait * 0.7), Math.floor(wait * 0.95)),
+            ),
+          );
+          if (yield* Effect.catchCause(takesKey, () => Effect.succeed(false))) return;
+          wait = Math.min(wait * 2, REFUSED_ASK_BOUND_MS);
+        }
+      });
+
     // The link that heard the latest welcome, until it ends: where `key-refused` goes.
     let reportTo: ((message: KeyLinkUp) => Effect.Effect<void>) | undefined;
-    /** The admission's key is dead: marked first, then everyone's connections end. */
-    const fenceAdmission = (admission: string | undefined) =>
-      Effect.suspend(() => {
-        if (admission !== undefined) fenced = admission;
-        return options.end?.({ everyone: true }) ?? Effect.void;
-      });
     if (options.keyRefusal !== undefined) {
       const keyRefusal = options.keyRefusal;
       yield* keyRefusal.installAdmission(() => admitted?.admission);
-      yield* Effect.forkScoped(
-        Stream.runForEach(keyRefusal.changes, (notice) =>
-          Effect.gen(function* () {
-            const current = admitted;
-            // Only a refusal of the key HQ admitted, which the env still holds, by a request
-            // started under that admission: one from before HQ's first welcome, of an older
-            // admission or of a key rotated meanwhile accuses nobody.
-            if (
-              current === undefined ||
-              fenced === current.admission ||
-              notice.admission !== current.admission ||
-              notice.refusedKey !== current.key ||
-              notice.currentKey !== current.key
-            )
-              return;
-            yield* fenceAdmission(current.admission);
-            if (fenced === current.admission)
-              yield* reportTo?.({ type: "key-refused" }) ?? Effect.void;
+      // Only a refusal of the key HQ admitted, which the env still holds, by a request started
+      // under that admission: one from before HQ's first welcome, of an older admission or of a
+      // key rotated meanwhile accuses nobody.
+      const accused = (notice: KeyRefusal) =>
+        admitted !== undefined &&
+        notice.admission === admitted.admission &&
+        notice.refusedKey === admitted.key &&
+        notice.currentKey === admitted.key;
+      // HQ says nothing when it could not ask Zerops, and no further request may use a dead key: the
+      // Mate asks Zerops itself until it takes the key, and each refusal is told to HQ above.
+      let askingFor: string | undefined;
+      const asking = yield* FiberHandle.make<void>();
+      const askWhileRefused = Effect.suspend(() => {
+        if (refused === askingFor) return Effect.void;
+        askingFor = refused;
+        return zeropsTakesRefusedKey(1, REFUSED_ASK_BOUND_MS).pipe(
+          Effect.andThen(
+            Effect.sync(() => {
+              refused = askingFor = undefined;
+            }),
+          ),
+          FiberHandle.run(asking),
+        );
+      });
+      yield* keyRefusal.changes.pipe(
+        Stream.filter(accused),
+        Stream.tap((notice) =>
+          Effect.sync(() => {
+            refused = notice.admission;
           }),
         ),
+        Stream.tap(() => askWhileRefused),
+        // Every refused request says it again: HQ hears the first at once and the latest after a pause.
+        Stream.buffer({ capacity: 1, strategy: "sliding" }),
+        Stream.runForEach((notice) =>
+          Effect.suspend(() =>
+            reportTo === undefined || !accused(notice)
+              ? Effect.void
+              : Effect.andThen(reportTo({ type: "key-refused" }), Effect.sleep(KEY_REFUSED_PAUSE)),
+          ),
+        ),
+        Effect.forkScoped,
       );
     }
     const delays = options.reconnectDelaysMs ?? DEFAULT_RECONNECT_DELAYS_MS;
@@ -1255,16 +1296,16 @@ export const makeZeropsHqLink = (
           : options.loaderWake.pipe(Effect.forkIn(commands), Effect.asVoid);
       /** HQ opened this link: its `welcome`. */
       const opening = (frame: Extract<KeyLinkDown, { type: "welcome" }>) =>
-        // One naming the dead admission has not heard the refusal: it is told again. One naming
-        // another is a new admission, even of the same key, and lifts the fence.
+        // One naming the refused admission may not have heard of it: it is told again. One naming
+        // another is a new admission, even of the same key.
         Effect.sync(() => {
           admitted = { admission: frame.admission, key };
           relinkSpreadMs = Math.min(frame.relinkSpreadMs, RELINK_SPREAD_BOUND_MS);
           reportTo = send;
-          if (fenced !== frame.admission) fenced = undefined;
-          return fenced !== undefined;
+          if (refused !== frame.admission) refused = undefined;
+          return refused !== undefined;
         }).pipe(
-          Effect.flatMap((dead) => (dead ? send({ type: "key-refused" }) : Effect.void)),
+          Effect.flatMap((untold) => (untold ? send({ type: "key-refused" }) : Effect.void)),
           Effect.andThen(SubscriptionRef.set(up, true)),
           Effect.andThen(options.linked?.(true) ?? Effect.void),
           Effect.andThen(SubscriptionRef.set(keyVerdict, undefined)),
@@ -1672,29 +1713,6 @@ export const makeZeropsHqLink = (
       }),
     );
 
-    /**
-     * Completes once Zerops takes the key HQ did not admit `count` times in a row. The first
-     * question waits by that count, up to `bound`, so a key only HQ refuses is dialled ever more
-     * rarely; each further one waits twice as long, up to ten minutes. Each wait is 5 to 30 %
-     * shorter: Mates refused in one second do not ask together, and the longest leaves time for the
-     * question and the dial within its ten minutes.
-     */
-    const zeropsTakesRefusedKey = (count: number, bound: number) =>
-      Effect.gen(function* () {
-        const takesKey = options.zeropsTakesKey;
-        if (takesKey === undefined) return yield* Effect.never;
-        let wait = Math.min(REFUSED_FIRST_ASK_MS * 2 ** (count - 1), bound);
-        for (;;) {
-          yield* Effect.sleep(
-            Duration.millis(
-              yield* Random.nextIntBetween(Math.floor(wait * 0.7), Math.floor(wait * 0.95)),
-            ),
-          );
-          if (yield* Effect.catchCause(takesKey, () => Effect.succeed(false))) return;
-          wait = Math.min(wait * 2, REFUSED_ASK_BOUND_MS);
-        }
-      });
-
     yield* Effect.forkScoped(
       Effect.gen(function* () {
         // A dark candidate links nothing until the loader commits it (C3c).
@@ -1722,7 +1740,7 @@ export const makeZeropsHqLink = (
           const heard = verdictOf(close);
           yield* SubscriptionRef.set(up, false);
           yield* options.linked?.(false) ?? Effect.void;
-          if (keyRefused(close)) yield* fenceAdmission(admitted?.admission);
+          if (keyRefused(close)) yield* options.end?.({ everyone: true }) ?? Effect.void;
           const ended = "ended" in ran ? ran.ended : undefined;
           // A try that failed before HQ heard it leaves HQ nothing to log and the standing only
           // "closed": the container's log says why, once per cause.
@@ -1859,6 +1877,8 @@ export const makeZeropsHqLink = (
 
 /** The longest relink spread the Mate takes from a welcome: within HQ's 60 s relink grace. */
 const RELINK_SPREAD_BOUND_MS = 30_000;
+/** Between two `key-refused` reports: HQ asks Zerops on each, and a dead key fails every request. */
+const KEY_REFUSED_PAUSE = Duration.seconds(10);
 /** How long dials that never reach HQ repeat at the shortest wait. */
 const UNREACHED_FAST_MS = 60_000;
 /** Time for such a dial's socket to open; after that minute it is {@link HQ_HANDSHAKE_BUDGET}. */

@@ -7,6 +7,7 @@ import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 
 import type { PlatformWatchSocket } from "../../zerops/data/platformSocket.ts";
+import { ZeropsApiClient } from "../../zerops/api.ts";
 import { ZeropsApiError } from "../../zerops/errors.ts";
 import type { PlatformSignal } from "../../zerops/knowledge/signals.ts";
 import { settle } from "../__fixtures__/zeropsWire.ts";
@@ -50,6 +51,27 @@ it.effect(
         const exit = yield* Effect.exit(refusing(status, code)(path));
         expect(Exit.isFailure(exit), `${status} ${code} ${path}`).toBe(true);
       }
+    }),
+);
+
+// witness: packages/client-runtime/src/data/adapters/zeropsWire.ts | cause.status === 404 || unreadableRefusal(cause) ? null → cause.status === 404 ? null
+it.effect(
+  "AD-REFUSAL-UNREAD: A project's read is an answered 403 only when Zerops names its refusal; one refused with a 401, 403 or 404 that names none fails as transient and is asked again; breaks: one unreadable answer shows a project as no access",
+  () =>
+    Effect.gen(function* () {
+      const reading = (status: number, body: string) => {
+        const client = new ZeropsApiClient({ fetch: async () => new Response(body, { status }) });
+        client.restoreSession({ accessToken: "v1", expiresAt: "2099-01-01T00:00:00.000Z" });
+        return makeZeropsWire({ client }).read!("/project/v1");
+      };
+      for (const status of [401, 403, 404])
+        for (const body of ["", "{}", "<html>Forbidden</html>"])
+          expect(yield* Effect.result(reading(status, body)), `${status} ${body}`).toMatchObject({
+            failure: { outcome: "transient" },
+          });
+      expect(
+        yield* reading(403, '{"error":{"code":"insufficientPermissions","message":"v2"}}'),
+      ).toMatchObject({ status: 403 });
     }),
 );
 

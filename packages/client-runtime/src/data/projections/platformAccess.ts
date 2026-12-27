@@ -23,6 +23,7 @@ export const platformAccess: Projection<PlatformAccessKey, PlatformAccess> = {
       return { kind: "unknown" };
     const role = resolveMateProjectRole({ project: row.project, viewer });
     // Inventory keeps the last readable row while an operation waits for verification.
+    if (role === "unknown") return { kind: "unknown" };
     return role === "NO_ACCESS"
       ? { kind: "denied" }
       : { kind: "allowed", role, verifying: row.kind === "verifying" };

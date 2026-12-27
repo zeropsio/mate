@@ -15,7 +15,7 @@
  *
  * @module data/families/project
  */
-import { effectiveRole } from "@t3tools/shared/zeropsRoles";
+import { isKnownRole } from "@t3tools/shared/zeropsRoles";
 
 import { projectStatusOf } from "../../zerops/platformStatus.ts";
 import * as Option from "effect/Option";
@@ -128,7 +128,7 @@ const decodePlainGrants = Schema.decodeUnknownOption(PlainGrants);
  * The plain list's rows as the search gives them to `viewer`. The plain list names every project
  * of the organization, also to a member who has no access to them (ZEROPS-092), so a row stays only
  * where the viewer's grant, or else their organization role, reaches the project. A row whose grants
- * cannot be read is left out, and the answer is then not whole.
+ * or whose role for the viewer cannot be read is left out, and the answer is then not whole.
  */
 function plainListItems(answer: unknown, viewer: FirstReadViewer) {
   const list = Option.getOrUndefined(decodePlainList(answer));
@@ -141,11 +141,13 @@ function plainListItems(answer: unknown, viewer: FirstReadViewer) {
       return [];
     }
     const own = grants.userRoles.find(({ clientUserId }) => clientUserId === viewer.membershipId);
-    if (
-      grants.clientId !== viewer.orgId ||
-      effectiveRole(own?.roleCode, viewer.roleCode) === "NO_ACCESS"
-    )
+    if (grants.clientId !== viewer.orgId) return [];
+    const role = own?.roleCode ?? viewer.roleCode;
+    if (!isKnownRole(role)) {
+      whole = false;
       return [];
+    }
+    if (role === "NO_ACCESS") return [];
     const userRoles = own === undefined ? [] : [{ mine: true, roleCode: own.roleCode }];
     return [{ ...(item as object), userRoles, plainGrants: grants.userRoles }];
   });

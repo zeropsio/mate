@@ -4,8 +4,9 @@
  * any HQ answer (`mayBearHq`, `mayCreateProjects`).
  *
  * Zerops roles are the only source of rights in Mate. A role or a status arrives as the platform's
- * string; it is normalised once, here (`asOrgRole`): a role this build does not know is
- * `NO_ACCESS`, so a role the platform grows shuts rather than opens. Everything that compares roles
+ * string; it is normalised once, here (`asOrgRole`): a role this build does not know reaches
+ * nothing, as `NO_ACCESS` does, so a role the platform grows shuts rather than opens. Whoever says
+ * "no access" from a role asks `isKnownRole` first: an unknown word is no refusal. Everything that compares roles
  * does it through `roleAtLeast`; what a role reaches on a project is `projectReach`'s answer alone,
  * which every surface that shows or gates a project by role maps from.
  *
@@ -32,6 +33,10 @@ const ROLES: ReadonlyArray<ZeropsOrgRole> = [
 /** A role as the platform spells it; one this build does not know is no role: `NO_ACCESS`. */
 export const asOrgRole = (value: string | undefined): ZeropsOrgRole =>
   ROLES.find((role) => role === value) ?? "NO_ACCESS";
+
+/** Whether the platform's word is a role this build knows: an empty or unknown one is unreadable. */
+export const isKnownRole = (value: string | undefined): value is ZeropsOrgRole =>
+  ROLES.some((role) => role === value);
 
 /** Whether `role` (normalised by `asOrgRole`) is `floor` or above. */
 export const roleAtLeast = (role: string | undefined, floor: ZeropsOrgRole): boolean =>

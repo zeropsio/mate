@@ -18,7 +18,7 @@ import * as Stream from "effect/Stream";
 import { classifyHttp, type ZeropsWire } from "./zerops.ts";
 import type { StreamFault } from "../streamMachine.ts";
 import { ZeropsApiError } from "../../zerops/errors.ts";
-import type { ZeropsApiClient } from "../../zerops/api.ts";
+import { unreadableRefusal, type ZeropsApiClient } from "../../zerops/api.ts";
 import type { PlatformWatchSocket } from "../../zerops/data/platformSocket.ts";
 import type { PlatformSignals } from "../../zerops/knowledge/signals.ts";
 import { listenForWireWake } from "./wireWake.ts";
@@ -39,6 +39,8 @@ const transient = (message: string): StreamFault => ({ outcome: "transient", mes
 /** How a failed Zerops request classifies. */
 export function zeropsFault(cause: unknown): StreamFault {
   if (!(cause instanceof ZeropsApiError)) return transient(String(cause));
+  // Nothing was decided: the read is asked again, and no access ends on it.
+  if (unreadableRefusal(cause)) return transient(cause.message);
   if (cause.status !== null)
     return classifyHttp(cause.status, cause.retryAfterMs ?? undefined, cause.message);
   switch (cause.kind) {
@@ -113,10 +115,13 @@ const NOT_FOUND_CODES: ReadonlyArray<readonly [RegExp, string]> = [
 const notFoundCodeOf = (path: string): string | undefined =>
   NOT_FOUND_CODES.find(([pattern]) => pattern.test(path))?.[1];
 
-/** A failed read's status: 404 only for the path's own not-found code, whatever status carried it. */
+/**
+ * A failed read's status: 404 only for the path's own not-found code, whatever status carried it,
+ * and none for a refusal that names no reason.
+ */
 const statusOf = (path: string, cause: ZeropsApiError): number | null => {
   if (cause.code !== null && notFoundCodeOf(path) === cause.code) return 404;
-  return cause.status === 404 ? null : cause.status;
+  return cause.status === 404 || unreadableRefusal(cause) ? null : cause.status;
 };
 
 export function makeZeropsWire(options: {

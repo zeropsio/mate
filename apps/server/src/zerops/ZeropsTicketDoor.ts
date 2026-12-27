@@ -91,7 +91,7 @@ export class ZeropsTicketDoor extends Context.Service<
 >()("t3/zerops/ZeropsTicketDoor") {}
 
 /** How long one redeem waits on HQ. */
-const REDEEM_WAIT = Duration.seconds(10);
+export const REDEEM_WAIT = Duration.seconds(10);
 /** The least time between two reads of HQ's keys that hand-overs' proofs cause. */
 const PROOF_KEYS_READ_EVERY_MS = 5_000;
 /** How many redeems wait on HQ at once: a Mate's people reconnecting together, never a stranger's flood. */

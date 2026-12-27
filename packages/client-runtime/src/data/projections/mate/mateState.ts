@@ -30,9 +30,9 @@ import type { HqVerb, MateState, MateStopStanding, MateVerbs } from "./index.ts"
 export interface MateViewerFacts {
   /**
    * Their effective role on a project HQ holds no Mate for (`resolveMateProjectRole`). On a Mate
-   * HQ places, `works` decides instead.
+   * HQ places, `works` decides instead. One this build cannot read reaches nothing.
    */
-  readonly role: ZeropsOrgRole;
+  readonly role: ZeropsOrgRole | "unknown";
   /** On a Mate HQ places: whether its work door opens for them (`mateReach`, HQ's entry and role). */
   readonly works?: boolean | undefined;
   /** Whether it opens for them, as HQ says (`person.entry`); absent while it is not judged. */

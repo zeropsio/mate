@@ -308,6 +308,29 @@ it("ST15: A project frame's user roles are the whole override list: an empty lis
   ).toEqual(["Renamed", [], undefined]);
 });
 
+// witness: packages/client-runtime/src/data/families/project.ts | if (!isKnownRole(role)) { → if (false) {
+it("ST-ROLE-UNREAD: A project of the plain list where the viewer's role is empty or a word this build does not know is left out and the list counts as not whole, while NO_ACCESS leaves it out of a whole one; breaks: a cut answer drops a project as if the person had no access", () => {
+  const listed = (roleCode: string) => {
+    const read = projectFamily.zerops!.firstRead!.items(
+      {
+        list: ["p1", "p2"].map((id) => ({
+          id,
+          clientId: ORG,
+          name: id,
+          status: "ACTIVE",
+          userRoles: id === "p1" ? [{ clientUserId: "member", roleCode }] : [],
+        })),
+      },
+      { orgId: ORG, membershipId: "member", roleCode: "ADMIN" },
+    );
+    return [read?.whole, read?.items.map((item) => (item as { readonly id: string }).id)];
+  };
+  expect(listed("")).toEqual([false, ["p2"]]);
+  expect(listed("CUSTOM")).toEqual([false, ["p2"]]);
+  expect(listed("NO_ACCESS")).toEqual([true, ["p2"]]);
+  expect(listed("READ_ONLY")).toEqual([true, ["p1", "p2"]]);
+});
+
 // witness: packages/client-runtime/src/data/families/service.ts | new Set(["appVersionId", "appVersionName"]) → new Set(["appVersionId", "appVersionName", "ZEROPS_YAML"])
 it("ST16: A service keeps only the variables surfaces read; every other is dropped at decode", () => {
   const variable = (key: string, content: string) => ({

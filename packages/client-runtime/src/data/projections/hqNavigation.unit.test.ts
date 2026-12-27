@@ -561,7 +561,7 @@ it("PJ-PLACED-REACH: A Guest who works only in the newly placed Mate sees why Ad
   expect(platformCapabilities.derive(reads, { orgId: ORG, viewer }).reach).toBe("work");
 });
 
-// witness: packages/client-runtime/src/data/projections/permissionFacts.ts | return row.kind === "known" || row.kind === "denied" → return row.kind === "known"
+// witness: packages/client-runtime/src/data/projections/permissionFacts.ts | return row.kind === "denied" || → return
 it("PJ-PLACED-APP: A Guest who works in a new Mate can put tasks, publish links and comment before search lists it", () => {
   const reads = readsOfState(
     apply(guest, [

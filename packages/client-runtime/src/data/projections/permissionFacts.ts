@@ -7,10 +7,11 @@
  * @module data/projections/permissionFacts
  */
 import { hqDecisionState, type HqOffers, type HqOfferState } from "@t3tools/shared/hqOffers";
+import { isKnownRole } from "@t3tools/shared/zeropsRoles";
 import { organizationOffers, type ApplicationFacts } from "@t3tools/shared/zeropsOffers";
 import { operateMatePermission, type PermissionFacts } from "@t3tools/shared/zeropsPermissions";
 
-import { viewerProjectGrant } from "../../zerops/mateAccess.ts";
+import { resolveMateProjectRole, viewerProjectGrant } from "../../zerops/mateAccess.ts";
 import type {
   HqAppDeploysValue,
   HqAppReleasesValue,
@@ -25,7 +26,7 @@ import { projectEvidenceFor } from "./projects.ts";
 import { sampledRead } from "./sampled.ts";
 
 interface LivePermissionFacts extends PermissionFacts {
-  /** Whether each of these projects is read: an offer over one not read yet stays unknown. */
+  /** Whether each of these projects and the person's role there is read: an offer over one that is not stays unknown. */
   readonly read: (projectIds: ReadonlyArray<string>) => boolean;
 }
 
@@ -63,7 +64,9 @@ export function projectPermissionFacts(
     read: (projectIds) =>
       projectIds.every((id) => {
         const row = project(id);
-        return row.kind === "known" || row.kind === "denied" || row.kind === "deleted";
+        if (row.kind === "known")
+          return resolveMateProjectRole({ project: row.project, viewer }) !== "unknown";
+        return row.kind === "denied" || row.kind === "deleted";
       }),
   };
 }
@@ -102,6 +105,7 @@ export const organizationOfferStates = {
       return membership.status === "failed" || membership.refused ? UNREADABLE : UNREAD;
     // The verified user lists every organization they belong to: absent here, they are none.
     const viewer = read.derived(platformMembership, orgId).viewer;
+    if (viewer !== undefined && !isKnownRole(viewer.roleCode)) return UNREADABLE;
     return {
       kind: "known",
       can: organizationOffers({

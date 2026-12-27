@@ -1440,7 +1440,7 @@ it.effect(
     }),
 );
 
-// witness: packages/client-runtime/src/data/families/project.ts | effectiveRole(own?.roleCode, viewer.roleCode) === "NO_ACCESS" → own?.roleCode === "NO_ACCESS"
+// witness: packages/client-runtime/src/data/families/project.ts | if (role === "NO_ACCESS") return []; → if (own?.roleCode === "NO_ACCESS") return [];
 it.effect(
   "AD-PLAIN-FIRST: An organization's projects stand from the plain list while every search hangs, and hold only the projects the viewer's role or own grant reaches; breaks: Overview waits for Zerops' search, or a member without access sees the names of other people's projects",
   () =>

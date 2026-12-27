@@ -10,6 +10,7 @@ import {
   zeropsInvitationsFromUser,
 } from "./api.ts";
 import { restartService } from "./api/service.ts";
+import { probeZeropsPrincipal } from "./data/zeropsSession.ts";
 import { servicePortOrigin } from "./containerAddress.ts";
 
 const project = {
@@ -380,7 +381,9 @@ it("ZV-REPAIR-REFUSED: A background reader's repair leaves a session Zerops has 
   const platform = zeropsPlatform(({ path, authorization }) => {
     if (path === "/auth/refresh")
       return reply(200, { ...session, accessToken: "access-3", refreshToken: "refresh-3" });
-    return authorization === `Bearer ${live.token}` ? reply(200, {}) : reply(401, {});
+    return authorization === `Bearer ${live.token}`
+      ? reply(200, {})
+      : reply(401, { error: { code: "notAuthorized" } });
   });
   const renewals = () => platform.received.filter(({ path }) => path === "/auth/refresh").length;
   const client = signedIn(platform.respond);
@@ -411,4 +414,100 @@ it("ZV-USER-READ: The session's own read of its user is there to wait on from th
   expect(platform.received).toHaveLength(1);
   await client.signOutLocally();
   expect(client.verifiedUser()).toBeNull();
+});
+
+/** The answers that decide nothing: no body Zerops' own refusal has, a proxy's page, or none in time. */
+const page = (status: number) => new Response("<html>Bad gateway</html>", { status });
+const UNDECIDED: ReadonlyArray<readonly [string, () => Response | Promise<Response>]> = [
+  ["401 {}", () => reply(401, {})],
+  ["401 page", () => page(401)],
+  ["401 bare code", () => reply(401, { code: "notAuthorized" })],
+  ["401 other code", () => reply(401, { error: { code: "somethingElse" } })],
+  ["403 {}", () => reply(403, {})],
+  ["403 page", () => page(403)],
+  ["404 {}", () => reply(404, {})],
+  ["404 page", () => page(404)],
+  ["200 {}", () => reply(200, {})],
+  ["200 page", () => page(200)],
+  ["200 null", () => reply(200, null)],
+  ["timeout", () => Promise.reject(new DOMException("The operation timed out.", "TimeoutError"))],
+];
+const NAMED = () => reply(401, { error: { code: "notAuthorized" } });
+
+// witness: packages/client-runtime/src/zerops/api.ts | if (status === 401) return named === "notAuthorized" ? "expired-session" : "unexpected"; → if (status === 401) return "expired-session";
+it("ZV-REFUSAL-NAMED: Only Zerops' own notAuthorized ends a signed-in session: a 401, 403 or 404 without its code, a page, a body naming nobody or a timeout keeps the session and renews nothing; breaks: a proxy's error signs people out", async () => {
+  for (const [name, answer] of UNDECIDED) {
+    const platform = zeropsPlatform(answer);
+    const client = signedIn(platform.respond);
+    const failure = await failureOf(client.fetchUser());
+    expect(failure, name).toBeInstanceOf(Error);
+    expect(failure, name).not.toMatchObject({ kind: "expired-session" });
+    expect(client.session?.accessToken, name).toBe("access-1");
+    expect(
+      platform.received.filter(({ path }) => path === "/auth/refresh"),
+      name,
+    ).toEqual([]);
+  }
+  const over = zeropsPlatform(({ path }) =>
+    path === "/auth/refresh" ? reply(400, { error: { code: "refreshTokenInvalid" } }) : NAMED(),
+  );
+  const client = signedIn(over.respond);
+  expect(await failureOf(client.fetchUser())).toMatchObject({ kind: "expired-session" });
+  expect(client.session).toBeNull();
+});
+
+// witness: packages/client-runtime/src/zerops/data/zeropsSession.ts | cause.kind === "expired-session" → cause.status === 401
+it("ZV-PROBE-NAMED: The start's question whose session it is hears signed out only from Zerops' own notAuthorized, and cannot tell from any answer that decides nothing; breaks: one unreadable answer at the start shows the sign-in page to a signed-in person", async () => {
+  const verdict = async (answer: () => Response | Promise<Response>) =>
+    (
+      await probeZeropsPrincipal(
+        { fetch: zeropsPlatform(answer).respond, baseUrl: "https://zerops.test" },
+        session,
+      )
+    ).kind;
+  for (const [name, answer] of UNDECIDED) expect(await verdict(answer), name).toBe("unavailable");
+  expect(await verdict(NAMED)).toBe("unauthorized");
+});
+
+// witness: packages/client-runtime/src/zerops/api.ts | if (refusal !== null && unreadableRefusal(refusal) && operationKind === "read") { → if (false) {
+it("ZV-REFUSAL-REPEAT: A read refused without a reason is asked once more under the same token, and a project write so refused is uncertain and never resent; breaks: one bad answer stands as the answer, or a restart runs twice", async () => {
+  let bad = 1;
+  const once = zeropsPlatform(() => (bad-- > 0 ? page(401) : reply(200, { id: "p1" })));
+  expect(await failureOf(signedIn(once.respond).fetchProject("p1"))).toMatchObject({ id: "p1" });
+  expect(once.received.map(({ authorization }) => authorization)).toEqual([
+    "Bearer access-1",
+    "Bearer access-1",
+  ]);
+  for (const status of [401, 403, 404]) {
+    const refused = zeropsPlatform(() => page(status));
+    expect(
+      await failureOf(restartService(signedIn(refused.respond).door, "service-1")),
+      String(status),
+    ).toMatchObject({ kind: "uncertain" });
+    expect(refused.received, String(status)).toHaveLength(1);
+  }
+});
+
+// witness: packages/client-runtime/src/zerops/api.ts | throw new ZeropsApiError("Zerops returned an invalid refreshed session.", "unexpected"); → { await this.#setSession(null); throw new ZeropsApiError("", "expired-session"); }
+it("ZV-RENEW-UNREADABLE: A renewal answered without a session, or refused without Zerops' code, keeps the held session for the next renewal, and a spent refresh token ends it; breaks: one cut answer to a renewal signs the person out", async () => {
+  for (const answer of [
+    () => reply(200, {}),
+    () => page(200),
+    () => reply(401, {}),
+    () => page(403),
+    () => page(502),
+  ]) {
+    const client = signedIn(
+      zeropsPlatform(({ path }) => (path === "/auth/refresh" ? answer() : NAMED())).respond,
+    );
+    expect(await failureOf(client.fetchUser())).toBeInstanceOf(Error);
+    expect(client.session?.accessToken).toBe("access-1");
+  }
+  const spent = signedIn(
+    zeropsPlatform(({ path }) =>
+      path === "/auth/refresh" ? reply(400, { error: { code: "refreshTokenInvalid" } }) : NAMED(),
+    ).respond,
+  );
+  await failureOf(spent.fetchUser());
+  expect(spent.session).toBeNull();
 });

@@ -677,12 +677,19 @@ const keyRig = Effect.gen(function* () {
   });
   const sockets: Array<FakeSocket> = [];
   const connected = yield* Queue.unbounded<FakeSocket>();
+  const ended: Array<unknown> = [];
+  /** What Zerops answers the Mate's own read with its key. */
+  const zerops = { status: 200 };
   yield* makeZeropsHqLink({
     hqOrigin: "https://hq.test",
     serviceId: "zcp",
     publicOrigin: "https://mate.test",
+    end: (subject) => Effect.sync(() => void ended.push(subject)),
     readKey: Effect.andThen(reader.invalidate, reader.read),
     ...(reader.refusal === undefined ? {} : { keyRefusal: reader.refusal }),
+    zeropsTakesKey: Effect.suspend(() =>
+      requestWithMateKey(reader, () => Effect.succeed({ status: zerops.status })),
+    ).pipe(Effect.map(({ response }) => response?.status === 200)),
     connect: (url) => {
       const socket = new FakeSocket(url);
       sockets.push(socket);
@@ -699,7 +706,7 @@ const keyRig = Effect.gen(function* () {
   const socket = yield* Queue.take(connected);
   socket.emit("open");
   yield* TestClock.adjust(Duration.zero);
-  return { reader, sockets, connected, fs, storePath };
+  return { reader, sockets, connected, fs, storePath, ended, zerops };
 });
 
 /** HQ's welcome on a link whose key is read from the env store, naming `admission`. */
@@ -1844,7 +1851,7 @@ it("HL11: HQ is resolved over IPv6 only, even when the connection asks for IPv4,
   }
 });
 
-// witness: apps/server/src/zerops/ZeropsHqLink.ts | Effect.flatMap((dead) => (dead ? send({ type: "key-refused" }) : Effect.void)), → Effect.flatMap(() => Effect.void),
+// witness: apps/server/src/zerops/ZeropsHqLink.ts | Effect.flatMap((untold) => (untold ? send({ type: "key-refused" }) : Effect.void)), → Effect.flatMap(() => Effect.void),
 it.effect(
   "HL12: A refusal by Zerops of the key HQ admitted, which the container still holds, is reported to HQ in one key-refused frame, and again on the next link when that send was lost, while a link after the key changed stays open",
   () =>
@@ -1914,6 +1921,84 @@ it.effect(
         }),
       );
     }),
+);
+
+// witness: apps/server/src/zerops/ZeropsHqLink.ts | refused = notice.admission; → refused = notice.admission; void Effect.runFork(options.end!({ everyone: true }));
+it.effect(
+  "HL-REFUSED-ENDS-NOBODY: A Mate that hears its key refused ends nobody's connection by itself, on the link that named it or the next, and HQ closing with key_refused ends everyone's at once; breaks: one bare 401 from anywhere closes every terminal and conversation of a Mate",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const { reader, sockets, connected, ended } = yield* keyRig;
+        hearWelcome(sockets[0]!, ADMISSION_A);
+        yield* TestClock.adjust(Duration.zero);
+        yield* requestWithMateKey(reader, () => Effect.succeed({ status: 401 }));
+        yield* TestClock.adjust(Duration.minutes(1));
+        sockets[0]!.emit("close");
+        yield* TestClock.adjust(Duration.millis(30));
+        const next = yield* Queue.take(connected);
+        next.emit("open");
+        yield* TestClock.adjust(Duration.zero);
+        hearWelcome(next, ADMISSION_A);
+        yield* TestClock.adjust(Duration.minutes(1));
+        assert.deepStrictEqual(ended, []);
+        next.closeWith(4401, "key_refused");
+        yield* TestClock.adjust(Duration.zero);
+        assert.deepStrictEqual(ended, [{ everyone: true }]);
+      }),
+    ),
+);
+
+// witness: apps/server/src/zerops/ZeropsHqLink.ts | Effect.sleep(KEY_REFUSED_PAUSE)), → Effect.never),
+it.effect(
+  "HL-REFUSED-TOLD-AGAIN: While its key stays refused a Mate tells HQ again, at most once in ten seconds however many requests are refused; breaks: HQ that could not ask Zerops the first time never hears again, or one dead key floods HQ",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const { reader, sockets } = yield* keyRig;
+        hearWelcome(sockets[0]!, ADMISSION_A);
+        yield* TestClock.adjust(Duration.zero);
+        const told = () => sockets[0]!.sent.filter(({ type }) => type === "key-refused").length;
+        const refuse = requestWithMateKey(reader, () => Effect.succeed({ status: 401 }));
+        yield* refuse;
+        yield* TestClock.adjust(Duration.zero);
+        for (let request = 0; request < 20; request += 1) yield* refuse;
+        yield* TestClock.adjust(Duration.seconds(9));
+        assert.equal(told(), 1);
+        yield* TestClock.adjust(Duration.seconds(1));
+        assert.equal(told(), 2);
+        yield* TestClock.adjust(Duration.minutes(1));
+        assert.equal(told(), 2);
+        yield* refuse;
+        yield* TestClock.adjust(Duration.zero);
+        assert.equal(told(), 3);
+      }),
+    ),
+);
+
+// witness: apps/server/src/zerops/ZeropsHqLink.ts | Stream.tap(() => askWhileRefused), → Stream.tap(() => Effect.void),
+it.effect(
+  "HL-REFUSED-ASKED: After one refusal the Mate asks Zerops itself and tells HQ each further refusal, until Zerops takes the key; breaks: a deleted key used once, while HQ could not ask Zerops, keeps every terminal open for good",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const { reader, sockets, zerops } = yield* keyRig;
+        hearWelcome(sockets[0]!, ADMISSION_A);
+        yield* TestClock.adjust(Duration.zero);
+        const told = () => sockets[0]!.sent.filter(({ type }) => type === "key-refused").length;
+        zerops.status = 401;
+        yield* requestWithMateKey(reader, () => Effect.succeed({ status: 401 }));
+        yield* TestClock.adjust(Duration.minutes(1));
+        assert.equal(told(), 2);
+        yield* TestClock.adjust(Duration.minutes(2));
+        assert.equal(told(), 3);
+        zerops.status = 200;
+        yield* TestClock.adjust(Duration.minutes(10));
+        zerops.status = 401;
+        yield* TestClock.adjust(Duration.minutes(30));
+        assert.equal(told(), 3);
+      }),
+    ),
 );
 
 // witness: apps/server/src/zerops/ZeropsKeyRefusal.ts | if (status === 401) → if (status === 401 || status === 403)

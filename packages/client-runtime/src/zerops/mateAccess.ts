@@ -4,7 +4,7 @@
  * may do to it is `mateState`'s; provider ownership is separate.
  */
 
-import { asOrgRole, effectiveRole, type ZeropsOrgRole } from "@t3tools/shared/zeropsRoles";
+import { asOrgRole, isKnownRole, type ZeropsOrgRole } from "@t3tools/shared/zeropsRoles";
 import type { HqMateEntry } from "@t3tools/shared/hqStream";
 import { type MateConversation, mateReach, type MateReach } from "@t3tools/shared/mateReach";
 import type { HqPlacement } from "./hq/placement.ts";
@@ -105,14 +105,16 @@ export function viewerProjectGrant(input: {
 
 /**
  * This viewer's effective role on this project: their grant there when the
- * project names one, their org role otherwise.
+ * project names one, their org role otherwise; `unknown` where that word is empty or
+ * not one this build knows, which gives nothing and refuses nothing.
  */
 export function resolveMateProjectRole(input: {
   readonly project: MateAccessProject;
   readonly viewer: MateAccessViewer;
-}): ZeropsOrgRole {
+}): ZeropsOrgRole | "unknown" {
   if (input.project.clientId !== input.viewer.id) return "NO_ACCESS";
-  return effectiveRole(viewerProjectGrant(input), input.viewer.roleCode);
+  const role = viewerProjectGrant(input) ?? input.viewer.roleCode;
+  return isKnownRole(role) ? role : "unknown";
 }
 
 /**

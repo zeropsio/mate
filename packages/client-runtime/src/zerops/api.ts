@@ -194,10 +194,25 @@ function findString(value: unknown, keys: ReadonlyArray<string>): string | null 
   return null;
 }
 
-function errorKindFor(status: number, code: string | null): ZeropsApiErrorKind {
-  if (status === 401) return "expired-session";
-  if (status === 403) return "forbidden";
-  if (status === 404) return "not-found";
+/** The code of Zerops' own error envelope, `{ error: { code } }`; `null` for any other body. */
+function namedCodeOf(body: unknown): string | null {
+  const error = (body as { readonly error?: { readonly code?: unknown } | null } | null)?.error;
+  return typeof error?.code === "string" && error.code.trim() ? error.code.trim() : null;
+}
+
+/**
+ * A 401, 403 or 404 is Zerops' no only where its envelope names one: a proxy, a restarting backend
+ * or a cut body answers the same statuses and decides nothing (`unreadableRefusal`).
+ */
+function errorKindFor(
+  status: number,
+  code: string | null,
+  named: string | null,
+): ZeropsApiErrorKind {
+  if (status === 401) return named === "notAuthorized" ? "expired-session" : "unexpected";
+  if (status === 403) return named === null ? "unexpected" : "forbidden";
+  if (status === 404)
+    return named !== null && /notFound$/i.test(named) ? "not-found" : "unexpected";
   if (status === 400) {
     // A refresh token already spent or revoked: the session is over, whatever the status says.
     if (code === "refreshTokenInvalid") return "expired-session";
@@ -218,7 +233,7 @@ async function apiErrorFromResponse(response: Response): Promise<ZeropsApiError>
   }
   const code = findString(body, ["code", "errorCode"]);
   const backendMessage = findString(body, ["message", "detail", "description"]);
-  const kind = errorKindFor(response.status, code);
+  const kind = errorKindFor(response.status, code, namedCodeOf(body));
   const message =
     kind === "expired-session"
       ? "Your Zerops session has expired. Sign in again."
@@ -235,6 +250,11 @@ async function apiErrorFromResponse(response: Response): Promise<ZeropsApiError>
     parseRetryAfterMs(response.headers.get("retry-after"), Date.now()),
   );
 }
+
+/** Whether a refusal says nothing: a 401, 403 or 404 whose body does not name Zerops' own no. */
+export const unreadableRefusal = (error: ZeropsApiError): boolean =>
+  error.kind === "unexpected" &&
+  (error.status === 401 || error.status === 403 || error.status === 404);
 
 export interface ZeropsApiClientOptions {
   readonly baseUrl?: string;
@@ -582,11 +602,18 @@ export class ZeropsApiClient {
   }
 
   async #readUser(signal: AbortSignal | null, options: RequestOptions): Promise<ZeropsUser> {
-    const read = this.#request<ZeropsUser>("/user/info", { signal }, options).then((user) => ({
-      user,
-      // @effect-diagnostics-next-line globalDate:off -- dated on the wall clock its readers' Clock reads.
-      atMs: Date.now(),
-    }));
+    const read = this.#request<ZeropsUser | null>("/user/info", { signal }, options).then(
+      (user) => {
+        // An answer that names nobody is not "somebody else": it says nothing about this session.
+        if (typeof user?.id !== "string" || !user.id)
+          throw new ZeropsApiError("Zerops API request failed (200).", "unexpected");
+        return {
+          user,
+          // @effect-diagnostics-next-line globalDate:off -- dated on the wall clock its readers' Clock reads.
+          atMs: Date.now(),
+        };
+      },
+    );
     this.#verified = { read, generation: this.#generation };
     return (await read).user;
   }
@@ -703,10 +730,10 @@ export class ZeropsApiClient {
    * Renews the held session: one `/auth/refresh` shared by every caller that
    * asks while it runs, a background reader's as much as a person's. A
    * renewed session is adopted. A refresh the platform refuses
-   * (`expired-session`), an unusable session in its answer, or no refresh
-   * token to renew with ends the held session: nothing repairs it until the
-   * person signs in again. Any other failure — the network, a 403 or 5xx
-   * answer — rejects and leaves the session held. An answer that arrives
+   * (`expired-session`) or no refresh token to renew with ends the held
+   * session: nothing repairs it until the person signs in again. Any other
+   * failure — the network, a 403 or 5xx answer, a body without a session —
+   * rejects and leaves the session held: the next renewal asks again. An answer that arrives
    * after another login replaced this one changes nothing.
    */
   async #refreshSession(): Promise<ZeropsSession> {
@@ -741,14 +768,8 @@ export class ZeropsApiClient {
       // wrapped in `auth` the way `/auth/login` does.
       const session = (await response.json()) as ZeropsSession;
       this.#assertGeneration(generation);
-      if (!isUsableZeropsSession(session)) {
-        await this.#setSession(null);
-        throw new ZeropsApiError(
-          "Zerops returned an invalid refreshed session.",
-          "expired-session",
-          401,
-        );
-      }
+      if (!isUsableZeropsSession(session))
+        throw new ZeropsApiError("Zerops returned an invalid refreshed session.", "unexpected");
       await this.#setSession(session);
       return session;
     };
@@ -889,25 +910,33 @@ export class ZeropsApiClient {
           ...(authenticated && session ? { Authorization: `Bearer ${session.accessToken}` } : {}),
         },
       });
-      if (answer.status === 401 && sentToken !== undefined) this.#refusedToken = sentToken;
-      return answer;
+      const refusal = answer.ok ? null : await apiErrorFromResponse(answer);
+      if (refusal?.kind === "expired-session" && sentToken !== undefined)
+        this.#refusedToken = sentToken;
+      return { answer, refusal };
     };
 
     let response: Response;
+    let refusal: ZeropsApiError | null;
     try {
-      response = await run();
+      ({ answer: response, refusal } = await run());
       this.#assertGeneration(generation);
-      if (response.status === 401 && retryAfterRefresh) {
+      if (refusal !== null && unreadableRefusal(refusal) && operationKind === "read") {
+        ({ answer: response, refusal } = await run());
+        this.#assertGeneration(generation);
+      }
+      if (refusal?.kind === "expired-session" && retryAfterRefresh) {
         const session = this.#session;
         if (this.#renewable(session)) {
           // A renewal that replaced the token this request carried revoked it: the request
           // repeats with the renewed one, and renewing again would revoke that under others.
           if (session.accessToken === sentToken)
             await waitForPromiseOrAbort(this.#refreshSession(), init.signal);
-          response = await run();
+          ({ answer: response, refusal } = await run());
           this.#assertGeneration(generation);
         }
-        if (response.status === 401 && clearSessionOnUnauthorized) await this.#setSession(null);
+        if (refusal?.kind === "expired-session" && clearSessionOnUnauthorized)
+          await this.#setSession(null);
       }
     } catch (cause) {
       if (cause instanceof ZeropsApiError || refusedBeforeSending) throw cause;
@@ -932,15 +961,14 @@ export class ZeropsApiClient {
       );
     }
 
-    if (!response.ok) {
-      const error = await apiErrorFromResponse(response);
-      if (mutatesProject && response.status >= 500)
+    if (refusal !== null) {
+      if (mutatesProject && (response.status >= 500 || unreadableRefusal(refusal)))
         throw new ZeropsApiError(
           "Zerops could not confirm whether this operation finished. Check the project before trying again.",
           "uncertain",
           response.status,
         );
-      throw error;
+      throw refusal;
     }
     if (response.status === 204 || options.ignoreAnswer === true) return undefined as T;
     const result = (await response.json()) as T;

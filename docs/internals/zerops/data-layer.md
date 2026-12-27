@@ -148,7 +148,7 @@ Every birth (a New project, an added Mate, a Chief) submits one birth intent to 
 adds the person's Zerops access token and its expiry at send. An HQ operation runs on that token
 after the request ends, and Zerops revokes it when any page of the session renews the session, up to
 30 minutes before its expiry; so the press hands an operation a token with at least an hour left,
-renewing the session first when it has less, as after a 401 (a refused renewal ends the session, an
+renewing the session first when it has less, as after Zerops' `notAuthorized` (a refused renewal ends the session, an
 unreachable one fails the press, and nothing reaches HQ). A Mate's hand-over and a take-over replace
 of a token in use are HQ operations too; the take-over list and HQ's door finish within the request
 and carry the current token as is. Every birth is HQ's `operation`: its progress, its failure and who may

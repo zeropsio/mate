@@ -97,7 +97,7 @@ export async function probeZeropsPrincipal(
   try {
     return { kind: "user", user: await probe.fetchUser() };
   } catch (cause) {
-    return cause instanceof ZeropsApiError && cause.status === 401
+    return cause instanceof ZeropsApiError && cause.kind === "expired-session"
       ? { kind: "unauthorized" }
       : unavailableVerdict(cause);
   }

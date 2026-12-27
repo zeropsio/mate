@@ -64,7 +64,7 @@ it.effect(
               const bearer = new Headers(init?.headers).get("Authorization");
               requests.push(`start with ${bearer}`);
               return bearer === "Bearer access-before"
-                ? Response.json({}, { status: 401 })
+                ? Response.json({ error: { code: "notAuthorized" } }, { status: 401 })
                 : Response.json({});
             },
           });

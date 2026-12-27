@@ -36,3 +36,9 @@ it("PJ31: A person works in a project only as Basic user or above there: an Admi
   expect(operates("ADMIN", "READ_ONLY")).toBe(false);
   expect(operates("READ_ONLY", "BASIC_USER")).toBe(true);
 });
+
+// witness: packages/client-runtime/src/data/projections/permissionFacts.ts | return resolveMateProjectRole({ project: row.project, viewer }) !== "unknown"; → return true;
+it("PJ-ROLE-UNDECIDED: Whether a person works in a project stays undecided while their role there is empty or a word this build does not know, and NO_ACCESS decides no; breaks: a cut answer refuses a person their own verbs", () => {
+  expect([operates("ADMIN", ""), operates("CUSTOM")]).toEqual([undefined, undefined]);
+  expect(operates("ADMIN", "NO_ACCESS")).toBe(false);
+});

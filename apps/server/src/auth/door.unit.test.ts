@@ -5,6 +5,7 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import { ZeropsUserId } from "@t3tools/contracts";
 import * as NodeCrypto from "node:crypto";
 import * as Deferred from "effect/Deferred";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
@@ -367,7 +368,7 @@ it.effect(
     }).pipe(Effect.scoped, Effect.provide(platform)),
 );
 
-// witness: apps/server/src/zerops/ZeropsConnections.ts | if (connection !== undefined && answer.kind === "unanswered") { → if (connection === undefined && answer.kind === "unanswered") {
+// witness: apps/server/src/zerops/ZeropsConnections.ts | if (connection !== undefined && (answer.kind === "unanswered" || late)) { → if (connection !== undefined && late) {
 it.effect(
   "AU-EXTEND-UNANSWERED: An extension ticket HQ leaves unanswered is told apart from one HQ refuses, and after either the connection keeps the grant it has, so a fresh ticket still extends it; breaks: a moment of HQ's silence at an extension ends an open connection at its grant's end",
   () =>
@@ -448,6 +449,86 @@ it.effect(
       const before = yield* live;
       yield* TestClock.adjust("1 second");
       expect([before, yield* live]).toEqual([true, false]);
+    }).pipe(Effect.scoped, Effect.provide(platform)),
+);
+
+// witness: apps/server/src/zerops/ZeropsConnections.ts | if (connection.deadlineMs <= now && extensionAskedMs < connection.deadlineMs) continue; →
+it.effect(
+  "AU-EXTEND-DEADLINE: A connection whose fresh ticket went to HQ before its grant ran out waits for that answer: a yes keeps it, a refusal or no answer within the redeem's bound ends it, and one asked after the grant ran out keeps nothing; breaks: a slow HQ closes an open terminal whose extension was on its way",
+  () =>
+    Effect.gen(function* () {
+      /** Whether the connection is open 5 s past its grant's end, 15 s past, and what its extension was told. */
+      const past = (late: HqAnswer | undefined, askedAt: number) =>
+        Effect.gen(function* () {
+          const { connections } = yield* mate((ticket) =>
+            ticket === "opener"
+              ? Effect.succeed(OPERATES)
+              : late === undefined
+                ? Effect.never
+                : Effect.as(Effect.sleep("8 seconds"), late),
+          );
+          yield* connections.linked(true);
+          const live = Effect.map(connections.current("opener"), Option.isSome);
+          const opened = yield* connections.admit({ ticket: "opener" }, Effect.void);
+          if (opened.kind !== "admitted")
+            throw new Error("the opener's ticket opened no connection");
+          yield* TestClock.adjust(Duration.seconds(askedAt));
+          const extending = yield* connections
+            .extend(opened.connection.connectionId, "more")
+            .pipe(Effect.forkChild({ startImmediately: true }));
+          yield* TestClock.adjust(Duration.seconds(905 - askedAt));
+          const at905 = yield* live;
+          yield* TestClock.adjust("10 seconds");
+          const { kind } = yield* Fiber.join(extending);
+          yield* TestClock.adjust(Duration.zero);
+          return [at905, yield* live, kind];
+        });
+      expect(yield* past(OPERATES, 899)).toEqual([true, true, "extended"]);
+      expect(yield* past(REFUSED, 899)).toEqual([true, false, "refused"]);
+      expect(yield* past(undefined, 899)).toEqual([true, false, "unanswered"]);
+      expect(yield* past(OPERATES, 901)).toEqual([false, false, "refused"]);
+    }).pipe(Effect.scoped, Effect.provide(platform)),
+);
+
+// witness: apps/server/src/zerops/ZeropsConnections.ts | return redeemed(ask, (answer) => → return redeemed(tickets.redeem(ticket), (answer) =>
+it.effect(
+  "AU-EXTEND-BOUND: An extension waits ten seconds in all, reading HQ's new ticket key included, so a connection never stands longer past its grant; breaks: a slow HQ after a key change keeps a closed grant's terminal open for twice the bound",
+  () =>
+    Effect.gen(function* () {
+      const old = hqSigner();
+      let rotated = hqSigner();
+      while (rotated.kid === old.kid) rotated = hqSigner();
+      let current = old;
+      const opener = old.sign("project", 900);
+      const { door, connections } = yield* mate(
+        (ticket) =>
+          ticket === opener
+            ? Effect.succeed(OPERATES)
+            : Effect.as(Effect.sleep("9 seconds"), REFUSED),
+        { key: MATE_KEY },
+        {
+          answer: () =>
+            Effect.suspend(() =>
+              current === old
+                ? Effect.succeed(old.keys())
+                : Effect.as(Effect.sleep("9 seconds"), rotated.keys()),
+            ),
+        },
+      );
+      yield* Fiber.join(yield* door.refreshKeys);
+      yield* connections.linked(true);
+      yield* TestClock.adjust(Duration.zero);
+      const opened = yield* connections.admit({ ticket: opener }, Effect.void);
+      if (opened.kind !== "admitted") throw new Error("the opener's ticket opened no connection");
+      current = rotated;
+      yield* TestClock.adjust("899 seconds");
+      const extending = yield* connections
+        .extend(opened.connection.connectionId, rotated.sign("project", 900))
+        .pipe(Effect.forkChild({ startImmediately: true }));
+      yield* TestClock.adjust("11 seconds");
+      yield* TestClock.adjust(Duration.zero);
+      expect(Option.isSome(yield* connections.current(opener))).toBe(false);
+      expect((yield* Fiber.join(extending)).kind).toBe("unanswered");
     }).pipe(Effect.scoped, Effect.provide(platform)),
 );
 

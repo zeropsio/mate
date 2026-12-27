@@ -6,6 +6,7 @@
 import { createSessionClient, type ZeropsSessionClient } from "@zerops/session/session.client";
 
 import { makeHqBridgeAsks, type HqBridgeAttempt } from "./hqBridgeAsks";
+import { readingRenewals } from "./renewalAnswer";
 import { zeropsHqOrigin, zeropsLoginAppCode } from "./signInMode";
 
 /** The device-login session's key, where HQ's bridge refuses this origin. */
@@ -19,7 +20,7 @@ function openHqBridge(apiBase: string, transport: typeof fetch): HqBridgeAttempt
     hqOrigin: zeropsHqOrigin(),
     appCode: zeropsLoginAppCode(),
     localKey: ZEROPS_HQ_LOCAL_KEY,
-    fetch: (input, init) => transport(input, { signal: given.signal, ...init }),
+    fetch: readingRenewals((input, init) => transport(input, { signal: given.signal, ...init })),
   });
   const frame = [
     ...document.querySelectorAll<HTMLIFrameElement>('iframe[id^="zerops-session-bridge-"]'),
