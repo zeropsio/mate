@@ -911,7 +911,15 @@ function frameRuntime(
     clearArranged();
     clearCarried(true);
     // Somebody's words heard on this page are named by its elements: a new page renames them, so
-    // they go with it and the canvas sends them again on the same elements (or not, where gone).
+    // the canvas sends them again on the new names (or not, where gone). Till then they stand on
+    // the very elements the change keeps, never the page's own words for a frame.
+    const stillHeard = [...heard.values()].flatMap((one) =>
+      outermostOf(one.node).flatMap((element) =>
+        editing?.element === element || editing?.drawn === element
+          ? []
+          : [{ element, words: one.words }],
+      ),
+    );
     overHeard.clear();
     heard.clear();
     // A new save while the last is still drawn in: the last stands at once, so the drawing is
@@ -954,6 +962,12 @@ function frameRuntime(
     const log: MorphLog | null = marked ? { added: [], changed: [], typed: [], gone: [] } : null;
     morphChildren(body, template.content, log);
     fieldAs = undefined;
+    for (const { element, words } of stillHeard)
+      if (element.isConnected) overHeard.lay(element, words);
+    // What stands under heard words is not typed in by the walk: the words over it stand.
+    if (log && stillHeard.length > 0)
+      for (let at = log.typed.length - 1; at >= 0; at -= 1)
+        if (insideHeard(log.typed[at]!.text)) log.typed.splice(at, 1);
     if (log) {
       for (const one of landed) {
         const index = log.added.findIndex(
