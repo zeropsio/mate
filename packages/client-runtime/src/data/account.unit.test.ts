@@ -5,6 +5,7 @@ import { AtomRegistry } from "effect/reactivity";
 
 import { seedHqNavigation } from "./__fixtures__/hqNavigation.ts";
 import { seedMembers } from "./__fixtures__/hqProjectPeople.ts";
+import { zeropsOperations } from "./__fixtures__/operations.ts";
 import { placedMenuRows, placedNames, placementsOf } from "../zerops/hq/placement.ts";
 import { hqNavigation } from "./projections/hqNavigation.ts";
 import { listedProject, projectGone } from "./projections/projects.ts";
@@ -13,11 +14,14 @@ import { fixtureWire, settle } from "./__fixtures__/zeropsWire.ts";
 import { observeAccount } from "./account.ts";
 import { detailScopeOf } from "./demand.ts";
 import { membersScope } from "./families/organizationMembers.ts";
-import { historyScope } from "./families/process.ts";
+import { historyScope, processScope } from "./families/process.ts";
 import { PROJECTS_SERVICES } from "./families/service.ts";
 import { linkKeys, type OperationIntent } from "./model.ts";
 import type { RegisteredOperationKind } from "./operations/kind.ts";
+import { deleteServiceExecutor } from "./operations/executors/serviceWrites.ts";
 import { autoUpdatePolicySettings } from "./projections/hqAutoUpdatePolicy.ts";
+import { operationEnd } from "./projections/operationEnd.ts";
+import { operationWait } from "./projections/operationWait.ts";
 import { zeropsPeople } from "./projections/zeropsPeople.ts";
 import { streamOf } from "./reducer.ts";
 import { makeAccountStore, readsOfState } from "./store.ts";
@@ -519,6 +523,88 @@ it.effect(
       yield* settle;
       const byId = fixture.requests.filter(({ path }) => path.startsWith("/process/proc-"));
       expect(byId.map(({ path }) => path)).toEqual(["/process/proc-1", "/process/proc-2"]);
+    }),
+);
+
+// witness: packages/client-runtime/src/data/operations/standing.ts | if (pending.length > 0) → if (pending.length > 0 && observed === null)
+it.effect(
+  "ST-DELETE-FOLLOW: The read by id determines whether a deletion can still be followed when project history and the process disagree",
+  () =>
+    Effect.gen(function* () {
+      for (const refused of ["process", "history", "overdue"] as const) {
+        const store = makeAccountStore(AtomRegistry.make());
+        const row = {
+          id: "proc",
+          projectId: "p1",
+          status: "RUNNING",
+          actionName: "stack.delete",
+          created: "2026-12-23T01:00:00Z",
+          serviceStacks: [{ id: "app" }],
+        };
+        const fixture = fixtureWire((request) => {
+          if (request.path === "/process/proc")
+            return Effect.succeed(
+              refused === "process" ? { status: 404, body: null } : { status: 200, body: row },
+            );
+          if (request.path.startsWith("/project/p1/process?"))
+            return Effect.succeed(
+              refused === "history"
+                ? { status: 403, body: null }
+                : { status: 200, body: { list: [] } },
+            );
+          return Effect.succeed(request.body?.wsOutputType === "listStream" ? { items: [] } : {});
+        });
+        const account = observeAccount({ store, wire: fixture.wire, repairSession: Effect.void });
+        yield* Effect.addFinalizer(() => Effect.sync(() => account.close()));
+        account.show("org");
+        yield* settle;
+        const operations = zeropsOperations(
+          store,
+          deleteServiceExecutor({ deleteService: async () => ({ processId: row.id }) }),
+        );
+        const requestId = yield* operations.submit({
+          kind: "delete-service",
+          orgId: "org",
+          projectId: "p1",
+          serviceId: "app",
+        });
+        for (let turn = 0; turn < 5; turn += 1) yield* settle;
+        const key = { requestId, orgId: "org" };
+        const end = () => operationEnd.derive(readsOfState(store.state()), key);
+        const scope = processScope("org", row.id);
+        if (refused === "overdue") {
+          expect(end()).toBeNull();
+          store.dispatch({
+            kind: "stream",
+            key: scope,
+            now: 60 * 60_000,
+            event: {
+              kind: "fault",
+              fault: {
+                outcome: "definitive-refusal",
+                message: "Zerops has not said within an hour how it ended.",
+              },
+              jitter: 0,
+            },
+          });
+        }
+        expect(streamOf(store.state(), historyScope("org", "p1")).phase).toBe(
+          refused === "history" ? "refused" : "live",
+        );
+        expect(streamOf(store.state(), scope).phase).toBe(
+          refused === "history" ? "live" : "refused",
+        );
+        expect(end(), refused).toEqual(refused === "history" ? null : { stage: "unobserved" });
+        expect(operationWait.derive(readsOfState(store.state()), key).kind).toBe(
+          refused === "history" ? "waiting" : "ended",
+        );
+        if (refused === "process") continue;
+        yield* fixture.push(fixture.subscription("/process/search", "updateStream"), {
+          update: [{ ...row, status: "FAILED", _version: 2 }],
+        });
+        yield* settle;
+        expect(end()).toMatchObject({ stage: "done", outcome: "failed" });
+      }
     }),
 );
 

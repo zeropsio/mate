@@ -15,14 +15,85 @@
  * @module data/operations/standing
  */
 import { processEnded } from "../../zerops/platformStatus.ts";
-import type { DetailDemand } from "../demand.ts";
-import type { OperationReceipt } from "../model.ts";
+import { detailScopeOf, type DetailDemand } from "../demand.ts";
+import {
+  linkKeys,
+  type Authority,
+  type LinkKey,
+  type OperationIntent,
+  type OperationReceipt,
+  type OperationRecord,
+} from "../model.ts";
 import { familySpec } from "../families/index.ts";
-import { followingProcess } from "../families/process.ts";
+import { followingProcess, processScope } from "../families/process.ts";
 import { operationProgressOf } from "../projections/operation.ts";
-import { readsOfState, type AccountStore } from "../store.ts";
+import { readsOfState, type AccountStore, type ProjectionReads } from "../store.ts";
+import { UNOBSERVED_PHASES } from "../streamMachine.ts";
 import type { RegisteredOperationKind } from "./kind.ts";
 import { OPERATION_KINDS, operationKind } from "./kinds.ts";
+
+/** A Mate answers over its project's link. */
+export function organizationLink(executor: Authority, orgId: string): LinkKey | null {
+  switch (executor) {
+    case "zerops":
+      return linkKeys.zerops(orgId);
+    case "hq":
+      return linkKeys.hq(orgId);
+    case "mate":
+      return null;
+  }
+}
+
+function observationOf(
+  read: ProjectionReads,
+  kind: RegisteredOperationKind,
+  intent: OperationIntent,
+  receipt: OperationReceipt,
+) {
+  const observed = kind.observedIn?.(intent, receipt) ?? null;
+  const reflection = kind.reflectedIn?.(intent, receipt) ?? null;
+  const followed = receipt.affected.flatMap(({ family, id }) =>
+    kind.followsProcess === true && family === "process" ? [followingProcess(id)] : [],
+  );
+  const pending = followed.filter(({ ownerId }) => {
+    const process = read.fact("process", ownerId);
+    return process.kind !== "known" || !processEnded(process.value.status);
+  });
+  return {
+    observed,
+    reflection,
+    pending,
+    processesEnded: followed.length > 0 && pending.length === 0,
+    demands: [observed, reflection, ...followed].filter((demand) => demand !== null),
+  };
+}
+
+export function unobservedFollow(read: ProjectionReads, orgId: string, processId: string) {
+  return UNOBSERVED_PHASES.has(read.phase(processScope(orgId, processId)));
+}
+
+/** A detail can stop observing while the organization's link stays live. */
+export function outOfSight(
+  read: ProjectionReads,
+  record: OperationRecord,
+  receipt: OperationReceipt,
+  orgId: string,
+): boolean {
+  const kind = operationKind(OPERATION_KINDS, record.intent);
+  const link = organizationLink(kind.executor, orgId);
+  if (link !== null && UNOBSERVED_PHASES.has(read.phase(link))) return true;
+  const { pending, processesEnded, observed, reflection } = observationOf(
+    read,
+    kind,
+    record.intent,
+    receipt,
+  );
+  // History covers only the newest hundred processes. The read by id follows each to its end.
+  if (pending.length > 0)
+    return pending.some(({ ownerId }) => unobservedFollow(read, orgId, ownerId));
+  const awaited = processesEnded ? reflection : observed;
+  return awaited !== null && UNOBSERVED_PHASES.has(read.phase(detailScopeOf(orgId, awaited)));
+}
 
 /** Holds every open operation's detail for as long as it stays open; the result stops holding. */
 export function holdStandingDemands(options: {
@@ -102,8 +173,12 @@ export function holdStandingDemands(options: {
       )
         shown.push(requestId);
       if (stage === "done" || stage === "refused") continue;
-      const observed = kind.observedIn?.(record.intent, receipt) ?? null;
-      const reflection = kind.reflectedIn?.(record.intent, receipt) ?? null;
+      const { observed, reflection, processesEnded, demands } = observationOf(
+        read,
+        kind,
+        record.intent,
+        receipt,
+      );
       if (
         stage === "reflected" &&
         reflection !== null &&
@@ -113,25 +188,15 @@ export function holdStandingDemands(options: {
         readAtReflection.add(requestId);
         afresh.push(observed);
       }
-      const started = receipt.affected.flatMap(({ family, id }) =>
-        kind.followsProcess === true && family === "process" ? [id] : [],
-      );
       if (
         reflection !== null &&
         held.has(requestId) &&
         !readAtEnd.has(requestId) &&
-        started.length > 0 &&
-        started.every((id) => {
-          const process = read.fact("process", id);
-          return process.kind === "known" && processEnded(process.value.status);
-        })
+        processesEnded
       ) {
         readAtEnd.add(requestId);
         afresh.push(reflection);
       }
-      const demands = [observed, reflection, ...started.map(followingProcess)].filter(
-        (demand) => demand !== null,
-      );
       if (demands.length > 0) open.set(requestId, demands);
     }
     for (const [requestId, release] of held)

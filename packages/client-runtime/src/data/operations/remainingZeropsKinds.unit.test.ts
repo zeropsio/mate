@@ -5,9 +5,11 @@ import * as Effect from "effect/Effect";
 import { ZeropsApiError } from "../../zerops/errors.ts";
 import { liveZerops, ORG, processValue, zeropsVersion } from "../__fixtures__/account.ts";
 import { accountOf, progressOf, zeropsOperations } from "../__fixtures__/operations.ts";
+import { detailScopeOf } from "../demand.ts";
 import { runningScope } from "../families/process.ts";
 import { projectServicesScope } from "../families/service.ts";
-import type { AccountStore } from "../store.ts";
+import { operationEnd } from "../projections/operationEnd.ts";
+import { readsOfState, type AccountStore } from "../store.ts";
 import { cancelBuildExecutor } from "./executors/pipelineWrites.ts";
 import { deleteServiceExecutor, enableSubdomainAccessExecutor } from "./executors/serviceWrites.ts";
 
@@ -159,6 +161,50 @@ it.effect(
       serviceRow(store, "s1", true, 2);
       yield* operations.retry("r1");
       expect(progressOf(store)).toMatchObject({ stage: "done", outcome: "succeeded" });
+    }),
+);
+
+// witness: packages/client-runtime/src/data/operations/standing.ts | processesEnded ? reflection : observed → observed
+it.effect(
+  "OP-PROCESS-REFLECTION: Once the address process finishes, the wait depends on the service read that confirms the change",
+  () =>
+    Effect.gen(function* () {
+      for (const first of ["process", "refusal"] as const) {
+        const store = accountOf(liveZerops({ running: [] }));
+        const operations = zeropsOperations(
+          store,
+          enableSubdomainAccessExecutor({
+            enableSubdomainAccess: async () => ({ processId: "turn-on" }),
+          }),
+        );
+        const requestId = yield* operations.submit({
+          kind: "enable-subdomain-access",
+          orgId: ORG,
+          projectId: "p1",
+          serviceId: "s1",
+        });
+        const end = () =>
+          operationEnd.derive(readsOfState(store.state()), { requestId, orgId: ORG });
+        const finish = () =>
+          processRow(store, "turn-on", "s1", "stack.enableSubdomainAccess", "FINISHED", 2);
+        const refuse = () =>
+          store.dispatch({
+            kind: "stream",
+            key: detailScopeOf(ORG, { family: "service", listing: "service", ownerId: "s1" }),
+            now: 0,
+            event: {
+              kind: "fault",
+              fault: { outcome: "authoritative-denial", message: "Access denied." },
+              jitter: 0,
+            },
+          });
+        if (first === "process") finish();
+        else refuse();
+        expect(end()).toBeNull();
+        if (first === "process") refuse();
+        else finish();
+        expect(end()).toEqual({ stage: "unobserved" });
+      }
     }),
 );
 

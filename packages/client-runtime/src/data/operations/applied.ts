@@ -1,4 +1,4 @@
-import { outOfSight } from "../projections/operationEnd.ts";
+import { outOfSight } from "./standing.ts";
 import { readsOfState, type AccountStore } from "../store.ts";
 import { committedReached } from "./committed.ts";
 

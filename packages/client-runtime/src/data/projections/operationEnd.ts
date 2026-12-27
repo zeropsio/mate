@@ -1,59 +1,19 @@
-import { UNOBSERVED_PHASES } from "../streamMachine.ts";
 export { UNOBSERVED_PHASES } from "../streamMachine.ts";
 /**
  * Where a verb waiting on its operation stops waiting: the operation's progress once it is final
  * for now — done, refused, not taken, uncertain with the person to ask again, unresolved — or
- * `unobserved` while an accepted one can no longer be followed: its executor's link for the
- * organization (Zerops', HQ's), or the detail its handle is observed in, observes nothing (paused,
- * refused, closed). `null` while it is still under way and followed.
+ * `unobserved` when the executor's link or the detail that the operation awaits stops observing.
+ * `null` while it is still under way and followed.
  * The operation itself stands either way; only the wait ends. No clock decides it.
  *
  * @module data/projections/operationEnd
  */
-import { detailScopeOf } from "../demand.ts";
-import {
-  linkKeys,
-  type Authority,
-  type LinkKey,
-  type OperationReceipt,
-  type OperationRecord,
-} from "../model.ts";
-import { OPERATION_KINDS, operationKind } from "../operations/kinds.ts";
-import type { Projection, ProjectionReads } from "../store.ts";
+import type { OperationRecord } from "../model.ts";
+import { outOfSight } from "../operations/standing.ts";
+import type { Projection } from "../store.ts";
 import { sameValue } from "./equal.ts";
 import { operationProgress } from "./operation.ts";
 import type { OperationProgress } from "../../zerops/operationProgress.ts";
-
-/** The organization's link an executor answers over; a Mate's link is its project's, not one. */
-export function organizationLink(executor: Authority, orgId: string): LinkKey | null {
-  switch (executor) {
-    case "zerops":
-      return linkKeys.zerops(orgId);
-    case "hq":
-      return linkKeys.hq(orgId);
-    case "mate":
-      return null;
-  }
-}
-
-/**
- * Whether an accepted operation can no longer be followed: its executor's link for the
- * organization, or the detail its handle is observed in (refused alone, its project gone, while
- * the link lives), observes nothing.
- */
-export function outOfSight(
-  read: ProjectionReads,
-  record: OperationRecord,
-  receipt: OperationReceipt,
-  orgId: string,
-): boolean {
-  const kind = operationKind(OPERATION_KINDS, record.intent);
-  // The organization's link of the kind's executor: HQ's for what HQ executes.
-  const link = organizationLink(kind.executor, orgId);
-  if (link !== null && UNOBSERVED_PHASES.has(read.phase(link))) return true;
-  const demand = kind.observedIn?.(record.intent, receipt) ?? null;
-  return demand !== null && UNOBSERVED_PHASES.has(read.phase(detailScopeOf(orgId, demand)));
-}
 
 export type OperationEnd = OperationProgress | { readonly stage: "unobserved" } | null;
 

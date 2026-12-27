@@ -8,7 +8,8 @@
  */
 import type { Projection } from "../store.ts";
 import { sameValue } from "./equal.ts";
-import { operationEnd, organizationLink } from "./operationEnd.ts";
+import { organizationLink } from "../operations/standing.ts";
+import { operationEnd } from "./operationEnd.ts";
 
 export type OperationWait =
   | { readonly kind: "ended" }

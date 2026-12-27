@@ -10,9 +10,11 @@ import { processScope } from "../families/process.ts";
 import { processRunning } from "../../zerops/platformStatus.ts";
 import type { ProcessValue } from "../../zerops/projectProcesses.ts";
 import { projectOperationsKey } from "../operations/receipts.ts";
+import { unobservedFollow } from "../operations/standing.ts";
 import type { Projection, ProjectionReads } from "../store.ts";
 import { sameValue } from "./equal.ts";
 import { operationProgress } from "./operation.ts";
+import { operationEnd } from "./operationEnd.ts";
 import { projectProcesses, type ProjectKey } from "./processes.ts";
 
 const RESTART = "stack.restart";
@@ -30,12 +32,12 @@ interface ServiceKey extends ProjectKey {
  */
 function saidOf(read: ProjectionReads, orgId: string, process: ProcessValue): Underway {
   const said = underwayOfProcess(process);
-  const scope = processScope(orgId, process.id);
-  if (!processRunning(process.status) || read.phase(scope) !== "refused") return said;
+  if (!processRunning(process.status) || !unobservedFollow(read, orgId, process.id)) return said;
   return {
     ...said,
     state: "unknown",
-    failure: read.fault(scope)?.message ?? "Zerops did not say how it ended.",
+    failure:
+      read.fault(processScope(orgId, process.id))?.message ?? "Zerops did not say how it ended.",
   };
 }
 
@@ -68,11 +70,12 @@ function attemptOf(
   switch (progress.stage) {
     case "unknown":
     case "submitting":
-    case "accepted":
       return said("asking");
-    // Its process was read and left the running work before its end was: the operation follows it.
+    case "accepted":
     case "reflected":
-      return said("running");
+      if (read.derived(operationEnd, { orgId, requestId })?.stage === "unobserved")
+        return said("unknown", "Zerops did not say how it ended.");
+      return said(progress.stage === "accepted" ? "asking" : "running");
     case "uncertain":
       return progress.next === "asking-owner"
         ? said("asking")

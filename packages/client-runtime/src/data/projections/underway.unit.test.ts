@@ -10,6 +10,7 @@ import {
 } from "../__fixtures__/account.ts";
 import { historyScope, processScope, runningScope } from "../families/process.ts";
 import { linkKeys } from "../model.ts";
+import { pendingProcessReceipt } from "../operations/processEnd.ts";
 import type { AccountInput } from "../reducer.ts";
 import { makeAccountStore, readsOfState } from "../store.ts";
 import type { StreamEvent } from "../streamMachine.ts";
@@ -146,7 +147,27 @@ it("PJ-RESTARTFAILED: A restart that failed says why in every tab until the serv
   expect(tab([], refused, [deployed])).toEqual({});
 });
 
-// witness: packages/client-runtime/src/data/projections/underway.ts |   if (!processRunning(process.status) || read.phase(scope) !== "refused") return said; →   return said;
+// witness: packages/client-runtime/src/data/projections/underway.ts | if (read.derived(operationEnd, { orgId, requestId })?.stage === "unobserved") → if (progress.stage === "reflected" && read.derived(operationEnd, { orgId, requestId })?.stage === "unobserved")
+it("PJ-RESTART-UNSEEN: If Zerops cannot find the restart by id before its first row arrives, the press stops waiting", () => {
+  const inputs: AccountInput[] = [
+    press("r1", "app"),
+    { kind: "operation-receipt", receipt: pendingProcessReceipt("r1", "proc-1") },
+  ];
+  expect(tab([], inputs)).toEqual({ app: ["r1", "asking"] });
+  inputs.push({
+    kind: "stream",
+    key: processScope(ORG, "proc-1"),
+    now: PRESSED,
+    event: {
+      kind: "fault",
+      fault: { outcome: "definitive-refusal", message: "Process not found.", final: true },
+      jitter: 0,
+    },
+  });
+  expect(tab([], inputs)).toMatchObject({ app: ["r1", "unknown", expect.any(String)] });
+});
+
+// witness: packages/client-runtime/src/data/projections/underway.ts | !unobservedFollow(read, orgId, process.id) → unobservedFollow(read, orgId, process.id)
 it("PJ-RESTARTFOLLOWED: A followed restart nobody can say the end of frees the service with the reason; breaks: Restart is never offered again", () => {
   const store = makeAccountStore(AtomRegistry.make());
   const key = { ...project, serviceIds: ["app", "worker"] };

@@ -14,7 +14,7 @@ import { committedReached } from "../../operations/applied.ts";
 import type { Projection } from "../../store.ts";
 import { sameValue } from "../equal.ts";
 import { operationProgress } from "../operation.ts";
-import { outOfSight } from "../operationEnd.ts";
+import { outOfSight } from "../../operations/standing.ts";
 
 export type PressProgress =
   | { readonly stage: "sending" }
