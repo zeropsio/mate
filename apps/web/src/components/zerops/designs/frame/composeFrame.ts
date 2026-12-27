@@ -85,11 +85,7 @@ export function useComposeInputs(source: DesignSource) {
       design,
       assetUrl,
       library,
-      // What they hold, in words: the same inputs made again (a canvas mounted anew) say the same.
-      // A picture by its revision alone: a renewed address is the same picture, no still drawn again.
-      key: [theme ?? "", partsKey.join("\u0000"), codeKey, ownKey, theirsKey, libraryKey].join(
-        "\u0001",
-      ),
+      key: composeKeyOf({ theme, partsKey, codeKey, ownKey, theirsKey, libraryKey }),
     }),
     // The words follow the others, each kept by its own key.
     [design, assetUrl, library, libraryKey], // eslint-disable-line react-hooks/exhaustive-deps
@@ -97,6 +93,75 @@ export function useComposeInputs(source: DesignSource) {
 }
 
 const NO_ASSETS: DesignSource["assets"] = new Map();
+
+/**
+ * What a design's shared inputs hold, in words: the same inputs made again (a canvas mounted anew,
+ * the list's card of the same design) say the same. A picture by its revision alone: a renewed
+ * address is the same picture, no still drawn again.
+ */
+const composeKeyOf = (parts: {
+  readonly theme: string | null;
+  readonly partsKey: ReadonlyArray<string>;
+  readonly codeKey: string;
+  readonly ownKey: string;
+  readonly theirsKey: string;
+  readonly libraryKey: string;
+}): string =>
+  [
+    parts.theme ?? "",
+    parts.partsKey.join("\u0000"),
+    parts.codeKey,
+    parts.ownKey,
+    parts.theirsKey,
+    parts.libraryKey,
+  ].join("\u0001");
+
+/**
+ * The same inputs as `useComposeInputs` gives a canvas, from a design's files as read without a
+ * session (the list's card): its pages composed from them are the canvas's pages, under the same key.
+ */
+export function composeInputsOf(read: {
+  readonly files: DesignSource["files"];
+  readonly assets: DesignSource["assets"];
+  readonly library?: DesignSource["library"];
+}): ComposeInputs {
+  const files = [...read.files.values()];
+  const theme = read.files.get("theme.css")?.text ?? null;
+  const parts = new Map<string, string>();
+  const code = new Map<string, string>();
+  for (const file of files) {
+    if (file.file.startsWith("parts/")) parts.set(file.file, file.text);
+    if (codeKindOf(file.file) !== null) code.set(file.file, file.text);
+  }
+  const theirAssets = read.library?.assets ?? NO_ASSETS;
+  const libraryFiles = read.library?.files;
+  return {
+    design: { theme, parts, code },
+    assetUrl: (reference: string) => read.assets.get(reference.replace(/^\.\//u, ""))?.url ?? null,
+    library: libraryFiles ? composeLibraryOf({ files: libraryFiles, assets: theirAssets }) : null,
+    key: composeKeyOf({
+      theme,
+      partsKey: partsKeyOf(files),
+      codeKey: files
+        .filter((f) => codeKindOf(f.file) !== null)
+        .map((f) => `${f.file}@${f.revision}`)
+        .join("\n"),
+      ownKey: revisionsOf(read.assets),
+      theirsKey: revisionsOf(theirAssets),
+      libraryKey: libraryFiles
+        ? [...libraryFiles.values()].map((f) => `${f.file}@${f.revision}`).join("\n")
+        : "",
+    }),
+  };
+}
+
+/** How a page is shown where nobody chose how: as designed, as a fresh canvas shows it. */
+export const SHOWN_AS_DESIGNED: ShownAs = {
+  theme: null,
+  variant: null,
+  axes: {},
+  cardGround: null,
+};
 
 /** Which pictures and fonts, each at its revision. */
 const revisionsOf = (assets: DesignSource["assets"]) =>

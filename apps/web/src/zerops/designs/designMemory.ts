@@ -45,6 +45,8 @@ const PAGE_BYTES_KEPT = 24 * 1024 * 1024;
 /** One page's picture as its page drew it, and how tall it stands, under its content key. */
 export interface PageMemory {
   readonly picture: Blob;
+  /** Its pixels across: a narrower one never takes a wider one's place. */
+  readonly width: number;
   /** CSS px of the page the picture shows. */
   readonly page: { readonly width: number; readonly height: number };
   /** How tall the page stands on the canvas, as it measured itself. */
@@ -169,8 +171,18 @@ export async function keepPage(content: string, memory: PageMemory): Promise<voi
   try {
     const writing = db.transaction(PAGES, "readwrite");
     const store = writing.objectStore(PAGES);
-    store.put({ ...memory, at: Date.now() }, key);
-    bound(store, PAGES_KEPT, PAGE_BYTES_KEPT);
+    const kept = store.get(key);
+    kept.addEventListener("success", () => {
+      const was = kept.result as (PageMemory & { readonly at: number }) | undefined;
+      // A sharper picture of the same page stays; only when it was used is said.
+      store.put(
+        was !== undefined && was.width >= memory.width
+          ? { ...was, at: Date.now() }
+          : { ...memory, at: Date.now() },
+        key,
+      );
+      bound(store, PAGES_KEPT, PAGE_BYTES_KEPT);
+    });
     await done(writing);
   } catch {
     /* Full or refused: the page is drawn anew next time. */

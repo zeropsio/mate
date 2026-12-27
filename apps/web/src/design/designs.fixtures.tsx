@@ -598,6 +598,7 @@ export function DesignsSceneView(scene: DesignsScene) {
               picture={(path, card) => (
                 <CardPicture
                   onPages={card.onPages}
+                  path={path}
                   read={(onRead) =>
                     scene.first === "loading" ||
                     (scene.first === "coming" && path !== DESIGNS[0]?.path) ? null : (

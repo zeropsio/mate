@@ -1162,6 +1162,7 @@ function LiveDesignPicture(props: {
   return (
     <CardPicture
       onPages={props.card.onPages}
+      path={props.path}
       screens={props.card.screens}
       read={(onRead) => (
         <CardReading environmentId={props.environmentId} onRead={onRead} path={props.path} />

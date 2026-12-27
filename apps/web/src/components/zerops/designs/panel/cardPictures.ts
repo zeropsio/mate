@@ -1,0 +1,193 @@
+/**
+ * The list's cards draw their pages as pictures, never as frames: one tab-wide pair of unseen frames
+ * (`makeWorker`, the canvas's own) draws each page a card asks for, the latest asked first, and the
+ * picture is held under the page's content key (`pagePictures`), where the canvas and the browser's
+ * memory find it too: a page pictured on its card opens on the canvas without being drawn again,
+ * and one drawn on a canvas or kept from an earlier visit stands on its card at once. A list of
+ * hundreds holds two frames at most, and none once it has rested.
+ */
+import type { ComposeTailwind } from "@t3tools/shared/design/compose";
+import { deviceHeight } from "@t3tools/shared/design/format";
+import { useEffect, useState } from "react";
+
+import { composeFrame, composeInputsOf, SHOWN_AS_DESIGNED } from "../frame/composeFrame";
+import type { DesignSource } from "../source";
+import {
+  encodedPicture,
+  holdPagePicture,
+  pageContentKey,
+  pagePicture,
+} from "../stage/pagePictures";
+import { makeWorker } from "../stage/stills";
+
+/** How many unseen frames draw the cards' pages at once, as many as the canvas's. */
+const WORKERS = 2;
+/** A card's page is drawn this wide at most: enough for its sheet, sharp on a dense screen. */
+const CARD_WIDTH = 480;
+/** How long a picture replaced stays readable: past the fade of the one that took its place. */
+const GONE_AFTER_MS = 1000;
+/** How long the frames stay once nothing is asked: a list at rest holds none. */
+const RESTS_AFTER_MS = 8000;
+
+interface Ask {
+  readonly content: string;
+  readonly text: string;
+  readonly design: CardDesign;
+  readonly tailwind: ComposeTailwind;
+  readonly pageWidth: number;
+  readonly path: string;
+  readonly done: (picture: Blob | null) => void;
+  gone: boolean;
+}
+
+/** What a card has read of its design, as `composeInputsOf` takes it. */
+export type CardDesign = Pick<DesignSource, "files" | "assets" | "library">;
+
+const asked: Ask[] = [];
+let workers: Array<ReturnType<typeof makeWorker>> = [];
+let busy = 0;
+let rest: ReturnType<typeof setTimeout> | undefined;
+/** What each frame's page says it holds, and how tall its frame stands, by the screen it draws. */
+const holds = new Map<string, number>();
+const frameHeights = new Map<string, number>();
+
+const frames = () => {
+  if (workers.length === 0)
+    workers = Array.from({ length: WORKERS }, () =>
+      makeWorker(
+        (screen) => frameHeights.get(screen) ?? deviceHeight(1440),
+        (screen, height) => holds.set(screen, height),
+      ),
+    );
+  clearTimeout(rest);
+  return workers;
+};
+
+const restLater = () => {
+  clearTimeout(rest);
+  rest = setTimeout(() => {
+    if (busy > 0 || asked.length > 0) return;
+    for (const worker of workers) worker.dispose();
+    workers = [];
+    holds.clear();
+  }, RESTS_AFTER_MS);
+};
+
+const pump = () => {
+  const all = frames();
+  while (busy < all.length) {
+    // The latest asked first: what the list shows now, after a scroll, before what it passed.
+    const next = asked.pop();
+    if (next === undefined) break;
+    if (next.gone) continue;
+    const worker = all[busy % all.length]!;
+    busy += 1;
+    void draw(worker, next).finally(() => {
+      busy -= 1;
+      pump();
+      if (busy === 0 && asked.length === 0) restLater();
+    });
+  }
+};
+
+async function draw(worker: ReturnType<typeof makeWorker>, ask: Ask): Promise<void> {
+  // The frame's own name for the page, its width in it for the frame's height.
+  const screen = ask.content;
+  frameHeights.set(screen, deviceHeight(ask.pageWidth));
+  let picture: Blob | null = null;
+  try {
+    const inputs = composeInputsOf(ask.design);
+    const composed = composeFrame(ask.text, inputs, ask.tailwind, undefined, SHOWN_AS_DESIGNED);
+    const width = Math.min(CARD_WIDTH, ask.pageWidth);
+    const drawn = await worker.draw(screen, composed, ask.pageWidth, width, Promise.resolve([]));
+    if (drawn === "again" || drawn === null) {
+      worker.reset();
+      return;
+    }
+    picture = await encodedPicture(drawn.bitmap, width);
+    const height = holds.get(screen) ?? drawn.page.height;
+    if (picture !== null && drawn.whole)
+      holdPagePicture(ask.content, {
+        picture,
+        width: drawn.bitmap.width,
+        page: drawn.page,
+        height,
+        design: ask.path,
+      });
+    drawn.bitmap.close();
+  } catch {
+    picture = null;
+  } finally {
+    holds.delete(screen);
+    frameHeights.delete(screen);
+    ask.done(picture);
+  }
+}
+
+/**
+ * The page's picture for a card: held or kept, else drawn when a frame is free. Null while it is
+ * on its way, or where it could not be drawn (the sheet keeps waiting).
+ */
+export function useCardPicture(
+  page: {
+    readonly text: string;
+    readonly pageWidth: number;
+    readonly design: CardDesign;
+    readonly path: string;
+  } | null,
+  tailwind: ComposeTailwind | null,
+): string | null {
+  const [url, setUrl] = useState<{ readonly of: string; readonly url: string } | null>(null);
+  const text = page?.text;
+  const design = page?.design;
+  const pageWidth = page?.pageWidth;
+  const path = page?.path;
+  useEffect(() => {
+    if (text === undefined || design === undefined || tailwind === null) return;
+    if (pageWidth === undefined || path === undefined) return;
+    let left = false;
+    let ask: Ask | null = null;
+    const show = (content: string, picture: Blob) => {
+      if (left) return;
+      setUrl({ of: content, url: URL.createObjectURL(picture) });
+    };
+    const inputs = composeInputsOf(design);
+    void pageContentKey(text, inputs, tailwind, undefined, SHOWN_AS_DESIGNED).then(
+      async (content) => {
+        if (left || content === null) return;
+        const known = await pagePicture(content);
+        if (left) return;
+        if (known !== null) {
+          show(content, known.picture);
+          return;
+        }
+        ask = {
+          content,
+          text,
+          design,
+          tailwind,
+          pageWidth,
+          path,
+          gone: false,
+          done: (picture) => {
+            if (picture !== null) show(content, picture);
+          },
+        };
+        asked.push(ask);
+        pump();
+      },
+    );
+    return () => {
+      left = true;
+      if (ask !== null) ask.gone = true;
+    };
+  }, [design, pageWidth, path, tailwind, text]);
+  // The picture shown stays until the next one has come and faded in over it: let go after that.
+  useEffect(() => {
+    if (url === null) return;
+    return () => {
+      setTimeout(() => URL.revokeObjectURL(url.url), GONE_AFTER_MS);
+    };
+  }, [url]);
+  return url?.url ?? null;
+}

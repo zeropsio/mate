@@ -22,6 +22,8 @@ export function CardPicture(props: {
   readonly read: (onRead: (read: DesignCardRead) => void) => ReactNode;
   /** The screens the list says it has: the sheets that wait before it is read. */
   readonly screens: number;
+  /** The design's folder: its pages' pictures are forgotten with it. */
+  readonly path: string;
   /** Told how many pages it has once its files are read: a shape lying loose is none. */
   readonly onPages?: ((pages: number) => void) | undefined;
 }) {
@@ -50,6 +52,7 @@ export function CardPicture(props: {
         assets={last?.assets ?? NO_ASSETS}
         files={last?.files ?? NO_FILES}
         library={last?.library ?? null}
+        path={props.path}
         sheets={sheets}
         waiting={props.screens}
       />

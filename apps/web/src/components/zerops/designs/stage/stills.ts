@@ -29,7 +29,7 @@ import type { PageStill, PageStills } from "./pageStills";
 import { groundOf, pageTheme } from "./ground";
 import { FAILS_GIVEN_UP, PICTURE_BYTES, stillNeed, stillWidths } from "./stillNeed";
 import { watchViewMoving } from "./viewMoving";
-import { keepPage, recallPage } from "~/zerops/designs/designMemory";
+import { encodedPicture, holdPagePicture, pageContentKey, pagePicture } from "./pagePictures";
 
 /**
  * How many unseen frames draw pictures at once. Measured at 2, 3 and 5 (M3 Max): 300 pages took
@@ -111,10 +111,12 @@ const frameHeightOf = (state: DesignSession, screen: string) =>
 
 /**
  * One unseen frame that loads pages and draws their pictures, one at a time: the first page as it
- * loads, each later one changed in place (`morph`), so Tailwind and the fonts load once.
+ * loads, each later one changed in place (`morph`), so Tailwind and the fonts load once. Also the
+ * list's (`pagePictures.ts`).
  */
-function makeWorker(
-  store: DesignSessionStore,
+export function makeWorker(
+  /** How tall the frame stands for a screen while it draws it. */
+  frameHeight: (screen: string) => number,
   /** What the page holds, said as a live frame says it. */
   measured: (screen: string, holds: number) => void,
 ) {
@@ -220,7 +222,7 @@ function makeWorker(
         border: "0",
         pointerEvents: "none",
       });
-      place(pageWidth, frameHeightOf(store.getState(), screen));
+      place(pageWidth, frameHeight(screen));
       version = 0;
       frame.srcdoc = composed.document;
       const loaded = next((message) => {
@@ -231,7 +233,7 @@ function makeWorker(
       document.body.append(frame);
       if ((await loaded) === null) return null;
     } else {
-      place(pageWidth, frameHeightOf(store.getState(), screen));
+      place(pageWidth, frameHeight(screen));
       version += 1;
       const asked = version;
       const drawn = next(
@@ -319,15 +321,13 @@ export function createPageStills(store: DesignSessionStore): PageStillsMaker {
       readonly from: readonly unknown[];
       readonly key: string;
       readonly composed: () => ComposedScreen;
-      /** What it is drawn from as one name that outlives the page (`contentKeyOf`), asked once. */
+      /** What it is drawn from as one name that outlives the page (`pageContentKey`), asked once. */
       readonly content: () => Promise<string | null>;
     }
   >();
   /** Pages looked for in the browser's memory, by the page asked for: each page once. */
   const recalled = new Map<string, string>();
   const recalling = new Set<string>();
-  /** The widest picture kept in the browser this session, by content key. */
-  const remembered = new Map<string, number>();
   let pageCount = 0;
   let workers: Array<ReturnType<typeof makeWorker>> = [];
   let idle = new Set<number>();
@@ -368,17 +368,7 @@ export function createPageStills(store: DesignSessionStore): PageStillsMaker {
     let content: Promise<string | null> | undefined;
     const made = {
       from,
-      content: () =>
-        (content ??= contentKeyOf([
-          text,
-          composeInputs.key,
-          tailwind,
-          built,
-          shown.theme,
-          shown.variant,
-          shown.axes,
-          shown.cardGround,
-        ])),
+      content: () => (content ??= pageContentKey(text, composeInputs, tailwind, built, shown)),
       key: String(++pageCount),
       // Composed when drawn and not kept: a thousand pages' documents held a few hundred MB.
       // With the inputs as they are then: a picture's address renewed since keys no page anew.
@@ -425,7 +415,7 @@ export function createPageStills(store: DesignSessionStore): PageStillsMaker {
     const generation = started;
     void page
       .content()
-      .then((content) => (content === null ? null : recallPage(content)))
+      .then((content) => (content === null ? null : pagePicture(content)))
       .then(async (memory) => {
         if (memory === null) return;
         const bitmap = await createImageBitmap(memory.picture);
@@ -463,13 +453,17 @@ export function createPageStills(store: DesignSessionStore): PageStillsMaker {
         const state = store.getState();
         const height = state.heights.get(screen);
         if (content === null || height === undefined) return;
-        if ((remembered.get(content) ?? 0) >= width) return;
         const entry = kept.get(screen);
         if (entry?.key !== page.key) return;
-        const picture = await pictureBlob(entry.still.bitmap, width);
+        const picture = await encodedPicture(entry.still.bitmap, width);
         if (picture === null) return;
-        remembered.set(content, width);
-        await keepPage(content, { picture, page: entry.still.page, height, design: state.path });
+        holdPagePicture(content, {
+          picture,
+          width: Math.min(width, entry.still.bitmap.width),
+          page: entry.still.page,
+          height,
+          design: state.path,
+        });
       });
     });
   };
@@ -830,7 +824,7 @@ export function createPageStills(store: DesignSessionStore): PageStillsMaker {
       for (const each of designsInTab()) if (each !== member && !each.running()) each.shrink();
       document.addEventListener("visibilitychange", pump);
       workers = Array.from({ length: drawsItself() ? WORKERS : 1 }, () =>
-        makeWorker(store, measured),
+        makeWorker((screen) => frameHeightOf(store.getState(), screen), measured),
       );
       idle = new Set(workers.map((_, index) => index));
       moving = watchViewMoving(store, () => {
@@ -895,53 +889,6 @@ export function createPageStills(store: DesignSessionStore): PageStillsMaker {
       liveMissed.clear();
     },
   };
-}
-
-/** Tailwind's build as part of a page's content key: hashed once a build. */
-const tailwindNames = new WeakMap<ComposeTailwind, Promise<string>>();
-
-const hashOf = async (text: string): Promise<string> => {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
-  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
-};
-
-/**
- * One name for all a page is drawn from (its text, the design's theme and parts, Tailwind's build,
- * how it is shown), the same in every opening: a picture kept under it is of exactly this page.
- * Null where the browser cannot hash.
- */
-async function contentKeyOf(
-  from: readonly [string, string, ComposeTailwind, ...unknown[]],
-): Promise<string | null> {
-  try {
-    const [text, inputs, tailwind, ...shown] = from;
-    let build = tailwindNames.get(tailwind);
-    if (build === undefined) {
-      build = hashOf("script" in tailwind ? tailwind.script : tailwind.url);
-      tailwindNames.set(tailwind, build);
-    }
-    return await hashOf([text, inputs, await build, JSON.stringify(shown)].join("\u0000"));
-  } catch {
-    return null;
-  }
-}
-
-/** A picture made at most `width` wide, as the browser keeps it; null where it cannot. */
-async function pictureBlob(bitmap: ImageBitmap, width: number): Promise<Blob | null> {
-  try {
-    const scale = Math.min(1, width / bitmap.width);
-    const canvas = new OffscreenCanvas(
-      Math.max(1, Math.round(bitmap.width * scale)),
-      Math.max(1, Math.round(bitmap.height * scale)),
-    );
-    const draw = canvas.getContext("2d");
-    if (draw === null) return null;
-    draw.imageSmoothingQuality = "high";
-    draw.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-    return await canvas.convertToBlob({ type: "image/webp", quality: 0.85 });
-  } catch {
-    return null;
-  }
 }
 
 type IdleWindow = Window & {
