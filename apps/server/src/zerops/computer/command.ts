@@ -94,7 +94,7 @@ const parseCommand = (
     case "device":
       return rest.length === 0
         ? usage(
-            "computer device needs agent-device arguments, for example: computer device snapshot -i",
+            "computer device needs agent-device arguments, for example: computer device open <app>, then snapshot -i",
           )
         : { _tag: "device", words: rest };
     case "screenshot":
@@ -138,7 +138,8 @@ export const COMPUTER_HELP = `computer - work on the person's own computers: a M
   On a Mac, once the person allowed it in Your computers:
   computer open <app>        Open an app behind the person's windows and show it live in their side
                              panel: a .app in the copy (build/Counter.app), a bundle id or a name.
-  computer device <args>     Look at and operate an app with agent-device (snapshot -i, press @e3).
+  computer device <args>     Look at and operate an app with agent-device: open <app> first,
+                             then snapshot -i and press @e3.
                              Raises the app, so it waits while the person works (exit 75);
                              --while-in-use as the first word goes ahead with their say-so.
   computer screenshot [to]   A picture of the open app's window; silent, any time.
