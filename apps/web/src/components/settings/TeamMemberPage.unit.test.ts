@@ -9,12 +9,14 @@ import { create, type ReactTestRenderer } from "react-test-renderer";
 import { expect, it } from "vite-plus/test";
 
 import { teamMemberFixtures } from "../../design/team-member.fixtures";
-import { adminMembership } from "../../design/team.fixtures";
+import { adminMembership, pavel } from "../../design/team.fixtures";
 import { ConfirmDialog } from "../ConfirmDialog";
 import { AccessOperationRow } from "./AccessOperationRow";
 import { TeamRoleEditor } from "./TeamRoleEditor";
 import { Button } from "../ui/button";
+import { Select } from "../ui/select";
 import { MemberProjectAccess } from "./MemberProjectAccess";
+import { MemberTakeOverView } from "./MemberTakeOver";
 import { TeamMemberPageView } from "./TeamMemberPage";
 
 const { detail } = teamMemberFixtures.member.state;
@@ -240,5 +242,30 @@ it("TI-ACCESS-CANCEL: Cancelling a change that waits for sign-in shows the grant
     expect(brook()?.level).toBe("read");
   } finally {
     close();
+  }
+});
+
+// witness: apps/web/src/components/settings/MemberTakeOver.tsx | const picks = item.kind === "mate-key" && item.inUse; → const picks = item.kind === "mate-key" && item.inUse && owner === null;
+it("TI-TAKEOVER-PICK: A leaver's key on another person's Mate stays with them, or goes to whom I pick.", () => {
+  const { takeOver } = teamMemberFixtures["member-take-over"].state.detail;
+  const sent: unknown[][] = [];
+  let view!: ReactTestRenderer;
+  act(() => {
+    view = create(
+      createElement(MemberTakeOverView, { ...takeOver, onReplace: (...press) => sent.push(press) }),
+    );
+  });
+  try {
+    const row = () => view.root.find((node) => node.props.item?.tokenId === "key-brook");
+    const replace = () => act(() => row().findByType(Button).props.onClick());
+    replace();
+    act(() => row().findByType(Select).props.onValueChange(pavel.userId));
+    replace();
+    expect(sent).toEqual([
+      ["key-brook", undefined],
+      ["key-brook", pavel.userId],
+    ]);
+  } finally {
+    act(() => view.unmount());
   }
 });
