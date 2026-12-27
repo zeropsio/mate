@@ -1964,13 +1964,17 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           );
         const first = diffOn(removed ?? texts);
         // No difference against what it was made on, while the bytes are not what the steps hold
-        // (it wrote again a text of its own the law put aside, or one the folder held untaken): a
-        // take never ends without a step there. The difference against what the steps hold is
-        // the write, judged as any other.
-        const { on: base, ops: diffed } =
-          first.ops.length === 0 && now.text !== null && folded !== null && folded.text !== now.text
-            ? diffOn([folded])
-            : first;
+        // (it wrote again a text of its own the law put aside, or one the folder held untaken, or
+        // the page as it read it): a take never ends without a step there. The difference against
+        // what the steps hold is the write, and the law judges it whoever wrote it: a write that
+        // changed nothing of what it was made on wished nothing, so what a person made since
+        // stands.
+        const fromFold =
+          first.ops.length === 0 &&
+          now.text !== null &&
+          folded !== null &&
+          folded.text !== now.text;
+        const { on: base, ops: diffed } = fromFold ? diffOn([folded]) : first;
         // Her things the writer was last shown whole (the floor) and its write leaves out go with
         // it, though it was diffed on an older page of its own that never held them: diffed on the
         // floor, their deletions join the write, as do hers inside a thing it takes away whole.
@@ -2064,11 +2068,15 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
             by?.kind === "person" && step.file === target ? [[stepFileKey(step), false]] : [],
           ),
         ]);
-        // The law judges an agent's write only: one that no call of a running turn can have made
-        // (a hand in the shell, a command left running past its turn's end) is an outside write,
-        // taken whole as it stands, nothing of it refused.
+        // The law judges an agent's write: one that no call of a running turn can have made (a
+        // hand in the shell, a command left running past its turn's end) is an outside write,
+        // taken whole as it stands, nothing of it refused, unless it changed nothing of what it
+        // was made on (`fromFold`).
         const judged =
-          person === undefined && writers?.size !== 0 && folded !== null && now.text !== null
+          person === undefined &&
+          (writers?.size !== 0 || fromFold) &&
+          folded !== null &&
+          now.text !== null
             ? {
                 file: target,
                 saw,
