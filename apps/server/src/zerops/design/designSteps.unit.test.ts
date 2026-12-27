@@ -1380,7 +1380,7 @@ describe("a design's steps and saves, as ops on element ids", () => {
       [[...notes, "0 twice"].join(", ")],
     );
   });
-  // witness: apps/server/src/zerops/design/designSteps.ts |         by === undefined ? undefined : (handOf(by) ?? (by.seat === mate.id ? mate : undefined)); →         by === undefined ? undefined : handOf(by);
+  // witness: apps/server/src/zerops/design/designSteps.ts |       by === undefined ? undefined : (handOf(by) ?? (by.seat === mate.id ? mate : undefined)); →       by === undefined ? undefined : handOf(by);
   it("DG-LOSTAGENT: A change of Ana's that her Mate's agent deleted is told as the agent's doing, by its Mate's name, with the thing's id; breaks: Ana reads that someone deleted what she changed, and her canvas cannot find the thing", () => {
     const ana = { kind: "person" as const, id: "u-ana", name: "Ana" };
     const mate = { kind: "mate" as const, id: "juno", name: "Juno" };
@@ -2889,8 +2889,109 @@ it("DG-NOTHELD: What a person took back is not hers to keep: a box she deleted h
   assert.include(left, '<p class="note">Done</p>');
 });
 
+// witness: apps/server/src/zerops/design/designSteps.ts |             input.during?.get(stepFileKey(one.mine.step)) === true) || →             false) ||
+it("DG-SETDURING: What a person set after the writer's known ask, words or a colour on a helper's thing, stands against a whole write of that work, whatever it looked at since; set before the ask, or with the ask not known, or against a call that edits the page in place, the look rule judges it and an asked change goes through; breaks: Ana types the heading and colours a section while the helpers work, a helper greps the page, its generator writes the page again and both are gone", () => {
+  const FILE = "home.html";
+  const ana = { kind: "person" as const, id: "u-ana", name: "Ana", mate: "juno" };
+  const pageOf = (h2: string, section: string) =>
+    `<!doctype html>\n<html>\n<body>\n  <h2 class="text-title">${h2}</h2>\n  <section class="${section}">Price</section>\n</body>\n</html>\n`;
+  const wrote = {
+    text: pageOf("The hour", "px-16"),
+    ids: new Map([
+      [0, "s:juno:8:4"],
+      [1, "s:juno:8:9"],
+    ]),
+  };
+  // 20403's order: her heading (18), her colour (32), a helper's part look (33), its generator's own words, no colour.
+  const typed = {
+    step: {
+      seat: "juno.t1",
+      clock: 18,
+      file: FILE,
+      ops: [{ op: "runs" as const, id: "s:juno:8:4", to: ["Ana46 headline"], from: ["The hour"] }],
+    },
+    by: ana,
+  };
+  // Her first colour (12), then her second over it (32).
+  const first = {
+    step: {
+      seat: "juno.t1",
+      clock: 12,
+      file: FILE,
+      ops: [
+        {
+          op: "style" as const,
+          id: "s:juno:8:9",
+          prop: "background-color",
+          to: "#fa137c",
+          from: null,
+          add: ["bg-[#fa137c]"],
+          drop: [],
+        },
+      ],
+    },
+    by: ana,
+  };
+  const coloured = {
+    step: {
+      seat: "juno.t1",
+      clock: 32,
+      file: FILE,
+      ops: [
+        {
+          op: "style" as const,
+          id: "s:juno:8:9",
+          prop: "background-color",
+          to: "#3454bc",
+          from: "#fa137c",
+          add: ["bg-[#3454bc]"],
+          drop: ["bg-[#fa137c]"],
+        },
+      ],
+    },
+    by: ana,
+  };
+  const steps = [first, typed, coloured];
+  const page = fileNow(
+    FILE,
+    wrote,
+    steps.map(({ step }) => step),
+  ).file!;
+  const after = pageOf("How the sixty minutes go", "px-16 grid");
+  const left = (during: ReadonlyMap<string, boolean>, inPlace = false) => {
+    const said = fewestChanges(FILE, [page], after, { seat: "juno", clock: 41 }).ops;
+    const ops = theirsStand({
+      file: FILE,
+      page,
+      steps,
+      after,
+      said,
+      saw: 33,
+      sawWhole: 6,
+      during,
+      inPlace,
+    });
+    return fileNow(FILE, page, [{ seat: "juno", clock: 41, file: FILE, ops }]).file!.text;
+  };
+  const both = (known: boolean) =>
+    new Map([
+      [stepFileKey(typed.step), known],
+      [stepFileKey(coloured.step), known],
+    ]);
+  // Set after the writer's known ask: both stand.
+  const kept = left(both(true));
+  assert.include(kept, ">Ana46 headline</h2>");
+  assert.include(kept, "bg-[#3454bc]");
+  // Set before the ask, or with the ask not known, or against an edit in place: the look rule judges
+  // it, and the generator's words and look, looked at since, go through.
+  for (const looked of [left(new Map()), left(both(false)), left(both(true), true)]) {
+    assert.include(looked, ">How the sixty minutes go</h2>");
+    assert.notInclude(looked, "#3454bc");
+  }
+});
+
 // witness: apps/server/src/zerops/design/designSteps.ts |           (one.gone && !takesOnly && input.during?.has(stepFileKey(one.mine.step)) === true) || →           false ||
-it("DG-DURINGWORK: A thing a person made while the work ran stands against a whole write of that work even where the writer was shown it whole since; one she made before the ask and it was shown goes; a write that does nothing but take her thing away takes it; breaks: Ana draws a box while the helpers work, a helper cats the page and writes it from its generator, and her box is gone", () => {
+it("DG-DURINGWORK: A thing a person made while the work ran stands against a whole write of that work even where the writer was shown it whole since; one she made before the ask and it was shown goes; a write that does nothing but take her thing away takes it where it was made in place (an edit, sed -i) or by a removal, never where a whole page was put down; breaks: Ana draws a box while the helpers work, a helper cats the page and writes it from its generator, and her box is gone", () => {
   const FILE = "home.html";
   const ana = { kind: "person" as const, id: "u-ana", name: "Ana", mate: "juno" };
   const pageOf = (more = "") =>
@@ -2915,20 +3016,30 @@ it("DG-DURINGWORK: A thing a person made while the work ran stands against a who
     by: ana,
   };
   const page = fileNow(FILE, wrote, [drew.step]).file!;
-  const left = (after: string, during: ReadonlySet<string>) => {
+  const left = (after: string, during: ReadonlyMap<string, boolean>, inPlace = false) => {
     const said = fewestChanges(FILE, [page], after, { seat: "juno", clock: 9 }).ops;
-    const ops = theirsStand({ file: FILE, page, steps: [drew], after, said, saw: 8, during });
+    const ops = theirsStand({
+      file: FILE,
+      page,
+      steps: [drew],
+      after,
+      said,
+      saw: 8,
+      during,
+      inPlace,
+    });
     return fileNow(FILE, page, [{ seat: "juno", clock: 9, file: FILE, ops }]).file!.text;
   };
-  const work = new Set([stepFileKey(drew.step)]);
+  const work = new Map([[stepFileKey(drew.step), true]]);
   // Made while the work ran: it stands, the rest of the write is taken.
   const generated = pageOf('  <p class="lead">Done</p>\n');
   assert.include(left(generated, work), '<div class="rect">Hers</div>');
   assert.include(left(generated, work), '<p class="lead">Done</p>');
   // Made before the ask, and shown: it goes.
-  assert.notInclude(left(generated, new Set()), "Hers");
-  // Asked to take it away, and nothing else: it goes.
-  assert.notInclude(left(pageOf(), work), "Hers");
+  assert.notInclude(left(generated, new Map()), "Hers");
+  // Asked to take it away, and nothing else, in place: it goes; the same page put down whole: it stands.
+  assert.notInclude(left(pageOf(), work, true), "Hers");
+  assert.include(left(pageOf(), work), '<div class="rect">Hers</div>');
 });
 
 // witness: apps/server/src/zerops/design/designSteps.ts |   const without = withoutOf(theirs) ?? withoutOf(theirs.filter((one) => withoutOf([one]) !== null)); →   const without = withoutOf(theirs);
@@ -3016,7 +3127,7 @@ it("DG-OLDPAGE: What a person changed since an agent last saw a page stands agai
   );
 });
 
-// witness: apps/server/src/zerops/design/designSteps.ts |     if (change.step.clock <= input.saw && words === null) continue; →     if (change.step.clock <= input.saw) continue;
+// witness: apps/server/src/zerops/design/designSteps.ts |     if (seen && words === null) continue; →     if (seen) continue;
 it("DG-REBUILTBACK: A line of a person's that an agent read and puts in anew at its place (the same parent, after the same thing), rebuilt in another look, is her line: written with the words from before hers, her words stand; with other words, the agent's; a line inside a section the write rebuilds too has no place of its own and goes with it, a line put in elsewhere is another; breaks: Ana types the hour's headline, the helper reads the page and writes it anew from its generator with the old headline restyled, and her words are gone", () => {
   const FILE = "home.html";
   const ana = { kind: "person" as const, id: "u-ana", name: "Ana", mate: "juno" };
@@ -3124,7 +3235,7 @@ it("DG-DRAWNKEPT: A thing a person drew after an agent last saw the page is neve
   assert.notInclude(left(18), "box");
 });
 
-// witness: apps/server/src/zerops/design/designSteps.ts |   return met === null || met.without === null ? [] : [...putAway(input, met.without).values()]; →   return [];
+// witness: apps/server/src/zerops/design/designSteps.ts |     : [...putAway(input, met.without, true).values()]; →     : [];
 it("DG-COMMANDOVER: What a person set or typed, and an agent's whole write as taken then wrote over or left out, is hers to be told of, whether the agent had read it or not; where the write leaves it, nobody is; breaks: Ana moves a box to 90, the agent's command writes the page from its older copy with the box at 150, and neither of them reads a word", () => {
   const FILE = "home.html";
   const ana = { kind: "person" as const, id: "u-ana", name: "Ana", mate: "juno" };
