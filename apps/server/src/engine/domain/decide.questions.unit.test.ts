@@ -9,6 +9,7 @@ import {
 import type { Command } from "./command.ts";
 import {
   ended,
+  fired,
   opened,
   play,
   prepared,
@@ -20,6 +21,7 @@ import {
   signal,
   stop,
   T,
+  T0,
   waiting,
 } from "../testing/scene.ts";
 
@@ -53,6 +55,13 @@ const waitedAsk = signal({
   kind: "request-opened",
   turn: T(1),
   key: "ask-1",
+  ask: { kind: "question", questions: waitedQuestions, dismissible: false },
+});
+const helperAsk = signal({
+  kind: "request-opened",
+  turn: T(1),
+  key: "helper",
+  byHelper: true,
   ask: { kind: "question", questions: waitedQuestions, dismissible: false },
 });
 /** A question asked by message (Codex's async question). */
@@ -191,12 +200,27 @@ it("ED-CUTNOTREFUSED: The agent whose question a restart or a crash cut hears wi
   }
 });
 
-// witness: apps/server/src/engine/domain/decide.carried.ts | request.runId === run.id && request.kind === "question" && request.asked !== undefined, → request.runId === run.id && request.kind === "question" && request.asked === undefined,
+// witness: apps/server/src/engine/domain/decide.carried.ts | request.runId === run.id && isAskedAgainByMessage(request) → request.runId === run.id && request.asked !== undefined
+it("ED-HELPER-RESTART: If only a helper asked a question, a restart expires it and continues the run", () => {
+  const { state, log } = play([...proofRunning, helperAsk, recovered()]);
+  expect(lapsed(log)).toEqual([`${requestId(r(1), 1)} expired`]);
+  expect(state.requests).toEqual({});
+  expect(state.runs[r(1)]?.end).toEqual({ kind: "cut-by-restart", continuedBy: null });
+  const continued = play([fired("restart-continuation", r(1), T0)], state);
+  expect(continued.state.runs[r(2)]).toMatchObject({ state: "admitted", joins: r(1) });
+});
+
+// witness: apps/server/src/engine/domain/decide.carried.ts | request.runId === run.id && isAskedAgainByMessage(request) → request.runId !== run.id && isAskedAgainByMessage(request)
 it("ED66: A restart does not carry a turn on without the answer its question waits for", () => {
-  const { state, log } = play([...proofRunning, waitedAsk, recovered()]);
-  expect(state.runs[r(1)]?.end).toMatchObject({ kind: "cut-by-restart" });
-  expect(state.runs[r(1)]?.end).toHaveProperty("notContinued");
-  expect(log.some((e) => e._tag === "WakeArmed" && e.kind === "restart-continuation")).toBe(false);
+  for (const asks of [[waitedAsk], [helperAsk, waitedAsk], [waitedAsk, helperAsk]]) {
+    const { state, log } = play([...proofRunning, ...asks, recovered()]);
+    expect(state.runs[r(1)]?.end).toMatchObject({ kind: "cut-by-restart" });
+    expect(state.runs[r(1)]?.end).toHaveProperty("notContinued");
+    expect(Object.values(state.requests)).toMatchObject([{ key: "ask-1/by-message" }]);
+    expect(log.some((e) => e._tag === "WakeArmed" && e.kind === "restart-continuation")).toBe(
+      false,
+    );
+  }
 });
 
 // witness: apps/server/src/engine/domain/decide.carried.ts | new Set(["cut-by-restart", "crashed"]) → new Set(["cut-by-restart", "crashed", "stopped"])

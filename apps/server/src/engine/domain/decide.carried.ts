@@ -74,6 +74,5 @@ export const askAgainByMessage = (
 export const waitsOnQuestion = (state: ConversationState, run: RunRecord): boolean =>
   run.state === "waiting" &&
   Object.values(state.requests).some(
-    (request) =>
-      request.runId === run.id && request.kind === "question" && request.asked !== undefined,
+    (request) => request.runId === run.id && isAskedAgainByMessage(request),
   );
