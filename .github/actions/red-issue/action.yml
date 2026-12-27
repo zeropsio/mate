@@ -1,8 +1,8 @@
 # Keeps one open issue while a scheduled check is red, assigned to the maintainer who answers it:
 # GitHub mails the assignee on the issue and on each comment, apart from the "Run failed" mails
 # every workflow sends, which arrive by the hundred and are not read one by one. The first red
-# opens it, each further red comments, the next green run of main closes it. The text names the run
-# only: in a public repository the issue lists no finding.
+# opens it, each further red comments, the next green run of main closes it. The text names the
+# run, and a check passes `details` only when they may stand in a public repository.
 name: Red issue
 description: Open, comment or close the one issue that says a scheduled check is red.
 inputs:
@@ -12,6 +12,9 @@ inputs:
   result:
     description: The checking job's result (needs.<job>.result).
     required: true
+  details:
+    description: What the check found, in Markdown, said in the issue and in each comment of a red.
+    default: ""
   assignee:
     description: The GitHub login mailed on a red.
     default: krls2020
@@ -23,6 +26,7 @@ runs:
         GH_TOKEN: ${{ github.token }}
         TITLE: ${{ inputs.title }}
         RESULT: ${{ inputs.result }}
+        DETAILS: ${{ inputs.details }}
         ASSIGNEE: ${{ inputs.assignee }}
         RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
       run: |
@@ -34,10 +38,14 @@ runs:
         case "$RESULT" in
           failure)
             if [ -n "$open" ]; then
-              gh issue comment "$open" -R "$GITHUB_REPOSITORY" --body "Still red. $what"
+              gh issue comment "$open" -R "$GITHUB_REPOSITORY" --body "Still red. $what${DETAILS:+
+
+        $DETAILS}"
             else
               gh issue create -R "$GITHUB_REPOSITORY" --title "$TITLE" --assignee "$ASSIGNEE" \
-                --body "Red: $what
+                --body "Red: $what${DETAILS:+
+
+        $DETAILS}
 
         Read the run's log, then a bench reviews it and updates, replaces or accepts what it found; nothing is bumped automatically. The next green run of main closes this issue."
             fi ;;

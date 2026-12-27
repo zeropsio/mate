@@ -342,17 +342,15 @@ const unaskedMcpServer = (
  * lease's host, so the sandbox has the network, and may write the two folders
  * of zcp's state that call writes (`ZCP_RUN_STATE`). The rest of zcp's state,
  * the lease records too, stays read-only to it. What may use the network is
- * the gate's to say, since nothing runs unasked. Measured on a Mate's
- * container (codex-cli 0.180.0): `cat`, `git diff` and `rg` asked too.
+ * the gate's to say, since nothing runs unasked, a plain read neither:
+ * `scripts/tryAgents.ts` asks it of the newest Codex every night.
  *
  * A thread that only reads runs in Codex's read-only sandbox, where a command
  * reads anything and writes nothing, with network off. Under `on-request` a
  * plain command runs there unasked and is never retried outside it; Codex
  * asks only for a command that wants out of the sandbox, a file change or a
  * dangerous command, and the gate refuses those to a thread that only reads.
- * Measured on a Mate's container (codex-cli 0.172.0): reads, `git log`
- * included, ran in the read-only sandbox and a write failed on a read-only
- * file system.
+ * `scripts/tryAgents.ts` asks it of the newest Codex every night.
  */
 export function codexThreadSetup(
   profile: ThreadToolProfile,

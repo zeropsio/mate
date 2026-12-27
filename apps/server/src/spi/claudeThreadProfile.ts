@@ -286,9 +286,8 @@ export type ClaudeSessionStart = "startup" | "resume";
  * process's first prompt instead, and its context rides on that prompt.
  * Whichever of that start's two arrivals comes first wins; the other adds
  * nothing. Compaction and `/clear` happen mid-session and arrive through
- * SessionStart itself (measured on CLI 2.1.283 and 2.1.302: every crew
- * auto-compaction's context arrived as SessionStart context within a second
- * of its boundary); a fork resumes a transcript, so it reaches the extension
+ * SessionStart itself (`scripts/tryAgents.ts` asks it of the newest Claude
+ * Code every night); a fork resumes a transcript, so it reaches the extension
  * as a resume. A failing extension adds no context and the session goes on.
  */
 const extensionHooks = (

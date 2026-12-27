@@ -39,6 +39,13 @@ this repository's checks, inputs and suites. Suites other than T1 run only when 
   touched-files check. Sentences, lint findings and grown counts stay the builder's. The web build takes the switches of the `prod` setup in `zerops.yml`, including
   the service worker and the design harness, and fails if they are missing. CI runs its stages against
   a clean checkout.
+- `apps/server/scripts/tryAgents.ts` tries Claude Code and Codex the way a Mate runs them: the
+  adapters and the crew's policy of this code, the real program, and a scripted model on loopback.
+  It tries the version `model-manifest.json` names and npm's newest, so a red says whose change it
+  is. `.github/workflows/try-agents.yml` runs it every night and keeps one issue open while it is
+  red; it stops no release. A version npm does not give in three tries is a warning, and the issue
+  stays as it is. By hand: `node apps/server/scripts/tryAgents.ts --claude 2.1.354 --codex 0.177.1`,
+  on an account whose shell is zsh. A question stands there only for a loss a person would feel.
 - A check is quiet when green and precise when red. The gate, a package's `typecheck` script
   (`scripts/typecheck.ts`) and a local Vitest run (`scripts/lib/check-reporter.ts`) print one line
   when green; when red they print each failing test with its assertion or each type error with its
