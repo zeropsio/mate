@@ -858,7 +858,8 @@ const redStopGraceMs = 2_000;
 const signalledStopGraceMs = 1_000;
 
 /**
- * These stages run one after another in list order, once the other checks pass:
+ * These stages run one after another in list order, once the other checks pass (`--item` and
+ * `--join`: once they end):
  * - `t1 units` runs the Vitest of the packages its units live in;
  * - `unit witness replay` and `witness replay` rewrite each witness's owner source file in place
  *   while its tests run;
@@ -1790,7 +1791,8 @@ export async function runGate(root: string, args: ReadonlyArray<string>): Promis
     };
     const pending = steps.map((step, index) => ({ index, step }));
     // Every stage must pass. The first phase runs concurrently unless one of `stopsTheRest`
-    // ends red. The exclusive sequence starts after it passes. A signal to the gate
+    // ends red. The exclusive sequence starts after it passes, or after it ends when no red
+    // stops the rest. A signal to the gate
     // stops the stages too: each runs in its own process group, out of reach
     // of a signal sent to the gate's. Only a SIGKILL of the gate leaves them running to their end.
     const forwarded = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
@@ -1812,14 +1814,12 @@ export async function runGate(root: string, args: ReadonlyArray<string>): Promis
           }),
       );
       status = interrupted || (concurrent.find((code) => code !== undefined && code !== 0) ?? 0);
-      if (status === 0) {
-        for (const { index, step } of pending.filter(({ step }) => exclusiveStage(step.name))) {
-          if (interrupted) break;
-          status = (await runStage(index, step)) ?? 0;
-          if (status) break;
-        }
-        status = interrupted || status;
+      const runsAll = stopsTheRest.size === 0;
+      for (const { index, step } of pending.filter(({ step }) => exclusiveStage(step.name))) {
+        if (interrupted || (status !== 0 && !runsAll)) break;
+        status = (await runStage(index, step)) || status;
       }
+      status = interrupted || status;
     } finally {
       for (const signal of forwarded) process.off(signal, onSignal);
     }
