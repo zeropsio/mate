@@ -20,6 +20,7 @@ import {
 } from "@t3tools/client-runtime/data";
 import type { OrchestrationThreadActivity } from "@t3tools/contracts";
 import { type SecretRecipe, readSecretRecipe, secretRecipeWords } from "./secretGenerate";
+import { recipeBringsWith } from "./givenHere.logic";
 import { mateOnlyWords, mateVaultName } from "./vault.logic";
 import { holdsValue } from "~/zerops/vaultWords";
 import { vaultUnreadWords, type ZeropsOperation } from "@t3tools/client-runtime/zerops/model";
@@ -406,6 +407,20 @@ const leftEmptyState = (
   told: `${mateName} hears: ${ask.key} stays empty in ${place}`,
 });
 
+/** Main's recipe gives it now, so nobody is asked; it is not there before the release or Update. */
+const recipeGivesState = (
+  { ask, mateName }: VaultAskSource,
+  environment: VaultAskEnvironment,
+  at: string | null,
+): AskState => {
+  const brings = recipeBringsWith(environment);
+  return {
+    kind: "done",
+    words: answeredWords(`Comes with ${brings}`, null, at),
+    told: `${mateName} hears: a merged change gives ${ask.key}, and it isn't in ${environment.name} until ${brings}`,
+  };
+};
+
 /** The working line of a press under way, in the words of where the value goes. */
 function pressWorking(
   pending: VaultAskPress,
@@ -670,7 +685,9 @@ function environmentAskView(
       state:
         record.answer?.empty === true
           ? leftEmptyState(source, environment.name, by, at)
-          : { kind: "notNow", words: notNowWords(by, at) },
+          : record.answer?.recipe === true
+            ? recipeGivesState(source, environment, at)
+            : { kind: "notNow", words: notNowWords(by, at) },
       body: none,
       main: null,
     };

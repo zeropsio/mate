@@ -55,7 +55,8 @@ export function MateAnswer({
   readonly onOpen: () => void;
 }) {
   const { mate } = item;
-  const { ask, closed, reading, threadRef, watching, write } = useWaitingAnswer(mate);
+  const { ask, closed, reading, threadRef, vaultRecordNow, watching, write } =
+    useWaitingAnswer(mate);
   const other = (
     <OpenConversation
       onOpen={onOpen}
@@ -76,6 +77,7 @@ export function MateAnswer({
           name={mate.name}
           said={mate.text}
           threadRef={threadRef}
+          vaultRecordNow={vaultRecordNow}
           watching={watching}
           write={write}
         />
@@ -90,6 +92,7 @@ function AskAnswer({
   name,
   said,
   threadRef,
+  vaultRecordNow,
   watching,
   write,
 }: {
@@ -100,6 +103,7 @@ function AskAnswer({
   /** The row's words. */
   readonly said: string | undefined;
   readonly threadRef: ThreadRef;
+  readonly vaultRecordNow: Waiting["vaultRecordNow"];
   readonly watching: boolean;
   readonly write: Write;
 }) {
@@ -114,7 +118,9 @@ function AskAnswer({
     case "board":
       return <BoardAskCardContainer {...place} crewCard={false} requestId={requestId} />;
     case "vault":
-      return <VaultAnswer {...place} requestId={requestId} write={write} />;
+      return (
+        <VaultAnswer {...place} recordNow={vaultRecordNow} requestId={requestId} write={write} />
+      );
     case "start":
       return (
         <StartAnswer
@@ -149,6 +155,7 @@ function VaultAnswer({
   readonly environmentId: ThreadRef["environmentId"];
   readonly threadRef: ThreadRef;
   readonly requestId: string;
+  readonly recordNow: Waiting["vaultRecordNow"];
   readonly write: Write;
 }) {
   const asked = useWaitingVault(write, requestId);

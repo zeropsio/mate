@@ -293,6 +293,32 @@ it("ED-VALUEEMPTYTOLD: zcp's word that a person left an asked value empty on a r
   expect(told(log)[0]?.text).toContain(`left empty in ${place} on purpose`);
 });
 
+// witness: apps/server/src/engine/domain/decide.asks.ts | if (recipe === true) { → if (recipe === true && empty === true) {
+it("ED-VALUERECIPETOLD: zcp's word that main's recipe gives an asked value now closes its ask without a value, and the agent hears that it is not there yet and what brings it, the next release or a Stage's next Update; breaks: a person is asked for a value nobody needs from them, or the agent builds on one that is not there", () => {
+  const production: RequestAsk = {
+    ...stageSecret,
+    environment: { kind: "production", projectId: "p-prod", name: "Production" },
+  };
+  for (const [ask, place, brings] of [
+    [stageSecret, "Stage · api/STRIPE_SECRET_KEY", "the next Update of that Stage"],
+    [production, "Production · api/STRIPE_SECRET_KEY", "the next release"],
+  ] as const) {
+    const { log } = play([
+      ...running,
+      asked(ask),
+      turnEnded(1),
+      { _tag: "ValueHeldTold", requestId: requestId(r(1), 1), recipe: true },
+    ]);
+    expect(of(log, "RequestAnswered").map(({ summary }) => summary)).toEqual([
+      `Given by the recipe in ${place}`,
+    ]);
+    expect(of(log, "RequestClosed").map(({ state }) => state)).toEqual(["declined"]);
+    expect(told(log)[0]?.text).toContain(
+      `It is not in ${place} yet: Mate writes it there with ${brings}`,
+    );
+  }
+});
+
 // witness: apps/server/src/engine/domain/decide.asks.ts | if (ask === undefined || replace === undefined) return []; → if (ask === undefined) return [];
 it("ED-VALUEASKS: the open asks for a value name what zcp is asked: the key, a service's own vault, a stage's project and whether a new value replaces the one there; an ask recorded before it said so is none; breaks: a card asking for a new key closes on the old one", () => {
   const open = (ask: RequestAsk) => openValueAsks(play([...running, asked(ask)]).state);

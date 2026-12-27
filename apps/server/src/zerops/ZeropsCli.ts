@@ -230,7 +230,11 @@ const decodeOriginAnsweredAnswer = Schema.decodeUnknownOption(
 
 const decodeAskHeldAnswer = Schema.decodeUnknownOption(
   Schema.fromJsonString(
-    Schema.Struct({ held: Schema.Boolean, leftEmpty: Schema.optionalKey(Schema.Boolean) }),
+    Schema.Struct({
+      held: Schema.Boolean,
+      leftEmpty: Schema.optionalKey(Schema.Boolean),
+      recipe: Schema.optionalKey(Schema.Boolean),
+    }),
   ),
 );
 
@@ -243,8 +247,11 @@ const decodeAskDeclinedAnswer = Schema.decodeUnknownOption(
   ),
 );
 
-/** Whether an asked value is there; `leftEmpty`, a person said it stays empty in that place. */
-export type ValueHeld = boolean | "leftEmpty";
+/**
+ * Whether an asked value is there; `leftEmpty`, a person said it stays empty in that place;
+ * `recipe`, not there yet and main's recipe gives it, so no person is asked.
+ */
+export type ValueHeld = boolean | "leftEmpty" | "recipe";
 
 /** A value a card asks a person for: its key and where it goes, the Mate's own project for none named. */
 export interface AskedValue {
@@ -1027,9 +1034,9 @@ export const make = (options: ZeropsCliOptions) =>
           if (result._tag === "Failure" || result.success.code !== 0) return null;
           const answer = lastAnswer(result.success.stdout, decodeAskHeldAnswer);
           if (Option.isNone(answer)) return null;
-          return answer.value.held && answer.value.leftEmpty === true
-            ? "leftEmpty"
-            : answer.value.held;
+          const { held, leftEmpty, recipe } = answer.value;
+          if (held) return leftEmpty === true ? "leftEmpty" : true;
+          return recipe === true ? "recipe" : false;
         },
       );
 

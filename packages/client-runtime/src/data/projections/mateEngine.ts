@@ -969,6 +969,7 @@ export interface VaultAskActivityPayload {
   /**
    * Who answered and when; `there`, closed because zcp read the value as there, by no answer;
    * `empty`, declined and written empty for good;
+   * `recipe`, closed with no value: main's recipe gives it, and it is not there yet;
    * `notRestarted`, a saved secret's service that did not restart.
    */
   readonly answer: {
@@ -976,6 +977,7 @@ export interface VaultAskActivityPayload {
     readonly at: number;
     readonly there?: true;
     readonly empty?: true;
+    readonly recipe?: true;
     readonly notRestarted?: string;
   } | null;
 }
@@ -992,6 +994,8 @@ const NOT_RESTARTED = /; (.+) didn't restart$/u;
 const FOUND_THERE = "Already in ";
 /** The engine's record of an ask whose value the person left empty (`LEFT_EMPTY`). */
 const LEFT_EMPTY = "Left empty in ";
+/** The engine's record of an ask closed because main's recipe gives the value (`RECIPE_GIVES`). */
+const RECIPE_GIVES = "Given by the recipe in ";
 
 function vaultAskActivity(
   request: Request,
@@ -1025,6 +1029,9 @@ function vaultAskActivity(
               : {}),
             ...(request.answer.summary?.startsWith(LEFT_EMPTY) === true
               ? { empty: true as const }
+              : {}),
+            ...(request.answer.summary?.startsWith(RECIPE_GIVES) === true
+              ? { recipe: true as const }
               : {}),
             ...(notRestarted === undefined ? {} : { notRestarted }),
           },

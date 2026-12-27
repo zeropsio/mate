@@ -63,6 +63,7 @@ import {
   originAsksFromKey,
   originAsksKey,
 } from "~/components/zerops/origin/originAsk.logic";
+import { givenHereWords } from "~/components/zerops/vault/givenHere.logic";
 import { VaultAsk } from "~/components/zerops/vault/VaultAsk";
 import {
   VAULT_FIXTURE,
@@ -456,6 +457,7 @@ const ELSEWHERE_STATES = [
   ["done", "Done"],
   ["notNow", "Not now"],
   ["leftEmpty", "Left empty"],
+  ["recipe", "A merged change gives it"],
   ["failed", "Restart failed"],
   ["readOnly", "Not yours to give"],
   ["there", "Set elsewhere, before the ask"],
@@ -508,7 +510,9 @@ function elsewhereSource(
             ? { state: "declined", answer: ADA }
             : state === "leftEmpty"
               ? { state: "declined", answer: { ...ADA, empty: true } }
-              : { state: "open", answer: null },
+              : state === "recipe"
+                ? { state: "declined", answer: { ...ADA, by: { kind: "engine" }, recipe: true } }
+                : { state: "open", answer: null },
     // The restart that failed came after the save: the value is in Production already.
     vault:
       state === "failed"
@@ -552,6 +556,11 @@ function ProvideElsewhere() {
         ask={source.ask}
         askId="provide-production"
         key={state}
+        givenHere={
+          state === "recipe"
+            ? () => givenHereWords({ ...source, pending: null }, null, true)
+            : undefined
+        }
         mateName={MATE}
         onFinishUnrestarted={state === "failed" ? NOTHING : undefined}
         onLeaveEmpty={NOTHING}

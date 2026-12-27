@@ -13,17 +13,19 @@ const open = [
   { conversationId: b, requestId: RequestId.make("b/1"), key: "UNSAID" },
   { conversationId: b, requestId: RequestId.make("b/2"), key: "THERE", service: "api" },
   { conversationId: b, requestId: RequestId.make("b/3"), key: "EMPTY" },
+  { conversationId: b, requestId: RequestId.make("b/5"), key: "BROUGHT", environment: "p-prod" },
 ];
-const answers: Readonly<Record<string, boolean | "leftEmpty" | null>> = {
+const answers: Readonly<Record<string, boolean | "leftEmpty" | "recipe" | null>> = {
   EMPTY: "leftEmpty",
   THERE: true,
   MISSING: false,
+  BROUGHT: "recipe",
   UNSAID: null,
 };
 
-// witness: apps/server/src/zerops/ZeropsAskedValues.ts | if (held !== true && held !== "leftEmpty") continue; → if (held === false) continue;
+// witness: apps/server/src/zerops/ZeropsAskedValues.ts | if (held === null || held === false) continue; → if (held === false) continue;
 it.effect(
-  "RH-ASKEDVALUES: every open ask whose value zcp says is there, or left empty by a person, is told so, once per ask, under one id of the ask; one that is missing, and one zcp did not answer for, is left as it is; one conversation it could not tell holds up none; a conversation a person opened checks its own asks alone; breaks: a card waits on a value that is there, or an older zcp's silence closes one that is missing",
+  "RH-ASKEDVALUES: every open ask whose value zcp says is there, left empty by a person or given by main's recipe, is told so, once per ask, under one id of the ask; one that is missing, and one zcp did not answer for, is left as it is; one conversation it could not tell holds up none; a conversation a person opened checks its own asks alone; breaks: a card waits on a value that is there, or an older zcp's silence closes one that is missing",
   () =>
     Effect.gen(function* () {
       const told: Array<string> = [];
@@ -42,7 +44,7 @@ it.effect(
             : Effect.sync(
                 () =>
                   void told.push(
-                    `${commandId} ${command._tag}${command.empty === true ? " empty" : ""}`,
+                    `${commandId} ${command._tag}${command.empty === true ? " empty" : ""}${command.recipe === true ? " recipe" : ""}`,
                   ),
               ),
       };
@@ -51,6 +53,7 @@ it.effect(
       assert.deepStrictEqual(told, [
         "value-held:b/2 ValueHeldTold",
         "value-held:b/3 ValueHeldTold empty",
+        "value-held:b/5 ValueHeldTold recipe",
       ]);
       assert.deepStrictEqual(asked[0], { key: "THERE", environment: "p-stage" });
       asked.length = 0;
@@ -59,6 +62,7 @@ it.effect(
         { key: "UNSAID" },
         { key: "THERE", service: "api" },
         { key: "EMPTY" },
+        { key: "BROUGHT", environment: "p-prod" },
       ]);
     }),
 );

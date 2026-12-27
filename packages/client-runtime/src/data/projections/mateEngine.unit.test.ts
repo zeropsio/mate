@@ -121,7 +121,7 @@ const thread = (state: AccountState, at: EngineConversationKey = key) =>
   Option.getOrNull(engineThread.derive(readsOfState(state), at).data);
 
 // witness: packages/client-runtime/src/data/projections/mateEngine.ts | const LEFT_EMPTY = "Left empty in "; → const LEFT_EMPTY = "Empty in ";
-it("PJ-VAULT-LEFT-EMPTY: An asked value the person left empty reads so on its card, and one merely put off does not; breaks: the card says Not now over a value that was settled", () => {
+it("PJ-VAULT-LEFT-EMPTY: An asked value the person left empty, or the recipe gives now, reads so on its card, and one merely put off does neither; breaks: the card says Not now over a value that was settled", () => {
   const answerOf = (summary: string) =>
     thread(
       held({
@@ -149,7 +149,15 @@ it("PJ-VAULT-LEFT-EMPTY: An asked value the person left empty reads so on its ca
     state: "declined",
     answer: { empty: true },
   });
-  expect(answerOf("Declined")).not.toMatchObject({ answer: { empty: true } });
+  expect(answerOf("Given by the recipe in Production · Shared/OPTIONAL_X")).toMatchObject({
+    state: "declined",
+    answer: { recipe: true },
+  });
+  expect(answerOf("Declined")).toMatchObject({
+    answer: { at: 9, by: { kind: "person", subject: "user-ada" } },
+  });
+  for (const mark of ["empty", "recipe"])
+    expect(answerOf("Declined")).not.toHaveProperty(`answer.${mark}`);
 });
 
 // witness: packages/client-runtime/src/data/projections/mateEngine.ts | ...(delivery.state === "queued" && item.runId !== null && queued(item.runId) → ...(delivery.state === "queued" && item.runId !== null && !queued(item.runId)

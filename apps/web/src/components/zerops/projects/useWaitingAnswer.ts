@@ -16,7 +16,14 @@ import {
   type ScopedThreadRef,
   type UserInputQuestion,
 } from "@t3tools/contracts";
-import { useMemo, useState, type ComponentProps } from "react";
+import {
+  useCallback,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentProps,
+} from "react";
 
 import { startAskPlaces, startAskPlacesKey } from "~/components/ask/startAsk.logic";
 import { usePendingUserInputDraft } from "~/components/chat/usePendingUserInputDraft";
@@ -40,6 +47,7 @@ import { useKnownMate } from "~/zerops/useZeropsMates";
 import type { WaitingMateItem } from "~/zerops/waiting.logic";
 import { waitingAskOf, type WaitingAsk } from "~/zerops/waitingAsk";
 
+type VaultAskRecorded = ComponentProps<typeof VaultAskHome>["asked"];
 type WaitingWrite = ReturnType<typeof useMateWrite>;
 
 export function useWaitingAnswer(mate: WaitingMateItem["mate"]): {
@@ -53,6 +61,8 @@ export function useWaitingAnswer(mate: WaitingMateItem["mate"]): {
   readonly reading: boolean;
   /** The person only watches this Mate: its cards say so and take no press. */
   readonly watching: boolean;
+  /** How a vault ask stands now, for its card once another is drawn in its place. */
+  readonly vaultRecordNow: (requestId: string) => VaultAskRecorded["record"] | null;
 } {
   const environmentId = mate.environmentId;
   const threadId = mate.threadId;
@@ -82,6 +92,14 @@ export function useWaitingAnswer(mate: WaitingMateItem["mate"]): {
   // new one takes its room.
   const [shown, setShown] = useState<WaitingAsk | null>(null);
   if (open !== null && open !== shown) setShown(open);
+  const latest = useRef(activities);
+  useLayoutEffect(() => {
+    latest.current = activities;
+  }, [activities]);
+  const vaultRecordNow = useCallback(
+    (requestId: string) => vaultAsked(latest.current ?? [], requestId)?.record ?? null,
+    [],
+  );
   return {
     threadRef,
     write,
@@ -89,6 +107,7 @@ export function useWaitingAnswer(mate: WaitingMateItem["mate"]): {
     closed: open === null,
     reading: threadRef !== null && !write.live,
     watching: offers.read && !offers.write,
+    vaultRecordNow,
   };
 }
 
@@ -219,7 +238,7 @@ export function useWaitingVault(write: WaitingWrite, requestId: string) {
 function vaultAsked(
   activities: ReadonlyArray<OrchestrationThreadActivity>,
   requestId: string,
-): ComponentProps<typeof VaultAskHome>["asked"] | null {
+): VaultAskRecorded | null {
   for (const { createdAt, kind, payload } of activities) {
     if (kind !== VAULT_ASK_ACTIVITY_KIND) continue;
     const record = payload as VaultAskActivityPayload;

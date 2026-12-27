@@ -36,6 +36,10 @@ interface VaultAskProps {
   /** Where the value goes, read off the vault: the write is built from it. */
   readonly vault: VaultAskState;
   readonly view: VaultAskView;
+  /** Whether the field holds something. */
+  readonly onTyped?: ((typed: boolean) => void) | undefined;
+  /** What to say of a value given here once the card closed without it (`givenHereWords`). */
+  readonly givenHere?: ((typed: boolean) => string | null) | undefined;
   /** Writes the value as the person; says whether it went in. */
   readonly onSave: (scope: VaultScopeRef, write: VaultWrite) => Promise<boolean>;
   /** The value given in the Vault since it was asked is the answer. */
@@ -55,7 +59,12 @@ interface VaultAskProps {
 
 export function VaultAsk(props: VaultAskProps) {
   const { ask, view, vault } = props;
-  const [value, setValue] = useState("");
+  const [value, setTyped] = useState("");
+  const { onTyped } = props;
+  const setValue = (next: string) => {
+    setTyped(next);
+    onTyped?.(next !== "");
+  };
   const [keepHidden, setKeepHidden] = useState(true);
   const open = vault.kind === "open" ? vault : null;
   // A value the vault already keeps hidden stays hidden.
@@ -106,6 +115,7 @@ export function VaultAsk(props: VaultAskProps) {
         {view.warning}
       </Text>
     );
+  const givenHere = props.givenHere?.(value !== "") ?? null;
   const body =
     field !== null && made !== null ? (
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1" data-vault-ask-made>
@@ -141,6 +151,10 @@ export function VaultAsk(props: VaultAskProps) {
     ) : view.body.kind === "given" ? (
       <Text render={<p />} variant="description" data-vault-ask-given>
         {view.body.words}
+      </Text>
+    ) : givenHere !== null ? (
+      <Text render={<p />} variant="description" data-vault-ask-given-here>
+        {givenHere}
       </Text>
     ) : undefined;
 

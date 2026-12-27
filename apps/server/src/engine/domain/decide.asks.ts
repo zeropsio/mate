@@ -64,6 +64,8 @@ type BoardPlanOutcome =
 
 /** The record of a value left empty begins so, which its card reads (`mateEngine.ts`). */
 const LEFT_EMPTY = "Left empty in ";
+/** The record of an ask closed because main's recipe gives the value; its card is read by it. */
+const RECIPE_GIVES = "Given by the recipe in ";
 
 /** An answer that says only how it ended (`{ outcome }`), as one of `outcomes`; anything more is none. */
 const cardOutcome = <Outcome extends string>(
@@ -434,6 +436,10 @@ export const vaultAnswerWords = (
 const valueHeldWords = (ask: Pick<VaultAsk, "key" | "scope">, place: string): string =>
   `Secret request for ${ask.key}: already set in ${place}${ask.scope.kind === "service" ? " (its vault or its zerops.yaml, or Shared, which it reads too)" : ""}, so it closed. What runs reads it from its next restart or deploy; a restart may be under way, so look before you ask for one or start one.`;
 
+/** Main's recipe gives a value a person was asked for: nobody is to give it, and it is not there yet. */
+const recipeGivesWords = (ask: Pick<SecretAsk, "key" | "environment">, place: string): string =>
+  `Secret request for ${ask.key}: closed without a value, because main's recipe gives ${ask.key} now. It is not in ${place} yet: Mate writes it there with ${ask.environment.kind === "production" ? "the next release" : "the next Update of that Stage"}. Nobody has to give it, so do not ask for it again, and do not count on it there before then`;
+
 /**
  * The agent's line on an origin it asked for: where the person keeps the code, in the words zcp's
  * `zerops_origin` names (kept on GitHub, kept in Mate, followed), and connected or not, which a zcp
@@ -740,17 +746,28 @@ export const answerVault = (
 /**
  * zcp reads that an asked value is there, whoever set it: the open ask is answered with it, so no
  * person is asked for what is there, and the agent goes on. One a person left empty elsewhere (on
- * a release or a Stage) is answered as left empty on its card is. An ask answered already, or
- * none, is left as it is, so hearing it again answers nothing twice.
+ * a release or a Stage) is answered as left empty on its card is. One main's recipe gives now is
+ * closed as declined, never as saved: it is there only after the next release or Update. An ask
+ * answered already, or none, is left as it is, so hearing it again answers nothing twice.
  */
 export const valueHeldTold = (
   b: StepBuilder,
-  { requestId, empty }: Extract<Command, { _tag: "ValueHeldTold" }>,
+  { requestId, empty, recipe }: Extract<Command, { _tag: "ValueHeldTold" }>,
 ): void => {
   const request = b.state.requests[requestId];
   const ask = request?.secret ?? request?.vault;
   if (request === undefined || ask === undefined) return;
   const place = request.secret === undefined ? vaultPlace(ask) : secretPlace(request.secret);
+  if (recipe === true) {
+    // Only a stage or production has a recipe that gives it.
+    if (request.secret === undefined) return;
+    answerOnCard(b, request, {
+      declined: true,
+      summary: `${RECIPE_GIVES}${place}`,
+      tell: { wake: VAULT_ANSWER_WAKE, text: `${recipeGivesWords(request.secret, place)}.` },
+    });
+    return;
+  }
   answerOnCard(b, request, {
     declined: empty === true,
     summary: empty === true ? `${LEFT_EMPTY}${place}` : `Already in ${place}`,

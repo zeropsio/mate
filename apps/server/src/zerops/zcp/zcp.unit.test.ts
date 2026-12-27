@@ -992,8 +992,9 @@ it.effect(
       });
       yield* cli.askHeld({ key: "K", replace: true });
       expect(held.calls.at(-1)?.args).toEqual(["ask", "held", "--key", "K", "--replace", "--json"]);
-      const cases: ReadonlyArray<readonly [ZcpAnswer, boolean | "leftEmpty" | null]> = [
+      const cases: ReadonlyArray<readonly [ZcpAnswer, boolean | "leftEmpty" | "recipe" | null]> = [
         [{ stdout: '{"held":false}' }, false],
+        [{ stdout: '{"held":false,"recipe":true}' }, "recipe"],
         [{ stdout: '{"held":true,"leftEmpty":true}' }, "leftEmpty"],
         [{ stdout: '{"error":"HQ did not answer","code":"unread"}', code: 1 }, null],
         [{ stdout: "usage: zcp", code: 2 }, null],

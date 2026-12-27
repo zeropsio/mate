@@ -28,7 +28,7 @@ interface OpenValueAsk extends AskedValue {
 export interface AskedValuesDeps {
   /** The open asks for a value, of one conversation or of every one. */
   readonly asks: (only?: ConversationId) => Effect.Effect<ReadonlyArray<OpenValueAsk>>;
-  /** Whether the value is there, or a person left it empty; `null` where zcp did not say. */
+  /** Whether the value is there, left empty or given by the recipe; `null` where zcp did not say. */
   readonly held: (value: AskedValue) => Effect.Effect<ValueHeld | null>;
   /** Delivers one command to a conversation; a failure is one the engine could not record now. */
   readonly deliver: (
@@ -37,6 +37,7 @@ export interface AskedValuesDeps {
       readonly _tag: "ValueHeldTold";
       readonly requestId: RequestId;
       readonly empty?: true;
+      readonly recipe?: true;
     },
     commandId: CommandId,
     principal: Principal,
@@ -50,7 +51,7 @@ export const makeAskedValues =
     Effect.gen(function* () {
       for (const { conversationId, requestId, ...value } of yield* deps.asks(only)) {
         const held = yield* deps.held(value);
-        if (held !== true && held !== "leftEmpty") continue;
+        if (held === null || held === false) continue;
         yield* deps
           .deliver(
             conversationId,
@@ -58,6 +59,7 @@ export const makeAskedValues =
               _tag: "ValueHeldTold",
               requestId,
               ...(held === "leftEmpty" ? { empty: true as const } : {}),
+              ...(held === "recipe" ? { recipe: true as const } : {}),
             },
             CommandId.make(`value-held:${requestId}`),
             { kind: "engine" },

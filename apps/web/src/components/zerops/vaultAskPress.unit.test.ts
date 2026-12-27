@@ -2,6 +2,7 @@ import { expect, it } from "vite-plus/test";
 import type { OrchestrationThreadActivity } from "@t3tools/contracts";
 import type { VaultScope, VaultView } from "@t3tools/client-runtime/data";
 import { deriveZeropsThreadModel } from "@t3tools/client-runtime/zerops/model";
+import { givenHereWords } from "./vault/givenHere.logic";
 import {
   type VaultAsk,
   type VaultAskPress,
@@ -187,6 +188,64 @@ it("MN-FOUND-THERE: A card the Mate's server closed because the value is there s
     "Saved · hidden · Ada, 12:00",
     "Wren hears: TEST_PASSWORD is saved in Production",
   ]);
+});
+
+// witness: apps/web/src/components/zerops/vault/vaultRequest.logic.ts | : record.answer?.recipe === true → : record.answer?.recipe === undefined && false
+it("MN-RECIPE-GIVES: A card closed because a merged change gives the value now says what brings it, the next release or the Stage's next Update, and that it isn't there yet, never that it is set or put off; breaks: a person is told a value is set that Production still runs without", () => {
+  const closed = (kind: "stage" | "production", name: string) => {
+    const { state, body, main } = vaultAskView({
+      ...source(ask({ environment: { kind, projectId: "p", name } }), null, false),
+      vault: {
+        kind: "open",
+        ref: { kind: "shared" },
+        held: null,
+        hasValue: false,
+      } as VaultAskState,
+      record: {
+        state: "declined",
+        answer: { by: { kind: "engine" }, at: 1, recipe: true },
+      },
+    });
+    return state.kind === "done" ? [state.words, state.told, body.kind, main] : state;
+  };
+  expect(closed("production", "Production")).toEqual([
+    "Comes with the next release · 12:00",
+    "Wren hears: a merged change gives TEST_PASSWORD, and it isn't in Production until the next release",
+    "none",
+    null,
+  ]);
+  expect(closed("stage", "Stage")).toEqual([
+    "Comes with Stage's next Update · 12:00",
+    "Wren hears: a merged change gives TEST_PASSWORD, and it isn't in Stage until Stage's next Update",
+    "none",
+    null,
+  ]);
+});
+
+// witness: apps/web/src/components/zerops/vault/givenHere.logic.ts | return typed || written === "refused" ? → return written === "refused" ?
+it("MN-GIVEN-HERE: A card that closes under a person says what became of the value they gave on it: not saved where it was only typed or its write was refused, saved where the write went in, not known where Zerops did not say; while its write is under way, on their own Not now and on their own saved answer it adds nothing; breaks: a typed secret vanishes with its field and the person believes it was saved", () => {
+  const words = (
+    state: "open" | "saved" | "declined" | "closed",
+    written: Parameters<typeof givenHereWords>[1],
+    typed: boolean,
+    pending: VaultAskPress | null = null,
+  ) => givenHereWords({ record: { state, answer: null }, pending }, written, typed);
+  const NOT_SAVED = "The value you gave wasn't saved.";
+  for (const closed of ["saved", "declined", "closed"] as const) {
+    expect(words(closed, null, true)).toBe(NOT_SAVED);
+    expect(words(closed, null, false)).toBeNull();
+    expect(words(closed, "refused", false)).toBe(NOT_SAVED);
+    expect(words(closed, null, true, { pressed: "save", step: "write" })).toBeNull();
+    expect(words(closed, "unsure", true)).toContain("didn't say whether");
+  }
+  expect(words("declined", null, true, { pressed: "notNow", step: "tell" })).toBeNull();
+  expect(words("declined", "saved", false)).toBe("The value you gave is saved.");
+  // The press stays under way until the record says so: the write is what counts.
+  expect(words("declined", "saved", false, { pressed: "save", step: "tell" })).toBe(
+    "The value you gave is saved.",
+  );
+  expect(words("saved", "saved", true, { pressed: "save", step: "tell" })).toBeNull();
+  expect(words("open", "refused", true)).toBeNull();
 });
 
 // witness: apps/web/src/components/zerops/vault/vaultRequest.logic.ts | && vault.held?.sensitive === true → && vault.held !== undefined

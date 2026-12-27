@@ -9,7 +9,7 @@
  * and telling the Mate how they ended, where the Mate reads that (`vaultRestartedTold`), else by
  * this card before it tells the engine saved, HQ told only what stage or production was given; a
  * value for the Mate's own vault, which no service reads, restarts none. Nothing the person
- * said is kept here: a press under way and its refusal are the only things this tab holds.
+ * said is kept here: a press under way, how its write ended and its refusal are all this tab holds.
  */
 import {
   NOT_READ_VAULT,
@@ -49,6 +49,7 @@ import {
 import { useVaultWriter } from "./VaultPanelContainer";
 import { type NotRestarted, restartInTurn } from "./readerRestarts";
 import { refusalWords } from "./vault.logic";
+import { useGivenHere } from "./useGivenHere";
 import { VaultAsk } from "./VaultAsk";
 import {
   type VaultAsk as VaultAskModel,
@@ -154,9 +155,12 @@ export function VaultRequestCardContainer({
 export function VaultAskHome({
   asked,
   environmentId,
+  recordNow,
   threadRef,
 }: {
   readonly asked: RecordedAsk;
+  /** How the ask stands once this card is drawn no more, where a list draws the next in its place. */
+  readonly recordNow?: ((requestId: string) => RecordedAsk["record"] | null) | undefined;
   readonly environmentId: EnvironmentId;
   readonly threadRef: ScopedThreadRef;
 }) {
@@ -231,6 +235,8 @@ export function VaultAskHome({
   });
   const [pending, setPending] = useState<VaultAskPress | null>(null);
   const [refusal, setRefusal] = useState<string | null>(null);
+  // The value given here, for when something else closes the card.
+  const { words: givenWords, typed, wrote, began, ended } = useGivenHere(asked, recordNow);
   // A stage or production service that did not restart after the save: the card can finish without it.
   const [unrestarted, setUnrestarted] = useState<NotRestarted | null>(null);
 
@@ -276,18 +282,20 @@ export function VaultAskHome({
       pressed: VaultAskPress["pressed"],
       run: () => Promise<string | null>,
     ): Promise<boolean> => {
+      began(pressed);
       setPending({
         pressed,
         step: pressed === "save" || pressed === "leaveEmpty" ? "write" : "tell",
       });
       setRefusal(null);
       const refused = await run();
+      ended(refused === null);
       if (refused === null) return true;
       setPending(null);
       setRefusal(refused);
       return false;
     },
-    [],
+    [began, ended],
   );
   /**
    * Restarts the running services that read the value, one after another, so they run it; `null`
@@ -348,6 +356,9 @@ export function VaultAskHome({
   const writeIt = useCallback(
     async (...[scope, vaultWrite]: Parameters<typeof write>): Promise<VaultNotSaved | null> => {
       const { outcome } = await write(scope, vaultWrite);
+      // Leave empty writes none, and gives nothing to speak of.
+      if ("value" in vaultWrite && vaultWrite.value !== "")
+        wrote(outcome.ok ? "saved" : outcome.unsure === true ? "unsure" : "refused");
       if (outcome.ok) return null;
       // The vault it went to words its own refusal, as the Vault's rows do.
       const part = view.scopes.find(
@@ -361,7 +372,7 @@ export function VaultAskHome({
         unsure: outcome.unsure === true,
       };
     },
-    [mateName, view, write],
+    [mateName, view, write, wrote],
   );
   /** Writes the value and tells HQ of it: why it was refused, or why HQ was not told. */
   const writeAndTellHq = useCallback(
@@ -392,12 +403,13 @@ export function VaultAskHome({
   const onSave = useCallback(
     (...into: Parameters<typeof write>) =>
       press("save", async () => {
+        wrote(null);
         if (viaHq) return restartAtHq(into[0], () => writeIt(...into));
         if (elsewhere === undefined) return (await writeIt(...into))?.words ?? savedAndTold();
         const { refused, untold } = await writeAndTellHq(...into, false);
         return refused ?? (await savedAndTold()) ?? untold;
       }),
-    [elsewhere, press, restartAtHq, savedAndTold, viaHq, writeAndTellHq, writeIt],
+    [elsewhere, press, restartAtHq, savedAndTold, viaHq, writeAndTellHq, writeIt, wrote],
   );
   // Nothing restarts for it: what runs reads the empty value from its next restart or deploy.
   const onLeaveEmpty = useCallback(
@@ -435,10 +447,12 @@ export function VaultAskHome({
     <VaultAsk
       ask={ask}
       askId={requestId}
+      givenHere={givenWords(pending)}
       mateName={mateName}
       onFinishUnrestarted={unrestarted === null ? undefined : finishUnrestarted}
       onNotNow={onNotNow}
       onLeaveEmpty={onLeaveEmpty}
+      onTyped={typed}
       onSave={onSave}
       onUseGiven={onUseGiven}
       vault={vault}
