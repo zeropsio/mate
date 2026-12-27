@@ -326,16 +326,16 @@ export function StepBubble({
   // Described by nobody, "Ran a command" says nothing its code does not: the line is the code.
   const undescribed = script !== null && step.words !== null && SAYS_ITS_CODE.has(step.words);
   const title = (undescribed ? step.code : step.words) ?? step.code ?? "A command";
-  // Its line says a short command whole; what it cuts of a longer one is behind its press.
-  const [lineCut, watchLine] = useLineCut(`${step.words ?? ""}\n${script ?? ""}`, disclosure.open);
+  // Its line says a short command whole; what it cuts of a longer one is behind its press, and
+  // opened stands in its well in place of the line's: never the same code twice.
+  const [lineCut, watchLine] = useLineCut(`${step.words ?? ""}\n${script ?? ""}`);
   const codeCut = script !== null && (lineCut || script.trimEnd().includes("\n"));
+  const inWell = codeCut && disclosure.open;
   const opens = opensOnto({ control: "step", step, codeCut: codeCut || disclosure.open });
   const headline = (
     <Headline
-      code={
-        script === null || undescribed || disclosure.open ? null : <CodeOnLine script={script} />
-      }
-      line={script === null || (disclosure.open && !undescribed) ? undefined : watchLine}
+      code={script === null || undescribed || inWell ? null : <CodeOnLine script={script} />}
+      line={script === null || (inWell && !undescribed) ? undefined : watchLine}
       now={running && inSlot ? <RunsNow since={step.startedAt} /> : null}
       opens={opens}
       running={running}
@@ -404,7 +404,7 @@ export function StepBubble({
       {inSlot && running && waitsOnPlatform(step.entries[0]?.toolName) ? (
         <StepRunsNow since={step.startedAt} />
       ) : null}
-      {disclosure.open && script !== null ? (
+      {inWell ? (
         <div className={cn("pt-2", rises(disclosure.made))}>
           <CodeWhole script={script} />
         </div>
