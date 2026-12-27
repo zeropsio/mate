@@ -53,8 +53,8 @@ const clashTurn = (own: OpenChange, side: "draft" | "accepted"): "run" | "wait" 
  * only that it did, and HQ names a clash of now itself: once it has judged every repository of the
  * change clean the notice is over. Until then it waits while people hold the change, and runs under an
  * older HQ, which names no next move. It waits while HQ cannot say of that version
- * (merging, sending or rebuilding it, waiting for GitHub to judge it, GitHub disconnected; all
- * ranked above conflict).
+ * (merging or rebuilding it, waiting for GitHub to judge it, GitHub disconnected; all
+ * ranked above conflict), and while HQ sends it to GitHub until HQ names the merge of main.
  * A Draft's own notice (`version` 0) starts its run while the Draft side still reads that it clashes
  * with main and the change stands at the notice's heads, in every repository it names. The branch read admits
  * work. The link can name how a change that left the branch ended.
@@ -86,12 +86,15 @@ export function conflictNoticeDelivery(
       standing == null ||
       standing.kind === "unknown" ||
       standing.kind === "merging" ||
-      standing.kind === "sending" ||
       standing.kind === "rebuilding" ||
       standing.kind === "blocked" ||
       (standing.kind === "merge-waits" && standing.reason === "checks")
     )
       return "wait";
+    if (standing.kind === "sending")
+      return own.next?.move === "merge-main" && clashTurn(own, "accepted") === "run"
+        ? "run"
+        : "wait";
     const turn = clashTurn(own, "accepted");
     if (standing.kind === "conflict") return turn === "not-asked" ? notAsked : turn;
     if (standing.kind === "not-merged" && standing.reason === "conflict") {

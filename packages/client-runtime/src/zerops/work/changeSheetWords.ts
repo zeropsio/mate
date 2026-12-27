@@ -645,7 +645,7 @@ export function changeSheetVerdict(
       return sheet({
         body:
           reason === "diverged"
-            ? `Someone pushed work to its branch on GitHub that ${mateName} did not make. Ask ${mateName} to bring it in: it merges that work into a new version for you to accept, and accepting moves the GitHub branch forward.`
+            ? (step.explain ?? "")
             : mirrorPaused
               ? "The GitHub connection is paused: the two main branches each have commits the other doesn't. Pushing resumes after a change that holds both histories merges in Mate."
               : reason === "behind"

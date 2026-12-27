@@ -43,7 +43,7 @@ const order = (steps: Parameters<typeof play>[0]) => {
   });
 };
 
-// witness: apps/server/src/engine/domain/itemFrom.ts | from.kind === "mate" || from.kind === "task-message"; → from.kind === "mate";
+// witness: apps/server/src/engine/domain/itemFrom.ts | from.kind === "mate" || ofTask(from); → from.kind === "mate";
 it("ED-FOLLOWUP-LIMIT: Work a usage limit cut goes on at the reset before the follow-ups on the task that wait, whether they came before the limit or after it, while a person's typed message replaces it; breaks: a second comment loses the first one's answer", () => {
   const resumed = `usage-resume of ${r(1)}`;
   expect(order([...working, limited, comment(2), comment(3), lifted])).toEqual([
@@ -77,6 +77,27 @@ it("ED-FOLLOWUP-RESTART: Work a restart cut goes on before the follow-ups on the
     "Leave it.",
   ]);
   expect(order([...working, comment(2), stop(), recovered])).toEqual(["Comment 2"]);
+});
+
+/** A Board task's brief, the Mate its person took it onto. */
+const brief = (n: number) => send(`Brief ${n}`, { from: { kind: "task", taskId: `t-${n}` } });
+
+// witness: apps/server/src/engine/domain/itemFrom.ts | from.kind === "task" || from.kind === "task-message" → from.kind === "task-message"
+it("ED-TASK-JOINS: A second task's brief waits behind the work a limit or a restart cut and never replaces it, while a person's typed message and a Stop end that work; breaks: taking a second task loses the first one's unfinished work", () => {
+  const resumed = `usage-resume of ${r(1)}`;
+  const continued = `restart-continuation of ${r(1)}`;
+  expect(order([...working, limited, brief(2), brief(3), lifted])).toEqual([
+    resumed,
+    "Brief 2",
+    "Brief 3",
+  ]);
+  expect(order([...working, brief(2), recovered, goesOn])).toEqual([continued, "Brief 2"]);
+  expect(order([...working, recovered, brief(2), goesOn])).toEqual([continued, "Brief 2"]);
+  expect(order([...working, limited, brief(2), send("Leave it."), lifted])).toEqual([
+    "Brief 2",
+    "Leave it.",
+  ]);
+  expect(order([...working, brief(2), stop(), recovered])).toEqual(["Brief 2"]);
 });
 
 const change = { appId: "app", repo: "web", number: 5, branch: "b", head: "a".repeat(40) } as const;

@@ -240,6 +240,36 @@ export const clashMateWords = (turn: "mate" | "mate-away", mate: string): string
     ? `${mate} is bringing in the merged code.`
     : `${mate} brings in the merged code once it picks this up.`;
 
+/** Whose turn commits pushed only to GitHub are: its Mate's, its people's, or its Mate's once updated. */
+export type GithubTurn = "mate" | "people" | "update";
+
+/** What comes next on a change whose branch on GitHub has commits its Mate lacks. */
+export const githubWorkWords = ({
+  mate,
+  githubTurn,
+  watcher,
+  owner,
+}: {
+  readonly mate: string;
+  readonly githubTurn?: GithubTurn | undefined;
+  readonly watcher?: boolean | undefined;
+  readonly owner?: string | undefined;
+}): string => {
+  const pushed = "Someone pushed to its branch on GitHub";
+  switch (githubTurn) {
+    case "mate":
+      return `${pushed}. ${mate} brings that work in next, as a new version to accept.`;
+    case "people":
+      return watcher
+        ? `${pushed}, and ${mate} can’t bring that work in now. ${owner ?? "Its owner"} reviews it.`
+        : `${pushed}, and ${mate} can’t bring that work in now. Review it.`;
+    case "update":
+      return `${pushed}. ${mate} brings that work in after its update.`;
+    default:
+      return `${pushed}.`;
+  }
+};
+
 /** The roles HQ names in place of people, as a line names them. */
 export const ROLE_ACTORS = {
   mergers: "a merger",
@@ -969,6 +999,8 @@ interface CellEvidence {
   readonly taken?: boolean | undefined;
   /** Whose turn a clash with main is (`clashTurn`). */
   readonly clashTurn?: "mate" | "mate-away" | "people" | "nobody" | undefined;
+  /** Who brings in the commits only GitHub has (`githubTurn`). */
+  readonly githubTurn?: GithubTurn | undefined;
   readonly checksFailed?: boolean | undefined;
   /** The required GitHub checks HQ names as not passed (C6): failed, and running or unreported. */
   readonly required?:
@@ -1188,7 +1220,7 @@ export const WORK_CELLS = {
         : `It needs setup that ${after} brings, and merges by itself once ${after} is merged.${now}`,
     );
   },
-  C7: ({ mate, reason, repo, githubSaid }) =>
+  C7: ({ mate, reason, repo, githubSaid, githubTurn, watcher, owner }) =>
     reason === "github_refused"
       ? failed(
           "GitHub refused the push",
@@ -1203,10 +1235,7 @@ export const WORK_CELLS = {
             `Its code${repo === undefined ? "" : ` in ${repo}`} shares no history with the GitHub repository it follows. Ask ${mate} to make it again from the current main.`,
           )
         : reason === "diverged"
-          ? failed(
-              "changed on GitHub",
-              `Someone pushed to its branch on GitHub. Ask ${mate} to bring that work in; it comes back as a new version to accept.`,
-            )
+          ? failed("changed on GitHub", githubWorkWords({ mate, githubTurn, watcher, owner }))
           : running("sending to GitHub", "Mate brings GitHub in step before merging."),
   C8: ({ mate, owner, clashTurn, watcher, clashWith, clashIn }) => {
     const place = clashIn === undefined ? "" : ` in ${clashIn}`;

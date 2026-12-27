@@ -32,20 +32,22 @@ export const steeredFrom = (from: ItemFrom): ItemFrom => {
   }
 };
 
-/**
- * Whether a message joins the order of the work before it and never replaces it: another Mate's,
- * HQ's, or a word on a task.
- */
-export const joinsOrder = (from: ItemFrom): boolean =>
-  from.kind === "mate" || from.kind === "task-message";
+/** Whether a message is a task's: its brief, or a word on it. */
+const ofTask = (from: ItemFrom): boolean => from.kind === "task" || from.kind === "task-message";
 
 /**
- * Whether a message brings work of its own, which waits while cut work goes on: a comment, another
- * Mate's ask, a clash or a refused merge. The rest (an answer, checks, a service) may be what the
+ * Whether a message joins the order of the work before it and never replaces it: another Mate's,
+ * HQ's, or a task's.
+ */
+export const joinsOrder = (from: ItemFrom): boolean => from.kind === "mate" || ofTask(from);
+
+/**
+ * Whether a message brings work of its own, which waits while cut work goes on: a task, a comment,
+ * another Mate's ask, a clash or a refused merge. The rest (an answer, checks, a service) may be what the
  * cut work waits for.
  */
 export const bringsNewWork = (from: ItemFrom): boolean => {
-  if (from.kind === "task-message") return true;
+  if (ofTask(from)) return true;
   if (from.kind !== "mate") return false;
   const { message } = from;
   if (message.kind !== "notice") return message.kind === "ask";

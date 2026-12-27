@@ -1,5 +1,10 @@
 import { HqEnvironmentId } from "@t3tools/contracts";
-import { HqDraftStanding, type HqChange } from "@t3tools/shared/hqChanges";
+import {
+  CLASHES_WITH_MAIN,
+  HqDraftStanding,
+  type HqChange,
+  type HqChangeNext,
+} from "@t3tools/shared/hqChanges";
 import { HqWorkVerdict, type HqWorkAsk } from "@t3tools/shared/hqWork";
 import * as Schema from "effect/Schema";
 import { RECIPE_REPO } from "@t3tools/shared/recipeRepo";
@@ -494,12 +499,55 @@ it("WSA31: C6c opens the recorded base while it must merge first, also where the
   }
 });
 
-// witness: packages/client-runtime/src/zerops/work/workStep.ts | return cell("C7", → return cell("C11",
+// witness: packages/client-runtime/src/zerops/work/workStep.ts | if (change?.kind === "sending") { → if (change?.kind === "conflict") {
 it("WSA32: C7 lets the reader distinguish sending from merging", () => {
   check(
     { ...change, detail: { ...accepted, ...standingLiterals.sendingBehind } },
     { cell: "C7", menu: ["drop"], tone: "busy" },
   );
+});
+
+// witness: packages/client-runtime/src/zerops/work/workStep.ts | githubTurn: githubTurn(evidence?.next), → githubTurn: "mate",
+it("WSA-GITHUBWORK: A change whose GitHub branch has commits its Mate lacks says who HQ gives them to: its Mate, the people named where that Mate is stopped, or its Mate once updated; breaks: the card tells a person to ask a Mate that is stopped", () => {
+  const next = (move: HqChangeNext | null) => ({
+    ...change,
+    detail: { ...accepted, ...standingLiterals.sendingDiverged, next: move },
+  });
+  const step = (move: HqChangeNext | null) => {
+    const row = next(move);
+    return workStep({ standing: row.detail.standing, ...row }, reader);
+  };
+  const said = (move: HqChangeNext | null) => step(move).explain;
+  expect(said({ who: "mate", move: "describe" })).toMatch(
+    /^Someone pushed to its branch on GitHub\. .+ brings that work in next, as a new version to accept\.$/u,
+  );
+  expect(said({ who: ["ada"], move: "review" })).toMatch(
+    /can’t bring that work in now\. Ada reviews it\.$/u,
+  );
+  expect(said({ who: "mergers", move: "review" })).toMatch(/now\. A merger reviews it\.$/u);
+  expect(said({ who: null, move: "wait-mate" })).toMatch(
+    /brings that work in after its update\.$/u,
+  );
+  expect(step({ who: "mate", move: "merge-main" }).cell).toBe("C8");
+});
+
+// witness: packages/client-runtime/src/zerops/work/workStep.ts | && evidence?.next?.move !== "accept") → && false)
+it("WSA-CLASHACCEPT: A ready Draft that clashes offers Accept first only while HQ asks for it, and keeps it in the menu otherwise; breaks: a person is asked to accept what cannot be merged", () => {
+  const draft = {
+    ...accepted,
+    ...standingLiterals.ready,
+    standing: {
+      ...standingLiterals.ready.standing,
+      draft: { kind: "ready" as const, note: CLASHES_WITH_MAIN, repo: "web" },
+    },
+    next: { who: ["someone-else"], move: "review" as const },
+  };
+  const step = workStep({ standing: draft.standing, ...change, detail: draft }, reader);
+  expect([step.cell, step.primary, step.menu.map(({ id }) => id)]).toEqual([
+    "D3",
+    undefined,
+    expect.arrayContaining(["accept"]),
+  ]);
 });
 
 // witness: packages/client-runtime/src/zerops/work/workStep.ts |     if (unpublished !== undefined) →     if (unpublished === "never")

@@ -1742,12 +1742,12 @@ const PRESS = "col-span-full row-start-1 grid grid-cols-subgrid items-center";
 const LEAD = "col-start-1 row-start-1 me-2.5 flex h-5 items-center";
 const TITLE = "col-start-2 row-start-1 min-w-0";
 /**
- * The card's words at the row's end, right-aligned; a press after them keeps its own column. On a
- * phone they stand under the title: a lane shares its columns, so one row's long words beside its
+ * The card's words at the row's end, right-aligned, on a wide page up to two fifths of the lane; a
+ * press after them keeps its own column. On a phone they stand under the title: a lane shares its columns, so one row's long words beside its
  * title would leave every title in the lane no room.
  */
 const WORDS =
-  "col-start-3 row-start-1 ms-4 flex min-w-0 max-w-72 justify-end max-sm:col-start-2 max-sm:col-end-4 max-sm:row-start-2 max-sm:ms-0 max-sm:max-w-none max-sm:justify-start";
+  "col-start-3 row-start-1 ms-4 flex min-w-0 max-w-[max(--spacing(72),42cqi)] justify-end max-sm:col-start-2 max-sm:col-end-4 max-sm:row-start-2 max-sm:ms-0 max-sm:max-w-none max-sm:justify-start";
 
 /** The row's end, inside its ground: the reader's press, else the sign that the row opens. */
 const SEAT = "z-1 col-start-4 row-start-1 ms-3 me-2.5 self-center justify-self-end";

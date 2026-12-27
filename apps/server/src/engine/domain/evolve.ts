@@ -560,7 +560,7 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
           }),
         };
         // Only a message waiting for its own run is newer work; another Mate's is never the
-        // person writing, a follow-up on a task joins the order, and one moved here from the turn it
+        // person writing, a task's brief or a word on it joins the order, and one moved here from the turn it
         // was sent into (`queueSteered`) is no new one: none replaces the work before it.
         const taken = takenInto(answered, body);
         const moved = Object.values(state.items).some(

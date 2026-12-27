@@ -489,6 +489,32 @@ it("TA-CLASHTURN: A clash's notice starts a run only while HQ names the merge of
   expect(said("accepted", mates, true)).toBe("wait");
 });
 
+// witness: apps/server/src/zerops/admission/conflictNotice.ts |         ? "run" →         ? "wait"
+it("TA-SENDINGCLASH: The clash notice of an Accepted version GitHub's branch is not in step with runs while HQ names the merge of main as the Mate's next move, and waits otherwise, under an older HQ and a Draft too; breaks: a clash beside commits on GitHub is never repaired, or a repair starts while HQ still sends the version", () => {
+  type Next = NonNullable<Parameters<typeof conflictNoticeDelivery>[2]>["next"];
+  const { id, about } = notice;
+  const said = (next: Next, draft: { readonly kind: "ready" } | null = null) =>
+    conflictNoticeDelivery(
+      id,
+      about,
+      {
+        appId: about.appId,
+        number: about.number,
+        acceptedVersion: { number: about.conflict.version },
+        standing: { draft, change: { kind: "sending", reason: "diverged" } },
+        ...(next === undefined ? {} : { next }),
+      },
+      undefined,
+    );
+  const mates: Next = { who: "mate", move: "merge-main" };
+  expect(said(mates)).toBe("run");
+  expect(said(mates, { kind: "ready" })).toBe("wait");
+  expect(said({ who: null, move: "wait-github" })).toBe("wait");
+  expect(said({ who: "mate", move: "describe" })).toBe("wait");
+  expect(said({ who: ["ann"], move: "review" })).toBe("wait");
+  expect(said(undefined)).toBe("wait");
+});
+
 // witness: apps/server/src/zerops/admission/conflictNotice.ts |       standing.kind === "rebuilding" || →       false ||
 it("TA-UNSAID: While HQ cannot say whether an Accepted version still clashes (rebuilding it, GitHub disconnected, waiting for GitHub to judge it) its conflict notice waits, and one whose merge waits for a review is settled; breaks: a clash still there is settled and nothing repairs it", () => {
   const { id, about } = notice;

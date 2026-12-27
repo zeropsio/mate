@@ -20,6 +20,7 @@ import {
   workTurnWord,
   WORK_PRESS_WORDS,
   type WorkCellId,
+  type GithubTurn,
 } from "../phaseWords.ts";
 import {
   acceptanceMode,
@@ -159,6 +160,15 @@ export function clashTurn(change: {
   return (Array.isArray(who) && who.length > 0) || who === "mergers" || who === "structure-writers"
     ? "people"
     : "nobody";
+}
+
+/** Whose turn an accepted change is whose GitHub branch has commits its Mate lacks, by HQ's next move. */
+export function githubTurn(
+  next: Pick<NonNullable<HqChange["next"]>, "who" | "move"> | null | undefined,
+): GithubTurn | undefined {
+  if (next?.move === "wait-mate") return "update";
+  if (next?.who === "mate") return "mate";
+  return next?.move === "review" ? "people" : undefined;
 }
 
 const capitalized = (said: string): string => said.charAt(0).toUpperCase() + said.slice(1);
@@ -1000,6 +1010,9 @@ export function workStep(row: WorkStepRow, reader: WorkStepReader): WorkStep {
           { composer: "none", readyDraft: true },
         );
       }
+      // One that clashes cannot be merged: its Accept stays in the menu, asked of nobody.
+      if (draftClashes(evidence ?? {}) !== undefined && evidence?.next?.move !== "accept")
+        return cell("D3", {}, { ...writesWith(), readyDraft: true });
       const accept = write("accept");
       const both = write("accept-merge");
       const first = writes.find(({ id }) => id === "accept" || id === "accept-merge");
@@ -1181,7 +1194,19 @@ export function workStep(row: WorkStepRow, reader: WorkStepReader): WorkStep {
         writesWith(),
       );
     }
-    if (change?.kind === "sending") return cell("C7", { reason: change.reason }, writesWith());
+    if (change?.kind === "sending") {
+      // Its Mate repairs a clash whatever GitHub's branch holds.
+      if (clashTurn(evidence ?? {}) === "mate") return clash();
+      return cell(
+        "C7",
+        {
+          reason: change.reason,
+          githubTurn: githubTurn(evidence?.next),
+          ...clashReviewer(evidence?.next, reader, ask !== undefined),
+        },
+        writesWith(),
+      );
+    }
     if (change?.kind === "not-merged") {
       return cell(
         "C9",
