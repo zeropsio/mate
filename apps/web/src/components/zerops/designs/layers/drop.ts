@@ -9,6 +9,7 @@
  * the list shows under it.
  */
 import type { NodeId, ScreenNode, ScreenTree } from "@t3tools/shared/design/model";
+import { carrierOf } from "@t3tools/shared/design/tree";
 
 import type { LayerRow, RowIdentity } from "./outline";
 
@@ -33,18 +34,9 @@ const holds = (node: ScreenNode) =>
   HOLDERS.has(node.layer.kind) ||
   ((node.layer.kind === "link" || node.layer.kind === "button") && !node.typable);
 
-/** The outermost box that only stands around an element: what moves or makes room with it. */
-function outerOf(tree: ScreenTree, node: NodeId, everything: boolean): NodeId {
-  let at = node;
-  if (everything) return at;
-  for (;;) {
-    const parent = tree.nodes.get(tree.nodes.get(at)?.parent ?? "");
-    if (!parent || parent.id === tree.body) break;
-    if (parent.layer.folded !== "wrapper" || parent.children.length !== 1) break;
-    at = parent.id;
-  }
-  return at;
-}
+/** What carries a row's element (`carrierOf`); with every element listed, each its own. */
+const outerOf = (tree: ScreenTree, node: NodeId, everything: boolean): NodeId =>
+  everything ? node : carrierOf(tree, node).carrier;
 
 /** The box that holds what the list shows under an element: itself, or the one wrapper all of it is. */
 function innerOf(tree: ScreenTree, node: NodeId, everything: boolean): NodeId {

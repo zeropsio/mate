@@ -21,7 +21,14 @@ import { SCREEN_GAP, THEME_FILE } from "@t3tools/shared/design/format";
 import { partFileOf, partNameOf, partWords, readPart } from "@t3tools/shared/design/parts";
 import { countWords, oneOrMany } from "@t3tools/shared/listWords";
 import { readTokens } from "@t3tools/shared/design/tokens";
-import { followNodes, holdsWords, nodeSource, readScreen } from "@t3tools/shared/design/tree";
+import {
+  carriedIn,
+  carrierOf,
+  followNodes,
+  holdsWords,
+  nodeSource,
+  readScreen,
+} from "@t3tools/shared/design/tree";
 
 import {
   NOTHING_SELECTED,
@@ -173,6 +180,41 @@ export function runAct(store: DesignSessionStore, act: CanvasAct, host: CanvasAc
 
 const picked = (session: DesignSession) =>
   session.selection.kind === "nodes" ? session.selection : null;
+/**
+ * The picked as an act that carries them takes them (`carrierOf`): each one's carrier, with how
+ * deep in it the picked one stands, to pick it again after (`pickCarried`).
+ */
+export const carriedPicked = (session: DesignSession) => {
+  const nodes = picked(session);
+  const tree = nodes ? session.tree(nodes.screen) : null;
+  if (!nodes || !tree) return null;
+  const each = nodes.nodes.map((node) =>
+    node.includes("/") ? { carrier: node, depth: 0 } : carrierOf(tree, node),
+  );
+  const carriers = [...new Set(each.map((one) => one.carrier))];
+  return {
+    screen: nodes.screen,
+    nodes: carriers,
+    depths: carriers.map((carrier) => each.find((one) => one.carrier === carrier)!.depth),
+  };
+};
+/** After an act that carried them, what was picked is picked again, in what carries it now. */
+export const pickCarried = (
+  store: DesignSessionStore,
+  screen: string,
+  carriers: ReadonlyArray<NodeId>,
+  depths: ReadonlyArray<number>,
+) => {
+  if (depths.every((depth) => depth === 0)) return;
+  const session = store.getState();
+  const tree = session.tree(screen);
+  if (!tree) return;
+  const inner = carriers.flatMap((carrier, at) => {
+    const node = carriedIn(tree, carrier, depths[at] ?? 0);
+    return node === null ? [] : [node];
+  });
+  if (inner.length > 0) session.select({ kind: "nodes", screen, nodes: inner });
+};
 const anyPicked = (session: DesignSession) => picked(session) !== null;
 const editsPicked = (session: DesignSession) => session.mayEdit && anyPicked(session);
 /**
@@ -485,7 +527,7 @@ export function order(
   run?: string,
 ) {
   const session = store.getState();
-  const nodes = picked(session);
+  const nodes = carriedPicked(session);
   const tree = nodes ? session.tree(nodes.screen) : null;
   const parent = nodes && tree ? tree.nodes.get(nodes.nodes[0]!)?.parent : null;
   if (!nodes || !tree || !parent) return;
@@ -511,6 +553,7 @@ export function order(
   if (done && done.selection.length > 0 && done.text === session.files.get(nodes.screen)?.text) {
     session.select({ kind: "nodes", screen: nodes.screen, nodes: done.selection });
   }
+  if (done) pickCarried(store, nodes.screen, done.selection, nodes.depths);
 }
 
 /** Presses that came while the page was asked where the selected stand: they go with its answer. */
@@ -672,9 +715,15 @@ export async function nudge(store: DesignSessionStore, dx: number, dy: number, h
   // In flow, an arrow moves it along the way its parent lays its children: left and right in a
   // row, up and down in a column, and in a grid one place sideways or one line up or down. An
   // arrow across that way does nothing: a column is not turned over by a slip onto →.
-  const layout = first.parentLayout;
+  // What carries it (a row round its link) is what steps, along the way its own parent lays out.
+  const carried = carriedPicked(store.getState());
+  const carrier = carried?.nodes[0];
+  const layout =
+    carrier === undefined || carrier === nodes.nodes[0]
+      ? first.parentLayout
+      : ((await looksOf(store, nodes.screen, [carrier]))[0]?.parentLayout ?? first.parentLayout);
   const tree = store.getState().tree(nodes.screen);
-  const parent = tree?.nodes.get(nodes.nodes[0]!)?.parent;
+  const parent = carrier === undefined ? undefined : tree?.nodes.get(carrier)?.parent;
   // A word inside a line of words has no place of its own to step to: moved among the line's
   // other marks it would carry its words past theirs. An arrow moves nothing there.
   if (layout === "flow" && tree && parent != null && holdsWords(tree, parent)) return;
@@ -717,7 +766,7 @@ export function rememberCopies(
  * on again, as in Figma: copy, move, ⌘D, ⌘D lays an even row.
  */
 async function duplicateNodes(store: DesignSessionStore) {
-  const nodes = picked(store.getState());
+  const nodes = carriedPicked(store.getState());
   if (!nodes) return;
   const looks = await looksOf(store, nodes.screen, nodes.nodes);
   const session = store.getState();
@@ -770,6 +819,7 @@ async function duplicateNodes(store: DesignSessionStore) {
     copies: copies.nodes,
     at: looks.map((look) => look.box),
   });
+  pickCarried(store, nodes.screen, copies.nodes, nodes.depths);
 }
 
 /**
@@ -1787,7 +1837,7 @@ export const CANVAS_ACTS: ReadonlyArray<CanvasAct> = [
     can: (session) => editsPicked(session) || screensPicked(session, 1),
     run: (store) => {
       const session = store.getState();
-      const nodes = picked(session);
+      const nodes = carriedPicked(session);
       if (nodes) session.edit(nodes.screen, { kind: "remove", nodes: nodes.nodes });
       else if (session.selection.kind === "screens") {
         const screens = session.selection.screens;

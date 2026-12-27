@@ -56,6 +56,11 @@ export default {
       group: real,
       label: "Twelve long screens, nobody drawing: a hand's own pace",
     },
+    {
+      id: "held-free",
+      group: real,
+      label: "A free group in a hero, a list of rows round links, sections under them",
+    },
     { id: "rows", group: real, label: "Screens that stand in rows, as a Mate drew them" },
     {
       id: "opening",

@@ -666,6 +666,7 @@ export type CanvasSceneKind =
   | "ledger"
   | "sixty-long"
   | "twelve-long"
+  | "held-free"
   | "rows"
   | "words"
   | "use-words"
@@ -786,6 +787,37 @@ function ledgerFiles(count: number): Record<string, string> {
     places[file] = { x: (at % 10) * 1560, y: Math.floor(at / 10) * 5200 };
   }
   files["design.json"] = `${JSON.stringify({ name: "Hearth Mutual", places }, null, 2)}\n`;
+  return files;
+}
+
+/**
+ * The ledger opening on a hero that clips what it holds, a group placed freely in it (a headline,
+ * its words and two buttons, 64 px in), a list whose rows only stand round a link each, and
+ * sections under them that stand on their own ground: what is held and pulled down out of the hero
+ * stays in sight in front of all of them; a link moved, copied or taken away takes its row.
+ */
+function heldFreeFiles(): Record<string, string> {
+  const files = ledgerFiles(1);
+  const hero = `<section data-name="Hero" class="relative h-[560px] overflow-hidden bg-surface">
+      <div data-name="Group" class="absolute top-[64px] left-[64px] flex w-[640px] flex-col gap-5">
+        <h1 class="font-display text-[64px] leading-[1.02] font-semibold">Your pension, kept plain.</h1>
+        <p class="text-[17px] text-muted">What you hold, what it may grow to, and what to do next.</p>
+        <div class="flex gap-3"><a class="bg-ink px-5 py-3 text-paper">See your pot</a><a class="border border-ink px-5 py-3">Ask a question</a></div>
+      </div>
+    </section>
+    <section data-name="Repairs" class="relative grid grid-cols-[1fr_2fr] gap-12 bg-paper py-16">
+      <h2 class="font-display text-[40px] leading-tight font-semibold">Most things are done the same day</h2>
+      <ul class="flex flex-col border-t border-ink">
+        <li><a class="grid grid-cols-[1fr_auto] gap-6 border-b border-line py-4"><div><h3 class="text-[20px] font-semibold">Statement copy</h3><p class="text-muted">While you wait</p></div><div class="text-[20px]">Free</div></a></li>
+        <li><a class="grid grid-cols-[1fr_auto] gap-6 border-b border-line py-4"><div><h3 class="text-[20px] font-semibold">Address change</h3><p class="text-muted">Same day</p></div><div class="text-[20px]">Free</div></a></li>
+        <li><a class="grid grid-cols-[1fr_auto] gap-6 border-b border-line py-4"><div><h3 class="text-[20px] font-semibold">Transfer in</h3><p class="text-muted">Ten days</p></div><div class="text-[20px]">£0</div></a></li>
+      </ul>
+    </section>
+`;
+  files["home.html"] = files["home.html"]!.replaceAll(
+    /<section data-name="([^"]*)" class="/gu,
+    '<section data-name="$1" class="relative bg-paper ',
+  ).replace(/(<main [^>]*>\n)/u, `$1    ${hero}`);
   return files;
 }
 
@@ -1024,6 +1056,8 @@ function initialFiles(kind: CanvasSceneKind): Record<string, string> {
       return ledgerFiles(60);
     case "twelve-long":
       return ledgerFiles(12);
+    case "held-free":
+      return heldFreeFiles();
     case "grain":
       // A style's grain over the whole page, as Riso lays it: it lets every press through.
       return {

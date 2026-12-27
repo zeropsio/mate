@@ -15,6 +15,7 @@ import { pressEdits, pressOf } from "@t3tools/shared/design/io/play";
 import { partNameOf } from "@t3tools/shared/design/parts";
 import { readTokens } from "@t3tools/shared/design/tokens";
 import {
+  carrierOf,
   DEFAULT_SCREEN_WIDTH,
   holdsWords,
   nodeSource,
@@ -67,7 +68,7 @@ import {
 import { drawMark } from "./drawMark";
 import { putNote } from "./putNote";
 import { pageTextFace, textLookOf } from "./textLook";
-import { actById, rememberCopies, runAct } from "./canvasActs";
+import { actById, carriedPicked, pickCarried, rememberCopies, runAct } from "./canvasActs";
 import {
   copyScreens,
   newScreenAt,
@@ -299,7 +300,10 @@ type Gesture =
       kind: "move";
       from: Point;
       screen: string;
+      /** What carries each chosen element (`carrierOf`): what travels, makes room and lands. */
       nodes: ReadonlyArray<NodeId>;
+      /** How deep in each the chosen one stands: it is chosen again there once let go. */
+      depths: ReadonlyArray<number>;
       looks: ReadonlyArray<NodeLook>;
       free: boolean;
       duplicate: boolean;
@@ -624,14 +628,18 @@ export function useCanvasHands(
       chosen: ReadonlyArray<NodeId>,
       duplicate: boolean,
     ): Promise<Gesture | null> => {
-      let nodes = chosen;
       // An element inside an instance stands where its component puts it.
-      if (nodes.some((node) => node.includes("/"))) return null;
+      if (chosen.some((node) => node.includes("/"))) return null;
       componentPlaces.clear();
       // A page that is its picture wakes for the act, which waits for it.
       const port = await s().wake(screen);
       const then = treeOf(screen);
-      if (!port || !then || nodes.length === 0) return null;
+      if (!port || !then || chosen.length === 0) return null;
+      const carried = chosen.map((node) => carrierOf(then, node));
+      let nodes: ReadonlyArray<NodeId> = [...new Set(carried.map((one) => one.carrier))];
+      const depths = nodes.map(
+        (carrier) => carried.find((one) => one.carrier === carrier)?.depth ?? 0,
+      );
       const parentThen = then.nodes.get(nodes[0]!)?.parent ?? null;
       const asked = await port.looks([
         ...new Set([
@@ -683,6 +691,7 @@ export function useCanvasHands(
         from,
         screen,
         nodes,
+        depths,
         looks,
         free,
         duplicate: joined === null && duplicate,
@@ -891,20 +900,32 @@ export function useCanvasHands(
       point: Point,
     ): NodeId => {
       const own = screen === move.screen;
+      // Over a sibling, or anything in it, it stays among its siblings; only well inside one that
+      // takes things does it go in: never into a box that only stands round its one thing (a
+      // list's row round its link), which would then hold two.
+      const sibling =
+        own && !move.free && move.originParent !== null
+          ? chain.find((entry) => {
+              const node = tree.nodes.get(entry.node);
+              return node?.parent === move.originParent && !move.nodes.includes(entry.node);
+            })
+          : undefined;
+      if (sibling && move.originParent !== null) {
+        const node = tree.nodes.get(sibling.node);
+        const roundOne = node?.layer.folded === "wrapper" && node.children.length === 1;
+        const inset = { x: sibling.box.width * 0.25, y: sibling.box.height * 0.25 };
+        const deep =
+          point.x > sibling.box.x + inset.x &&
+          point.x < sibling.box.x + sibling.box.width - inset.x &&
+          point.y > sibling.box.y + inset.y &&
+          point.y < sibling.box.y + sibling.box.height - inset.y;
+        if (roundOne || !deep) return move.originParent;
+      }
       for (const entry of chain.toReversed()) {
         const node = tree.nodes.get(entry.node);
         if (!node || !CONTAINERS.has(node.tag) || node.typable) continue;
         if (own && move.nodes.some((dragged) => isWithin(tree, entry.node, dragged))) continue;
         if (isLocked(tree, entry.node)) continue;
-        if (own && !move.free && move.originParent !== null && node.parent === move.originParent) {
-          const inset = { x: entry.box.width * 0.25, y: entry.box.height * 0.25 };
-          const deep =
-            point.x > entry.box.x + inset.x &&
-            point.x < entry.box.x + entry.box.width - inset.x &&
-            point.y > entry.box.y + inset.y &&
-            point.y < entry.box.y + entry.box.height - inset.y;
-          if (!deep) return move.originParent;
-        }
         return entry.node;
       }
       return tree.body;
@@ -2418,6 +2439,8 @@ export function useCanvasHands(
           const chosen = selectedNodes();
           if (letGoOn && kept?.kind === "move" && chosen?.screen === kept.screen)
             s().setDrag({ ...kept, nodes: chosen.nodes });
+          // What its carrier held is chosen again, where it went.
+          if (letGoOn && chosen) pickCarried(store, chosen.screen, chosen.nodes, done.depths);
           letGoOn = null;
           return;
         }
@@ -3648,7 +3671,7 @@ export function useCanvasHands(
 
     // ── Clipboard ────────────────────────────────────────────────────────────────────────────
     const copySelection = (event: ClipboardEvent) => {
-      const picked = selectedNodes();
+      const picked = carriedPicked(s());
       const state = s();
       if (picked) {
         const text = state.files.get(picked.screen)?.text;
@@ -3679,7 +3702,7 @@ export function useCanvasHands(
       if (isTyping(event.target) || !s().mayEdit) return;
       if (!copySelection(event)) return;
       event.preventDefault();
-      const picked = selectedNodes();
+      const picked = carriedPicked(s());
       if (picked) s().edit(picked.screen, { kind: "remove", nodes: picked.nodes });
     };
     const onPaste = (event: ClipboardEvent) => {
@@ -3701,16 +3724,20 @@ export function useCanvasHands(
           x: (viewport.width / 2 - view.x) / view.zoom,
           y: (viewport.height / 2 - view.y) / view.zoom,
         };
-        const place = copiedFromSelection(s().selection, transfer.words["text/html"] ?? "")
-          ? target
-          : await pasteLanding(target, middle);
+        const own = copiedFromSelection(s().selection, transfer.words["text/html"] ?? "");
+        // Its own copy, pasted beside what carries it: its copy of the chosen is chosen after.
+        const carried = own ? carriedPicked(s()) : null;
+        const place = own ? target : await pasteLanding(target, middle);
         // A reader of what arrived (SVG, a page, a Figma frame) takes it first.
         if (offerIncoming(store, { kind: "paste", transfer, place, at: middle })) return;
         if (!place) {
           s().say("Select a page or an element to paste into.");
           return;
         }
-        putIn(place, transfer);
+        await putIn(place, transfer);
+        const made = s().selection;
+        if (carried && made.kind === "nodes")
+          pickCarried(store, made.screen, made.nodes, carried.depths);
       });
     };
 
@@ -3951,7 +3978,8 @@ export function useCanvasHands(
               ? ""
               : `<p>${escapeText(text.trim()).replace(/\n/gu, "<br />")}</p>`;
       if (markup === "") return;
-      void (async () => {
+      // Done once it is in: a paste chooses in what it made after.
+      return (async () => {
         const edits = [...landingEdits(target, markup)];
         // Into a layout, what stood free where it was copied takes its place in it (1.14).
         const parent =
@@ -4178,7 +4206,9 @@ export function useCanvasHands(
         tree !== null &&
         text !== undefined &&
         pasted.trim() ===
-          selection.nodes.map((each) => nodeSource(text, tree, each).trim()).join("\n")
+          selection.nodes
+            .map((each) => nodeSource(text, tree, carrierOf(tree, each).carrier).trim())
+            .join("\n")
       );
     };
     const pasteTarget = (
@@ -4199,11 +4229,13 @@ export function useCanvasHands(
         if (!own && takesIn(tree, last)) {
           return { screen: selection.screen, parent: last, index: node.children.length };
         }
-        const parent = node.parent ?? tree.body;
+        // Beside it is beside what carries it (a row round its link): never a second link in it.
+        const beside = carrierOf(tree, last).carrier;
+        const parent = tree.nodes.get(beside)?.parent ?? tree.body;
         return {
           screen: selection.screen,
           parent,
-          index: (tree.nodes.get(parent)?.children.indexOf(last) ?? -1) + 1,
+          index: (tree.nodes.get(parent)?.children.indexOf(beside) ?? -1) + 1,
         };
       }
       if (selection.kind === "screens" && selection.screens.length === 1) {

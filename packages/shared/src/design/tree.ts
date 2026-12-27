@@ -381,6 +381,44 @@ export const elementOrder = (tree: ScreenTree): ReadonlyArray<NodeId> => {
   return order;
 };
 
+/**
+ * What carries an element: the outermost box that only stands around it (a list's row round its
+ * link: a `wrapper` with that one child, up to the body), else the element itself, with how many
+ * boxes in the element stands. Whatever carries a thing (moved by hand or by arrow, ordered,
+ * copied, cut, pasted beside, taken away, taken out onto a page) takes its carrier; its looks
+ * (colours, sizes, words, padding) stay the element's own, and it is chosen again after.
+ */
+export const carrierOf = (
+  tree: Pick<ScreenTree, "nodes" | "body">,
+  node: NodeId,
+): { readonly carrier: NodeId; readonly depth: number } => {
+  let carrier = node;
+  let depth = 0;
+  for (;;) {
+    const parent = tree.nodes.get(tree.nodes.get(carrier)?.parent ?? "");
+    if (!parent || parent.id === tree.body) break;
+    if (parent.layer.folded !== "wrapper" || parent.children.length !== 1) break;
+    carrier = parent.id;
+    depth += 1;
+  }
+  return { carrier, depth };
+};
+
+/** The element a carrier carries `depth` boxes in (`carrierOf` back down); null where none is. */
+export const carriedIn = (
+  tree: Pick<ScreenTree, "nodes">,
+  carrier: NodeId,
+  depth: number,
+): NodeId | null => {
+  let at: NodeId = carrier;
+  for (let step = 0; step < depth; step += 1) {
+    const node = tree.nodes.get(at);
+    if (!node || node.children.length !== 1) return null;
+    at = node.children[0]!;
+  }
+  return at;
+};
+
 /** A tag name HTML reads alike wherever its start tag stands, and its attributes as written. */
 const PLAIN_TAG = /^<([a-z][a-z0-9-]*)(?=[\s/>])/u;
 
