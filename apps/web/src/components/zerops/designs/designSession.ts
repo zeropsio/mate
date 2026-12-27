@@ -1650,6 +1650,7 @@ export function createDesignSession(
     readonly upTo: number;
     readonly unmeasured: ReadonlySet<string>;
   } | null = null;
+
   /** Heights a frame measured while a hand dragged, shown once it lets go. */
   const heldHeights = new Map<string, number>();
   /** The screen the followed hand was last seen on. */
@@ -1927,6 +1928,16 @@ export function createDesignSession(
   let roomKnown = false;
 
   const store = createStore<DesignSession>()((set, get) => {
+    /**
+     * A fit is the person's own of the pages as they stood: a page moved since, by anybody's hand,
+     * ends it, and the view stays where it is (a view moves by its own person's hand only).
+     */
+    const fitEnds = (): { readonly viewOwner?: "person" } => {
+      if (fitKept === null) return {};
+      fitKept = null;
+      return get().viewOwner === "fit" ? { viewOwner: "person" } : {};
+    };
+
     const say = (text: string, how?: { readonly takesBack: number }) =>
       set({ notice: { id: ++noticeId, text, ...how } });
     const sayWhile = (text: string, work: Promise<unknown>) => {
@@ -2689,18 +2700,13 @@ export function createDesignSession(
           return was !== undefined && (was.x !== box.x || was.y !== box.y);
         });
       if (settles) glide();
-      // A fit is the person's own of the pages as they stood: a page moved since, by anybody, ends
-      // it, and the view stays where it is (a view moves by its own person's hand only).
       if (
-        fitKept !== null &&
         [...places].some(([file, box]) => {
           const was = before.places.get(file);
           return was !== undefined && (was.x !== box.x || was.y !== box.y);
         })
-      ) {
-        fitKept = null;
-        if (before.viewOwner === "fit") extra = { ...extra, viewOwner: "person" };
-      }
+      )
+        extra = { ...extra, ...fitEnds() };
       set({
         ...typing,
         offers,
@@ -3853,6 +3859,8 @@ export function createDesignSession(
         if (pull === null) {
           if (!pulls.delete(who)) return;
         } else pulls.set(who, pull);
+        // From the first pixel of the pull, not only once its place is in.
+        const owner = pull === null ? {} : fitEnds();
         const pulled = new Map<string, PageHeld>();
         for (const { pages, held } of pulls.values())
           for (const page of pages) {
@@ -3864,7 +3872,7 @@ export function createDesignSession(
               ...(height === undefined ? {} : { height }),
             });
           }
-        set({ pulled });
+        set({ ...owner, pulled });
       },
       setDrag: (drag) => {
         const was = get().drag;

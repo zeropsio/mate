@@ -86,3 +86,18 @@ it("CNV-MEASURED-STAYS: As the pages' heights come in (after a reload) every pag
   expect(state().places.get("news.html")!.y).toBeGreaterThan(news.y + 1000);
   expect(onScreen()).toBeCloseTo(before);
 });
+
+// witness: apps/web/src/components/zerops/designs/designSession.ts | const owner = pull === null ? {} : fitEnds(); → const owner = {};
+it("CNV-PULLENDSFIT: Ben has the whole design fitted in view and Ana pulls a page of it by its name: his view stays where it is, also as the page first measures its height after she lets go; breaks: his view goes after the page, and the page seems to spring back to where she took it", () => {
+  const source = twoRows("app/design/pulled");
+  const store = createDesignSession(source);
+  store.getState().sync(source);
+  const state = () => store.getState();
+  state().setViewport({ width: 2000, height: 1000 });
+  state().showCanvas(true);
+  state().fit();
+  const fitted = state().view;
+  state().pull("ana", { pages: ["home.html"], held: { x: 900, y: 400 } });
+  state().setHeights(new Map([["home.html", 1800]]));
+  expect(state().view).toEqual(fitted);
+});
