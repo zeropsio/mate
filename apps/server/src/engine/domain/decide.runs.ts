@@ -132,15 +132,25 @@ export const takeUpCompaction = (
   b.emit({ _tag: "RunTakenUp", runId: run.id });
 };
 
+/** Whether a follow-up on a task is next in the queue: work cut before it goes on first. */
+export const followUpNext = (state: ConversationState): boolean =>
+  state.queue[0] !== undefined &&
+  state.runs[state.queue[0]]?.personBody?.from.kind === "task-message";
+
+/** Whether the next follow-up waits for the work a restart cut, whose continuation is due now. */
+const behindCutWork = (state: ConversationState): boolean =>
+  followUpNext(state) &&
+  Object.values(state.wakes).some((wake) => wake.kind === "restart-continuation");
+
 /**
  * Admits the oldest queued run when nothing is active, the conversation is not archived and no
- * usage limit or crew holds the queue; with nothing to admit, an open session starts its idle
+ * usage limit, crew or cut work holds the queue; with nothing to admit, an open session starts its idle
  * time, and the agent's own turn on finished work still due is waited for (a wait already armed
  * keeps its time).
  */
 export const admitNext = (b: StepBuilder): void => {
   if (b.state.activeRunId !== null) return;
-  const held = paused(b) || b.state.heldBy !== null || b.state.archived;
+  const held = paused(b) || b.state.heldBy !== null || b.state.archived || behindCutWork(b.state);
   const head = held ? undefined : b.state.queue[0];
   if (head === undefined) {
     releaseLostWork(b);

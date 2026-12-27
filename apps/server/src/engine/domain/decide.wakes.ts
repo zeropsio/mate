@@ -32,7 +32,13 @@ import {
 } from "./decide.lostWork.ts";
 import { idleWakeId, closeSession } from "./decide.sessions.ts";
 import { queueRun, resumesUnheard, usageWakeResumes } from "./decide.queue.ts";
-import { WATCHDOG_SILENCE_MS, admitNext, armWatchdog, actsForSomeone } from "./decide.runs.ts";
+import {
+  WATCHDOG_SILENCE_MS,
+  admitNext,
+  armWatchdog,
+  actsForSomeone,
+  followUpNext,
+} from "./decide.runs.ts";
 
 const nextCronTime = (expression: string, now: number): number => {
   const parsed = Cron.parse(expression);
@@ -119,7 +125,7 @@ export const wakeFired = (
         admitNext(b);
         return;
       }
-      startFromWake(b, wake.kind, id, wake);
+      startFromWake(b, wake.kind, id, wake, followUpNext(b.state));
       return;
     }
     case "agent-schedule":
@@ -147,7 +153,8 @@ export const wakeFired = (
     case "usage-probe":
       // A crewmate's limit only held the queue: its crew decides how it goes on.
       if (usageWakeResumes(b.state, wake)) {
-        startFromWake(b, wake.kind, id, wake, resumesUnheard(b.state, wake));
+        const first = resumesUnheard(b.state, wake) || followUpNext(b.state);
+        startFromWake(b, wake.kind, id, wake, first);
       }
       admitNext(b);
       return;
