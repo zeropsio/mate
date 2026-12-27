@@ -456,6 +456,32 @@ export const readsFor = (reads: Reads, writers: ReadonlySet<string> | null): Rea
       };
 
 /**
+ * The counter of the latest version of `file` a writer had read when it wrote: what a reading of
+ * its own conversation that ended held, by name or of any file (its bare key says it began writing
+ * then, not that it read; its own writes show only what it wrote). Several conversations that may
+ * have written it: the least any of them had read. Nobody to name: nothing, -1.
+ */
+export const lastSaw = (reads: Reads, writers: ReadonlySet<string>, file: string): number =>
+  Math.min(
+    ...[...writers].map((writer) =>
+      Math.max(
+        -1,
+        ...readVersions(
+          {
+            ...reads,
+            from: Object.fromEntries(
+              Object.entries(reads.from).filter(([key]) => key.startsWith(`${writer}\n`)),
+            ),
+          },
+          file,
+          [],
+        ).flatMap(({ read, clock }) => (read && clock !== undefined ? [clock] : [])),
+      ),
+    ),
+    ...(writers.size === 0 ? [-1] : []),
+  );
+
+/**
  * The page an agent's whole write of `file` belongs to: where the page it read went when it was
  * named apart after its latest reading of `file` ended (`drawnOn`); never read, or read after the
  * renaming: the page the name has now.

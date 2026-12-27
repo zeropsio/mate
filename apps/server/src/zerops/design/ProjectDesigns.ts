@@ -139,6 +139,7 @@ import {
   type Mine,
   prunedLog,
   laidOf,
+  lastSaw,
   type NamedFiles,
   readFrom,
   type Reads,
@@ -1596,24 +1597,10 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
               }
             : undefined,
         );
-        // What a person changed after its agent last saw the page (its own last write there, or its
-        // latest reading; never: all of it) stands against the write.
+        // What a person changed after its agent last saw the page stands against the write: of all
+        // that could have written it (one running call or not), the least any had read.
         const standing = yield* idTextOf(target, on[0]!);
-        const saw = Math.max(
-          -1,
-          ...own.map(({ step }) => step.clock),
-          // A conversation's bare key says it began writing then, not that it read this page.
-          ...readVersions(
-            {
-              ...its,
-              from: Object.fromEntries(
-                Object.entries(its.from).filter(([key]) => key.includes("\n")),
-              ),
-            },
-            file,
-            [],
-          ).flatMap(({ read, clock }) => (read && clock !== undefined ? [clock] : [])),
-        );
+        const saw = lastSaw(reads, possible, file);
         const ops =
           person === undefined && standing !== null && now.text !== null
             ? theirsStand({

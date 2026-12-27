@@ -1220,8 +1220,8 @@ const putAway = (input: AgentWrite, seen: IdText): ReadonlyMap<string, Overwritt
 
 /**
  * An agent's write (`said`), less what of it would put away a change a person made that stands
- * against it: one made after that agent last saw the page (her steps later than `saw`, the record's
- * counter at its own last write there or its latest reading), or one it saw but sets back to what
+ * against it: one made after that agent last saw the page (her steps later than `saw`, the latest
+ * version its own conversation read: `lastSaw`), or one it saw but sets back to what
  * stood before it among other changes of its own (a whole write from an old copy). Of the same
  * thing her words, or a look of hers, stand; the rest of the write (its other values, its things
  * and their places) is taken. One that saw her change and changes it otherwise, or does nothing
