@@ -4968,6 +4968,10 @@ export type FileOps = ReadonlyArray<Op> & { readonly unsaid?: string };
  */
 export const meaningOf = (text: string) =>
   text
+    // An element closed with a slash (`<br />`, an svg `<path … />`, as generators write them) is
+    // the same element: a void one has no end, another an empty one.
+    .replace(VOID_CLOSED, "<$1$2>")
+    .replace(/<([a-z][\w:-]*)\b([^>]*?)\s*\/>/giu, "<$1$2></$1>")
     .replace(/ class="([^"]*)"/gu, (_, list: string) => {
       const sorted = list.split(/\s+/u).filter(Boolean).toSorted().join(" ");
       return sorted === "" ? "" : ` class="${sorted}"`;
@@ -4983,6 +4987,8 @@ export const meaningOf = (text: string) =>
     .replace(/\s+/gu, " ")
     .replace(BLOCK_TAG, "$1")
     .trim();
+const VOID_CLOSED =
+  /<(area|base|br|col|embed|hr|img|input|link|meta|source|track|wbr)\b([^>]*?)\s*\/>/giu;
 const BLOCK_TAG =
   /\s?(<\/?(?:html|head|body|title|meta|link|div|p|h[1-6]|section|header|footer|nav|main|article|aside|ul|ol|li|table|tr|td|th|form|template)\b[^>]*>)\s?/giu;
 

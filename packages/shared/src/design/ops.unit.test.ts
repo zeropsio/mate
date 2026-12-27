@@ -5173,3 +5173,20 @@ it("DSG-OPS-EMPTYLOOK: A look of Ben's that writes and takes away nothing, on a 
   expect(now.text).toBe(base.text);
   expect(now.lost).toEqual([]);
 });
+
+// witness: packages/shared/src/design/ops.ts | .replace(/<([a-z][\w:-]*)\b([^>]*?)\s*\/>/giu, "<$1$2></$1>") → .replace(/^$/u, "")
+it("DSG-OPS-SLASHCLOSED: A whole write whose elements are closed with a slash (`<br />`, an svg `<path … />`, as generators write them) is said thing by thing, every unchanged thing keeping its id; breaks: a helper's script rewrites the page nearly as it was and every section is deleted and put in anew, so what a person changed meanwhile goes with them", () => {
+  const path = (d: string) => `<path class="ink" d="${d}" />`;
+  const before = project(
+    page(
+      '<section data-name="Intro"><h1 class="hero">A sauna</h1></section>',
+      `<section data-name="Bring"><span><svg viewBox="0 0 9 9">${path("M0")}</svg>Towels</span></section>`,
+    ),
+  );
+  const after = page(
+    '<section data-name="Intro"><h1 class="hero">A<br />sauna</h1></section>',
+    `<section data-name="Bring"><span><svg viewBox="0 0 9 9">${path("M0")}${path("M1")}</svg>Towels</span></section>`,
+  );
+  const ops = fileOps(FILE, before, after, { seat: "juno", clock: 9 });
+  expect(ops.map((op) => op.op)).toEqual(["runs", "insert"]);
+});
