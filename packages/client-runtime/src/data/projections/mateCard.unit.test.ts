@@ -70,6 +70,20 @@ it("PJ318: Sign in is offered only to a Mate's operator; another reader is told 
   });
 });
 
+// witness: packages/client-runtime/src/data/projections/mate/mateCard.ts | verb === "signIn" || verb === "replaceOwnKey" → verb === "signIn"
+it("PJ-OWNKEYWHO: A Mate's own refused key names its operator to whoever cannot replace it, and where it is replaced to the operator; breaks: a colleague is sent to a setting they can only read", () => {
+  const refused = mateStateChip({
+    ...calm,
+    failedRun: { errorLine: openCodeKeyRefusedWords(OPENCODE_KEY_PROVIDERS[0]!, false) },
+  }).canWork;
+  const who = (operate: boolean) =>
+    mateCardState(cardOf({ reach: { work: true, operate } }), refused).fix?.who;
+  expect([who(false), who(true)]).toEqual([
+    "Only Jan Saidl can fix it",
+    "Replace it in the Mate's settings, under Agents",
+  ]);
+});
+
 // witness: packages/client-runtime/src/data/projections/mate/mateCard.ts | if (automated) return MATE_CARD_WORDS.automated; → if (automated && person?.owner == null) return MATE_CARD_WORDS.automated;
 it("PJ319: An automated Mate's card says it is automated and never names a person as its owner, even where HQ names one; breaks: an automated Mate reads as a colleague's", () => {
   expect(cardOf({ automated: true }).whose).toBe("Automated");

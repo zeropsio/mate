@@ -207,8 +207,8 @@ function fixVerb(chip: MateChip): MateFix["verb"] | undefined {
  * A card's state from the Mate's one state (`mateStateChip`'s `canWork`, SNM26/34): its word and
  * tone, why it cannot work, and its fix, offered where HQ's reach lets the reader press it (Start
  * and Restart to whom the role works there, Sign in to its operator alone); else who may press it.
- * Top up credit is the organization's billing's and an API key is replaced in Settings, which no
- * answer here offers. Nothing is offered or named while HQ has not said the reader's reach.
+ * Top up credit is the organization's billing's and an API key is replaced in Settings, a Mate's own
+ * by its operator alone, which no answer here offers. Nothing is offered or named while HQ has not said the reader's reach.
  */
 export function mateCardState(card: MateCardRead, chip: MateChip): MateCardState {
   const verb = fixVerb(chip);
@@ -226,9 +226,10 @@ export function mateCardState(card: MateCardRead, chip: MateChip): MateCardState
   const elsewhere = MADE_ELSEWHERE[verb];
   const offered =
     verb === "signIn" ? card.reach.operate : elsewhere !== undefined ? false : card.reach.work;
+  const operators = verb === "signIn" || verb === "replaceOwnKey";
   const who = offered
     ? undefined
-    : verb === "signIn"
+    : operators && !card.reach.operate
       ? `Only ${card.operator ?? "its operator"} can fix it`
       : (elsewhere ?? MATE_CARD_WORDS.byDeveloper);
   return { ...base, fix: { verb, label: MATE_CARD_WORDS[verb], offered, who } };
