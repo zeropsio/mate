@@ -477,7 +477,7 @@ export const pressed = (
       b.emit({ _tag: "MemoryChanged", handle: press.handle, op: press });
       return;
     case "removeCrew":
-      return removeCrew(b, press.discardUnlanded === true ? (press.drops ?? []) : []);
+      return removeCrew(b, press.discardUnlanded === true, press.drops);
     case "removeCrewmate":
       return removeCrewmate(b, b.member(press.handle), press.discardUnlanded);
     case "appRun":
@@ -1044,9 +1044,13 @@ const takeOffCrew = (b: Builder, member: MemberRecord, discardUnlanded: boolean)
   );
 };
 
-/** `drops`: the builders whose work the person was asked about and let go. */
-const removeCrew = (b: Builder, drops: ReadonlyArray<{ readonly handle: string }>): void => {
-  const dropped = new Set(drops.map(({ handle }) => handle));
+/** `drops`: the builders whose work the question named; an older page lets work go and names nobody. */
+const removeCrew = (
+  b: Builder,
+  discardUnlanded: boolean,
+  drops: ReadonlyArray<{ readonly handle: string }> | undefined,
+): void => {
+  const dropped = new Set(discardUnlanded ? drops?.map(({ handle }) => handle) : []);
   if (runFrom(b.state.run) !== "none") {
     throw wrongState("the crew is working on its own: stop it first");
   }
@@ -1066,6 +1070,11 @@ const removeCrew = (b: Builder, drops: ReadonlyArray<{ readonly handle: string }
       );
     }
   }
+  if (unlanded.length > 0 && discardUnlanded && drops === undefined)
+    throw new Rejected(
+      "unlanded-commits",
+      "This page is out of date and didn't say whose work goes with the crew: reload it, then remove the crew",
+    );
   if (unlanded.length > 0) throw new Rejected("unlanded-commits", unlanded.join(". "));
   for (const member of members) takeOffCrew(b, member, dropped.has(member.handle));
   for (const id of Object.keys(b.state.wakes)) {

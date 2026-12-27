@@ -2278,7 +2278,7 @@ it("CD26: Remove the crew is refused while a run is on or a crewmate's copy hold
   expect(w.state).toBe(before);
 });
 
-// witness: apps/server/src/zerops/crew/engine/decide.presses.ts | return removeCrew(b, press.discardUnlanded === true ? (press.drops ?? []) : []); → return removeCrew(b, []);
+// witness: apps/server/src/zerops/crew/engine/decide.presses.ts | return removeCrew(b, press.discardUnlanded === true, press.drops); → return removeCrew(b, false, press.drops);
 it("CD-REMOVEALL: Remove the crew with its unlanded work let go removes it in one press, a builder's work not landed going with it; breaks: the person must remove each builder first before the crew can go", () => {
   const w = new CrewWorld().apply(home(bobOnPool));
   newTask(w, "bob", "Edit the board");
@@ -7639,9 +7639,6 @@ it("CD-UNREADREMOVE: A copy the crew can't read holds its crewmate's removal unt
   const all = unread();
   all.press({ _tag: "removeCrew" });
   expect(all.rejection()).toBe("unlanded-commits");
-  // An older page can't say whose work its question named.
-  all.press({ _tag: "removeCrew", discardUnlanded: true });
-  expect(all.rejection()).toBe("unlanded-commits");
   all.press({ _tag: "removeCrew", discardUnlanded: true, drops: [{ handle: "backend" }] });
   expect(
     ["backend", "frontend"].map((handle) => all.pending("crew.lane.remove", handle)?.payload),
@@ -7662,6 +7659,19 @@ it("CD-DROPSNAMED: Work saved on a builder's copy after Remove crew was asked re
   const before = w.state;
   w.press({ _tag: "removeCrew", discardUnlanded: true, drops: [{ handle: "backend" }] });
   expect(w.rejection()).toBe("unlanded-commits");
+  expect(w.state).toBe(before);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.presses.ts |   if (unlanded.length > 0 && discardUnlanded && drops === undefined) →   if (false)
+it("CD-DROPSOLDPAGE: A page from before Remove crew named whose work goes drops nobody's: with work standing it is refused and told to reload; breaks: a tab left open deletes a copy its question never showed", () => {
+  const w = new CrewWorld();
+  w.apply(home(writer("backend")));
+  restarted(w, 2);
+  w.settle("crew.sweep", "backend", COPY_UNMOUNTED);
+  const before = w.state;
+  const refused = w.press({ _tag: "removeCrew", discardUnlanded: true });
+  expect(w.rejection()).toBe("unlanded-commits");
+  expect(JSON.stringify(refused)).toContain("reload it");
   expect(w.state).toBe(before);
 });
 
