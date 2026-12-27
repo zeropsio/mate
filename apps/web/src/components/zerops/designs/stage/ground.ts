@@ -102,3 +102,59 @@ export function groundOf(
   if (themed !== null) return themed;
   return scheme?.trim() === "dark" ? BLANK_DARK : BLANK;
 }
+
+/** Light or dark: how a ground reads, a page's or the canvas's. */
+export type Scheme = "light" | "dark";
+
+/**
+ * How a colour as CSS writes it reads: dark where it is darker than half way (`#121614`,
+ * `rgb(18 22 20)`, `oklch(0.2 0 0)`); null where it says no colour plainly.
+ */
+export function schemeOfColour(css: string): Scheme | null {
+  const value = css.trim().toLowerCase();
+  const hex = /^#([0-9a-f]{3}|[0-9a-f]{6})(?:[0-9a-f]{2})?$/u.exec(value)?.[1];
+  const channels = hex
+    ? (hex.length === 3 ? [...hex].map((c) => c + c) : (hex.match(/../gu) ?? [])).map(
+        (pair) => Number.parseInt(pair, 16) / 255,
+      )
+    : /^rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)/u
+        .exec(value)
+        ?.slice(1)
+        .map((each) => Number(each) / 255);
+  if (channels && channels.length === 3) {
+    const [r, g, b] = channels as [number, number, number];
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b < 0.5 ? "dark" : "light";
+  }
+  const lightness = /^(?:ok)?l(?:ch|ab)\(\s*([\d.]+)(%?)/u.exec(value);
+  if (lightness) {
+    const l =
+      Number(lightness[1]) / (lightness[2] === "%" ? 100 : value.startsWith("ok") ? 1 : 100);
+    return l < 0.5 ? "dark" : "light";
+  }
+  const hsl = /^hsla?\(\s*[\d.]+(?:deg)?[\s,]+[\d.]+%[\s,]+([\d.]+)%/u.exec(value);
+  if (hsl) return Number(hsl[1]) < 50 ? "dark" : "light";
+  return null;
+}
+
+/** The scheme a page is shown in, as the ground it paints reads (`groundOf`). */
+export function pageScheme(
+  page: { readonly tree: ScreenTree | null; readonly text: string },
+  theme: ThemeGround,
+  shown: string | null,
+): Scheme {
+  const read = schemeOfColour(groundOf(page, theme, shown));
+  if (read !== null) return read;
+  const chosen = ownTheme(page) ?? shown;
+  return chosen === "dark" || (chosen === null && theme.look.scheme?.trim() === "dark")
+    ? "dark"
+    : "light";
+}
+
+/**
+ * Whether a loose thing stands on its page's paper where one person sees it: never a shape; words
+ * only where their page is shown in another scheme than the canvas's ground as that person sees it
+ * (dark words on a dark app's ground, light words on a light one, are not read). It is the
+ * viewer's, never the file's: an export stands see-through.
+ */
+export const keepsPaper = (holdsWords: boolean, page: Scheme, ground: Scheme): boolean =>
+  holdsWords && page !== ground;

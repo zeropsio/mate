@@ -742,6 +742,8 @@ export interface DesignSessionState {
   readonly brought: string | null;
   /** The screens' theme on the canvas: null for the base one. */
   readonly screenTheme: string | null;
+  /** How the canvas's ground reads to this person (the app's look): a loose text's paper asks it. */
+  readonly groundScheme: "light" | "dark";
   /** The value shown of each other theme axis (`{ brand: "kiln" }`); an axis not listed: its base. */
   readonly screenAxes: Readonly<Record<string, string | null>>;
   /**
@@ -977,6 +979,7 @@ export interface DesignSessionActions {
   readonly askEdit: () => void;
   readonly askLibrary: (asked: boolean) => void;
   readonly setScreenTheme: (theme: string | null) => void;
+  readonly setGroundScheme: (scheme: "light" | "dark") => void;
   /** Shows the screens in one value of another axis; null its base. */
   readonly setScreenAxis: (axis: string, value: string | null) => void;
   /** Chooses the variant a card draws and edits; null goes back to editing every variant. */
@@ -3451,6 +3454,7 @@ export function createDesignSession(
       notice: null,
       brought: null,
       screenTheme: null,
+      groundScheme: "light",
       screenAxes: {},
       cardVariants: {},
       writing: false,
@@ -4087,6 +4091,9 @@ export function createDesignSession(
       askEdit: () => set((state) => ({ editAsked: state.editAsked + 1 })),
       askLibrary: (libraryAsked) => set({ libraryAsked }),
       setScreenTheme: (screenTheme) => set({ screenTheme }),
+      setGroundScheme: (groundScheme) => {
+        if (get().groundScheme !== groundScheme) set({ groundScheme });
+      },
       setScreenAxis: (axis, value) =>
         set((state) => ({ screenAxes: { ...state.screenAxes, [axis]: value } })),
       chooseCardVariant: (file, value) =>

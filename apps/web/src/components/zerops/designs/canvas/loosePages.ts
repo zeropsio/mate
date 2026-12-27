@@ -12,9 +12,10 @@ import {
   writeManifest,
 } from "@t3tools/shared/design/format";
 import { looseThingOf, writtenBox } from "@t3tools/shared/design/loose";
+import { keepsPaper, pageScheme, pageTheme } from "../stage/ground";
 import type { NodeId, Point, ScreenEdit } from "@t3tools/shared/design/model";
 import { copyName } from "@t3tools/shared/design/naming";
-import { readScreen } from "@t3tools/shared/design/tree";
+import { holdsWords, readScreen } from "@t3tools/shared/design/tree";
 
 import type { CanvasSelection, DesignSession, FileChange } from "../designSession";
 import { madeMeanwhileLine } from "../people/clashLines";
@@ -170,4 +171,24 @@ export function loosePagesChosen(session: DesignSession): ReadonlyArray<string> 
   const chosen = [selection, ...(selection.also ?? [])];
   const pages = chosen.map((one) => loosePageOf(session, one));
   return pages.every((page) => page !== null) ? (pages as ReadonlyArray<string>) : null;
+}
+
+/** The design's theme as grounds read it, once a text. */
+let grounds: { readonly theme: string; readonly read: ReturnType<typeof pageTheme> } | null = null;
+
+/**
+ * Whether this person sees a loose thing on its page's paper (`keepsPaper`): its words shown in
+ * another scheme than the canvas's ground they see it on. Never a page's, never a shape's.
+ */
+export function paperShown(session: DesignSession, screen: string): boolean {
+  const theme = session.files.get(THEME_FILE)?.text ?? null;
+  const tree = session.tree(screen);
+  const thing = tree ? looseThingOf(tree, theme) : null;
+  const text = session.files.get(screen)?.text;
+  if (!tree || thing === null || text === undefined || !holdsWords(tree, thing)) return false;
+  // The design's colours over its library's, as its pages paint them.
+  const both = `${session.library?.files.get(THEME_FILE)?.text ?? ""}\n${theme ?? ""}`;
+  if (grounds?.theme !== both) grounds = { theme: both, read: pageTheme(both) };
+  const page = pageScheme({ tree, text }, grounds.read, session.screenTheme);
+  return keepsPaper(true, page, session.groundScheme);
 }

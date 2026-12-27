@@ -27,6 +27,7 @@ import {
 import { ownPictures, pageBytes } from "./ownPictures";
 import type { PageStill, PageStills } from "./pageStills";
 import { looseThingOf } from "@t3tools/shared/design/loose";
+import { paperShown } from "../canvas/loosePages";
 import { groundOf, pageTheme } from "./ground";
 import { FAILS_GIVEN_UP, PICTURE_BYTES, stillNeed, stillWidths } from "./stillNeed";
 import { watchViewMoving } from "./viewMoving";
@@ -460,6 +461,7 @@ export function createPageStills(store: DesignSessionStore): PageStillsMaker {
       shown.variant,
       shown.axes,
       JSON.stringify(shown.cardGround),
+      shown.paper,
     ];
     const known = pages.get(screen);
     if (known && known.from.every((each, index) => each === from[index])) return known;
@@ -497,7 +499,12 @@ export function createPageStills(store: DesignSessionStore): PageStillsMaker {
   const colours = { theme: undefined as string | null | undefined, of: pageTheme(null) };
   const grounds = new Map<
     string,
-    { readonly text: string; readonly shown: string | null; readonly ground: string }
+    {
+      readonly text: string;
+      readonly shown: string | null;
+      readonly paper: boolean;
+      readonly ground: string;
+    }
   >();
 
   const tell = (screen: string) => {
@@ -1011,14 +1018,23 @@ export function createPageStills(store: DesignSessionStore): PageStillsMaker {
       }
       // Read once a text: the stage asks every page still without a picture at each drawing.
       const known = grounds.get(screen);
-      if (known && known.text === text && known.shown === state.screenTheme) return known.ground;
+      const paper = paperShown(state, screen);
+      if (
+        known &&
+        known.text === text &&
+        known.shown === state.screenTheme &&
+        known.paper === paper
+      )
+        return known.ground;
       const tree = state.tree(screen);
-      // A thing lying loose stands on no ground of its own (`looseThingOf`): the canvas shows.
-      const loose = tree !== null && looseThingOf(tree, state.files.get("theme.css")?.text ?? null);
+      // A thing lying loose stands on no ground of its own (`looseThingOf`): the canvas shows; but
+      // for words kept on their paper where they would not be read on it (`paperShown`).
+      const loose =
+        !paper && tree !== null && looseThingOf(tree, state.files.get("theme.css")?.text ?? null);
       const ground = loose
         ? "transparent"
         : groundOf({ tree, text }, colours.of, state.screenTheme);
-      grounds.set(screen, { text, shown: state.screenTheme, ground });
+      grounds.set(screen, { text, shown: state.screenTheme, paper, ground });
       return ground;
     },
     failed: (screen) => {

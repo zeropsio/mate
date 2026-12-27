@@ -136,6 +136,11 @@ export interface ComposeInput {
     readonly theme: string | null;
     readonly width: number | null;
   } | null;
+  /**
+   * A loose thing's page keeps its own paper (its words would not be read on the ground it stands
+   * on where it is seen); by default it is see-through, as an export is.
+   */
+  readonly paper?: boolean;
 }
 
 export interface ComposedScreen {
@@ -534,14 +539,16 @@ export const composeScreen = (input: ComposeInput): ComposedScreen => {
   ].join("\n");
 
   // A thing lying loose on the canvas (`looseThingOf`) stands on no paper of its own: its page is
-  // see-through, the html's ground too (`data-loose`), in a frame, a picture and an export alike.
+  // see-through, the html's ground too (`data-loose`), in a frame, a picture and an export alike;
+  // but for words their viewer would not read on the ground there, which keep it (`paper`).
   const loose = component === null && looseThingOf(source.tree, input.design.theme) !== null;
+  const bare = loose && input.paper !== true;
   const bodyAttrs = (bodyElement?.attrs ?? []).map((attribute) =>
-    loose && attribute.name === "style"
+    bare && attribute.name === "style"
       ? { ...attribute, value: `${attribute.value.replace(/;?\s*$/u, ";")}background:transparent` }
       : attribute,
   );
-  if (loose && !bodyAttrs.some((attribute) => attribute.name === "style"))
+  if (bare && !bodyAttrs.some((attribute) => attribute.name === "style"))
     bodyAttrs.push({ name: "style", value: "background:transparent" });
   const bodyAttributes: Record<string, string> = {};
   for (const attribute of bodyAttrs) bodyAttributes[attribute.name] = attribute.value;

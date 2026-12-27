@@ -33,6 +33,7 @@ import { designFileKind, nextPageName } from "@t3tools/shared/design/format";
 import { Button } from "~/components/ui/button";
 import { Kbd } from "~/components/ui/kbd";
 import { useMediaQuery } from "~/hooks/useMediaQuery";
+import { useTheme } from "~/hooks/useTheme";
 import {
   Menu,
   MenuItem,
@@ -949,6 +950,9 @@ function CanvasStage({
 
   useLiveScreens(store);
   useFrameWatching(store);
+  // The canvas's ground as this person sees it: a loose text's paper asks it (`paperShown`).
+  const { resolvedTheme } = useTheme();
+  useEffect(() => store.getState().setGroundScheme(resolvedTheme), [store, resolvedTheme]);
   useFollowingFit(store);
   useGiveWay(store, stage);
   useWritingHoldsView(store, stage);

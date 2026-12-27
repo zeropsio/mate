@@ -2,6 +2,7 @@
  * How a screen's page is composed for a frame on the canvas: the live frame of a screen and the
  * unseen frames that draw a picture of a screen no live frame shows load the same page.
  */
+import { paperShown } from "../canvas/loosePages";
 import { useMemo } from "react";
 import { useShallow } from "zustand/react/shallow";
 
@@ -162,6 +163,7 @@ export const SHOWN_AS_DESIGNED: ShownAs = {
   variant: null,
   axes: {},
   cardGround: null,
+  paper: false,
 };
 
 /** Which pictures and fonts, each at its revision. */
@@ -174,6 +176,8 @@ export interface ShownAs {
   readonly variant: string | null;
   readonly axes: DesignSession["screenAxes"];
   readonly cardGround: ReturnType<typeof cardGroundOf> | null;
+  /** A loose thing's words keep their page's paper where this person sees them (`paperShown`). */
+  readonly paper: boolean;
 }
 
 /** How the session shows a screen now. */
@@ -182,6 +186,7 @@ export const shownAsOf = (state: DesignSession, screen: string): ShownAs => ({
   variant: state.cardVariants[screen] ?? null,
   axes: state.screenAxes,
   cardGround: designFileKind(screen) === "part" ? cardGroundOf(state, screen) : null,
+  paper: paperShown(state, screen),
 });
 
 /** A screen's page as its frame loads it, the frame's runtime at its end. */
@@ -208,6 +213,7 @@ export const composeFrame = (
     showVariant: shown.variant,
     showAxes: shown.axes,
     cardGround: shown.cardGround,
+    paper: shown.paper,
   });
 
 /**
