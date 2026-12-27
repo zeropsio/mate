@@ -15,6 +15,7 @@ import {
   MATE_TASKS_CONVERSATION_ID,
   mateTaskIdOfConversation,
   DEFAULT_PROVIDER_INTERACTION_MODE,
+  FIRST_CREW_ID,
   ProjectId,
   ProviderInstanceId,
   ThreadId,
@@ -34,6 +35,7 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
+import { CREW_LANE_BRANCH_PREFIX } from "@t3tools/shared/crewBranches";
 import { firstLineWords, messagePreviewText } from "@t3tools/shared/messagePreview";
 import { openCodeKeyRefused } from "@t3tools/shared/openCodeKeyProviders";
 import { taskQuestionOf } from "@t3tools/shared/taskQuestion";
@@ -105,17 +107,20 @@ export function inventoryWritersOf(
         return snapshot.crewmates.flatMap((member): ReadonlyArray<InventoryCrewCopy> => {
           if (member.host === null || member.lane === null) return [];
           const conversation = member.conversationId ?? member.currentThreadId;
-          return [
-            {
-              host: member.host,
-              branch: member.lane.branch,
-              handle: member.handle,
-              name: member.displayName,
-              ...(member.openTaskId === null ? {} : { taskId: member.openTaskId }),
-              ...(pieceBranch === undefined ? {} : { pieceBranch }),
-              running: conversation !== null && running.has(ConversationId.make(conversation)),
-            },
-          ];
+          const copy = {
+            host: member.host,
+            branch: member.lane.branch,
+            handle: member.handle,
+            name: member.displayName,
+            ...(member.openTaskId === null ? {} : { taskId: member.openTaskId }),
+            ...(pieceBranch === undefined ? {} : { pieceBranch }),
+            running: conversation !== null && running.has(ConversationId.make(conversation)),
+          };
+          // A Mate's first crew made its copies before a branch named its crew. The crew no longer
+          // finds such a copy, yet the copy and the work in it are still that crewmate's.
+          return snapshot.crewId === FIRST_CREW_ID && member.lane.state === "missing"
+            ? [copy, { ...copy, branch: `${CREW_LANE_BRANCH_PREFIX}${member.handle}` }]
+            : [copy];
         });
       }),
     };
