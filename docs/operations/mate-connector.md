@@ -4,18 +4,22 @@ The app a Mac shows for the program that connects a person's computer to a Mate
 ([`connector/`](../../apps/server/src/zerops/computer/connector/)). It is built by hand on a Mac and committed,
 because a Mate's container cannot build it.
 
-- **Build it only when the app itself has to change.** It has no Apple certificate, so macOS remembers a person's
-  permission by the hash of its bytes: every new build asks everybody again. `connector/build.sh` writes
-  `connector.tgz`. What the program does changes in `host/`, which costs nobody a permission.
+- **It is signed with a certificate of our own**, always the same one, so macOS keeps what a person allowed when the app
+  is updated. `connector/build.sh` writes `connector.tgz` and needs that key: `MATE_CONNECTOR_KEY` names the folder
+  with it, outside the repository and never in CI. Without the key nothing is built. Build it when the app itself has
+  to change; what the program does changes in `host/`.
+- **A Mac takes only an app we signed** (`host/macApp.ts`), from the Mate it is connected to. What a person allowed is
+  taken back only where macOS would not know the new app for the one before it: an app from before the certificate, or
+  another certificate. The page then says why the Mac asks once more, until it is allowed.
+- **Stop Sharing in the Mac's menu bar is a no to all of it**: it turns seeing and using apps off, ends what goes on in
+  them, and stays so until the person turns it on again, which asks them on the Mac.
 - **A Mac has one app and one service**, however many projects it is connected to. macOS starts the app, the app
   starts the keeper (`host/keeper.ts`, in `~/.zerops-mate/computer/keeper`), and that keeps a program running for each
   project. Every project brings its own copy of both as it updates, and the newest stays: `build.sh` stamps the app
   with its time, `KEEPER_VERSION` in `host/service.ts` numbers the keeper. A newer keeper waits for the next sign-in;
   a newer app restarts with it whatever every Mate runs on that Mac, so it waits until none runs anything there.
 - **Build the tools** (`connector/build-tools.sh` writes `tools.tgz`) when one of them or `AGENT_DEVICE_VERSION`
-  changes. They lie beside the app and run under its permission, so a new build should ask nobody. The next one makes the picture
-  program (`connector/window-stream.swift`) say its window's number with each picture; its first step is a try on a test
-  Mac of whether what a person allowed outlives such an update, because nobody has seen that. One of them, `own`, does the
+  changes. They lie beside the app and run under its permission, so a new build asks nobody. One of them, `own`, does the
   opposite: it starts what the Mate runs (`computer run`) without that permission, so only `computer device` sees
   the screen and other apps.
 - **The Mate's folder is where it works, not a lock.** What it runs starts in `~/ZeropsMate/<project>` and uses the
@@ -56,26 +60,26 @@ because a Mate's container cannot build it.
   taken off again five minutes after their last touch; a low priority on Windows and Linux.
 - **What a finished run said stays** in the program's `runs` for its next start, the newest 30.
 - **The person sees and presses one thing.** The tab shows a window only while it is open, on this desktop or another, and the Mate works
-  with its app, and a press goes into that window or nowhere (`host/window.ts`, `host/apps.ts`). Of two windows of one app in the very
-  same spot, a picture may name the other one for a moment after they change.
+  with its app, and a press goes into that window or nowhere (`host/window.ts`, `host/apps.ts`). Each picture names
+  its window (`connector/window-stream.swift`), so of two in the very same spot a press never goes into the other one.
 - **On Windows** the Run key holds one value per project, `io.zerops.mate.computer.<project>`. It opens the
   `Zerops Mate Connector.lnk` in the project's folder, so the Startup list shows that name; a connection from before
   gets it when its program updates.
-- **What the missing certificate costs.** An app downloaded in a browser is refused by Gatekeeper; the line the
-  person pastes in a terminal is not. Login Items calls the item one of an unidentified developer. Any program of
-  the same person can start the app, and so use its permission, because what the app starts lies outside it.
+- **What the missing Apple certificate costs.** An app downloaded in a browser is refused by Gatekeeper; the line the
+  person pastes in a terminal is not. Login Items calls the item one of an unidentified developer.
 
 ## The day the certificate comes
 
-An Apple Developer ID makes macOS remember the permission by the team and the app's id instead of its bytes. The
-first signed build asks everybody once more; no later one does.
+An Apple Developer ID tells people whose app it is, and Gatekeeper takes it. What a person allowed it does not keep
+better than our own certificate does, and changing to it asks everybody once more: macOS knows the app by the
+certificate. So change once, together with step 2.
 
-1. In `connector/build.sh` sign with `Developer ID Application` and `--timestamp` in place of `--sign -`, notarize
+1. In `connector/build.sh` sign with `Developer ID Application` and `--timestamp` in place of our certificate, notarize
    the app (`xcrun notarytool submit --wait`) and staple the answer (`xcrun stapler staple`). The key stays in the
    Mac's keychain, never in the repository. Sign the programs of `build-tools.sh` the same way.
-2. In the same build put Node.js, the program and the tools inside the app, and have `launcher.c` start only
-   those. Then no other program can use the permission, and an update replaces the whole app.
-3. In `host/macApp.ts` stop taking the permissions back when the app is replaced (`forgetPermissions` in
-   `placeApp`): that is right only while each build is a new app to macOS. Keep it once, for the unsigned one.
-4. Prove it on a Mac with Gatekeeper on: a new connection, an unsigned one that updates and is asked once, and a
-   second signed build that is asked nothing.
+2. In the same build put Node.js, the program and the tools inside the app, and have `launcher.c` check the app's seal and
+   start only those. An update then replaces the whole app.
+3. In `host/macApp.ts` put the new rule in place of `OUR_CERTIFICATE`. `placeApp` then finds by itself that the app
+   before is another one to macOS, takes the old answers back once, and the page says why the Mac asks.
+4. Prove it on a Mac with Gatekeeper on: a new connection, one signed with our own certificate that updates and is asked
+   once, and a second build that is asked nothing.

@@ -1,8 +1,8 @@
 // The program macOS knows as "Zerops Mate Connector": it starts the connector of one project and waits
 // for it, so its questions and lists show this app's name and icon instead of `node`.
 //
-// macOS remembers a permission by the hash of these exact bytes, because the app has no Apple certificate.
-// Every change here therefore asks each person again: keep what may change in program.mjs.
+// macOS keeps a person's permissions for every app of this name signed with our certificate (`build.sh`),
+// so a change here asks nobody again. Keep what may change in program.mjs all the same.
 //
 // Whatever this starts can use the person's permission. So it takes a project's id and nothing else, looks
 // only in the person's own ~/.zerops-mate, and passes on no variable that could load other code.

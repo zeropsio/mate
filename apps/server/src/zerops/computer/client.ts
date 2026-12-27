@@ -42,6 +42,10 @@ export const updateWaits = (state: HostState, newest: string | undefined): boole
   state.appWaits === true ||
   (newest !== undefined && state.program !== newest && state.runs.length > 0);
 
+/** Whether what kept it waiting has ended, so it goes there now. */
+export const updateDue = (state: HostState, newest: string | undefined): boolean =>
+  newest !== undefined && state.program !== newest && state.runs.length === 0;
+
 export type Session = NodeHttp2.ClientHttp2Session;
 
 /** A session on the link, or nothing while no computer is connected. */

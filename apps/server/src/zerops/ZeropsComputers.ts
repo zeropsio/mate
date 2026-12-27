@@ -46,6 +46,7 @@ import {
   forgetComputer,
   openCurrentLink,
   packedDigest,
+  updateDue,
   updateWaits,
   openLink,
   type Session,
@@ -219,7 +220,15 @@ export const make = (options: ZeropsComputersOptions) =>
           let shown:
             | { readonly items: ReadonlyArray<HostMade>; readonly fiber: Fiber.Fiber<unknown> }
             | undefined;
-          yield* Stream.runForEach(link.states, (state) =>
+          // Only one that waited goes again: a computer that did not take it would be asked without end.
+          let waited = false;
+          let due = false;
+          const states = Stream.takeWhile(link.states, (state) => {
+            due = waited && updateDue(state, packedDigest());
+            waited ||= updateWaits(state, packedDigest());
+            return !due;
+          });
+          yield* Stream.runForEach(states, (state) =>
             Effect.gen(function* () {
               const app = state.computer.apps === "on" ? state.app : undefined;
               // First, so that no picture of the app before stands under this one.
@@ -249,6 +258,7 @@ export const make = (options: ZeropsComputersOptions) =>
               }
             }),
           );
+          return due;
         }),
       );
 
@@ -256,12 +266,14 @@ export const make = (options: ZeropsComputersOptions) =>
     const attend = ({ id, computer }: ComputerRecord, changed: Queue.Dequeue<void>) =>
       Effect.gen(function* () {
         while (true) {
-          yield* Effect.scoped(
+          const due = yield* Effect.scoped(
             Effect.gen(function* () {
               const link = yield* options.openLink(id);
-              if (link !== undefined) yield* follow(id, link);
+              return link !== undefined && (yield* follow(id, link));
             }),
           );
+          // Opened anew, the link brings it the newest program.
+          if (due) continue;
           windowless.delete(id);
           yield* hear(id, quiet(heard.get(id)?.computer ?? computer, "away"));
           yield* Queue.take(changed);

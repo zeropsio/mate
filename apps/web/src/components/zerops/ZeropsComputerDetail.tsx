@@ -579,7 +579,7 @@ function RightNow({
                 <ClockIcon />
               </LogoTile>
             }
-            line="A newer Zerops Mate Connector starts there once your Mates have nothing running."
+            line={`A newer Zerops Mate Connector starts there once your Mates have nothing running.${one.computer.asksAgain === true ? ` ${ASKS_AGAIN}` : ""}`}
             lineWraps
             title="An update is waiting"
           />
@@ -611,6 +611,10 @@ function RightNow({
     </PanelGroup>
   );
 }
+
+/** Why a Mac asks for what the person allowed before, said before it does. */
+const ASKS_AGAIN =
+  "Your Mac took every update for a new app, so it asks you once more; from now on, updates keep what you allow.";
 
 const JPEG = (base64: string) => `data:image/jpeg;base64,${base64}`;
 
@@ -782,7 +786,7 @@ function AppsRow({ one, onAct }: { readonly one: ComputerView; readonly onAct: C
     setTurning(true);
     void onAct({ kind: "apps", on }).finally(() => setTurning(false));
   };
-  const { apps, settingUp = false, missing, system, listedAs } = one.computer;
+  const { apps, asksAgain, settingUp = false, missing, system, listedAs } = one.computer;
   const yours = YOURS[system];
   const here = one.presence === "here";
   const line =
@@ -796,8 +800,8 @@ function AppsRow({ one, onAct }: { readonly one: ComputerView; readonly onAct: C
             : `Answer the question on ${yours}.`
           : apps === "blocked"
             ? // The app is in none of the lists before the press has macOS ask for it.
-              `${turning ? "In" : "Press Check again, then in"} System Settings on ${yours}, ${allowWords(listedName(listedAs), missing)}`
-            : `It can open apps, look at their windows, click and type. ${YOUR_APPS}`;
+              `${asksAgain === true ? `${ASKS_AGAIN} ` : ""}${turning ? "In" : "Press Check again, then in"} System Settings on ${yours}, ${allowWords(listedName(listedAs), missing)}`
+            : `It can open apps, look at their windows, click and type. ${YOUR_APPS}${system === "mac" ? " Stop Sharing in its menu bar turns this off too." : ""}`;
   // What the system still wants from the person wears the mark of what waits on them.
   const asks = here && ((apps === "asking" && !settingUp) || apps === "blocked");
   const waiting = turning || (here && apps === "asking");

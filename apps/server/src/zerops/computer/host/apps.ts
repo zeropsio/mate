@@ -6,7 +6,8 @@
  * Off until the person allows it on the Mac itself: turning it on asks there, never only in Mate, so
  * nothing in the container can allow it. An opened app is the person's own app, not held to the
  * Mate's folder, which is what the question says. macOS then asks for two permissions for the app that
- * started the program (`macApp.ts`), and keeps them across updates.
+ * started the program (`macApp.ts`), and keeps them for every later one we signed. Stop Sharing in the
+ * Mac's menu bar is the person's no to all of it: it turns this off.
  *
  * @module computer/host/apps
  */
@@ -40,6 +41,8 @@ export const AGENT_DEVICE_VERSION = "0.21.24";
 const IDLE_SECONDS = 60;
 /** The word that goes ahead while the person works, with their say-so. */
 export const WHILE_IN_USE = "--while-in-use";
+
+const TURNED_OFF = "The person turned seeing and using apps off meanwhile, so this did not finish.";
 
 /** What an app needs: `control` reads and presses its window, `screen` pictures it. */
 type Permission = "control" | "screen";
@@ -77,14 +80,16 @@ const output = (
   args: ReadonlyArray<string>,
   env?: NodeJS.ProcessEnv,
   timeout = 60_000,
+  started: (child: NodeChildProcess.ChildProcess) => void = () => {},
 ) =>
   new Promise<{ readonly ok: boolean; readonly stdout: string }>((resolve) => {
-    NodeChildProcess.execFile(
+    const child = NodeChildProcess.execFile(
       file,
       [...args],
       { env: env ?? process.env, timeout, maxBuffer: 16 * 1024 * 1024 },
       (error, stdout) => resolve({ ok: error === null, stdout: String(stdout) }),
     );
+    started(child);
   });
 
 /** Seconds since the last keyboard or mouse input, from ioreg's HIDIdleTime (nanoseconds). */
@@ -261,6 +266,8 @@ export interface AppsOptions {
   /** Keeps the person's answer. */
   readonly keep: (allowed: boolean) => void;
   readonly changed: () => void;
+  /** macOS withholds nothing. */
+  readonly granted: () => void;
 }
 
 export const makeApps = (options: AppsOptions) => {
@@ -299,6 +306,16 @@ export const makeApps = (options: AppsOptions) => {
 
   /** What does something in an app for the Mate just now. */
   const commands = new Set<NodeChildProcess.ChildProcess>();
+  const runsNow = (child: NodeChildProcess.ChildProcess) => {
+    commands.add(child);
+    child.on("exit", () => commands.delete(child));
+  };
+  /** What was asked before the person turned it off never acts after it, also once it is on again. */
+  let offs = 0;
+  const until = (may: () => boolean): (() => boolean) => {
+    const at = offs;
+    return () => at === offs && may();
+  };
 
   const startDaemon = () => {
     if (daemon !== undefined || options.stopped()) return;
@@ -426,6 +443,7 @@ export const makeApps = (options: AppsOptions) => {
     }
     if (mine !== turn) return;
     if (lacking.length > 0) return say("blocked", lacking);
+    options.granted();
     say("setting-up");
     await first;
     // An install that failed while the person answered is tried once more.
@@ -470,7 +488,8 @@ export const makeApps = (options: AppsOptions) => {
 
   /** The Mate works with `next`, or on with the app it opened last. */
   const work = (next = app) => {
-    if (next === undefined) return;
+    // What ends after the person turned it off leaves no app open.
+    if (next === undefined || status !== "on") return;
     const shown = working ? app : undefined;
     app = next;
     workedAt = Date.now();
@@ -484,14 +503,22 @@ export const makeApps = (options: AppsOptions) => {
     working = false;
   };
 
+  /** What the Mate does in apps ends, and the apps are the person's. */
+  const halt = () => {
+    for (const child of commands) child.kill();
+    stopDaemon();
+    mine.clear();
+    leaveApp();
+  };
+
   const setAllowed = async (allowed: boolean, mate?: string) => {
     turn += 1;
     const mine = turn;
     if (!allowed) {
-      stopDaemon();
-      leaveApp();
+      offs += 1;
       options.keep(false);
       say("off");
+      halt();
       return;
     }
     // Allowed already, macOS withholds something or it still gets ready: the press asks nothing.
@@ -537,8 +564,7 @@ export const makeApps = (options: AppsOptions) => {
         env: runEnv,
         stdio: ["ignore", "pipe", "pipe"],
       });
-      commands.add(child);
-      child.on("exit", () => commands.delete(child));
+      runsNow(child);
       let stdout = "";
       child.stdout.on("data", (bytes: Buffer) => {
         stdout = (stdout + bytes.toString("utf8")).slice(-4_000);
@@ -595,7 +621,8 @@ export const makeApps = (options: AppsOptions) => {
     },
     work: () => work(),
     /** A press in the tab: into the window its picture showed, or nowhere. */
-    press: async (press: Press, may: () => boolean): Promise<Pressed> => {
+    press: async (press: Press, notStopped: () => boolean): Promise<Pressed> => {
+      const may = until(notStopped);
       const no = refused();
       if (no !== undefined) return { refused: no };
       // First, so that the window is looked up right before the press, not before a wait.
@@ -609,8 +636,10 @@ export const makeApps = (options: AppsOptions) => {
         shown === press.app ? await appNow(shown) : { bundle: undefined, windows: [] };
       const window = pickWindow(windows.filter((one) => one.onscreen));
       const gone = pressRefused(press, shown, window, picturedWindow);
-      if (!may())
-        return back({ refused: "This computer is stopped, so nothing was pressed.", drop: true });
+      if (!may()) {
+        const why = notStopped() ? "Apps are turned off there now" : "This computer is stopped";
+        return back({ refused: `${why}, so nothing was pressed.`, drop: true });
+      }
       if (gone !== undefined) return back({ refused: gone, drop: true });
       if (bundle === undefined) {
         return back({
@@ -625,6 +654,8 @@ export const makeApps = (options: AppsOptions) => {
         NodePath.join(tools, "agent-device-macos-helper"),
         [...words, "--bundle-id", bundle],
         env,
+        undefined,
+        runsNow,
       );
       options.screen.done(true);
       if (may()) work();
@@ -639,7 +670,8 @@ export const makeApps = (options: AppsOptions) => {
       picturedWindow = window;
     },
     streamer: () => (NodeFS.existsSync(streamer) ? streamer : undefined),
-    open: async (cwd: string, name: string, to: NodeStream.Writable, may: () => boolean) => {
+    open: async (cwd: string, name: string, to: NodeStream.Writable, notStopped: () => boolean) => {
+      const may = until(notStopped);
       if (!may()) return finish(to, NOT_ALLOWED_EXIT, STOPPED_WORDS);
       const no = refused();
       if (no !== undefined) return finish(to, NOT_ALLOWED_EXIT, no);
@@ -676,14 +708,20 @@ export const makeApps = (options: AppsOptions) => {
       options.screen.done(false);
       const opened = stdout.trim().split("\n").at(-1);
       const now = code === 0 && opened ? (await running(build)).others : [];
-      if (!may()) return finish(to, STOPPED_CODE, STOPPED_WORDS);
+      if (!notStopped()) return finish(to, STOPPED_CODE, STOPPED_WORDS);
+      if (!may()) return finish(to, NOT_ALLOWED_EXIT, refused() ?? TURNED_OFF);
       if (code === 0 && opened) {
         for (const pid of now) if (!others.includes(pid)) mine.add(pid);
         work(opened);
       }
       finish(to, code);
     },
-    device: async (words: ReadonlyArray<string>, to: NodeStream.Writable, may: () => boolean) => {
+    device: async (
+      words: ReadonlyArray<string>,
+      to: NodeStream.Writable,
+      notStopped: () => boolean,
+    ) => {
+      const may = until(notStopped);
       if (!may()) return finish(to, NOT_ALLOWED_EXIT, STOPPED_WORDS);
       const no = refused();
       if (no !== undefined) return finish(to, NOT_ALLOWED_EXIT, no);
@@ -703,7 +741,8 @@ export const makeApps = (options: AppsOptions) => {
         : ["--platform", "macos"];
       const { code, stdout } = await tell(may, options.node, [cli, ...args, ...platform], to, env);
       if (moves) options.screen.done(true);
-      if (!may()) return finish(to, STOPPED_CODE, STOPPED_WORDS);
+      if (!notStopped()) return finish(to, STOPPED_CODE, STOPPED_WORDS);
+      if (!may()) return finish(to, NOT_ALLOWED_EXIT, refused() ?? TURNED_OFF);
       // Also where nothing answered to it: the Mate is done with the app either way.
       if (args[0] === "close") leaveApp();
       else if (code === 0 && moves) work(openedApp(args));
@@ -718,13 +757,7 @@ export const makeApps = (options: AppsOptions) => {
           : undefined,
       );
     },
-    /** The person stopped the Mate here: what it does in apps ends, and the apps are theirs. */
-    halt: () => {
-      for (const child of commands) child.kill();
-      stopDaemon();
-      mine.clear();
-      leaveApp();
-    },
+    halt,
     /** What `halt` ended starts again, once the person let the Mate go on. */
     goOn: () => {
       if (status !== "on" && status !== "setting-up") return;

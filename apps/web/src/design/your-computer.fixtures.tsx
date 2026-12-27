@@ -238,6 +238,18 @@ export const yourComputerFixtures: Record<
       }),
     ),
   ),
+  "apps-asks-again": page(
+    view(
+      one("mac", {
+        ...macBook,
+        version: "27.2",
+        apps: "blocked",
+        missing: ["Device Control and Data Access", "Screen & System Audio Recording"],
+        listedAs: "Zerops Mate Connector",
+        asksAgain: true,
+      }),
+    ),
+  ),
   "apps-on": page(view(mac({}, "on"))),
   windows: page(view(one("pc", studioPc))),
   "running-made": page(view(mac({ runs: [render], made }, "on"))),

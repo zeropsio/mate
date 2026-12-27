@@ -20,6 +20,11 @@ export default {
       label: "A Mac on 27.3, where the app is added by hand",
       group: "One computer",
     },
+    {
+      id: "apps-asks-again",
+      label: "A Mac asking once more after an update",
+      group: "One computer",
+    },
     { id: "apps-on", label: "A Mac, apps on", group: "One computer" },
     {
       id: "windows",

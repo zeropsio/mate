@@ -10,7 +10,7 @@
  * - `{"type":"tick"}`: nothing changed since the last frame.
  *
  * The streamer (`connector/window-stream.swift`) follows the window as it changes. Without it, or when it stops,
- * or while it would show a window behind another one of the app, one capture at a time is taken,
+ * or while it would show a closed window that lingers, one capture at a time is taken,
  * silently: `screencapture -x -o -l <window>` raises nothing.
  *
  * @module computer/host/window
@@ -25,14 +25,10 @@ const LONGEST_SIDE = 1600;
 const STREAMER_FPS = 12;
 const CAPTURE_EVERY_MS = 400;
 const RESOLVE_EVERY_MS = 2_000;
-/** The streamer turns to the window that came to the front within half a second. */
-const STREAMER_TURNS_MS = 600;
 const STEP_TIMEOUT_MS = 12_000;
 
 export interface HostWindow {
   readonly number: number;
-  /** Its place in the list the streamer reads, which macOS does not sort by what is in front. */
-  readonly listed?: number;
   readonly layer: number;
   readonly onscreen: boolean;
   /** It stands on one of the person's desktops, in front of them or not: a closed one lingers on none. */
@@ -82,7 +78,7 @@ const WINDOWS_JXA = [
   "  for (var j = 0; j < sorted.length; j++) {",
   "    var w = sorted[j].w;",
   "    if (w.kCGWindowOwnerPID !== pid || !w.kCGWindowBounds) continue;",
-  "    windows.push({ number: w.kCGWindowNumber, listed: sorted[j].at, layer: w.kCGWindowLayer, onscreen: !!w.kCGWindowIsOnscreen, standing: !!w.kCGWindowIsOnscreen || (w.kCGWindowLayer === 0 && standing(w.kCGWindowNumber)), alpha: w.kCGWindowAlpha === undefined ? 1 : w.kCGWindowAlpha,",
+  "    windows.push({ number: w.kCGWindowNumber, layer: w.kCGWindowLayer, onscreen: !!w.kCGWindowIsOnscreen, standing: !!w.kCGWindowIsOnscreen || (w.kCGWindowLayer === 0 && standing(w.kCGWindowNumber)), alpha: w.kCGWindowAlpha === undefined ? 1 : w.kCGWindowAlpha,",
   "      bounds: { x: w.kCGWindowBounds.X, y: w.kCGWindowBounds.Y, width: w.kCGWindowBounds.Width, height: w.kCGWindowBounds.Height } });",
   "  }",
   "  return JSON.stringify({ running: true, bundle: bundle, windows: windows });",
@@ -103,10 +99,6 @@ export const pickWindow = (windows: ReadonlyArray<HostWindow>): HostWindow | und
   );
   return usable.find((window) => window.onscreen) ?? usable[0];
 };
-
-/** The one the streamer shows by the same rule: with two windows open it may not be the one in front. */
-export const streamedWindow = (windows: ReadonlyArray<HostWindow>): HostWindow | undefined =>
-  pickWindow([...windows].sort((one, other) => (one.listed ?? 0) - (other.listed ?? 0)));
 
 /** A JPEG's pixel size from its own header; undefined for anything else. */
 export const jpegSize = (
@@ -152,7 +144,7 @@ export const appNow = async (
 
 /**
  * What there is to show: a closed window may linger, one on another desktop is as open as before.
- * `streamed`: the streamer shows this very one.
+ * `streamed`: the streamer, which knows no closed one from an open one, shows this very one.
  */
 const windowOf = async (
   app: string,
@@ -165,67 +157,51 @@ const windowOf = async (
   );
   return window === undefined
     ? "no-window"
-    : { ...window, streamed: streamedWindow(found.windows)?.number === window.number };
+    : { ...window, streamed: pickWindow(found.windows)?.number === window.number };
 };
 
 interface StreamerHead {
   readonly type?: string;
   readonly size?: number;
-  readonly bounds?: HostWindow["bounds"];
+  readonly bounds?: HostWindow["bounds"] & { readonly window: number };
 }
 
-/**
- * Whole messages out of what the streamer writes, so stopping it never leaves half of one. It does not
- * say which window it shows, so its frames name the one last `seen` in it: when that was another, the
- * last frame goes out again under the right number, since a still window sends no next one.
- */
-export const makeNamedFrames = (heard: (head: StreamerHead) => void) => {
+/** Whole messages out of what the streamer writes, so stopping it never leaves half of one. */
+export const makeWhole = (heard: (head: StreamerHead) => void) => {
   let rest = Buffer.alloc(0);
-  let window: number | undefined;
-  let last: { readonly head: StreamerHead; readonly bytes: Buffer } | undefined;
-  const named = ({ head, bytes }: NonNullable<typeof last>): Buffer => {
-    const { bounds } = head;
-    const said = bounds === undefined ? head : { ...head, bounds: { ...bounds, window } };
-    return Buffer.concat([Buffer.from(`${JSON.stringify(said)}\n`), bytes]);
-  };
-  return {
-    push: (chunk: Buffer): Buffer => {
-      rest = Buffer.concat([rest, chunk]);
-      const messages: Buffer[] = [];
-      while (true) {
-        const line = rest.indexOf(0x0a);
-        if (line < 0) break;
-        const head = JSON.parse(rest.toString("utf8", 0, line)) as StreamerHead;
-        const end = line + 1 + (head.size ?? 0);
-        if (rest.length < end) break;
-        heard(head);
-        const message = { head, bytes: rest.subarray(line + 1, end) };
-        // Of a window that closed nothing is sent again.
-        if (head.type !== "tick") last = head.bounds === undefined ? undefined : message;
-        messages.push(named(message));
-        rest = rest.subarray(end);
-      }
-      return Buffer.concat(messages);
-    },
-    /** The picture is of this window: the last frame again when it went out under another number. */
-    seen: (number: number): Buffer | undefined => {
-      if (window === number) return undefined;
-      window = number;
-      return last === undefined ? undefined : named(last);
-    },
+  return (chunk: Buffer): Buffer => {
+    rest = Buffer.concat([rest, chunk]);
+    let whole = 0;
+    while (true) {
+      const line = rest.indexOf(0x0a, whole);
+      if (line < 0) break;
+      const head = JSON.parse(rest.toString("utf8", whole, line)) as StreamerHead;
+      const end = line + 1 + (head.size ?? 0);
+      if (rest.length < end) break;
+      heard(head);
+      whole = end;
+    }
+    const messages = rest.subarray(0, whole);
+    rest = rest.subarray(whole);
+    return messages;
   };
 };
 
-/** Through the streamer until the asker leaves, the window does or another is in front ("hidden"), or it stops. */
+/** How the streamer ends when the person pressed Stop Sharing in the Mac's menu bar. */
+const UNSHARED_EXIT = 76;
+
+/**
+ * Through the streamer until the asker leaves, the window does or another is in front ("hidden"), the
+ * person stops the sharing ("unshared"), or it stops.
+ */
 const throughStreamer = (
   streamer: string,
   app: string,
   offScreenToo: boolean,
-  started: number,
   to: NodeStream.Writable,
   seen: (window: number) => void,
 ) =>
-  new Promise<"hidden" | "stopped">((resolve) => {
+  new Promise<"hidden" | "unshared" | "stopped">((resolve) => {
     const child = NodeChildProcess.spawn(
       streamer,
       [app, String(STREAMER_FPS), String(LONGEST_SIDE)],
@@ -237,7 +213,6 @@ const throughStreamer = (
     let ended = false;
     const leave = () => child.kill();
     const goOn = () => child.stdout.resume();
-    let before: number | undefined;
     let next: ReturnType<typeof setTimeout> | undefined;
     const lookIn = (ms: number) => {
       clearTimeout(next);
@@ -249,37 +224,31 @@ const throughStreamer = (
           hidden = true;
           return leave();
         }
-        const same = window.number === before;
-        before = window.number;
-        if (same) isOf(window.number);
-        lookIn(same ? RESOLVE_EVERY_MS : STREAMER_TURNS_MS);
+        lookIn(RESOLVE_EVERY_MS);
       });
     lookIn(RESOLVE_EVERY_MS);
     let place: string | undefined;
-    const frames = makeNamedFrames(({ bounds }) => {
-      if (bounds === undefined || JSON.stringify(bounds) === place) return;
-      // Another place may be another window: a dialog, or the one behind a closed one.
-      if (place !== undefined) lookIn(0);
-      place = JSON.stringify(bounds);
+    const whole = makeWhole(({ bounds }) => {
+      if (bounds === undefined) return;
+      seen(bounds.window);
+      const now = JSON.stringify(bounds);
+      // Another place or window: a dialog, or the one behind a closed one.
+      if (place !== undefined && now !== place) lookIn(0);
+      place = now;
     });
-    const isOf = (window: number) => {
-      const again = frames.seen(window);
-      seen(window);
-      if (again !== undefined && !ended && !hidden) to.write(again);
-    };
-    const end = () => {
+    const end = (code?: number | null) => {
       ended = true;
       clearTimeout(next);
       to.off("close", leave);
       to.off("drain", goOn);
-      resolve(hidden ? "hidden" : "stopped");
+      resolve(code === UNSHARED_EXIT ? "unshared" : hidden ? "hidden" : "stopped");
     };
-    child.on("error", end);
+    child.on("error", () => end());
     child.on("close", end);
     child.stdout.on("data", (chunk: Buffer) => {
-      if (before === undefined) isOf((before = started));
-      const messages = frames.push(chunk);
-      if (!hidden && messages.length > 0 && !to.write(messages)) child.stdout.pause();
+      if (hidden) return;
+      const messages = whole(chunk);
+      if (messages.length > 0 && !to.write(messages)) child.stdout.pause();
     });
     to.on("close", leave);
     to.on("drain", goOn);
@@ -288,7 +257,7 @@ const throughStreamer = (
 /**
  * The app's window for as long as the asker stays: for the tab only one that is open, on whichever
  * desktop; the Mate's own look takes one `offScreenToo`. `seen` hears which
- * window the picture is of.
+ * window the picture is of. "unshared": the person stopped it on the Mac, so no other way is tried.
  */
 export const streamWindow = async (
   app: string,
@@ -296,7 +265,7 @@ export const streamWindow = async (
   offScreenToo: boolean,
   to: NodeStream.Writable,
   seen: (window: number) => void = () => {},
-): Promise<void> => {
+): Promise<"unshared" | undefined> => {
   let open = true;
   to.on("close", () => {
     open = false;
@@ -321,7 +290,7 @@ export const streamWindow = async (
       window = await windowOf(app, offScreenToo);
       resolvedAt = Date.now();
       // The asker left meanwhile: nothing starts for them.
-      if (!open) return;
+      if (!open) return undefined;
     }
     if (typeof window === "string") {
       last = undefined;
@@ -333,8 +302,9 @@ export const streamWindow = async (
     if (live !== undefined && window.streamed) {
       said = "";
       last = undefined;
-      if ((await throughStreamer(live, app, offScreenToo, window.number, to, seen)) === "stopped")
-        live = undefined;
+      const ended = await throughStreamer(live, app, offScreenToo, to, seen);
+      if (ended === "unshared") return ended;
+      if (ended === "stopped") live = undefined;
       resolvedAt = 0;
       continue;
     }
@@ -375,4 +345,5 @@ export const streamWindow = async (
     }
     await sleep(CAPTURE_EVERY_MS);
   }
+  return undefined;
 };

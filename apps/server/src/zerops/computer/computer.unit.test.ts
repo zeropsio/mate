@@ -14,17 +14,18 @@ import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 
 import { admit, arrived } from "./attach.ts";
-import { forgetComputer, saidWhy, updateWaits } from "./client.ts";
+import { forgetComputer, saidWhy, updateDue, updateWaits } from "./client.ts";
 import { misplaced } from "./host/beside.ts";
 import { confine } from "./host/confine.ts";
 import { copyName } from "./copyName.ts";
 import { filesOf, newestMade, plan, receive, wanted } from "./host/files.ts";
+import { ruleIn } from "./host/macApp.ts";
 import { labelOf, makeRuns } from "./host/runs.ts";
 import { makeScreen } from "./host/screen.ts";
 import { isFront, listOf, personWorking, pressRefused, withheldIn, workOver } from "./host/apps.ts";
 import { keepAnswer, readSettings, writeSettings } from "./host/settings.ts";
 import { makeStop } from "./host/stop.ts";
-import { makeNamedFrames, pickWindow, streamedWindow } from "./host/window.ts";
+import { makeWhole } from "./host/window.ts";
 import {
   ATTACH_ELSEWHERE,
   ATTACH_FORGOTTEN,
@@ -800,6 +801,24 @@ it("YC-UPDATEWAITS: A computer whose work keeps a newer connector waiting says s
   expect(updateWaits({ ...state, appWaits: true }, "old")).toBe(true);
 });
 
+// witness: apps/server/src/zerops/computer/host/macApp.ts | /^(?:# )?designated → /^designated
+it("YC-KNOWNAPP: What macOS knows an app by is read for a signed one and for one from before; breaks: an update takes back a permission it could keep, or leaves a dead entry in the Mac's lists", () => {
+  const ours = `identifier "io.zerops.mate.connector" and certificate leaf = H"e9"`;
+  expect(ruleIn(`designated => ${ours}\n`)).toBe(ours);
+  expect(ruleIn(`# designated => cdhash H"3a"\n`)).toBe(`cdhash H"3a"`);
+  expect(ruleIn("")).toBeUndefined();
+});
+
+// witness: apps/server/src/zerops/computer/client.ts | state.program !== newest && state.runs.length === 0 → state.program === newest && state.runs.length === 0
+it("YC-UPDATEDUE: A newer connector goes to a computer as soon as its work there ends; breaks: the page says no update waits and none ever came", () => {
+  const state = { computer, runs: [], made: [], inUse: false, program: "old" };
+  const busy = { ...state, runs: [{ id: "1", label: "npm run dev", startedAt: 0 }] };
+  expect(updateDue(busy, "new")).toBe(false);
+  expect(updateDue(state, "new")).toBe(true);
+  expect(updateDue(state, "old")).toBe(false);
+  expect(updateDue(state, undefined)).toBe(false);
+});
+
 // witness: apps/server/src/zerops/computer/wire.ts | !asked.headersSent && !asked.closed → !asked.headersSent && !asked.destroyed
 it("YC-CUTPASSED: A copy cut on the computer is cut for whoever asked, and the link to the computer stays; breaks: Stop in the middle of a copy reads as a computer that went away", () => {
   const passed = Object.assign(new NodeStream.PassThrough(), { close: () => {} });
@@ -906,28 +925,21 @@ it.effect(
     }),
 );
 
-// witness: apps/server/src/zerops/computer/host/window.ts | return last === undefined ? undefined : named(last); → return undefined;
-it("YC-NAMED: Each picture names the window it is of, a still one too once another took its place; breaks: words typed on one document go into another that stands in the same spot, or a still window never takes a word", () => {
-  const frame = (picture: string) =>
+// witness: apps/server/src/zerops/computer/host/window.ts | if (rest.length < end) break; → if (rest.length < 0) break;
+it("YC-NAMED: Each picture reaches the page whole, and a press knows the window it was of; breaks: half a picture stands there, or words typed on one document go into another", () => {
+  const frame = (picture: string, window: number) =>
     Buffer.from(
-      `${JSON.stringify({ type: "frame", size: picture.length, bounds: { x: 1 } })}\n${picture}`,
+      `${JSON.stringify({ type: "frame", size: picture.length, bounds: { x: 1, window } })}\n${picture}`,
     );
-  const read = (sent: Buffer | undefined) => {
-    const [head = "", picture] = (sent ?? "{}").toString().split("\n");
-    return [(JSON.parse(head) as { bounds?: object }).bounds, picture];
-  };
-  const frames = makeNamedFrames(() => {});
-  frames.seen(7);
-  const first = frame("letter");
-  expect(frames.push(first.subarray(0, 45)).length).toBe(0);
-  expect(read(frames.push(first.subarray(45)))).toEqual([{ x: 1, window: 7 }, "letter"]);
-  expect(frames.seen(7)).toBeUndefined();
-  // Another in its place, not looked at yet: named as the old one, so a press on it is refused.
-  expect(read(frames.push(frame("budget")))).toEqual([{ x: 1, window: 7 }, "budget"]);
-  expect(read(frames.seen(8))).toEqual([{ x: 1, window: 8 }, "budget"]);
-  // Closed: its picture never comes back as the next one's.
-  frames.push(Buffer.from('{"type":"state","status":"no-window"}\n'));
-  expect(frames.seen(9)).toBeUndefined();
+  const seen: Array<number | undefined> = [];
+  const whole = makeWhole(({ bounds }) => seen.push(bounds?.window));
+  const first = frame("letter", 7);
+  expect(whole(first.subarray(0, first.length - 2)).length).toBe(0);
+  expect(seen).toEqual([]);
+  const next = frame("budget", 8);
+  const both = whole(Buffer.concat([first.subarray(first.length - 2), next]));
+  expect(both.equals(Buffer.concat([first, next]))).toBe(true);
+  expect(seen).toEqual([7, 8]);
 });
 
 // witness: apps/server/src/zerops/computer/host/apps.ts | if (app !== press.app || window === undefined) { → if (window === undefined) {
@@ -949,13 +961,6 @@ it("YC-PRESS: A press goes into the window its picture showed or nowhere; breaks
   expect(pressRefused(typed, "Mail", window, 7)).toBeUndefined();
   // The first is back, but the other was pictured between: its picture may have gone out under 7.
   expect(pressRefused(typed, "Mail", window, 8)?.includes("changed")).toBe(true);
-  // The streamer's list is not sorted by what is in front, so it may show the window behind.
-  const listed = { layer: 0, onscreen: true, bounds };
-  const both = [
-    { ...listed, number: 8, listed: 1 },
-    { ...listed, number: 7, listed: 0 },
-  ];
-  expect([pickWindow(both)?.number, streamedWindow(both)?.number]).toEqual([8, 7]);
 });
 
 // witness: apps/server/src/zerops/computer/host/apps.ts | (personInIt && sinceCommand > LEFT_TO_PERSON_MS) → false

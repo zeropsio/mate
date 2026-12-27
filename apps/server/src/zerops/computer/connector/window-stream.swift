@@ -3,8 +3,9 @@
 // window-stream <app: bundle id, name or .app path> [frames per second] [longest side in pixels]
 //
 // Writes to stdout, for each message, a JSON header line and then the bytes it announces. A frame
-// only when the window's picture changed; a state when the app or its window is missing; a tick after
-// a second of silence. Exits 77 when macOS refuses the capture.
+// only when the window's picture changed, with the window's number in its `bounds`; a state when the app or its window is missing; a tick after
+// a second of silence. Exits 77 when macOS refuses the capture, 76 when the person pressed the Mac's
+// own Stop Sharing.
 import AppKit
 import CoreImage
 import CoreMedia
@@ -12,6 +13,7 @@ import Foundation
 @preconcurrency import ScreenCaptureKit
 
 let noCaptureExit: Int32 = 77
+let unsharedExit: Int32 = 76
 let arguments = CommandLine.arguments
 guard arguments.count >= 2, !arguments[1].isEmpty else {
   FileHandle.standardError.write(Data("usage: window-stream <app> [fps] [max side]\n".utf8))
@@ -58,7 +60,10 @@ func findApp() -> NSRunningApplication? {
 /// off it; tiny and invisible helper windows never count. The same rule as the program's pickWindow.
 func resolve() -> (status: String?, pick: Pick?) {
   guard let app = findApp() else { return ("no-app", nil) }
-  let info = (CGWindowListCopyWindowInfo([.optionAll], kCGNullWindowID) as? [[String: Any]]) ?? []
+  let all = (CGWindowListCopyWindowInfo([.optionAll], kCGNullWindowID) as? [[String: Any]]) ?? []
+  // Only the list of what is on screen comes sorted front to back.
+  let front = (CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]]) ?? []
+  let info = front + all
   var usable: [(pick: Pick, onscreen: Bool)] = []
   for window in info {
     guard (window[kCGWindowOwnerPID as String] as? Int).map({ pid_t($0) }) == app.processIdentifier,
@@ -76,16 +81,18 @@ func resolve() -> (status: String?, pick: Pick?) {
   return pick == nil ? ("no-window", nil) : (nil, pick)
 }
 
-func refused(_ error: Error) -> Bool {
+func isError(_ error: Error, _ code: SCStreamError.Code) -> Bool {
   let error = error as NSError
-  return error.domain == SCStreamErrorDomain && error.code == SCStreamError.Code.userDeclined.rawValue
+  return error.domain == SCStreamErrorDomain && error.code == code.rawValue
 }
 
 final class Viewer: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked Sendable {
   private let frames = DispatchQueue(label: "io.zerops.mate.window-stream.frames")
   private let images = CIContext()
   private let lock = NSLock()
-  private var streamedBounds = CGRect.zero
+  /// The stream whose frames count, and what they show; a late one of the stream before is dropped.
+  private var shown: SCStream?
+  private var streamed: Pick?
   private var lastFrame: (jpeg: Data, width: Int, height: Int)?
   // Main queue only.
   private var stream: SCStream?
@@ -114,9 +121,9 @@ final class Viewer: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked Senda
     return configuration
   }
 
-  private func setBounds(_ bounds: CGRect) {
+  private func setStreamed(_ pick: Pick) {
     lock.lock()
-    streamedBounds = bounds
+    streamed = pick
     lock.unlock()
   }
 
@@ -125,6 +132,8 @@ final class Viewer: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked Senda
     current = nil
     lock.lock()
     lastFrame = nil
+    shown = nil
+    streamed = nil
     lock.unlock()
     guard let stream else { return }
     self.stream = nil
@@ -151,17 +160,17 @@ final class Viewer: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked Senda
     }
     if current.bounds == pick.bounds { return }
     self.current = pick
-    setBounds(pick.bounds)
+    setStreamed(pick)
     if current.bounds.size != pick.bounds.size, let stream {
       stream.updateConfiguration(configuration(for: pick.bounds.size)) { _ in }
     } else {
-      resendLast(at: pick.bounds)
+      resendLast(as: pick)
     }
   }
 
   private func start(_ pick: Pick) {
     current = pick
-    setBounds(pick.bounds)
+    setStreamed(pick)
     let started = generation
     Task {
       do {
@@ -178,6 +187,13 @@ final class Viewer: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked Senda
           configuration: self.configuration(for: pick.bounds.size),
           delegate: self)
         try stream.addStreamOutput(self, type: .screen, sampleHandlerQueue: self.frames)
+        // Another window came to the front meanwhile: this stream shows none of its frames.
+        let counts = await MainActor.run {
+          guard self.generation == started else { return false }
+          self.lock.withLock { self.shown = stream }
+          return true
+        }
+        guard counts else { return }
         try await stream.startCapture()
         DispatchQueue.main.async {
           if self.generation == started {
@@ -198,9 +214,13 @@ final class Viewer: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked Senda
   }
 
   private func failed(_ error: Error, generation started: Int) {
-    if refused(error) {
+    if isError(error, .userDeclined) {
       log("macOS refused the capture: \(error.localizedDescription)")
       exit(noCaptureExit)
+    }
+    if isError(error, .userStopped) {
+      log("the person stopped sharing")
+      exit(unsharedExit)
     }
     guard generation == started else { return }
     log("capture stopped: \(error.localizedDescription)")
@@ -211,7 +231,8 @@ final class Viewer: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked Senda
 
   func stream(_ stream: SCStream, didStopWithError error: Error) {
     DispatchQueue.main.async {
-      guard stream === self.stream else { return }
+      // The person's Stop counts from whichever stream it reaches first.
+      guard stream === self.stream || isError(error, .userStopped) else { return }
       self.failed(error, generation: self.generation)
     }
   }
@@ -235,27 +256,34 @@ final class Viewer: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked Senda
     let width = CVPixelBufferGetWidth(pixels)
     let height = CVPixelBufferGetHeight(pixels)
     lock.lock()
-    let bounds = streamedBounds
+    guard stream === shown, let pick = streamed else {
+      lock.unlock()
+      return
+    }
     let same = lastFrame?.jpeg == jpeg
     lastFrame = (jpeg, width, height)
     lock.unlock()
-    if !same { sendFrame(jpeg, width: width, height: height, bounds: bounds) }
+    if !same { sendFrame(jpeg, width: width, height: height, of: pick) }
   }
 
-  private func sendFrame(_ jpeg: Data, width: Int, height: Int, bounds: CGRect) {
+  private func sendFrame(_ jpeg: Data, width: Int, height: Int, of pick: Pick) {
+    let bounds = pick.bounds
     send(
       [
         "type": "frame", "mimeType": "image/jpeg", "width": width, "height": height,
-        "bounds": ["x": bounds.minX, "y": bounds.minY, "width": bounds.width, "height": bounds.height],
+        "bounds": [
+          "x": bounds.minX, "y": bounds.minY, "width": bounds.width, "height": bounds.height,
+          "window": pick.id,
+        ],
       ], jpeg)
   }
 
   /// A window that moved shows the same picture somewhere else: the last frame again, at its new place.
-  private func resendLast(at bounds: CGRect) {
+  private func resendLast(as pick: Pick) {
     lock.lock()
     let last = lastFrame
     lock.unlock()
-    if let last { sendFrame(last.jpeg, width: last.width, height: last.height, bounds: bounds) }
+    if let last { sendFrame(last.jpeg, width: last.width, height: last.height, of: pick) }
   }
 }
 

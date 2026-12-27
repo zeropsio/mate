@@ -1153,6 +1153,8 @@ export const ZeropsComputer = Schema.Struct({
   settingUp: Schema.optional(Schema.Boolean),
   /** With `blocked`: the permissions the system withholds, in its own words. */
   missing: Schema.Array(Schema.String),
+  /** macOS asks the person once more for what they allowed, since the connector is signed another way. */
+  asksAgain: Schema.optional(Schema.Boolean),
   /** The program's name in the system's own lists; a Mac without it still lists `node`. */
   listedAs: Schema.optional(Schema.String),
   /** The person stopped the Mate there, by the name of that Stop: nothing starts until they let it. */

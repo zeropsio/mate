@@ -16,8 +16,9 @@ import * as NodePath from "node:path";
 
 import type { ZeropsComputerSystem } from "@t3tools/contracts";
 
-import { APP_ID, APP_NAME, launcher, placeApp, removeApp } from "./macApp.ts";
+import { APP_ID, APP_NAME, forgetPermissions, launcher, placeApp, removeApp } from "./macApp.ts";
 import { anyRuns } from "./runs.ts";
+import { readSettings } from "./settings.ts";
 
 export interface Service {
   readonly system: ZeropsComputerSystem;
@@ -227,20 +228,52 @@ export const anyWork = (folder: string): boolean =>
     );
   });
 
+/** In the keeper's folder while the person has yet to allow anew what a new app lost them. */
+const asksAgainFile = (root: string) => NodePath.join(NodePath.dirname(root), KEEPER, "asks-again");
+/** Once, in the first start of the new app: the one before is gone and lists itself no more. */
+const forgetTheOneBefore = (root: string) => {
+  const file = asksAgainFile(root);
+  if (!NodeFS.existsSync(`${file}.new`)) return;
+  try {
+    NodeFS.renameSync(`${file}.new`, file);
+  } catch {
+    // Another project, started at the same moment, does it.
+    return;
+  }
+  forgetPermissions();
+};
 let appWaits = false;
+let willAskAgain = false;
 
 /** Brings what this project has newer than the Mac: the keeper's program, and the app itself. */
 const bringNewest = (service: Service): string => {
   const root = placeKeeper(service);
   // What runs was started by the app that stood there before, so it starts again, and all it keeps.
-  const app = placeApp(() => anyWork(NodePath.dirname(service.root)));
+  const folder = NodePath.dirname(service.root);
+  const { app, asksAgain } = placeApp(
+    () => anyWork(folder),
+    () => {
+      const allowed = connectedIn(folder).some(
+        (project) => readSettings(NodePath.join(folder, project)).apps,
+      );
+      if (allowed) NodeFS.writeFileSync(`${asksAgainFile(service.root)}.new`, "");
+    },
+  );
   appWaits = app === "waits";
+  willAskAgain = appWaits && asksAgain;
   if (app === "replaced") run("launchctl", ["kickstart", "-k", `${agentDomain()}/${APP_ID}`]);
+  else if (app === "placed") forgetTheOneBefore(service.root);
   return root;
 };
 
 /** Whether a newer app waits for what runs on this Mac to end. */
 export const newAppWaits = (): boolean => appWaits;
+
+/** Whether macOS asks the person once more for what they allowed: since the last new app, or with the next. */
+export const macAsksAgain = (root: string): boolean =>
+  willAskAgain || NodeFS.existsSync(asksAgainFile(root));
+/** The person allowed it anew. */
+export const macAsked = (root: string): void => NodeFS.rmSync(asksAgainFile(root), { force: true });
 
 /** Brings the app that waited for what ran on this Mac to end. */
 export const bringWaiting = (service: Service): void => {

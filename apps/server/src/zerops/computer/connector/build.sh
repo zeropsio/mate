@@ -1,12 +1,19 @@
 #!/bin/sh
-# Builds connector.tgz, the app the Mac shows as "Zerops Mate Connector". Run it on a Mac, and only when
-# the app itself has to change: macOS then asks every person for their permissions again.
+# Builds connector.tgz, the app the Mac shows as "Zerops Mate Connector". Run it on a Mac, when the app
+# itself has to change. MATE_CONNECTOR_KEY names the folder with our certificate and its key, which lie
+# outside the repository: a Mac keeps a person's permissions only for an app signed with that same one.
 set -eu
+key="${MATE_CONNECTOR_KEY:-}"
+if [ ! -f "$key/key.pem" ] || [ ! -f "$key/certificate.pem" ]; then
+  echo "Nothing built: MATE_CONNECTOR_KEY has to name the folder with key.pem and certificate.pem." >&2
+  exit 1
+fi
 unset SDKROOT
 here="$(cd "$(dirname "$0")" && pwd)"
 name="Zerops Mate Connector"
 work="$(mktemp -d)"
-trap 'rm -rf "$work"' EXIT
+keys="$work/build.keychain-db"
+trap 'security delete-keychain "$keys" 2>/dev/null; rm -rf "$work"' EXIT
 app="$work/$name.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" "$work/icon.iconset"
 
@@ -23,7 +30,16 @@ for size in 16 32 128 256; do
 done
 iconutil -c icns -o "$app/Contents/Resources/icon.icns" "$work/icon.iconset"
 
+ours="$(sed -n 's/^export const OUR_CERTIFICATE = "\([0-9a-f]\{40\}\)";$/\1/p' "$here/../host/macApp.ts")"
+[ -n "$ours" ]
+# A keychain for this build alone: the key goes into none of the person's own.
+pass="$(uuidgen)"
+security create-keychain -p "$pass" "$keys"
+security import "$key/key.pem" -k "$keys" -T /usr/bin/codesign >/dev/null
+security import "$key/certificate.pem" -k "$keys" >/dev/null
+security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$pass" "$keys" >/dev/null
 # The hardened runtime keeps DYLD_INSERT_LIBRARIES from loading another program's code into the app.
-codesign --force --sign - --options runtime "$app"
-codesign --verify --strict "$app"
+codesign --force --sign "$ours" --keychain "$keys" --options runtime --timestamp=none "$app"
+# The rule each updater holds a new app to (`host/macApp.ts`): another certificate stops here.
+codesign --verify --strict -R "=identifier \"io.zerops.mate.connector\" and certificate leaf = H\"$ours\"" "$app"
 COPYFILE_DISABLE=1 tar --uid 0 --gid 0 --uname "" --gname "" -czf "$here/connector.tgz" -C "$work" "$name.app"

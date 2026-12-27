@@ -57,6 +57,8 @@ import {
   joinKeeper,
   KEEPER,
   LEFT_FOR_GOOD,
+  macAsked,
+  macAsksAgain,
   nameStarter,
   newAppWaits,
   programRuns,
@@ -210,6 +212,8 @@ const run = async (root: string): Promise<void> => {
   const watching = new Set<() => void>();
   /** The tabs' pictures of the app's window. */
   const pictures = new Set<NodeHttp2.ServerHttp2Stream>();
+  /** The Mate's own looks at it. */
+  const looks = new Set<NodeHttp2.ServerHttp2Stream>();
   const appInUse = NodePath.join(root, APP_IN_USE);
   NodeFS.rmSync(appInUse, { force: true });
   const changed = () => {
@@ -217,6 +221,7 @@ const run = async (root: string): Promise<void> => {
       NodeFS.rmSync(appInUse, { force: true });
       for (const picture of pictures) picture.close();
     } else NodeFS.writeFileSync(appInUse, "");
+    if (apps?.state().apps !== "on") for (const look of looks) look.close();
     for (const tell of watching) tell();
   };
 
@@ -294,6 +299,7 @@ const run = async (root: string): Promise<void> => {
           stopped: () => stop.held() !== undefined,
           keep: (allowed) => change({ apps: allowed }),
           changed,
+          granted: () => macAsked(root),
         })
       : undefined;
 
@@ -309,6 +315,7 @@ const run = async (root: string): Promise<void> => {
         apps: seen?.apps ?? "none",
         ...(seen?.settingUp ? { settingUp: true } : {}),
         missing: seen?.missing ?? [],
+        ...(settings.apps && macAsksAgain(root) ? { asksAgain: true } : {}),
         ...(listedAs === undefined ? {} : { listedAs }),
       },
       runs: runs.running(),
@@ -485,11 +492,13 @@ const run = async (root: string): Promise<void> => {
       if (apps === undefined || app === undefined) return answer(stream, "No app is open.", 404);
       stream.respond({ ":status": 200 });
       if (own) stop.lend(stream);
-      else {
-        pictures.add(stream);
-        stream.on("close", () => pictures.delete(stream));
-      }
-      return streamWindow(app, apps.streamer(), own, stream, own ? undefined : apps.shows);
+      const kind = own ? looks : pictures;
+      kind.add(stream);
+      stream.on("close", () => kind.delete(stream));
+      const seen = own ? undefined : apps.shows;
+      const ended = await streamWindow(app, apps.streamer(), own, stream, seen);
+      if (ended === "unshared") await apps.setAllowed(false);
+      return;
     }
     if (route === "POST /forget") {
       answer(stream, true);

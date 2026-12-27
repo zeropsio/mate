@@ -15,6 +15,9 @@ import packed from "../connector/connector.tgz";
 
 export const APP_NAME = "Zerops Mate Connector";
 export const APP_ID = "io.zerops.mate.connector";
+/** The SHA-1 of the certificate `connector/build.sh` signs with. Another one loses people their permissions. */
+export const OUR_CERTIFICATE = "e91a3416b20477eb62421bee79a0dc226b8d48ae";
+const SIGNED_BY_US = `identifier "${APP_ID}" and certificate leaf = H"${OUR_CERTIFICATE}"`;
 
 const applications = () => NodePath.join(NodeOS.homedir(), "Applications");
 const bundle = () => NodePath.join(applications(), `${APP_NAME}.app`);
@@ -49,34 +52,86 @@ const buildOf = (app: string): number => {
   return Number(said?.[1] ?? 0);
 };
 
+const codesign = (args: ReadonlyArray<string>) => {
+  const { status, stdout } = NodeChildProcess.spawnSync("/usr/bin/codesign", [...args], {
+    encoding: "utf8",
+    timeout: 30_000,
+  });
+  if (status === null) throw new Error("codesign did not finish.");
+  return { status, stdout };
+};
+
+/** How `codesign` ends for a whole app that is not the one the rule means. */
+const ANOTHER_APP = 3;
+/** Whether macOS takes the app for the one the rule means. What it cannot tell is thrown, never a no. */
+const meets = (app: string, rule: string): boolean => {
+  const { status } = codesign(["--verify", "--strict", "-R", `=${rule}`, app]);
+  if (status !== 0 && status !== ANOTHER_APP) throw new Error(`${app} is not whole.`);
+  return status === 0;
+};
+
+/** The rule by which macOS knows an app again, from what `codesign -d -r-` prints. */
+export const ruleIn = (said: string): string | undefined =>
+  /^(?:# )?designated => (.+)$/m.exec(said)?.[1];
+
+/** Whether macOS takes `next` for the app that stands there, and so keeps its permissions. */
+const keepsPermissions = (next: string): boolean => {
+  const rule = ruleIn(codesign(["-d", "-r-", bundle()]).stdout);
+  return rule !== undefined && meets(next, rule);
+};
+
+const SWAP_JXA = `ObjC.bindFunction("renamex_np", ["int", ["char *", "char *", "unsigned int"]]);
+function run(argv) { if ($.renamex_np(argv[0], argv[1], 2) !== 0) throw new Error("not swapped"); }`;
+/** Changes places with the app that stands there in one step, so a power cut never leaves none. */
+const swapWith = (next: string) => {
+  try {
+    run("/usr/bin/osascript", ["-l", "JavaScript", "-e", SWAP_JXA, next, bundle()]);
+  } catch {
+    // A disk of the old format cannot.
+    NodeFS.renameSync(bundle(), `${next}.before`);
+    NodeFS.renameSync(next, bundle());
+  }
+};
+
 /**
- * Puts the app in place, unless as new a one is there: every project brings its own. It takes the
- * place of another only while `busy` says nothing runs, and says when it did, or waits.
+ * Puts the app in place, unless as new a one is there: every project brings its own. Only one we
+ * signed goes there. It takes the place of another only while `busy` says nothing runs, and says when
+ * it did, or waits. `asksAgain`: macOS does not take it for the one before, so the person has to allow
+ * it anew; `forgets` hears that before the old answers go, and once more is needed after the restart:
+ * the one before still runs and may put itself back in the lists.
  */
-export const placeApp = (busy: () => boolean): "placed" | "replaced" | "waits" => {
+export const placeApp = (
+  busy: () => boolean,
+  forgets: () => void,
+): { readonly app: "placed" | "replaced" | "waits"; readonly asksAgain: boolean } => {
   NodeFS.mkdirSync(applications(), { recursive: true });
   // Beside its place, so the last step is a rename.
   const work = NodeFS.mkdtempSync(NodePath.join(applications(), ".zerops-mate-"));
   try {
     run("/usr/bin/tar", ["-xzf", "-", "-C", work], Buffer.from(packed, "base64"));
     const next = NodePath.join(work, `${APP_NAME}.app`);
-    if (NodeFS.existsSync(launcher()) && buildOf(bundle()) >= buildOf(next)) return "placed";
+    if (NodeFS.existsSync(launcher()) && buildOf(bundle()) >= buildOf(next)) {
+      return { app: "placed", asksAgain: false };
+    }
+    if (!meets(next, SIGNED_BY_US)) throw new Error(`The new ${APP_NAME} is not one we signed.`);
     const replaces = NodeFS.existsSync(bundle());
-    if (replaces && busy()) return "waits";
-    if (replaces) {
+    const asksAgain = replaces && !keepsPermissions(next);
+    if (replaces && busy()) return { app: "waits", asksAgain };
+    if (asksAgain) {
+      forgets();
       // While it is in its place: macOS refuses to reset an app it no longer finds.
       forgetPermissions();
-      NodeFS.renameSync(bundle(), NodePath.join(work, "before.app"));
     }
-    NodeFS.renameSync(next, bundle());
-    return replaces ? "replaced" : "placed";
+    if (replaces) swapWith(next);
+    else NodeFS.renameSync(next, bundle());
+    return { app: replaces ? "replaced" : "placed", asksAgain };
   } finally {
     NodeFS.rmSync(work, { recursive: true, force: true });
   }
 };
 
-/** Takes the app's answers out of the Mac's lists: an entry for other bytes looks on and does nothing. */
-const forgetPermissions = () => {
+/** Takes the app's answers out of the Mac's lists: an entry for another app looks on and does nothing. */
+export const forgetPermissions = () => {
   NodeChildProcess.spawnSync("/usr/bin/tccutil", ["reset", "All", APP_ID], { stdio: "ignore" });
 };
 
