@@ -1258,3 +1258,24 @@ it("PPL-SINCESHOWN: Ben takes back a box he pasted, inside which Ana changed som
   ben.getState().sync(source());
   expect(textOf(ben)).toBe(mira.files().get(HOME)?.text);
 });
+
+// witness: apps/web/src/components/zerops/designs/designSession.ts |         if (handMade === null) continue; →         if (handMade !== undefined) continue;
+it("PPL-UNDOSAID: Ana deletes a line, takes it back and deletes it again with ⇧⌘Z: each time the others are told at once which thing went or came, by the same id; breaks: a deletion taken back reaches the others only with the save, and their canvas still told it gone", () => {
+  const mates = designMates({ [HOME]: PAGE }, ["juno"], {
+    later: (then) => void Promise.resolve().then(then),
+    lateMs: () => 1,
+    twice: () => false,
+  });
+  const { store } = canvas(mates.get("juno")!);
+  const said = () => {
+    const { made, gone } = store.getState().handMade ?? { made: [], gone: [] };
+    return { made, gone };
+  };
+  store.getState().edit(HOME, { kind: "remove", nodes: [nodeOf(store, "Fig")] });
+  const { gone } = said();
+  expect(gone).toHaveLength(1);
+  store.getState().undoChange();
+  expect(said()).toEqual({ made: gone, gone: [] });
+  store.getState().redoChange();
+  expect(said()).toEqual({ made: [], gone });
+});

@@ -1432,14 +1432,15 @@ function StandIn({
 
 /**
  * What a person's change just took away: gone here at once, until this page no longer holds it,
- * or back after a while if the change never comes (`MADE_STANDS_MS`).
+ * or back after a while if the change never comes (`MADE_STANDS_MS`). Once this page has let go of
+ * it that change is in: the same thing on a later page is one brought back, and shows.
  */
 function useGone(person: RoomPerson) {
   const store = useDesignSessionStore();
   const gone = person.here.gone ?? null;
   const files = useDesignSession((s) => (gone ? s.files.get(gone.s) : undefined));
   const who = `${person.id}\u0000gone`;
-  const since = useRef<{ key: string; at: number } | null>(null);
+  const since = useRef<{ key: string; at: number; held: boolean; done: boolean } | null>(null);
   useEffect(() => {
     const tell = (screen: string, looks: Record<NodeId, RoomValues>) =>
       store.getState().frame(screen)?.post({ kind: "carried", who, moves: {}, looks });
@@ -1452,9 +1453,13 @@ function useGone(person: RoomPerson) {
       return;
     }
     const key = `${gone.s}\n${String(gone.t)}`;
-    if (since.current?.key !== key) since.current = { key, at: performance.now() };
+    if (since.current?.key !== key)
+      since.current = { key, at: performance.now(), held: false, done: false };
+    const hold = since.current;
     const nodes = gone.i.flatMap((id) => nodeOfId(store, gone.s, id) ?? []);
-    const late = performance.now() - since.current.at > MADE_STANDS_MS;
+    if (nodes.length > 0) hold.held = true;
+    else if (hold.held) hold.done = true;
+    const late = hold.done || performance.now() - hold.at > MADE_STANDS_MS;
     tell(
       gone.s,
       late ? {} : Object.fromEntries(nodes.map((node) => [node, { display: "none" }] as const)),
@@ -1463,7 +1468,7 @@ function useGone(person: RoomPerson) {
     // Back if the change never comes: asked once more when the while is over.
     const timer = setTimeout(
       () => tell(gone.s, {}),
-      MADE_STANDS_MS - (performance.now() - since.current.at),
+      MADE_STANDS_MS - (performance.now() - hold.at),
     );
     return () => clearTimeout(timer);
   }, [gone, files, store, who]);

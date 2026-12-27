@@ -277,6 +277,21 @@ export interface HandMade {
   readonly at: number;
 }
 
+/** What a change made and took away of a page's elements, by their ids; null where neither. */
+const handMadeOf = (
+  screen: string,
+  was: ReadonlyArray<string>,
+  now: ReadonlyArray<string>,
+): HandMade | null => {
+  const before = new Set(was);
+  const after = new Set(now);
+  const made = [...after].filter((id) => !before.has(id));
+  const gone = [...before].filter((id) => !after.has(id));
+  return made.length === 0 && gone.length === 0
+    ? null
+    : { screen, made, gone, at: performance.now() };
+};
+
 /** What a hand is doing right now; world coordinates. */
 export type CanvasDrag =
   | { readonly kind: "pan" }
@@ -3229,6 +3244,18 @@ export function createDesignSession(
       queue(undos.map((one) => ({ ...one, change: inverse.id })));
       keepNamed();
       if (change.chosen !== undefined) set({ selection: chosenAgain(change) });
+      // What it brings back or takes away again is said to the others at once, as any change of the
+      // hand is.
+      for (const file of files) {
+        const handMade = handMadeOf(
+          file,
+          shownBefore.get(file)?.ids ?? [],
+          get().files.get(file)?.ids ?? [],
+        );
+        if (handMade === null) continue;
+        set({ handMade });
+        break;
+      }
       // What the steps it takes back name, and where a deleted piece stood: what comes into sight.
       const touched = new Map<string, Id[]>();
       for (const step of named)
@@ -4423,16 +4450,8 @@ export function createDesignSession(
                 ? { text: after, ids: page.ids }
                 : applyOps(screen.file, page.text, page.ids, ops);
             }
-            if (page.ids !== idText(current).ids) {
-              const before = new Set(current.ids ?? []);
-              const after = new Set(page.ids.values());
-              handMade = {
-                screen: screen.file,
-                made: [...after].filter((id) => !before.has(id)),
-                gone: [...before].filter((id) => !after.has(id)),
-                at: performance.now(),
-              };
-            }
+            if (page.ids !== idText(current).ids)
+              handMade = handMadeOf(screen.file, current.ids ?? [], [...page.ids.values()]);
             // A page changed by an edit that no step says would stand here and never reach any Mate:
             // it must not happen. The press is refused, said to the person, and logged as a defect.
             if (unsaid !== null) {
@@ -4557,8 +4576,7 @@ export function createDesignSession(
                     : NOTHING_SELECTED,
               },
         );
-        if (handMade && history !== false && (handMade.made.length > 0 || handMade.gone.length > 0))
-          set({ handMade });
+        if (handMade && history !== false) set({ handMade });
         return applied;
       },
       previewToken: (name, theme, value) => {
