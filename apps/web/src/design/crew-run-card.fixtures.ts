@@ -5,7 +5,10 @@
  * by the asks harness (`?crewRun=`, `?crew=`).
  */
 import type { CrewMeter } from "@t3tools/client-runtime/zerops/crew/crewMeter";
-import { crewSnapshotFixture } from "@t3tools/client-runtime/zerops/crew/testing/fixtures";
+import {
+  crewSnapshotFixture,
+  withCrewWork,
+} from "@t3tools/client-runtime/zerops/crew/testing/fixtures";
 import type {
   CrewAttention,
   CrewRun,
@@ -136,14 +139,18 @@ const EARLIER: ReadonlyArray<CrewTask> = FIXTURE.board.tasks
   .filter((task) => task.createdAt < RUN.startedAt)
   .map((task) => (task.state === "landed" ? { ...task, landedAt: at("07:55") } : task));
 
-const crew = (fields: Partial<CrewSnapshot>): CrewSnapshot =>
-  crewSnapshotFixture({
+/** The crew's frame, its run made of its own pieces: an earlier run's stand on the Board alone. */
+const crew = (fields: Partial<CrewSnapshot>): CrewSnapshot => {
+  const snapshot = crewSnapshotFixture({
     crewmates: CREWMATES,
     run: RUN,
     attention: [],
     board: { tasks: EARLIER },
     ...fields,
   });
+  const ofRun = snapshot.board.tasks.filter((task) => !EARLIER.includes(task));
+  return { ...withCrewWork({ ...snapshot, board: { tasks: ofRun } }), board: snapshot.board };
+};
 
 const tasks = (...groups: ReadonlyArray<ReadonlyArray<CrewTask> | CrewTask>) => ({
   tasks: [...EARLIER, ...groups.flat()],
