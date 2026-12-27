@@ -61,6 +61,11 @@ export default {
       group: real,
       label: "A free group in a hero, a list of rows round links, sections under them",
     },
+    {
+      id: "hands",
+      group: real,
+      label: "Laid-out pages for a hand: a form, a table, steps, cards, a photo",
+    },
     { id: "bench", group: real, label: "An empty bench: three grey boxes for the everyday acts" },
     {
       id: "row-hands",

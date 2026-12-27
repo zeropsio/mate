@@ -674,6 +674,7 @@ export type CanvasSceneKind =
   | "held-free"
   | "bench"
   | "row-hands"
+  | "hands"
   | "rows"
   | "words"
   | "use-words"
@@ -795,6 +796,104 @@ function ledgerFiles(count: number): Record<string, string> {
   }
   files["design.json"] = `${JSON.stringify({ name: "Hearth Mutual", places }, null, 2)}\n`;
   return files;
+}
+
+/**
+ * `hands`: real, laid-out pages for a Figma hand: Book (sections, a list of three steps, a form
+ * with a field and a list to pick from), Prices (a table of prices, a card used three times from a
+ * component, a grid of flex rows, a photo, an icon, a link with words, words over two lines, sizes
+ * in percent, at least and at most) and its phone page beside it; the shop's theme, parts and dark
+ * theme.
+ */
+function handsFiles(): Record<string, string> {
+  const step = (n: number, title: string, words: string) =>
+    `      <li class="col-span-4 flex flex-col gap-2 rounded-card bg-card p-6"><span class="text-sm text-muted">${String(n)}</span><h3 class="font-display text-2xl">${title}</h3><p class="text-muted">${words}</p></li>`;
+  const row = (name: string, size: string, price: string) =>
+    `        <tr class="border-b border-line"><td class="py-3">${name}</td><td class="py-3 text-muted">${size}</td><td class="py-3 text-right font-medium">€${price}</td></tr>`;
+  const book = `<!doctype html>
+<title>Book</title>
+<meta name="viewport" content="width=1440" />
+<body class="bg-ground font-sans text-ink">
+  <x-nav></x-nav>
+  <main class="mx-auto flex max-w-6xl flex-col gap-16 px-10 py-16">
+    <section class="flex flex-col gap-4 py-12" data-name="Hurts">
+      <h1 class="font-display text-5xl">Tell us what hurts.</h1>
+      <p class="max-w-xl leading-7 text-muted">Pick a day to drop it off. We text you back the same working day to confirm.</p>
+    </section>
+    <section class="flex flex-col gap-6 py-12" data-name="What happens next">
+      <h2 class="font-display text-3xl">What happens next</h2>
+      <ol class="mt-8 grid grid-cols-12 gap-6">
+${step(1, "You drop it off", "Any weekday between nine and six.")}
+${step(2, "We confirm", "A text the same day with a price.")}
+${step(3, "You ride home", "Most fixes are done in two days.")}
+      </ol>
+    </section>
+    <form class="grid grid-cols-2 gap-4 rounded-card bg-card p-8" data-name="Booking">
+      <label class="flex flex-col gap-2 text-sm"><span class="text-muted">Name</span><input class="h-11 rounded-lg border border-line px-3" value="Mira" /></label>
+      <label class="flex flex-col gap-2 text-sm"><span class="text-muted">Day</span><select class="h-11 rounded-lg border border-line px-3"><option>Monday</option><option>Tuesday</option></select></label>
+    </form>
+  </main>
+</body>
+`;
+  const prices = `<!doctype html>
+<title>Prices</title>
+<meta name="viewport" content="width=1440" />
+<body class="bg-ground font-sans text-ink">
+  <x-nav></x-nav>
+  <main class="mx-auto flex max-w-6xl flex-col gap-16 px-10 py-16">
+    <section class="grid grid-cols-[1fr_1fr] gap-12" data-name="Intro">
+      <div class="flex flex-col gap-4">
+        <h1 class="font-display text-5xl">Prices that stay put, all year round, for every plant we grow</h1>
+        <a class="text-brand underline" href="product.html">See the plants</a>
+        <svg class="size-6 text-brand" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" data-name="Leaf"><path d="M4 20c8 0 16-8 16-16C12 4 4 12 4 20z" /></svg>
+      </div>
+      <img class="aspect-[3/2] w-full rounded-card object-cover" src="${CLOSE_PHOTO}" alt="A green hill under a blue sky" />
+    </section>
+    <section class="flex flex-col gap-4" data-name="Table">
+      <h2 class="font-display text-3xl">Price list</h2>
+      <table class="w-full text-sm">
+        <thead><tr class="border-b border-line text-left text-muted"><th class="w-1/2 py-3">Plant</th><th class="py-3">Size</th><th class="py-3 text-right">Price</th></tr></thead>
+        <tbody>
+${row("Fiddle leaf fig", "90 cm", "64")}
+${row("Snake plant", "60 cm", "32")}
+${row("Terracotta pot", "18 cm", "18")}
+        </tbody>
+      </table>
+    </section>
+    <section class="grid grid-cols-3 gap-6" data-name="Cards">
+      <x-product-card name="Fiddle leaf fig" price="64" tone="moss"></x-product-card>
+      <x-product-card name="Snake plant" price="32" tone="sand"></x-product-card>
+      <x-product-card name="Monstera" price="48" tone="clay"></x-product-card>
+    </section>
+    <section class="grid grid-cols-2 gap-6" data-name="Rows">
+      <div class="flex items-center gap-4 rounded-card bg-card p-6"><div class="size-12 rounded-full bg-moss"></div><div class="flex flex-col gap-1"><p class="font-medium">Delivery</p><p class="text-sm text-muted">Free over €60</p></div></div>
+      <div class="flex items-center gap-4 rounded-card bg-card p-6"><div class="size-12 rounded-full bg-clay"></div><div class="flex flex-col gap-1"><p class="font-medium">Returns</p><p class="text-sm text-muted">Thirty days</p></div></div>
+      <div class="h-24 w-[50%] min-w-[200px] max-w-[480px] rounded-card bg-sand" data-name="Sized"></div>
+    </section>
+  </main>
+</body>
+`;
+  const phone = `<!doctype html>
+<title>Prices, phone</title>
+<meta name="viewport" content="width=390" />
+<body class="bg-ground font-sans text-ink">
+  <main class="flex flex-col gap-8 px-5 py-10">
+    <h1 class="font-display text-3xl">Prices that stay put</h1>
+    <x-product-card name="Fiddle leaf fig" price="64" tone="moss"></x-product-card>
+  </main>
+</body>
+`;
+  return {
+    ...Object.fromEntries(
+      Object.entries(DESIGN_FILES).filter(
+        ([file]) => !file.endsWith(".html") || file.startsWith("parts/"),
+      ),
+    ),
+    "design.json": `${JSON.stringify({ name: "Hands", places: { "book.html": { x: 0, y: 0 }, "prices.html": { x: 1560, y: 0 }, "prices-phone.html": { x: 3120, y: 0 } } }, null, 2)}\n`,
+    "book.html": book,
+    "prices.html": prices,
+    "prices-phone.html": phone,
+  };
 }
 
 /**
@@ -1188,6 +1287,8 @@ function initialFiles(kind: CanvasSceneKind): Record<string, string> {
       return benchFiles();
     case "row-hands":
       return rowHandsFiles();
+    case "hands":
+      return handsFiles();
     case "grain":
       // A style's grain over the whole page, as Riso lays it: it lets every press through.
       return {
