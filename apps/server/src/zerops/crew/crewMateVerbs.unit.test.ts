@@ -336,7 +336,7 @@ it("CM-MISSEDSTART: A Mate hears of a crew whose start waited for its turn and c
   ).toEqual([]);
 });
 
-// witness: apps/server/src/zerops/crew/crewMateVerbs.ts |   return idle ? "begun and not done, and its builder has no turn running now" : null; →   return null;
+// witness: apps/server/src/zerops/crew/crewMateVerbs.ts |         : "begun and not done, and its builder has no turn running now"; →         : null;
 it("CM-STUCK: A Mate hears of a stuck crew that it is stuck, in every turn's line and in its plan: a blocked piece with its question and who has it, and a piece whose builder ended its turns with no report as one nobody works on; breaks: asked what is open, the Mate says its crew is working while nobody of it is", () => {
   const w = new CrewWorld();
   w.apply(home(lead(), writer("backend")));

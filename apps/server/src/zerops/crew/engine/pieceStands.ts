@@ -1,5 +1,5 @@
 /**
- * What each piece is at and who has to act on it (`CrewTask.stands`): one word, made here from the
+ * What each piece is at and who has to act on it (`CrewTask.standing`): one word, made here from the
  * crew's whole state and the rows its *Needs you* holds, so no reader works it out from a state
  * again. The person's words (`asks`, `broke`, `review`) come of their row: a piece that asks
  * nothing of the person never says it does.

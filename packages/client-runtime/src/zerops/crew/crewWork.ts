@@ -5,7 +5,8 @@
 import type { CrewSnapshot, Crewmate } from "@t3tools/contracts";
 
 import type { ProcessCrew, ProcessMate } from "../work/processSteps.ts";
-import { crewRunActive, crewRunPieceCount } from "./crewRunStanding.ts";
+import { crewRunWorkOf } from "./crewPieceStands.ts";
+import { crewRunActive } from "./crewRunStanding.ts";
 
 const processMate = (crewmate: Pick<Crewmate, "handle" | "displayName" | "tint">): ProcessMate => ({
   id: crewmate.handle,
@@ -50,7 +51,7 @@ export function crewsInDrafts(
           : {
               ...crewOf(snapshot),
               built: {
-                pieces: crewRunPieceCount(snapshot.board.tasks, run).inCode,
+                pieces: crewRunWorkOf(snapshot, run).count?.inCode ?? null,
                 environmentId,
                 crewId,
               },

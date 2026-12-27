@@ -204,7 +204,7 @@ const toTask = (
     title: task.title,
     owner: task.owner,
     state: shownStateOf(task),
-    stands: pieceStands(state, task, needs),
+    standing: pieceStands(state, task, needs),
     source: task.source,
     createdBy: task.createdBy,
     createdAt: iso(task.createdAt),

@@ -93,6 +93,13 @@ function checkOf(task: CrewTask): ProcessPart["check"] {
   }
 }
 
+/** Its builder asked something and waits; an older Mate says it by the piece's state alone. */
+function asksFirst({ standing, state }: Pick<CrewTask, "standing" | "state">): boolean {
+  return standing === undefined || standing === "unknown"
+    ? state === "blocked"
+    : standing === "asks" || standing === "asks-lead" || standing === "asks-mate";
+}
+
 /** Its builder still builds it: its check has not run yet, so Build's time moves on. */
 export function builderPieceBuilds(task: CrewTask): boolean {
   return checkOf(task) === "waiting";
@@ -142,6 +149,7 @@ export function builderPiecePart(
       builder: { id: builder.handle, name: builder.displayName, tint: builder.tint },
       place: builder.part ?? builder.host ?? "",
       check,
+      ...(asksFirst(task) ? { asks: true as const } : {}),
       ...(task.state === "landed" && task.delivered ? { drafted: true as const } : {}),
     },
     tookMs,
@@ -222,7 +230,7 @@ function handedAt(state: CrewTask["state"]): PieceProcess["at"] {
  * The one answer its card and the crews card's row read.
  */
 export function handedPieceMoment(
-  task: Pick<CrewTask, "state">,
+  task: Pick<CrewTask, "state" | "standing">,
   input: {
     /** Its run stopped: a piece not built yet ends with it. */
     readonly stopped: boolean;
@@ -241,7 +249,7 @@ export function handedPieceMoment(
   // Its builder asked and waits for the answer, or its next turn waits for the Mate's update: it
   // builds nothing meanwhile.
   const moment =
-    at !== "building" ? at : task.state === "blocked" ? "waits" : input.heldForUpdate ? "held" : at;
+    at !== "building" ? at : asksFirst(task) ? "waits" : input.heldForUpdate ? "held" : at;
   // Nor while its crew's pulse names it in no turn: under way on paper, nobody builds it now.
   return moment === "building" && input.working === false ? "next-turn" : moment;
 }

@@ -1,4 +1,7 @@
-import { crewSnapshotFixture } from "@t3tools/client-runtime/zerops/crew/testing/fixtures";
+import {
+  crewSnapshotFixture,
+  withCrewWork,
+} from "@t3tools/client-runtime/zerops/crew/testing/fixtures";
 import type {
   CrewAttention,
   CrewRun,
@@ -188,40 +191,37 @@ it("AK-REPORTDRAFT: A crew run card names the Draft that holds its work by the o
   ]).toEqual([12, null, null, null]);
 });
 
-// witness: packages/shared/src/crewPieces.ts | task.createdAt >= startedAt || → task.createdAt >= 0 ||
+// witness: packages/client-runtime/src/zerops/crew/crewPieceStands.ts | count: { inCode: work.done, total: work.counted.length }, → count: { inCode: work.done, total: work.tasks.length },
 it("AK38: A crew run card counts each piece of its own run once — in the Mate's code, being built, and on the plan in all — and leaves out the pieces of an earlier run, pieces taken off the plan and pieces closed with nothing to add; breaks: the card counts another run's work, or a dropped piece, as work left to do", () => {
   const later = { createdAt: "2026-09-27T09:30:00.000Z" };
-  const card = crewRunCard(
-    input(
-      crewOn({
-        board: {
-          tasks: [
-            // An earlier run's piece, in the code before this run started.
-            ...FIXTURE.board.tasks.map((task) =>
-              task.id === "task-10" ? { ...task, landedAt: "2026-09-27T07:55:00.000Z" } : task,
-            ),
-            {
-              ...taskOf("task-11"),
-              ...later,
-              id: "task-18",
-              number: 18,
-              state: "answered",
-              landedCommit: null,
-              landedAt: null,
-            },
-            { ...taskOf("task-12"), ...later, id: "task-19", number: 19, state: "discarded" },
-          ],
+  const crew = crewOn({
+    board: {
+      tasks: [
+        // task-10 is an earlier run's piece, in the code before this run started.
+        ...FIXTURE.board.tasks,
+        {
+          ...taskOf("task-11"),
+          ...later,
+          id: "task-18",
+          number: 18,
+          state: "answered",
+          landedCommit: null,
+          landedAt: null,
         },
-      }),
-    ),
-  );
-  // On the plan: two to come, a stuck piece, a question, one being built, one to review, one in
-  // the code; the earlier run's piece, the empty one and the dropped one count nowhere.
+        { ...taskOf("task-12"), ...later, id: "task-19", number: 19, state: "discarded" },
+      ],
+    },
+  });
+  const own = crew.board.tasks.filter((task) => task.id !== "task-10");
+  const { work } = withCrewWork({ ...crew, board: { tasks: own } });
+  const card = crewRunCard(input({ ...crew, ...(work === undefined ? {} : { work }) }));
+  // Agreed: one to come, a stuck piece, a question, one being built, one to review, one in the code;
+  // the earlier run's piece, the one proposed, the empty one and the dropped one count nowhere.
   expect({
     inCode: card?.progress?.inCode,
     building: card?.progress?.building,
     total: card?.progress?.total,
-  }).toEqual({ inCode: 1, building: 1, total: 7 });
+  }).toEqual({ inCode: 1, building: 1, total: 6 });
 });
 
 // witness: apps/web/src/components/ask/crewRunCard.logic.ts | const runs = viewer.kind === "runs"; → const runs = viewer.kind !== "runs";
@@ -295,20 +295,6 @@ it("AK-DEVASK: A crewmate's ask to show its work on the shared dev site, which n
     press: { _tag: "claimGrant", host: "appdev" },
     beside: { _tag: "claimDeny", host: "appdev" },
   });
-});
-
-// witness: packages/shared/src/crewPieces.ts | (task.state !== "landed" || (task.landedAt !== null && task.landedAt >= startedAt)) → (task.state === "landed" && task.landedAt !== null && task.landedAt >= startedAt)
-it("AK27: A crew run started again on what a stopped run left draws the pieces it took over — those made before it and still open when it started — and leaves out what was in the Mate's code before it or taken off the plan; breaks: Finish starts a run whose card shows no pieces and nothing left to do", () => {
-  const again = { startedAt: "2026-09-27T09:30:00.000Z" };
-  const card = crewRunCard(input(crewOn({ run: { ...RUN, ...again } })));
-  expect(card?.pieces.map((piece) => piece.id).toSorted()).toEqual([
-    "task-12",
-    "task-13",
-    "task-14",
-    "task-15",
-    "task-16",
-    "task-17",
-  ]);
 });
 
 // witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | at == null ? null : formatCrewDuration(Math.max(0, nowMs - Date.parse(at))); → at == null ? null : `${Math.max(0, nowMs - Date.parse(at))} ms`;
@@ -570,7 +556,7 @@ it("AK-ENDEDROW: A crew run that ended is one row where it happened once nothing
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts |     if (acceptWaits !== null) return { task, lane: "review", kind: "checking", need }; →     if (acceptWaits === undefined) return { task, lane: "review", kind: "checking", need };
+// witness: packages/client-runtime/src/zerops/crew/crewPieceStands.ts | if (crewAcceptWaits(task, [builder]) !== null) return "checking"; → if (crewAcceptWaits(task, [builder]) === undefined) return "checking";
 it("AK-REVIEWWAITS: A crew run card offers no Accept for a built piece its reviewers still judge, as the piece's sheet holds it, and so a builder's ask for the shared dev site is what waits on the reader; breaks: the card reads 1 to review and Accept while the piece is in review, its Accept refused, and the dev-site ask has no press anywhere", () => {
   const reviewed = FIXTURE.board.tasks
     .filter((task) => task.id === "task-12" || task.id === "task-13")

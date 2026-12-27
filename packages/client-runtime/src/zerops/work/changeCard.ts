@@ -188,7 +188,14 @@ const ROWS: {
   piece: ({ part }, { mate }) => {
     switch (part.check) {
       case "waiting":
-        return { moves: true, status: atWork(part.builder, "is building it") };
+        return part.asks === true
+          ? {
+              status: {
+                who: { face: part.builder, at: "rest" },
+                says: `${part.builder.name} asked something first`,
+              },
+            }
+          : { moves: true, status: atWork(part.builder, "is building it") };
       case "running":
         return { moves: true, status: { says: `Its check runs on ${part.place}` } };
       case "failed":

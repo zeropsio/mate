@@ -80,7 +80,8 @@ export interface ProcessCrew {
    */
   readonly built?:
     | {
-        readonly pieces: number;
+        /** `null` where its Mate does not say how many. */
+        readonly pieces: number | null;
         readonly environmentId: string;
         readonly crewId: string;
       }
@@ -422,6 +423,8 @@ export interface ProcessPart {
   readonly builder: ProcessMate;
   readonly place: string;
   readonly check: "waiting" | "running" | "done" | "failed";
+  /** Its builder asked something and waits for the answer: nobody builds it meanwhile. */
+  readonly asks?: true | undefined;
   readonly checkTookMs?: number | undefined;
   /** The Mate's Draft holds it already: its landing went out on a branch of the origin. */
   readonly drafted?: true | undefined;
@@ -1201,7 +1204,7 @@ function partSteps(
   const built = part.check !== "waiting";
   const build = (tookMs: number | undefined, presses: ReadonlyArray<ProcessPress> = []) =>
     step("build", built ? "done" : "running", built ? PROCESS_STEP.built : PROCESS_STEP.build, {
-      actor: mateActor(part.builder, built ? "idle" : "working"),
+      actor: mateActor(part.builder, built || part.asks === true ? "idle" : "working"),
       time: processTook(tookMs),
       presses,
     });

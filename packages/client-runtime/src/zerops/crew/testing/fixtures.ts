@@ -15,6 +15,7 @@ import {
   type CrewTask,
   type Crewmate,
 } from "@t3tools/contracts";
+import { crewCountsAsPiece, crewOffPlan } from "@t3tools/shared/crewPieces";
 
 const at = (time: string) => `2026-09-27T${time}:00.000Z`;
 
@@ -401,8 +402,26 @@ const appliedCrew: CrewSnapshot = {
   lastError: null,
 };
 
+/** A frame as its Mate sends it: with what its run is made of, every task it holds. */
+export const withCrewWork = (snapshot: CrewSnapshot): CrewSnapshot => {
+  const { run, board } = snapshot;
+  if (run === null) return snapshot;
+  const pieces = board.tasks.filter((task) => crewCountsAsPiece(task) && !crewOffPlan(task));
+  const counted = pieces.filter((task) => task.state !== "proposed");
+  return {
+    ...snapshot,
+    work: {
+      run: run.id,
+      tasks: board.tasks.map((task) => task.id),
+      counted: counted.map((task) => task.id),
+      done: counted.filter((task) => task.state === "landed").length,
+      proposed: pieces.length - counted.length,
+    },
+  };
+};
+
 /** The applied crew above, with any top-level field replaced. */
-export const crewSnapshotFixture = (overrides: Partial<CrewSnapshot> = {}): CrewSnapshot => ({
-  ...appliedCrew,
-  ...overrides,
-});
+export const crewSnapshotFixture = (overrides: Partial<CrewSnapshot> = {}): CrewSnapshot => {
+  const snapshot = { ...appliedCrew, ...overrides };
+  return snapshot.work === undefined ? withCrewWork(snapshot) : snapshot;
+};

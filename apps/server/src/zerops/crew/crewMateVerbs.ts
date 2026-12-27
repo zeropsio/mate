@@ -20,11 +20,8 @@
  *
  * @module crewMateVerbs
  */
-import {
-  crewRunActive,
-  crewRunPieceCount,
-  crewRunTasks,
-} from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
+import { crewRunWorkOf } from "@t3tools/client-runtime/zerops/crew/crewPieceStands";
+import { crewRunActive } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 import { crewNeedOf, crewPlannedPieces } from "@t3tools/client-runtime/zerops/crew/crewTabLine";
 import {
   CREW_LIMIT_PRESS,
@@ -272,28 +269,31 @@ const crewMovesWords = (crew: CrewSnapshot): string | null => {
 
 /** How a piece that does not move stands: its question and who has it, or a turn that ended short. */
 const pieceStuckWords = (crew: CrewSnapshot, task: CrewTask): string | null => {
-  const asked = crew.attention.some((row) => row.taskId === task.id);
-  if (task.state === "blocked") {
-    const waits =
-      task.waitsFor === "mate"
-        ? "it waits for your crew_answer"
-        : asked
-          ? "it waits for the person"
-          : "it waits for its lead";
-    return `blocked, ${waits}${task.question === null ? "" : `: “${clip(task.question)}”`}`;
+  const asked = (who: string) =>
+    `blocked, it waits for ${who}${task.question === null ? "" : `: “${clip(task.question)}”`}`;
+  const stopped = (has: string) =>
+    `stopped, ${has}${task.reason === null ? "" : `: ${clip(task.reason)}`}`;
+  switch (task.standing) {
+    case "asks-mate":
+      return asked("your crew_answer");
+    case "asks":
+      return asked("the person");
+    case "asks-lead":
+      return asked("its lead");
+    case "with-lead":
+      return stopped("its lead has it next");
+    case "broke":
+      return stopped("it waits for the person");
+    case "started": {
+      // A working pulse that names nobody is a turn on its way, or the crew's own step.
+      const coming = crew.pulse?.kind === "works" && crew.pulse.who.length === 0;
+      return crew.pulse === undefined || coming
+        ? null
+        : "begun and not done, and its builder has no turn running now";
+    }
+    default:
+      return null;
   }
-  if (task.state === "parked") {
-    const has = task.withLead === true ? "its lead has it next" : "it waits for the person";
-    return `stopped, ${has}${task.reason === null ? "" : `: ${clip(task.reason)}`}`;
-  }
-  const pulse = crew.pulse;
-  // A working pulse that names nobody is a turn on its way, or the crew's own step.
-  const idle =
-    task.state === "working" &&
-    pulse !== undefined &&
-    (pulse.kind === "works" ? pulse.who.length > 0 : true) &&
-    !pulse.who.includes(task.owner);
-  return idle ? "begun and not done, and its builder has no turn running now" : null;
 };
 
 const LONGEST_STUCK = 240;
@@ -394,7 +394,7 @@ export const crewPlanWords = (
 
 /**
  * A crew's open run as each turn of its Mate hears it, one line: the crew, its task, where the run
- * stands by the count its card shows (`crewRunPieceCount`), whether anybody works on it now and each
+ * stands by the count its card shows (`CrewSnapshot.work`), whether anybody works on it now and each
  * piece that is stuck, and the first thing it waits on the
  * person for in the words its card says it (`crewNeedOf`). A start still bringing its copies to the
  * code, or up next behind another crew, is open too. Never the plan itself: `crew_read_plan` reads
@@ -417,15 +417,21 @@ export const crewOpenRunLine = (crew: CrewSnapshot): string | null => {
   }
   const run = crew.run;
   if (crewRunActive(run)) {
-    const { inCode, total } = crewRunPieceCount(crew.board.tasks, run);
+    const { tasks, count } = crewRunWorkOf(crew, run);
+    const { inCode, total } = count ?? { inCode: 0, total: 0 };
+    const proposed = crew.work?.proposed ?? 0;
     const stands = [
       ...(run.state === "running" ? [] : [run.state]),
-      total === 0
-        ? "no pieces planned yet"
-        : `${inCode} of ${total} ${total === 1 ? "piece" : "pieces"} in the code`,
+      ...(total === 0
+        ? []
+        : [`${inCode} of ${total} ${total === 1 ? "piece" : "pieces"} in the code`]),
+      ...(proposed === 0
+        ? []
+        : [`${proposed} proposed ${proposed === 1 ? "piece waits" : "pieces wait"} for a yes`]),
+      ...(total + proposed === 0 ? ["no pieces planned yet"] : []),
     ].join(", ");
     const moves = crewMovesWords(crew);
-    const stuck = crewRunTasks(crew.board.tasks, run).flatMap((piece) => {
+    const stuck = tasks.flatMap((piece) => {
       const words = pieceStuckWords(crew, piece);
       return words === null ? [] : [`; piece ${piece.number} is ${words}`];
     });

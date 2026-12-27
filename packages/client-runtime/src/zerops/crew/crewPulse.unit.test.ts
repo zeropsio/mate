@@ -3,7 +3,7 @@ import type { CrewDigest } from "@t3tools/shared/mateLink";
 import { expect, it } from "vite-plus/test";
 
 import { crewPulsePieces, digestCrewPulses, mateCrewPulse } from "./crewPulse.ts";
-import { crewSnapshotFixture } from "./testing/fixtures.ts";
+import { crewSnapshotFixture, withCrewWork } from "./testing/fixtures.ts";
 
 const SINCE = "2026-12-21T20:00:00.000Z";
 
@@ -96,7 +96,7 @@ it("CA-HELDCLOCK: A piece whose builder a used-up plan holds counts no time, whi
   const base = fixture.board.tasks[0]!;
   const begun = { state: "working" as const, begunAt: "2026-09-27T09:00:00.000Z" };
   const read = crewPulsePieces({
-    snapshot: {
+    snapshot: withCrewWork({
       ...fixture,
       run: { ...fixture.run!, state: "running" },
       pulse: pulse("works", { who: ["backend"] }),
@@ -119,7 +119,7 @@ it("CA-HELDCLOCK: A piece whose builder a used-up plan holds counts no time, whi
           { ...base, ...begun, id: "t2", owner: "frontend" },
         ],
       },
-    },
+    }),
     mateName: "Lark",
   });
   expect(read?.map((piece) => piece.time)).toEqual([{ since: begun.begunAt }, null]);
@@ -140,7 +140,7 @@ it("CA-PIECEROWS: The crews card lists a crew's pieces under way, a review among
     ...fields,
   });
   const read = crewPulsePieces({
-    snapshot: {
+    snapshot: withCrewWork({
       ...fixture,
       crewmates: fixture.crewmates.map((mate) =>
         mate.handle === "frontend" ? { ...mate, heldForUpdate: true as const } : mate,
@@ -159,7 +159,7 @@ it("CA-PIECEROWS: The crews card lists a crew's pieces under way, a review among
           task("t9", "erik", "working", { dependsOn: ["t7", "t4"] }),
         ],
       },
-    },
+    }),
     mateName: "Lark",
   });
   const frontend = fixture.crewmates.find((mate) => mate.handle === "frontend")!.displayName;

@@ -17,7 +17,6 @@ import {
   crewWaitLine,
   type CrewDetailedStanding,
   type CrewRunDetail,
-  crewPieceOrdinal,
 } from "./crewRunStanding.ts";
 import { crewInCodeWord, crewNeedSentence, formatCrewDuration } from "./phrases.ts";
 import { crewSnapshotFixture } from "./testing/fixtures.ts";
@@ -257,7 +256,7 @@ it("CA25: The run first offers its lead's plan when a piece also waits for revie
   expect(standing.strip).toMatchObject({ kind: "run", waits: standing.waits });
 });
 
-// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | if (run?.options.landing === "check" && task.state !== "waiting-on-you") → if (run?.options.landing === "check")
+// witness: packages/client-runtime/src/zerops/crew/crewPieceStands.ts | if (at === "waiting-on-you") return "review"; → if (at === "landed") return "review";
 it("CA26: The person can review a piece held back by their own edits even in a run its lead or its check lands", () => {
   const piece = task(12, "waiting-on-you");
   const snapshot = crew([piece], [need("landing-wait", { taskId: piece.id })]);
@@ -275,7 +274,7 @@ it("CA26: The person can review a piece held back by their own edits even in a r
   }
 });
 
-// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | if (crewLeadJudges(task, run, needs)) → if (false)
+// witness: packages/client-runtime/src/zerops/crew/crewPieceStands.ts | if (crewLeadJudges(task, run, needs)) return "lead-reviews"; → if (false) return "lead-reviews";
 it("CA-LEADREVIEWS: In a run its lead lands, a built piece is the lead's to judge, named on the run's card and waiting on nobody, also before the lead's turn for it starts; once the Mate passes it on, it is the reader's to review; breaks: the run's card asks the owner to review a piece the lead is about to judge, or leaves one the lead never took waiting for nobody", () => {
   const piece = task(12, "review");
   const leads = run("running", { options: { ...baseRun.options, landing: "lead" } });
@@ -306,7 +305,7 @@ it("CA-LEADREVIEWS: In a run its lead lands, a built piece is the lead's to judg
   });
 });
 
-// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | if (run?.options.landing === "lead" && task.state === "ready" && need === undefined) → if (false)
+// witness: packages/client-runtime/src/zerops/crew/crewPieceStands.ts | (run?.options.landing === "lead" && at === "ready" && !has("ready-to-land")); → false;
 it("CA-LANDSITSELF: In a run its lead lands, a piece the lead let in lands by itself and is nobody's to review while it waits its turn; where the Mate owes it a press, it is the reader's; breaks: a builder whose copy could not reach its Draft showed 1 to review with an Accept that landed nothing, in place of what held it", () => {
   const piece = task(12, "ready");
   const leads = run("running", { options: { ...baseRun.options, landing: "lead" } });
@@ -319,7 +318,7 @@ it("CA-LANDSITSELF: In a run its lead lands, a piece the lead let in lands by it
   });
 });
 
-// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | const question = needs.find((need) => need.kind === "question"); → const question = needs.find((need) => need.kind === "landing-wait");
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | ...row((need) => need.kind === "question"), → ...row((need) => need.kind === "landing-wait"),
 it("CA27: A builder's question takes the run's person to that builder before a question from the lead", () => {
   const piece = task(12, "blocked");
   const builderQuestion = need("question", {
@@ -372,7 +371,7 @@ it("CA28: A failing check with a way forward asks about the failed piece", () =>
   expect(crewRunStanding(detail(snapshot, { canFix: () => false }), run()).waits).toBeNull();
 });
 
-// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | if (broke !== undefined || task.state === "parked") → if (broke !== undefined)
+// witness: packages/client-runtime/src/zerops/crew/crewPieceStands.ts | if (broke || at === "parked") return "broke"; → if (broke) return "broke";
 it("CA29: A parked piece needs help even when there is no separate attention row", () => {
   const piece = task(12, "parked");
   expect(crewRunStanding(detail(crew([piece])), run()).waits).toMatchObject({
@@ -543,13 +542,22 @@ it("CA33: A late start asks about the named builder and dates that builder's wai
   });
 });
 
-// witness: packages/shared/src/crewPieces.ts | task.landedAt >= startedAt → task.createdAt >= startedAt
-it("CA34: The card and head count the same pieces, carrying forward work added after the run began", () => {
+// witness: packages/client-runtime/src/zerops/crew/crewPieceStands.ts | tasks: work.tasks.flatMap((id) => byId.get(id) ?? []), → tasks,
+it("CA34: The card, its head and the Board draw the pieces and the count the Mate says, and work out neither; breaks: the card counts a piece of another run, or another number than the Mate says", () => {
   const historical = task(11, "landed", { createdAt: at("08:00"), landedAt: at("08:30") });
   const carried = task(12, "landed", { createdAt: at("08:00"), landedAt: at("09:04") });
   const answered = task(13, "answered");
   const queued = task(14, "queued");
-  const snapshot = crew([queued, carried, historical, answered]);
+  const snapshot = {
+    ...crew([queued, carried, historical, answered]),
+    work: {
+      run: baseRun.id,
+      tasks: [carried.id, answered.id, queued.id],
+      counted: [carried.id, queued.id],
+      done: 1,
+      proposed: 0,
+    },
+  };
   const standing = crewRunStanding(detail(snapshot, { boardAction: () => null }), run());
   expect(standing.pieces.map(({ task, lane }) => [task.id, lane])).toEqual([
     [carried.id, "code"],
@@ -641,30 +649,6 @@ it("CA57: A run's pieces are counted only where it has more than one: a run of o
     crewPiecesCounted(0, 2),
     crewPiecesCounted(3, 3),
   ]).toEqual([null, null, null, { done: 0, total: 2 }, { done: 3, total: 3 }]);
-});
-
-// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts |   const pieces = crewRunTasks(tasks, run).filter( →   const pieces = tasks.filter(
-it("CA-ORDINAL: A piece's sheet numbers it among its run's pieces, as the run's card counts them: none in the code before the run began, none dropped; breaks: the sheet says Piece 3/4 while the run's card counts 2", () => {
-  const fixture = crewSnapshotFixture();
-  const run = { ...fixture.run!, startedAt: "2026-09-27T09:00:00.000Z" };
-  const piece = (id: string, number: number, state: CrewTask["state"], createdAt: string) => ({
-    ...fixture.board.tasks[0]!,
-    id,
-    number,
-    state,
-    createdAt,
-    landedAt: state === "landed" ? "2026-09-27T08:30:00.000Z" : null,
-  });
-  const tasks = [
-    piece("old", 1, "landed", "2026-09-27T08:00:00.000Z"),
-    piece("dropped", 2, "discarded", "2026-09-27T09:05:00.000Z"),
-    piece("a", 3, "working", "2026-09-27T09:10:00.000Z"),
-    piece("b", 4, "ready", "2026-09-27T09:20:00.000Z"),
-  ];
-  expect([crewPieceOrdinal(tasks, run, "b"), crewPieceOrdinal(tasks, run, "dropped")]).toEqual([
-    { at: 2, of: 2 },
-    null,
-  ]);
 });
 
 // witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | const ofOtherCrew = (id: string) => id.includes("/"); → const ofOtherCrew = (id: string) => id.includes("#");

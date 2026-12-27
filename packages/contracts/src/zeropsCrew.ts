@@ -373,7 +373,7 @@ export const CrewTask = Schema.Struct({
   owner: CrewHandle,
   state: CrewTaskState,
   /** What it is at and who has to act on it, as every surface says it; absent from an older server. */
-  stands: Schema.optionalKey(forwardCompatibleLiterals(CREW_PIECE_STANDS)),
+  standing: Schema.optionalKey(forwardCompatibleLiterals(CREW_PIECE_STANDS)),
   source: CrewTaskSource,
   /** The Zerops user whose press or message created it; `null` for a task the lead started without asking. */
   createdBy: Schema.NullOr(TrimmedNonEmptyString),

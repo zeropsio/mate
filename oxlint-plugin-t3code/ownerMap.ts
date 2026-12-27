@@ -2262,9 +2262,16 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     derive: [],
   },
   {
+    concept:
+      "which pieces make up a crew's run and what each is at: the Mate's word, as clients read it",
+    owner: [`${RUNTIME}/crew/crewPieceStands.ts`],
+    answer: ["crewPieceStands", "crewRunWorkOf", "crewPieceOrdinal"],
+    derive: [],
+  },
+  {
     concept: "crew run standing",
     owner: [`${RUNTIME}/crew/crewRunStanding.ts`],
-    answer: ["crewRunStanding", "crewRunActive", "crewPieceOrdinal", "crewWaitLine"],
+    answer: ["crewRunStanding", "crewRunActive", "crewWaitLine"],
     derive: [],
     inputs: { reader: `${RUNTIME}/crew/crewRunStanding.ts`, fields: ["CrewDigest.needsYou"] },
     wireTypes: ["CrewDigest"],

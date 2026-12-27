@@ -17,7 +17,8 @@ import type { CrewDigest } from "@t3tools/shared/mateLink";
 import { crewPieceTime, type CrewPieceTime } from "./crewPieceTime.ts";
 import { handedPieceMoment } from "./builderWork.ts";
 import type { CrewClusterFace } from "./crewLineUp.ts";
-import { crewPieceAfter, crewPiecesCounted, crewRunTasks } from "./crewRunStanding.ts";
+import { crewRunWorkOf } from "./crewPieceStands.ts";
+import { crewPieceAfter, crewPiecesCounted } from "./crewRunStanding.ts";
 import {
   CREW_PROCESS_WORDS,
   CREW_PULSE_WORDS,
@@ -343,7 +344,10 @@ const UNDER_WAY: ReadonlySet<CrewTask["state"]> = new Set(["working", "rework", 
  * builders are at that a person asked them for themselves; `null` for none.
  */
 export function crewPulsePieces(input: {
-  readonly snapshot: Pick<CrewSnapshot, "pulse" | "board" | "run" | "crewmates" | "attention">;
+  readonly snapshot: Pick<
+    CrewSnapshot,
+    "pulse" | "board" | "run" | "crewmates" | "attention" | "work" | "progress"
+  >;
   readonly mateName: string;
 }): ReadonlyArray<CrewPulsePiece> | null {
   const { snapshot, mateName } = input;
@@ -359,7 +363,7 @@ export function crewPulsePieces(input: {
     }));
     return own.length === 0 ? null : own;
   }
-  const tasks = crewRunTasks(snapshot.board.tasks, snapshot.run);
+  const { tasks } = crewRunWorkOf(snapshot, snapshot.run);
   const tasksById = new Map(tasks.map((task) => [task.id, task]));
   const titleOf = (task: CrewTask) => {
     const reviewed =

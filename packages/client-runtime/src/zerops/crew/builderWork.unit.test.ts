@@ -155,7 +155,7 @@ it("CA-PIECEWAIT: A handed piece its builder has not started reads as waiting fo
   ).toEqual(["queued", "stopped"]);
 });
 
-// witness: packages/client-runtime/src/zerops/crew/builderWork.ts | task.state === "blocked" ? "waits" → task.state === "working" ? "waits"
+// witness: packages/client-runtime/src/zerops/crew/builderWork.ts | asksFirst(task) ? "waits" → !asksFirst(task) ? "waits"
 it("CA-PIECEASKS: A handed piece whose builder asked and waits reads as waiting, for its Mate by name where it asked the Mate for its copy, never as building; breaks: the builder's conversation says it is building while it is blocked on a variable only its Mate can set", () => {
   const asked = { ...piece("task-1", "blocked", false), waitsFor: "mate" as const };
   const question = piece("task-2", "blocked", false);

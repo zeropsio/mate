@@ -2291,7 +2291,7 @@ it("CD-KEPTASIDE: A kept copy is no need of the crew's run: its lead, left with 
 });
 
 // witness: apps/server/src/zerops/crew/engine/runWork.ts | const tasks = tasksOfRun(state, run); → const tasks = tasksOfRun(state, run).filter((task) => task.landedAt === null);
-it("CD-LATELAND: A piece that lands after its run was stopped is still that run's, in its count and on its plan; breaks: the stopped run's card counts fewer pieces than went into the code", () => {
+it("CD-LANDSLATER: A piece that lands after its run was stopped is still that run's, in its count and on its plan; breaks: the stopped run's card counts fewer pieces than went into the code", () => {
   const w = new CrewWorld().apply(home(writer("backend")));
   w.press({ _tag: "start", ...OPTIONS }, OTHER);
   newTask(w, "backend", "Build it");
@@ -2453,7 +2453,7 @@ it("CD179: Remove the crew is taken for a crew whose home was written and that w
 const saidOf = (w: CrewWorld) => {
   const { board, work, attention } = crewSnapshotOf(w.state, { ...VIEW, nowMs: w.now });
   return {
-    stands: board.tasks.map(({ number, stands }) => [number, stands]),
+    stands: board.tasks.map(({ number, standing }) => [number, standing]),
     counted: work?.counted.length,
     done: work?.done,
     proposed: work?.proposed,

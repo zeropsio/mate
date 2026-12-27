@@ -5,6 +5,7 @@ import {
   crewNeedKind,
   type CrewAttention,
   type CrewLandingMode,
+  type CrewPieceStands,
   type CrewRun,
   type CrewRunEndReceipt,
   type CrewRunOptions,
@@ -13,14 +14,15 @@ import {
   type Crewmate,
 } from "@t3tools/contracts";
 import { MATE_SHAPE_OF_TINT, MATE_TINT_IDS, type MateMarkState } from "@t3tools/shared/brand";
-import { crewCountsAsPiece, crewOffPlan, crewTaskOfRun } from "@t3tools/shared/crewPieces";
+import { crewCountsAsPiece } from "@t3tools/shared/crewPieces";
 import type { CrewDigest } from "@t3tools/shared/mateLink";
 import { mateMarkStateForThreadStatus } from "@t3tools/shared/threadStatus";
 
 import { matePose } from "../matePose.ts";
-import { crewAcceptWaits, crewLeadJudges } from "./builderWork.ts";
+import { crewAcceptWaits } from "./builderWork.ts";
 import { mateCrews } from "./crewLineUp.ts";
 import { crewShowsPlan, type CrewMeter } from "./crewMeter.ts";
+import { crewPieceStands, crewRunWorkOf } from "./crewPieceStands.ts";
 import {
   CREW_BROKE_WORDS,
   CREW_COPIES_READYING,
@@ -88,7 +90,15 @@ export type CrewRunPhase =
 export interface CrewRunDetail {
   readonly snapshot: Pick<
     CrewSnapshot,
-    "status" | "board" | "crewmates" | "attention" | "hosts" | "starting" | "operations"
+    | "status"
+    | "board"
+    | "crewmates"
+    | "attention"
+    | "hosts"
+    | "starting"
+    | "operations"
+    | "work"
+    | "progress"
   > | null;
   /** Omit for the crew's current run. A card can also name an older run or a proposal. */
   readonly card?: {
@@ -215,7 +225,6 @@ const BUILDING: ReadonlySet<CrewTask["state"]> = new Set([
   "checking",
   "landing",
 ]);
-const REVIEWING: ReadonlySet<CrewTask["state"]> = new Set(["review", "ready", "waiting-on-you"]);
 const BROKE: ReadonlySet<string> = new Set(Object.keys(CREW_BROKE_WORDS));
 const REVIEW_WAIT: ReadonlySet<CrewAttention["kind"]> = new Set([
   "ready-to-land",
@@ -319,102 +328,48 @@ const PHASE_WORDS = {
   ended: "Finished",
 } as const satisfies Readonly<Record<CrewRunPhase, string | null>>;
 
-/**
- * How many of a run's pieces of work are in its Mate's code, of how many on its plan: the one
- * count every surface says of a run (its card's meter, a Draft's step of the crew's work). A
- * review piece is drawn, never counted.
- */
-export function crewRunPieceCount(
-  tasks: ReadonlyArray<CrewTask>,
-  run: CrewRun | null,
-): { readonly inCode: number; readonly total: number } {
-  return crewPieceCount(crewRunTasks(tasks, run));
-}
-
-function crewPieceCount(tasks: ReadonlyArray<CrewTask>) {
-  const counted = tasks.filter((task) => !crewOffPlan(task) && crewCountsAsPiece(task));
-  return {
-    inCode: counted.filter((task) => task.state === "landed").length,
-    total: counted.length,
-  };
-}
-
-/**
- * Where a piece stands among its run's pieces, as the run's card counts them ("Piece 2 of 4"): the
- * run's own pieces on its plan, in number order; with no run, the crew's pieces on any plan.
- * `null` for a piece off the plan.
- */
-export function crewPieceOrdinal(
-  tasks: ReadonlyArray<CrewTask>,
-  run: CrewRun | null,
-  taskId: string,
-): { readonly at: number; readonly of: number } | null {
-  const pieces = crewRunTasks(tasks, run).filter(
-    (task) => !crewOffPlan(task) && crewCountsAsPiece(task),
-  );
-  const at = pieces.findIndex((task) => task.id === taskId);
-  return at < 0 ? null : { at: at + 1, of: pieces.length };
-}
-
-/**
- * A run's tasks in its plan's order: those made since it began, and earlier ones it carries on
- * (not yet in the code when it began); every task where no run is.
- */
-export function crewRunTasks(tasks: ReadonlyArray<CrewTask>, run: CrewRun | null) {
-  if (run === null) return tasks;
-  const start = Date.parse(run.startedAt);
-  return tasks
-    .filter((task) =>
-      crewTaskOfRun(
-        {
-          state: task.state,
-          createdAt: Date.parse(task.createdAt),
-          landedAt: task.landedAt === null ? null : Date.parse(task.landedAt),
-        },
-        start,
-      ),
-    )
-    .sort((left, right) => left.number - right.number);
-}
-
+/** Where each standing draws its piece, and which row of the crew's says what it waits for. */
 function placePiece(
   task: CrewTask,
+  stands: CrewPieceStands,
   needs: ReadonlyArray<CrewAttention>,
-  run: CrewRun | null,
-  working: ReadonlySet<string>,
   acts: boolean,
 ): PlacedPiece {
-  if (crewOffPlan(task)) return { task, lane: "off", kind: null };
-  if (task.state === "landed") return { task, lane: "code", kind: "added" };
-  // Stopped, and its lead has it first: nothing of it waits on the reader while the lead decides.
-  if (task.withLead === true) return { task, lane: "build", kind: "waits" };
-  const broke = needs.find((need) => BROKE.has(need.kind));
-  if (broke !== undefined || task.state === "parked")
-    return { task, lane: "build", kind: "broke", need: broke };
-  if (REVIEWING.has(task.state)) {
-    const need = needs.find((need) => REVIEW_WAIT.has(need.kind));
-    // Its reviewers judge it, or its builder's turn runs: its Accept waits (`crewAcceptWaits`), so
-    // it is being checked, never yet the reader's to accept.
-    const acceptWaits = crewAcceptWaits(task, [
-      { handle: task.owner, name: task.owner, working: working.has(task.owner) },
-    ]);
-    if (acceptWaits !== null) return { task, lane: "review", kind: "checking", need };
-    // Its check lets it in, or its lead judges it: the reader's only where neither does.
-    if (crewLeadJudges(task, run, needs))
-      return { task, lane: "review", kind: "checking", byLead: true, need };
-    if (run?.options.landing === "check" && task.state !== "waiting-on-you")
-      return { task, lane: "review", kind: "checking", need };
-    // Its lead let it in, and its run lands it once nothing holds it: a press owed is a row of its own.
-    if (run?.options.landing === "lead" && task.state === "ready" && need === undefined)
-      return { task, lane: "review", kind: "checking" };
-    return { task, lane: "review", kind: acts ? "ready" : "theirs", need };
+  const row = (of: (need: CrewAttention) => boolean) => ({ need: needs.find(of) });
+  const review = () => row((need) => REVIEW_WAIT.has(need.kind));
+  switch (stands) {
+    case "proposed":
+    case "next":
+      return { task, lane: "plan", kind: "next" };
+    case "building":
+      return { task, lane: "build", kind: "builds" };
+    case "started":
+    case "asks-lead":
+    case "asks-mate":
+    case "with-lead":
+      return { task, lane: "build", kind: "waits" };
+    case "asks":
+      return {
+        task,
+        lane: "build",
+        kind: acts ? "asks" : "theirs",
+        ...row((need) => need.kind === "question"),
+      };
+    case "broke":
+      return { task, lane: "build", kind: "broke", ...row((need) => BROKE.has(need.kind)) };
+    case "checking":
+      return { task, lane: "review", kind: "checking", ...review() };
+    case "lead-reviews":
+      return { task, lane: "review", kind: "checking", byLead: true, ...review() };
+    case "review":
+      return { task, lane: "review", kind: acts ? "ready" : "theirs", ...review() };
+    case "in":
+      return { task, lane: "code", kind: "added" };
+    case "answered":
+    case "reviewed":
+    case "dropped":
+      return { task, lane: "off", kind: null };
   }
-  const question = needs.find((need) => need.kind === "question");
-  if (task.state === "blocked" && question !== undefined)
-    return { task, lane: "build", kind: acts ? "asks" : "theirs", need: question };
-  if (BUILDING.has(task.state) || task.state === "blocked")
-    return { task, lane: "build", kind: working.has(task.owner) ? "builds" : "waits" };
-  return { task, lane: "plan", kind: "next" };
 }
 
 export function crewRunPhase(run: CrewRun, hasPieces = true) {
@@ -851,13 +806,15 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
     row.copy.broken === null ? [] : [{ handle: row.handle, words: row.copy.broken }],
   );
   const brokenCopy = copies[0];
-  const selectedTasks =
-    ownStart !== undefined || (ownRun === null && card !== undefined)
-      ? []
-      : crewRunTasks(tasks, ownRun);
+  const ownWork =
+    snapshot === null || ownStart !== undefined || (ownRun === null && card !== undefined)
+      ? { tasks: [], count: null }
+      : crewRunWorkOf(snapshot, ownRun);
   const tasksById = new Map(tasks.map((task) => [task.id, task]));
-  const pieces = selectedTasks.map((task) => {
-    const piece = placePiece(task, rowsByTask.get(task.id) ?? [], ownRun, working, acts);
+  const pieces = ownWork.tasks.map((task) => {
+    const needs = rowsByTask.get(task.id) ?? [];
+    const stands = crewPieceStands(task, { needs, run: ownRun, working });
+    const piece = placePiece(task, stands, needs, acts);
     // What it waits for: a piece it builds on, or, before it starts, the piece it reviews.
     const after =
       piece.kind === "next" || piece.kind === "waits"
@@ -871,7 +828,8 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
     return { ...piece, after };
   });
   const onPlan = pieces.filter((piece) => piece.lane !== "off");
-  const { inCode, total } = crewPieceCount(selectedTasks);
+  const hasPieces = onPlan.length > 0;
+  const { inCode, total } = ownWork.count ?? { inCode: 0, total: 0 };
   const building = onPlan.filter((piece) => piece.kind === "builds").length;
   const place = `in ${crewPossessive(mateName)} code`;
   const runProgress = {
@@ -887,7 +845,7 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
 
   const late = startNote(snapshot, ownStart?.ask);
   const refused = startNote(snapshot, card?.ask);
-  const isReadying = ownRun?.state === "running" && total === 0 && copyInProgress.length > 0;
+  const isReadying = ownRun?.state === "running" && !hasPieces && copyInProgress.length > 0;
   const bringing = (count: number) =>
     count === 0
       ? PHASE_WORDS.starting
@@ -895,7 +853,7 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
   let phase: CrewRunPhase | null = card?.proposes === true ? "proposed" : null;
   let say: string | null = null;
   if (reported) {
-    phase = ownRun?.state === "stopped" && total > 0 ? "stopped" : "ended";
+    phase = ownRun?.state === "stopped" && hasPieces ? "stopped" : "ended";
   } else if (ownStart !== undefined) {
     // A copy that holds work no Draft has holds the start on the Mate, never on the reader.
     const withMate = ownStart.held?.[0];
@@ -905,7 +863,7 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
         ? (late?.text ?? bringing(ownStart.waiting))
         : crewNamingTheMate(withMate.text, mateName);
   } else if (ownRun !== null) {
-    phase = isReadying ? "starting" : crewRunPhase(ownRun, total > 0);
+    phase = isReadying ? "starting" : crewRunPhase(ownRun, hasPieces);
     if (isReadying) say = bringing(copyInProgress.length);
   } else if (card?.proposes === true && card.picks === true) {
     phase = "unavailable";
@@ -1132,7 +1090,7 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
     say = stoppedWords;
   if (
     phase === "finishing" ||
-    ((phase === "stopped" || phase === "ended") && total === 0 && !reported)
+    ((phase === "stopped" || phase === "ended") && !hasPieces && !reported)
   )
     say = phaseWords;
   if (running) {

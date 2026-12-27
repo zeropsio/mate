@@ -29,7 +29,7 @@ const board = () => {
 const row = (kind: CrewAttention["kind"], taskId: string) => ({ kind, taskId });
 
 // witness: apps/server/src/zerops/crew/engine/pieceStands.ts | return works ? "building" : "started"; → return "building";
-it("CS-STANDS: Each state of a piece is one word of who acts on it, whether its crewmate works or not; breaks: the card says a builder builds a piece nobody works on, or leaves a state with no word", () => {
+it("CD-STANDS: Each state of a piece is one word of who acts on it, whether its crewmate works or not; breaks: the card says a builder builds a piece nobody works on, or leaves a state with no word", () => {
   const { idle, works, piece } = board();
   const words = CrewTaskState.literals.map((state) => {
     const task: TaskRecord = { ...piece, state };
@@ -56,7 +56,7 @@ it("CS-STANDS: Each state of a piece is one word of who acts on it, whether its 
 });
 
 // witness: apps/server/src/zerops/crew/engine/pieceStands.ts | if (row !== undefined) return ROW_STANDS[row.kind] ?? "broke"; → if (row === undefined) return "broke";
-it("CS-ASKED: A piece's row on Needs you says its word, and one of another piece or one that is over says nothing of it; breaks: a piece waits for the person's answer while the card says its builder builds it", () => {
+it("CD-ASKED: A piece's row on Needs you says its word, and one of another piece or one that is over says nothing of it; breaks: a piece waits for the person's answer while the card says its builder builds it", () => {
   const { works, piece } = board();
   const at = (state: TaskRecord["state"], ...needs: ReadonlyArray<ReturnType<typeof row>>) =>
     pieceStands(works, { ...piece, state }, needs);

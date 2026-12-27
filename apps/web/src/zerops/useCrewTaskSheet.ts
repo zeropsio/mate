@@ -10,8 +10,9 @@ import {
 import type { CrewLock } from "@t3tools/client-runtime/zerops/crew/crewAccess";
 import {
   crewPieceOrdinal,
-  crewPieceStory,
-} from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
+  crewRunWorkOf,
+} from "@t3tools/client-runtime/zerops/crew/crewPieceStands";
+import { crewPieceStory } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 import { pieceAt } from "@t3tools/client-runtime/zerops/work/pieceProcess";
 import { crewPieceFiles } from "@t3tools/client-runtime/zerops/crew/crewPieceDiff";
 import type { GitCommitFile } from "@t3tools/shared/hqGitBrowse/commit";
@@ -182,7 +183,7 @@ export function useCrewTaskSheet(
     lock: access.reach({ kind: "tasks", taskIds: [task.id] }),
     mateName,
     lead,
-    piece: crewPieceOrdinal(snapshot.board.tasks, snapshot.run, task.id),
+    piece: crewPieceOrdinal(crewRunWorkOf(snapshot, snapshot.run), task.id),
     reader: {
       person: { id: viewerId, name: nameOf(viewerId) ?? "You" },
       now,
