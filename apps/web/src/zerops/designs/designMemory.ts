@@ -38,9 +38,12 @@ interface Entry extends DesignMemory {
  * own, not a new version of the old one: a tab of an older web holds that open and would keep it
  * from this one until it closes.
  */
-const DATABASE = "mate-design-pictures";
-/** Its forerunner kept pictures as taken, guesses among them: it goes. */
-const DATABASE_BEFORE = "mate-design-memory";
+const DATABASE = "mate-design-pages";
+/**
+ * Its forerunners go: one kept pictures as taken, guesses among them; the next, pictures a frame
+ * took narrower by a scrollbar's width where the system draws one.
+ */
+const FORERUNNERS = ["mate-design-memory", "mate-design-pictures"];
 const STORE = "designs";
 const PAGES = "pages";
 /** About the designs a person moves between, their views' pictures and their pages' together, at most. */
@@ -71,7 +74,7 @@ function database(): Promise<IDBDatabase | null> {
       request.addEventListener("upgradeneeded", () => {
         request.result.createObjectStore(STORE);
         request.result.createObjectStore(PAGES);
-        indexedDB.deleteDatabase(DATABASE_BEFORE);
+        for (const name of FORERUNNERS) indexedDB.deleteDatabase(name);
       });
       request.addEventListener("success", () => resolve(request.result));
       request.addEventListener("error", () => resolve(null));

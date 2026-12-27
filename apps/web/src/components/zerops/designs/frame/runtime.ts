@@ -169,6 +169,9 @@ function frameRuntime(
     ":where([data-mate-editing],[data-mate-editing] *){overflow-wrap:inherit}" +
     // A page loaded before its fonts are in shows its ground only, never its words in another face.
     "html[data-mate-fonts-wait] body *{visibility:hidden!important}" +
+    // The page shows whole, never scrolled: no scrollbar takes its width where the system draws
+    // one, so a frame a screen tall (one taking pictures) lays words out as one as tall as the page.
+    ":root{scrollbar-width:none!important}" +
     // A component's empty places, shown as spots while one is dragged or its instance selected.
     // Tailwind's base hides `[hidden]` with a layered `!important` no rule here outranks: a shown
     // spot loses its `hidden` instead (`showPlaces`).
