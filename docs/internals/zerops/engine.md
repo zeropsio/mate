@@ -100,6 +100,15 @@ start only while it brings no new goal: with one, the piece leaves the plan, its
 a crew never asks again what the person stopped. The lead's plan never has a piece wait on an earlier run's piece that
 is not in the code.
 
+The crew says once what a run is made of and how each piece stands: its frame's `work` lists the
+run's pieces, how many count and how many are done, with the proposed ones counted apart, and each
+piece carries its `standing`. The Mate's words, the crew's card, the Crew tab, the sheet, the menu
+and Needs you draw these, and none counts the pieces again.
+
+A copy that holds work its writer's removal did not name is kept, and the frame lists it apart from
+what the crew waits for, since no crew waits for it. A drop names the files and commits it lets go,
+and the crew refuses one when the copy holds anything more, or when the writer is back in it.
+
 A piece is judged by version. The crew numbers a piece's work each time its builder's work is
 committed anew, and every way to judge it names one version: `crew_diff` and the sheet's Changes
 say which they show, a reviewer's verdict, the lead's and the person's Accept say which they mean,

@@ -48,7 +48,7 @@ it("CA-OLDERMATE: A Mate that does not say what its run is made of shows its pie
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/crew/crewPieceStands.ts | return task.stands === undefined || task.stands === "unknown" → return task.stands !== undefined
+// witness: packages/client-runtime/src/zerops/crew/crewPieceStands.ts | return task.standing === undefined || task.standing === "unknown" → return task.standing !== undefined
 it("CA-STANDS: A piece stands where its Mate says, whatever its state would tell, and by its state only where the Mate says nothing or a word this build does not know; breaks: a piece whose builder asked reads as being built", () => {
   const by = { needs: [], run, working: new Set([piece("a").owner]) };
   const at = (patch: Partial<CrewTask>) => crewPieceStands(piece("a", patch), by);

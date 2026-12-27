@@ -94,6 +94,8 @@
   of the Mate's coding agents, with a **seat** in each crew it sits in.
 - A **writer** builds in its own **copy** of the code; a **reader** reviews without writing;
   a **lead** plans and reviews the crew's work without writing.
+- A **kept copy** is the copy of a writer who is gone, or whose crew is gone, that still holds work
+  its removal did not name. It stays until a person drops it.
 - A **goal** is the crew's shared intent. A **job** is a crewmate's continuing purpose. A **piece**
   is a part of the crew's **plan** given to one crewmate. A run's **work** is what its landed
   pieces add up to, in one Draft.
