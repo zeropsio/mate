@@ -66,6 +66,18 @@ export function browserVersions(
   return [...versions.values()];
 }
 
+export function browserAddressChoices(
+  versions: ReadonlyArray<BrowserVersion>,
+  shown: AppAddress | undefined,
+) {
+  const choices = versions.flatMap((version) =>
+    version.addresses.map((address) => ({ version, address, current: address.key === shown?.key })),
+  );
+  return shown === undefined || choices.some(({ current }) => !current)
+    ? ({ kind: "menu", choices } as const)
+    : ({ kind: "single", address: shown } as const);
+}
+
 /** The version an address answers for. */
 export function versionOf(
   versions: ReadonlyArray<BrowserVersion>,

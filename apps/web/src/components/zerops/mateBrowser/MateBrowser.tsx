@@ -54,6 +54,7 @@ import { useCopyToClipboard } from "~/hooks/useCopyToClipboard";
 import { cn } from "~/lib/utils";
 import type { AppAddressesRead } from "~/zerops/useAppAddresses";
 import {
+  browserAddressChoices,
   browserBuilding,
   browserVersions,
   browserView,
@@ -354,9 +355,7 @@ function AddressMenu({
   readonly versions: ReadonlyArray<BrowserVersion>;
   readonly onShow: (url: string) => void;
 }) {
-  const choices = versions.flatMap((each) =>
-    each.addresses.map((address) => ({ version: each, address })),
-  );
+  const menu = browserAddressChoices(versions, shown);
   const face =
     shown === undefined ? (
       away === undefined ? (
@@ -373,22 +372,21 @@ function AddressMenu({
         several={(version?.addresses.length ?? 0) > 1}
       />
     );
-  // One address shown needs no menu; while the person picks, even a lone one is offered.
-  if (shown !== undefined && choices.length < 2)
+  if (menu.kind === "single")
     return (
       <Tooltip>
         <TooltipTrigger
           render={
             <span
               className="flex min-w-0 items-center gap-1.5 px-2 text-body"
-              data-mate-bar-address={shown.key}
+              data-mate-bar-address={menu.address.key}
               tabIndex={0}
             />
           }
         >
           {face}
         </TooltipTrigger>
-        <TooltipPopup>{shown.line.join(" · ")}</TooltipPopup>
+        <TooltipPopup>{menu.address.line.join(" · ")}</TooltipPopup>
       </Tooltip>
     );
   return (
@@ -408,7 +406,7 @@ function AddressMenu({
         <ChevronDownIcon className="text-muted-foreground" />
       </MenuTrigger>
       <MenuPopup align="start" width="fit">
-        {choices.map(({ version: each, address }) => {
+        {menu.choices.map(({ version: each, address, current }) => {
           const name = (
             <AddressName
               address={address}
@@ -424,12 +422,12 @@ function AddressMenu({
               data-mate-bar-version={each.place}
               key={address.key}
               onClick={() => {
-                if (address.key !== shown?.key) onShow(address.url);
+                if (!current) onShow(address.url);
               }}
               title={address.line.join(" · ")}
             >
               {name}
-              {address.key === shown?.key ? <CheckIcon className="ms-auto" /> : null}
+              {current ? <CheckIcon className="ms-auto" /> : null}
             </MenuItem>
           ) : (
             <MenuItem

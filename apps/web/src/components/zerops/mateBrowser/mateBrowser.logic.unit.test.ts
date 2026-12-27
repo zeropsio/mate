@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 
+import { placeAddressLines } from "@t3tools/client-runtime/data";
 import type { AppAddress, VersionsFrom } from "@t3tools/client-runtime/data/projections/place";
 import {
   createMemoryHistory,
@@ -11,11 +12,13 @@ import {
 } from "@tanstack/react-router";
 import { act, createElement, Fragment } from "react";
 import { createRoot } from "react-dom/client";
+import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vite-plus/test";
 
 import { legacyStateElement } from "~/design/mount";
 import { useBrowserOverApp } from "~/zerops/browserOverApp";
 import { takePressedAddress } from "~/zerops/pressedAddress";
+import { MateBrowser } from "./MateBrowser";
 import { BrowserOverAppHost } from "./BrowserOverAppHost";
 
 import { framedPlace } from "@t3tools/client-runtime/zerops/addressFirst";
@@ -169,6 +172,47 @@ it("MB-UNSAID: A dev address whose Mate can't say whether it serves shows its pa
   expect(browserShows([dev], dev.url)).toBe(true);
   expect(shown({ ...dev, answers: "empty" })).toBe("closed-address");
   expect(shown({ ...dev, mate: { ...mate, stopped: true } })).toBe("closed-address");
+});
+
+// witness: apps/web/src/components/zerops/mateBrowser/mateBrowser.logic.ts | choices.some(({ current }) => !current) → choices.length > 1
+it("MB-SWITCH: A person viewing an unlisted Dev page can switch to Stage even when only Stage is listed.", () => {
+  const url = "https://appdev.sprig.example";
+  const { browserAddresses } = placeAddressLines({
+    places: [],
+    mates: [
+      {
+        projectId: "sprig-wren",
+        name: "Wren",
+        sites: [],
+        deployments: new Map(),
+        devs: [{ key: "appdev", service: "appdev", url }],
+      },
+    ],
+    services: {},
+    formatMoment: () => "",
+  });
+  const switchOffered = (addresses: readonly AppAddress[], url: string) => {
+    const markup = renderToStaticMarkup(
+      createElement(MateBrowser, {
+        addresses,
+        url,
+        read: "ready",
+        from: application,
+        groupId: undefined,
+        onShow: () => {},
+      }),
+    );
+    return /<button[^>]* data-mate-bar-address=/.test(markup);
+  };
+  for (const list of [
+    [stage, ...browserAddresses],
+    [...browserAddresses, stage],
+  ]) {
+    expect(switchOffered(list, url)).toBe(true);
+    expect(switchOffered(list, stage.url)).toBe(false);
+  }
+  expect(switchOffered(browserAddresses, url)).toBe(false);
+  expect(switchOffered([stage, stageApi], stage.url)).toBe(true);
 });
 
 // witness: apps/web/src/components/zerops/mateBrowser/mateBrowser.logic.ts |   if (address.mate?.stopped === true) return `${mateStoppedWords(address.mate.name)}.`; →   if (address.mate?.stopped === false) return `${mateStoppedWords(address.mate.name)}.`;
