@@ -19,7 +19,7 @@ const CLAUDE = ProviderDriverKind.make("claudeAgent");
 
 // witness: apps/server/src/serverSettings.ts | const [write, answer] = yield* decide(held); → const [write, answer] = yield* decide(Effect.succeed(DEFAULT_SERVER_SETTINGS));
 it.effect(
-  "SE-KEYS: Agents added at the same moment all stand with their keys, and a later change of one's name keeps its key and theirs, none of them in the settings file; breaks: adding an agent while another signs in drops that one's login and key",
+  "AW-KEYS: Agents added at the same moment all stand with their keys, and a later change of one's name keeps its key and theirs, none of them in the settings file; breaks: adding an agent while another signs in drops that one's login and key",
   () =>
     Effect.gen(function* () {
       const { settingsPath } = yield* ServerConfig.ServerConfig;
@@ -40,9 +40,10 @@ it.effect(
               ] as const;
             }),
           );
-        yield* Effect.all([add("sk-one"), add("sk-two"), add("sk-three")], {
+        const adds = Effect.all([add("sk-one"), add("sk-two"), add("sk-three")], {
           concurrency: "unbounded",
         });
+        expect((yield* Effect.exit(adds))._tag).toBe("Success");
         yield* settings.updateSettingsFrom(() =>
           Effect.succeed([
             {

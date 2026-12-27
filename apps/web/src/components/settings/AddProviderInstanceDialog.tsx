@@ -8,8 +8,7 @@ import {
   type ProviderInstanceConfig,
 } from "@t3tools/contracts";
 
-import { useEnvironmentSettings } from "../../hooks/useSettings";
-import { useSettingsEdit } from "../../hooks/useSettingsEdit";
+import { useEnvironmentSettings, useSettingsEdit } from "../../hooks/useSettings";
 import { cn } from "../../lib/utils";
 import { normalizeProviderAccentColor } from "../../providerInstances";
 import { Button } from "../ui/button";
@@ -106,7 +105,7 @@ const COMING_SOON_DRIVER_OPTIONS: readonly ComingSoonDriverOption[] = [
  */
 function validateInstanceId(
   id: string,
-  driver: ProviderDriverKind,
+  driver: string,
   existing: ReadonlySet<string>,
 ): string | null {
   if (id.length === 0) return "Give it an ID.";

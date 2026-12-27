@@ -1,13 +1,16 @@
 import { expect, it } from "vite-plus/test";
 
-import { environmentChange } from "./providerEnvironment.logic";
-import { configChange, customModelsChange } from "./providerInstanceChange.logic";
+import {
+  configChange,
+  customModelsChange,
+  environmentChange,
+} from "./providerInstanceChange.logic";
 
 const key = { name: "API_KEY", value: "", sensitive: true, valueRedacted: true };
 const region = { name: "REGION", value: "eu", sensitive: false };
 
-// witness: apps/web/src/components/settings/providerEnvironment.logic.ts | .filter((variable) => variable.valueRedacted !== true && !unchanged(variable)) → .filter((variable) => !unchanged(variable))
-it("SE-ENVCHANGE: The variables editor sends only what the person changed: never a stored secret it cannot see, a renamed variable as one gone and one new, and a value taken back before the settings answered; breaks: saving one variable empties a stored key or drops one added in another tab", () => {
+// witness: apps/web/src/components/settings/providerInstanceChange.logic.ts | .filter((variable) => variable.valueRedacted !== true && !unchanged(variable)) → .filter((variable) => !unchanged(variable))
+it("TI-ENVCHANGE: The variables editor sends only what the person changed: never a stored secret it cannot see, a renamed variable as one gone and one new, and a value taken back before the settings answered; breaks: saving one variable empties a stored key or drops one added in another tab", () => {
   expect(environmentChange([key, { ...region, value: "us" }], [key, region])).toEqual([
     { ...region, value: "us" },
   ]);
@@ -23,7 +26,7 @@ it("SE-ENVCHANGE: The variables editor sends only what the person changed: never
 });
 
 // witness: apps/web/src/components/settings/providerInstanceChange.logic.ts | .map((key) => [key, after[key] ?? null]), → .map((key) => [key, after[key]]),
-it("SE-FORMCHANGE: A coding agent's form sends only the settings and models that changed, one returned to its default as null; breaks: a stale form puts back a setting changed elsewhere", () => {
+it("TI-FORMCHANGE: A coding agent's form sends only the settings and models that changed, one returned to its default as null; breaks: a stale form puts back a setting changed elsewhere", () => {
   expect(
     configChange(
       { homePath: "/a", serverPassword: "••••••", customModels: ["m"] },

@@ -40,19 +40,20 @@ const PROJECT_SCRIPT = {
   edit: { kind: "remove", scriptId: "run" },
 };
 
+const decodeRequest = Schema.decodeUnknownEffect(
+  WsRpcGroup.requests.get(WS_METHODS.serverUpdateSettings)!.payloadSchema as Schema.Codec<unknown>,
+);
+
 /** The handler's answer to a request as it arrives from a page. */
 const answered = (written: Array<string>, request: unknown) =>
-  Schema.decodeUnknownEffect(
-    WsRpcGroup.requests.get(WS_METHODS.serverUpdateSettings)!
-      .payloadSchema as Schema.Codec<unknown>,
-  )(request).pipe(
+  decodeRequest(request).pipe(
     Effect.orDie,
     Effect.flatMap(handlerOver(written) as (input: unknown) => Effect.Effect<unknown>),
   );
 
 // witness: packages/contracts/src/rpc.ts | patch: Schema.Struct({ providerInstances: Schema.Unknown }), → patch: Schema.Struct({ providerInstance: Schema.Unknown }),
 it.effect(
-  "SE-OLDPAGE: A page from before the edits, which sends every coding agent or every action it last read, is told to reload and writes nothing, while one agent's edit is written; breaks: an open old tab overwrites an agent added meanwhile, or is told its change was saved",
+  "AW-OLDPAGE: A page from before the edits, which sends every coding agent or every action it last read, is told to reload and writes nothing, while one agent's edit is written; breaks: an open old tab overwrites an agent added meanwhile, or is told its change was saved",
   () =>
     Effect.gen(function* () {
       const written: Array<string> = [];

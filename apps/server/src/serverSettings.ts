@@ -219,7 +219,7 @@ const patchThrough =
   (patch: ServerSettingsUpdate): Effect.Effect<ServerSettings, ServerSettingsError> =>
     updateSettingsFrom(() => Effect.succeed([{ patch }, undefined])).pipe(
       Effect.map(([settings]) => settings),
-      Effect.catchTag("ServerSettingsEditRefused", Effect.die),
+      Effect.catchTags({ ServerSettingsEditRefused: Effect.die }),
     );
 
 export class ServerSettingsService extends Context.Service<

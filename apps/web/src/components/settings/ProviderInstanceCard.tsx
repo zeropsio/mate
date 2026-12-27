@@ -15,7 +15,6 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   isProviderDriverKind,
   resolveProviderInstanceEnabled,
-  type ProviderInstanceChange,
   type ProviderInstanceConfig,
   type ProviderInstanceEnvironmentVariable,
   type ProviderInstanceId,
@@ -49,12 +48,16 @@ import { RedactedSensitiveText } from "./RedactedSensitiveText";
 import { environmentShownBesideKeys } from "./openCodeKeys.logic";
 import {
   editedRow,
-  environmentChange,
   environmentRowBlocksPublish,
   environmentToPublish,
   type EnvironmentDraftRow,
 } from "./providerEnvironment.logic";
-import { configChange, customModelsChange } from "./providerInstanceChange.logic";
+import {
+  type AgentChange,
+  configChange,
+  customModelsChange,
+  environmentChange,
+} from "./providerInstanceChange.logic";
 import {
   getProviderVersionAdvisoryPresentation,
   PROVIDER_STATUS_TONE,
@@ -166,7 +169,7 @@ function ProviderAuthEmail(props: { readonly email: string | undefined }) {
 
 function ProviderEnvironmentSection(props: {
   readonly environment: ReadonlyArray<ProviderInstanceEnvironmentVariable>;
-  readonly onChange: (change: NonNullable<ProviderInstanceChange["environment"]>) => void;
+  readonly onChange: (change: NonNullable<AgentChange["environment"]>) => void;
 }) {
   const [rows, setRows] = useState<ReadonlyArray<EnvironmentDraftRow>>(() =>
     toEnvironmentDraftRows(props.environment, []),
@@ -344,7 +347,7 @@ interface ProviderInstanceCardProps {
   readonly selected?: boolean | undefined;
   readonly onSelect?: (() => void) | undefined;
   readonly readOnly?: boolean | undefined;
-  readonly onChange: (change: ProviderInstanceChange) => void;
+  readonly onChange: (change: AgentChange) => void;
   /**
    * Pass `undefined` to hide the delete button entirely. Built-in default
    * instance slots use `undefined` — they can't be deleted without losing

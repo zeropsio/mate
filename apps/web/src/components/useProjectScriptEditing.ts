@@ -5,19 +5,14 @@ import {
   squashAtomCommandFailure,
   type AtomCommandResult,
 } from "@t3tools/client-runtime/state/runtime";
-import type {
-  EnvironmentId,
-  KeybindingCommand,
-  ProjectScript,
-  ProjectScriptEdit,
-} from "@t3tools/contracts";
+import type { EnvironmentId, KeybindingCommand, ProjectScript } from "@t3tools/contracts";
 import type { UnifiedSettings } from "@t3tools/contracts/settings";
 import { resolveProjectScripts } from "@t3tools/shared/projectScripts";
 import * as Cause from "effect/Cause";
 import { AsyncResult } from "effect/reactivity";
 import { useCallback } from "react";
 import { isElectron } from "../env";
-import { useSettingsEdit } from "../hooks/useSettingsEdit";
+import { type ActionEdit, useSettingsEdit } from "../hooks/useSettings";
 import type { EnvironmentPresentation } from "../state/environments";
 import { decodeProjectScriptKeybindingRule } from "~/lib/projectScriptKeybindings";
 import {
@@ -50,8 +45,8 @@ export function useProjectScriptEditing({
   const editSettings = useSettingsEdit(environmentId);
   const persistProjectScripts = useCallback(
     async (input: {
-      project: EnvironmentProject;
-      edit: ProjectScriptEdit["edit"];
+      project: NonNullable<typeof activeProject>;
+      edit: ActionEdit;
       keybinding?: string | null;
       keybindingCommand: KeybindingCommand | null;
     }): Promise<AtomCommandResult<void, unknown>> => {

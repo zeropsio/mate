@@ -4,7 +4,7 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import type { EnvironmentId, ModelSelection, ProviderInstanceChange } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts";
 import {
   defaultOpenCodeInstance,
   OPENCODE_KEY_PROVIDERS,
@@ -19,8 +19,7 @@ import { useId, useState } from "react";
 import { useMateSignIn } from "~/zerops/useMateSignIn";
 import { useZeropsEnvironmentProject } from "~/zerops/useZeropsEnvironmentProject";
 
-import { useEnvironmentSettings } from "../../hooks/useSettings";
-import { useSettingsEdit } from "../../hooks/useSettingsEdit";
+import { useEnvironmentSettings, useSettingsEdit } from "../../hooks/useSettings";
 import { useEnvironment } from "../../state/environments";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
@@ -31,6 +30,7 @@ import { Row } from "../ui/row";
 import { Text } from "~/components/ui/text";
 import { askConfirm } from "~/confirmDialog";
 
+import type { AgentChange } from "./providerInstanceChange.logic";
 import { keyWriteHeld, type KeyWrite } from "./openCodeKeyWrite.logic";
 import { failureWords } from "@t3tools/shared/failureWords";
 
@@ -67,12 +67,15 @@ export function OpenCodeProviderKeys({
     result._tag !== "Failure" || isAtomCommandInterrupted(result)
       ? null
       : failureWords(squashAtomCommandFailure(result), refused);
-  const choose = async (defaultModelSelection: ModelSelection | null, refused: string) =>
+  const choose = async (
+    defaultModelSelection: typeof settings.defaultModelSelection,
+    refused: string,
+  ) =>
     refusal(
       await updateSettings({ environmentId, input: { patch: { defaultModelSelection } } }),
       refused,
     );
-  const changeInstance = async (change: ProviderInstanceChange) =>
+  const changeInstance = async (change: AgentChange) =>
     refusal(
       await editSettings({ providerInstance: openCodeInstanceEdit(change) }),
       "The key could not be saved.",

@@ -18,9 +18,7 @@ import {
   type EnvironmentId,
   PROVIDER_DISPLAY_NAMES,
   ProviderDriverKind,
-  type ProviderInstanceChange,
   type ProviderInstanceConfig,
-  type ProviderInstanceEdit,
   type ProviderInstanceId,
 } from "@t3tools/contracts";
 import * as Arr from "effect/Array";
@@ -29,8 +27,13 @@ import { PlusIcon, RefreshCwIcon } from "lucide-react";
 import { useCallback, useMemo, useRef, useState } from "react";
 
 import { usePrimarySessionState } from "../../environments/primary";
-import { useEnvironmentSettings, useUpdateEnvironmentSettings } from "../../hooks/useSettings";
-import { useSettingsEdit } from "../../hooks/useSettingsEdit";
+import {
+  type AgentEdit,
+  useEnvironmentSettings,
+  useSettingsEdit,
+  useUpdateEnvironmentSettings,
+} from "../../hooks/useSettings";
+import type { AgentChange } from "./providerInstanceChange.logic";
 import { useEnvironments, type EnvironmentPresentation } from "../../state/environments";
 import { serverEnvironment } from "../../state/server";
 import { useEnvironmentSessionState } from "../../state/session";
@@ -537,7 +540,7 @@ function EnvironmentProviderSettingsBody({
     targetInstanceMissing,
   });
 
-  const editProviderInstance = async (edit: ProviderInstanceEdit, failed: string) => {
+  const editProviderInstance = async (edit: AgentEdit, failed: string) => {
     const result = await editSettings({ providerInstance: edit });
     if (result._tag !== "Failure" || isAtomCommandInterrupted(result)) return;
     noticeDoor.add(
@@ -549,10 +552,7 @@ function EnvironmentProviderSettingsBody({
     );
   };
 
-  const changeProviderInstance = (
-    { instanceId, driver }: InstanceRow,
-    change: ProviderInstanceChange,
-  ) =>
+  const changeProviderInstance = ({ instanceId, driver }: InstanceRow, change: AgentChange) =>
     void editProviderInstance(
       { kind: "change", instanceId, driver, change },
       "Could not save the coding agent",

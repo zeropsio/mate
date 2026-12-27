@@ -1,6 +1,12 @@
-import type { ProviderInstanceChange } from "@t3tools/contracts";
+import type {
+  ProviderInstanceChange,
+  ProviderInstanceEnvironmentVariable,
+} from "@t3tools/contracts";
 import { type CustomModelDefinition, toCustomModelSetting } from "@t3tools/shared/model";
 import * as Equal from "effect/Equal";
+
+/** One coding agent's edit: only what the person changed on it. */
+export type AgentChange = ProviderInstanceChange;
 
 const fieldsOf = (config: unknown): Readonly<Record<string, unknown>> =>
   typeof config === "object" && config !== null ? { ...config } : {};
@@ -32,5 +38,34 @@ export function customModelsChange(
       const model = toCustomModelSetting(entry);
       return Equal.equals(before.get(entry.slug), model) ? [] : [{ slug: entry.slug, model }];
     }),
+  ];
+}
+
+/**
+ * What the editor's variables change on the stored ones it was given. `sent` are those of an
+ * earlier edit the settings do not show yet. A secret still hidden is not sent: it stays stored.
+ */
+export function environmentChange(
+  published: ReadonlyArray<ProviderInstanceEnvironmentVariable>,
+  stored: ReadonlyArray<ProviderInstanceEnvironmentVariable>,
+  sent: ReadonlyArray<ProviderInstanceEnvironmentVariable> = [],
+): NonNullable<ProviderInstanceChange["environment"]> {
+  const names = new Set(published.map((variable) => variable.name));
+  const removed = new Set(
+    [...stored, ...sent].map((variable) => variable.name).filter((name) => !names.has(name)),
+  );
+  const unchanged = ({ name, value, sensitive }: ProviderInstanceEnvironmentVariable) => {
+    const same = (known: ProviderInstanceEnvironmentVariable) =>
+      known.valueRedacted !== true && known.value === value && known.sensitive === sensitive;
+    return (
+      stored.some((known) => known.name === name && same(known)) &&
+      sent.every((known) => known.name !== name || same(known))
+    );
+  };
+  return [
+    ...[...removed].map((name) => ({ name, remove: true as const })),
+    ...published
+      .filter((variable) => variable.valueRedacted !== true && !unchanged(variable))
+      .map(({ name, value, sensitive }) => ({ name, value, sensitive })),
   ];
 }

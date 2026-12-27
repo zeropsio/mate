@@ -842,6 +842,31 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     derive: [],
   },
   {
+    // One coding agent's or project action's edit, which the Mate applies to the settings it holds:
+    // a page sends what the person changed and never the list it read. The Mate decides by the
+    // same shared rules, so a form refuses an ID by them before it is sent.
+    concept: "changing one coding agent or action",
+    owner: [
+      `${WEB}/hooks/useSettings.ts`,
+      `${WEB}/components/settings/providerInstanceChange.logic.ts`,
+      `${SHARED}/serverSettingsEdits.ts`,
+      `${SHARED}/openCodeKeyProviders.ts`,
+    ],
+    answer: [
+      "useSettingsEdit",
+      "AgentEdit",
+      "ActionEdit",
+      "AgentChange",
+      "configChange",
+      "customModelsChange",
+      "environmentChange",
+      "isOtherDriversDefaultId",
+      "openCodeInstanceEdit",
+      "openCodeKeyChange",
+    ],
+    derive: [],
+  },
+  {
     // Whether an agent's plan is at its usage limit and until when, as its provider reports its
     // windows, and the agent a limit's work goes on with: the composer's model control, the
     // picker's agent rows, the agents' settings rows and the limit pause read these answers, never

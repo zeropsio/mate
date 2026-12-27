@@ -23,19 +23,19 @@ const holding = (providerInstances: Record<string, ProviderInstanceConfig>): Ser
   providerInstances: providerInstances as ServerSettings["providerInstances"],
 });
 
-const written = (settings: ServerSettings, ...writes: ReadonlyArray<ServerSettingsWrite>) =>
-  writes.reduce(
-    (current, write) => Result.getOrThrow(applyServerSettingsWrite(current, write)),
-    settings,
-  );
-
-const agents = (settings: ServerSettings, ...edits: ReadonlyArray<ProviderInstanceEdit>) =>
-  written(settings, ...edits.map((providerInstance) => ({ providerInstance }))).providerInstances;
-
 const refusal = (settings: ServerSettings, write: ServerSettingsWrite) => {
   const result = applyServerSettingsWrite(settings, write);
   return Result.isFailure(result) ? result.failure.detail : null;
 };
+
+const written = (settings: ServerSettings, ...writes: ReadonlyArray<ServerSettingsWrite>) =>
+  writes.reduce((current, write) => {
+    expect(refusal(current, write)).toBeNull();
+    return Result.getOrThrow(applyServerSettingsWrite(current, write));
+  }, settings);
+
+const agents = (settings: ServerSettings, ...edits: ReadonlyArray<ProviderInstanceEdit>) =>
+  written(settings, ...edits.map((providerInstance) => ({ providerInstance }))).providerInstances;
 
 const work: ProviderInstanceConfig = {
   driver: CLAUDE,
@@ -48,7 +48,7 @@ const work: ProviderInstanceConfig = {
 };
 
 // witness: packages/shared/src/serverSettingsEdits.ts | return Result.succeed({ ...instances, [instanceId]: edit.instance }); → return Result.succeed({ [instanceId]: edit.instance });
-it("SE-ADD: Adding a coding agent keeps every one the settings hold; breaks: an agent added in another tab or by a sign-in disappears with its key", () => {
+it("SH-ADD: Adding a coding agent keeps every one the settings hold; breaks: an agent added in another tab or by a sign-in disappears with its key", () => {
   const added = agents(
     holding({ claude_work: work }),
     { kind: "add", instanceId: id("codex_a"), instance: { driver: CODEX } },
@@ -62,7 +62,7 @@ it("SE-ADD: Adding a coding agent keeps every one the settings hold; breaks: an 
 });
 
 // witness: packages/shared/src/serverSettingsEdits.ts | if (change === undefined) return [variable]; → if (change === undefined) return [];
-it("SE-CHANGE: A change of one field, variable, setting or model keeps the agent's others, and a renamed variable keeps its place; breaks: two people editing one agent drop each other's key or model", () => {
+it("SH-CHANGE: A change of one field, variable, setting or model keeps the agent's others, and a renamed variable keeps its place; breaks: two people editing one agent drop each other's key or model", () => {
   const change = (value: Extract<ProviderInstanceEdit, { kind: "change" }>["change"]) =>
     ({ kind: "change", instanceId: id("claude_work"), driver: CLAUDE, change: value }) as const;
   const changed = agents(
@@ -92,7 +92,7 @@ it("SE-CHANGE: A change of one field, variable, setting or model keeps the agent
 });
 
 // witness: packages/shared/src/serverSettingsEdits.ts | ? defaultProviderInstanceConfig(edit.driver) → ? undefined
-it("SE-DEFAULT: A built-in agent with no entry takes its first change, and a driver this build does not know keeps its settings; breaks: turning off a built-in agent is refused, or a fork's agent loses its settings", () => {
+it("SH-DEFAULT: A built-in agent with no entry takes its first change, and a driver this build does not know keeps its settings; breaks: turning off a built-in agent is refused, or a fork's agent loses its settings", () => {
   const future = {
     driver: ProviderDriverKind.make("futurecode"),
     config: { endpoint: "https://x.test", apiToken: "tok" },
@@ -112,7 +112,7 @@ it("SE-DEFAULT: A built-in agent with no entry takes its first change, and a dri
 });
 
 // witness: packages/shared/src/serverSettingsEdits.ts | if (isOtherDriversDefaultId(instanceId, edit.instance.driver)) → if (false)
-it("SE-REFUSED: An ID that is taken or another agent's own, and an edit of an agent removed or replaced meanwhile, are refused, while removing a removed one is done; breaks: a stale page overwrites, revives or deletes somebody else's agent", () => {
+it("SH-REFUSED: An ID that is taken or another agent's own, and an edit of an agent removed or replaced meanwhile, are refused, while removing a removed one is done; breaks: a stale page overwrites, revives or deletes somebody else's agent", () => {
   const settings = holding({ team: work });
   const refused = (providerInstance: ProviderInstanceEdit) =>
     refusal(settings, { providerInstance });
@@ -134,8 +134,8 @@ it("SE-REFUSED: An ID that is taken or another agent's own, and an edit of an ag
   ]);
 });
 
-// witness: packages/shared/src/serverSettingsEdits.ts | : Result.succeed([...scripts, script]); → : Result.succeed([...projectScript.projectScripts, script]);
-it("SE-ACTION: Adding, changing or deleting a project's action keeps the others the settings hold, and starts from the project's own while they hold none; breaks: an action added in another tab disappears", () => {
+// witness: packages/shared/src/serverSettingsEdits.ts | : Result.succeed([...scripts, script]); → : Result.succeed([...projectScripts, script]);
+it("SH-ACTION: Adding, changing or deleting a project's action keeps the others the settings hold, and starts from the project's own while they hold none; breaks: an action added in another tab disappears", () => {
   const projectId = ProjectId.make("project-1");
   const script = (scriptId: string, command = scriptId): ProjectScript => ({
     id: scriptId,

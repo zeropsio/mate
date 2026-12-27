@@ -15,7 +15,6 @@ import {
 import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts";
 import type {
   ContextMenuItem,
-  ProjectScriptEdit,
   SidebarProjectGroupingMode,
   T3ProjectFileScript,
 } from "@t3tools/contracts";
@@ -34,9 +33,13 @@ import {
 } from "react";
 
 import { isElectron } from "../../env";
-import { useClientSettings, useUpdateClientSettings } from "../../hooks/useSettings";
+import {
+  type ActionEdit,
+  useClientSettings,
+  useSettingsEdit,
+  useUpdateClientSettings,
+} from "../../hooks/useSettings";
 import { CopyLine } from "../ui/copy-line";
-import { useSettingsEdit } from "../../hooks/useSettingsEdit";
 import { useT3ProjectFileState } from "../../hooks/useT3ProjectFileScripts";
 import { shortcutLabelForCommand } from "../../keybindings";
 import { keybindingValueForCommand } from "../../lib/projectScriptKeybindings";
@@ -60,7 +63,6 @@ import {
 } from "../../state/entities";
 import { Loading } from "../ui/loading";
 import { serverEnvironment } from "../../state/server";
-import { useAtomCommand } from "../../state/use-atom-command";
 import {
   EMPTY_PROJECT_SCRIPT_INPUT,
   editorRequestForScript,
@@ -338,7 +340,7 @@ function ProjectDetail({ group }: { group: SidebarProjectSnapshot }) {
 
   const persistScripts = useCallback(
     async (
-      edit: ProjectScriptEdit["edit"],
+      edit: ActionEdit,
       keybinding: string | null | undefined,
       keybindingCommand: ReturnType<typeof commandForProjectScript>,
     ): Promise<AtomCommandResult<void, unknown>> => {

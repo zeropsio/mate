@@ -11,6 +11,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { useAtomValue } from "@effect/atom-react";
+import type { MateActionInput } from "@t3tools/client-runtime/data";
 import {
   DEFAULT_SERVER_SETTINGS,
   type EnvironmentId,
@@ -26,10 +27,12 @@ import {
 import { safeErrorLogAttributes } from "@t3tools/client-runtime/errors";
 import { ensureLocalApi } from "~/localApi";
 import { subscribeBrowserClientSettingsWrites } from "~/clientPersistenceStorage";
+import * as Cause from "effect/Cause";
 import * as Equal from "effect/Equal";
+import { AsyncResult } from "effect/reactivity";
 import * as Struct from "effect/Struct";
 import { primaryServerSettingsAtom, serverEnvironment } from "~/state/server";
-import { usePrimaryEnvironment } from "~/state/environments";
+import { useEnvironment, usePrimaryEnvironment } from "~/state/environments";
 import { useAtomCommand } from "~/state/use-atom-command";
 
 const CLIENT_SETTINGS_PERSISTENCE_ERROR_SCOPE = "[CLIENT_SETTINGS]";
@@ -334,4 +337,40 @@ function __setClientSettingsForTests(settings: ClientSettings): void {
   clientSettingsSnapshot = settings;
   clientSettingsHydrated = true;
   clientSettingsHydrationPromise = null;
+}
+
+type SettingsEdit = Extract<
+  MateActionInput<"updateSettings">,
+  { readonly providerInstance: unknown } | { readonly projectScript: unknown }
+>;
+
+export type AgentEdit = Extract<
+  SettingsEdit,
+  { readonly providerInstance: unknown }
+>["providerInstance"];
+export type ActionEdit = Extract<
+  SettingsEdit,
+  { readonly projectScript: unknown }
+>["projectScript"]["edit"];
+
+/**
+ * Sends one coding agent's or one action's edit, which the Mate applies to the settings it holds.
+ * The caller shows a failure.
+ */
+export function useSettingsEdit(environmentId: EnvironmentId) {
+  const takesEdits =
+    useEnvironment(environmentId)?.serverConfig?.environment?.capabilities?.settingsEdits === true;
+  const updateSettings = useAtomCommand(serverEnvironment.updateSettings, {
+    reportFailure: false,
+    reportDefect: false,
+  });
+  return useCallback(
+    async (input: SettingsEdit) =>
+      takesEdits
+        ? updateSettings({ environmentId, input })
+        : AsyncResult.failure(
+            Cause.fail(new Error("This Mate has to update first. Try again once it has.")),
+          ),
+    [environmentId, takesEdits, updateSettings],
+  );
 }
