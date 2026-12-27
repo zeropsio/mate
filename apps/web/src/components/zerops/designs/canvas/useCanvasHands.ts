@@ -69,6 +69,7 @@ import {
 } from "./landing";
 import { drawMark } from "./drawMark";
 import { loosePageOf, thingChosen } from "./loosePages";
+import { inheritedLook } from "@t3tools/shared/design/inherited";
 import { NEW_TEXT } from "./newText";
 import { putNote } from "./putNote";
 import { pageTextFace, textLookOf } from "./textLook";
@@ -2923,12 +2924,15 @@ export function useCanvasHands(
       giveBack(done.screen);
       if (!from || !tree || text === undefined) return;
       const paper = tree.nodes.get(tree.body)?.attributes.get("class") ?? null;
+      const theme = session.files.get(THEME_FILE)?.text ?? null;
       const pages: Array<{ file: string; changes: ReadonlyArray<FileChange> }> = [];
       for (const [at, node] of done.nodes.entries()) {
         const look = done.looks[at];
         const element = tree.nodes.get(node);
         if (!look || !element) return;
         const { box } = look;
+        // What it took from the elements round it comes with it (its page wears their body's).
+        const carried = inheritedLook(tree, node, theme);
         pages.push(
           newScreenChanges(
             session,
@@ -2937,8 +2941,10 @@ export function useCanvasHands(
               title: element.label,
               body: nodeSource(text, tree, node).trim(),
               bodyClass: paper,
+              classes: carried.classes,
               // At the page's corner, as large as it was seen; words keep to their lines' height.
               look: {
+                ...carried.style,
                 position: "absolute",
                 left: "0px",
                 top: "0px",
@@ -2998,6 +3004,28 @@ export function useCanvasHands(
               y: body.box.y + Number.parseFloat(body.style["border-top-width"] ?? "0"),
             };
       let moved = text;
+      // What each took from the elements round it, its own page's body too, comes with it, but
+      // for what the page it goes into says the same way.
+      const theme = session.files.get(THEME_FILE)?.text ?? null;
+      const there = new Set(
+        (target.nodes.get(target.body)?.attributes.get("class") ?? "").split(/\s+/u),
+      );
+      for (const node of done.nodes) {
+        const carried = inheritedLook(tree, node, theme, true);
+        const classes = carried.classes.filter((token) => !there.has(token));
+        const element = readScreen(moved).nodes.get(node);
+        if (element && classes.length > 0)
+          moved =
+            applyEdit(moved, {
+              kind: "attribute",
+              nodes: [node],
+              name: "class",
+              value: [element.attributes.get("class") ?? "", ...classes].join(" ").trim(),
+            })?.text ?? moved;
+        if (Object.keys(carried.style).length > 0)
+          moved =
+            applyEdit(moved, { kind: "style", nodes: [node], set: carried.style })?.text ?? moved;
+      }
       for (const look of done.looks) {
         const origin = originOf(look);
         const left = Number.parseFloat(look.style.left ?? "") || 0;

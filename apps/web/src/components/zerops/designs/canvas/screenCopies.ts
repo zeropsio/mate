@@ -88,6 +88,8 @@ export interface NewScreen {
   readonly look?: Readonly<Record<string, string | null>> | null;
   /** The paper, ink and font it stands on; by default the design's own pages'. */
   readonly bodyClass?: string | null;
+  /** Classes its one element takes besides its own (what it inherited where it stood). */
+  readonly classes?: ReadonlyArray<string>;
 }
 
 /**
@@ -110,13 +112,27 @@ export function newScreenChanges(
     body: made?.body ?? "",
     ...(bodyClass === null ? {} : { bodyClass }),
   });
-  const tree = made?.look ? readScreen(plain) : null;
-  const first = tree?.nodes.get(tree.body)?.children[0];
+  const tree = made?.look || made?.classes?.length ? readScreen(plain) : null;
+  const element = tree?.nodes.get(tree.nodes.get(tree.body)?.children[0] ?? "");
   const theme = session.files.get(THEME_FILE)?.text ?? null;
-  const text =
-    made?.look && first !== undefined
-      ? (applyEdit(plain, { kind: "style", nodes: [first], set: made.look }, theme)?.text ?? plain)
+  const withClasses =
+    element && made?.classes?.length
+      ? (applyEdit(
+          plain,
+          {
+            kind: "attribute",
+            nodes: [element.id],
+            name: "class",
+            value: [element.attributes.get("class") ?? "", ...made.classes].join(" ").trim(),
+          },
+          theme,
+        )?.text ?? plain)
       : plain;
+  const text =
+    made?.look && element
+      ? (applyEdit(withClasses, { kind: "style", nodes: [element.id], set: made.look }, theme)
+          ?.text ?? withClasses)
+      : withClasses;
   const place = { x: Math.round(box.x), y: Math.round(box.y) };
   return {
     file,

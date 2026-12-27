@@ -596,6 +596,10 @@
       "types": "./src/design/edit.ts",
       "import": "./src/design/edit.ts"
     },
+    "./design/inherited": {
+      "types": "./src/design/inherited.ts",
+      "import": "./src/design/inherited.ts"
+    },
     "./design/loose": {
       "types": "./src/design/loose.ts",
       "import": "./src/design/loose.ts"
