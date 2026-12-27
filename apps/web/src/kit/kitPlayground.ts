@@ -102,6 +102,32 @@ export function definePlayground<
   };
 }
 
+export function defineExamplePlayground<
+  const Controls extends KitPlayground["controls"],
+  const Props extends KitArgs & { readonly children: string },
+>(
+  playground: Pick<KitPlayground, "section" | "name" | "imports" | "usage"> & {
+    readonly controls: Controls;
+    readonly initial: ArgsOf<Controls>;
+    readonly example: (args: ArgsOf<Controls>) => Props;
+    readonly preview: (props: Props) => ReactNode;
+  },
+): KitPlayground {
+  const { example, preview, ...settings } = playground;
+  return definePlayground({
+    ...settings,
+    render: (args) => preview(example(args)),
+    jsx: (args) => {
+      const { children, ...props } = example(args);
+      const text =
+        children === "" || /[<>&{}\r\n]/u.test(children)
+          ? `{${JSON.stringify(children)}}`
+          : children;
+      return jsxElement(settings.name, props, text);
+    },
+  });
+}
+
 /** A prop JSX writes in braces: a handler, a variable, an element (`open={open}`). */
 export interface JsxCode {
   readonly code: string;
