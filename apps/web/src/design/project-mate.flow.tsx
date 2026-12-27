@@ -1,4 +1,4 @@
-import type { ComponentProps } from "react";
+import type { ComponentProps, ReactNode } from "react";
 
 import { MateHowItWorks, MatePageView } from "~/components/settingsNext/mates/MatePageView";
 import { ObserveNoticeBody } from "~/components/settingsNext/mates/ObserveCredentialControl";
@@ -46,7 +46,13 @@ const GROUPS: ReadonlyArray<ReadonlyArray<MenuVerb>> = [
   ["delete"],
 ];
 
-export function MateFlowView({ record }: { readonly record: MatePageRecord }) {
+export function MateFlowView({
+  record,
+  voice,
+}: {
+  readonly record: MatePageRecord;
+  readonly voice?: ReactNode;
+}) {
   const { state } = record;
   const fix = state.fix?.offered === true && state.cause !== undefined ? state.fix : undefined;
   return (
@@ -84,6 +90,7 @@ export function MateFlowView({ record }: { readonly record: MatePageRecord }) {
             persona={record.reached ? "Teacher" : undefined}
             tools={record.reached ? ["GitHub", "Linear", "Sentry"] : undefined}
             vault={record.reached ? "4 values" : undefined}
+            voice={voice}
           />
         }
         menu={GROUPS.map((group) =>

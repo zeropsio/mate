@@ -4,31 +4,28 @@
  * it where only the computer's root reads it; the page learns only whose it is and its last four
  * characters. What it costs, what leaves for OpenAI and who can read the key stand on the page.
  */
-import { type ReactNode, useId, useState } from "react";
+import { useId, useState } from "react";
 
-import { Button, InlineButton } from "~/components/ui/button";
+import { Button } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
 import { Failure } from "~/components/ui/failure";
-import { Input } from "~/components/ui/input";
 import { Label } from "~/components/ui/label";
 import { List } from "~/components/ui/list";
 import { Loading } from "~/components/ui/loading";
 import { Row } from "~/components/ui/row";
-import {
-  Select,
-  SelectItem,
-  SelectPopup,
-  SelectTrigger,
-  SelectValue,
-} from "~/components/ui/select";
 import { Spinner } from "~/components/ui/spinner";
 import { Text } from "~/components/ui/text";
+import {
+  useVoiceKeyDraft,
+  type VoiceKeyDraft,
+  VoiceKeyField,
+  VoicePick,
+} from "~/components/voice/voiceFields";
 import { askConfirm } from "~/confirmDialog";
 import { useMateOwnerless } from "~/zerops/useMateClaim";
 import { type MateVoiceState, useVoiceKey, useVoiceUnread } from "~/zerops/voice/useMateVoice";
 import {
   keptKeyRefusedWords,
-  OPENAI_KEYS_URL,
   type SpokenLanguage,
   SPOKEN_LANGUAGES,
   spokenLanguageGuess,
@@ -54,56 +51,7 @@ export interface MateVoicePageViewProps {
   readonly onRemove: () => Promise<VoiceWords | null>;
   readonly onSpeech: ReturnType<typeof useVoiceKey>["speak"];
   /** The form as a design state shows it: typed, being checked or refused. */
-  readonly initialForm?: {
-    readonly typed: string;
-    readonly checking?: boolean;
-    readonly refused?: VoiceWords;
-  };
-}
-
-function Pick<Value extends string>({
-  id,
-  name,
-  choices,
-  value,
-  onPick,
-  disabled = false,
-}: {
-  readonly id?: string;
-  /** A row's control beside its words; a form's field has its own label. */
-  readonly name?: string;
-  readonly choices: ReadonlyArray<{ readonly value: Value; readonly label: ReactNode }>;
-  readonly value: Value | null;
-  readonly onPick: (value: Value) => void;
-  readonly disabled?: boolean;
-}) {
-  const compact = name !== undefined;
-  return (
-    <Select
-      disabled={disabled}
-      items={choices}
-      onValueChange={(next) => {
-        if (next !== null) onPick(next);
-      }}
-      value={value}
-    >
-      <SelectTrigger
-        aria-label={name}
-        className={compact ? "w-auto" : undefined}
-        id={id}
-        size={compact ? "sm" : "default"}
-      >
-        <SelectValue placeholder="Choose" />
-      </SelectTrigger>
-      <SelectPopup align="end" alignItemWithTrigger={false}>
-        {choices.map(({ value: choice, label }) => (
-          <SelectItem key={choice} value={choice}>
-            {label}
-          </SelectItem>
-        ))}
-      </SelectPopup>
-    </Select>
-  );
+  readonly initialForm?: VoiceKeyDraft;
 }
 
 /** The key and the language beside it; both are said before the key is tried. */
@@ -119,14 +67,11 @@ function KeyForm({
   /** Replacing a key: back to the one kept. */
   readonly onClose?: () => void;
 }) {
-  const [typed, setTyped] = useState(initial?.typed ?? "");
+  const draft = useVoiceKeyDraft(initial);
   const [language, setLanguage] = useState(
     () => chosen ?? spokenLanguageGuess(navigator.languages),
   );
-  const [checking, setChecking] = useState(initial?.checking ?? false);
-  const [refused, setRefused] = useState<VoiceWords | null>(initial?.refused ?? null);
-  const keyId = useId();
-  const underId = useId();
+  const { checking } = draft;
   const languageId = useId();
   return (
     <form
@@ -134,52 +79,18 @@ function KeyForm({
       data-mate-voice-key-form=""
       onSubmit={(event) => {
         event.preventDefault();
-        const value = typed.trim();
-        if (value.length === 0 || checking) return;
-        setRefused(null);
-        setChecking(true);
-        void onSave(value, language).then((failure) => {
-          setChecking(false);
-          setRefused(failure);
-          if (failure === null) onClose?.();
-        });
+        void draft
+          .save((key) => onSave(key, language))
+          .then((taken) => {
+            if (taken) onClose?.();
+          });
       }}
     >
       <div className="grid gap-3 sm:grid-cols-2 sm:gap-4">
-        <div className="grid content-start gap-2">
-          <Label htmlFor={keyId}>OpenAI key</Label>
-          <Input
-            aria-describedby={underId}
-            aria-invalid={refused === null ? undefined : true}
-            disabled={checking}
-            id={keyId}
-            onChange={(event) => {
-              setTyped(event.target.value);
-              setRefused(null);
-            }}
-            placeholder="sk-…"
-            type="password"
-            value={typed}
-          />
-          <div aria-live="polite" id={underId}>
-            {refused === null ? (
-              <Text render={<p />} variant="note">
-                Create one at{" "}
-                <InlineButton
-                  render={<a href={OPENAI_KEYS_URL} rel="noreferrer" target="_blank" />}
-                >
-                  OpenAI ↗
-                </InlineButton>{" "}
-                and give it a monthly limit.
-              </Text>
-            ) : (
-              <Failure cause={<VoiceSentence words={refused} />} size="line" />
-            )}
-          </div>
-        </div>
+        <VoiceKeyField draft={draft} />
         <div className="grid content-start gap-2">
           <Label htmlFor={languageId}>Language you speak</Label>
-          <Pick
+          <VoicePick
             choices={SPOKEN_LANGUAGES}
             disabled={checking}
             id={languageId}
@@ -195,7 +106,7 @@ function KeyForm({
           </Button>
         )}
         <Button
-          disabled={checking || typed.trim().length === 0}
+          disabled={checking || draft.typed.trim().length === 0}
           size="sm"
           type="submit"
           variant="primary"
@@ -205,7 +116,7 @@ function KeyForm({
               <Spinner className="size-3.5" />
               Checking…
             </>
-          ) : refused === null ? (
+          ) : draft.refused === null ? (
             "Save key"
           ) : (
             "Try again"
@@ -297,7 +208,7 @@ export function MateVoicePageView({
         <List>
           <Row
             control={
-              <Pick
+              <VoicePick
                 choices={SPOKEN_LANGUAGES}
                 disabled={!writable}
                 name="Language you speak"
@@ -318,7 +229,7 @@ export function MateVoicePageView({
           />
           <Row
             control={
-              <Pick
+              <VoicePick
                 choices={VOICE_SOUNDS}
                 disabled={!writable}
                 name={`${mateName}’s voice`}

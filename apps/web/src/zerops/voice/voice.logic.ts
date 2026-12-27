@@ -11,8 +11,8 @@ import type {
 } from "@t3tools/contracts";
 
 export const OPENAI_KEYS_URL = "https://platform.openai.com/api-keys";
-const OPENAI_BILLING_URL = "https://platform.openai.com/settings/organization/billing";
-const OPENAI_LIMITS_URL = "https://platform.openai.com/settings/organization/limits";
+export const OPENAI_BILLING_URL = "https://platform.openai.com/settings/organization/billing";
+export const OPENAI_LIMITS_URL = "https://platform.openai.com/settings/organization/limits";
 const OPENAI_SETTINGS_URL = "https://platform.openai.com/settings/";
 
 /** A language a person may say they speak. */

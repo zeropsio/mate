@@ -2,7 +2,7 @@
  * A call drawn on its message box with no Mate behind it, for the design: one state held still, or
  * the real call over recorded voices, to press through.
  */
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 
 import { ComposerFoldedPromptRow } from "~/components/chat/ComposerFoldedPromptRow";
 import { ComposerPrimaryActions } from "~/components/chat/ComposerPrimaryActions";
@@ -19,7 +19,8 @@ import { tintLanded } from "./landedTint";
 const ignore = () => undefined;
 const NOTHING_SENT: ReadonlyArray<string> = [];
 const NO_VOICE = {};
-const NOVA = { mateName: "Nova", tint: "sky", shape: "pick" } as const;
+type DrawnMate = Pick<Parameters<typeof CallEntry>[0], "mateName" | "tint" | "shape">;
+export const NOVA: DrawnMate = { mateName: "Nova", tint: "sky", shape: "pick" };
 /** Voices that hold still, so every picture draws the same. */
 const steady = (levels: Partial<CallLevels>) => ({
   levels: () => ({ you: 0, mate: 0, open: 0, spread: 0.4, ...levels }),
@@ -54,10 +55,17 @@ interface BoxProps extends Pick<DrawnCall, "words" | "folded" | "sent"> {
   readonly onMute?: (muted: boolean) => void;
   readonly onEnd?: () => void;
   readonly onPress?: () => void;
+  readonly mate?: DrawnMate;
+  /** The conversation above what the call sent. */
+  readonly above?: ReactNode;
+  /** A line over the box, where the call's own lane stands. */
+  readonly line?: ReactNode;
+  /** The phone as the row holds it; none leaves it out. */
+  readonly entryAs?: (entry: ReactNode) => ReactNode;
 }
 
 /** The conversation's foot: what the call sent, the lane and the message box under it. */
-function Box({
+export function DrawnBox({
   call,
   sound,
   words = "",
@@ -68,6 +76,10 @@ function Box({
   onMute = ignore,
   onEnd = ignore,
   onPress = ignore,
+  mate = NOVA,
+  above,
+  line,
+  entryAs = (entry) => entry,
 }: BoxProps) {
   const running = call !== null && call.link !== "ended";
   const fieldRef = useRef<HTMLParagraphElement>(null);
@@ -77,18 +89,21 @@ function Box({
     if (written !== null && fieldRef.current !== null && tintRef.current !== null)
       tintLanded(fieldRef.current, tintRef.current, written, 0);
   }, [written]);
-  const entry = <CallEntry {...NOVA} thumb={folded} held={running} onCall={onCall} />;
+  const entry = entryAs(<CallEntry {...mate} thumb={folded} held={running} onCall={onCall} />);
   return (
     <div className="flex min-h-96 w-full max-w-3xl flex-col justify-end">
       <div className={`flex flex-col gap-4 px-1 ${call === null ? "pb-5" : "pb-1"}`}>
+        {above}
         {sent.map((text) => (
           <FromCall key={text} words={text} />
         ))}
       </div>
       <div className="relative" data-footer-composer="">
-        {call === null ? null : (
+        {call === null ? (
+          line
+        ) : (
           <CallLane
-            {...NOVA}
+            {...mate}
             call={call}
             sound={sound}
             from={from}
@@ -104,12 +119,12 @@ function Box({
                 ref={tintRef}
                 aria-hidden="true"
                 className="pointer-events-none absolute inset-0"
-                style={mateTintStyle(NOVA.tint)}
+                style={mateTintStyle(mate.tint)}
               />
               {folded ? (
                 <ComposerFoldedPromptRow
                   words={words}
-                  placeholder="Ask Nova anything…"
+                  placeholder={`Ask ${mate.mateName} anything…`}
                   availability={null}
                   onExpand={ignore}
                   tasksBadge={null}
@@ -125,7 +140,7 @@ function Box({
                     ref={fieldRef}
                     className={`min-h-24 whitespace-pre-line px-4 pt-4 text-body leading-relaxed ${words === "" ? "text-placeholder" : "text-foreground"}`}
                   >
-                    {words || "Ask Nova anything…"}
+                    {words || `Ask ${mate.mateName} anything…`}
                   </p>
                   <div className="flex items-center justify-end gap-2 pe-3 pb-3 ps-3.5">
                     {entry}
@@ -158,7 +173,7 @@ export function PlayedCall() {
   const { session, words, sent, start, again } = usePlayedCall(NOVA);
   const [still] = useState(() => steady(NO_VOICE));
   return (
-    <Box
+    <DrawnBox
       call={session?.call ?? null}
       sound={session ?? still}
       words={words}
@@ -175,5 +190,7 @@ export function PlayedCall() {
 /** One state of a call, held still. */
 export function DrawnCallBox({ call, voices = NO_VOICE, ...box }: DrawnCall) {
   const [sound] = useState(() => steady(voices));
-  return <Box {...box} call={call === undefined ? null : { ...NEW_CALL, ...call }} sound={sound} />;
+  return (
+    <DrawnBox {...box} call={call === undefined ? null : { ...NEW_CALL, ...call }} sound={sound} />
+  );
 }

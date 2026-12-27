@@ -835,6 +835,25 @@ function OutsideCard({
   readonly handOver: CardPage["handOverMate"];
 }) {
   return (
+    <WaitsCard
+      name={name}
+      waits={waits.map((wait) => ({
+        key: wait.key,
+        row: <NeedsYouWait entry={wait} handOver={handOver} openMate={openMate} />,
+      }))}
+    />
+  );
+}
+
+/** A card that holds nothing but what waits, under its name. */
+export function WaitsCard({
+  name,
+  waits,
+}: {
+  readonly name: string;
+  readonly waits: Parameters<typeof CardWaits>[0]["waits"];
+}) {
+  return (
     <article aria-label={name} className={ROW_CARD} role="listitem">
       <Card className="min-h-0 w-full" variant="sheet">
         <div className={CARD_ROOM}>
@@ -842,13 +861,7 @@ function OutsideCard({
             <h2 className="truncate text-title leading-7 font-semibold tracking-tight">{name}</h2>
           </header>
           <CardBody>
-            <CardWaits
-              project={name}
-              waits={waits.map((wait) => ({
-                key: wait.key,
-                row: <NeedsYouWait entry={wait} handOver={handOver} openMate={openMate} />,
-              }))}
-            />
+            <CardWaits project={name} waits={waits} />
           </CardBody>
         </div>
       </Card>

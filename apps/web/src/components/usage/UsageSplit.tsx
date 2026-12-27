@@ -98,7 +98,7 @@ const facts = (...parts: ReadonlyArray<ReactNode>): ReactNode => {
  * One part of the whole: its lead, its name and the line under it, its share as a bar, its amount,
  * and at its end the press that opens what it holds. A part inside another stands a step in.
  */
-function ShareLine({
+export function ShareLine({
   lead,
   name,
   badge,

@@ -57,6 +57,8 @@ export interface MateHowItWorksAnswers {
   /** Whether this tab reaches the Mate: Persona and Tools are its own server's, drawn where it is. */
   readonly connected: boolean;
   readonly open: (page: MateSubPage) => ReactElement;
+  /** The control that picks its voice, for the person who can call it; saved as picked. */
+  readonly voice?: ReactNode;
 }
 
 /** What the Mate costs and the version it runs: the page's last, quiet group. */
@@ -256,7 +258,14 @@ export function MatePageView(props: MatePageViewProps) {
  * place. Persona and Tools are the Mate's own server's: where this tab does not reach it they are
  * not drawn, and its head says why it does not run; with no row at all the section is not drawn.
  */
-export function MateHowItWorks({ persona, tools, vault, connected, open }: MateHowItWorksAnswers) {
+export function MateHowItWorks({
+  persona,
+  tools,
+  vault,
+  connected,
+  open,
+  voice,
+}: MateHowItWorksAnswers) {
   const rows: ReadonlyArray<{ readonly id: MateSubPage; readonly line: ReactNode }> = [
     ...(!connected
       ? []
@@ -306,6 +315,15 @@ export function MateHowItWorks({ persona, tools, vault, connected, open }: MateH
               title={MATE_SUB_PAGE_TITLES[id]}
             />
           ))}
+          {voice === undefined ? null : (
+            <Row
+              control={voice}
+              fieldUnder
+              line="How your Mate sounds, from its next call."
+              size="sm"
+              title={MATE_SUB_PAGE_TITLES.voice}
+            />
+          )}
         </List>
       </Card>
     </Section>

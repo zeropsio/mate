@@ -93,7 +93,8 @@ function buildPeriodColumns(
   });
 }
 
-function niceScale(peak: number, count: number): { max: number; ticks: readonly number[] } {
+/** A value axis up to the peak in even, round steps. */
+export function niceScale(peak: number, count: number): { max: number; ticks: readonly number[] } {
   if (peak <= 0) return { max: 0, ticks: [0] };
 
   const rawStep = peak / count;

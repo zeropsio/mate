@@ -57,7 +57,7 @@ export function formatUsdTick(value: number): string {
     ? new Intl.NumberFormat("en-US", {
         style: "currency",
         currency: "USD",
-        maximumSignificantDigits: 3,
+        maximumFractionDigits: 6,
       }).format(value)
     : formatUsd(value);
 }
