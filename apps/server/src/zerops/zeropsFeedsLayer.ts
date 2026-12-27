@@ -12,7 +12,9 @@
  * (`ZeropsLogins`) are one instance the same way: the login walker re-checks
  * them, their sign-out cancels its sessions, and the turn gate reads them.
  */
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 import * as Layer from "effect/Layer";
 import * as Stream from "effect/Stream";
 import { CommandId, ConversationId, ThreadId } from "@t3tools/contracts";
@@ -210,6 +212,9 @@ const MateEngineLive = engineLayer.pipe(
   Layer.provide(CrewEngineHooksLive),
   Layer.provide(OwnerDomainsLive),
 );
+
+/** How long a take waits for whose ask a turn has before taking it as not known. */
+const ASK_READ_BOUND = Duration.seconds(2);
 
 const ZeropsCrewLive = crewLayer.pipe(
   Layer.provide(ZeropsCliModule.layer),
@@ -535,7 +540,13 @@ const liveLayer = Layer.mergeAll(
                     crewRun.startedAt,
                   );
             return { by: "crew", at: asked ?? crewRun.startedAt } as const;
-          }).pipe(Effect.catchCause(() => Effect.succeed(undefined))),
+          }).pipe(
+            // Asked at a take, never at a turn's start; an engine or crew log that does not answer
+            // within the bound leaves the ask not known.
+            Effect.timeoutOption(ASK_READ_BOUND),
+            Effect.map(Option.getOrUndefined),
+            Effect.catchCause(() => Effect.succeed(undefined)),
+          ),
       });
     }),
   ).pipe(
