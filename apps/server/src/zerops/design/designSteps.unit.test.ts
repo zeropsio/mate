@@ -12,7 +12,7 @@ import {
 } from "@t3tools/shared/design/ops";
 
 import { heardSteps } from "./designLive.ts";
-import { idListOf, idsToSay } from "./designRecord.ts";
+import { idListOf, idsToSay, type Mine } from "./designRecord.ts";
 import { idsLineOf, readSave, saveMessage } from "./designSave.ts";
 import {
   type CameStep,
@@ -2711,6 +2711,91 @@ it("DG-OLDCOPY: A change of a person's that an agent read still stands against i
   assert.strictEqual(look(pageOf("card", "  <p>More of its own</p>\n")), "card bg-[#ff0000]");
   assert.strictEqual(look(pageOf("card")), "card");
   assert.strictEqual(look(pageOf("card bg-[#0000ff]")), "card bg-[#0000ff]");
+});
+
+// witness: apps/server/src/zerops/design/designSteps.ts |   const without = withoutOf(theirs) ?? withoutOf(theirs.filter((one) => withoutOf([one]) !== null)); →   const without = withoutOf(theirs);
+it("DG-OLDPAGE: What a person changed since an agent last saw a page stands against its whole write however long the page's history: a step of hers that cannot be taken back alone (she made the page, or brought it back after an agent removed it) is left out of the judging, the rest judged; where nothing can be judged at all, the write's every op on what she changed since is left out; breaks: after Ana brought Home back, every helper's whole write takes her words and boxes, untold", () => {
+  const FILE = "home.html";
+  const ana = { kind: "person" as const, id: "u-ana", name: "Ana", mate: "juno" };
+  const pageOf = (h1: string, p = "By the lake") =>
+    `<!doctype html>\n<html>\n<body>\n  <h1 class="hero">${h1}</h1>\n  <p class="lead">${p}</p>\n</body>\n</html>\n`;
+  // Ana made Home at 2; the helper wrote its headline at 5 and read it then.
+  const made = {
+    step: {
+      seat: "juno.t1",
+      clock: 2,
+      file: FILE,
+      ops: [{ op: "make" as const, file: FILE, text: pageOf("Home") }],
+    },
+    by: ana,
+  };
+  const wrote = {
+    text: pageOf("A floating sauna"),
+    ids: new Map([
+      [0, "s:juno:5:0"],
+      [1, "s:juno:5:1"],
+    ]),
+  };
+  // Since: she typed the headline (8) and drew a box (9).
+  const typed = {
+    step: {
+      seat: "juno.t1",
+      clock: 8,
+      file: FILE,
+      ops: [
+        { op: "runs" as const, id: "s:juno:5:0", to: ["Six seats"], from: ["A floating sauna"] },
+      ],
+    },
+    by: ana,
+  };
+  const drew = {
+    step: {
+      seat: "juno.t1",
+      clock: 9,
+      file: FILE,
+      ops: [
+        {
+          op: "insert" as const,
+          id: "s:juno.t1:9:0",
+          parent: "body",
+          after: "s:juno:5:0",
+          html: '<div class="rect">Hers</div>',
+        },
+      ],
+    },
+    by: ana,
+  };
+  // She coloured the paragraph at 4, which the helper saw; its generator writes it without.
+  const gold = {
+    step: {
+      seat: "juno.t1",
+      clock: 4,
+      file: FILE,
+      ops: [{ op: "class" as const, id: "s:juno:5:1", name: "gold", to: true, from: false }],
+    },
+    by: ana,
+  };
+  const shown = fileNow(FILE, wrote, [gold.step, typed.step, drew.step]).file!;
+  const judged = (steps: ReadonlyArray<Mine>, saw = 5) => {
+    const after = pageOf("Warm water", "By the lake, all year");
+    // Said on the page as it read it, her colour in it.
+    const read = fileNow(FILE, wrote, [gold.step]).file!;
+    const said = fewestChanges(FILE, [read], after, { seat: "juno", clock: 10 }).ops;
+    const ops = theirsStand({ file: FILE, page: shown, steps, after, said, saw });
+    return fileNow(FILE, shown, [{ seat: "juno", clock: 10, file: FILE, ops }]).file!.text;
+  };
+  // Her make is left out; her words, her box and (seen, set back from an old copy) her colour stand.
+  const kept = judged([made, gold, typed, drew]);
+  assert.include(kept, '<h1 class="hero">Six seats</h1>');
+  assert.include(kept, '<div class="rect">Hers</div>');
+  assert.include(kept, '<p class="lead gold">By the lake, all year</p>');
+  // The page removed and brought back after the helper read it: the make is newer, and left out
+  // all the same; what the page held when it read it, it saw (her colour stands as an old copy's).
+  const again = { ...made, step: { ...made.step, clock: 7 } };
+  assert.include(
+    judged([gold, again, typed, drew]),
+    '<p class="lead gold">By the lake, all year</p>',
+  );
 });
 
 // witness: apps/server/src/zerops/design/designSteps.ts |     if (change.step.clock <= input.saw && words === null) continue; →     if (change.step.clock <= input.saw) continue;

@@ -1234,24 +1234,40 @@ export const theirsStand = (
     readonly saw: number;
   },
 ): ReadonlyArray<Op> => {
+  // What people did that the write may meet: all made since it last saw the page, and of what it
+  // saw, what is on a thing it names itself (only that can it set back). Never the whole history.
+  const named = new Set(input.said.flatMap(thingsOf));
   const theirs = input.steps.filter(
-    ({ step, by }) => by?.kind === "person" && step.file === input.file,
+    ({ step, by }) =>
+      by?.kind === "person" &&
+      step.file === input.file &&
+      (step.clock > input.saw || step.ops.some((op) => thingsOf(op).some((id) => named.has(id)))),
   );
   if (theirs.length === 0) return input.said;
-  // The page as it would stand without what people did: every change of theirs the write may meet.
+  // The page as it would stand without those changes.
   const undone = { seat: "saw", clock: Math.max(...theirs.map(({ step }) => step.clock)) + 1 };
-  const without = fileNow(input.file, input.page, [
-    ...theirs.map(({ step }) => step),
-    {
-      ...undone,
-      file: input.file,
-      ops: theirs.map(({ step }) => ({
-        op: "undo" as const,
-        of: { seat: step.seat, clock: step.clock },
-      })),
-    },
-  ]).file;
-  if (without === null) return input.said;
+  const withoutOf = (some: ReadonlyArray<Mine>) =>
+    fileNow(input.file, input.page, [
+      ...some.map(({ step }) => step),
+      {
+        ...undone,
+        file: input.file,
+        ops: some.map(({ step }) => ({
+          op: "undo" as const,
+          of: { seat: step.seat, clock: step.clock },
+        })),
+      },
+    ]).file;
+  // A step whose undo leaves no page (a make of it, a bring back after a removal) is left out.
+  const without = withoutOf(theirs) ?? withoutOf(theirs.filter((one) => withoutOf([one]) !== null));
+  // Nothing to judge by: what she changed since it last saw the page stands, the write's every
+  // op on those things left out, deletions and settings alike; the rest goes through.
+  if (without === null) {
+    const hers = new Set(
+      theirs.flatMap(({ step }) => (step.clock > input.saw ? step.ops.flatMap(thingsOf) : [])),
+    );
+    return input.said.filter((op) => !thingsOf(op).some((id) => hers.has(id)));
+  }
   const values = (op: Op, id: Id) =>
     "id" in op &&
     op.id === id &&
