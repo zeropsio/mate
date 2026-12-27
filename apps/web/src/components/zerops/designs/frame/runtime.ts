@@ -1748,11 +1748,17 @@ function frameRuntime(
     (editing !== null && (editing.element === element || editing.element.contains(element)));
   const applyCarried = () => {
     clearCarried(false);
+    // In the order they were told: a later gesture's values over an earlier one's that still stands.
     for (const { looks, landing } of carried.values()) {
       for (const [node, set] of Object.entries(looks)) {
         for (const element of outermostOf(node)) {
-          if (ownHandOn(element) || carriedStyle.has(element)) continue;
-          carriedStyle.set(element, { style: element.getAttribute("style"), by: [0, 0], landing });
+          if (ownHandOn(element)) continue;
+          if (!carriedStyle.has(element))
+            carriedStyle.set(element, {
+              style: element.getAttribute("style"),
+              by: [0, 0],
+              landing,
+            });
           for (const [name, value] of Object.entries(set))
             element.style.setProperty(name, value ?? "unset", "important");
         }

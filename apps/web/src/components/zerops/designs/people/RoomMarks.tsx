@@ -75,8 +75,10 @@ import {
   type RoomHere,
   type RoomPerson,
   lookSaid,
+  madeSaid,
   pointerSaid,
   type RoomPoint,
+  type RoomMade,
   type RoomValues,
   type RoomView,
 } from "~/zerops/designs/designRoom";
@@ -91,6 +93,23 @@ const SAY_EVERY_MS = 50;
 const PATH_MS = 120;
 /** The least time between two points of the path said: about one a frame. */
 const PATH_STEP_MS = 15;
+/** How long a box drawn and let go stands, waiting for what it made to be said. */
+const BOX_WAITS_MADE_MS = 400;
+/** The most a person's whole here is said as, in bytes: HQ refuses past 2 KiB. */
+const HERE_MOST_BYTES = 1900;
+/** How long what a change made or took away is said: the others' pages hold it long before. */
+const MADE_SAID_MS = 10_000;
+/** The values that show a thing made, as the others draw it before their page holds it. */
+const MADE_SHOWN = [
+  "background-color",
+  "border-radius",
+  "border",
+  "opacity",
+  "rotate",
+  "color",
+  "font-size",
+  "font-weight",
+] as const;
 /** The least time between two values of a drag said: the others pass through those between. */
 const LOOK_STEP_MS = 40;
 /** How far apart a server's clash and the files it is about may come: one line for both. */
@@ -136,34 +155,33 @@ function namedHere(
   if (nowTyping) here.typing = nowTyping;
   const nowDrag = name("drag", drag);
   if (nowDrag) here.drag = nowDrag;
-  // Each element of a look by itself, its values going with it; one not named here is left out.
+  // Each element of a look by itself, by its id where said: the text it was named in may not be
+  // here yet (an arrow's press changes it), its element is. One this page does not hold yet is
+  // kept by its id alone (`""`): what was just made stands in for it, and the look plays on that.
   if (look) {
-    // By their ids where said: the text they were named in may not be here yet (an arrow's
-    // press changes it), its elements are.
-    const kept = look.n.flatMap((node, index) => {
+    const named = look.n.map((node, index) => {
       const id = look.i?.[index];
-      const named =
-        id === undefined
+      return (
+        (id === undefined
           ? seen.now(store, look.s, look.h, [node])?.[0]
-          : (nodeOfId(store, look.s, id) ?? undefined);
-      return named === undefined ? [] : [{ node: named, index }];
+          : nodeOfId(store, look.s, id)) ?? ""
+      );
     });
-    const pick = (values: ReadonlyArray<RoomValues>) => kept.map(({ index }) => values[index]!);
-    if (kept.length > 0)
-      here.look = {
-        ...look,
-        n: kept.map(({ node }) => node),
-        v: pick(look.v),
-        ...(look.q
-          ? { q: look.q.map(([earlier, values]) => [earlier, pick(values)] as const) }
-          : {}),
-      };
+    if (look.i !== undefined || named.some((node) => node !== ""))
+      here.look = { ...look, n: named };
   }
   return { ...person, here };
 }
 
 const namesSomething = (person: RoomPerson) =>
-  Boolean(person.here.sel ?? person.here.typing ?? person.here.drag);
+  Boolean(
+    person.here.sel ??
+    person.here.typing ??
+    person.here.drag ??
+    person.here.look ??
+    person.here.made ??
+    person.here.gone,
+  );
 
 /**
  * The people in the room, as it last said, their elements named as this canvas names them: the
@@ -284,6 +302,8 @@ export function lookingAt(store: DesignSessionStore): RoomView | null {
  */
 export function useSayHere(room: DesignRoom | undefined, stage: HTMLElement | null) {
   const store = useDesignSessionStore();
+  /** A box drawn and let go goes when what it made is said, or after a while. */
+  const boxEnds = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const tell = useMemo(() => (room === undefined ? null : tellerOf(room)), [room]);
   useEffect(() => (tell ? () => tell.stop() : undefined), [tell]);
 
@@ -439,10 +459,33 @@ export function useSayHere(room: DesignRoom | undefined, stage: HTMLElement | nu
     let was = store.getState().drag;
     return store.subscribe((state) => {
       if (state.drag === was) return;
+      const before = was;
       was = state.drag;
       const drag = state.drag;
       const from = drag?.kind === "marquee" || drag?.kind === "draw" ? drag.from : null;
       const corner = from === null ? null : onScreen(store, from.x, from.y);
+      // A box drawn into a thing stands where it was let go until the thing made is said
+      // (`made`, which takes the box away), so the others' outline becomes the thing itself.
+      if (corner === null && before?.kind === "draw") {
+        const start = onScreen(store, before.from.x, before.from.y);
+        const end = start && worldOf(store, start);
+        if (start && end) {
+          clearTimeout(boxEnds.current);
+          boxEnds.current = setTimeout(() => tell.want({ box: null }), BOX_WAITS_MADE_MS);
+          tell.want({
+            box: {
+              ...start,
+              k: before.tool === "ellipse" ? "o" : "d",
+              e: [
+                Math.round(start.x + before.to.x - end.x),
+                Math.round(start.y + before.to.y - end.y),
+              ],
+            },
+            drag: null,
+          });
+          return;
+        }
+      }
       tell.want({
         box:
           corner === null
@@ -512,6 +555,79 @@ export function useSayHere(room: DesignRoom | undefined, stage: HTMLElement | nu
       });
     });
   }, [tell, store]);
+
+  // What a change of the hand made or took away, said at once: the others show it before their
+  // page holds it. What was made is said once its page has drawn it, by its box and look.
+  useEffect(() => {
+    if (!tell) return;
+    let was = store.getState().handMade;
+    let quiet: ReturnType<typeof setTimeout> | undefined;
+    let live = true;
+    const unsubscribe = store.subscribe((state) => {
+      const change = state.handMade;
+      if (change === was || !change) return;
+      was = change;
+      const t = Math.round(change.at);
+      clearTimeout(quiet);
+      quiet = setTimeout(() => tell.want({ made: null, gone: null }), MADE_SAID_MS);
+      tell.want({
+        gone:
+          change.gone.length === 0 ? null : { s: change.screen, t, i: change.gone.slice(0, 24) },
+        ...(change.made.length === 0 ? { made: null } : {}),
+      });
+      if (change.made.length === 0) return;
+      const nodes = change.made.flatMap((id) => {
+        const node = nodeOfId(store, change.screen, id);
+        return node === null ? [] : [{ id, node }];
+      });
+      void state
+        .wake(change.screen)
+        .then((port) => port?.looks(nodes.map(({ node }) => node)))
+        .then((looks) => {
+          if (!live || !looks || store.getState().handMade !== change) return;
+          const m = nodes.flatMap(({ id, node }) => {
+            const look = looks.find((one) => one.node === node);
+            if (!look) return [];
+            const v = Object.fromEntries(
+              MADE_SHOWN.flatMap((name) => {
+                const value =
+                  name === "border-radius"
+                    ? look.style["border-top-left-radius"]
+                    : name === "border"
+                      ? `${look.style["border-top-width"] ?? "0px"} ${look.style["border-top-style"] ?? "none"} ${look.style["border-top-color"] ?? ""}`.trim()
+                      : look.style[name];
+                return value === undefined || value.length > 64 ? [] : [[name, value] as const];
+              }),
+            );
+            const words = pageWordsOf(store, change.screen, node)?.slice(0, 120);
+            const { x, y, width, height } = look.box;
+            const left = Number.parseFloat(look.style.left ?? "");
+            const top = Number.parseFloat(look.style.top ?? "");
+            return [
+              {
+                i: id,
+                b: [Math.round(x), Math.round(y), Math.round(width), Math.round(height)] as const,
+                ...(Number.isFinite(left) && Number.isFinite(top)
+                  ? { p: [Math.round(left), Math.round(top)] as const }
+                  : {}),
+                v,
+                ...(words ? { w: words } : {}),
+              },
+            ];
+          });
+          clearTimeout(boxEnds.current);
+          tell.want({
+            made: m.length === 0 ? null : madeSaid({ s: change.screen, t, m }),
+            box: null,
+          });
+        });
+    });
+    return () => {
+      live = false;
+      clearTimeout(quiet);
+      unsubscribe();
+    };
+  }, [tell, store]);
 }
 
 /** The mark of the screen's text its elements are named in now. */
@@ -545,6 +661,13 @@ function tellerOf(room: DesignRoom) {
   let last = 0;
   const flush = () => {
     timer = null;
+    // Within HQ's bound for a person's whole here: what was made goes as plain boxes, then not.
+    if (JSON.stringify(wanted).length > HERE_MOST_BYTES && wanted.made)
+      wanted = {
+        ...wanted,
+        made: { ...wanted.made, m: wanted.made.m.map(({ i, b }) => ({ i, b })) },
+      };
+    if (JSON.stringify(wanted).length > HERE_MOST_BYTES) wanted = { ...wanted, made: null };
     const changes = hereChanges(said, wanted);
     if (!changes) return;
     said = wanted;
@@ -705,6 +828,12 @@ function useBoxes(
 
 const NO_BOXES: ReadonlyArray<Box> = [];
 
+/** What others let go stands here this long at most, waiting for their change to arrive. */
+const LOOK_STANDS_MS = 10_000;
+/** What others made, or took away, stands so this long at most, waiting for their change. */
+const MADE_STANDS_MS = 10_000;
+/** A thing made stays over the page's own while the frame draws that in. */
+const STAND_IN_AFTER_MS = 700;
 /** A gap this long between two values a hand said is the hand holding still. */
 const LOOK_STILL_MS = 100;
 /** Room a press's step keeps past the quickest a word came: a word waits up to a tick at HQ. */
@@ -881,21 +1010,195 @@ function useCarried(
 }
 
 /**
+ * Things others just made, standing on this canvas until its page holds them (`PersonMade`), by
+ * id: a look on one this page does not hold yet plays on it (`useLooked`).
+ */
+const StandInsContext = createContext<Map<string, (values: RoomValues) => void>>(new Map());
+
+/** A value in the page's pixels as it shows on the stage at the view's zoom. */
+const zoomed = (value: string) =>
+  /^-?[\d.]+px$/u.test(value) ? `calc(${value} * var(--vz))` : value;
+
+/**
+ * What a person's change just made, standing where it stands on their page (its box, its fill,
+ * radius, words) until this page holds it by its id and has drawn it in, then gone in one frame:
+ * the page's own is the same thing in the same place. A while at most (`MADE_STANDS_MS`). What
+ * they change of it meanwhile shows on it (`StandInsContext`).
+ */
+function PersonMade({ person }: { readonly person: RoomPerson }) {
+  const made = person.here.made ?? null;
+  return made === null ? null : (
+    <MadeOnce key={`${made.s}\u0000${String(made.t)}`} made={made} person={person} />
+  );
+}
+
+function MadeOnce({ made, person }: { readonly made: RoomMade; readonly person: RoomPerson }) {
+  const store = useDesignSessionStore();
+  const standIns = use(StandInsContext);
+  const place = useDesignSession((s) => s.places.get(made.s));
+  const text = useDesignSession((s) => s.files.get(made.s));
+  const drawn = useDesignSession((s) => s.drawn.get(made.s) ?? 0);
+  /** Ids this page holds and has drawn in: their stand-in goes once the drawing in is done. */
+  const [held, setHeld] = useState<ReadonlySet<string>>(() => new Set());
+  const [over, setOver] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setOver(true), MADE_STANDS_MS);
+    return () => clearTimeout(timer);
+  }, []);
+  useEffect(() => {
+    const now = made.m.filter((one) => !held.has(one.i) && nodeOfId(store, made.s, one.i) !== null);
+    if (now.length === 0) return;
+    // Drawn in by the frame meanwhile (an easing of its own): the stand-in stays over it until done.
+    const timer = setTimeout(
+      () => setHeld((was) => new Set([...was, ...now.map((one) => one.i)])),
+      STAND_IN_AFTER_MS,
+    );
+    return () => clearTimeout(timer);
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- asked again as the page changes
+  }, [text, drawn]);
+  if (!place || over) return null;
+  return (
+    <>
+      {made.m.map((one) =>
+        held.has(one.i) ? null : (
+          <StandIn
+            key={one.i}
+            one={one}
+            place={place}
+            standIns={standIns}
+            hue={personHue(person)}
+          />
+        ),
+      )}
+    </>
+  );
+}
+
+function StandIn({
+  one,
+  place,
+  standIns,
+  hue,
+}: {
+  readonly one: RoomMade["m"][number];
+  readonly place: { readonly x: number; readonly y: number };
+  readonly standIns: Map<string, (values: RoomValues) => void>;
+  readonly hue: number;
+}) {
+  const element = useRef<HTMLDivElement>(null);
+  const [x, y, width, height] = one.b;
+  useEffect(() => {
+    const box = { x: place.x + x, y: place.y + y, width, height };
+    /** Every value said of it so far, the latest of each: one look sets its size, the next its place. */
+    let now: RoomValues = {};
+    const show = (said: RoomValues) => {
+      const shape = element.current;
+      if (!shape) return;
+      now = { ...now, ...said };
+      const values = now;
+      const number = (name: string) => Number.parseFloat(values[name] ?? "");
+      const at = { ...box };
+      if (Number.isFinite(number("width"))) at.width = number("width");
+      if (Number.isFinite(number("height"))) at.height = number("height");
+      if (one.p && Number.isFinite(number("left"))) at.x = box.x + number("left") - one.p[0];
+      if (one.p && Number.isFinite(number("top"))) at.y = box.y + number("top") - one.p[1];
+      Object.assign(shape.style, worldBox(at));
+      for (const [name, value] of Object.entries(said)) {
+        if (["width", "height", "left", "top"].includes(name)) continue;
+        shape.style.setProperty(name, value === null ? null : zoomed(value));
+      }
+    };
+    standIns.set(one.i, show);
+    return () => {
+      if (standIns.get(one.i) === show) standIns.delete(one.i);
+    };
+  }, [one, place.x, place.y, x, y, width, height, standIns]);
+  const style: Record<string, string> = Object.fromEntries(
+    Object.entries(one.v ?? {}).flatMap(([name, value]) =>
+      value === null
+        ? []
+        : [[name.replace(/-([a-z])/gu, (_, c: string) => c.toUpperCase()), zoomed(value)]],
+    ),
+  );
+  return (
+    <div
+      className="pointer-events-none absolute top-0 left-0 overflow-hidden"
+      ref={element}
+      style={
+        {
+          ...worldBox({ x: place.x + x, y: place.y + y, width, height }),
+          // Too big to say: a calm plain box in its place, in their colour.
+          ...(one.v === undefined
+            ? { outline: "1px solid var(--color-person-to)", "--person-hue": hue }
+            : style),
+        } as CSSProperties
+      }
+    >
+      {one.w}
+    </div>
+  );
+}
+
+/**
+ * What a person's change just took away: gone here at once, until this page no longer holds it,
+ * or back after a while if the change never comes (`MADE_STANDS_MS`).
+ */
+function useGone(person: RoomPerson) {
+  const store = useDesignSessionStore();
+  const gone = person.here.gone ?? null;
+  const files = useDesignSession((s) => (gone ? s.files.get(gone.s) : undefined));
+  const who = `${person.id}\u0000gone`;
+  const since = useRef<{ key: string; at: number } | null>(null);
+  useEffect(() => {
+    const tell = (screen: string, looks: Record<NodeId, RoomValues>) =>
+      store.getState().frame(screen)?.post({ kind: "carried", who, moves: {}, looks });
+    if (!gone) {
+      if (since.current) {
+        const [screen = ""] = since.current.key.split("\n");
+        tell(screen, {});
+      }
+      since.current = null;
+      return;
+    }
+    const key = `${gone.s}\n${String(gone.t)}`;
+    if (since.current?.key !== key) since.current = { key, at: performance.now() };
+    const nodes = gone.i.flatMap((id) => nodeOfId(store, gone.s, id) ?? []);
+    const late = performance.now() - since.current.at > MADE_STANDS_MS;
+    tell(
+      gone.s,
+      late ? {} : Object.fromEntries(nodes.map((node) => [node, { display: "none" }] as const)),
+    );
+    if (nodes.length === 0 || late) return;
+    // Back if the change never comes: asked once more when the while is over.
+    const timer = setTimeout(
+      () => tell(gone.s, {}),
+      MADE_STANDS_MS - (performance.now() - since.current.at),
+    );
+    return () => clearTimeout(timer);
+  }, [gone, files, store, who]);
+}
+
+/**
  * What a person changes by hand, shown on this canvas's page while they do it (`RoomLook`): the
  * values they said, played on their hand's clock as their pointer is (a drag's passing through
- * those between, each press at its moment), never written. Let go into a change, the last values
- * stand until this page holds it (the frame lets them go at its next change), or a while; broken
- * off, they go back calmly. Nothing where this person's own hand is on the element, nor on a page
- * that is a picture now.
+ * those between, each press at its moment), never written; on a thing just made that this page
+ * does not hold yet, on what stands in for it. Let go into a change, the last values stand until
+ * this page holds the change: its text is one they have said since (`sel`, `look`), never one
+ * older, so a change arriving under them never steps back; a while at most. Broken off, they go
+ * back calmly. Nothing where this person's own hand is, nor on a page that is a picture now.
  */
 function useLooked(person: RoomPerson) {
   const store = useDesignSessionStore();
+  const standIns = use(StandInsContext);
   const look = person.here.look ?? null;
   type Shown = {
     /** Each gesture its own: one let go stands until its change is in while the next goes. */
     who: string;
     s: string;
+    /** Its elements by id where said, else as named. */
+    key: string;
     n: ReadonlyArray<NodeId>;
+    i: ReadonlyArray<string> | undefined;
     eased: boolean;
     said: Array<ReadonlyArray<RoomValues>>;
     /** When each was said, on the hand's clock. */
@@ -907,7 +1210,10 @@ function useLooked(person: RoomPerson) {
     late: number;
     kept: boolean;
     frame: number;
-    landing: ReturnType<typeof setTimeout> | null;
+    /** Let go and played out: its last values stand until its change is here, or a while. */
+    standing: { readonly marks: Set<string>; readonly timer: ReturnType<typeof setTimeout> } | null;
+    /** Texts they said while the gesture went: made on, never holding it. */
+    during: Set<string>;
   };
   const shown = useRef<Shown | null>(null);
   const all = useRef(new Set<Shown>());
@@ -919,30 +1225,72 @@ function useLooked(person: RoomPerson) {
       ?.post({ kind: "carried", who: one.who, ...message });
   const stop = (one: Shown, ease: boolean) => {
     cancelAnimationFrame(one.frame);
-    if (one.landing) clearTimeout(one.landing);
+    if (one.standing) clearTimeout(one.standing.timer);
     tell(one, { moves: {}, ...(ease ? { ease: true } : {}) });
     all.current.delete(one);
     if (shown.current === one) shown.current = null;
   };
-  /** The values at the playback's place, but none on what this person's own hand is on. */
-  const show = (one: Shown, at: number, landing = false) => {
+  /**
+   * The values at a place among those said, on the elements as this page names them now, and on
+   * what stands in for one not here yet; none on what this person's own hand is on.
+   */
+  const show = (one: Shown, at: number) => {
     const own = store.getState().handLook;
     const mine = new Set(own?.screen === one.s ? own.nodes : []);
     const values = valuesAt(one.said, at, one.eased);
-    const looks = Object.fromEntries(
-      one.n.flatMap((node, index) => (mine.has(node) ? [] : [[node, values[index]!] as const])),
-    );
-    tell(one, { moves: {}, looks, ...(landing ? { landing } : {}) });
+    const n = one.i ? one.i.map((id) => nodeOfId(store, one.s, id) ?? "") : one.n;
+    const looks: Record<NodeId, RoomValues> = {};
+    for (const [index, node] of n.entries()) {
+      const id = one.i?.[index];
+      if (id !== undefined) standIns.get(id)?.(values[index]!);
+      if (node !== "" && !mine.has(node)) looks[node] = values[index]!;
+    }
+    tell(one, { moves: {}, looks });
   };
-  /** Let go: its last values stand until this page holds the change (the frame's next), or a while. */
-  const land = (one: Shown) => {
+  /** Let go: its last values stand until this page's text is one said since they were let go. */
+  const land = (one: Shown, mark: string | undefined) => {
     cancelAnimationFrame(one.frame);
     one.frame = 0;
-    if (one.landing) return;
-    show(one, one.said.length - 1, true);
-    one.landing = setTimeout(() => stop(one, false), LANDING_MS);
+    if (one.standing) return;
+    show(one, one.said.length - 1);
+    one.standing = {
+      marks: new Set(mark === undefined || one.during.has(mark) ? [] : [mark]),
+      timer: setTimeout(() => stop(one, true), LOOK_STANDS_MS),
+    };
     if (shown.current === one) shown.current = null;
   };
+  // Every text they say they stand on from now (`sel`, `look`): a page here that has one holds
+  // what they let go.
+  const said = person.here.sel?.h ?? person.here.look?.h;
+  useEffect(() => {
+    if (said === undefined) return;
+    for (const one of all.current) if (!one.during.has(said)) one.standing?.marks.add(said);
+  }, [said]);
+  // As this page changes: what stands goes once the page holds it, and is named anew else.
+  useEffect(
+    () =>
+      store.subscribe((state, previous) => {
+        if (state.files === previous.files && state.handLook === previous.handLook) return;
+        const own = state.handLook;
+        for (const one of all.current) {
+          if (!one.standing) continue;
+          const text = state.files.get(one.s)?.text;
+          const holds = text !== undefined && one.standing.marks.has(textMark(text));
+          // This person's own hand on it now: hers wins, theirs is over.
+          const hers =
+            own?.screen === one.s &&
+            (one.i ?? one.n).some((_, index) =>
+              own.nodes.includes(
+                one.i ? (nodeOfId(store, one.s, one.i[index]!) ?? "") : one.n[index]!,
+              ),
+            );
+          if (holds || hers) stop(one, false);
+          else if (state.files !== previous.files) show(one, one.said.length - 1);
+        }
+      }),
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- the store's own subscription
+    [store],
+  );
   useEffect(() => {
     let one = shown.current;
     if (!look) {
@@ -950,9 +1298,9 @@ function useLooked(person: RoomPerson) {
       if (one && !one.kept) stop(one, true);
       return;
     }
-    const gesture = `${look.s}\n${look.n.join(" ")}\n${String(look.e === 1)}`;
-    if (one && `${one.s}\n${one.n.join(" ")}\n${String(one.eased)}` !== gesture) {
-      if (one.kept) land(one);
+    const key = `${look.s}\n${(look.i ?? look.n).join(" ")}\n${String(look.e === 1)}`;
+    if (one && one.key !== key) {
+      if (one.kept) land(one, look.h);
       else stop(one, true);
       one = null;
     }
@@ -961,7 +1309,9 @@ function useLooked(person: RoomPerson) {
       one = {
         who: `${person.id}\u0000look\u0000${String(gestures.current)}`,
         s: look.s,
+        key,
         n: look.n,
+        i: look.i,
         eased: look.e === 1,
         said: [],
         times: [],
@@ -970,11 +1320,13 @@ function useLooked(person: RoomPerson) {
         late: Infinity,
         kept: false,
         frame: 0,
-        landing: null,
+        standing: null,
+        during: new Set(),
       };
       shown.current = one;
       all.current.add(one);
     }
+    one.n = look.n;
     // Its values by the hand's clock, each new one a step of a path the playback walks.
     const now = performance.now();
     const current = one;
@@ -989,6 +1341,8 @@ function useLooked(person: RoomPerson) {
       return [{ t: point.t, x: current.said.length - 1, y: 0 }];
     });
     current.kept = look.l === 1;
+    const keptMark = look.h;
+    if (!current.kept && look.h !== undefined) current.during.add(look.h);
     // The quickest a word came, reached a little at a time, so the steps keep the pace they were
     // pressed at; a word later than its room shows its step as it comes, the next on pace again.
     current.late =
@@ -1010,7 +1364,7 @@ function useLooked(person: RoomPerson) {
         const at = pressedAt(time);
         const last = at === current.said.length - 1;
         if (last && current.kept) {
-          land(current);
+          land(current, keptMark);
           return;
         }
         // Before the first press is due the page stands as it is.
@@ -1018,7 +1372,7 @@ function useLooked(person: RoomPerson) {
         if (!last) current.frame = requestAnimationFrame(step);
       };
       if (prefersReducedMotion() || store.getState().frame(current.s) === undefined) {
-        if (current.kept) land(current);
+        if (current.kept) land(current, keptMark);
         else show(current, current.said.length - 1);
       } else if (!current.frame) step(performance.now());
       return;
@@ -1027,7 +1381,7 @@ function useLooked(person: RoomPerson) {
     // Less motion, or a page that is a picture now: the newest values at once, no frames.
     if (prefersReducedMotion() || store.getState().frame(current.s) === undefined) {
       playNewest(current.playback);
-      if (current.kept) land(current);
+      if (current.kept) land(current, keptMark);
       else show(current, current.said.length - 1);
       return;
     }
@@ -1038,7 +1392,7 @@ function useLooked(person: RoomPerson) {
       if (!playback) return;
       const at = stepPlayback(playback, time).x;
       if (playedOut(playback) && current.kept) {
-        land(current);
+        land(current, keptMark);
         return;
       }
       show(current, at);
@@ -1049,7 +1403,7 @@ function useLooked(person: RoomPerson) {
   }, [look]);
   useEffect(
     () => () => {
-      for (const one of [...all.current]) stop(one, !one.landing);
+      for (const one of all.current) stop(one, !one.standing);
     },
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- once, as the person goes
     [],
@@ -1233,6 +1587,8 @@ function PersonBox({ person }: { readonly person: RoomPerson }) {
   const s = box?.s;
   const x = box?.x;
   const y = box?.y;
+  const ex = box?.e?.[0];
+  const ey = box?.e?.[1];
   useEffect(() => {
     if (s === undefined || x === undefined || y === undefined) return;
     const corner = worldOf(store, { s, x, y });
@@ -1242,9 +1598,14 @@ function PersonBox({ person }: { readonly person: RoomPerson }) {
       element.style.visibility = corner && at ? "visible" : "hidden";
       if (corner && at) Object.assign(element.style, worldBox(boxBetween(corner, at)));
     };
+    // Let go: it stands at the corner it was let go at, whatever the pointer does.
+    if (ex !== undefined && ey !== undefined) {
+      draw(worldOf(store, { s, x: ex, y: ey }));
+      return;
+    }
     draw(hand.at());
     return hand.listen(draw);
-  }, [hand, s, x, y, store]);
+  }, [hand, s, x, y, ex, ey, store]);
   if (!box) return null;
   return (
     <div
@@ -1283,6 +1644,7 @@ const PersonElements = memo(function PersonElements({
   const held = useRef<HTMLDivElement>(null);
   useCarried(person, held, setCarried, first ? `${first.x},${first.y}` : "");
   useLooked(person);
+  useGone(person);
   return (
     <div className="pointer-events-none absolute inset-0" ref={held}>
       {selPlace
@@ -1350,27 +1712,33 @@ export const RoomMarks = memo(function RoomMarks({
 }) {
   useHeardLines(people);
   const hands = useHands(people);
+  const [standIns] = useState(() => new Map<string, (values: RoomValues) => void>());
   const held = useMemo(() => heldLanes(people), [people]);
   return (
     <HandsContext value={hands}>
-      {people.map((person) => (
-        <PersonElements
-          key={`elements-${person.id}`}
-          lane={held.get(person.id) ?? 0}
-          person={person}
-        />
-      ))}
-      {people.map((person) => (
-        <PersonBox key={`box-${person.id}`} person={person} />
-      ))}
-      {people.map((person) => (
-        <PersonPointer
-          key={`pointer-${person.id}`}
-          onPlateSize={onPlateSize}
-          person={person}
-          spot={spots.get(personPlate(person.id))}
-        />
-      ))}
+      <StandInsContext value={standIns}>
+        {people.map((person) => (
+          <PersonElements
+            key={`elements-${person.id}`}
+            lane={held.get(person.id) ?? 0}
+            person={person}
+          />
+        ))}
+        {people.map((person) => (
+          <PersonBox key={`box-${person.id}`} person={person} />
+        ))}
+        {people.map((person) => (
+          <PersonMade key={`made-${person.id}`} person={person} />
+        ))}
+        {people.map((person) => (
+          <PersonPointer
+            key={`pointer-${person.id}`}
+            onPlateSize={onPlateSize}
+            person={person}
+            spot={spots.get(personPlate(person.id))}
+          />
+        ))}
+      </StandInsContext>
     </HandsContext>
   );
 });

@@ -268,6 +268,14 @@ export interface HandLook {
   readonly ended: "kept" | "dropped" | null;
 }
 
+/** Elements one of this person's changes made or took away, by id, at `at` on this page's clock. */
+export interface HandMade {
+  readonly screen: string;
+  readonly made: ReadonlyArray<string>;
+  readonly gone: ReadonlyArray<string>;
+  readonly at: number;
+}
+
 /** What a hand is doing right now; world coordinates. */
 export type CanvasDrag =
   | { readonly kind: "pan" }
@@ -639,6 +647,8 @@ export interface DesignSessionState {
   readonly previewing: ReadonlyArray<string>;
   /** What this person's hand changes now, for the others in the room to see while it goes. */
   readonly handLook: HandLook | null;
+  /** What this person's last change made or took away, for the others to see before it reaches them. */
+  readonly handMade: HandMade | null;
   /**
    * The canvas stands, seen: from the moment what is in its view has drawn (`showCanvas`) until
    * it goes (a tab left). Before, nothing on it moves by itself and nothing glides.
@@ -3212,6 +3222,7 @@ export function createDesignSession(
       woken: [],
       previewing: [],
       handLook: null,
+      handMade: null,
       shown: false,
       openAt: null,
       openLook: null,
@@ -4134,6 +4145,8 @@ export function createDesignSession(
         const entries: Array<DesignChange["files"][number]> = [];
         const made: Array<OpStep> = [];
         let applied: AppliedEdit | null = null;
+        /** Elements this change made or took away, by id, for the room (`handMade`). */
+        let handMade: HandMade | null = null;
         /** What the inspector reads a property's value as, where the file itself sets one. */
         const valueOf = (node: NodeId, prop: string) =>
           state.looks.find((look) => look.node === node)?.declared[prop] ?? null;
@@ -4208,6 +4221,16 @@ export function createDesignSession(
               page = setsValuesOnly(ops)
                 ? { text: after, ids: page.ids }
                 : applyOps(screen.file, page.text, page.ids, ops);
+            }
+            if (page.ids !== idText(current).ids) {
+              const before = new Set(current.ids ?? []);
+              const after = new Set(page.ids.values());
+              handMade = {
+                screen: screen.file,
+                made: [...after].filter((id) => !before.has(id)),
+                gone: [...before].filter((id) => !after.has(id)),
+                at: performance.now(),
+              };
             }
             // A page changed by an edit that no step says would stand here and never reach any Mate:
             // it must not happen. The press is refused, said to the person, and logged as a defect.
@@ -4333,6 +4356,8 @@ export function createDesignSession(
                     : NOTHING_SELECTED,
               },
         );
+        if (handMade && history !== false && (handMade.made.length > 0 || handMade.gone.length > 0))
+          set({ handMade });
         return applied;
       },
       previewToken: (name, theme, value) => {

@@ -71,6 +71,8 @@ export function pointerSaid(
  */
 export interface RoomBox extends RoomPoint {
   readonly k: "m" | "d" | "o";
+  /** Let go: the corner it ends at, on the same screen; absent, the pointer is the other corner. */
+  readonly e?: readonly [number, number];
 }
 
 /** CSS values of one element, as a hand changes them (`padding-left`: `"12px"`; null: unset). */
@@ -97,8 +99,55 @@ export interface RoomLook extends RoomElements {
 /** The most a look says: elements, values of one, and the values before. */
 export const LOOK_MOST = { nodes: 8, values: 8, before: 3, value: 64 } as const;
 
+/**
+ * Things a person's change just made (`m`, drawn, duplicated, pasted, a text written) on screen
+ * `s`, at `t` on the hand's clock: each by its id (`i`), its box on the screen (`b`: x, y, width,
+ * height) and, where it fits, the values that show it (`v`: its fill, radius, border, words' look)
+ * and its words (`w`). The others show it so until their page holds that id: a picture of it,
+ * never a change.
+ */
+export interface RoomMade {
+  readonly s: string;
+  readonly t: number;
+  readonly m: ReadonlyArray<{
+    readonly i: string;
+    readonly b: readonly [number, number, number, number];
+    readonly v?: RoomValues;
+    readonly w?: string;
+    /** Its `left` and `top` as they stood, so a later look's `left` moves it by the difference. */
+    readonly p?: readonly [number, number];
+  }>;
+}
+
+/** Things a person's change just took away (ids, `i`): gone at the others until their page has them gone. */
+export interface RoomGone {
+  readonly s: string;
+  readonly t: number;
+  readonly i: ReadonlyArray<string>;
+}
+
+/** The most a made thing says: things, words, and bytes of the whole member. */
+export const MADE_MOST = { things: 8, words: 120, bytes: 600 } as const;
+
+/** Things made said within `MADE_MOST.bytes`: the values, then the words, then things left out. */
+export function madeSaid(made: RoomMade): RoomMade | null {
+  const fits = (one: RoomMade) => JSON.stringify(one).length <= MADE_MOST.bytes;
+  let m = made.m.slice(0, MADE_MOST.things);
+  if (fits({ ...made, m })) return { ...made, m };
+  m = m.map(({ i, b, w, p }) => ({
+    i,
+    b,
+    ...(w === undefined ? {} : { w }),
+    ...(p === undefined ? {} : { p }),
+  }));
+  if (fits({ ...made, m })) return { ...made, m };
+  m = m.map(({ i, b }) => ({ i, b }));
+  while (m.length > 0 && !fits({ ...made, m })) m = m.slice(0, -1);
+  return m.length === 0 ? null : { ...made, m };
+}
+
 /** The most bytes a look says: the person's whole `here` is at most 2 KiB at HQ. */
-const LOOK_BYTES = 700;
+const LOOK_BYTES = 600;
 
 /**
  * A look said from the values the hand set, oldest first, the newest last (whole ms): only values
@@ -215,6 +264,10 @@ export interface RoomHere {
   readonly box?: RoomBox | null;
   /** What they change by hand while they do it. */
   readonly look?: RoomLook | null;
+  /** What their last change made, until the others' pages hold it. */
+  readonly made?: RoomMade | null;
+  /** What their last change took away. */
+  readonly gone?: RoomGone | null;
 }
 
 /** The Mate a seat is at, as its face shows it. */
@@ -404,7 +457,11 @@ function readPointer(value: unknown): RoomPointer | null {
 function readBox(value: unknown): RoomBox | null {
   const point = readPoint(value);
   const k = isRecord(value) ? value.k : null;
-  return point === null || (k !== "m" && k !== "d" && k !== "o") ? null : { ...point, k };
+  if (point === null || (k !== "m" && k !== "d" && k !== "o")) return null;
+  const e = isRecord(value) && Array.isArray(value.e) ? value.e.map(number) : null;
+  return e?.length === 2 && e.every((n) => n !== null)
+    ? { ...point, k, e: [e[0]!, e[1]!] }
+    : { ...point, k };
 }
 
 function readValues(value: unknown): RoomValues | null {
@@ -455,6 +512,42 @@ function readLook(value: unknown): RoomLook | null {
     ...(value.e === 1 ? { e: 1 as const } : {}),
     ...(value.l === 1 ? { l: 1 as const } : {}),
   };
+}
+
+function readMade(value: unknown): RoomMade | null {
+  if (!isRecord(value) || !Array.isArray(value.m)) return null;
+  const s = short(value.s, 256);
+  const t = number(value.t);
+  if (s === null || t === null) return null;
+  const m = value.m.slice(0, MADE_MOST.things).flatMap((one): RoomMade["m"] => {
+    if (!isRecord(one) || !Array.isArray(one.b) || one.b.length !== 4) return [];
+    const i = short(one.i, 128);
+    const b = one.b.map(number);
+    if (i === null || b.some((n) => n === null)) return [];
+    const v = one.v === undefined ? null : readValues(one.v);
+    const w = short(one.w, MADE_MOST.words);
+    const p = Array.isArray(one.p) && one.p.length === 2 ? one.p.map(number) : null;
+    return [
+      {
+        i,
+        b: b as unknown as readonly [number, number, number, number],
+        ...(v === null ? {} : { v }),
+        ...(w === null ? {} : { w }),
+        ...(p === null || p.some((n) => n === null)
+          ? {}
+          : { p: p as unknown as readonly [number, number] }),
+      },
+    ];
+  });
+  return m.length === 0 ? null : { s, t, m };
+}
+
+function readGone(value: unknown): RoomGone | null {
+  if (!isRecord(value) || !Array.isArray(value.i)) return null;
+  const s = short(value.s, 256);
+  const t = number(value.t);
+  const i = value.i.slice(0, 24).flatMap((id) => short(id, 128) ?? []);
+  return s === null || t === null || i.length === 0 ? null : { s, t, i };
 }
 
 function readView(value: unknown): RoomView | null {
@@ -520,5 +613,9 @@ export function readHere(value: Readonly<Record<string, unknown>>): RoomHere {
   if (box) here.box = box;
   const look = readLook(value.look);
   if (look) here.look = look;
+  const made = readMade(value.made);
+  if (made) here.made = made;
+  const gone = readGone(value.gone);
+  if (gone) here.gone = gone;
   return here;
 }
