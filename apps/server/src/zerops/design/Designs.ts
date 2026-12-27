@@ -2138,7 +2138,7 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
                   "A turn was told after its first call: what a person did in it all counts as made during the work",
                   { driver: one.lateFrom },
                 ),
-                project.designs.turnStarted(one.conversation),
+                project.designs.turnStarted(one.conversation, one.turn),
               ),
             )
           : one._tag === "started"
@@ -2146,7 +2146,7 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
             : one._tag === "turned"
               ? project.designs.turnEnded(one.conversation)
               : one._tag === "asked"
-                ? project.designs.turnStarted(one.conversation)
+                ? project.designs.turnStarted(one.conversation, one.turn)
                 : Effect.andThen(
                     Effect.forEach(
                       one.names,
@@ -2613,9 +2613,15 @@ export type AgentCall =
   | { readonly _tag: "turned"; readonly conversation: string }
   /**
    * A turn of the conversation began: what its agents do from now is work it was asked for.
-   * `lateFrom`: the driver told it after a call of the turn began.
+   * `lateFrom`: the driver told it after a call of the turn began; `turn`: its provider turn, by
+   * which the engine says whose ask it is.
    */
-  | { readonly _tag: "asked"; readonly conversation: string; readonly lateFrom?: string };
+  | {
+      readonly _tag: "asked";
+      readonly conversation: string;
+      readonly lateFrom?: string;
+      readonly turn?: string;
+    };
 
 /**
  * The designs a call named in its words, with those its commands named against the folder they ran
@@ -2664,7 +2670,14 @@ export const agentCall = (of: (thread: string) => string | undefined) => {
     if (conversation === undefined) return [];
     if (ends) return [{ _tag: "turned", conversation }];
     if (asked)
-      return [{ _tag: "asked", conversation, ...(late ? { lateFrom: event.provider } : {}) }];
+      return [
+        {
+          _tag: "asked",
+          conversation,
+          ...(late ? { lateFrom: event.provider } : {}),
+          ...(event.turnId === undefined ? {} : { turn: event.turnId }),
+        },
+      ];
     const call = event.itemId === undefined ? undefined : `${event.threadId} ${event.itemId}`;
     const { itemType } = event.payload;
     if (event.type === "item.started") {
@@ -2743,6 +2756,11 @@ export interface DesignConversations {
   readonly of: (providerThread: string) => string | undefined;
   /** The branch a conversation works on now, by the copy of the code it holds; null for none. */
   readonly branchOf: (conversation: string) => Effect.Effect<string | null>;
+  /**
+   * Whether a person asked for the run a provider turn belongs to: its principal, as the engine
+   * holds it; undefined where it cannot say.
+   */
+  readonly personAsked: (providerTurn: string) => Effect.Effect<boolean | undefined>;
 }
 
 /** The project's designs of a Mate in a project's container: its key, project and name, as HQ says. */
@@ -2752,6 +2770,7 @@ const projectDesigns = Effect.fn("Designs.project")(function* (
   zerops: ZeropsEnvironment,
   disk: DesignDisk,
   branchOf: DesignConversations["branchOf"],
+  personAsked: DesignConversations["personAsked"],
 ) {
   const path = yield* Path.Path;
   const fs = yield* FileSystem.FileSystem;
@@ -2808,6 +2827,7 @@ const projectDesigns = Effect.fn("Designs.project")(function* (
       remote,
       hq,
       branchOf,
+      personAsked,
       agentDrew: draws.offer,
       link,
       mate: Effect.sync(() => ({
@@ -2867,6 +2887,7 @@ export const layer = (conversations: DesignConversations) =>
               config.zerops,
               disk,
               conversations.branchOf,
+              conversations.personAsked,
             );
       // HQ says to nobody that a Draft was opened, returned or handed over: a turn does each.
       if (project !== undefined)

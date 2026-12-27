@@ -514,6 +514,12 @@ const liveLayer = Layer.mergeAll(
             ({ leases }) =>
               leases.find((held) => held.conversationId === conversation)?.lease.branch ?? null,
           ),
+        // Whose a turn's run is, as the engine holds its principal: what it cannot say is not known.
+        personAsked: (providerTurn) =>
+          engine.runOf({ providerTurnId: providerTurn }).pipe(
+            Effect.map((run) => (run === undefined ? undefined : run.principal.kind === "person")),
+            Effect.catchCause(() => Effect.succeed(undefined)),
+          ),
       });
     }),
   ).pipe(
