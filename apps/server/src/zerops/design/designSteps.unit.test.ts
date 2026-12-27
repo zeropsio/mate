@@ -30,6 +30,7 @@ import {
   putTogether,
   seatTail,
   staleWrite,
+  theirsStand,
   unreadOverwritten,
   takeSave,
   undoneAgain,
@@ -2482,6 +2483,40 @@ it("DG-STALEWRITE: A helper's whole write of a page a person changed since it, o
     check(seen, [other], finished("Pots for every table", "Soon, by spring")),
     [],
   );
+});
+
+// witness: apps/server/src/zerops/design/designSteps.ts |     ({ step, by }) => by?.kind === "person" && step.file === input.file && step.clock > input.saw, →     ({ step, by }) => by?.kind === "person" && step.file === input.file && step.clock < input.saw,
+it("DG-WORDSSTAND: What a person changed after an agent last saw the page (its own last write there, or its reading) stands against that agent's next whole write of the same thing, words included, also where it breaks them anew; its other changes are taken; an agent that saw her words may change them; breaks: a helper's script writes the page again from its generator and Ana's headline, typed since, is gone", () => {
+  const FILE = "home.html";
+  const ana = { kind: "person" as const, id: "u-ana", name: "Ana", mate: "juno" };
+  const pageOf = (words: string, look = "hero") =>
+    `<!doctype html>\n<html>\n<body>\n  <h1 class="${look}">${words}</h1>\n</body>\n</html>\n`;
+  // The helper wrote the headline at 14; Ana typed hers at 17.
+  const wrote = { text: pageOf("A floating sauna"), ids: new Map([[0, "s:juno:14:0"]]) };
+  const typed = {
+    step: {
+      seat: "juno.t1",
+      clock: 17,
+      file: FILE,
+      ops: [
+        { op: "runs" as const, id: "s:juno:14:0", to: ["Six seats"], from: ["A floating sauna"] },
+      ],
+    },
+    by: ana,
+  };
+  const page = fileNow(FILE, wrote, [typed.step]).file!;
+  // Its next write, from its generator: the headline broken anew, and restyled.
+  const after = pageOf("A floating<br />sauna", "hero big");
+  const said = fewestChanges(FILE, [wrote], after, { seat: "juno", clock: 18 }).ops;
+  const left = (saw: number) => {
+    const ops = theirsStand({ file: FILE, page, steps: [typed], after, said, saw });
+    return /<h1[\s\S]*?<\/h1>/.exec(
+      fileNow(FILE, page, [{ seat: "juno", clock: 18, file: FILE, ops }]).file!.text,
+    )?.[0];
+  };
+  assert.strictEqual(left(14), '<h1 class="hero big">Six seats</h1>');
+  // It read the page after her words: its own stand.
+  assert.strictEqual(left(17), '<h1 class="hero big">A floating<br />sauna</h1>');
 });
 
 // witness: apps/server/src/zerops/design/designSteps.ts | rest.every((other) => other.has(key)) ? [one] : [] → []

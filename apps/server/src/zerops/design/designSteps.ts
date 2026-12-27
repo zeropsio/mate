@@ -1173,6 +1173,99 @@ const putAway = (input: AgentWrite, seen: IdText): ReadonlyMap<string, Overwritt
   return lost;
 };
 
+/**
+ * An agent's write (`said`), less what of it would put away a change a person made after that
+ * agent last saw the page (her steps later than `saw`, the record's counter at its own last write
+ * there or its latest reading): of the same thing, her words, or a look of hers, stand against an
+ * agent that never saw them; the rest of the write (its other values, its things and their places)
+ * is taken. One that saw her change may change it: the later stands. A thing the write takes away
+ * is not kept here. Of the agent's ops on that thing, the first whose leaving out keeps hers goes;
+ * where none alone does, all its values on that thing go.
+ */
+export const theirsStand = (
+  input: AgentWrite & {
+    readonly said: ReadonlyArray<Op>;
+    readonly saw: number;
+  },
+): ReadonlyArray<Op> => {
+  const unseen = input.steps.filter(
+    ({ step, by }) => by?.kind === "person" && step.file === input.file && step.clock > input.saw,
+  );
+  if (unseen.length === 0) return input.said;
+  // The page as the agent last saw it, of what people did: their later steps taken back.
+  const undone = { seat: "saw", clock: Math.max(...unseen.map(({ step }) => step.clock)) + 1 };
+  const seen = fileNow(input.file, input.page, [
+    ...unseen.map(({ step }) => step),
+    {
+      ...undone,
+      file: input.file,
+      ops: unseen.map(({ step }) => ({
+        op: "undo" as const,
+        of: { seat: step.seat, clock: step.clock },
+      })),
+    },
+  ]).file;
+  if (seen === null) return input.said;
+  // A line of hers the write takes away and puts in anew at its place, rebuilt (another look, its
+  // words broken anew): it stays, taking the new start tag's classes and attributes, her words in it.
+  const lineOf = (text: string, ids: IdMap, id: Id) => {
+    const tree = readScreen(text);
+    const at = [...ids].find(([, one]) => one === id)?.[0];
+    const node = [...tree.nodes.values()]
+      .filter((one) => one.id !== tree.body)
+      .toSorted((x, y) => x.range[0] - y.range[0])[at ?? -1];
+    return node === undefined || node.children.length > 0 ? undefined : node;
+  };
+  let ops: ReadonlyArray<Op> = input.said;
+  for (const [, { op: hers, gone }] of putAway(input, seen)) {
+    const taken = ops.find((op) => op.op === "delete" && op.id === hers.id);
+    if (!gone || taken?.op !== "delete") continue;
+    const rebuilt = ops.find(
+      (op) => op.op === "insert" && op.parent === taken.parent && op.after === taken.after,
+    );
+    const mine = lineOf(input.page.text, input.page.ids, hers.id);
+    if (rebuilt?.op !== "insert" || mine === undefined) continue;
+    const made = readScreen(rebuilt.html);
+    const root = made.nodes.get(made.nodes.get(made.body)!.children[0] ?? "");
+    if (root?.tag !== mine.tag) continue;
+    const classes = (one: typeof root) =>
+      new Set((one.attributes.get("class") ?? "").split(/\s+/u).filter(Boolean));
+    const [was, now] = [classes(mine), classes(root)];
+    const names = new Set([...mine.attributes.keys(), ...root.attributes.keys()]);
+    names.delete("class");
+    ops = [
+      ...ops.filter((op) => op !== taken && op !== rebuilt),
+      ...[...was]
+        .filter((name) => !now.has(name))
+        .map((name): Op => ({ op: "class", id: hers.id, name, to: false, from: true })),
+      ...[...now]
+        .filter((name) => !was.has(name))
+        .map((name): Op => ({ op: "class", id: hers.id, name, to: true, from: false })),
+      ...[...names].flatMap((name): ReadonlyArray<Op> => {
+        const [from, to] = [mine.attributes.get(name) ?? null, root.attributes.get(name) ?? null];
+        return from === to ? [] : [{ op: "attr", id: hers.id, name, to, from }];
+      }),
+    ];
+  }
+  const values = (op: Op, id: Id) =>
+    "id" in op &&
+    op.id === id &&
+    (op.op === "text" ||
+      op.op === "runs" ||
+      op.op === "class" ||
+      op.op === "style" ||
+      op.op === "attr");
+  for (const [key, { op: hers, gone }] of putAway({ ...input, said: ops }, seen)) {
+    if (gone) continue;
+    const without = (one: Op) => ops.filter((op) => op !== one);
+    const alone = ops
+      .filter((op) => values(op, hers.id))
+      .find((one) => !putAway({ ...input, said: without(one) }, seen).has(key));
+    ops = alone === undefined ? ops.filter((op) => !values(op, hers.id)) : without(alone);
+  }
+  return ops;
+};
+
 /** What a write an agent is about to make from `seen` would put away. Empty: let it through. */
 export const staleWrite = (
   input: AgentWrite & { readonly seen: IdText },

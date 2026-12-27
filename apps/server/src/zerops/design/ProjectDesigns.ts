@@ -163,6 +163,7 @@ import {
   type ThingName,
   stepFileKey,
   staleWrite,
+  theirsStand,
   type StaleChange,
   onTheirPages,
   takeSave,
@@ -1376,7 +1377,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         // names every thing that stood there, never only what a reading once saw (SAVES-OPS §3).
         const removed =
           now.text === null ? yield* Effect.forEach(bases, (held) => idTextOf(file, held)) : null;
-        const { on: base, ops } = fewestChanges(
+        const { on: base, ops: written } = fewestChanges(
           target,
           removed ?? texts,
           now.text,
@@ -1395,6 +1396,27 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
               }
             : undefined,
         );
+        // What a person changed after its agent last saw the page (its own last write there, or its
+        // latest reading; never: all of it) stands against the write.
+        const standing = yield* idTextOf(target, on[0]!);
+        const saw = Math.max(
+          -1,
+          ...own.map(({ step }) => step.clock),
+          ...readVersions(its, file, []).flatMap(({ read, clock }) =>
+            read && clock !== undefined ? [clock] : [],
+          ),
+        );
+        const ops =
+          person === undefined && standing !== null && now.text !== null
+            ? theirsStand({
+                file: target,
+                saw,
+                page: standing,
+                steps: [...record.log, ...record.theirs, ...record.mine],
+                after: now.text,
+                said: written,
+              })
+            : written;
         if (person === undefined && ops.length > 0)
           for (const call of calls.values()) call.wrote.add(name);
         // Written, yet the same as a version it may have been made on: nothing of it is a step, and
@@ -1444,7 +1466,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           delete kept[file];
           continue;
         }
-        kept[file] = { id: now.id, ids: idListOf(idsAfter(file, base, ops, now.text, stamp)) };
+        kept[file] = { id: now.id, ids: idListOf(idsAfter(file, base, written, now.text, stamp)) };
         if (now.text !== null && isDesignTextFile(file)) remember(now.text);
       }
       if (made.length > 0) untold.set(name, [...(untold.get(name) ?? []), ...made]);
