@@ -786,22 +786,33 @@ function AppsRow({ one, onAct }: { readonly one: ComputerView; readonly onAct: C
     setTurning(true);
     void onAct({ kind: "apps", on }).finally(() => setTurning(false));
   };
-  const { apps, asksAgain, settingUp = false, missing, system, listedAs } = one.computer;
+  const {
+    apps,
+    appsOffUnkept,
+    asksAgain,
+    settingUp = false,
+    missing,
+    stopSharing,
+    system,
+    listedAs,
+  } = one.computer;
   const yours = YOURS[system];
   const here = one.presence === "here";
   const line =
     one.presence === "away"
       ? "Can't change it while it's away."
-      : apps === "off"
-        ? `Off. ${yours.charAt(0).toUpperCase()}${yours.slice(1)} asks you before it turns on. ${YOUR_APPS}`
-        : apps === "asking"
-          ? settingUp
-            ? `Getting ${yours} ready for apps. It takes a minute.`
-            : `Answer the question on ${yours}.`
-          : apps === "blocked"
-            ? // The app is in none of the lists before the press has macOS ask for it.
-              `${asksAgain === true && one.updateWaits !== true ? `${ASKS_AGAIN} ` : ""}${turning ? "In" : "Press Check again, then in"} System Settings on ${yours}, ${allowWords(listedName(listedAs), missing)}`
-            : `It can open apps, look at their windows, click and type. ${YOUR_APPS}`;
+      : apps === "off" && appsOffUnkept === true
+        ? `Off, but ${yours} couldn't save that, so a restart may turn it on again. It tries again every minute.`
+        : apps === "off"
+          ? `Off. ${yours.charAt(0).toUpperCase()}${yours.slice(1)} asks you before it turns on. ${YOUR_APPS}`
+          : apps === "asking"
+            ? settingUp
+              ? `Getting ${yours} ready for apps. It takes a minute.`
+              : `Answer the question on ${yours}.`
+            : apps === "blocked"
+              ? // The app is in none of the lists before the press has macOS ask for it.
+                `${asksAgain === true && one.updateWaits !== true ? `${ASKS_AGAIN} ` : ""}${turning ? "In" : "Press Check again, then in"} System Settings on ${yours}, ${allowWords(listedName(listedAs), missing)}`
+              : `It can open apps, look at their windows, click and type. ${YOUR_APPS}${stopSharing === true ? " Stop Sharing in its menu bar turns this off too." : ""}`;
   // What the system still wants from the person wears the mark of what waits on them.
   const asks = here && ((apps === "asking" && !settingUp) || apps === "blocked");
   const waiting = turning || (here && apps === "asking");

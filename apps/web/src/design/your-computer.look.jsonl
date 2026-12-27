@@ -24,3 +24,5 @@
 ["/design-your-computer.html?state=update-waits&bare=1",".logs/look/your-computer-update-waits-390.png","--width","390","--wait","[data-kit-state=\"update-waits\"]","--within","60s","--reload"]
 ["/design-your-computer.html?state=update-asks-again&bare=1",".logs/look/your-computer-update-asks-again-1440.png","--width","1440","--wait","[data-kit-state=\"update-asks-again\"]","--within","60s","--reload"]
 ["/design-your-computer.html?state=update-asks-again&bare=1",".logs/look/your-computer-update-asks-again-390.png","--width","390","--wait","[data-kit-state=\"update-asks-again\"]","--within","60s","--reload"]
+["/design-your-computer.html?state=apps-off-unkept&bare=1",".logs/look/your-computer-apps-off-unkept-1440.png","--width","1440","--wait","[data-kit-state=\"apps-off-unkept\"]","--within","60s","--reload"]
+["/design-your-computer.html?state=apps-off-unkept&bare=1",".logs/look/your-computer-apps-off-unkept-390.png","--width","390","--wait","[data-kit-state=\"apps-off-unkept\"]","--within","60s","--reload"]

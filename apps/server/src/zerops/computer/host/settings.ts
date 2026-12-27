@@ -17,7 +17,8 @@ export interface Settings {
   readonly workspace: string;
   /** The person's own search path when they pasted the line: a service gets almost none. */
   readonly path: string;
-  readonly apps: boolean;
+  /** From before `allowed.ts`, which takes it over. */
+  readonly apps?: boolean;
   /** In place of ssh; a try of the program on one machine. */
   readonly through?: ReadonlyArray<string>;
 }
@@ -31,14 +32,4 @@ export const writeSettings = (root: string, settings: Settings) => {
     mode: 0o600,
   });
   NodeFS.renameSync(`${settingsFile(root)}.new`, settingsFile(root));
-};
-
-/**
- * The last word on `apps` is the program's that asked the person: a line pasted at the same moment
- * writes the whole file and may have put back what they just switched off.
- */
-export const keepAnswer = (root: string, apps: boolean) => {
-  if (!NodeFS.existsSync(settingsFile(root))) return;
-  const kept = readSettings(root);
-  if (kept.apps !== apps) writeSettings(root, { ...kept, apps });
 };

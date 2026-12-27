@@ -25,6 +25,11 @@ export default {
       label: "A Mac asking once more after an update",
       group: "One computer",
     },
+    {
+      id: "apps-off-unkept",
+      label: "A Mac, apps off, and it could not save that",
+      group: "One computer",
+    },
     { id: "apps-on", label: "A Mac, apps on", group: "One computer" },
     {
       id: "windows",

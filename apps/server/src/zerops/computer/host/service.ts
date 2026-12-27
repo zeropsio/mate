@@ -16,9 +16,9 @@ import * as NodePath from "node:path";
 
 import type { ZeropsComputerSystem } from "@t3tools/contracts";
 
+import { allowedIn } from "./allowed.ts";
 import { APP_ID, APP_NAME, forgetPermissions, launcher, placeApp, removeApp } from "./macApp.ts";
 import { anyRuns } from "./runs.ts";
-import { readSettings } from "./settings.ts";
 
 export interface Service {
   readonly system: ZeropsComputerSystem;
@@ -253,8 +253,8 @@ const bringNewest = (service: Service): string => {
   const { app, asksAgain } = placeApp(
     () => anyWork(folder),
     () => {
-      const allowed = connectedIn(folder).some(
-        (project) => readSettings(NodePath.join(folder, project)).apps,
+      const allowed = connectedIn(folder).some((project) =>
+        allowedIn(NodePath.join(folder, project)),
       );
       if (allowed) NodeFS.writeFileSync(`${asksAgainFile(service.root)}.new`, "");
     },

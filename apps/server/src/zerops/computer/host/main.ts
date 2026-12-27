@@ -34,6 +34,7 @@ import {
   STOPPED_WORDS,
   WINDOW,
 } from "../wire.ts";
+import { makeAllowed } from "./allowed.ts";
 import { type Apps, makeApps, somebodyAtIt } from "./apps.ts";
 import { lowered, makeBeside } from "./beside.ts";
 import {
@@ -68,13 +69,7 @@ import {
   whenItStops,
   writePid,
 } from "./service.ts";
-import {
-  keepAnswer,
-  readSettings,
-  type Settings,
-  settingsFile,
-  writeSettings,
-} from "./settings.ts";
+import { readSettings, type Settings, settingsFile, writeSettings } from "./settings.ts";
 import { makeStop, stoppedIn } from "./stop.ts";
 import { streamWindow } from "./window.ts";
 
@@ -95,6 +90,14 @@ const STOPPED = 409;
 const PROGRAM = NodePath.resolve(NodeProcess.argv[1] ?? "");
 
 const linkFile = (root: string) => NodePath.join(root, "link.json");
+/** A write the disk refuses ends nothing: the program goes on by what it knows. */
+const tryWrite = (write: () => void) => {
+  try {
+    write();
+  } catch (error) {
+    console.error(error);
+  }
+};
 const serviceOf = (root: string, project: string): Service => ({
   system: SYSTEM,
   project,
@@ -187,19 +190,20 @@ const readJson = async <A>(source: AsyncIterable<Uint8Array>): Promise<A> =>
 const run = async (root: string): Promise<void> => {
   if (NodePath.basename(root) === KEEPER) return keep(NodePath.dirname(root));
   if (!NodeFS.existsSync(settingsFile(root))) NodeProcess.exit(LEFT_FOR_GOOD);
+  const allowed = makeAllowed(root);
   let settings = readSettings(root);
   // Ends here when it moved: the one the keeper started goes on.
   if (joinKeeper(serviceOf(root, settings.project))) NodeProcess.exit(LEFT_FOR_GOOD);
   /** Keeps what changed; a line pasted meanwhile may have changed the rest. */
   const change = (next: Partial<Settings>) => {
     settings = { ...settings, ...next };
-    writeSettings(root, { ...readSettings(root), ...next });
+    tryWrite(() => writeSettings(root, { ...readSettings(root), ...next }));
   };
   const listedAs = startedByApp(root) ? APP_NAME : undefined;
   writePid(root, "run");
   nameStarter(serviceOf(root, settings.project));
   const place = placeOf(root, settings);
-  if (SYSTEM === "mac") placeTools(root);
+  const stopSharing = SYSTEM === "mac" && placeTools(root);
   const held = canConfine(place, NodeProcess.execPath, settingsFile(root));
   const digest = NodeCrypto.createHash("sha256").update(NodeFS.readFileSync(PROGRAM)).digest("hex");
   const hold = (command: Command): Command => confine(place, command, held);
@@ -212,13 +216,16 @@ const run = async (root: string): Promise<void> => {
   const watching = new Set<() => void>();
   /** The tabs' pictures of the app's window. */
   const pictures = new Set<NodeHttp2.ServerHttp2Stream>();
+  /** The Mate's own looks at it. */
+  const looks = new Set<NodeHttp2.ServerHttp2Stream>();
   const appInUse = NodePath.join(root, APP_IN_USE);
   NodeFS.rmSync(appInUse, { force: true });
   const changed = () => {
     if (apps?.state().app === undefined) {
-      NodeFS.rmSync(appInUse, { force: true });
+      tryWrite(() => NodeFS.rmSync(appInUse, { force: true }));
       for (const picture of pictures) picture.close();
-    } else NodeFS.writeFileSync(appInUse, "");
+    } else tryWrite(() => NodeFS.writeFileSync(appInUse, ""));
+    if (apps?.state().apps !== "on") for (const look of looks) look.close();
     for (const tell of watching) tell();
   };
 
@@ -291,10 +298,10 @@ const run = async (root: string): Promise<void> => {
           path: settings.path,
           listedAs: listedName(listedAs),
           version: about.version,
-          allowed: settings.apps,
+          allowed: allowed.now(),
           screen,
           stopped: () => stop.held() !== undefined,
-          keep: (allowed) => change({ apps: allowed }),
+          keep: allowed.set,
           changed,
           granted: () => macAsked(root),
         })
@@ -312,7 +319,9 @@ const run = async (root: string): Promise<void> => {
         apps: seen?.apps ?? "none",
         ...(seen?.settingUp ? { settingUp: true } : {}),
         missing: seen?.missing ?? [],
-        ...(settings.apps && macAsksAgain(root) ? { asksAgain: true } : {}),
+        ...(allowed.now() && macAsksAgain(root) ? { asksAgain: true } : {}),
+        ...(allowed.unkept() ? { appsOffUnkept: true } : {}),
+        ...(stopSharing ? { stopSharing } : {}),
         ...(listedAs === undefined ? {} : { listedAs }),
       },
       runs: runs.running(),
@@ -341,10 +350,14 @@ const run = async (root: string): Promise<void> => {
   const leave = (code: number) => {
     runs.stopAll();
     apps?.stop();
-    keepAnswer(root, settings.apps);
+    allowed.settle();
     NodeProcess.exit(code);
   };
   setInterval(() => {
+    if (allowed.unkept()) {
+      allowed.settle();
+      changed();
+    }
     bringWaiting(serviceOf(root, settings.project));
     // A line pasted while something ran here left a new PATH: started again, the program has it.
     const works = runs.running().length > 0 || apps?.state().app !== undefined;
@@ -353,6 +366,8 @@ const run = async (root: string): Promise<void> => {
   const forget = () => {
     runs.stopAll();
     apps?.stop();
+    // First: what the disk leaves of this folder may not hold a yes.
+    allowed.set(false);
     const service = serviceOf(root, settings.project);
     NodeFS.rmSync(place.temp, { recursive: true, force: true });
     NodeFS.rmSync(settingsFile(root), { force: true });
@@ -489,11 +504,15 @@ const run = async (root: string): Promise<void> => {
       if (apps === undefined || app === undefined) return answer(stream, "No app is open.", 404);
       stream.respond({ ":status": 200 });
       if (own) stop.lend(stream);
-      else {
-        pictures.add(stream);
-        stream.on("close", () => pictures.delete(stream));
-      }
-      return streamWindow(app, apps.streamer(), own, stream, own ? undefined : apps.shows);
+      const kind = own ? looks : pictures;
+      kind.add(stream);
+      stream.on("close", () => kind.delete(stream));
+      const seen = own ? undefined : apps.shows;
+      // One from before does not hear Stop Sharing, so there is none to press: single pictures then.
+      const streamer = stopSharing ? apps.streamer() : undefined;
+      const ended = await streamWindow(app, streamer, own, stream, seen);
+      if (ended === "unshared") await apps.setAllowed(false);
+      return;
     }
     if (route === "POST /forget") {
       answer(stream, true);
@@ -526,7 +545,7 @@ const run = async (root: string): Promise<void> => {
       if (link === "connected" && settings.claim) change({ claim: false });
       if (link === linked) return;
       linked = link;
-      NodeFS.writeFileSync(linkFile(root), JSON.stringify({ state: link, words }));
+      tryWrite(() => NodeFS.writeFileSync(linkFile(root), JSON.stringify({ state: link, words })));
     },
   });
   forget();
@@ -614,7 +633,6 @@ const setup = async (word: string): Promise<void> => {
   } else {
     NodeFS.mkdirSync(workspace, { recursive: true });
     writeSettings(root, {
-      apps: false,
       ...set(),
       ...given,
       id: before?.id ?? NodeCrypto.randomBytes(12).toString("hex"),

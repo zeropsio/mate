@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off
+// @effect-diagnostics nodeBuiltinImport:off globalTimers:off
 import * as NodeEvents from "node:events";
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
@@ -19,13 +19,15 @@ import { misplaced } from "./host/beside.ts";
 import { confine } from "./host/confine.ts";
 import { copyName } from "./copyName.ts";
 import { filesOf, newestMade, plan, receive, wanted } from "./host/files.ts";
+import { allowedIn, makeAllowed } from "./host/allowed.ts";
 import { ruleIn } from "./host/macApp.ts";
+import { placeTools } from "./host/macTools.ts";
 import { labelOf, makeRuns } from "./host/runs.ts";
 import { makeScreen } from "./host/screen.ts";
 import { isFront, listOf, personWorking, pressRefused, withheldIn, workOver } from "./host/apps.ts";
-import { keepAnswer, readSettings, writeSettings } from "./host/settings.ts";
+import { readSettings, writeSettings } from "./host/settings.ts";
 import { makeStop } from "./host/stop.ts";
-import { makeNamedFrames, pickWindow, streamedWindow } from "./host/window.ts";
+import { makeWhole, throughStreamer } from "./host/window.ts";
 import {
   ATTACH_ELSEWHERE,
   ATTACH_FORGOTTEN,
@@ -307,8 +309,8 @@ it("YC-COPYLINK: A folder that takes the place of a link comes whole; breaks: th
     expect(await plan(folder, "app", [inV1, cased])).toEqual([cased.to]);
   }));
 
-// witness: apps/server/src/zerops/computer/host/settings.ts | if (kept.apps !== apps) writeSettings( → if (kept === undefined) writeSettings(
-it("YC-ANSWER: What the person switched off stays off when a line pasted at the same moment writes the old answer back; breaks: the program starts again after a render and the Mate uses their apps unasked", () =>
+// witness: apps/server/src/zerops/computer/host/allowed.ts | unkept = allowedIn(root); → unkept = false;
+it("YC-ANSWER: A yes to apps from before is carried over once, a no takes it off the disk, and one the disk refuses is said and tried again; breaks: the person is asked again after an update, or what they switched off is on again after a restart", () =>
   withFolder(async (folder) => {
     const before = {
       project: "P1",
@@ -317,12 +319,27 @@ it("YC-ANSWER: What the person switched off stays off when a line pasted at the 
       claim: false,
       workspace: folder,
       path: "/bin",
-      apps: true,
     };
-    // The program kept false, then the paste its own whole file.
-    writeSettings(folder, { ...before, path: "/bin:/new" });
-    keepAnswer(folder, false);
-    expect(readSettings(folder)).toEqual({ ...before, path: "/bin:/new", apps: false });
+    writeSettings(folder, { ...before, apps: true });
+    const allowed = makeAllowed(folder);
+    expect([allowed.now(), makeAllowed(folder).now()]).toEqual([true, true]);
+    expect(readSettings(folder)).toEqual(before);
+    // A line pasted at the same moment wrote the old answer back.
+    writeSettings(folder, { ...before, apps: true });
+    allowed.set(false);
+    expect([allowed.now(), allowed.unkept(), allowedIn(folder)]).toEqual([false, false, false]);
+    expect(readSettings(folder)).toEqual(before);
+    // A folder in the file's place refuses the removal, as a locked disk does.
+    allowed.set(true);
+    const file = NodePath.join(folder, "apps-allowed");
+    NodeFS.rmSync(file);
+    NodeFS.mkdirSync(NodePath.join(file, "in"), { recursive: true });
+    allowed.set(false);
+    expect([allowed.now(), allowed.unkept()]).toEqual([false, true]);
+    NodeFS.rmSync(NodePath.join(file, "in"), { recursive: true });
+    NodeFS.rmdirSync(file);
+    allowed.settle();
+    expect([allowed.now(), allowed.unkept(), allowedIn(folder)]).toEqual([false, false, false]);
   }));
 
 // witness: apps/server/src/zerops/computer/client.ts | // A full disk: whoever takes the computer away must not wait for room. → throw new Error("no room");
@@ -801,6 +818,14 @@ it("YC-UPDATEWAITS: A computer whose work keeps a newer connector waiting says s
   expect(updateWaits({ ...state, appWaits: true }, "old")).toBe(true);
 });
 
+// witness: apps/server/src/zerops/computer/host/macTools.ts | return status === 0 → return true
+it("YC-TOOLSPLACED: A connector whose tools did not get in place does not say they are there; breaks: the page promises that Stop Sharing turns apps off, and the older program there starts the picture again", () => {
+  const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "computer-"));
+  const packed = NodeFS.readFileSync(NodePath.join(import.meta.dirname, "connector/tools.tgz"));
+  expect(placeTools(root, packed.subarray(0, 4_000).toString("base64"))).toBe(false);
+  expect(placeTools(root, packed.toString("base64"))).toBe(true);
+});
+
 // witness: apps/server/src/zerops/computer/host/macApp.ts | /^(?:# )?designated → /^designated
 it("YC-KNOWNAPP: What macOS knows an app by is read for a signed one and for one from before; breaks: an update takes back a permission it could keep, or leaves a dead entry in the Mac's lists", () => {
   const ours = `identifier "io.zerops.mate.connector" and certificate leaf = H"e9"`;
@@ -915,29 +940,38 @@ it.effect(
     }),
 );
 
-// witness: apps/server/src/zerops/computer/host/window.ts | return last === undefined ? undefined : named(last); → return undefined;
-it("YC-NAMED: Each picture names the window it is of, a still one too once another took its place; breaks: words typed on one document go into another that stands in the same spot, or a still window never takes a word", () => {
-  const frame = (picture: string) =>
+// witness: apps/server/src/zerops/computer/host/window.ts | if (rest.length < end) break; → if (rest.length < 0) break;
+it("YC-NAMED: Each picture reaches the page whole, and a press knows the window it was of; breaks: half a picture stands there, or words typed on one document go into another", () => {
+  const frame = (picture: string, window: number) =>
     Buffer.from(
-      `${JSON.stringify({ type: "frame", size: picture.length, bounds: { x: 1 } })}\n${picture}`,
+      `${JSON.stringify({ type: "frame", size: picture.length, bounds: { x: 1, window } })}\n${picture}`,
     );
-  const read = (sent: Buffer | undefined) => {
-    const [head = "", picture] = (sent ?? "{}").toString().split("\n");
-    return [(JSON.parse(head) as { bounds?: object }).bounds, picture];
-  };
-  const frames = makeNamedFrames(() => {});
-  frames.seen(7);
-  const first = frame("letter");
-  expect(frames.push(first.subarray(0, 45)).length).toBe(0);
-  expect(read(frames.push(first.subarray(45)))).toEqual([{ x: 1, window: 7 }, "letter"]);
-  expect(frames.seen(7)).toBeUndefined();
-  // Another in its place, not looked at yet: named as the old one, so a press on it is refused.
-  expect(read(frames.push(frame("budget")))).toEqual([{ x: 1, window: 7 }, "budget"]);
-  expect(read(frames.seen(8))).toEqual([{ x: 1, window: 8 }, "budget"]);
-  // Closed: its picture never comes back as the next one's.
-  frames.push(Buffer.from('{"type":"state","status":"no-window"}\n'));
-  expect(frames.seen(9)).toBeUndefined();
+  const seen: Array<number | undefined> = [];
+  const whole = makeWhole(({ bounds }) => seen.push(bounds?.window));
+  const first = frame("letter", 7);
+  expect(whole(first.subarray(0, first.length - 2)).length).toBe(0);
+  expect(seen).toEqual([]);
+  const next = frame("budget", 8);
+  const both = whole(Buffer.concat([first.subarray(first.length - 2), next]));
+  expect(both.equals(Buffer.concat([first, next]))).toBe(true);
+  expect(seen).toEqual([7, 8]);
 });
+
+// witness: apps/server/src/zerops/computer/host/window.ts | child.on("exit", (code) → child.on("close", (code)
+it("YC-UNSHARED: Stop Sharing on the Mac is heard while the picture still waits on a slow link; breaks: the Mate goes on in the person's apps after they pressed it", () =>
+  withFolder(async (folder) => {
+    const streamer = NodePath.join(folder, "streamer");
+    // What it leaves holds the pipe open, as a write nobody reads does.
+    NodeFS.writeFileSync(streamer, '#!/bin/sh\nsleep 20 &\necho $! > "$0.pid"\nexit 76\n', {
+      mode: 0o755,
+    });
+    const ended = await Promise.race([
+      throughStreamer(streamer, "Mail", false, new NodeStream.PassThrough(), () => {}),
+      new Promise((resolve) => setTimeout(() => resolve("not heard"), 1_500)),
+    ]);
+    process.kill(Number(NodeFS.readFileSync(`${streamer}.pid`, "utf8")));
+    expect(ended).toBe("unshared");
+  }));
 
 // witness: apps/server/src/zerops/computer/host/apps.ts | if (app !== press.app || window === undefined) { → if (window === undefined) {
 it("YC-PRESS: A press goes into the window its picture showed or nowhere; breaks: a click on the picture of a closed window presses whatever stands there now", () => {
@@ -958,13 +992,6 @@ it("YC-PRESS: A press goes into the window its picture showed or nowhere; breaks
   expect(pressRefused(typed, "Mail", window, 7)).toBeUndefined();
   // The first is back, but the other was pictured between: its picture may have gone out under 7.
   expect(pressRefused(typed, "Mail", window, 8)?.includes("changed")).toBe(true);
-  // The streamer's list is not sorted by what is in front, so it may show the window behind.
-  const listed = { layer: 0, onscreen: true, bounds };
-  const both = [
-    { ...listed, number: 8, listed: 1 },
-    { ...listed, number: 7, listed: 0 },
-  ];
-  expect([pickWindow(both)?.number, streamedWindow(both)?.number]).toEqual([8, 7]);
 });
 
 // witness: apps/server/src/zerops/computer/host/apps.ts | (personInIt && sinceCommand > LEFT_TO_PERSON_MS) → false

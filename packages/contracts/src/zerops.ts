@@ -1155,6 +1155,10 @@ export const ZeropsComputer = Schema.Struct({
   missing: Schema.Array(Schema.String),
   /** macOS asks the person once more for what they allowed, since the connector is signed another way. */
   asksAgain: Schema.optional(Schema.Boolean),
+  /** With `off`: the computer could not save it yet, so a restart may turn it on again. */
+  appsOffUnkept: Schema.optional(Schema.Boolean),
+  /** Stop Sharing in the Mac's menu bar turns `apps` off; a program from before ended only the picture. */
+  stopSharing: Schema.optional(Schema.Boolean),
   /** The program's name in the system's own lists; a Mac without it still lists `node`. */
   listedAs: Schema.optional(Schema.String),
   /** The person stopped the Mate there, by the name of that Stop: nothing starts until they let it. */

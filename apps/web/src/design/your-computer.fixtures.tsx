@@ -31,6 +31,7 @@ const macBook: PersonsComputer = {
   confined: true,
   apps: "off",
   missing: [],
+  stopSharing: true,
 };
 
 const studioPc: PersonsComputer = {
@@ -250,6 +251,7 @@ export const yourComputerFixtures: Record<
       }),
     ),
   ),
+  "apps-off-unkept": page(view(one("mac", { ...macBook, appsOffUnkept: true }))),
   "apps-on": page(view(mac({}, "on"))),
   windows: page(view(one("pc", studioPc))),
   "running-made": page(view(mac({ runs: [render], made }, "on"))),
