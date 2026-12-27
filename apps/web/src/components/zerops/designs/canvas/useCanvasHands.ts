@@ -3203,6 +3203,26 @@ export function useCanvasHands(
         s().select(NOTHING_SELECTED);
         return;
       }
+      // Escape in the midst of a drag: what is carried goes back where it was, nothing changes, and
+      // what is chosen stays chosen; letting go after it does nothing (as in Figma).
+      if (
+        code === "Escape" &&
+        (gesture?.kind === "move" ||
+          gesture?.kind === "resize" ||
+          gesture?.kind === "screens" ||
+          gesture?.kind === "marquee")
+      ) {
+        stop();
+        const held = gesture;
+        gesture = null;
+        if (held.kind === "move" || held.kind === "resize") s().preview(held.screen, null);
+        if (held.kind === "move") {
+          arrangedKey = "";
+          s().frame(held.screen)?.post({ kind: "arrange", moves: {} });
+        }
+        s().setDrag(null);
+        return;
+      }
       // ⇧F10 or the menu key: the menu of what is selected, under its corner, as a right press
       // on it opens it; with nothing selected, in the canvas's middle. A Mac's Chrome sends no
       // menu of its own for them.
