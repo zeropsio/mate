@@ -142,10 +142,10 @@ export function moreVersionsAsk(input: { readonly screens: number }): PreparedAs
   );
 }
 
-/** The person's next ask drawn by one subagent per screen. */
+/** The person's next ask drawn by one subagent per page. */
 export function screensSplitAsk(): PreparedAsk {
   return ask(
-    "Draw this with a subagent per screen: ",
+    "Draw this with a subagent per page: ",
     "Draw what is asked with one subagent per page, its desktop and phone screens drawn together, frame first and then section after section as the guide says, so they draw at the same time; without subagents, draw them one after another.",
     "Write theme.css and any shared components first, before they start.",
   );
