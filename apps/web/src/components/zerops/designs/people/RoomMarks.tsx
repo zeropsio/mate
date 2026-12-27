@@ -886,7 +886,7 @@ const lookedBox = (measured: Measured, values: RoomValues | undefined): Box => {
   };
 };
 
-/** What others let go stands here this long at most, waiting for their change to arrive. */
+/** What others let go stands here this long: over any text of the page that does not hold it. */
 const LOOK_STANDS_MS = 10_000;
 /** What others made, or took away, stands so this long at most, waiting for their change. */
 const MADE_STANDS_MS = 10_000;
@@ -1153,7 +1153,14 @@ function StandIn({
     const box = { x: place.x + x, y: place.y + y, width, height };
     /** Every value said of it so far, the latest of each: one look sets its size, the next its place. */
     let now: RoomValues = {};
+    let soon = 0;
+    // A frame later, as the page's own frame paints what it is told: the thing over it, its
+    // outline and the page's own element go together.
     const show = (said: RoomValues) => {
+      cancelAnimationFrame(soon);
+      soon = requestAnimationFrame(() => apply(said));
+    };
+    const apply = (said: RoomValues) => {
       const shape = element.current;
       if (!shape) return;
       now = { ...now, ...said };
@@ -1172,6 +1179,7 @@ function StandIn({
     };
     standIns.set(one.i, show);
     return () => {
+      cancelAnimationFrame(soon);
       if (standIns.get(one.i) === show) standIns.delete(one.i);
     };
   }, [one, place.x, place.y, x, y, width, height, standIns]);
@@ -1243,10 +1251,10 @@ function useGone(person: RoomPerson) {
  * What a person changes by hand, shown on this canvas's page while they do it (`RoomLook`): the
  * values they said, played on their hand's clock as their pointer is (a drag's passing through
  * those between, each press at its moment), never written; on a thing just made that this page
- * does not hold yet, on what stands in for it. Let go into a change, the last values stand until
- * this page holds the change: its text is one they have said since (`sel`, `look`), never one
- * older, so a change arriving under them never steps back; a while at most. Broken off, they go
- * back calmly. Nothing where this person's own hand is, nor on a page that is a picture now.
+ * does not hold yet, on what stands in for it. Let go into a change, the last values stand a
+ * while: hidden while this page is a text they have said since (`sel`, `look`), which holds
+ * them, shown over any other, an older one too, so the page never steps back under their hand.
+ * Broken off, they go back calmly. Nothing where this person's own hand is, nor on a page that is a picture now.
  */
 function useLooked(
   person: RoomPerson,
@@ -1284,8 +1292,10 @@ function useLooked(
     standing: {
       readonly marks: Set<string>;
       readonly timer: ReturnType<typeof setTimeout>;
-      /** This page holds it: the frame's drawn count then; it goes once the frame has drawn it. */
+      /** This page holds it: the frame's drawn count then; hidden once the frame has drawn it. */
       held: number | null;
+      /** Shown on the page now, over an older text; hidden over one that holds it. */
+      shown: boolean;
     } | null;
     /** Texts they said while the gesture went: made on, never holding it. */
     during: Set<string>;
@@ -1344,8 +1354,9 @@ function useLooked(
     show(one, one.said.length - 1);
     one.standing = {
       marks: new Set(mark === undefined || one.during.has(mark) ? [] : [mark]),
-      timer: setTimeout(() => stop(one, true), LOOK_STANDS_MS),
+      timer: setTimeout(() => stop(one, one.standing?.shown === true), LOOK_STANDS_MS),
       held: null,
+      shown: true,
     };
     if (shown.current === one) shown.current = null;
   };
@@ -1356,7 +1367,8 @@ function useLooked(
     if (said === undefined) return;
     for (const one of all.current) if (!one.during.has(said)) one.standing?.marks.add(said);
   }, [said]);
-  // As this page changes: what stands goes once the page holds it, and is named anew else.
+  // As this page changes: what stands is hidden once the page is a text they said since letting
+  // go (and the frame has drawn it), and shown again over any other, an older one too.
   useEffect(
     () =>
       store.subscribe((state, previous) => {
@@ -1379,13 +1391,30 @@ function useLooked(
                 one.i ? (nodeOfId(store, one.s, one.i[index]!) ?? "") : one.n[index]!,
               ),
             );
-          // Held: it goes once the frame has drawn that page, its values then the page's own, so
-          // nothing moves at the hand-over; hers: at once.
+          if (hers) {
+            stop(one, false);
+            continue;
+          }
+          // Held: hidden once the frame has drawn that page, its values then the page's own, so
+          // nothing moves at the hand-over. Not held (a text older than what they let go, or
+          // none they said): shown over it, so the page never steps back under their hand.
           const drawn = state.drawn.get(one.s) ?? 0;
-          if (hers || (one.standing.held !== null && drawn > one.standing.held)) stop(one, false);
-          else if (holds) one.standing.held ??= drawn;
-          if (state.files !== previous.files && all.current.has(one))
+          if (holds) {
+            if (!one.standing.shown) continue;
+            if (one.standing.held === null) one.standing.held = drawn;
+            else if (drawn > one.standing.held) {
+              tell(one, { moves: {} });
+              one.standing.shown = false;
+              one.looks = {};
+              followAll();
+            }
+            continue;
+          }
+          one.standing.held = null;
+          if (!one.standing.shown || state.files !== previous.files) {
             show(one, one.said.length - 1);
+            one.standing.shown = true;
+          }
         }
       }),
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- the store's own subscription
@@ -1750,7 +1779,10 @@ const PersonElements = memo(function PersonElements({
   const rings = useRef<Array<HTMLDivElement | null>>([]);
   const named = useRef<HTMLDivElement>(null);
   useCarried(person, held, setCarried, first ? `${first.x},${first.y}` : "");
-  useLooked(person, (values) => {
+  // Their looks as last followed: laid again over each measure React draws.
+  const lastLooked = useRef<ReadonlyMap<NodeId, RoomValues>>(new Map());
+  const outline = (values: ReadonlyMap<NodeId, RoomValues>) => {
+    lastLooked.current = values;
     if (!selPlace) return;
     for (const [index, measured] of selected.entries()) {
       const box = lookedBox(measured, values.get(measured.node));
@@ -1760,6 +1792,15 @@ const PersonElements = memo(function PersonElements({
       if (index === 0 && named.current && !typed[0])
         Object.assign(named.current.style, worldPoint(at.x, at.y));
     }
+  };
+  // A page's frame paints what it is told a frame later: the outline goes with it, not before.
+  const outlineSoon = useRef(0);
+  useLooked(person, (values) => {
+    cancelAnimationFrame(outlineSoon.current);
+    outlineSoon.current = requestAnimationFrame(() => outline(values));
+  });
+  useLayoutEffect(() => {
+    if (lastLooked.current.size > 0) outline(lastLooked.current);
   });
   useGone(person);
   return (
