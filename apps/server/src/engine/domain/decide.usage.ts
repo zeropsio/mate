@@ -8,7 +8,7 @@ import { wakeId as deriveWakeId } from "@t3tools/contracts";
 import type { ProviderUsageReport } from "./command.ts";
 import { isUsageWake } from "./evolve.ts";
 import { activeRun, type ConversationState, type RunRecord } from "./state.ts";
-import type { StepBuilder } from "./decide.step.ts";
+import { paused, type StepBuilder } from "./decide.step.ts";
 import { CONTINUE_TEXT, admitNext, sendAgain } from "./decide.runs.ts";
 import { closeSession } from "./decide.sessions.ts";
 import { wakeFired } from "./decide.wakes.ts";
@@ -101,7 +101,7 @@ export const limited = (b: StepBuilder, run: RunRecord, resetsAt: number | null)
  */
 export const limitGone = (state: ConversationState, usage: ProviderUsageReport): boolean => {
   const limit = state.usageLimit;
-  if (state.pausedUntil === null || limit === null || usage.checkedAt <= limit.at) return false;
+  if (!paused(state) || limit === null || usage.checkedAt <= limit.at) return false;
   return (
     usage.credentialFingerprint !== null &&
     limit.credentialFingerprint !== usage.credentialFingerprint
@@ -114,7 +114,7 @@ export const limitGone = (state: ConversationState, usage: ProviderUsageReport):
  * again, and the pause is back until the reset it names. Without a pause, only what is queued goes.
  */
 export const tryPastLimit = (b: StepBuilder, reason: string): void => {
-  if (b.state.pausedUntil === null) return admitNext(b);
+  if (!paused(b.state)) return admitNext(b);
   const wake = Object.values(b.state.wakes).find((candidate) => isUsageWake(candidate.kind));
   b.emit({ _tag: "UsagePauseLifted", reason });
   if (wake === undefined) return admitNext(b);

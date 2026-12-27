@@ -59,7 +59,7 @@ it("ED-FOLLOWUP-LIMIT: Work a usage limit cut goes on at the reset before the fo
   expect(order([...working, limited, send("Leave it."), lifted])).toEqual(["Leave it."]);
 });
 
-// witness: apps/server/src/engine/domain/decide.queue.ts | ? continuationOff(state, wake) === null → ? false
+// witness: apps/server/src/engine/domain/decide.queue.ts | continuationOff(state, wake) === null → continuationOff(state, wake) !== null
 it("ED-FOLLOWUP-RESTART: Work a restart cut goes on before the follow-ups on the task that wait, while a Stop or a person's typed message ends it; breaks: the agent takes the second comment first and never goes back to the first", () => {
   const continued = `restart-continuation of ${r(1)}`;
   expect(order([...working, comment(2), comment(3), recovered])).toEqual([
@@ -139,7 +139,7 @@ it("ED-BEHIND-CUT: A comment told to a personal Mate, HQ's clash and another Mat
   ]);
 });
 
-// witness: apps/server/src/engine/domain/decide.queue.ts | : isUsageWake(wake.kind) && usageWakeResumes(state, wake)) → : false)
+// witness: apps/server/src/engine/domain/decide.queue.ts | first || waitsBehindCutWork(b.state, id) → first || waitsBehindCutWork(b.state, run)
 it("ED-BEHIND-LATE-BOOT: A restart after the limit's reset still lets the cut work go on before the comments that wait; breaks: the boot starts the comment first and the cut answer comes after it", () => {
   const late = { command: recovered, at: T0 + 2 * HOUR };
   const booted = [...working, limited, onChange(1), late];

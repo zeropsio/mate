@@ -10,7 +10,7 @@ import {
 import * as DateTime from "effect/DateTime";
 import { assert, it } from "@effect/vitest";
 import { expect } from "vite-plus/test";
-import { ConversationId, wakeId } from "@t3tools/contracts";
+import { BootId, ConversationId, wakeId } from "@t3tools/contracts";
 import type { Command } from "./command.ts";
 import type { ConversationState } from "./state.ts";
 import {
@@ -79,8 +79,46 @@ const shape = (state: ConversationState) => ({
 });
 const continued: Command = { _tag: "Continue" };
 
-// witness: apps/server/src/engine/domain/decide.step.ts | b.now < b.state.pausedUntil → b.now > b.state.pausedUntil
-it("ED52: A usage limit ends its run and holds every later message until the provider's exact reset", () => {
+const parked = [
+  send("Check the build"),
+  prepared(1),
+  opened(1),
+  sentTurn(1),
+  signal({ kind: "usage-limit", turn: T(1), resetsAt: reset, parks: true }),
+  closed,
+];
+const lateBoot = {
+  command: { _tag: "Recovered", bootId: BootId.make("boot"), cutEffects: [] },
+  by: { kind: "engine" },
+  at: reset + MINUTE,
+} as const;
+const lateWake = fired("usage-resume", r(1), lateBoot.at);
+
+// witness: apps/server/src/engine/domain/decide.runs.ts | const held = paused(b.state) || → const held = (b.state.pausedUntil === "unknown" || (b.state.pausedUntil !== null && b.now < b.state.pausedUntil)) ||
+it("ED-RESET-ORDER: An unread message goes first when the usage pause lifts, even after a restart past the reset", () => {
+  const second = send("Check the logs too");
+  for (const steps of [
+    [...parked, second, lateBoot, lateWake],
+    [...parked, second, lateWake, lateBoot],
+    [...parked, { command: second, at: reset }, lateWake],
+    [...parked, second, continued],
+  ]) {
+    const { state } = play(steps);
+    expect([state.activeRunId, state.queue]).toEqual([r(3), [r(2)]]);
+    expect(state.runs[r(3)]?.joins).toBe(r(1));
+    const first = [...steps, prepared(3), opened(3, { session: "s2" })];
+    expect(play(first).effects).toMatchObject([
+      { kind: "provider.send", payload: { text: expect.stringContaining("Check the build") } },
+    ]);
+    const next = play([...first, sentTurn(3), atWork(3, "s2"), onSecond(ended(3)), prepared(2)]);
+    expect(next.effects).toMatchObject([
+      { kind: "provider.send", payload: { text: "Check the logs too" } },
+    ]);
+  }
+});
+
+// witness: apps/server/src/engine/domain/decide.step.ts | state.pausedUntil !== null → state.pausedUntil === "unknown"
+it("ED52: A usage limit ends its run, schedules a wake at the provider's reset and holds later messages", () => {
   const scene = play([...running, signal({ kind: "usage-limit", resetsAt: T0 + 60 * MINUTE })]);
   expect(scene.state.runs[r(1)]).toMatchObject({
     end: { kind: "usage-limit" },
@@ -108,6 +146,14 @@ it("ED53: At the reset the limited work resumes as a run that joins the limited 
   ]);
   expect(first.state.runs[r(2)]).toMatchObject({ state: "admitted", principal: bo });
   expect(first.state.runs[r(3)]).toBeUndefined();
+  for (const steps of [
+    [...held, lateBoot, lateWake],
+    [...held, lateWake, lateBoot],
+  ]) {
+    const { state } = play(steps);
+    expect([state.activeRunId, state.queue]).toEqual([r(2), []]);
+    expect(state.runs[r(3)]).toBeUndefined();
+  }
 });
 
 // witness: apps/server/src/engine/domain/decide.usage.ts | Math.min(2 * last, USAGE_PROBE_MAX_MS) → 2 * last
@@ -305,7 +351,7 @@ it.effect(
     }).pipe(Effect.provide(NodeServices.layer)),
 );
 
-// witness: apps/server/src/engine/domain/decide.usage.ts | if (b.state.pausedUntil === null) return admitNext(b); → if (b.state.pausedUntil !== null) return admitNext(b);
+// witness: apps/server/src/engine/domain/decide.usage.ts | if (!paused(b.state)) return admitNext(b); → if (paused(b.state)) return admitNext(b);
 it("ED57: Continue during a usage limit tries the provider now, sending a held message first", () => {
   expect(shape(play([...pausedOn, continued]).state)).toEqual({
     paused: null,
@@ -369,6 +415,14 @@ const claude = {
   model: "opus",
   profile: { kind: "mate" },
 } as const;
+
+// witness: apps/server/src/engine/domain/decide.runs.ts | paused(state) || crewCarriesOn(state) → crewCarriesOn(state)
+it("ED-RESET-WRITING: Writing after a reset opens no session while the usage wake still waits to fire", () => {
+  const writing = { command: { _tag: "PrepareSession" }, at: reset + MINUTE } as const;
+  const assigned: Command = { _tag: "AssignAgent", agent: claude };
+  expect(play([assigned, ...parked, writing]).effects).toEqual([]);
+});
+
 // witness: apps/server/src/engine/domain/decide.ts | if (command.on !== undefined) chooseAgent → if (command.on === undefined) chooseAgent
 it("ED-CONTINUEON: Continue on another agent during a usage limit picks that agent and tries it now, in one step: the limited work goes on there; breaks: the pause's Continue on another agent switched the agent and continued as two presses of the page, so a closed tab between them left the agent switched and the work held", () => {
   const assigned: Command = { _tag: "AssignAgent", agent: claude };
@@ -404,7 +458,7 @@ it("ED-LIMIT-PICKED: A message sent with another agent picked during a usage lim
   expect(play([assigned, ...pausedOn, to("claude")]).state.pausedUntil).toBe(reset);
 });
 
-// witness: apps/server/src/engine/domain/decide.usage.ts | if (b.state.pausedUntil === null) return admitNext(b); → if (b.state.pausedUntil === null) return;
+// witness: apps/server/src/engine/domain/decide.usage.ts | if (!paused(b.state)) return admitNext(b); → if (!paused(b.state)) return;
 it("ED-PICKED-GOES: A message sent with another agent picked goes at once when no usage limit holds the conversation; breaks: it stays queued behind nothing, until the server restarts or the person writes again", () => {
   const assigned: Command = { _tag: "AssignAgent", agent: claude };
   const picked: Command = {
@@ -483,7 +537,7 @@ it("ED-LIMIT-OLD-SESSION: When another account lifts a usage limit, a session st
   expect(gone.state).toMatchObject({ activeRunId: r(2), queue: [], pausedUntil: null });
 });
 
-// witness: apps/server/src/engine/domain/decide.runs.ts | const held = paused(b) || b.state.heldBy !== null || b.state.archived; → const held = paused(b) || Object.keys(b.state.requests).length > 0;
+// witness: apps/server/src/engine/domain/decide.runs.ts | const held = paused(b.state) || b.state.heldBy !== null || b.state.archived; → const held = paused(b.state) || Object.keys(b.state.requests).length > 0;
 it("ED-CONTINUE-UNDER-ASK: Continue during a usage limit goes on at once while something is asked of the person, and leaves the ask open; breaks: work the limit holds waits for an answer that has nothing to do with it", () => {
   const value = {
     kind: "vault",

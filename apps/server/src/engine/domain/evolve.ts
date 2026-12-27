@@ -1070,11 +1070,11 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
   }
 };
 
-/** A usage limit holds the queue until its reset, or until a probe says when that is. */
+/** If the provider gives no reset time, the queue waits for a probe or an early release. */
 const pauseAfter = (end: RunEnd, current: number | "unknown" | null) =>
   end.kind === "usage-limit" ? (end.resetsAt ?? "unknown") : current;
 
-/** The wakes that end a usage pause when they fire or are cancelled. */
+/** Firing a usage wake lifts the pause. Cancelling one can leave a replacement pending. */
 export const isUsageWake = (kind: string | undefined): boolean =>
   kind === "usage-resume" || kind === "usage-probe";
 

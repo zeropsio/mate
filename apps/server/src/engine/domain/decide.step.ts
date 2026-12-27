@@ -120,9 +120,8 @@ export class StepBuilder {
   }
 }
 
-export const paused = (b: StepBuilder) =>
-  b.state.pausedUntil === "unknown" ||
-  (b.state.pausedUntil !== null && b.now < b.state.pausedUntil);
+/** The reset schedules a wake. Only its firing or an explicit release lifts the pause. */
+export const paused = (state: ConversationState) => state.pausedUntil !== null;
 
 /** Every run is admitted but one the agent started itself. */
 export const needsPrepare = (run: RunRecord): boolean =>

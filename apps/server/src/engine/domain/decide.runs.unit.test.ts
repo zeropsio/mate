@@ -737,7 +737,7 @@ it("ED141: A run's send carries the where text its admission read, on each send 
   expect(reread.state.runs[r(1)]?.where).toBeUndefined();
 });
 
-// witness: apps/server/src/engine/domain/decide.runs.ts | const held = paused(b) || b.state.heldBy !== null || b.state.archived; → const held = paused(b) || b.state.archived;
+// witness: apps/server/src/engine/domain/decide.runs.ts | const held = paused(b.state) || b.state.heldBy !== null || b.state.archived; → const held = paused(b.state) || b.state.archived;
 it("ED176: A message to a Mate whose crew is starting waits in its queue, drawn as waiting, and runs once the crew's start settled; breaks: the Mate's turn plans against a crew whose copies are not there yet", () => {
   const crew = { kind: "engine" } as const;
   const hold = (held: boolean) => ({
@@ -750,7 +750,7 @@ it("ED176: A message to a Mate whose crew is starting waits in its queue, drawn 
   expect([released.state.runs[r(1)]?.state, released.state.heldBy]).toEqual(["admitted", null]);
 });
 
-// witness: apps/server/src/engine/domain/decide.runs.ts | const held = paused(b) || b.state.heldBy !== null || b.state.archived; → const held = paused(b) || b.state.heldBy !== null;
+// witness: apps/server/src/engine/domain/decide.runs.ts | const held = paused(b.state) || b.state.heldBy !== null || b.state.archived; → const held = paused(b.state) || b.state.heldBy !== null;
 it("ED-ARCHIVEHOLDS: A conversation is archived only while no run works in it, the engine's own compaction after a turn aside, and a message waiting there is held while it stays archived and goes once it is restored; breaks: a message written during a usage limit runs out of sight at the limit's reset in a chat archived since", () => {
   expect(play([...running, { _tag: "Archive" }]).decision).toMatchObject({
     _tag: "Reject",

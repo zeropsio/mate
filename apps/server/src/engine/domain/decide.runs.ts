@@ -146,7 +146,7 @@ export const takeUpCompaction = (
  */
 export const admitNext = (b: StepBuilder): void => {
   if (b.state.activeRunId !== null) return;
-  const held = paused(b) || b.state.heldBy !== null || b.state.archived;
+  const held = paused(b.state) || b.state.heldBy !== null || b.state.archived;
   const head = held ? undefined : nextQueued(b.state);
   if (head === undefined) {
     releaseLostWork(b);
@@ -369,7 +369,7 @@ export const prepareSession = (b: StepBuilder): void => {
   if (state.activeRunId !== null || state.closing !== null) return;
   if (state.session !== null) return holdForWriting(b, state.session.id);
   if (state.agent === null || state.lastNativeRef === null) return;
-  if (state.archived || state.heldBy !== null || paused(b) || crewCarriesOn(state)) return;
+  if (state.archived || state.heldBy !== null || paused(state) || crewCarriesOn(state)) return;
   if ((state.rotation ?? null) !== null || state.brief === "due") return;
   if (state.queue.length > 0 || opening(state, null)) return;
   b.effect("session.open", state.conversationId, state.headSeq, null, {

@@ -313,14 +313,13 @@ export const continuationOff = (
 ): string | null =>
   state.archived ? "archived" : newerPersonMessage(state, wake) ? "a newer person message" : null;
 
-/** Whether work a restart or a usage limit cut goes on by itself, its wake still to fire. */
+/** A restart can leave a continuation pending while the queue is open. */
 const cutWorkDue = (state: ConversationState): boolean =>
   Object.values(state.wakes).some(
     (wake) =>
       wake.joins !== null &&
-      (wake.kind === "restart-continuation"
-        ? continuationOff(state, wake) === null
-        : isUsageWake(wake.kind) && usageWakeResumes(state, wake)),
+      wake.kind === "restart-continuation" &&
+      continuationOff(state, wake) === null,
   );
 
 const waitsBehindCutWork = (state: ConversationState, id: RunId): boolean => {
