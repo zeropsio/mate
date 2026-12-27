@@ -1509,6 +1509,25 @@ describe("a design's steps and saves, as ops on element ids", () => {
     assert.strictEqual(put.see.get(HOME)!.text.split(">two<").length - 1, 1);
     assert.strictEqual(put.save.get(HOME)!.text, saved.text);
   });
+  // witness: apps/server/src/zerops/design/designSteps.ts | const kept = every.filter(({ on, ops }) => on === null || keeps(on, ops)); → const kept = every;
+  it("DG-EMPTYBASE: A whole write is never judged on a version it keeps nothing of, an empty page above all, while one it keeps something of is there; breaks: Ana makes an empty page, Juno's agent writes its outline, a helper writes the finished page whole and the outline stays under it", () => {
+    const P = "hp.html";
+    const page = (body: string) => `<!doctype html>\n<title>Hp</title>\n<body>\n${body}</body>\n`;
+    const empty = { text: page(""), ids: idsOf(page(""), K1) };
+    const outlined = page(
+      '  <header class="ol">top</header>\n  <section class="ol">O1</section>\n  <section class="ol">O2</section>\n  <footer class="ol">foot</footer>\n',
+    );
+    const outline = { text: outlined, ids: idsOf(outlined, K2) };
+    const finished = page(
+      '  <header class="fin"><h1>Head</h1></header>\n  <section class="fin"><p>F1</p></section>\n  <section class="fin"><p>F2</p></section>\n  <footer class="fin">foot</footer>\n',
+    );
+    const written = fewestChanges(P, [empty, outline], finished, { seat: "juno", clock: 7 });
+    assert.strictEqual(written.on?.text, outlined);
+    assert.strictEqual(
+      fileNow(P, outline, [{ seat: "juno", clock: 7, file: P, ops: written.ops }]).file?.text,
+      finished,
+    );
+  });
   // witness: apps/server/src/zerops/design/designSteps.ts |       holds: (step) => heldBefore.has(stepFileKey(step)), →       holds: () => false,
   it("DG-CHECKSAVER: A Mate whose log is cut to its day reads another's save of a page made again from the page its saves hold, so the save's steps give its text; breaks: a day after the agent wrote a page anew, every save of a look on it is said not to give its text, a warning each time", () => {
     const P = "plans.html";

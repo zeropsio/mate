@@ -225,7 +225,15 @@ export function fewestChanges(
       (id) => typeof id !== "string" || id === "body" || id.startsWith(made) || now.has(id),
     );
   };
-  const all = texts.map((on) => ({ on, ops: fileOps(file, on, after, stamp) }));
+  // A version the write keeps nothing of (an empty page, or one it takes away whole) proves nothing
+  // of what its writer read: no base where one it keeps something of is, however few its changes.
+  const keeps = (on: IdText, ops: ReadonlyArray<Op>) => {
+    const gone = new Set(ops.flatMap((op) => (op.op === "delete" ? [op.id, ...op.ids] : [])));
+    return [...on.ids.values()].some((id) => !gone.has(id));
+  };
+  const every = texts.map((on) => ({ on, ops: fileOps(file, on, after, stamp) }));
+  const kept = every.filter(({ on, ops }) => on === null || keeps(on, ops));
+  const all = kept.length > 0 ? kept : every;
   const landing = all.filter(({ ops }) => ops.length === 0 || ops.some(lands));
   let best: Base | null = null;
   let safe: Base | null = null;
