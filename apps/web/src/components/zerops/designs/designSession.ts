@@ -1233,7 +1233,7 @@ const idText = (file: DesignText): IdText => {
 
 /** How long the view takes to glide to a place it is asked to show. */
 const GLIDE_MS = 420;
-/** How long the person's zoom takes (⇧1, ⇧2, ⌘0, ⌘+, ⌘−, a page's name pressed twice): Figma's. */
+/** How long the person's zoom takes (⇧1, ⇧2, ⌘0, ⌘+, ⌘−): Figma's. */
 const ZOOM_GLIDE_MS = 200;
 /** The room a note on the ground takes, about: what a whole design's view keeps it in. */
 const NOTE_ROOM = { width: 240, height: 120 };
