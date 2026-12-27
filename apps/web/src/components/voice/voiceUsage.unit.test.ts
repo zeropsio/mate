@@ -11,6 +11,7 @@ const call = (more: Partial<VoiceCalls>): VoiceCalls => ({
   calls: 1,
   voiceUsd: 0.5,
   modelUsd: 0.1,
+  tokens: 60_000,
   ...more,
 });
 
@@ -23,7 +24,7 @@ describe("what voice cost", () => {
 
   it("adds the voice and the model's requests", () => {
     const sum = sumCalls(rows);
-    expect(sum).toMatchObject({ minutes: 50, calls: 3 });
+    expect(sum).toMatchObject({ minutes: 50, calls: 3, tokens: 180_000 });
     expect(sum.usd).toBeCloseTo(2.8);
   });
 

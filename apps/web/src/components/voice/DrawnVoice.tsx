@@ -115,6 +115,7 @@ const PLACES: Readonly<Record<string, Place>> = {
 
 const DAYS = Array.from({ length: 27 }, (_, at) => `2026-12-${String(at + 1).padStart(2, "0")}`);
 const A_MINUTE = 0.05;
+const TOKENS_A_DOLLAR = 2_026_000 / 3.4;
 const CHIEF_NAME = "Jana’s Chief Mate";
 const CHIEF = { mateName: CHIEF_NAME, tint: "slate", shape: "squircle" } as const;
 
@@ -129,6 +130,7 @@ const of =
     calls,
     voiceUsd: minutes * A_MINUTE,
     modelUsd,
+    tokens: modelUsd * TOKENS_A_DOLLAR,
   });
 
 /** December in Acme: 300 minutes, 24 calls, $15.00 of voice and $3.40 of model requests. */
@@ -435,7 +437,7 @@ function VoiceDrawing({
                 { name: organization, line: "70 min · 6 calls", usd: 4.4 },
                 { name: "You", line: "7 min · 1 call, on your own key", usd: 0.43 },
               ]}
-              tokens={{ input: 512_000, cached: 318_000, output: 21_000 }}
+              tokens={{ input: 563_000, cached: 340_000, output: 21_000 }}
               unfinished={0}
             />
           )}

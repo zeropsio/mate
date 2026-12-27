@@ -12,6 +12,8 @@ export interface VoiceCalls {
   readonly voiceUsd: number;
   /** The model's own requests during the call. */
   readonly modelUsd: number;
+  /** What those requests took and gave. */
+  readonly tokens: number;
 }
 
 export type VoiceSplit = "project" | "mate" | "person";
@@ -21,16 +23,18 @@ export interface VoiceSum {
   readonly calls: number;
   readonly voiceUsd: number;
   readonly modelUsd: number;
+  readonly tokens: number;
   readonly usd: number;
 }
 
 export function sumCalls(rows: ReadonlyArray<VoiceCalls>): VoiceSum {
-  const sum = { minutes: 0, calls: 0, voiceUsd: 0, modelUsd: 0 };
+  const sum = { minutes: 0, calls: 0, voiceUsd: 0, modelUsd: 0, tokens: 0 };
   for (const row of rows) {
     sum.minutes += row.minutes;
     sum.calls += row.calls;
     sum.voiceUsd += row.voiceUsd;
     sum.modelUsd += row.modelUsd;
+    sum.tokens += row.tokens;
   }
   return { ...sum, usd: sum.voiceUsd + sum.modelUsd };
 }

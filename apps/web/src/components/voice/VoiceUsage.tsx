@@ -25,7 +25,13 @@ import { cn } from "~/lib/utils";
 
 import { niceScale } from "../usage/UsageProviderChart";
 import { ShareLine } from "../usage/UsageSplit";
-import { splitCalls, sumCalls, type VoiceCalls, type VoiceSplit } from "./voiceUsage.logic";
+import {
+  splitCalls,
+  sumCalls,
+  type VoiceCalls,
+  type VoiceSplit,
+  type VoiceSum,
+} from "./voiceUsage.logic";
 
 export interface VoiceUsageProps {
   readonly calls: ReadonlyArray<VoiceCalls>;
@@ -57,6 +63,9 @@ const SPLITS: ReadonlyArray<{ readonly value: VoiceSplit; readonly label: string
 
 const howMuch = ({ minutes, calls }: { readonly minutes: number; readonly calls: number }) =>
   `${String(minutes)} min · ${countWords(calls, "call")}`;
+
+const withTokens = (sum: VoiceSum) =>
+  sum.tokens === 0 ? howMuch(sum) : `${howMuch(sum)} · ${formatTokens(sum.tokens)} tokens`;
 
 /** Each day a bar to press; the one pressed keeps its ink and the others step back. */
 function VoiceDays({
@@ -223,7 +232,7 @@ export function VoiceUsage({
             <ShareLine
               key={name}
               lead={lead(name, split)}
-              line={of === undefined ? howMuch(part) : `${of} · ${howMuch(part)}`}
+              line={of === undefined ? withTokens(part) : `${of} · ${withTokens(part)}`}
               name={name}
               share={sum.usd === 0 ? 0 : part.usd / sum.usd}
               value={formatUsd(part.usd)}
