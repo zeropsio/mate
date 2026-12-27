@@ -176,7 +176,11 @@ export function twoPeople(kind: TwoPeopleKind): { readonly sides: ReadonlyArray<
           : kind === "away"
             ? SEATS.away
             : SEATS.two;
+  // `?late=<ms>`: every change that late at the other Mate, on any state (the everyday acts' too).
+  const late = Number(new URLSearchParams(globalThis.location?.search ?? "").get("late"));
+  const writes = Number(new URLSearchParams(globalThis.location?.search ?? "").get("writes"));
   const lateMs = () => {
+    if (late > 0) return late;
     if (kind === "free-late" || kind === "free-later") return FREE_LATE_MS[kind];
     if (kind === "free-back") return 1500;
     const [least, most] = kind === "late" ? LATE_MS.slow : LATE_MS.usual;
@@ -189,7 +193,13 @@ export function twoPeople(kind: TwoPeopleKind): { readonly sides: ReadonlyArray<
         ? rewriteFiles()
         : DESIGN_FILES,
     seats.map(({ mate }) => mate.toLowerCase()),
-    { later: (then, ms) => setTimeout(then, ms), lateMs, twice: () => chance() < TWICE },
+    {
+      later: (then, ms) => setTimeout(then, ms),
+      lateMs,
+      twice: () => chance() < TWICE,
+      // `?writes=<ms>`: each Mate answers its canvas's writes that late (a busy or a gone Mate).
+      ...(writes > 0 ? { answerMs: writes } : {}),
+    },
   );
   const sides = seats.map(({ name, mate, tint, shape, away, lost }, at) => ({
     away: away === true,

@@ -42,6 +42,8 @@ export function designMates(
     readonly later: (then: () => void, ms: number) => void;
     readonly lateMs: () => number;
     readonly twice: () => boolean;
+    /** How long a Mate takes to answer its canvas's write: a moment where not said. */
+    readonly answerMs?: number;
   },
 ): ReadonlyMap<string, DesignMate> {
   const project = new Map<string, IdText>(
@@ -131,7 +133,7 @@ export function designMates(
       },
       write: async (edits) => {
         // A Mate answers over the network: never in the same task.
-        await new Promise<void>((resolve) => options.later(resolve, 40));
+        await new Promise<void>((resolve) => options.later(resolve, options.answerMs ?? 40));
         const took: Array<{ seat: string; clock: number }> = [];
         const fresh: Array<OpStep> = [];
         for (const edit of edits)
