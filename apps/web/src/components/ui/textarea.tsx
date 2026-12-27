@@ -6,6 +6,8 @@ import type * as React from "react";
 
 import { cn } from "~/lib/utils";
 
+import { TOUCH_FIELD_TEXT } from "./field-styles";
+
 type TextareaProps = React.ComponentProps<"textarea"> & {
   /**
    * `tall`: the default field three lines tall before it grows, with no handle to drag (it
@@ -68,8 +70,7 @@ function TextareaControl({
         render={(defaultProps) => (
           <textarea
             className={cn(
-              // Under a finger, 16 px or more, as in `Input`.
-              "pointer-coarse:text-[length:max(1em,16px)]",
+              TOUCH_FIELD_TEXT,
               // Auto-grows with content up to one cap, then scrolls.
               "field-sizing-content min-h-17.5 max-h-64 w-full rounded-[inherit] px-[calc(--spacing(3)-1px)] py-[calc(--spacing(1.5)-1px)] outline-none max-sm:min-h-20.5",
               size === "sm" &&

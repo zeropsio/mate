@@ -6,6 +6,8 @@ import type { ComponentProps } from "react";
 
 import { cn } from "~/lib/utils";
 
+import { TOUCH_FIELD_TEXT } from "./field-styles";
+
 /**
  * One bar across a row of a dense property panel (a design's inspector), for a value made of
  * several parts: a colour's swatch, six characters and opacity; a variable's name and the press
@@ -79,7 +81,8 @@ function FieldBarInput({
   return (
     <input
       className={cn(
-        "h-full min-w-0 flex-1 bg-transparent px-1 text-caption text-foreground outline-none placeholder:text-muted-foreground disabled:opacity-64 pointer-coarse:text-[length:max(1em,16px)]",
+        "h-full min-w-0 flex-1 bg-transparent px-1 text-caption text-foreground outline-none placeholder:text-muted-foreground disabled:opacity-64",
+        TOUCH_FIELD_TEXT,
         font === "mono" && "font-mono tabular-nums",
         className,
       )}

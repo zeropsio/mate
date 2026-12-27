@@ -30,6 +30,7 @@ import {
   type ColorFormat,
   type Hsva,
 } from "./color.logic";
+import { TOUCH_FIELD_TEXT } from "./field-styles";
 
 /** The squares under a colour that is partly see-through. */
 const CHECKS: CSSProperties = {
@@ -346,7 +347,10 @@ export function ColorPicker({
             aria-invalid={unread || undefined}
             aria-label="Colour"
             ref={field}
-            className="h-full w-full min-w-0 bg-transparent px-2 font-mono text-2xs outline-none"
+            className={cn(
+              "h-full w-full min-w-0 bg-transparent px-2 font-mono text-2xs outline-none",
+              TOUCH_FIELD_TEXT,
+            )}
             onBlur={() => keepTyped()}
             onChange={(event) => {
               setTyped(event.target.value);

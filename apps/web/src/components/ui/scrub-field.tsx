@@ -21,6 +21,7 @@ import {
   type FieldRules,
   type HeldSteps,
 } from "./scrub-field.logic";
+import { TOUCH_FIELD_TEXT } from "./field-styles";
 
 /** Pixels show bare, as design tools write them: `16`, `1.5rem`, `50%`; a bare number typed is px. */
 const shownLength = (value: string | null): string => value?.replace(/(\d)px$/u, "$1") ?? "";
@@ -234,8 +235,8 @@ export function ScrubField({
         aria-invalid={refused || undefined}
         aria-label={name}
         className={cn(
-          // Under a finger its words are 16 px: a phone zooms the whole page into a smaller field.
-          "h-full w-full min-w-0 flex-1 bg-transparent pe-1.5 outline-none placeholder:text-muted-foreground pointer-coarse:text-[length:max(1em,16px)]",
+          "h-full w-full min-w-0 flex-1 bg-transparent pe-1.5 outline-none placeholder:text-muted-foreground",
+          TOUCH_FIELD_TEXT,
           label === null && !bare && "ps-2",
           bare && "text-end",
         )}

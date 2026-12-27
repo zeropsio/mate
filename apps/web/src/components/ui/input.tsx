@@ -5,6 +5,8 @@ import type * as React from "react";
 
 import { cn } from "~/lib/utils";
 
+import { TOUCH_FIELD_TEXT } from "./field-styles";
+
 type InputProps = Omit<InputPrimitive.Props & React.RefAttributes<HTMLInputElement>, "size"> & {
   /**
    * `inline`: the field is its line — the line's own type and height, no padding, as wide as its
@@ -63,9 +65,7 @@ function Input({
   const secret = given.type === "password";
   const props = secret ? { ...given, ...SECRET_FIELD } : given;
   const inputClassName = cn(
-    // Under a finger no field types below 16 px, whatever text it stands in: iOS zooms the page
-    // on a smaller one and leaves it zoomed.
-    "pointer-coarse:text-[length:max(1em,16px)]",
+    TOUCH_FIELD_TEXT,
     secret && "[-webkit-text-security:disc]",
     "h-8.5 w-full min-w-0 rounded-[inherit] px-[calc(--spacing(3)-1px)] leading-8.5 outline-none placeholder:text-placeholder sm:h-7.5 sm:leading-7.5 [transition:background-color_5000000s_ease-in-out_0s]",
     size === "compact" &&
