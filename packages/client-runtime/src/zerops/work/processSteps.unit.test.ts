@@ -493,24 +493,33 @@ it("WSA-NOTKNOWNSTEP: The step a release stopped on says the deploy status is un
   expect(step?.kind === "step" ? step.act : undefined).toBe("Deploy status unknown");
 });
 
-// witness: packages/client-runtime/src/zerops/work/processSteps.ts | release.unknown === true && rest.length === 0 → false
+/** The acts of a release's sheet where HQ gives no steps of it. */
+const actsWithoutSteps = (
+  end: Pick<ReleaseProcess, "unknown"> & Partial<Pick<ReleaseProcess, "at">>,
+) =>
+  processSteps(
+    {
+      process: "release",
+      tag: "v0.4.2",
+      at: "failed",
+      released: { by: dana, at: minutesAgo(3) },
+      mayRelease: true,
+      steps: [],
+      failedYours: false,
+      ...end,
+    },
+    reader(dana),
+  ).steps.map((step) => (step.kind === "step" ? step.act : step.kind));
+
+// witness: packages/client-runtime/src/zerops/work/processSteps.ts | if (release.unknown === true) return → if (false) return
 it("WSA-NOTKNOWN-NOSTEP: A release whose end HQ cannot tell and whose steps it never recorded says so after its start; breaks: the sheet of an old release says only that it started", () => {
-  const acts = (unknown: Pick<ReleaseProcess, "unknown">) =>
-    processSteps(
-      {
-        process: "release",
-        tag: "v0.4.2",
-        at: "failed",
-        released: { by: dana, at: minutesAgo(3) },
-        mayRelease: true,
-        steps: [],
-        failedYours: false,
-        ...unknown,
-      },
-      reader(dana),
-    ).steps.map((step) => (step.kind === "step" ? step.act : step.kind));
-  expect(acts({ unknown: true })).toEqual(["Release started", "Deploy status unknown"]);
-  expect(acts({})).toEqual(["Release started"]);
+  expect(actsWithoutSteps({ unknown: true })).toEqual(["Release started", "Deploy status unknown"]);
+});
+
+// witness: packages/client-runtime/src/zerops/work/processSteps.ts | return release.at === "failed" → return release.at !== "failed"
+it("WSA-FAILED-NOSTEP: An older release that did not go live, of which HQ gives no steps, says so after its start, and one that went live adds nothing; breaks: the sheet of a failed release says only that it started", () => {
+  expect(actsWithoutSteps({})).toEqual(["Release started", "Not live"]);
+  expect(actsWithoutSteps({ at: "live" })).toEqual(["Release started"]);
 });
 
 // witness: packages/client-runtime/src/zerops/work/processSteps.ts |   if (run.waitsOnReader !== true || !run.mayPress) return steps; →   return steps;
