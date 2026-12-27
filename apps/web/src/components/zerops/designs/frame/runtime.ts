@@ -277,6 +277,15 @@ function frameRuntime(
     return { angle, width, height };
   };
 
+  /** How tall the page is as laid out now, as `measure` says it. */
+  const laidHeight = () =>
+    Math.ceil(
+      Math.max(
+        document.body?.scrollHeight ?? 0,
+        document.documentElement.getBoundingClientRect().height,
+      ),
+    );
+
   const measure = () => {
     boxesQueued = false;
     const body = document.body;
@@ -961,6 +970,8 @@ function frameRuntime(
     setTimeout(() => {
       groundPage();
       post({ kind: "drawn" });
+      // Its fonts came before it was drawn (\`morphWhenFonts\`): as tall as it stands.
+      post({ kind: "laid", height: laidHeight() });
       void tellMoves();
       // Less motion, or asleep: the walk is said still, where the change ends.
       if (log && !animate) {
@@ -3309,14 +3320,7 @@ function frameRuntime(
     void document.body?.offsetHeight;
     await document.fonts.ready;
     // Its fonts in, it is as tall as it will stand unless a picture without a size changes it.
-    const body = document.body;
-    if (body)
-      post({
-        kind: "laid",
-        height: Math.ceil(
-          Math.max(body.scrollHeight, document.documentElement.getBoundingClientRect().height),
-        ),
-      });
+    post({ kind: "laid", height: laidHeight() });
     const grounds = new Set<string>();
     for (const element of document.querySelectorAll("*"))
       for (const found of getComputedStyle(element).backgroundImage.matchAll(/url\("([^"]+)"\)/gu))

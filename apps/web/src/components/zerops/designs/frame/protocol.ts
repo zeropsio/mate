@@ -259,7 +259,8 @@ export type FromFrame =
   | { readonly kind: "height"; readonly height: number }
   /**
    * The page is laid out with its fonts, its pictures maybe still loading: as tall as it holds then.
-   * Said once, so its box stands at its height before its picture is drawn.
+   * Said as it first stands and after each change is drawn, so its box stands at its height before
+   * its picture is drawn.
    */
   | { readonly kind: "laid"; readonly height: number }
   /** Under the point, outermost to deepest; empty over the page's own ground. */

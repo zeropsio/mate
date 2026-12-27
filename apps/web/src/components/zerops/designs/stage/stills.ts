@@ -188,6 +188,19 @@ export function makeWorker(
       const drawn = await drawPage(screen, composed, pageWidth, width, pictures);
       return drawn === null && parks !== parked ? "again" : drawn;
     },
+    /**
+     * The page laid out in the frame, its picture not drawn: how tall it stands with its fonts
+     * (`laid`), said at once; null when it did not load in time.
+     */
+    lay: async (
+      screen: string,
+      composed: ComposedScreen,
+      pageWidth: number,
+    ): Promise<number | null> => {
+      if (pages >= PAGES_A_FRAME) close();
+      pages += 1;
+      return layPage(screen, composed, pageWidth);
+    },
     reset: close,
     park,
     dispose: () => {
@@ -195,6 +208,73 @@ export function makeWorker(
       window.removeEventListener("message", onMessage);
     },
   };
+
+  async function layPage(
+    screen: string,
+    composed: ComposedScreen,
+    pageWidth: number,
+  ): Promise<number | null> {
+    const began = performance.now();
+    const left = () => Math.max(0, PAGE_WAIT_MS - (performance.now() - began));
+    const laid = (message: FromFrame) => (message.kind === "laid" ? message.height : null);
+    let height: number | null;
+    if (!frame) {
+      height = await loadFrame(screen, composed, pageWidth, laid, left());
+    } else {
+      place(pageWidth, frameHeight(screen));
+      version += 1;
+      const asked = version;
+      let seen = false;
+      const answer = next((message) => {
+        // Its height said after its own change is drawn, never an earlier page's.
+        if (message.kind === "drawn" && message.version === asked) seen = true;
+        return seen ? laid(message) : null;
+      }, left());
+      post({
+        kind: "morph",
+        ...composed.live,
+        html: htmlDataOf(composed.document),
+        animate: false,
+        marked: false,
+        version: asked,
+      });
+      height = await answer;
+    }
+    if (height !== null) measured(screen, Math.max(1, height));
+    return height;
+  }
+
+  /** A new frame loading the page, until `pick` takes a message of it; null when `ms` pass first. */
+  function loadFrame<T>(
+    screen: string,
+    composed: ComposedScreen,
+    pageWidth: number,
+    pick: (message: FromFrame) => T | null,
+    ms: number,
+  ): Promise<T | null> {
+    frame = document.createElement("iframe");
+    frame.setAttribute("sandbox", "allow-scripts");
+    frame.setAttribute("aria-hidden", "true");
+    frame.tabIndex = -1;
+    // Over everything with one column in the window, where the browser keeps drawing it at
+    // full pace, and seen by nobody: a frame wholly out of the window, under another element
+    // or wholly see-through gets about one frame a second to draw in (Chrome 159); one a
+    // thousandth opaque is drawn at once and changes no pixel by a step.
+    Object.assign(frame.style, {
+      position: "fixed",
+      top: "0",
+      opacity: "0.001",
+      zIndex: "2147483647",
+      border: "0",
+      pointerEvents: "none",
+    });
+    place(pageWidth, frameHeight(screen));
+    version = 0;
+    frame.srcdoc = composed.document;
+    const loaded = next(pick, ms);
+    document.body.append(frame);
+    return loaded;
+  }
 
   async function drawPage(
     screen: string,
@@ -206,32 +286,18 @@ export function makeWorker(
     const began = performance.now();
     const left = () => Math.max(0, PAGE_WAIT_MS - (performance.now() - began));
     if (!frame) {
-      frame = document.createElement("iframe");
-      frame.setAttribute("sandbox", "allow-scripts");
-      frame.setAttribute("aria-hidden", "true");
-      frame.tabIndex = -1;
-      // Over everything with one column in the window, where the browser keeps drawing it at
-      // full pace, and seen by nobody: a frame wholly out of the window, under another element
-      // or wholly see-through gets about one frame a second to draw in (Chrome 159); one a
-      // thousandth opaque is drawn at once and changes no pixel by a step.
-      Object.assign(frame.style, {
-        position: "fixed",
-        top: "0",
-        opacity: "0.001",
-        zIndex: "2147483647",
-        border: "0",
-        pointerEvents: "none",
-      });
-      place(pageWidth, frameHeight(screen));
-      version = 0;
-      frame.srcdoc = composed.document;
-      const loaded = next((message) => {
-        // Laid out with its fonts, it stands at its height while its pictures come and it is drawn.
-        if (message.kind === "laid") measured(screen, Math.max(1, message.height));
-        return message.kind === "whole" ? true : null;
-      }, left());
-      document.body.append(frame);
-      if ((await loaded) === null) return null;
+      const loaded = await loadFrame(
+        screen,
+        composed,
+        pageWidth,
+        (message) => {
+          // Laid out with its fonts, it stands at its height while its pictures come and it is drawn.
+          if (message.kind === "laid") measured(screen, Math.max(1, message.height));
+          return message.kind === "whole" ? true : null;
+        },
+        left(),
+      );
+      if (loaded === null) return null;
     } else {
       place(pageWidth, frameHeight(screen));
       version += 1;
@@ -251,15 +317,16 @@ export function makeWorker(
       if ((await drawn) === null) return null;
     }
     const id = ++nextId;
-    const answer = next(
-      (message) => (message.kind === "still" && message.id === id ? message : null),
-      left(),
-    );
+    const answer = next((message) => {
+      // A page changed in place says its height once drawn, its fonts in: its box stands so now.
+      if (message.kind === "laid") measured(screen, Math.max(1, message.height));
+      return message.kind === "still" && message.id === id ? message : null;
+    }, left());
     post({
       kind: "still",
       id,
       width,
-      frame: { width: pageWidth, height: frame.clientHeight },
+      frame: { width: pageWidth, height: frame?.clientHeight ?? frameHeight(screen) },
       pictures: await pictures,
     });
     const still = await answer;
@@ -325,6 +392,8 @@ export function createPageStills(store: DesignSessionStore): PageStillsMaker {
       readonly content: () => Promise<string | null>;
     }
   >();
+  /** Pages laid out for their height alone, by the page laid: each page once. */
+  const laid = new Map<string, string>();
   /** Pages looked for in the browser's memory, by the page asked for: each page once. */
   const recalled = new Map<string, string>();
   const recalling = new Set<string>();
@@ -438,6 +507,27 @@ export function createPageStills(store: DesignSessionStore): PageStillsMaker {
         pump();
       });
     return true;
+  };
+
+  /** Lays the page out in a worker for its height alone; its picture is drawn in a later turn. */
+  const lay = async (
+    screen: string,
+    page: NonNullable<ReturnType<typeof pageOf>>,
+    worker: number,
+  ) => {
+    const generation = started;
+    making.set(screen, 0);
+    try {
+      const painter = workers[worker];
+      const state = store.getState();
+      if (painter) await painter.lay(screen, page.composed(), pageWidthOf(state, screen));
+    } finally {
+      if (generation === started) {
+        making.delete(screen);
+        idle.add(worker);
+      }
+    }
+    if (generation === started) pump();
   };
 
   /** A whole picture just made is kept in the browser for the next opening, the browser idle. */
@@ -729,6 +819,20 @@ export function createPageStills(store: DesignSessionStore): PageStillsMaker {
     let sharper = false;
     /** The soonest a live page's held-back picture is due. */
     let resting = Infinity;
+    // Every wanted page's height first, laid out in a frame without its picture: the boxes stand
+    // at their true sizes while the pictures, which wait for photos and easing, come after.
+    for (const want of wants) {
+      if (making.has(want.screen) || kept.has(want.screen) || recalling.has(want.screen)) continue;
+      if (state.heights.has(want.screen) || state.frame(want.screen)) continue;
+      const page = pageOf(state, want.screen);
+      if (!page || laid.get(want.screen) === page.key) continue;
+      if (recall(want.screen, page)) continue;
+      const worker = idle.values().next();
+      if (worker.done || workers.length - idle.size >= allowed) return;
+      idle.delete(worker.value);
+      laid.set(want.screen, page.key);
+      void lay(want.screen, page, worker.value);
+    }
     // Every wanted page's first picture before any sharper one.
     for (const pass of ["first", "sharper"] as const) {
       for (const want of wants) {
