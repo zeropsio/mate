@@ -136,6 +136,11 @@ export interface CanvasView {
 export interface LookedView {
   readonly page: string | null;
   readonly look: RoomView;
+  /**
+   * The view itself as it was left: the canvas stands there from its first frame, before its pages
+   * are read, so a move made meanwhile is a move from there.
+   */
+  readonly view?: CanvasView;
 }
 
 export const MIN_ZOOM = 0.02;
@@ -3048,8 +3053,8 @@ export function createDesignSession(
       openAt: null,
       openLook: null,
       viewport: { width: 800, height: 600 },
-      // At the zoom the person left it at from the first frame: the bar never says another first.
-      view: { x: 0, y: 0, zoom: options.seen?.look.z ?? 0.25 },
+      // Where the person left it from the first frame: the bar never says another zoom first.
+      view: options.seen?.view ?? { x: 0, y: 0, zoom: options.seen?.look.z ?? 0.25 },
       tool: "move",
       heldTool: null,
       selection: NOTHING_SELECTED,

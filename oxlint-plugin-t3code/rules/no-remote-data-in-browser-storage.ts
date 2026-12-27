@@ -54,6 +54,9 @@ const ALLOWED_MODULES: ReadonlySet<string> = new Set([
   // The model picker names and lists the models a Mate last offered until that Mate answers, which
   // replaces them; no message goes on them.
   "apps/web/src/zerops/modelMemory.ts",
+  // A design's canvas draws what its view last showed (one picture of its pages, no text) until its
+  // Mate's answer is drawn; nothing is edited or sent on it, and it is the account's alone.
+  "apps/web/src/zerops/designs/designMemory.ts",
   // Drafts: unsent composer text and stashed prompts.
   "apps/web/src/zerops/draftStorage.ts",
   // The person turned notifications on in this browser, and the id this browser is kept under.

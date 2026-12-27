@@ -49,6 +49,7 @@ import { Spinner } from "~/components/ui/spinner";
 import { Text } from "~/components/ui/text";
 import { Toolbar } from "~/components/ui/toolbar";
 import { prefersReducedMotion } from "~/lib/reducedMotion";
+import { KeptPicture, useKeepPicture, type KeptState } from "./KeptPicture";
 import { MOTION } from "@t3tools/shared/brand";
 
 import {
@@ -360,6 +361,7 @@ export function DesignCanvas({
                     tailwind={tailwind}
                     viewed={session !== undefined}
                     onStands={onStands}
+                    keeps={past === undefined ? keeps : undefined}
                   />
                   <Player
                     ask={
@@ -470,9 +472,12 @@ function CanvasStage({
   onStands,
   look,
   onOpen,
+  keeps,
 }: {
   /** Its session has a view of its own already. */
   readonly viewed: boolean;
+  /** What the canvas last showed is kept under this name (`KeptPicture`); none for a state of the past. */
+  readonly keeps: string | undefined;
   readonly look: DesignCanvasProps["look"];
   readonly onOpen: DesignCanvasProps["onOpen"];
   readonly onStands: DesignCanvasProps["onStands"];
@@ -500,6 +505,9 @@ function CanvasStage({
   const hand = use(CanvasHandContext);
   const assets = useDesignSession((s) => s.assets);
   const [stage, setStage] = useState<HTMLDivElement | null>(null);
+  // What was seen last stands over the canvas while the design is read (`KeptPicture`).
+  const [kept, setKept] = useState<KeptState>(keeps === undefined ? "none" : "asking");
+  useKeepPicture(keeps, stage);
   const world = useRef<HTMLDivElement>(null);
   /** The layer the world stands in, under the names and the chrome: a zoom's picture is its own. */
   const worldLayer = useRef<HTMLDivElement>(null);
@@ -1058,6 +1066,8 @@ function CanvasStage({
         <div className="pointer-events-none absolute inset-0" style={arrives(shown)}>
           <StageCanvas />
         </div>
+        {/* What was seen last, while the design is read: the canvas takes over once it stands. */}
+        <KeptPicture keeps={keeps} onKept={setKept} />
         {/* What follows the view on the stage: names, marks, notes, pointers, the words written. */}
         <div className="contents" ref={viewLayer}>
           <div className="pointer-events-none absolute inset-0" style={arrives(shown)}>
@@ -1172,7 +1182,7 @@ function CanvasStage({
           }}
           stage={stage}
         />
-        {sourceState === "reading" && !coming ? (
+        {sourceState === "reading" && !coming && kept === "none" ? (
           <div className="absolute inset-0 grid place-items-center">
             <Spinner aria-label="Reading the design" size="md" />
           </div>

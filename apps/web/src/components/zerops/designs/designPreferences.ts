@@ -55,6 +55,9 @@ export const layoutGuidesShownPreference = storedValue(
 const Seen = Schema.Struct({
   page: Schema.NullOr(Schema.String),
   look: Schema.Struct({ s: Schema.String, x: Schema.Finite, y: Schema.Finite, z: Schema.Finite }),
+  view: Schema.optionalKey(
+    Schema.Struct({ x: Schema.Finite, y: Schema.Finite, zoom: Schema.Finite }),
+  ),
 });
 
 /**
@@ -78,13 +81,13 @@ export const leftView = (key: string): LookedView | undefined => leftViews.read(
 
 function keepView(key: string, session: DesignSessionStore): void {
   // Never laid out in a window, or left before it stood: what was kept before stays.
-  const { viewport, page, shown } = session.getState();
+  const { viewport, page, shown, view } = session.getState();
   const look = viewport.width === 0 || !shown ? null : lookingAt(session);
   if (look === null) return;
   const others = Object.entries(leftViews.read()).filter(([each]) => each !== key);
   leftViews.write({
     ...Object.fromEntries(others.slice(-(VIEWS_KEPT - 1))),
-    [key]: { page, look },
+    [key]: { page, look, view: { x: view.x, y: view.y, zoom: view.zoom } },
   });
 }
 

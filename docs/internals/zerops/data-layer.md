@@ -10,7 +10,10 @@ Each fact has one authoritative source and one writer in the client. Facts are k
 identity, within the verified account's lifetime. Remote values and verdicts stay in account memory;
 browser storage holds local preferences, drafts and sign-in state under their own contracts.
 The exceptions are the last visit's names, faces and offered models (`mateIdentityMemory`,
-`personMemory`, `modelMemory`): a page draws them until their source answers, and nothing is sent on them.
+`personMemory`, `modelMemory`), and each design's last view as one picture of its pages, with the view
+it shows and no page text (`designMemory`, the last ten designs and 30 MB at most): a page draws them
+until their source answers, and nothing is sent or edited on them. The design's is forgotten at
+sign-out and when its Mate says it is gone or refused.
 A family may declare a display label safe to retain after deletion or denial.
 A remembered value grants no access. Each write is authorized by its owner when it runs.
 

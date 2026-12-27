@@ -10,6 +10,7 @@ import { writeBrowserStorage } from "../lib/storage";
 import { accountLocalStorage } from "./accountLifetime";
 import { bootPage } from "./bootPageMemory";
 import { forgetLoadMemory } from "./mateIdentityMemory";
+import { forgetDesignMemory } from "./designs/designMemory";
 
 import {
   resolveInitialThreadSidebarWidth,
@@ -93,6 +94,7 @@ export function rememberBootFrame(status: ZeropsSessionStatus): void {
       window.localStorage.removeItem(BOOT_FRAME_STORAGE_KEY);
       // Nor does the next person's first frame draw this one's rows, name, Chief or page.
       forgetLoadMemory();
+      forgetDesignMemory();
       // Signed out, a frame shown again is the sign-in's.
       delete document.documentElement.dataset.bootFrame;
     }
