@@ -7,6 +7,7 @@ import * as NodePath from "node:path";
 import { afterEach, expect, it } from "@effect/vitest";
 
 import { headLine, readFiles } from "../wire.ts";
+import { confine } from "./confine.ts";
 import { filesOf, listOf, plan, reached, receive } from "./files.ts";
 import { makeAllowed } from "./allowed.ts";
 import { chosenBy, questionFor, readConnecting } from "./connect.ts";
@@ -287,4 +288,23 @@ it("YC-LINEREAD: Only a line as the page writes it is taken, and the question na
   const question = questionFor({ who, system: "mac", account: "eva", apps: true, works: true });
   expect(question).toContain(`${who} will be able to use this Mac's programs, files and accounts`);
   expect(question).toContain("Press Return to allow it");
+});
+
+// witness: apps/server/src/zerops/computer/host/confine.ts | : ["--asks"]; → : [];
+it("YC-MACASKS: On a Mac a Mate that may use the person's files runs as one macOS can ask them about, and a held one stays held; breaks: Documents, Desktop and Downloads are refused without the person ever being asked", () => {
+  const place = {
+    system: "mac",
+    home: "/Users/eva",
+    workspace: "/Users/eva/ZeropsMate/P1",
+    temp: "/tmp/zerops-mate-1",
+    reads: [],
+    own: "/tools/Zerops Mate",
+    hidden: [],
+  } as const;
+  const command = { file: "/bin/bash", args: ["-c", "ls"] };
+  expect(confine(place, command, false)).toEqual({
+    file: place.own,
+    args: ["--asks", "/bin/bash", "-c", "ls"],
+  });
+  expect(confine(place, command, true).args[0]).toBe("/usr/bin/sandbox-exec");
 });

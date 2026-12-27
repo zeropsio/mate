@@ -32,7 +32,7 @@ export interface Confinement {
   readonly temp: string;
   /** What it may read besides: files and folders of the program's own. */
   readonly reads: ReadonlyArray<string>;
-  /** On a Mac, the tool that starts a command without the connector's permissions. */
+  /** On a Mac, the tool that starts a command without the connector's permissions: macOS shows its name. */
   readonly own: string;
   /** Sockets to cover, those that are there: bubblewrap covers only what exists. */
   readonly hidden: ReadonlyArray<string>;
@@ -135,8 +135,9 @@ export const linuxArguments = ({
 /** `command` held to the folder, or as it is where the system cannot hold it. */
 export const confine = (place: Confinement, command: Command, held: boolean): Command => {
   if (place.system === "mac") {
-    const sandbox = held ? ["/usr/bin/sandbox-exec", "-p", macProfile(place)] : [];
-    return { file: place.own, args: [...sandbox, command.file, ...command.args] };
+    // Not held, it may need the person's files, and macOS asks them for the folders it guards.
+    const how = held ? ["/usr/bin/sandbox-exec", "-p", macProfile(place)] : ["--asks"];
+    return { file: place.own, args: [...how, command.file, ...command.args] };
   }
   if (!held) return command;
   return { file: "bwrap", args: [...linuxArguments(place), "--", command.file, ...command.args] };

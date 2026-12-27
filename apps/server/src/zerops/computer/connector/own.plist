@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleIdentifier</key><string>io.zerops.mate.programs</string>
+<key>CFBundleName</key><string>Zerops Mate</string>
+<key>CFBundleDisplayName</key><string>Zerops Mate</string>
+<key>NSDocumentsFolderUsageDescription</key><string>A Mate you let use this Mac's files needs one from there.</string>
+<key>NSDesktopFolderUsageDescription</key><string>A Mate you let use this Mac's files needs one from there.</string>
+<key>NSDownloadsFolderUsageDescription</key><string>A Mate you let use this Mac's files needs one from there.</string>
+<key>NSRemovableVolumesUsageDescription</key><string>A Mate you let use this Mac's files needs one from there.</string>
+<key>NSNetworkVolumesUsageDescription</key><string>A Mate you let use this Mac's files needs one from there.</string>
+</dict></plist>

@@ -203,7 +203,7 @@ const placeOf = (root: string, settings: Settings, level: ZeropsComputerLevel): 
     temp: NodeFS.realpathSync(temp),
     // The program and the Node.js it runs on, which stand beside the person's own files.
     reads: [PROGRAM, NodePath.dirname(NodePath.dirname(NodeFS.realpathSync(NodeProcess.execPath)))],
-    own: NodePath.join(toolsIn(root), "own"),
+    own: NodePath.join(toolsIn(root), "Zerops Mate"),
     hidden: SYSTEM === "linux" ? CONTAINER_SOCKETS.filter((path) => NodeFS.existsSync(path)) : [],
   };
 };

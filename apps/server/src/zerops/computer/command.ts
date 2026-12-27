@@ -147,6 +147,9 @@ export const COMPUTER_HELP = `computer - work on the person's own computers: a M
     person's own pointer: replace requestPointerLock in the page first.
   - Swift: swift build --disable-sandbox.
 
+  A Mac asks its person the first time a command needs their Documents, Desktop or Downloads, and the
+  command waits for them: say that you wait. Refused there, ask them; it is theirs to change in System Settings.
+
   On a Mac, once the person allowed it in Your computers:
   computer open <app>        Open an app behind the person's windows and show it live in their side
                              panel: a .app in the copy (build/Counter.app), a bundle id or a name.

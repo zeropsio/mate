@@ -24,9 +24,9 @@ because a Mate's container cannot build it.
   a newer app restarts with it whatever every Mate runs on that Mac, so it waits until none runs anything there.
 - **Build the tools** (`connector/build-tools.sh` writes `tools.tgz`) when one of them or `AGENT_DEVICE_VERSION`
   changes. They are signed with the same key. They lie beside the app and run under its permission, so a new build asks
-  nobody. One of them, `own`, does the
+  nobody. One of them, `Zerops Mate` (`own.c`), does the
   opposite: it starts what the Mate runs (`computer run`) without that permission, so only `computer device` sees
-  the screen and other apps.
+  the screen and other apps. macOS shows that name when it asks for the person's Documents, Desktop or Downloads.
 - **Node.js with the permission takes no debugger.** Whatever starts one passes `NO_DEBUGGER` (`host/confine.ts`), and on
   a Mac the sandbox lets a command signal only what it started itself.
 - **The Mate's folder is where it works, not a lock.** What it runs starts in `~/ZeropsMate/<project>` and uses the

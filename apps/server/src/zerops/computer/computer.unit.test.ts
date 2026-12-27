@@ -561,10 +561,7 @@ it("YC-OWN: What the Mate runs on a Mac starts without the permissions its perso
   expect(held.file).toBe(place.own);
   expect(held.args.slice(0, 2)).toEqual(["/usr/bin/sandbox-exec", "-p"]);
   expect(held.args.slice(-3)).toEqual(["/bin/bash", "-c", "make"]);
-  expect(confine(place, command, false)).toEqual({
-    file: place.own,
-    args: ["/bin/bash", "-c", "make"],
-  });
+  expect(confine(place, command, false).file).toBe(place.own);
 });
 
 // witness: apps/server/src/zerops/computer/host/confine.ts | "(allow signal (target same-sandbox))", → "(allow signal)",
