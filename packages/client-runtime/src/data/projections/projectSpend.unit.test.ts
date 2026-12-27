@@ -17,6 +17,7 @@ import { emptyAccount, type ScopeKey } from "../model.ts";
 import { reduceAccount, type AccountInput, type Row } from "../reducer.ts";
 import { readsOfState } from "../store.ts";
 import type { UsageReport } from "@t3tools/contracts";
+import { formatUsd } from "@t3tools/shared/usageFormat";
 
 import {
   automatedSpendByMate,
@@ -185,7 +186,7 @@ it("PJ227: A project's Overview and its Board's head say one spend of one period
   for (const usd of [0.004, 9.12, 1234.5]) {
     const overview = joinSpend({ days: ["2026-12-07"], usd: [usd] }, new Map(), "2026-12-07");
     const board = monthSpend({ spentThisMonthUsd: usd, monthlyBudgetUsd: 50 });
-    expect(board.spent, String(usd)).toBe(overview.total);
+    expect(board.spent, String(usd)).toBe(formatUsd(overview.totalUsd));
   }
 });
 
@@ -622,10 +623,34 @@ it("PJ-UNPRICEDTOTAL: Tokens HQ has no price for make a project's 30 days a floo
       { kind: "read", report: tokenReport(cost), stale: false },
       "2026-12-11",
     );
-    return state.kind === "loaded" ? [state.series.tokensUnpriced, state.series.total] : state.kind;
+    return state.kind === "loaded"
+      ? [state.series.tokensUnpriced, state.series.totalUsd]
+      : state.kind;
   };
-  expect(of(null)).toEqual([true, "at least $6.00"]);
-  expect(of("500000000")).toEqual([false, "$6.50"]);
+  expect(of(null)).toEqual([true, 6]);
+  expect(of("500000000")).toEqual([false, 6.5]);
+});
+
+// witness: packages/client-runtime/src/data/projections/projectSpend.ts | nothingSpent: totalUsd === 0 && tokens !== null && !tokensUnpriced, → nothingSpent: totalUsd === 0,
+it("PJ-NOTHINGSPENT: A project spent nothing only where every cost was read and priced; breaks: a project whose only spend is tokens without a price says it had no spend in 30 days", () => {
+  const idle = { ...twoDays, usd: [0, 0] };
+  const of = (cost: string | null) => {
+    const state = spendState(
+      idle,
+      {
+        kind: "read",
+        report: {
+          nativeCosts: {},
+          groups: [{ key: "2026-12-11", period: "2026-12-11", costUsdNanos: cost }],
+        } as unknown as UsageReport,
+        stale: false,
+      },
+      "2026-12-11",
+    );
+    return state.kind === "loaded" ? state.series.nothingSpent : state.kind;
+  };
+  expect([of("0"), of(null), of("500000000")]).toEqual([true, false, false]);
+  expect(joinSpend(idle, null, "2026-12-11").nothingSpent).toBe(false);
 });
 
 // witness: packages/client-runtime/src/data/projections/projectSpend.ts | unpriced(group) ? null → false ? null

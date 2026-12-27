@@ -848,6 +848,7 @@ function kettle(
   held = false,
   work = noOpenRelease,
   operation?: HqOperation,
+  costs = { production: 0.26, mate: 2.5 },
 ): EvidenceFixture<HomeProps> {
   const workKey = "c:3";
   const standing = held
@@ -933,7 +934,7 @@ function kettle(
         kettleLinks,
         ...(access ? [accessOffers] : []),
         detail,
-        ...spendEvidence({ [production]: 0.26, [amos]: 2.5 }),
+        ...spendEvidence({ [production]: costs.production, [amos]: costs.mate }),
         ...overviewMateActivity(
           amos,
           weatherDraft.title,
@@ -1665,6 +1666,9 @@ export const projectHomeFixtures = {
   "names-first-many": almanac("first-many"),
   "overview-kettle": kettle({}),
   "overview-unpriced": unpricedTokens(kettle({})),
+  "overview-unpriced-only": unpricedTokens(
+    kettle({}, false, noOpenRelease, undefined, { production: 0, mate: 0 }),
+  ),
   "overview-harbor": stoppedOverview(),
   // Its Production's runtime is being deleted outside Mate: no state is said, never healthy.
   "overview-harbor-deleting": stoppedOverview({}, "DELETING"),

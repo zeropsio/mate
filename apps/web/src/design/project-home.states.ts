@@ -34,6 +34,11 @@ export default {
       shows: "overview",
     },
     { id: "overview-unpriced", label: "Kettle · Tokens HQ has no price for", shows: "overview" },
+    {
+      id: "overview-unpriced-only",
+      label: "Kettle · Only tokens HQ has no price for",
+      shows: "overview",
+    },
     { id: "overview-harbor", label: "Harbor shop · Production down", shows: "overview" },
     {
       id: "overview-harbor-deleting",

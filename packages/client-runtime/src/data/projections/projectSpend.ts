@@ -286,8 +286,8 @@ export interface SpendSeries {
   /** Some tokens read have no price in HQ: the totals are a floor, said "at least". */
   readonly tokensUnpriced: boolean;
   readonly totalUsd: number;
-  /** The total in money words, as every surface says a spend: "$64.30", "<$0.01", "at least $3.20". */
-  readonly total: string;
+  /** Every cost was read and priced, and it came to zero. */
+  readonly nothingSpent: boolean;
   /** The total over the window's days. */
   readonly averageUsd: number;
   /** The tallest day's total: what a bar's height is measured against. */
@@ -421,7 +421,7 @@ export function joinSpend(
     tokensRead: tokens !== null,
     tokensUnpriced,
     totalUsd,
-    total: `${tokensUnpriced ? "at least " : ""}${formatUsd(totalUsd)}`,
+    nothingSpent: totalUsd === 0 && tokens !== null && !tokensUnpriced,
     averageUsd: days.length === 0 ? 0 : totalUsd / days.length,
     maxUsd: days.reduce((max, row) => Math.max(max, row.totalUsd), 0),
     todayIndex: compute.days.indexOf(today),
@@ -511,10 +511,10 @@ export interface PlaceTotals {
 }
 
 /**
- * What each place of a project cost over the 30 days its Cost door says (`spendState`), from the
+ * What each place of a project cost over the 30 days its Spend panel says (`spendState`), from the
  * same compute read and tokens: each Stage and Production its project's compute, Dev its Mates'
- * compute with every model token, so the places add up to the door's figure, and each Mate its own
- * project's compute. Nothing until the door's figure is known: a viewer billing or HQ refuses sees
+ * compute with every model token, so the places add up to the panel's figure, and each Mate its own
+ * project's compute. Nothing until the panel's figure is known: a viewer billing or HQ refuses sees
  * no place's cost, never a zero.
  */
 export function placeTotals(

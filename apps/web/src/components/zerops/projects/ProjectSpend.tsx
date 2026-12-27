@@ -1,5 +1,5 @@
 /**
- * A project's spend over the last 30 days: its total, which the Overview's Cost door says, and what
+ * A project's spend over the last 30 days, which the project page's Spend panel says, and what
  * each place cost of the same figure, which Places says (`useProjectSpend`); and the bars a day
  * whose tooltip splits the day into compute (Zerops) and model tokens (the organization's key).
  */
@@ -67,12 +67,10 @@ interface ProjectSpendInput {
  * read for that project alone, and of each one deleted there since (HQ's report names them), joined
  * with HQ's tokens, and what each place cost of it
  * (`placeTotals`). Until HQ names those projects nothing is read or summed: none named yet is no
- * project with no spend. The Cost door and Places read it alike, so both say one figure: the door
- * says `total`, the 30 days' total in money words ("Nothing spent yet" at zero), none until read.
+ * project with no spend. The Spend panel and Places read it alike, so both say one figure.
  */
 export function useProjectSpend({ appId }: ProjectSpendInput): {
   readonly state: SpendState;
-  readonly total: string | undefined;
   readonly places: PlaceTotals | undefined;
   readonly retry: (() => void) | undefined;
 } {
@@ -119,17 +117,11 @@ export function useProjectSpend({ appId }: ProjectSpendInput): {
     orgId === null || projectIds === undefined ? null : { orgId, projectIds },
     READING_COMPUTE,
   );
-  // No organization shown: nothing is read, and the Cost door says Cost is unavailable.
+  // No organization shown: nothing is read, and the panel is not drawn.
   return useMemo(() => {
     const state = orgId === null ? NO_SPEND : spendState(compute, tokens, today);
     return {
       state,
-      total:
-        state.kind !== "loaded"
-          ? undefined
-          : state.series.totalUsd > 0
-            ? `${state.series.total} last 30 days`
-            : "Nothing spent yet",
       places: parts === undefined ? undefined : placeTotals(parts, compute, state),
       retry:
         account === null ||
@@ -387,6 +379,7 @@ function SpendLegend({ series }: { readonly series: SpendSeries }) {
     { label: "Compute", fill: COMPUTE_FILL.today, usd: series.computeUsd },
     { label: "Model tokens", fill: TOKENS_FILL.today, usd: series.tokensUsd },
   ].filter((kind) => kind.usd > 0);
+  if (kinds.length === 0) return null;
   return (
     <span className="flex items-center gap-3" data-zerops-surface="project-spend-legend">
       {kinds.map((kind) => (
@@ -447,13 +440,8 @@ function ProjectSpendRowView({
     );
   const { series } = state;
   return (
-    <SetupRow
-      action={series.totalUsd === 0 ? undefined : <SpendLegend series={series} />}
-      label="Spend"
-      side
-      surface="project-spend"
-    >
-      {series.totalUsd === 0 ? (
+    <SetupRow action={<SpendLegend series={series} />} label="Spend" side surface="project-spend">
+      {series.nothingSpent ? (
         <Text render={<p />} variant="remark">
           No spend in the last 30 days
         </Text>
