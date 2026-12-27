@@ -800,7 +800,7 @@ function AppsRow({ one, onAct }: { readonly one: ComputerView; readonly onAct: C
             : `Answer the question on ${yours}.`
           : apps === "blocked"
             ? // The app is in none of the lists before the press has macOS ask for it.
-              `${asksAgain === true ? `${ASKS_AGAIN} ` : ""}${turning ? "In" : "Press Check again, then in"} System Settings on ${yours}, ${allowWords(listedName(listedAs), missing)}`
+              `${asksAgain === true && one.updateWaits !== true ? `${ASKS_AGAIN} ` : ""}${turning ? "In" : "Press Check again, then in"} System Settings on ${yours}, ${allowWords(listedName(listedAs), missing)}`
             : `It can open apps, look at their windows, click and type. ${YOUR_APPS}`;
   // What the system still wants from the person wears the mark of what waits on them.
   const asks = here && ((apps === "asking" && !settingUp) || apps === "blocked");
