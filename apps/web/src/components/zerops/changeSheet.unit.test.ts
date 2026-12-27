@@ -1,3 +1,4 @@
+import { CLASHES_WITH_MAIN } from "@t3tools/shared/hqChanges";
 import { actOnBasePress, changeStandingLine } from "@t3tools/client-runtime/zerops";
 import { changeReviewLook, versionHeads } from "@t3tools/client-runtime/zerops/draftLook";
 import {
@@ -160,6 +161,47 @@ it("MN-HELD-ONE: A Draft holding work it was not started from names that problem
     "It can't be combined with Sam R.'s Draft. Wren can rebuild it without that work.",
   );
   expect(other.basePresses.map(({ label }) => label)).toEqual(['Rebuild without "Layout"']);
+});
+
+// witness: packages/client-runtime/src/zerops/work/changeSheetWords.ts | changeSide?.kind === "conflict" ? [] : [clashWords] → changeSide?.kind !== "conflict" ? [] : [clashWords]
+it("SHEET-DRAFT-CLASH: A Draft that clashes with the merged code says so in its sheet, in which repositories where it touches several, and a Draft that does not says nothing of it; breaks: a person opens a Draft that cannot land and reads only that it is ready to accept", () => {
+  const {
+    acceptedVersion: _accepted,
+    versions: _versions,
+    ...record
+  } = changeNoticeLiterals.accepted;
+  const notes = (repos: ReadonlyArray<string>, clashes: ReadonlyArray<string>) => {
+    const change = Schema.decodeUnknownSync(HqChange)({
+      ...record,
+      ...S.ready,
+      repos: repos.map((repo) => ({ ...record.repos[0], repo })),
+      standing: {
+        change: null,
+        draft: {
+          kind: "ready",
+          ...(clashes.length === 0
+            ? {}
+            : { note: CLASHES_WITH_MAIN, repo: clashes[0], repos: clashes }),
+        },
+      },
+    });
+    return changeSheetVerdict(change, changeReviewLook(change, undefined, true), {
+      canViewBase: true,
+      conflictCount: 0,
+      mateName: "Wren",
+      nameOf: (id: string) => id,
+      now: Date.parse("2026-01-15T08:30:00Z"),
+      clock: TEST_CLOCK,
+      parts: [],
+      viewerId: "dana",
+    }).notes;
+  };
+  expect(notes(["api", "web"], ["api", "web"])).toEqual([
+    "It clashes with the merged code in api and web.",
+  ]);
+  expect(notes(["api", "web"], ["web"])).toEqual(["It clashes with the merged code in web."]);
+  expect(notes(["web"], ["web"])).toEqual(["It clashes with the merged code."]);
+  expect(notes(["api", "web"], [])).toEqual([]);
 });
 
 // witness: packages/client-runtime/src/zerops/work/changeSheetWords.ts |       status.build?.kind === "waiting" && status.build.reason.kind !== "queued", →       status.build?.kind === "waiting",

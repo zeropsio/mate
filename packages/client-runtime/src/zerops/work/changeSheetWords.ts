@@ -373,6 +373,12 @@ export function changeSheetVerdict(
   const missed = missedMergeOf(change, changeSide, reader);
   const missedNotes =
     missed === undefined ? [] : [[missed.pressed, missed.why].filter(Boolean).join(" ")];
+  // Several repositories: in which it clashes.
+  const { clashes } = copyStanding(change);
+  const clashIn = reposToldApart(clashes ?? [], change.repos);
+  const clashWords = `It clashes with the merged code${clashIn === undefined ? "" : ` in ${clashIn}`}.`;
+  // A Draft that clashes: the moment says it is ready, never why it cannot land.
+  const draftClash = clashes === undefined || changeSide?.kind === "conflict" ? [] : [clashWords];
   const sheet = (
     words: Omit<ReviewSheetWords, "title"> & { readonly title?: string },
     offeredBases = basePresses,
@@ -390,7 +396,7 @@ export function changeSheetVerdict(
           body: [words.body, `${notice}.`].filter(Boolean).join(" "),
           whySaid: true as const,
         }),
-    notes: [...missedNotes, ...(words.notes ?? []), ...pullRequestTextNotes(change)],
+    notes: [...missedNotes, ...draftClash, ...(words.notes ?? []), ...pullRequestTextNotes(change)],
     kindLabel: work === "draft" ? ("Draft" as const) : ("Change" as const),
     basePresses: offeredBases,
     writes,
@@ -720,10 +726,9 @@ export function changeSheetVerdict(
       });
     case "C8": {
       // Several repositories: where it clashes, since the count is of the one the review reads.
-      const clashIn = reposToldApart(copyStanding(change).clashes ?? [], change.repos);
       const files =
         clashIn !== undefined
-          ? `It clashes with the merged code in ${clashIn}.`
+          ? clashWords
           : conflictCount === 0
             ? ""
             : oneOrMany(
