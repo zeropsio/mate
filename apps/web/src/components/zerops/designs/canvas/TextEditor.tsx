@@ -29,6 +29,7 @@ import { focusCanvas, stageOf } from "./canvasFocus";
 import { componentFieldOf } from "./componentField";
 import { namesInField } from "./fieldNames";
 import { toWorld } from "./geometry";
+import { leftEmpty, NEW_TEXT } from "./newText";
 import { twinsOf } from "./twins";
 import { innerElement, writeInnerWords } from "./instanceSets";
 
@@ -328,6 +329,8 @@ function Field({ editing }: { readonly editing: EditingText }) {
   const pending = useRef<{ readonly seq: number; readonly laid: Laid } | null>(null);
   // Its words as it opened: what it typed since is the person's own.
   const opened = useRef<string | null>(null);
+  // Whether anything was ever typed in it (`leftEmpty`): saved on the way, its words say it no more.
+  const wrote = useRef(false);
   const pause = useRef<ReturnType<typeof setTimeout>>(undefined);
   // A save waiting for the answer to the last one, or for the page's change to be in the field.
   const saveAfter = useRef(false);
@@ -428,15 +431,13 @@ function Field({ editing }: { readonly editing: EditingText }) {
     clearTimeout(pause.current);
     const session = store.getState();
     const element = holding.current;
-    // A text the Text tool made for this field, left with nothing typed in it (its words still the
-    // ones it was made with) or none, goes as Figma's does: joined to its making, nothing of it
-    // stays, not even a step to take back.
+    // A text the Text tool made for this field and left empty goes: joined to its making, nothing
+    // of it stays, not even a step to take back.
     const typed = element ? typedOf(element) : null;
     if (
       element &&
-      editing.made &&
       !gone &&
-      (typed?.trim() === "" || typed === laid.current?.words)
+      leftEmpty({ made: editing.made ? NEW_TEXT : undefined, wrote: wrote.current, typed })
     ) {
       session.changeDesign({
         screen: { file: screen, edits: [{ kind: "remove", nodes: [node] }] },
@@ -524,7 +525,7 @@ function Field({ editing }: { readonly editing: EditingText }) {
           field: named && { template: named.template, name: named.name },
         };
         opened.current = typedOf(element);
-      }
+      } else if (typedOf(element) !== opened.current) wrote.current = true;
       if (message.done !== undefined) {
         keeping.current.finish();
         // Left by a key, the canvas has the keys again: the next ⌘Z is its own.

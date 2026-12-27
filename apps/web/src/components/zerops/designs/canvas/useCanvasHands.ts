@@ -66,6 +66,7 @@ import {
   type LandingTarget,
 } from "./landing";
 import { drawMark } from "./drawMark";
+import { NEW_TEXT } from "./newText";
 import { putNote } from "./putNote";
 import { pageTextFace, textLookOf } from "./textLook";
 import { actById, carriedPicked, pickCarried, rememberCopies, runAct } from "./canvasActs";
@@ -3262,7 +3263,7 @@ export function useCanvasHands(
           insertAt(
             box === null ? world : { x: Math.min(world.x, to!.x), y: world.y },
             box,
-            (place) => `<p class="${place}${size(place)}">Text</p>`,
+            (place) => `<p class="${place}${size(place)}">${NEW_TEXT}</p>`,
             face,
           ),
         )
