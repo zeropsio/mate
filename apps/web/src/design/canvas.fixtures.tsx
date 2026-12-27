@@ -900,6 +900,39 @@ const withPhoto = (files: Record<string, string>, photo: string | null): Record<
         ]),
       );
 
+/**
+ * Home as a page whose faces and pictures come late (`opening`): `?face=` a sheet of one face from
+ * another site, its long heading set in it; `?tall=` a picture whose markup says it is far taller
+ * than it is; `?screen=1` a body at least as tall as its viewport (`min-h-screen`).
+ */
+const withLate = (
+  files: Record<string, string>,
+  asked: URLSearchParams,
+): Record<string, string> => {
+  const face = asked.get("face");
+  const tall = asked.get("tall");
+  let home = files["home.html"] ?? "";
+  if (asked.get("screen") === "1")
+    home = home.replace(/<body class="/u, '<body class="min-h-screen ');
+  if (tall !== null)
+    home = home.replace(
+      /(<body[^>]*>)/u,
+      `$1\n  <img src="${tall.replaceAll('"', "&quot;")}" alt="" width="1440" height="4000" class="block h-auto w-full">`,
+    );
+  if (face !== null)
+    home = home.replace(
+      /(<body[^>]*>)/u,
+      `$1\n  <h1 class="p-12 text-7xl leading-tight" style="font-family: 'Slow Face', monospace">Every page stands at the height it holds once its faces and its pictures are in, and never at one it held before they came</h1>`,
+    );
+  return {
+    ...files,
+    "home.html": home,
+    ...(face === null
+      ? {}
+      : { "theme.css": `@import url("${face}");\n${files["theme.css"] ?? ""}` }),
+  };
+};
+
 function fontsFiles(): Record<string, string> {
   const theme = DESIGN_FILES["theme.css"]!.replace(
     /--font-display:[^;]*;/u,
@@ -1698,7 +1731,9 @@ export function canvasScene(kind: CanvasSceneKind): DesignCanvasProps {
         // `?photo=`: a photo from another site at the top of every page, as real designs have.
         const photo = asked.get("photo");
         setTimeout(() => {
-          files = memoryFiles(withPhoto({ ...fontsFiles(), "design.json": ROWS_MANIFEST }, photo));
+          files = memoryFiles(
+            withLate(withPhoto({ ...fontsFiles(), "design.json": ROWS_MANIFEST }, photo), asked),
+          );
           answered = true;
           session?.getState().sync(sourceNow());
         }, after);
