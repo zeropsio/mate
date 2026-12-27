@@ -673,6 +673,7 @@ export type CanvasSceneKind =
   | "twelve-long"
   | "held-free"
   | "bench"
+  | "row-hands"
   | "rows"
   | "words"
   | "use-words"
@@ -807,6 +808,59 @@ function benchFiles(): Record<string, string> {
     "theme.css": LEDGER_THEME,
     "home.html": `<title>Home</title>\n<meta name="viewport" content="width=1440, height=900" />\n<body class="relative bg-paper">\n${box(122, 1)}${box(504, 2)}${box(886, 3)}</body>\n`,
     "design.json": `${JSON.stringify({ name: "Bench", places: { "home.html": { x: 0, y: 0 } } }, null, 2)}\n`,
+  };
+}
+
+/**
+ * A page of the rows a hand pulls items in and pads (Jobs, 1440 wide): a section padded two ways
+ * (`py-16 px-20`) round a list of three in a grid of twelve columns; a flex row of three unequal,
+ * a column, a wrapping row, two rows of a grid, and a row right to left.
+ */
+function rowHandsFiles(): Record<string, string> {
+  const items = (name: string, classes: ReadonlyArray<string>) =>
+    classes
+      .map(
+        (one, at) =>
+          `      <div data-name="${name} ${String(at + 1)}" class="${one} bg-line p-4">${name} ${String(at + 1)}</div>\n`,
+      )
+      .join("");
+  const section = (name: string, classes: string, inner: string, more = "") =>
+    `  <section data-name="${name}"${more} class="${classes}">\n${inner}  </section>\n`;
+  const grid = ["One", "Two", "Three"]
+    .map(
+      (word) =>
+        `      <li data-name="${word}" class="col-span-4 bg-line p-6"><h3 class="text-xl">${word}</h3></li>\n`,
+    )
+    .join("");
+  const body = [
+    section(
+      "Jobs",
+      "bg-surface py-16 px-20",
+      `    <h2 class="text-3xl font-semibold">Jobs</h2>\n    <ol data-name="Grid" class="mt-8 grid grid-cols-12 gap-6">\n${grid}    </ol>\n`,
+    ),
+    section("Row", "flex gap-6 px-20 py-4", items("Row", ["w-[200px]", "w-[320px]", "w-[120px]"])),
+    section(
+      "Column",
+      "flex w-[520px] flex-col gap-4 px-20 py-4",
+      items("Column", ["h-10", "h-10", "h-10"]),
+    ),
+    section(
+      "Wrap",
+      "flex w-[760px] flex-wrap gap-6 px-20 py-4",
+      items("Wrap", Array(5).fill("w-[220px]")),
+    ),
+    section("Two rows", "grid grid-cols-3 gap-6 px-20 py-4", items("Cell", Array(6).fill("h-12"))),
+    section(
+      "Right to left",
+      "flex gap-6 px-20 py-4",
+      items("Rtl", ["w-[200px]", "w-[320px]", "w-[120px]"]),
+      ' dir="rtl"',
+    ),
+  ].join("");
+  return {
+    "theme.css": LEDGER_THEME,
+    "rows.html": `<title>Jobs</title>\n<meta name="viewport" content="width=1440" />\n<body class="bg-paper">\n${body}</body>\n`,
+    "design.json": `${JSON.stringify({ name: "Rows", places: { "rows.html": { x: 0, y: 0 } } }, null, 2)}\n`,
   };
 }
 
@@ -1132,6 +1186,8 @@ function initialFiles(kind: CanvasSceneKind): Record<string, string> {
       return heldFreeFiles();
     case "bench":
       return benchFiles();
+    case "row-hands":
+      return rowHandsFiles();
     case "grain":
       // A style's grain over the whole page, as Riso lays it: it lets every press through.
       return {

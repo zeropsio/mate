@@ -690,3 +690,122 @@ it("DSG-OPS-SPACEBELONGSTOWORDS: A space belongs to the words beside it, never t
   ]);
   expect(readings.filter((line) => line.includes("bold</b>here"))).toEqual([]);
 });
+
+// witness: packages/shared/src/design/editOps.ts |               drop: look.drop.filter((token) => whole.drop.includes(token)), →               drop: look.drop,
+it("DSG-EDIT-OPS-SIDES: Sides set as the inspector writes them, every other side cleared beside them, said as ops, lay the page as the edit does, and taken back give the page they were set on, from classes, from inline style, at the theme's own step and at a free value; breaks: Ana writes 96 over a section's vertical padding of 64 and its horizontal padding of 80 is gone, its content 80 px to the left", () => {
+  const padding = {
+    padding: null,
+    "padding-block": null,
+    "padding-inline": null,
+    "padding-top": null,
+    "padding-right": null,
+    "padding-bottom": null,
+    "padding-left": null,
+  };
+  const fivePx = "@theme { --spacing: 5px; }";
+  const rows: ReadonlyArray<
+    readonly [string, Readonly<Record<string, string | null>>, string, string | null]
+  > = [
+    [
+      'class="py-16 px-20"',
+      { ...padding, "padding-block": "96px", "padding-inline": "80px" },
+      'class="py-24 px-20"',
+      null,
+    ],
+    [
+      'class="py-16 px-20"',
+      { ...padding, "padding-block": "64px", "padding-inline": "40px" },
+      'class="py-16 px-10"',
+      null,
+    ],
+    [
+      'class="pt-2 pr-3 pb-4 pl-5"',
+      {
+        ...padding,
+        "padding-top": "24px",
+        "padding-right": "12px",
+        "padding-bottom": "16px",
+        "padding-left": "20px",
+      },
+      'class="pt-6 pr-3 pb-4 pl-5"',
+      null,
+    ],
+    [
+      'class="pt-2 pr-3 pb-4 pl-5"',
+      {
+        ...padding,
+        "padding-top": "8px",
+        "padding-right": "12px",
+        "padding-bottom": "16px",
+        "padding-left": "4px",
+      },
+      'class="pt-2 pr-3 pb-4 pl-1"',
+      null,
+    ],
+    [
+      'class="py-16 px-20"',
+      {
+        ...padding,
+        "padding-top": "24px",
+        "padding-right": "80px",
+        "padding-bottom": "64px",
+        "padding-left": "80px",
+      },
+      'class="pt-6 pr-20 pb-16 pl-20"',
+      null,
+    ],
+    ['class="p-4"', { ...padding, padding: "24px" }, 'class="p-6"', null],
+    [
+      'class="py-[13px] px-[27px]"',
+      { ...padding, "padding-block": "15px", "padding-inline": "27px" },
+      'class="py-[15px] px-[27px]"',
+      null,
+    ],
+    [
+      'class="py-16 px-20"',
+      { ...padding, "padding-block": "120px", "padding-inline": "100px" },
+      'class="py-24 px-20"',
+      fivePx,
+    ],
+    [
+      'style="padding: 64px 80px"',
+      { ...padding, "padding-block": "96px", "padding-inline": "80px" },
+      'style="padding-block: 96px; padding-inline: 80px"',
+      null,
+    ],
+    [
+      'style="padding-top: 64px; padding-bottom: 64px; padding-left: 80px; padding-right: 80px"',
+      { ...padding, "padding-block": "64px", "padding-inline": "40px" },
+      'style="padding-block: 64px; padding-inline: 40px"',
+      null,
+    ],
+    [
+      'class="flex gap-x-6 gap-y-4"',
+      { gap: "32px", "row-gap": null, "column-gap": null },
+      'class="flex gap-8"',
+      null,
+    ],
+  ];
+  const seen = rows.map(([look, set, , theme]) => {
+    const text = `<!doctype html><html><head><title>Home</title></head><body class="p-1"><div ${look}>Jobs</div></body></html>`;
+    const ids = idsOf(text, "c0");
+    const div = [...readScreen(text).nodes.values()].find((one) => one.tag === "div")!.id;
+    const edit: ScreenEdit = { kind: "style", nodes: [div], set };
+    const ops = opsOf({ text, ids }, edit, step, () => null, readScreen(text), theme);
+    const made = { ...step, file: "home.html", ops };
+    const back = {
+      seat: "ana",
+      clock: 8,
+      file: "home.html",
+      ops: [{ op: "undo" as const, of: step }],
+    };
+    const tag = (page: string) => /<div[^>]*>/u.exec(page)![0].slice(5, -1);
+    return [
+      look,
+      tag(applyEdit(text, edit, theme)!.text),
+      tag(applyOps("home.html", text, ids, ops).text),
+      tag(pageNow("home.html", { text, ids }, [made, back]).text),
+    ];
+  });
+  expect(seen).toEqual(rows.map(([look, , after]) => [look, after, after, look]));
+});
