@@ -13,7 +13,7 @@ const facts = {
 } as const;
 
 // witness: apps/server/src/zerops/computer/host/sign.ts | runs.length > 0 → false
-it("YC-SIGNWORDS: The sign says what the Mate may do here, what it runs, and that a stopped one still ends something; breaks: the person walks away from a computer that says nothing runs while it does", () => {
+it("YS-SIGNWORDS: The sign says what the Mate may do here, what it runs, and that a stopped one still ends something; breaks: the person walks away from a computer that says nothing runs while it does", () => {
   expect(signPart(facts)).toMatchObject({
     title: "Juno (project shop) can use this PC's programs, files and accounts",
     line: "Nothing running.",
