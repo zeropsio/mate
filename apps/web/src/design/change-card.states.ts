@@ -121,7 +121,10 @@ export default {
       label:
         "Checked, a change of several repositories that clashes with the merged code in two of them",
     },
-    { id: "moved-repo", label: "Behind main in one of its repositories, which it names" },
+    {
+      id: "moved-repo",
+      label: "Behind the merged code in one of its repositories, which it names",
+    },
     {
       id: "clash-plain",
       label:
