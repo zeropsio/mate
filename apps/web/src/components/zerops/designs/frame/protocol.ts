@@ -48,11 +48,16 @@ export type ToFrame =
   | { readonly kind: "hit"; readonly id: number; readonly x: number; readonly y: number }
   /** The elements whose boxes the canvas draws over: the frame answers them again at each change. */
   | { readonly kind: "watch"; readonly nodes: ReadonlyArray<NodeId> }
-  /** Their computed look, for the inspector and the text editor. */
+  /**
+   * Their computed look, for the inspector and the text editor. `laid`: their boxes as the page
+   * lays them out, what moves them only to be seen (a drag's room among siblings, a held
+   * element's travel, a transform) left out: where a drop among them is judged.
+   */
   | {
       readonly kind: "styles";
       readonly id: number;
       readonly nodes: ReadonlyArray<NodeId>;
+      readonly laid?: true;
     }
   /**
    * The values a press just set (an arrow), each element's, shown at once while the page that

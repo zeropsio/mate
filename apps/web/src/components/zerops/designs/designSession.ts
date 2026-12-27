@@ -512,7 +512,11 @@ const emptyPage = (text: string): string | null => {
 export interface FramePort {
   readonly post: (message: ToFrame) => void;
   readonly hit: (point: Point) => Promise<ReadonlyArray<HitNode>>;
-  readonly looks: (nodes: ReadonlyArray<NodeId>) => Promise<ReadonlyArray<NodeLook>>;
+  /** `laid`: boxes as the page lays them out, what only moves them to be seen left out. */
+  readonly looks: (
+    nodes: ReadonlyArray<NodeId>,
+    options?: { readonly laid?: boolean },
+  ) => Promise<ReadonlyArray<NodeLook>>;
   /**
    * The screen's page as it stands, still (`FromFrame.page`): answered once its rules are built,
    * however long the page takes to load; null when the frame goes first.

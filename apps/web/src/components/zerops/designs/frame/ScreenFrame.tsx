@@ -280,10 +280,15 @@ export const ScreenFrame = memo(function ScreenFrame({
         return node ? [{ ...entry, node }] : [];
       });
     };
-    const looks = async (nodes: ReadonlyArray<NodeId>) => {
+    const looks = async (nodes: ReadonlyArray<NodeId>, options?: { readonly laid?: boolean }) => {
       await new Promise<void>((resolve) => whenCurrent(resolve));
       const answer = await ask<{ looks: ReadonlyArray<NodeLook>; version: number }>(
-        (id) => ({ kind: "styles", id, nodes: toFrame(nodes) }),
+        (id) => ({
+          kind: "styles",
+          id,
+          nodes: toFrame(nodes),
+          ...(options?.laid === true ? { laid: true as const } : {}),
+        }),
         { looks: [], version: posted.current },
       );
       const map = toNow(

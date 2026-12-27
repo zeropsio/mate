@@ -2,7 +2,7 @@ import { expect, it } from "vite-plus/test";
 
 import type { ScreenTree } from "@t3tools/shared/design/model";
 
-import { lieOf, pickNode, resizeBox } from "./geometry";
+import { lieOf, pickNode, placeAmongNow, resizeBox } from "./geometry";
 
 // witness: apps/web/src/components/zerops/designs/canvas/geometry.ts |   const row = spread("x") > spread("y"); →   const row = false;
 it("CNV-LIE: Things wrapped in a layout keep how they lie: side by side they become a row, one under another a column, with the room that stood between them as the gap; breaks: three links in a line turn into a column eight pixels apart, and the person sets direction and gap by hand each time", () => {
@@ -105,4 +105,17 @@ it("CNV-TURN-OVER: A box whose edge or corner is pulled past the opposite one tu
     width: 100,
     height: 100,
   });
+});
+
+// witness: apps/web/src/components/zerops/designs/canvas/geometry.ts |     if (previous && children.includes(previous)) return children.indexOf(previous) + 1; →     if (previous && children.includes(previous)) return children.indexOf(previous);
+it("CNV-DROP-NOW: A drop lands where its line last said, among the parent's children as they are when it is let go: before the sibling the line stood before, or where that one is gone, beside the nearest sibling still standing, the one after it first, then the one before; with the parent gone there is no place and the thing stays where it was; breaks: a paragraph let go under a line another person's change took away lands at the top of the column, or a line kept after a deleted card puts the paragraph before the card above it", () => {
+  // Judged: before "card" among "heading", "card", "buttons"; an agent's note came in at the top.
+  expect(placeAmongNow(["h", "card", "buttons"], 1, ["note", "h", "p", "card", "buttons"])).toBe(3);
+  // The card was deleted: beside the nearest one standing, after the heading.
+  expect(placeAmongNow(["h", null, "buttons"], 1, ["note", "h", "p", "buttons"])).toBe(2);
+  // The heading went too: before the buttons.
+  expect(placeAmongNow([null, null, "buttons"], 1, ["p", "buttons"])).toBe(1);
+  // Judged last, the last one gone: after the one before it.
+  expect(placeAmongNow(["h", "card"], 2, ["h", "p"])).toBe(1);
+  expect(placeAmongNow(["h", "card", "buttons"], 1, null)).toBeNull();
 });

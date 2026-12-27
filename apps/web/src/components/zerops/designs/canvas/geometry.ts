@@ -191,6 +191,29 @@ export function lieOf(boxes: ReadonlyArray<Box>): {
   };
 }
 
+/**
+ * Where a drop judged among siblings lands among a parent's children as they are now: before the
+ * sibling it was judged to go before (`at`: how many came before it), or, where that one is gone,
+ * beside the nearest one that still stands: before the next, else after the one before. `siblings` are the judged
+ * ones named today, null where gone; `children` are the parent's now, null where the parent is
+ * gone: then there is no place, and the thing stays where it was. With none left standing it goes
+ * last.
+ */
+export function placeAmongNow(
+  siblings: ReadonlyArray<string | null>,
+  at: number,
+  children: ReadonlyArray<string> | null,
+): number | null {
+  if (children === null) return null;
+  for (let far = 0; far < siblings.length; far += 1) {
+    const next = siblings[at + far];
+    if (next && children.includes(next)) return children.indexOf(next);
+    const previous = siblings[at - 1 - far];
+    if (previous && children.includes(previous)) return children.indexOf(previous) + 1;
+  }
+  return children.length;
+}
+
 export interface DropPlace {
   readonly index: number;
   /** The insertion line, in the screen's pixels. */

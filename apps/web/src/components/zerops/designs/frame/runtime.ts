@@ -2484,11 +2484,27 @@ function frameRuntime(
   };
 
   // A look is the page's own: words hidden under the canvas's editor are read as they show.
-  const looks = (nodes: string[]) =>
+  /**
+   * An element's box as the page lays it out: its offsets up to the page, so what only moves it
+   * to be seen (a translate, a transform, a drag's room among its siblings) is left out.
+   */
+  const laidBoxOf = (element: Element) => {
+    if (!(element instanceof HTMLElement)) return boxOf([element]);
+    let x = 0;
+    let y = 0;
+    for (let at: HTMLElement | null = element; at;) {
+      const parent: Element | null = at.offsetParent;
+      x += at.offsetLeft + (parent instanceof HTMLElement ? parent.clientLeft : 0);
+      y += at.offsetTop + (parent instanceof HTMLElement ? parent.clientTop : 0);
+      at = parent instanceof HTMLElement ? parent : null;
+    }
+    return { x, y, width: element.offsetWidth, height: element.offsetHeight };
+  };
+  const looks = (nodes: string[], laid = false) =>
     nodes.flatMap((node) => {
       const elements = outerElementsOf(node);
       const element = elements[0];
-      const shown = boxOf(elements);
+      const shown = laid && element ? laidBoxOf(element) : boxOf(elements);
       if (!element || !shown) return [];
       // Where it stands as written: somebody else's drag only shows it elsewhere.
       const off = carriedBy(element);
@@ -3138,6 +3154,11 @@ function frameRuntime(
         // A value still easing in from the last change reads as neither: the looks are read once
         // what the change set stands (a radius typed as 4 read 5.8 mid-way, and stayed so).
         const nodes = message.nodes as string[];
+        // Laid out, nothing that eases changes the answer: it is given at once.
+        if (message.laid === true) {
+          post({ kind: "styles", id: message.id, looks: looks(nodes, true) });
+          break;
+        }
         const easing = nodes
           .flatMap((node) => Array.from(elementsOf(node)))
           .flatMap((element) => element.getAnimations())

@@ -82,6 +82,7 @@ import {
   boxBetween,
   contains,
   dropAmong,
+  placeAmongNow,
   intersects,
   unionOf,
   isLocked,
@@ -239,6 +240,22 @@ const keysOf = (event: {
   shiftKey: event.shiftKey,
 });
 
+/**
+ * A drop judged among a parent's children as the frame laid them out at that moment, named in
+ * the tree of then: the siblings in order (the dragged ones left out), how many come before the
+ * place, the line and outline it shows. Named today when it is used (`placeAmongNow`).
+ */
+interface Judged {
+  readonly screen: string;
+  readonly tree: ScreenTree;
+  readonly parent: NodeId;
+  readonly siblings: ReadonlyArray<NodeId>;
+  readonly at: number;
+  readonly line: Box;
+  readonly outline: Box;
+  readonly home: boolean;
+}
+
 type Gesture =
   | {
       kind: "pan";
@@ -297,6 +314,21 @@ type Gesture =
       joined: JoinedDrag | null;
       /** Free, held over a layout that is not its own: the layout it joins where let go. */
       into: LandingTarget | null;
+      /** Its own parent as named today: an agent's write renames it under the hand. */
+      originParent: NodeId | null;
+      /**
+       * Where it goes, as the frame last judged it among the true boxes there (`judge`): one
+       * answer for the line she sees and for the drop.
+       */
+      judged: Judged | null;
+      /** The newest place to judge, while a judgement is on its way. */
+      toJudge: { screen: string; parent: NodeId; point: Point; home: boolean } | null;
+      /** The last place asked, with the tree it is named in: asked again as the page changes. */
+      asked: {
+        readonly ask: { screen: string; parent: NodeId; point: Point; home: boolean };
+        readonly tree: ScreenTree;
+      } | null;
+      judging: boolean;
     }
   | {
       kind: "resize";
@@ -569,21 +601,36 @@ export function useCanvasHands(
     const startMove = async (
       from: Point,
       screen: string,
-      nodes: ReadonlyArray<NodeId>,
+      chosen: ReadonlyArray<NodeId>,
       duplicate: boolean,
     ): Promise<Gesture | null> => {
+      let nodes = chosen;
       // An element inside an instance stands where its component puts it.
       if (nodes.some((node) => node.includes("/"))) return null;
       componentPlaces.clear();
       // A page that is its picture wakes for the act, which waits for it.
       const port = await s().wake(screen);
+      const then = treeOf(screen);
+      if (!port || !then || nodes.length === 0) return null;
+      const parentThen = then.nodes.get(nodes[0]!)?.parent ?? null;
+      const asked = await port.looks([
+        ...new Set([
+          ...nodes,
+          ...(parentThen ? (then.nodes.get(parentThen)?.children ?? []) : []),
+          ...(parentThen ? [parentThen] : []),
+        ]),
+      ]);
+      // The answer is named in today's tree (somebody may have written meanwhile): so is the drag.
       const tree = treeOf(screen);
-      if (!port || !tree || nodes.length === 0) return null;
+      if (!tree) return null;
+      if (tree !== then) {
+        const map = followTrees(then, tree, nodes);
+        const named = nodes.map((node) => map.get(node));
+        if (!named.every((node) => node !== undefined)) return null;
+        nodes = named as NodeId[];
+      }
       const parent = tree.nodes.get(nodes[0]!)?.parent ?? null;
       const childIds = parent ? (tree.nodes.get(parent)?.children ?? []) : [];
-      const asked = await port.looks([
-        ...new Set([...nodes, ...childIds, ...(parent ? [parent] : [])]),
-      ]);
       const byNode = new Map(asked.map((look) => [look.node, look]));
       const looks = nodes.flatMap((node) => byNode.get(node) ?? []);
       const first = looks[0];
@@ -625,6 +672,11 @@ export function useCanvasHands(
         target: origin,
         joined,
         into: null,
+        originParent: origin?.parent ?? null,
+        judged: null,
+        toJudge: null,
+        asked: null,
+        judging: false,
         others: [
           ...(origin?.children.map((child) => child.box) ?? []),
           ...(first.parent ? [first.parent.box] : []),
@@ -654,7 +706,7 @@ export function useCanvasHands(
           // A free thing joins a layout it is held over, never its own (it floats there by
           // choice), nor one whose things all stand free (it lays nothing out).
           const key = `${screen}\u0000${parent}`;
-          let found = parent === move.origin?.parent ? null : componentPlaces.get(key);
+          let found = parent === move.originParent ? null : componentPlaces.get(key);
           if (found === undefined) {
             found = describeParent(screen, parent);
             componentPlaces.set(key, found);
@@ -681,6 +733,132 @@ export function useCanvasHands(
     };
 
     /**
+     * Where the drop goes, judged by the frame among the boxes as it lays them out at that moment
+     * (never boxes measured earlier, nor where a drag's room or travel only shows them): one
+     * question at a time, the newest point winning. Its answer is named in the tree of then and is
+     * both the line she sees and where a release lands (`judgedNow`).
+     */
+    const judge = (
+      move: Extract<Gesture, { kind: "move" }>,
+      ask: NonNullable<Extract<Gesture, { kind: "move" }>["toJudge"]>,
+    ) => {
+      move.toJudge = ask;
+      const tree = treeOf(ask.screen);
+      move.asked = tree ? { ask, tree } : null;
+      if (move.judging) return;
+      move.judging = true;
+      void judgeNext(move).finally(() => {
+        move.judging = false;
+        if (move.toJudge && gesture === move) judge(move, move.toJudge);
+      });
+    };
+    const judgeNext = async (move: Extract<Gesture, { kind: "move" }>) => {
+      const ask = move.toJudge;
+      if (!ask || gesture !== move) return;
+      const { screen, parent, point, home } = ask;
+      move.toJudge = null;
+      const port = await s().wake(screen);
+      const asked = treeOf(screen);
+      if (!port || !asked) return;
+      const looks = await port.looks([parent, ...(asked.nodes.get(parent)?.children ?? [])], {
+        laid: true,
+      });
+      // The answer is named in today's tree (the port names it so): judged on that.
+      const tree = treeOf(screen);
+      if (!tree || gesture !== move) return;
+      const named =
+        tree === asked ? parent : (followTrees(asked, tree, [parent]).get(parent) ?? null);
+      if (named === null) return;
+      const byNode = new Map(looks.map((look) => [look.node, look]));
+      const own = byNode.get(named);
+      if (!own) return;
+      const dragged = new Set(screen === move.screen ? move.nodes : []);
+      const children = tree.nodes.get(named)?.children ?? [];
+      const siblings = children.flatMap((node, index) => {
+        const look = byNode.get(node);
+        return look && !dragged.has(node) ? [{ index, node, box: look.box }] : [];
+      });
+      const display = own.style.display ?? "";
+      const direction = own.style["flex-direction"] ?? "";
+      const axis =
+        (display.includes("flex") && !direction.startsWith("column")) || display.includes("grid")
+          ? "row"
+          : "column";
+      const place = dropAmong(siblings, axis, point, own.box);
+      move.judged = {
+        screen,
+        tree,
+        parent: named,
+        siblings: siblings.map((one) => one.node),
+        at: siblings.filter((one) => one.index < place.index).length,
+        line: place.line,
+        outline: own.box,
+        home,
+      };
+      showJudged(move);
+    };
+
+    /** The drop the frame last judged, named in today's tree; null where its parent is gone. */
+    const judgedNow = (move: Extract<Gesture, { kind: "move" }>) => {
+      const judged = move.judged;
+      if (!judged) return null;
+      const now = treeOf(judged.screen);
+      if (!now) return null;
+      const map =
+        now === judged.tree
+          ? null
+          : followTrees(judged.tree, now, [judged.parent, ...judged.siblings]);
+      const parent = map ? (map.get(judged.parent) ?? null) : judged.parent;
+      const siblings = judged.siblings.map((node) => (map ? (map.get(node) ?? null) : node));
+      const index = placeAmongNow(
+        siblings,
+        judged.at,
+        parent === null ? null : (now.nodes.get(parent)?.children ?? []),
+      );
+      return parent === null || index === null
+        ? null
+        : { judged, screen: judged.screen, parent, index };
+    };
+
+    /** The drag as the canvas draws it, with the drop the frame last judged. */
+    const showJudged = (move: Extract<Gesture, { kind: "move" }>) => {
+      const drag = s().drag;
+      if (gesture !== move || drag?.kind !== "move") return;
+      const now = judgedNow(move);
+      s().setDrag({
+        ...drag,
+        drop: now && {
+          screen: now.screen,
+          parent: now.parent,
+          index: now.index,
+          // Among its own siblings the room they make shows where it goes; a copy's line does,
+          // as the thing itself stays.
+          line: now.judged.home && !move.duplicate ? null : now.judged.line,
+          outline: now.judged.home && !move.duplicate ? null : now.judged.outline,
+        },
+      });
+      arrangeRoom(move, now);
+    };
+
+    /** Its siblings make room where it would drop, or close up once it leaves them. */
+    const arrangeRoom = (
+      move: Extract<Gesture, { kind: "move" }>,
+      now: ReturnType<typeof judgedNow>,
+    ) => {
+      if (!move.origin) return;
+      const moves = roomOffsets(
+        move.slots,
+        move.duplicate ? new Set() : new Set(move.nodes),
+        now?.judged.home && !move.duplicate ? now.index : null,
+        move.origin.axis,
+      );
+      const key = JSON.stringify(moves);
+      if (key === arrangedKey) return;
+      arrangedKey = key;
+      s().frame(move.screen)?.post({ kind: "arrange", moves });
+    };
+
+    /**
      * Which element under the pointer takes the drop: the innermost that can hold others and is
      * not the dragged one or inside it, nor a component's drawing. Over a sibling's edge the
      * element stays among its siblings; only well inside one does it go in.
@@ -698,14 +876,14 @@ export function useCanvasHands(
         if (!node || !CONTAINERS.has(node.tag) || node.typable) continue;
         if (own && move.nodes.some((dragged) => isWithin(tree, entry.node, dragged))) continue;
         if (isLocked(tree, entry.node)) continue;
-        if (own && !move.free && move.origin && node.parent === move.origin.parent) {
+        if (own && !move.free && move.originParent !== null && node.parent === move.originParent) {
           const inset = { x: entry.box.width * 0.25, y: entry.box.height * 0.25 };
           const deep =
             point.x > entry.box.x + inset.x &&
             point.x < entry.box.x + entry.box.width - inset.x &&
             point.y > entry.box.y + inset.y &&
             point.y < entry.box.y + entry.box.height - inset.y;
-          if (!deep) return move.origin.parent;
+          if (!deep) return move.originParent;
         }
         return entry.node;
       }
@@ -718,8 +896,8 @@ export function useCanvasHands(
       parent: NodeId,
       move: Extract<Gesture, { kind: "move" }>,
     ): Promise<DropTarget | null> => {
-      if (move.origin && screen === move.origin.screen && parent === move.origin.parent) {
-        return move.origin;
+      if (move.origin && screen === move.screen && parent === move.originParent) {
+        return { ...move.origin, parent, tree: treeOf(screen) ?? move.origin.tree };
       }
       const port = await s().wake(screen);
       const tree = treeOf(screen);
@@ -903,10 +1081,14 @@ export function useCanvasHands(
       const map = followTrees(move.tree, now, [
         ...move.nodes,
         ...move.slots.map((slot) => slot.node),
+        ...(move.originParent === null ? [] : [move.originParent]),
       ]);
       const nodes = move.nodes.map((node) => map.get(node));
       if (!nodes.every((node) => node !== undefined)) return false;
       move.nodes = nodes as NodeId[];
+      if (move.originParent !== null) move.originParent = map.get(move.originParent) ?? null;
+      // What was asked of the page before names elements of then: asked again of today's.
+      targets.clear();
       move.slots = move.slots.flatMap((slot) => {
         const node = map.get(slot.node);
         return node === undefined ? [] : [{ ...slot, node }];
@@ -927,10 +1109,21 @@ export function useCanvasHands(
         gesture.kind !== "pinch"
       )
         gesture.from = toScreen(state.view, toWorld(previous.view, gesture.from));
-      // What is dragged is named anew at once, so its outline stays on it.
+      // What is dragged is named anew at once, so its outline stays on it; where it would go is
+      // judged again on the page as it stands now, the pointer resting or not.
       if (state.files !== previous.files && gesture?.kind === "move" && followHeld(gesture)) {
         const drag = state.drag;
         if (drag?.kind === "move") state.setDrag({ ...drag, nodes: gesture.nodes });
+        const last = gesture.asked;
+        const now = last ? treeOf(last.ask.screen) : null;
+        const parent =
+          last && now
+            ? now === last.tree
+              ? last.ask.parent
+              : followTrees(last.tree, now, [last.ask.parent]).get(last.ask.parent)
+            : undefined;
+        if (last && parent !== undefined) judge(gesture, { ...last.ask, parent });
+        showJudged(gesture);
       }
       // A page that wakes has drawn hover where the pointer rests, and is told its places.
       if (state.painted !== previous.painted) {
@@ -1958,44 +2151,31 @@ export function useCanvasHands(
             void seekTarget(gesture);
           }
           const target = gesture.target;
-          const origin = gesture.origin;
-          const home = target !== null && origin !== null && target === origin;
-          let drop: Extract<NonNullable<ReturnType<typeof s>["drag"]>, { kind: "move" }>["drop"] =
-            null;
+          const home =
+            target !== null &&
+            target.screen === gesture.screen &&
+            target.parent === gesture.originParent;
           // Over the empty ground it lands nowhere: let go there, it stays where it was.
           if (over && target && target.fits) {
-            const point = home
-              ? (() => {
-                  const start = gesture.looks[0]!.box;
-                  return { x: start.x + start.width / 2 + dx, y: start.y + start.height / 2 + dy };
-                })()
-              : inScreen(target.screen, world);
-            const place = dropAmong(target.children, target.axis, point, target.box);
-            drop = {
+            const start = gesture.looks[0]!.box;
+            judge(gesture, {
               screen: target.screen,
               parent: target.parent,
-              index: place.index,
-              // Among its own siblings the room they make shows where it goes; a copy's line does,
-              // as the thing itself stays.
-              line: home && !gesture.duplicate ? null : place.line,
-              outline: home && !gesture.duplicate ? null : target.box,
-            };
-          }
-          // Its siblings make room where it would drop, or close up once it leaves them; for a
-          // copy (⌥) nothing leaves, so they stand still.
-          if (origin) {
-            const moves = roomOffsets(
-              gesture.slots,
-              gesture.duplicate ? new Set() : new Set(gesture.nodes),
-              home && drop && !gesture.duplicate ? drop.index : null,
-              origin.axis,
-            );
-            const key = JSON.stringify(moves);
-            if (key !== arrangedKey) {
-              arrangedKey = key;
-              port?.post({ kind: "arrange", moves });
-            }
-          }
+              point: home
+                ? { x: start.x + start.width / 2 + dx, y: start.y + start.height / 2 + dy }
+                : inScreen(target.screen, world),
+              home,
+            });
+          } else gesture.judged = null;
+          const now = judgedNow(gesture);
+          const drop = now && {
+            screen: now.screen,
+            parent: now.parent,
+            index: now.index,
+            line: now.judged.home && !gesture.duplicate ? null : now.judged.line,
+            outline: now.judged.home && !gesture.duplicate ? null : now.judged.outline,
+          };
+          arrangeRoom(gesture, now);
           s().setDrag({
             kind: "move",
             screen: gesture.screen,
@@ -2495,7 +2675,8 @@ export function useCanvasHands(
         arrangedKey = "";
         session.frame(done.screen)?.post({ kind: "arrange", moves: {} });
       };
-      const drop = followDrop(drag.drop, done.target);
+      // Where the line said last, among the children as they stand now: never judged again here.
+      const drop = drag.drop === null ? null : judgedNow(done);
       if (!drop) {
         settleRoom();
         // Where it was let go was there no more: never a drop gone in silence.
@@ -2503,9 +2684,10 @@ export function useCanvasHands(
         return;
       }
       const tree = treeOf(done.screen);
-      const originParent = done.origin
-        ? follow(done.screen, done.tree, [done.origin.parent])?.[0]
-        : undefined;
+      const originParent =
+        done.originParent === null
+          ? undefined
+          : follow(done.screen, done.tree, [done.originParent])?.[0];
       const children = tree?.nodes.get(originParent ?? "")?.children ?? [];
       const currentIndex = children.indexOf(done.nodes[0]!);
       const home = drop.screen === done.screen && drop.parent === originParent;
