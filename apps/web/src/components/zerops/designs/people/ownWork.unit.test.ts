@@ -596,7 +596,7 @@ it("PPL-WORKANEW: Ana deleting the page Ben worked on lately and a new page made
   expect(await takenBy(null)).toEqual([[HOME, "", []]]);
 });
 
-// witness: apps/web/src/components/zerops/designs/people/ownWork.ts |       const back = kept === null && gone.size > 0 ? putBack(file, after, gone) : null; →       const back = null;
+// witness: apps/web/src/components/zerops/designs/people/ownWork.ts |         gone.size > 0 && (kept === null || !brings(kept.text)) ? putBack(file, after, gone) : null; →         null;
 it("PPL-WORKWHOLEBACK: What an agent's whole rewrite of a page took of mine comes back at a press as the elements they were, under their own ids, all at once in their old order, one inside another of mine inside it, where they stood or at the page's end where their place went; where the rewrite keeps the page's own lines, the way back is what it always was; breaks: Ana is told the agent deleted her box and has no way to bring it back", () => {
   const SKELETON = `<title>Book</title>\n<body>\n  <section data-name="Day"><h2>Day</h2></section>\n  <section data-name="Hours"><h2>Hours</h2></section>\n</body>\n`;
   let page: DesignText = {

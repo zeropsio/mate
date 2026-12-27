@@ -68,7 +68,7 @@ const beside = (store: ReturnType<typeof canvas>["store"]) => {
   };
 };
 
-// witness: apps/web/src/components/zerops/designs/designSession.ts | !sameMake(madeOf(offer), get().files.get(file)?.ids) → false
+// witness: apps/web/src/components/zerops/designs/designSession.ts | !sameMake(madeOf(offer), get().files.get(file)) → false
 it("PPL-BACKBESIDE: Bringing back my page that another deleted, where a new page has been made under its name, puts mine back whole beside it under a free name, next to it in the design's rows, the new page untouched, and one Undo takes mine away again: whether I was offered it before or after the new page came, and whether or not the page was seen gone between; breaks: my heading and line are written into the agent's new page and even its title becomes mine", () => {
   const after = canvas();
   after.gone();
@@ -93,7 +93,7 @@ it("PPL-BACKBESIDE: Bringing back my page that another deleted, where a new page
   expect(beside(before.store)).toEqual({ standing: AGENTS, back: BENS, next: true });
 });
 
-// witness: apps/web/src/components/zerops/designs/designSession.ts |   if (change.theirs === "" && !sameMake(made, file.ids)) return true; →   if (false) return true;
+// witness: apps/web/src/components/zerops/designs/designSession.ts |     if (change.theirs === "" && !sameMake(made, file)) return true; →     if (false) return true;
 it("PPL-BACKWAITS: The offer to bring back my page another deleted stays while a new page of another make stands under its name, and goes by itself once the page itself stands again (her deletion taken back); breaks: the offer goes without a word as the agent's new page comes, and my page is lost unseen", () => {
   const waits = canvas();
   waits.gone();

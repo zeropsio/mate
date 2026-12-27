@@ -431,17 +431,18 @@ export function ownWork() {
         held === undefined || before === null
           ? null
           : joinFile(file, held.without, after.text, before);
-      // A page rewritten whole places nothing of hers by its text: what was taken away comes back
-      // as the elements it was, under their own ids, where it stood (`putBack`).
-      const back = kept === null && gone.size > 0 ? putBack(file, after, gone) : null;
-      const mine = back?.text ?? kept?.text ?? before ?? after.text;
       // A press brings back only what the text it writes holds again, and the page lacks now.
       const has = (text: string, label: string) =>
         [...readScreen(text).nodes.values()].filter((node) => node.label === label).length;
-      const backable =
-        (kept !== null || back !== null) &&
-        deleted.every(({ label }) => has(mine, label) > has(after.text, label)) &&
-        broughtBack.every((label) => has(mine, label) < has(after.text, label));
+      const brings = (text: string) =>
+        deleted.every(({ label }) => has(text, label) > has(after.text, label)) &&
+        broughtBack.every((label) => has(text, label) < has(after.text, label));
+      // A page rewritten whole places nothing of hers by its text: what was taken away comes back
+      // as the elements it was, under their own ids, where it stood (`putBack`).
+      const back =
+        gone.size > 0 && (kept === null || !brings(kept.text)) ? putBack(file, after, gone) : null;
+      const mine = back?.text ?? kept?.text ?? before ?? after.text;
+      const backable = (kept !== null || back !== null) && brings(mine);
       return {
         file,
         theirs: after.text,
