@@ -31,7 +31,7 @@ import {
   seatTail,
   staleWrite,
   theirsStand,
-  unreadOverwritten,
+  takenBy,
   takeSave,
   undoneAgain,
   versionWithOwn,
@@ -2906,8 +2906,8 @@ it("DG-DRAWNKEPT: A thing a person drew after an agent last saw the page is neve
   assert.notInclude(left(18), "box");
 });
 
-// witness: apps/server/src/zerops/design/designSteps.ts | rest.every((other) => other.has(key)) ? [one] : [] → []
-it("DG-COMMANDOVER: What a person set or typed since the agent read the page, and the agent's command then wrote over or left out, is hers to be told of; once any of its reads held her change, where none is known, or where the write leaves it, nobody is; breaks: Ana moves a box to 90, the agent's command writes the page from its older copy with the box at 150, and neither of them reads a word", () => {
+// witness: apps/server/src/zerops/design/designSteps.ts |   return met === null || met.without === null ? [] : [...putAway(input, met.without).values()]; →   return [];
+it("DG-COMMANDOVER: What a person set or typed, and an agent's whole write as taken then wrote over or left out, is hers to be told of, whether the agent had read it or not; where the write leaves it, nobody is; breaks: Ana moves a box to 90, the agent's command writes the page from its older copy with the box at 150, and neither of them reads a word", () => {
   const FILE = "home.html";
   const ana = { kind: "person" as const, id: "u-ana", name: "Ana", mate: "juno" };
   const pageOf = (left: number, line = "  <p>Soon</p>\n") =>
@@ -2935,19 +2935,23 @@ it("DG-COMMANDOVER: What a person set or typed since the agent read the page, an
     by: ana,
   };
   const page = fileNow(FILE, old, [mine.step]).file!;
-  const over = (read: ReadonlyArray<IdText>, after: string) =>
-    unreadOverwritten({ file: FILE, read, page, steps: [mine], after }).map(({ op, gone }) => [
-      op.id,
-      gone,
-    ]);
-  assert.deepStrictEqual(over([old], pageOf(150)), [[box, false]]);
-  assert.deepStrictEqual(over([old], pageOf(150, "")), [
+  const over = (on: IdText, after: string, saw: number) =>
+    takenBy({
+      file: FILE,
+      page,
+      steps: [mine],
+      after,
+      said: fewestChanges(FILE, [on], after, { seat: "juno", clock: 9 }).ops,
+      saw,
+    }).map(({ op, gone }) => [op.id, gone]);
+  assert.deepStrictEqual(over(old, pageOf(150), 5), [[box, false]]);
+  assert.deepStrictEqual(over(old, pageOf(150, ""), 5), [
     [box, false],
     [para, true],
   ]);
-  assert.deepStrictEqual(over([old, page], pageOf(150)), []);
-  assert.deepStrictEqual(over([], pageOf(150)), []);
-  assert.deepStrictEqual(over([old], pageOf(90)), []);
+  // It read her change and took it all the same: told as well.
+  assert.deepStrictEqual(over(page, pageOf(150, "  <p>By spring</p>\n"), 7), [[box, false]]);
+  assert.deepStrictEqual(over(old, pageOf(90, "  <p>By spring</p>\n"), 5), []);
 });
 
 // witness: apps/server/src/zerops/design/designSteps.ts | const ops = input.said ?? fileOps(file, seen, after, write); → const ops = fileOps(file, seen, after, write);
@@ -2973,19 +2977,20 @@ it("DG-NOTESAID: What a person is told an agent's command put away is what that 
   const page = fileNow(FILE, old, [typed.step]).file!;
   const taken = (on: ReadonlyArray<IdText>, after: string) =>
     fewestChanges(FILE, on, after, { seat: "juno", clock: 9 }).ops;
+  // It read the page before her words.
   const told = (
-    steps: Parameters<typeof unreadOverwritten>[0]["steps"],
+    steps: Parameters<typeof takenBy>[0]["steps"],
     folder: IdText,
     on: IdText,
     after: string,
   ) =>
-    unreadOverwritten({
+    takenBy({
       file: FILE,
-      read: [old],
       page: folder,
       steps,
       after,
       said: taken([old, on], after),
+      saw: 5,
     }).map(({ op, gone }) => [op.id, gone]);
   // A command restyles the box as it stands: it keeps its id and her words.
   const restyled = pageOf(boxOf("Pots", ' class="card"'));

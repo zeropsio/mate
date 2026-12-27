@@ -1218,24 +1218,19 @@ const putAway = (input: AgentWrite, seen: IdText): ReadonlyMap<string, Overwritt
   return lost;
 };
 
+/** An agent's whole write as its take said it, and when its writer last saw the page. */
+type JudgedWrite = AgentWrite & {
+  readonly said: ReadonlyArray<Op>;
+  readonly saw: number;
+};
+
 /**
- * An agent's write (`said`), less what of it would put away a change a person made that stands
- * against it: one made after that agent last saw the page (her steps later than `saw`, the latest
- * version its own conversation read: `lastSaw`), or one it saw but sets back to what
- * stood before it among other changes of its own (a whole write from an old copy). Of the same
- * thing her words, or a look of hers, stand; the rest of the write (its other values, its things
- * and their places) is taken. One that saw her change and changes it otherwise, or does nothing
- * but set hers back (asked to), stands: the later. Of the agent's ops on that thing, the first
- * whose leaving out keeps hers goes; where none alone does, all its values on that thing go.
+ * What people did that an agent's write may meet, and the page as it would stand without it: all
+ * made since it last saw the page, and of what it saw, what is on a thing it names itself (only
+ * that can it set back); never the whole history. A step whose undo leaves no page (a make of it,
+ * a bring back after a removal) is left out; `without` null: nothing to judge by. None: null.
  */
-export const theirsStand = (
-  input: AgentWrite & {
-    readonly said: ReadonlyArray<Op>;
-    readonly saw: number;
-  },
-): ReadonlyArray<Op> => {
-  // What people did that the write may meet: all made since it last saw the page, and of what it
-  // saw, what is on a thing it names itself (only that can it set back). Never the whole history.
+const meetable = (input: JudgedWrite) => {
   const named = new Set(input.said.flatMap(thingsOf));
   const theirs = input.steps.filter(
     ({ step, by }) =>
@@ -1243,8 +1238,7 @@ export const theirsStand = (
       step.file === input.file &&
       (step.clock > input.saw || step.ops.some((op) => thingsOf(op).some((id) => named.has(id)))),
   );
-  if (theirs.length === 0) return input.said;
-  // The page as it would stand without those changes.
+  if (theirs.length === 0) return null;
   const undone = { seat: "saw", clock: Math.max(...theirs.map(({ step }) => step.clock)) + 1 };
   const withoutOf = (some: ReadonlyArray<Mine>) =>
     fileNow(input.file, input.page, [
@@ -1258,8 +1252,33 @@ export const theirsStand = (
         })),
       },
     ]).file;
-  // A step whose undo leaves no page (a make of it, a bring back after a removal) is left out.
   const without = withoutOf(theirs) ?? withoutOf(theirs.filter((one) => withoutOf([one]) !== null));
+  return { theirs, undone, without };
+};
+
+/**
+ * What an agent's write, as taken, puts away of what a person changed, seen or not: hers to be
+ * told of, with the way back, whoever asked for it.
+ */
+export const takenBy = (input: JudgedWrite): ReadonlyArray<Overwritten> => {
+  const met = meetable(input);
+  return met === null || met.without === null ? [] : [...putAway(input, met.without).values()];
+};
+
+/**
+ * An agent's write (`said`), less what of it would put away a change a person made that stands
+ * against it: one made after that agent last saw the page (her steps later than `saw`, the latest
+ * version its own conversation read: `lastSaw`), or one it saw but sets back to what
+ * stood before it among other changes of its own (a whole write from an old copy). Of the same
+ * thing her words, or a look of hers, stand; the rest of the write (its other values, its things
+ * and their places) is taken. One that saw her change and changes it otherwise, or does nothing
+ * but set hers back (asked to), stands: the later. Of the agent's ops on that thing, the first
+ * whose leaving out keeps hers goes; where none alone does, all its values on that thing go.
+ */
+export const theirsStand = (input: JudgedWrite): ReadonlyArray<Op> => {
+  const met = meetable(input);
+  if (met === null) return input.said;
+  const { theirs, undone, without } = met;
   // Nothing to judge by: what she changed since it last saw the page stands, the write's every
   // op on those things left out, deletions and settings alike; the rest goes through.
   if (without === null) {
@@ -1470,20 +1489,6 @@ export const staleWrite = (
       ...(words === undefined || words === "" ? {} : { words }),
     };
   });
-
-/**
- * What a write an agent made put away that none of the versions it read held (`read`): a command's
- * write is asked nothing before it is made, so whoever changed it is told. No version known: none,
- * never on a guess.
- */
-export const unreadOverwritten = (
-  input: AgentWrite & { readonly read: ReadonlyArray<IdText> },
-): ReadonlyArray<Overwritten> => {
-  const [first, ...rest] = input.read.map((seen) => putAway(input, seen));
-  return [...(first ?? [])].flatMap(([key, one]) =>
-    rest.every((other) => other.has(key)) ? [one] : [],
-  );
-};
 
 /** A page as `holdsOp` asks it. */
 interface Shown {

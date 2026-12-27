@@ -2472,10 +2472,15 @@ export function useWordsKept(people: ReadonlyArray<RoomPerson>, room: DesignRoom
         );
       };
       const offered = state.taken === before.taken ? [] : state.taken;
-      for (const { who, met, deleted, broughtBack, backable, ...change } of offered) {
+      for (const { who, met, deleted, broughtBack, backable, agent, ...change } of offered) {
         const { file } = change;
+        // The Mate's own agent with no hand to name is the Mate.
         const by =
-          who.length > 0 ? names(who.map(seatOf)) : (lastAt.current.get(file) ?? "Someone");
+          who.length > 0
+            ? names(who.map(seatOf))
+            : ((agent && mates.own !== null ? mates.nameOf(mates.own) : null) ??
+              lastAt.current.get(file) ??
+              "Someone");
         // The person themself through another Mate is "you", with that Mate's name.
         const me = who.find((one) => one.kind === "person" && one.id === state.personId);
         const self =

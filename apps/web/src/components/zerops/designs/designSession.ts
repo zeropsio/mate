@@ -793,7 +793,13 @@ export interface DesignSessionState {
    * What somebody's change just took of the person's recent work (`ownWork`), and who, where the
    * Mate says it: a new list each time, which a reader says once.
    */
-  readonly taken: ReadonlyArray<WorkTaken & { readonly who: NonNullable<DesignText["who"]> }>;
+  readonly taken: ReadonlyArray<
+    WorkTaken & {
+      readonly who: NonNullable<DesignText["who"]>;
+      /** Taken by the Mate's own agent: named by its hand, else by the Mate. */
+      readonly agent?: true;
+    }
+  >;
   /** The column beside the canvas stands open: layers, components or variables. */
   readonly layersOpen: boolean;
   /** Which page that column shows. */
@@ -3706,20 +3712,27 @@ export function createDesignSession(
             Date.now(),
             (step) => heldSteps.has(step),
           );
-          // The Mate's own agent draws what it was asked to, and an earlier state is brought back whole.
-          // A page taken away tells nobody: a person's doing while no turn of the Mate runs.
-          const asked =
-            text === undefined || anew
-              ? (next.doing ?? null) !== null || next.hands.length > 0
-              : text.by === undefined || text.back !== undefined;
+          // An earlier state brought back whole takes nothing from anybody.
+          const asked = text !== undefined && !anew && text.back !== undefined;
+          // The Mate's own agent's write (found on disk, nobody's through the server) or its taking
+          // a page away (naming nobody) is told as anybody's, by its hand where one wrote there:
+          // she may have asked for it, but an ask is not told from an accident, and a way back
+          // does no harm.
+          const agent =
+            !first &&
+            (text === undefined
+              ? saved.length === 0
+              : text.by === undefined && text.back === undefined);
+          const hand = agent ? (writer ?? whoWrote(next.hands, file)) : null;
           // Offered only where the Mate names another hand than this person's here: a change it names
           // nobody for may be this person's own told back otherwise, and is nobody's to offer. A
           // page another make took the name of went by somebody's hand, named or not.
-          const others = (anew ? (next.removedBy?.get(file)?.who ?? []) : saved).filter(
-            (one) => !mine(one),
-          );
-          if (lost !== null && !asked && (others.length > 0 || anew))
-            taken.push({ ...lost, who: others });
+          const others = [
+            ...(anew ? (next.removedBy?.get(file)?.who ?? []) : saved),
+            ...(hand === null ? [] : [{ kind: "mate" as const, id: hand.name, name: hand.name }]),
+          ].filter((one) => !mine(one));
+          if (lost !== null && !asked && (others.length > 0 || anew || agent))
+            taken.push({ ...lost, who: others, ...(agent ? { agent: true as const } : {}) });
           byFile.set(file, writer?.name ?? (saved.length > 0 ? names(saved) : null));
           if (writer) whoFile.set(file, [{ kind: "mate", id: writer.name, name: writer.name }]);
           else if (saved.length > 0) whoFile.set(file, saved);
