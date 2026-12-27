@@ -110,3 +110,31 @@ it.effect(
       expect((yield* issuedWith(undefined)).engine).toBeUndefined();
     }),
 );
+
+// witness: packages/client-runtime/src/data/adapters/hqMateTicket.ts | now() - silence.sinceMs < SILENCE_TOLD_MS → true
+it.effect(
+  "AD-SILENCE: An ask for a Mate's ticket that Zerops or HQ left unanswered for a minute, extensions counted, says whose silence it is and since its first ask, and any answer of HQ's ends it; breaks: a page paused by a silent Zerops counts seconds as if its Mate were down",
+  () =>
+    Effect.gen(function* () {
+      let nowMs = 0;
+      let answer = new HqError({ kind: "unavailable", code: "zerops_unanswered", message: "v3" });
+      const issuer = mateTicketIssuer(
+        () => ({ mateTicket: () => Promise.reject(answer) }),
+        () => nowMs,
+      );
+      const mate = { orgId: "v1", projectId: "v2" };
+      const said = (atMs: number, ask: "issue" | "extend") =>
+        Effect.suspend(() => {
+          nowMs = atMs;
+          return Effect.flip(issuer[ask](mate));
+        }).pipe(Effect.map((error) => ("unanswered" in error ? error.unanswered : undefined)));
+      expect(yield* said(1_000, "extend")).toBeUndefined();
+      expect(yield* said(61_000, "issue")).toEqual({ by: "zerops", sinceMs: 1_000 });
+      // HQ said no Mate is linked: it answered, so the next silence starts anew, and is HQ's own.
+      answer = new HqError({ kind: "refused", code: "mate_not_connected", message: "v3" });
+      expect(yield* said(62_000, "issue")).toBeUndefined();
+      answer = new HqError({ kind: "unavailable", code: "network", message: "v3" });
+      expect(yield* said(70_000, "issue")).toBeUndefined();
+      expect(yield* said(130_000, "issue")).toEqual({ by: "hq", sinceMs: 70_000 });
+    }),
+);

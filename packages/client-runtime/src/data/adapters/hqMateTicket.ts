@@ -13,6 +13,7 @@ import {
   ConnectionBlockedError,
   ConnectionTransientError,
   type ConnectionAttemptError,
+  type Unanswered,
 } from "../../connection/model.ts";
 import type { IssuedMateTicket, MateTicketIssuerService } from "../../platform/capabilities.ts";
 import { HqError, type HqApi, type HqMateTicket } from "../../zerops/hq/client.ts";
@@ -83,6 +84,20 @@ function extensionErrorOf(cause: unknown): ConnectionAttemptError {
   }
   return verdict;
 }
+
+/**
+ * How long asks for a Mate's ticket go unanswered before a failure says so: past a deploy of HQ's or
+ * a laptop's first seconds awake, far inside what a grant has left when its extensions begin.
+ */
+const SILENCE_TOLD_MS = 60_000;
+
+/** Whose silence left an ask open; null where HQ answered it, or nobody was asked. */
+const silentOf = (cause: unknown): Unanswered["by"] | null =>
+  !(cause instanceof HqError) || cause.kind === "refused" || cause.code === "no_session"
+    ? null
+    : cause.code === "zerops_unanswered"
+      ? "zerops"
+      : "hq";
 
 const NO_HQ = new HqError({
   kind: "unavailable",
@@ -170,6 +185,24 @@ export function mateTicketIssuer(
   /** The answer the latest of those attempts awaits, by project. */
   const askingAnswer = new Map<string, Promise<HqMateTicket>>();
   const keyOf = (orgId: string, projectId: string) => JSON.stringify([orgId, projectId]);
+  /** Since when each project's asks, extensions included, go unanswered, and by whom. */
+  const silences = new Map<string, Unanswered>();
+  /** The failure of an ask, with the silence it belongs to once that has lasted. */
+  const failed = (key: string, cause: unknown, verdict: ConnectionAttemptError) => {
+    const by = silentOf(cause);
+    if (by === null) silences.delete(key);
+    else if (silences.get(key)?.by !== by) silences.set(key, { by, sinceMs: now() });
+    const silence = silences.get(key);
+    return silence === undefined ||
+      verdict._tag === "ConnectionBlockedError" ||
+      now() - silence.sinceMs < SILENCE_TOLD_MS
+      ? verdict
+      : new ConnectionTransientError({
+          reason: verdict.reason,
+          detail: verdict.detail,
+          unanswered: silence,
+        });
+  };
   /** A ticket minted ahead by this HQ, fresh: taken once; else none. */
   const take = (key: string, hq: Ask): { at: number; answer: Promise<HqMateTicket> } | null => {
     const held = primed.get(key);
@@ -209,8 +242,11 @@ export function mateTicketIssuer(
             } else asking.set(key, left);
           }
         },
-        catch: attemptErrorOf,
-      }).pipe(Effect.map(issuedOf)),
+        catch: (cause) => failed(keyOf(orgId, projectId), cause, attemptErrorOf(cause)),
+      }).pipe(
+        Effect.tap(() => Effect.sync(() => silences.delete(keyOf(orgId, projectId)))),
+        Effect.map(issuedOf),
+      ),
     extend: ({ orgId, projectId }) =>
       Effect.tryPromise({
         try: (signal) => {
@@ -218,8 +254,11 @@ export function mateTicketIssuer(
           if (hq === null) throw NO_HQ;
           return hq.mateTicket(projectId, signal, { extend: true });
         },
-        catch: extensionErrorOf,
-      }).pipe(Effect.map(issuedOf)),
+        catch: (cause) => failed(keyOf(orgId, projectId), cause, extensionErrorOf(cause)),
+      }).pipe(
+        Effect.tap(() => Effect.sync(() => silences.delete(keyOf(orgId, projectId)))),
+        Effect.map(issuedOf),
+      ),
     prime: ({ orgId, projectId }) => {
       const hq = hqOf(orgId);
       const key = keyOf(orgId, projectId);

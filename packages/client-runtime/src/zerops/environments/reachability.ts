@@ -9,6 +9,7 @@
  */
 import type { EnvironmentId } from "@t3tools/contracts";
 
+import type { Unanswered } from "../../connection/model.ts";
 import type { AbsenceEvidence } from "../knowledge/known.ts";
 import { serviceStands, type ProjectStatus, type ServiceStatus } from "../platformStatus.ts";
 import { MINIMUM_MATE_SERVER_VERSION, mateServerCompatibility } from "../serverCompatibility.ts";
@@ -67,7 +68,11 @@ export type Reachability =
   | { readonly kind: "no-address"; readonly reason: NoOriginReason }
   | { readonly kind: "address-unreachable" }
   | { readonly kind: "container"; readonly container: ContainerReachability }
-  | { readonly kind: "waiting-for-zerops" }
+  /**
+   * Zerops or HQ gives no answer, so the person's access is unchecked: a wait that ends by itself.
+   * `sinceMs` where it was the link's own asks that went unanswered.
+   */
+  | { readonly kind: "unanswered"; readonly by: Unanswered["by"]; readonly sinceMs?: number }
   | {
       readonly kind: "retrying";
       readonly retryAtMs: number;
@@ -235,7 +240,14 @@ export function selectReachability(
   }
   // 8
   if (credential.kind === "waiting" && credential.on === "zerops") {
-    return { kind: "waiting-for-zerops" };
+    return { kind: "unanswered", by: "zerops" };
+  }
+  if (
+    held &&
+    (link.phase === "backoff" || link.phase === "connecting") &&
+    link.unanswered !== undefined
+  ) {
+    return { kind: "unanswered", ...link.unanswered };
   }
   // 9
   if (credential.kind === "backoff") {
@@ -460,8 +472,10 @@ export function reachabilityPhrase(
       ]);
     case "container":
       return containerPhrase(verdict.container, context.mateName);
-    case "waiting-for-zerops":
-      return phrase("Zerops isn't answering. This Mate reconnects when it's back.");
+    case "unanswered":
+      return phrase(
+        `${verdict.by === "zerops" ? "Zerops isn't" : "Mate's servers aren't"} answering. This Mate reconnects when it's back.`,
+      );
     case "retrying":
       return phrase(
         `${CAUSE[verdict.last.kind]} Trying again in ${secondsUntil(verdict.retryAtMs, context.nowMs)} s.`,

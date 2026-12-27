@@ -81,6 +81,23 @@ export function mateUnreachableWords(
   return `${name} ${reconnecting ? "is reconnecting" : "isn't answering"}${since === undefined ? "" : ` since ${formatDayAwareTimestamp(since, timestampFormat, Date.now(), "within")}`}.`;
 }
 
+/** A silence that leaves the person's access unchecked: whose, and since when ("14:05"). */
+export function accessUncheckedWords(
+  by: "zerops" | "hq",
+  sinceMs: number,
+  nowMs: number,
+  timestampFormat: TimestampFormat = "locale",
+): string {
+  const since = formatDayAwareTimestamp(
+    new Date(sinceMs).toISOString(),
+    timestampFormat,
+    nowMs,
+    "within",
+  );
+  // The settings call HQ "Mate's servers"; no sentence a person reads names HQ.
+  return `${by === "zerops" ? "Zerops hasn't" : "Mate's servers haven't"} answered since ${since}, so your access can't be checked.`;
+}
+
 /**
  * How long a Mate may be away before its row says it isn't answering: an update's restart is back
  * within it (run 2 measured 23 s).

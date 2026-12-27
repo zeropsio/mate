@@ -103,10 +103,13 @@ const isConnectionBlockedError = Schema.is(ConnectionBlockedError);
 
 /** Region L as the supervisor publishes it; null for a block that names no reason. */
 function linkPhaseOf(state: SupervisorConnectionState): LinkPhase | null {
-  const hqWords =
-    state.lastFailure?._tag === "ConnectionTransientError" ? state.lastFailure.hqWords : undefined;
+  const { hqWords, unanswered } =
+    state.lastFailure?._tag === "ConnectionTransientError"
+      ? state.lastFailure
+      : { hqWords: undefined, unanswered: undefined };
   const unavailable = {
     ...(hqWords === undefined ? {} : { unavailableReason: hqWords }),
+    ...(unanswered === undefined ? {} : { unanswered }),
     ...(state.lastFailure?.reason === "mate-not-linked" ? { noLink: true as const } : {}),
     ...(state.lastFailure?.reason === "mate-restarting"
       ? { mateClosed: "restart" as const }

@@ -133,3 +133,30 @@ it("EN18: A Mate reads update-required or update-unavailable only from a descrip
   const again = at(unread, { type: "TICK" }, retryAtMs);
   expect(runs(again.effects)).toEqual(["exchange"]);
 });
+
+// witness: packages/client-runtime/src/zerops/environments/reachability.ts | link.unanswered !== undefined → false
+it("EN-UNCHECKED: A held Mate whose link fails because Zerops or HQ leaves its access unchecked is said to wait for them, while it waits for the next try and during it; breaks: the page counts down to a reconnect as if the Mate were down", () => {
+  const unanswered = { by: "zerops", sinceMs: 1_000 } as const;
+  const verdict = (link: EnvironmentMachine["link"]) =>
+    selectReachability(
+      {
+        ...exchanging().machine,
+        credential: {
+          kind: "held",
+          environmentId: ENV_A,
+          installed: true,
+          staleBlock: false,
+          rereading: null,
+        },
+        link,
+      },
+      ENV_A,
+    );
+  for (const link of [
+    { phase: "backoff", retryAtMs: 9_000, unanswered },
+    { phase: "connecting", unanswered },
+  ] as const) {
+    expect(verdict(link)).toEqual({ kind: "unanswered", ...unanswered });
+  }
+  expect(verdict({ phase: "backoff", retryAtMs: 9_000 })).not.toMatchObject({ kind: "unanswered" });
+});

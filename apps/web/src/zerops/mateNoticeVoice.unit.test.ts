@@ -123,3 +123,28 @@ it("CDS-STOPPED-BY: A stopped Mate's notice names who stopped it and when, today
   expect(headline("itself")).toBe("Ana stopped itself at 2:14 PM.");
   expect(headline(undefined)).toBe("Ana is stopped.");
 });
+
+// witness: apps/web/src/zerops/mateNoticeVoice.ts | if (reachability.sinceMs !== undefined) → if (false)
+it("CDS-ACCESS-UNCHECKED: A page paused because Zerops or HQ gives no answer says who has been silent since when and that it comes back by itself, with nothing to press, on the stage and over an open conversation; breaks: a silent Zerops reads as the Mate reconnecting in 8 s", () => {
+  const sinceMs = new Date(2026, 11, 27, 14, 5).getTime();
+  for (const conversationShown of [false, true]) {
+    for (const [by, name] of [
+      ["zerops", "Zerops hasn't"],
+      ["hq", "Mate's servers haven't"],
+    ] as const) {
+      const voice = mateNoticeVoice({
+        reachability: { kind: "unanswered", by, sinceMs },
+        conversationShown,
+        mateName: "Wren",
+        nowMs: new Date(2026, 11, 27, 14, 20).getTime(),
+        timestampFormat: "24-hour",
+      });
+      expect(voice).toMatchObject({
+        surface: conversationShown ? "banner" : "stage",
+        headline: `${name} answered since 14:05, so your access can't be checked.`,
+        secondary: "This page comes back by itself.",
+        actions: [],
+      });
+    }
+  }
+});

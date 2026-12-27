@@ -440,7 +440,7 @@ export function arrivalHoldsThrough(
   switch (reachability.kind) {
     case "resolving":
     case "ready":
-    case "waiting-for-zerops":
+    case "unanswered":
       return true;
     case "connecting":
       // A wait on its access or its presence is a wait on Zerops, never its link not answering.

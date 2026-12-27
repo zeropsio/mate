@@ -111,6 +111,10 @@ export class ConnectionTransientError extends Schema.TaggedError<ConnectionTrans
     detail: Schema.String,
     /** The part of `detail` HQ itself sent, where HQ refused with words; the web's own fallbacks are only `detail`. */
     hqWords: Schema.optionalKey(Schema.String),
+    /** Whose silence keeps the person's access unchecked, and since when (`SILENCE_TOLD_MS`). */
+    unanswered: Schema.optionalKey(
+      Schema.Struct({ by: Schema.Literals(["zerops", "hq"]), sinceMs: Schema.Number }),
+    ),
     traceId: Schema.optionalKey(Schema.String),
   },
 ) {
@@ -118,6 +122,7 @@ export class ConnectionTransientError extends Schema.TaggedError<ConnectionTrans
     return this.detail;
   }
 }
+export type Unanswered = NonNullable<ConnectionTransientError["unanswered"]>;
 
 export class ConnectionBlockedError extends Schema.TaggedError<ConnectionBlockedError>()(
   "ConnectionBlockedError",

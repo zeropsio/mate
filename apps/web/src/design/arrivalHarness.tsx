@@ -156,6 +156,9 @@ interface HarnessState {
   readonly birth?: BirthMomentId;
 }
 
+/** 14:05 of the day the voices' `nowMs: 0` falls in. */
+const SILENT_SINCE_MS = new Date(1970, 0, 1, 14, 5).getTime();
+
 // Every source-backed recovery/refusal copy branch joins the same production composition.
 const linkFixtures: ReadonlyArray<readonly [string, Reachability | null]> = [
   ["immediate-opening", null],
@@ -177,7 +180,9 @@ const linkFixtures: ReadonlyArray<readonly [string, Reachability | null]> = [
   ],
   ["update-unavailable", { kind: "update-unavailable" }],
   ["no-address", { kind: "no-address", reason: "subdomain-off" }],
-  ["zerops-unavailable", { kind: "waiting-for-zerops" }],
+  ["zerops-unavailable", { kind: "unanswered", by: "zerops" }],
+  ["access-unchecked-zerops", { kind: "unanswered", by: "zerops", sinceMs: SILENT_SINCE_MS }],
+  ["access-unchecked-hq", { kind: "unanswered", by: "hq", sinceMs: SILENT_SINCE_MS }],
   ["not-answering", { kind: "not-answering", overdue: false }],
   ["not-answering-last-known", { kind: "not-answering", overdue: true }],
   [

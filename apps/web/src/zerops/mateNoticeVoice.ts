@@ -113,7 +113,7 @@ export const comingSentenceOf = (input: MateArrivalNoticeInput) =>
   mateArrivalNotice(input).secondary;
 
 import type { MateRecovery, RecoveryNotice } from "@t3tools/client-runtime/data";
-import { mateUnreachableWords } from "./lastKnownMate.logic";
+import { accessUncheckedWords, mateUnreachableWords } from "./lastKnownMate.logic";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
 import { mateNoticeDecision } from "@t3tools/client-runtime/data";
 import { serviceStands } from "@t3tools/client-runtime/zerops/platformStatus";
@@ -396,7 +396,19 @@ export function mateNoticeVoice(
         "sleep",
         actions,
       );
-    case "waiting-for-zerops":
+    case "unanswered":
+      if (reachability.sinceMs !== undefined)
+        return say(
+          accessUncheckedWords(
+            reachability.by,
+            reachability.sinceMs,
+            input.nowMs,
+            input.timestampFormat,
+          ),
+          "This page comes back by itself.",
+          "sleep",
+          actions,
+        );
       return say(
         `${name} can't reach Zerops.`,
         "The connection will resume when Zerops answers.",

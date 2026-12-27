@@ -17,7 +17,7 @@
 import type { ProjectStatus, ServiceStatus } from "../platformStatus.ts";
 import type { EnvironmentId } from "@t3tools/contracts";
 
-import type { ConnectionBlockedReason } from "../../connection/model.ts";
+import type { ConnectionBlockedReason, Unanswered } from "../../connection/model.ts";
 import type { Instant } from "./exchange.ts";
 import type { MateClosed } from "./containerMachine.ts";
 import type { DescriptorUpdateRead } from "./descriptor.ts";
@@ -94,6 +94,8 @@ export type LinkPhase =
   | {
       readonly phase: "connecting";
       readonly unavailableReason?: string;
+      /** Whose silence keeps the person's access unchecked (`ConnectionTransientError.unanswered`). */
+      readonly unanswered?: Unanswered;
       readonly noLink?: true;
       readonly mateClosed?: MateClosed;
     }
@@ -102,6 +104,7 @@ export type LinkPhase =
       readonly phase: "backoff";
       readonly retryAtMs: number | null;
       readonly unavailableReason?: string;
+      readonly unanswered?: Unanswered;
       /** HQ holds no live link to this Mate's container (its ticket answer `no-link`). */
       readonly noLink?: true;
       /** The Mate closed this tab's socket on purpose (`1012`): it announces a restart or its update. */
