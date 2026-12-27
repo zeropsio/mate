@@ -425,21 +425,20 @@ export const readFrom = (
 };
 
 /**
- * The readings a write of `file` by the conversations `writers` may have been made on: theirs, in
- * whichever turn, where one of them read the file; else every conversation's, the oldest
- * plausible, never only the page as it stands. Writers not known (null, none): every reading.
+ * The readings a write of a page by the conversations `writers` may have been made on: theirs
+ * alone, in whichever turn (their bare keys included: they began writing then); another
+ * conversation's reading says nothing of what this one saw. Writers not known (null, none): every
+ * reading.
  */
-export const readsFor = (
-  reads: Reads,
-  file: string,
-  writers: ReadonlySet<string> | null,
-): Reads => {
-  if (writers === null || writers.size === 0) return reads;
-  const from = Object.fromEntries(
-    Object.entries(reads.from).filter(([key]) => writers.has(key.split("\n")[0]!)),
-  );
-  return readingsOf({ ...reads, from }, file).length > 0 ? { ...reads, from } : reads;
-};
+export const readsFor = (reads: Reads, writers: ReadonlySet<string> | null): Reads =>
+  writers === null || writers.size === 0
+    ? reads
+    : {
+        ...reads,
+        from: Object.fromEntries(
+          Object.entries(reads.from).filter(([key]) => writers.has(key.split("\n")[0]!)),
+        ),
+      };
 
 /**
  * The page an agent's whole write of `file` belongs to: where the page it read went when it was

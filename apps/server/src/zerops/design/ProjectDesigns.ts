@@ -1269,7 +1269,14 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         // What its readers saw: what its own conversation read, in any turn; where it read nothing
         // of this file, any.
         const reads = readsOf(recorded.get(name) ?? record);
-        const its = readsFor(reads, file, writers);
+        const its = readsFor(reads, writers);
+        // Where its calls began: those of its own conversation, where that is known.
+        const starts =
+          writers === null || writers.size === 0
+            ? openStarts(name, reads)
+            : [...calls.values(), ...(endedSince.get(name) ?? [])].flatMap((call) =>
+                writers.has(call.conversation) ? [call.at.get(name) ?? reads.at] : [],
+              );
         // A write of a name whose page was named apart after its reading of it ended belongs to
         // the page where it went (`drawnOn`); one never read, or read after, to the page the name
         // has now. The name's own page is then written back as the steps leave it.
@@ -1295,7 +1302,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           for (const held of readVersions(
             its,
             file,
-            openStarts(name, reads),
+            starts,
             own.length === 0 ? undefined : Math.max(...own.map(({ step }) => step.clock)),
           ).filter(({ id }, _, all) => id !== null || all.every((one) => one.id === null))) {
             const text = yield* Effect.option(idTextOf(file, held));
@@ -1375,7 +1382,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
               .map((call) => call.at.get(name)),
           );
         const texts = anew && !onWhat.includes(null) ? [...onWhat, null] : onWhat;
-        const seen = read.length > 0 ? readSeen(its, file, openStarts(name, reads)) : undefined;
+        const seen = read.length > 0 ? readSeen(its, file, starts) : undefined;
         // A file removed whole goes as the folder held it then: an rm reads nothing, so its drop
         // names every thing that stood there, never only what a reading once saw (SAVES-OPS §3).
         const removed =
