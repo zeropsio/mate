@@ -670,22 +670,35 @@ export function roomOffsets(
   const out: Record<NodeId, readonly [number, number]> = {};
   const start = (box: Box) => (axis === "row" ? box.x : box.y);
   const size = (box: Box) => (axis === "row" ? box.width : box.height);
+  // One line, read either way: forward, or backward (right to left, a reversed row or column),
+  // where each stands before the one ahead of it and the room opens from the far end.
   const oneLine = slots.every(
     (slot, index) => index === 0 || start(slot.box) >= start(slots[index - 1]!.box) - 0.5,
   );
-  if (oneLine && slots.length > 0) {
+  const backward =
+    !oneLine &&
+    slots.every(
+      (slot, index) => index === 0 || start(slot.box) <= start(slots[index - 1]!.box) + 0.5,
+    );
+  if ((oneLine || backward) && slots.length > 0) {
+    const end = (box: Box) => start(box) + size(box);
     const gaps = slots
       .slice(1)
-      .map((slot, index) => start(slot.box) - (start(slots[index]!.box) + size(slots[index]!.box)));
+      .map((slot, index) =>
+        backward
+          ? start(slots[index]!.box) - end(slot.box)
+          : start(slot.box) - end(slots[index]!.box),
+      );
     const gap = gaps.length > 0 ? Math.max(0, gaps.reduce((a, b) => a + b, 0) / gaps.length) : 0;
     const room =
       at === null ? 0 : moving.reduce((sum, slot) => sum + size(slot.box), 0) + gap * moving.length;
-    let cursor = start(slots[0]!.box);
+    const way = backward ? -1 : 1;
+    let cursor = backward ? end(slots[0]!.box) : start(slots[0]!.box);
     staying.forEach((slot, index) => {
-      if (index === before) cursor += room;
-      const shift = cursor - start(slot.box);
+      if (index === before) cursor += way * room;
+      const shift = (backward ? cursor - size(slot.box) : cursor) - start(slot.box);
       if (Math.abs(shift) > 0.5) out[slot.node] = axis === "row" ? [shift, 0] : [0, shift];
-      cursor += size(slot.box) + gap;
+      cursor += way * (size(slot.box) + gap);
     });
     return out;
   }

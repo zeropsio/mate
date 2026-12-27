@@ -101,7 +101,7 @@ import { BRING_PAGE_ACT } from "../io/BringPage";
 import { PLAY_ACTS } from "../io/playing";
 import { actIn, TOOL_ACTS, ZOOM_ACTS } from "./viewActs";
 import { layoutGuidesShown, rulersShown } from "./aids/aidsShown";
-import { intersects, lieOf, unionOf } from "./geometry";
+import { intersects, lieOf, readsReversed, unionOf } from "./geometry";
 import { unwrapEdits, wrapEdits } from "./wrapPlaced";
 import {
   innerElement,
@@ -742,8 +742,17 @@ export async function nudge(store: DesignSessionStore, dx: number, dy: number, h
       order(store, presses.down > 0 ? 1 : -1, false, columns * Math.abs(presses.down), hold);
     return;
   }
-  const along = layout === "row" || layout === "grid" ? presses.across : presses.down;
-  if (along !== 0) order(store, along > 0 ? 1 : -1, false, Math.abs(along), hold);
+  const across = layout === "row" || layout === "grid";
+  const along = across ? presses.across : presses.down;
+  if (along === 0) return;
+  // Where its parent lays its children the other way (right to left, a reversed row or column),
+  // the arrow steps the way it points, as a pull there does (`readsReversed`); flow never does.
+  const siblings =
+    layout !== "flow" && parent && tree
+      ? await looksOf(store, nodes.screen, tree.nodes.get(parent)?.children ?? [])
+      : [];
+  const back = readsReversed(siblings, across ? "row" : "column");
+  order(store, along > 0 !== back ? 1 : -1, false, Math.abs(along), hold);
 }
 
 /** The last ⌘D's copies and where what they copy stood, while they are what is selected. */
