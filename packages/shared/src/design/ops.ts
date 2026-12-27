@@ -394,6 +394,12 @@ const indentLines = (html: string, indent: string) =>
     .map((line, index) => (index === 0 || line === "" ? line : `${indent}${line}`))
     .join("\n");
 
+/**
+ * The indentation a parent's children stood at on their own lines, kept as a fold takes them out:
+ * laid back into it emptied they stand there again, never at the file's own step.
+ */
+const emptied = new WeakMap<El, string>();
+
 /** An element taken out of its parent with the blanks its lines leave; its ids leave the page. */
 function cut(doc: Doc, el: El): void {
   const parent = el.parent!;
@@ -401,6 +407,7 @@ function cut(doc: Doc, el: El): void {
   let before = parent.kids[at - 1] as string;
   let after = parent.kids[at + 1] as string;
   if (ownLines(doc, parent, el)) {
+    if (!emptied.has(parent)) emptied.set(parent, leadOf(doc, parent, el)!);
     before = before.replace(/[ \t]*$/u, "");
     after = after.replace(/^[ \t]*\n/u, "");
   } else if (/[ \t]$/u.test(before) && /^\s/u.test(after)) {
@@ -552,7 +559,7 @@ function place(
       const separator = before.length > 0 && !before.endsWith("\n") ? "\n" : "";
       splice = (made) => parent.kids.splice(0, 1, separator, ...joined(made, ""), inner);
     } else if (inner.trim() === "" && inner.includes("\n")) {
-      const indent = lineIndentOf(doc, parent) + doc.unit;
+      const indent = emptied.get(parent) ?? lineIndentOf(doc, parent) + doc.unit;
       piece = indentLines(block, indent);
       splice = (made) => parent.kids.splice(0, 1, `\n${indent}`, ...joined(made, ""), inner);
     } else if (/\n[ \t]*$/u.test(inner) && inner.trim() !== "") {
