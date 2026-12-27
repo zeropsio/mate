@@ -121,7 +121,7 @@ function webInputs(ref: string, paths: string[], label: string): ReadonlySet<str
   git("archive", "--format=tar", `--output=${archive}`, ref);
   NodeChildProcess.execFileSync("tar", ["-xf", archive, "-C", tree]);
   const inventory = git("ls-tree", "-r", "--name-only", "-z", ref).split("\0").filter(Boolean);
-  const graph = buildGateGraph(tree, new Map(), paths);
+  const graph = buildGateGraph(tree, new Map(), paths, true);
   return webBuildInputs(tree, [...inventory, ...paths], graph);
 }
 

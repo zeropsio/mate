@@ -203,6 +203,7 @@ export function buildRelatedFileGraph(
   previous: ReadonlyMap<string, string> = new Map(),
   maxDepth = Infinity,
   stoppedAt: ReadonlyArray<string> = [],
+  landed = false,
 ) {
   const stopped = new Set(stoppedAt.filter((path) => !documentation(path)));
   candidates = [...candidates];
@@ -457,12 +458,13 @@ export function buildRelatedFileGraph(
       if (!sourceFile.test(file)) continue;
       const parsed = parseSync(file, source, parserOptions);
       if (parsed.errors.length) throw new Error(`${file}: ${parsed.errors[0]!.message}`);
-      // Only the text that runs needs a declaration: a base text, the last one of a deleted test, is
-      // read for its edges.
+      // Only the text that runs here needs a declaration: a base text, or a landed commit's tree, was
+      // checked against its own declarations and is read for its edges.
       if (
         /\.(?:test|spec)\.[cm]?[jt]sx?$/u.test(file) &&
         NodeFS.existsSync(NodePath.join(root, file)) &&
         source === sources(file).at(-1) &&
+        !landed &&
         hasFileReads(parsed.program) &&
         !Object.hasOwn(fileReadInputs, file)
       )
@@ -926,6 +928,7 @@ export function buildGateGraph(
   root: string,
   previous: ReadonlyMap<string, string> = new Map(),
   stoppedAt?: ReadonlyArray<string>,
+  landed = false,
 ) {
   const workspace = Object.freeze(
     workspacePackages(root).map((pkg) =>
@@ -940,10 +943,10 @@ export function buildGateGraph(
   const related =
     stoppedAt && !stoppedAt.some((path) => !documentation(path) && !packageManifest(path))
       ? undefined
-      : buildRelatedFileGraph(root, units, previous, Infinity, stoppedAt);
+      : buildRelatedFileGraph(root, units, previous, Infinity, stoppedAt, landed);
   // Stage inputs are read for every diff, a docs- or manifest-only one too: without unit roots the
   // graph parses only the files whose imports are asked for.
-  const files = related ?? buildRelatedFileGraph(root, [], previous);
+  const files = related ?? buildRelatedFileGraph(root, [], previous, Infinity, [], landed);
   return Object.freeze({ root, workspace, units, related, files, previous });
 }
 

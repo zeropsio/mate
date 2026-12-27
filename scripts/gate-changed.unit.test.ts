@@ -237,7 +237,7 @@ it("GA38: A whole's part checks its items with the sentences, touched files, own
 });
 
 // witness: scripts/gate-changed.ts | source === sources(file).at(-1) && → true &&
-it("GA-READS-ENDED: A test that stops reading files needs no declaration for its base text, and one that reads them does; breaks: a test loses its only file read and the gate is red until a declaration nobody needs comes back", () => {
+it("GA-READS-ENDED: A test that stops reading files needs no declaration for its base text or for a landed commit's tree, and one that reads them does; breaks: a test loses its only file read and the gate, or every web release after it, is red until a declaration nobody needs comes back", () => {
   const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "gate-reads-"));
   try {
     for (const directory of ["apps/app/src", "packages", "infra"])
@@ -249,6 +249,7 @@ it("GA-READS-ENDED: A test that stops reading files needs no declaration for its
     expect(() => buildGateGraph(root, new Map([[test, reads]]))).not.toThrow();
     NodeFS.writeFileSync(NodePath.join(root, test), reads);
     expect(() => buildGateGraph(root)).toThrow("need a declaration");
+    expect(() => buildGateGraph(root, new Map(), [test], true)).not.toThrow();
   } finally {
     NodeFS.rmSync(root, { recursive: true, force: true });
   }
