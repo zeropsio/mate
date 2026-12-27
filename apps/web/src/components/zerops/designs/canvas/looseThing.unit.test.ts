@@ -6,6 +6,7 @@ import { looseThingOf } from "@t3tools/shared/design/loose";
 import { readScreen } from "@t3tools/shared/design/tree";
 
 import { createDesignSession } from "../designSession";
+import { newScreenAt } from "./screenCopies";
 import type { DesignSource } from "../source";
 
 const RECT = "rectangle.html";
@@ -111,4 +112,34 @@ it("CNV-LOOSETEXT: A text made on the empty ground is a loose thing whose page i
 
   store.getState().setEditingText(null);
   expect(head()).toMatchObject({ width: 196, height: 24 });
+});
+
+// witness: apps/web/src/components/zerops/designs/designSession.ts | set({ selection: thingsChosen(get().files, selection), editingText: null }); → set({ selection, editingText: null });
+it("CNV-LOOSE-CHOSEN: A thing drawn on the empty ground is chosen as the thing, never as its page, right after it is drawn and again after an undo and a redo; breaks: a rectangle just drawn shows the page's panel and no handles, so it cannot be coloured or sized", () => {
+  const told = mateNamedFiles();
+  const source: DesignSource = {
+    path: "app/design/fernwood",
+    state: "live",
+    files: new Map([["design.json", told("design.json", "{}")]]),
+    assets: new Map(),
+    mayEdit: true,
+    order: { seat: "juno", clock: 0 },
+    hands: [],
+    write: () => new Promise(() => {}),
+    putAsset: () => Promise.reject(new Error("no pictures here")),
+  };
+  const store = createDesignSession(source);
+  store.getState().sync(source);
+  const body = rectangle.slice(rectangle.indexOf("<div"), rectangle.indexOf("</div>") + 6);
+  const file = newScreenAt(
+    store,
+    { x: 400, y: 300, width: 120, height: 80 },
+    { title: "Rectangle", body },
+  )!;
+  const thing = () => looseThingOf(readScreen(store.getState().files.get(file)!.text), null);
+  expect(store.getState().selection).toEqual({ kind: "nodes", screen: file, nodes: [thing()] });
+
+  store.getState().undoChange();
+  store.getState().redoChange();
+  expect(store.getState().selection).toMatchObject({ kind: "nodes", nodes: [thing()] });
 });

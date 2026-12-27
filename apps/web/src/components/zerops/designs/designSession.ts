@@ -1864,6 +1864,27 @@ export function createDesignSession(
     return read;
   };
   const treeOf = (text: string): ScreenTree => sourceOf(text).tree;
+  /**
+   * A chosen page that is a loose thing (`looseThingOf`) is its thing: however it is chosen
+   * (drawn, made, pasted, an undo or a redo, the marquee, the list, ⌘A), nobody chooses the paper
+   * of one. Pages chosen with others that are pages stay pages; the same choice stays itself.
+   */
+  const thingsChosen = (
+    files: ReadonlyMap<string, DesignText>,
+    selection: CanvasSelection,
+  ): CanvasSelection => {
+    if (selection.kind !== "screens" || selection.screens.length === 0) return selection;
+    const theme = files.get(THEME_FILE)?.text ?? null;
+    const things: ChosenOnPage[] = [];
+    for (const screen of selection.screens) {
+      const text = files.get(screen)?.text;
+      const node = text === undefined ? null : looseThingOf(treeOf(text), theme);
+      if (node === null) return selection;
+      things.push({ screen, nodes: [node] });
+    }
+    const [first, ...also] = things;
+    return { kind: "nodes", ...first!, ...(also.length > 0 ? { also } : {}) };
+  };
 
   /**
    * Each screen's head (its width, height, device) as its text names it, for laying all of them
@@ -2644,6 +2665,7 @@ export function createDesignSession(
           selection =
             screensLeft.length > 0 ? { ...selection, screens: screensLeft } : NOTHING_SELECTED;
       }
+      selection = thingsChosen(files, selection);
       // What the pointer rests on is asked again at its next move: a changed page may hold
       // something else there now, or nothing.
       const hover =
@@ -3243,7 +3265,8 @@ export function createDesignSession(
       const placesBefore = state.places;
       queue(undos.map((one) => ({ ...one, change: inverse.id })));
       keepNamed();
-      if (change.chosen !== undefined) set({ selection: chosenAgain(change) });
+      if (change.chosen !== undefined)
+        set({ selection: thingsChosen(get().files, chosenAgain(change)) });
       // What it brings back or takes away again is said to the others at once, as any change of the
       // hand is.
       for (const file of files) {
@@ -3798,7 +3821,7 @@ export function createDesignSession(
       },
       select: (selection) => {
         fitWaiting = null;
-        set({ selection, editingText: null });
+        set({ selection: thingsChosen(get().files, selection), editingText: null });
       },
       setHover: (hover) => {
         const was = get().hover;

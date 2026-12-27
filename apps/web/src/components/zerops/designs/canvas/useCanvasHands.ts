@@ -68,7 +68,7 @@ import {
   type LandingTarget,
 } from "./landing";
 import { drawMark } from "./drawMark";
-import { loosePageOf, thingChosen } from "./loosePages";
+import { loosePageOf, loosePagesChosen } from "./loosePages";
 import { inheritedLook } from "@t3tools/shared/design/inherited";
 import { NEW_TEXT } from "./newText";
 import { putNote } from "./putNote";
@@ -1076,13 +1076,13 @@ export function useCanvasHands(
         // let go. Only what is gone, or cannot be read again, ends it, and that is said.
         const start = async (): Promise<Gesture | null> => {
           const picked = selectedNodes();
-          // A loose thing is pulled as its page is: whole, never cut away by it (⌥: a copy).
-          const loose = loosePageOf(s(), picked);
+          // Loose things are pulled as their pages are: whole, never cut away (⌥: copies).
+          const loose = loosePagesChosen(s());
           if (loose !== null)
             return {
               kind: "screens",
               from: press.from,
-              screens: [loose],
+              screens: loose,
               duplicate: press.duplicate,
             };
           return picked
@@ -1991,6 +1991,19 @@ export function useCanvasHands(
             settlePress(press, "none", false);
             return;
           }
+          // A press on one of what is chosen on another page keeps them all for its drag; ended
+          // without one, it chooses the one pressed.
+          if (
+            !shift &&
+            current.kind === "nodes" &&
+            current.also?.some((page) => page.screen === at.file && page.nodes.includes(node))
+          ) {
+            settlePress(press, s().mayEdit ? "move" : "none", alt, undefined, {
+              screen: at.file,
+              node,
+            });
+            return;
+          }
           const nodes = wasSelected.includes(node)
             ? wasSelected
             : shift
@@ -2518,14 +2531,10 @@ export function useCanvasHands(
           return;
         case "screens":
           if (drag?.kind === "screens" && done.duplicate) {
-            const things = s().selection.kind === "nodes";
-            const copies = copyScreens(store, done.screens, (_, place) => ({
+            copyScreens(store, done.screens, (_, place) => ({
               x: place.x + drag.by.x,
               y: place.y + drag.by.y,
             }));
-            // A loose thing's copy is chosen as the thing was: its fill, not its page.
-            const chosen = things ? thingChosen(s(), copies) : null;
-            if (chosen) s().select(chosen);
           } else if (
             drag?.kind === "screens" &&
             done.screens.length === 1 &&
@@ -2967,12 +2976,8 @@ export function useCanvasHands(
         files: pages.flatMap((page) => page.changes),
       });
       // Made (a change of files alone answers no selection): what stands loose is chosen.
-      if (!pages.every((page) => s().files.has(page.file))) return;
-      const chosen = thingChosen(
-        s(),
-        pages.map((page) => page.file),
-      );
-      if (chosen) s().select(chosen);
+      if (pages.every((page) => s().files.has(page.file)))
+        s().select({ kind: "screens", screens: pages.map((page) => page.file) });
     };
 
     /**

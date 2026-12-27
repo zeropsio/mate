@@ -160,19 +160,14 @@ export function loosePageOf(
   return tree && looseThingOf(tree, theme) === chosen!.nodes[0] ? chosen!.screen : null;
 }
 
-/** A loose page's thing, chosen as the person chose the page's copy (made by a drag with ⌥). */
-export function thingChosen(
-  session: DesignSession,
-  screens: ReadonlyArray<string>,
-): CanvasSelection | null {
-  const theme = session.files.get(THEME_FILE)?.text ?? null;
-  const chosen = screens.flatMap((screen) => {
-    const tree = session.tree(screen);
-    const node = tree && looseThingOf(tree, theme);
-    return node ? [{ screen, nodes: [node] }] : [];
-  });
-  const [first, ...also] = chosen;
-  return first === undefined || chosen.length !== screens.length
-    ? null
-    : { kind: "nodes", ...first, ...(also.length > 0 ? { also } : {}) };
+/**
+ * The pages of the loose things chosen, where every chosen thing is a loose thing alone (one, or
+ * several chosen together across their pages); null otherwise. They move, copy and go as pages.
+ */
+export function loosePagesChosen(session: DesignSession): ReadonlyArray<string> | null {
+  const { selection } = session;
+  if (selection.kind !== "nodes") return null;
+  const chosen = [selection, ...(selection.also ?? [])];
+  const pages = chosen.map((one) => loosePageOf(session, one));
+  return pages.every((page) => page !== null) ? (pages as ReadonlyArray<string>) : null;
 }

@@ -13,7 +13,6 @@ import { isSvgText, svgIn } from "@t3tools/shared/design/io/svgIn";
 import { failureWords } from "@t3tools/shared/failureWords";
 
 import type { Point } from "@t3tools/shared/design/model";
-import { thingChosen } from "../canvas/loosePages";
 import { newScreenChanges } from "../canvas/screenCopies";
 import { screenBox, type DesignSessionStore, type FileChange } from "../designSession";
 import { screenFile } from "../screenFiles";
@@ -478,9 +477,8 @@ async function bringPicture(
       },
     );
     session.changeDesign({ files: changes });
-    const chosen = thingChosen(store.getState(), [made]);
-    if (!chosen) return false;
-    store.getState().select(chosen);
+    if (!store.getState().files.has(made)) return false;
+    store.getState().select({ kind: "screens", screens: [made] });
     justMade.set(store, store.getState().selection);
     return true;
   }

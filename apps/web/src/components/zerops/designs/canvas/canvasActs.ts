@@ -110,7 +110,7 @@ import {
   wordsChangedHere,
   wordsEverywhere,
 } from "./instanceSets";
-import { loosePageOf, thingChosen } from "./loosePages";
+import { loosePagesChosen } from "./loosePages";
 import { addScreen, copyScreens } from "./screenCopies";
 import { focusCanvas, focusProperties, focusProperty } from "./canvasFocus";
 
@@ -609,9 +609,9 @@ export async function nudge(store: DesignSessionStore, dx: number, dy: number, h
   const state = store.getState();
   // Selected screens are nudged on the canvas, as their elements are inside them; a loose thing
   // with its page.
-  const loose = loosePageOf(state, picked(state));
   const screens =
-    loose !== null ? [loose] : state.selection.kind === "screens" ? state.selection.screens : null;
+    loosePagesChosen(state) ??
+    (state.selection.kind === "screens" ? state.selection.screens : null);
   if (screens !== null) {
     if (!state.mayEdit) return;
     const moves = new Map(
@@ -1827,11 +1827,14 @@ export const CANVAS_ACTS: ReadonlyArray<CanvasAct> = [
     can: (session) => editsPicked(session) || screensPicked(session, 1),
     run: (store) => {
       const session = store.getState();
+      // Loose things chosen together are copied where they stand, as one is; pages beside.
+      const loose = loosePagesChosen(session);
+      if (loose !== null && loose.length > 1) {
+        copyScreens(store, loose, (_, place) => place);
+        return;
+      }
       if (session.selection.kind === "screens") {
-        const { screens } = session.selection;
-        // Loose things are copied where they stand, as one is (`duplicateNodes`); pages beside.
-        const loose = screens.every((screen) => thingChosen(session, [screen]) !== null);
-        copyScreens(store, screens, loose ? (_, place) => place : undefined);
+        copyScreens(store, session.selection.screens);
         return;
       }
       return duplicateNodes(store);
@@ -1846,9 +1849,9 @@ export const CANVAS_ACTS: ReadonlyArray<CanvasAct> = [
     run: (store) => {
       const session = store.getState();
       const nodes = carriedPicked(session);
-      // A loose thing goes with its page: no empty paper stays.
-      const loose = loosePageOf(session, picked(session));
-      if (loose !== null) session.removeFiles([loose]);
+      // Loose things go with their pages: no empty paper stays.
+      const loose = loosePagesChosen(session);
+      if (loose !== null) session.removeFiles(loose);
       else if (nodes) session.edit(nodes.screen, { kind: "remove", nodes: nodes.nodes });
       else if (session.selection.kind === "screens") {
         const screens = session.selection.screens;
