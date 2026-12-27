@@ -10,11 +10,11 @@ import type { CanvasTool } from "../designSession";
 export type SayingLayer = "plate" | "note";
 
 /**
- * Whether a saying layer takes a press. Only under Move (a note's mark under the Note tool too,
- * which works with notes); never while a drag, a wire or a placing is under way. Elsewhere a press
- * goes to the page under it, as if it were not there.
+ * Whether a saying layer takes a press. Only under Move (a note's mark under the Note tool and the
+ * marker too, which work with notes); never while a drag, a wire or a placing is under way.
+ * Elsewhere a press goes to the page under it, as if it were not there.
  */
 export function sayingTakesPresses(layer: SayingLayer, tool: CanvasTool, busy: boolean): boolean {
   if (busy) return false;
-  return tool === "move" || (layer === "note" && tool === "note");
+  return tool === "move" || (layer === "note" && (tool === "note" || tool === "marker"));
 }
