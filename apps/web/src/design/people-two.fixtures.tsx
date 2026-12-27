@@ -177,7 +177,11 @@ const LOST_MS = [4000, 40_000] as const;
  * twice at Juno, one seat each; the right canvas's link is lost for a while, as in `away` Ada's.
  */
 export function twoPeople(kind: TwoPeopleKind): { readonly sides: ReadonlyArray<Side> } {
-  const room = loopRoom(kind === "rough");
+  // `?steps=0`: the room carries no steps (an HQ without them): the others wait for their Mates.
+  const room = loopRoom(
+    kind === "rough",
+    new URLSearchParams(globalThis.location?.search ?? "").get("steps") !== "0",
+  );
   const chance = chances(7);
   const seats: ReadonlyArray<SeatAt> =
     kind === "seats"

@@ -64,7 +64,11 @@ interface Ear {
   readonly listener: (seats: ReadonlyArray<RoomSeat>) => void;
 }
 
-export function loopRoom(rough = false): LoopRoom {
+export function loopRoom(
+  rough = false,
+  /** It carries the seats' steps, as an HQ that offers them (`roomSteps`). */
+  carriesSteps = true,
+): LoopRoom {
   const seats = new Map<string, RoomSeat>();
   const mates = new Map<string, RoomMate>();
   const ears = new Set<Ear>();
@@ -132,7 +136,7 @@ export function loopRoom(rough = false): LoopRoom {
         // Steps pass at once, whole, to every other seat: before the next tick's moves. A rough
         // room loses one in twenty, as it loses words.
         saySteps: (steps) => {
-          if (left || (rough && chance() < ROUGH.lost)) return;
+          if (left || !carriesSteps || (rough && chance() < ROUGH.lost)) return;
           for (const [other, ears] of stepEars)
             if (other !== id) for (const ear of ears) setTimeout(() => ear(steps, id), 0);
         },
