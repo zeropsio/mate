@@ -775,6 +775,15 @@ function frameRuntime(
   const FONTS_WAIT_MS = 3000;
   /** An `@import` statement, quoted or `url(…)`, with its media and layers (as compose has it). */
   const IMPORT = /@import\s+(?:url\(\s*(?:"[^"]*"|'[^']*'|[^)]*)\s*\)|"[^"]*"|'[^']*')[^;]*;/gu;
+  /**
+   * A page's imports as the styles they stand in: each `@import` its own, and the sheets the app
+   * read and wrote in their place (`pageBytes`), their faces among them, together in one.
+   */
+  const importsOf = (imports: string) => {
+    const statements = imports.match(IMPORT) ?? [];
+    const written = imports.replace(IMPORT, "").trim();
+    return written === "" ? statements : [...statements, written];
+  };
   /** Each import statement the page stands on, and the style it stands in. */
   const importStyles = new Map<string, HTMLStyleElement>();
   /** Each face the theme declares itself, by its descriptors, as held in the font set. */
@@ -852,6 +861,40 @@ function frameRuntime(
         face.status !== "loaded" && face.status !== "error" && covers(face.unicodeRange, letters),
     );
 
+  /**
+   * Whether every face the page's words are set in is in. A face not yet asked for is not in
+   * (the font set says it has nothing loading then), nor one asked for and on its way.
+   */
+  const wordsFacesIn = () => {
+    const body = document.body;
+    if (!body) return true;
+    const fonts = new Map<string, Set<string>>();
+    const seen = new Map<Element, string>();
+    const words = document.createTreeWalker(body, NodeFilter.SHOW_TEXT);
+    for (let node = words.nextNode(); node; node = words.nextNode()) {
+      const parent = node.parentElement;
+      const text = node.nodeValue?.trim();
+      if (!parent || !text || /^(SCRIPT|STYLE|NOSCRIPT)$/u.test(parent.tagName)) continue;
+      let font = seen.get(parent);
+      if (font === undefined) {
+        const style = getComputedStyle(parent);
+        font = `${style.fontStyle} ${style.fontWeight} 16px ${style.fontFamily}`;
+        seen.set(parent, font);
+      }
+      let letters = fonts.get(font);
+      if (!letters) fonts.set(font, (letters = new Set()));
+      for (const letter of text) letters.add(letter);
+    }
+    for (const [font, letters] of fonts) {
+      try {
+        if (!document.fonts.check(font, [...letters].join(""))) return false;
+      } catch {
+        // A font the set cannot read is no face of the page's.
+      }
+    }
+    return true;
+  };
+
   const within = (work: Promise<unknown>) =>
     Promise.race([work, new Promise((done) => setTimeout(done, FONTS_WAIT_MS))]);
 
@@ -900,7 +943,7 @@ function frameRuntime(
     if (!tailwind || (styles === fontsStyles && imports === fontsImports)) return null;
     fontsStyles = styles;
     fontsImports = imports;
-    const statements = imports.match(IMPORT) ?? [];
+    const statements = importsOf(imports);
     const faces = facesIn(styles);
     const key = `${imports}\u0000${[...faces.keys()].join("\n")}`;
     if (key === fontsKey) return null;
@@ -953,17 +996,18 @@ function frameRuntime(
   /** The fonts of the page it loaded with, taken as the runtime's own; its words wait for them. */
   const adoptFonts = () => {
     const tailwind = tailwindStyle();
+    // Compose writes the page's imports, and the sheets read in their place, just before it.
     const first = Array.from(document.head.querySelectorAll("style:not([type])")).find(
       (element): element is HTMLStyleElement =>
         element instanceof HTMLStyleElement &&
-        (element.textContent ?? "").trimStart().startsWith("@import") &&
+        tailwind !== null &&
         element.nextElementSibling === tailwind,
     );
     const imports = first?.textContent ?? "";
     const imported: Promise<unknown>[] = [];
     if (first) {
       first.setAttribute("data-mate-imports", "");
-      for (const statement of imports.match(IMPORT) ?? []) importStyles.set(statement, first);
+      for (const statement of importsOf(imports)) importStyles.set(statement, first);
       imported.push(importsIn(first));
     }
     const letters = () => (document.body ? lettersOf(document.body) : new Set<number>());
@@ -3176,13 +3220,13 @@ function frameRuntime(
     // canvas knew the height) is drawn whole all the same, the copy as tall as what it holds:
     // the page is never laid out a second time at a new height for its picture.
     const holds = laidHeight();
-    // Taken with every face its letters use and every picture it shows in: only such a picture,
-    // and the height it holds then, is the page's to keep. One taken sooner may stand for now.
+    // Taken with every face its words are set in and every picture it shows in: only such a
+    // picture, and the height it holds then, is the page's to keep. One taken sooner may stand
+    // for now.
     const settled =
       !Array.from(importsComing).some((style) => style.isConnected) &&
       !root.hasAttribute("data-mate-fonts-wait") &&
-      // Laid out, every face its words use is asked for: none is still on its way.
-      document.fonts.status === "loaded" &&
+      wordsFacesIn() &&
       Array.from(document.images).every((image) => image.complete);
     // A screen that names its height stands exactly that tall, what it holds cut there.
     const named = /\bheight\s*=\s*\d/u.test(
