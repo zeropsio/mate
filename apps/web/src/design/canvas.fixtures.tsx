@@ -1709,6 +1709,19 @@ export function canvasScene(kind: CanvasSceneKind): DesignCanvasProps {
       if (kind === "slow") slow(store);
       if (kind === "slow-writes") slow(store, true);
       if (kind === "slow-colleague") slow(store, true, true);
+      // `?told=1`: what this canvas's Mate tells of another person's changes, as its text, is
+      // played from outside (`harnessTold(file, text)`): Ana, at another canvas, through it.
+      if (new URLSearchParams(globalThis.location?.search ?? "").get("told") === "1")
+        Object.assign(globalThis, {
+          harnessTold: (file: string, text: string) => {
+            files = new Map(files).set(file, {
+              ...agentWrote(file, text),
+              by: "person",
+              who: [{ kind: "person", id: "p-ana", name: "Ana" }],
+            });
+            session?.getState().sync(sourceNow());
+          },
+        });
       if (kind === "opening" && !answered) {
         const asked = new URLSearchParams(globalThis.location?.search ?? "");
         if (asked.get("mate") === "late") {
