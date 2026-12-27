@@ -229,7 +229,6 @@ import {
   ContextWindowMeterPlaceholder,
   type ResumeCompactionHint,
 } from "./ContextWindowMeter";
-import { ComposerAddButton } from "./ComposerAddButton";
 import { ComposerModeChip, ComposerModeRoom } from "./ComposerModeChip";
 import {
   ANY_MATE_NORMAL,
@@ -238,7 +237,7 @@ import {
   type ComposerTaskChoice,
 } from "~/zerops/composerTask";
 import { type ComposerBoardTask, useManualTaskPut } from "~/zerops/useComposerTask";
-import { useComposerVaultKeys } from "../zerops/vault/ComposerVaultAdd";
+import { ComposerAddButton, useComposerVaultKeys } from "../zerops/vault/ComposerVaultAdd";
 import { ComposerFullScreenToggle } from "./ComposerFullScreenToggle";
 import { ComposerQuestionAttachments } from "./ComposerQuestionAttachments";
 import { isInsideComposerFloatingLayer } from "./composerFloatingLayer";

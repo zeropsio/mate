@@ -8,11 +8,16 @@
  */
 import type { VaultScope, VaultView, VaultWrite } from "@t3tools/client-runtime/data";
 import type { EnvironmentId } from "@t3tools/contracts";
-import { useMemo, useState, type RefObject } from "react";
+import { useMemo, useRef, useState, type RefObject } from "react";
 
 import { recordVaultWrite } from "~/zerops/vaultTurnNotes";
 import { useKnownMate } from "~/zerops/useZeropsMates";
 import { useZeropsEnvironmentProject } from "~/zerops/useZeropsEnvironmentProject";
+import {
+  ComposerAttachFilesButton,
+  ComposerFilePicker,
+} from "../../chat/ComposerAttachFilesButton";
+import { ComposerAddMenu } from "../../chat/ComposerAddMenu";
 import { Popover, PopoverPopup } from "../../ui/popover";
 import { Spinner } from "../../ui/spinner";
 import { Text } from "../../ui/text";
@@ -39,50 +44,74 @@ function vaultKeys(view: VaultView, mateName: string | null): ReadonlyMap<string
   );
 }
 
-/** Whose vault a conversation's values go to first, and its project's; none outside a Mate's own. */
-export interface VaultToAddTo {
-  readonly mateName: string;
-  readonly project: { readonly orgId: string; readonly projectId: string };
-}
-
-export function useVaultToAddTo(environmentId: EnvironmentId): VaultToAddTo | undefined {
-  const mateName = useKnownMate(environmentId)?.name;
-  const project = useZeropsEnvironmentProject(environmentId);
-  return useMemo(
-    () => (mateName === undefined || project === undefined ? undefined : { mateName, project }),
-    [mateName, project],
-  );
-}
-
-/** The add card over the message box, on the press that asked for it (`ComposerAddButton`). */
-export function ComposerVaultAddPopup({
-  vault: { mateName, project },
-  anchor,
-  open,
-  onOpenChange,
-  onAdded,
+/**
+ * The message box's plus: files, and a value for the vault, whose card opens over the box on the
+ * same press. Outside a Mate's own conversation there is only one thing to add, so the press is
+ * the paperclip itself.
+ */
+export function ComposerAddButton({
+  environmentId,
+  disabled,
+  pickerRef,
+  onFiles,
+  onPicking,
+  onVaultKey,
 }: {
-  readonly vault: VaultToAddTo;
-  readonly anchor: RefObject<HTMLElement | null>;
-  readonly open: boolean;
-  readonly onOpenChange: (open: boolean) => void;
+  readonly environmentId: EnvironmentId;
+  /** No file goes with a message now. */
+  readonly disabled: boolean;
+  readonly pickerRef: RefObject<HTMLInputElement | null>;
+  readonly onFiles: (files: File[]) => void;
+  readonly onPicking: (open: boolean) => void;
   /** The key is in the vault: its `$NAME` goes into the message; false where it could not. */
-  readonly onAdded: (key: string) => boolean;
+  readonly onVaultKey: (key: string) => boolean;
 }) {
+  const mate = useKnownMate(environmentId);
+  const project = useZeropsEnvironmentProject(environmentId);
+  const press = useRef<HTMLButtonElement | null>(null);
+  const [adding, setAdding] = useState(false);
+  if (mate === undefined || project === undefined)
+    return (
+      <ComposerAttachFilesButton
+        disabled={disabled}
+        onFiles={onFiles}
+        onPicking={onPicking}
+        pickerRef={pickerRef}
+      />
+    );
   return (
-    <Popover onOpenChange={onOpenChange} open={open}>
-      <PopoverPopup align="end" anchor={anchor} padding="none" side="top" sideOffset={8} width="lg">
-        <ComposerVaultAdd
-          mateName={mateName}
-          onAdded={(key) => {
-            onOpenChange(false);
-            return onAdded(key);
-          }}
-          onCancel={() => onOpenChange(false)}
-          project={project}
-        />
-      </PopoverPopup>
-    </Popover>
+    <>
+      <ComposerAddMenu
+        filesDisabled={disabled}
+        onFiles={() => {
+          onPicking(true);
+          pickerRef.current?.click();
+        }}
+        onSecret={() => setAdding(true)}
+        ref={press}
+      />
+      <ComposerFilePicker onFiles={onFiles} onPicking={onPicking} pickerRef={pickerRef} />
+      <Popover onOpenChange={setAdding} open={adding}>
+        <PopoverPopup
+          align="end"
+          anchor={press}
+          padding="none"
+          side="top"
+          sideOffset={8}
+          width="lg"
+        >
+          <ComposerVaultAdd
+            mateName={mate.name}
+            onAdded={(key) => {
+              setAdding(false);
+              return onVaultKey(key);
+            }}
+            onCancel={() => setAdding(false)}
+            project={project}
+          />
+        </PopoverPopup>
+      </Popover>
+    </>
   );
 }
 

@@ -37,7 +37,7 @@ import { RightPanelPage } from "~/components/RightPanelPage";
 import { RightPanelTabs } from "~/components/RightPanelTabs";
 import type { RightPanelSurface } from "~/rightPanelStore";
 
-import { ComposerAddMenu } from "~/components/chat/ComposerAddButton";
+import { ComposerAddMenu } from "~/components/chat/ComposerAddMenu";
 import { Popover, PopoverPopup } from "~/components/ui/popover";
 import { VaultAddCard } from "~/components/zerops/vault/VaultEditors";
 import { VaultPanelBody, type VaultPanelStart } from "~/components/zerops/vault/VaultPanel";
