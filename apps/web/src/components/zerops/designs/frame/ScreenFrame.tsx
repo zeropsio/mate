@@ -478,6 +478,11 @@ export const ScreenFrame = memo(function ScreenFrame({
           break;
         case "drawn":
           store.getState().setDrawn(screen);
+          // A drag let go waits for no page that never says `landed` (one drawn over before it).
+          store.getState().landed(screen);
+          break;
+        case "landed":
+          store.getState().landed(screen);
           break;
         case "height":
           if (wholeNow.current) store.getState().setHeight(screen, Math.max(1, message.height));
@@ -558,6 +563,7 @@ export const ScreenFrame = memo(function ScreenFrame({
       // The element written in here, as this text names it: the frame draws on it with that one
       // element only, and keeps it, gone, until it is left.
       const editing = fieldIn.current(text);
+      const landing = store.getState().landing(screen);
       port.post({
         kind: "morph",
         ...composed.live,
@@ -566,6 +572,7 @@ export const ScreenFrame = memo(function ScreenFrame({
         marked,
         version,
         ...(editing === undefined ? {} : { editing }),
+        ...(landing ? { landing: true as const } : {}),
       });
     }
     const waiting = behind.current;

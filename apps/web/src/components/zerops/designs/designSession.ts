@@ -10,7 +10,7 @@
  * the notice says so. Undo takes back everybody's changes, newest first, and only the change: when
  * what it changed was changed since, it refuses rather than overwrite the newer words.
  */
-import { createContext, useContext } from "react";
+import { createContext, useContext, useMemo } from "react";
 import { createStore, useStore, type StoreApi } from "zustand";
 
 import { twinsOf, withTwinWords } from "./canvas/twins";
@@ -902,6 +902,13 @@ export interface DesignSessionActions {
   readonly setBoxes: (screen: string, boxes: Readonly<Record<NodeId, SeenBox>>) => void;
   readonly setLooks: (looks: ReadonlyArray<NodeLook>) => void;
   readonly setDrawn: (screen: string) => void;
+  /** Whether a drag let go on the page into a change waits for it (`preview`'s `keep`). */
+  readonly landing: (screen: string) => boolean;
+  /**
+   * The page a drag was let go into stands in its frame and paints next: the drag goes from sight
+   * now, so both come in one picture.
+   */
+  readonly landed: (screen: string) => void;
   readonly follow: (hand: string | null) => void;
   /**
    * Moves the view to `to` in one short ease (at once with reduced motion), as a press that shows a
@@ -1037,8 +1044,12 @@ export interface DesignSessionActions {
      */
     readonly history?: false;
   }) => AppliedEdit | null;
-  /** A value shown while it is dragged or scrubbed, never written; null takes it away. */
-  readonly preview: (screen: string, edit: ScreenEdit | null) => void;
+  /**
+   * A value shown while it is dragged or scrubbed, never written; null takes it away. `keep`, with
+   * null: the hand let go into a change, and what it showed stays in sight (on the page, and the
+   * drag's marks) until the page that holds the change takes it away in one picture.
+   */
+  readonly preview: (screen: string, edit: ScreenEdit | null, keep?: boolean) => void;
   /** Values the person's hand just set by a press (an arrow), each element's: said as it goes. */
   readonly pressed: (
     screen: string,
@@ -1630,6 +1641,12 @@ export function createDesignSession(
   } | null = null;
   /** The pages showing a dragged value now: each is put back when the drag ends. */
   let tokenShown = new Set<string>();
+  /**
+   * Pages a hand let go on into a change: the drag stays in sight on them as it was let go (its
+   * line, its outline, the page live, never its older picture) until the page that holds the
+   * change stands in its frame (`landed`), so it all goes in the frame's next picture.
+   */
+  const letGoOn = new Map<string, DesignSession["drag"]>();
   /** The variable's value dragged now: a page whose frame comes meanwhile shows it too. */
   let tokenNow: {
     readonly name: string;
@@ -2194,10 +2211,10 @@ export function createDesignSession(
     };
 
     /** A value shown on a page's frame while it is dragged, never written; null takes it away. */
-    const showOn = (screen: string, edit: ScreenEdit | null) => {
+    const showOn = (screen: string, edit: ScreenEdit | null, keep = false) => {
       const port = frames.get(screen);
       if (!port) return;
-      if (!edit) port.post({ kind: "preview", nodes: [], set: {} });
+      if (!edit) port.post({ kind: "preview", nodes: [], set: {}, ...(keep ? { keep } : {}) });
       else if (edit.kind === "style")
         port.post({ kind: "preview", nodes: edit.nodes, set: edit.set });
     };
@@ -3781,6 +3798,20 @@ export function createDesignSession(
         const drawn = get().drawn;
         set({ drawn: new Map(drawn).set(screen, (drawn.get(screen) ?? 0) + 1) });
       },
+      landing: (screen) => letGoOn.has(screen),
+      landed: (screen) => {
+        if (!letGoOn.has(screen)) return;
+        const kept = letGoOn.get(screen);
+        letGoOn.delete(screen);
+        const { previewing, drag } = get();
+        // The drag let go, renamed or not (its last step is its own); a hand that took something
+        // again meanwhile keeps its new one.
+        const same = drag?.kind === "move" && kept?.kind === "move" && drag.by === kept.by;
+        set({
+          previewing: previewing.filter((one) => one !== screen),
+          ...(same ? { drag: null } : {}),
+        });
+      },
       follow: (following) => {
         set(following === null ? { following } : { following, viewOwner: "person" });
         // A person is followed where the room says they point (`useFollowPerson`).
@@ -4413,9 +4444,15 @@ export function createDesignSession(
         if (seen.length !== previewing.length || seen.some((one, at) => previewing[at] !== one))
           set({ previewing: seen });
       },
-      preview: (screen, edit) => {
-        showOn(screen, edit);
+      preview: (screen, edit, keep) => {
+        const letGo = keep === true && edit === null;
+        showOn(screen, edit, letGo);
         handShows(screen, edit);
+        if (letGo) {
+          letGoOn.set(screen, get().drag);
+          return;
+        }
+        letGoOn.delete(screen);
         // A page shown as its picture comes live while a value of its element is dragged, as the
         // pages of a dragged variable do (`previewToken`): a picture cannot follow it.
         const state = get();
@@ -4847,6 +4884,56 @@ export function useDesignSessionStore(): DesignSessionStore {
   const store = useContext(DesignSessionContext);
   if (!store) throw new Error("useDesignSession needs a DesignCanvas around it.");
   return store;
+}
+
+/**
+ * The session as a side sheet reads it: while a hand moves elements, as it stood when the hand
+ * took them. Nothing the sheet shows changes under a move, so it renders nothing in the
+ * drag's frames, and it changes with the page that holds the move, in one picture.
+ */
+export function useSheetSession(store: DesignSessionStore): DesignSessionStore {
+  return useMemo(() => {
+    const held = (state: DesignSession) => state.drag?.kind === "move";
+    let shown = store.getState();
+    let pinned = false;
+    const listeners = new Set<(state: DesignSession, previous: DesignSession) => void>();
+    let stop: (() => void) | null = null;
+    return {
+      getState: () => (stop === null ? store.getState() : shown),
+      getInitialState: store.getInitialState,
+      setState: store.setState,
+      subscribe: (listener) => {
+        if (stop === null) {
+          shown = store.getState();
+          stop = store.subscribe((state) => {
+            // Held, its chosen page's tree is the one its selection names things in.
+            if (held(state)) {
+              if (!pinned) {
+                const { selection, tree } = shown;
+                const screen = selection.kind === "nodes" ? selection.screen : null;
+                const own = screen === null ? null : tree(screen);
+                shown = { ...shown, tree: (one) => (one === screen ? own : tree(one)) };
+              }
+              pinned = true;
+              return;
+            }
+            if (state === shown) return;
+            pinned = false;
+            const previous = shown;
+            shown = state;
+            for (const each of listeners) each(state, previous);
+          });
+        }
+        listeners.add(listener);
+        return () => {
+          listeners.delete(listener);
+          if (listeners.size > 0 || stop === null) return;
+          stop();
+          stop = null;
+        };
+      },
+    };
+  }, [store]);
 }
 
 /** Reads one narrow slice; a component re-renders only when its slice changes. */

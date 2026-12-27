@@ -529,6 +529,25 @@ export function useCanvasHands(
     let gesture: Gesture | null = null;
     /** The room last asked of the dragged element's frame, so a still pointer asks nothing. */
     let arrangedKey = "";
+    /**
+     * A drag let go into a change: what the hand showed stays (on the page, and its marks) until
+     * the page that holds the change takes it away, so nothing steps back between: the room, the
+     * element and the new layout come in one picture. The text before it says whether one came.
+     */
+    let letGoOn: { readonly screen: string; readonly text: string | undefined } | null = null;
+    /** What the hand showed on the page goes back now, its siblings' room with it. */
+    const giveBack = (screen: string) => {
+      letGoOn = null;
+      if (s().drag?.kind === "move") s().setDrag(null);
+      s().preview(screen, null);
+      arrangedKey = "";
+      s().frame(screen)?.post({ kind: "arrange", moves: {} });
+    };
+    const letGo = (screen: string) => {
+      arrangedKey = "";
+      letGoOn = { screen, text: s().files.get(screen)?.text };
+      s().preview(screen, null, true);
+    };
     let pressToken = 0;
     /**
      * The last press: when, where, and what was selected before it. The second press of a double
@@ -2365,7 +2384,9 @@ export function useCanvasHands(
       // A path being drawn or edited outlives each press; a shape drawn stands in sight until it is
       // made, however long its page takes to say where it lands.
       const shown = done?.kind === "draw" && done.tool !== "text" && drag?.kind === "draw";
-      if (drag?.kind !== "pen" && !shown) s().setDrag(null);
+      // A move stays in sight until it is let go into a change (`letGo`) or nothing.
+      const moving = done?.kind === "move" && drag?.kind === "move";
+      if (drag?.kind !== "pen" && !shown && !moving) s().setDrag(null);
       if (!done) return;
       const world = worldOf(local);
       switch (done.kind) {
@@ -2385,10 +2406,21 @@ export function useCanvasHands(
           }
           if (tool() === "note" && s().mayEdit) placeNote(world);
           return;
-        case "move":
+        case "move": {
           // ⌥ as the pointer lets go decides: a copy, or the thing itself.
           finishMove({ ...done, duplicate: keys.altKey }, drag, world);
+          // Let go into nothing after all (refused, or the same text): nothing comes to take it.
+          if (letGoOn && s().files.get(letGoOn.screen)?.text === letGoOn.text)
+            giveBack(letGoOn.screen);
+          if (!letGoOn && s().drag === drag) s().setDrag(null);
+          // Its outline stays on what it holds until the page comes, by the names it has now.
+          const kept = s().drag;
+          const chosen = selectedNodes();
+          if (letGoOn && kept?.kind === "move" && chosen?.screen === kept.screen)
+            s().setDrag({ ...kept, nodes: chosen.nodes });
+          letGoOn = null;
           return;
+        }
         case "link":
           finishLink(done, world);
           return;
@@ -2582,9 +2614,7 @@ export function useCanvasHands(
       // today's text, or the drag ends where it began and says why.
       const followed = follow(done.screen, done.tree, done.nodes);
       if (!followed) {
-        session.preview(done.screen, null);
-        arrangedKey = "";
-        session.frame(done.screen)?.post({ kind: "arrange", moves: {} });
+        giveBack(done.screen);
         // A page taken away under the hand is told with who did it and a way back (`ownWork`).
         if (s().files.has(done.screen)) session.say(DRAG_LOST);
         return;
@@ -2606,7 +2636,7 @@ export function useCanvasHands(
         return copies ? session.edit(done.screen, [copy, ...place(copies)]) : null;
       };
       if (done.joined) {
-        session.preview(done.screen, null);
+        letGo(done.screen);
         const start = unionBoxes(done.looks.map((look) => look.box));
         session.edit(
           done.screen,
@@ -2634,7 +2664,7 @@ export function useCanvasHands(
             top: px((Number.isFinite(top) ? top : look.box.y - parentBox.y) + drag.by.y),
           };
         };
-        session.preview(done.screen, null);
+        letGo(done.screen);
         const placedBy = (place: (nodes: ReadonlyArray<NodeId>) => ReadonlyArray<ScreenEdit>) =>
           done.duplicate ? copiedThen(place) : session.edit(done.screen, place(done.nodes));
         // Let go over a layout: it takes its place there, out of where it stood free.
@@ -2671,11 +2701,8 @@ export function useCanvasHands(
           );
         return;
       }
-      session.preview(done.screen, null);
-      const settleRoom = () => {
-        arrangedKey = "";
-        session.frame(done.screen)?.post({ kind: "arrange", moves: {} });
-      };
+      letGo(done.screen);
+      const settleRoom = () => giveBack(done.screen);
       // Where the line said last, among the children as they stand now: never judged again here.
       const drop = drag.drop === null ? null : judgedNow(done);
       if (!drop) {

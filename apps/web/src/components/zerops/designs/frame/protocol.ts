@@ -43,6 +43,11 @@ export type ToFrame =
        * stands until it is left). Absent: nothing is written in here.
        */
       readonly editing?: NodeId | null;
+      /**
+       * A drag was let go into this page: the frame says `landed` before it paints it, its boxes
+       * measured for the elements watched next, so what the canvas draws around it comes along.
+       */
+      readonly landing?: true;
     }
   /** Which elements lie under a point, for a press or the pointer passing. */
   | { readonly kind: "hit"; readonly id: number; readonly x: number; readonly y: number }
@@ -80,6 +85,11 @@ export type ToFrame =
       readonly copy?: boolean;
       /** Attributes shown meanwhile, by element: a joined shape's outline as its part moves. */
       readonly attributes?: Readonly<Record<NodeId, Readonly<Record<string, string>>>>;
+      /**
+       * With no nodes: the hand let go into a change; what it shows stays until the next page,
+       * which holds the change and takes it away as it comes.
+       */
+      readonly keep?: true;
     }
   /**
    * Elements a drag makes room among, by their offsets: each eases there, one left out eases
@@ -273,6 +283,8 @@ export type FromFrame =
   | { readonly kind: "moves"; readonly moves: boolean }
   /** A change is drawn, its styles built: what is measured now is the new text's. */
   | { readonly kind: "drawn"; readonly version: number }
+  /** A page a drag was let go into stands, not yet painted: its boxes were said just before. */
+  | { readonly kind: "landed" }
   /** The page's content height changed: a screen without a height in its viewport follows it. */
   | { readonly kind: "height"; readonly height: number }
   /**
@@ -433,6 +445,8 @@ export function readFrameMessage(data: unknown): FromFrame | null {
         : null;
     case "drawn":
       return { kind: "drawn", version: versionOf(message) };
+    case "landed":
+      return { kind: "landed" };
     case "height":
       return isNumber(message.height) && message.height >= 0
         ? { kind: "height", height: message.height }

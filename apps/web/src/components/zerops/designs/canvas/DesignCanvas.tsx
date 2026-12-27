@@ -63,6 +63,7 @@ import {
   screenInView,
   useDesignSession,
   useDesignSessionStore,
+  useSheetSession,
   type DesignSessionStore,
 } from "../designSession";
 import {
@@ -502,6 +503,7 @@ function CanvasStage({
   readonly onBuild: DesignCanvasProps["onBuild"];
 }) {
   const store = useDesignSessionStore();
+  const sheetStore = useSheetSession(store);
   const hand = use(CanvasHandContext);
   const assets = useDesignSession((s) => s.assets);
   const [stage, setStage] = useState<HTMLDivElement | null>(null);
@@ -1224,23 +1226,25 @@ function CanvasStage({
         {open && !handed ? <hand.LayersFloat folded={!listShown} /> : null}
         {!past && open ? <StandingLine /> : null}
         {inspector ? (
-          <PropertiesColumn
-            acts={<hand.HeadActs />}
-            // A picture's one press is a sign: it stands on the name's line, so an element's head
-            // is as tall as any other's and nothing under it moves from one selection to the next.
-            more={
-              <>
-                {picture}
-                <hand.PhoneSign phone={phone} />
-                <hand.HeadBuild onBuild={onBuild} />
-                <hand.HeadMore designAct={hostActs?.designAct} onBuild={onBuild} />
-              </>
-            }
-            room={propertiesRoom}
-            shown={propertiesShown}
-          >
-            {inspector}
-          </PropertiesColumn>
+          <DesignSessionContext value={sheetStore}>
+            <PropertiesColumn
+              acts={<hand.HeadActs />}
+              // A picture's one press is a sign: it stands on the name's line, so an element's head
+              // is as tall as any other's and nothing under it moves from one selection to the next.
+              more={
+                <>
+                  {picture}
+                  <hand.PhoneSign phone={phone} />
+                  <hand.HeadBuild onBuild={onBuild} />
+                  <hand.HeadMore designAct={hostActs?.designAct} onBuild={onBuild} />
+                </>
+              }
+              room={propertiesRoom}
+              shown={propertiesShown}
+            >
+              {inspector}
+            </PropertiesColumn>
+          </DesignSessionContext>
         ) : null}
         {sheet === "list" ? (
           <hand.CanvasSheet
@@ -1299,7 +1303,9 @@ function CanvasStage({
             <div className="flex shrink-0 border-b border-rule px-3 pb-2 has-[>:empty]:hidden">
               <hand.HeadActs picture={picture} />
             </div>
-            <hand.InspectorInSheet value>{inspector}</hand.InspectorInSheet>
+            <DesignSessionContext value={sheetStore}>
+              <hand.InspectorInSheet value>{inspector}</hand.InspectorInSheet>
+            </DesignSessionContext>
           </hand.CanvasSheet>
         ) : null}
         <div

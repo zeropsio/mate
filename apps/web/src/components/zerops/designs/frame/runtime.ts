@@ -208,7 +208,14 @@ function frameRuntime(
     marked?: boolean;
     version: number;
     editing?: string | null;
+    landing?: true;
   }
+  /**
+   * A page a drag was let go into is drawn and not yet said: the watch the canvas sends right after
+   * every page measures it and says so (`landed`) before the frame paints it: what the canvas draws
+   * around it on its boxes comes along.
+   */
+  let landing = false;
 
   /**
    * What a morph took away while it holds the element written in (somebody deleted the line or
@@ -941,6 +948,7 @@ function frameRuntime(
     for (const attribute of Array.from(body.attributes)) {
       if (!(attribute.name in message.bodyAttributes)) body.removeAttribute(attribute.name);
     }
+    landing = message.landing === true;
     const template = document.createElement("template");
     template.innerHTML = message.body;
     const log: MorphLog | null = marked ? { added: [], changed: [], typed: [], gone: [] } : null;
@@ -3149,6 +3157,11 @@ function frameRuntime(
         lastBoxes = "";
         watchSizes();
         queueMeasure();
+        if (landing) {
+          landing = false;
+          measure();
+          post({ kind: "landed" });
+        }
         break;
       case "styles": {
         // A value still easing in from the last change reads as neither: the looks are read once
@@ -3196,6 +3209,11 @@ function frameRuntime(
         queueMeasure();
         break;
       case "preview":
+        // Let go into a change: held no more, shown until the page that holds it comes.
+        if (message.keep === true) {
+          lastPreview = null;
+          break;
+        }
         preview(
           message.nodes as string[],
           message.set as Record<string, string | null>,
