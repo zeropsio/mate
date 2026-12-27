@@ -823,7 +823,8 @@ export function ProjectPeopleRow({
   const listed = useGroupProjects(groupId);
   const hidden = useHiddenPlaces(groupId);
   const projects = useMemo(() => [...listed, ...hidden], [hidden, listed]);
-  const { base } = useAccessReads(projects, projectPeopleGrants);
+  // A place Zerops does not show this person counts as unknown, and is never asked for.
+  const { base } = useAccessReads(listed, projectPeopleGrants);
   const view = useMemo(() => accessTable({ ...base, projects }), [base, projects]);
   return <ProjectPeopleRowView onManage={onManage} view={view} />;
 }
