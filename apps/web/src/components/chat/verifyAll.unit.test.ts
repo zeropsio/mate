@@ -118,3 +118,10 @@ it("CS-VERIFYALLRECOVERED: A failed check of every service stands no more once e
     oneThenAll: unrecoveredFailures([one("api", "unhealthy", [down]), allWell]).length,
   }).toEqual({ stands: 1, another: 1, alone: 0, amongAll: 0, oneThenAll: 0 });
 });
+
+// witness: apps/web/src/components/chat/conversation.logic.ts | unrecoveredFailures([service, ...after]).includes(service) → unrecoveredFailures([service, ...after]).length > 0
+it("CS-VERIFYALLOTHER: A failed check of every service stands no more once its broken service passed, whatever else breaks after; breaks: a repaired step keeps its failure because another service went down later", () => {
+  const apiWell = service("api", "healthy", [passes]);
+  const dbDown = all("degraded", "1/2 healthy", apiWell, service("db", "unhealthy", [down]));
+  expect(unrecoveredFailures([apiDown, one("api", "healthy", [passes]), dbDown])).toEqual([dbDown]);
+});

@@ -1257,8 +1257,8 @@ export function unrecoveredFailures(
     const after =
       operation.kind === "verify" ? rest.flatMap((later) => later.services ?? [later]) : rest;
     if (operation.services !== undefined)
-      return operation.services.some(
-        (service) => unrecoveredFailures([service, ...after]).length > 0,
+      return operation.services.some((service) =>
+        unrecoveredFailures([service, ...after]).includes(service),
       );
     if (operation.kind === "import" || operation.kind === "bootstrap")
       return !madeLater(operation, after);
