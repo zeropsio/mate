@@ -2969,7 +2969,8 @@ export function createDesignSession(
       openAt: null,
       openLook: null,
       viewport: { width: 800, height: 600 },
-      view: { x: 0, y: 0, zoom: 0.25 },
+      // At the zoom the person left it at from the first frame: the bar never says another first.
+      view: { x: 0, y: 0, zoom: options.seen?.look.z ?? 0.25 },
       tool: "move",
       heldTool: null,
       selection: NOTHING_SELECTED,

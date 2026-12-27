@@ -60,8 +60,9 @@ const Seen = Schema.Struct({
 /**
  * Where the person left each design, by its Mate's and its path: its canvas page, and the page in
  * the middle of their room with the point in it and the zoom (`LookedView`). A reload, or the
- * design opened again later, stands there, unless that page is gone. A view nobody moved is not
- * kept: the design opens as it opens.
+ * design opened again later, stands there, unless that page is gone. The view the canvas opened at
+ * is kept too, untouched or not: what was seen last stands again, never a fit made anew as the
+ * pages' heights come in.
  */
 const leftViews = storedValue(
   "t3code:design-views",
@@ -76,9 +77,9 @@ const VIEWS_KEPT = 40;
 export const leftView = (key: string): LookedView | undefined => leftViews.read()[key];
 
 function keepView(key: string, session: DesignSessionStore): void {
-  // Nobody moved it, or it was never laid out in a window: it opens as it opens.
-  const { viewOwner, viewport, page } = session.getState();
-  const look = viewOwner === "canvas" || viewport.width === 0 ? null : lookingAt(session);
+  // Never laid out in a window, or left before it stood: what was kept before stays.
+  const { viewport, page, shown } = session.getState();
+  const look = viewport.width === 0 || !shown ? null : lookingAt(session);
   if (look === null) return;
   const others = Object.entries(leftViews.read()).filter(([each]) => each !== key);
   leftViews.write({
