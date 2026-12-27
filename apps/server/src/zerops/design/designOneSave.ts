@@ -105,7 +105,8 @@ export const withSave = (
     const conversation = own.get(key)?.conversation;
     return {
       step,
-      at: here === undefined ? at.pastAt : at.now,
+      // When it was taken here, where that is known; else when its save is.
+      at: here === undefined ? at.pastAt : (here.at ?? at.now),
       ...(by === undefined ? {} : { by }),
       ...(conversation === undefined ? {} : { conversation }),
     };

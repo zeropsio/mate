@@ -50,6 +50,8 @@ const Mine = Schema.Struct({
    * page named apart takes along (`namedApart`). Absent: not known, the order says it.
    */
   on: Schema.optionalKey(Schema.Struct({ seat: Schema.String, clock: Schema.Number })),
+  /** When it was taken here; absent in a record from before it. */
+  at: Schema.optionalKey(Schema.Number),
 });
 export type Mine = typeof Mine.Type;
 
