@@ -43,12 +43,12 @@ const connection = (answers: Record<string, "extended" | "unanswered">) => {
 
 // witness: packages/client-runtime/src/rpc/grantExtension.ts | if (extended.failure._tag !== "ZeropsGrantExtensionUnansweredError") return; → if (extended.failure._tag === "ZeropsGrantExtensionUnansweredError") return;
 it.effect(
-  "SCH-EXTEND-UNANSWERED: An extension the Mate answers that HQ left unanswered is asked again with a fresh ticket two seconds later, and one the Mate refuses is never asked again; breaks: a moment of HQ's silence at an extension ends the open Mate connection at its grant's end",
+  "SCH-EXTEND-UNANSWERED: A grant of 15 minutes is extended after 6; an extension the Mate answers that HQ left unanswered is asked again with a fresh ticket two seconds later, and one the Mate refuses is never asked again; breaks: a silence of HQ or Zerops at an extension ends the open Mate connection at its grant's end",
   () =>
     Effect.gen(function* () {
       const silent = connection({ "ticket-1": "unanswered", "ticket-2": "extended" });
       yield* silent.extending.pipe(Effect.forkChild({ startImmediately: true }));
-      yield* TestClock.adjust("720 seconds");
+      yield* TestClock.adjust("360 seconds");
       expect(silent.presented).toEqual(["ticket-1"]);
       yield* TestClock.adjust("2 seconds");
       expect(silent.presented).toEqual(["ticket-1", "ticket-2"]);

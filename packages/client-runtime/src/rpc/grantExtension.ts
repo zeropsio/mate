@@ -1,6 +1,6 @@
 /**
  * A Mate connection lives as long as HQ's grant (`grantSeconds`, wire-grant) unless the browser
- * presents a fresh ticket on it (`zerops.grant.extend`). This schedule extends it at 80 % of the
+ * presents a fresh ticket on it (`zerops.grant.extend`). This schedule extends it at 40 % of the
  * last grant: HQ asked with `extend: true`, its ticket presented through the Mate's RPC, whose
  * answer is the next grant. A ticket HQ left the Mate unanswered about decided nothing, so a fresh
  * one is asked like after HQ's own transient failure. One extension at a time, nothing kept beyond
@@ -16,8 +16,11 @@ import type { ConnectionGrant } from "../connection/model.ts";
 import { reconnectWaitMs } from "../connection/reconnectSchedule.logic.ts";
 import type { WsRpcProtocolClient } from "./protocol.ts";
 
-/** The share of a grant after which the browser extends it: 180 s of 900 s left for a late timer. */
-const EXTEND_AT = 0.8;
+/**
+ * The share of a grant after which the browser extends it. The rest, 540 s of 900 s, is for asking
+ * again while HQ or Zerops does not answer.
+ */
+const EXTEND_AT = 0.4;
 
 /** A grant in force: since when (ms) and for how many seconds. */
 interface GrantInForce {
@@ -27,7 +30,7 @@ interface GrantInForce {
 
 /**
  * How long to wait (ms) before the next ask for an extension of `grant`, at `now`, after `failures`
- * transient failures since it began: 80 % into the grant, then the reconnect ladder's steps after
+ * transient failures since it began: 40 % into the grant, then the reconnect ladder's steps after
  * each failure. `null` once the next step would come after the grant ends: the connection is left
  * to the Mate.
  */
