@@ -706,10 +706,22 @@ const HELPERS_MANIFEST = `{
 }
 `;
 
+/**
+ * With `phone=1` each helper writes its page and the page's phone twin in one write, as a script
+ * that makes both does.
+ */
+const helperPhones = () =>
+  new URLSearchParams(globalThis.location?.search ?? "").get("phone") === "1";
+const phoneOf = (file: string) => file.replace(".html", "-phone.html");
+const phoneWhole = (page: (typeof HELPER_PAGES)[number]) =>
+  page.file === "home.html"
+    ? HOME_PHONE
+    : page.whole.replace("width=1440", "width=390").replace("</title>", ", phone</title>");
+
 /** A page as a Mate's outline stands before its helper draws it: its header and empty blocks. */
-const outlineOf = (title: string) => `<!doctype html>
+const outlineOf = (title: string, width = 1440) => `<!doctype html>
 <title>${title}</title>
-<meta name="viewport" content="width=1440" />
+<meta name="viewport" content="width=${width}" />
 <body class="bg-ground font-sans text-ink">
   <x-nav></x-nav>
   <section data-name="Heading" class="mx-20 my-8 h-64 rounded-3xl border border-line bg-card"></section>
@@ -909,6 +921,14 @@ function initialFiles(kind: CanvasSceneKind): Record<string, string> {
         ...Object.fromEntries(kept),
         "design.json": HELPERS_MANIFEST,
         ...Object.fromEntries(HELPER_PAGES.map((page) => [page.file, outlineOf(page.title)])),
+        ...(helperPhones()
+          ? Object.fromEntries(
+              HELPER_PAGES.map((page) => [
+                phoneOf(page.file),
+                outlineOf(`${page.title}, phone`, 390),
+              ]),
+            )
+          : {}),
       };
     }
     case "empty":
@@ -1318,7 +1338,10 @@ export function canvasScene(kind: CanvasSceneKind): DesignCanvasProps {
     }, HELPERS_START_MS);
     for (const [at, page] of HELPER_PAGES.entries()) {
       setTimeout(() => {
-        files = new Map(files).set(page.file, agentWrote(page.file, page.whole));
+        const next = new Map(files).set(page.file, agentWrote(page.file, page.whole));
+        if (helperPhones())
+          next.set(phoneOf(page.file), agentWrote(phoneOf(page.file), phoneWhole(page)));
+        files = next;
         session?.getState().sync(sourceNow());
       }, HELPER_WRITES_MS[at]);
     }

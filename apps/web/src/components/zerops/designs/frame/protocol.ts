@@ -143,8 +143,11 @@ export type ToFrame =
    * place, never as missing. Never said (an exported page, Play, a shared link): it is missing.
    */
   | { readonly kind: "drawing"; readonly on: boolean }
-  /** Its writer's turn ended: what is still being drawn in stands at once. */
-  | { readonly kind: "settle" }
+  /**
+   * Its writer's hand still draws another page: the walk just planned starts `by` ms later, what
+   * the change took away standing until then.
+   */
+  | { readonly kind: "walk-later"; readonly by: number }
   /** Its page as it stands, for a still picture of the screen elsewhere (`FromFrame.page`). */
   | { readonly kind: "page"; readonly id: number }
   /** A picture of the page drawn by itself, `width` px wide (`FromFrame.still`). */

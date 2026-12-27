@@ -316,16 +316,6 @@ export const HandMarks = memo(function HandMarks({
   }, [spots]);
   useFollowPerson(people);
   useWordsKept(people, room);
-  // A turn that ended leaves nothing half drawn: what its screen still draws in stands at once.
-  const drawnScreens = drawn.map((hand) => hand.screen).join("\n");
-  const wasDrawn = useRef<ReadonlyArray<string>>([]);
-  useEffect(() => {
-    const now = drawnScreens === "" ? [] : drawnScreens.split("\n");
-    for (const screen of wasDrawn.current) {
-      if (!now.includes(screen)) store.getState().frame(screen)?.post({ kind: "settle" });
-    }
-    wasDrawn.current = now;
-  }, [drawnScreens, store]);
   const byScreen = useMemo(() => {
     const map = new Map<string, PlacedHand[]>();
     for (const hand of hands) {
@@ -520,19 +510,21 @@ const DOING_EASE_MS = 200;
 /** How long a writer rests between writes before its plate says it is thinking. */
 const IDLE_SAID_MS = 10_000;
 
-/** How long a screen counts as being written after its last walked change. */
+/** How long a screen counts as being written after its walked change is drawn in. */
 const WRITTEN_LINGER_MS = 2400;
 
 /**
- * Screens whose file changed under a turn a moment ago: a writer whose calls do not name the file
- * (a shell write) is writing there all the same.
+ * Screens whose file changed under a turn a moment ago, until its walk is drawn in: a writer whose
+ * calls do not name the file (a shell write) is writing there all the same.
  */
 function useRecentlyWalked(store: DesignSessionStore): ReadonlySet<string> {
   const [recent, setRecent] = useState<ReadonlySet<string>>(() => new Set());
   useEffect(() => {
     const timers = new Map<string, ReturnType<typeof setTimeout>>();
-    const off = store.getState().onWalk((screen) => {
+    const off = store.getState().onWalk((screen, walk) => {
       if (store.getState().writerOf(screen) === null) return;
+      const last = walk.steps.at(-1);
+      const drawing = walk.after + (walk.animated && last ? last.at + last.span : 0);
       clearTimeout(timers.get(screen));
       setRecent((was) => (was.has(screen) ? was : new Set(was).add(screen)));
       timers.set(
@@ -544,7 +536,7 @@ function useRecentlyWalked(store: DesignSessionStore): ReadonlySet<string> {
             next.delete(screen);
             return next;
           });
-        }, WRITTEN_LINGER_MS),
+        }, drawing + WRITTEN_LINGER_MS),
       );
     });
     return () => {
@@ -566,19 +558,17 @@ interface Walkers {
 /**
  * Every walked change goes to the pointer of whoever wrote it (`writerOf`); a change nobody's turn
  * made (a person's) walks no pointer. A writer whose pointer comes with this very write (a Mate
- * that waited for its subagents) gets it as it comes, a moment later. Nothing else is kept: a walk
- * is a moment, the file is the record.
+ * that waited for its subagents) gets it as it comes, a moment later; a walk that waits for the
+ * hand to finish another page (`TimedWalk.after`) reaches it as it starts. Nothing else is kept:
+ * a walk is a moment, the file is the record.
  */
 function useWalksToHands(store: DesignSessionStore): Walkers {
   const [walkers] = useState(() => {
     const takers = new Map<string, WalkTo>();
     const waiting = new Map<string, { screen: string; walk: FrameWalk; at: number }>();
-    /** Each writer's walk under way: the page and when its last step comes. */
-    const going = new Map<string, { screen: string; until: number }>();
     return {
       takers,
       waiting,
-      going,
       take: (hand: string, walkTo: WalkTo) => {
         takers.set(hand, walkTo);
         const walk = waiting.get(hand);
@@ -590,25 +580,31 @@ function useWalksToHands(store: DesignSessionStore): Walkers {
       },
     };
   });
-  useEffect(
-    () =>
-      store.getState().onWalk((screen, walk) => {
-        const hand = store.getState().writerOf(screen);
-        if (hand === null) return;
-        // One hand draws one page at a time: what it still drew in elsewhere stands at once as
-        // it sets off here, never drawing itself in with nobody's hand on it.
-        const now = performance.now();
-        const was = walkers.going.get(hand);
-        if (was && was.screen !== screen && now < was.until)
-          store.getState().frame(was.screen)?.post({ kind: "settle" });
-        if (walk.animated)
-          walkers.going.set(hand, { screen, until: now + (walk.steps.at(-1)?.at ?? 0) });
+  useEffect(() => {
+    const later = new Set<ReturnType<typeof setTimeout>>();
+    const off = store.getState().onWalk((screen, walk) => {
+      const hand = store.getState().writerOf(screen);
+      if (hand === null) return;
+      const give = () => {
         const taker = walkers.takers.get(hand);
         if (taker) taker(screen, walk);
-        else walkers.waiting.set(hand, { screen, walk, at: now });
-      }),
-    [store, walkers],
-  );
+        else walkers.waiting.set(hand, { screen, walk, at: performance.now() });
+      };
+      if (walk.after === 0) {
+        give();
+        return;
+      }
+      const timer = setTimeout(() => {
+        later.delete(timer);
+        give();
+      }, walk.after);
+      later.add(timer);
+    });
+    return () => {
+      off();
+      for (const timer of later) clearTimeout(timer);
+    };
+  }, [store, walkers]);
   return walkers;
 }
 

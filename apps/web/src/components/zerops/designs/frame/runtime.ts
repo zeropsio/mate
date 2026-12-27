@@ -1010,7 +1010,7 @@ function frameRuntime(
   /** When the last marked save came, and how long its walk may take. */
   let lastMarkedAt = 0;
   let paceBudget = Infinity;
-  /** What the walk draws in now: it stands at once on the next save or the turn's end. */
+  /** What the walk draws in now: it stands at once on the next save. */
   let walkAnimations: Animation[] = [];
   const settleWalk = () => {
     finishTyping();
@@ -1018,6 +1018,16 @@ function frameRuntime(
       if (animation.playState !== "finished") animation.finish();
     }
     walkAnimations = [];
+  };
+
+  /** The walk under way starts later by this much: nothing of it has drawn in yet. */
+  const walkLater = (by: number) => {
+    for (const animation of walkAnimations) {
+      const at = animation.currentTime;
+      if (animation.playState !== "finished" && typeof at === "number")
+        animation.currentTime = at - by;
+    }
+    for (const one of typing) one.start += by;
   };
 
   type WalkKind = "add" | "change" | "colour" | "type" | "remove";
@@ -1282,7 +1292,7 @@ function frameRuntime(
   /**
    * What the change took away stands where it stood until the walk reaches its place, then goes
    * as what is drawn there comes: an outline's empty blocks give way part by part, never all at
-   * once before the hand is there. A stand-in names no element; the next change or the turn's end
+   * once before the hand is there. A stand-in names no element; the next change
    * takes it away with the walk.
    */
   const standUntilReached = (
@@ -3162,8 +3172,8 @@ function frameRuntime(
           message.shift === true,
         );
         break;
-      case "settle":
-        settleWalk();
+      case "walk-later":
+        if (typeof message.by === "number") walkLater(message.by);
         break;
       case "page":
         sayPage(message.id);

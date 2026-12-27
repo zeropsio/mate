@@ -412,6 +412,37 @@ export interface FrameWalk {
   readonly steps: ReadonlyArray<WalkStep>;
 }
 
+/** A walk as the session tells it: `after` ms from now it starts, its writer's hand free then. */
+export interface TimedWalk extends FrameWalk {
+  readonly after: number;
+}
+
+/** The hand's way from one page it drew to the next it draws. */
+const WALK_BETWEEN_MS = 300;
+/**
+ * The longest a page's walk waits for its writer's hand to finish another, one walk's length: a
+ * writer of more pages at once than that holds has the rest drawn in beside, its hand on the newest.
+ */
+const WALK_QUEUE_MAX_MS = 12_000;
+/** The longest a page a hand wrote is kept live for its walk, should its frame never tell one. */
+const DRAWN_IN_HELD_MS = 30_000;
+/** A page kept live for its walk stays a moment after, as its writer's hand rests there. */
+const DRAWN_IN_REST_MS = 1_000;
+
+/** When a walk's last step is drawn in, from its start. */
+const walkLength = (walk: FrameWalk): number => {
+  const last = walk.steps.at(-1);
+  return last ? last.at + last.span : 0;
+};
+
+/** A new page's text with nothing in its body yet: its frame opens on it and draws the page in. */
+const emptyPage = (text: string): string | null => {
+  const body = /<body\b[^>]*>/iu.exec(text);
+  if (!body) return null;
+  const end = text.search(/<\/body>/iu);
+  return text.slice(0, body.index + body[0].length) + (end < 0 ? "" : text.slice(end));
+};
+
 export interface FramePort {
   readonly post: (message: ToFrame) => void;
   readonly hit: (point: Point) => Promise<ReadonlyArray<HitNode>>;
@@ -573,6 +604,11 @@ export interface DesignSessionState {
   readonly boxes: ReadonlyMap<string, Readonly<Record<NodeId, SeenBox>>>;
   /** How many changes each screen's frame has drawn: looks are asked again at each. */
   readonly drawn: ReadonlyMap<string, number>;
+  /**
+   * Pages whose frame draws a walk in now, its wait for its writer's hand included: the frame
+   * stands over its picture until the walk ends, and the page counts drawn again then.
+   */
+  readonly walkingIn: ReadonlySet<string>;
   /** The selected elements' computed look, for the inspector. */
   readonly looks: ReadonlyArray<NodeLook>;
   /**
@@ -998,10 +1034,14 @@ export interface DesignSessionActions {
    */
   readonly screenName: (screen: string) => string;
   readonly registerFrame: (screen: string, port: FramePort | null) => void;
-  /** A frame walked somebody else's change: told to everyone who hears walks. */
+  /**
+   * A frame walked somebody else's change: told to everyone who hears walks. One hand draws one
+   * page at a time: a page its writer wrote while its hand still draws another (a phone page
+   * written with its desktop page) starts its walk when that one ends (`TimedWalk.after`).
+   */
   readonly walked: (screen: string, walk: FrameWalk) => void;
   /** Hears every screen's walks; the answer stops hearing. Nothing is kept. */
-  readonly onWalk: (listener: (screen: string, walk: FrameWalk) => void) => () => void;
+  readonly onWalk: (listener: (screen: string, walk: TimedWalk) => void) => () => void;
   /** The hand that made a screen's last change no person on this canvas made, if one did. */
   readonly writerOf: (screen: string) => string | null;
   /**
@@ -1345,7 +1385,48 @@ export function createDesignSession(
   /** What the person did here lately, held against what others change after it. */
   const work = ownWork();
   const frames = new Map<string, FramePort>();
-  const walkers = new Set<(screen: string, walk: FrameWalk) => void>();
+  const walkers = new Set<(screen: string, walk: TimedWalk) => void>();
+  /** Each writer's walk under way: the page and when its last step is drawn in. */
+  const walking = new Map<string, { readonly screen: string; readonly until: number }>();
+  /**
+   * Pages a hand wrote that had no frame: kept live (`keepAwake`) until their walk is drawn in,
+   * so a page written beside the one its hand stands on is drawn in too, never its picture
+   * redrawn whole.
+   */
+  const drawingIn = new Map<
+    string,
+    { readonly release: () => void; timer: ReturnType<typeof setTimeout> }
+  >();
+  /** When each page's walk under way ends: it counts drawn again then (`walkingIn`). */
+  const walkEnds = new Map<string, ReturnType<typeof setTimeout>>();
+  const walkIn = (screen: string, ms: number) => {
+    clearTimeout(walkEnds.get(screen));
+    const state = store.getState();
+    if (!state.walkingIn.has(screen))
+      store.setState({ walkingIn: new Set(state.walkingIn).add(screen) });
+    walkEnds.set(
+      screen,
+      setTimeout(() => {
+        walkEnds.delete(screen);
+        const left = new Set(store.getState().walkingIn);
+        left.delete(screen);
+        store.setState({ walkingIn: left });
+        store.getState().setDrawn(screen);
+      }, ms),
+    );
+  };
+  const holdDrawingIn = (screen: string, ms: number) => {
+    const was = drawingIn.get(screen);
+    if (was) clearTimeout(was.timer);
+    const release = was?.release ?? store.getState().keepAwake(screen);
+    drawingIn.set(screen, {
+      release,
+      timer: setTimeout(() => {
+        drawingIn.delete(screen);
+        release();
+      }, ms),
+    });
+  };
   /** Each text as read, the latest kept: its tree, and its bytes for an edit (`applyEdit`). */
   const trees = new Map<string, ScreenSource>();
   /** A zoom to the selection asked before its elements were measured, with its options. */
@@ -2984,6 +3065,7 @@ export function createDesignSession(
       boxes: new Map(),
       looks: [],
       drawn: new Map(),
+      walkingIn: new Set(),
       following: null,
       editAsked: 0,
       libraryAsked: false,
@@ -3054,6 +3136,8 @@ export function createDesignSession(
         const whoFile = new Map<string, NonNullable<DesignText["who"]>>();
         /** Files the Mate's own agent wrote: on disk, by no hand and nobody's save. */
         const agents = new Set<string>();
+        /** Pages a hand wrote that open on what they showed: kept live for their walk. */
+        const drawIn: string[] = [];
         /** Every file that came is of an earlier state the person themself brought back. */
         let broughtByMe = true;
         const taken: Array<DesignSession["taken"][number]> = [];
@@ -3110,16 +3194,20 @@ export function createDesignSession(
           else if (!writer) lastWriter.delete(file);
           else {
             lastWriter.set(file, writer.id);
-            // A page with no frame yet gets one as its writer stands on it: it opens on what it
-            // showed, so the write is drawn in, never shown whole at once.
-            const before = shown.get(file)?.text;
+            // A page with no frame yet gets one while its writer draws it: it opens on what it
+            // showed (a new page on its empty body), so the write is drawn in, never shown whole
+            // at once.
+            const before = shown.get(file)?.text ?? (now === null ? null : emptyPage(now));
             if (
-              before !== undefined &&
+              before !== null &&
               now !== null &&
+              onAPage(file) &&
               !get().framed.includes(file) &&
               !unseen.has(file)
-            )
+            ) {
               unseen.set(file, before);
+              drawIn.push(file);
+            }
             if (writer.screen !== file)
               claims.set(writer.id, { screen: file, over: writer.screen });
           }
@@ -3204,6 +3292,7 @@ export function createDesignSession(
           appWrites: next.appWrites ?? null,
         });
         adopt();
+        for (const file of drawIn) if (unseen.has(file)) holdDrawingIn(file, DRAWN_IN_HELD_MS);
         const brought = changes
           .map(({ file }) => next.files.get(file))
           .find((file) => file?.back !== undefined);
@@ -4368,7 +4457,19 @@ export function createDesignSession(
         };
       },
       walked: (screen, walk) => {
-        for (const listener of walkers) listener(screen, walk);
+        const hand = lastWriter.get(screen) ?? null;
+        const now = performance.now();
+        const was = hand === null ? undefined : walking.get(hand);
+        const after =
+          walk.animated && was !== undefined && was.screen !== screen && now < was.until
+            ? Math.min(was.until - now + WALK_BETWEEN_MS, WALK_QUEUE_MAX_MS)
+            : 0;
+        if (after > 0) frames.get(screen)?.post({ kind: "walk-later", by: after });
+        const until = now + after + (walk.animated ? walkLength(walk) : 0);
+        if (hand !== null && walk.animated) walking.set(hand, { screen, until });
+        if (walk.animated) walkIn(screen, until - now);
+        if (drawingIn.has(screen)) holdDrawingIn(screen, until - now + DRAWN_IN_REST_MS);
+        for (const listener of walkers) listener(screen, { ...walk, after });
       },
       writerOf: (screen) => lastWriter.get(screen) ?? null,
       drawnFrom: (screen) => unseen.get(screen) ?? null,
