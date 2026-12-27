@@ -3,8 +3,9 @@
  * Mate, GitHub, HQ, an HQ operator or an access token — did what in the organization, newest first,
  * one page at a time. Only the organization's Owners and Admins read it.
  *
- * - `GET /api/activity?before=&limit=` (`HqActivityPage`): a page of entries; `next` is the `before`
- *   that reads the page after it, `null` on the last.
+ * - `GET /api/activity?by=&before=&limit=` (`HqActivityPage`): a page of entries, with `by=people` of
+ *   those a person or an access token did; `next` is the `before` that reads the page after it, `null`
+ *   on the last.
  *
  * @module hqActivity
  */
@@ -64,3 +65,6 @@ export const HqActivityPage = Schema.Struct({
   next: Schema.NullOr(Schema.String),
 });
 export type HqActivityPage = typeof HqActivityPage.Type;
+
+/** What of the activity is read: what people did, or everything. */
+export type HqActivityShow = "people" | "everything";

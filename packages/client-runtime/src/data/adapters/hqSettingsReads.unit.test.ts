@@ -87,7 +87,7 @@ it("AD2: The organization's GitHub apps, as HQ sends them, are held whole when a
 it("AD3: HQ's refusal of the organization's activity to a person it does not let read it, as HQ sends it, ends the read as denied: it waits for the person and is never asked again as an outage", async () => {
   const refusal = recorded("GET /api/activity 403", "mate-hq/activity.not-structure-writer");
   const store = makeAccountStore(AtomRegistry.make());
-  const key = { orgId: "org", before: null };
+  const key = { orgId: "org", show: "people", before: null } as const;
   const activity = makeActivity({ store, api: hqAnswering(403, refusal) });
   const release = activity.demand(key);
   try {
@@ -160,7 +160,7 @@ it("AD-TAKE-OVER: A read a page's stand-in lets go of, under way or answered, is
 // witness: packages/client-runtime/src/data/adapters/hqSettingsReads.ts | ["live", "refused"].includes(streamOf(store.state(), spec.scope).phase) → false
 it("AD-OPENED: Activity opened over the page settings read ahead asks HQ again and shows what was done since, and asks nothing more while the first read is still to answer; breaks: a person opens Activity after an act and does not find it", async () => {
   const store = makeAccountStore(AtomRegistry.make());
-  const key = { orgId: "org", before: null };
+  const key = { orgId: "org", show: "people", before: null } as const;
   const answers = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
   let asked = 0;
   const activity = makeActivity({
@@ -188,6 +188,37 @@ it("AD-OPENED: Activity opened over the page settings read ahead asks HQ again a
     page();
   } finally {
     ahead();
+    activity.close();
+    store.close();
+  }
+});
+
+// witness: packages/client-runtime/src/data/families/hqActivity.ts | [key.orgId, key.show, key.before] → [key.orgId, key.before]
+it("AD-ACTIVITY-SHOW: What people did and everything are held apart, each read by its own question; breaks: the switch shows one view's entries under the other's name", async () => {
+  const store = makeAccountStore(AtomRegistry.make());
+  const activity = makeActivity({
+    store,
+    api: {
+      activity: async (show, before) => ({ entries: [], next: `${show} ${String(before)}` }),
+    },
+  });
+  const keys = [
+    { orgId: "org", show: "people", before: null },
+    { orgId: "org", show: "everything", before: null },
+    { orgId: "org", show: "people", before: "7" },
+  ] as const;
+  const releases = keys.map(activity.demand);
+  try {
+    for (const key of keys) await settled(store, activityScope(key));
+    expect(
+      keys.map((key) => readsOfState(store.state()).fact("hqActivity", activityId(key))),
+    ).toMatchObject([
+      { value: { next: "people null" } },
+      { value: { next: "everything null" } },
+      { value: { next: "people 7" } },
+    ]);
+  } finally {
+    releases.forEach((release) => release());
     activity.close();
     store.close();
   }

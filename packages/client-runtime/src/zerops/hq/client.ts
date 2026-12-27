@@ -34,7 +34,7 @@ import {
 import { HqStage, HqStageRule } from "@t3tools/shared/hqStage";
 import { HqOperationFailure } from "@t3tools/shared/hqOperationFailure";
 import { PersonaTemplate, type SavePersonaTemplate } from "@t3tools/shared/personaTemplates";
-import { HqActivityPage } from "@t3tools/shared/hqActivity";
+import { HqActivityPage, type HqActivityShow } from "@t3tools/shared/hqActivity";
 import {
   HqGithubInstallView,
   HqGithubManifestView,
@@ -1205,8 +1205,8 @@ export interface HqApi {
   readonly setStageSource: (appId: string, name: string, branch: string | null) => Promise<HqStage>;
   /** A Stage built from its source's head now (`POST …/environments/:name/stage-update`). */
   readonly updateStage: (appId: string, name: string) => Promise<void>;
-  /** A page of the organization's activity, newest first, before the entry `before` names (`GET /api/activity`). */
-  readonly activity: (before: string | null) => Promise<HqActivityPage>;
+  /** A page of what people did in the organization, or of everything, newest first, before the entry `before` names (`GET /api/activity`). */
+  readonly activity: (show: HqActivityShow, before: string | null) => Promise<HqActivityPage>;
   /** Keeps the organization's key for a provider, sealed (`PUT /api/org/ai-keys/:provider`). */
   readonly setAiKey: (provider: string, value: string) => Promise<HqAiKeyView>;
   /** Forgets the organization's key for a provider (`DELETE /api/org/ai-keys/:provider`). */
@@ -3188,12 +3188,13 @@ export function makeHqApi(input: {
         true,
       );
     },
-    activity: async (before) =>
-      readActivity(
-        await authorized(
-          before === null ? "/api/activity" : `/api/activity?before=${encodeURIComponent(before)}`,
-        ),
-      ),
+    activity: async (show, before) => {
+      const query = new URLSearchParams({
+        ...(show === "people" ? { by: "people" } : {}),
+        ...(before === null ? {} : { before }),
+      }).toString();
+      return readActivity(await authorized(`/api/activity${query === "" ? "" : `?${query}`}`));
+    },
     setAiKey: async (provider, value) =>
       readAiKey(
         await authorized(

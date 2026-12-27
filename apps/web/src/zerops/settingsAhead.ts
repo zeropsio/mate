@@ -58,7 +58,7 @@ export function useSettingsAhead(
   const orgId = useAccountOrgId();
   useBillingRead(offered.includes("/settings/billing") ? orgId : null);
   useDetailDemand("hqRepositories", undefined, offered.includes("/git") ? orgId : null);
-  useActivityPages(offered.includes("/settings/activity") ? FIRST_PAGE : NONE);
+  useActivityPages("people", offered.includes("/settings/activity") ? FIRST_PAGE : NONE);
   useBellDemand(pointed === "/settings/notifications");
   const automation = pointed === "/settings/automation";
   useOrgTaskSource("hqGithub", automation);

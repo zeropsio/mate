@@ -1,6 +1,6 @@
 /**
- * Activity in a person's words, by day: routine Git credential issuances folded by Mate and day,
- * and the same thing done to many Mates at one time one entry that holds them.
+ * Activity in a person's words, by day: the same thing done to many Mates at one time is one entry
+ * that holds them.
  */
 import type { ActivityPageRead } from "@t3tools/client-runtime/data";
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
@@ -504,7 +504,6 @@ const HAPPENED: Readonly<Record<string, (change: string) => string>> = {
   merged: (change) => `${change} was merged`,
   closed: (change) => `${change} was closed`,
   git_password_revoked: () => "A Git password was revoked",
-  mate_git_credential_revoked: () => "A Mate's Git credential was revoked",
   project_key_revoked: () => "A project's key stopped working",
 };
 
@@ -526,10 +525,6 @@ function activityWhat(entry: HqActivityEntry, names: ActivityNames): string {
       return "made a Git password";
     case "git_password_revoked":
       return "revoked a Git password";
-    case "mate_git_credential_issued":
-      return "got a Git credential";
-    case "mate_git_credential_revoked":
-      return "revoked a Mate's Git credential";
     case "project_key_revoked":
       return "revoked a project's key";
     case "value_revealed":
@@ -590,9 +585,6 @@ function activitySubject(entry: HqActivityEntry, names: ActivityNames): Activity
     case "project_key_revoked":
     case "value_revealed":
       return entry.subjectId === null ? null : projectReference(names, entry.subjectId, "project");
-    case "mate_git_credential_issued":
-    case "mate_git_credential_revoked":
-      return entry.subjectId === null ? null : projectReference(names, entry.subjectId, "Mate");
     default:
       return entry.subjectLabel === null ? null : { kind: "named", name: entry.subjectLabel };
   }
@@ -638,76 +630,28 @@ function activityLine(entry: HqActivityEntry, names: ActivityNames): ActivityLin
   };
 }
 
-/** HQ pages come newest first. Keep the latest routine issuance on each day in the viewer's time
- * zone, including when that day's entries straddle a cursor. Other outcomes remain individual. */
-function activityEntries(pages: ReadonlyArray<ActivityPage>): ReadonlyArray<HqActivityEntry> {
-  const seen = new Set<string>();
-  const kept: HqActivityEntry[] = [];
-  for (const page of pages) {
-    if (page.read.state !== "known") break;
-    for (const entry of page.read.page.entries) {
-      if (
-        entry.action === "mate_git_credential_issued" &&
-        entry.outcome === "ok" &&
-        entry.actor.kind === "mate" &&
-        entry.actor.forUserId === null
-      ) {
-        const key = `${new Date(entry.at).toDateString()}:${entry.actor.mateProjectId}`;
-        if (seen.has(key)) continue;
-        seen.add(key);
-      }
-      kept.push(entry);
-    }
-  }
-  return kept;
-}
-
-/** Acts each Mate does for itself: many at one time are those Mates' one entry. */
-const MATES_OWN = new Set(["mate_git_credential_issued", "mate_git_credential_revoked"]);
 /** Acts someone does to a Mate: many at one time are that one's one entry. */
-const DONE_TO_MATES = new Set([
-  "mate_command_run",
-  "diagnostic_session",
-  "mate_git_credential_revoked",
-]);
+const DONE_TO_MATES = new Set(["mate_command_run", "diagnostic_session"]);
 /** How close together the acts of one entry are: one minute from the newest. */
 const ONE_TIME_MS = 60_000;
 
-/**
- * What makes acts one entry when many come together: the act, how it ended, its kind of command,
- * and who did it (the Mates themselves, or one doer); `null` for an act that stands alone.
- */
+/** What makes acts one entry when many come together: the act, how it ended, its kind of command
+ * and its doer; `null` for an act that stands alone. */
 function manyKey(entry: HqActivityEntry): string | null {
-  const own = entry.actor.kind === "mate" && entry.actor.forUserId === null;
-  if (own ? !MATES_OWN.has(entry.action) : !DONE_TO_MATES.has(entry.action)) return null;
-  const by = own ? "mates" : JSON.stringify(entry.actor);
-  return [entry.action, entry.outcome, entry.subjectLabel ?? "", by].join("|");
-}
-
-/** The Mate an act was done to or by. */
-function mateOf(entry: HqActivityEntry): string {
-  if (entry.actor.kind === "mate" && entry.actor.forUserId === null)
-    return entry.actor.mateProjectId;
-  return entry.subjectId ?? entry.id;
+  if (!DONE_TO_MATES.has(entry.action)) return null;
+  return [entry.action, entry.outcome, entry.subjectLabel ?? "", JSON.stringify(entry.actor)].join(
+    "|",
+  );
 }
 
 /** What one doer did to many Mates at once: "restarted 9 Mates". */
 function manyWhat(entry: HqActivityEntry, mates: string): string {
-  switch (entry.action) {
-    case "mate_command_run": {
-      const kind = entry.subjectLabel === null ? undefined : COMMAND_KINDS[entry.subjectLabel];
-      return kind === undefined ? `ran a command on ${mates}` : kind(mates);
-    }
-    case "diagnostic_session":
-      return `held diagnostic sessions on ${mates}`;
-    default:
-      return entry.actor.kind === "core"
-        ? `The Git credentials of ${mates} were revoked`
-        : `revoked the Git credentials of ${mates}`;
-  }
+  if (entry.action === "diagnostic_session") return `held diagnostic sessions on ${mates}`;
+  const kind = entry.subjectLabel === null ? undefined : COMMAND_KINDS[entry.subjectLabel];
+  return kind === undefined ? `ran a command on ${mates}` : kind(mates);
 }
 
-/** Many Mates' one act at one time, or one doer's act on many Mates: one entry that opens to each. */
+/** One doer's act on many Mates at one time: one entry that opens to each. */
 export interface ActivityMany {
   readonly kind: "many";
   readonly key: string;
@@ -748,7 +692,7 @@ export interface ActivityDays {
   readonly tail: ActivityTail;
 }
 
-/** The pages read so far as one feed by day, many Mates' one act at one time as one entry. */
+/** The pages read so far as one feed by day, one doer's act on many Mates at one time as one entry. */
 export function activityFeed(
   pages: ReadonlyArray<ActivityPage>,
   names: ActivityNames,
@@ -756,7 +700,12 @@ export function activityFeed(
   // One page refused is the role gone: what the earlier pages said is no longer theirs to read.
   if (pages.some(({ read }) => read.state === "withheld"))
     return { days: [], stale: false, tail: { kind: "withheld" } };
-  const entries = activityEntries(pages);
+  // The pages read before the first one that is not: what the feed shows.
+  const index = pages.findIndex(({ read }) => read.state !== "known");
+  const shown = (index === -1 ? pages : pages.slice(0, index)).flatMap(({ read }) =>
+    read.state === "known" ? [read] : [],
+  );
+  const entries = shown.flatMap(({ page }) => page.entries);
   const items: ActivityItem[] = [];
   for (let at = 0; at < entries.length;) {
     const first = entries[at]!;
@@ -771,19 +720,18 @@ export function activityFeed(
       )
         end += 1;
     const run = entries.slice(at, end);
-    const mates = new Set(run.map(mateOf)).size;
+    const mates = new Set(run.map(({ subjectId, id }) => subjectId ?? id)).size;
     const lines = run.map((entry) => activityLine(entry, names));
     if (mates < 2) items.push(...lines.map((line) => ({ kind: "one" as const, line })));
     else {
-      const own = first.actor.kind === "mate" && first.actor.forUserId === null;
       const head = lines[0]!;
       items.push({
         kind: "many",
         key: head.key,
         at: head.at,
         face: head.face,
-        who: own ? `${String(mates)} Mates` : head.who,
-        what: own ? head.what : manyWhat(first, `${String(mates)} Mates`),
+        who: head.who,
+        what: manyWhat(first, `${String(mates)} Mates`),
         outcome: head.outcome,
         lines,
       });
@@ -800,11 +748,6 @@ export function activityFeed(
     else days.push({ key, at, items: [item] });
   }
 
-  // The pages read before the first one that is not: what the feed shows.
-  const index = pages.findIndex(({ read }) => read.state !== "known");
-  const shown = (index === -1 ? pages : pages.slice(0, index)).flatMap(({ read }) =>
-    read.state === "known" ? [read] : [],
-  );
   const open = index === -1 ? undefined : pages[index];
   const next = shown.at(-1)?.page.next ?? null;
   const tail: ActivityTail =

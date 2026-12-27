@@ -59,45 +59,34 @@ it("TI2: A changed task limit is sent without Save", () => {
   expect(taskLimitWrite(held, "minutes", "060")).toBeNull();
 });
 
-// witness: apps/web/src/components/settings/activitySettings.logic.ts | if (seen.has(key)) continue; → if (seen.has(entry.id)) continue;
-it("TI3: Activity uses HQ's Mate names, identifies projects no longer listed, and keeps one routine Git credential issuance per Mate and day across pages", () => {
+// witness: apps/web/src/components/settings/activitySettings.logic.ts | names.listedByHq?.(projectId) === false → names.listedByHq?.(projectId) !== true
+it("TI3: Activity uses HQ's Mate names, signs what HQ did as nobody's and names a project HQ no longer lists as removed, only once HQ has said its list", () => {
   const { initial, props } = productNameActivity;
   const lines = feedLines(activityFeed(props.pages, props.names));
   const beforeHq = feedLines(activityFeed(initial.pages, initial.names));
 
   const cases = [
     {
-      behavior: "The latest issuance names the Mate from HQ even while Zerops uses a prefix",
-      actual: lines.find(({ key }) => key === "latest-refresh")?.who,
+      behavior: "A Mate's act names it from HQ even while Zerops uses a prefix",
+      actual: lines.find(({ key }) => key === "wren-opened")?.who,
       expected: "Wren",
     },
     {
       behavior: "What HQ did by itself is nobody's, never signed as a Mate",
       actual: lines
-        .filter(({ key }) => key === "revocation")
+        .filter(({ key }) => key === "key-refused")
         .map(({ face, who, what }) => [face.kind, who, what]),
-      expected: [["automatic", "Automatic", "A Mate's Git credential was revoked"]],
+      expected: [["automatic", "Automatic", "A project's key stopped working"]],
     },
     {
-      behavior: "The revoked credential refers to a project HQ no longer lists",
-      actual: lines.find(({ key }) => key === "revocation")?.subject,
+      behavior: "The refused key refers to a project HQ no longer lists",
+      actual: lines.find(({ key }) => key === "key-refused")?.subject,
       expected: { kind: "removed" },
     },
     {
       behavior: "The same reference stays unknown until HQ's placement answer arrives",
-      actual: beforeHq.find(({ key }) => key === "revocation")?.subject,
-      expected: { kind: "unknown", target: "Mate" },
-    },
-    {
-      behavior: "An older issuance on the same day folds into the latest one even across pages",
-      actual: lines.map(({ key }) => key),
-      expected: [
-        "latest-refresh",
-        "revocation",
-        "mira-refresh",
-        "failed-refresh",
-        "yesterday-refresh",
-      ],
+      actual: beforeHq.find(({ key }) => key === "key-refused")?.subject,
+      expected: { kind: "unknown", target: "project" },
     },
   ];
   for (const { behavior, actual, expected } of cases) expect(actual, behavior).toEqual(expected);

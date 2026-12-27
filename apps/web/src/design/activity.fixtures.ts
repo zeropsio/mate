@@ -44,6 +44,8 @@ export const sharedNameActivity = {
     application: () => undefined,
     listedByHq: null,
   },
+  show: "people",
+  onShow: () => {},
   onOlder: () => {},
   again: () => {},
   pages: [
@@ -60,19 +62,10 @@ export const sharedNameActivity = {
   ],
 } satisfies ComponentProps<typeof ActivityPagesView>;
 
-const refresh = {
-  id: "latest-refresh",
-  at: new Date(2026, 10, 29, 8).toISOString(),
-  action: "mate_git_credential_issued",
-  outcome: "ok",
+const wrenOpened = {
+  ...opened,
+  id: "wren-opened",
   actor: { kind: "mate", mateProjectId: "mate-wren", forUserId: null },
-  appId: null,
-  repo: null,
-  number: null,
-  subjectId: null,
-  subjectLabel: null,
-  sha: null,
-  endedAt: null,
 } satisfies HqActivityEntry;
 
 const mates = new Map([
@@ -92,39 +85,23 @@ const namedActivity = {
     project: (id) => projects.get(id),
     listedByHq: (id) => mates.has(id),
   },
+  show: "everything",
   pages: [
-    page(
-      [
-        refresh,
-        {
-          ...refresh,
-          id: "revocation",
-          action: "mate_git_credential_revoked",
-          actor: { kind: "core" },
-          subjectId: "b1c2d3e4f5g6h7i8j9k0l1",
-        },
-        {
-          ...refresh,
-          id: "mira-refresh",
-          actor: { kind: "mate", mateProjectId: "mate-mira", forUserId: null },
-        },
-      ],
-      null,
-      "mira-refresh",
-    ),
-    page(
-      [
-        { ...refresh, id: "earlier-refresh", at: new Date(2026, 10, 29, 7).toISOString() },
-        {
-          ...refresh,
-          id: "failed-refresh",
-          at: new Date(2026, 10, 29, 6).toISOString(),
-          outcome: "failed",
-        },
-        { ...refresh, id: "yesterday-refresh", at: new Date(2026, 10, 28, 22).toISOString() },
-      ],
-      "mira-refresh",
-    ),
+    page([
+      wrenOpened,
+      {
+        ...wrenOpened,
+        id: "key-refused",
+        at: minutesAgo(25),
+        action: "project_key_revoked",
+        actor: { kind: "core" },
+        appId: null,
+        repo: null,
+        number: null,
+        subjectId: "b1c2d3e4f5g6h7i8j9k0l1",
+        subjectLabel: null,
+      },
+    ]),
   ],
 } satisfies ComponentProps<typeof ActivityPagesView>;
 
@@ -138,8 +115,11 @@ export const productNameActivity = {
 } as const;
 
 const operatorCommand = {
-  ...refresh,
+  ...wrenOpened,
   actor: { kind: "operator" },
+  appId: null,
+  repo: null,
+  number: null,
   subjectId: "mate-wren",
 } satisfies HqActivityEntry;
 
@@ -229,7 +209,7 @@ const act = (
 const mateActor = (id: string) => ({ kind: "mate", mateProjectId: id, forUserId: null }) as const;
 const operator = { kind: "operator" } as const;
 
-/** A day of the organization: people, Mates, HQ and an operator, many Mates' acts at one time each one entry. */
+/** A day of the organization: people, Mates, HQ and an operator, an operator's restart of many Mates one entry. */
 const crewDay = [
   act("lark-opened", 12, "opened", mateActor("mate-lark"), {
     number: 12,
@@ -246,11 +226,6 @@ const crewDay = [
       repo: "ferry-times",
       subjectLabel: "Winter timetable",
     },
-  ),
-  ...["mate-lark", "mate-pip", "mate-fen", "mate-wren", "mate-moss"].map((mate, index) =>
-    act(`git-${mate}`, 80, "mate_git_credential_issued", mateActor(mate), {
-      at: new Date(Date.parse(minutesAgo(80)) - index * 4_000).toISOString(),
-    }),
   ),
   ...["mate-pip", "mate-fen", "mate-wren"].map((mate, index) =>
     act(`restart-${mate}`, 200, "mate_command_run", operator, {
@@ -287,7 +262,7 @@ const crewDay = [
   act(
     "hq-revoked",
     1620,
-    "mate_git_credential_revoked",
+    "project_key_revoked",
     { kind: "core" },
     {
       subjectId: "mate-moss",
@@ -355,8 +330,13 @@ const peopleDay = [
   act("project-deleted", 1660, "application_deleted", nina, { subjectLabel: "Ferry Times" }),
 ];
 
-const feed = (pages: ReadonlyArray<ActivityPage>) =>
+const feed = (
+  pages: ReadonlyArray<ActivityPage>,
+  show: ComponentProps<typeof ActivityPagesView>["show"] = "everything",
+) =>
   ({
+    show,
+    onShow: () => {},
     names: crewNames,
     onOlder: () => {},
     again: () => {},
@@ -364,13 +344,14 @@ const feed = (pages: ReadonlyArray<ActivityPage>) =>
   }) satisfies ComponentProps<typeof ActivityPagesView>;
 
 export const crewActivity = feed([page(crewDay)]);
-export const peopleActivity = feed([page(peopleDay)]);
+export const peopleActivity = feed([page(peopleDay)], "people");
 export const readingActivity = feed([{ before: null, read: { state: "reading" } }]);
 export const failedActivity = feed([
   { before: null, read: { state: "failed", words: "Couldn't read the activity." } },
 ]);
 export const withheldActivity = feed([{ before: null, read: { state: "withheld" } }]);
 export const emptyActivity = feed([page([])]);
+export const peopleEmptyActivity = feed([page([])], "people");
 export const staleActivity = feed([
   { before: null, read: { state: "known", stale: true, page: { entries: crewDay, next: null } } },
 ]);

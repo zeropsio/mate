@@ -3,6 +3,7 @@
  * Each page stays demanded while the screen shows it.
  */
 import { activityPage, type ActivityPageRead } from "@t3tools/client-runtime/data";
+import type { HqActivityShow } from "@t3tools/shared/hqActivity";
 import { mayReadBilling } from "@t3tools/client-runtime/zerops/billingAccess";
 import { useAtomValue } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
@@ -31,25 +32,25 @@ export function useApplicationName(): (id: string) => string | undefined {
 }
 
 /**
- * Reads the newest page again as Activity opens: settings hold it read ahead, from before what was
- * done since. Called after `useActivityPages`, whose demand it asks again.
+ * Reads the newest page again as Activity opens or turns to the other view: settings hold it read
+ * ahead, or from its last showing, before what was done since. Called after `useActivityPages`, whose demand it asks again.
  */
-export function useActivityOpened(): void {
+export function useActivityOpened(show: HqActivityShow): void {
   const orgId = useAccountOrgId();
   const host = useSettingsReadHost("activity");
   useEffect(() => {
-    if (host !== null && orgId !== null) host.opened({ orgId, before: null });
-  }, [host, orgId]);
+    if (host !== null && orgId !== null) host.opened({ orgId, show, before: null });
+  }, [host, orgId, show]);
 }
 
 /** The pages requested by this view, newest first, read while it draws them. */
-export function useActivityPages(cursors: ReadonlyArray<string | null>) {
+export function useActivityPages(show: HqActivityShow, cursors: ReadonlyArray<string | null>) {
   const store = useAccountStoreForAdapters();
   const orgId = useAccountOrgId();
   const host = useSettingsReadHost("activity");
   const keys = useMemo(
-    () => (orgId === null ? [] : cursors.map((before) => ({ orgId, before }))),
-    [orgId, cursors],
+    () => (orgId === null ? [] : cursors.map((before) => ({ orgId, show, before }))),
+    [orgId, show, cursors],
   );
   const pages = useAtomValue(
     useMemo(
@@ -84,7 +85,7 @@ export function useActivityPages(cursors: ReadonlyArray<string | null>) {
   return {
     pages,
     again: (before: string | null) => {
-      if (host !== null && orgId !== null) host.again({ orgId, before });
+      if (host !== null && orgId !== null) host.again({ orgId, show, before });
     },
   };
 }

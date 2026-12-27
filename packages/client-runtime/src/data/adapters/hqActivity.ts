@@ -23,7 +23,7 @@ export function makeActivity(options: {
     id: activityId(key),
     scope: activityScope(key),
     link: activityLink(key),
-    read: () => options.api.activity(key.before),
+    read: () => options.api.activity(key.show, key.before),
   });
   return {
     /** Reads the page while demanded; the returned call releases it. */

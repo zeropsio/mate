@@ -1,8 +1,8 @@
 /**
- * Settings › Activity: who did what in the organization — its people, Mates, GitHub, HQ and Zerops'
- * operators — by day, newest first, each with its face, a page at a time. Many Mates' one act at
- * one time is one entry that opens to each. Only its Owners and Admins read it; HQ says so to
- * anyone else.
+ * Settings › Activity: who did what in the organization — its people alone, or its
+ * Mates, GitHub, HQ and Zerops' operators too — by day, newest first, each with its face, a page at
+ * a time. One doer's act on many Mates at one time is one entry that opens to each. Only its Owners
+ * and Admins read it; HQ says so to anyone else.
  */
 import { clockWords } from "@t3tools/shared/dateWords";
 import { useHourClock } from "../../hooks/useHourClock";
@@ -13,6 +13,7 @@ import {
   shownProjectsAtom,
   type MembersRead,
 } from "@t3tools/client-runtime/data";
+import type { HqActivityShow } from "@t3tools/shared/hqActivity";
 import { useAtomValue } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
 import { BotIcon, ChevronRightIcon, KeyRoundIcon } from "lucide-react";
@@ -42,6 +43,7 @@ import { LogoTile } from "../ui/logo-tile";
 import { Row } from "../ui/row";
 import { Spinner } from "../ui/spinner";
 import { Text } from "../ui/text";
+import { Toggle, ToggleGroup } from "../ui/toggle-group";
 import { MateFace, PersonAvatar } from "../zerops/primitives";
 import { formatDayHeading } from "../../timestampFormat";
 import {
@@ -187,7 +189,7 @@ function EntryRow({ line }: { readonly line: ActivityLine }) {
   );
 }
 
-/** Many Mates' one act at one time: one entry with how many, opening to each. */
+/** One doer's act on many Mates at one time: one entry with how many, opening to each. */
 function ManyRow({ many }: { readonly many: ActivityMany }) {
   return (
     <Collapsible data-activity-entry={many.key}>
@@ -218,12 +220,47 @@ function ManyRow({ many }: { readonly many: ActivityMany }) {
   );
 }
 
+const SHOWS = [
+  { show: "people", label: "People" },
+  { show: "everything", label: "Everything" },
+] as const satisfies ReadonlyArray<{ readonly show: HqActivityShow; readonly label: string }>;
+
+/** What people did, or everything. */
+function ShowChoice({
+  show,
+  onShow,
+}: {
+  readonly show: HqActivityShow;
+  readonly onShow: (show: HqActivityShow) => void;
+}) {
+  return (
+    <ToggleGroup
+      aria-label="Whose activity"
+      onValueChange={(next) => {
+        const picked = SHOWS.find((entry) => entry.show === next[0]);
+        if (picked !== undefined) onShow(picked.show);
+      }}
+      value={[show]}
+    >
+      {SHOWS.map(({ show: value, label }) => (
+        <Toggle key={value} value={value}>
+          {label}
+        </Toggle>
+      ))}
+    </ToggleGroup>
+  );
+}
+
 export function ActivityPagesView({
+  show,
+  onShow,
   pages,
   names,
   onOlder,
   again,
 }: {
+  readonly show: HqActivityShow;
+  readonly onShow: (show: HqActivityShow) => void;
   readonly pages: ReadonlyArray<ActivityPage>;
   readonly names: ActivityNames;
   readonly onOlder: (next: string) => void;
@@ -241,6 +278,7 @@ export function ActivityPagesView({
   const targetRef = useSettingsSearchTarget<HTMLDivElement>("activity");
   return (
     <div className="grid gap-12" id="activity" ref={targetRef} tabIndex={-1}>
+      {tail.kind === "withheld" ? null : <ShowChoice onShow={onShow} show={show} />}
       {tail.kind === "reading" && tail.first ? (
         <Card>
           <Loading height={480} label="The organization's activity" shape="area" />
@@ -255,7 +293,11 @@ export function ActivityPagesView({
         </Card>
       ) : nothing ? (
         <Card>
-          <EmptyState>Nothing has happened here yet.</EmptyState>
+          <EmptyState>
+            {show === "people"
+              ? "People haven't done anything here yet."
+              : "Nothing has happened here yet."}
+          </EmptyState>
         </Card>
       ) : (
         days.map((day, index) => (
@@ -303,28 +345,40 @@ export function ActivityPagesView({
 /** What a person whose role reads no activity is shown, also when it goes while the page is open. */
 const WITHHELD: ReadonlyArray<ActivityPage> = [{ before: null, read: { state: "withheld" } }];
 const NO_PAGES: ReadonlyArray<null> = [];
+/** The pages each view shows: its newest, until older ones are asked for. */
+const NEWEST: Readonly<Record<HqActivityShow, ReadonlyArray<string | null>>> = {
+  people: [null],
+  everything: [null],
+};
 
-function ActivityFeed() {
+interface Shown {
+  readonly show: HqActivityShow;
+  readonly onShow: (show: HqActivityShow) => void;
+}
+
+function ActivityFeed({ show, onShow }: Shown) {
   const names = useActivityNames();
   const withheld = useActivityWithheld();
-  const [cursors, setCursors] = useState<ReadonlyArray<string | null>>([null]);
-  const { pages, again } = useActivityPages(withheld ? NO_PAGES : cursors);
-  useActivityOpened();
+  const [cursors, setCursors] = useState(NEWEST);
+  const { pages, again } = useActivityPages(show, withheld ? NO_PAGES : cursors[show]);
+  useActivityOpened(show);
   return (
     <ActivityPagesView
+      show={show}
+      onShow={onShow}
       pages={withheld ? WITHHELD : pages}
       names={names}
-      onOlder={(next) => setCursors((shown) => [...shown, next])}
+      onOlder={(next) => setCursors((shown) => ({ ...shown, [show]: [...shown[show], next] }))}
       again={again}
     />
   );
 }
 
-export function ActivitySettings() {
+export function ActivitySettings(shown: Shown) {
   const orgId = useAccountOrgId();
   return (
     <SettingsPageContainer>
-      <ActivityFeed key={orgId} />
+      <ActivityFeed key={orgId} {...shown} />
     </SettingsPageContainer>
   );
 }
