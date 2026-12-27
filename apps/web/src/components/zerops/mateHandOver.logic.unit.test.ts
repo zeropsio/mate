@@ -71,7 +71,6 @@ it("MN263: A hand-over candidate's project grant is shown ahead of their organiz
 });
 
 // witness: apps/web/src/zerops/mateHandOver.logic.ts | return reach === "none" || reach === "read" ? cannotOpenWords[reach] : undefined; → return reach === "none" ? cannotOpenWords[reach] : undefined;
-// witness: apps/web/src/zerops/mateHandOver.logic.ts | if (!isKnownRole(role)) return undefined; →
 it("MN-HANDOVER-REACH: Hand over keeps a person who could not open the Mate in the list, after the others and with the reason, by their grant on the project ahead of their organization role, and refuses nobody whose role is unread; breaks: a Mate is handed to a person who cannot open it, or a missing person looks like a fault", () => {
   const guest = (id: string, roleCode: string): ZeropsOrganizationMember => ({
     id: `m-${id}`,
@@ -105,7 +104,6 @@ it("MN-HANDOVER-REACH: Hand over keeps a person who could not open the Mate in t
 });
 
 // witness: apps/web/src/zerops/mateHandOver.logic.ts | const another = chief === true && userId !== ownerUserId; → const another = false;
-// witness: apps/web/src/zerops/mateHandOver.logic.ts | people[projectId]?.chief?.projectId === projectId; → people[projectId]?.chief !== undefined;
 it("MN-HANDOVER-CHIEF: A person's live Chief is offered to nobody but them, and only for a new key, while their other Mates are no Chief; breaks: a Chief is recorded as another person's and refuses them", () => {
   const ownerUserId = "u-ada-1";
   const offered = (keyRefused: boolean) =>

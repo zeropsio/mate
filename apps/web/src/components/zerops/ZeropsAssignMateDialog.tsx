@@ -12,7 +12,6 @@ import { useId, useState } from "react";
 
 import type { HandOverCandidate } from "../../zerops/mateHandOver.logic";
 
-import { cn } from "~/lib/utils";
 import { Button } from "../ui/button";
 import {
   Dialog,
@@ -32,9 +31,7 @@ function CandidateLines({ person }: { readonly person: HandOverCandidate }) {
   const line = person.refused ?? person.detail;
   return (
     <span className="flex min-w-0 flex-col">
-      <span className={cn("truncate", person.refused !== undefined && "text-muted-foreground")}>
-        {person.name}
-      </span>
+      <span className="truncate">{person.name}</span>
       {line === null ? null : (
         <Text truncate variant="meta">
           {line}
@@ -129,8 +126,8 @@ export function ZeropsAssignMateForm({
             <SelectPopup alignItemWithTrigger={false} className="max-w-(--available-width)">
               {candidates.map((person) => (
                 <SelectItem
-                  className="data-disabled:opacity-100"
                   disabled={person.refused !== undefined}
+                  explained
                   key={person.userId}
                   value={person.userId}
                 >
