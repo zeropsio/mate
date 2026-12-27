@@ -745,6 +745,8 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
   const clock = yield* Clock.Clock;
   /** Designs whose folder the watch saw change, asked whether that was a write (`movedOn`). */
   const watched = yield* Queue.unbounded<string>();
+  /** Why the designs' folders could not be watched, said once each. */
+  const watchRefused = new Set<string>();
   const watches = makeWatches((folder) => {
     const [name] = path.relative(designs, folder).split(path.sep);
     if (name === undefined || name === "") {
@@ -3193,6 +3195,14 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       if (held !== null) folders.push(...held.folders);
     }
     watches.set(folders);
+    for (const code of watches.refusals()) {
+      if (watchRefused.has(code)) continue;
+      watchRefused.add(code);
+      yield* Effect.logWarning(
+        "A design's folder could not be watched: what an agent writes there waits for the next pass",
+        { code },
+      );
+    }
     for (const name of new Set([...names, ...recorded.keys()])) {
       if (!(yield* movedOn(name))) continue;
       touchedNames.add(name);
