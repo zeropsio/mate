@@ -710,6 +710,8 @@ export const make = Effect.fn("McpServers.make")(function* (options: McpServersO
               `A server named ${input.name} is already set up in a way Mate can't show. Choose another name.`,
             );
           }
+          // The name is free: a card still waiting on it lost its server to a removal a restart cut.
+          yield* adds.removed(input.name);
         }),
       // An agent that can't use it is left out, and the list says why.
       edit: (store, loaded) =>

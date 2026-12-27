@@ -336,6 +336,8 @@ const mateOf = (auth: LinearAuth = "oauth") => {
         }),
         settled,
       ),
+    /** The Mate stops once its agents' settings hold no server, before anything else was kept. */
+    stopsAfterRemoval: Effect.sync(() => configs.clear()),
     remove: (mcp: McpServers.McpServers["Service"]) =>
       Effect.andThen(mcp.remove({ name }), settled),
     told: () => wakes.map((wake) => [wake.conversationId, wake.key]),
@@ -368,6 +370,21 @@ it.effect(
       const first = yield* mate.run;
       yield* mate.add(first, CARD);
       yield* mate.remove(first);
+      const second = yield* mate.run;
+      yield* mate.add(second);
+      yield* mate.connect(second);
+      assert.deepStrictEqual(mate.told(), []);
+    }),
+);
+
+// witness: apps/server/src/zerops/mcp/McpServers.ts | yield* adds.removed(input.name); →
+it.effect(
+  "RH-MCPREADYCUTREMOVAL: A card whose server's removal the restart cut waits no more once a server of that name is added anew; breaks: a Mate starts work on a tool another person set up for themselves",
+  () =>
+    Effect.gen(function* () {
+      const mate = mateOf();
+      yield* mate.add(yield* mate.run, CARD);
+      yield* mate.stopsAfterRemoval;
       const second = yield* mate.run;
       yield* mate.add(second);
       yield* mate.connect(second);
