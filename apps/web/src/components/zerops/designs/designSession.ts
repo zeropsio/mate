@@ -74,6 +74,7 @@ import {
   carriedSource,
   elementOrder,
   followNodes,
+  readScreen,
   readScreenSource,
   type ScreenSource,
 } from "@t3tools/shared/design/tree";
@@ -277,16 +278,38 @@ export interface HandMade {
   readonly at: number;
 }
 
-/** What a change made and took away of a page's elements, by their ids; null where neither. */
+/**
+ * What a change made and took away of a page's elements, by their ids; null where neither. A thing
+ * that held things still standing after it (a group dissolved, a box emptied) is not said gone:
+ * hidden at the others it would hide them too, and they never went.
+ */
 const handMadeOf = (
   screen: string,
-  was: ReadonlyArray<string>,
+  was: Pick<DesignText, "text" | "ids"> | undefined,
   now: ReadonlyArray<string>,
 ): HandMade | null => {
-  const before = new Set(was);
+  const ids = was?.ids ?? [];
+  const before = new Set(ids);
   const after = new Set(now);
   const made = [...after].filter((id) => !before.has(id));
-  const gone = [...before].filter((id) => !after.has(id));
+  const tree = was === undefined ? null : readScreen(was.text);
+  const order = tree === null ? [] : elementOrder(tree);
+  const holdsStanding = (id: string) => {
+    const node = order[ids.indexOf(id)];
+    const range = node === undefined ? undefined : tree?.nodes.get(node)?.range;
+    if (range === undefined || tree === null) return false;
+    return order.some((other, at) => {
+      const inner = tree.nodes.get(other)?.range;
+      return (
+        other !== node &&
+        inner !== undefined &&
+        inner[0] >= range[0] &&
+        inner[1] <= range[1] &&
+        after.has(ids[at] ?? "")
+      );
+    });
+  };
+  const gone = [...before].filter((id) => !after.has(id) && !holdsStanding(id));
   return made.length === 0 && gone.length === 0
     ? null
     : { screen, made, gone, at: performance.now() };
@@ -3282,11 +3305,7 @@ export function createDesignSession(
       // What it brings back or takes away again is said to the others at once, as any change of the
       // hand is.
       for (const file of files) {
-        const handMade = handMadeOf(
-          file,
-          shownBefore.get(file)?.ids ?? [],
-          get().files.get(file)?.ids ?? [],
-        );
+        const handMade = handMadeOf(file, shownBefore.get(file), get().files.get(file)?.ids ?? []);
         if (handMade === null) continue;
         set({ handMade });
         break;
@@ -4496,7 +4515,7 @@ export function createDesignSession(
                 : applyOps(screen.file, page.text, page.ids, ops);
             }
             if (page.ids !== idText(current).ids)
-              handMade = handMadeOf(screen.file, current.ids ?? [], [...page.ids.values()]);
+              handMade = handMadeOf(screen.file, current, [...page.ids.values()]);
             // A page changed by an edit that no step says would stand here and never reach any Mate:
             // it must not happen. The press is refused, said to the person, and logged as a defect.
             if (unsaid !== null) {
