@@ -5158,7 +5158,7 @@ it("CD116: A crew run started for a Board task tells HQ its progress once per mo
   expect(progressWords(plain)).toEqual([]);
 });
 
-// witness: apps/server/src/zerops/crew/engine/runWork.ts | crewCountsAsPiece(task) && !crewOffPlan(task) → crewCountsAsPiece(task)
+// witness: apps/server/src/zerops/crew/engine/runWork.ts | (task) => crewCountsAsPiece(task) && (task.leftByStop === true || !crewOffPlan(task)), → (task) => task.leftByStop === true || !crewOffPlan(task),
 it("CD117: A run's progress counts its pieces of work on its plan by the rule every client counts them, a proposed one, a review and one that closed with no code aside, done the landed ones, and waits on its person while its Needs you holds a row; breaks: the Board says one count and the crew's card another, or says the crew works while it waits on you", () => {
   const w = new CrewWorld();
   w.apply(home(lead(), writer("backend"), reader("reviewer")));
