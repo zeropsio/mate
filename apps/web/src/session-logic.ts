@@ -180,6 +180,8 @@ export interface WorkLogEntry {
   inputQuestions?: ReadonlyArray<InputQuestion>;
   /** `user-input.resolved`: what the person answered. */
   inputAnswers?: ReadonlyArray<InputAnswer>;
+  /** `user-input.resolved`: the person who answered, as the engine recorded them. */
+  inputAnsweredBy?: string;
   id: string;
   createdAt: string;
   /**
@@ -1141,6 +1143,8 @@ function toDerivedWorkLogEntry(activity: OrchestrationThreadActivity): DerivedWo
     if (questions.length > 0) entry.inputQuestions = questions;
     const answers = readInputAnswers(payload?.answers);
     if (answers.length > 0) entry.inputAnswers = answers;
+    const answeredBy = asTrimmedString(payload?.by);
+    if (answeredBy) entry.inputAnsweredBy = answeredBy;
   }
   if (activity.kind === "runtime.interrupted") {
     const interruption = decodeMateInterruption(payload?.interruption);

@@ -1329,6 +1329,7 @@ function requestActivities(
           ...(answer.attachmentsByQuestionId === undefined
             ? {}
             : { attachmentsByQuestionId: answer.attachmentsByQuestionId }),
+          ...(answer.by.kind === "person" ? { by: answer.by.subject } : {}),
         };
   const resolved = activity(
     `${request.id}#resolved`,

@@ -1,9 +1,10 @@
 /**
  * One member's own grants, project by project (`GET /client-user/{id}/roles`): the projects a
  * member reaches beyond their organization role, in one read of theirs rather than every project's
- * row. Metadata, never a credential. No stream carries it, so it is read once while a screen names
- * the member's projects, and again only after our own write, an access change for them that HQ ran
- * stopping (`operations/accessChangeEnds.ts`), or the person's Try again.
+ * row. Metadata, never a credential. No stream carries a change made elsewhere, so a screen that
+ * names the member's projects reads it again after {@link MEMBER_ROLES_FRESH_MS}. Our own write, an
+ * access change that HQ ran for them (`operations/accessChangeEnds.ts`) and the person's Try again
+ * read it at once.
  *
  * @module data/families/memberProjectRoles
  */
@@ -28,6 +29,9 @@ const Answer = Schema.Struct({
 const decodeAnswer = Schema.decodeUnknownOption(Answer);
 const isGrant = Schema.is(Schema.Struct({ projectId: Schema.String, roleCode: Schema.String }));
 
+/** How long a member's grants stand before a screen that names them reads them again. */
+export const MEMBER_ROLES_FRESH_MS = 5 * 60_000;
+
 export const memberProjectRolesFamily: FamilySpec<"memberProjectRoles"> = {
   family: "memberProjectRoles",
   authority: "zerops",
@@ -43,7 +47,7 @@ export const memberProjectRolesFamily: FamilySpec<"memberProjectRoles"> = {
             .filter(isGrant)
             .map(({ projectId, roleCode }) => ({ projectId, roleCode })),
       }),
-    freshMs: null,
+    freshMs: MEMBER_ROLES_FRESH_MS,
   },
 };
 

@@ -73,6 +73,7 @@ export function foldRepeatedFailures(
 /** What became of a question a Mate asked with its question tool, as its run's records say. */
 export type AskedQuestionStanding =
   | { readonly kind: "waiting" }
+  /** `by`: the person recorded as answering, `null` where the record names none. */
   | { readonly kind: "answered"; readonly answer: string; readonly by: string | null }
   | { readonly kind: "asked-again" }
   | { readonly kind: "unanswered" };
@@ -87,6 +88,7 @@ export function askedQuestionStanding(
     readonly requestId?: string | undefined;
     readonly question?: string | undefined;
     readonly answer?: string | undefined;
+    readonly answeredBy?: string | undefined;
   }>,
   at: number,
   live: boolean,
@@ -101,7 +103,7 @@ export function askedQuestionStanding(
       record.answer !== undefined,
   );
   if (answered?.answer !== undefined)
-    return { kind: "answered", answer: answered.answer, by: null };
+    return { kind: "answered", answer: answered.answer, by: answered.answeredBy ?? null };
   if (later.some((record) => record.question !== undefined && record.question === asked.question))
     return { kind: "asked-again" };
   return live ? { kind: "waiting" } : { kind: "unanswered" };

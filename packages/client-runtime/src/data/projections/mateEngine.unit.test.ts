@@ -1582,3 +1582,22 @@ it("PJ-ASKSCOPE: What an agent's approval offers reaches the person's screen wor
   expect(offered({})).toMatchObject({ requestKind: "command" });
   expect(offered({})?.options).toBeUndefined();
 });
+
+// witness: packages/client-runtime/src/data/projections/mateEngine.ts | ...(answer.by.kind === "person" ? { by: answer.by.subject } : {}), →
+it("PJ-ANSWEREDBY: A question's answer carries the person who gave it, and names no one where a Mate gave it; breaks: a colleague's conversation says the reader answered", () => {
+  const answeredBy = (by: object) =>
+    thread(
+      held({
+        runs: [engineRun("thread-ada", 1)],
+        requests: [
+          engineRequest(run1, 1, { kind: "question", questions: [], dismissible: false }, {
+            state: "answered",
+            answerable: false,
+            answer: { by, at: 5, answers: { q: "Yes" }, summary: "Yes" },
+          } as unknown as Partial<Request>),
+        ],
+      }),
+    )?.activities.find((activity) => activity.kind === "user-input.resolved")?.payload;
+  expect(answeredBy({ kind: "person", subject: "user-ben" })).toMatchObject({ by: "user-ben" });
+  expect(answeredBy({ kind: "mate", projectId: "p" })).not.toHaveProperty("by");
+});

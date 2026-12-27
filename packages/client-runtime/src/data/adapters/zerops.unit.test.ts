@@ -2602,3 +2602,40 @@ it.effect(
       yield* vault.stop;
     }),
 );
+
+// witness: packages/client-runtime/src/data/families/memberProjectRoles.ts | freshMs: MEMBER_ROLES_FRESH_MS, → freshMs: null,
+it.effect(
+  "AD-GRANTSAGE: A colleague's project levels that a page names are read again once five minutes old, and not before; breaks: Team shows the levels they had when the tab opened, for as long as it is open",
+  () =>
+    Effect.gen(function* () {
+      const store = makeAccountStore(AtomRegistry.make());
+      const now = { roleCode: "READ_ONLY" };
+      const fixture = fixtureWire(
+        platform(
+          () => ({ items: [] }),
+          (path) =>
+            path === "/client-user/v7/roles"
+              ? {
+                  status: 200,
+                  body: { projectRoleList: [{ projectId: "v2", roleCode: now.roleCode }] },
+                }
+              : { status: 403, body: null },
+        ),
+      );
+      const { fiber, link } = yield* running(store, fixture);
+      link.demandDetail({ family: "memberProjectRoles", ownerId: "v7" });
+      yield* settle;
+      const level = () => {
+        const fact = readsOfState(store.state()).fact("memberProjectRoles", "v7");
+        return fact.kind === "known" ? fact.value[0]?.roleCode : fact.kind;
+      };
+      now.roleCode = "BASIC_USER";
+      yield* TestClock.adjust(299_000);
+      yield* settle;
+      expect(level()).toBe("READ_ONLY");
+      yield* TestClock.adjust(2_000);
+      yield* settle;
+      expect(level()).toBe("BASIC_USER");
+      yield* Fiber.interrupt(fiber);
+    }),
+);

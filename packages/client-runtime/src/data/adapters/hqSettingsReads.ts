@@ -94,7 +94,7 @@ export interface SettingRead<F extends Family> {
 interface Reading {
   readonly spec: SettingRead<Family>;
   count: number;
-  /** Read again at the next turn: set by `again`, cleared as a read starts. */
+  /** Read again at the next turn: set by `again` and by a read that may still pass, cleared as a read starts. */
   again: boolean;
   /** Reads started, the last one's number: the revision its value commits with. */
   started: number;
@@ -174,6 +174,13 @@ export function makeSettingsReads(store: AccountStore) {
                       const version = spec.version?.() ?? null;
                       const answer = yield* Effect.result(
                         Effect.tryPromise({ try: spec.read, catch: credentialFailure }),
+                      ).pipe(
+                        // A deadline that ends the attempt leaves the read unanswered.
+                        Effect.onInterrupt(() =>
+                          Effect.sync(() => {
+                            made.again = true;
+                          }),
+                        ),
                       );
                       if (closed || readings.get(key) !== made) return yield* Effect.never;
                       if (streamOf(store.state(), spec.scope).generation !== generation) {
@@ -181,6 +188,8 @@ export function makeSettingsReads(store: AccountStore) {
                         continue;
                       }
                       if (Result.isFailure(answer)) {
+                        // The retry must read: the value held is from before this read.
+                        if (answer.failure.outcome === "transient") made.again = true;
                         if (answer.failure.outcome === "authoritative-denial")
                           store.dispatch({
                             kind: "access",

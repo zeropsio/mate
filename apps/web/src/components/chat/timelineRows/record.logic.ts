@@ -733,6 +733,7 @@ export function stretchRecord(input: {
                         : candidate.entry.inputAnswers
                             .map((given) => recommendedOption(given.answer).words)
                             .join(" · "),
+                    answeredBy: candidate.entry.inputAnsweredBy,
                   },
             );
             const standing = askedQuestionStanding(

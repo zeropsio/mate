@@ -157,6 +157,47 @@ it("AD-TAKE-OVER: A read a page's stand-in lets go of, under way or answered, is
   }
 });
 
+// witness: packages/client-runtime/src/data/adapters/hqSettingsReads.ts | if (answer.failure.outcome === "transient") made.again = true; →
+it("AD-PASSING: A setting read again over the value held, when that read fails in passing, is asked for again and shows HQ's answer; breaks: the old value is called live and stands until the page is opened again", async () => {
+  const store = makeAccountStore(AtomRegistry.make());
+  const reads = makeSettingsReads(store);
+  const key = { orgId: "org", appId: "app" };
+  const now = [{ id: "new" }] as unknown as [];
+  let asked = 0;
+  const spec = {
+    family: "hqAppTasks" as const,
+    id: settingId(key),
+    link: settingLink("hqAppTasks", key),
+    scope: settingScope("hqAppTasks", key),
+    read: async (): Promise<[]> => {
+      asked++;
+      if (asked === 2) throw new Error("HQ is restarting");
+      return asked === 1 ? [] : now;
+    },
+  };
+  const release = reads.demand(spec);
+  try {
+    await settled(store, spec.scope);
+    reads.again(spec);
+    let failed = false;
+    await new Promise<void>((resolve) => {
+      const stop = store.subscribe(() => {
+        const { phase } = streamOf(store.state(), spec.scope);
+        failed ||= phase === "stale";
+        if (!failed || phase !== "live") return;
+        stop();
+        resolve();
+      });
+    });
+    expect(readsOfState(store.state()).fact("hqAppTasks", spec.id)).toMatchObject({ value: now });
+    expect(asked).toBe(3);
+  } finally {
+    release();
+    reads.close();
+    store.close();
+  }
+});
+
 // witness: packages/client-runtime/src/data/adapters/hqSettingsReads.ts | ["live", "refused"].includes(streamOf(store.state(), spec.scope).phase) → false
 it("AD-OPENED: Activity opened over the page settings read ahead asks HQ again and shows what was done since, and asks nothing more while the first read is still to answer; breaks: a person opens Activity after an act and does not find it", async () => {
   const store = makeAccountStore(AtomRegistry.make());

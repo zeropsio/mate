@@ -1,6 +1,7 @@
 import { formatUsageCurrency } from "@t3tools/shared/usageFormat";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import type { AgentUsageRead } from "@t3tools/client-runtime/data";
 import type { UsageReport, UsageReportQuery, UsageSummaryInput } from "@t3tools/contracts";
 import type { UsageScope } from "../components/usage/usageDimensions";
 
@@ -22,6 +23,61 @@ export function usageReportQuery(input: UsageSummaryInput, scope: UsageScope): U
     provider: null,
     model: null,
     groupBy: "mate",
+  };
+}
+
+/** The page's reports for one question, each read on its own. */
+export interface UsageReads {
+  readonly primary: AgentUsageRead;
+  readonly models: AgentUsageRead;
+  readonly providers: AgentUsageRead;
+  readonly periods: AgentUsageRead;
+}
+
+const READING: AgentUsageRead = { kind: "reading" };
+
+const sameGeneration = (left: UsageReport, right: UsageReport) =>
+  left.generation.accounting === right.generation.accounting &&
+  left.generation.access === right.generation.access &&
+  left.generation.pricing === right.generation.pricing;
+
+/** Whether every report is read and all count the same turns. */
+export function usageReadsAgree({ primary, models, providers, periods }: UsageReads): boolean {
+  return (
+    primary.kind === "read" &&
+    [models, providers, periods].every(
+      (read) => read.kind === "read" && sameGeneration(primary.report, read.report),
+    )
+  );
+}
+
+/**
+ * The reports to draw. A reported turn moves each report on its own, so until all agree again the
+ * last set that agreed (`kept`, of the same question) is drawn whole. A failed read, or a report
+ * under other access, is drawn as it is now. A section that disagrees with nothing kept is still
+ * being read.
+ */
+export function usageReadsShown(kept: UsageReads | null, now: UsageReads): UsageReads {
+  const { primary } = now;
+  if (primary.kind !== "read" || usageReadsAgree(now)) return now;
+  const reads = Object.values(now) as ReadonlyArray<AgentUsageRead>;
+  const access = kept?.primary.kind === "read" ? kept.primary.report.generation.access : null;
+  if (
+    kept?.primary.kind === "read" &&
+    reads.every(
+      (read) =>
+        read.kind === "reading" ||
+        (read.kind === "read" && read.report.generation.access === access),
+    )
+  )
+    return primary.stale ? { ...kept, primary: { ...kept.primary, stale: true } } : kept;
+  const matched = (read: AgentUsageRead) =>
+    read.kind === "read" && !sameGeneration(primary.report, read.report) ? READING : read;
+  return {
+    primary,
+    models: matched(now.models),
+    providers: matched(now.providers),
+    periods: matched(now.periods),
   };
 }
 

@@ -31,6 +31,7 @@ import { TimelineRowCtx } from "./timelineContext";
 import { formatDayAwareTimestamp } from "../../timestampFormat";
 import { YOU } from "../zerops/SidebarMateRow.logic";
 import { stepOf } from "~/zerops/runSteps/steps";
+import { useRecordedPerson } from "~/zerops/useZeropsMateOwners";
 import { ChatLineContext, InSlotContext, useRisesIn } from "./runCardContext";
 import type { ChatLine } from "./runChatLine";
 import { deliveryWords } from "./deliveryWords.logic";
@@ -403,6 +404,7 @@ const NONE_UNDONE: ReadonlySet<string> = new Set();
  */
 function RunQuestion({ item }: { readonly item: Extract<RecordItem, { kind: "question" }> }) {
   const inSlot = use(InSlotContext);
+  const by = useRecordedPerson(item.standing.kind === "answered" ? item.standing.by : null);
   // Still waiting, it is answered in the one box that asks, above the message field: here it is
   // what its Mate said. In the working row its words stand on the row's own ground, beside its
   // face: the row is their bubble, never a bubble in a row in a card. In the work above, it is
@@ -427,7 +429,9 @@ function RunQuestion({ item }: { readonly item: Extract<RecordItem, { kind: "que
   }
   // Told, in the work it is still what its Mate said, its face beside it: its words in its
   // bubble and what became of it under them, never a second mark of its own.
-  const told = questionAskState(item.standing);
+  const told = questionAskState(
+    item.standing.kind === "answered" ? { ...item.standing, by } : item.standing,
+  );
   return (
     <Bubble kind="note" tone="speech">
       <span className="grid min-w-0 gap-0.5">

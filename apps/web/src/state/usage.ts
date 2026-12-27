@@ -1,5 +1,5 @@
 /** HQ reports through the account store; this view never opens or reads a Mate. */
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { Atom } from "effect/reactivity";
 import { agentUsage, agentUsageOwner, type AgentUsageRead } from "@t3tools/client-runtime/data";
 import {
@@ -17,7 +17,14 @@ import {
 import { usePlatformCapabilities } from "../zerops/usePlatformCapabilities";
 import { useZeropsSessionOptional } from "../zerops/ZeropsSessionProvider";
 import type { UsageScope } from "../components/usage/usageDimensions";
-import { usageReportQuery, usageReportTotals, usageTokensKnown } from "./usage.logic";
+import {
+  usageReadsAgree,
+  usageReadsShown,
+  usageReportQuery,
+  usageReportTotals,
+  usageTokensKnown,
+  type UsageReads,
+} from "./usage.logic";
 
 const READING: AgentUsageRead = { kind: "reading" };
 const UNREAD = Atom.make<AgentUsageRead>(READING);
@@ -33,14 +40,21 @@ function useReport(query: UsageReportQuery, enabled: boolean) {
   return { result, refresh: () => account?.retryDetail({ family: "agentUsage", ownerId: owner }) };
 }
 const reportOf = (read: AgentUsageRead) => (read.kind === "read" ? read.report : null);
-const sameGeneration = (left: UsageReport | null, right: UsageReport | null) =>
-  left !== null &&
-  right !== null &&
-  left.generation.accounting === right.generation.accounting &&
-  left.generation.access === right.generation.access &&
-  left.generation.pricing === right.generation.pricing;
-const matchedRead = (report: UsageReport | null, read: AgentUsageRead): AgentUsageRead =>
-  read.kind === "read" && !sameGeneration(report, read.report) ? READING : read;
+/** The last reads that agreed for this question of this account's reader; null before any did. */
+function useAgreedReads(question: string, now: UsageReads): UsageReads {
+  const [kept, setKept] = useState<{ question: string; reads: UsageReads } | null>(null);
+  const ofQuestion = kept?.question === question ? kept.reads : null;
+  if (
+    usageReadsAgree(now) &&
+    (ofQuestion === null ||
+      ofQuestion.primary !== now.primary ||
+      ofQuestion.models !== now.models ||
+      ofQuestion.providers !== now.providers ||
+      ofQuestion.periods !== now.periods)
+  )
+    setKept({ question, reads: now });
+  return usageReadsShown(ofQuestion, now);
+}
 export function useAgentUsage(
   input: UsageSummaryInput,
   requestedScope: UsageScope,
@@ -67,12 +81,17 @@ export function useAgentUsage(
     { ...query, groupBy: input.resolution === "hour" ? "hour" : "day" },
     reportEnabled,
   );
-  const report = reportOf(primary.result);
-  const sections = {
-    models: matchedRead(report, models.result),
-    providers: matchedRead(report, providers.result),
-    periods: matchedRead(report, periods.result),
-  };
+  const orgId = useAccountDataOptional()?.orgId ?? null;
+  const { primary: read, ...sections } = useAgreedReads(
+    JSON.stringify([orgId, viewerUserId, query]),
+    {
+      primary: primary.result,
+      models: models.result,
+      providers: providers.result,
+      periods: periods.result,
+    },
+  );
+  const report = reportOf(read);
   const merged = useMemo(
     () =>
       usageReportView(
@@ -94,8 +113,8 @@ export function useAgentUsage(
     sections,
     detailPending: Object.values(sections).some((read) => read.kind === "reading"),
     detailUnavailable: Object.values(sections).some((read) => read.kind === "unavailable"),
-    read: primary.result,
-    stale: primary.result.kind === "read" && primary.result.stale,
+    read,
+    stale: read.kind === "read" && read.stale,
     refresh: () => {
       primary.refresh();
       overall.refresh();

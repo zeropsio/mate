@@ -48,6 +48,19 @@ it("WL14: The same failure one right after another stands once, saying how many 
   ]);
 });
 
+// witness: apps/web/src/lib/conversationGrammar.ts | by: answered.answeredBy ?? null }; → by: null };
+it("WL-ANSWEREDBY: An answered question names the person the engine recorded as answering, and nobody where the record names none; breaks: a colleague's answer reads as the reader's own", () => {
+  const asked = { requestId: "q1", question: "Which domain should production use?" };
+  const answer = { requestId: "q1", answer: "shop.example.com" };
+  expect([
+    askedQuestionStanding([asked, { ...answer, answeredBy: "user-ben" }], 0, false),
+    askedQuestionStanding([asked, answer], 0, false),
+  ]).toEqual([
+    { kind: "answered", answer: "shop.example.com", by: "user-ben" },
+    { kind: "answered", answer: "shop.example.com", by: null },
+  ]);
+});
+
 // witness: apps/web/src/lib/conversationGrammar.ts | return live ? { kind: "waiting" } : { kind: "unanswered" }; → return { kind: "waiting" };
 it("WL15: A question the Mate asked is answered once its request resolves with words, asked again when the same question follows it, waiting while its run goes on, and else left unanswered; breaks: a question its stopped run never got answered still offers Answer, or an answered one reads as waiting", () => {
   const asked = { requestId: "q1", question: "Which domain should production use?" };
