@@ -218,9 +218,7 @@ export function candidateListing<Project>(
 }
 
 /**
- * Whether a surface may say "none" of anything the rows lack — no project, no Mate (M5): the
- * listing is known and complete, and every row's presence is read, or its project holds no Mate of
- * HQ's (`unasked`).
+ * A complete listing accounts for every candidate in its scope. A filter can exclude projects from that scope.
  */
 export function candidatesComplete(listing: Shown<ReadonlyArray<CandidateRow>>): boolean {
   return (
@@ -438,17 +436,4 @@ export function takenBotNames(placements: HqPlacements | null): TakenBotNames {
     ),
     complete: true,
   };
-}
-
-/**
- * Whether a surface may say the organization holds no project (M5): the listing is known and
- * complete, and holds no row but those the surface leaves out (`leftOut`).
- */
-export function listsNoProject<Row>(
-  listing: Shown<ReadonlyArray<Row>>,
-  leftOut: (row: Row) => boolean = () => false,
-): boolean {
-  return (
-    listing.state === "known" && listing.coverage === "complete" && listing.value.every(leftOut)
-  );
 }

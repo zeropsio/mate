@@ -92,7 +92,8 @@ export function menuDraw<T extends CandidateRow>(
   },
 ): MenuDraw<T> {
   const { candidates, reading, notice = null, showPlatformProjects = false } = input;
-  const complete = input.complete && (menu.state === "known" || menu.state === "refused");
+  const known = menu.contents !== "not-known";
+  const complete = input.complete && known;
   const platform = new Set(menu.platform.map((project) => project.id));
   const platformOnly = (candidate: T) =>
     platform.has(candidate.project.id) &&
@@ -115,7 +116,8 @@ export function menuDraw<T extends CandidateRow>(
   const reason = mateEnvironmentsEmptyReason(candidates, platformOnly);
   if (reason === undefined) return draw("rows");
   if (complete) return draw(reason);
-  return draw(reading && menu.state !== "unreachable" && notice === null ? "loading" : "not-known");
+  if (!known && menu.state !== "loading") return draw("not-known");
+  return draw(reading && notice === null ? "loading" : "not-known");
 }
 
 /**

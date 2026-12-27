@@ -440,7 +440,7 @@ it("PJ-UNREADSTAGE: A Git Stage keeps its application in the menu after HQ clear
     const places = appEnvironments.derive(read, { orgId: ORG, appId: "app" });
     expect(places.unread.map((place) => place.id)).toEqual(present ? ["git-stage"] : []);
     const tree = menuTree.derive(read, ORG);
-    expect(tree.listsNothing).toBe(!present);
+    expect(tree.contents).toBe(present ? "present" : "empty");
     expect(tree.undrawn).toEqual(present ? [] : ["app"]);
     expect(tree.groups.map((group) => group.members)).toEqual(present ? [[]] : []);
   }
@@ -452,7 +452,7 @@ it("PJ-MEMBERSHIP: Only a complete read can leave an application out of the menu
   for (const missing of ["hqAppDeploys", "hqStructure"] as const) {
     const pending = empty.filter((row) => row.family !== missing);
     const tree = treeOf(pending);
-    expect(tree.listsNothing).toBe(false);
+    expect(tree.contents).toBe("not-known");
     expect(tree.undrawn).toEqual([]);
     expect(projectMatesOf(tree, "app")).toBeUndefined();
     const complete = treeOf(
@@ -469,7 +469,7 @@ it("PJ-MEMBERSHIP: Only a complete read can leave an application out of the menu
         },
       ],
     );
-    expect(complete.listsNothing).toBe(true);
+    expect(complete.contents).toBe("empty");
     expect(projectMatesOf(complete, "app")).toEqual([]);
   }
 });
@@ -506,7 +506,7 @@ it("PJ155: The menu keeps a group for a visible member, a hidden environment or 
   ] as ReadonlyArray<Row>);
   expect(tree.groups.map((group) => group.id)).toEqual(["C", "D"]);
   expect(tree.undrawn).toEqual(["A", "B"]);
-  expect(tree.listsNothing).toBe(false);
+  expect(tree.contents).toBe("present");
 
   const deletion = {
     id: "op",
@@ -523,6 +523,21 @@ it("PJ155: The menu keeps a group for a visible member, a hidden environment or 
     [{ ...deletion, kind: "environment" }, []],
   ] as const) {
     expect(treeOf(setupOnly({ operation })).groups.map((group) => group.id)).toEqual(expected);
+  }
+});
+
+// witness: packages/client-runtime/src/data/projections/menuTree.ts | !refused && appsComplete → appsComplete
+it("PJ-REFUSED-MENU: If HQ refuses a later read, the menu keeps its rows but an earlier empty list cannot start first run", () => {
+  for (const key of [linkKeys.hq(ORG), hqAppsScope(ORG)]) {
+    const refusal = stream(key, {
+      kind: "fault",
+      fault: { outcome: "definitive-refusal", code: "zerops_refused", message: "Refused" },
+      jitter: 0,
+    });
+    expect(treeOf([], [], [refusal]).contents).toBe("not-known");
+    const at = "2026-11-01T10:02:00.000Z";
+    const rows = [placed("mate", null, at), org([listing("mate", "mate", at)])];
+    expect(treeOf(rows, [], [refusal]).ungrouped.map((mate) => mate.key)).toEqual(["mate"]);
   }
 });
 
@@ -594,16 +609,16 @@ it("PJ122: HQ listing nothing for the person is their first run, and it moves on
   ];
   const seen = (then: ReadonlyArray<AccountInput>) => {
     const tree = treeOf(records, [{ id: "quinn" }], then);
-    return [tree.listsNothing, tree.ungrouped.map((member) => member.key)];
+    return [tree.contents, tree.ungrouped.map((member) => member.key)];
   };
   expect(steps.map((_, index) => seen(steps.slice(0, index + 1).flat()))).toEqual([
-    [false, ["quinn"]],
-    [true, []],
-    [true, []],
-    [false, ["quinn"]],
+    ["present", ["quinn"]],
+    ["empty", []],
+    ["empty", []],
+    ["present", ["quinn"]],
   ]);
   // Before HQ answered there is no first run to say.
-  expect(MENU_LOADING.listsNothing).toBe(false);
+  expect(MENU_LOADING.contents).toBe("not-known");
 });
 
 // witness: packages/client-runtime/src/data/projections/menuTree.ts | membership.every((app) => app.word === "empty") → membership.length === 0
@@ -624,14 +639,14 @@ it("PJ174: An organization with only empty applications starts at first run even
     removals: [],
   };
   const cases: ReadonlyArray<
-    readonly [string, ReadonlyArray<Row>, ReadonlyArray<AccountInput>, boolean, number]
+    readonly [string, ReadonlyArray<Row>, ReadonlyArray<AccountInput>, string, number]
   > = [
-    ["an application with no member", empty, [], true, 0],
+    ["an application with no member", empty, [], "empty", 0],
     [
       "the own Chief's placement",
       [...empty, placed("chief", null, "2026-10-01T00:00:00.000Z", undefined, "mine")],
       [],
-      false,
+      "present",
       0,
     ],
     [
@@ -641,22 +656,22 @@ it("PJ174: An organization with only empty applications starts at first run even
         mates: [listing("b-open", null, openBirth.startedAt, { birthId: "b-open" })],
       }),
       [],
-      false,
+      "present",
       1,
     ],
-    ["an open birth in no application", [...empty, birth("b-loose", null)], [], false, 0],
+    ["an open birth in no application", [...empty, birth("b-loose", null)], [], "present", 0],
     [
       "the own Chief's birth in the application",
       holding({ births: [{ ...openBirth, chief: true, madeBy: "user" }] }),
       [],
-      false,
+      "present",
       0,
     ],
     [
       "a hidden environment",
       holding({ hiddenEnvironments: [{ id: "hidden-production", tier: "production" }] }),
       [],
-      false,
+      "present",
       1,
     ],
     [
@@ -665,20 +680,20 @@ it("PJ174: An organization with only empty applications starts at first run even
         operation: { id: "op", kind: "app_deletion", phase: "deleting", at, acceptedAt: at },
       }),
       [],
-      false,
+      "present",
       1,
     ],
-    ["applications not read whole", empty, [partOfIt], false, 0],
+    ["applications not read whole", empty, [partOfIt], "not-known", 0],
   ];
-  for (const [name, records, then, listsNothing, groups] of cases) {
+  for (const [name, records, then, contents, groups] of cases) {
     const tree = treeOf(records, platform, then);
     expect({
       name,
       state: tree.state,
-      listsNothing: tree.listsNothing,
+      contents: tree.contents,
       groups: tree.groups.length,
       platform: tree.platform.map((project) => project.id),
-    }).toEqual({ name, state: "known", listsNothing, groups, platform: ["platform-project"] });
+    }).toEqual({ name, state: "known", contents, groups, platform: ["platform-project"] });
   }
 });
 

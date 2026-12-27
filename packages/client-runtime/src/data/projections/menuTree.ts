@@ -8,7 +8,7 @@
  * not list. The roster never removes a
  * member: one whose project it does not list yet keeps its place. A roster project HQ names
  * nowhere is a Platform project. HQ listing nothing for the person that the tree draws or HQ still
- * makes or places is the account's first run (`listsNothing`), so the menu and the first run are one
+ * makes or places is the account's first run (`contents`), so the menu and the first run are one
  * verdict moving at the same HQ frame, and a roster that lags HQ hides no member HQ lists. Every
  * order is HQ's own times; no clock
  * of this tab, no press of its own. Until every record HQ lists is read, the tree holds nothing and
@@ -113,6 +113,9 @@ export interface MenuGroup {
  */
 export type MenuTreeState = "loading" | "known" | "refused" | "unreachable";
 
+declare const answered: unique symbol;
+type Contents = ("empty" | "present" | "not-known") & { readonly [answered]: true };
+
 export interface MenuTree {
   /** Until `known`, the tree holds no HQ members and names no Platform project. */
   readonly state: MenuTreeState;
@@ -130,10 +133,10 @@ export interface MenuTree {
    */
   readonly undrawn: ReadonlyArray<string>;
   /**
-   * HQ confirms that every application is empty for this person and lists no placements or births.
-   * An environment that this build cannot read still counts.
+   * Only HQ can confirm an empty menu. A refusal leaves earlier rows visible but cannot confirm emptiness.
+   * A Chief, an open birth and an environment that this build cannot read all count.
    */
-  readonly listsNothing: boolean;
+  readonly contents: Contents;
 }
 
 /** The tree before HQ answered, or with no organization in view: nothing drawn from it. */
@@ -144,17 +147,10 @@ export const MENU_LOADING: MenuTree = {
   platform: [],
   projectVisibilities: {},
   undrawn: [],
-  listsNothing: false,
+  contents: "not-known" as Contents,
 };
 const MENU_REFUSED: MenuTree = { ...MENU_LOADING, state: "refused" };
 const MENU_UNREACHABLE: MenuTree = { ...MENU_LOADING, state: "unreachable" };
-
-/** The tree while nothing of HQ's navigation is delivered: where its first answer stands. */
-function unanswered(read: ProjectionReads, orgId: string): MenuTree {
-  const streams = [read.stream(linkKeys.hq(orgId)), read.stream(hqAppsScope(orgId))];
-  if (streams.some((stream) => stream.phase === "refused")) return MENU_REFUSED;
-  return hqFirstAnswerFailing(read, orgId) ? MENU_UNREACHABLE : MENU_LOADING;
-}
 
 /**
  * The records a scope of HQ's lists, each with its value; `undefined` while one is not read yet, so
@@ -241,8 +237,18 @@ export const menuTree: Projection<string, MenuTree> = {
       projectVisibilities,
     });
     const appsScope = hqAppsScope(orgId);
-    if (read.coverage(appsScope) !== "complete" && read.members(appsScope).ids.length === 0)
-      return withVisibilities(unanswered(read, orgId));
+    const appsComplete = read.coverage(appsScope) === "complete";
+    const refused =
+      read.phase(linkKeys.hq(orgId)) === "refused" || read.phase(appsScope) === "refused";
+    const unanswered = () =>
+      withVisibilities(
+        refused
+          ? MENU_REFUSED
+          : hqFirstAnswerFailing(read, orgId)
+            ? MENU_UNREACHABLE
+            : MENU_LOADING,
+      );
+    if (!appsComplete && read.members(appsScope).ids.length === 0) return unanswered();
     const placements = listed(read, "placement", placementsScope(orgId));
     const apps = listed(read, "hqApp", appsScope);
     const births = listed(read, "hqBirth", hqBirthsScope(orgId));
@@ -254,7 +260,7 @@ export const menuTree: Projection<string, MenuTree> = {
       organization.kind !== "known" ||
       organization.value.ungroupedMates === undefined
     )
-      return withVisibilities(unanswered(read, orgId));
+      return unanswered();
     const { ungroupedMates } = organization.value;
     const ungroupedBirths = births.map(({ value }) => value);
     // Every project HQ's navigation names, whatever it says of it.
@@ -378,7 +384,15 @@ export const menuTree: Projection<string, MenuTree> = {
       (left, right) =>
         (right.created ?? "").localeCompare(left.created ?? "") || left.id.localeCompare(right.id),
     );
-    const appsComplete = read.coverage(appsScope) === "complete";
+    const complete =
+      !refused && appsComplete && !membership.some((app) => app.word === "not-known");
+    const contents = !complete
+      ? "not-known"
+      : placements.length === 0 &&
+          births.length === 0 &&
+          membership.every((app) => app.word === "empty")
+        ? "empty"
+        : "present";
     return withVisibilities({
       state: "known",
       groups,
@@ -389,11 +403,7 @@ export const menuTree: Projection<string, MenuTree> = {
             app.word === "empty" || app.word === "birth" ? [app.id] : [],
           )
         : [],
-      listsNothing:
-        appsComplete &&
-        placements.length === 0 &&
-        births.length === 0 &&
-        membership.every((app) => app.word === "empty"),
+      contents: contents as Contents,
     });
   },
   equals: sameValue,

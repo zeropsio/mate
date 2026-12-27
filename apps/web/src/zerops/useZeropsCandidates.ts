@@ -392,12 +392,7 @@ function useCandidateRead(
   listingAtom: Atom.Atom<Shown<ReadonlyArray<ZeropsCandidatePresentation>>>,
 ): {
   /**
-   * The active organization's candidates as knowledge (DESIGN §3), and the
-   * only way they are handed out: a surface reads it through the
-   * `projections` selectors (`heldCandidates`, `findCandidate`,
-   * `takenBotNames`, `candidatesNotice`), so "no projects" is only ever read
-   * off a known, complete listing. A re-read keeps the list already read up
-   * while the fresh baseline lands.
+   * A complete listing can exclude the person's Chief. Only `menuTree` can confirm that the menu is empty.
    */
   readonly listing: Shown<ReadonlyArray<ZeropsCandidatePresentation>>;
   /** A read is in flight: the header's spinner, never a reason to paint less. */

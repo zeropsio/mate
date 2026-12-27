@@ -2,6 +2,7 @@ import {
   accountReadsAtom,
   makeAccountStore,
   MENU_LOADING,
+  menuTree,
   type MenuTree,
 } from "@t3tools/client-runtime/data";
 import {
@@ -116,15 +117,20 @@ it("MN-LOOSE-BIRTH: The menu shows an ungrouped Mate before its birth has a proj
 // witness: apps/web/src/zerops/menuRows.ts | showPlatformProjects && candidates.some(platformOnly) → complete && showPlatformProjects && candidates.some(platformOnly)
 it("MN-MENU-PLATFORM: A Platform project that the viewer asked to see replaces loading rows while other projects load", () => {
   const project = row("plain");
-  const menu: MenuTree = { ...MENU_LOADING, state: "known", platform: [project.project] };
+  const registry = AtomRegistry.make();
+  const store = makeAccountStore(registry);
+  for (const input of liveProjects(ORG, [{ id: project.project.id }])) store.dispatch(input);
+  seedHqNavigation(store, ORG, {});
+  const menu = registry.get(store.data.project(menuTree, ORG));
   const draw = (showPlatformProjects: boolean, complete: boolean) =>
     menuDraw(menu, { candidates: [project], complete, reading: true, showPlatformProjects });
   expect(draw(true, false).word).toBe("rows");
   expect(draw(false, false).word).toBe("loading");
   expect(draw(false, true).word).toBe("no-mate");
+  registry.dispose();
 });
 
-// witness: apps/web/src/zerops/menuRows.ts | menu.state !== "unreachable" && notice === null → menu.state !== "unreachable"
+// witness: apps/web/src/zerops/menuRows.ts | reading && notice === null → reading
 it("MN-MENU-UNREAD: With no rows yet, the menu shows a listing notice in place of loading rows", () => {
   const reading = { candidates: [], complete: false, reading: true };
   const notice = {
