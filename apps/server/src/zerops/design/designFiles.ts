@@ -1,11 +1,11 @@
+// @effect-diagnostics nodeBuiltinImport:off -- the native hash: a write names the same text many times.
 /**
  * Which files of a design folder the Mate reads, writes and serves, and the names it may give them.
  * Pure: the service (`Designs.ts`) reads the disk and asks these.
  */
-import { sha1 } from "@noble/hashes/legacy";
-import { sha256 } from "@noble/hashes/sha2";
+import * as NodeCrypto from "node:crypto";
+
 import { DESIGNS_FOLDER } from "@t3tools/shared/design/format";
-import * as Hex from "effect/encoding/Hex";
 
 /** Where an agent inside the container reads the guide, the styles and a design's pages. */
 export const DESIGN_ROUTE_PREFIX = "/api/mate/design/";
@@ -63,16 +63,15 @@ export const parseDesignPath = (
 };
 
 /** The name git gives a file of exactly these bytes. */
-export const contentId = (bytes: Uint8Array): string => {
-  const head = new TextEncoder().encode(`blob ${String(bytes.length)}\0`);
-  const whole = new Uint8Array(head.length + bytes.length);
-  whole.set(head);
-  whole.set(bytes, head.length);
-  return Hex.encode(sha1(whole));
-};
+export const contentId = (bytes: Uint8Array): string =>
+  NodeCrypto.createHash("sha1")
+    .update(`blob ${String(bytes.length)}\0`)
+    .update(bytes)
+    .digest("hex");
 
 /** Names exactly these bytes. */
-export const revisionOf = (bytes: Uint8Array): string => Hex.encode(sha256(bytes)).slice(0, 24);
+export const revisionOf = (bytes: Uint8Array): string =>
+  NodeCrypto.createHash("sha256").update(bytes).digest("hex").slice(0, 24);
 
 /**
  * A picture's or font's revision: its size and change time. It is never read whole to stream its
