@@ -7,7 +7,6 @@ import {
 import type { WorkRungTone } from "@t3tools/client-runtime/zerops/work/workLadder";
 import { inMatesHands } from "@t3tools/client-runtime/zerops/work/changeNow";
 import { withWorkBuilds } from "@t3tools/client-runtime/zerops/work/workStep";
-import { WORK_CARD_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import {
   changeNextWords,
   changeWorkStatus,

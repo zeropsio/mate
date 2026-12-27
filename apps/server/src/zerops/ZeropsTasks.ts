@@ -37,6 +37,8 @@
  *   says `working` while their run is on, so HQ, where its work is unsettled, links what it
  *   delivers; their run stays their own (never stopped for the task, never failing it), and once
  *   it ends the task says its own end again.
+ * - **A comment on its change** is a follow-up too: heard on its own, the words its run ends on are the reply under
+ *   the comment (`taskCommentReplies`).
  * - **Asking:** an agent that cannot go on without a person's answer ends its turn on a
  *   `QUESTION: …` line (the brief says how); the task then says `waiting` with the question, and
  *   the answer, a follow-up, resumes it.
@@ -131,6 +133,8 @@ import { ZeropsStandUpReceipt } from "./ZeropsStandUpReceipt.ts";
 import { ZeropsTaskLedger, type TaskEntry } from "./ZeropsTaskLedger.ts";
 import { claimTaskBrief, makeTakenTaskDelivery, readTaskBrief } from "./ZeropsTakenTasks.ts";
 import { standUpAgents } from "./zeropsSetupSteps.ts";
+import { COMMENT_REPLY, commentIdOf } from "./work/commentReply.ts";
+import { makeTaskCommentReplies } from "./work/taskCommentReplies.ts";
 import {
   type WorkingCopiesHeld,
   type WorkingCopyBase,
@@ -662,6 +666,7 @@ export const make = Effect.gen(function* () {
   // Each time the moves taken were read (an ended run's delivery word given first): a follow-up
   // waiting for another task's run reads the tasks' conversation again.
   const movesRead = yield* PubSub.sliding<void>(1);
+  const replies = yield* makeTaskCommentReplies(Stream.fromPubSub(movesRead));
   // Each task's minutes limit while its run is on: due, its conversation is read again.
   const deadlines = yield* FiberMap.make<string>();
   // When this Mate began: a task's run that ended before it (a task long done) is never told to
@@ -1386,8 +1391,11 @@ export const make = Effect.gen(function* () {
               });
             }
           }
+          // A comment heard on its own gets the words its run ends on as the reply; one joining a run on does not.
+          const comment = change === undefined || atWork(held) ? undefined : commentIdOf(message);
           const context = [
             ...words.context,
+            ...(comment === undefined ? [] : [COMMENT_REPLY]),
             ...(brief === undefined ? [] : [EARLIER_TASK, brief]),
             ...(onItsChange ? [ON_ITS_CHANGE] : []),
           ];
@@ -1407,6 +1415,8 @@ export const make = Effect.gen(function* () {
               conversationId,
               reason: result.rejection.reason,
             });
+          } else if (comment !== undefined && change !== undefined) {
+            yield* replies.owe(taskId, comment, change.number, conversationId);
           }
         }
       }

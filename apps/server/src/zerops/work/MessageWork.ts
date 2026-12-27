@@ -62,7 +62,6 @@ import {
   type ConversationAgent,
   ConversationId,
   type ItemId,
-  MATE_MESSAGE_ANSWER_MAX,
   type MateMessage,
   type MateMessageEnd,
   type MateMessageFrom,
@@ -140,6 +139,7 @@ import {
   type WorkCommand,
 } from "./messageLifecycle.ts";
 import {
+  answerWordsOf,
   COMMENT_REPLY,
   commentOf,
   commentReplyWords,
@@ -215,14 +215,6 @@ const wordsOf = (message: MateMessage): string =>
   message.kind === "notice" || message.attachment === undefined
     ? message.words
     : `${message.words}\n\n[Attachment: ${message.attachment.title}]\n${message.attachment.text}`;
-
-/** An answer cut to at most {@link MATE_MESSAGE_ANSWER_MAX} characters, a trailing "…" when cut. */
-const answerWordsOf = (text: string): string => {
-  const characters = Array.from(text.trim());
-  return characters.length <= MATE_MESSAGE_ANSWER_MAX
-    ? characters.join("")
-    : `${characters.slice(0, MATE_MESSAGE_ANSWER_MAX - 1).join("")}…`;
-};
 
 /** How a message's run ended, as HQ hears it; none while what ended it may still go on. */
 const endOf = (end: RunEnd): MateMessageEnd | undefined => {
@@ -938,7 +930,7 @@ export const makeMessageWork = Effect.gen(function* () {
       if (comment !== undefined && reply !== undefined) {
         const late = (yield* Clock.currentTimeMillis) - record.takenAt > TAKEN_BACK_WAIT_MS;
         if (!(yield* linkUp) && !late) return;
-        if ((yield* postCommentReply(comment, answerWordsOf(reply))) === "open" && !late) return;
+        if ((yield* postCommentReply(comment, reply)) === "open" && !late) return;
       }
       // An ask's end carries what its agent last said, its note marked as gone to the asking Mate
       // first; an answer's carries nothing.

@@ -429,6 +429,22 @@ export interface MateEngineService {
     | undefined
   >;
   /**
+   * The run a person's follow-up on a task went into, by the follow-up's id, with the agent's last words there;
+   * `alone` while nobody else wrote into it. None while no run holds it.
+   */
+  readonly taskWord: (find: {
+    readonly conversationId: ConversationId;
+    readonly messageId: string;
+  }) => Effect.Effect<
+    | {
+        readonly ended: boolean;
+        readonly completed: boolean;
+        readonly alone: boolean;
+        readonly lastWords?: string;
+      }
+    | undefined
+  >;
+  /**
    * The agent's own turns on the work a Mate's message started (`cause: "self"` runs under its
    * principal), ended, oldest first, each with its last words said whole and the note that said
    * them: what goes back to an answered ask's asker as follow-ups.

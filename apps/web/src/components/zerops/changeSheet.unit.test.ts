@@ -163,7 +163,6 @@ it("MN-HELD-ONE: A Draft holding work it was not started from names that problem
   expect(other.basePresses.map(({ label }) => label)).toEqual(['Rebuild without "Layout"']);
 });
 
-// witness: packages/client-runtime/src/zerops/work/changeSheetWords.ts | : [[clashWords, clashTurnLine].filter(Boolean).join(" ")]; → : [];
 // witness: packages/client-runtime/src/zerops/work/changeSheetWords.ts | : [[clashWords, clashTurnLine].filter(Boolean).join(" ")]; → : [clashWords];
 it("MN-SHEETCLASH: A Draft that clashes with the merged code says so in its sheet, in which repositories where it touches several, and whose turn it is as HQ names it, and a Draft that does not says nothing of it; breaks: a person opens a Draft that cannot land and reads only that it is ready to accept", () => {
   const {
@@ -225,7 +224,6 @@ it("MN-SHEETCLASH: A Draft that clashes with the merged code says so in its shee
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/work/changeSheetWords.ts | settles ? undefined : → false ? undefined :
 // witness: packages/client-runtime/src/zerops/work/changeSheetWords.ts | change.work?.ask?.kind === "fix" → false
 it("MN-SHEETTURN: A clash of an accepted version says once in its sheet that its Mate brings main in, and beside the press that asks the Mate again it orders nothing else; breaks: its author reads Ask Wren to fix it and Review it as two different next steps", () => {
   const body = (next: unknown, side: object, ask?: object) => {

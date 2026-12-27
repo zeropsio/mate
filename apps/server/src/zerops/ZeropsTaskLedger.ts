@@ -9,7 +9,7 @@
  *
  * @module ZeropsTaskLedger
  */
-import { MateTaskLimits } from "@t3tools/contracts";
+import { ConversationId, MateTaskLimits } from "@t3tools/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import type * as FileSystem from "effect/FileSystem";
@@ -58,6 +58,16 @@ const TaskEntry = Schema.Struct({
       unread: Schema.optionalKey(Schema.Array(Schema.String)),
     }),
   ),
+  /**
+   * The comments on its change whose reply HQ has not taken yet, by the comment's id: the change, the conversation the
+   * comment went into, and when.
+   */
+  replies: Schema.optionalKey(
+    Schema.Record(
+      Schema.String,
+      Schema.Struct({ number: Schema.Number, conversationId: ConversationId, at: Schema.Number }),
+    ),
+  ),
   /** The limit that stopped it, or turned a follow-up away. */
   limitHit: Schema.optionalKey(Schema.Literals(["minutes", "cost"])),
   /** Each ended run of the task's, by its id: how long it ran. */
@@ -74,6 +84,15 @@ const TaskEntry = Schema.Struct({
 });
 export type TaskEntry = typeof TaskEntry.Type;
 
+/** A comment on a task's change whose reply HQ has not taken yet. */
+export interface ReplyOwed {
+  readonly taskId: string;
+  readonly commentId: string;
+  readonly number: number;
+  readonly conversationId: ConversationId;
+  readonly at: number;
+}
+
 export const emptyTaskEntry: TaskEntry = { runMs: {}, costNano: "0", turns: [] };
 
 const encodeEntry = Schema.encodeSync(Schema.fromJsonString(TaskEntry));
@@ -85,6 +104,8 @@ export class ZeropsTaskLedger extends Context.Service<
   {
     /** The task's entry; none for a task the ledger holds nothing of. */
     readonly entry: (taskId: string) => Effect.Effect<TaskEntry | undefined>;
+    /** Every kept task's comments still without a reply. */
+    readonly repliesOwed: Effect.Effect<ReadonlyArray<ReplyOwed>>;
     /** The task the Mate's working copies were put on last; none before the first. */
     readonly workingCopyHolds: Effect.Effect<string | undefined>;
     /** Changes the task's entry (an empty one when it has none) and keeps it; the entry after. */
@@ -118,6 +139,15 @@ const ledgerOver = (
       }).pipe(writing.withPermit);
     return ZeropsTaskLedger.of({
       entry: (taskId) => Effect.sync(() => entries.get(taskId)),
+      repliesOwed: Effect.sync(() =>
+        [...entries].flatMap(([taskId, entry]) =>
+          Object.entries(entry.replies ?? {}).map(([commentId, owed]) => ({
+            taskId,
+            commentId,
+            ...owed,
+          })),
+        ),
+      ),
       workingCopyHolds: Effect.sync(() => {
         let holds: { readonly taskId: string; readonly at: number } | undefined;
         for (const [taskId, entry] of entries) {

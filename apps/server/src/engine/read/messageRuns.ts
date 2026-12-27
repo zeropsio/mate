@@ -101,6 +101,44 @@ export const messageRunsAlone = (find: MessageFind) =>
   });
 
 /**
+ * The run a person's follow-up on a task went into, by the follow-up's id: whether it completed, whether nobody else
+ * wrote into it, and the agent's last words there. None while no run holds it.
+ */
+export const taskWordRun = (find: MessageFind) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const [run] = yield* sql<{
+      readonly run_id: string;
+      readonly end_kind: string | null;
+      readonly others: number;
+    }>`
+      SELECT run.run_id, json_extract(run.end_json, '$.kind') AS end_kind, EXISTS (
+        SELECT 1 FROM engine_item AS other
+        WHERE other.run_id = run.run_id AND other.kind = 'person' AND other.item_id <> item.item_id
+      ) AS others
+      FROM engine_item AS item JOIN engine_run AS run ON run.run_id = item.run_id
+      WHERE item.conversation_id = ${find.conversationId} AND item.kind = 'person'
+        AND json_extract(item.body_json, '$.from.kind') = 'task-message'
+        AND json_extract(item.body_json, '$.from.message.id') = ${find.messageId}
+      ORDER BY run.ordinal DESC LIMIT 1
+    `;
+    if (run === undefined) return undefined;
+    const [note] = yield* sql<{ readonly item_id: string; readonly body_json: string }>`
+      SELECT item_id, body_json FROM engine_item
+      WHERE run_id = ${run.run_id} AND kind = 'note' AND state = 'closed'
+        AND json_extract(by_json, '$.kind') = 'mate'
+      ORDER BY opened_seq DESC LIMIT 1
+    `;
+    const lastWords = wordsOf(note)?.text;
+    return {
+      ended: run.end_kind !== null,
+      completed: run.end_kind === "completed",
+      alone: run.others === 0,
+      ...(lastWords === undefined ? {} : { lastWords }),
+    };
+  });
+
+/**
  * The agent's own turns on the work a Mate's message started, ended, oldest first, each with its
  * last words said whole and the note that said them.
  */

@@ -70,6 +70,7 @@ export const inertMateEngine: MateEngineService = {
   lastDrawn: () => Effect.succeed(undefined),
   runOf: () => Effect.succeed(undefined),
   followUpRuns: () => Effect.succeed([]),
+  taskWord: () => Effect.succeed(undefined),
   deliver: () =>
     Effect.succeed({
       _tag: "Rejected",

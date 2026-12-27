@@ -310,8 +310,8 @@ it("RV25: An older Preview of newer work addresses the person HQ names as you wh
   );
 });
 
-// witness: packages/client-runtime/src/zerops/work/changeSheetWords.ts | const notice = changeNoticeWords(look.row?.notice, mateName); → const notice = changeNoticeWords(undefined, mateName);
-it("RV22: A conflict sheet shows HQ's waiting or taken notice, and none once it is released", () => {
+// witness: packages/client-runtime/src/zerops/work/changeSheetWords.ts | settles ? undefined : changeNoticeWords(look.row?.notice, mateName); → settles ? undefined : changeNoticeWords(undefined, mateName);
+it("RV22: A conflict sheet names the Mate while HQ's notice waits or was taken, and not once it is released, and a failed build's sheet says the Mate was told", () => {
   const mateName = "Wren";
   const { accepted } = changeNoticeLiterals;
   const verdicts = [
@@ -319,6 +319,7 @@ it("RV22: A conflict sheet shows HQ's waiting or taken notice, and none once it 
     standingLiterals.conflictTold,
     standingLiterals.conflictAuthor,
     standingLiterals.conflictReader,
+    failedDraftTold,
   ].map((answer) => {
     const change = { ...accepted, ...answer };
     return changeSheetVerdict(change, changeReviewLook(change, undefined), {
@@ -332,12 +333,13 @@ it("RV22: A conflict sheet shows HQ's waiting or taken notice, and none once it 
       viewerId: "dana",
     });
   });
-  const [waiting, taken, released, reader] = verdicts;
+  const [waiting, taken, released, reader, failed] = verdicts;
   expect(waiting?.body).toContain(mateName);
   expect(taken?.body).toContain(mateName);
   expect(waiting?.body).not.toBe(taken?.body);
   expect(released?.body).not.toContain(mateName);
   expect(reader?.body).not.toContain(mateName);
+  expect(failed?.body).toContain(`${mateName} was told.`);
 });
 
 // witness: packages/client-runtime/src/zerops/changeStatus.ts | if (version === undefined || latest === 0 || latest === version) return undefined; → if (version === undefined || latest === 0) return undefined;

@@ -8,6 +8,7 @@ import {
   latestMessageRun,
   messageLastWords,
   messageRunsAlone,
+  taskWordRun,
 } from "./messageRuns.ts";
 
 const find = { conversationId: "c", messageId: "m-1" };
@@ -93,5 +94,37 @@ it.effect(
       assert.isTrue(yield* messageRunsAlone(find));
       yield* wrote("steer", { kind: "person" });
       assert.isFalse(yield* messageRunsAlone(find));
+    }).pipe(Effect.provide(engineDatabase())),
+);
+
+// witness: apps/server/src/engine/read/messageRuns.ts | WHERE other.run_id = run.run_id AND other.kind = 'person' AND other.item_id <> item.item_id → WHERE other.run_id = run.run_id AND other.kind = 'none' AND other.item_id <> item.item_id
+it.effect(
+  "RS-TASKWORD: A follow-up on a task finds the run it went into, that run's last words, and whether anybody else wrote into it; breaks: an automated Mate's reply to a comment is taken from another run, or answers somebody else",
+  () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const word = { conversationId: "c", messageId: "comment:7" };
+      const wrote = (id: string, runId: string, from: unknown) => sql`
+        INSERT INTO engine_item (item_id, conversation_id, run_id, kind, state, by_json, body_json,
+          opened_seq, rev, at)
+        VALUES (${id}, 'c', ${runId}, 'person', 'closed', '{"kind":"person"}',
+          ${JSON.stringify({ kind: "person", text: "…", from })}, 12, 1, 1)
+      `;
+      assert.isUndefined(yield* taskWordRun(word));
+      yield* run(1, person(1), "It saves the draft.");
+      yield* run(2, person(2), "Something later.");
+      yield* wrote("own", "r-1", {
+        kind: "task-message",
+        taskId: "t",
+        message: { id: "comment:7" },
+      });
+      assert.deepStrictEqual(yield* taskWordRun(word), {
+        ended: true,
+        completed: true,
+        alone: true,
+        lastWords: "It saves the draft.",
+      });
+      yield* wrote("steer", "r-1", { kind: "person" });
+      assert.isFalse((yield* taskWordRun(word))?.alone);
     }).pipe(Effect.provide(engineDatabase())),
 );

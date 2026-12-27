@@ -39,6 +39,7 @@ import {
   latestMessageRun,
   messageLastWords,
   messageRunsAlone,
+  taskWordRun,
   type RunEndRow,
 } from "./read/messageRuns.ts";
 import { turnRun } from "./read/turnRun.ts";
@@ -625,6 +626,16 @@ const makeLiveMateEngine = (options: LiveEngineOptions = {}) =>
         Effect.orElseSucceed(() => []),
       );
 
+    const taskWord: MateEngineService["taskWord"] = (find) =>
+      Effect.provideService(taskWordRun(find), SqlClient.SqlClient, sql).pipe(
+        // Unread is as not run yet: the reply stays owed and is looked at again.
+        Effect.catch((cause) =>
+          Effect.logWarning("engine: a follow-up's run could not be read", cause).pipe(
+            Effect.as(undefined),
+          ),
+        ),
+      );
+
     const runOf: MateEngineService["runOf"] = (find) => {
       const found =
         "messageId" in find
@@ -848,6 +859,7 @@ const makeLiveMateEngine = (options: LiveEngineOptions = {}) =>
       lastDrawn,
       runOf,
       followUpRuns,
+      taskWord,
       deliver,
       taskTake: store.taskTake,
       eventsAfter,

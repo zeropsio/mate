@@ -4,7 +4,12 @@
  *
  * @module zerops/work/commentReply
  */
-import type { MateCommentNotice, MateMessage } from "@t3tools/contracts";
+import {
+  MATE_MESSAGE_ANSWER_MAX,
+  type MateCommentNotice,
+  type MateMessage,
+  type MateTaskMessage,
+} from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
@@ -17,9 +22,21 @@ import { requestWithMateKey, ZeropsMateKey } from "../ZeropsMateKey.ts";
 export const COMMENT_REPLY =
   "Your last message of this turn is posted as your reply under that comment on the change, where everyone who may open the change reads it. Write it for the person who commented, and leave out anything said only in this conversation.";
 
+/** An answer cut to at most {@link MATE_MESSAGE_ANSWER_MAX} characters, a trailing "…" when cut. */
+export const answerWordsOf = (text: string): string => {
+  const characters = Array.from(text.trim());
+  return characters.length <= MATE_MESSAGE_ANSWER_MAX
+    ? characters.join("")
+    : `${characters.slice(0, MATE_MESSAGE_ANSWER_MAX - 1).join("")}…`;
+};
+
 /** The comment a notice carries; none for any other message. */
 export const commentOf = (message: MateMessage): MateCommentNotice | undefined =>
   message.kind === "notice" && "commentId" in message.about ? message.about : undefined;
+
+/** The comment a follow-up on an automated Mate's task carries: HQ names it in the follow-up's id. */
+export const commentIdOf = (message: Pick<MateTaskMessage, "id">): string | undefined =>
+  message.id.startsWith("comment:") ? message.id.slice("comment:".length) : undefined;
 
 type MessageRun = NonNullable<Effect.Success<ReturnType<MateEngine["Service"]["runOf"]>>>;
 
@@ -43,30 +60,37 @@ export const makeCommentReplyPost = Effect.gen(function* () {
   const { zerops } = yield* ServerConfig.ServerConfig;
   const mateKey = yield* ZeropsMateKey;
   const http = yield* HttpClient.HttpClient;
-  return (about: MateCommentNotice, body: string): Effect.Effect<"settled" | "open"> => {
+  return (
+    about: Pick<MateCommentNotice, "number" | "commentId">,
+    body: string,
+  ): Effect.Effect<"settled" | "open"> => {
     if (zerops === undefined) return Effect.succeed("settled");
     const path = `${about.number}/comments/${encodeURIComponent(about.commentId)}/reply`;
     return requestWithMateKey(mateKey, (key) =>
       http.execute(
         HttpClientRequest.post(`${zerops.hqOrigin}/api/mate/changes/${path}`, {
           headers: { authorization: `Project ${key}`, accept: "application/json" },
-        }).pipe(HttpClientRequest.bodyJsonUnsafe({ body })),
+        }).pipe(HttpClientRequest.bodyJsonUnsafe({ body: answerWordsOf(body) })),
       ),
     ).pipe(
-      Effect.map(({ response }) => response?.status),
-      Effect.orElseSucceed(() => undefined),
-      Effect.timeoutOrElse({ duration: "10 seconds", orElse: () => Effect.undefined }),
-      Effect.tap((status) =>
-        status === 204
-          ? Effect.void
+      Effect.timeout("10 seconds"),
+      Effect.flatMap(({ response }) =>
+        response?.status === 204
+          ? Effect.succeed("settled" as const)
           : Effect.logWarning("zerops mate messages: HQ did not take a reply to a comment", {
-              status,
-            }),
+              status: response?.status,
+            }).pipe(
+              Effect.as(
+                response !== undefined && REFUSED_FOR_GOOD.has(response.status)
+                  ? ("settled" as const)
+                  : ("open" as const),
+              ),
+            ),
       ),
-      Effect.map((status) =>
-        status === 204 || (status !== undefined && REFUSED_FOR_GOOD.has(status))
-          ? "settled"
-          : "open",
+      Effect.catch((error) =>
+        Effect.logWarning("zerops mate messages: HQ did not answer a reply to a comment", {
+          reason: error._tag,
+        }).pipe(Effect.as("open" as const)),
       ),
     );
   };
