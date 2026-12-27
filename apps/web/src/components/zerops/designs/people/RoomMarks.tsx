@@ -293,6 +293,8 @@ export function useSayHere(room: DesignRoom | undefined, stage: HTMLElement | nu
       });
     };
     const move = (event: PointerEvent) => {
+      // One hand: a second finger (a pinch on a phone) is never said as a jump to it and back.
+      if (!event.isPrimary) return;
       const rect = stage.getBoundingClientRect();
       at = { x: event.clientX - rect.left, y: event.clientY - rect.top };
       say(event.timeStamp);
