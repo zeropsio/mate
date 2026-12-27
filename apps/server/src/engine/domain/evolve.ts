@@ -22,6 +22,7 @@ import {
 import type { Envelope, EventDraft } from "./command.ts";
 import type { RunPreparedValue } from "./decide.effects.ts";
 import { takesOnSend } from "./decide.taskChange.ts";
+import { joinsOrder } from "./itemFrom.ts";
 import { answerHeard, asksAfter, outlivedBy } from "./mateAsks.ts";
 import { RUN_MOVES } from "./runTable.ts";
 import { takeBriefed, takeReleased } from "./takeTable.ts";
@@ -565,7 +566,7 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
         const moved = Object.values(state.items).some(
           (item) => item.body.kind === "person" && item.body.movedTo === event.itemId,
         );
-        const replaces = body.from.kind !== "mate" && body.from.kind !== "task-message";
+        const replaces = !joinsOrder(body.from);
         return body.delivery.state === "queued" && replaces && !moved
           ? { ...taken, lastPersonSeq: event.seq }
           : taken;

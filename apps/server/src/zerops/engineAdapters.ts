@@ -65,19 +65,21 @@ export const zeropsRunAdmission = Layer.effect(
         if (turnPrincipal === null) {
           return Effect.fail(new RunRefused({ message: "Nobody this run could act for." }));
         }
-        return admission.admitRun({ instanceId, principal: turnPrincipal }).pipe(
-          Effect.mapError(
-            (refusal) =>
-              new RunRefused({
-                message: refusal.message,
-                ...(refusal.agentAdmission === undefined
-                  ? {}
-                  : { admission: refusal.agentAdmission }),
-                ...(refusal.undetermined === true ? { undetermined: true } : {}),
-                ...(refusal.forNow === true ? { forNow: true } : {}),
-              }),
-          ),
-        );
+        return admission
+          .admitRun({ instanceId, principal: turnPrincipal, opens: trigger.kind === "person" })
+          .pipe(
+            Effect.mapError(
+              (refusal) =>
+                new RunRefused({
+                  message: refusal.message,
+                  ...(refusal.agentAdmission === undefined
+                    ? {}
+                    : { admission: refusal.agentAdmission }),
+                  ...(refusal.undetermined === true ? { undetermined: true } : {}),
+                  ...(refusal.forNow === true ? { forNow: true } : {}),
+                }),
+            ),
+          );
       },
     }),
   ),

@@ -1,6 +1,8 @@
 import type {
   MateCheckNotice,
   MateConflictNotice,
+  MateMessage,
+  MateMessageItem,
   MateNoticeSettlement,
   MateRefusalNotice,
   MateSettledNoticeItem,
@@ -14,6 +16,7 @@ import * as HttpClient from "effect/http/HttpClient";
 
 import * as ServerConfig from "../../config.ts";
 import { requestWithMateKey, ZeropsMateKey } from "../ZeropsMateKey.ts";
+import { checkOf, conflictOf, refusalOf } from "./admissionVerdict.ts";
 
 type OpenChange = Pick<HqChange, "appId" | "number" | "standing"> & {
   readonly previewBuild?: Pick<NonNullable<HqChange["previewBuild"]>, "id" | "state">;
@@ -194,6 +197,24 @@ function settlementOf(
     return "merged";
   if (standing?.kind === "dropped" || ended?.state === "closed") return "closed";
   return "obsolete";
+}
+
+/** The change a clash's, a refused merge's or a failed check's notice is about; none for any other message. */
+export const changeNoticeOf = (message: MateMessage | MateMessageItem | undefined) =>
+  conflictOf(message) ?? refusalOf(message) ?? checkOf(message);
+
+/** What HQ's word on its change leaves of a message, by its kind; one about no such change runs. */
+export function noticeDelivery(
+  message: MateMessage | MateMessageItem,
+  branch: OpenChange | null | undefined,
+  linked: ChangeOutcome | undefined,
+): "run" | "wait" | MateSettledNoticeItem {
+  const conflict = conflictOf(message);
+  if (conflict !== undefined) return conflictNoticeDelivery(message.id, conflict, branch, linked);
+  const refusal = refusalOf(message);
+  if (refusal !== undefined) return refusalNoticeDelivery(message.id, refusal, branch, linked);
+  const check = checkOf(message);
+  return check === undefined ? "run" : checkNoticeDelivery(message.id, check, branch, linked);
 }
 
 const decodeBranch = Schema.decodeUnknownOption(MateBranchChange);

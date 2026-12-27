@@ -14,7 +14,7 @@ import type {
 } from "@t3tools/contracts";
 
 import { activeRun, type ConversationState, type OpenRequest, type RunRecord } from "./state.ts";
-import { Rejected, type StepBuilder, isLive } from "./decide.step.ts";
+import { ENGINE, Rejected, type StepBuilder, isLive } from "./decide.step.ts";
 import { armIdle, PREPARED_IDLE_MS, sessionClosed } from "./decide.sessions.ts";
 import { reopenCarried } from "./decide.carried.ts";
 import {
@@ -153,6 +153,17 @@ export const effectSettled = (b: StepBuilder, id: EffectId, outcome: EffectOutco
         // A refusal for an instance the agent no longer is ends nothing: the current one is asked.
         if (run.preparedFor !== (b.state.agent?.instanceId ?? null)) {
           return dispatch(b, b.run(run.id));
+        }
+        const from = run.personBody?.from;
+        // HQ's notice refused for now is told again once it may run: as one taken back, it draws nothing.
+        if (
+          outcome.forNow === true &&
+          outcome.admission === undefined &&
+          from?.kind === "mate" &&
+          from.message.kind === "notice"
+        ) {
+          endRun(b, run, { kind: "stopped", by: ENGINE }, "inferred-from-effect");
+          return admitNext(b);
         }
         // Only admission refuses a run, and before anything of it ran: its words are the refusal.
         endRun(

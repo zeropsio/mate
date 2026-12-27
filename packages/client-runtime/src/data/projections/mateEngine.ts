@@ -305,15 +305,15 @@ type NeverStarted = (runId: string | null) => boolean;
 
 /**
  * A run whose message was taken back while it waited, by its person (Take it back, or their Stop
- * of the conversation) or by its sender (HQ's notice settled before its Mate read it). It draws no
- * card and is never the latest turn.
+ * of the conversation) or by its sender (HQ's notice settled before its Mate read it), or HQ's
+ * notice the engine sent back to wait for HQ's word. It draws no card and is never the latest turn.
  */
 const withdrawnRun = (run: RunRecord): boolean =>
   run.state === "ended" &&
   run.end?.kind === "stopped" &&
-  (run.end.by.kind === "person" || run.end.by.kind === "mate") &&
+  ((run.end.by.kind === "engine" && run.principal.kind === "mate") ||
+    ((run.end.by.kind === "person" || run.end.by.kind === "mate") && run.admittedAt === null)) &&
   run.trigger.kind === "person" &&
-  run.admittedAt === null &&
   run.startedAt === null;
 
 /**
@@ -2204,6 +2204,8 @@ export function wordsBackOf(
     .sort((left, right) => placeOf(left) - placeOf(right))
     .flatMap((item): EngineWordsBack[] => {
       if (item.kind !== "person" || item.runId === null) return [];
+      // Another Mate's words and HQ's are no person's to send again.
+      if (item.from.kind === "mate") return [];
       // Only the start of its words came: it goes back once they are read whole.
       if (item.cut?.part === "text") return [];
       // A Board send keeps its mark: the composer puts `/board` back where it still applies.

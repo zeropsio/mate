@@ -59,7 +59,7 @@ import {
   turnDueWakeId,
 } from "./decide.sessions.ts";
 import { answerCarried, reopenCarried, askAgainByMessage, SESSION_ENDS } from "./decide.carried.ts";
-import { reportsPickup, unheardSteer, unreadSteer, wordsOf } from "./decide.queue.ts";
+import { nextQueued, reportsPickup, unheardSteer, unreadSteer, wordsOf } from "./decide.queue.ts";
 
 /** Silence after which the watchdog marks a run unresponsive. */
 export const WATCHDOG_SILENCE_MS = 10 * 60_000;
@@ -132,26 +132,16 @@ export const takeUpCompaction = (
   b.emit({ _tag: "RunTakenUp", runId: run.id });
 };
 
-/** Whether a follow-up on a task is next in the queue: work cut before it goes on first. */
-export const followUpNext = (state: ConversationState): boolean =>
-  state.queue[0] !== undefined &&
-  state.runs[state.queue[0]]?.personBody?.from.kind === "task-message";
-
-/** Whether the next follow-up waits for the work a restart cut, whose continuation is due now. */
-const behindCutWork = (state: ConversationState): boolean =>
-  followUpNext(state) &&
-  Object.values(state.wakes).some((wake) => wake.kind === "restart-continuation");
-
 /**
- * Admits the oldest queued run when nothing is active, the conversation is not archived and no
- * usage limit, crew or cut work holds the queue; with nothing to admit, an open session starts its idle
+ * Admits the next queued run (`nextQueued`) when nothing is active, the conversation is not
+ * archived and no usage limit or crew holds the queue; with nothing to admit, an open session starts its idle
  * time, and the agent's own turn on finished work still due is waited for (a wait already armed
  * keeps its time).
  */
 export const admitNext = (b: StepBuilder): void => {
   if (b.state.activeRunId !== null) return;
   const held = paused(b) || b.state.heldBy !== null || b.state.archived;
-  const head = held || behindCutWork(b.state) ? undefined : b.state.queue[0];
+  const head = held ? undefined : nextQueued(b.state);
   if (head === undefined) {
     releaseLostWork(b);
     endStaleTools(b);
@@ -165,7 +155,7 @@ export const admitNext = (b: StepBuilder): void => {
 };
 
 /**
- * The person's messages queued in a row at the head of the queue go as one turn: the agent reads
+ * The person's messages queued in a row from the next run on go as one turn: the agent reads
  * "also…" and "and actually…" before it answers, never answering the first without the rest. Each
  * run but the last ends folded into the last, whose turn carries their words and files in order;
  * the run admitted is that last one. A message that is no person's plain words (a task's brief, a
@@ -175,7 +165,7 @@ export const admitNext = (b: StepBuilder): void => {
  */
 const foldQueued = (b: StepBuilder, head: RunId): RunId => {
   const row: Array<RunRecord> = [];
-  for (const id of b.state.queue) {
+  for (const id of b.state.queue.slice(b.state.queue.indexOf(head))) {
     const run = b.state.runs[id];
     if (run === undefined || !foldable(b.state, run)) break;
     const first = row[0];

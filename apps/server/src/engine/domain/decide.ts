@@ -253,7 +253,7 @@ const handle = (b: StepBuilder, command: Command): void => {
     case "CancelWake":
       if (b.state.wakes[command.wakeId] === undefined) throw new Rejected("wake-not-armed");
       b.emit({ _tag: "WakeCancelled", wakeId: command.wakeId, reason: "cancelled" });
-      return;
+      return admitNext(b);
     case "WakeFired":
       return wakeFired(b, command.wakeId, command.armedSeq);
     case "EffectSettled":

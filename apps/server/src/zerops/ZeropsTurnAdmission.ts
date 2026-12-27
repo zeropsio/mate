@@ -62,6 +62,11 @@ import {
   signInInProgress,
   turnRefusalMessage,
 } from "./admission/admissionVerdict.ts";
+import {
+  changeNoticeOf,
+  makeNoticeChangeRead,
+  noticeDelivery,
+} from "./admission/conflictNotice.ts";
 import * as ZeropsAgentAuth from "./ZeropsAgentAuth.ts";
 import { ZeropsAgentLogin } from "./ZeropsAgentLogin.ts";
 import { ZeropsAutomation } from "./ZeropsAutomation.ts";
@@ -172,6 +177,8 @@ const LOGIN_HOLDS_CREDENTIAL: Readonly<Record<ZeropsLoginState, boolean>> = {
   "not-authorized": false,
 };
 
+const HQ_HOLDS_CHANGE = "HQ does not ask this of the Mate now; its notice waits for HQ's word.";
+
 export class ZeropsTurnAdmission extends Context.Service<
   ZeropsTurnAdmission,
   {
@@ -183,11 +190,13 @@ export class ZeropsTurnAdmission extends Context.Service<
      */
     /**
      * Fails with the refusal when `principal` may not start a run on
-     * `instanceId` (D6): the Mate engine's admission, which names its instance.
+     * `instanceId` (D6): the Mate engine's admission, which names its instance. A run that
+     * `opens` HQ's notice of a change starts only while HQ still asks it of this Mate.
      */
     readonly admitRun: (input: {
       readonly instanceId: string;
       readonly principal: TurnPrincipal;
+      readonly opens?: boolean;
     }) => Effect.Effect<void, TurnRefused>;
     readonly admitOperator: (input: {
       readonly instanceIds: ReadonlyArray<string>;
@@ -215,6 +224,7 @@ export const make = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
   const automation = yield* ZeropsAutomation;
   const mateKey = yield* ZeropsMateKey;
+  const readNoticeChange = yield* makeNoticeChangeRead;
 
   /**
    * The agent an instance runs, by its driver — a second instance of a driver
@@ -317,6 +327,7 @@ export const make = Effect.gen(function* () {
   const admitRun: ZeropsTurnAdmission["Service"]["admitRun"] = Effect.fnUntraced(function* ({
     instanceId,
     principal,
+    opens,
   }) {
     if (!isZeropsEnvironment(config)) return;
     yield* untilNotOnlyHanded(mateKey);
@@ -347,6 +358,11 @@ export const make = Effect.gen(function* () {
       mateMessage,
     });
     if (verdict._tag !== "Admit") return yield* refusedOf(verdict);
+    const notice = opens === true ? changeNoticeOf(mateMessage) : undefined;
+    if (mateMessage === undefined || notice === undefined) return;
+    // Queued behind other work: HQ may have moved the change on since it let the notice in.
+    if (noticeDelivery(mateMessage, yield* readNoticeChange(notice), undefined) !== "run")
+      return yield* new TurnRefused({ message: HQ_HOLDS_CHANGE, forNow: true });
   });
 
   /**

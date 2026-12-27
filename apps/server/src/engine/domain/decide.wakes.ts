@@ -14,13 +14,7 @@ import {
 } from "@t3tools/contracts";
 
 import type { Command } from "./command.ts";
-import {
-  type ConversationState,
-  type ArmedWake,
-  type RunRecord,
-  crewCarriesOn,
-  newerPersonMessage,
-} from "./state.ts";
+import { type ConversationState, type ArmedWake, type RunRecord, crewCarriesOn } from "./state.ts";
 import { Rejected, type StepBuilder } from "./decide.step.ts";
 import {
   CARD_UNDRAWN,
@@ -31,14 +25,14 @@ import {
   rearmLostWork,
 } from "./decide.lostWork.ts";
 import { idleWakeId, closeSession } from "./decide.sessions.ts";
-import { queueRun, resumesUnheard, usageWakeResumes } from "./decide.queue.ts";
 import {
-  WATCHDOG_SILENCE_MS,
-  admitNext,
-  armWatchdog,
-  actsForSomeone,
-  followUpNext,
-} from "./decide.runs.ts";
+  continuationOff,
+  queueCutWork,
+  queueRun,
+  resumesUnheard,
+  usageWakeResumes,
+} from "./decide.queue.ts";
+import { WATCHDOG_SILENCE_MS, admitNext, armWatchdog, actsForSomeone } from "./decide.runs.ts";
 
 const nextCronTime = (expression: string, now: number): number => {
   const parsed = Cron.parse(expression);
@@ -115,17 +109,13 @@ export const wakeFired = (
     }
     case "restart-continuation": {
       const joined = wake.joins;
-      const refusal = b.state.archived
-        ? "archived"
-        : newerPersonMessage(b.state, wake)
-          ? "a newer person message"
-          : null;
+      const refusal = continuationOff(b.state, wake);
       if (refusal !== null) {
         if (joined !== null) b.emit({ _tag: "RunNotContinued", runId: joined, reason: refusal });
         admitNext(b);
         return;
       }
-      startFromWake(b, wake.kind, id, wake, followUpNext(b.state));
+      startFromWake(b, wake.kind, id, wake, "before-new-work");
       return;
     }
     case "agent-schedule":
@@ -153,8 +143,8 @@ export const wakeFired = (
     case "usage-probe":
       // A crewmate's limit only held the queue: its crew decides how it goes on.
       if (usageWakeResumes(b.state, wake)) {
-        const first = resumesUnheard(b.state, wake) || followUpNext(b.state);
-        startFromWake(b, wake.kind, id, wake, first);
+        const place = resumesUnheard(b.state, wake) ? "first" : "before-new-work";
+        startFromWake(b, wake.kind, id, wake, place);
       }
       admitNext(b);
       return;
@@ -256,7 +246,8 @@ const startFromWake = (
     readonly text: string | null;
     readonly about?: RunDraft;
   },
-  first = false,
+  /** Where cut work's run goes among those waiting; without one, after them. */
+  place?: "first" | "before-new-work",
 ): void => {
   // A run that continues another (a restart's continuation, a usage resume) works as it did.
   const joined = wake.joins === null ? undefined : b.state.runs[wake.joins];
@@ -269,8 +260,7 @@ const startFromWake = (
     ...(joined === undefined ? {} : { interactionMode: joined.interactionMode }),
     ...(wake.about === undefined ? {} : { about: wake.about }),
   });
-  if (first && b.state.queue.length > 1)
-    b.emit({ _tag: "RunRequeued", runId: run, reason: "its message came before those waiting" });
+  if (place !== undefined) queueCutWork(b, run, place === "first");
   admitNext(b);
 };
 

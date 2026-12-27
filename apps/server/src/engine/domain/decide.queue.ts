@@ -38,6 +38,7 @@ import {
 } from "./state.ts";
 import { type StepBuilder, isLive, needsPrepare } from "./decide.step.ts";
 import { isUsageWake } from "./evolve.ts";
+import { bringsNewWork } from "./itemFrom.ts";
 
 export const queueRun = (
   b: StepBuilder,
@@ -304,6 +305,39 @@ export const heldByLimit = (state: ConversationState): RunRecord | undefined => 
   return state.runs[wake.joins];
 };
 
+/** Why the continuation a restart left will not come, or null while it will. */
+export const continuationOff = (
+  state: ConversationState,
+  wake: { readonly joins: RunId | null; readonly armedSeq: number },
+): string | null =>
+  state.archived ? "archived" : newerPersonMessage(state, wake) ? "a newer person message" : null;
+
+/** Whether work a restart or a usage limit cut goes on by itself, its wake still to fire. */
+const cutWorkDue = (state: ConversationState): boolean =>
+  Object.values(state.wakes).some(
+    (wake) =>
+      wake.joins !== null &&
+      (wake.kind === "restart-continuation"
+        ? continuationOff(state, wake) === null
+        : isUsageWake(wake.kind) && usageWakeResumes(state, wake)),
+  );
+
+const waitsBehindCutWork = (state: ConversationState, id: RunId): boolean => {
+  const from = state.runs[id]?.personBody?.from;
+  return from !== undefined && bringsNewWork(from);
+};
+
+/** The queued run to start next: new work waits while cut work is due, and nothing else does. */
+export const nextQueued = (state: ConversationState): RunId | undefined =>
+  cutWorkDue(state) ? state.queue.find((id) => !waitsBehindCutWork(state, id)) : state.queue[0];
+
+/** Puts cut work's own run, just queued, ahead of the new work that waited for it. */
+export const queueCutWork = (b: StepBuilder, run: RunId, first: boolean): void => {
+  const others = b.state.queue.filter((id) => id !== run);
+  const waits = (id: RunId) => first || waitsBehindCutWork(b.state, id);
+  putInOrder(b, [...others.filter((id) => !waits(id)), run, ...others.filter(waits)]);
+};
+
 /** A person's message steered into a turn and still followed: no Stop left it, and it moved nowhere. */
 const openSteer = (item: OpenItem): item is SteeredItem =>
   isSteeredItem(item) &&
@@ -440,8 +474,20 @@ const queueAsSent = (b: StepBuilder, moved: ReadonlySet<RunId>): void => {
     const next = order.findIndex((id) => sentSeq(id) > sentSeq(run));
     order.splice(next === -1 ? order.length : next, 0, run);
   }
-  // Requeuing puts a run at the head, so the runs up to the last one out of place go in reverse.
-  const last = order.findLastIndex((id, index) => id !== queue[index]);
-  for (const runId of order.slice(0, last + 1).toReversed())
+  putInOrder(b, order);
+};
+
+/**
+ * Requeuing puts a run at the head: the fewest runs at the order's start whose requeue, last to
+ * first, leaves the rest as it already stands.
+ */
+const putInOrder = (b: StepBuilder, order: ReadonlyArray<RunId>): void => {
+  const { queue } = b.state;
+  const stands = (moved: number) => {
+    const head = new Set(order.slice(0, moved));
+    return queue.filter((id) => !head.has(id)).every((id, at) => id === order[moved + at]);
+  };
+  const moved = [...order.keys()].find(stands) ?? order.length;
+  for (const runId of order.slice(0, moved).toReversed())
     b.emit({ _tag: "RunRequeued", runId, reason: "its message came before those waiting" });
 };

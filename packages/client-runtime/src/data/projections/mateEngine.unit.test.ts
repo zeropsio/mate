@@ -337,7 +337,7 @@ it("PJ168: A message whose own run started waits no more though its delivery sti
   expect(message?.createdAt).toBe("2025-10-09T08:53:20.500Z");
 });
 
-// witness: packages/client-runtime/src/data/projections/mateEngine.ts |   run.admittedAt === null && → run.admittedAt !== undefined &&
+// witness: packages/client-runtime/src/data/projections/mateEngine.ts | && run.admittedAt === null)) && → )) &&
 it("PJ-WITHDRAWN: A message taken back while it waited draws no message and no card, the turn before stays the latest, and its words go back to the composer; one stopped once admitted stays", () => {
   const run2 = "thread-ada/r/2";
   const stopped = {
@@ -403,6 +403,49 @@ it("PJ-NOTICE-SETTLED: A notice settled before its Mate read it draws no card, a
   });
   expect(thread(state)?.latestTurn?.turnId).toBe(run1);
   expect(Object.keys(engineRunCards.derive(readsOfState(state), key) ?? {})).toEqual([run1]);
+  expect(engineWordsBack.derive(readsOfState(state), key)).toEqual([]);
+});
+
+// witness: packages/client-runtime/src/data/projections/mateEngine.ts | (run.end.by.kind === "engine" && run.principal.kind === "mate") → false
+it("PJ-NOTICE-HELD: HQ's notice the engine sent back to wait as its turn came draws no card, and the answer before it stays the latest turn; breaks: a repair nobody asks for now reads as a turn that failed to start", () => {
+  const run2 = "thread-ada/r/2";
+  const state = held({
+    runs: [
+      engineRun("thread-ada", 1),
+      engineRun("thread-ada", 2, {
+        end: { kind: "stopped", by: { kind: "engine" } },
+        principal: { kind: "mate", messageId: "message-1", ownerUserId: "user-ada" },
+        queuedAt: ms(1_760_000_009_000),
+        endedAt: ms(1_760_000_019_000),
+        startedAt: null,
+      }),
+    ],
+    items: [
+      personItem(run1, 1, "Fix the footer"),
+      personItem(run2, 1, "The accepted version of #60 clashes with main", {
+        delivery: { state: "refused", at: null },
+        from: {
+          kind: "mate",
+          message: {
+            id: "message-1",
+            kind: "notice",
+            about: {
+              appId: "app-1",
+              repo: "app",
+              number: 60,
+              branch: "fix",
+              head: "a".repeat(40),
+              conflict: { version: 1, paths: ["a.txt"] },
+            },
+          },
+        } as never,
+      }),
+    ],
+    header: { latestRunId: run2 as never },
+  });
+  expect(thread(state)?.latestTurn?.turnId).toBe(run1);
+  expect(Object.keys(engineRunCards.derive(readsOfState(state), key) ?? {})).toEqual([run1]);
+  expect(thread(state)?.messages.map(({ text }) => text)).toEqual(["Fix the footer"]);
   expect(engineWordsBack.derive(readsOfState(state), key)).toEqual([]);
 });
 

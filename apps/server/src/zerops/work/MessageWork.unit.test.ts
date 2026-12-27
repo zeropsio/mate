@@ -14,6 +14,7 @@ import * as ServerConfig from "../../config.ts";
 import { MateEngine } from "../../engine/MateEngine.ts";
 import { ProjectionSnapshotQuery } from "../../orchestration/Services/ProjectionSnapshotQuery.ts";
 import { ProviderInstances } from "../../spi/providerInstances.ts";
+import { clash, clashing } from "../admission/clashFixture.ts";
 import { ZeropsAgentAuth } from "../ZeropsAgentAuth.ts";
 import { ZeropsAgentLogin } from "../ZeropsAgentLogin.ts";
 import { ZeropsAutomation } from "../ZeropsAutomation.ts";
@@ -41,7 +42,12 @@ const OWNER = "u-ana";
 const changes = { changes: Stream.never };
 
 /** The worker over a fake engine and HQ: what it reads besides them stands still. */
-const workOn = (engine: unknown, http: HttpClient.HttpClient, linked: unknown) =>
+const workOn = (
+  engine: unknown,
+  http: HttpClient.HttpClient,
+  linked: unknown,
+  admission: unknown = {},
+) =>
   makeMessageWork.pipe(
     Effect.provideService(MateEngine, engine as never),
     Effect.provideService(HttpClient.HttpClient, http),
@@ -56,7 +62,7 @@ const workOn = (engine: unknown, http: HttpClient.HttpClient, linked: unknown) =
     } as never),
     Effect.provideService(ZeropsMateOwner, { ...changes, owner: Effect.succeed(OWNER) } as never),
     Effect.provideService(ZeropsAutomation, { automated: Effect.succeed(false) } as never),
-    Effect.provideService(ZeropsTurnAdmission, {} as never),
+    Effect.provideService(ZeropsTurnAdmission, admission as never),
     Effect.provideService(ZeropsProjectSigners, changes as never),
     Effect.provideService(ZeropsAgentLogin, changes as never),
     Effect.provideService(ZeropsAgentAuth, changes as never),
@@ -286,13 +292,107 @@ it.live(
         "EndMessage answered",
       ]);
       expect(
-        yield* walk({ ...completed, end: { kind: "stopped" } }, [], {
-          ...answered,
-          completed: false,
-        }),
+        yield* walk(
+          { ...completed, end: { kind: "stopped", by: { kind: "person", subject: OWNER } } },
+          [],
+          {
+            ...answered,
+            completed: false,
+          },
+        ),
       ).toEqual(["EndMessage stopped"]);
       expect(
         yield* walk({ ...completed, principal: { kind: "person", userId: OWNER } }, []),
       ).toEqual(["EndMessage answered"]);
     }),
+);
+
+// witness: apps/server/src/zerops/work/MessageWork.ts | (heldAtDoor || → (false ||
+it.live(
+  "WM-NOTICE-HELD: A clash's notice the door sent back as its turn came waits on HQ's word and is sent again once HQ asks it of the Mate; breaks: the clash is never repaired, or the notice comes back while HQ still waits",
+  () =>
+    Effect.gen(function* () {
+      const steps: Array<string> = [];
+      const waits = yield* Deferred.make<void>();
+      const sent = yield* Deferred.make<void>();
+      const due = yield* Queue.unbounded<unknown>();
+      const look = Queue.offer(due, { _tag: "MessagesDue", messageIds: [clash.id] });
+      const kept = {
+        message: clash,
+        ownerUserId: OWNER,
+        takenAt: yield* Clock.currentTimeMillis,
+        place: { target: "chat" },
+        waits: null,
+        held: null,
+      };
+      let record: object = { ...kept, phase: "sent", attempt: 0, sentTo: "chat" };
+      let mates = false;
+      const door = {
+        state: () =>
+          Effect.sync(() => ({ headSeq: 0, messages: { [clash.id]: record }, followUps: {} })),
+        subscribe: () => Stream.fromQueue(due),
+        tell: ({ command }: { readonly command: { readonly _tag: string; on?: string } }) =>
+          Effect.gen(function* () {
+            steps.push([command._tag, command.on].filter(Boolean).join(" "));
+            if (command._tag === "RetryMessage") {
+              record = { ...kept, phase: "waiting", attempt: 1 };
+              yield* look;
+            }
+            // HQ's word on a change reaches every waiting message as one stir.
+            if (command._tag === "StirMessages") yield* look;
+            if (command._tag === "WaitMessage") yield* Deferred.succeed(waits, undefined);
+            return { _tag: "Accepted" };
+          }),
+      };
+      const view = {
+        queued: [],
+        lastEnded: null,
+        background: null,
+        activeRun: null,
+        agent: { instanceId: "work", profile: { kind: "chief" } },
+      };
+      const engine = {
+        owner: () => Option.some(door),
+        changes: Stream.never,
+        conversation: () => Effect.succeed(view),
+        conversations: Effect.succeed({ views: [], unread: [], complete: true }),
+        runOf: () =>
+          Effect.succeed({
+            runId: "run-1",
+            end: { kind: "stopped", by: { kind: "engine" } },
+            principal: { kind: "mate", messageId: clash.id, ownerUserId: OWNER },
+            message: { opened: true, reached: false },
+          }),
+        deliver: (_: string, command: { readonly _tag: string }) =>
+          Effect.gen(function* () {
+            steps.push(command._tag);
+            yield* Deferred.succeed(sent, undefined);
+            return { _tag: "Accepted", runId: "run-2" };
+          }),
+      };
+      const http = HttpClient.make((request) =>
+        Effect.sync(() =>
+          HttpClientResponse.fromWeb(
+            request,
+            Response.json({
+              change: {
+                ...clashing,
+                next: mates
+                  ? { who: "mate", move: "merge-main" }
+                  : { who: null, move: "wait-build" },
+              },
+            }),
+          ),
+        ),
+      );
+      const work = yield* workOn(engine, http, undefined, { admitRun: () => Effect.void });
+      yield* work.linkUp(Effect.succeed(true));
+      yield* look;
+      yield* Deferred.await(waits).pipe(Effect.timeoutOption("3 seconds"));
+      expect(steps).toEqual(["RetryMessage", "WaitMessage standing"]);
+      mates = true;
+      yield* work.standingChanged;
+      yield* Deferred.await(sent).pipe(Effect.timeoutOption("3 seconds"));
+      expect(steps.slice(2)).toEqual(["StirMessages", "Send"]);
+    }).pipe(Effect.scoped),
 );

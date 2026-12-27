@@ -100,18 +100,14 @@ import { ProviderInstances } from "../../spi/providerInstances.ts";
 import { mateMessageAgent } from "../admission/mateMessageAgent.ts";
 import {
   bestAnswer,
-  checkOf,
-  conflictOf,
   limitedAnswer,
-  refusalOf,
   type MessageAnswer,
   messageClass,
 } from "../admission/admissionVerdict.ts";
 import {
-  checkNoticeDelivery,
-  conflictNoticeDelivery,
+  changeNoticeOf,
+  noticeDelivery,
   makeNoticeChangeRead,
-  refusalNoticeDelivery,
 } from "../admission/conflictNotice.ts";
 import { engineShellOf } from "../engineOverview.ts";
 import { ZeropsAgentAuth } from "../ZeropsAgentAuth.ts";
@@ -269,7 +265,7 @@ type AskAdmission = (instanceId: string) => Effect.Effect<MessageAnswer>;
 /** What HQ's standing leaves of a message: a run, a wait, or the item of a settled change notice. */
 type ReadNoticeDelivery = (
   message: MateMessage | MateMessageItem,
-) => Effect.Effect<ReturnType<typeof conflictNoticeDelivery>>;
+) => Effect.Effect<ReturnType<typeof noticeDelivery>>;
 
 /** A change's notice only owns its own queued run. The actor guards the Stop at commit. */
 export const stopSettledNotice = Effect.fnUntraced(function* (
@@ -368,25 +364,14 @@ export const makeMessageWork = Effect.gen(function* () {
   /** Asks for the notices conversations broke off on to be read again; asks while one waits are one. */
   const brokenAsks = yield* Queue.sliding<void>(1);
   const deliveryOf: ReadNoticeDelivery = Effect.fnUntraced(function* (message) {
-    const conflict = conflictOf(message);
-    const refusal = refusalOf(message);
-    const check = checkOf(message);
-    const about = conflict ?? refusal ?? check;
+    const about = changeNoticeOf(message);
     if (about === undefined) return "run" as const;
     const standing = (yield* linkUp) ? yield* readNoticeChange(about) : undefined;
-    const delivered = (linked: Parameters<typeof conflictNoticeDelivery>[3]) =>
-      conflict !== undefined
-        ? conflictNoticeDelivery(message.id, conflict, standing, linked)
-        : refusal !== undefined
-          ? refusalNoticeDelivery(message.id, refusal, standing, linked)
-          : check !== undefined
-            ? checkNoticeDelivery(message.id, check, standing, linked)
-            : ("run" as const);
-    const verdict = delivered(undefined);
+    const verdict = noticeDelivery(message, standing, undefined);
     if (typeof verdict === "string") return verdict;
     // A settled notice is worded by how its change ended, which HQ's state says; silent, it waits.
     const state = yield* hqState.current;
-    return state === null ? "wait" : delivered(state);
+    return state === null ? "wait" : noticeDelivery(message, standing, state);
   });
   /**
    * Records one step of a message on the work owner; whether it was recorded. A step not recorded
@@ -880,11 +865,14 @@ export const makeMessageWork = Effect.gen(function* () {
       const limited = run.end?.kind === "usage-limit";
       // Admission refused the run it opened before any run of it reached the agent (its owner's
       // sign-in moved, or the door could not say in time).
+      // Or HQ held its notice's change as its turn came: that one waits for HQ's word again.
+      const heldAtDoor = run.end?.kind === "stopped" && run.end.by.kind === "engine";
       const refusedAtDoor =
-        run.end?.kind === "failed" &&
         run.message?.opened === true &&
-        run.message.reached === false &&
-        (run.end.admission !== undefined || run.end.forNow === true);
+        (heldAtDoor ||
+          (run.message.reached === false &&
+            run.end?.kind === "failed" &&
+            (run.end.admission !== undefined || run.end.forNow === true)));
       let answer: MessageAnswer | undefined;
       if (
         messageClass(record.message) === "check" &&
