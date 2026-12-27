@@ -165,6 +165,7 @@ import {
 import {
   bookOf,
   drawnOn,
+  emptiedAgain,
   fewestChanges,
   idsAfter,
   namedApart,
@@ -5363,6 +5364,8 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         const took: Array<DesignStamp> = [];
         const notes: Array<{ mine: Mine; op: Op }> = [];
         const made: Array<OpStep> = [];
+        const emptied: Array<OpStep> = [];
+        let mineNow = record.mine;
         // Only a canvas of this Mate's draws as it. A step belongs to the page it was drawn on:
         // one whose name went to another's page after the canvas had it is that page where it
         // went (`drawnOn`); then each where it stands here (`onTheirPages`).
@@ -5376,6 +5379,13 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         for (const { seat: from, clock, file, ops } of yield* onPagesHere(name, record, sent)) {
           if (!took.some((one) => one.seat === from && one.clock === clock))
             took.push({ seat: from, clock });
+          // Taken back by its canvas before a save held it: kept emptied (`emptiedAgain`).
+          const again = emptiedAgain(mineNow, { seat: from, clock, file, ops });
+          if (again !== null) {
+            mineNow = again;
+            emptied.push({ seat: from, clock, file, ops });
+            continue;
+          }
           // Taken before (sent again after a lost answer or a restart): kept as it was taken,
           // never made again on a page where it already stands, and it tells nothing.
           if (
@@ -5395,7 +5405,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         record = {
           ...record,
           mine: [
-            ...record.mine,
+            ...mineNow,
             ...made.reduce<Array<Mine>>((taken, step) => {
               const on = pageMadeBy(record, step, taken);
               return [
@@ -5406,6 +5416,11 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           ],
           clock: Math.max(record.clock, ...made.map(({ clock }) => clock)),
         };
+        // Taken back, they change nothing of the folder: a pass says anew what the design waits for.
+        if (emptied.length > 0) {
+          untold.set(name, [...(untold.get(name) ?? []), ...emptied]);
+          lookNow(name);
+        }
         if (made.length > 0) {
           const came = yield* Clock.currentTimeMillis;
           for (const step of made) madeAt.set(stepFileKey(step), came);

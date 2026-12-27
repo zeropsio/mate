@@ -1715,6 +1715,22 @@ export const stepFileKey = (step: {
 }): string => `${step.seat}\n${String(step.clock)}\n${step.file}`;
 
 /**
+ * A canvas's step taken again by its stamp: said again with no ops, its canvas took back a step of
+ * its own no save holds yet (one that waited on a thing that went with its maker), and the newest
+ * of a stamp counts: what this Mate keeps of it is emptied. Null where it is no such step: one with
+ * ops, sent again after a lost answer, stays as it was taken; one a save holds is no longer here.
+ */
+export function emptiedAgain<M extends { readonly step: OpStep }>(
+  mine: ReadonlyArray<M>,
+  sent: OpStep,
+): ReadonlyArray<M> | null {
+  if (sent.ops.length > 0) return null;
+  const at = mine.findIndex(({ step }) => stepFileKey(step) === stepFileKey(sent));
+  if (at < 0 || mine[at]!.step.ops.length === 0) return null;
+  return mine.map((one, n) => (n === at ? { ...one, step: { ...one.step, ops: [] } } : one));
+}
+
+/**
  * A save's book (`Design-Ops`): by seat and file, the latest counter of the steps it holds. It
  * claims no step it does not carry: under a seat's first step this Mate keeps that the save does
  * not carry, in any file (a step that moved to a page named apart may have been heard under the

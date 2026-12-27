@@ -25,6 +25,7 @@ import {
   nameIn,
   drawnOn,
   bookOf,
+  emptiedAgain,
   namedApart,
   onTheirPages,
   putTogether,
@@ -228,6 +229,28 @@ describe("a design's steps and saves, as ops on element ids", () => {
       [113, 164],
     );
     assert.strictEqual(after.save.get(HOME)!.text.split("<p>box</p>").length, 2);
+  });
+
+  // witness: apps/server/src/zerops/design/designSteps.ts |   if (sent.ops.length > 0) return null; →   if (sent.ops.length >= 0) return null;
+  it("DG-EMPTIEDAGAIN: A canvas's step said again with no ops, while no save holds it, is kept emptied: its canvas took it back, the thing it waited on gone with its maker; said again with its ops after a lost answer, it stays as taken; breaks: a deletion waiting on a box whose maker left waits forever, or a step sent again is lost", () => {
+    const box = "s:mira.m:104:0";
+    const gone: OpStep = {
+      seat: "juno.j",
+      clock: 113,
+      file: HOME,
+      ops: [{ op: "delete", id: box, was: "<p>box</p>", ids: [box], parent: "body", after: null }],
+    };
+    const words: OpStep = {
+      seat: "juno.j",
+      clock: 170,
+      file: HOME,
+      ops: [{ op: "attr", id: box, name: "title", to: "x", from: null }],
+    };
+    const mine = [{ step: gone }, { step: words }];
+    const emptied = emptiedAgain(mine, { ...gone, ops: [] });
+    assert.deepStrictEqual(emptied, [{ step: { ...gone, ops: [] } }, { step: words }]);
+    assert.strictEqual(emptiedAgain(mine, gone), null);
+    assert.strictEqual(emptiedAgain(mine, { ...gone, file: "plans.html", ops: [] }), null);
   });
 
   // witness: apps/server/src/zerops/design/designSteps.ts | const late = (one: Theirs) => lastAt.get(key(one.step))! + input.within <= input.now; → const late = (one: Theirs) => one.at + input.within <= input.now;
