@@ -2125,31 +2125,44 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
     );
   });
 
+  /** Drivers whose turn was told after its first call: said once each. */
+  const lateTold = new Set<string>();
   if (project !== undefined && options.drawing !== undefined)
     yield* options.drawing.pipe(
       Stream.runForEach((one) =>
-        one._tag === "started"
-          ? project.designs.callStarted(one.conversation, one.call, one.write, one.works)
-          : one._tag === "turned"
-            ? project.designs.turnEnded(one.conversation)
-            : one._tag === "asked"
-              ? project.designs.turnStarted(one.conversation)
-              : Effect.andThen(
-                  Effect.forEach(
-                    one.names,
-                    ({ name }) => project.designs.drawingIn(name, one.conversation, one.wrote),
-                    { discard: true },
-                  ),
-                  one.call === undefined
-                    ? Effect.void
-                    : project.designs.callEnded(
-                        one.conversation,
-                        one.call,
-                        one.names,
-                        one.wrote,
-                        one.looks,
-                      ),
+        one._tag === "asked" && one.lateFrom !== undefined && !lateTold.has(one.lateFrom)
+          ? Effect.andThen(
+              Effect.sync(() => lateTold.add(one.lateFrom!)),
+              Effect.andThen(
+                Effect.logWarning(
+                  "A turn was told after its first call: what a person did in it all counts as made during the work",
+                  { driver: one.lateFrom },
                 ),
+                project.designs.turnStarted(one.conversation),
+              ),
+            )
+          : one._tag === "started"
+            ? project.designs.callStarted(one.conversation, one.call, one.write, one.works)
+            : one._tag === "turned"
+              ? project.designs.turnEnded(one.conversation)
+              : one._tag === "asked"
+                ? project.designs.turnStarted(one.conversation)
+                : Effect.andThen(
+                    Effect.forEach(
+                      one.names,
+                      ({ name }) => project.designs.drawingIn(name, one.conversation, one.wrote),
+                      { discard: true },
+                    ),
+                    one.call === undefined
+                      ? Effect.void
+                      : project.designs.callEnded(
+                          one.conversation,
+                          one.call,
+                          one.names,
+                          one.wrote,
+                          one.looks,
+                        ),
+                  ),
       ),
       Effect.forkScoped,
     );
@@ -2598,8 +2611,11 @@ export type AgentCall =
       readonly looks: ReadonlyMap<string, DesignLooks>;
     }
   | { readonly _tag: "turned"; readonly conversation: string }
-  /** A turn of the conversation began: what its agents do from now is work it was asked for. */
-  | { readonly _tag: "asked"; readonly conversation: string };
+  /**
+   * A turn of the conversation began: what its agents do from now is work it was asked for.
+   * `lateFrom`: the driver told it after a call of the turn began.
+   */
+  | { readonly _tag: "asked"; readonly conversation: string; readonly lateFrom?: string };
 
 /**
  * The designs a call named in its words, with those its commands named against the folder they ran
@@ -2628,6 +2644,8 @@ const namedWith = (
  */
 export const agentCall = (of: (thread: string) => string | undefined) => {
   const shells = new Map<string, string>();
+  /** Threads with a call begun since their turn last ended or began. */
+  const calling = new Set<string>();
   return (event: SpiEvent): ReadonlyArray<AgentCall> => {
     // A turn ends however it ends: done, stopped by the person, or with its agent's process.
     const ends =
@@ -2635,13 +2653,18 @@ export const agentCall = (of: (thread: string) => string | undefined) => {
       event.type === "turn.aborted" ||
       event.type === "session.exited";
     if (event.type === "session.exited") shells.delete(event.threadId);
+    const late = event.type === "turn.started" && calling.has(event.threadId);
+    if (ends || event.type === "turn.started") calling.delete(event.threadId);
+    if (event.type === "item.started" && isToolLifecycleItemType(event.payload.itemType))
+      calling.add(event.threadId);
     const asked = event.type === "turn.started";
     if (event.type !== "item.started" && event.type !== "item.completed" && !ends && !asked)
       return [];
     const conversation = of(event.threadId);
     if (conversation === undefined) return [];
     if (ends) return [{ _tag: "turned", conversation }];
-    if (asked) return [{ _tag: "asked", conversation }];
+    if (asked)
+      return [{ _tag: "asked", conversation, ...(late ? { lateFrom: event.provider } : {}) }];
     const call = event.itemId === undefined ? undefined : `${event.threadId} ${event.itemId}`;
     const { itemType } = event.payload;
     if (event.type === "item.started") {

@@ -1261,6 +1261,25 @@ it("DG-WORKS: A call says as it starts which pages it changes where they stand, 
   for (const [label, got, want] of rows) assert.deepStrictEqual(got, want, label);
 });
 
+// witness: apps/server/src/zerops/design/Designs.ts |     const late = event.type === "turn.started" && calling.has(event.threadId); →     const late = false;
+it("DG-LATEASK: A turn its driver tells only after a call of it began is said as late, with the driver's name, and one told before its first call is not; breaks: a driver that tells its turns late makes all a person did count as made during the work, every asked removal mixed with other work is dropped, and nothing in the log says why", () => {
+  const of = Designs.agentCall(() => "c1");
+  const event = (type: string, itemType?: string) =>
+    ({
+      type,
+      provider: "grok",
+      threadId: "t1",
+      itemId: "i1",
+      payload: itemType === undefined ? {} : { itemType },
+    }) as unknown as SpiEvent;
+  assert.deepStrictEqual(of(event("turn.started")), [{ _tag: "asked", conversation: "c1" }]);
+  of(event("turn.completed"));
+  of(event("item.started", "command_execution"));
+  assert.deepStrictEqual(of(event("turn.started")), [
+    { _tag: "asked", conversation: "c1", lateFrom: "grok" },
+  ]);
+});
+
 // witness: apps/server/src/zerops/design/Designs.ts |   event.type === "turn.started" || →   false ||
 it("DG-DRAFTMOVES: The Designs are looked at again when a turn starts or ends and after zcp's call on a Draft, by no other call; breaks: a returned Draft is handed over again without the newest saved Design", () => {
   const event = (type: string, name?: string) =>
