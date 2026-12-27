@@ -466,10 +466,7 @@ const OUTCOME_ROW: Readonly<
 
 /**
  * A batch deploy's card, one row per service it deploys, in its call's order
- * and named by it, from the call's start: its own version as the store holds
- * it, read against `nowMs`; else how its process ended; else, while the batch
- * runs, that it waits; else how its call ended. Undefined for any other
- * operation.
+ * and named by it. Each row reads its version, then its process, then its own step.
  */
 function batchServiceRows(
   operation: ZeropsOperation,
@@ -513,7 +510,8 @@ function serviceRow(
       ? landedRow(read)
       : read;
   if (observed?.outcome !== undefined) return { name, ...OUTCOME_ROW[observed.outcome], steps: [] };
-  if (operation.phase === "running") return { name, ...ROW_STATE.waiting, steps: [] };
+  if (step.deployEnd?.word === "cancelled") return { name, ...ROW_STATE.cancelled, steps: [] };
+  if (step.state === "running") return { name, ...ROW_STATE.waiting, steps: [] };
   return {
     name,
     state:

@@ -131,6 +131,10 @@ export function readDeployEnd(document: Record<string, unknown>): DeployEnd | un
   return service === undefined ? undefined : readOldResult(service, document);
 }
 
+/** A batch's service whose own answer is missing: it runs with the call, or nobody knows its end. */
+export const unreportedDeploy = (service: string, word: "running" | "not-known"): DeployEnd =>
+  made(word, { service });
+
 /** A batch's entry whose deploy never began: zcp gave an error in place of a result. */
 export const readNotSent = (service: string, entry: Record<string, unknown>): DeployEnd =>
   readDeployEnd({ targetService: service, end: entry.end }) ??

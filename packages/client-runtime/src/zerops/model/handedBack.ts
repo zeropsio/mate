@@ -184,15 +184,10 @@ export function readHandedBack(
 
   const builds = processes.map(({ service, appVersionId }) => startedDeploy(service, appVersionId));
   if (call.toolName === "zerops_deploy_batch") {
-    // A service zcp named no build for ended before the others' builds began: how, only the
-    // batch's own result says.
-    const unnamed = readRecordArray(call.input.targets)
-      .map((target) => readString(target.targetService) ?? "")
-      .filter((service) => processes.every((process) => process.service !== service))
-      .map((service) => startedDeploy(service, undefined));
+    // A service zcp named no build for gets no entry: how it ended, only the batch's own result says.
     return {
       call: answered({
-        entries: [...builds, ...unnamed].map((result) => ({
+        entries: builds.map((result) => ({
           target: { targetService: result.targetService },
           result,
         })),

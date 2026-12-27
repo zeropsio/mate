@@ -1,4 +1,5 @@
 import type { RestartReading } from "../restart.ts";
+import type { DeployEnd } from "./deployEnd.ts";
 import type { LeftDraft } from "./handedChange.ts";
 import type { CallResultPage, ImageOccurrence, ZeropsDevServer } from "@t3tools/contracts";
 /**
@@ -129,8 +130,8 @@ export interface ZeropsOperationStep {
    * the agent actually did on the page. Absent for every other step.
    */
   readonly kind?: "tail";
-  /** A batch deploy's service: somebody cancelled its build. */
-  readonly cancelled?: true;
+  /** The deploy of this service in a batch. */
+  readonly deployEnd?: DeployEnd;
 }
 
 /** A change in HQ: its repository's name in the application, and its number. */

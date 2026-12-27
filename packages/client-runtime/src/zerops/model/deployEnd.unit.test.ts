@@ -3,6 +3,7 @@ import { expect, it } from "vite-plus/test";
 import { type DeployBuildRead, readDeployBuild } from "../activity/deployBuild.ts";
 import { operationLineWords } from "../operations/phrases.ts";
 import { NO_RESTARTS, type RestartProcess, readRestart } from "../restart.ts";
+import { splitBatchDeploy } from "./builders/deploy.ts";
 import { reduceZeropsOperations } from "./operations.ts";
 import type { ZeropsCall } from "./types.ts";
 
@@ -155,6 +156,40 @@ it("ZM-BUILDENDREAD: A build Zerops failed reads as failed and one somebody canc
   expect(read("DEPLOY_FAILED", started)).toBe("failed");
   expect(read("CANCELLED", started)).toBe("cancelled");
   expect(read("BUILDING", started, "CANCELED")).toBe("cancelled");
+});
+
+// witness: packages/client-runtime/src/zerops/model/builders/deploy.ts | completed: "not-known", → completed: "running",
+it("ZM-BATCHUNREPORTED: A batch with no target reports shows work in progress only while the call runs and leaves every target unconfirmed when it ends, unless zcp refused the batch, which gives each its reason", () => {
+  const { resultText: _, settledAt, ...call } = batch({ web: {}, api: {} });
+  for (const [status, resultText, phase, state, target] of [
+    ["inProgress", undefined, "running", "running", "running"],
+    ["stopped", undefined, "stopped", "queued", "uncertain"],
+    ["declined", undefined, "declined", "queued", "uncertain"],
+    ["interrupted", undefined, "interrupted", "queued", "uncertain"],
+    ["completed", undefined, "uncertain", "queued", "uncertain"],
+    ["failed", "MCP error -32001", "uncertain", "queued", "uncertain"],
+    ["failed", "No such service.", "failed", "failed", "failed"],
+  ] as const) {
+    const [operation] = reduceZeropsOperations(
+      [
+        {
+          ...call,
+          status,
+          truncated: status === "completed",
+          ...(status === "interrupted" || status === "inProgress" ? {} : { settledAt: settledAt! }),
+          ...(resultText === undefined ? {} : { resultText }),
+        },
+      ],
+      { projectId: undefined, builds: () => "unobservable" },
+    ).operations;
+    expect(operation!.phase).toBe(phase);
+    expect(operation!.steps.map((step) => step.state)).toEqual([state, state]);
+    const split = splitBatchDeploy(operation!);
+    expect(split.map((each) => each.phase)).toEqual([target, target]);
+    expect(split.map((each) => each.explanation?.reason)).toEqual(
+      target === "failed" ? [resultText, resultText] : [undefined, undefined],
+    );
+  }
 });
 
 // witness: packages/client-runtime/src/zerops/model/builders/deploy.ts | ends.every(({ word }) => word === "cancelled") → ends.some(({ word }) => word === "cancelled")

@@ -1938,6 +1938,13 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     read: "projectFlow's releaseFailure, productionStanding, releaseFacts, releaseFailureIsOver, releaseStep, flowReleaseOf, liveRelease, or releaseMoment; a row's `word` is its one word",
   },
   {
+    // One call may deploy several services: each has its own card, dock line and end, or none yet.
+    concept: "each service's deploy of one batch",
+    owner: [`${RUNTIME}/model/builders/deploy.ts`],
+    answer: ["splitBatchDeploy"],
+    derive: [],
+  },
+  {
     // What a person may press on a failed deploy, wherever the failure is said: a place's Work
     // page, a release's failed step in its sheet and Put live's read this one decision, over
     // facts each reads from the same sources and `wayOutInputOf` alone turns into its input: HQ's

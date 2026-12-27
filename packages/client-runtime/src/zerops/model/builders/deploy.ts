@@ -14,13 +14,23 @@ import {
   gitPushStepLabel,
   gitPushVoice,
   operationClosing,
+  operationStatusWord,
 } from "../../operations/phrases.ts";
 import { zeropsProjectUrl } from "../../gui.ts";
 import { NO_RESTARTS, type RestartProcess, readRestart } from "../../restart.ts";
-import { type DeployEnd, endNow, leadingEnd, phaseOfEnd, saysOfEnd } from "../deployEnd.ts";
+import {
+  type DeployEnd,
+  endNow,
+  leadingEnd,
+  phaseOfEnd,
+  readNotSent,
+  saysOfEnd,
+  unreportedDeploy,
+} from "../deployEnd.ts";
 import { decodeGitPushResult, type GitPushResult } from "./gitPush.ts";
 import type {
   ZeropsCall,
+  ZeropsOperation,
   ZeropsOperationLink,
   ZeropsOperationPhase,
   ZeropsOperationStep,
@@ -382,19 +392,17 @@ function batchInputTargets(input: Record<string, unknown>): ReadonlyArray<string
   });
 }
 
-function batchEntryStep(
-  hostname: string,
-  end: DeployEnd | undefined,
-  phase: ZeropsOperationPhase,
-): ZeropsOperationStep {
-  if (end === undefined) {
-    // No entry of its own: still running with the batch, or never reported.
-    return buildStep(
-      hostname,
-      hostname,
-      phase === "running" ? "in_progress" : phase === "uncertain" ? "pending" : "FAILED",
-    );
-  }
+/** What a call that ended with no entry for a service tells of that service's deploy. */
+const UNREPORTED_TARGET = {
+  inProgress: "running",
+  completed: "not-known",
+  failed: "not-known",
+  declined: "not-known",
+  stopped: "not-known",
+  interrupted: "not-known",
+} as const satisfies Record<ZeropsCall["status"], DeployEnd["word"]>;
+
+function batchEntryStep(hostname: string, end: DeployEnd): ZeropsOperationStep {
   const standing = phaseOfEnd(end);
   return {
     ...buildStep(
@@ -403,8 +411,48 @@ function batchEntryStep(
       UNREPORTED_STEP_STATUS[standing],
       standing === "failed" ? reasonOfEnd(end) : undefined,
     ),
-    ...(end.word === "cancelled" ? { cancelled: true } : {}),
+    ...(standing === "uncertain" ? { stateLabel: operationStatusWord("deploy", standing) } : {}),
+    deployEnd: end,
   };
+}
+
+/** A batch has one deploy per service. Only its own step says how each deploy ended. */
+export function splitBatchDeploy(operation: ZeropsOperation): ZeropsOperation[] {
+  if (operation.kind !== "deploy" || operation.batch !== true || operation.steps.length === 0) {
+    return [operation];
+  }
+  const {
+    batch: _batch,
+    appVersionIds: _versions,
+    version: _version,
+    closing: _closing,
+    explanation: _why,
+    ...shared
+  } = operation;
+  return operation.steps.map((step) => {
+    const end = step.deployEnd;
+    const phase =
+      end !== undefined
+        ? phaseOfEnd(end)
+        : step.state === "done" || step.state === "failed"
+          ? step.state
+          : "running";
+    return {
+      ...shared,
+      key: `${operation.key}:${step.label}`,
+      subject: step.label,
+      kicker: `${KIND_LABEL.deploy} · ${step.label}`,
+      target: { hostname: step.label },
+      phase,
+      statusWord:
+        step.state === "queued" && phase === "running"
+          ? step.stateLabel
+          : operationStatusWord("deploy", phase, { cancelled: end?.word === "cancelled" }),
+      steps: [step],
+      links: [],
+      ...explanationField(step.note),
+    };
+  });
 }
 
 /**
@@ -418,32 +466,37 @@ function buildDeployBatchFields(call: ZeropsCall, context: OperationBuildContext
   const errorInfo = errorInfoFor(call, decoded);
   const batch = decoded.card?.kind === "deployBatch" ? decoded.card : undefined;
   const entries = batch?.entries ?? [];
-  const hostnames = [
-    ...new Set([...batchInputTargets(call.input), ...entries.map((entry) => entry.target)]),
-  ];
-  const ends = endsNow(
+  const observed = endsNow(
     entries.map((entry) => entry.end),
     context,
+  );
+  const byHost = new Map(entries.map((entry, index) => [entry.target, observed[index]!]));
+  const hostnames = [...new Set([...batchInputTargets(call.input), ...byHost.keys()])];
+  // zcp refuses a batch before it sends any deploy, and says why once for all of them.
+  const refused =
+    errorInfo !== undefined && deployCallPhase(call) === "failed"
+      ? { error: failedCallReason(decoded, errorInfo) }
+      : undefined;
+  const ends = hostnames.map(
+    (host) =>
+      byHost.get(host) ??
+      (refused === undefined
+        ? unreportedDeploy(host, UNREPORTED_TARGET[call.status])
+        : readNotSent(host, refused)),
   );
   const end = leadingEnd(ends);
   const phase = deployPhase(call, end);
   const subject = hostnames.length > 0 ? hostnames.join(", ") : "the services";
   const { voice, voiceSource } = mateVoiceFor("deploy", subject);
-  const steps = hostnames.map((hostname) =>
-    batchEntryStep(
-      hostname,
-      ends.find((_, index) => entries[index]?.target === hostname),
-      phase,
-    ),
-  );
+  const steps = hostnames.map((host, index) => batchEntryStep(host, ends[index]!));
   const { explanation } =
     errorInfo !== undefined
       ? explanationField(failedCallReason(decoded, errorInfo))
       : end === undefined
         ? {}
-        : explanationOfEnd(end, entries[ends.indexOf(end)]?.result);
+        : explanationOfEnd(end, entries[observed.indexOf(end)]?.result);
   // zcp counted what it saw: a build that ended since is counted here.
-  const summary = ends.every((now, index) => now === entries[index]?.end)
+  const summary = observed.every((now, index) => now === entries[index]?.end)
     ? batch?.summary
     : `${ends.length} deployed`;
   const closing =

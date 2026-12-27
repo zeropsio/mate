@@ -47,6 +47,7 @@ import {
   madeLater,
   NOT_HEALTHY,
   servicesNamed,
+  splitBatchDeploy,
   standupStepRole,
   type LeftDraft,
   type ZeropsOperation,
@@ -1294,55 +1295,7 @@ const PRODUCING_KINDS: ReadonlySet<ZeropsOperation["kind"]> = new Set([
   "subdomain",
 ]);
 
-/**
- * A deploy as the person reads it: one service's. A batch deploy is one call
- * the Mate made for several services, and each of them deploys, succeeds or
- * fails on its own — so it becomes one deploy per service, named by it,
- * observed by its hostname, in the state its own step reached.
- */
-export function splitBatchDeploy(operation: ZeropsOperation): ZeropsOperation[] {
-  if (operation.kind !== "deploy" || operation.batch !== true || operation.steps.length === 0) {
-    return [operation];
-  }
-  // What the batch said as a whole is no single service's: its closing, its
-  // version, its reason (a service's own failure keeps its own).
-  const { batch: _batch, version: _version, closing: _closing, explanation, ...shared } = operation;
-  return operation.steps.map((step) => {
-    // A batch reads failed by a service that failed; the end of one that did not is not known.
-    const batchPhase = operation.phase === "failed" ? "uncertain" : operation.phase;
-    const phase: ZeropsOperation["phase"] =
-      step.state === "done" || step.state === "failed"
-        ? step.state
-        : batchPhase === "running" || batchPhase === "uncertain"
-          ? batchPhase
-          : "done";
-    const reason = step.note ?? explanation?.reason;
-    return {
-      ...shared,
-      key: `${operation.key}:${step.label}`,
-      subject: step.label,
-      kicker: `Deploy · ${step.label}`,
-      target: { hostname: step.label },
-      phase,
-      statusWord:
-        phase === "done"
-          ? "Deployed"
-          : phase === "failed"
-            ? step.cancelled === true
-              ? DEPLOY_CANCELLED
-              : "Failed"
-            : phase === "uncertain"
-              ? "Unconfirmed"
-              : step.state === "queued"
-                ? "Waiting"
-                : operation.statusWord,
-      // Its own step alone: the bar reads its state, waiting or running.
-      steps: [step],
-      links: [],
-      ...(phase === "failed" && reason !== undefined ? { explanation: { reason } } : {}),
-    };
-  });
-}
+export { splitBatchDeploy } from "@t3tools/client-runtime/zerops/model";
 
 /**
  * A settled stand-up as the deploys it made, one per service: each stands at

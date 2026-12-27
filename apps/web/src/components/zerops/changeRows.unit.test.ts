@@ -1,4 +1,15 @@
+import {
+  callItem,
+  engineRun,
+  engineRunCardsOfRecords,
+  engineThreadOfRecords,
+  personItem,
+} from "@t3tools/client-runtime/data/fixtures";
+import { deriveAgentPanelModel } from "@t3tools/client-runtime/state/subagentRuntime";
+import { deriveZeropsThreadModel } from "@t3tools/client-runtime/zerops/model";
 import { MessageId, TurnId } from "@t3tools/contracts";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { assert, expect, it } from "vite-plus/test";
 
 import {
@@ -10,13 +21,16 @@ import {
   standupWaitsOnSetupReport,
   twoDraftReport,
 } from "../../design/change-rows.fixtures";
-import type { TimelineEntry } from "../../session-logic";
+import { deriveTimelineEntries, type TimelineEntry } from "../../session-logic";
 import {
   conversationWorkPlacement,
   deriveConversationStructure,
   deriveOutcome,
 } from "../chat/conversation.logic";
 import { resultRows } from "../chat/runResult.logic";
+import { deriveDock } from "../chat/conversationDock.logic";
+import { useOperationCard } from "./operation/useOperationCard";
+import { ZeropsOperationCard } from "./ZeropsOperationCard";
 
 // witness: apps/web/src/components/chat/runResult.logic.ts | const label = askToMerge ?? button; → const label = askToMerge ?? "Review";
 it("MN314: The turn result shows the reported Preview build progress with View.", () => {
@@ -451,36 +465,87 @@ it("MN-DEVLOGS: A dev server's log read in a turn says nothing about whether it 
   expect(report([call("logs", "logs")])).toEqual([]);
 });
 
+function deployTurn(
+  input: { targets: { targetService: string }[] } | { targetService: string },
+  result?: Record<string, unknown>,
+  reverse = false,
+) {
+  const key = { environmentId: "env", conversationId: "chat" };
+  const first = engineRun("chat", 1);
+  const by = first.principal;
+  const building = result?.handedBack === true;
+  const run = building
+    ? engineRun("chat", 1, { state: "running", end: null, endedAt: null, endSource: null })
+    : result === undefined
+      ? engineRun("chat", 1, {
+          stopAsked: { by, at: first.queuedAt + 300 },
+          end: { kind: "stopped", by },
+          endSource: "stop-asked",
+        })
+      : first;
+  const name = "targets" in input ? "zerops_deploy_batch" : "zerops_deploy";
+  const records = {
+    runs: [run],
+    items: [
+      personItem(run.id, 1, "Deploy."),
+      callItem(run.id, 2, {
+        step: "mcp",
+        tool: { name, server: "zerops" },
+        shows: { toolName: name, input },
+        ...(result === undefined
+          ? { state: "stopped" }
+          : { state: "done", result: { toolName: name, resultText: JSON.stringify(result) } }),
+      }),
+    ],
+  };
+  const thread = engineThreadOfRecords(key, records)!;
+  const runningTurnId = building ? TurnId.make(run.id) : null;
+  const { entries } = deriveZeropsThreadModel({
+    activities: reverse ? thread.activities.toReversed() : thread.activities,
+    runningTurnId,
+    builds: () => "running",
+  });
+  const timelineEntries = deriveTimelineEntries(thread.messages, [], [], [], entries);
+  const { turns } = deriveConversationStructure({
+    timelineEntries,
+    runCards: engineRunCardsOfRecords(key, records),
+    latestTurn: thread.latestTurn,
+    runningTurnId,
+    isWorking: building,
+    activeTurnStartedAt: null,
+  });
+  return { turn: turns[0]!, timelineEntries, runningTurnId };
+}
+
+function reportOf({ turn }: ReturnType<typeof deployTurn>) {
+  const outcome = deriveOutcome({ turn, landed: [], stoodBy: [] });
+  assert(outcome !== null);
+  return outcome;
+}
+
+const api = { targetService: "api" };
+const web = { targetService: "web" };
+
+function batchCard({ timelineEntries }: ReturnType<typeof deployTurn>) {
+  const entry = timelineEntries.find((row) => row.kind === "operation")!;
+  function Card() {
+    const regions = useOperationCard(entry.operation, null);
+    return createElement(ZeropsOperationCard, {
+      operation: entry.operation,
+      ...regions,
+      headless: true,
+    });
+  }
+  return renderToStaticMarkup(createElement(Card));
+}
+
 // witness: apps/web/src/components/chat/conversation.logic.ts | ? null : failureOf(operation) → ? failureOf(operation) : failureOf(operation)
 it('MN-CANCELLEDREPORT: A deploy somebody cancelled is reported as cancelled, alone and in a batch, and gives no failure; breaks: the turn ends on "Deploy failed" for a build a person stopped', () => {
-  const deploy = {
-    kind: "deploy",
-    phase: "failed",
-    anchorAt: "2026-12-07T13:00:00Z",
-    settledAt: "2026-12-07T13:00:00Z",
-    subject: "api",
-    links: [],
-    explanation: { reason: "The deploy was cancelled." },
-  };
-  const step = { id: "api", label: "api", state: "failed", stateLabel: "Failed" };
-  for (const operation of [
-    { ...deploy, key: "one", target: { hostname: "api" }, statusWord: "Cancelled", steps: [] },
-    {
-      ...deploy,
-      key: "two",
-      batch: true,
-      statusWord: "Failed",
-      steps: [{ ...step, cancelled: true }],
-    },
-  ]) {
-    const turn = {
-      key: "t1",
-      live: false,
-      limitOnly: false,
-      span: { opener: null },
-      stretches: [{ entries: [{ kind: "operation", operation }] }],
-    } as unknown as Parameters<typeof deriveOutcome>[0]["turn"];
-    expect(deriveOutcome({ turn, landed: [], stoodBy: [] })?.live).toMatchObject([
+  const result = { ...api, end: { word: "cancelled", version: "av-api" } };
+  const batch = deployTurn({ targets: [api] }, { entries: [{ target: api, result }] });
+  expect(batchCard(batch)).toContain("Cancelled");
+  for (const deployment of [deployTurn(api, result), batch]) {
+    expect(reportOf(deployment).live).toMatchObject([
       { hostname: "api", word: "Deploy cancelled", failure: null },
     ]);
   }
@@ -557,35 +622,71 @@ it("MN-HANDEDDEPLOY: A deploy zcp answered before its end stands in the turn's r
   expect(shown("2026-12-24T03:20:00Z")).toEqual([]);
 });
 
-// witness: apps/web/src/components/chat/conversation.logic.ts | operation.phase === "failed" ? "uncertain" : operation.phase → operation.phase
+// witness: apps/web/src/components/chat/conversation.logic.ts | word: DEPLOY_UNCONFIRMED, → word: "Deploy failed",
+it("MN-BATCHSTOP: If a person stops a batch before either service reports, both deployments remain unconfirmed", () => {
+  for (const reverse of [false, true]) {
+    const outcome = reportOf(deployTurn({ targets: [web, api] }, undefined, reverse));
+    expect(resultRows(outcome).map(({ title, words }) => [title, words])).toEqual([
+      ["web", "Deploy unconfirmed"],
+      ["api", "Deploy unconfirmed"],
+    ]);
+  }
+});
+
+// witness: packages/client-runtime/src/zerops/model/builders/deploy.ts | ? phaseOfEnd(end) → ? operation.phase
 it("MN-HANDEDBATCH: A service of a batch deploy whose own end is not known stands unconfirmed in the turn's report beside one whose build failed; breaks: the report says Deploy failed for a service nobody saw fail", () => {
-  const step = (id: string, state: "failed" | "queued") => ({ id, label: id, state });
-  const batch = {
-    kind: "operation",
-    operation: {
-      key: "batch",
-      kind: "deploy",
-      batch: true,
-      phase: "failed",
-      anchorAt: "2026-12-24T03:00:00Z",
-      subject: "api, web",
-      statusWord: "Failed",
-      steps: [step("api", "failed"), step("web", "queued")],
-      links: [],
+  const deployment = deployTurn(
+    { targets: [api, web] },
+    {
+      entries: [
+        { target: api, result: { ...api, end: { word: "failed-by-change", phase: "build" } } },
+        { target: web, result: { ...web, end: { word: "not-known" } } },
+      ],
     },
-  } as const;
-  const turn = {
-    key: "t1",
-    live: false,
-    limitOnly: false,
-    span: { opener: null },
-    stretches: [{ entries: [batch] }],
-  } as unknown as Parameters<typeof deriveOutcome>[0]["turn"];
-  const outcome = deriveOutcome({ turn, landed: [], stoodBy: [] });
-  expect(outcome?.live.map(({ hostname, tone }) => [hostname, tone])).toEqual([
+  );
+  expect(reportOf(deployment).live.map(({ hostname, tone }) => [hostname, tone])).toEqual([
     ["api", "failed"],
     ["web", "attention"],
   ]);
+});
+
+const buildingBatch = () =>
+  deployTurn(
+    { targets: [web, api] },
+    {
+      handedBack: true,
+      processes: [
+        {
+          processId: "p",
+          actionName: "stack.build",
+          status: "RUNNING",
+          service: "api",
+          appVersionId: "av",
+        },
+      ],
+    },
+  );
+
+// witness: apps/web/src/components/chat/conversationDock.logic.ts | (operation) => operation.phase === "running" || runsOn(operation), → (operation) => operation.phase !== "done" || runsOn(operation),
+it("MN-BATCHTRAY: The tray follows only the build that the batch named and leaves the other service unconfirmed", () => {
+  const { timelineEntries, runningTurnId } = buildingBatch();
+  const dock = deriveDock({
+    timelineEntries,
+    runningTurnId,
+    isWorking: true,
+    plan: null,
+    pause: null,
+    agentPanelModel: deriveAgentPanelModel({ agents: [] }),
+  });
+  expect(dock?.operations.map(({ subject }) => subject)).toEqual(["api"]);
+  expect(dock?.endings?.operations.map(({ subject, phase }) => [subject, phase])).toEqual([
+    ["web", "uncertain"],
+  ]);
+});
+
+// witness: apps/web/src/components/zerops/operation/useOperationCard.ts | if (step.state === "running") return { name, ...ROW_STATE.waiting, steps: [] }; → if (operation.phase === "running") return { name, ...ROW_STATE.waiting, steps: [] };
+it("MN-BATCHCARD: While one service builds, the batch card keeps a service without a report unconfirmed", () => {
+  expect(batchCard(buildingBatch())).toContain("Unconfirmed");
 });
 
 // witness: apps/web/src/components/chat/conversation.logic.ts |   return status !== null && status >= 400 && status < 500; →   return status !== null && status >= 400 && status < 600;

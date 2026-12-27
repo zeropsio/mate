@@ -29,6 +29,7 @@ export {
 } from "./operations.ts";
 export { madeLater, servicesNamed } from "./madeServices.ts";
 export { ALL_SERVICES, NOT_HEALTHY } from "./verifyAll.ts";
+export { splitBatchDeploy } from "./builders/deploy.ts";
 export { standupRunsOn } from "./builders/standup.ts";
 export { closedCardDocument } from "../cards/payloads.ts";
 export {
