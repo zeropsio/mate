@@ -459,8 +459,11 @@ export function resizeBox(
     dw *= 2;
     dh *= 2;
   }
-  let width = Math.max(1, start.width + dw);
-  let height = Math.max(1, start.height + dh);
+  // Pulled past the opposite edge it turns over (as in Figma): it goes on growing the other way.
+  const flipX = start.width + dw < 0;
+  const flipY = start.height + dh < 0;
+  let width = Math.max(1, Math.abs(start.width + dw));
+  let height = Math.max(1, Math.abs(start.height + dh));
   // A box of nothing (one being drawn) keeps a square.
   const none = start.width === 0 && start.height === 0;
   if (keepRatio && ((start.width > 0 && start.height > 0) || none)) {
@@ -476,10 +479,12 @@ export function resizeBox(
     x = start.x + (start.width - width) / 2;
     y = start.y + (start.height - height) / 2;
   } else {
-    if (west) x = start.x + start.width - width;
-    else if (!east) x = start.x + (start.width - width) / 2;
-    if (north) y = start.y + start.height - height;
-    else if (!south) y = start.y + (start.height - height) / 2;
+    if (west) x = flipX ? start.x + start.width : start.x + start.width - width;
+    else if (east) x = flipX ? start.x - width : start.x;
+    else x = start.x + (start.width - width) / 2;
+    if (north) y = flipY ? start.y + start.height : start.y + start.height - height;
+    else if (south) y = flipY ? start.y - height : start.y;
+    else y = start.y + (start.height - height) / 2;
   }
   return { x, y, width, height };
 }

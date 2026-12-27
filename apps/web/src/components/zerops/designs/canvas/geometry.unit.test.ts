@@ -2,7 +2,7 @@ import { expect, it } from "vite-plus/test";
 
 import type { ScreenTree } from "@t3tools/shared/design/model";
 
-import { lieOf, pickNode } from "./geometry";
+import { lieOf, pickNode, resizeBox } from "./geometry";
 
 // witness: apps/web/src/components/zerops/designs/canvas/geometry.ts |   const row = spread("x") > spread("y"); →   const row = false;
 it("CNV-LIE: Things wrapped in a layout keep how they lie: side by side they become a row, one under another a column, with the room that stood between them as the gap; breaks: three links in a line turn into a column eight pixels apart, and the person sets direction and gap by hand each time", () => {
@@ -72,4 +72,37 @@ it("CNV-PRESS-WORDS: A double press on words means the whole line they stand in,
     });
   expect(pick([])).toBe("headline");
   expect(pick(["hero"])).toBe("headline");
+});
+
+// witness: apps/web/src/components/zerops/designs/canvas/geometry.ts | const flipX = start.width + dw < 0; → const flipX = false;
+it("CNV-TURN-OVER: A box whose edge or corner is pulled past the opposite one turns over and goes on growing the other way from that edge, as in Figma; breaks: Ana pulls a card's right edge over its left and it stops as a sliver one pixel wide where she let go of nothing", () => {
+  const card = { x: 100, y: 200, width: 180, height: 100 };
+  // The right edge 240 to the left: 60 past the left edge.
+  expect(resizeBox(card, "e", { x: -240, y: 0 }, false, false)).toEqual({
+    x: 40,
+    y: 200,
+    width: 60,
+    height: 100,
+  });
+  // The left edge 220 to the right: 40 past the right edge.
+  expect(resizeBox(card, "w", { x: 220, y: 0 }, false, false)).toEqual({
+    x: 280,
+    y: 200,
+    width: 40,
+    height: 100,
+  });
+  // The bottom-right corner over the top-left one.
+  expect(resizeBox(card, "se", { x: -200, y: -130 }, false, false)).toEqual({
+    x: 80,
+    y: 170,
+    width: 20,
+    height: 30,
+  });
+  // Short of the opposite edge nothing turns.
+  expect(resizeBox(card, "e", { x: -80, y: 0 }, false, false)).toEqual({
+    x: 100,
+    y: 200,
+    width: 100,
+    height: 100,
+  });
 });
