@@ -18,7 +18,7 @@ import { crewPieceTime, type CrewPieceTime } from "./crewPieceTime.ts";
 import { handedPieceMoment } from "./builderWork.ts";
 import type { CrewClusterFace } from "./crewLineUp.ts";
 import { crewRunWorkOf } from "./crewPieceStands.ts";
-import { crewPieceAfter, crewPiecesCounted } from "./crewRunStanding.ts";
+import { crewPieceAfter, crewPiecesCounted, crewWordFrom } from "./crewRunStanding.ts";
 import {
   CREW_PROCESS_WORDS,
   CREW_PULSE_WORDS,
@@ -383,9 +383,14 @@ export function crewPulsePieces(input: {
             heldForUpdate: crewmate?.heldForUpdate === true,
             working: false,
           });
-      // Its builder is in no turn and named the piece it waits for: whoever builds that one.
+      // Its builder is in no turn: whoever builds the piece it named, else its lead, has the word.
       const after = moment === "next-turn" ? crewPieceAfter(task.dependsOn, tasksById) : undefined;
-      const builder = snapshot.crewmates.find((mate) => mate.handle === after?.owner);
+      const waitsOn =
+        moment !== "next-turn"
+          ? undefined
+          : after === undefined
+            ? crewWordFrom(task, snapshot.crewmates)
+            : snapshot.crewmates.find((mate) => mate.handle === after.owner);
       return {
         taskId: task.id,
         title: titleOf(task),
@@ -398,13 +403,13 @@ export function crewPulsePieces(input: {
               ? CREW_PROCESS_WORDS.pieceHeld(mateName)
               : moment === null
                 ? null
-                : builder === undefined
+                : waitsOn === undefined
                   ? CREW_PROCESS_WORDS.pieceNextTurn
-                  : CREW_PROCESS_WORDS.pieceWaits(builder.displayName),
+                  : CREW_PROCESS_WORDS.pieceWaits(waitsOn.displayName),
         time: crewPieceTime(task, snapshot.run?.state === "running", {
           attention: snapshot.attention,
           works: moves,
-          waits: after !== undefined,
+          waits: after !== undefined || waitsOn !== undefined,
         }),
       };
     });

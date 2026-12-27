@@ -157,6 +157,13 @@ export const crewPieceAfter = (
         task !== undefined && task.state !== "landed" && !CREW_NO_CODE_TASK_STATES.has(task.state),
     );
 
+/** Whose word a begun piece waits for: its crew's lead's, where its builder named no piece. */
+export const crewWordFrom = (
+  task: Pick<CrewTask, "waitsForWord">,
+  crewmates: CrewSnapshot["crewmates"],
+): CrewSnapshot["crewmates"][number] | undefined =>
+  task.waitsForWord === true ? crewmates.find((mate) => mate.kind === "lead") : undefined;
+
 type CrewPiece =
   | { readonly lane: "off"; readonly kind: null }
   | { readonly lane: "code"; readonly kind: "added" }
@@ -1449,8 +1456,10 @@ export function crewRunPieceWords(
           snapshot.crewmates.some((mate) => mate.kind === "lead")
         )
           return crewAskedLeadWord(piece.task.question);
-        // Begun, and only another piece holds it: whoever builds that one.
-        return piece.after === undefined ? null : CREW_PROCESS_WORDS.pieceWaits(afterBy());
+        // Begun, and only another piece holds it: whoever builds that one; else its lead's word.
+        if (piece.after !== undefined) return CREW_PROCESS_WORDS.pieceWaits(afterBy());
+        const word = crewWordFrom(piece.task, snapshot.crewmates);
+        return word === undefined ? null : CREW_PROCESS_WORDS.pieceWaits(word.displayName);
       case "next":
         // A piece it waits for that stopped holds it: that piece's own row is the problem.
         if (after === null) return null;

@@ -224,6 +224,7 @@ const toTask = (
     ...(task.state === "blocked" && task.report?.needs === "mate"
       ? { waitsFor: "mate" as const }
       : {}),
+    ...(waitsSilently(task) ? { waitsForWord: true as const } : {}),
     waitingOn: task.state === "waiting-on-you" ? (task.wait?.paths ?? []) : [],
     diffStat:
       isOpenTask(task.state) && stats !== null && stats.ahead > 0

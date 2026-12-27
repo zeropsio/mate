@@ -849,6 +849,25 @@ it("CD-WAITLAND: In a run, a crewmate that ended its turn to wait for another pi
   ]).toEqual([[["task", "nudge"], []], ["task", "nudge", "continue"], true]);
 });
 
+// witness: apps/server/src/zerops/crew/engine/project.ts | ...(waitsSilently(task) ? { waitsForWord: true as const } : {}), → ...{},
+it("CD-WAITSWORD: A builder that ended its turns with its work held, naming no piece, is sent to the client as waiting for a word, until its lead's message starts its next turn; breaks: a finished piece its lead holds back reads for hours as one being built", () => {
+  const w = leadRun();
+  const word = () =>
+    crewSnapshotOf(w.state, VIEW).board.tasks.find((task) => task.number === 1)?.waitsForWord;
+  const ends = () => {
+    w.end("backend");
+    w.checkpoint("backend");
+  };
+  const atWork = word();
+  ends();
+  w.run("backend");
+  ends();
+  const held = word();
+  leadSays(w, "backend", "Report it done now.");
+  w.run("backend");
+  expect([atWork, held, word()]).toEqual([undefined, true, undefined]);
+});
+
 // witness: apps/server/src/zerops/crew/engine/decide.turns.ts | !waitsForPiece(b.state, open) → !waitsForPiece(b.state, { ...open, dependsOn: [] })
 it("CD-WAITNAMED: A builder that names the piece it waits for ends its turn with no nudge, stands in the plan as waiting for that piece, and goes on once that one lands, not another; it can't name a piece that itself waits for its own; breaks: its piece reads only as begun, it is started for a landing that gives it nothing, or two builders wait for each other", () => {
   const w = new CrewWorld();

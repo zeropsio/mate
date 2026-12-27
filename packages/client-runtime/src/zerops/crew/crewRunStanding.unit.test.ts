@@ -424,7 +424,7 @@ it("CA-HELDWORDS: A started piece whose builder's next turn waits for its Mate's
   expect([words(true), words(false)]).toEqual(["Waits for Fen's update", null]);
 });
 
-// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | return piece.after === undefined ? null : CREW_PROCESS_WORDS.pieceWaits(afterBy()); → return null;
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | if (piece.after !== undefined) return CREW_PROCESS_WORDS.pieceWaits(afterBy()); → if (piece.after !== undefined) return null;
 it("CA-WAITSFORBUILDER: A begun piece whose builder is in no turn and waits for another piece says whose piece it waits for, until that one is in; breaks: the crew's list says only that it started, and nobody can tell what holds it", () => {
   const words = (state: CrewTask["state"]) => {
     const first = task(11, state);
@@ -435,6 +435,20 @@ it("CA-WAITSFORBUILDER: A begun piece whose builder is in no turn and waits for 
     return crewRunPieceWords(placed, snapshot, "Fen", 0, "24-hour", null, false).words;
   };
   expect([words("working"), words("landed")]).toEqual([`Waits for ${builder.displayName}`, null]);
+});
+
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | task.waitsForWord === true ? crewmates.find((mate) => mate.kind === "lead") : undefined; → undefined;
+it("CA-WAITSFORLEAD: A begun piece whose builder waits for its lead's word says it waits for the lead, by name; one whose builder is only between two turns says nothing more; breaks: a finished piece the lead holds back reads as started, and the crew looks stuck", () => {
+  const words = (fields: Partial<CrewTask>) => {
+    const piece = task(12, "working", { owner: "nobody", ...fields });
+    const snapshot = crewSnapshotFixture({ ...crew([piece]), crewmates: [lead, builder] });
+    const placed = crewRunStanding(detail(snapshot), run()).pieces[0]!;
+    return crewRunPieceWords(placed, snapshot, "Fen", 0, "24-hour", null, false).words;
+  };
+  expect([words({ waitsForWord: true }), words({})]).toEqual([
+    `Waits for ${lead.displayName}`,
+    null,
+  ]);
 });
 
 // witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | wait({ kind: "copy" }, { face: brokenCopy.handle }) → wait({ kind: "copy" })

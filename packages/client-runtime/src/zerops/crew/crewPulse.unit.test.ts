@@ -157,14 +157,17 @@ it("CA-PIECEROWS: The crews card lists a crew's pieces under way, a review among
           task("t7", "erik", "landed"),
           task("t8", "erik", "queued"),
           task("t9", "erik", "working", { dependsOn: ["t7", "t4"] }),
+          task("t10", "erik", "working", { waitsForWord: true, begunAt: base.createdAt }),
         ],
       },
     }),
     mateName: "Lark",
   });
-  const frontend = fixture.crewmates.find((mate) => mate.handle === "frontend")!.displayName;
+  const nameOf = (handle: string) =>
+    fixture.crewmates.find((mate) => mate.handle === handle)!.displayName;
   expect([
     read?.map(({ taskId, title, moves, why }) => [taskId, title, moves, why]),
+    read?.at(-1)?.time,
     crewPulsePieces({ snapshot: fixture, mateName: "Lark" }),
   ]).toEqual([
     [
@@ -173,8 +176,10 @@ it("CA-PIECEROWS: The crews card lists a crew's pieces under way, a review among
       ["t3", "Piece t3", false, "Waits for Lark"],
       ["t4", "Piece t4", false, "Waits for Lark's update"],
       ["t5", "Review: Piece t1", true, null],
-      ["t9", "Piece t9", false, `Waits for ${frontend}`],
+      ["t9", "Piece t9", false, `Waits for ${nameOf("frontend")}`],
+      ["t10", "Piece t10", false, `Waits for ${nameOf("lead")}`],
     ],
+    null,
     null,
   ]);
 });

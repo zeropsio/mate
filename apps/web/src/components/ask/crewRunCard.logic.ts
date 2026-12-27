@@ -1085,7 +1085,9 @@ function crewRunStandingCard(input: CrewRunCardInput): StandingCard | null {
           time: crewPieceTime(piece.task, !stopped && crew?.run?.state === "running", {
             attention: crew?.attention ?? [],
             works: drawn.kind === "builds",
-            waits: drawn.kind === "waits" && drawn.after !== undefined,
+            waits:
+              drawn.kind === "waits" &&
+              (drawn.after !== undefined || drawn.task.waitsForWord === true),
           }),
         };
       });

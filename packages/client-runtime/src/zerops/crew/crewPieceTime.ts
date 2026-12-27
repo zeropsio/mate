@@ -18,13 +18,13 @@ const heldByPlan = (attention: ReadonlyArray<Waiting>, handle: string): boolean 
 /**
  * From its first attempt's start, a send-back's new one included, until it went into the Mate's
  * code; a review, until its verdict. `null` for one nobody began, one that left the plan, one not in
- * while its run stands still (`runs`), its plan holds its crewmate or another piece holds it, and one
+ * while its run stands still (`runs`), its plan holds its crewmate, another piece or its lead's word holds it, and one
  * whose Mate says no start.
  */
 export function crewPieceTime(
   task: Pick<CrewTask, "owner" | "state" | "begunAt" | "startedAt" | "landedAt" | "verdict">,
   runs: boolean,
-  /** What of the crew waits, whether its crewmate works all the same, and whether it waits for another piece. */
+  /** What of the crew waits, whether its crewmate works all the same, and whether it waits for another piece or its lead's word. */
   crew: {
     readonly attention: ReadonlyArray<Waiting>;
     readonly works: boolean;

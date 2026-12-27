@@ -402,6 +402,11 @@ export const CrewTask = Schema.Struct({
    */
   waitsFor: Schema.optionalKey(Schema.Literal("mate")),
   /**
+   * `working`, its crewmate ended its turns with nothing left to do for now: it goes on when its
+   * lead writes or a piece lands. Absent otherwise, and from a Mate older than it.
+   */
+  waitsForWord: Schema.optionalKey(Schema.Literal(true)),
+  /**
    * `parked`, its run's lead has it first: the lead tries it again, starts it afresh or changes the
    * plan, and the person is asked (an `attention` row) only once the lead's turn for it ended with
    * it still stopped. Absent otherwise, and from a Mate older than it.
