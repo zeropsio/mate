@@ -4039,6 +4039,19 @@ export function useCanvasHands(
           return;
         }
       }
+      // Enter on a chosen path, or the drawing that holds one, opens its points, as a double press
+      // on it does (Figma's); Escape closes them again.
+      if (code === "Enter" && !meta && !event.shiftKey && !event.altKey && tool() === "move") {
+        const state = s();
+        const chosen = state.selection.kind === "nodes" ? state.selection : null;
+        const tree = chosen?.nodes.length === 1 ? treeOf(chosen.screen) : null;
+        const path = tree && state.mayEdit && chosen ? pathOf(tree, chosen.nodes[0]!) : null;
+        if (chosen && path) {
+          stop();
+          void editPath(chosen.screen, path);
+          return;
+        }
+      }
       // With a tool in hand Enter puts one in, from the keys alone: into what is chosen, else in
       // the middle of what is in view; it stands chosen, ready for the arrows.
       const making = tool();
