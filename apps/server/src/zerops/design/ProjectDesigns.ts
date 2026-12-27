@@ -1405,9 +1405,17 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         const saw = Math.max(
           -1,
           ...own.map(({ step }) => step.clock),
-          ...readVersions(its, file, []).flatMap(({ read, clock }) =>
-            read && clock !== undefined ? [clock] : [],
-          ),
+          // A conversation's bare key says it began writing then, not that it read this page.
+          ...readVersions(
+            {
+              ...its,
+              from: Object.fromEntries(
+                Object.entries(its.from).filter(([key]) => key.includes("\n")),
+              ),
+            },
+            file,
+            [],
+          ).flatMap(({ read, clock }) => (read && clock !== undefined ? [clock] : [])),
         );
         const ops =
           person === undefined && standing !== null && now.text !== null
