@@ -1242,6 +1242,8 @@ type JudgedWrite = AgentWrite & {
   readonly sawWhole?: number;
   /** Her steps made while the work ran (`stepFileKey`): no whole write of it takes their things. */
   readonly during?: ReadonlySet<string>;
+  /** The write was its call's own edit of the page in place: asked. */
+  readonly inPlace?: boolean;
 };
 
 /**
@@ -1336,9 +1338,11 @@ export const theirsStand = (input: JudgedWrite): ReadonlyArray<Op> => {
     const only = ops.every(
       (op) => "id" in op && backs.has(String(op.id)) && values(op, String(op.id)),
     );
-    // A write that does nothing but take her things away (asked to, an rm of them) takes them.
+    // A write that does nothing but take her things away, made in place, was asked to: it takes
+    // them. A whole write put down without reading the page was not.
     const gone = new Set(met.flatMap(([, { op, gone }]) => (gone ? [op.id] : [])));
-    const takesOnly = ops.every((op) => op.op === "delete" && gone.has(op.id));
+    const takesOnly =
+      input.inPlace === true && ops.every((op) => op.op === "delete" && gone.has(op.id));
     return new Map(
       met.filter(
         ([, one]) =>
