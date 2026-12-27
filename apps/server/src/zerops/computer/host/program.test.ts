@@ -12,7 +12,15 @@ import type { ZeropsComputerLevel } from "@t3tools/contracts";
 import { build } from "vite-plus";
 
 import { buildComputerProgram } from "../../../../../../scripts/lib/computer-program.ts";
-import { ask, askJson, filesOnly, openLink, readAll, type Session } from "../client.ts";
+import {
+  ask,
+  askJson,
+  filesOnly,
+  openLink,
+  readAll,
+  type Session,
+  updateWaits,
+} from "../client.ts";
 import { computerPaths } from "../record.ts";
 import {
   END,
@@ -165,7 +173,7 @@ it("YC-FILESONLY: A computer whose person allowed only files runs, opens and pre
   expect(await listed(session)).toContain("photo.txt");
 });
 
-// witness: apps/server/src/zerops/computer/host/main.ts | if (level.now() !== "before") { → if (level.now() === "files") {
+// witness: apps/server/src/zerops/computer/host/main.ts | if (level.now() !== "before" || RELEASE !== undefined) { → if (level.now() === "files") {
 it.each(["files", "programs"] as const)(
   "YC-NOTFROMMATE: With %s allowed, a program its Mate hands over is never written, and an older Mate still gets its link; breaks: a Mate replaces the program that holds it to what the person allowed",
   async (level) => {
@@ -227,7 +235,7 @@ it("YC-LESS: Taking the programs back ends what runs, refuses the rest and holds
   expect(await refusal(runs(again, "true"))).toMatchObject({ message: FILES_ONLY_WORDS });
 });
 
-// witness: apps/server/src/zerops/computer/host/main.ts | if (level.now() !== "before") { → if (level.now() !== undefined) {
+// witness: apps/server/src/zerops/computer/host/main.ts | if (level.now() !== "before" || RELEASE !== undefined) { → if (level.now() !== undefined) {
 it("YC-ASBEFORE: A computer connected before levels works as it did and takes its Mate's program; breaks: an update takes a person's programs from their Mate, or leaves the old connector there for good", async () => {
   const mac = computer("before");
   const ended = mac.start();
@@ -240,6 +248,27 @@ it("YC-ASBEFORE: A computer connected before levels works as it did and takes it
   const late = new Promise((resolve) => setTimeout(() => resolve("It goes on as it was."), 10_000));
   expect(await Promise.race([ended, late])).toBe(0);
   expect(NodeFS.readFileSync(mac.file, "utf8")).toBe(next);
+});
+
+// witness: apps/server/src/zerops/computer/host/main.ts | if (level.now() !== "before" || RELEASE !== undefined) { → if (level.now() !== "before") {
+it("YC-FROMMATEONCE: A computer connected before levels gets one program from its Mate, which brings the published one, and that one takes none from a Mate again; breaks: the Mate and the published connector replace each other for ever", async () => {
+  const published = await buildComputerProgram(build, repository, { version: "1.0.1", tunnels: {} });
+  const mac = computer("before", await address(published));
+  aged(mac.file);
+  expect(await mac.start()).toBe(0);
+  expect(NodeFS.readFileSync(mac.file, "utf8")).toBe(published);
+  void mac.start();
+  const session = await mac.link();
+  expect((await stateOf(session)).release).toBe("1.0.1");
+  await ask(session, "PUT", "/program", (asked) => asked.end(program));
+  await stateOf(session);
+  expect(NodeFS.readFileSync(mac.file, "utf8")).toBe(published);
+  expect(
+    updateWaits(
+      { ...(await stateOf(session)), runs: [{ id: "a", label: "a", startedAt: 1 }] },
+      "other",
+    ),
+  ).toBe(false);
 });
 
 // witness: apps/server/src/zerops/computer/wire.ts | far.on("data", (bytes: Buffer) => writable.write(bytes)); → far.pipe(writable, { end: false });
@@ -287,8 +316,9 @@ it("YC-UPDATEFILE: A next version waits for a file on its way, says so, and goes
 });
 
 const address = async (next: string) => {
+  const latest = JSON.stringify({ version: "1.0.1", program: digestOf(Buffer.from(next)) });
   const server = NodeHttp.createServer((asked, answer) =>
-    answer.end(asked.url?.endsWith(".sha256") ? digestOf(Buffer.from(next)) : next),
+    answer.end(asked.url?.endsWith("/latest.json") ? latest : next),
   );
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   ends.push(() => server.close());

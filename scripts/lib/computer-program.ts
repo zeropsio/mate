@@ -2,17 +2,20 @@
 import * as NodePath from "node:path";
 import type { build as viteBuild } from "vite-plus";
 
+import type { ConnectorRelease } from "@t3tools/shared/connectorReleases";
+
 /** The program's source and what it carries: every repository file its bundle is made of starts here. */
 export const COMPUTER_PROGRAM_SOURCE = "apps/server/src/zerops/computer/host/main.ts";
 
 /**
- * The program a person's own computer runs, as the one file it is downloaded as. Zerops builds the web
- * with the web's packages alone, so the builder is the caller's and nothing here is found through the
- * server's own packages.
+ * The program a person's own computer runs, as the one file it is downloaded as. `release` makes it the
+ * published one (`host/release.ts`). Zerops builds the web with the web's packages alone, so the builder
+ * is the caller's and nothing here is found through the server's own packages.
  */
 export async function buildComputerProgram(
   build: typeof viteBuild,
   repositoryRoot: string,
+  release?: ConnectorRelease,
 ): Promise<string> {
   const server = NodePath.join(repositoryRoot, "apps/server");
   const built = await build({
@@ -27,6 +30,7 @@ export async function buildComputerProgram(
         },
       ],
     },
+    ...(release && { define: { __CONNECTOR_RELEASE__: JSON.stringify(release) } }),
     ssr: { noExternal: true, target: "node" },
     build: {
       ssr: NodePath.join(repositoryRoot, COMPUTER_PROGRAM_SOURCE),

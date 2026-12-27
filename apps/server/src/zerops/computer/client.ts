@@ -39,10 +39,12 @@ export const packedDigest = (): string | undefined => {
 };
 
 /**
- * Whether the computer takes its program from this Mate: one connected before levels does. Every other
- * one gets it from our own address, so a Mate that may only exchange files never has it run anything.
+ * Whether the computer takes its program from this Mate: one connected before levels does, until it runs
+ * a published one. Every other one gets it from our own address, so a Mate that may only exchange files
+ * never has it run anything.
  */
-const takesOurs = ({ computer: { level = "before" } }: HostState): boolean => level === "before";
+const takesOurs = ({ computer: { level = "before" }, release }: HostState): boolean =>
+  level === "before" && release === undefined;
 
 /** Whether a newer connector waits there for what runs to end; `newest` is this release's program. */
 export const updateWaits = (state: HostState, newest: string | undefined): boolean =>

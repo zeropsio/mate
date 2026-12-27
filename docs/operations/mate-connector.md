@@ -29,7 +29,7 @@ because a Mate's container cannot build it.
   the screen and other apps. macOS shows that name when it asks for the person's Documents, Desktop or Downloads.
 - **Node.js with the permission takes no debugger.** Whatever starts one passes `NO_DEBUGGER` (`host/confine.ts`), and on
   a Mac the sandbox lets a command signal only what it started itself.
-- **The connector carries its own way to its Mate** (`host/way.ts`): a small program (`scripts/computer-tunnels.ts`,
+- **The connector carries its own way to its Mate** (`host/way.ts`): a small program (`apps/computer-tunnel`,
   WireGuard with a network of its own inside the process) that ssh starts as its `ProxyCommand`. The computer's network,
   its other VPN and the other projects never meet it, it asks for no administrator's password, and nothing has to be
   installed beside it. It ends with its ssh; the connector's own waiting and trying again is what brings it back.
@@ -43,9 +43,16 @@ because a Mate's container cannot build it.
   a new line. An address stays the same for as long as the key is listed.
 - **A computer connected over the computer's VPN stays on it** until its person presses Switch in the page. It takes the new
   way only once that reached the Mate, so a failed switch leaves the connection as it was.
-- **The tunnel program comes from the web like the connector's own**, by its digest in `host/tunnels.json`. The web's build makes
-  the files again from the pinned sources and stops where a digest differs. After a change of the sources or of Go
-  run `node scripts/computer-tunnels.ts` and commit `tunnels.json`.
+- **The connector is published as one version**: the program and its tunnel for each kind of computer
+  (`scripts/release-connector.ts`). Every green commit of main whose connector is another than the live one makes the next
+  pre-release `connector-vX.Y.Z` in CI, and get.zerops.io serves it as `mate-connector`
+  (`packages/shared/src/connectorReleases.ts`). No built file is committed. The program names the digests of its own
+  tunnels, so what fits together stays together, and `latest.json` names the program's.
+- **WireGuard and its network are ours to keep safe**, since they are inside our program. The daily dependency audit runs
+  `scripts/check-connector-advisories.ts`: govulncheck over the tunnel for macOS, Linux and Windows, so only what it
+  really calls counts, and a find opens an issue. Raise the named version in `apps/computer-tunnel/go.mod`, or
+  `GO_VERSION` in `scripts/lib/computer-tunnel.ts`; landing that publishes it, and each computer takes it within an
+  hour, once nothing runs, is open or is being copied there.
 - **Only the connector goes through that way.** It reaches one address, the Mate's; the person's own programs reach
   none of the project's services by it. That stays the Zerops VPN's work.
 - **The person chooses what the Mate may do, and their computer keeps the choice** (`host/level.ts`): exchange files,
@@ -61,10 +68,11 @@ because a Mate's container cannot build it.
 - **Seeing and using apps stands on macOS's own two permissions** for our signed app, given in System Settings.
 - **A computer connected before the choice stays as it was** (level `before`, held in its folder by bubblewrap or
   the Mac's sandbox where that works) until its person pastes a line with a choice.
-- **The program comes from the web, never from the Mate** (`/computer/program.mjs` with its digest, built by the web's
-  release). The setup scripts fetch it, and it fetches its next version itself, hourly and when a Mate offers another;
-  bytes a Mate hands over are thrown away. An update waits until nothing runs, is open or is being copied. Only a
-  connector from before the choice still takes a program from its Mate, once.
+- **The program comes from get.zerops.io, never from the Mate.** The setup scripts fetch it, and it fetches its next version itself, hourly and when a Mate offers another;
+  bytes a Mate hands over are thrown away. An update waits until nothing runs, is open or is being copied. If
+  get.zerops.io does not answer, the connector goes on with what it has; only a first setup says so. A connector from
+  before the choice takes one program from its Mate, which then fetches the published one. One that still looks at
+  `/computer/program.mjs` on the web finds a published one there (`scripts/connector-old-address.ts`).
 - **The sign** (`host/sign.ts`) stands in the Mac's menu bar and beside the clock on Windows, one for all projects: what each Mate
   may do, what runs, Stop and "Let … go on". Windows may keep it under the arrow. Linux has no such place, so
   `mate-connector` in a terminal says and does the same.

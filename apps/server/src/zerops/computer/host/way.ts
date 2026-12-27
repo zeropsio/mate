@@ -20,13 +20,14 @@ import type { ZeropsComputerSystem } from "@t3tools/contracts";
 import { computerKeyWord, isComputerKey } from "@t3tools/shared/computerKey";
 
 import type { Answer, Way } from "../entry.ts";
-import tunnels from "./tunnels.json" with { type: "json" };
-import { addressOf, digestOf, getWhole } from "./update.ts";
+import { RELEASE } from "./release.ts";
+import { addressOf, digestOf, getWhole, releasesOf } from "./update.ts";
 
-/** This computer's tunnel, by what it is made for, and the digest this program goes by. */
+/** This computer's tunnel: what it is made for, the digest this program goes by, and their common release. */
 export interface Tunnel {
   readonly target: string;
   readonly digest: string;
+  readonly version: string;
 }
 
 const OS: Partial<Record<NodeJS.Platform, string>> = {
@@ -38,13 +39,15 @@ const ARCH: Partial<Record<NodeJS.Architecture, string>> = { arm64: "arm64", x64
 
 export const ownTunnel = (): Tunnel | undefined => {
   const target = `${OS[NodeProcess.platform]}-${ARCH[NodeProcess.arch]}`;
-  const digest = (tunnels as Readonly<Record<string, string>>)[target];
-  return digest === undefined ? undefined : { target, digest };
+  const digest = RELEASE?.tunnels[target];
+  return RELEASE === undefined || digest === undefined
+    ? undefined
+    : { target, digest, version: RELEASE.version };
 };
 
-/** Where the address of the program serves it, packed: named by what is in it, so it never changes. */
-export const tunnelPath = ({ target, digest }: Tunnel): string =>
-  `/computer/mate-tunnel-${target}-${digest.slice(0, 16)}.gz`;
+/** Where it is among the releases, packed, beside the very program that names it. */
+export const tunnelPath = ({ target, version }: Tunnel): string =>
+  `/download/v${version}/mate-tunnel-${target}.gz`;
 
 const START_MS = 20_000;
 /** The tunnel's own waits end before this. */
@@ -68,7 +71,7 @@ const nameOf = ({ digest, target }: Tunnel) =>
 
 const NOT_BROUGHT: NoWay = {
   words:
-    "A part of the Zerops Mate Connector could not be downloaded. Nothing changed. Paste the line again.",
+    "A part of the Zerops Mate Connector could not be downloaded from get.zerops.io. Nothing changed. Paste the line again in a few minutes.",
 };
 
 /** What Windows says to a program nobody signed: Smart App Control refuses it, and only its person can turn that off. */
@@ -123,11 +126,10 @@ export const makeWay = ({ root, system, from, tunnel = ownTunnel() }: WayOptions
     }
   };
   const bring = async (): Promise<boolean> => {
-    const address = addressOf(from);
-    if (tunnel === undefined || address === undefined) return false;
+    if (tunnel === undefined) return false;
     if (whole()) return true;
     try {
-      const packed = await getWhole(`${address}${tunnelPath(tunnel)}`);
+      const packed = await getWhole(`${releasesOf(from)}${tunnelPath(tunnel)}`);
       const bytes = packed && NodeZlib.gunzipSync(packed);
       if (bytes === undefined || digestOf(bytes) !== tunnel.digest) return false;
       NodeFS.mkdirSync(NodePath.dirname(file), { recursive: true, mode: 0o700 });

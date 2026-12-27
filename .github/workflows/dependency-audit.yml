@@ -39,6 +39,11 @@ jobs:
       - name: Check dependency advisories
         run: node scripts/check-dependency-advisories.ts
 
+      # Its runner's own Go fetches the pinned one.
+      - name: Check the connector's advisories
+        if: ${{ !cancelled() }}
+        run: node scripts/check-connector-advisories.ts
+
   report:
     name: Report
     needs: [audit]

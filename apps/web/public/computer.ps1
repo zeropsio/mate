@@ -14,7 +14,8 @@ if ($args) { $MateLine = $args }
 [string]$Project, [string]$Mate, [string]$Level, [string]$Who, [string]$Code = $MateLine
 if (-not $Mate) { $Mate = 'zcp' }
 $ErrorActionPreference = 'Stop'
-$from = if ($env:MATE_FROM) { $env:MATE_FROM } else { 'https://mate.zerops.io' }
+# From where Zerops' downloads are, not from the Mate: what holds a Mate to what you allow is never the Mate's.
+$releases = if ($env:MATE_FROM -match '^http://(localhost|127\.0\.0\.1):') { "$env:MATE_FROM/computer/releases" } else { 'https://get.zerops.io/mate-connector/releases' }
 # What the connector runs on, its own and checked against the digests below: nodejs.org/dist/v24.24.0/SHASUMS256.txt.
 $nodeVersion = '24.24.0'
 
@@ -23,6 +24,9 @@ function Invoke-Program([scriptblock]$Do) {
   $before = $ErrorActionPreference
   $ErrorActionPreference = 'Continue'
   try { & $Do } finally { $ErrorActionPreference = $before }
+}
+function Get-Digest([string]$File) {
+  [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash([IO.File]::ReadAllBytes($File))).Replace('-', '')
 }
 function Test-Program([string]$Name) { [bool](Get-Command $Name -ErrorAction SilentlyContinue) }
 
@@ -36,8 +40,7 @@ function Get-Node([string]$Work) {
   $ProgressPreference = 'SilentlyContinue'
   $zip = Join-Path $Work 'node.zip'
   Invoke-WebRequest -UseBasicParsing "https://nodejs.org/dist/v$nodeVersion/node-v$nodeVersion-$build.zip" -OutFile $zip
-  $got = [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash([IO.File]::ReadAllBytes($zip))).Replace('-', '')
-  if ($got -ne $sum) { throw 'The download is damaged. Paste the line again.' }
+  if ((Get-Digest $zip) -ne $sum) { throw 'The download is damaged. Paste the line again.' }
   & (Join-Path $env:SystemRoot 'System32\tar.exe') -xf $zip -C $Work
   if (Test-Path $folder) { Remove-Item -Recurse -Force $folder }
   Move-Item (Join-Path $Work "node-v$nodeVersion-$build") $folder
@@ -52,14 +55,17 @@ $work = Join-Path $HOME ".zerops-mate\new-$([guid]::NewGuid().ToString('N'))"
 New-Item -ItemType Directory -Force $work | Out-Null
 try {
   $node = Get-Node $work
-  # From our own address, not from the Mate: what holds a Mate to what you allow is never the Mate's.
   $program = Join-Path $work 'program.mjs'
   $said = ''
   try {
-    Invoke-WebRequest -UseBasicParsing "$from/computer/program.mjs" -OutFile $program
-    $said = (Invoke-Program { & $node $program check 2>$null }) -join ''
+    # The live version, whole: latest.json names it with its digest.
+    $named = Join-Path $work 'latest.json'
+    Invoke-WebRequest -UseBasicParsing "$releases/latest/download/latest.json" -OutFile $named
+    $latest = Get-Content -Raw $named | ConvertFrom-Json
+    Invoke-WebRequest -UseBasicParsing "$releases/download/v$($latest.version)/program.mjs" -OutFile $program
+    if ((Get-Digest $program) -eq $latest.program) { $said = (Invoke-Program { & $node $program check 2>$null }) -join '' }
   } catch { }
-  if ($said -ne 'zerops-mate-connector') { throw 'The Zerops Mate Connector could not be downloaded. Nothing changed. Paste the line again.' }
+  if ($said -ne 'zerops-mate-connector') { throw 'The Zerops Mate Connector could not be downloaded from get.zerops.io. Nothing changed. Paste the line again in a few minutes.' }
   # Windows PowerShell drops an empty word, so one that is not there is not passed.
   $words = @($Project, $Mate)
   if ($Level) { $words += $Level; if ($Who) { $words += $Who } }

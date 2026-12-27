@@ -368,6 +368,9 @@ jobs:
       - name: Check workflow schema
         run: node scripts/gate-changed.ts --stage workflow-schema
 
+      - name: Test the connector's tunnel
+        run: node scripts/gate-changed.ts --stage connector-tunnel
+
   check_guards:
     name: Check Guards
     needs: [selection, verification]

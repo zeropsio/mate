@@ -21,7 +21,7 @@ export interface Settings {
   readonly levels?: boolean;
   /** The Mate as the person knew it when they pasted the line; absent from before levels. */
   readonly who?: string;
-  /** Where the program came from and gets its next version, when that is not the live address. */
+  /** The web the line came from, when that is not the live one; a dev server has the program too. */
   readonly from?: string | undefined;
   /** The Mate's public address, asked when the project's network no longer lets this computer in. */
   readonly mate?: string | undefined;

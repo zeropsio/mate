@@ -35,9 +35,9 @@ const computer = async (served: Buffer) => {
   ends.push(() => NodeFS.rmSync(base, { recursive: true, force: true }));
   const root = NodePath.join(base, "P1");
   NodeFS.mkdirSync(root);
-  const tunnel = { target: "linux-amd64", digest: digestOf(Buffer.from(TUNNEL)) };
+  const tunnel = { target: "linux-amd64", digest: digestOf(Buffer.from(TUNNEL)), version: "1.2.3" };
   const server = NodeHttp.createServer((asked, answer) => {
-    answer.statusCode = asked.url === tunnelPath(tunnel) ? 200 : 404;
+    answer.statusCode = asked.url === `/computer/releases${tunnelPath(tunnel)}` ? 200 : 404;
     answer.end(NodeZlib.gzipSync(served));
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));

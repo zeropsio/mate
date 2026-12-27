@@ -24,7 +24,6 @@ import { readUnits } from "./check-sentences.ts";
 import { checkJobIds } from "./ci-blame.ts";
 import { kitShardOpensApp } from "./kit-render.ts";
 import { unitReplaySelection } from "./t1.ts";
-import { COMPUTER_PROGRAM_SOURCE } from "./lib/computer-program.ts";
 import { laptopRunWorkers } from "./lib/test-worker-budget.ts";
 import { measuredCommand, stageCpuSeconds } from "./lib/worker-cpu.ts";
 import { parseSync, Visitor } from "oxc-parser";
@@ -1090,8 +1089,6 @@ export function webBuildInputs(
         .filter((arg) => sourceFile.test(arg))
         .map((arg) => NodePath.posix.join(stage.cwd!, arg)),
       kitRenderScript,
-      // Built by the web's configuration into a file the page's address serves, imported by nothing.
-      COMPUTER_PROGRAM_SOURCE,
       ...testReaders,
     ].filter((path) => present.has(path) || NodeFS.existsSync(NodePath.join(root, path))),
     universe,
@@ -1308,6 +1305,17 @@ const gateStageTable = {
       `const cp = require("node:child_process"); const files = cp.execFileSync("git", ["ls-files", ".github/pr-assets"], {encoding:"utf8"}).trim(); if (files) { console.error("PR evidence must be uploaded to GitHub, not committed:\\n" + files); process.exit(1); }`,
     ]),
   ],
+  // What people's computers run beside the connector's program: its own Go, built only when it is published.
+  "connector-tunnel": (c: StageContext): GateStage[] =>
+    c.ci || c.existing.some((path) => path.startsWith("apps/computer-tunnel/"))
+      ? [
+          {
+            name: "connector tunnel",
+            command: "go",
+            args: ["-C", "apps/computer-tunnel", "test", "./..."],
+          },
+        ]
+      : [],
   "rust-format": ciOnly((): GateStage[] => [
     {
       name: "resource monitor formatting",

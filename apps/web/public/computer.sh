@@ -15,7 +15,11 @@ node_version=24.24.0
 
 main() {
   project="${1:-}"
-  from="${MATE_FROM:-https://mate.zerops.io}"
+  # From where Zerops' downloads are, not from the Mate: what holds a Mate to what you allow is never the Mate's.
+  case "${MATE_FROM:-}" in
+    http://localhost:* | http://127.0.0.1:*) releases="$MATE_FROM/computer/releases" ;;
+    *) releases=https://get.zerops.io/mate-connector/releases ;;
+  esac
   [ -n "$project" ] || fail "The end of the line is missing. Copy it again from your Mate."
   # The script comes in through a pipe, so questions are asked and answered on the terminal itself.
   (: </dev/tty) 2>/dev/null || fail "Paste this in a terminal window: it may have to ask you something."
@@ -33,12 +37,20 @@ main() {
   work="$(mktemp -d)"
   trap 'rm -rf "$work"' EXIT
   get_node
-  # From our own address, not from the Mate: what holds a Mate to what you allow is never the Mate's.
-  curl -fsSL -o "$work/program.mjs" "$from/computer/program.mjs" &&
-    [ "$("$node" "$work/program.mjs" check 2>/dev/null)" = zerops-mate-connector ] ||
-    fail "The Zerops Mate Connector could not be downloaded. Nothing changed. Paste the line again."
+  get_program || fail "The Zerops Mate Connector could not be downloaded from get.zerops.io. Nothing changed. Paste the line again in a few minutes."
   "$node" "$work/program.mjs" connect "$project" "${2:-zcp}" "${3:-}" "${4:-}" "${5:-}"
 }
+
+# The live version, whole: latest.json names it with its digest.
+get_program() {
+  curl -fsSL -o "$work/latest.json" "$releases/latest/download/latest.json" || return 1
+  latest="$("$node" -p 'const { version, program } = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")); version + " " + program' "$work/latest.json" 2>/dev/null)" || return 1
+  curl -fsSL -o "$work/program.mjs" "$releases/download/v${latest% *}/program.mjs" || return 1
+  [ "$(digest "$work/program.mjs")" = "${latest#* }" ] &&
+    [ "$("$node" "$work/program.mjs" check 2>/dev/null)" = zerops-mate-connector ]
+}
+
+digest() { (shasum -a 256 "$1" 2>/dev/null || sha256sum "$1") | cut -d ' ' -f 1; }
 
 get_node() {
   case "$(uname -s)-$(uname -m)" in
@@ -54,8 +66,7 @@ get_node() {
   echo "Getting the Zerops Mate Connector..."
   curl -fL --progress-bar -o "$work/node.tar.gz" "https://nodejs.org/dist/v$node_version/node-v$node_version-$build.tar.gz" ||
     fail "The download stopped. Paste the line again."
-  got="$( (shasum -a 256 "$work/node.tar.gz" 2>/dev/null || sha256sum "$work/node.tar.gz") | cut -d ' ' -f 1)"
-  [ "$got" = "$sum" ] || fail "The download is damaged. Paste the line again."
+  [ "$(digest "$work/node.tar.gz")" = "$sum" ] || fail "The download is damaged. Paste the line again."
   mkdir "$work/node"
   tar -xzf "$work/node.tar.gz" -C "$work/node" --strip-components 1
   "$work/node/bin/node" --version >/dev/null 2>&1 || fail "The Zerops Mate Connector does not run on this system yet: Node.js does not start on it."

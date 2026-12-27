@@ -39,6 +39,8 @@ export interface HostState {
   readonly appWaits?: true | undefined;
   /** The digest of the program that runs there, or of the one the Mate offered it and it did not take. */
   readonly program: string;
+  /** The version of the published connector that runs there: it takes no program from a Mate any more. */
+  readonly release?: string | undefined;
   /**
    * The public half of the key it enters the project's network with; `waiting` while it still comes
    * over the computer's own VPN and the key only waits to be let in.

@@ -43,6 +43,7 @@
     "../../scripts/lib/check-reporter.ts",
     "../../scripts/lib/computer-program.ts",
     "../../scripts/lib/computer-tunnel.ts",
+    "../../scripts/lib/connector-release.ts",
     "../../scripts/gate-log.ts"
   ]
 }

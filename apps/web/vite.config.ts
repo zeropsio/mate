@@ -31,11 +31,12 @@ import { cacheReactCompiler } from "./scripts/reactCompilerCache.ts";
 import { startupScriptPlugin } from "./scripts/startupScript.ts";
 
 import { normalizeBasePath } from "@t3tools/shared/basePath";
+import { CONNECTOR_RELEASES_HERE } from "@t3tools/shared/connectorReleases";
 import { DEV_PROXIED_PATH_PREFIXES } from "@t3tools/shared/devProxy";
 
 import { checkReporters } from "../../scripts/lib/check-reporter.ts";
-import { buildComputerProgram } from "../../scripts/lib/computer-program.ts";
-import { packedComputerTunnels } from "../../scripts/lib/computer-tunnel.ts";
+import { buildComputerTunnels } from "../../scripts/lib/computer-tunnel.ts";
+import { buildConnectorRelease } from "../../scripts/lib/connector-release.ts";
 import { loadRepoEnv } from "../../scripts/lib/public-config";
 import { buildDocumentTitle } from "./src/branding.logic";
 import { embedShellFiles } from "./src/appShell/appShell.logic";
@@ -458,57 +459,54 @@ function appShellWorkerPlugin(mode: string): Plugin {
   };
 }
 
-const COMPUTER_PROGRAM = "computer/program.mjs";
-const COMPUTER_DIGEST = "computer/program.sha256";
-const COMPUTER_TUNNEL = "computer/mate-tunnel-";
+const CONNECTOR_HERE = "0.0.0";
 
 /**
- * The connector a person runs on their own computer, and its digest: `/computer.sh` and
- * `/computer.ps1` download it, and each connector looks here for its next version
- * (`apps/server/src/zerops/computer/host/update.ts`). From this address and not from a Mate, since it
- * holds the Mate to what the person allowed.
- *
- * Its tunnel lies beside it. A deploy packs that after this build (`scripts/computer-tunnels.ts`), a
- * process of its own since both would not fit the builder's memory; the dev server builds it when a
- * connector first asks.
+ * The connector a person runs on their own computer, as get.zerops.io has a published one
+ * (`packages/shared/src/connectorReleases.ts`), made of these sources for a try on this very computer:
+ * the live one is published by `scripts/release-connector.ts`, never by the web. One from before those
+ * releases asks for `/computer/program.mjs` and its digest (`scripts/connector-old-address.ts`).
  */
-function computerProgramPlugin(): Plugin {
-  const files = async () => {
-    const program = await buildComputerProgram(
-      viteBuild,
-      NodePath.resolve(import.meta.dirname, "../.."),
-    );
-    const digest = NodeCrypto.createHash("sha256").update(program).digest("hex");
-    return { [COMPUTER_PROGRAM]: program, [COMPUTER_DIGEST]: `${digest}\n` };
+function connectorReleasesPlugin(): Plugin {
+  const repository = NodePath.resolve(import.meta.dirname, "../..");
+  let tunnels: ReturnType<typeof buildComputerTunnels> | undefined;
+  let built: ReturnType<typeof buildConnectorRelease> | undefined;
+  const build = async () => {
+    tunnels ??= buildComputerTunnels(repository);
+    try {
+      return await buildConnectorRelease(viteBuild, repository, CONNECTOR_HERE, await tunnels);
+    } catch (failed) {
+      tunnels = undefined;
+      throw failed;
+    }
+  };
+  /** Each look for a next version builds the sources as they are now; its files are that build's. */
+  const answerFor = async (path: string): Promise<string | Buffer | undefined> => {
+    if (
+      path === "/computer/program.sha256" ||
+      path === `${CONNECTOR_RELEASES_HERE}/latest/download/latest.json`
+    )
+      built = build();
+    const { latest, files } = await (built ??= build());
+    if (path === "/computer/program.sha256") return `${latest.program}\n`;
+    if (path === "/computer/program.mjs") return files["program.mjs"];
+    const [, name = ""] =
+      /\/(?:latest\/download|download\/v0\.0\.0)\/([\w.-]+)$/u.exec(
+        path.slice(CONNECTOR_RELEASES_HERE.length),
+      ) ?? [];
+    return files[name];
   };
   return {
-    name: "mate:computer-program",
-    async generateBundle() {
-      for (const [fileName, source] of Object.entries(await files())) {
-        this.emitFile({ type: "asset", fileName, source });
-      }
-    },
+    name: "mate:connector-releases",
+    apply: "serve",
     configureServer(server) {
-      let tunnels: ReturnType<typeof packedComputerTunnels> | undefined;
       server.middlewares.use((asked, answer, next) => {
-        const name = asked.url?.slice(1) ?? "";
-        if (name.startsWith(COMPUTER_TUNNEL)) {
-          tunnels ??= packedComputerTunnels(NodePath.resolve(import.meta.dirname, "../.."));
-          tunnels.then(
-            (built) => {
-              const tunnel = built[name];
-              if (tunnel === undefined) answer.statusCode = 404;
-              answer.end(tunnel);
-            },
-            (failed) => {
-              tunnels = undefined;
-              next(failed);
-            },
-          );
-          return;
-        }
-        if (name !== COMPUTER_PROGRAM && name !== COMPUTER_DIGEST) return next();
-        files().then((built) => answer.end(built[name]), next);
+        const path = asked.url ?? "";
+        if (!path.startsWith("/computer/")) return next();
+        answerFor(path).then((file) => {
+          if (file === undefined) answer.statusCode = 404;
+          answer.end(file);
+        }, next);
       });
     },
   };
@@ -935,7 +933,7 @@ export default defineConfig(({ command, mode }) => {
       ["app-shell", "retire"].includes(configuredAppShellWorker)
         ? [appShellWorkerPlugin(configuredAppShellWorker), appShellFilesPlugin()]
         : []),
-      ...(base === "/" && !harnessBuild ? [computerProgramPlugin()] : []),
+      ...(base === "/" && !harnessBuild ? [connectorReleasesPlugin()] : []),
       ...(base === "/" ? [bootEntryPlugin()] : []),
       ...(base === "/" && !harnessBuild ? [pageFilesPlugin(import.meta.dirname)] : []),
       // A design handed on carries the viewer: packed with the app, never with the harness alone.

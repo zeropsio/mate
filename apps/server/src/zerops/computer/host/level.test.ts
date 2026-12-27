@@ -22,7 +22,7 @@ import {
   takeChosen,
 } from "./level.ts";
 import { writeSettings } from "./settings.ts";
-import { addressOf, digestOf, nextProgram } from "./update.ts";
+import { addressOf, digestOf, nextProgram, releasesOf } from "./update.ts";
 
 const folders: string[] = [];
 const newFolder = () => {
@@ -157,14 +157,20 @@ const serve = async (answers: Readonly<Record<string, string>>) => {
   return { from: `http://127.0.0.1:${port}`, close: () => server.close() };
 };
 
-// witness: apps/server/src/zerops/computer/host/update.ts | program !== undefined && digestOf(program) === digest ? program : undefined → program
+// witness: apps/server/src/zerops/computer/host/update.ts | program !== undefined && digestOf(program) === latest.program ? program : undefined → program
 it("YC-NEXTPROGRAM: The connector takes its next version only whole, and only from its own address; breaks: a page or half a file takes the connector's place and the computer is gone", async () => {
   const digest = digestOf(Buffer.from("next"));
+  const live = "/computer/releases/latest/download/latest.json";
+  const file = "/computer/releases/download/v1.0.10/program.mjs";
+  const latest = JSON.stringify({ version: "1.0.10", program: digest });
   const cases = [
-    [{ "/computer/program.sha256": `${digest}\n`, "/computer/program.mjs": "next" }, "next"],
-    [{ "/computer/program.sha256": digest, "/computer/program.mjs": "nex" }, undefined],
-    [{ "/computer/program.sha256": digest }, undefined],
-    [{ "/computer/program.sha256": digest, "/computer/program.mjs": "away" }, undefined],
+    [{ [live]: latest, [file]: "next" }, "next"],
+    // Its downloads stand elsewhere, and what comes from there is held to the same digest.
+    [{ [live]: latest, [file]: "away", "/other": "next" }, "next"],
+    [{ [live]: latest, [file]: "away" }, undefined],
+    [{ [live]: latest, [file]: "nex" }, undefined],
+    [{ [live]: latest }, undefined],
+    [{ [live]: JSON.stringify({ version: "../1", program: digest }) }, undefined],
     [{}, undefined],
   ] as const;
   for (const [answers, got] of cases) {
@@ -176,6 +182,21 @@ it("YC-NEXTPROGRAM: The connector takes its next version only whole, and only fr
   expect(addressOf(undefined)).toBe("https://mate.zerops.io");
   expect(addressOf("http://example.com")).toBeUndefined();
   expect(addressOf("nonsense")).toBeUndefined();
+  expect(releasesOf("https://example.com")).toBe("https://get.zerops.io/mate-connector/releases");
+});
+
+// witness: apps/server/src/zerops/computer/host/update.ts | if (version !== undefined && olderVersion(latest.version, version)) return undefined; →
+it("YC-NOTOLDER: A computer never goes back to an older connector; breaks: a cache with yesterday's answer takes a fix off every computer again", async () => {
+  const { from, close } = await serve({
+    "/computer/releases/latest/download/latest.json": JSON.stringify({
+      version: "1.0.9",
+      program: digestOf(Buffer.from("old")),
+    }),
+    "/computer/releases/download/v1.0.9/program.mjs": "old",
+  });
+  expect(await nextProgram(from, "0", "1.0.10")).toBeUndefined();
+  expect((await nextProgram(from, "0", "1.0.8"))?.toString()).toBe("old");
+  close();
 });
 
 const at = 1_700_000_000_000;

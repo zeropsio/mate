@@ -1,0 +1,51 @@
+# The connector people's computers run (scripts/release-connector.ts): each green commit of main whose
+# connector is another than the live one publishes the next version, which get.zerops.io serves and every
+# connected computer takes by itself. So a fix, a security one of its Go parts too, goes out by landing.
+name: Release connector
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success')
+    # One at a time: two would take the same version. A replaced pending run is an older commit's, or the
+    # next green commit publishes what it would have.
+    concurrency:
+      group: release-connector
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          fetch-depth: 0
+
+      - name: Setup Vite+
+        uses: voidzero-dev/setup-vp@250f29ce396baf5e8f24498e17c0dfdebabc26eb # v1.15.0
+        with:
+          node-version-file: package.json
+          cache: false
+          run-install: false
+
+      - name: Install what the connector is built from
+        run: vp install --frozen-lockfile --filter=@t3tools/scripts... --filter=t3...
+
+      - name: Set up Go
+        uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version-file: apps/computer-tunnel/go.mod
+          cache: false
+
+      - name: Publish the connector if it changed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/release-connector.ts

@@ -2,7 +2,7 @@
 /**
  * The program on the person's computer: one file, run by a Node.js of its own, the same on a Mac, a
  * Windows PC and a Linux machine. It comes from our own address, and so does its next version
- * (`update.ts`); one connected before levels has it from its Mate (`PUT /program`).
+ * (`update.ts`); one connected before levels gets its first such one from its Mate (`PUT /program`).
  *
  * `connect <project> <host> <level> <who> <address>/<word>` asks the person for what the line they pasted
  * allows, has their Mate let this computer into the project's network, puts it in place and starts it (`setup <settings>` is the same as an older Mate sends it, asking
@@ -74,6 +74,7 @@ import {
   takeChosen,
 } from "./level.ts";
 import { keepLink } from "./link.ts";
+import { RELEASE } from "./release.ts";
 import { anyRuns, makeRuns } from "./runs.ts";
 import { APP_NAME } from "./macApp.ts";
 import { placeTools, toolsIn } from "./macTools.ts";
@@ -436,6 +437,7 @@ const run = async (root: string): Promise<void> => {
       ...(newAppWaits() || next ? { appWaits: true } : {}),
       ...(way.entry() === undefined ? {} : { entry: way.entry() }),
       program: offered ?? digest,
+      ...(RELEASE === undefined ? {} : { release: RELEASE.version }),
     };
   };
 
@@ -557,8 +559,7 @@ const run = async (root: string): Promise<void> => {
   };
   let lookedAt = 0;
   const lookForNext = async () => {
-    // One from before levels goes by its Mate's release, as it always did.
-    if (level.now() === "before" || Date.now() - lookedAt < OFFERED_EVERY_MS) return;
+    if (Date.now() - lookedAt < OFFERED_EVERY_MS) return;
     lookedAt = Date.now();
     const bytes = await nextProgram(settings.from, digest);
     if (bytes === undefined) return;
@@ -665,7 +666,7 @@ const run = async (root: string): Promise<void> => {
     }
     if (route === "PUT /program") {
       const bytes = await readAll(stream);
-      if (level.now() !== "before") {
+      if (level.now() !== "before" || RELEASE !== undefined) {
         offered = digestOf(bytes);
         answer(stream, true);
         return look();

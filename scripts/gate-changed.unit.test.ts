@@ -382,9 +382,7 @@ it("GA-WEBINPUTS: The web release's inputs are the web package's files, its work
       "apps/web/README.md": "# web\n",
       "packages/kit/src/button.ts": "export {};\n",
       "apps/server/src/main.ts": "export {};\n",
-      [COMPUTER_PROGRAM_SOURCE]: 'import tools from "../tools.tgz";\nimport "./link.ts";\n',
-      "apps/server/src/zerops/computer/host/link.ts": "export {};\n",
-      "apps/server/src/zerops/computer/tools.tgz": "",
+      [COMPUTER_PROGRAM_SOURCE]: "export {};\n",
       "docs/web.md": "# web\n",
       "infra/web/nginx/hosted.conf": "server {}\n",
       "zerops.yml": "zerops: []\n",
@@ -400,9 +398,8 @@ it("GA-WEBINPUTS: The web release's inputs are the web package's files, its work
     expect(inputs).not.toContain("apps/web/README.md");
     expect(inputs).not.toContain("docs/web.md");
     expect(inputs).not.toContain("apps/server/src/main.ts");
-    // The connector people download from the web's address is built with it.
-    expect(inputs).toContain("apps/server/src/zerops/computer/host/link.ts");
-    expect(inputs).toContain("apps/server/src/zerops/computer/tools.tgz");
+    // The connector is published by a release of its own (`scripts/release-connector.ts`).
+    expect(inputs).not.toContain(COMPUTER_PROGRAM_SOURCE);
   } finally {
     NodeFS.rmSync(root, { recursive: true, force: true });
   }
