@@ -134,6 +134,10 @@ const tintOf = (hand: PlacedHand) => readMateFace(hand.face)?.tint ?? "sky";
  * A hand's name on its plate: a subagent is its Mate's hand, so the Mate's name comes first, then
  * what it draws ("Juno · Weekend chalkboard"); never a stranger's name of its own.
  */
+/** Below this zoom a hand's plate is its face and the piece it draws, off what it draws. */
+const HANDS_FAR_ZOOM = 0.4;
+const handsFarOut = (zoom: number) => zoom < HANDS_FAR_ZOOM;
+
 function plateName(hand: {
   readonly by: string;
   readonly of: string | null;
@@ -242,6 +246,8 @@ export const HandMarks = memo(function HandMarks({
       plates.push({ id: hand.id, tip: onStage(at.x, at.y), size: sizeOf(hand.id), page: null });
     }
     const still = drawn.toSorted((a, b) => (moves.get(a.id) ?? 0) - (moves.get(b.id) ?? 0));
+    // Far out a hand's plate keeps off what it draws.
+    const offWork = handsFarOut(view.zoom);
     for (const hand of still) {
       const rest = rests.get(hand.id);
       const page = screenBox(s, hand.screen);
@@ -251,6 +257,7 @@ export const HandMarks = memo(function HandMarks({
         tip: onStage(page.x + rest.x, page.y + rest.y),
         size: sizeOf(hand.id),
         page: boxOnStage(page),
+        ...(offWork ? { offWork } : {}),
       });
     }
     for (const person of people) {
@@ -759,6 +766,11 @@ function HandPointer({
   const plateFace = readMateFace(hand.ofFace ?? hand.face);
   // The turn's own hand says what its working card says it does, a word held long enough to read.
   const doing = useHeldDoing(useHandDoing(hand));
+  const far = useDesignSession((s) => handsFarOut(s.view.zoom));
+  // A subagent by the page it draws ("Home"); the Mate's own by its name.
+  const shortName = useDesignSession((s) =>
+    hand.by === "subagent" ? s.screenName(hand.screen) : hand.name,
+  );
   return (
     <Pointer
       colour={`var(--zerops-mate-tint-${tintOf(hand)})`}
@@ -796,14 +808,29 @@ function HandPointer({
                 state="working"
                 tint={plateFace?.tint ?? "sky"}
               />
-              {plateName(hand)}
-              {doing !== null ? (
-                <PlateDoing id={hand.id} words={doing} />
-              ) : !idle || hand.writing ? null : (
-                <Text variant="meta">
-                  {hand.waiting ? "waiting for its subagents" : "thinking"}
-                </Text>
-              )}
+              {/* Far out it says who in the fewest words, the piece a subagent draws; pointed at
+                  or focused, its whole words. */}
+              {far ? (
+                <span className="group-hover/plate:hidden group-focus-within/plate:hidden">
+                  {shortName}
+                </span>
+              ) : null}
+              <span
+                className={
+                  far
+                    ? "hidden items-center gap-1.5 group-hover/plate:flex group-focus-within/plate:flex"
+                    : "contents"
+                }
+              >
+                {plateName(hand)}
+                {doing !== null ? (
+                  <PlateDoing id={hand.id} words={doing} />
+                ) : !idle || hand.writing ? null : (
+                  <Text variant="meta">
+                    {hand.waiting ? "waiting for its subagents" : "thinking"}
+                  </Text>
+                )}
+              </span>
             </TooltipTrigger>
             <TooltipPopup>
               {followed ? `Stop following ${handWho(hand)}` : `Follow ${handWho(hand)}`}

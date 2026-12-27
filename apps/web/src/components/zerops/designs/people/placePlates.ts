@@ -20,6 +20,11 @@ export interface PlateIn {
   readonly size: { readonly width: number; readonly height: number };
   /** The page it stands on, on the stage: its plate stays over it; null for one on no page. */
   readonly page: Box | null;
+  /**
+   * It keeps off what its hand draws, which lies under the tip and to its right: above the tip and
+   * to its left first. A hand's plate far out, where what is drawn is small.
+   */
+  readonly offWork?: boolean;
 }
 
 export interface PlateSpot {
@@ -128,9 +133,12 @@ function candidates(plate: PlateIn, ground: Ground): ReadonlyArray<Candidate> {
     }
   } else {
     const bound = clip(plate.page ?? ground.stage, ground.stage);
-    for (const above of [false, true]) {
+    const aboves = plate.offWork === true ? [true, false] : [false, true];
+    const sides =
+      plate.offWork === true ? (["left", "right"] as const) : (["right", "left"] as const);
+    for (const above of aboves) {
       for (let lane = 0; lane <= LANES; lane += 1) {
-        for (const side of ["right", "left"] as const) {
+        for (const side of sides) {
           const step = (above ? -1 : 1) * lane * LANE_PX;
           const box = {
             x: side === "right" ? tip.x + RIGHT_X : tip.x - LEFT_X - size.width,
@@ -144,7 +152,7 @@ function candidates(plate: PlateIn, ground: Ground): ReadonlyArray<Candidate> {
     }
   }
   // Over its page first, then on the stage; in each, below before above, the nearer lane first,
-  // the right before the left.
+  // the right before the left (off its hand's work: above before below, the left first).
   return out
     .map((one, rank) => ({ ...one, rank }))
     .toSorted((a, b) => a.tier - b.tier || a.rank - b.rank);
