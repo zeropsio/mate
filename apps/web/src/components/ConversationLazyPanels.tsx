@@ -1,4 +1,5 @@
 import { appLazy } from "../lib/appChunks";
+import { designTailwind } from "./zerops/designs/panel/designTailwind";
 
 export const AgentsPanel = appLazy(() =>
   import("./AgentsPanel").then((module) => ({ default: module.AgentsPanel })),
@@ -33,10 +34,12 @@ export const LazyReviewCanvas = appLazy(() =>
     default: module.ReviewCanvas,
   })),
 );
+// The script a design's pages are built with comes beside its panel's code: the canvas waits for
+// both, never for one after the other.
 export const LazyDesignPanel = appLazy(() =>
-  import("./zerops/designs/panel/DesignPanel").then((module) => ({
-    default: module.DesignPanel,
-  })),
+  Promise.all([import("./zerops/designs/panel/DesignPanel"), designTailwind()]).then(
+    ([module]) => ({ default: module.DesignPanel }),
+  ),
 );
 /** A design's tab while its Mate's stage stands: the design as the project saved it. */
 export const LazyDesignStandIn = appLazy(() =>

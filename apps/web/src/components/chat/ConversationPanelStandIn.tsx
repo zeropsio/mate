@@ -5,7 +5,7 @@
  * with (`Loading`, its room held), so nothing moves when the conversation takes over.
  */
 import type { MateReach } from "@t3tools/shared/mateReach";
-import { Suspense, type ComponentProps, type ReactNode } from "react";
+import { Suspense, useEffect, type ComponentProps, type ReactNode } from "react";
 
 import { useMediaQuery } from "~/hooks/useMediaQuery";
 import { RIGHT_PANEL_INLINE_LAYOUT_MEDIA_QUERY } from "~/rightPanelLayout";
@@ -18,7 +18,7 @@ import {
 
 import { MateNotHere } from "~/zerops/designs/useMateAway";
 
-import { LazyDesignStandIn } from "../ConversationLazyPanels";
+import { LazyDesignPanel, LazyDesignStandIn } from "../ConversationLazyPanels";
 import { RightPanelTabs } from "../RightPanelTabs";
 import { Loading } from "../ui/loading";
 import { conversationPanel, panelDraws } from "../zerops/panelDoors.logic";
@@ -68,6 +68,13 @@ export function useConversationPanelStandIn(
   const sheet = useMediaQuery(RIGHT_PANEL_INLINE_LAYOUT_MEDIA_QUERY);
   const [maximizedKey] = maximizedPanelPreference.useValue();
   const standIn = conversationPanelStandIn({ panel, sheet, chief });
+  const shownDesign =
+    standIn?.surfaces.find((surface) => surface.id === standIn.activeSurfaceId)?.kind === "design";
+  // The design's own panel comes next: its code is fetched now, while the conversation is on its
+  // way, so its canvas follows the stand-in on its first commit.
+  useEffect(() => {
+    if (shownDesign) LazyDesignPanel.preload();
+  }, [shownDesign]);
   if (standIn === null || threadKey === undefined) return null;
   const takesRow = maximizedKey === threadKey;
   // A design opens wide, the conversation at its own width beside it, as `ChatView` draws it: the

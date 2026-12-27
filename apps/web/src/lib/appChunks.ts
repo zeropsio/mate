@@ -32,6 +32,12 @@ type SurfaceLoad<M> = Promise<M> & ReactPromise<M>;
 type PropsOf<T> = T extends ComponentType<infer P> ? P : never;
 
 /**
+ * A lazy surface's component; `preload` starts its code where it is known to come next (a stand-in
+ * that shows it), so it renders on its first commit.
+ */
+export type LazySurface<P> = ComponentType<P> & { readonly preload: () => void };
+
+/**
  * Declares a lazy surface (`appChunk`) and returns the component that renders it. One load per
  * surface, shared by the warmer and every render: once it has resolved, `use` answers it in the
  * same render, so a surface whose code is here opens on the click's own commit with no loading
@@ -45,11 +51,11 @@ type PropsOf<T> = T extends ComponentType<infer P> ? P : never;
  */
 export function appLazy<T extends ComponentType<never>>(
   load: () => Promise<{ default: T }>,
-): ComponentType<PropsOf<T>>;
+): LazySurface<PropsOf<T>>;
 // The implementation sees every surface's props as an object it hands on unread.
 export function appLazy(
   load: () => Promise<{ default: ComponentType<object> }>,
-): ComponentType<object> {
+): LazySurface<object> {
   type Module = { default: ComponentType<object> };
   let current: SurfaceLoad<Module> | undefined;
   let awaited = false;
@@ -76,7 +82,11 @@ export function appLazy(
     else if (promise.status !== "fulfilled") awaited = true;
     return createElement(use(promise).default, props);
   }
-  return AppLazySurface;
+  return Object.assign(AppLazySurface, {
+    preload: () => {
+      if (current === undefined) start();
+    },
+  });
 }
 
 interface ChunkWarmerHost {
