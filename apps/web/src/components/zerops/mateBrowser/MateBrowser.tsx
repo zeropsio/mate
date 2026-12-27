@@ -17,9 +17,15 @@
  * a new tab, and *Open in new tab*'s hover says it on them alone (`newTabHover`).
  */
 import type { AppAddress, VersionsFrom } from "@t3tools/client-runtime/data/projections/place";
+import { copyFollowOf } from "@t3tools/client-runtime/data/projections/work";
 import type { CopyFollow } from "@t3tools/client-runtime/zerops/changeSites";
-import { framedPlace } from "@t3tools/client-runtime/zerops/addressFirst";
+import {
+  browserDestination,
+  framedPlace,
+  type BrowserDestination,
+} from "@t3tools/client-runtime/zerops/addressFirst";
 import { PLACE_STOP } from "@t3tools/client-runtime/zerops/phaseWords";
+import { Atom } from "effect/reactivity";
 import {
   ArrowUpRightIcon,
   CheckIcon,
@@ -46,6 +52,7 @@ import { StopGlyph } from "~/components/ui/stops";
 import { ChangeName } from "~/components/zerops/ChangeToken";
 import { useChangeTokenFace } from "~/zerops/useChangeTokenFace";
 import { useApplicationAddresses } from "~/components/zerops/system/useApplicationAddresses";
+import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { useBrowserOverApp, type BrowserOverApp } from "~/zerops/browserOverApp";
 import { takePressedAddress } from "~/zerops/pressedAddress";
 import { Toggle, ToggleGroup } from "~/components/ui/toggle-group";
@@ -63,6 +70,7 @@ import {
   DRAFT_AWAY_WORDS,
   deviceWidthsFor,
   shownPage,
+  tabCopy,
   versionOf,
   type BrowserCopy,
   type BrowserVersion,
@@ -113,7 +121,7 @@ export interface MateBrowserProps {
   /** Where that Draft's part runs now (`copyFollow`); none while unread. */
   readonly follow?: CopyFollow | undefined;
   /** Shows another address: the bar's switch, its address menu. */
-  readonly onShow: (url: string) => void;
+  readonly onShow: (destination: BrowserDestination) => void;
   /** The application whose changes What changed reads. */
   readonly groupId: string | undefined;
   /** Over the app with nothing to go back to: its close ends it. */
@@ -353,7 +361,7 @@ function AddressMenu({
   readonly shown: AppAddress | undefined;
   readonly version: BrowserVersion | undefined;
   readonly versions: ReadonlyArray<BrowserVersion>;
-  readonly onShow: (url: string) => void;
+  readonly onShow: MateBrowserProps["onShow"];
 }) {
   const menu = browserAddressChoices(versions, shown);
   const face =
@@ -422,7 +430,7 @@ function AddressMenu({
               data-mate-bar-version={each.place}
               key={address.key}
               onClick={() => {
-                if (!current) onShow(address.url);
+                if (!current) onShow(browserDestination(address));
               }}
               title={address.line.join(" · ")}
             >
@@ -567,17 +575,49 @@ function BrowserEmpty({
   );
 }
 
+const NO_FOLLOW = Atom.make<CopyFollow | undefined>(undefined);
+
+/** If a link supplied only a URL, keep the first copy we see there without pressing it again. */
+export function FollowingBrowser({
+  tab,
+  keepCopy,
+  ...props
+}: Omit<MateBrowserProps, "url" | "copy" | "follow"> & {
+  readonly tab: Parameters<typeof tabCopy>[0];
+  readonly keepCopy: (url: string, copy: BrowserCopy) => void;
+}) {
+  const { url } = tab;
+  const copy = tabCopy(tab, props.addresses);
+  useEffect(() => {
+    if (url !== undefined && tab.copy === undefined && copy !== undefined) keepCopy(url, copy);
+  }, [copy, keepCopy, tab.copy, url]);
+  const orgId = useAccountOrgId();
+  const appId = props.groupId;
+  const follow = useProjection(
+    copyFollowOf,
+    orgId === null || appId === undefined || copy === undefined
+      ? null
+      : { orgId, appId, number: copy.number, part: copy.part },
+    NO_FOLLOW,
+  );
+  return <MateBrowser {...props} url={url} copy={copy} follow={follow} />;
+}
+
 export function OverApp({ shown }: { readonly shown: BrowserOverApp }) {
   const { addresses, read, from } = useApplicationAddresses(shown.groupId, undefined);
+  const close = useBrowserOverApp((state) => state.close);
+  const open = useBrowserOverApp((state) => state.open);
+  const keepCopy = useBrowserOverApp((state) => state.keepCopy);
   return (
-    <MateBrowser
+    <FollowingBrowser
       addresses={addresses}
       from={from}
       groupId={shown.groupId}
-      onClose={() => useBrowserOverApp.getState().close()}
-      onShow={(url) => useBrowserOverApp.getState().open(shown.groupId, url)}
+      keepCopy={(_, copy) => keepCopy(shown, copy)}
+      onClose={close}
+      onShow={(destination) => open(shown.groupId, destination)}
       read={read}
-      url={shown.url}
+      tab={shown}
     />
   );
 }

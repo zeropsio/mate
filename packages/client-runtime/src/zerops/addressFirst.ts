@@ -47,6 +47,20 @@ export function addressCopy(address: AppAddress): AddressCopy | undefined {
   };
 }
 
+declare const selected: unique symbol;
+
+/** The page and the copy that the person chose together, before the next address read. */
+export interface BrowserDestination {
+  readonly [selected]: true;
+  readonly url: string;
+  readonly copy?: AddressCopy;
+}
+
+export function browserDestination(address: AppAddress): BrowserDestination {
+  const copy = addressCopy(address);
+  return { url: address.url, ...(copy === undefined ? {} : { copy }) } as BrowserDestination;
+}
+
 /**
  * Whether the address still serves the copy: the same change and, for a pooled copy, the same lease
  * acquisition, since a pool hands its host out again, to another change or to the same one anew.

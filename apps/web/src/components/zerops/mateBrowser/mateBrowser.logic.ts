@@ -215,6 +215,8 @@ function followedView(
   const address = addressAtUrl(addresses, follow.url);
   if (address === undefined && read === "reading") return { kind: "reading" };
   if (address === undefined || !framedPlace(address.place)) return away("gone");
+  // The lease can change before HQ updates its runs. After a merge, main has no change number.
+  if (address.kind !== "main" && address.change?.number !== copy.number) return { kind: "reading" };
   const view = addressView(address);
   return view.kind === "target" ? { ...view, followed: true } : view;
 }

@@ -2,6 +2,12 @@
 
 import { placeAddressLines } from "@t3tools/client-runtime/data";
 import type { AppAddress, VersionsFrom } from "@t3tools/client-runtime/data/projections/place";
+import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
+import {
+  pooledDraftRead,
+  previewStageRead,
+} from "@t3tools/client-runtime/zerops/__fixtures__/addressFacts";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import {
   createMemoryHistory,
   createRootRoute,
@@ -10,15 +16,17 @@ import {
   Outlet,
   RouterProvider,
 } from "@tanstack/react-router";
-import { act, createElement, Fragment } from "react";
+import { act, createElement, Fragment, type ReactElement } from "react";
 import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vite-plus/test";
 
 import { legacyStateElement } from "~/design/mount";
+import { useRightPanelStore } from "~/rightPanelStore";
 import { useBrowserOverApp } from "~/zerops/browserOverApp";
 import { takePressedAddress } from "~/zerops/pressedAddress";
-import { MateBrowser } from "./MateBrowser";
+import { FollowingBrowser, MateBrowser } from "./MateBrowser";
+import { PanelBrowser } from "./PanelBrowser";
 import { BrowserOverAppHost } from "./BrowserOverAppHost";
 
 import { framedPlace } from "@t3tools/client-runtime/zerops/addressFirst";
@@ -30,6 +38,7 @@ import {
   browserVersions,
   browserView,
   shownPage,
+  tabCopy,
   deviceWidthsFor,
   previewWakeView,
   wakeElapsed,
@@ -78,6 +87,158 @@ const stageApi: AppAddress = {
 };
 const addresses = [production, stage, stageApi];
 const application = { kind: "application" } satisfies VersionsFrom;
+
+const lease = pooledDraftRead.value;
+const poolUrl = lease.devServers![0]!.url!;
+const poolHost = new URL(poolUrl).hostname;
+const draft: AppAddress = {
+  key: poolHost,
+  host: poolHost,
+  url: poolUrl,
+  kind: "draft",
+  place: "draft",
+  change: { number: 4, acquiredAt: lease.acquiredAt!, part: previewStageRead.placement.part },
+  state: "live",
+  answers: "serves",
+  open: true,
+  listed: true,
+  tab: "Draft #4",
+  line: ["Draft", "#4"],
+  versionKey: undefined,
+};
+const nextLease = {
+  ...draft,
+  change: { ...draft.change, number: 5, acquiredAt: "2026-12-01T18:00:00Z" },
+  tab: "Draft #5",
+  line: ["Draft", "#5"],
+};
+
+async function showBrowser(
+  browser: ReactElement,
+  press?: (container: HTMLElement) => Promise<void>,
+) {
+  const flag = Object.getOwnPropertyDescriptor(globalThis, "IS_REACT_ACT_ENVIRONMENT");
+  Object.defineProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT", {
+    configurable: true,
+    value: true,
+  });
+  const container = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(container);
+  try {
+    await act(() => root.render(browser));
+    await press?.(container);
+  } finally {
+    await act(() => root.unmount());
+    container.remove();
+    if (flag) Object.defineProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT", flag);
+    else Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
+  }
+}
+
+async function switchToDraft(container: HTMLElement) {
+  const menu = container.querySelector<HTMLButtonElement>('[aria-haspopup="menu"]')!;
+  await act(() => menu.click());
+  const item = document.querySelector<HTMLElement>('[data-mate-bar-version="draft"]')!;
+  await act(() => item.click());
+}
+
+// witness: apps/web/src/zerops/browserOverApp.ts | set({ shown: { groupId, ...destination } }); → set({ shown: { groupId, url: destination.url } });
+it("MB-FULLCOPY: If a pool reassigns the host after a full-screen switch, the browser follows the Draft the person chose.", async () => {
+  const { open, close } = useBrowserOverApp.getState();
+  open("sprig", stage.url);
+  try {
+    await showBrowser(
+      createElement(MateBrowser, {
+        addresses: [stage, draft],
+        read: "ready",
+        from: application,
+        groupId: "sprig",
+        url: stage.url,
+        frameRefusal: "X-Frame-Options: SAMEORIGIN",
+        onClose: close,
+        onShow: (destination) => open("sprig", destination),
+      }),
+      switchToDraft,
+    );
+    const shown = useBrowserOverApp.getState().shown!;
+    const closed = { kind: "closed" } as const;
+    const view = (address: AppAddress, follow?: typeof closed) => {
+      const list = [stage, address];
+      return browserView(list, shown.url, "ready", application, tabCopy(shown, list), follow);
+    };
+    expect(view(draft, closed)).toEqual({ kind: "target", target: draft });
+    expect(view(nextLease, closed)).toEqual({ kind: "draft-away", number: 4, where: "closed" });
+    expect(view(nextLease)).toEqual({ kind: "reading" });
+    expect(shown).toMatchObject({ url: poolUrl, copy: draft.change });
+    open("sprig", stage.url);
+    expect(useBrowserOverApp.getState().shown).toEqual({ groupId: "sprig", url: stage.url });
+  } finally {
+    close();
+  }
+});
+
+// witness: apps/web/src/zerops/browserOverApp.ts | { shown: { ...shown, copy } } → { shown: { ...shown } }
+it("MB-WINDOWCOPY: A full-screen link keeps the first Draft that serves its page when the addresses arrive after the press.", async () => {
+  const { open, close, keepCopy } = useBrowserOverApp.getState();
+  open("sprig", poolUrl + "/orders");
+  try {
+    const shown = useBrowserOverApp.getState().shown!;
+    await showBrowser(
+      createElement(FollowingBrowser, {
+        tab: shown,
+        addresses: [draft],
+        read: "ready",
+        from: application,
+        groupId: shown.groupId,
+        frameRefusal: "X-Frame-Options: SAMEORIGIN",
+        onClose: close,
+        onShow: (destination) => open(shown.groupId, destination),
+        keepCopy: (_, copy) => keepCopy(shown, copy),
+      }),
+    );
+    const tab = useBrowserOverApp.getState().shown!;
+    expect(tabCopy(tab, [nextLease])).toEqual(draft.change);
+    expect(takePressedAddress(poolHost)).toBe(false);
+  } finally {
+    close();
+  }
+});
+
+// witness: apps/web/src/components/zerops/mateBrowser/PanelBrowser.tsx | openSite(threadRef, url, copy) → openSite(threadRef, url)
+it("MB-PANELCOPY: A panel switch keeps the chosen Draft even if the pool reassigns its host before the next render.", async () => {
+  const threadRef = scopeThreadRef(EnvironmentId.make("mate"), ThreadId.make("conversation"));
+  const panel = useRightPanelStore.getState();
+  panel.openSite(threadRef, stage.url);
+  const surfaces = () =>
+    useRightPanelStore.getState().byThreadKey[scopedThreadKey(threadRef)]!.surfaces;
+  try {
+    await showBrowser(
+      createElement(PanelBrowser, {
+        threadRef,
+        surfaces: surfaces(),
+        activeSurfaceId: "browser",
+        addresses: [draft],
+        read: "ready",
+        from: { kind: "conversation", mateProjectId: previewStageRead.project.id },
+        groupId: "sprig",
+      }),
+      switchToDraft,
+    );
+    const tab = surfaces().find((surface) => surface.kind === "browser")!;
+    expect(tabCopy(tab, [nextLease])).toEqual(draft.change);
+  } finally {
+    panel.closeSurface(threadRef, "browser");
+    takePressedAddress(poolHost);
+  }
+});
+
+// witness: apps/web/src/components/zerops/mateBrowser/mateBrowser.logic.ts | if (address.kind !== "main" && address.change?.number !== copy.number) return { kind: "reading" }; →
+it("MB-STALECOPY: While HQ still reports the old host, the browser waits when the lease already belongs to another Draft.", () => {
+  const follow = { kind: "runs", url: poolUrl } as const;
+  expect(browserView([nextLease], poolUrl, "ready", application, draft.change, follow)).toEqual({
+    kind: "reading",
+  });
+});
 
 // witness: apps/web/src/components/zerops/mateBrowser/mateBrowser.logic.ts | : addressAtUrl(addresses, url); → : addressAtUrl(addresses, new URL(url).origin);
 it("MB-ROUTED-PAGE: The browser selects the API for a page under its public path even when the site shares its domain.", () => {

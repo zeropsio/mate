@@ -1,3 +1,4 @@
+import type { AddressCopy, BrowserDestination } from "@t3tools/client-runtime/zerops/addressFirst";
 import { isBrowsableUrl } from "@t3tools/client-runtime/zerops/mateParts";
 import { create } from "zustand";
 
@@ -11,21 +12,27 @@ import { pressAddress } from "./pressedAddress";
 export interface BrowserOverApp {
   readonly groupId: string;
   readonly url?: string;
+  readonly copy?: AddressCopy;
 }
 
 interface BrowserOverAppState {
   readonly shown: BrowserOverApp | null;
-  readonly open: (groupId: string, url?: string) => void;
+  readonly open: (groupId: string, page?: string | BrowserDestination) => void;
+  readonly keepCopy: (shown: BrowserOverApp, copy: AddressCopy) => void;
   readonly close: () => void;
 }
 
 export const useBrowserOverApp = create<BrowserOverAppState>()((set) => ({
   shown: null,
-  open: (groupId, url) => {
-    if (url === undefined || !isBrowsableUrl(url)) return set({ shown: { groupId } });
-    pressAddress(url);
-    set({ shown: { groupId, url } });
+  open: (groupId, page) => {
+    const destination = typeof page === "string" ? { url: page } : page;
+    if (destination === undefined || !isBrowsableUrl(destination.url))
+      return set({ shown: { groupId } });
+    pressAddress(destination.url);
+    set({ shown: { groupId, ...destination } });
   },
+  keepCopy: (shown, copy) =>
+    set((state) => (state.shown === shown ? { shown: { ...shown, copy } } : state)),
   close: () => set({ shown: null }),
 }));
 
