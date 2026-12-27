@@ -598,6 +598,24 @@ export function createPageStills(store: DesignSessionStore): PageStillsMaker {
     return need === null ? null : { page, ...need };
   };
   const rested = () => moving !== null && moving.stillFor() >= REST_MS;
+  /**
+   * When each page's drawing last changed. A live page drawn anew (a nudge, a key held) shows
+   * itself: its picture, which nobody sees while the frame stands, waits until the drawing rests
+   * `REST_MS`, or until the view begins to move, when the frame may give way to it.
+   */
+  const changed = new Map<string, { readonly drawn: number; readonly at: number }>();
+  const changedLately = (state: DesignSession, screen: string) => {
+    const drawn = state.drawn.get(screen) ?? 0;
+    const last = changed.get(screen);
+    const at = performance.now();
+    if (last === undefined) {
+      changed.set(screen, { drawn, at: -Infinity });
+      return 0;
+    }
+    if (last.drawn !== drawn) changed.set(screen, { drawn, at });
+    const since = at - (last.drawn !== drawn ? at : last.at);
+    return since >= REST_MS ? 0 : REST_MS - since;
+  };
 
   const run = async (
     want: { readonly screen: string; readonly width: number },
@@ -687,6 +705,15 @@ export function createPageStills(store: DesignSessionStore): PageStillsMaker {
     // A tab nobody sees draws nothing: it is drawn again as it is shown (`visibilitychange`).
     if (!running || !moving || pumpQueued || document.hidden) return;
     if (moving.moving()) {
+      // The view begins to move: a live page's picture held back for its drawing to rest is made
+      // now, while its frame stands, so the page never steps back to the picture before it.
+      const state = store.getState();
+      for (const want of wants) {
+        if (making.has(want.screen) || !kept.has(want.screen)) continue;
+        const need = needs(state, want);
+        if (need?.live && need.first)
+          void run({ ...want, width: need.width }, need.page, null, true);
+      }
       pumpQueued = true;
       moving.whenStill(() => {
         pumpQueued = false;
@@ -700,6 +727,8 @@ export function createPageStills(store: DesignSessionStore): PageStillsMaker {
     const allowed =
       state.hands.length > 0 || state.drag !== null || state.gliding ? 1 : workers.length;
     let sharper = false;
+    /** The soonest a live page's held-back picture is due. */
+    let resting = Infinity;
     // Every wanted page's first picture before any sharper one.
     for (const pass of ["first", "sharper"] as const) {
       for (const want of wants) {
@@ -720,6 +749,15 @@ export function createPageStills(store: DesignSessionStore): PageStillsMaker {
         // asked again as one ends.
         if (making.size > 0 && held() + bytesAt(state, want.screen, need.width) > budget()) return;
         if (need.live) {
+          // Leaving (its frame given up, or about to be), it is made at once.
+          const wait =
+            kept.has(want.screen) && state.live.includes(want.screen)
+              ? changedLately(state, want.screen)
+              : 0;
+          if (wait > 0) {
+            resting = Math.min(resting, wait);
+            continue;
+          }
           void run(asked, need.page, null, true);
           continue;
         }
@@ -735,10 +773,10 @@ export function createPageStills(store: DesignSessionStore): PageStillsMaker {
         return;
       }
     }
-    // Sharper pictures wait for the view to rest: asked again then.
-    if (sharper && !rested()) {
+    // Sharper pictures wait for the view to rest, a live page's for its drawing to: asked again then.
+    if ((sharper && !rested()) || resting < Infinity) {
       clearTimeout(restTimer);
-      restTimer = setTimeout(pump, REST_MS);
+      restTimer = setTimeout(pump, Math.min(sharper && !rested() ? REST_MS : Infinity, resting));
     }
   };
   let restTimer: ReturnType<typeof setTimeout> | undefined;
@@ -844,7 +882,8 @@ export function createPageStills(store: DesignSessionStore): PageStillsMaker {
           now.painted !== before.painted ||
           now.hands !== before.hands ||
           now.drag !== before.drag ||
-          now.gliding !== before.gliding
+          now.gliding !== before.gliding ||
+          now.live !== before.live
         )
           pump();
       });
