@@ -20,7 +20,7 @@ import { aiKeyLine } from "./automatedMatesSettings.logic";
 import { settingDay } from "./automationParts";
 import { type NameOf, NOBODY_NAMED } from "./automationSettings.logic";
 import { IntegrationAction, IntegrationRow } from "./IntegrationRow";
-import { searchableSetting } from "./settingsSearch";
+import { AUTOMATION_ROWS } from "./settingsSearch";
 import { AppIntakeView } from "../zerops/projectAutomation/sourceForms";
 import { Text } from "~/components/ui/text";
 
@@ -40,10 +40,9 @@ export function MemberModelKeyRow() {
     <IntegrationRow
       line={MODEL_KEY_REACH}
       mark={<KeyRoundIcon />}
-      name="Key"
       open={false}
       state={{ kind: "none" }}
-      surface="settings-org-ai-key"
+      setting={AUTOMATION_ROWS.key}
     />
   );
 }
@@ -128,17 +127,15 @@ export function OrganizationKeyView({
           </>
         ) : undefined
       }
-      id={searchableSetting("automation-model-key").id}
       line={line}
       mark={<KeyRoundIcon />}
-      name="Key"
       open={editing && known}
       state={
         known || read.keys.state === "failed" || read.keys.state === "withheld"
           ? { kind: "none" }
           : { kind: "checking" }
       }
-      surface="settings-org-ai-key"
+      setting={AUTOMATION_ROWS.key}
     >
       <form
         className="grid gap-2"

@@ -1,3 +1,4 @@
+import type { AutomatedModel } from "@t3tools/shared/openCodeKeyProviders";
 import { wordStarts } from "~/lib/wordStart";
 
 export type SettingsPath =
@@ -60,13 +61,87 @@ export function settingsPageOffered(
   return !ADMIN_PAGES.has(to) || viewer.administers;
 }
 
+const automationRowId = Symbol();
+
+function automationRow<Id extends string, Surface extends string>(item: {
+  readonly id: Id;
+  readonly title: string;
+  readonly surface: Surface;
+  readonly searchTerms: readonly string[];
+  readonly rowTitle?: string;
+}) {
+  return {
+    ...item,
+    [automationRowId]: item.id,
+    to: "/settings/automation",
+    rowTitle: item.rowTitle ?? item.title,
+  } as const;
+}
+
 /**
- * Every searchable setting, in result order. This catalog is the single
- * source of truth for anchor ids and visible titles: panels render both via
- * `searchableSetting`, so a retitle (or, later, a translation pass) happens
- * here once instead of separately in the panel and the index.
+ * Automation's settings, each with the row Jump lands on: a member's row and an Admin's take the
+ * same one, so a setting Jump offers always has its row. `rowTitle`: its name on the page, where
+ * the page's group already says part of the title.
  */
-export const SETTINGS_SEARCH_ITEMS = [
+export const AUTOMATION_ROWS = {
+  key: automationRow({
+    id: "automation-model-key",
+    title: "Key",
+    surface: "settings-org-ai-key",
+    searchTerms: ["model key automated mates nebius token factory api key opencode organization"],
+  }),
+  github: automationRow({
+    id: "automation-github",
+    title: "GitHub",
+    surface: "settings-github",
+    searchTerms: ["connect github app bot issues installation automated mates"],
+  }),
+  slack: automationRow({
+    id: "automation-slack",
+    title: "Slack",
+    surface: "settings-slack",
+    searchTerms: ["automated mates tasks channel workspace"],
+  }),
+  discord: automationRow({
+    id: "automation-discord",
+    title: "Discord",
+    surface: "settings-discord",
+    searchTerms: ["automated mates tasks channel server"],
+  }),
+  model: automationRow({
+    id: "automation-model",
+    title: "Model",
+    surface: "settings-automated-model",
+    searchTerms: ["automated mates model nebius glm deepseek qwen price cheap"],
+  }),
+  limits: automationRow({
+    id: "automation-limits",
+    title: "One task stops after",
+    surface: "settings-task-limits",
+    searchTerms: ["limits per task automated mates minutes cost"],
+  }),
+  budget: automationRow({
+    id: "automation-budget",
+    title: "A month's budget",
+    rowTitle: "A month",
+    surface: "settings-monthly-budget",
+    searchTerms: ["monthly budget automated mates spent spend money"],
+  }),
+} as const;
+
+export type AutomationRow = (typeof AUTOMATION_ROWS)[keyof typeof AUTOMATION_ROWS];
+
+export function automationModelRow(model: AutomatedModel | undefined): AutomationRow {
+  const row = AUTOMATION_ROWS.model;
+  return { ...row, rowTitle: model?.name ?? row.rowTitle };
+}
+
+/**
+ * Every searchable setting, in result order. This catalog is the single source of truth for anchor
+ * ids and visible titles: panels render both via `searchableSetting` or `AUTOMATION_ROWS`, so a
+ * retitle happens here once instead of separately in the panel and the index.
+ */
+const SETTINGS_SEARCH_ITEMS = [
   {
     id: "color-scheme",
     title: "Light or dark",
@@ -292,48 +367,7 @@ export const SETTINGS_SEARCH_ITEMS = [
     to: "/settings/billing",
     searchTerms: ["credit top up payment invoice cost money price"],
   },
-  {
-    id: "automation-model-key",
-    title: "Key",
-    to: "/settings/automation",
-    searchTerms: ["model key automated mates nebius token factory api key opencode organization"],
-  },
-  {
-    id: "automation-github",
-    title: "GitHub",
-    to: "/settings/automation",
-    searchTerms: ["connect github app bot issues installation automated mates"],
-  },
-  {
-    id: "automation-slack",
-    title: "Slack",
-    to: "/settings/automation",
-    searchTerms: ["automated mates tasks channel workspace"],
-  },
-  {
-    id: "automation-discord",
-    title: "Discord",
-    to: "/settings/automation",
-    searchTerms: ["automated mates tasks channel server"],
-  },
-  {
-    id: "automation-model",
-    title: "Model",
-    to: "/settings/automation",
-    searchTerms: ["automated mates model nebius glm deepseek qwen price cheap"],
-  },
-  {
-    id: "automation-limits",
-    title: "One task stops after",
-    to: "/settings/automation",
-    searchTerms: ["limits per task automated mates minutes cost"],
-  },
-  {
-    id: "automation-budget",
-    title: "A month's budget",
-    to: "/settings/automation",
-    searchTerms: ["monthly budget automated mates spent spend money"],
-  },
+  ...Object.values(AUTOMATION_ROWS),
   {
     id: "persona-templates",
     title: "Personas to start from",
@@ -364,7 +398,7 @@ const SEARCH_ITEMS_BY_ID = Object.fromEntries(
  * spread (or pick from) this instead of restating the strings, so the catalog
  * and the rendered settings cannot drift apart.
  */
-export function searchableSetting(id: SettingsSearchItemId): {
+export function searchableSetting(id: Exclude<SettingsSearchItemId, AutomationRow["id"]>): {
   readonly id: string;
   readonly title: string;
 } {

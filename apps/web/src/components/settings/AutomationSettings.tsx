@@ -24,6 +24,7 @@ import { type GithubReturn, type NameOf, NOBODY_NAMED } from "./automationSettin
 import { GithubAppSettings } from "./GithubAppSettings";
 import { DiscordMark, IntegrationRow, SlackMark } from "./IntegrationRow";
 import { SettingsGroup, SettingsLines, SettingsPageContainer } from "./settingsLayout";
+import { AUTOMATION_ROWS, type AutomationRow } from "./settingsSearch";
 import {
   AutomatedModelView,
   DiscordSettingsView,
@@ -125,8 +126,8 @@ export function AutomationPageView({
         {github}
         {admin === null ? (
           <>
-            <WithheldRow mark={<SlackMark />} name="Slack" surface="settings-slack" />
-            <WithheldRow mark={<DiscordMark />} name="Discord" surface="settings-discord" />
+            <WithheldRow mark={<SlackMark />} setting={AUTOMATION_ROWS.slack} />
+            <WithheldRow mark={<DiscordMark />} setting={AUTOMATION_ROWS.discord} />
           </>
         ) : (
           <>
@@ -148,7 +149,7 @@ export function AutomationPageView({
       <SettingsGroup title="What works on them">
         {admin === null ? (
           <>
-            <WithheldRow mark={<CpuIcon />} name="Model" surface="settings-automated-model" />
+            <WithheldRow mark={<CpuIcon />} setting={AUTOMATION_ROWS.model} />
             <MemberModelKeyRow />
           </>
         ) : (
@@ -170,12 +171,8 @@ export function AutomationPageView({
       <SettingsGroup title="How much it may spend">
         {admin === null ? (
           <>
-            <WithheldRow
-              mark={<TimerIcon />}
-              name="One task stops after"
-              surface="settings-task-limits"
-            />
-            <WithheldRow mark={<WalletIcon />} name="A month" surface="settings-monthly-budget" />
+            <WithheldRow mark={<TimerIcon />} setting={AUTOMATION_ROWS.limits} />
+            <WithheldRow mark={<WalletIcon />} setting={AUTOMATION_ROWS.budget} />
           </>
         ) : (
           <>
@@ -191,21 +188,18 @@ export function AutomationPageView({
 /** A part HQ shows its Owner and Admins alone, as a member sees it: whose it is to set. */
 function WithheldRow({
   mark,
-  name,
-  surface,
+  setting,
 }: {
   readonly mark: ReactNode;
-  readonly name: string;
-  readonly surface: string;
+  readonly setting: AutomationRow;
 }) {
   return (
     <IntegrationRow
       line={ADMINS_ONLY}
       mark={mark}
-      name={name}
       open={false}
       state={{ kind: "none" }}
-      surface={surface}
+      setting={setting}
     />
   );
 }

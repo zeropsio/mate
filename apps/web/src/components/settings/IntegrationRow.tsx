@@ -16,6 +16,7 @@ import { LogoTile } from "../ui/logo-tile";
 import { Skeleton } from "../ui/skeleton";
 import { Text } from "../ui/text";
 import { SettingsRow } from "./settingsLayout";
+import type { AutomationRow } from "./settingsSearch";
 
 /** Where a row stands, beside its press; `none`: its line and its press say it. */
 export type IntegrationState =
@@ -54,22 +55,17 @@ export function AttentionLine({ children }: { readonly children: ReactNode }) {
 }
 
 export function IntegrationRow({
-  id,
-  surface,
+  setting,
   mark,
-  name,
   line,
   state,
   action,
   open,
   children,
 }: {
-  /** The settings search's anchor. */
-  readonly id?: string;
-  readonly surface: string;
+  readonly setting: AutomationRow;
   /** The mark on its tile: a logo or an icon, sized by the tile. */
   readonly mark: ReactNode;
-  readonly name: ReactNode;
   /** What it does, where it stands once connected, or what went wrong. */
   readonly line: ReactNode;
   readonly state: IntegrationState;
@@ -91,11 +87,11 @@ export function IntegrationRow({
           </span>
         )
       }
-      data-zerops-surface={surface}
+      data-zerops-surface={setting.surface}
       description={line}
-      id={id}
+      id={setting.id}
       lead={<LogoTile>{mark}</LogoTile>}
-      title={name}
+      title={setting.rowTitle}
     >
       <Reveal open={open}>
         {/* At the words' edge, past the tile; on a phone the row's whole width. */}

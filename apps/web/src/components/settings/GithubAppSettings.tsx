@@ -60,7 +60,7 @@ import {
   NOBODY_NAMED,
 } from "./automationSettings.logic";
 import { IntegrationAction, IntegrationProblem, IntegrationRow } from "./IntegrationRow";
-import { searchableSetting } from "./settingsSearch";
+import { AUTOMATION_ROWS } from "./settingsSearch";
 import { taskSourceProblem, workingWords } from "./taskSourcesSettings.logic";
 import { Text } from "~/components/ui/text";
 import { Card } from "~/components/ui/card";
@@ -281,10 +281,8 @@ export function GithubAppView({
     <>
       <IntegrationRow
         action={press}
-        id={searchableSetting("automation-github").id}
         line={line}
         mark={<GithubIcon />}
-        name="GitHub"
         open={open && section.kind === "apps"}
         state={
           section.kind === "reading"
@@ -293,7 +291,7 @@ export function GithubAppView({
               ? { kind: "on", words: "Connected" }
               : { kind: "none" }
         }
-        surface="settings-github"
+        setting={AUTOMATION_ROWS.github}
       >
         {section.kind === "apps" ? (
           <>

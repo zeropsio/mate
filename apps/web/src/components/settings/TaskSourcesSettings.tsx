@@ -59,7 +59,7 @@ import {
   type IntegrationState,
 } from "./IntegrationRow";
 import { SettingsRow } from "./settingsLayout";
-import { searchableSetting } from "./settingsSearch";
+import { AUTOMATION_ROWS, automationModelRow, type AutomationRow } from "./settingsSearch";
 import {
   connectKeyProblem,
   connectKeysReady,
@@ -255,7 +255,6 @@ export function SlackSettingsView({
           setting={setting}
         />
       }
-      id={searchableSetting("automation-slack").id}
       line={
         refused && taskSourceProblem(read.action) === null ? (
           <AttentionLine>{SLACK_SIGNATURE_REFUSED}</AttentionLine>
@@ -271,14 +270,13 @@ export function SlackSettingsView({
         )
       }
       mark={<SlackMark />}
-      name="Slack"
       open={open && view !== null}
       state={
         refused
           ? { kind: "refused", words: "Messages refused" }
           : sourceState(setting, (held) => held.connected)
       }
-      surface="settings-slack"
+      setting={AUTOMATION_ROWS.slack}
     >
       {view === null ? null : view.connected ? (
         <ManagePanel
@@ -587,7 +585,6 @@ export function DiscordSettingsView({
           setting={setting}
         />
       }
-      id={searchableSetting("automation-discord").id}
       line={sourceLine(
         read,
         setting,
@@ -596,10 +593,9 @@ export function DiscordSettingsView({
         "the Discord application",
       )}
       mark={<DiscordMark />}
-      name="Discord"
       open={open && view !== null}
       state={sourceState(setting, (held) => held.connected)}
-      surface="settings-discord"
+      setting={AUTOMATION_ROWS.discord}
     >
       {view === null ? null : view.connected ? (
         <ManagePanel
@@ -791,10 +787,8 @@ export function TaskLimitsView({ controls }: { readonly controls: Controls<"hqTa
       between={<Text variant="remark">min or $</Text>}
       controls={controls}
       fields={["minutes", "costUsd"]}
-      id={searchableSetting("automation-limits").id}
       mark={<TimerIcon />}
-      name="One task stops after"
-      surface="settings-task-limits"
+      setting={AUTOMATION_ROWS.limits}
       what="the limits per task"
     />
   );
@@ -833,15 +827,13 @@ export function MonthlyBudgetView({ controls }: { readonly controls: Controls<"h
       }
       controls={controls}
       fields={["monthlyBudgetUsd"]}
-      id={searchableSetting("automation-budget").id}
       line={
         spend?.reached === true ? (
           <AttentionLine>Spent: no task starts until next month or a higher budget</AttentionLine>
         ) : undefined
       }
       mark={<WalletIcon />}
-      name="A month"
-      surface="settings-monthly-budget"
+      setting={AUTOMATION_ROWS.budget}
       what="the monthly budget"
     />
   );
@@ -863,11 +855,9 @@ function TaskLimitSetting({
   fields,
   before,
   between,
-  id,
   line,
   mark,
-  name,
-  surface,
+  setting: row,
   what,
 }: {
   readonly controls: Controls<"hqTaskLimits">;
@@ -876,12 +866,10 @@ function TaskLimitSetting({
   readonly before?: ReactNode;
   /** The words between two fields. */
   readonly between?: ReactNode;
-  readonly id?: string;
   /** What the row says under its name once known; nothing where its fields say it all. */
   readonly line?: ReactNode;
   readonly mark: ReactNode;
-  readonly name: string;
-  readonly surface: string;
+  readonly setting: AutomationRow;
   /** What the record is, as its failure line names it. */
   readonly what: string;
 }) {
@@ -996,11 +984,11 @@ function TaskLimitSetting({
           </span>
         )
       }
-      data-zerops-surface={surface}
+      data-zerops-surface={row.surface}
       description={said}
-      id={id}
+      id={row.id}
       lead={<LogoTile>{mark}</LogoTile>}
-      title={name}
+      title={row.rowTitle}
     >
       {problems.length === 0 ? null : <div className="ps-13.5 pe-2.5 pb-3">{problems}</div>}
     </SettingsRow>
@@ -1075,13 +1063,11 @@ export function AutomatedModelView({
           </>
         )
       }
-      id={searchableSetting("automation-model").id}
       line={line}
       mark={<CpuIcon />}
-      name={currentOffer?.name ?? "Model"}
       open={open && held !== null}
       state={{ kind: "none" }}
-      surface="settings-automated-model"
+      setting={automationModelRow(currentOffer)}
     >
       <Text render={<p />} variant="note" id={groupId}>
         What automated Mates run each new task on. A task at work keeps its model.
