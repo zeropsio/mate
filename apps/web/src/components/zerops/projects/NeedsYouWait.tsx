@@ -169,7 +169,7 @@ export function NeedsYouWait({
     return <MergeAskedWait change={merge} entry={entry} go={go} />;
   if (entry.kind === "one" && entry.item.kind === "old-key")
     return <OldKeyWait entry={entry} oldKey={entry.item.oldKey} />;
-  if (entry.kind === "one" && entry.item.kind === "installation")
+  if (entry.kind === "one" && entry.item.kind === "installation" && !entry.item.unclear)
     return <InstallationWait entry={entry} installationId={entry.item.installationId} />;
   return (
     <WaitRow
@@ -357,7 +357,7 @@ function InstallationWait({
   readonly entry: Extract<NeedsYouEntry, { readonly kind: "one" }>;
   readonly installationId: number;
 }) {
-  const { working, words, accept } = useInstallationAccept(installationId);
+  const { working, busy, words, accept } = useInstallationAccept(installationId);
   return (
     <WaitRow
       face={<CardWaitFace wait={entry} />}
@@ -366,7 +366,7 @@ function InstallationWait({
         <Button
           aria-busy={working || undefined}
           aria-label={projectWaitLabel(entry)}
-          disabled={working}
+          disabled={busy}
           onClick={accept}
           size="sm"
           variant="secondary"
@@ -419,8 +419,8 @@ function useGoTo(openMate: OpenMateIn, askMate: AskMateIn, handOver: HandOverMat
           { from },
         );
       case "old-key":
-      case "installation":
         return;
+      case "installation":
       case "model-key":
         return void navigate({ to: "/settings/automation" });
       case "mate-key":

@@ -49,6 +49,18 @@ export interface WaitingRowFacts {
     }
   >;
   readonly appNames: ReadonlyMap<string, string>;
+  /** The GitHub accounts more than one waiting installation is on (`sharedAccountsOf`). */
+  readonly sharedAccounts: ReadonlySet<string>;
+}
+
+/** The GitHub accounts that more than one of `items` waits on: their rows read the same. */
+export function sharedAccountsOf(
+  items: ReadonlyArray<{ readonly kind: string; readonly account?: string }>,
+): ReadonlySet<string> {
+  const accounts = items.flatMap(({ kind, account }) =>
+    kind === "installation" && account !== undefined ? [account] : [],
+  );
+  return new Set(accounts.filter((account, index) => accounts.indexOf(account) !== index));
 }
 
 /** The task a Mate is on, as navigation names it. */
@@ -78,7 +90,7 @@ export function waitingRowOf(item: NeedsYouItem, facts: WaitingRowFacts): Waitin
 
 function rowOf(
   item: NeedsYouItem,
-  { mates, faceOf, crews, appNames }: WaitingRowFacts,
+  { mates, faceOf, crews, appNames, sharedAccounts }: WaitingRowFacts,
 ): WaitingItem {
   const projectId = "projectId" in item ? item.projectId : null;
   const view = projectId === null ? undefined : mates.get(projectId);
@@ -91,6 +103,8 @@ function rowOf(
           projectId,
           item.kind === "crew" ? item.need : null,
           item.sourceKey,
+          // The same proposal in two conversations waits on two cards.
+          item.kind === "schedule" ? item.threadId : null,
         ]);
   // HQ names a Mate's environment also where this browser has never connected to it: what it asks
   // then opens in place too.
@@ -170,6 +184,7 @@ function rowOf(
       kind: "installation",
       installationId: Number(item.sourceKey),
       account: item.account,
+      unclear: item.account === undefined || sharedAccounts.has(item.account),
     };
   if (item.kind === "model-key")
     return {

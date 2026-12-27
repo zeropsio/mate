@@ -4,11 +4,16 @@ import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
 
 import { engineDatabase } from "../testing/fixtures.ts";
-import { NO_PROPOSALS, readScheduleAsks } from "./scheduleAsks.ts";
+import { NO_PROPOSALS, readScheduleAsks, type ScheduleProposals } from "./scheduleAsks.ts";
 
 const conversation = ConversationId.make("main");
 
-const said = (seq: number, kind: "note" | "person", text: string) =>
+const said = (
+  seq: number,
+  kind: "note" | "person",
+  text: string,
+  { id = seq, body = {}, whole }: { id?: number; body?: object; whole?: string } = {},
+) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
     yield* sql`
@@ -18,16 +23,21 @@ const said = (seq: number, kind: "note" | "person", text: string) =>
     yield* sql`
       INSERT INTO engine_item (item_id, conversation_id, run_id, kind, state, by_json, body_json,
         opened_seq, rev, at)
-      VALUES (${`i-${seq}`}, ${conversation}, 'r', ${kind}, 'closed',
+      VALUES (${`i-${id}`}, ${conversation}, 'r', ${kind}, 'closed',
         ${JSON.stringify({ kind: kind === "note" ? "mate" : "person" })},
-        ${JSON.stringify({ kind, text })}, ${seq}, ${seq}, ${seq * 1000})
+        ${JSON.stringify({ kind, text, ...body })}, ${id}, ${seq}, ${id * 1000})
+      ON CONFLICT DO UPDATE SET body_json = excluded.body_json, rev = excluded.rev
     `;
+    if (whole !== undefined)
+      yield* sql`INSERT INTO engine_item_detail (item_id, body) VALUES (${`i-${id}`}, ${whole})`;
   });
+
+const names = ({ open }: ScheduleProposals) => open.map(({ name }) => name);
 
 const asks = (name: string) =>
   `Here it is.\n\n\`\`\`schedule-ask\n${JSON.stringify({ title: name, name, brief: "Do it.", every: "week", day: "monday", at: "9:00" })}\n\`\`\`\n`;
 
-// witness: apps/server/src/engine/read/scheduleAsks.ts | AND rev > ${held.upTo} → AND rev > 0
+// witness: apps/server/src/engine/read/scheduleAsks.ts | AND i.rev > ${held.upTo} → AND i.rev > 0
 it.effect(
   "RS-SCHEDULEASKS: A conversation's proposed schedules are read by name, rule and time, one stays open while the person writes of anything else and goes at their Not now, and a reader that names its place reads only what came after it; breaks: Needs you keeps a schedule the person refused, or loses one at the next message",
   () =>
@@ -45,19 +55,59 @@ it.effect(
       );
       yield* said(3, "person", "What does the first one do?");
       yield* said(4, "person", "Not now: no schedule for “Tidy up”.\nMaybe later.");
-      // Held without the first: a reader at its place does not see that one again.
+      // Held as if the first was never read: a reader at its place does not see that one again.
       const later = yield* readScheduleAsks(conversation, {
         ...first,
-        open: first.open.slice(1),
+        said: new Map([...first.said].slice(1)),
       });
       assert.deepStrictEqual([later.open, later.upTo], [[], 4]);
       yield* said(5, "note", asks("Tidy up"));
       assert.deepStrictEqual((yield* readScheduleAsks(conversation, later)).open, []);
       yield* said(6, "note", asks("Back up"));
-      const last = yield* readScheduleAsks(conversation, { ...later, open: first.open });
-      assert.deepStrictEqual(
-        last.open.map(({ name }) => name),
-        ["Check the orders", "Back up"],
-      );
+      const last = yield* readScheduleAsks(conversation, NO_PROPOSALS);
+      assert.deepStrictEqual(names(last), ["Check the orders", "Back up"]);
+    }).pipe(Effect.provide(engineDatabase())),
+);
+
+// witness: apps/server/src/engine/read/scheduleAsks.ts | if (text === null || gone === 1) said.delete(id); → if (text === null) said.delete(id);
+it.effect(
+  "RS-SCHEDULETAKENBACK: A Not now its person took back, one that moved into a later message and one refused before its run began no longer set the schedule aside, also where the reader counted them before; breaks: the card asks again and Needs you says nothing",
+  () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const notNow = "Not now: no schedule for “Tidy up”.";
+      yield* said(1, "note", asks("Tidy up"));
+      yield* said(2, "person", notNow, { body: { delivery: { state: "queued" } } });
+      const aside = yield* readScheduleAsks(conversation, NO_PROPOSALS);
+      assert.deepStrictEqual(names(aside), []);
+      yield* sql`
+        INSERT INTO engine_run (run_id, conversation_id, ordinal, seq, rev, trigger_json,
+          principal_json, state, maintenance, end_json, queued_at)
+        VALUES ('r', ${conversation}, 1, 1, 1, '{}', '{}', 'ended', 0, '{"kind":"failed"}', 1)
+      `;
+      for (const [index, body] of [
+        { delivery: { state: "delivered" }, takenBack: true },
+        { delivery: { state: "unknown" }, movedTo: "i-9" },
+        { delivery: { state: "refused" } },
+      ].entries()) {
+        yield* said(3 + index, "person", notNow, { id: 2, body });
+        assert.deepStrictEqual(names(yield* readScheduleAsks(conversation, aside)), ["Tidy up"]);
+      }
+      // Refused by a run that worked: its words stand in the conversation.
+      yield* sql`UPDATE engine_run SET started_at = 1`;
+      assert.deepStrictEqual(names(yield* readScheduleAsks(conversation, aside)), []);
+    }).pipe(Effect.provide(engineDatabase())),
+);
+
+// witness: apps/server/src/engine/read/scheduleAsks.ts | COALESCE(d.body, json_extract(i.body_json, '$.text')) AS text → json_extract(i.body_json, '$.text') AS text
+it.effect(
+  "RS-SCHEDULEWHOLE: A schedule at the end of a message longer than its record's body is read, and one shown inside a longer fence is none; breaks: a card waits in the conversation and no row says so, or a row leads to no card",
+  () =>
+    Effect.gen(function* () {
+      yield* said(1, "note", "Long.", { whole: `Long.\n${asks("Back up")}` });
+      yield* said(2, "note", `\`\`\`\`md\n${asks("Shown")}\`\`\`\`\n`);
+      assert.deepStrictEqual(names(yield* readScheduleAsks(conversation, NO_PROPOSALS)), [
+        "Back up",
+      ]);
     }).pipe(Effect.provide(engineDatabase())),
 );

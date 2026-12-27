@@ -19,7 +19,6 @@ import {
 } from "@t3tools/contracts";
 import { rowKind } from "@t3tools/shared/conversationKind";
 import { linkFrameBytes, MATE_LINK_FRAME_MAX } from "@t3tools/shared/mateLink";
-import { organizationKeyRefuser } from "@t3tools/shared/openCodeKeyProviders";
 import { resolvePrimaryConversation } from "@t3tools/shared/primaryConversation";
 import type { EngineChat } from "./engineOverview.ts";
 
@@ -97,10 +96,12 @@ export function mateAttentionOf(
     for (const each of asked) repos.push({ ...each, threadId: thread.id });
     for (const { key, ...proposal } of chat.schedules ?? [])
       schedules.push({ id: key, threadId: thread.id, ...proposal });
-    const refuser = organizationKeyRefuser(thread.session?.lastError)?.id;
-    const refusedAt = thread.latestTurn?.completedAt ?? thread.updatedAt;
-    if (refuser !== undefined && (refused.get(refuser)?.since ?? "") < refusedAt)
-      refused.set(refuser, { provider: refuser, since: refusedAt });
+    const { refusedKey } = chat;
+    if (
+      refusedKey !== undefined &&
+      (refused.get(refusedKey.provider)?.since ?? "") < refusedKey.since
+    )
+      refused.set(refusedKey.provider, refusedKey);
     const kind = rowKind(state);
     if (kind === "working") working += 1;
     if (isQuestionKind(kind)) {

@@ -22,6 +22,7 @@ import {
   type ConversationRow,
   type ConversationRowState,
   type CrewSnapshot,
+  type MateAttentionRefusedKey,
   type MateAttentionRepo,
   type OrchestrationLatestTurn,
   type OrchestrationSession,
@@ -34,11 +35,13 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
 import { firstLineWords, messagePreviewText } from "@t3tools/shared/messagePreview";
+import { organizationKeyRefuser } from "@t3tools/shared/openCodeKeyProviders";
 import { taskQuestionOf } from "@t3tools/shared/taskQuestion";
 import { userAskPreviewText } from "@t3tools/shared/userAsk";
 
 import {
   attributedLine,
+  brokeOffLine,
   conversationRowOf,
   NO_PROPOSALS,
   pauseOf,
@@ -335,7 +338,19 @@ export interface EngineChat {
   readonly repos?: ReadonlyArray<Omit<MateAttentionRepo, "threadId">>;
   /** The schedules it proposes on cards nobody set aside, where the attention read them. */
   readonly schedules?: ReadonlyArray<ScheduleProposal>;
+  /** The provider that refused the organization's key in its last ended run, also while the next one runs. */
+  readonly refusedKey?: MateAttentionRefusedKey;
 }
+
+const refusedKeyOf = ({
+  lastEnded,
+  updatedAt,
+}: ConversationView): Pick<EngineChat, "refusedKey"> => {
+  const refuser = organizationKeyRefuser(brokeOffLine(lastEnded?.end ?? null));
+  return refuser === undefined
+    ? {}
+    : { refusedKey: { provider: refuser.id, since: iso(lastEnded?.endedAt ?? updatedAt) } };
+};
 
 /** The view's open questions about a repository's GitHub, which HQ asks whoever may answer. */
 const reposOf = (view: ConversationView): Pick<EngineChat, "repos"> => {
@@ -458,7 +473,7 @@ export const engineAttentionReads = (engine: MateEngineService) => {
   const read = new Map<ConversationId, SendCards>();
   const proposed = new Map<ConversationId, ScheduleProposals>();
   const chatOf = (view: ConversationView): Effect.Effect<EngineChat> => {
-    const chat = { ...engineChatOf(view), ...reposOf(view) };
+    const chat = { ...engineChatOf(view), ...reposOf(view), ...refusedKeyOf(view) };
     // A crewmate speaks through the crew: its cards are not the person's chats'.
     if (view.archived || view.agent?.profile.kind === "crewmate") return Effect.succeed(chat);
     const id = view.conversationId;

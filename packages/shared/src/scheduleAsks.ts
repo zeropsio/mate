@@ -4,13 +4,11 @@
  *
  * Pure: no I/O.
  */
-import { agentCard, type ScheduleAsk } from "./agentCards.ts";
-
-const FENCE = /```schedule-ask[^\n]*\n([\s\S]*?)```/gu;
+import { cardsOfKind, type ScheduleAsk } from "./agentCards.ts";
 
 /** The schedules an agent's message proposes, a card that does not read left out. */
 export const scheduleAsksIn = (text: string): ReadonlyArray<ScheduleAsk> =>
-  [...text.matchAll(FENCE)].flatMap((match) => agentCard("schedule-ask", match[1] ?? "") ?? []);
+  cardsOfKind("schedule-ask", text);
 
 /** What the Mate is told of a Not now: the schedule it proposed, by its name. */
 export function scheduleAskNotNowWords(ask: Pick<ScheduleAsk, "name">): string {

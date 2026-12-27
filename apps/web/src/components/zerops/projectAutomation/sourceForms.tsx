@@ -634,7 +634,8 @@ export function AppSchedulesView({
 
 /**
  * A new schedule's form: its name, how often and when, in which time zone, and its brief; filled
- * in from `initial` where there is one.
+ * in from `initial` where there is one, whose name stands: by it the Mate's card, and HQ, know the
+ * schedule as made.
  */
 function ScheduleForm({
   name,
@@ -676,7 +677,7 @@ function ScheduleForm({
             timeZone: timeZone.trim(),
           },
         });
-        setTitle("");
+        if (initial === undefined) setTitle("");
         setBrief("");
       }}
     >
@@ -684,6 +685,7 @@ function ScheduleForm({
         <TextField
           label={`${name}'s new schedule`}
           onChange={setTitle}
+          readOnly={initial !== undefined}
           value={title}
           width="w-48"
         />

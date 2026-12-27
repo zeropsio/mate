@@ -15,7 +15,7 @@ import { ownChiefCandidateAtom } from "~/zerops/useZeropsCandidates";
 import { useMateRows } from "~/zerops/useMateRows";
 import { needsYouList, waitingNextKey, type WaitingItem } from "~/zerops/waiting.logic";
 import { waitingProjectId } from "~/zerops/waitingKinds";
-import { waitingRowOf, type WaitingRowFacts } from "~/zerops/waitingRow";
+import { sharedAccountsOf, waitingRowOf, type WaitingRowFacts } from "~/zerops/waitingRow";
 
 /**
  * Give each owner item its web row without changing its membership, newest first within each Mate.
@@ -94,6 +94,7 @@ export function useViewerWaits(
       faceOf: (id) => ({ name: rowName(mateRows, id), ...rowFace(mateRows, id) }),
       crews: crewViews,
       appNames: new Map(apps?.map((app) => [app.id, app.name])),
+      sharedAccounts: sharedAccountsOf(needs.items),
     };
     const rank = new Map(order.map((id, index) => [id, index]));
     const rankOf = (item: NeedsYouItem) =>

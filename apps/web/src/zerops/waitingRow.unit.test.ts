@@ -3,7 +3,7 @@ import { expect, it } from "vite-plus/test";
 
 import { isOrgWait, needsYouEntries, needsYouList } from "~/zerops/waiting.logic";
 import { needsYouRow, waitingAct } from "~/zerops/waitingKinds";
-import { waitingRowOf, type WaitingRowFacts } from "~/zerops/waitingRow";
+import { sharedAccountsOf, waitingRowOf, type WaitingRowFacts } from "~/zerops/waitingRow";
 
 const since = "2026-01-15T08:15:00.000Z";
 const facts: WaitingRowFacts = {
@@ -19,6 +19,7 @@ const facts: WaitingRowFacts = {
   faceOf: () => ({ name: "Juno", tint: "olive", shape: "hexagon" }),
   crews: new Map(),
   appNames: new Map([["tea", "Tea"]]),
+  sharedAccounts: new Set(),
 };
 const asked = (
   kind: "answer" | "merge" | "take",
@@ -218,10 +219,24 @@ it("CDS-ORGWAITS: What waits in the organization names the GitHub account to acc
   expect(rows[0]).toMatchObject({ installationId: 7, since });
   expect(rows.map((row) => needsYouRow(row))).toEqual([
     { title: "leaf-labs added Mate on GitHub and waits for your OK", word: "Accept" },
-    { title: "A GitHub account added Mate and waits for your OK", word: "Accept" },
+    { title: "A GitHub account added Mate and waits for your OK", word: "Open" },
     { title: "Nebius Token Factory refused the organization's API key", word: "Replace" },
   ]);
   expect(needsYouEntries(needsYouList(rows)).map(isOrgWait)).toEqual([true, true, true]);
+});
+
+// witness: apps/web/src/zerops/waitingRow.ts | unclear: item.account === undefined || sharedAccounts.has(item.account), → unclear: item.account === undefined,
+it("CDS-SAMEACCOUNT: Two installations that wait on one GitHub account are opened in Settings, which names their apps, and one that stands alone is accepted in place; breaks: an Owner accepts one of two rows that read the same, not knowing which app they let in", () => {
+  const items = ["leaf-labs", "leaf-labs", "acme"].map(
+    (account, index) =>
+      ({ kind: "installation", sourceKey: String(index), account, since }) as const,
+  );
+  const read = { ...facts, sharedAccounts: sharedAccountsOf(items) };
+  expect(items.map((item) => needsYouRow(waitingRowOf(item, read)).word)).toEqual([
+    "Open",
+    "Open",
+    "Accept",
+  ]);
 });
 
 // witness: apps/web/src/zerops/waitingKinds.ts | return `${name} proposes a schedule: ${schedule.name}${when}`; → return `${name} proposes a schedule: ${schedule.name}`;
@@ -235,12 +250,18 @@ it("CDS-MATEOWNWAITS: A proposed schedule says whose it is, its name and when it
   const rule = { every: "week", day: 1, at: "09:00" } as const;
   const rows = [
     waitingRowOf({ ...schedule, name: "Check the orders", rule, since }, facts),
+    waitingRowOf(
+      { ...schedule, threadId: "two", name: "Tidy", rule: { ...rule, timeZone: "Asia/Tokyo" } },
+      facts,
+    ),
     waitingRowOf({ ...schedule, name: "Check the orders" }, facts),
     waitingRowOf({ kind: "mate-key", projectId: "juno", sourceKey: "juno" }, facts),
   ];
   expect(rows[0]).toMatchObject({ mate: { projectId: "juno", threadId: "main" }, since });
+  expect(rows[0]!.key).not.toBe(rows[1]!.key);
   expect(rows.map((row) => needsYouRow(row))).toEqual([
     { title: "Juno proposes a schedule: Check the orders, every Monday 09:00", word: "Review" },
+    { title: "Juno proposes a schedule: Tidy, every Monday 09:00, Asia/Tokyo", word: "Review" },
     { title: "Juno proposes a schedule: Check the orders", word: "Review" },
     { title: "Zerops refused Juno's key. Hand it over to connect it again", word: "Hand over" },
   ]);

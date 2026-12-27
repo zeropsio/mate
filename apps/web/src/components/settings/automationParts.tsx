@@ -225,6 +225,7 @@ export function TextField({
   value,
   onChange,
   describedBy,
+  readOnly = false,
   width = "min-w-40 flex-1",
 }: {
   readonly label: string;
@@ -232,6 +233,7 @@ export function TextField({
   readonly onChange: (value: string) => void;
   /** The line under the form that explains the field. */
   readonly describedBy?: string;
+  readonly readOnly?: boolean;
   readonly width?: string;
 }) {
   const id = useId();
@@ -245,6 +247,7 @@ export function TextField({
         onChange={(event) => {
           onChange(event.target.value);
         }}
+        readOnly={readOnly}
         size="sm"
         spellCheck={false}
         value={value}

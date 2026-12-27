@@ -47,7 +47,7 @@ export type SettingValue<T> =
 
 export interface TaskSourceSettingRead<T> {
   readonly setting: SettingValue<T>;
-  readonly action: AutomationAction<TaskSourceWrite["kind"]>;
+  readonly action: TaskWriteAction;
   /** The webhook made from this screen, with its secret, while it stays open; else `null`. */
   readonly revealed: HqWebhookView | null;
 }
@@ -84,7 +84,11 @@ function writeAction(
       (fact.kind === "known" &&
         fact.revision.kind === "mate-link" &&
         fact.revision.sequence > request.value.after));
-  return action.kind === "done" && !shown ? { kind: "working", verb } : action;
+  const stands: TaskWriteAction =
+    action.kind === "done" && !shown ? { kind: "working", verb } : action;
+  return write.kind === "github-accept"
+    ? { ...stands, installationId: write.installationId }
+    : stands;
 }
 
 /** A write whose answer never came: HQ may hold it, and the Board says so once it hears. */
@@ -182,6 +186,8 @@ interface AppTaskWritesKey {
 export type TaskWriteAction = AutomationAction<TaskSourceWrite["kind"]> & {
   /** Which HQ question the task-message was written for, even after a refusal. */
   readonly askedAt?: string;
+  /** Which GitHub installation the `github-accept` accepts. */
+  readonly installationId?: number;
 };
 
 /**

@@ -7,10 +7,7 @@ import {
   ThreadId,
 } from "@t3tools/contracts";
 import { linkFrameBytes, MATE_LINK_FRAME_MAX } from "@t3tools/shared/mateLink";
-import {
-  OPENCODE_KEY_PROVIDERS,
-  openCodeKeyRefusedWords,
-} from "@t3tools/shared/openCodeKeyProviders";
+import { OPENCODE_KEY_PROVIDERS } from "@t3tools/shared/openCodeKeyProviders";
 import * as Schema from "effect/Schema";
 
 import type { EngineChat } from "../engineOverview.ts";
@@ -184,34 +181,23 @@ it("HO32: Each attention list holds at most its bound of entries and the value i
   }
 });
 
-// witness: apps/server/src/zerops/zeropsAttentionValue.ts | (refused.get(refuser)?.since ?? "") < refusedAt → (refused.get(refuser)?.since ?? "") > refusedAt
+// witness: apps/server/src/zerops/zeropsAttentionValue.ts | (refused.get(refusedKey.provider)?.since ?? "") < refusedKey.since → (refused.get(refusedKey.provider)?.since ?? "") > refusedKey.since
 it("HO-PROPOSED: The attention lists the schedules its chats propose, and each provider that refused the organization's key once, at the last refusal; breaks: Needs you says nothing of a proposed schedule, or the organization's dead key stands as good because an older refusal is older than the key", () => {
   const rule = { every: "day" as const, at: "03:00" };
-  const refusedAt = (id: string, at: string, automated: boolean) =>
-    chat(id, {
-      latestTurn: turn("t-" + id, "error", at),
-      session: {
-        threadId: id,
-        providerName: "opencode",
-        runtimeMode: "full-access",
-        activeTurnId: null,
-        updatedAt: at,
-        status: "error",
-        lastError: openCodeKeyRefusedWords(OPENCODE_KEY_PROVIDERS[0]!, automated),
-      },
-    });
+  const provider = OPENCODE_KEY_PROVIDERS[0]!.id;
+  const refusedAt = (id: string, since: string) => ({
+    ...chat(id),
+    refusedKey: { provider, since },
+  });
   const { schedules, refusedKeys } = attentionOf([
-    refusedAt("newer", minute(5), true),
-    refusedAt("older", minute(3), true),
-    refusedAt("own-key", minute(9), false),
+    refusedAt("newer", minute(5)),
+    refusedAt("older", minute(3)),
     {
       ...chat("proposes", {}),
       schedules: [{ key: "k1", name: "Nightly", rule, since: minute(1) }],
     },
   ]);
-  assert.deepStrictEqual(refusedKeys, [
-    { provider: OPENCODE_KEY_PROVIDERS[0]!.id, since: minute(5) },
-  ]);
+  assert.deepStrictEqual(refusedKeys, [{ provider, since: minute(5) }]);
   assert.deepStrictEqual(schedules, [
     { id: "k1", threadId: ThreadId.make("proposes"), name: "Nightly", rule, since: minute(1) },
   ]);

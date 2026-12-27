@@ -35,6 +35,9 @@ const CONTINUES: Readonly<Record<string, string>> = {
   put_live: "Putting a project live",
   deploy_key: "Setting up a deploy key",
   service_restarts: "Restarting services",
+  repo_connect: "Connecting a repository to GitHub",
+  repo_follow: "Bringing in a repository",
+  mate_services: "Setting up a Mate's services",
   access: "Changing access",
   proposal_effect: "What you approved",
 };

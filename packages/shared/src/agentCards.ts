@@ -526,6 +526,17 @@ function cardFences(lines: ReadonlyArray<string>): ReadonlyArray<CardFence> {
 const mayHoldCard = (answer: string): boolean =>
   /(?:crew|schedule|picture)-(?:ask|run)/u.test(answer);
 
+/** The cards of one kind an answer holds, in its order; one that does not read is left out. */
+export const cardsOfKind = <Kind extends AgentCardKind>(
+  kind: Kind,
+  answer: string,
+): ReadonlyArray<AgentCards[Kind]> =>
+  mayHoldCard(answer)
+    ? cardFences(answer.split("\n")).flatMap((fence) =>
+        fence.kind === kind ? (agentCard(kind, fence.source) ?? []) : [],
+      )
+    : [];
+
 /** One of an answer's cards: its kind, and why it did not draw; `null` for one that did. */
 export interface AnsweredCard {
   readonly kind: AgentCardKind;

@@ -1349,6 +1349,8 @@ export const HqWaitRule = Schema.Struct({
   day: Schema.optionalKey(Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 6 }))),
   /** `HH:MM`, 24-hour. */
   at: Schema.String,
+  /** Absent where the Mate named none: it runs in the zone of the person who makes it. */
+  timeZone: Schema.optionalKey(Schema.String),
 });
 export type HqWaitRule = typeof HqWaitRule.Type;
 /** What waits for the reader in an application (`waits:<appId>`), the sign-ins of its Mates included. */

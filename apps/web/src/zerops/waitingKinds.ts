@@ -63,7 +63,10 @@ function repoAskWords({ name, repo }: WaitingMate): string {
 function scheduleAskWords({ name, schedule }: WaitingMate): string {
   if (schedule === undefined) return `${name} proposes a schedule`;
   const { rule } = schedule;
-  const when = rule === undefined ? "" : `, ${scheduleDays(rule)} ${rule.at}`;
+  const when =
+    rule === undefined
+      ? ""
+      : `, ${scheduleDays(rule)} ${[rule.at, rule.timeZone].filter(Boolean).join(", ")}`;
   return `${name} proposes a schedule: ${schedule.name}${when}`;
 }
 
@@ -529,12 +532,12 @@ const KINDS: { readonly [K in Kind]: WaitKind<ItemOf<K>> } = {
     place: () => "your organization",
     soon: () => SOON.asked,
     phrase: ({ account }) => `Accept ${account ?? "a GitHub account"}`,
-    row: ({ account }) => ({
+    row: ({ account, unclear }) => ({
       title:
         account === undefined
           ? "A GitHub account added Mate and waits for your OK"
           : `${account} added Mate on GitHub and waits for your OK`,
-      word: NEED_WORDS.accept,
+      word: unclear ? NEED_WORDS.open : NEED_WORDS.accept,
     }),
   },
   "model-key": {

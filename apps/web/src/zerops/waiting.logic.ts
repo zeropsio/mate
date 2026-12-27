@@ -306,6 +306,8 @@ export type WaitingItem = {
       readonly key: string;
       readonly installationId: number;
       readonly account?: string | undefined;
+      /** Its row cannot tell it from another: it is accepted in Settings, which names its app. */
+      readonly unclear: boolean;
     }
   /** The organization's key a model provider refuses, by the provider's name. */
   | { readonly kind: "model-key"; readonly key: string; readonly provider: string }

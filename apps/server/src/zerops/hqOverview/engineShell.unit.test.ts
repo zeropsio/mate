@@ -18,6 +18,10 @@ import {
 import { rowKind } from "@t3tools/shared/conversationKind";
 import { leaseMayBeOfApp } from "@t3tools/shared/hqChanges";
 import { conversationOfBranch } from "@t3tools/shared/primaryConversation";
+import {
+  OPENCODE_KEY_PROVIDERS,
+  openCodeKeyRefusedWords,
+} from "@t3tools/shared/openCodeKeyProviders";
 import { resolveThreadStatus } from "@t3tools/shared/threadStatus";
 
 import {
@@ -515,6 +519,21 @@ it.effect(
       );
       const [named] = mateAttentionOf(yield* repos.threadsOf(), undefined, source).repos ?? [];
       assert.deepInclude(named, { id: "q1", threadId: thread, on: "origin", repo: "shop", url });
+
+      // The refusal of its last run stands while the next one works.
+      const refusal = openCodeKeyRefusedWords(OPENCODE_KEY_PROVIDERS[0]!, true);
+      const again = engineAttentionReads(
+        liveEngine([
+          view({
+            lastEnded: ended(1, { kind: "failed", reason: refusal, next: null }),
+            activeRun: run(2),
+          }),
+        ]),
+      );
+      assert.deepStrictEqual(
+        mateAttentionOf(yield* again.threadsOf(), undefined, source).refusedKeys,
+        [{ provider: OPENCODE_KEY_PROVIDERS[0]!.id, since: "2026-10-07T10:05:00.000Z" }],
+      );
 
       const done = view({ lastEnded: ended(1, { kind: "completed" }) });
       const results = mateAttentionOf(

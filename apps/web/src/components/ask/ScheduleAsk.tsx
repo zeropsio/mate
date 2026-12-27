@@ -19,6 +19,7 @@ import { useComposerDraftStore } from "~/composerDraftStore";
 import { useMediaQuery } from "~/hooks/useMediaQuery";
 import type { ChatMessage } from "~/types";
 import { useAddAutomatedMates } from "~/zerops/newMate";
+import { scheduleAsksSetAside } from "~/zerops/scheduleAsksSetAside";
 import { useAddMateOffer } from "~/zerops/useHqOffers";
 import { useAppTaskSource } from "~/zerops/useTaskSourceSettings";
 import { useZeropsMate } from "~/zerops/useZeropsMates";
@@ -35,7 +36,7 @@ import { hostTimeZone } from "@t3tools/shared/dateWords";
 import { AppSchedulesView } from "../zerops/projectAutomation/sourceForms";
 import { AskCard, AskFooter } from "./AskCard";
 import type { AskState } from "./ask.logic";
-import { scheduleAskMade, scheduleAskRequest, scheduleAsksSetAside } from "./scheduleAsk.logic";
+import { scheduleAskMade, scheduleAskRequest } from "./scheduleAsk.logic";
 
 const NOBODY_SET_ASIDE: ReadonlySet<string> = new Set();
 

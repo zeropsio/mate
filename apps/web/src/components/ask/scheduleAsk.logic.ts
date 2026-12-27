@@ -8,14 +8,6 @@
  */
 import type { ScheduleAsk } from "@t3tools/shared/agentCards";
 import type { HqScheduleRequest, HqScheduleView } from "@t3tools/shared/hqIntake";
-import {
-  scheduleAsksIn,
-  type ScheduleAsksRead,
-  withPersonsWords,
-  withScheduleAsks,
-} from "@t3tools/shared/scheduleAsks";
-
-import type { ChatMessage } from "~/types";
 
 /** The schedule as HQ takes it: in the Mate's zone, else the zone of the person who presses. */
 export function scheduleAskRequest(ask: ScheduleAsk, localZone: string): HqScheduleRequest {
@@ -33,26 +25,4 @@ export function scheduleAskMade(
 ): HqScheduleView | undefined {
   const name = ask.name.toLowerCase();
   return schedules.find((schedule) => schedule.name.trim().toLowerCase() === name);
-}
-
-const asked = new WeakMap<ChatMessage, ReadonlyArray<ScheduleAsk>>();
-
-/** The schedule asks a Mate's message proposes. */
-function asksIn(message: ChatMessage): ReadonlyArray<ScheduleAsk> {
-  let asks = asked.get(message);
-  if (asks === undefined) {
-    asks = scheduleAsksIn(message.text);
-    asked.set(message, asks);
-  }
-  return asks;
-}
-
-/** The asks the person said Not now to, by key. */
-export function scheduleAsksSetAside(messages: ReadonlyArray<ChatMessage>): ReadonlySet<string> {
-  let read: ScheduleAsksRead<ScheduleAsk> = { open: [], setAside: [] };
-  for (const message of messages) {
-    if (message.role === "assistant") read = withScheduleAsks(read, asksIn(message));
-    else if (message.role === "user") read = withPersonsWords(read, message.text);
-  }
-  return new Set(read.setAside);
 }
