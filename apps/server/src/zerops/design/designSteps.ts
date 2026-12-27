@@ -1182,13 +1182,14 @@ const putAway = (input: AgentWrite, seen: IdText): ReadonlyMap<string, Overwritt
 };
 
 /**
- * An agent's write (`said`), less what of it would put away a change a person made after that
- * agent last saw the page (her steps later than `saw`, the record's counter at its own last write
- * there or its latest reading): of the same thing, her words, or a look of hers, stand against an
- * agent that never saw them; the rest of the write (its other values, its things and their places)
- * is taken. One that saw her change may change it: the later stands. A thing the write takes away
- * is not kept here. Of the agent's ops on that thing, the first whose leaving out keeps hers goes;
- * where none alone does, all its values on that thing go.
+ * An agent's write (`said`), less what of it would put away a change a person made that stands
+ * against it: one made after that agent last saw the page (her steps later than `saw`, the record's
+ * counter at its own last write there or its latest reading), or one it saw but sets back to what
+ * stood before it among other changes of its own (a whole write from an old copy). Of the same
+ * thing her words, or a look of hers, stand; the rest of the write (its other values, its things
+ * and their places) is taken. One that saw her change and changes it otherwise, or does nothing
+ * but set hers back (asked to), stands: the later. Of the agent's ops on that thing, the first
+ * whose leaving out keeps hers goes; where none alone does, all its values on that thing go.
  */
 export const theirsStand = (
   input: AgentWrite & {
@@ -1196,24 +1197,55 @@ export const theirsStand = (
     readonly saw: number;
   },
 ): ReadonlyArray<Op> => {
-  const unseen = input.steps.filter(
-    ({ step, by }) => by?.kind === "person" && step.file === input.file && step.clock > input.saw,
+  const theirs = input.steps.filter(
+    ({ step, by }) => by?.kind === "person" && step.file === input.file,
   );
-  if (unseen.length === 0) return input.said;
-  // The page as the agent last saw it, of what people did: their later steps taken back.
-  const undone = { seat: "saw", clock: Math.max(...unseen.map(({ step }) => step.clock)) + 1 };
-  const seen = fileNow(input.file, input.page, [
-    ...unseen.map(({ step }) => step),
+  if (theirs.length === 0) return input.said;
+  // The page as it would stand without what people did: every change of theirs the write may meet.
+  const undone = { seat: "saw", clock: Math.max(...theirs.map(({ step }) => step.clock)) + 1 };
+  const without = fileNow(input.file, input.page, [
+    ...theirs.map(({ step }) => step),
     {
       ...undone,
       file: input.file,
-      ops: unseen.map(({ step }) => ({
+      ops: theirs.map(({ step }) => ({
         op: "undo" as const,
         of: { seat: step.seat, clock: step.clock },
       })),
     },
   ]).file;
-  if (seen === null) return input.said;
+  if (without === null) return input.said;
+  const values = (op: Op, id: Id) =>
+    "id" in op &&
+    op.id === id &&
+    (op.op === "text" ||
+      op.op === "runs" ||
+      op.op === "class" ||
+      op.op === "style" ||
+      op.op === "attr");
+  // What of hers the write puts away and stands against it.
+  const standing = (ops: ReadonlyArray<Op>) => {
+    const met = [...putAway({ ...input, said: ops }, without)];
+    const left = fileNow(input.file, input.page, [{ ...undone, file: input.file, ops }]).file;
+    const back = (op: Op) => {
+      const it = turned(op);
+      return (
+        it !== null &&
+        left !== null &&
+        holdsOp(input.file, { page: left, ids: new Set(left.ids.values()) }, it)
+      );
+    };
+    const old = met.filter(([, { mine, op }]) => mine.step.clock <= input.saw && back(op));
+    const backs = new Set(old.map(([, { op }]) => op.id));
+    const only = ops.every(
+      (op) => "id" in op && backs.has(String(op.id)) && values(op, String(op.id)),
+    );
+    return new Map(
+      met.filter(
+        ([, one]) => one.mine.step.clock > input.saw || (!only && old.some(([, x]) => x === one)),
+      ),
+    );
+  };
   // A line of hers the write takes away and puts in anew at its place, rebuilt (another look, its
   // words broken anew): it stays, taking the new start tag's classes and attributes, her words in it.
   const lineOf = (text: string, ids: IdMap, id: Id) => {
@@ -1225,7 +1257,7 @@ export const theirsStand = (
     return node === undefined || node.children.length > 0 ? undefined : node;
   };
   let ops: ReadonlyArray<Op> = input.said;
-  for (const [, { op: hers, gone }] of putAway(input, seen)) {
+  for (const [, { op: hers, gone }] of standing(ops)) {
     const taken = ops.find((op) => op.op === "delete" && op.id === hers.id);
     if (!gone || taken?.op !== "delete") continue;
     const rebuilt = ops.find(
@@ -1255,21 +1287,13 @@ export const theirsStand = (
       }),
     ];
   }
-  const values = (op: Op, id: Id) =>
-    "id" in op &&
-    op.id === id &&
-    (op.op === "text" ||
-      op.op === "runs" ||
-      op.op === "class" ||
-      op.op === "style" ||
-      op.op === "attr");
-  for (const [key, { op: hers, gone }] of putAway({ ...input, said: ops }, seen)) {
+  for (const [key, { op: hers, gone }] of standing(ops)) {
     if (gone) continue;
-    const without = (one: Op) => ops.filter((op) => op !== one);
+    const less = (one: Op) => ops.filter((op) => op !== one);
     const alone = ops
       .filter((op) => values(op, hers.id))
-      .find((one) => !putAway({ ...input, said: without(one) }, seen).has(key));
-    ops = alone === undefined ? ops.filter((op) => !values(op, hers.id)) : without(alone);
+      .find((one) => !putAway({ ...input, said: less(one) }, without).has(key));
+    ops = alone === undefined ? ops.filter((op) => !values(op, hers.id)) : less(alone);
   }
   return ops;
 };

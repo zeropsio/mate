@@ -2543,6 +2543,46 @@ it("DG-WORDSSTAND: What a person changed after an agent last saw the page (its o
   assert.strictEqual(left(17), '<h1 class="hero big">Warm water<br />all year</h1>');
 });
 
+// witness: apps/server/src/zerops/design/designSteps.ts | ([, one]) => one.mine.step.clock > input.saw || (!only && old.some(([, x]) => x === one)), → ([, one]) => one.mine.step.clock > input.saw || old.some(([, x]) => x === one),
+it("DG-OLDCOPY: A change of a person's that an agent read still stands against its whole write where that write sets it back to what stood before it among changes of its own (an old copy from its generator); a write that does nothing but set it back, or sets another value, stands; breaks: Ana colours the helper's card, the helper reads the page, writes it anew from its generator and her colour is gone; or asked to put the old colour back it can never do so", () => {
+  const FILE = "home.html";
+  const ana = { kind: "person" as const, id: "u-ana", name: "Ana", mate: "juno" };
+  const pageOf = (look: string, more = "") =>
+    `<!doctype html>\n<html>\n<body>\n  <div class="${look}">A</div>\n${more}</body>\n</html>\n`;
+  const wrote = { text: pageOf("card"), ids: new Map([[0, "s:juno:14:0"]]) };
+  const coloured = {
+    step: {
+      seat: "juno.t1",
+      clock: 17,
+      file: FILE,
+      ops: [
+        {
+          op: "style" as const,
+          id: "s:juno:14:0",
+          prop: "background-color",
+          to: "#ff0000",
+          from: null,
+          add: ["bg-[#ff0000]"],
+          drop: [],
+        },
+      ],
+    },
+    by: ana,
+  };
+  const page = fileNow(FILE, wrote, [coloured.step]).file!;
+  // It read the page with her colour (saw 17), then wrote.
+  const look = (after: string) => {
+    const said = fewestChanges(FILE, [page], after, { seat: "juno", clock: 18 }).ops;
+    const ops = theirsStand({ file: FILE, page, steps: [coloured], after, said, saw: 17 });
+    return /<div class="([^"]*)">A/.exec(
+      fileNow(FILE, page, [{ seat: "juno", clock: 18, file: FILE, ops }]).file!.text,
+    )?.[1];
+  };
+  assert.strictEqual(look(pageOf("card", "  <p>More of its own</p>\n")), "card bg-[#ff0000]");
+  assert.strictEqual(look(pageOf("card")), "card");
+  assert.strictEqual(look(pageOf("card bg-[#0000ff]")), "card bg-[#0000ff]");
+});
+
 // witness: apps/server/src/zerops/design/designSteps.ts | rest.every((other) => other.has(key)) ? [one] : [] → []
 it("DG-COMMANDOVER: What a person set or typed since the agent read the page, and the agent's command then wrote over or left out, is hers to be told of; once any of its reads held her change, where none is known, or where the write leaves it, nobody is; breaks: Ana moves a box to 90, the agent's command writes the page from its older copy with the box at 150, and neither of them reads a word", () => {
   const FILE = "home.html";
