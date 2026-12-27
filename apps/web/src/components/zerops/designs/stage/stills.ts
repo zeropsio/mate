@@ -29,6 +29,7 @@ import type { PageStill, PageStills } from "./pageStills";
 import { groundOf, pageTheme } from "./ground";
 import { FAILS_GIVEN_UP, PICTURE_BYTES, stillNeed, stillWidths } from "./stillNeed";
 import { watchViewMoving } from "./viewMoving";
+import { keepPage, recallPage } from "~/zerops/designs/designMemory";
 
 /**
  * How many unseen frames draw pictures at once. Measured at 2, 3 and 5 (M3 Max): 300 pages took
@@ -43,6 +44,11 @@ const REST_MS = 400;
 const PAGE_WAIT_MS = 12_000;
 /** The widest a design's pictures stand while another design is shown in the tab. */
 const HELD_WIDTH = 256;
+/**
+ * The widest a page's picture is kept in the browser for the next opening (`designMemory`): enough
+ * for a page seen whole; a sharper one is drawn again when the view asks for it.
+ */
+const KEPT_PAGE_WIDTH = 1024;
 /** The longest a still waits for the app's read of the design's own pictures, a worker's page loading meanwhile. */
 const HANDED_WAIT_MS = 4000;
 
@@ -309,8 +315,15 @@ export function createPageStills(store: DesignSessionStore): PageStillsMaker {
       readonly from: readonly unknown[];
       readonly key: string;
       readonly composed: () => ComposedScreen;
+      /** What it is drawn from as one name that outlives the page (`contentKeyOf`), asked once. */
+      readonly content: () => Promise<string | null>;
     }
   >();
+  /** Pages looked for in the browser's memory, by the page asked for: each page once. */
+  const recalled = new Map<string, string>();
+  const recalling = new Set<string>();
+  /** The widest picture kept in the browser this session, by content key. */
+  const remembered = new Map<string, number>();
   let pageCount = 0;
   let workers: Array<ReturnType<typeof makeWorker>> = [];
   let idle = new Set<number>();
@@ -348,8 +361,20 @@ export function createPageStills(store: DesignSessionStore): PageStillsMaker {
     ];
     const known = pages.get(screen);
     if (known && known.from.every((each, index) => each === from[index])) return known;
+    let content: Promise<string | null> | undefined;
     const made = {
       from,
+      content: () =>
+        (content ??= contentKeyOf([
+          text,
+          composeInputs.key,
+          tailwind,
+          built,
+          shown.theme,
+          shown.variant,
+          shown.axes,
+          shown.cardGround,
+        ])),
       key: String(++pageCount),
       // Composed when drawn and not kept: a thousand pages' documents held a few hundred MB.
       // With the inputs as they are then: a picture's address renewed since keys no page anew.
@@ -382,6 +407,67 @@ export function createPageStills(store: DesignSessionStore): PageStillsMaker {
 
   const tell = (screen: string) => {
     for (const listener of told) listener(screen);
+  };
+
+  /**
+   * A page with no picture yet is first looked for in the browser's memory, by all it is drawn
+   * from: kept from an earlier opening, it stands at once at the height it stood, and no frame
+   * draws it. True while it is looked for.
+   */
+  const recall = (screen: string, page: NonNullable<ReturnType<typeof pageOf>>): boolean => {
+    if (recalled.get(screen) === page.key) return recalling.has(screen);
+    recalled.set(screen, page.key);
+    recalling.add(screen);
+    const generation = started;
+    void page
+      .content()
+      .then((content) => (content === null ? null : recallPage(content)))
+      .then(async (memory) => {
+        if (memory === null) return;
+        const bitmap = await createImageBitmap(memory.picture);
+        const state = store.getState();
+        if (generation !== started || kept.has(screen) || pageOf(state, screen)?.key !== page.key) {
+          bitmap.close();
+          return;
+        }
+        measured(screen, memory.height);
+        keep(
+          screen,
+          page.key,
+          { bitmap, page: memory.page, whole: true },
+          state.drawn.get(screen) ?? 0,
+        );
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        recalling.delete(screen);
+        pump();
+      });
+    return true;
+  };
+
+  /** A whole picture just made is kept in the browser for the next opening, the browser idle. */
+  const remember = (
+    screen: string,
+    page: NonNullable<ReturnType<typeof pageOf>>,
+    made: FrameStill,
+  ) => {
+    if (!made.whole) return;
+    const width = Math.min(KEPT_PAGE_WIDTH, made.bitmap.width);
+    whenIdle(() => {
+      void page.content().then(async (content) => {
+        const state = store.getState();
+        const height = state.heights.get(screen);
+        if (content === null || height === undefined) return;
+        if ((remembered.get(content) ?? 0) >= width) return;
+        const entry = kept.get(screen);
+        if (entry?.key !== page.key) return;
+        const picture = await pictureBlob(entry.still.bitmap, width);
+        if (picture === null) return;
+        remembered.set(content, width);
+        await keepPage(content, { picture, page: entry.still.page, height, design: state.path });
+      });
+    });
   };
 
   const keep = (screen: string, key: string, made: FrameStill, drawn: number) => {
@@ -590,7 +676,10 @@ export function createPageStills(store: DesignSessionStore): PageStillsMaker {
         made = null;
       }
     }
-    if (made) keep(screen, page.key, made, drawn);
+    if (made) {
+      keep(screen, page.key, made, drawn);
+      remember(screen, page, made);
+    }
     pump();
   };
 
@@ -617,6 +706,10 @@ export function createPageStills(store: DesignSessionStore): PageStillsMaker {
     for (const pass of ["first", "sharper"] as const) {
       for (const want of wants) {
         if (making.has(want.screen)) continue;
+        if (!kept.has(want.screen)) {
+          const page = pageOf(state, want.screen);
+          if (page && recall(want.screen, page)) continue;
+        }
         const need = needs(state, want);
         if (!need) continue;
         if (need.first !== (pass === "first")) continue;
@@ -799,6 +892,63 @@ export function createPageStills(store: DesignSessionStore): PageStillsMaker {
     },
   };
 }
+
+/** Tailwind's build as part of a page's content key: hashed once a build. */
+const tailwindNames = new WeakMap<ComposeTailwind, Promise<string>>();
+
+const hashOf = async (text: string): Promise<string> => {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+};
+
+/**
+ * One name for all a page is drawn from (its text, the design's theme and parts, Tailwind's build,
+ * how it is shown), the same in every opening: a picture kept under it is of exactly this page.
+ * Null where the browser cannot hash.
+ */
+async function contentKeyOf(
+  from: readonly [string, string, ComposeTailwind, ...unknown[]],
+): Promise<string | null> {
+  try {
+    const [text, inputs, tailwind, ...shown] = from;
+    let build = tailwindNames.get(tailwind);
+    if (build === undefined) {
+      build = hashOf("script" in tailwind ? tailwind.script : tailwind.url);
+      tailwindNames.set(tailwind, build);
+    }
+    return await hashOf([text, inputs, await build, JSON.stringify(shown)].join("\u0000"));
+  } catch {
+    return null;
+  }
+}
+
+/** A picture made at most `width` wide, as the browser keeps it; null where it cannot. */
+async function pictureBlob(bitmap: ImageBitmap, width: number): Promise<Blob | null> {
+  try {
+    const scale = Math.min(1, width / bitmap.width);
+    const canvas = new OffscreenCanvas(
+      Math.max(1, Math.round(bitmap.width * scale)),
+      Math.max(1, Math.round(bitmap.height * scale)),
+    );
+    const draw = canvas.getContext("2d");
+    if (draw === null) return null;
+    draw.imageSmoothingQuality = "high";
+    draw.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    return await canvas.convertToBlob({ type: "image/webp", quality: 0.85 });
+  } catch {
+    return null;
+  }
+}
+
+type IdleWindow = Window & {
+  requestIdleCallback?: (run: () => void, options?: { timeout: number }) => number;
+};
+
+const whenIdle = (run: () => void) => {
+  const own = window as IdleWindow;
+  if (own.requestIdleCallback === undefined) window.setTimeout(run, 0);
+  else own.requestIdleCallback(run, { timeout: 3000 });
+};
 
 /** Each design session's pictures, as long as the session lives. */
 const made = new WeakMap<DesignSessionStore, PageStillsMaker>();

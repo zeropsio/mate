@@ -182,7 +182,7 @@ export function useKeepPicture(keeps: string | undefined, stage: HTMLElement | n
     };
     const unsubscribe = store.subscribe((now, before) => {
       if (now.sourceState === "gone" || now.sourceState === "refused") {
-        if (before.sourceState !== now.sourceState) void forgetDesign(keeps);
+        if (before.sourceState !== now.sourceState) void forgetDesign(keeps, now.path);
         return;
       }
       if (

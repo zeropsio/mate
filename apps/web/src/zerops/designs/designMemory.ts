@@ -1,9 +1,11 @@
 /**
  * What this person last saw of a design, kept in this browser under their account: one picture of
- * the canvas's view as it stood, made of the pages' own pictures, and the view it shows. A design
- * opened again draws it from its first frame, while its Mate is read, and the live canvas takes
- * over once it has drawn. It holds no page text, no note and no name of anybody: only pixels and
- * where they stood. Nothing is edited or sent on it.
+ * the canvas's view as it stood, made of the pages' own pictures, and the view it shows; and each
+ * page's own picture and height under the page's content key (a hash of all it is drawn from), so
+ * a page that has not changed stands whole at its height the moment its text is read. A design
+ * opened again draws the view's picture from its first frame, while its Mate is read, and the live
+ * canvas takes over once it has drawn. It holds no page text, no note and no name of anybody: only
+ * pixels, heights and where they stood. Nothing is edited or sent on it.
  *
  * It is forgotten at sign-out (`forgetDesignMemory`), when the design is gone or refused
  * (`forgetDesign`), and never read for another account: every entry is keyed by the account it was
@@ -33,17 +35,35 @@ interface Entry extends DesignMemory {
 
 const DATABASE = "mate-design-memory";
 const STORE = "designs";
-/** About the designs a person moves between, and their pictures together, at most. */
+const PAGES = "pages";
+/** About the designs a person moves between, their views' pictures and their pages' together, at most. */
 const DESIGNS_KEPT = 10;
-const BYTES_KEPT = 30 * 1024 * 1024;
+const BYTES_KEPT = 6 * 1024 * 1024;
+const PAGES_KEPT = 600;
+const PAGE_BYTES_KEPT = 24 * 1024 * 1024;
+
+/** One page's picture as its page drew it, and how tall it stands, under its content key. */
+export interface PageMemory {
+  readonly picture: Blob;
+  /** CSS px of the page the picture shows. */
+  readonly page: { readonly width: number; readonly height: number };
+  /** How tall the page stands on the canvas, as it measured itself. */
+  readonly height: number;
+  /** The folder of the design it was drawn in: forgotten with it. */
+  readonly design: string;
+}
 
 let opening: Promise<IDBDatabase | null> | null = null;
 
 function database(): Promise<IDBDatabase | null> {
   opening ??= new Promise((resolve) => {
     try {
-      const request = indexedDB.open(DATABASE, 1);
-      request.addEventListener("upgradeneeded", () => request.result.createObjectStore(STORE));
+      const request = indexedDB.open(DATABASE, 2);
+      request.addEventListener("upgradeneeded", () => {
+        const db = request.result;
+        if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE);
+        if (!db.objectStoreNames.contains(PAGES)) db.createObjectStore(PAGES);
+      });
       request.addEventListener("success", () => resolve(request.result));
       request.addEventListener("error", () => resolve(null));
       request.addEventListener("blocked", () => resolve(null));
@@ -98,39 +118,85 @@ export async function keepDesign(design: string, memory: DesignMemory): Promise<
     const writing = db.transaction(STORE, "readwrite");
     const store = writing.objectStore(STORE);
     store.put(entry, key);
-    // Past the bounds the oldest go: every entry is small but its picture.
-    const all: Array<{ readonly key: IDBValidKey; readonly at: number; readonly bytes: number }> =
-      [];
-    const cursor = store.openCursor();
-    cursor.addEventListener("success", () => {
-      const at = cursor.result;
-      if (at === null) {
-        all.sort((a, b) => b.at - a.at);
-        let bytes = 0;
-        for (const [index, each] of all.entries()) {
-          bytes += each.bytes;
-          if (index >= DESIGNS_KEPT || bytes > BYTES_KEPT) store.delete(each.key);
-        }
-        return;
-      }
-      const value = at.value as Entry;
-      all.push({ key: at.key, at: value.at, bytes: value.picture.size });
-      at.continue();
-    });
+    bound(store, DESIGNS_KEPT, BYTES_KEPT);
     await done(writing);
   } catch {
     /* Full or refused: nothing is kept, and the design opens as a new one. */
   }
 }
 
-/** Forgets the design under the open account: it is gone, or this person may not see it. */
-export async function forgetDesign(design: string): Promise<void> {
+/** Past `count` entries or `bytes` of pictures, the oldest go: every entry is small but its picture. */
+function bound(store: IDBObjectStore, count: number, bytes: number): void {
+  const all: Array<{ readonly key: IDBValidKey; readonly at: number; readonly bytes: number }> = [];
+  const cursor = store.openCursor();
+  cursor.addEventListener("success", () => {
+    const at = cursor.result;
+    if (at === null) {
+      all.sort((a, b) => b.at - a.at);
+      let sum = 0;
+      for (const [index, each] of all.entries()) {
+        sum += each.bytes;
+        if (index >= count || sum > bytes) store.delete(each.key);
+      }
+      return;
+    }
+    const value = at.value as { readonly at: number; readonly picture: Blob };
+    all.push({ key: at.key, at: value.at, bytes: value.picture.size });
+    at.continue();
+  });
+}
+
+/** A page's picture kept under its content key for the open account; null for none. */
+export async function recallPage(content: string): Promise<PageMemory | null> {
+  const key = keyOf(content);
+  const db = key === null ? null : await database();
+  if (key === null || db === null) return null;
+  try {
+    const request = db.transaction(PAGES).objectStore(PAGES).get(key);
+    await done(request);
+    const entry = request.result as (PageMemory & { readonly at: number }) | undefined;
+    return entry === undefined || keyOf(content) !== key ? null : entry;
+  } catch {
+    return null;
+  }
+}
+
+/** Keeps a page's picture under its content key, the oldest others going past the bounds. */
+export async function keepPage(content: string, memory: PageMemory): Promise<void> {
+  const key = keyOf(content);
+  const db = key === null ? null : await database();
+  if (key === null || db === null) return;
+  try {
+    const writing = db.transaction(PAGES, "readwrite");
+    const store = writing.objectStore(PAGES);
+    store.put({ ...memory, at: Date.now() }, key);
+    bound(store, PAGES_KEPT, PAGE_BYTES_KEPT);
+    await done(writing);
+  } catch {
+    /* Full or refused: the page is drawn anew next time. */
+  }
+}
+
+/**
+ * Forgets the design under the open account, and its pages' pictures by its folder (`path`): it is
+ * gone, or this person may not see it.
+ */
+export async function forgetDesign(design: string, path: string): Promise<void> {
   const key = keyOf(design);
   const db = key === null ? null : await database();
   if (key === null || db === null) return;
   try {
-    const writing = db.transaction(STORE, "readwrite");
+    const writing = db.transaction([STORE, PAGES], "readwrite");
     writing.objectStore(STORE).delete(key);
+    // Its pages' pictures go with it, whatever page they were of.
+    const pages = writing.objectStore(PAGES);
+    const cursor = pages.openCursor();
+    cursor.addEventListener("success", () => {
+      const at = cursor.result;
+      if (at === null) return;
+      if ((at.value as PageMemory).design === path) at.delete();
+      at.continue();
+    });
     await done(writing);
   } catch {
     /* Nothing kept, nothing to forget. */
@@ -143,7 +209,9 @@ export function forgetDesignMemory(): void {
     void database().then((db) => {
       if (db === null) return;
       try {
-        db.transaction(STORE, "readwrite").objectStore(STORE).clear();
+        const writing = db.transaction([STORE, PAGES], "readwrite");
+        writing.objectStore(STORE).clear();
+        writing.objectStore(PAGES).clear();
       } catch {
         /* Refused: it holds nothing readable either. */
       }
