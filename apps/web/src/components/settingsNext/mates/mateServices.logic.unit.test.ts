@@ -133,3 +133,16 @@ it("SNM-PREVIEWS: A Mate's services name the one a change's Preview runs in by t
     ["db", undefined],
   ]);
 });
+
+// witness: apps/web/src/components/settingsNext/mates/mateServices.logic.ts | const told = preview?.mark === "running" && row.stopped ? undefined : preview; → const told = preview;
+it("SNM-STOPPEDRUN: A preview Zerops says is stopped reads Stopped though the Mate's last report says it runs, and one reported asleep stays Asleep; breaks: a stopped Mate's merged app reads Running", () => {
+  const standing = (mark: "running" | "asleep", words: string) =>
+    mateServiceLines([row("appstage", "runtime", true)], {
+      mate: "Theo",
+      version: undefined,
+      previews: [{ host: "appstage", change: undefined, mark, words }],
+      roles: [],
+    }).map((line) => line.standing);
+  expect(standing("running", "Running")).toEqual([{ mark: "stopped", words: "Stopped" }]);
+  expect(standing("asleep", "Asleep")).toEqual([{ mark: "asleep", words: "Asleep" }]);
+});

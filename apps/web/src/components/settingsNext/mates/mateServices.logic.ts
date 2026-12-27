@@ -58,7 +58,8 @@ function serviceStanding(
 /**
  * A Mate's services list (`bandServiceRows`) named by role: its computer (with "Mate <version>"
  * after its hostname), its Draft pools, its main's previews, its changes' own, then the rest as they were,
- * each with its hostname under the role. How each stands: a preview as its run says; a stopped
+ * each with its hostname under the role. How each stands: a preview as its run says,
+ * unless Zerops says a run told as running is stopped; a stopped
  * pool is asleep, since a Draft wakes it; any other stopped service is stopped; one that runs is
  * running, and any other says what Zerops does to it (`serviceStanding`). A row with nothing to run (the core, what no service holds) says nothing.
  */
@@ -87,9 +88,11 @@ export function mateServiceLines(
             : preview.change === undefined
               ? [2, MATE_SERVICE_WORDS.mainPreview, row.name]
               : [3, MATE_SERVICE_WORDS.preview(preview.change), row.name];
+    // A stopped Mate reports no more: its last word on a run stands under Zerops' word.
+    const told = preview?.mark === "running" && row.stopped ? undefined : preview;
     const standing =
-      preview !== undefined && preview.words !== undefined
-        ? { mark: preview.mark, words: preview.words }
+      told !== undefined && told.words !== undefined
+        ? { mark: told.mark, words: told.words }
         : !row.stopped
           ? serviceStanding(role?.status, preview === undefined)
           : mark === "pool"
