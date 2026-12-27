@@ -6,7 +6,12 @@ import { formatShortcutLabel } from "../../keybindings";
 import { activityFeed, type ActivityDays } from "./activitySettings.logic.ts";
 import { hostedKeybindings } from "./KeybindingsSettings.logic";
 import { taskLimitWrite } from "./taskSourcesSettings.logic.ts";
-import { hiddenAsAdminLine, invitationChange, projectAccessIntro } from "./teamMember.logic.ts";
+import {
+  advancedChoices,
+  hiddenAsAdminLine,
+  invitationChange,
+  projectAccessIntro,
+} from "./teamMember.logic.ts";
 
 /** Every entry a feed shows, those many Mates' one entry holds among them. */
 const feedLines = (feed: ActivityDays) =>
@@ -313,4 +318,20 @@ it("TI-HIDDEN-ADMIN: A person with a hidden project who is about to become an Ad
   expect(intro("ADMIN", true)).toContain("make them a Guest or Developer");
   expect(intro("ADMIN", false)).toBe("Their role opens every project.");
   expect(intro("BASIC_USER", true)).toContain("Set a different level");
+});
+
+// witness: apps/web/src/components/settings/teamMember.logic.ts | Can manage users below Admin.", → Can manage users below Admin. No access to billing.",
+it("TI-ADMINBILLING: An admin given finances is not told they have none; breaks: the role denies what the switch under it gives", () => {
+  const membership = {
+    roleCode: "ADMIN",
+    canCreateProjects: true,
+    canViewFinances: true,
+    canEditFinances: false,
+  } as const;
+  const { roles, flags } = advancedChoices("OWNER", membership, true, membership);
+
+  expect(flags.find(({ flag }) => flag === "canViewFinances")?.checked).toBe(true);
+  expect(roles.find(({ active }) => active)?.description).toBe(
+    "Full control over all projects. Can manage users below Admin.",
+  );
 });

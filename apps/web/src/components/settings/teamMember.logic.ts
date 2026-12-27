@@ -72,10 +72,13 @@ export const PRESET_WORDS: Readonly<
   },
 };
 
-/** What each Zerops role gives by itself, as *Fine-tune permissions* explains it. */
+/**
+ * What each Zerops role gives by itself, as *Fine-tune permissions* explains it. What a finance
+ * switch under it gives is said by the switch alone.
+ */
 const ROLE_CODE_DESCRIPTIONS: Readonly<Record<OrgRoleCode, string>> = {
   OWNER: "Full control over all projects, company settings, billing, and team.",
-  ADMIN: "Full control over all projects. Can manage users below Admin. No access to billing.",
+  ADMIN: "Full control over all projects. Can manage users below Admin.",
   BASIC_USER: "Can deploy and operate all projects, but cannot delete them or manage the team.",
   READ_ONLY: "Can view all projects, their logs and metrics, but cannot change anything.",
   NO_ACCESS: "No access by default. Can only reach projects they are individually assigned to.",
