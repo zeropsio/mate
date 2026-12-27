@@ -54,16 +54,32 @@ const at = (word: string, line: string | null = null): DesignStanding => ({
 export const SAVING = "Saving";
 const saving = (): DesignStanding => ({ ...at(SAVING), moving: true, saving: true });
 
-/** Saved and nothing more to say of it: its canvas says so, the list leaves it out. */
-const onlySaved = (line: string | null = null): DesignStanding => ({
-  ...at("Saved", line),
-  listed: false,
-  same: true,
-});
+/** A design's word from its Mate that it is saved: when, by whom, and where it stands. */
+type SavedWord = Extract<NonNullable<DesignSummary["saved"]>, { readonly _tag: "saved" }>;
+
+/**
+ * Its last save as it stands once what was drawn on it since is saved too: newer than the Draft
+ * that holds it and than the merged code. Said from the first act on, so a word that would turn
+ * untrue ("In Draft #4", "Merged") turns at once, and once, into what will be true.
+ */
+function drawnOn(saved: SavedWord): SavedWord {
+  const { place } = saved;
+  if (place === undefined) return saved;
+  const { draft } = place;
+  return {
+    ...saved,
+    place: {
+      ...place,
+      main: place.main === "same" ? "ahead" : place.main === "behind" ? "apart" : place.main,
+      ...(draft === undefined ? {} : { draft: { ...draft, newer: draft.holds || draft.newer } }),
+    },
+  };
+}
 
 /**
  * `mayDraw` false: the person may only look, so no press is offered and none is explained. Null
- * where the Mate's server says nothing of it: one from before designs were the project's.
+ * where there is nothing to say: the Mate's server says nothing of it (one from before designs were
+ * the project's), or only that it is saved, which goes without saying.
  */
 export function designStanding(
   design: Pick<DesignSummary, "saved" | "movable">,
@@ -79,6 +95,8 @@ export function designStanding(
     readonly away?: boolean;
     /** What the person drew is on its way to the Mate: it is being saved, whatever it said last. */
     readonly writing?: boolean;
+    /** What was drawn since its last save is taken as saved: it says what will be true then. */
+    readonly drawnOn?: boolean;
     /** A page's or picture's name as the canvas shows it; else its file's own name. */
     readonly nameOf?: ((file: string) => string | undefined) | undefined;
   } | null = null,
@@ -107,7 +125,10 @@ export function designStanding(
               : { ...step, waits: `${moment.drawing} is drawing it now` },
         }
       : at(word);
-  const { saved } = design;
+  const saved =
+    moment?.drawnOn === true && design.saved?._tag === "saved"
+      ? drawnOn(design.saved)
+      : design.saved;
   if (design.movable === true)
     return {
       ...offered(`Only with ${mate}`, "Nobody else in the project sees it.", {
@@ -147,7 +168,8 @@ export function designStanding(
     };
   }
   const { place } = saved;
-  if (place === undefined) return onlySaved();
+  // Saved and nothing more to say of it (its place not read yet): nothing is said.
+  if (place === undefined) return null;
   if (place.landing !== undefined)
     return { ...at("Merging", "It is being added to the merged code."), moving: true };
   if (place.draft !== undefined) {
@@ -173,7 +195,7 @@ export function designStanding(
       : `Drawn last by ${listWords(names)}${ago === undefined ? "" : `, ${ago}`}.`;
   switch (place.main) {
     case "none":
-      return onlySaved("It can merge once the project is set up.");
+      return null;
     case "new":
       return offered(
         "Not merged yet",

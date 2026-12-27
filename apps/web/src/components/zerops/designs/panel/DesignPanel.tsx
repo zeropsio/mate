@@ -208,14 +208,16 @@ function useOwnSaving(
 }
 
 /**
- * The design's sign as the bar says it: while saving goes as it ordinarily does, what it said
- * before stays, unless that said the drawing is saved (`same`); the word comes once work stood
- * unsaved longer than ordinary (`savingSaidAt`), or as the person opens the sign to read it.
- * `room`: the other word whose room the sign keeps, so neither coming nor going moves anything.
+ * The design's sign as the bar says it. While its saving goes as it ordinarily does it says what
+ * will be true once saved (`drawn`: "Newer than Draft #4" from the first act, never by way of
+ * Saving); Saving only once work stood unsaved longer than ordinary (`savingSaidAt`), or as the
+ * person opens the sign to read it. `room`: the other word whose room the sign keeps, so neither
+ * coming nor going moves anything beside it.
  */
 function useQuietSign(
   canvas: DesignSessionStore | null,
   now: DesignStanding | null,
+  drawn: DesignStanding | null,
   open: boolean,
 ): { readonly standing: DesignStanding | null; readonly room: string | undefined } {
   const writing = useSyncExternalStore(
@@ -226,8 +228,6 @@ function useQuietSign(
   const [spell, setSpell] = useState<SavingSpell | null>(null);
   const next = savingSpell(spell, { saving, writing, now: Date.now() });
   if (next !== spell) setSpell(next);
-  const [rest, setRest] = useState<DesignStanding | null>(null);
-  if (!saving && now !== null && (now.word !== rest?.word || now.line !== rest.line)) setRest(now);
   const saidAt = next === null ? null : savingSaidAt(next);
   // Asked again as the spell's work has stood unsaved too long.
   const ask = useState(0)[1];
@@ -236,10 +236,30 @@ function useQuietSign(
     const bound = setTimeout(() => ask((one) => one + 1), Math.max(0, saidAt - Date.now()) + 1);
     return () => clearTimeout(bound);
   }, [saidAt, ask]);
-  const quiet =
-    saving && saidAt !== null && Date.now() < saidAt && !open && rest !== null && !rest.same;
-  const standing = quiet ? rest : now;
-  return { standing, room: standing?.saving === true ? rest?.word : SAVING };
+  const quiet = saving && saidAt !== null && Date.now() < saidAt && !open;
+  const standing = quiet ? drawn : now;
+  return { standing, room: standing?.saving === true ? drawn?.word : SAVING };
+}
+
+/**
+ * The Mate's last word that the design at `path` is saved, kept while it saves: what the sign says
+ * meanwhile is drawn from it (`designStanding`'s `drawnOn`). Null until the Mate has said one.
+ */
+type SavedWord = Extract<
+  NonNullable<Parameters<typeof designStanding>[0]["saved"]>,
+  { readonly _tag: "saved" }
+>;
+
+function useLastSaved(
+  path: string | null,
+  saved: Parameters<typeof designStanding>[0]["saved"] | undefined,
+): { readonly path: string; readonly saved: SavedWord } | null {
+  const [last, setLast] = useState<{ readonly path: string; readonly saved: SavedWord } | null>(
+    null,
+  );
+  if (path !== null && saved?._tag === "saved" && (last?.path !== path || last.saved !== saved))
+    setLast({ path, saved });
+  return last?.path === path ? last : null;
 }
 
 /** The designs, the one at `path` said as saving. */
@@ -824,7 +844,19 @@ export function DesignPanel(props: DesignPanelProps) {
   const said = (one: typeof standingNow) =>
     one === null ? null : `${one.word}\n${one.line ?? ""}`;
   if (!othersSave && said(standingNow) !== said(standingKept)) keepStanding(standingNow);
-  const quiet = useQuietSign(canvas, standingNow, signOpen);
+  // What it will say once what is drawn is saved, from the Mate's last word that it is saved.
+  const lastSavedWord = useLastSaved(path, shown?.saved);
+  const drawnStanding =
+    shown === undefined || source === null || lastSavedWord === null
+      ? null
+      : designStanding({ ...shown, saved: lastSavedWord.saved }, mate, source.mayEdit, {
+          now,
+          drawing: source.hands[0]?.name ?? null,
+          drawnOn: true,
+          nameOf: (file) =>
+            designFileKind(file) === "screen" ? canvas?.getState().screenName(file) : undefined,
+        });
+  const quiet = useQuietSign(canvas, standingNow, drawnStanding, signOpen);
   const standing = othersSave ? standingKept : quiet.standing;
   // A save the Mate has not made yet of what is on its way is no newest save to tell of.
   const saved = !savingOwn && shown?.saved?._tag === "saved" ? shown.saved : null;

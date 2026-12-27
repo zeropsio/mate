@@ -40,7 +40,7 @@ it("ZV-DESIGNSTEP: A design offers the one press that takes it further: Merge wh
   }
 });
 
-// witness: packages/client-runtime/src/zerops/designStanding.ts | if (moment?.writing === true && mayDraw) return { ...at("Saving"), moving: true }; → void moment;
+// witness: packages/client-runtime/src/zerops/designStanding.ts | if (moment?.writing === true && mayDraw) return saving(); → void moment;
 it("ZV-DESIGNWRITING: While what the person drew is on its way to the Mate, the design says Saving, whatever the Mate said last, and offers no press that rests on a save; one who only looks reads what the Mate says; breaks: Ana draws on a slow link and the sign says saved, Merge pressable, for twenty seconds", () => {
   const stood = {
     saved: {
@@ -94,4 +94,22 @@ it("ZV-DESIGNUNREAD: A design whose Mate cannot read some of its files is not sa
     ["Not saved yet", "Juno can't read photo43-tala, so its changes aren't saved.", null],
   ]);
   expect(designStanding(stood([]), "Juno", true, moment)?.word).toBe("Not merged yet");
+});
+
+// witness: packages/client-runtime/src/zerops/designStanding.ts | main: place.main === "same" ? "ahead" : place.main === "behind" ? "apart" : place.main, → main: place.main,
+it("ZV-DRAWNON: Drawn on, a design says at once what will be true once that is saved: Newer than its Draft where the Draft held it, Newer than merged where the merged code did, and Merged one changed too where the merged code was newer; a word that stays true stays; breaks: Ana nudges a box on a design In Draft #12 and its sign goes on saying In Draft #12", () => {
+  const cases: ReadonlyArray<readonly [DesignPlace, string]> = [
+    [{ main: "new", draft: draft(true, false) }, "Newer than Draft #12"],
+    [{ main: "new", draft: draft(true, true) }, "Newer than Draft #12"],
+    [{ main: "new", draft: draft(false, false) }, "Not in Draft #12"],
+    [{ main: "same" }, "Newer than merged"],
+    [{ main: "behind" }, "Merged one changed too"],
+    [{ main: "new" }, "Not merged yet"],
+    [{ main: "ahead" }, "Newer than merged"],
+  ];
+  for (const [place, said] of cases) {
+    const saved = { _tag: "saved" as const, at: null, by: [], place };
+    const moment = { now: 0, drawing: null, drawnOn: true };
+    expect(designStanding({ saved }, "Juno", true, moment)?.word, JSON.stringify(place)).toBe(said);
+  }
 });
