@@ -111,7 +111,7 @@ export function voiceSpentWords(limit: VoiceLimit | undefined): VoiceWords {
     case "project":
       return {
         text: "Your key’s OpenAI project reached its spending limit. ",
-        link: { label: "Raise it in the project’s limits ↗", href: OPENAI_SETTINGS_URL },
+        link: { label: "Raise it ↗", href: OPENAI_SETTINGS_URL },
       };
     case "organization":
       return {
@@ -125,7 +125,7 @@ export function voiceSpentWords(limit: VoiceLimit | undefined): VoiceWords {
       };
     case undefined:
       return {
-        text: "Your OpenAI credit has run out or a spending limit was reached. ",
+        text: "Your OpenAI credit or limit is spent. ",
         link: { label: "Check it ↗", href: OPENAI_BILLING_URL },
       };
   }

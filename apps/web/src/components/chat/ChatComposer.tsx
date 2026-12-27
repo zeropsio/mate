@@ -155,6 +155,7 @@ import {
 import { attachmentUploadBlockReason } from "../../lib/attachmentUploadState";
 import { draftOnOneLine } from "../../lib/draftOnOneLine";
 import { picturesBlockReason } from "../../lib/composerPictures";
+import type { CallVoiceMate } from "./call/CallVoiceSettings";
 import type { ComposerPictureView } from "./ComposerPicture";
 import { type ComposerPictureOptions, useComposerPictures } from "./useComposerPictures";
 import type { ComposerFileView } from "./ComposerFile";
@@ -299,6 +300,9 @@ import { noticeDoor } from "~/lib/notices";
 
 const CallOnBox = lazy(() =>
   import("./call/ComposerCall").then((module) => ({ default: module.ComposerCall })),
+);
+const CallVoiceSettings = lazy(() =>
+  import("./call/CallVoiceSettings").then((module) => ({ default: module.CallVoiceSettings })),
 );
 /** A call that could not load leaves the box as it is without one. */
 const NoCall = () => null;
@@ -2081,8 +2085,14 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const callDrawn = callLoaded && crewmateModel === undefined;
   const [callEntry, setCallEntry] = useState<HTMLElement | null>(null);
   const callEntryPlace = callDrawn ? <span ref={setCallEntry} className="contents" /> : null;
+  /** Voice settings over the conversation, and the Mate they opened for. */
+  const [voiceSettings, setVoiceSettings] = useState<{
+    readonly mate: CallVoiceMate;
+    readonly open: boolean;
+  } | null>(null);
   const callProps = {
     environmentId,
+    onVoiceSettings: (mate: CallVoiceMate) => setVoiceSettings({ mate, open: true }),
     threadRef: routeThreadRef,
     target: composerDraftTarget,
     open: !composerInputClosed("editor", {
@@ -4229,6 +4239,17 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         </div>
       </form>
       {zeropsSignInDialog.dialog}
+      {voiceSettings === null ? null : (
+        <CatchBoundary getResetKey={() => environmentId} errorComponent={NoCall}>
+          <Suspense fallback={null}>
+            <CallVoiceSettings
+              mate={voiceSettings.mate}
+              open={voiceSettings.open && voiceSettings.mate.environmentId === environmentId}
+              onOpenChange={(open) => setVoiceSettings({ mate: voiceSettings.mate, open })}
+            />
+          </Suspense>
+        </CatchBoundary>
+      )}
     </>
   );
 });

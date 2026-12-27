@@ -7,13 +7,11 @@
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import type { EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
 import { useNavigate } from "@tanstack/react-router";
-import { use, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { use, useCallback, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { createPortal } from "react-dom";
 
 import type { ComposerThreadTarget } from "~/composerDraftStore";
 import { mateVoiceDoor } from "~/components/settingsNext/mates/mates.logic";
-import { MateVoiceDialog } from "~/components/settingsNext/mates/MateVoiceDialog";
-import { MateVoicePage } from "~/components/settingsNext/mates/MateVoicePage";
 import { useMateSettingsLocation } from "~/components/settingsNext/mates/useMateSettingsLocation";
 import { mateTintStyle } from "~/components/zerops/mateTint";
 import { DesignInSightContext, pageInSight } from "~/components/zerops/designs/panel/designInSight";
@@ -37,6 +35,7 @@ import { useCallLine } from "~/zerops/voice/call/useCallLine";
 import { useVoiceState } from "~/zerops/voice/useMateVoice";
 
 import { CallEntry, CallLane } from "./CallParts";
+import type { CallVoiceMate } from "./CallVoiceSettings";
 import { tintLanded } from "./landedTint";
 
 export interface ComposerCallProps {
@@ -60,6 +59,8 @@ export interface ComposerCallProps {
   readonly onSent: () => void;
   /** The box's own Stop; false: nothing was stopped. */
   readonly onStop: () => Promise<boolean>;
+  /** Opens Voice settings over the conversation, for a Mate without a settings page. */
+  readonly onVoiceSettings: (mate: CallVoiceMate) => void;
   /** The question's own answer, as a press on it gives; false: it was not taken. */
   readonly onAnswer: CallBox["answer"];
 }
@@ -70,10 +71,8 @@ export function ComposerCall(box: ComposerCallProps) {
   const voice = useVoiceState(environmentId);
   const mate = useKnownMate(environmentId);
   const { services } = useProjectServices(mate?.projectId);
-  const orgId = useAccountOrgId();
-  const nameOf = usePersonNames(orgId ?? undefined);
+  const nameOf = usePersonNames(useAccountOrgId() ?? undefined);
   const voiceDoor = mateVoiceDoor(useMateSettingsLocation(mate?.groupId, mate?.projectId));
-  const [voiceHere, setVoiceHere] = useState(false);
   const navigate = useNavigate();
   const key = voice?.key?.mine === true ? voice.key : null;
   const line = useCallLine(environmentId, {
@@ -161,29 +160,25 @@ export function ComposerCall(box: ComposerCallProps) {
     switch (press) {
       case "let-speak":
         return here?.letSpeak ?? null;
-      case "settings":
+      case "settings": {
+        if (voiceDoor.kind === "page")
+          return () => {
+            dismissCall();
+            void navigate(voiceDoor.page);
+          };
+        if (mate?.projectId === undefined) return null;
+        const of = { environmentId, mateName: mate.name, projectId: mate.projectId };
         return () => {
           dismissCall();
-          if (voiceDoor.kind === "page") void navigate(voiceDoor.page);
-          else setVoiceHere(true);
+          box.onVoiceSettings(of);
         };
+      }
       default:
         return callAgain;
     }
   };
   return (
     <>
-      {mate?.projectId === undefined ? null : (
-        <MateVoiceDialog mateName={mate.name} onOpenChange={setVoiceHere} open={voiceHere}>
-          <MateVoicePage
-            environmentId={environmentId}
-            mateName={mate.name}
-            orgId={orgId}
-            projectId={mate.projectId}
-            writable
-          />
-        </MateVoiceDialog>
-      )}
       {box.entry !== null &&
       key !== null &&
       mate !== undefined &&

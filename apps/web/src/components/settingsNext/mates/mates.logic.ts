@@ -36,7 +36,7 @@ export function mateSettingsOf(
 
 /**
  * Where a Mate's Voice opens from its conversation: its settings page, or, for a Mate no project
- * lists (the reader's Chief, the menu's header), the same page over the conversation.
+ * lists (the reader's Chief, a Mate in no project), the same page over the conversation.
  */
 export function mateVoiceDoor(settings: ReturnType<typeof mateSettingsLocation> | null) {
   return settings === null
