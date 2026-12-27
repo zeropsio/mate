@@ -57,6 +57,7 @@ import {
   mateAsker,
   mateAutomation,
   mateOwnerSeat,
+  mateProjectChangeLine,
   mateRowAskLine,
   mateRowDraft,
   mateRowDraftQuote,
@@ -261,7 +262,9 @@ export function useMateFaceLine<T extends CandidateRow>({
     deletion,
     move: { standing: projectMoveOf(candidate.project), name: candidate.project.name },
     restart: row.backBeforeHq ? undefined : mateRestartOf(candidate.project),
-    projectChange: row.backBeforeHq ? undefined : mateProjectChangeOf(hq?.operation),
+    projectChange: row.backBeforeHq
+      ? undefined
+      : mateProjectChangeLine(mateProjectChangeOf(hq?.operation), nowMs),
     handOver: mateHandOverOf(candidate.project),
     away,
     stop,

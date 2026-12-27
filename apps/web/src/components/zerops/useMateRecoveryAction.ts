@@ -7,6 +7,7 @@ import { useRecoveryCommand, useRecoveryFeedback } from "~/zerops/recoveryOutcom
 import type { MatePresses } from "~/zerops/mateRecovery.logic";
 import { RecoveryItems } from "./RecoveryOutcomes";
 import { mateProjectChangeOf } from "@t3tools/client-runtime/data";
+import { useNowMs } from "~/zerops/useNowMs";
 import { useZeropsContainers } from "~/zerops/zeropsContainers";
 import { useMateStates } from "./mateActions/useMateStates";
 import { mateProjectChangeLine } from "./SidebarMateRow.logic";
@@ -47,13 +48,14 @@ export function useMateRecoveryAction(projectId: string | null) {
   const stateOf = useMateStates(useZeropsContainers().levels);
   const command = useRecoveryCommand("recovery");
   const { items } = useRecoveryFeedback(projectId);
+  const nowMs = useNowMs();
   const mateOperation = mateProjectChangeOf(candidate?.project.hq?.operation);
   const pressing = items.some(({ outcome }) => outcome.busy);
   const standing = mateOperation?.standing;
   const line =
     pressing || mateOperation?.kind === "mate_rename"
       ? undefined
-      : mateProjectChangeLine(mateOperation);
+      : mateProjectChangeLine(mateOperation, nowMs);
   const busy = mateOperation?.open === true || pressing;
   const pressesOf = (): MatePresses | undefined => {
     const service = candidate?.service;

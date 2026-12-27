@@ -37,6 +37,7 @@ import { mateAwaySettling } from "~/zerops/lastKnownMate.logic";
 import { mateActivityAtom } from "~/zerops/mateActivityAtoms";
 import { comingMember } from "~/zerops/menuRows";
 import { sharedBirthPresentation, useSharedBirths } from "~/zerops/sharedBirths";
+import { useNowMs } from "~/zerops/useNowMs";
 import { useMateSignIn } from "~/zerops/useMateSignIn";
 import { useMateUpdating } from "~/zerops/useMateMoments";
 import {
@@ -117,6 +118,7 @@ function useSettingsMateState(
     operation: operation.hq.operation,
     status: candidate?.project.status,
   });
+  const nowMs = useNowMs();
   const projectChange = mateProjectChangeOf(operation.hq.operation);
   const restart = mateRestartOf(operation);
   // Where its computer stands in a stop and a start, as its row says it (`mateRow.stop`).
@@ -125,7 +127,7 @@ function useSettingsMateState(
     mateDeletionLine(deletion) ??
     (row.backBeforeHq
       ? undefined
-      : (mateRestartLine(restart) ?? mateProjectChangeLine(projectChange))) ??
+      : (mateRestartLine(restart) ?? mateProjectChangeLine(projectChange, nowMs))) ??
     mateHandOverLine(mateHandOverOf(operation)) ??
     mateMoveLine(projectMoveOf(operation), candidate?.project.name ?? name) ??
     // Set up Mate makes it a computer: it comes up, as its menu row says, not Not answering.

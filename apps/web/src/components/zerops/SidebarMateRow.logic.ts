@@ -1420,7 +1420,23 @@ const MATE_CHANGE_WORDS = {
   { active: string; failed: string; refused: string | undefined }
 >;
 
-export function mateProjectChangeLine(change: MateProjectChange | undefined) {
+/** How long a press HQ refused with nothing written is said: longer than a service's restart takes. */
+const REFUSED_SAID_MS = 5 * 60_000;
+
+/**
+ * Whether a stop or a start HQ refused before any write (`busy`) is over: nothing came of it, yet HQ
+ * shows it until the next operation on the project, so its Mate would never read as it stands again.
+ */
+const refusedOver = (
+  failure: { readonly code: string; readonly at: string | null },
+  nowMs: number,
+) =>
+  failure.code === "busy" &&
+  failure.at !== null &&
+  nowMs - Date.parse(failure.at) >= REFUSED_SAID_MS;
+
+/** What a Mate's row, card and page say of HQ's stop, start or rename of it, where they say anything. */
+export function mateProjectChangeLine(change: MateProjectChange | undefined, nowMs: number) {
   if (change === undefined) return undefined;
   const words = MATE_CHANGE_WORDS[change.kind];
   const standing = change.standing;
@@ -1438,6 +1454,7 @@ export function mateProjectChangeLine(change: MateProjectChange | undefined) {
         text: `${words.active} paused · ${standing.yours ? standing.why : "waiting for the person who started it"}`,
       };
     case "failed": {
+      if (refusedOver(standing.failure, nowMs)) return undefined;
       const why = operationFailureWords(standing.failure, change.kind);
       // HQ ends `busy` before any write: nothing failed, and its sentence says so whole.
       const refused = standing.failure.code === "busy" ? words.refused : undefined;

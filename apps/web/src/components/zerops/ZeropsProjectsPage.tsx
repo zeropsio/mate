@@ -854,6 +854,7 @@ export function ZeropsProjectsContent({
       deleting: mateFacts[candidate.project.id]?.deleting === true,
       stop: mateFacts[candidate.project.id]?.stop,
       candidate,
+      nowMs,
       coming: comingOf(candidate),
       health: candidateHealth.get(candidate.key),
       ...(mateFlag === undefined ? {} : { mateFlag }),

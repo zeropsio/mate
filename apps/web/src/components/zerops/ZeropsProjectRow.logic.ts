@@ -78,6 +78,8 @@ export interface ZeropsRowInput {
   /** Where its computer stands in a stop and a start, as its row says it (`mateRow.stop`). */
   readonly stop?: MateStopStanding | undefined;
   readonly candidate: ZeropsRowCandidate;
+  /** The shared clock, wall ms (`useNowMs`). */
+  readonly nowMs: number;
   /** Absent = the health probe has not answered yet. */
   readonly health: ZeropsContainerHealth | undefined;
   /** The environment's role in its project, when it has one. */
@@ -431,7 +433,10 @@ export function deriveZeropsRowPresentation(input: ZeropsRowInput): ZeropsRowPre
       detail: mateOnlyOwnerOpensIt(input.ownerName),
     };
   }
-  const change = mateProjectChangeLine(mateProjectChangeOf(candidate.project.hq?.operation));
+  const change = mateProjectChangeLine(
+    mateProjectChangeOf(candidate.project.hq?.operation),
+    input.nowMs,
+  );
   if (change !== undefined) {
     const failed = change.kind === "mate-change-failed";
     return {

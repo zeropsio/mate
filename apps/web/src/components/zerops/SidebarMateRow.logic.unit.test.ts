@@ -813,17 +813,40 @@ it("MN-CREWLINE: A Mate's menu line says its crewmates' newest words, led by who
   }
 });
 
-// witness: apps/web/src/components/zerops/SidebarMateRow.logic.ts | standing.failure.code === "busy" → standing.failure.code === "none"
+// witness: apps/web/src/components/zerops/SidebarMateRow.logic.ts | if (refusedOver(standing.failure, nowMs)) return undefined; →
+it("MN-STOP-REFUSED-OVER: A stop HQ refused with nothing written is said for five minutes, then its Mate reads as it stands, while a stop that broke midway stays said; breaks: a running Mate reads Not stopped for good", () => {
+  const at = "2026-12-27T05:11:57.180Z";
+  const said = (code: string, minutes: number) =>
+    mateProjectChangeLine(
+      {
+        kind: "mate_stop",
+        open: false,
+        standing: {
+          kind: "failed",
+          failure: { step: "read", origin: "hq", code, zerops: null, processId: null, at },
+        } as never,
+      },
+      Date.parse(at) + minutes * 60_000,
+    )?.label;
+  expect(said("busy", 4)).toBe("Not stopped");
+  expect(said("busy", 5)).toBeUndefined();
+  expect(said("busy_partway", 60)).toBe("Stop failed");
+});
+
+// witness: apps/web/src/components/zerops/SidebarMateRow.logic.ts | standing.failure.code === "busy" ? words.refused → standing.failure.code === "none" ? words.refused
 it("MN-STOP-REFUSED: A Mate's stop HQ refused with nothing written reads Not stopped, and one that began and failed reads Stop failed; breaks: a refused press reads as a stop that broke halfway", () => {
   const said = (code: string) =>
-    mateProjectChangeLine({
-      kind: "mate_stop",
-      open: false,
-      standing: {
-        kind: "failed",
-        failure: { step: "read", origin: "hq", code, zerops: null, processId: null, at: null },
-      } as never,
-    });
+    mateProjectChangeLine(
+      {
+        kind: "mate_stop",
+        open: false,
+        standing: {
+          kind: "failed",
+          failure: { step: "read", origin: "hq", code, zerops: null, processId: null, at: null },
+        } as never,
+      },
+      0,
+    );
   expect(said("busy")).toMatchObject({ label: "Not stopped" });
   expect(said("busy")?.text).not.toContain("failed");
   expect(said("busy_partway")).toMatchObject({ label: "Stop failed" });

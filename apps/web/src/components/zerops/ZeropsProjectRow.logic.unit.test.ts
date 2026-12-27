@@ -53,7 +53,7 @@ const row = (
   candidate: ZeropsRowCandidate,
   can: ZeropsRowInput["can"],
   visibility: ZeropsRowInput["visibility"],
-): ZeropsRowInput => ({ candidate, health: "ready", can, visibility });
+): ZeropsRowInput => ({ candidate, health: "ready", nowMs: 0, can, visibility });
 
 // witness: apps/web/src/components/zerops/ZeropsProjectRow.logic.ts | offers?.held === true && offers.edit.kind === "allowed"; → true;
 it("MN39: Remove of a setup that failed is offered only where HQ offers the person the Mate's record; breaks: a person HQ would refuse, or a project HQ does not hold, is offered a Remove that cannot work", () => {
@@ -117,6 +117,7 @@ it("MN66: A stopped project's row offers Start only to a person who operates it;
     deriveZeropsRowAction({
       candidate: stopped,
       health: "ready",
+      nowMs: 0,
       can: mateRowCan(undefined, operates),
     }).kind;
   expect(action(true)).toBe("start");
@@ -155,6 +156,7 @@ it("MN21: A Mate whose container has Zerops Mate off offers Enable on its line, 
   const mateOff = (candidate: ZeropsRowCandidate): ZeropsRowInput => ({
     candidate,
     health: "predates-mate",
+    nowMs: 0,
     mateFlag: false,
     can: every,
     visibility: "open",
@@ -486,6 +488,7 @@ it("MN42: A Mate's row offers Set up Mate exactly where HQ offers it, whatever i
     const said = deriveZeropsRowAction({
       candidate: withHq(group, offered),
       health: "ready",
+      nowMs: 0,
       can: every,
     });
     expect({ group, offered, kind: said.kind }).toEqual({ group, offered, kind });
@@ -502,6 +505,7 @@ it("MN254: A Mate container on a project HQ holds no record of offers Set up Mat
     candidate: running,
     outsideHq: true,
     health: "ready",
+    nowMs: 0,
     can: mateRowCan({ held: false, createRecord: allowed }, true),
     plainEvidence: plain,
     ...over,
@@ -541,7 +545,7 @@ it("MN254: A Mate container on a project HQ holds no record of offers Set up Mat
       }),
       "not-in-hq",
     ],
-    ["awaits Enable", row({ health: "predates-mate", mateFlag: false }), "enable"],
+    ["awaits Enable", row({ health: "predates-mate", nowMs: 0, mateFlag: false }), "enable"],
   ];
   for (const [why, input, kind] of cases) {
     expect({ why, kind: deriveZeropsRowAction(input).kind }).toEqual({ why, kind });
@@ -661,6 +665,7 @@ it("MN49: HQ's Set up Mate offer is drawn on a Mate the person may only see list
         project: { ...running.project, hq: setUpOffered ? { ...hq, setUpOffered } : hq },
       },
       health: "ready",
+      nowMs: 0,
       visibility: "listed",
       can: every,
     }).kind;

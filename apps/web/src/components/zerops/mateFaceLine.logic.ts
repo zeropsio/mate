@@ -19,7 +19,6 @@ import type {
   MateComing,
   MateDeletion,
   MateHandOver,
-  MateProjectChange,
   ProjectMove,
   ZeropsAgentActivity,
 } from "@t3tools/client-runtime/data";
@@ -37,7 +36,7 @@ import {
   mateHandOverLine,
   mateLifeRowView,
   mateMoveLine,
-  mateProjectChangeLine,
+  type mateProjectChangeLine,
   mateRestartLine,
   mateRowLife,
   mateRowReading,
@@ -220,7 +219,8 @@ export function mateLineOf(input: {
   readonly move?: { readonly standing: ProjectMove; readonly name: string } | undefined;
   /** How HQ's restart of it stands (`mateRestartOf`); absent: none. */
   readonly restart?: HqOperationStanding | undefined;
-  readonly projectChange?: MateProjectChange | undefined;
+  /** What HQ's stop, start or rename of it says (`mateProjectChangeLine`); absent: nothing. */
+  readonly projectChange?: ReturnType<typeof mateProjectChangeLine>;
   /** How HQ's hand-over of it stands (`mateHandOverOf`); absent: none. */
   readonly handOver?: MateHandOver | undefined;
   /** Its container is away (`mateAwaySaid`): restarting, whoever restarted it, or updating. */
@@ -270,8 +270,7 @@ export function mateLineOf(input: {
   if (view.coming !== undefined) return { kind: "coming" };
   const deletionLine = mateDeletionLine(input.deletion);
   if (deletionLine !== undefined) return deletionLine;
-  const changeLine = mateProjectChangeLine(input.projectChange);
-  if (changeLine !== undefined) return changeLine;
+  if (input.projectChange !== undefined) return input.projectChange;
   // No computer: no restart, stop or absence of the one that was stands over that.
   if (input.noContainer) return { kind: "no-container" };
   // A project shows one HQ operation at a time: its hand-over, its restart or its move.
