@@ -5047,6 +5047,8 @@ const NAMED_SIGNS: Readonly<Record<string, number>> = {
   thinsp: 0x2009,
 };
 const MARKUP_SIGNS = new Set([0x22, 0x26, 0x27, 0x3c, 0x3e]);
+/** Rounds of saying a write's misses anew by their own elements before the body is said anew. */
+const ROUNDS_ANEW = 2;
 const VOID_CLOSED =
   /<(area|base|br|col|embed|hr|img|input|link|meta|source|track|wbr)\b([^>]*?)\s*\/>/giu;
 const BLOCK_TAG =
@@ -5131,28 +5133,34 @@ function pageOps(
       if (at === around) return true;
     return false;
   };
+  // What is said anew only grows, so the rounds end: each round a miss outside it is added by
+  // itself, or an element said anew with a miss still inside it goes one up (where nothing is
+  // missed yet the page differs, all of them do); kept as the outermost elements, never one inside
+  // another; at the body it ends. After ROUNDS_ANEW rounds the body at once: one page said anew
+  // costs less than a take of seconds.
+  const outermost = (nodes: Iterable<NodeId>) => {
+    const all = [...new Set(nodes)];
+    return new Set(all.filter((one) => !all.some((other) => other !== one && within(one, other))));
+  };
   let anew = innermost(missed);
-  for (;;) {
+  if (anew.size === 0) anew = new Set([now.body]);
+  for (let round = 0; ; round++) {
     const tried = diffPage(before, after, stamp, anew);
     const put = applyOps(file, before.text, before.ids, tried.ops);
     if (meaningOf(put.text) === meant) return tried.ops;
     if (anew.has(now.body)) break;
-    // What this try still misses: the elements said anew around it go one up, a new miss elsewhere
-    // is said anew by itself.
-    const still = missedBy(put, tried.ids);
-    const up = new Set<NodeId>();
-    for (const node of still) {
-      const around = [...anew].find((one) => within(node, one));
-      if (around !== undefined) up.add(around);
+    if (round >= ROUNDS_ANEW) {
+      anew = new Set([now.body]);
+      continue;
     }
-    const next = new Set(
-      [...anew].map((one) =>
-        up.has(one) || still.length === 0 ? (now.nodes.get(one)!.parent ?? now.body) : one,
-      ),
-    );
-    for (const node of innermost(still.filter((one) => ![...anew].some((a) => within(one, a)))))
-      next.add(node);
-    anew = innermost([...next]);
+    const still = missedBy(put, tried.ids);
+    const outside = still.filter((node) => ![...anew].some((one) => within(node, one)));
+    const around = [...anew].filter((one) => still.some((node) => within(node, one)));
+    const climbs = new Set(around.length > 0 || outside.length > 0 ? around : anew);
+    anew = outermost([
+      ...[...anew].map((one) => (climbs.has(one) ? (now.nodes.get(one)!.parent ?? now.body) : one)),
+      ...innermost(outside),
+    ]);
   }
   return Object.assign([...first.ops], {
     unsaid: `its ops on the page before do not give the page after (${file})`,

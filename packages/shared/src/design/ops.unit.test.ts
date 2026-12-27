@@ -5229,3 +5229,30 @@ it("DSG-OPS-SMALLANEW: A whole write the ops miss in two places says only the sm
     meaningOf(written(" ")),
   );
 });
+
+// witness: packages/shared/src/design/ops.ts |     unsaid: `its ops on the page before do not give the page after (${file})`, →     unsaid: undefined,
+it("DSG-OPS-ANEWENDS: Saying a write's misses anew ends for any page written, an emptied one, a cut one, one with no body or two, and an element said anew never swings back and forth with its sibling; a write the ops cannot give is answered as not said; breaks: an agent's script opens the page and dies, the empty file hangs the Mate's take, and nothing more is ever saved", () => {
+  const before = project(
+    page("<h1>Title</h1>", '<section data-name="A"><p>one</p><p>two</p></section>'),
+  );
+  // A cut-off write whose two misses, each said anew, made the other missed again.
+  const swing =
+    '<div class="x"><span class="x"></span><span class="x"><label data-name="x" class="x"><input type="x" name="x" value="1" class="x" aria-label="x" /><svg viewBox="x" class="x" fill="x" stroke="x" stroke-width="x" aria-hidden="x"><path d="x" /></label><label data-name="x" class="x"><div data-name="x" class="x" aria-live="x"><p class="x">';
+  const written = [
+    "",
+    "\n",
+    "only words",
+    "<!-- a note -->",
+    "<!doctype html>\n<title>T</title>",
+    page("<p>a</p>") + page("<p>b</p>"),
+    page('<section data-name="A"><p>one'),
+    page(Array.from({ length: 60 }, () => "<p>same</p>").join("")),
+    swing,
+  ];
+  for (const from of [before, project(""), project(swing)])
+    for (const after of written) {
+      const ops = fileOps(FILE, from, after, { seat: "juno", clock: 9 });
+      const said = meaningOf(applyOps(FILE, from.text, from.ids, ops).text) === meaningOf(after);
+      expect(said || ops.unsaid !== undefined).toBe(true);
+    }
+});
