@@ -10,7 +10,7 @@ import { copyName } from "@t3tools/shared/design/naming";
 import { readScreen } from "@t3tools/shared/design/tree";
 
 import type { DesignSession, DesignSessionStore, FileChange } from "../designSession";
-import { screenFile } from "../io/bringIn";
+import { screenFile } from "../screenFiles";
 import { keepMeasured, measuredFor } from "../pageHeights";
 import { madeMeanwhileLine } from "../people/clashLines";
 import { stillsOf } from "../stage/stills";

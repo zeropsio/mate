@@ -22,3 +22,30 @@ export function freeScreenFile(
     if (!taken(file)) return file;
   }
 }
+
+const escapeText = (text: string) =>
+  text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+
+/** A new screen's whole file: a title, a width and what it holds. */
+export function screenFile(input: {
+  readonly title: string;
+  readonly width: number;
+  readonly height?: number | null;
+  readonly body: string;
+  readonly bodyClass?: string;
+}): string {
+  const size = `width=${Math.max(1, Math.ceil(input.width))}${
+    input.height ? `, height=${Math.ceil(input.height)}` : ""
+  }`;
+  const inner = input.body
+    .split("\n")
+    .map((line) => (line === "" ? line : `  ${line}`))
+    .join("\n");
+  return `<!doctype html>
+<title>${escapeText(input.title)}</title>
+<meta name="viewport" content="${size}" />
+<body${input.bodyClass ? ` class="${input.bodyClass}"` : ""}>
+${inner}
+</body>
+`;
+}

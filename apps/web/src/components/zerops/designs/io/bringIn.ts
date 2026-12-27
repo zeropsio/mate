@@ -12,7 +12,11 @@ import { copyName } from "@t3tools/shared/design/naming";
 import { isSvgText, svgIn } from "@t3tools/shared/design/io/svgIn";
 import { failureWords } from "@t3tools/shared/failureWords";
 
+import type { Point } from "@t3tools/shared/design/model";
+import { thingChosen } from "../canvas/loosePages";
+import { newScreenChanges } from "../canvas/screenCopies";
 import { screenBox, type DesignSessionStore, type FileChange } from "../designSession";
+import { screenFile } from "../screenFiles";
 import { bringFigma } from "./bringFigma";
 import { bringDesignFile } from "./fileIn";
 import { designFileOf, fileStem } from "./fileChoice";
@@ -168,7 +172,7 @@ export function incomingTaker(host: BringInHost): IncomingTaker {
         place === null,
     );
     if (mine.length === 0 || !store.getState().mayEdit) return false;
-    void bringIn(store, place, mine, host);
+    void bringIn(store, place, mine, host, incoming.at);
     return true;
   };
 }
@@ -236,30 +240,6 @@ function freePrefix(text: string): string {
   }
 }
 
-/** A new screen's whole file: a title, a width and what it holds. */
-export function screenFile(input: {
-  readonly title: string;
-  readonly width: number;
-  readonly height?: number | null;
-  readonly body: string;
-  readonly bodyClass?: string;
-}): string {
-  const size = `width=${Math.max(1, Math.ceil(input.width))}${
-    input.height ? `, height=${Math.ceil(input.height)}` : ""
-  }`;
-  const inner = input.body
-    .split("\n")
-    .map((line) => (line === "" ? line : `  ${line}`))
-    .join("\n");
-  return `<!doctype html>
-<title>${escapeText(input.title)}</title>
-<meta name="viewport" content="${size}" />
-<body${input.bodyClass ? ` class="${input.bodyClass}"` : ""}>
-${inner}
-</body>
-`;
-}
-
 /** A picture's own size, as the browser decodes it. */
 async function pictureSize(file: Blob): Promise<{ width: number; height: number } | null> {
   try {
@@ -287,13 +267,15 @@ async function bringIn(
   place: BringInPlace | null,
   incoming: ReadonlyArray<Incoming>,
   host: BringInHost,
+  /** Where it came in on the canvas: a picture on the empty ground stands loose there. */
+  at: Point | null = null,
 ): Promise<boolean> {
   const session = store.getState();
   if (!session.mayEdit || incoming.length === 0) return false;
   let taken = false;
   for (const entry of incoming) {
     try {
-      taken = (await bringOne(store, place, entry, host)) || taken;
+      taken = (await bringOne(store, place, entry, host, at)) || taken;
     } catch (error) {
       store.getState().say(failureWords(error, "That could not be brought in."));
     }
@@ -306,6 +288,7 @@ async function bringOne(
   place: BringInPlace | null,
   entry: Incoming,
   host: BringInHost,
+  at: Point | null = null,
 ): Promise<boolean> {
   const s = () => store.getState();
   // What comes with it into the design's other files (a pasted page's variables): one change.
@@ -381,7 +364,7 @@ async function bringOne(
       );
     }
     case "picture":
-      return bringPicture(store, place, entry.file, insert, newScreen);
+      return bringPicture(store, place, entry.file, insert, newScreen, at);
     case "video": {
       const page = place ? (s().tree(place.screen)?.head.width ?? 1440) : 1440;
       const video = await putVideo(store, entry.file, page);
@@ -476,12 +459,31 @@ async function bringPicture(
   file: File,
   insert: (html: string) => boolean,
   newScreen: (name: string, text: string) => boolean,
+  /** Where it came in on the empty ground: it stands loose there, at its own size. */
+  at: Point | null,
 ): Promise<boolean> {
   const [asset, size] = await Promise.all([store.getState().putAsset(file), pictureSize(file)]);
   const stem = fileStem(file.name) || "Picture";
   const name = freeTitle(store, stem);
   const alt = escapeAttribute(stem === "image" ? "" : stem);
   if (place) return insert(`<img src="${asset}" alt="${alt}" class="block max-w-full" />`);
+  if (at !== null && size !== null) {
+    const session = store.getState();
+    const { file: made, changes } = newScreenChanges(
+      session,
+      { x: at.x - size.width / 2, y: at.y - size.height / 2, ...size },
+      {
+        title: name,
+        body: `<img src="${asset}" alt="${alt}" class="absolute left-0 top-0 h-[${size.height}px] w-[${size.width}px]" />`,
+      },
+    );
+    session.changeDesign({ files: changes });
+    const chosen = thingChosen(store.getState(), [made]);
+    if (!chosen) return false;
+    store.getState().select(chosen);
+    justMade.set(store, store.getState().selection);
+    return true;
+  }
   const width = size?.width ?? 800;
   return newScreen(
     name,

@@ -3,7 +3,7 @@ import { expect, it } from "vite-plus/test";
 import { mateNamedFiles } from "@t3tools/client-runtime/data/fixtures";
 
 import { createDesignSession } from "../designSession";
-import { screenFile } from "../io/bringIn";
+import { screenFile } from "../screenFiles";
 import type { DesignSource } from "../source";
 
 const HOME = "home.html";
