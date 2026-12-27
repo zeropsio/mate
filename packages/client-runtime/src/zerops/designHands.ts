@@ -162,6 +162,16 @@ export function designScreensNamed(
     const own = before.startsWith("/") ? before === whole : whole.endsWith(`/${before}`);
     named.push({ at: match.index, screen, look: false, own });
   }
+  // Bare names after the folder is named whole, as a command standing in it writes them
+  // (`cd …/design/ember && cat > home.html`, a script's `D + 'home.html'`): its pages too.
+  const into = new RegExp(`([^\\s"'\`=]*?)${escaped}(?=/?(?:[\\s"'\`;&|)]|$))`, "u").exec(words);
+  if (into !== null) {
+    const before = `${into[1]!}${folder}`.replace(/^\.\//u, "");
+    const own = before.startsWith("/") ? before === whole : whole.endsWith(`/${before}`);
+    const from = into.index + into[0].length;
+    for (const match of words.slice(from).matchAll(/(?<![\w./-])([\w-]+\.html?)\b/giu))
+      named.push({ at: from + match.index, screen: match[1]!, look: false, own });
+  }
   let at = words.indexOf(SCREEN_ADDRESS);
   while (at !== -1) {
     const query = /^\?([^\s"'`]*)/u.exec(words.slice(at + SCREEN_ADDRESS.length))?.[1];
