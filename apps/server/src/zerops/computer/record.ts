@@ -175,7 +175,7 @@ export const describeComputer = (
     blocked: ` macOS has not let the Mate use apps there yet. Ask the person to ${computer.allow}`,
     on: " Apps can be seen and used.",
   }[computer.apps];
-  return `${who} is connected. ${computer.confined ? "What runs there is held to the Mate's folder." : "What runs there can open the person's files: that system does not hold it to a folder."}${apps}`;
+  return `${who} is connected. What runs there works in the Mate's folder, which is no lock on the person's other files: leave those alone.${apps}`;
 };
 
 /** `computer status` for an agent or a person reading text; the exit code says whether one is here. */

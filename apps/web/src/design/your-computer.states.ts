@@ -23,7 +23,7 @@ export default {
     { id: "apps-on", label: "A Mac, apps on", group: "One computer" },
     {
       id: "windows",
-      label: "A Windows PC that can't hold it to its folder",
+      label: "A Windows PC",
       group: "One computer",
     },
     { id: "running-made", label: "A render running, pictures made", group: "At work" },

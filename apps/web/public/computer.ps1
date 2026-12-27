@@ -4,9 +4,8 @@
 #
 # It gets what is missing (zcli and WireGuard), signs you in to Zerops in your browser, connects this
 # PC to your project's VPN, and starts the connector, which works in a folder of its own.
+# That folder is where it works, not a lock on your other files: connect a PC only to a Mate you trust.
 param([string]$Project, [string]$Mate = 'zcp')
-Write-Host 'Connecting a computer is paused for now. Your Mate will offer it again.'
-return
 $ErrorActionPreference = 'Stop'
 # Since this version signing in and a new VPN key are approved in the browser.
 $zcliOldest = [version]'1.1.4'
@@ -72,7 +71,7 @@ function Connect-Project {
 
 if (-not $Project) { throw 'The end of the line is missing. Copy it again from your Mate.' }
 if (-not (Test-Program ssh)) { throw 'This PC has no ssh. In Settings, under Optional features, add OpenSSH Client, then paste the line again.' }
-Write-Host 'Setting up the Zerops Mate Connector.'
+Write-Host 'Setting up the Zerops Mate Connector. Connect this PC only to a Mate you trust.'
 if (-not (Test-Mate)) { Connect-Project }
 if ($answered -ne $Project) {
   Write-Host "Nothing changed. This PC stays on the other project's VPN."

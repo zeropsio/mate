@@ -25,10 +25,10 @@ import {
   BoxIcon,
   CirclePauseIcon,
   FileVideoIcon,
-  FolderLockIcon,
-  FolderOpenIcon,
+  FolderIcon,
   ImageIcon,
   MoonIcon,
+  UsersIcon,
 } from "lucide-react";
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 
@@ -51,9 +51,7 @@ import { Text } from "../ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger, TooltipWhole } from "../ui/tooltip";
 import {
   appPlainName,
-  CONNECTING_PAUSED,
   makeWindowInput,
-  systemHoldsFolder,
   type ComputerActed,
   type WindowRefusal,
 } from "./computer.logic";
@@ -76,14 +74,13 @@ const SYSTEM_NAME: Record<ComputerSystem, string> = {
   linux: "Linux",
 };
 
-/** A connector that still runs returns by itself once it reaches the project's VPN. */
-const AGAIN = CONNECTING_PAUSED ? "start this project's VPN there with zcli" : "connect it again";
-
 /** When an away computer comes back by itself, and when it has to be connected again. */
 const COMES_BACK: Record<ComputerSystem, string> = {
-  mac: `It comes back by itself when it wakes. If it was restarted or its VPN is off, ${AGAIN}.`,
-  windows: `It comes back by itself when it wakes or you sign in. If its VPN is off, ${AGAIN}.`,
-  linux: `It comes back by itself when it wakes. If it was restarted or its VPN is off, ${AGAIN}.`,
+  mac: "It comes back by itself when it wakes. If it was restarted or its VPN is off, connect it again.",
+  windows:
+    "It comes back by itself when it wakes or you sign in. If its VPN is off, connect it again.",
+  linux:
+    "It comes back by itself when it wakes. If it was restarted or its VPN is off, connect it again.",
 };
 
 /** A key that types a character: one printable character, without a shortcut's modifier. */
@@ -442,7 +439,7 @@ function RightNow({
         <Fold show={away}>
           <Row
             control={
-              again || CONNECTING_PAUSED ? undefined : (
+              again ? undefined : (
                 <Button onClick={() => setAgain(true)} size="sm" variant="secondary">
                   Connect again
                 </Button>
@@ -456,7 +453,7 @@ function RightNow({
             }
             line={COMES_BACK[one.computer.system]}
             lineWraps
-            title={CONNECTING_PAUSED ? "Wake it, or start its VPN" : "Wake it, or connect it again"}
+            title="Wake it, or connect it again"
           />
           <Fold show={again}>
             <ConnectSteps again={name} lines={lines} system={one.computer.system} />
@@ -634,18 +631,26 @@ function MadeThere({
   );
 }
 
-/** The Mate's own folder there, and whether the system holds it to that folder. */
-function FolderRow({ held, unheld }: { readonly held: boolean; readonly unheld: string }) {
+/** The Mate's own folder there: where it works, and no promise about the person's other files. */
+function FolderRow() {
   return (
     <Row
-      data-zerops-computer-folder={held ? "held" : "open"}
-      lead={<LogoTile>{held ? <FolderLockIcon /> : <FolderOpenIcon />}</LogoTile>}
-      line={held ? "It can't open your other files." : unheld}
+      data-zerops-computer-folder=""
+      lead={
+        <LogoTile>
+          <FolderIcon />
+        </LogoTile>
+      }
+      line="With your programs and graphics card, beside your own work. That's where it works, not a lock on your other files."
       lineWraps
       title="Work in its own folder"
     />
   );
 }
+
+/** What an opened app is, and when the Mate clicks in it. */
+const YOUR_APPS =
+  "They are your own, with your files and accounts. Its clicks wait while you use the Mac.";
 
 /** Seeing and using apps: its switch, and what the system still wants from the person. */
 function AppsRow({ one, onAct }: { readonly one: ComputerView; readonly onAct: ComputerAct }) {
@@ -662,7 +667,7 @@ function AppsRow({ one, onAct }: { readonly one: ComputerView; readonly onAct: C
     one.presence === "away"
       ? "Can't change it while it's away."
       : apps === "off"
-        ? `Off. ${yours.charAt(0).toUpperCase()}${yours.slice(1)} asks you before it turns on.`
+        ? `Off. ${yours.charAt(0).toUpperCase()}${yours.slice(1)} asks you before it turns on. ${YOUR_APPS}`
         : apps === "asking"
           ? settingUp
             ? `Getting ${yours} ready for apps. It takes a minute.`
@@ -670,7 +675,7 @@ function AppsRow({ one, onAct }: { readonly one: ComputerView; readonly onAct: C
           : apps === "blocked"
             ? // The app is in none of the lists before the press has macOS ask for it.
               `${turning ? "In" : "Press Check again, then in"} System Settings on ${yours}, ${allowWords(listedName(listedAs), missing)}`
-            : "It can open apps, look at their windows, click and type.";
+            : `It can open apps, look at their windows, click and type. ${YOUR_APPS}`;
   // What the system still wants from the person wears the mark of what waits on them.
   const asks = here && ((apps === "asking" && !settingUp) || apps === "blocked");
   const waiting = turning || (here && apps === "asking");
@@ -745,8 +750,8 @@ export function ComputerActivity({
 }
 
 /**
- * What the Mate can do on a computer: work in its own folder, held to it or not, and see and use
- * apps where the system has that. Before any computer is connected the same rows say what one of
+ * What the Mate can do on a computer: work in its own folder, and see and use apps where the system
+ * has that; and who else in the project reaches the computer. Before any computer is connected the same rows say what one of
  * the chosen system starts with, so connecting one changes nothing the person was told.
  */
 export function CanDo({
@@ -762,36 +767,13 @@ export function CanDo({
   readonly mateName: string;
   readonly onAct: ComputerAct;
 }) {
-  const holds = systemHoldsFolder(system);
   return (
     <PanelGroup
       data-zerops-computer-can={one === undefined ? "promise" : ""}
       title={`What ${mateName} can do there`}
     >
       <PanelRows>
-        {one !== undefined ? (
-          <FolderRow
-            held={one.computer.confined}
-            unheld={`${one.computer.name} can't hold it to that folder: it could open your other files too.`}
-          />
-        ) : holds === "where-it-can" ? (
-          <Row
-            data-zerops-computer-folder="held"
-            lead={
-              <LogoTile>
-                <FolderLockIcon />
-              </LogoTile>
-            }
-            line="It can't open your other files. If your Linux can't hold it there, this page says so."
-            lineWraps
-            title="Work in its own folder"
-          />
-        ) : (
-          <FolderRow
-            held={holds === "always"}
-            unheld={`${SYSTEM_NAME[system]} can't hold it to that folder: it could open your other files too.`}
-          />
-        )}
+        <FolderRow />
         {one !== undefined ? (
           one.computer.apps === "none" ? null : (
             <AppsRow key={one.id} onAct={onAct} one={one} />
@@ -804,11 +786,22 @@ export function CanDo({
                 <AppWindowIcon />
               </LogoTile>
             }
-            line="Only once you turn it on here, and your Mac asks you first."
+            line={`Only once you turn it on here, and your Mac asks you first. ${YOUR_APPS}`}
             lineWraps
             title="See and use apps"
           />
         ) : null}
+        <Row
+          data-zerops-computer-others=""
+          lead={
+            <LogoTile>
+              <UsersIcon />
+            </LogoTile>
+          }
+          line="Only you write to your Mate, but its terminal reaches your computer too. Give them Read only if they shouldn't."
+          lineWraps
+          title="Others in this project"
+        />
       </PanelRows>
     </PanelGroup>
   );

@@ -1,16 +1,11 @@
-// @effect-diagnostics nodeBuiltinImport:off -- the rule it tests is two public files' text.
-import * as NodeFS from "node:fs";
-
 import type { ComputerPress, ComputerView } from "@t3tools/client-runtime/zerops/computers";
 import { expect, it } from "vite-plus/test";
 
 import {
   appPlainName,
   browserSystem,
-  CONNECTING_PAUSED_WORDS,
   makeWindowInput,
   shownComputer,
-  systemHoldsFolder,
   type ComputerActed,
   type WindowRefusal,
 } from "./computer.logic.ts";
@@ -53,13 +48,6 @@ it("MN-SHOWN: Of several computers the page opens on the one the Mate works on, 
   expect(shownComputer(three.slice(0, 2), "busy")?.id).toBe("idle");
   expect(shownComputer([computer("away", "away")], undefined)?.id).toBe("away");
   expect(shownComputer([], undefined)).toBeUndefined();
-});
-
-// witness: apps/web/src/components/zerops/computer.logic.ts | if (system === "windows") return "never"; → if (system === "linux") return "never";
-it("MN-HOLDS: Before a computer is connected the page says what its system does with the Mate's folder: a Mac holds the Mate to it, Windows cannot, Linux does where it has the tool; breaks: a person pastes the line on a Windows PC believing the Mate cannot open their other files.", () => {
-  expect(systemHoldsFolder("mac")).toBe("always");
-  expect(systemHoldsFolder("windows")).toBe("never");
-  expect(systemHoldsFolder("linux")).toBe("where-it-can");
 });
 
 const bounds = { x: 0, y: 0, width: 10, height: 10 };
@@ -130,23 +118,4 @@ it("MN-WINDOWORDER: What is typed after a click goes in after it, also while the
   answerFirst();
   await over;
   expect(reached).toEqual(["first", "click", "second"]);
-});
-
-// witness: apps/web/public/computer.sh | echo "Connecting a computer → true "Connecting a computer
-it("MN-PAUSED: While connecting is paused, the line pasted on any system says so and ends before it installs, asks or changes anything; breaks: a computer gets connected during the pause.", () => {
-  const steps = (name: string) =>
-    NodeFS.readFileSync(new URL(`../../../public/${name}`, import.meta.url), "utf8")
-      .split("\n")
-      .filter((line) => line !== "" && !line.startsWith("#"));
-  expect(steps("computer.sh").slice(0, 3)).toEqual([
-    `echo "${CONNECTING_PAUSED_WORDS}"`,
-    "[ -t 0 ] || cat >/dev/null",
-    "exit 0",
-  ]);
-  // PowerShell takes parameters only as a script's first statement.
-  expect(steps("computer.ps1").slice(0, 3)).toEqual([
-    "param([string]$Project, [string]$Mate = 'zcp')",
-    `Write-Host '${CONNECTING_PAUSED_WORDS}'`,
-    "return",
-  ]);
 });

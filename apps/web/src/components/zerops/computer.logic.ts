@@ -1,19 +1,12 @@
 /**
  * What the Your computers tab decides from plain values: which system it offers first, an app's
- * name, which computer it shows, and what a system promises before a computer of it is connected.
+ * name, and which computer it shows.
  */
 import type {
   ComputerPress,
   ComputerSystem,
   ComputerView,
 } from "@t3tools/client-runtime/zerops/computers";
-
-/** While true, the page offers no way to connect; `public/computer.sh` and `computer.ps1` then end first. */
-export const CONNECTING_PAUSED: boolean = true;
-
-/** What the page and both files say while connecting is paused. */
-export const CONNECTING_PAUSED_WORDS =
-  "Connecting a computer is paused for now. Your Mate will offer it again.";
 
 /**
  * The system the line starts on: the one the person's browser runs on (`navigator.platform`),
@@ -141,14 +134,4 @@ export function shownComputer(
     computers.find((one) => one.presence === "here") ??
     computers[0]
   );
-}
-
-/**
- * Whether a system holds the Mate to its own folder, said before a computer of it is connected:
- * a Mac does, Windows cannot, Linux does where it has the tool for it. A connected computer says
- * so itself (`confined`).
- */
-export function systemHoldsFolder(system: ComputerSystem): "always" | "where-it-can" | "never" {
-  if (system === "windows") return "never";
-  return system === "linux" ? "where-it-can" : "always";
 }

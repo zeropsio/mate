@@ -1146,7 +1146,7 @@ export const ZeropsComputer = Schema.Struct({
   system: ZeropsComputerSystem,
   /** The system's version, as it names itself ("26.5.2"). */
   version: Schema.String,
-  /** What the Mate runs there is held to its own folder; false where the system cannot hold it. */
+  /** The system's sandbox starts what the Mate runs there. No promise about the person's other files. */
   confined: Schema.Boolean,
   apps: ZeropsComputerApps,
   /** With `asking`: the person allowed everything, and the computer still gets ready for it. */

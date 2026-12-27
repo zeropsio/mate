@@ -126,9 +126,10 @@ export const COMPUTER_HELP = `computer - work on the person's own computers: a M
   With more than one connected, each command says which it is for, right after its first word:
   computer run --on "Studio PC" --as "Building for Windows" <command>
 
-  What runs there works in a folder of its own and cannot open the person's files or keychain
-  (status says when a system cannot hold it). Renders, builds and a headless browser need no
-  permission from anyone. In that hold:
+  What runs there works in a folder of its own, with the person's programs and graphics card. That
+  folder is no lock on their other files: leave those alone, and never promise the person that they
+  are out of reach. A path outside the folder may be refused. Renders, builds and a headless browser
+  need no permission from anyone. There:
   - Chrome: --headless=new --no-sandbox --mute-audio --use-mock-keychain --password-store=basic
     (Playwright passes all but --mute-audio by itself). On Windows name whole paths to it. A page that locks the mouse moves the
     person's own pointer: replace requestPointerLock in the page first.
@@ -141,5 +142,6 @@ export const COMPUTER_HELP = `computer - work on the person's own computers: a M
                              Raises the app, so it waits while the person works (exit 75);
                              --while-in-use as the first word goes ahead with their say-so.
   computer screenshot [to]   A picture of the open app's window; silent, any time.
+  An opened app is the person's own, with their files and accounts.
 
   computer forget            End the connection and remove it from there; the files stay.`;

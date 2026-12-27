@@ -480,7 +480,7 @@ const run = async (root: string): Promise<void> => {
       if (link === "connected" && settings.claim) change({ claim: false });
       if (link === linked) return;
       linked = link;
-      NodeFS.writeFileSync(linkFile(root), JSON.stringify({ state: link, words, held }));
+      NodeFS.writeFileSync(linkFile(root), JSON.stringify({ state: link, words }));
     },
   });
   forget();
@@ -535,7 +535,7 @@ const supervise = async (root: string): Promise<void> => {
 
 const SETUP_WAIT_MS = 45_000;
 
-const linkOf = (root: string): { state: string; held: boolean } | undefined =>
+const linkOf = (root: string): { state: string } | undefined =>
   NodeFS.existsSync(linkFile(root))
     ? JSON.parse(NodeFS.readFileSync(linkFile(root), "utf8"))
     : undefined;
@@ -585,9 +585,7 @@ const setup = async (word: string): Promise<void> => {
     if (link?.state !== "connected") continue;
     console.log(`\nConnected. The ${APP_NAME} is running.`);
     console.log(
-      link.held
-        ? `Your Mate works in ${workspace} and can't open your other files.`
-        : `Your Mate works in ${workspace}. This computer can't keep it there, so it can open your other files too.`,
+      `Your Mate works in ${workspace}, with this computer's programs and graphics card. That's where it works, not a lock on your other files.`,
     );
     if (!kept || SYSTEM !== "windows") {
       console.log("After a restart, connect this computer again from Your computers in Mate.");

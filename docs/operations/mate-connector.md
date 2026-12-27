@@ -18,6 +18,14 @@ because a Mate's container cannot build it.
   Mac of whether what a person allowed outlives such an update, because nobody has seen that. One of them, `own`, does the
   opposite: it starts what the Mate runs (`computer run`) without that permission, so only `computer device` sees
   the screen and other apps.
+- **The Mate's folder is where it works, not a lock.** What it runs starts in `~/ZeropsMate/<project>` and uses the
+  person's programs and graphics card. Linux keeps it there with bubblewrap where that is installed; on a Mac the
+  sandbox is no wall to promise, and Windows has none. The page, the setup and the Mate's own instructions therefore
+  say one sentence on every system, and ask the person to connect a computer only to a Mate they trust.
+- **An opened app is the person's own**, with their files and accounts. The Mate's clicks wait while the person uses the
+  Mac; a run without a window goes on beside their work.
+- **Only the Mate's owner writes to it**, but others who work in the project reach the computer through the Mate's
+  terminal. Read only in Zerops keeps them from it.
 - **A connected computer is its person's.** The Mate's record of it names the owner who connected it. The pass that ends
   the personal sign-ins of an owner who left (`ZeropsOffboarding.ts`) forgets their computers too, on both sides; a
   computer that is away is let go when it comes back. A record that names nobody is not judged: that computer stays

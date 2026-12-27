@@ -4,14 +4,12 @@
  * now, and the third waits, turning, until the computer shows up in the page by itself.
  */
 import type { ComputerLines, ComputerSystem } from "@t3tools/client-runtime/zerops/computers";
-import { PauseIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
 import { CopyLine } from "../ui/copy-line";
 import { StepNumber, type StepNumberState } from "../ui/step-number";
 import { Text } from "../ui/text";
 import { Toggle, ToggleGroup } from "../ui/toggle-group";
-import { CONNECTING_PAUSED_WORDS } from "./computer.logic";
 
 /** The systems a line exists for, in the order the choice offers them. */
 const SYSTEMS: ReadonlyArray<ComputerSystem> = ["mac", "windows", "linux"];
@@ -62,23 +60,6 @@ function Step({
         {children}
       </div>
     </li>
-  );
-}
-
-/** Stands in the steps' place while connecting is paused, its mark in their numbers' column. */
-export function ConnectPaused() {
-  return (
-    <div
-      className="grid grid-cols-[2rem_minmax(0,1fr)] gap-x-3 px-2.5 py-2"
-      data-zerops-computer-paused=""
-    >
-      <span className="flex h-5 items-center justify-center text-muted-foreground">
-        <PauseIcon aria-hidden className="size-4" />
-      </span>
-      <Text render={<p />} variant="heading">
-        {CONNECTING_PAUSED_WORDS}
-      </Text>
-    </div>
   );
 }
 

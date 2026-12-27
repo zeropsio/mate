@@ -5,10 +5,7 @@
 #
 # It gets what is missing (zcli and WireGuard), signs you in to Zerops in your browser, connects this
 # computer to your project's VPN, and starts the connector, which works in a folder of its own.
-echo "Connecting a computer is paused for now. Your Mate will offer it again."
-# The rest of the file is read and thrown away, or curl prints an error under the sentence.
-[ -t 0 ] || cat >/dev/null
-exit 0
+# That folder is where it works, not a lock on your other files: connect a computer only to a Mate you trust.
 set -eu
 
 # Since this version signing in and a new VPN key are approved in the browser.
@@ -28,7 +25,7 @@ main() {
     Linux) system=linux ;;
     *) fail "This line is for a Mac or a Linux machine. Your Mate has another for Windows." ;;
   esac
-  echo "Setting up the Zerops Mate Connector."
+  echo "Setting up the Zerops Mate Connector. Connect this computer only to a Mate you trust."
   has ssh || install_linux openssh-client openssh-clients openssh openssh-client
   [ "$system" = mac ] || get_bubblewrap || true
 
@@ -91,13 +88,13 @@ get_zcli() {
     "$zcli" version >/dev/null 2>&1 || fail "zcli could not be downloaded. Paste the line again."
 }
 
-# Keeps your Mate in its folder; where it can't be had, the end of the setup says so.
+# What your Mate runs starts in bubblewrap, in its folder. Where it can't be had, it starts without it.
 get_bubblewrap() {
   has bwrap || install_linux bubblewrap bubblewrap bubblewrap bubblewrap || return 1
   ! bwrap --ro-bind / / true 2>/dev/null || return 0
   # Ubuntu since 24.04 lets a program do this only under a security profile, which it brings itself.
   [ -x /usr/sbin/apparmor_parser ] || [ -x /sbin/apparmor_parser ] || return 1
-  echo "Letting this computer keep your Mate in its folder. It may ask for this computer's password."
+  echo "Setting up bubblewrap, which your Mate's commands run in. It may ask for this computer's password."
   profile=/usr/share/apparmor/extra-profiles/bwrap-userns-restrict
   [ -f "$profile" ] || install_linux apparmor-profiles apparmor-profiles apparmor apparmor-profiles || return 1
   as_root cp "$profile" /etc/apparmor.d/ && as_root apparmor_parser -r /etc/apparmor.d/bwrap-userns-restrict
