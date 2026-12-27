@@ -1167,7 +1167,16 @@ interface AgentWrite {
  * what a person changed since. Judged by the pages: what a person's step (or her undo) of `steps`
  * set, which `seen` lacks and the page as it stands holds, and the page the write leaves does not.
  */
-const putAway = (input: AgentWrite, seen: IdText): ReadonlyMap<string, Overwritten> => {
+const putAway = (
+  input: AgentWrite,
+  seen: IdText,
+  /**
+   * A thing she made or changed is hers while it stands on the page, whatever was set on it since
+   * (another's value on it, her own words set anew): the write's taking it away is met. Not by what
+   * she took back herself.
+   */
+  touched = false,
+): ReadonlyMap<string, Overwritten> => {
   const { file, page, after } = input;
   const known = input.steps
     .filter(({ step }) => step.file === file)
@@ -1194,10 +1203,16 @@ const putAway = (input: AgentWrite, seen: IdText): ReadonlyMap<string, Overwritt
         op.keep?.includes(at) === true ? [] : (turned(one) ?? []),
       );
     });
+    // Hers to keep: what her steps made or changed, not what an undo of hers set back.
+    const made = new Set(step.ops.filter((op) => op.op !== "undo"));
     for (const op of set) {
       const aspect = aspectOf(op);
       if (aspect === null || !("id" in op) || typeof op.id !== "string") continue;
       if (!thingsOf(op).some((id) => written.has(id))) continue;
+      if (touched && made.has(op) && now.ids.has(op.id) && !then.ids.has(op.id)) {
+        lost.set(op.id, { mine, op, gone: true });
+        continue;
+      }
       if (holdsOp(file, before, op) || !holdsOp(file, now, op)) continue;
       // Her class stands, but an inline value the write puts beside it is what shows.
       const covered = ops.some(
@@ -1269,7 +1284,9 @@ const meetable = (input: JudgedWrite) => {
  */
 export const takenBy = (input: JudgedWrite): ReadonlyArray<Overwritten> => {
   const met = meetable(input);
-  return met === null || met.without === null ? [] : [...putAway(input, met.without).values()];
+  return met === null || met.without === null
+    ? []
+    : [...putAway(input, met.without, true).values()];
 };
 
 /**
@@ -1308,7 +1325,7 @@ export const theirsStand = (input: JudgedWrite): ReadonlyArray<Op> => {
       op.op === "attr");
   // What of hers the write puts away and stands against it.
   const standing = (ops: ReadonlyArray<Op>) => {
-    const met = [...putAway({ ...input, said: ops }, without)];
+    const met = [...putAway({ ...input, said: ops }, without, true)];
     const left = fileNow(input.file, input.page, [{ ...undone, file: input.file, ops }]).file;
     const back = (op: Op) => {
       const it = turned(op);
@@ -1348,7 +1365,11 @@ export const theirsStand = (input: JudgedWrite): ReadonlyArray<Op> => {
     return node === undefined || node.children.length > 0 ? undefined : node;
   };
   let ops: ReadonlyArray<Op> = input.said;
-  for (const [, { mine: change, op: hers, gone }] of putAway({ ...input, said: ops }, without)) {
+  for (const [, { mine: change, op: hers, gone }] of putAway(
+    { ...input, said: ops },
+    without,
+    true,
+  )) {
     const taken = ops.find((op) => op.op === "delete" && op.id === hers.id);
     if (!gone || taken?.op !== "delete") continue;
     const rebuilt = ops.find(

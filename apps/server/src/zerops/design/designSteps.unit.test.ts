@@ -2718,6 +2718,177 @@ it("DG-OLDCOPY: A change of a person's that an agent read still stands against i
   assert.strictEqual(look(pageOf("card bg-[#0000ff]")), "card bg-[#0000ff]");
 });
 
+// witness: apps/server/src/zerops/design/designSteps.ts |       if (touched && made.has(op) && now.ids.has(op.id) && !then.ids.has(op.id)) { →       if (false) {
+it("DG-HERTHINGHELD: A thing a person made or changed is hers while it stands on the page, whatever was set on it since, so a whole write that may not take it does not: one she drew and a helper restyled, a helper's box she coloured and another then coloured otherwise, a paragraph she typed in and a helper reworded; breaks: Ana draws a box, a helper restyles every box on the page, another write of it from a generator takes her box, and nobody is told", () => {
+  const FILE = "home.html";
+  const ana = { kind: "person" as const, id: "u-ana", name: "Ana", mate: "juno" };
+  const juno = { kind: "mate" as const, id: "juno", name: "Juno" };
+  const pageOf = (more = "") =>
+    `<!doctype html>\n<html>\n<body>\n  <h1 class="hero">Hours</h1>\n  <div class="card">Its</div>\n  <p class="lead">By the lake</p>\n${more}</body>\n</html>\n`;
+  const wrote = {
+    text: pageOf(),
+    ids: new Map([
+      [0, "s:juno:5:0"],
+      [1, "s:juno:5:1"],
+      [2, "s:juno:5:2"],
+    ]),
+  };
+  const box = "s:juno.t1:7:0";
+  const by = (who: typeof ana | typeof juno, clock: number, ...ops: OpStep["ops"]) => ({
+    step: { seat: who === ana ? "juno.t1" : "juno", clock, file: FILE, ops },
+    by: who,
+  });
+  const steps = [
+    // Ana drew a box, coloured the helper's card and typed in its paragraph.
+    by(ana, 7, {
+      op: "insert",
+      id: box,
+      parent: "body",
+      after: "s:juno:5:2",
+      html: '<div class="rect">Hers</div>',
+    }),
+    by(ana, 8, { op: "class", id: "s:juno:5:1", name: "gold", to: true, from: false }),
+    by(ana, 9, { op: "text", id: "s:juno:5:2", to: "By the lake, warm", from: "By the lake" }),
+    // A helper, after a look, restyled her box, coloured the card otherwise and reworded the paragraph.
+    by(juno, 10, { op: "class", id: box, name: "big", to: true, from: false }),
+    by(
+      juno,
+      11,
+      { op: "class", id: "s:juno:5:1", name: "gold", to: false, from: true },
+      { op: "class", id: "s:juno:5:1", name: "teal", to: true, from: false },
+    ),
+    by(juno, 12, {
+      op: "text",
+      id: "s:juno:5:2",
+      to: "By the lake, all warm",
+      from: "By the lake, warm",
+    }),
+  ];
+  const page = fileNow(
+    FILE,
+    wrote,
+    steps.map(({ step }) => step),
+  ).file!;
+  // A generator's whole write, its writer last shown the page whole at 6: only the headline and a line of its own.
+  const after = `<!doctype html>\n<html>\n<body>\n  <h1 class="hero">Hours</h1>\n  <p class="note">Done</p>\n</body>\n</html>\n`;
+  const said = fewestChanges(FILE, [page], after, { seat: "juno", clock: 13 }).ops;
+  const ops = theirsStand({ file: FILE, page, steps, after, said, saw: 12, sawWhole: 6 });
+  const left = fileNow(FILE, page, [{ seat: "juno", clock: 13, file: FILE, ops }]).file!.text;
+  assert.include(left, ">Hers</div>");
+  assert.include(left, ">Its</div>");
+  assert.include(left, "all warm");
+  assert.include(left, '<p class="note">Done</p>');
+});
+
+// witness: apps/server/src/zerops/design/designSteps.ts |     const made = new Set(step.ops.filter((op) => op.op !== "undo")); →     const made = new Set(set);
+it("DG-NOTHELD: What a person took back is not hers to keep: a box she deleted herself stays gone, a helper's card whose colour she set and then undid goes with a whole write that leaves it out, and a box a helper took away and made anew is the helper's; breaks: an undone change of hers keeps a helper's card on the page however often it is rewritten", () => {
+  const FILE = "home.html";
+  const ana = { kind: "person" as const, id: "u-ana", name: "Ana", mate: "juno" };
+  const pageOf = (more = "") =>
+    `<!doctype html>\n<html>\n<body>\n  <h1 class="hero">Hours</h1>\n  <div class="card">Its</div>\n${more}</body>\n</html>\n`;
+  const wrote = {
+    text: pageOf(),
+    ids: new Map([
+      [0, "s:juno:5:0"],
+      [1, "s:juno:5:1"],
+    ]),
+  };
+  const coloured = {
+    step: {
+      seat: "juno.t1",
+      clock: 7,
+      file: FILE,
+      ops: [{ op: "class" as const, id: "s:juno:5:1", name: "gold", to: true, from: false }],
+    },
+    by: ana,
+  };
+  const undone = {
+    step: {
+      seat: "juno.t1",
+      clock: 8,
+      file: FILE,
+      ops: [{ op: "undo" as const, of: { seat: "juno.t1", clock: 7 } }],
+    },
+    by: ana,
+  };
+  const hers = (clock: number, ops: OpStep["ops"]) => ({
+    step: { seat: "juno.t1", clock, file: FILE, ops },
+    by: ana,
+  });
+  const steps = [
+    coloured,
+    undone,
+    // A box she drew and deleted herself.
+    hers(9, [
+      {
+        op: "insert",
+        id: "s:juno.t1:9:0",
+        parent: "body",
+        after: "s:juno:5:1",
+        html: '<div class="rect">Gone</div>',
+      },
+    ]),
+    hers(10, [
+      {
+        op: "delete",
+        id: "s:juno.t1:9:0",
+        ids: ["s:juno.t1:9:0"],
+        parent: "body",
+        after: "s:juno:5:1",
+        was: '<div class="rect">Gone</div>',
+      },
+    ]),
+    // A box she drew, which a helper took away and made anew as its own.
+    hers(11, [
+      {
+        op: "insert",
+        id: "s:juno.t1:11:0",
+        parent: "body",
+        after: "s:juno:5:1",
+        html: '<div class="rect">Hers</div>',
+      },
+    ]),
+    {
+      step: {
+        seat: "juno",
+        clock: 12,
+        file: FILE,
+        ops: [
+          {
+            op: "delete" as const,
+            id: "s:juno.t1:11:0",
+            ids: ["s:juno.t1:11:0"],
+            parent: "body",
+            after: "s:juno:5:1",
+            was: '<div class="rect">Hers</div>',
+          },
+          {
+            op: "insert" as const,
+            id: "s:juno:12:0",
+            parent: "body",
+            after: "s:juno:5:1",
+            html: '<div class="rect">Anew</div>',
+          },
+        ],
+      },
+      by: { kind: "mate" as const, id: "juno", name: "Juno" },
+    },
+  ];
+  const page = fileNow(
+    FILE,
+    wrote,
+    steps.map(({ step }) => step),
+  ).file!;
+  const after = `<!doctype html>\n<html>\n<body>\n  <h1 class="hero">Hours</h1>\n  <p class="note">Done</p>\n</body>\n</html>\n`;
+  const said = fewestChanges(FILE, [page], after, { seat: "juno", clock: 13 }).ops;
+  const ops = theirsStand({ file: FILE, page, steps, after, said, saw: 6, sawWhole: 6 });
+  const left = fileNow(FILE, page, [{ seat: "juno", clock: 13, file: FILE, ops }]).file!.text;
+  assert.notInclude(left, ">Its</div>");
+  assert.notInclude(left, ">Gone</div>");
+  assert.notInclude(left, ">Anew</div>");
+  assert.include(left, '<p class="note">Done</p>');
+});
+
 // witness: apps/server/src/zerops/design/designSteps.ts |           (one.gone && !takesOnly && input.during?.has(stepFileKey(one.mine.step)) === true) || →           false ||
 it("DG-DURINGWORK: A thing a person made while the work ran stands against a whole write of that work even where the writer was shown it whole since; one she made before the ask and it was shown goes; a write that does nothing but take her thing away takes it; breaks: Ana draws a box while the helpers work, a helper cats the page and writes it from its generator, and her box is gone", () => {
   const FILE = "home.html";
