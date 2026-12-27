@@ -209,9 +209,18 @@ const KEY_ENDINGS: ReadonlySet<CallEnding> = new Set([
   "spent-assigned",
 ]);
 
-/** The call is over because OpenAI no longer takes its key. */
-export const aboutKey = ({ link, ending }: Call): boolean =>
-  link === "ended" && ending !== null && KEY_ENDINGS.has(ending);
+/**
+ * Whose line stands over the box: the call's own, or the standing one of voice. A call that ended on
+ * its key says so by itself until HQ says it too: then the standing line does, with its way out.
+ */
+export const lineAtBox = (
+  call: Pick<Call, "link" | "ending"> | null,
+  troubled: boolean,
+): "call" | "standing" => {
+  if (call === null) return "standing";
+  const onItsKey = call.link === "ended" && call.ending !== null && KEY_ENDINGS.has(call.ending);
+  return onItsKey && troubled ? "standing" : "call";
+};
 
 /** Why a call is over; `null` where the person ended it, and nothing is left to say. */
 export function endingLine(

@@ -19,7 +19,7 @@ import { DesignInSightContext, pageInSight } from "~/components/zerops/designs/p
 import { useProjectServices } from "~/zerops/accountData";
 import { useViewerCalled } from "~/zerops/useZeropsMateOwners";
 import { useKnownMate } from "~/zerops/useZeropsMates";
-import { aboutKey, type CallPress } from "~/zerops/voice/call/call.logic";
+import { type CallPress, lineAtBox } from "~/zerops/voice/call/call.logic";
 import { useCallConnector } from "~/zerops/voice/call/callConnector";
 import { CallAtWork } from "~/zerops/voice/call/CallAtWork";
 import { callBoxOf } from "~/zerops/voice/call/callBox";
@@ -221,9 +221,7 @@ export function ComposerCall(box: ComposerCallProps) {
     const stands = phone.current?.getBoundingClientRect();
     call(stands === undefined ? 0 : stands.left + stands.width / 2);
   };
-  // The call's own end says that its key broke; once HQ has said it too, the standing line says it
-  // with its way out.
-  const saysIt = here !== null && !(trouble !== undefined && aboutKey(here.call));
+  const lineBy = lineAtBox(here?.call ?? null, trouble !== undefined);
   const shown = (mayCall && box.open) || running;
   return (
     <>
@@ -255,7 +253,7 @@ export function ComposerCall(box: ComposerCallProps) {
           open={open && box.open && !running}
           onOpenChange={openCard}
           phone={phone}
-          lane={saysIt ? null : lane}
+          lane={lineBy === "standing" ? lane : null}
           language={language}
           onLanguage={(next) => setPicked({ language: next, over: said })}
           onCall={callFromCard}
@@ -271,7 +269,7 @@ export function ComposerCall(box: ComposerCallProps) {
           screen={screen}
         />
       )}
-      {here === null || !said || lane === null
+      {here === null || lineBy !== "call" || lane === null
         ? null
         : createPortal(
             <CallLane
