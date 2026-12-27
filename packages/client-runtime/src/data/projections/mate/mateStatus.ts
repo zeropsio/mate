@@ -8,7 +8,7 @@
  */
 import type { MateInterruption } from "@t3tools/contracts";
 import type { HqCurrentWork } from "@t3tools/shared/hqStream";
-import { organizationKeyRefused } from "@t3tools/shared/openCodeKeyProviders";
+import { openCodeKeyRefused } from "@t3tools/shared/openCodeKeyProviders";
 import { asksPerson } from "@t3tools/shared/threadStatus";
 
 import type { ZeropsAgentActivity } from "./agentActivity.ts";
@@ -92,7 +92,7 @@ export function mateOutOfCredit(error: string | undefined): boolean {
 }
 
 /**
- * Whether a run ended because its agent takes no turn at all: signed out, the organization's key
+ * Whether a run ended because its agent takes no turn at all: signed out, its API key
  * refused, its budget spent. The Mate did nothing wrong and could do nothing about it, so no surface
  * asks it to fix it: the ask would be a turn refused the same way.
  */
@@ -100,7 +100,7 @@ export function mateTurnRefused(error: string | undefined): boolean {
   return (
     error !== undefined &&
     (mateOutOfCredit(error) ||
-      organizationKeyRefused(error) ||
+      openCodeKeyRefused(error) !== undefined ||
       admissionRefusalWords(error) !== null)
   );
 }
@@ -119,13 +119,21 @@ export interface MateStoppedRun {
 function mateStoppedReason(
   { errorLine: error, interruption }: MateStoppedRun,
   mateName: string,
-): { readonly kind: "work-stopped" | "out-of-credit" | "key-refused"; readonly words: string } {
+): {
+  readonly kind: "work-stopped" | "out-of-credit" | "key-refused" | "own-key-refused";
+  readonly words: string;
+} {
   if (interruption != null) {
     return { kind: "work-stopped", words: mateRestartWords(mateName, interruption) };
   }
   if (error === undefined) return { kind: "work-stopped", words: "No reason reported" };
   if (mateOutOfCredit(error)) return { kind: "out-of-credit", words: "out of credit" };
-  if (organizationKeyRefused(error)) return { kind: "key-refused", words: "API key refused" };
+  const refused = openCodeKeyRefused(error);
+  if (refused !== undefined)
+    return {
+      kind: refused.whose === "mate" ? "own-key-refused" : "key-refused",
+      words: "API key refused",
+    };
   const signedOut = admissionRefusalWords(error);
   if (signedOut !== null) return { kind: "work-stopped", words: signedOut };
   const words = mateFailureWords(error, undefined, mateName);
@@ -271,7 +279,8 @@ export type MateChip = {
     | "sign-in"
     | "work-stopped"
     | "out-of-credit"
-    | "key-refused";
+    | "key-refused"
+    | "own-key-refused";
   readonly powerDisabled?: true;
   readonly detail?: string;
   readonly needsAttention?: true;

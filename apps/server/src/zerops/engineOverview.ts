@@ -35,7 +35,7 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
 import { firstLineWords, messagePreviewText } from "@t3tools/shared/messagePreview";
-import { organizationKeyRefuser } from "@t3tools/shared/openCodeKeyProviders";
+import { openCodeKeyRefused } from "@t3tools/shared/openCodeKeyProviders";
 import { taskQuestionOf } from "@t3tools/shared/taskQuestion";
 import { userAskPreviewText } from "@t3tools/shared/userAsk";
 
@@ -347,10 +347,15 @@ const refusedKeyOf = ({
   lastEnded,
   updatedAt,
 }: ConversationView): Pick<EngineChat, "refusedKey"> => {
-  const refuser = organizationKeyRefuser(brokeOffLine(lastEnded?.end ?? null));
-  return refuser === undefined
+  const refused = openCodeKeyRefused(brokeOffLine(lastEnded?.end ?? null));
+  return refused?.whose !== "organization"
     ? {}
-    : { refusedKey: { provider: refuser.id, since: iso(lastEnded?.startedAt ?? updatedAt) } };
+    : {
+        refusedKey: {
+          provider: refused.provider.id,
+          since: iso(lastEnded?.startedAt ?? updatedAt),
+        },
+      };
 };
 
 /** The view's open questions about a repository's GitHub, which HQ asks whoever may answer. */

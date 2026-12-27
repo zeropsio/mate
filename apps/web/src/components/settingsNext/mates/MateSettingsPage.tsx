@@ -12,7 +12,7 @@ import {
 import { mateCards } from "@t3tools/client-runtime/data/projections/work";
 import { mateOutOfCredit } from "@t3tools/client-runtime/data/mateStatus";
 import type { EnvironmentId } from "@t3tools/contracts";
-import { organizationKeyRefused } from "@t3tools/shared/openCodeKeyProviders";
+import { openCodeKeyRefused } from "@t3tools/shared/openCodeKeyProviders";
 import { Atom } from "effect/reactivity";
 import { Suspense, useState, type ReactElement, type ReactNode } from "react";
 
@@ -465,7 +465,7 @@ function ExistingMatePage({
             <Card size="rows">
               <AutomatedAgentSettingsRow
                 organization={automatedKey.organization}
-                keyRefused={organizationKeyRefused(chip.reportedError)}
+                keyRefused={openCodeKeyRefused(chip.reportedError)?.whose === "organization"}
                 outOfCredit={mateOutOfCredit(chip.reportedError)}
                 spent={mateSpent(spent, projectId)}
               />

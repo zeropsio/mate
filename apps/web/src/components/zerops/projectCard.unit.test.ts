@@ -39,6 +39,7 @@ it("MN-KEYREFUSED: A Mate whose agent took no turn, its API key refused, its sig
   };
   for (const refused of [
     openCodeKeyRefusedWords(OPENCODE_KEY_PROVIDERS[0]!, true),
+    openCodeKeyRefusedWords(OPENCODE_KEY_PROVIDERS[0]!, false),
     "Claude could not authenticate. For subscription login, run `claude auth login` on this environment's machine, then start a new thread. For API-key authentication, check this instance's configured credentials.",
     "Payment Required: You have exhausted your budget. Please add funds to continue using the API.",
   ]) {

@@ -112,8 +112,11 @@ export const OPENCODE_KEY_PROVIDERS: ReadonlyArray<OpenCodeKeyProvider> = [
   },
 ];
 
-/** How the words of an organization's refused key open, after the provider's name. */
-const ORGANIZATION_KEY_REFUSED = "refused your organization's API key.";
+/** How the words of a refused key open, after the provider's name, by whose key it is. */
+const KEY_REFUSED = {
+  organization: "refused your organization's API key.",
+  mate: "refused this Mate's API key.",
+} as const;
 
 /**
  * What a run says when its provider refused the key it runs on, and who replaces it where: the
@@ -121,22 +124,23 @@ const ORGANIZATION_KEY_REFUSED = "refused your organization's API key.";
  */
 export function openCodeKeyRefusedWords(provider: OpenCodeKeyProvider, automated: boolean): string {
   return automated
-    ? `${provider.name} ${ORGANIZATION_KEY_REFUSED} An Owner or Admin replaces it in Settings › Automation.`
-    : `${provider.name} refused this Mate's API key. Replace it in the Mate's settings, under Agents.`;
+    ? `${provider.name} ${KEY_REFUSED.organization} An Owner or Admin replaces it in Settings › Automation.`
+    : `${provider.name} ${KEY_REFUSED.mate} Replace it in the Mate's settings, under Agents.`;
 }
 
-/** The provider a run's error says refused the organization's key (`openCodeKeyRefusedWords`). */
-export function organizationKeyRefuser(
-  error: string | null | undefined,
-): OpenCodeKeyProvider | undefined {
-  return OPENCODE_KEY_PROVIDERS.find(
-    (provider) => error?.startsWith(`${provider.name} ${ORGANIZATION_KEY_REFUSED}`) === true,
-  );
+/** Whose key a run's error says was refused, and by which provider (`openCodeKeyRefusedWords`). */
+export function openCodeKeyRefused(error: string | null | undefined):
+  | {
+      readonly provider: OpenCodeKeyProvider;
+      readonly whose: keyof typeof KEY_REFUSED;
+    }
+  | undefined {
+  for (const provider of OPENCODE_KEY_PROVIDERS)
+    for (const whose of ["organization", "mate"] as const)
+      if (error?.startsWith(`${provider.name} ${KEY_REFUSED[whose]}`) === true)
+        return { provider, whose };
+  return undefined;
 }
-
-/** Whether a run's error says the organization's key was refused. */
-export const organizationKeyRefused = (error: string | undefined): boolean =>
-  organizationKeyRefuser(error) !== undefined;
 
 /** The key-signed provider an OpenCode model slug (`provider/model`) runs on, if it is one. */
 export function openCodeKeyProviderOfModel(

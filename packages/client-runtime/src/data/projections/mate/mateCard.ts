@@ -77,7 +77,14 @@ export interface MateCardsRead {
 
 /** A Mate's one fix, and whether the reader may press it, else who may. */
 export interface MateFix {
-  readonly verb: "start" | "restart" | "signIn" | "topUp" | "replaceKey" | "setUp";
+  readonly verb:
+    | "start"
+    | "restart"
+    | "signIn"
+    | "topUp"
+    | "replaceKey"
+    | "replaceOwnKey"
+    | "setUp";
   readonly label: string;
   readonly offered: boolean;
   /** Who may press it, where the reader may not. */
@@ -102,6 +109,7 @@ const MATE_CARD_WORDS = {
   signIn: "Sign in",
   topUp: "Top up credit",
   replaceKey: "Replace API key",
+  replaceOwnKey: "Replace API key",
   setUp: "Set up Mate",
   byDeveloper: "A Developer, Admin or Owner fixes it",
 } as const;
@@ -173,6 +181,7 @@ const FIX_VERBS: Readonly<Record<NonNullable<MateChip["kind"]>, MateFix["verb"] 
   "sign-in": "signIn",
   "out-of-credit": "topUp",
   "key-refused": "replaceKey",
+  "own-key-refused": "replaceOwnKey",
   "not-answering": "restart",
   "no-container": "setUp",
   "zerops-key-refused": undefined,
@@ -183,10 +192,11 @@ const FIX_VERBS: Readonly<Record<NonNullable<MateChip["kind"]>, MateFix["verb"] 
   "waits-on": undefined,
 };
 
-/** The fixes made in the organization's own settings, which no press here offers: who makes them. */
-const BY_ADMIN: Readonly<Partial<Record<MateFix["verb"], string>>> = {
+/** The fixes made elsewhere in Settings, which no press here offers: who makes them, or where. */
+const MADE_ELSEWHERE: Readonly<Partial<Record<MateFix["verb"], string>>> = {
   topUp: "An Owner or Admin fixes it",
   replaceKey: "An Owner or Admin replaces it in Settings › Automation",
+  replaceOwnKey: "Replace it in the Mate's settings, under Agents",
 };
 
 function fixVerb(chip: MateChip): MateFix["verb"] | undefined {
@@ -197,8 +207,8 @@ function fixVerb(chip: MateChip): MateFix["verb"] | undefined {
  * A card's state from the Mate's one state (`mateStateChip`'s `canWork`, SNM26/34): its word and
  * tone, why it cannot work, and its fix, offered where HQ's reach lets the reader press it (Start
  * and Restart to whom the role works there, Sign in to its operator alone); else who may press it.
- * Top up credit is the organization's billing's and its API key its Settings', which no answer here
- * offers. Nothing is offered or named while HQ has not said the reader's reach.
+ * Top up credit is the organization's billing's and an API key is replaced in Settings, which no
+ * answer here offers. Nothing is offered or named while HQ has not said the reader's reach.
  */
 export function mateCardState(card: MateCardRead, chip: MateChip): MateCardState {
   const verb = fixVerb(chip);
@@ -213,13 +223,13 @@ export function mateCardState(card: MateCardRead, chip: MateChip): MateCardState
         : `${reason.charAt(0).toLocaleUpperCase()}${reason.slice(1)}`;
   const base = { word: chip.label, tone: chip.tone, cause };
   if (verb === undefined || card.reach === undefined) return { ...base, fix: undefined };
-  const byAdmin = BY_ADMIN[verb];
+  const elsewhere = MADE_ELSEWHERE[verb];
   const offered =
-    verb === "signIn" ? card.reach.operate : byAdmin !== undefined ? false : card.reach.work;
+    verb === "signIn" ? card.reach.operate : elsewhere !== undefined ? false : card.reach.work;
   const who = offered
     ? undefined
     : verb === "signIn"
       ? `Only ${card.operator ?? "its operator"} can fix it`
-      : (byAdmin ?? MATE_CARD_WORDS.byDeveloper);
+      : (elsewhere ?? MATE_CARD_WORDS.byDeveloper);
   return { ...base, fix: { verb, label: MATE_CARD_WORDS[verb], offered, who } };
 }
