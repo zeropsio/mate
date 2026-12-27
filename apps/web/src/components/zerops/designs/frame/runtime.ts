@@ -151,6 +151,11 @@ function frameRuntime(
     'html[data-mate-drawing] :is([data-mate-missing*="footer" i]){min-height:160px}' +
     'html[data-mate-drawing] :is([data-mate-missing*="card" i],[data-mate-missing*="tile" i]){min-height:280px}' +
     'html[data-mate-drawing] :is([data-mate-missing*="button" i],[data-mate-missing*="btn" i],[data-mate-missing*="badge" i],[data-mate-missing*="chip" i],[data-mate-missing*="tag" i]){display:inline-block!important;min-width:120px;min-height:40px;border-radius:999px}' +
+    // While somebody draws, a named block of a page with nothing in it yet (a frame's) is a calm
+    // block with its name, in the page's own ink, light or dark: never in the file, and gone the
+    // moment it holds something. A block written empty on purpose stands as written once nobody draws.
+    "html[data-mate-drawing] :is(section,header,footer,main,article,aside,nav,form)[data-name]:empty{background:color-mix(in srgb,currentColor 4%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,currentColor 8%,transparent)}" +
+    "html[data-mate-drawing] :is(section,header,footer,main,article,aside,nav,form)[data-name]:empty::before{content:attr(data-name);display:block;padding:24px 32px;font:500 24px/32px ui-sans-serif,system-ui,sans-serif;color:color-mix(in srgb,currentColor 40%,transparent)}" +
     "[data-mate-editing]{outline:none!important;cursor:text}" +
     // The browser breaks long words of what is written in (`overflow-wrap: break-word` for every
     // contenteditable): words typed stand as they will stand after, by the page's own rule.
