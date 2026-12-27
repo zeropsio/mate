@@ -230,6 +230,22 @@ it("DSG-EDIT-OPS-UNGROUPBACK: An ungroup taken back gives the container its own 
   );
 });
 
+// witness: packages/shared/src/design/editOps.ts | const cut = before.includes("\n") ? a - before.length : a; → const cut = a;
+it("DSG-EDIT-OPS-UNGROUPLINES: An ungroup of a box whose things stand on lines of their own, taken back before the Mate's word of the undo, gives the page as it stood byte for byte, on the Mate's page that holds the ungroup as on the one before it; breaks: Ana's ⌘Z of an ungroup draws the box with blank lines, and the Mate's page of the same box then comes in as a second text, an older one by its bytes", () => {
+  const box = `<!doctype html><html><head><title>Home</title></head><body>\n  <h1>Fresh</h1>\n  <div class="flex gap-4">\n    <button>Buy</button>\n    <img alt="Loaf">\n  </div>\n</body></html>`;
+  const ids = idsOf(box, "c0");
+  const shell = [...readScreen(box).nodes.values()].find((one) => one.tag === "div")!.id;
+  const ungroup = {
+    ...step,
+    file: "home.html",
+    ops: opsOf({ text: box, ids }, { kind: "unwrap", node: shell }, step, () => null),
+  };
+  const back = { ...step, clock: 8, file: "home.html", ops: [{ op: "undo" as const, of: step }] };
+  const held = pageNow("home.html", { text: box, ids }, [ungroup]);
+  expect(pageNow("home.html", { text: box, ids }, [ungroup, back]).text).toBe(box);
+  expect(pageNow("home.html", { text: held.text, ids: held.ids }, [ungroup, back]).text).toBe(box);
+});
+
 // witness: packages/shared/src/design/editOps.ts | const among = amongWordsOf(page.text, tree, node); → const among = undefined;
 it("DSG-EDIT-OPS-UNGROUPBLANKS: An ungroup of a row of words and things taken back reads as it did, the spaces between its words and things included, from the base and from a project that saved the ungroup, and a thing in it another changed meanwhile keeps their change; breaks: after Ana's ⌘Z of an ungroup the row reads “Price:9Buy” where “Price: 9 Buy” stood", () => {
   const row = `<!doctype html><html><head><title>Home</title></head><body><div data-name="Buy row">Price: <b>9</b> <button>Buy</button></div></body></html>`;

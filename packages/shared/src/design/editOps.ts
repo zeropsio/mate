@@ -481,7 +481,11 @@ function withoutChildren(text: string, tree: ScreenTree, node: NodeId): string {
   let piece = text.slice(from, to);
   for (const child of [...found.children].toReversed()) {
     const [a, b] = tree.nodes.get(child)!.range;
-    piece = piece.slice(0, a - from) + piece.slice(b - from);
+    // A thing on a line of its own goes with its line: the fold lays it back on one, so its
+    // undo gives the same bytes on a page that holds the ungroup. Spaces among words stay.
+    const before = /\s*$/u.exec(piece.slice(0, a - from))![0];
+    const cut = before.includes("\n") ? a - before.length : a;
+    piece = piece.slice(0, cut - from) + piece.slice(b - from);
   }
   return piece;
 }
