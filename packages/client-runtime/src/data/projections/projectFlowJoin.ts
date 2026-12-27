@@ -52,6 +52,7 @@ import {
   isReleaseTag,
   liveRelease,
   releaseOpen,
+  runsNewerParts,
 } from "../../zerops/release.ts";
 import {
   releaseOthersOf,
@@ -519,8 +520,12 @@ function projectFlow(
   const production = gitTarget
     ? new Map<string, string>()
     : productionCommits(environmentInputs.filter((entry) => !withheld.has(entry.id)));
-  const releaseList = (records ?? []).map(flowReleaseOf);
+  const releaseList = (records ?? []).map((record): FlowRelease => {
+    const release = flowReleaseOf(record);
+    return gitTarget ? { ...release, pushed: true } : release;
+  });
   const runs = liveRelease(releaseList);
+  const mixed = runsNewerParts(releaseList);
   const offeredInFlight = navigation?.inFlight ?? undefined;
   const inFlight =
     offeredInFlight !== undefined && !releaseList.some((entry) => entry.tag === offeredInFlight)
@@ -533,7 +538,7 @@ function projectFlow(
       ? undefined
       : environmentInputs.some((entry) => entry.tier === "production");
   const releaseRows = releaseList.map((entry) => {
-    const row = releaseRow(entry, runs);
+    const row = releaseRow(entry, runs, mixed);
     return hasProduction === true && offered.rollbackBlocked === undefined
       ? row
       : { ...row, rollBack: false };

@@ -503,6 +503,28 @@ it("PJ94: A change HQ's held detail says merged is listed only as merged, never 
   ).toEqual([[["api"], 26, true]]);
 });
 
+// witness: packages/client-runtime/src/data/projections/projectFlowJoin.ts | gitTarget ? { ...release, pushed: true } : release; → release;
+it("PJ-GIT-PUSHED: A release that landed in a production kept as a Git repository reads Pushed, as Mate knows only that; breaks: the list says Live of a version nobody has deployed", () => {
+  const release: Release = {
+    tag: "v0.1.0",
+    state: "approved",
+    sha: "9".repeat(40),
+    by: "releaser",
+    at: GIT_AT,
+    reason: null,
+    effects: [],
+    tags: [],
+    standing: { word: "live", why: null, at: GIT_AT, parts: [] },
+    entries: [{ service: "API_v2", sha: GIT_SHA }],
+    rollbackOf: null,
+  };
+  const words = (offers: Record<string, typeof GIT_OFFER>) =>
+    join({ navigationOffers: offers, releases: new Map([["g1", [release]]]) })
+      .get("g1")
+      ?.releases.map(({ word }) => word);
+  expect([words({ g1: GIT_OFFER }), words({})]).toEqual([["Pushed"], ["Live"]]);
+});
+
 // witness: packages/client-runtime/src/data/projections/projectFlowJoin.ts | .has(group.groupId) === true → .has(group.groupId) === false
 it("PJ281: Whether HQ answered the releases is unread, answered or refused; breaks: a read HQ refused waits forever as unread, or an unread one draws as answered with no releases", () => {
   expect(join({}).get("g1")?.releasesRead).toBe("unread");

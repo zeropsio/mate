@@ -131,7 +131,6 @@ type RecordedSide =
   /** A release in between has no recorded membership (made before HQ recorded it). */
   | { readonly state: "unrecorded" };
 
-const NOTHING: RecordedSide = { state: "known", changes: [] };
 const UNRECORDED: RecordedSide = { state: "unrecorded" };
 
 /**
@@ -167,7 +166,8 @@ export function rollbackFromHistories(input: {
   const liveAt = deployed.findIndex((release) => release.tag === input.live);
   const targetAt = deployed.findIndex((release) => release.tag === input.target);
   if (liveAt < 0 || targetAt < 0) return { leaving: UNRECORDED, comingBack: UNRECORDED };
-  if (liveAt === targetAt) return { leaving: NOTHING, comingBack: NOTHING };
+  // Back to the live one itself: a newer release's parts leave, and no history says which.
+  if (liveAt === targetAt) return { leaving: UNRECORDED, comingBack: UNRECORDED };
   const older = targetAt > liveAt;
   // Newest first, the newer of the two included, the older one not: each moved production from
   // the release before it.

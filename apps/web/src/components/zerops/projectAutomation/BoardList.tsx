@@ -89,6 +89,7 @@ import {
   changeLead,
   changeRowAsk,
   livePick,
+  offersLivePick,
   rowLead,
   rowLook,
   sharedTitleParts,
@@ -1521,7 +1522,9 @@ export function BoardLanes({
                 <MainLaneActions history={board.mainHistory}>
                   {board.release === undefined ? null : <ReleaseOfferPress offer={board.release} />}
                 </MainLaneActions>
-              ) : lane.id === "live" && versions.length > 0 && history !== undefined ? (
+              ) : lane.id === "live" &&
+                history !== undefined &&
+                offersLivePick(versions, history.versionsMore) ? (
                 <LiveVersionPicker
                   brought={brought}
                   more={history.versionsMore}

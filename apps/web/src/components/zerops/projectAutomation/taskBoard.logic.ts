@@ -1175,6 +1175,12 @@ export function livePick(
   return tag !== null && versions.some((each) => each.tag === tag) ? { tag } : undefined;
 }
 
+/** Whether Live's heading offers its versions: where one is listed, or older ones may still be read. */
+export const offersLivePick = (
+  versions: ReadonlyArray<Pick<LiveVersion, "tag">>,
+  versionsMore: boolean,
+): boolean => versions.length > 0 || versionsMore;
+
 /**
  * The versions `item` went live with, by HQ's Work answer (`stands.since`): its change's
  * (`since` by `lineChangeKey`), or its task's own Work's and those of its changes the Board lists.

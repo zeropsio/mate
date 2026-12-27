@@ -34,6 +34,7 @@ import {
   boardStagesOf,
   changeRowAsk,
   livePick,
+  offersLivePick,
   RECENT_SHOWN,
   rowLook,
   sharedTitleParts,
@@ -1284,4 +1285,13 @@ it("MN-MERGEDCOUNT: Merged lists the merged changes HQ stands in no release, eac
     ["#3", null],
     ["#1", "Not in the release"],
   ]);
+});
+
+// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | versions.length > 0 || versionsMore; → versions.length > 0;
+it("MN-PICK-OLDER: Live offers its versions while older ones may still be read, also where none of the newest ten went live, and none where there is nothing to read; breaks: after ten releases that did not go live the older live versions cannot be reached", () => {
+  expect([
+    offersLivePick([], true),
+    offersLivePick([{ tag: "v0.1.0" }], false),
+    offersLivePick([], false),
+  ]).toEqual([true, true, false]);
 });

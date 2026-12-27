@@ -489,8 +489,7 @@ function releaseVerdictOf(input: ReleaseReviewInput, back: string | undefined): 
           state: "released",
           tone: "done",
           title: `${tag} is live`,
-          // The age is the tag's: the landing's own moment is not read.
-          why: age === undefined ? "Production runs it" : `Production runs it · released ${age}`,
+          why: age === undefined ? "Production runs it" : `Production runs it · went live ${age}`,
           fix: undefined,
         },
         consequence:
@@ -797,7 +796,7 @@ function rollbackVerdictOf(input: RollbackReviewInput): ReviewModel {
           state: "rolled-back",
           tone: "done",
           title: `Rolled back to ${tag}`,
-          why: `Production runs its commits again, as ${nextTag}${age === undefined ? "" : ` · tagged ${age}`}`,
+          why: `Production runs its commits again, as ${nextTag}${age === undefined ? "" : ` · went live ${age}`}`,
           fix: undefined,
         },
         consequence: `Production runs ${tag}'s commits again, as ${nextTag}.`,

@@ -12,11 +12,13 @@ import type { ReleaseEndedEvent } from "./projectFlow.ts";
 import { liveRelease, releaseWentLive, type FlowReleaseRow } from "./release.ts";
 import { releaseFailure, type ReleaseFailure } from "./releaseFacts.ts";
 
-/** The services a release was to create in production and could not, by hostname. */
+/** The services a release was to create in production and did not, by hostname. */
 const notCreated = (release: Pick<FlowReleaseRow, "effects" | "parts">): ReadonlyArray<string> =>
   release.parts.flatMap(({ service, word }) =>
     word === "failed" &&
-    release.effects.some((effect) => effect.kind === "create" && effect.service === service)
+    release.effects.some(
+      (effect) => effect.kind === "create" && effect.service === service && effect.state !== "done",
+    )
       ? [service]
       : [],
   );
@@ -55,6 +57,7 @@ export function releaseEndedEvents(
         stillRuns: undefined,
         ...(standing === "live" ? {} : { historical: true }),
         ...(release.rollbackOf === undefined ? {} : { rollbackOf: release.rollbackOf }),
+        ...(release.pushed === true ? { pushed: true } : {}),
       });
       continue;
     }
@@ -71,7 +74,7 @@ export function releaseEndedEvents(
       // What it could not create comes first: HQ refusing its deploys follows from it.
       cause: missing.length > 0 ? `${listWords(missing)} could not be created` : causeOf(failure),
       // What ran when it failed is known only while production has not moved since.
-      stillRuns: liveIndex > index ? live?.tag : undefined,
+      stillRuns: liveIndex > index && live?.pushed !== true ? live?.tag : undefined,
     });
   }
   return events.toSorted((left, right) => left.endedAt.localeCompare(right.endedAt));

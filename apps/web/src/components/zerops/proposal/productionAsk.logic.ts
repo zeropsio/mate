@@ -165,7 +165,9 @@ export function releaseOfferView(input: {
           kind: "done",
           // What production runs now is its own step; one it moved past, or a roll back, is words.
           words:
-            outcome.historical === true || outcome.rollbackOf !== undefined
+            outcome.historical === true ||
+            outcome.rollbackOf !== undefined ||
+            outcome.pushed === true
               ? releaseEndedWords(outcome)
               : undefined,
           endedAt: releaseLiveAt(input.ended, went.tag),

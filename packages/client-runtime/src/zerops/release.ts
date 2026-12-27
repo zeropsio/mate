@@ -404,10 +404,12 @@ export const releaseUnknownWords = (tag: string | undefined): string =>
   tag === undefined ? RELEASE_STATUS_UNKNOWN : `${RELEASE_STATUS_UNKNOWN} for ${tag}`;
 
 /** The one word of a release's row (R5). */
-function releaseWord(release: Pick<FlowRelease, "standing" | "verdict" | "rollbackOf">): string {
+function releaseWord(
+  release: Pick<FlowRelease, "standing" | "verdict" | "rollbackOf" | "pushed">,
+): string {
   switch (release.standing) {
     case "live":
-      return "Live";
+      return release.pushed === true ? "Pushed" : "Live";
     case "was_live":
       return "Was live";
     case "waiting":
@@ -496,6 +498,8 @@ export interface FlowRelease {
   readonly by?: string | undefined;
   /** The release it rolls production back to, where it is a roll back. */
   readonly rollbackOf?: string | undefined;
+  /** Its production is a Git repository: landing means pushed there, and what runs is not known. */
+  readonly pushed?: true | undefined;
 }
 
 export interface FlowReleaseRow extends FlowRelease {
@@ -505,7 +509,7 @@ export interface FlowReleaseRow extends FlowRelease {
   readonly rollBack: boolean;
   /** Each commit, with its service, that did not go live: its part failed or HQ refused it. */
   readonly failedEntries: ReadonlyArray<ReleaseEntry>;
-  /** Where part of it failed: each commit it lists that went live. */
+  /** Where not all of it went live, or HQ can't tell: each commit it lists that did. */
   readonly running?: ReadonlyArray<ReleaseEntry> | undefined;
 }
 
@@ -551,13 +555,15 @@ export interface LiveVersion {
  * are not offered.
  */
 export function liveVersions(
-  releases: ReadonlyArray<Pick<FlowReleaseRow, "tag" | "standing" | "standingAt" | "taggedAt">>,
+  releases: ReadonlyArray<
+    Pick<FlowReleaseRow, "tag" | "standing" | "standingAt" | "taggedAt" | "pushed">
+  >,
   nowMs: number,
 ): ReadonlyArray<LiveVersion> {
   return releases
     .filter((release) => releaseWentLive(release.standing))
     .map((release) => {
-      const runs = release.standing === "live";
+      const runs = release.standing === "live" && release.pushed !== true;
       const at = releaseMoment(release);
       const ago = agoWords(at, nowMs, { style: "sentence" });
       const released = ago === undefined ? "released earlier" : `released ${ago}`;
@@ -570,41 +576,74 @@ export function liveVersions(
     });
 }
 
+/** The commits a release lists whose parts stand at one of `words`. */
+const entriesAt = (
+  release: Pick<FlowRelease, "entries" | "parts">,
+  ...words: ReadonlyArray<string>
+): ReadonlyArray<ReleaseEntry> =>
+  release.entries.filter(({ service }) =>
+    release.parts.some((part) => part.service === service && words.includes(part.word)),
+  );
+
+const listsCommit = (entries: ReadonlyArray<ReleaseEntry>, entry: ReleaseEntry): boolean =>
+  entries.some(
+    ({ service, commit }) => service === entry.service && sameCommit(commit, entry.commit),
+  );
+
 /**
- * A release's row, given the release that is `live`.
+ * Whether production runs commits of a newer release beside the `live` one's: that release ended
+ * with only some of its services live.
+ */
+export function runsNewerParts(
+  /** Newest first. */
+  releases: ReadonlyArray<Pick<FlowRelease, "standing" | "entries" | "parts">>,
+): boolean {
+  const at = releases.findIndex((release) => release.standing === "live");
+  const live = releases[at];
+  return (
+    live !== undefined &&
+    releases
+      .slice(0, at)
+      .some(
+        (release) =>
+          !releaseOpen(release.standing) &&
+          entriesAt(release, "live").some((entry) => !listsCommit(live.entries, entry)),
+      )
+  );
+}
+
+/**
+ * A release's row, given the release that is `live` and whether production runs parts of a newer
+ * one beside it (`runsNewerParts`).
  *
- * A roll back is offered to a release that was live. It is not offered where the live one already
- * lists all its commits, as after a roll back to it: it would change nothing.
+ * A roll back is offered to a release that was live, and to the live one while production runs
+ * such parts. It is not offered where the live one already lists all its commits, as after a roll
+ * back to it: it would change nothing.
  */
 export function releaseRow(
   release: FlowRelease,
   live: Pick<FlowRelease, "entries"> | undefined,
+  mixed = false,
 ): FlowReleaseRow {
   const missed = release.standing === "failed" || release.standing === "refused";
-  const partsAt = (...words: ReadonlyArray<string>) =>
-    release.entries.filter(({ service }) =>
-      release.parts.some((part) => part.service === service && words.includes(part.word)),
-    );
-  const running = missed ? partsAt("live") : NO_ENTRIES;
+  const running =
+    missed || release.standing === "not_known" ? entriesAt(release, "live") : NO_ENTRIES;
   return {
     ...release,
     line:
       release.verdict === "refused" && release.detail !== undefined ? release.detail : release.line,
     word: releaseWord(release),
     rollBack:
-      release.standing === "was_live" &&
-      !release.entries.every((entry) =>
-        live?.entries.some(
-          ({ service, commit }) => service === entry.service && sameCommit(commit, entry.commit),
-        ),
-      ),
-    failedEntries: missed ? partsAt("failed", "refused") : NO_ENTRIES,
+      (release.standing === "live" && mixed) ||
+      (release.standing === "was_live" &&
+        !release.entries.every((entry) => listsCommit(live?.entries ?? NO_ENTRIES, entry))),
+    failedEntries: missed ? entriesAt(release, "failed", "refused") : NO_ENTRIES,
     ...(running.length === 0 ? {} : { running }),
   };
 }
 
 /**
- * The release a Roll back takes production to: the newest one older than the release it runs that
+ * The release a Roll back takes production to: the newest one, from the release it runs down, that
  * may be rolled back to. None while nothing says which release production runs.
  */
 export function rollBackTarget(
@@ -614,13 +653,13 @@ export function rollBackTarget(
 }
 
 /**
- * Every release a Roll back may take production to, newest first: the ones older than the release
- * it runs that may be rolled back to. None while nothing says which release production runs.
+ * Every release a Roll back may take production to, newest first: the ones from the release
+ * it runs down that may be rolled back to. None while nothing says which release production runs.
  */
 export function rollBackTags(
   releases: ReadonlyArray<Pick<FlowReleaseRow, "tag" | "standing" | "rollBack">>,
 ): ReadonlyArray<string> {
   const live = releases.findIndex((release) => release.standing === "live");
   if (live === -1) return [];
-  return releases.slice(live + 1).flatMap((release) => (release.rollBack ? [release.tag] : []));
+  return releases.slice(live).flatMap((release) => (release.rollBack ? [release.tag] : []));
 }

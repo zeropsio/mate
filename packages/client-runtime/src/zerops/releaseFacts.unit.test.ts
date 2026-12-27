@@ -80,6 +80,25 @@ it("ZV148: A release HQ can't tell the end of reads unknown with its clock stopp
   expect(refused.ticking).toBe(true);
 });
 
+// witness: packages/client-runtime/src/zerops/releaseFacts.ts |     tagged?.standing !== "not_known" →     true
+it("ZV-END-BEFORE-NEWER: A release HQ refused, or can't tell the end of, says so in its sheet also once a newer one is live, as its row does; breaks: the row reads Deploy status unknown and its sheet Production runs v0.1.2", () => {
+  const sheet = (standing: FlowReleaseRow["standing"]) =>
+    outcomeOf(
+      releaseFollows({
+        made: undefined,
+        held: { tag: "v0.1.1" },
+        press: { kind: "idle" },
+        inFlight: undefined,
+        suggestion: "v0.1.3",
+        releases: [row("v0.1.2", "live"), { ...row("v0.1.1", standing), why: "quota" }],
+      }),
+    );
+  expect([sheet("refused"), sheet("not_known")]).toEqual([
+    { kind: "stalled", at: TAGGED, error: "quota" },
+    { kind: "stalled", at: TAGGED, unknown: true, error: "quota" },
+  ]);
+});
+
 /** A release as HQ sends it, moving `api` to another setup at the commit it already runs. */
 const sent = (standing: HqReleaseStanding): Release => ({
   tag: "v0.1.1",
@@ -224,6 +243,18 @@ it("ZV584: A release whose deploys failed says each failed service's reason as H
   });
 });
 
+// witness: packages/client-runtime/src/zerops/releaseFacts.ts | word === standing || (standing === "failed" && word === "refused"); → word === standing;
+it("ZV-MIXED-REASONS: A release where one service failed and HQ refused another says both reasons; breaks: Production names the refused service with no reason", () => {
+  const failure = releaseFailure({
+    ...row("v1.0.7", "failed"),
+    parts: [
+      { service: "api", word: "refused", why: "api is not in Zerops", job: "41" },
+      { service: "web", word: "failed", why: "npm ci exited 1", job: "42" },
+    ],
+  });
+  expect(failure?.error).toBe("api: api is not in Zerops; web: npm ci exited 1");
+});
+
 // witness: packages/client-runtime/src/zerops/releaseFacts.ts | at: tagged.taggedAt, → at: input.pressedAt ?? tagged.taggedAt,
 it("ZV-STARTEDAT: A release or roll back reads as started when HQ made it, by whom it names, and before HQ lists it at this review's press; breaks: Roll back started reads the time the sheet was last drawn, after the later steps", () => {
   const personOf = (id: string) => (id === "u2" ? { id, name: "Rhea" } : undefined);
@@ -271,6 +302,18 @@ it("ZV-ROLLEDBACK: A finished roll back keeps saying what it took out of product
     { leaving: { state: "known", changes: [six] }, comingBack: { state: "known", changes: [] } },
     { leaving: { state: "known", changes: [six] }, comingBack: { state: "known", changes: [] } },
   ]);
+});
+
+// witness: packages/client-runtime/src/zerops/releaseRecorded.ts | if (liveAt === targetAt) return { leaving: UNRECORDED, comingBack: UNRECORDED }; → if (liveAt === targetAt) return { leaving: { state: "known", changes: [] }, comingBack: UNRECORDED };
+it("ZV-BACK-TO-LIVE: A roll back to the live release, offered while a newer one's parts run, does not say from the histories what leaves; breaks: its sheet says nothing leaves production", () => {
+  const releases = [
+    { tag: "v0.1.2", state: "approved", rollbackOf: null },
+    { tag: "v0.1.1", state: "approved", rollbackOf: null },
+  ] as const;
+  expect(rollbackFromHistories({ releases, live: "v0.1.1", target: "v0.1.1" })).toEqual({
+    leaving: { state: "unrecorded" },
+    comingBack: { state: "unrecorded" },
+  });
 });
 
 // witness: packages/client-runtime/src/zerops/releaseRecorded.ts |     if (was !== undefined && was.on !== on) moved.delete(change.number); →     if (was !== undefined && was.on !== on) moved.set(change.number, { change, on });

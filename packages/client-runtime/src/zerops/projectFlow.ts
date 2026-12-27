@@ -510,6 +510,8 @@ export interface ProductionLive {
   readonly rollbackOf?: string | undefined;
   /** When HQ made it. */
   readonly taggedAt: string;
+  /** When it went live, once known. */
+  readonly liveAt?: string | undefined;
   /** Where production answers, once known. */
   readonly address: string | undefined;
 }
@@ -517,7 +519,7 @@ export interface ProductionLive {
 /**
  * The release production runs and the Zerops project it runs in, as an application's flow says
  * them: what a Mate is told (`productionTurnNotes`) once the project's address is read. None
- * before a release runs there.
+ * before a release runs there, and where production is a Git repository: what runs is its own.
  *
  * Pure: no network, no clock, no platform globals (rule R1).
  */
@@ -529,20 +531,23 @@ export function productionRelease(
           readonly rollbackOf?: string | undefined;
           readonly taggedAt: string;
           readonly standing: string | undefined;
+          readonly standingAt?: string | undefined;
+          readonly pushed?: true | undefined;
         }>;
         readonly environments: ReadonlyArray<EnvironmentPlace>;
       }
     | undefined,
 ):
-  | (Pick<ProductionLive, "tag" | "taggedAt" | "rollbackOf"> & {
+  | (Pick<ProductionLive, "tag" | "taggedAt" | "liveAt" | "rollbackOf"> & {
       readonly projectId: string | undefined;
     })
   | undefined {
   const live = flow?.releases.find((release) => release.standing === "live");
-  if (flow === undefined || live === undefined) return undefined;
+  if (flow === undefined || live === undefined || live.pushed === true) return undefined;
   return {
     tag: live.tag,
     taggedAt: live.taggedAt,
+    liveAt: live.standingAt,
     rollbackOf: live.rollbackOf,
     projectId: productionProjectOf(flow.environments),
   };
@@ -562,6 +567,8 @@ export interface ReleaseEndedEvent {
   readonly historical?: true;
   /** The target of a completed rollback. */
   readonly rollbackOf?: string;
+  /** A live one whose production is a Git repository (`FlowRelease.pushed`). */
+  readonly pushed?: true;
   /** When HQ made the release. */
   readonly taggedAt: string;
   /** When it ended, as far as the flow says, to place it: its deploy's end, else when HQ made it. */
@@ -585,6 +592,7 @@ export function releaseEndedTitle(
   if (event.outcome !== "live") return ["Release ", tag, " didn't go live"];
   // The tag a roll back was released as is its own bookkeeping: what runs is the release it went back to.
   if (event.rollbackOf !== undefined) return ["Rolled back to ", { tag: event.rollbackOf }];
+  if (event.pushed === true) return [tag, " was pushed"];
   return [tag, event.historical === true ? " went live" : " is live"];
 }
 
@@ -615,7 +623,7 @@ export function productionTurnNotes(
   if (since === undefined) return [];
   const spoke = Date.parse(since);
   const notes: Array<string> = [];
-  if (live !== undefined && Date.parse(live.taggedAt) > spoke) {
+  if (live !== undefined && Date.parse(live.liveAt ?? live.taggedAt) > spoke) {
     const outcome =
       live.rollbackOf === undefined
         ? `${live.tag} is live on production`

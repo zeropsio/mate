@@ -314,7 +314,7 @@ it("MN-CARD-STEP: A release card on its way draws the step HQ says is under way,
   ]);
 });
 
-// witness: apps/web/src/components/zerops/proposal/productionAsk.logic.ts | outcome.historical === true || outcome.rollbackOf !== undefined → outcome.rollbackOf !== undefined
+// witness: apps/web/src/components/zerops/proposal/productionAsk.logic.ts | outcome.historical === true || → false ||
 it("MN275: A release ask describes a previous success in the past tense and names a rollback as a rollback", () => {
   const taggedAt = "2026-11-30T08:30:00.000Z";
   const event = {

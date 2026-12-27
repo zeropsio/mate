@@ -126,13 +126,14 @@ export function useZeropsProductionLive(
   const address = openFrontDoor(usePlaceAddresses(live?.projectId).addresses)?.url;
   const tag = live?.tag;
   const taggedAt = live?.taggedAt;
+  const liveAt = live?.liveAt;
   const rollbackOf = live?.rollbackOf;
   return useMemo(
     () =>
       tag === undefined || taggedAt === undefined
         ? undefined
-        : { tag, taggedAt, rollbackOf, address },
-    [address, rollbackOf, tag, taggedAt],
+        : { tag, taggedAt, liveAt, rollbackOf, address },
+    [address, liveAt, rollbackOf, tag, taggedAt],
   );
 }
 

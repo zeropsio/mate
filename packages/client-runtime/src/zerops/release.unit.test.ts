@@ -6,6 +6,7 @@ import {
   releaseMoment,
   releaseRow,
   rollBackTags,
+  runsNewerParts,
   rollBackTarget,
   standingWordOf,
   type FlowRelease,
@@ -74,17 +75,17 @@ it("ZV-RELEASE-ROW-WORD: A release's row says each of HQ's standings in one word
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/release.ts |   const running = missed ? partsAt("live") : NO_ENTRIES; →   const running = missed ? release.entries : NO_ENTRIES;
-it("ZV-ROW-RUNNING: A release whose deploy failed lists the commits that went live and the ones that did not, by HQ's word on each part, and no running ones where none did; breaks: the parts a failed release put live cannot be told from the ones it did not", () => {
+// witness: packages/client-runtime/src/zerops/release.ts |     missed || release.standing === "not_known" ? entriesAt(release, "live") : NO_ENTRIES; →     missed ? entriesAt(release, "live") : NO_ENTRIES;
+it("ZV-ROW-RUNNING: A release whose deploy failed, or ended unknown, lists the commits that went live, and a failed one the ones that did not, by HQ's word on each part, and no running ones where none did; breaks: the parts a failed release put live cannot be told from the ones it did not, or History loses the release of a commit beside one whose end is unknown", () => {
   const entries = [
     { service: "api", commit: API },
     { service: "web", commit: WEB },
     { service: "mail", commit: OLD },
   ];
-  const row = (words: ReadonlyArray<string>) =>
+  const row = (words: ReadonlyArray<string>, standing: ReleaseStandingWord = "failed") =>
     releaseRow(
       release("v0.1.1", entries, {
-        standing: "failed",
+        standing,
         parts: entries.map(({ service }, index) => ({
           service,
           word: words[index]!,
@@ -95,19 +96,22 @@ it("ZV-ROW-RUNNING: A release whose deploy failed lists the commits that went li
       undefined,
     );
   expect(
-    [row(["live", "live", "failed"]), row(["failed", "refused", "failed"])].map(
-      ({ running, failedEntries }) => [
-        running?.map(({ service }) => service),
-        failedEntries.map(({ service }) => service),
-      ],
-    ),
+    [
+      row(["live", "live", "failed"]),
+      row(["failed", "refused", "failed"]),
+      row(["live", "not_known", "not_known"], "not_known"),
+    ].map(({ running, failedEntries }) => [
+      running?.map(({ service }) => service),
+      failedEntries.map(({ service }) => service),
+    ]),
   ).toEqual([
     [["api", "web"], ["mail"]],
     [undefined, ["api", "web", "mail"]],
+    [["api"], []],
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/release.ts |       release.standing === "was_live" && →       release.standing !== "live" &&
+// witness: packages/client-runtime/src/zerops/release.ts | (release.standing === "was_live" && → (release.standing !== "live" &&
 it("ZV-ROLLBACK-WAS-LIVE: Roll back is offered to a release that was live and lists a commit the live one does not, never to one that failed, runs or is not known, nor to one whose every commit the live one lists; breaks: Roll back is offered to a release that never went live, or to the one a roll back just repeated", () => {
   const was = [
     { service: "api", commit: OLD },
@@ -135,6 +139,41 @@ it("ZV-ROLLBACK-WAS-LIVE: Roll back is offered to a release that was live and li
     unknown: false,
     rolling: false,
   });
+});
+
+// witness: packages/client-runtime/src/zerops/release.ts |       (release.standing === "live" && mixed) || →       false ||
+it("ZV-ROLLBACK-MIXED: Roll back is offered to the live release while a newer one that ended with only some services live left its commits running, and not while that one is on its way or put nothing new live; breaks: after a release that failed in part nothing brings production back whole to the version that ran before it", () => {
+  const live = release("v0.1.1", [
+    { service: "api", commit: OLD },
+    { service: "web", commit: WEB },
+  ]);
+  const newer = (standing: ReleaseStandingWord, api: string, commit = API) =>
+    release(
+      "v0.1.2",
+      [
+        { service: "api", commit },
+        { service: "web", commit: API },
+      ],
+      {
+        standing,
+        parts: [
+          { service: "api", word: api, why: null, job: null },
+          { service: "web", word: "failed", why: null, job: null },
+        ],
+      },
+    );
+  const target = (over: FlowRelease) => {
+    const releases = [over, live];
+    const mixed = runsNewerParts(releases);
+    return rollBackTarget(releases.map((each) => releaseRow(each, live, mixed)));
+  };
+  expect([
+    target(newer("failed", "live")),
+    target(newer("not_known", "live")),
+    target(newer("rolling", "live")),
+    target(newer("failed", "failed")),
+    target(newer("failed", "live", OLD)),
+  ]).toEqual(["v0.1.1", "v0.1.1", undefined, undefined, undefined]);
 });
 
 // witness: packages/client-runtime/src/zerops/release.ts |     ? (release.standingAt ?? release.taggedAt) →     ? release.taggedAt
@@ -178,7 +217,7 @@ it("ZV534: The Board's Live lane offers the version production runs and every on
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/release.ts | return releases.slice(live + 1).flatMap((release) => (release.rollBack ? [release.tag] : [])); → return releases.flatMap((release) => (release.rollBack ? [release.tag] : []));
+// witness: packages/client-runtime/src/zerops/release.ts | return releases.slice(live).flatMap((release) => (release.rollBack ? [release.tag] : [])); → return releases.flatMap((release) => (release.rollBack ? [release.tag] : []));
 it("ZV535: Roll back goes to the newest release older than the one production runs that may be rolled back to, and to none while nothing says which runs; breaks: a newer release, or a refused one, is offered as the way back", () => {
   const row = (tag: string, standing: ReleaseStandingWord, rollBack: boolean) => ({
     tag,

@@ -35,8 +35,8 @@ it("ZV384: The conversation can replay a release that was live, each at the mome
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/releaseEnded.ts |     word === "failed" && →     word === "refused" &&
-it("ZV-ENDED-CAUSE: A release that failed says first the service it could not create, else the services that did not deploy, and names what production still ran; breaks: a release whose new service could not be created blames the deploys HQ refused because of it", () => {
+// witness: packages/client-runtime/src/zerops/releaseEnded.ts | effect.service === service && effect.state !== "done", → effect.service === service,
+it("ZV-ENDED-CAUSE: A release that failed says first the service it could not create, else the services that did not deploy, a created one included, and names what production still ran; breaks: a release whose new service could not be created blames the deploys HQ refused because of it, or a failed build of a created one reads could not be created", () => {
   const live = release("v0.1.0", {});
   const cause = (over: Partial<FlowReleaseRow>) =>
     releaseEndedEvents([release("v0.1.1", { standing: "failed", ...over }), live]).find(
@@ -46,8 +46,12 @@ it("ZV-ENDED-CAUSE: A release that failed says first the service it could not cr
     { service: "cache", word: "failed", why: "quota", job: "1" },
     { service: "app", word: "refused", why: "not created", job: "2" },
   ];
-  const created = cause({ parts, effects: [{ kind: "create", service: "cache" }] });
+  const created = cause({
+    parts,
+    effects: [{ kind: "create", service: "cache", state: "failed" }],
+  });
   const deployed = cause({
+    effects: [{ kind: "create", service: "app", state: "done" }],
     parts: [{ service: "app", word: "failed", why: "npm ci exited 1", job: "2" }],
     failedEntries: live.entries,
   });
@@ -57,6 +61,30 @@ it("ZV-ENDED-CAUSE: A release that failed says first the service it could not cr
     ["failed", "cache could not be created", "v0.1.0"],
     ["failed", "app did not deploy", "v0.1.0"],
   ]);
+});
+
+// witness: packages/client-runtime/src/zerops/projectFlow.ts | live === undefined || live.pushed === true) → live === undefined)
+it("ZV-PUSHED-NOT-LIVE: A release pushed to a Git production reads as pushed in the conversation and its Mate is not told it is live; breaks: a Mate sends a person to an app nobody deployed", () => {
+  const made = release("v0.1.0", { pushed: true });
+  expect(releaseEndedEvents([made]).map(releaseEndedWords)).toEqual(["v0.1.0 was pushed"]);
+  expect(productionRelease({ releases: [made], environments: [] })).toBeUndefined();
+});
+
+// witness: packages/client-runtime/src/zerops/projectFlow.ts | Date.parse(live.liveAt ?? live.taggedAt) > spoke → Date.parse(live.taggedAt) > spoke
+it("ZV-TOLD-LANDED: A Mate that spoke while a release was on its way is told once it is live; breaks: a Mate that answered between the press and the landing never hears its work went live", () => {
+  const live = productionRelease({
+    releases: [
+      release("v0.1.1", {
+        taggedAt: "2026-11-30T08:00:00Z",
+        standingAt: "2026-11-30T08:03:00Z",
+      }),
+    ],
+    environments: [],
+  });
+  if (live === undefined) throw new Error("Expected a live release");
+  const told = (since: string) =>
+    productionTurnNotes({ ...live, address: undefined }, since).length;
+  expect([told("2026-11-30T08:02:00Z"), told("2026-11-30T08:04:00Z")]).toEqual([1, 0]);
 });
 
 // witness: packages/client-runtime/src/zerops/projectFlow.ts | rollbackOf: live.rollbackOf, → rollbackOf: undefined,

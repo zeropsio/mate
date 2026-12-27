@@ -153,8 +153,13 @@ export function releaseFollows(input: {
     onItsWay === tag ||
     pinned === tag;
   const at = input.releases.findIndex((entry) => entry.tag === tag);
+  // Where HQ says how it ended, or that it can't tell, the review says that and follows no newer one.
   const newer =
-    releasing && at > 0 && tagged?.standing !== "live"
+    releasing &&
+    at > 0 &&
+    tagged?.standing !== "live" &&
+    tagged?.standing !== "refused" &&
+    tagged?.standing !== "not_known"
       ? input.releases.slice(0, at).find((entry) => entry.verdict !== "refused")
       : undefined;
   const superseded =
@@ -334,9 +339,12 @@ export function releaseFailure(release: FlowReleaseRow): ReleaseFailure | undefi
       services: [],
     };
   const { standing } = release;
+  // One a failure left out beside it says its reason too.
+  const missed = (word: string) =>
+    word === standing || (standing === "failed" && word === "refused");
   if (standing !== "failed" && standing !== "refused" && standing !== "not_known") return undefined;
   const reasons = release.parts.flatMap(({ service, word, why }) => {
-    const reason = word === standing ? wordsOf(why ?? undefined) : undefined;
+    const reason = missed(word) ? wordsOf(why ?? undefined) : undefined;
     return reason === undefined ? [] : [{ service, reason }];
   });
   return {
