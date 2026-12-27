@@ -286,7 +286,7 @@ export interface CrewRunSeat {
 }
 
 /** What one segment of the meter says of its piece. */
-export type CrewRunSegment = "done" | "review" | "waits" | "failed" | "left";
+export type CrewRunSegment = "done" | "waits" | "failed" | "left";
 
 /** The card's one meter: a segment per piece of work, and how far the run is (`crewFarWords`). */
 export interface CrewRunMeter extends CrewProgress {
@@ -512,15 +512,12 @@ function crewRunLook(
         ? "waits"
         : piece.tone === "failed"
           ? "failed"
-          : piece.built
-            ? "review"
-            : "left";
+          : "left";
   const RANK: Readonly<Record<CrewRunSegment, number>> = {
     done: 0,
-    review: 1,
-    waits: 2,
-    failed: 3,
-    left: 4,
+    waits: 1,
+    failed: 2,
+    left: 3,
   };
   // A run only its report tells counts what the report says landed of all it names.
   const reported =
@@ -538,8 +535,8 @@ function crewRunLook(
           segments: work.map(segment).toSorted((a, b) => RANK[a] - RANK[b]),
           done: work.filter((piece) => piece.done).length,
           total: work.length,
-          // An ended run is said by what it got done.
-          ...(over ? {} : { review: work.filter((piece) => piece.built).length }),
+          // The Mate's own count, as every other place says it; an ended run has none.
+          ...(over || crew?.progress?.review === undefined ? {} : { review: crew.progress.review }),
         }
       : reported !== null && reported.done + reported.rest > 0
         ? {

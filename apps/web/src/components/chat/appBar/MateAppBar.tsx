@@ -16,7 +16,11 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import { crewMenuFailureWord } from "@t3tools/client-runtime/zerops/crew/phrases";
 import { builderPieces } from "@t3tools/client-runtime/zerops/crew/builderWork";
-import { crewPulsePaused, crewAtWorkNow } from "@t3tools/client-runtime/zerops/crew/crewPulse";
+import {
+  crewAtWorkNow,
+  crewFacesAtWork,
+  crewPulsePaused,
+} from "@t3tools/client-runtime/zerops/crew/crewPulse";
 import { crewAsking, crewPiecesCounted } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 import {
   MATE_BAR_WORDS,
@@ -649,7 +653,7 @@ export function MateAppBar({
           : crewPiecesCounted(held.progress.done, held.progress.total, held.progress.review);
       const roster = working
         ? (card?.roster ?? [])
-        : [...crewAtWorkNow(crew)].map((handle) => ({ handle, state: "working" }));
+        : [...crewFacesAtWork(crew)].map((handle) => ({ handle, state: "working" }));
       return [
         {
           id: crewId,

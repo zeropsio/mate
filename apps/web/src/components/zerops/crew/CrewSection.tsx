@@ -40,6 +40,7 @@ import {
   crewCreateOff,
   crewDefaultName,
   crewFarWords,
+  crewInReviewWords,
   crewRemoveAsk,
   crewSeatRemoveTip,
 } from "@t3tools/client-runtime/zerops/crew/phrases";
@@ -582,35 +583,39 @@ function Line({
       const waits = work?.waits ?? null;
       const onOpen = work?.onOpen ?? null;
       return (
-        <Row
-          // What waits on the reader stands where the count stood: the task's card answers it.
-          control={
-            work?.need != null ? (
-              <WorkNeedPress need={work.need} onOpen={work.onAnswer} />
-            ) : onOpen === null ? undefined : (
-              <PanelRowEnd does="opens" />
-            )
-          }
-          controlStays
-          data-crew-task=""
-          lead={<StopGlyph label={WORK_PHASE_WORDS[1]} stop={1} />}
-          // What its start waits on the Mate for, whole: nothing of it is the reader's to press.
-          line={waits}
-          lineWraps
-          meta={
-            work?.need != null || waits !== null ? null : work?.meter != null ? (
-              // Its pieces done of planned, in the one meter the menu and its card draw.
-              <PiecesMeter meter={work.meter} />
-            ) : work?.count == null ? null : (
-              crewFarWords(work.count)
-            )
-          }
-          {...(onOpen === null ? {} : { onPress: onOpen })}
-          pressable={onOpen !== null}
-          size="md"
-          title={work?.title ?? ""}
-          titleWraps={waits !== null}
-        />
+        <div className="@container min-w-0 flex-1">
+          <Row
+            // What waits on the reader stands where the count stood: the task's card answers it.
+            control={
+              work?.need != null ? (
+                <WorkNeedPress need={work.need} onOpen={work.onAnswer} />
+              ) : onOpen === null ? undefined : (
+                <PanelRowEnd does="opens" />
+              )
+            }
+            controlStays
+            data-crew-task=""
+            lead={<StopGlyph label={WORK_PHASE_WORDS[1]} stop={1} />}
+            // What its start waits on the Mate for, whole: nothing of it is the reader's to press.
+            line={waits}
+            lineWraps
+            meta={
+              work?.need != null || waits !== null ? null : work?.meter != null ? (
+                // How far its pieces are, in the one meter its card draws.
+                <PiecesMeter meter={work.meter} />
+              ) : work?.count == null ? null : (
+                [crewFarWords(work.count), crewInReviewWords(work.count)]
+                  .filter((words) => words !== null)
+                  .join(" · ")
+              )
+            }
+            {...(onOpen === null ? {} : { onPress: onOpen })}
+            pressable={onOpen !== null}
+            size="md"
+            title={work?.title ?? ""}
+            titleWraps={waits !== null}
+          />
+        </div>
       );
     }
     case "up-next": {

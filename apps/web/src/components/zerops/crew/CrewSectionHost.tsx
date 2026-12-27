@@ -35,7 +35,7 @@ import {
   crewAgentRefusal,
   type CrewCardMode,
 } from "@t3tools/client-runtime/zerops/crew/crewTabLine";
-import { crewAtWorkNow } from "@t3tools/client-runtime/zerops/crew/crewPulse";
+import { crewFacesAtWork } from "@t3tools/client-runtime/zerops/crew/crewPulse";
 import { crewLineUp, type CrewLineUpReader } from "@t3tools/client-runtime/zerops/crew/crewLineUp";
 import { crewMetered } from "@t3tools/client-runtime/zerops/crew/crewMeter";
 import {
@@ -343,7 +343,7 @@ export function CrewSectionHost({
   const standing = new Set(snapshot?.crewmates.map((row) => row.handle));
   const tints = crewTints(definition.members, mate?.tint);
   // Whose turn runs: a piece waiting in review spins nobody, nor does a frame that is not current.
-  const working = crewAtWorkNow({ snapshot, view: crew, current });
+  const working = crewFacesAtWork({ snapshot, view: crew, current });
   const seats = crewCardSeats({
     crewmates: created && snapshot !== null ? snapshot.crewmates : [],
     members: definition.members.map((member) => ({

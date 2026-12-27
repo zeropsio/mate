@@ -109,11 +109,8 @@ function Place({ title, children }: { readonly title: string; readonly children:
   );
 }
 
-export function CrewHowFarScene({ run: input, words, state = "works" }: Far) {
-  const card = { run: input, piecesOpen: true };
-  const crew = stillCrew(card, FRAME);
-  if (crew === null) return null;
-  const pieces = (input.crew?.board.tasks ?? []).filter(
+export function CrewHowFarScene({ run: drawn, words, state = "works" }: Far) {
+  const pieces = (drawn.crew?.board.tasks ?? []).filter(
     (task) => task.reviews === undefined && task.state !== "discarded",
   );
   const counts = {
@@ -123,6 +120,13 @@ export function CrewHowFarScene({ run: input, words, state = "works" }: Far) {
   };
   // A task of one piece has no figure.
   const progress = counts.total > 1 ? counts : undefined;
+  const input: CrewRunCardInput =
+    drawn.crew == null || progress === undefined
+      ? drawn
+      : { ...drawn, crew: { ...drawn.crew, progress } };
+  const card = { run: input, piecesOpen: true };
+  const crew = stillCrew(card, FRAME);
+  if (crew === null) return null;
   const paused = state === "waits";
   const seats = seatsOf(crew);
   const crews = crewsOf(
@@ -139,7 +143,7 @@ export function CrewHowFarScene({ run: input, words, state = "works" }: Far) {
     { main: workRow("task", FRAME.task) },
   )!;
   const active = seats.filter((seat) => seat.working || seat.asks);
-  const drawn = active.length === 0 ? seats.slice(0, 1) : active;
+  const faces = active.length === 0 ? seats.slice(0, 1) : active;
   return (
     <div
       className="grid content-start items-start gap-8 bg-background p-6 max-sm:p-4 lg:grid-cols-[29rem_minmax(0,1fr)]"
@@ -168,7 +172,7 @@ export function CrewHowFarScene({ run: input, words, state = "works" }: Far) {
               line={line(14, {
                 state,
                 words,
-                faces: drawn
+                faces: faces
                   .slice(0, 3)
                   .map((seat) =>
                     face(
@@ -177,7 +181,7 @@ export function CrewHowFarScene({ run: input, words, state = "works" }: Far) {
                       seat.asks ? "needs" : seat.working ? "working" : "idle",
                     ),
                   ),
-                more: Math.max(0, drawn.length - 3),
+                more: Math.max(0, faces.length - 3),
                 progress: progress ?? null,
               })}
             />

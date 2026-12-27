@@ -9,6 +9,7 @@
 import type { MateMarkState } from "@t3tools/shared/brand";
 import { useAtomValue } from "@effect/atom-react";
 import type { CrewOnTask } from "@t3tools/client-runtime/zerops/crew/crews";
+import { crewFarWords } from "@t3tools/client-runtime/zerops/crew/phrases";
 import { Atom } from "effect/reactivity";
 import {
   CalendarClockIcon,
@@ -180,7 +181,7 @@ export function CrewMeter({ life }: { readonly life: Pick<TaskLife, "crew" | "yo
           />
         </span>
         <Text render={<span />} variant="meta">
-          {`${String(crew.done)}/${String(crew.total)}`}
+          {crewFarWords(crew)}
         </Text>
       </TooltipTrigger>
       <TooltipPopup>{said}</TooltipPopup>

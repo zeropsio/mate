@@ -2370,6 +2370,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "snapshotCrewPulse",
       "crewPulseWho",
       "crewAtWorkNow",
+      "crewFacesAtWork",
       "crewPulsePaused",
       "crewPulsePieces",
     ],
@@ -2383,18 +2384,16 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "packages/contracts/src/zeropsCrew.ts",
       `${RUNTIME}/crew/crewRunStanding.ts`,
       `${WEB}/components/ask/crewRunCard.logic.ts`,
-      `${WEB}/components/zerops/crew/PiecesBar.tsx`,
     ],
     answer: [
       "CrewProgress",
       "CrewRunMeter",
-      "crewFar",
       "crewFarWords",
+      "crewInReviewWords",
       "crewPiecesCounted",
-      "progressSegments",
     ],
     derive: [],
-    read: "`crewFarWords` from `@t3tools/client-runtime/zerops/crew/phrases` says it in every place, `PiecesBar` draws it a segment per piece; `crewPiecesCounted` gives a run of one piece neither",
+    read: "`crewFarWords` from `@t3tools/client-runtime/zerops/crew/phrases` says it in every place, `crewInReviewWords` what stands beside it, and `PiecesMeter` draws it a segment per piece; `crewPiecesCounted` gives a run of one piece neither",
   },
   {
     // A Mate's crews in its conversation are read once from their pulses: the crews card draws

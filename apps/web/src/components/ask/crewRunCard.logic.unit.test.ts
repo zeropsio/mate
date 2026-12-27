@@ -27,6 +27,7 @@ import {
   CREW_ROW_VERBS,
   CREW_YOUR_ROW,
   crewFarWords,
+  crewInReviewWords,
   crewShowFailedWords,
 } from "@t3tools/client-runtime/zerops/crew/phrases";
 
@@ -820,28 +821,35 @@ it("AK-REVIEWDRAWN: A review that stopped is drawn in the row of the piece it re
   }).toEqual({ total: 1, rows: [["task-built", "task-review", "erik", "failed"]] });
 });
 
-// witness: apps/web/src/components/ask/crewRunCard.logic.ts |           : piece.built →           : piece.done
-it("AK-REVIEWMETER: A crew run card's meter gives a built piece in review its own segment and count, apart from what is still to do, and says how far the run is by its done pieces, and before the first by those in review; breaks: three pieces are built and the card says 0 of 3", () => {
-  const of = (...states: ReadonlyArray<CrewTask["state"]>) => {
+// witness: apps/web/src/components/ask/crewRunCard.logic.ts |           ...(over || crew?.progress?.review === undefined ? {} : { review: crew.progress.review }), →
+it("AK-REVIEWMETER: A crew run card's figure counts its done pieces for the whole run, and beside it says the Mate's own count of those in review; a piece in review stays on the meter's track; breaks: three pieces are built and the card says only 0 of 3, or its meter fills with pieces not done", () => {
+  const of = (review: number | undefined, ...states: ReadonlyArray<CrewTask["state"]>) => {
     const tasks = states.map((state, index): CrewTask => ({
       ...taskOf("task-12"),
       id: `t-${String(index)}`,
       state,
     }));
-    const meter = crewRunCard(input(crewOn({ board: { tasks }, attention: [] })))?.meter;
-    return meter == null ? null : [meter.segments, crewFarWords(meter)];
+    const done = states.filter((state) => state === "landed").length;
+    const progress = {
+      done,
+      total: states.length,
+      ...(review === undefined ? {} : { review }),
+    };
+    const meter = crewRunCard(input(crewOn({ board: { tasks }, attention: [], progress })))?.meter;
+    return meter == null ? null : [meter.segments, crewFarWords(meter), crewInReviewWords(meter)];
   };
   expect([
-    of("review", "queued", "review"),
-    of("queued", "landed", "review"),
-    of("queued", "queued"),
+    of(2, "review", "queued", "review"),
+    of(1, "queued", "landed", "review"),
+    of(0, "queued", "queued"),
+    // An older Mate says no pieces in review.
+    of(undefined, "review", "queued"),
   ]).toEqual([
-    [["review", "review", "left"], "2 of 3 in review"],
-    [["done", "review", "left"], "1 of 3 done"],
-    [["left", "left"], "0 of 2 done"],
+    [["left", "left", "left"], "0 of 3 done", "2 in review"],
+    [["done", "left", "left"], "1 of 3 done", "1 in review"],
+    [["left", "left"], "0 of 2 done", null],
+    [["left", "left"], "0 of 2 done", null],
   ]);
-  // A Mate that does not say its pieces in review.
-  expect(crewFarWords({ done: 0, total: 3 })).toBe("0 of 3 done");
 });
 
 // witness: apps/web/src/components/ask/crewRunCard.logic.ts | (piece) => piece.tone !== "off" && !piece.proposed → (piece) => piece.tone !== "off"
@@ -1088,7 +1096,7 @@ it("AK-YOURFACE: A crew run card marks no crewmate for what waits on its reader:
   expect([corners(BUILT())[builder], corners(ASKED()).erik]).toEqual([null, "asks"]);
 });
 
-// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | if (working.has(handle) && digest.current !== false) → if (working.has(handle))
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | if (working.has(handle) && !upNextOnly(onPlan, handle) && digest.current !== false) → if (working.has(handle) && !upNextOnly(onPlan, handle))
 it("AK-UNSEEN: A crew run card whose Mate is not reached keeps every piece's words as they last stood and draws nobody at work: no face in its line-up, no builder on a row, no turning stop; breaks: a sleeping Mate's crew keeps its working rings, or its rows change their words the moment the link drops", () => {
   const at = (current: boolean) => {
     const card = crewRunCard(input(crewOn(), { current }))!;

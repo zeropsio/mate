@@ -364,6 +364,31 @@ function placePiece(
   }
 }
 
+/** Whether a crewmate is at none of `pieces` while one of its own waits its turn. */
+const upNextOnly = (pieces: ReadonlyArray<PlacedPiece>, handle: string): boolean => {
+  const own = pieces.filter((piece) => piece.task.owner === handle);
+  return (
+    own.some((piece) => piece.kind === "next") &&
+    !own.some((piece) => piece.kind === "builds" || piece.kind === "waits")
+  );
+};
+
+/**
+ * Of the crewmates whose turn runs (`working`), those whose faces work: all but one at no piece
+ * while its next waits its turn, as the crew's roster draws them (`detailedStanding`).
+ */
+export function crewFacesOf(
+  snapshot: Pick<CrewSnapshot, "board" | "work" | "progress" | "attention" | "run">,
+  working: ReadonlySet<string>,
+): ReadonlySet<string> {
+  const { attention, run } = snapshot;
+  const placed = crewRunWorkOf(snapshot, run).tasks.map((task) => {
+    const needs = attention.filter((need) => need.taskId === task.id);
+    return placePiece(task, crewPieceStands(task, { needs, run, working }), needs, true);
+  });
+  return new Set([...working].filter((handle) => !upNextOnly(placed, handle)));
+}
+
 export function crewRunPhase(run: CrewRun, hasPieces = true) {
   switch (run.state) {
     case "finished":
@@ -1260,9 +1285,10 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
       return at("idle", crewCopyWithMate(mateName));
     if (mate.kind === "writer" && (phase === "starting" || row.copy.readying !== null))
       return at("coming", "Getting its copy of the code");
-    // Its turn runs: it works, though its next piece waits its turn (a turn still ending holds it
-    // back, `lane-busy`) or the run was just paused, which lets a turn under way end.
-    if (working.has(handle) && digest.current !== false)
+    // Its turn runs, yet its piece waits its turn and it is at none: its row says Up next, so its
+    // face does not work (a turn still ending holds the next piece back, `lane-busy`). A run just
+    // paused lets a turn under way end: its face works.
+    if (working.has(handle) && !upNextOnly(onPlan, handle) && digest.current !== false)
       return at(
         "working",
         mate.kind === "writer" && building !== undefined

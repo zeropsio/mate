@@ -2,31 +2,85 @@
  * A crew run's pieces meter, the task's glyph, and an ended run's one row: what the crew's run
  * card draws, and what a run whose crew is gone is drawn as from its report alone.
  */
-import { crewFarWords } from "@t3tools/client-runtime/zerops/crew/phrases";
+import { crewFarWords, crewInReviewWords } from "@t3tools/client-runtime/zerops/crew/phrases";
 import { clockWords, dayWords, type HourClock, sameDay } from "@t3tools/shared/dateWords";
 import { ChevronDownIcon, SquareKanbanIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
+import { cn } from "~/lib/utils";
 import { Button } from "../ui/button";
 import { Card } from "../ui/card";
 import { Text } from "../ui/text";
-import { PiecesBar } from "../zerops/crew/PiecesBar";
-import type { CrewRunMeter } from "./crewRunCard.logic";
+import type { CrewRunMeter, CrewRunSegment } from "./crewRunCard.logic";
 
-/** The card's one meter: a segment per piece of work, then how far the run is in words. */
+/**
+ * A segment's ink by what its piece is: done blue, yours amber, failed red. A piece being built is
+ * not done: it stays on the track, so "0 of 1" never reads as a full bar.
+ */
+const SEGMENT_INK: Readonly<Record<CrewRunSegment, string>> = {
+  done: "bg-status-busy",
+  waits: "bg-status-attention",
+  failed: "bg-status-failed",
+  left: "bg-muted-foreground/15",
+};
+
+/** The most pieces the meter draws one by one: past them its gaps would leave no ink to see. */
+const SINGLE_SEGMENTS = 12;
+
+/**
+ * The meter's stretches in order, each its ink and how many pieces it stands for: a piece each, or
+ * for a large plan one stretch per ink.
+ */
+function stretches(
+  segments: ReadonlyArray<CrewRunSegment>,
+): ReadonlyArray<{ readonly ink: CrewRunSegment; readonly pieces: number }> {
+  if (segments.length <= SINGLE_SEGMENTS) return segments.map((ink) => ({ ink, pieces: 1 }));
+  const drawn: Array<{ ink: CrewRunSegment; pieces: number }> = [];
+  for (const ink of segments) {
+    const last = drawn.at(-1);
+    if (last?.ink === ink) last.pieces += 1;
+    else drawn.push({ ink, pieces: 1 });
+  }
+  return drawn;
+}
+
+/**
+ * The card's one meter: a segment per piece of work, then pieces done of pieces planned, and beside
+ * them, where its line is wide enough, how many of the rest are in review.
+ */
 export function PiecesMeter({
   meter,
-  crowded = false,
+  barGoes,
+  reviewGoes = "max-sm:hidden @max-lg:hidden",
 }: {
   readonly meter: CrewRunMeter;
-  /** Beside more than a phone's row has room for: there its words stand alone, and say the same. */
-  readonly crowded?: boolean;
+  /** The width of its container under which its words stand alone, and say the same. */
+  readonly barGoes?: "@max-sm:hidden" | "@max-md:hidden" | undefined;
+  /** Where the second fact gives way, so what its row is about stays whole. */
+  readonly reviewGoes?: "max-sm:hidden @max-lg:hidden" | "@max-[40rem]:hidden" | "hidden";
 }) {
+  const review = crewInReviewWords(meter);
   return (
     <span className="flex shrink-0 items-center gap-2">
-      <PiecesBar className={crowded ? "@max-sm:hidden" : undefined} segments={meter.segments} />
+      <span aria-hidden="true" className={cn("flex h-1 w-18 gap-0.5", barGoes)}>
+        {stretches(meter.segments).map(({ ink, pieces }, index) => (
+          <span
+            className={cn(
+              "h-full min-w-0 basis-0 rounded-full transition-colors duration-200 ease-out",
+              SEGMENT_INK[ink],
+            )}
+            style={{ flexGrow: pieces }}
+            // A segment stands for its piece by place; the order says done, yours, then the rest.
+            // oxlint-disable-next-line react/no-array-index-key
+            key={index}
+          />
+        ))}
+      </span>
       <span className="text-caption whitespace-nowrap text-foreground tabular-nums">
         {crewFarWords(meter)}
+        {review === null ? null : (
+          <span className={cn("text-muted-foreground", reviewGoes)}>{` · ${review}`}</span>
+        )}
       </span>
     </span>
   );

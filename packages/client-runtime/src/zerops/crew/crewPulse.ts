@@ -18,7 +18,7 @@ import { crewPieceTime, type CrewPieceTime } from "./crewPieceTime.ts";
 import { handedPieceMoment } from "./builderWork.ts";
 import type { CrewClusterFace } from "./crewLineUp.ts";
 import { crewRunWorkOf, crewWaitsFor } from "./crewPieceStands.ts";
-import { crewPiecesCounted } from "./crewRunStanding.ts";
+import { crewFacesOf, crewPiecesCounted } from "./crewRunStanding.ts";
 import {
   CREW_PROCESS_WORDS,
   CREW_PULSE_WORDS,
@@ -333,6 +333,18 @@ export function crewAtWorkNow({ snapshot, view, current }: CrewWorkRead): Readon
     crewPulseWho(snapshot) ??
     new Set(view?.crewmates.flatMap((row) => (row.working ? [row.crewmate.handle] : [])))
   );
+}
+
+/**
+ * Whose face in the crew works now: `crewAtWorkNow`, but for a crewmate at no piece while its next
+ * waits its turn, whose row says Up next. The run's roster draws the same rule (`crewFacesOf`).
+ */
+export function crewFacesAtWork(
+  read: CrewWorkRead & {
+    readonly snapshot: Parameters<typeof crewFacesOf>[0] | null;
+  },
+): ReadonlySet<string> {
+  return read.snapshot === null ? NOBODY : crewFacesOf(read.snapshot, crewAtWorkNow(read));
 }
 
 /** Whether a crew's run stands paused, by a person or at a plan's limit: nobody goes on by itself. */

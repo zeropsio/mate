@@ -2947,7 +2947,6 @@ function MateRowView<T extends RosterCandidate>({
             {crewFacts === undefined ? null : (
               <SidebarCrewMinis facts={crewFacts} grey={notYours} />
             )}
-            {crewFacts === undefined ? null : <SidebarCrewFar facts={crewFacts} />}
             {actions?.muted === true ? (
               <BellOffIcon
                 aria-label="Notifications muted"
@@ -2956,6 +2955,8 @@ function MateRowView<T extends RosterCandidate>({
                 role="img"
               />
             ) : null}
+            {/* Last: where the row is short, how far its crew is gives way and nothing with it. */}
+            {crewFacts === undefined ? null : <SidebarCrewFar facts={crewFacts} />}
           </>
         }
         meta={

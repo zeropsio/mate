@@ -6,7 +6,7 @@ import {
   crewRunStanding,
 } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 import { crewsSaid } from "@t3tools/client-runtime/zerops/crew/phrases";
-import type { CrewStatus } from "@t3tools/contracts";
+import type { CrewProgress, CrewStatus } from "@t3tools/contracts";
 import type { CrewDigest } from "@t3tools/shared/mateLink";
 
 /**
@@ -39,7 +39,7 @@ export interface CrewRowFacts {
    */
   readonly lights: CrewLightsModel;
   /** How far that crew's run is, in pieces; absent with no run, or one of a single piece. */
-  readonly progress: { readonly done: number; readonly total: number } | undefined;
+  readonly progress: CrewProgress | undefined;
   /** Its run is paused: nobody goes on by itself. */
   readonly paused: boolean;
   /**

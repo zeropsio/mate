@@ -7,6 +7,7 @@ import type { ZeropsAgentActivity } from "@t3tools/client-runtime/data";
 import type { BuilderTurn } from "@t3tools/client-runtime/zerops/crew/builderWork";
 import {
   crewAtWorkNow,
+  crewFacesAtWork,
   crewPulsePieces,
   snapshotCrewPulse,
 } from "@t3tools/client-runtime/zerops/crew/crewPulse";
@@ -219,7 +220,7 @@ function cardRuns(
       if (snapshot === null) return [];
       const read = crewPulsePieces({ snapshot, view: crew.view, current: crew.current, mateName });
       const line = snapshotCrewPulse({ snapshot, asks: null, mateName, owner });
-      const atWork = crewAtWorkNow(crew);
+      const atWork = crewFacesAtWork(crew);
       const now = Object.fromEntries(
         snapshot.crewmates.flatMap(({ handle, currentThreadId }) => {
           const activity =

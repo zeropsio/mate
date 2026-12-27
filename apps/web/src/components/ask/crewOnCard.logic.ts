@@ -319,7 +319,7 @@ export interface CrewCardActions {
   readonly faceOpens?: ((handle: string) => (() => void) | null) | undefined;
 }
 
-/** The end of the crew's line: its pieces done of planned, or before a plan its state in a word. */
+/** The end of the crew's line: how far its pieces are, or before a plan its state in a word. */
 export type CrewLineEnd =
   | { readonly kind: "meter"; readonly meter: CrewRunMeter }
   | { readonly kind: "word"; readonly word: string };

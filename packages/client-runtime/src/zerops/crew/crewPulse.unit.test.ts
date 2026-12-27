@@ -2,7 +2,13 @@ import type { CrewPulse, CrewTask } from "@t3tools/contracts";
 import type { CrewDigest } from "@t3tools/shared/mateLink";
 import { expect, it } from "vite-plus/test";
 
-import { crewAtWorkNow, crewPulsePieces, digestCrewPulses, mateCrewPulse } from "./crewPulse.ts";
+import {
+  crewAtWorkNow,
+  crewFacesAtWork,
+  crewPulsePieces,
+  digestCrewPulses,
+  mateCrewPulse,
+} from "./crewPulse.ts";
 import { crewSnapshotFixture, withCrewWork } from "./testing/fixtures.ts";
 
 const SINCE = "2026-12-21T20:00:00.000Z";
@@ -233,5 +239,30 @@ it("CA-WHOWORKS: Who of a crew works is whoever has a turn running: its pulse's 
     [[true, null]],
     [[false, "Waits for its next turn"]],
     [[false, null]],
+  ]);
+});
+
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts |   return new Set([...working].filter((handle) => !upNextOnly(placed, handle))); →   return working;
+it("CA-FACESUPNEXT: Every face of a crew rests while its crewmate's turn still ends and its next piece waits its turn, as the run card's does; one at a piece works, though another of its waits; breaks: a reviewer spins in the bar or the Crew tab and rests on the card", () => {
+  const fixture = crewSnapshotFixture();
+  const { owner } = fixture.board.tasks[0]!;
+  const faces = (...states: ReadonlyArray<CrewTask["state"]>) => {
+    const tasks = states.map((state, index) => ({
+      ...fixture.board.tasks[0]!,
+      id: `t${String(index)}`,
+      state,
+    }));
+    const snapshot = withCrewWork({
+      ...fixture,
+      attention: [],
+      pulse: pulse("works", { who: [owner] }),
+      board: { tasks },
+    });
+    return [...crewFacesAtWork({ snapshot, view: null, current: true })];
+  };
+  expect([faces("queued"), faces("working", "queued"), faces("landed")]).toEqual([
+    [],
+    [owner],
+    [owner],
   ]);
 });

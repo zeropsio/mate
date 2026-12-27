@@ -61,7 +61,11 @@ export function CrewRunSaid({
   readonly meter: CrewRunMeter | null;
   readonly word: string | null;
 }) {
-  return meter === null ? <WorkRowWords words={word} /> : <PiecesMeter meter={meter} />;
+  return meter === null ? (
+    <WorkRowWords words={word} />
+  ) : (
+    <PiecesMeter meter={meter} reviewGoes="hidden" />
+  );
 }
 
 /** Where a row stands, at its end: the first of these it has. */

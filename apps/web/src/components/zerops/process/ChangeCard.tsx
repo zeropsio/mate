@@ -833,7 +833,9 @@ function MinimisedCard({
                 {crew.word}
               </Text>
             )}
-            {crew.end?.kind !== "meter" ? null : <PiecesMeter meter={crew.end.meter} />}
+            {crew.end?.kind !== "meter" ? null : (
+              <PiecesMeter barGoes="@max-md:hidden" meter={crew.end.meter} />
+            )}
           </span>
         ) : status === undefined ? null : (
           <Text
@@ -964,7 +966,7 @@ function EndedCrewTask({
 }) {
   const word = crew.ended ?? "";
   return (
-    <Card data-change-card="ended" variant="default">
+    <Card className="@container" data-change-card="ended" variant="default">
       <div className="flex min-w-0 items-center gap-2 px-3 py-2.5 sm:px-4">
         {/* Its work in a Draft, or a run that finished, is not off the path: this stretch of it is
             passed. Only a run stopped or put off wears the struck glyph. */}
@@ -978,7 +980,9 @@ function EndedCrewTask({
             {title}
           </Text>
         </HeadPress>
-        {crew.end?.kind !== "meter" ? null : <PiecesMeter meter={crew.end.meter} />}
+        {crew.end?.kind !== "meter" ? null : (
+          <PiecesMeter barGoes="@max-md:hidden" meter={crew.end.meter} />
+        )}
         <Text className="shrink-0 ps-1 whitespace-nowrap" variant="meta">
           {word}
         </Text>

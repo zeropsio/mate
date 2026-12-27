@@ -175,10 +175,12 @@ export const crewSaidOf = (state: CrewState): CrewSaid | undefined => {
 
 /** A built piece's standings before it goes in. */
 const IN_REVIEW: ReadonlySet<CrewPieceStands> = new Set(["checking", "lead-reviews", "review"]);
+/** The standings of a review that stopped before its verdict, its lead's to settle or the person's. */
+const BROKE_OFF: ReadonlySet<CrewPieceStands> = new Set(["broke", "with-lead"]);
 
 /**
  * How far the crew's run at work is: `runProgress`'s pieces done of planned, and those of its pieces
- * that stand in review. None while no run of it is at work, and none for a run with no piece yet.
+ * built and not in yet, which wait for their review, check or landing, or are under it. None while no run of it is at work, and none for a run with no piece yet.
  */
 export const crewProgressOf = (
   state: CrewState,
@@ -189,8 +191,18 @@ export const crewProgressOf = (
   const { done, total } = runProgress(state, run, needs);
   if (total === 0) return undefined;
   const counted = new Set(runWorkOf(state, run).counted);
-  const review = tasksInOrder(state).filter(
-    (task) => counted.has(task.id) && IN_REVIEW.has(pieceStands(state, task, needs)),
+  const tasks = tasksInOrder(state);
+  // A piece whose review broke off is in no review: its lead or the person settles it first.
+  const broke = new Set(
+    tasks.flatMap((task) =>
+      task.reviews !== undefined && BROKE_OFF.has(pieceStands(state, task, needs))
+        ? [task.reviews]
+        : [],
+    ),
+  );
+  const review = tasks.filter(
+    (task) =>
+      counted.has(task.id) && !broke.has(task.id) && IN_REVIEW.has(pieceStands(state, task, needs)),
   ).length;
   return { done, total, review };
 };

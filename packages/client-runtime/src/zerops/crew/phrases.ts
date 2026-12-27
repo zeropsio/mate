@@ -2165,25 +2165,13 @@ export function crewRunsOnNote(runsOn: {
 
 /* ------------------------------------------------------------ the crew on the conversation's line */
 
-/**
- * How far a crew's run is, in parts: how many of its pieces, and what they are. It counts the done
- * ones; while nothing is done and something is built, those in review. An older Mate says no
- * `review`, and its figure counts the done ones.
- */
-export const crewFar = (
-  far: CrewProgress,
-): { readonly count: number; readonly what: "done" | "in review" } => {
-  const review = far.review ?? 0;
-  return far.done === 0 && review > 0
-    ? { count: review, what: "in review" }
-    : { count: far.done, what: "done" };
-};
+/** How far a crew's run is: how many of its pieces are done, "2 of 6 done". */
+export const crewFarWords = (far: CrewProgress): string =>
+  `${String(far.done)} of ${String(far.total)} done`;
 
-/** The same as one phrase: "2 of 6 done", "3 of 6 in review". */
-export const crewFarWords = (far: CrewProgress): string => {
-  const { count, what } = crewFar(far);
-  return `${String(count)} of ${String(far.total)} ${what}`;
-};
+/** What stands beside it where a line has room: "3 in review"; `null` for none. */
+export const crewInReviewWords = ({ review = 0 }: CrewProgress): string | null =>
+  review === 0 ? null : `${String(review)} in review`;
 
 /** How far the crew's run is, on the Crew tab's head: "3 of 17 in Fen's code". */
 export const crewInCodeWord = (inCode: number, total: number, mateName: string): string =>

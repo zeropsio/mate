@@ -4,15 +4,15 @@
  * and decides nothing; its place gives it the ground and the inset.
  */
 import type { CrewPulseLine } from "@t3tools/client-runtime/zerops/crew/crewPulse";
-import { crewFarWords } from "@t3tools/client-runtime/zerops/crew/phrases";
+import { crewFarWords, crewInReviewWords } from "@t3tools/client-runtime/zerops/crew/phrases";
 import { formatRunClock } from "@t3tools/client-runtime/zerops";
 import type { CrewProgress } from "@t3tools/contracts";
 
+import { Meter } from "~/components/ui/meter";
 import { Text } from "~/components/ui/text";
 import { useSecondsNowMs } from "~/zerops/useNowMs";
 
 import { MateFace } from "../primitives";
-import { PiecesBar, progressSegments } from "./PiecesBar";
 
 /** How long it has stood so, in minutes. */
 function LineClock({ since }: { readonly since: string }) {
@@ -26,13 +26,15 @@ function LineClock({ since }: { readonly since: string }) {
   );
 }
 
-/** How far its run is: the bar of its pieces and the words. */
+/** Its pieces done of planned, one quiet bar and its figures, and with room how many are in review. */
 function LineProgress({ far }: { readonly far: CrewProgress }) {
+  const review = crewInReviewWords(far);
   return (
     <span className="flex shrink-0 items-center gap-2">
-      <PiecesBar className="hidden @md:flex" segments={progressSegments(far)} />
+      <Meter className="hidden w-18 @md:block" tone="primary" value={far.done / far.total} />
       <Text render={<span />} variant="meta">
         <span className="text-foreground">{crewFarWords(far)}</span>
+        {review === null ? null : <span className="hidden @md:inline">{` · ${review}`}</span>}
       </Text>
     </span>
   );

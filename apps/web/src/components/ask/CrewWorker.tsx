@@ -3,8 +3,8 @@
  * as a crew is drawn everywhere: its name, with Edit crew at the line's end, and its line-up at 44
  * (a face opens that crewmate's job under it). Once the task is the crew's, its one line: its name,
  * its seats each captioned once before its faces, a ring on whoever works, the reader's mark on
- * their own seat while something waits on them, and at the line's end the meter, pieces done of
- * pieces planned, which opens every piece. While something of it waits on the reader, their part
+ * their own seat while something waits on them, and at the line's end the meter, how far its
+ * pieces are (`crewFarWords`), which opens every piece. While something of it waits on the reader, their part
  * stands right under that line, before the pieces, as one block in the attention wash
  * (`CrewTurn`): their move, or why the crew stands, then their answer's field and its presses.
  * Otherwise, under the pieces, only what the crew leads the card with: one line of words (a limit
@@ -109,8 +109,10 @@ function ReaderSeat({ you }: { readonly you: CrewLineUpReader }) {
 export function CrewEnd({
   end,
   crowded = false,
+  reviewGoes,
 }: {
   readonly end: CrewOnCard["end"];
+  readonly reviewGoes?: "@max-[40rem]:hidden" | undefined;
   /** Its row holds more faces than a phone has room for beside the meter (`PiecesMeter`). */
   readonly crowded?: boolean;
 }) {
@@ -119,12 +121,16 @@ export function CrewEnd({
       {end.word}
     </Text>
   ) : (
-    <PiecesMeter crowded={crowded} meter={end.meter} />
+    <PiecesMeter
+      barGoes={crowded ? "@max-sm:hidden" : undefined}
+      meter={end.meter}
+      {...(reviewGoes === undefined ? {} : { reviewGoes })}
+    />
   );
 }
 
-/** How many faces a phone's row holds beside the whole meter. */
-const PHONE_FACES = 5;
+/** How many faces a phone's row holds beside the whole meter, its words as long as "3 of 17 done". */
+const PHONE_FACES = 4;
 
 /**
  * The crew's one line: who does the task, who of them works, and how far its pieces are. A face
@@ -198,10 +204,10 @@ export function CrewLine({
       </span>
       <span className="min-w-0 flex-1" />
       {end?.kind !== "meter" || onFold === null ? (
-        <CrewEnd crowded={crowded} end={end} />
+        <CrewEnd crowded={crowded} end={end} reviewGoes="@max-[40rem]:hidden" />
       ) : (
         <CrewPiecesFold onFold={onFold} open={open}>
-          <CrewEnd crowded={crowded} end={end} />
+          <CrewEnd crowded={crowded} end={end} reviewGoes="@max-[40rem]:hidden" />
         </CrewPiecesFold>
       )}
     </div>
