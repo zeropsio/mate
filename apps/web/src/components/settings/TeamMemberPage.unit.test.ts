@@ -259,6 +259,7 @@ it("TI-TAKEOVER-PICK: A leaver's key on another person's Mate stays with them, o
     const row = () => view.root.find((node) => node.props.item?.tokenId === "key-brook");
     const replace = () => act(() => row().findByType(Button).props.onClick());
     replace();
+    expect(row().findAllByType(Select)).toHaveLength(1);
     act(() => row().findByType(Select).props.onValueChange(pavel.userId));
     replace();
     expect(sent).toEqual([
