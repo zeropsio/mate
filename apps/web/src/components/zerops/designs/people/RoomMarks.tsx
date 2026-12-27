@@ -1579,6 +1579,9 @@ export const RoomMarks = memo(function RoomMarks({
 }) {
   useHeardLines(people);
   const hands = useHands(people);
+  // A step heard over the room stands while the seat that made it is here.
+  const store = useDesignSessionStore();
+  useEffect(() => store.getState().seatsHere(new Set(people.map(({ id }) => id))), [people, store]);
   const held = useMemo(() => heldLanes(people), [people]);
   return (
     <HandsContext value={hands}>

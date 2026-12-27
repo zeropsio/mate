@@ -922,11 +922,13 @@ export interface DesignSessionActions {
   readonly setHover: (hover: CanvasHover | null) => void;
   readonly setDrag: (drag: CanvasDrag | null) => void;
   /**
-   * Others' steps heard over the room, as they made them (the newest of a stamp counts): drawn here
-   * on the Mate's text as this canvas's own until a text of the Mate's holds them, never sent, kept,
-   * counted or taken back here (`HEARD_MS`).
+   * Others' steps heard over the room, as they made them (the newest of a stamp counts), with the
+   * seat that made them: drawn here on the Mate's text as this canvas's own until a text of the
+   * Mate's holds them, or `HEARD_MS` after their seat left; never sent, kept, counted or taken back.
    */
   readonly hearSteps: (steps: ReadonlyArray<OpStep>, seat: string) => void;
+  /** The seats in the room now (`RoomPerson.id`): a heard step stands while its seat is here. */
+  readonly seatsHere: (seats: ReadonlySet<string>) => void;
   /** Hears this canvas's steps as they are made, and each again as it grows: for the room. */
   readonly tellSteps: (listener: (steps: ReadonlyArray<OpStep>) => void) => () => void;
   /**
@@ -1333,8 +1335,9 @@ const HAND_ENDED_MS = 1000;
 /** How soon edits the Mate could not take are sent again while it reads as live. */
 const SEND_AGAIN_MS = 4000;
 /**
- * How long another's step heard over the room stays here without a text of the Mate's that holds it:
- * the while every Mate lets another Mate's live change stand without that Mate's save.
+ * How long another's step heard over the room stays here once its seat left the room (the while
+ * every Mate lets another Mate's live change stand without that Mate's save), and at hand once a
+ * text of the Mate's held it.
  */
 const HEARD_MS = 45_000;
 /** How far past every counter seen a heard step's may be: one further is somebody's mistake. */
@@ -1596,14 +1599,17 @@ export function createDesignSession(
   let confirmed = new Map<string, DesignText>();
   /** The person's steps the Mate has not taken yet, in the order they were made. */
   let pending: PendingStep[] = [];
-  /** Others' steps heard over the room, by stamp, the newest of each, as long as `HEARD_MS`. */
-  const heard = new Map<string, { step: OpStep; at: number }>();
   /**
-   * Heard steps the Mate knows for good: a text of its held them, or took a step of this person's
-   * on that file stamped after them. Only at hand from then on (for an undo naming them), never
-   * made again where the file is gone.
+   * Others' steps heard over the room, by stamp, the newest of each, with their seat. `known`: since
+   * when the Mate knows the step for good (a text of its held it, or took a step of this person's
+   * on that file stamped after it): from then on it is only at hand (for an undo naming it), never
+   * made again where the file is gone, and goes `HEARD_MS` later.
    */
-  const heardKnown = new Set<string>();
+  const heard = new Map<string, { step: OpStep; seat: string; known: number | null }>();
+  /** The seats in the room, as it said last (`seatsHere`); null: it has said none. */
+  let seatsIn: ReadonlySet<string> | null = null;
+  /** Since when each seat of a heard step is out of the room. */
+  const seatLeft = new Map<string, number>();
   /** Whoever hears this canvas's steps as they are made (`tellSteps`). */
   const stepEars = new Set<(steps: ReadonlyArray<OpStep>) => void>();
   /** When the oldest heard step goes (`letHeardGo`). */
@@ -2194,26 +2200,35 @@ export function createDesignSession(
       gliding = requestAnimationFrame(step);
     };
 
-    /** Heard steps past their while go, the page shown without them; one timer, for the oldest. */
+    /** When a heard step goes: its while after the Mate knew it, or after its seat left. */
+    const heardGoesAt = (one: { seat: string; known: number | null }) =>
+      Math.min(one.known ?? Infinity, seatLeft.get(one.seat) ?? Infinity) + HEARD_MS;
+    /** Heard steps past their while go, the page shown without them; one timer, for the soonest. */
     const letHeardGo = () => {
-      if (heardGoes !== undefined) return;
-      const oldest = Math.min(...[...heard.values()].map(({ at }) => at));
-      if (!Number.isFinite(oldest)) return;
+      clearTimeout(heardGoes);
+      const soonest = Math.min(...[...heard.values()].map(heardGoesAt));
+      if (!Number.isFinite(soonest)) return;
       heardGoes = setTimeout(
         () => {
-          heardGoes = undefined;
           const before = heard.size;
           for (const [key, one] of heard)
-            if (performance.now() - one.at >= HEARD_MS) {
-              heard.delete(key);
-              heardKnown.delete(key);
-            }
+            if (heardGoesAt(one) <= performance.now()) heard.delete(key);
+          for (const seat of seatLeft.keys())
+            if (![...heard.values()].some((one) => one.seat === seat)) seatLeft.delete(seat);
           if (heard.size !== before) show(fold().files);
           letHeardGo();
         },
-        oldest + HEARD_MS - performance.now(),
+        Math.max(0, soonest - performance.now()),
       );
     };
+    /** The Mate knows a heard step for good from now (see `heard`). */
+    const heardKnownNow = (step: OpStep) => {
+      const one = heard.get(stampKey(step));
+      if (!one || one.known !== null) return;
+      one.known = performance.now();
+      letHeardGo();
+    };
+    const knownToMate = (step: OpStep) => (heard.get(stampKey(step))?.known ?? null) !== null;
     /**
      * The person's steps that go on a text of the Mate's: the ones it does not hold. A text that says
      * the steps it holds (`holds`) is taken at its word, a step it holds staying at hand for an undo
@@ -2240,9 +2255,8 @@ export function createDesignSession(
           taken.some(
             (own) => own.clock > step.clock || (own.clock === step.clock && own.seat > step.seat),
           );
-        for (const step of others) if (passed(step)) heardKnown.add(stampKey(step));
-        if (others.every((step) => heardKnown.has(stampKey(step))))
-          return stepsToFold(file, all, kept);
+        for (const step of others) if (passed(step)) heardKnownNow(step);
+        if (others.every(knownToMate)) return stepsToFold(file, all, kept);
         return stepsToFold(file, [...taken, ...others, ...all], kept);
       }
       const said = on?.holds;
@@ -2258,7 +2272,7 @@ export function createDesignSession(
       for (const step of all) if (holds(step)) atHand.set(stampKey(step), step);
       for (const step of others) {
         atHand.set(stampKey(step), step);
-        if (holds(step)) heardKnown.add(stampKey(step));
+        if (holds(step)) heardKnownNow(step);
       }
       return stepsToFold(
         file,
@@ -3246,7 +3260,12 @@ export function createDesignSession(
                 !batch.includes(one) ||
                 (stillWaiting.has(one.step.file) && took.has(stampKey(one.step))),
             );
-            if (refused.length > 0) say("Some of what you changed was not kept by your Mate.");
+            if (refused.length > 0) {
+              say("Some of what you changed was not kept by your Mate.");
+              // The others drew them as heard: the same stamps again with nothing in them.
+              const none = refused.map(({ step }) => ({ ...step, ops: [] }));
+              for (const listener of stepEars) listener(none);
+            }
             keepNamed();
           } else {
             for (const file of answer.removed) confirmed.delete(file);
@@ -4097,19 +4116,36 @@ export function createDesignSession(
       },
       glideScreens: () => glide(),
       hearSteps: (steps, seat) => {
-        const at = performance.now();
         const own = mark === null || !latest.order ? null : `${latest.order.seat}.${mark.mark}`;
         for (const step of steps) {
           // Somebody else's word: never one of this canvas's own, never a counter far past every
           // one seen (the person's own next steps are stamped past it).
           const fits = Number.isSafeInteger(step.clock) && step.clock > 0;
           if (step.seat === own || !fits || step.clock > clockSeen + HEARD_CLOCK_MOST) continue;
-          heard.set(stampKey(step), { step, at });
+          // The newest of a stamp counts; one the Mate knows stays known (it never grows after).
+          heard.set(stampKey(step), {
+            step,
+            seat,
+            known: heard.get(stampKey(step))?.known ?? null,
+          });
           // The person's next step is later than every step they saw.
           clockSeen = Math.max(clockSeen, step.clock);
         }
+        if (seatsIn?.has(seat) !== true && !seatLeft.has(seat))
+          seatLeft.set(seat, performance.now());
         letHeardGo();
         show(fold().files, { heardFrom: { seat } });
+      },
+      seatsHere: (seats) => {
+        seatsIn = seats;
+        let moved = false;
+        for (const { seat } of heard.values()) {
+          if (seats.has(seat) === !seatLeft.has(seat)) continue;
+          if (seats.has(seat)) seatLeft.delete(seat);
+          else seatLeft.set(seat, performance.now());
+          moved = true;
+        }
+        if (moved) letHeardGo();
       },
       tellSteps: (listener) => {
         stepEars.add(listener);
