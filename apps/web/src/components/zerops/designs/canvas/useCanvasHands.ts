@@ -33,6 +33,7 @@ import {
   type CanvasSelection,
   type CanvasTool,
   type DesignSessionStore,
+  type FileChange,
 } from "../designSession";
 import type { NodeLook } from "../frame/protocol";
 import { COMPONENT_TYPE } from "../system/components.logic";
@@ -75,6 +76,7 @@ import { actById, carriedPicked, pickCarried, rememberCopies, runAct } from "./c
 import {
   copyScreens,
   newScreenAt,
+  newScreenChanges,
   pasteScreens,
   readCopiedScreens,
   SCREENS_TYPE,
@@ -2523,6 +2525,17 @@ export function useCanvasHands(
             // A loose thing's copy is chosen as the thing was: its fill, not its page.
             const chosen = things ? thingChosen(s(), copies) : null;
             if (chosen) s().select(chosen);
+          } else if (
+            drag?.kind === "screens" &&
+            done.screens.length === 1 &&
+            loosePageOf(s(), selectedNodes()) === done.screens[0] &&
+            s().screens.some((file) => {
+              const box = file === done.screens[0] ? null : screenBox(s(), file);
+              return box !== null && contains(box, world);
+            })
+          ) {
+            // A loose thing let go over a page goes into it (`looseInto`).
+            void looseInto(done.screens[0]!, drag.by, world);
           } else if (drag?.kind === "screens") {
             const state = s();
             const moves = new Map<string, Point>();
@@ -2690,6 +2703,11 @@ export function useCanvasHands(
         return;
       }
       done = { ...done, nodes: followed };
+      // Let go over the empty ground: it stands there loose, out of its page (⌥: a copy).
+      if (!done.joined && !screenAt(world) && done.nodes.every((node) => !node.includes("/"))) {
+        outToGround(done, drag.by);
+        return;
+      }
       /**
        * With ⌥ the copies are made and placed in one step, so one undo takes the copy back whole:
        * the copies' names come from making them in today's text, and the next edits name them.
@@ -2893,13 +2911,74 @@ export function useCanvasHands(
     };
 
     /**
+     * Things pulled out of a page and let go over the empty ground: each stands loose there
+     * (`looseThingOf`), where it was seen and as large, on the paper its page stood on; out of the
+     * page unless ⌥ copied it. One change: one undo puts it back.
+     */
+    const outToGround = (done: Extract<Gesture, { kind: "move" }>, by: Point) => {
+      const session = s();
+      const from = screenBox(session, done.screen);
+      const tree = treeOf(done.screen);
+      const text = session.files.get(done.screen)?.text;
+      giveBack(done.screen);
+      if (!from || !tree || text === undefined) return;
+      const paper = tree.nodes.get(tree.body)?.attributes.get("class") ?? null;
+      const pages: Array<{ file: string; changes: ReadonlyArray<FileChange> }> = [];
+      for (const [at, node] of done.nodes.entries()) {
+        const look = done.looks[at];
+        const element = tree.nodes.get(node);
+        if (!look || !element) return;
+        const { box } = look;
+        pages.push(
+          newScreenChanges(
+            session,
+            { ...box, x: from.x + box.x + by.x, y: from.y + box.y + by.y },
+            {
+              title: element.label,
+              body: nodeSource(text, tree, node).trim(),
+              bodyClass: paper,
+              // At the page's corner, as large as it was seen; words keep to their lines' height.
+              look: {
+                position: "absolute",
+                left: "0px",
+                top: "0px",
+                right: null,
+                bottom: null,
+                margin: null,
+                // Its own size written, never derived from a ratio its parent's width gave.
+                "aspect-ratio": null,
+                width: px(box.width),
+                height: holdsWords(tree, node) ? null : px(box.height),
+              },
+            },
+          ),
+        );
+      }
+      session.changeDesign({
+        ...(done.duplicate
+          ? {}
+          : { screen: { file: done.screen, edits: [{ kind: "remove", nodes: done.nodes }] } }),
+        files: pages.flatMap((page) => page.changes),
+      });
+      // Made (a change of files alone answers no selection): what stands loose is chosen.
+      if (!pages.every((page) => s().files.has(page.file))) return;
+      const chosen = thingChosen(
+        s(),
+        pages.map((page) => page.file),
+      );
+      if (chosen) s().select(chosen);
+    };
+
+    /**
      * Freely placed things let go over another page: written into that page's body at the place
-     * they are seen, and out of their own (kept with ⌥), as one change.
+     * they are seen, and out of their own (kept with ⌥; a loose thing's own page goes, `away`), as
+     * one change.
      */
     const moveFreeInto = async (
-      done: Extract<Gesture, { kind: "move" }>,
+      done: Pick<Extract<Gesture, { kind: "move" }>, "screen" | "nodes" | "looks" | "duplicate">,
       by: Point,
       file: string,
+      away?: FileChange,
     ) => {
       const session = s();
       const from = screenBox(session, done.screen);
@@ -2954,7 +3033,7 @@ export function useCanvasHands(
         : session.changeDesign({
             screen: insert,
             files: [
-              {
+              away ?? {
                 file: done.screen,
                 apply: (now) =>
                   now === text ? applyEdit(now, { kind: "remove", nodes })?.text : undefined,
@@ -2963,6 +3042,36 @@ export function useCanvasHands(
             ],
           });
       if (!put) session.say("That element cannot go there.");
+      return put;
+    };
+
+    /**
+     * A loose thing pulled over a page and let go: it goes into that page where it is seen, as a
+     * free thing does between pages, and its own page goes in the same step (⌥: a copy goes in, the
+     * loose one stays). False where no page stands under the pointer but its own.
+     */
+    const looseInto = async (page: string, by: Point, world: Point) => {
+      const state = s();
+      const over = state.screens.toReversed().find((file) => {
+        const box = file === page ? null : screenBox(state, file);
+        return box !== null && contains(box, world);
+      });
+      const node = loosePageOf(state, selectedNodes()) === page ? selectedNodes()!.nodes[0] : null;
+      if (over === undefined || !node) return false;
+      const looks = (await (await state.wake(page))?.looks([node])) ?? [];
+      if (looks.length === 0) return false;
+      const text = s().files.get(page)?.text;
+      const put = await moveFreeInto(
+        { screen: page, nodes: [node], looks, duplicate: false },
+        by,
+        over,
+        {
+          file: page,
+          apply: (now) => (now === text ? null : undefined),
+          refused: "What you dragged was changed meanwhile, so it stayed where it was.",
+        },
+      );
+      return put !== null && put !== undefined;
     };
 
     // ── The pen ───────────────────────────────────────────────────────────────────────────────

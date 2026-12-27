@@ -72,22 +72,37 @@ function designBodyClass(session: DesignSession): string | null {
   return best;
 }
 
-export function newScreenAt(
-  store: DesignSessionStore,
-  box: Box,
-  made?: {
-    readonly title: string;
-    readonly body: string;
-    /** The look its one element starts in (a text's face), written on it in the same change. */
-    readonly look?: Readonly<Record<string, string>> | null;
-  },
-): string | null {
+export function newScreenAt(store: DesignSessionStore, box: Box, made?: NewScreen): string | null {
   const session = store.getState();
   if (!session.mayEdit) return null;
+  const { file, changes } = newScreenChanges(session, box, made);
+  session.changeDesign({ files: changes });
+  session.select({ kind: "screens", screens: [file] });
+  return file;
+}
+
+export interface NewScreen {
+  readonly title: string;
+  readonly body: string;
+  /** The look its one element starts in (a text's face), written on it in the same change. */
+  readonly look?: Readonly<Record<string, string | null>> | null;
+  /** The paper, ink and font it stands on; by default the design's own pages'. */
+  readonly bodyClass?: string | null;
+}
+
+/**
+ * A new screen's file and its place in `design.json`, as changes to make in one step with others
+ * (a thing taken out of a page onto the ground leaves it in the same step).
+ */
+export function newScreenChanges(
+  session: DesignSession,
+  box: Box,
+  made?: NewScreen,
+): { readonly file: string; readonly changes: ReadonlyArray<FileChange> } {
   const count = session.screens.length + 1;
   const title = made?.title ?? `Screen ${String(count)}`;
   const file = session.newScreenFile(title);
-  const bodyClass = designBodyClass(session);
+  const bodyClass = made?.bodyClass === undefined ? designBodyClass(session) : made.bodyClass;
   const plain = screenFile({
     title,
     width: Math.max(1, Math.round(box.width)),
@@ -103,14 +118,13 @@ export function newScreenAt(
       ? (applyEdit(plain, { kind: "style", nodes: [first], set: made.look }, theme)?.text ?? plain)
       : plain;
   const place = { x: Math.round(box.x), y: Math.round(box.y) };
-  session.changeDesign({
-    files: [
+  return {
+    file,
+    changes: [
       created(session.files, file, text),
       placesChange(session, new Map([[file, place]]), new Map([[file, text]])),
     ],
-  });
-  session.select({ kind: "screens", screens: [file] });
-  return file;
+  };
 }
 
 /**
