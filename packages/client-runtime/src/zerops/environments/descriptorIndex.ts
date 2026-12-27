@@ -45,7 +45,7 @@ const holds = (machine: EnvironmentMachine, environmentId: EnvironmentId): boole
  * The target whose machine names the environment: the one holding its credential, else one that
  * remembers it or knows the redeploy that replaced it.
  */
-export function environmentTarget(
+function environmentTarget(
   machines: ReadonlyMap<TargetKey, EnvironmentMachine>,
   environmentId: EnvironmentId,
 ): { readonly key: TargetKey; readonly machine: EnvironmentMachine } | undefined {
@@ -59,7 +59,10 @@ export function environmentTarget(
   return key === undefined || machine === undefined ? undefined : { key, machine };
 }
 
-export interface ResolvedEnvironment {
+declare const resolved: unique symbol;
+
+interface ResolvedEnvironment {
+  readonly [resolved]: true;
   readonly key: TargetKey;
   readonly machine: EnvironmentMachine;
   /** §4.4's verdict for the environment on that target. */
@@ -100,5 +103,5 @@ export function resolveEnvironment(
       : heldForAnother
         ? { kind: "connecting", waitingOn: "descriptor" }
         : verdict,
-  };
+  } as ResolvedEnvironment;
 }

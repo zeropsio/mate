@@ -1,5 +1,7 @@
 import {
+  initialContainer,
   initialEnvironment,
+  type ContainerMachine,
   type EnvironmentMachine,
 } from "@t3tools/client-runtime/zerops/environments";
 import { EnvironmentId } from "@t3tools/contracts";
@@ -24,7 +26,7 @@ const page = (machine: EnvironmentMachine | null, expected = true) => {
   const listeners = new Set<() => void>();
   const timers = new Map<() => void, number>();
   let now = 0;
-  const state = { machine, expected, held: 0 };
+  const state = { machine, expected, held: 0, containers: new Map<string, ContainerMachine>() };
   const mates: PressedMates = {
     hold: () => {
       state.held += 1;
@@ -32,7 +34,10 @@ const page = (machine: EnvironmentMachine | null, expected = true) => {
         state.held -= 1;
       };
     },
-    machines: () => new Map(state.machine === null ? [] : [[KEY, state.machine]]),
+    links: () => ({
+      machines: new Map(state.machine === null ? [] : [[KEY, state.machine]]),
+      containers: state.containers,
+    }),
     expected: () => state.expected,
     subscribe: (listener) => {
       listeners.add(listener);
@@ -143,4 +148,41 @@ it("CDS-PRESS-WAIT-ENDS: A press on a Mate that never connects goes when its wai
   change({ expected: false });
   expect(await early).toBe("refused");
   expect(sent.times).toBe(2);
+});
+
+// witness: apps/web/src/zerops/matePress.ts | indexDescriptors(machines, containers) → indexDescriptors(machines, new Map())
+it("CDS-PRESS-REPLACED: A press stops waiting as soon as the Mate reports a replacement environment", async () => {
+  const replacement: ContainerMachine = {
+    ...initialContainer(),
+    reading: {
+      sentAt: { wall: 1_000, mono: 1_000 },
+      reading: {
+        kind: "ready",
+        projectId: "project-1",
+        initAt: null,
+        descriptor: {
+          environmentId: EnvironmentId.make("env-b"),
+          serverVersion: "0.16.0",
+          update: { read: "pending" },
+          identity: "ok",
+          identityCheckedAt: null,
+        },
+      },
+    },
+  };
+  const { mates, change } = page({
+    ...fresh,
+    presence: { kind: "present", origin: "https://mate.example" },
+  });
+  const { sent, send } = command("refused");
+  const early = pressOnMate(mates, ENV, "accept", send);
+  expect(sent.times).toBe(0);
+  change({ containers: new Map([[KEY, replacement]]) });
+  await settled();
+  expect(sent.times).toBe(1);
+  await early;
+
+  const late = pressOnMate(mates, ENV, "accept", send);
+  expect(sent.times).toBe(2);
+  await late;
 });

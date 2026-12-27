@@ -6,9 +6,10 @@
  * @module zerops/matePress
  */
 import {
-  environmentTarget,
+  indexDescriptors,
   isTerminalReachability,
-  selectReachability,
+  resolveEnvironment,
+  type ContainerMachine,
   type EnvironmentMachine,
   type TargetKey,
 } from "@t3tools/client-runtime/zerops/environments";
@@ -25,7 +26,10 @@ export const MATE_HOLD_WAIT_MS = 30_000;
 /** The account's Mates as a press reaches them: held connected, and heard as they change. */
 export interface PressedMates {
   readonly hold: (environmentId: EnvironmentId) => () => void;
-  readonly machines: () => ReadonlyMap<TargetKey, EnvironmentMachine>;
+  readonly links: () => {
+    readonly machines: ReadonlyMap<TargetKey, EnvironmentMachine>;
+    readonly containers: ReadonlyMap<TargetKey, ContainerMachine>;
+  };
   /**
    * Whether a Mate may still appear for the environment: HQ names its project, or HQ has not said
    * its Mates yet, as in a page's first seconds.
@@ -42,13 +46,18 @@ export interface PressedMates {
  * on a verdict no wait changes.
  */
 function readyToSend(mates: PressedMates, environmentId: EnvironmentId): boolean {
-  const target = environmentTarget(mates.machines(), environmentId);
+  const { machines, containers } = mates.links();
+  const target = resolveEnvironment(
+    machines,
+    indexDescriptors(machines, containers),
+    environmentId,
+  );
   if (target === undefined) return !mates.expected(environmentId);
   const { credential, link } = target.machine;
   if (credential.kind === "held" && credential.environmentId === environmentId) {
     if (link.phase === "connected") return true;
   }
-  return isTerminalReachability(selectReachability(target.machine, environmentId));
+  return isTerminalReachability(target.reachability);
 }
 
 /** Resolves once a press on `environmentId` can go, or after `MATE_HOLD_WAIT_MS`. */

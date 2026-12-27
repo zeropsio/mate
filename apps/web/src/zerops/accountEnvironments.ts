@@ -303,7 +303,7 @@ function pressedMates(
 ): PressedMates {
   return {
     hold: environments.hold,
-    machines: () => registry.get(shownMateLinksAtom).machines,
+    links: () => registry.get(shownMateLinksAtom),
     expected: (environmentId) =>
       (registry.get(hqMatesAtom)?.mates.size ?? 0) === 0 ||
       registry.get(hqProjectAtom(environmentId)) !== null,
