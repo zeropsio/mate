@@ -70,7 +70,6 @@ export {
   birthRefusalWords,
   couldntRead,
   halfMergedWords,
-  HAND_OVER_WORDS,
   HQ_NOT_OPEN,
   hqMergeOfferWords,
   hqOfferWords,

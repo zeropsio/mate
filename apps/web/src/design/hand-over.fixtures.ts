@@ -22,5 +22,5 @@ const shared = {
 export const handOverFixtures = {
   healthy: { ...shared, candidates: [colleague, reader] },
   refused: { ...shared, candidates: [owner, colleague, reader] },
-  chief: { ...shared, candidates: [], chiefStays: true },
+  chief: { ...shared, candidates: [owner] },
 };

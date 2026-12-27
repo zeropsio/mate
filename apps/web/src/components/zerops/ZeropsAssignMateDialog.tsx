@@ -10,9 +10,9 @@
 import { Failure } from "~/components/ui/failure";
 import { useId, useState } from "react";
 
-import { HAND_OVER_WORDS } from "@t3tools/client-runtime/zerops/hq";
 import type { HandOverCandidate } from "../../zerops/mateHandOver.logic";
 
+import { cn } from "~/lib/utils";
 import { Button } from "../ui/button";
 import {
   Dialog,
@@ -32,7 +32,9 @@ function CandidateLines({ person }: { readonly person: HandOverCandidate }) {
   const line = person.refused ?? person.detail;
   return (
     <span className="flex min-w-0 flex-col">
-      <span className="truncate">{person.name}</span>
+      <span className={cn("truncate", person.refused !== undefined && "text-muted-foreground")}>
+        {person.name}
+      </span>
       {line === null ? null : (
         <Text truncate variant="meta">
           {line}
@@ -45,7 +47,6 @@ function CandidateLines({ person }: { readonly person: HandOverCandidate }) {
 export function ZeropsAssignMateForm({
   projectName,
   candidates,
-  chiefStays = false,
   onCancel,
   onSubmit,
   pending,
@@ -56,8 +57,6 @@ export function ZeropsAssignMateForm({
   readonly projectName: string;
   /** Whom the Mate may be handed over to. */
   readonly candidates: ReadonlyArray<HandOverCandidate>;
-  /** It is a live Chief with a working key: it goes to nobody, and the dialog says so. */
-  readonly chiefStays?: boolean | undefined;
   /** The organization whose people are still being read, while there is nobody to pick yet. */
   readonly readingOrganization?: string | undefined;
   /** The organization whose people could not be read, and the way to read them again. */
@@ -81,21 +80,6 @@ export function ZeropsAssignMateForm({
     readFailed === undefined &&
     candidate !== undefined &&
     candidate.refused === undefined;
-
-  if (chiefStays)
-    return (
-      <div className="flex min-h-0 flex-col" data-zerops-surface="assign-mate">
-        <DialogHeader>
-          <DialogTitle>Hand {projectName} over</DialogTitle>
-          <DialogDescription>{HAND_OVER_WORDS.chief_stays}</DialogDescription>
-        </DialogHeader>
-        <DialogFooter>
-          <Button onClick={onCancel} type="button" variant="ghost">
-            Close
-          </Button>
-        </DialogFooter>
-      </div>
-    );
 
   return (
     <form
@@ -145,6 +129,7 @@ export function ZeropsAssignMateForm({
             <SelectPopup alignItemWithTrigger={false} className="max-w-(--available-width)">
               {candidates.map((person) => (
                 <SelectItem
+                  className="data-disabled:opacity-100"
                   disabled={person.refused !== undefined}
                   key={person.userId}
                   value={person.userId}

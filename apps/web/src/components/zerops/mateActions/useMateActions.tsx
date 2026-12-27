@@ -1383,10 +1383,6 @@ export function useMateActions(input?: MateActionsInput): MateActions {
             keyRefused: projectPeople[dialog.candidate.project.id]?.keyRefused,
             chief: isLiveChief(projectPeople, dialog.candidate.project.id),
           })}
-          chiefStays={
-            isLiveChief(projectPeople, dialog.candidate.project.id) &&
-            projectPeople[dialog.candidate.project.id]?.keyRefused !== true
-          }
           readingOrganization={
             members.status === "loading" && members.members.length === 0
               ? activeOrganization?.name
