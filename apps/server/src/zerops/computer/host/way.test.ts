@@ -12,7 +12,7 @@ import type { Answer, Way } from "../entry.ts";
 import { readConnecting } from "./connect.ts";
 import { sshArguments } from "./link.ts";
 import { digestOf } from "./update.ts";
-import { type AskedAs, makeWay, notStarted, tunnelPath, waitForWay } from "./way.ts";
+import { type AskedAs, heldBack, makeWay, notStarted, tunnelPath, waitForWay } from "./way.ts";
 
 const ends: Array<() => void> = [];
 afterEach(() => {
@@ -92,6 +92,20 @@ it("YC-NOTSTARTED: A computer that does not let the connector start ends the lin
   expect(blocked).toContain("C:\\mate-tunnel.exe");
   expect(blocked).not.toContain("Smart App Control");
   expect(notStarted("mac", "/x/mate-tunnel", () => true).words).not.toContain("Windows");
+});
+
+// witness: apps/computer-tunnel/dial.go | fmt.Errorf("no answer over UDP from %s", p.endpoint) → fmt.Errorf("Zerops is silent at %s", p.endpoint)
+it("YC-HELDBACK: On a network that takes no UDP the person reads what it needs and what they can do, in the tunnel's own words for it; breaks: the line sends them to paste it again on a network where that never helps", () => {
+  const tunnel = NodeFS.readFileSync(
+    new URL("../../../../../computer-tunnel/dial.go", import.meta.url),
+    "utf8",
+  );
+  const [, words = ""] = /fmt\.Errorf\("([^"]*%s)", p\.endpoint\)/u.exec(tunnel) ?? [];
+  const heard = heldBack(`mate-tunnel: ${words.replace("%s", "vpn.example:51820")}\n`);
+  expect(heard?.long).toContain("UDP to vpn.example:51820");
+  expect(
+    heldBack("mate-tunnel: zcp.zerops does not answer in the project's network"),
+  ).toBeUndefined();
 });
 
 /** Asks a Mate that answers these in turn; the last one stands. */

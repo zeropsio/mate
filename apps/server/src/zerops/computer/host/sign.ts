@@ -42,6 +42,8 @@ export interface SignFacts {
   /** What runs here, by its label, and the app that is open. */
   readonly runs: ReadonlyArray<string>;
   readonly app: string | undefined;
+  /** Why its Mate does not reach it now, where the person can do something about it. */
+  readonly away?: string | undefined;
 }
 
 const HERE = { mac: "this Mac", windows: "this PC", linux: "this computer" } as const;
@@ -64,7 +66,16 @@ const clock = (at: number): string => {
     .join(":");
 };
 
-export const signPart = ({ who, system, level, apps, stopped, runs, app }: SignFacts): SignPart => {
+export const signPart = ({
+  who,
+  system,
+  level,
+  apps,
+  stopped,
+  runs,
+  app,
+  away,
+}: SignFacts): SignPart => {
   // The project tells two Mates of one name apart; once is enough.
   const name = who.replace(/ \(project .*\)$/u, "");
   if (stopped !== undefined) {
@@ -89,7 +100,7 @@ export const signPart = ({ who, system, level, apps, stopped, runs, app }: SignF
     title: sentence(level === "programs" && apps ? `${title}, and its apps` : title),
     line:
       doing.length === 0
-        ? "Nothing running."
+        ? (away ?? "Nothing running.")
         : doing.length === 1
           ? `Now: ${short(doing[0]!)}`
           : `${doing.length} things running`,

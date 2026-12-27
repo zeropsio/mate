@@ -89,7 +89,7 @@ func enter(p plan) (*netstack.Net, func(), error) {
 			return network, stop, nil
 		}
 	}
-	return nil, nil, errors.New("Zerops does not answer on this network, or no longer knows this computer")
+	return nil, nil, fmt.Errorf("no answer over UDP from %s", p.endpoint) // read by host/way.ts
 }
 
 func overOne(p plan, remote netip.AddrPort) (*netstack.Net, func(), error) {

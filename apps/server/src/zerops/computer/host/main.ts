@@ -110,7 +110,7 @@ import {
   startsWell,
   trustSystem,
 } from "./update.ts";
-import { type AskedAs, askOnce, makeWay, mateAddress, waitForWay } from "./way.ts";
+import { type AskedAs, askOnce, heldBack, makeWay, mateAddress, waitForWay } from "./way.ts";
 import { streamWindow } from "./window.ts";
 
 const SYSTEM: ZeropsComputerSystem =
@@ -480,6 +480,7 @@ const run = async (root: string): Promise<void> => {
     changed();
   };
   let part = "";
+  let away: string | undefined;
   const tellSign = () => {
     const { app } = apps?.state() ?? {};
     const now = signPart({
@@ -490,6 +491,7 @@ const run = async (root: string): Promise<void> => {
       stopped: stop.held(),
       runs: runs.running().map(({ label }) => label),
       app: app && NodePath.basename(app, ".app"),
+      away,
     });
     if (JSON.stringify(now) === part) return;
     writePart(root, now);
@@ -824,8 +826,9 @@ const run = async (root: string): Promise<void> => {
     },
     said: (link, words) => {
       if (link === "connected" && settings.claim) change({ claim: false });
-      if (link === linked) return;
-      linked = link;
+      away = link === "unreachable" ? heldBack(words)?.short : undefined;
+      if (`${link} ${words}` === linked) return;
+      linked = `${link} ${words}`;
       tryWrite(() => NodeFS.writeFileSync(linkFile(root), JSON.stringify({ state: link, words })));
     },
   });
@@ -881,7 +884,7 @@ const supervise = async (root: string): Promise<void> => {
 
 const SETUP_WAIT_MS = 45_000;
 
-const linkOf = (root: string): { state: string } | undefined =>
+const linkOf = (root: string): { state: string; words: string } | undefined =>
   NodeFS.existsSync(linkFile(root))
     ? JSON.parse(NodeFS.readFileSync(linkFile(root), "utf8"))
     : undefined;
@@ -956,6 +959,11 @@ const setUp = async (
     }
     console.log("You can close this window and go back to Mate.");
     return;
+  }
+  const heard = heldBack(linkOf(root)?.words ?? "");
+  if (heard !== undefined) {
+    console.error(`\nThe ${APP_NAME} is set up. ${heard.long}`);
+    NodeProcess.exit(1);
   }
   console.error(
     `\nThe ${APP_NAME} is set up, but your Mate does not answer it yet. It keeps trying. If Your computers in Mate does not show this computer in a minute, paste the line again.`,

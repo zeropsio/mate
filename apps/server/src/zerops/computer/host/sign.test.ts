@@ -33,6 +33,7 @@ it("YS-SIGNWORDS: The sign says what the Mate may do here, what it runs, and tha
     line: "2 things running",
     presses: [{ pressed: { act: "end-runs" } }, { pressed: { act: "stop" } }],
   });
+  expect(signPart({ ...facts, away: "Not connected." }).line).toBe("Not connected.");
   const stopped = { ...facts, stopped: 5 };
   expect(signPart({ ...stopped, runs: ["npm test"] }).line).toContain("still ending");
   expect(signPart(stopped)).toMatchObject({

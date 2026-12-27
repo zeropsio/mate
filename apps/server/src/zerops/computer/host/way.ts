@@ -20,6 +20,7 @@ import type { ZeropsComputerSystem } from "@t3tools/contracts";
 import { computerKeyWord, isComputerKey } from "@t3tools/shared/computerKey";
 
 import type { Answer, Way } from "../entry.ts";
+import { APP_NAME } from "./macApp.ts";
 import { RELEASE } from "./release.ts";
 import { addressOf, digestOf, getWhole, releasesOf } from "./update.ts";
 
@@ -277,6 +278,22 @@ export const askOnce = async (
   } catch {
     return undefined;
   }
+};
+
+/**
+ * The words of a tunnel that heard nothing back, for the person: a network that takes web pages and not UDP
+ * is the likely one, since a Mate that forgot this computer says so from outside. Any other end has no
+ * sentence of its own.
+ */
+export const heldBack = (
+  said: string,
+): { readonly long: string; readonly short: string } | undefined => {
+  const endpoint = /no answer over UDP from (\S+)/.exec(said)?.[1];
+  if (endpoint === undefined) return undefined;
+  return {
+    long: `This network doesn't let the ${APP_NAME} out: it needs UDP to ${endpoint}, and web pages alone are not enough. Try another network, such as a phone's hotspot, or ask whoever runs this one to allow it. The connector keeps trying and connects by itself.`,
+    short: "Not connected: this network doesn't let the connector out. It keeps trying.",
+  };
 };
 
 const ASK_EVERY_MS = 2_500;
