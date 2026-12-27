@@ -1387,7 +1387,11 @@ export function crewRunPieceWords(
   owner: string | null,
   stopped: boolean,
 ) {
-  return { place: placeOf(), words: pieceWords() };
+  /** Its builder, while it is at this piece. */
+  const atIt = snapshot.crewmates.find(
+    (crewmate) => crewmate.handle === piece.task.owner && crewmate.openTaskId === piece.task.id,
+  );
+  return { place: placeOf(), words: pieceWords(), waits: waitsFor() !== null };
 
   /** Whom its Accept waits for (`crewAcceptWaits`): its reviewers, or its builder still at it. */
   function judgedBy() {
@@ -1401,13 +1405,29 @@ export function crewRunPieceWords(
     );
   }
 
-  /** Who builds the piece it waits for. */
-  function afterBy(): string {
-    const owner = piece.after?.owner;
-    return (
-      snapshot.crewmates.find((mate) => mate.handle === owner)?.displayName ??
-      crewTaskName(piece.after?.title ?? "")
-    );
+  /** Waits for whoever builds the piece it waits for; `null` where that is its own builder. */
+  function waitsForBuilder(after: CrewTask): string | null {
+    if (after.owner === piece.task.owner) return null;
+    const by = snapshot.crewmates.find((mate) => mate.handle === after.owner);
+    return CREW_PROCESS_WORDS.pieceWaits(by?.displayName ?? after.owner);
+  }
+
+  /** Begun, and its builder can't go on: whom it waits for. `null` where its next turn just comes. */
+  function waitsFor(): string | null {
+    if (piece.kind !== "waits" || piece.task.withLead === true) return null;
+    // Its builder's next turn waits for the Mate's update: it builds nothing meanwhile.
+    if (atIt?.heldForUpdate === true) return CREW_PROCESS_WORDS.pieceHeld(mateName);
+    const lead = snapshot.crewmates.find((mate) => mate.kind === "lead");
+    if (piece.task.state === "blocked") {
+      // Its copy waits for what only the Mate's platform gives: the Mate's to give, not the reader's.
+      if (piece.task.waitsFor === "mate") return CREW_PROCESS_WORDS.pieceWaits(mateName);
+      // Asked with no row for the reader: the lead has the question until it passes it on.
+      return stopped || lead === undefined ? null : CREW_PROCESS_WORDS.pieceWaits(lead.displayName);
+    }
+    // Only another piece holds it: whoever builds that one; else its lead's word.
+    if (piece.after !== undefined) return waitsForBuilder(piece.after);
+    const word = crewWordFrom(piece.task, snapshot.crewmates);
+    return word === undefined ? null : CREW_PROCESS_WORDS.pieceWaits(word.displayName);
   }
 
   /** The lead's name where the lead judges it; `null` where nobody of the crew does. */
@@ -1422,12 +1442,8 @@ export function crewRunPieceWords(
   function pieceWords(): string | null {
     // Its builder's copy did not start on dev at its last Show on dev: why, beside the piece it
     // works on, until its next ask.
-    const builder = snapshot.crewmates.find(
-      (crewmate) => crewmate.handle === piece.task.owner && crewmate.openTaskId === piece.task.id,
-    );
-    const showFailed = builder === undefined ? null : crewShowFailedWords(builder);
+    const showFailed = atIt === undefined ? null : crewShowFailedWords(atIt);
     if (showFailed !== null) return showFailed;
-    const after = piece.after === undefined ? null : crewTaskName(piece.after.title);
     switch (piece.kind) {
       case "ready":
       case "theirs":
@@ -1444,26 +1460,15 @@ export function crewRunPieceWords(
         return crewBrokeWords(piece.need, piece.task, snapshot, mateName, clock).detail;
       case "waits":
         if (piece.task.withLead === true) return crewStoppedWithLeadWord(piece.task.reason);
-        // Its builder's next turn waits for the Mate's update: it builds nothing meanwhile.
-        if (builder?.heldForUpdate === true) return CREW_PROCESS_WORDS.pieceHeld(mateName);
-        // Its copy waits for what only the Mate's platform gives: the Mate's to give, not the reader's.
-        if (piece.task.state === "blocked" && piece.task.waitsFor === "mate")
-          return CREW_PROCESS_WORDS.pieceWaits(mateName);
-        // Asked with no row for the reader: the lead has the question until it passes it on.
-        if (
-          piece.task.state === "blocked" &&
+        // Its question went to its lead: what it asks, past whom it waits for.
+        return piece.task.state === "blocked" &&
+          piece.task.waitsFor !== "mate" &&
           !stopped &&
           snapshot.crewmates.some((mate) => mate.kind === "lead")
-        )
-          return crewAskedLeadWord(piece.task.question);
-        // Begun, and only another piece holds it: whoever builds that one; else its lead's word.
-        if (piece.after !== undefined) return CREW_PROCESS_WORDS.pieceWaits(afterBy());
-        const word = crewWordFrom(piece.task, snapshot.crewmates);
-        return word === undefined ? null : CREW_PROCESS_WORDS.pieceWaits(word.displayName);
+          ? crewAskedLeadWord(piece.task.question)
+          : null;
       case "next":
-        // A piece it waits for that stopped holds it: that piece's own row is the problem.
-        if (after === null) return null;
-        return piece.after?.state === "parked" ? `Waits for ${after}` : `Starts after ${after}`;
+        return piece.after === undefined ? null : waitsForBuilder(piece.after);
       case "checking": {
         // Its reviewers judge it: who, as its sheet says it (`crewAcceptWaits`); else its lead.
         const waits = judgedBy();
@@ -1500,7 +1505,7 @@ export function crewRunPieceWords(
         return crewCountsAsPiece(piece.task) ? "Building" : "Reviewing";
       case "waits":
         if (piece.task.withLead === true) return CREW_BROKE_WORDS.parked;
-        return crewCountsAsPiece(piece.task) ? "Started" : "Reviewing";
+        return waitsFor() ?? (crewCountsAsPiece(piece.task) ? "Started" : "Reviewing");
       // Its question and its review are the reader's (`acts`): the row says whose move it is.
       case "asks":
         return CREW_YOUR_ROW.answer;

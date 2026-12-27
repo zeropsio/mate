@@ -222,7 +222,12 @@ export interface CrewRunPiece {
   readonly dropped: boolean;
   /** Its lead proposes it: the person has not agreed to it yet. */
   readonly proposed: boolean;
-  /** How long it has taken so far, or took (`crewPieceTime`). */
+  /** Someone of the crew began it: it never reads as next, however long it waits. */
+  readonly begun: boolean;
+  /**
+   * How long it has taken so far, or took (`crewPieceTime`); once built, how long its review has
+   * been at it, which its word beside the time names.
+   */
   readonly time: CrewPieceTime | null;
 }
 
@@ -241,8 +246,7 @@ export function crewPieceShelves(pieces: ReadonlyArray<CrewRunPiece>): CrewPiece
   const rank = ({ tone, busy }: CrewRunPiece): number =>
     tone === "attention" ? 0 : tone === "failed" ? 1 : busy || tone === "busy" ? 2 : 3;
   const open = pieces.filter((piece) => !piece.done && !piece.dropped);
-  // One begun has a time, whoever of the crew is at another piece meanwhile: it never comes "next".
-  const live = (piece: CrewRunPiece) => piece.built || rank(piece) < 3 || piece.time !== null;
+  const live = (piece: CrewRunPiece) => piece.built || rank(piece) < 3 || piece.begun;
   return {
     now: open.filter(live).toSorted((a, b) => rank(a) - rank(b)),
     next: open.filter((piece) => !live(piece)),
@@ -1028,7 +1032,7 @@ function crewRunStandingCard(input: CrewRunCardInput): StandingCard | null {
   }
 
   /** A piece's words: where it stands, and what it waits for. */
-  function pieceWords(piece: Placed, stopped: boolean): Pick<CrewRunPiece, "place" | "words"> {
+  function pieceWords(piece: Placed, stopped: boolean) {
     return crewRunPieceWords(piece, crew!, mateName, input.nowMs, input.clock, owner, stopped);
   }
 
@@ -1051,6 +1055,17 @@ function crewRunStandingCard(input: CrewRunCardInput): StandingCard | null {
             ? piece
             : (inPlan.find((each) => each.task.reviews === piece.task.id && needsReader(each)) ??
               piece);
+        const { place, words, waits } = pieceWords(drawn, stopped);
+        const time = crewPieceTime(piece.task, !stopped && crew?.run?.state === "running", {
+          attention: crew?.attention ?? [],
+          works: drawn.kind === "builds",
+          waits,
+        });
+        // Built, its word says who reviews it: the time is that review's, not the piece's life.
+        const reviewSince =
+          inPlan.find(
+            (each) => each.task.reviews === piece.task.id && each.task.state === "working",
+          )?.task.startedAt ?? drawn.need?.at;
         return {
           id: piece.task.id,
           shows: drawn.task.id,
@@ -1065,7 +1080,8 @@ function crewRunStandingCard(input: CrewRunCardInput): StandingCard | null {
                 (drawn.byLead === true
                   ? (crew?.crewmates.find((mate) => mate.kind === "lead")?.handle ?? null)
                   : null)),
-          ...pieceWords(drawn, stopped),
+          place,
+          words,
           tone:
             drawn.kind === "broke"
               ? "failed"
@@ -1082,13 +1098,13 @@ function crewRunStandingCard(input: CrewRunCardInput): StandingCard | null {
           built: piece.lane === "review",
           dropped: piece.lane === "off" && piece.task.state === "discarded",
           proposed: piece.task.state === "proposed",
-          time: crewPieceTime(piece.task, !stopped && crew?.run?.state === "running", {
-            attention: crew?.attention ?? [],
-            works: drawn.kind === "builds",
-            waits:
-              drawn.kind === "waits" &&
-              (drawn.after !== undefined || drawn.task.waitsForWord === true),
-          }),
+          begun: piece.lane === "build" || time !== null,
+          time:
+            piece.lane !== "review"
+              ? time
+              : time === null || reviewSince === undefined
+                ? null
+                : { since: reviewSince },
         };
       });
   }

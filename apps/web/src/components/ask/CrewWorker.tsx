@@ -30,7 +30,7 @@ import { Kbd } from "../ui/kbd";
 import { Spinner } from "../ui/spinner";
 import { StopGlyph, WaitsOnYou } from "../ui/stops";
 import { Text } from "../ui/text";
-import { Tooltip, TooltipPopup, TooltipTrigger, TooltipWhole } from "../ui/tooltip";
+import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { CrewFace } from "../zerops/crew/CrewFace";
 import { PieceClock } from "../zerops/crew/PieceClock";
 import { RunsOnGlyph, RunsOnHover } from "../zerops/crew/RunsOnMark";
@@ -481,11 +481,11 @@ const isPlanned = (piece: CrewRunPiece): boolean =>
   !piece.busy &&
   piece.tone === null &&
   !piece.built &&
-  piece.time === null;
+  !piece.begun;
 
 /**
  * What a piece's row says after its title: where it stands, in the word its marks do not already
- * say, and for a planned one the piece it starts after; `null` where there is nothing to add.
+ * say, and for a planned one whose piece it waits for; `null` where there is nothing to add.
  */
 const pieceSays = (piece: CrewRunPiece): string | null =>
   isPlanned(piece) ? piece.words : piece.done || piece.dropped || piece.busy ? null : piece.place;
@@ -500,13 +500,8 @@ const PIECE_GRID: Readonly<Record<PiecesBy, string>> = {
   crew: "grid w-full min-w-0 grid-cols-[1.25rem_4.5rem_var(--title-and-word)_3rem_1rem] items-start gap-x-3 text-start @max-lg:grid-cols-[1.25rem_var(--title-and-word)_3rem_1rem] @max-sm:grid-cols-[1.25rem_var(--title-and-word)_1rem]",
   work: "grid w-full min-w-0 grid-cols-[1.25rem_var(--title-and-word)_6.5rem_3rem_1rem] items-start gap-x-3 text-start @max-lg:grid-cols-[1.25rem_var(--title-and-word)_1rem_3rem_1rem] @max-sm:grid-cols-[1.25rem_var(--title-and-word)_1rem_1rem]",
 };
-/**
- * How the title and the word after it share the row: a word stands whole. What a planned piece
- * starts after is another piece's title, as long as it likes: the row's own title comes first, and
- * the reason has the room it leaves, cut there.
- */
+/** How the title and the word after it share the row: a word stands whole. */
 const WORD_WHOLE = "[--title-and-word:minmax(0,1fr)_auto]";
-const TITLE_FIRST = "[--title-and-word:minmax(0,max-content)_minmax(7.5rem,1fr)]";
 /** All but the title stand on its first line. */
 const PIECE_CELL = "flex h-8 min-w-0 items-center";
 /** A row's lit ground, 8 px past its words on both sides. */
@@ -543,8 +538,7 @@ function PieceLine({
 }) {
   const over = piece.done || piece.dropped;
   const says = pieceSays(piece);
-  const titleFirst = says !== null && isPlanned(piece);
-  const grid = cn(PIECE_GRID[by], titleFirst ? TITLE_FIRST : WORD_WHOLE);
+  const grid = cn(PIECE_GRID[by], WORD_WHOLE);
   // Being checked, its word says by whom already.
   const judged = piece.built && piece.tone === null;
   const why =
@@ -600,11 +594,7 @@ function PieceLine({
           piece.tone === null ? undefined : PLACE_INK[piece.tone],
         )}
       >
-        {titleFirst ? (
-          <TooltipWhole render={<span className="truncate" />}>{says}</TooltipWhole>
-        ) : (
-          says
-        )}
+        {says}
       </span>
       {by === "crew" ? null : (
         <Text className={PIECE_CELL} render={<span />} variant="note">

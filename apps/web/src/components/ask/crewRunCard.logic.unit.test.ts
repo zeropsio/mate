@@ -696,6 +696,37 @@ it("AK-REVIEWROW: A crew run card lists and counts only the pieces of work, neve
   ]);
 });
 
+// witness: apps/web/src/components/ask/crewRunCard.logic.ts | : { since: reviewSince }, → : time,
+it("AK-ROWTIME: On a crew's list a piece under review counts that review's time, and a begun one held for its lead's word counts none and still stands among those under way; breaks: a review minutes old reads as seventeen hours, or a finished piece on hold reads as at work or as not begun", () => {
+  const begun = { begunAt: "2026-09-27T01:00:00.000Z", startedAt: "2026-09-27T08:00:00.000Z" };
+  const built: CrewTask = { ...taskOf("task-12"), ...begun, state: "review", reviewing: ["erik"] };
+  const review: CrewTask = {
+    ...taskOf("task-12"),
+    id: "task-review",
+    number: 40,
+    owner: "erik",
+    state: "working",
+    reviews: built.id,
+    startedAt: "2026-09-27T09:55:00.000Z",
+  };
+  const held: CrewTask = {
+    ...taskOf("task-12"),
+    ...begun,
+    id: "task-held",
+    number: 41,
+    owner: "nobody",
+    state: "working",
+    waitsForWord: true,
+  };
+  const card = crewRunCard(
+    input(crewOn({ board: { tasks: [built, review, held] }, attention: [] })),
+  );
+  expect(crewPieceShelves(card?.pieces ?? []).now.map(({ id, time }) => [id, time])).toEqual([
+    [built.id, { since: review.startedAt }],
+    [held.id, null],
+  ]);
+});
+
 // witness: apps/web/src/components/ask/crewRunCard.logic.ts |     const inPlan = placed.toSorted((a, b) => a.task.number - b.task.number); →     const inPlan = placed.toSorted((a, b) => b.task.number - a.task.number);
 it("AK-PIECEORDER: A crew run card lists its pieces in the plan's order whatever each stands at; breaks: the rows reorder on every move of a piece", () => {
   const piece = (id: string, number: number, fields: Partial<CrewTask>): CrewTask => ({
@@ -1080,7 +1111,7 @@ it("AK-ONESTOP: A stopped piece's reason that already ends its sentence keeps it
   expect(card?.press?.about?.endsWith(": codex stopped unexpectedly.")).toBe(true);
 });
 
-// witness: apps/web/src/components/ask/crewRunCard.logic.ts | piece.built || rank(piece) < 3 || piece.time !== null; → piece.built || rank(piece) < 3;
+// witness: apps/web/src/components/ask/crewRunCard.logic.ts | piece.built || rank(piece) < 3 || piece.begun; → piece.built || rank(piece) < 3;
 it("AK-PIECESHELVES: A crew's pieces read what waits on the reader, what broke and what was begun first, then what is planned in the plan's order, then what is finished or dropped, each once; breaks: a plan's finished pieces push the ones under way out of sight, or one begun an hour ago reads as next", () => {
   const piece = (id: string, fields: Partial<CrewRunPiece> = {}): CrewRunPiece => ({
     id,
@@ -1098,6 +1129,7 @@ it("AK-PIECESHELVES: A crew's pieces read what waits on the reader, what broke a
     built: false,
     dropped: false,
     proposed: false,
+    begun: false,
     time: null,
     ...fields,
   });
@@ -1109,11 +1141,11 @@ it("AK-PIECESHELVES: A crew's pieces read what waits on the reader, what broke a
     piece("planned"),
     piece("broke", { tone: "failed" }),
     piece("planned later"),
-    piece("begun, its builder elsewhere", { time: { since: "2026-12-24T12:00:00.000Z" } }),
+    piece("begun, its builder waits", { begun: true }),
     piece("yours", { built: true, tone: "attention" }),
   ]);
   expect([now, next, over].map((shelf) => shelf.map(({ id }) => id))).toEqual([
-    ["yours", "broke", "being built", "in review", "begun, its builder elsewhere"],
+    ["yours", "broke", "being built", "in review", "begun, its builder waits"],
     ["planned", "planned later"],
     ["in the code", "dropped"],
   ]);

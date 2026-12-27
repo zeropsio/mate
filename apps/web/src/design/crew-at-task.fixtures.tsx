@@ -96,7 +96,7 @@ export const AT_WORK = runWith(
           "queued",
         ),
         made(15, "Product page: three more products under each", "theo", "queued"),
-        // It starts after a piece whose title has no name of its own to cut it at.
+        // It waits for another builder's piece.
         made(16, "Sold out: what else to buy", "edda", "queued", { dependsOn: ["made-12"] }),
       ],
     },
