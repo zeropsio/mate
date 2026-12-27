@@ -34,7 +34,8 @@ this repository's checks, inputs and suites. Suites other than T1 run only when 
   setup, the installed lockfile, Node and the variables its sources name. A unit that started a
   program, read a file outside the repository or skipped a case runs every time.
   `MATE_CHECK_MEMORY=off` runs them all; CI keeps no memory. A red `--item` or `--join` stage stops none
-  of the others, so one run names every red; the gate stops at a red sentence check or
+  of the others, so one run names every red; a unit file the sentence check refuses for its
+  imports or calls does not run until that is fixed; the gate stops at a red sentence check or
   touched-files check. Sentences, lint findings and grown counts stay the builder's. The web build takes the switches of the `prod` setup in `zerops.yml`, including
   the service worker and the design harness, and fails if they are missing. CI runs its stages against
   a clean checkout.

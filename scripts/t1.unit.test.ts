@@ -211,7 +211,7 @@ it("GA-WORKER-SHARES: The packages one T1 run tests at once share its workers by
 });
 
 // witness: scripts/check-sentences.ts | parseSync(file, source)).length === 0; → parseSync(file, source)).length >= 0;
-it("GA-REFUSED: A unit file that reaches a module which starts programs is refused before it runs; breaks: a run of the reached units starts a shell on the builder's machine", () => {
+it("GA-REFUSED: A unit file that imports a module which starts programs is refused before it runs; breaks: a run of the reached units starts a shell on the builder's machine", () => {
   const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "unit-admission-"));
   try {
     const write = (name: string, text: string) =>

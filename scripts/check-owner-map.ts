@@ -1176,10 +1176,12 @@ function inspectTree(root: string, { sources, entries, imported }: Inputs) {
     yield ["resolution", JSON.stringify([imported, [...entries]])];
     yield* sources;
   };
-  const kept = [...texts()];
-  const directory = inspectors.some((file) => changedSinceStart(NodePath.join(root, file)))
-    ? undefined
-    : checkMemoryDirectory("owner-map");
+  const memory = checkMemoryDirectory("owner-map");
+  const kept = memory === undefined ? [] : [...texts()];
+  const directory =
+    memory !== undefined && inspectors.some((file) => changedSinceStart(NodePath.join(root, file)))
+      ? undefined
+      : memory;
   const found = keptInspection(directory, kept, () => ({
     inspection: inspectOwnerMap(OWNER_MAP, sources, imported),
     rawReads: inspectRawReads(
