@@ -7,6 +7,16 @@ import type { UnavailableReason } from "./scopeFreshness.ts";
 /** A process as the platform's whole row says it: identity, status, pipeline, its end. */
 export type ProcessValue = ActivityProcess;
 
+/** The project's processes with the moment since which none of them is missing. */
+export interface HistoryEvidence {
+  readonly processes: ReadonlyArray<ProcessValue>;
+  /**
+   * Wall ms; `-Infinity` where the history is whole, `null` where a gap in it can hide any
+   * process.
+   */
+  readonly wholeSince: number | null;
+}
+
 export interface ProjectProcesses {
   /** Known rows before active-list filtering; missing membership proves no terminal outcome. */
   readonly retained: ReadonlyArray<ProcessValue> | undefined;
@@ -21,4 +31,6 @@ export interface ProjectProcesses {
   /** The organization's running work was refused: why. */
   readonly unavailableReason?: UnavailableReason;
   readonly history: HistoryRead;
+  /** What the retained rows can prove once the project's own history has answered. */
+  readonly historyEvidence?: HistoryEvidence | undefined;
 }

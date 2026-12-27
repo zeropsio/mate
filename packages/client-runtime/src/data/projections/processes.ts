@@ -8,14 +8,18 @@
  * @module data/projections/processes
  */
 import { processRunning } from "../../zerops/platformStatus.ts";
-import { historyScope, runningScope } from "../families/process.ts";
+import { HISTORY_PAGE, historyScope, runningScope } from "../families/process.ts";
 import type { Coverage } from "../model.ts";
 import type { Projection, ProjectionReads } from "../store.ts";
 import type { StreamState } from "../streamMachine.ts";
 import { sameValue } from "./equal.ts";
 import { scopeFreshness } from "./freshness.ts";
 import type { HistoryRead } from "../../zerops/activity/historyRead.ts";
-import type { ProcessValue, ProjectProcesses } from "../../zerops/projectProcesses.ts";
+import type {
+  HistoryEvidence,
+  ProcessValue,
+  ProjectProcesses,
+} from "../../zerops/projectProcesses.ts";
 
 export interface ProjectKey {
   readonly orgId: string;
@@ -79,6 +83,27 @@ function historyRead(stream: StreamState, coverage: Coverage): HistoryRead {
 const newestFirst = (left: ProcessValue, right: ProcessValue) =>
   right.created.localeCompare(left.created);
 
+/**
+ * What a history that answered can rule out. Zerops lists the newest processes first, so a full
+ * page is whole back to its oldest one. A listed process this build cannot read, or that is gone,
+ * leaves a gap.
+ */
+function historyEvidence(
+  read: ProjectionReads,
+  page: ReturnType<ProjectionReads["members"]>,
+  processes: ReadonlyArray<ProcessValue>,
+): HistoryEvidence {
+  if (page.coverage !== "complete" || page.excluded.length > 0)
+    return { processes, wholeSince: null };
+  let oldest = Infinity;
+  for (const id of page.ids) {
+    const fact = read.fact("process", id);
+    if (fact.kind !== "known") return { processes, wholeSince: null };
+    oldest = Math.min(oldest, Date.parse(fact.value.created));
+  }
+  return { processes, wholeSince: page.ids.length < HISTORY_PAGE ? -Infinity : oldest };
+}
+
 /** The processes the account holds of one project, and how current they are. */
 export const projectProcesses: Projection<ProjectKey, ProjectProcesses> = {
   name: "projectProcesses",
@@ -86,7 +111,8 @@ export const projectProcesses: Projection<ProjectKey, ProjectProcesses> = {
   derive: (read, { orgId, projectId }) => {
     const { complete, ...fresh } = freshness(read, orgId);
     const scope = historyScope(orgId, projectId);
-    const history = historyRead(read.stream(scope), read.coverage(scope));
+    const page = read.members(scope);
+    const history = historyRead(read.stream(scope), page.coverage);
     const valuesOf = (ids: ReadonlySet<string>) =>
       [...ids]
         .flatMap((id) => {
@@ -108,6 +134,7 @@ export const projectProcesses: Projection<ProjectKey, ProjectProcesses> = {
       running: valuesOf(running),
       ...fresh,
       history,
+      historyEvidence: history === "read" ? historyEvidence(read, page, retained) : undefined,
     };
   },
   equals: sameValue,

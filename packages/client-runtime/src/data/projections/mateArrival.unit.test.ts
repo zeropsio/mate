@@ -1,5 +1,6 @@
 import { expect, it } from "vite-plus/test";
 import { EnvironmentId } from "@t3tools/contracts";
+import * as DateTime from "effect/DateTime";
 import { AtomRegistry } from "effect/reactivity";
 import {
   initialEnvironment,
@@ -8,14 +9,18 @@ import {
 } from "../../zerops/environments/index.ts";
 import type { ZeropsProject } from "../../zerops/api/project.ts";
 import { deriveZeropsCandidates, type ZeropsCandidate } from "../../zerops/candidates.ts";
-import { liveZerops, ORG, processValue } from "../__fixtures__/account.ts";
+import { liveZerops, ORG, processValue, zeropsVersion } from "../__fixtures__/account.ts";
 import { seedHqNavigation } from "../__fixtures__/hqNavigation.ts";
 import { recorded } from "../__fixtures__/recorded.ts";
 import { hqAppFamily, hqAppsScope, hqStructureFamily } from "../families/hqNavigation.ts";
+import { historyScope } from "../families/process.ts";
+import { emptyAccount } from "../model.ts";
 import { NOT_READ_PROCESSES } from "../reads.ts";
-import { makeAccountStore } from "../store.ts";
+import { reduceAccount, type AccountInput } from "../reducer.ts";
+import { makeAccountStore, readsOfState } from "../store.ts";
 import {
   birthPresentation,
+  birthProgressOf,
   mateBirthReadOf,
   sharedBirths,
   type SharedBirth,
@@ -307,6 +312,123 @@ const waitingForBuild = (id: string): ZeropsCandidate => ({
   service,
 });
 
+function historyInputs(
+  values: ReadonlyArray<ReturnType<typeof processValue>>,
+  /** Listed rows this build cannot read, each by its id, or null where that is unreadable too. */
+  damaged: ReadonlyArray<string | null> = [],
+  projectId = "p1",
+): AccountInput[] {
+  const scope = historyScope(ORG, projectId);
+  return [
+    { kind: "stream", key: scope, now: 0, event: { kind: "demand", demanded: true } },
+    { kind: "stream", key: scope, now: 0, event: { kind: "attempt" } },
+    { kind: "stream", key: scope, now: 0, event: { kind: "handshake" } },
+    { kind: "baseline-begin", scope, generation: 1 },
+    {
+      kind: "baseline-commit",
+      scope,
+      generation: 1,
+      via: "zerops-read",
+      members: [...values.map(({ id }) => id), ...damaged.filter((id) => id !== null)],
+      partial: damaged.length > 0,
+      rows: values.map((value) => ({
+        family: "process",
+        id: value.id,
+        value,
+        revision: zeropsVersion(1),
+      })),
+    },
+    { kind: "stream", key: scope, now: 0, event: { kind: "baseline-committed" } },
+  ];
+}
+
+function historyOf(inputs: AccountInput[], projectId = "p1") {
+  const state = inputs.reduce(
+    (current, input) => reduceAccount(current, input).state,
+    emptyAccount,
+  );
+  return projectProcesses.derive(readsOfState(state), { orgId: ORG, projectId });
+}
+
+const arrivalWith = (inputs: AccountInput[]) =>
+  mateComingInputOf(
+    { birth: { kind: "none" }, processRead: historyOf(inputs), nowMs: pastGrace },
+    waitingForBuild("p1"),
+  );
+
+const build = processValue({
+  id: "build",
+  projectId: "p1",
+  created: service.created,
+  actionName: "stack.build",
+  serviceStackIds: [service.id],
+});
+
+// witness: packages/client-runtime/src/data/projections/firstBuild.ts | wholeSince <= Date.parse(created ?? "") → true
+it("PJ-BUILDPAGE: A full history page rules a first build out only when it reaches back before the service; breaks: other writes hide a build and Remove is offered, or a long page never offers it", () => {
+  const page = (oldestMs: number) =>
+    Array.from({ length: 100 }, (_, index) =>
+      processValue({
+        id: `write-${index}`,
+        projectId: "p1",
+        actionName: "stack.updateProjectEnvs",
+        status: "FINISHED",
+        created: DateTime.formatIso(DateTime.makeUnsafe(oldestMs + index * 1_000)),
+      }),
+    );
+  const madeAt = Date.parse(service.created);
+  const said = (oldestMs: number) => mateComing(arrivalWith(historyInputs(page(oldestMs))))?.kind;
+  expect(said(madeAt + 1_000)).toBe("coming");
+  expect(said(madeAt - 1_000)).toBe("failed");
+});
+
+// witness: packages/client-runtime/src/data/projections/firstBuild.ts | new Set(["PENDING", "RUNNING"]) → new Set(["PENDING"])
+it("PJ-BUILDRUNNING: A running build counts whether it arrives before or after a history that missed it", () => {
+  const page = historyInputs([]);
+  const running = liveZerops({ running: [build] });
+  for (const inputs of [
+    [...page, ...running],
+    [...running, ...page],
+  ]) {
+    expect(arrivalWith(inputs).firstBuild.kind).toBe("running");
+  }
+});
+
+// witness: packages/client-runtime/src/data/projections/processes.ts | page.coverage !== "complete" → page.coverage === "unknown"
+it("PJ-BUILDGAP: A history with an unreadable process cannot rule out a first build", () => {
+  for (const id of ["build", null])
+    expect(mateComing(arrivalWith(historyInputs([], [id])))?.kind).toBe("coming");
+});
+
+// witness: packages/client-runtime/src/data/projections/processes.ts | page.excluded.length > 0 → page.excluded.length > 1
+it("PJ-BUILDGONE: If Zerops no longer has a listed process, its disappearance cannot rule out a first build", () => {
+  const read = arrivalWith([
+    ...historyInputs([build]),
+    {
+      kind: "proven-deletion",
+      family: "process",
+      id: build.id,
+      evidence: "GET /process/build 404",
+    },
+  ]);
+  expect(mateComing(read)?.kind).toBe("coming");
+});
+
+// witness: packages/client-runtime/src/data/projections/birthProgress.ts | evidence.processes && { processes: evidence.processes, wholeSince: null } → undefined
+it("PJ-BIRTHBUILD: An open birth reports a failed build of its service even before the project history answers", () => {
+  const acceptedAt = service.created;
+  expect(
+    birthProgressOf({
+      birth: {
+        projectId: "p1",
+        operation: { kind: "birth", phase: "import_accepted", acceptedAt, at: acceptedAt },
+      },
+      service,
+      processes: [{ ...build, status: "FAILED", failReason: "No capacity." }],
+    }).reason,
+  ).toBe("No capacity.");
+});
+
 // witness: packages/client-runtime/src/data/projections/mateArrival.ts | firstBuild.kind === "none" && → firstBuild.kind !== "running" &&
 it("PJ190: A Mate reads as failed with Remove only when HQ's births and its build's process were both read; an unread one reads as coming; breaks: Remove is offered for a Mate that is being built", () => {
   const registry = AtomRegistry.make();
@@ -337,11 +459,9 @@ it("PJ190: A Mate reads as failed with Remove only when HQ's births and its buil
     liveZerops({ running: [], projects: [listed.project] }).forEach(store.dispatch);
     const key = { orgId: ORG, projectId };
     const process = processValue({ id: "build-1", projectId, serviceStackIds: [service.id] });
-    const failed = {
-      ...NOT_READ_PROCESSES,
-      history: "read",
-      retained: [{ ...process, status: "FAILED", failReason: "No capacity." }],
-    } as const;
+    const history = (...rows: ReadonlyArray<typeof process>) =>
+      historyOf(historyInputs(rows, [], projectId), projectId);
+    const failed = history({ ...process, status: "FAILED", failReason: "No capacity." });
     const tested = (processRead: Parameters<typeof mateComingInputOf>[0]["processRead"]) =>
       mateComing(
         mateComingInputOf({ birth: birthReading(), processRead, nowMs: pastGrace }, listed),
@@ -380,15 +500,9 @@ it("PJ190: A Mate reads as failed with Remove only when HQ's births and its buil
     const histories = [
       [processRead, longer],
       [{ ...NOT_READ_PROCESSES, history: "failed" }, longer],
-      [{ ...NOT_READ_PROCESSES, history: "read", retained: [process] }, longer],
-      [
-        { ...NOT_READ_PROCESSES, history: "read", retained: [{ ...process, status: "FINISHED" }] },
-        longer,
-      ],
-      [
-        { ...NOT_READ_PROCESSES, history: "read", retained: [] },
-        { kind: "failed", verb: "remove" },
-      ],
+      [history(process), longer],
+      [history({ ...process, status: "FINISHED" }), longer],
+      [history(), { kind: "failed", verb: "remove" }],
     ] as const;
     for (const [history, expected] of histories) expect(tested(history)).toMatchObject(expected);
 
@@ -414,7 +528,7 @@ it("PJ191: The menu, the Mate's page and the projects page read one answer for o
   const listed = waitingForBuild("p1");
   const reads = {
     birth: { kind: "none" },
-    processRead: { ...NOT_READ_PROCESSES, history: "read", retained: [] },
+    processRead: historyOf(historyInputs([])),
     nowMs: pastGrace,
   } as const;
   const shared = mateComingInputOf(reads, listed);

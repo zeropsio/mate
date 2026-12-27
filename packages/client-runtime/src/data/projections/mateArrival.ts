@@ -122,7 +122,7 @@ export interface MateComingInput {
 
 type MateComingReads = Pick<MateComingInput, "birth" | "link" | "nowMs"> & {
   readonly creation?: ZeropsProjectCreation | undefined;
-  readonly processRead?: Pick<ProjectProcesses, "retained" | "history" | "processes"> | undefined;
+  readonly processRead?: ProjectProcesses | undefined;
 };
 
 /** Join the account's arrival evidence before any surface makes its presentation. */
@@ -133,15 +133,15 @@ export function mateComingInputOf(
 ): MateComingInput {
   const { creation, processRead, ...input } = reads;
   const service = candidate?.service;
-  const history = processRead?.history === "read" ? (processRead.retained ?? []) : undefined;
+  const history = processRead?.historyEvidence;
   return {
     ...input,
     candidate:
       candidate === undefined ? undefined : applyProjectCreationVerdict(candidate, creation),
-    firstBuild: firstBuildState(history, service?.id),
+    firstBuild: firstBuildState(history, service),
     setupFailure:
       service?.status === "READY_TO_DEPLOY" || tab?.press !== undefined || tab?.made !== undefined
-        ? failedSetupProcess(history ?? processRead?.processes, service?.id)
+        ? failedSetupProcess(history?.processes ?? processRead?.processes, service?.id)
         : undefined,
     tab,
   };

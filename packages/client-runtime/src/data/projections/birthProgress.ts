@@ -577,7 +577,11 @@ export function birthProgressOf(evidence: BirthEvidence): BirthProgress {
   const phase = service != null ? "container-starting" : "import-accepted";
   if (importFailure !== undefined)
     return { phase, next: { kind: "blocked" }, reason: importFailure };
-  const build = firstBuildState(evidence.processes, service?.id);
+  const build = firstBuildState(
+    // The rows a birth holds are what the account happened to read: they rule no build out.
+    evidence.processes && { processes: evidence.processes, wholeSince: null },
+    service,
+  );
   const stands = serviceStands(service?.status);
   const containerReason =
     build.kind === "failed"
