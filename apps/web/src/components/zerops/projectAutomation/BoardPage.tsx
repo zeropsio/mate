@@ -12,18 +12,13 @@
  * stays where the project page's tabs were. Esc closes the sheet and gives the keyboard back to
  * its row.
  */
-import {
-  projectBoardHistory,
-  projectRepositories,
-  type BoardHistory,
-} from "@t3tools/client-runtime/data/projections/project";
+import { projectRepositories } from "@t3tools/client-runtime/data/projections/project";
 import { UNREAD_REPOSITORIES } from "~/zerops/projectDoor";
 import { MATE_BAR_WORDS } from "@t3tools/client-runtime/zerops/mateBar";
 import { XIcon } from "lucide-react";
 import { AppBarSeat } from "~/components/chat/appBar/MateAppBar";
 import { Button } from "~/components/ui/button";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
-import { Atom } from "effect/reactivity";
 import {
   useEffect,
   useEffectEvent,
@@ -58,20 +53,12 @@ import { boardRows, TaskWorkSheet, type BoardChangeRef, type ChangeSheet } from 
 import { mainHistoryLinks, taskSheetChange } from "./taskBoard.logic";
 import { useAppChanges } from "./useAppChanges";
 import { useProjectName } from "~/zerops/projectDoor";
+import { useBoardHistory } from "~/zerops/useBoardHistory";
 import { placePageLocation } from "../../settingsNext/settingsNext.logic";
 import { useWayPlaces } from "../workWay/useWayPlaces";
 import { useCloseBoard } from "./boardClose";
 import { boardMates, boardOfMate } from "./boardMate.logic";
 import { BoardWay, SourcesPress } from "./BoardWay";
-
-/** The Board's history before its pages are read: nothing beyond the detail. */
-const NO_BOARD_HISTORY = Atom.make<BoardHistory>({
-  changes: [],
-  unread: undefined,
-  liveMore: false,
-  releases: [],
-  releasesMore: false,
-});
 
 /** The page's column: the project page's (`Page`'s `page` width less its gutters). */
 const COLUMN = "max-w-[calc(var(--container-4xl)_-_3rem)]";
@@ -122,13 +109,7 @@ export function BoardPage({
   const [livePages, setLivePages] = useState(1);
   const [releasePages, setReleasePages] = useState(0);
   const releases = flow?.releases;
-  const history = useProjection(
-    projectBoardHistory,
-    orgId === null
-      ? null
-      : { orgId, appId: groupId, livePages, since: pickedVersion, releasePages },
-    NO_BOARD_HISTORY,
-  );
+  const history = useBoardHistory(groupId, { livePages, since: pickedVersion, releasePages });
   const brought = useMemo(
     () => (history.live === undefined ? undefined : new Map(Object.entries(history.live.brought))),
     [history.live],

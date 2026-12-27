@@ -4,9 +4,11 @@
  * count of them and of what each release brought, each next one as the reader asks for it — every
  * page of what one release brought while it is picked, and its releases older than the detail's
  * newest ten, ten a page as the reader asks. Each page after the first starts after the last one
- * read. Only a move of what is live reads every page again: a change the detail newly says live (a
- * release landed, or an older change turned live without one) or no longer live (a roll back). A
- * merge or a drop moves nothing live, so the pages read stand through it.
+ * read. A move of what is live reads every page again: a change the detail newly says live (a
+ * release landed, or an older change turned live without one) or no longer live (a roll back). So
+ * does an earlier merge not live yet that leaves the detail's latest settled ones, which the detail
+ * cannot tell from one that turned live. What was read stands meanwhile (the web's
+ * `useBoardHistory`).
  */
 import {
   liveWorkId,
