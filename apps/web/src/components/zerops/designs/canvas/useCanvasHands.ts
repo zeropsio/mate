@@ -3217,7 +3217,16 @@ export function useCanvasHands(
     /** How near a press must come to a point or handle to take it, in the stage's pixels. */
     const PEN_REACH = 7;
     /** A path whose points are moved: its svg's place, for writing them back. */
-    let penEdit: { path: NodeId; origin: Point; scale: number } | null = null;
+    /**
+     * The path whose points are edited, and its svg: where its own pixels start on the page, at
+     * what scale, and, standing free at its own scale, where it stands in its parent (`refit`).
+     */
+    let penEdit: {
+      path: NodeId;
+      origin: Point;
+      scale: number;
+      refit: { readonly svg: NodeId; readonly at: Point } | null;
+    } | null = null;
 
     const penLocal = (screen: string, local: Point) => inScreen(screen, worldOf(local));
     const nearPen = (screen: string, local: Point, target: Point) => {
@@ -3343,22 +3352,56 @@ export function useCanvasHands(
           in: p.in ? back(p.in) : null,
           out: p.out ? back(p.out) : null,
         }));
-        session.edit(drag.screen, {
-          kind: "attribute",
-          nodes: [drag.editing],
-          name: "d",
-          value: pathData(points, drag.closed, { x: 0, y: 0 }),
-        });
+        const { refit } = penEdit;
         penEdit = null;
+        if (refit === null) {
+          session.edit(drag.screen, {
+            kind: "attribute",
+            nodes: [drag.editing],
+            name: "d",
+            value: pathData(points, drag.closed, { x: 0, y: 0 }),
+          });
+          return;
+        }
+        // Its svg as large as its line now, where its line stands, the stroke's half beside: one
+        // change, its line standing where it was let go.
+        const bounds = pathBounds(points, drag.closed);
+        const pad = 1;
+        const from = { x: Math.floor(bounds.x) - pad, y: Math.floor(bounds.y) - pad };
+        const width = Math.ceil(bounds.x + bounds.width) + pad - from.x;
+        const height = Math.ceil(bounds.y + bounds.height) + pad - from.y;
+        const sized = (name: string, value: string): ScreenEdit => ({
+          kind: "attribute",
+          nodes: [refit.svg],
+          name,
+          value,
+        });
+        session.edit(drag.screen, [
+          {
+            kind: "attribute",
+            nodes: [drag.editing],
+            name: "d",
+            value: pathData(points, drag.closed, from),
+          },
+          sized("width", String(width)),
+          sized("height", String(height)),
+          sized("viewBox", `0 0 ${String(width)} ${String(height)}`),
+          {
+            kind: "style",
+            nodes: [refit.svg],
+            set: { left: px(refit.at.x + from.x), top: px(refit.at.y + from.y) },
+          },
+        ]);
         return;
       }
       if (drag.points.length < 2) return;
       const tree = treeOf(drag.screen);
       if (!tree) return;
-      // The svg stands where its points do, as large as they reach, the stroke's half inside; its
-      // line and fill are the svg's own, so the drawing selected is what the inspector colours.
-      const bounds = pathBounds(drag.points);
-      const pad = 2;
+      // The svg stands where its line does, as large as the line reaches (never its handles), the
+      // stroke's half beside; its line and fill are the svg's own, so the drawing selected is what
+      // the inspector colours.
+      const bounds = pathBounds(drag.points, drag.closed);
+      const pad = 1;
       const origin = { x: Math.floor(bounds.x) - pad, y: Math.floor(bounds.y) - pad };
       const width = Math.ceil(bounds.x + bounds.width) + pad - origin.x;
       const height = Math.ceil(bounds.y + bounds.height) + pad - origin.y;
@@ -3388,7 +3431,20 @@ export function useCanvasHands(
         s().say("This path is drawn in a way the pen cannot edit.");
         return;
       }
-      penEdit = { path, origin, scale };
+      // Standing free at its own scale, its svg fits its line anew once its points are changed.
+      // Where it stands as its own left and top say: its own pixels start there.
+      const at = {
+        x: Number.parseFloat(look.style.left ?? ""),
+        y: Number.parseFloat(look.style.top ?? ""),
+      };
+      const free =
+        scale === 1 &&
+        (look.position === "absolute" || look.position === "fixed") &&
+        vx === 0 &&
+        vy === 0 &&
+        Number.isFinite(at.x) &&
+        Number.isFinite(at.y);
+      penEdit = { path, origin, scale, refit: free ? { svg: svg.id, at } : null };
       s().setDrag({
         kind: "pen",
         screen,

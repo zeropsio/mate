@@ -840,11 +840,50 @@ export function pathData(points: ReadonlyArray<PathPoint>, closed: boolean, orig
   return parts.join(" ");
 }
 
-/** The box a path's points and handles stand in. */
-export function pathBounds(points: ReadonlyArray<PathPoint>): Box {
-  const all = points.flatMap((p) => [p, ...(p.in ? [p.in] : []), ...(p.out ? [p.out] : [])]);
+/** Where a cubic's coordinate turns back, as fractions of the way along it (0 < t < 1). */
+const turnsOf = (a: number, b: number, c: number, d: number): ReadonlyArray<number> => {
+  // The derivative's coefficients: 3(-a + 3b - 3c + d)t² + 6(a - 2b + c)t + 3(b - a).
+  const qa = -a + 3 * b - 3 * c + d;
+  const qb = 2 * (a - 2 * b + c);
+  const qc = b - a;
+  const inside = (t: number) => t > 0 && t < 1;
+  if (Math.abs(qa) < 1e-12) return Math.abs(qb) < 1e-12 ? [] : [-qc / qb].filter(inside);
+  const disc = qb * qb - 4 * qa * qc;
+  if (disc < 0) return [];
+  const root = Math.sqrt(disc);
+  return [(-qb + root) / (2 * qa), (-qb - root) / (2 * qa)].filter(inside);
+};
+
+/** Where on a cubic a fraction `t` of the way along it stands, on one axis. */
+const cubicAt = (a: number, b: number, c: number, d: number, t: number) => {
+  const u = 1 - t;
+  return u * u * u * a + 3 * u * u * t * b + 3 * u * t * t * c + t * t * t * d;
+};
+
+/**
+ * The box a path's own line stands in: its points and where each curve turns back, never its
+ * handles, which reach past the line.
+ */
+export function pathBounds(points: ReadonlyArray<PathPoint>, closed = false): Box {
+  const along: Point[] = [...points];
+  const segment = (from: PathPoint, to: PathPoint) => {
+    if (!from.out && !to.in) return;
+    const one = from.out ?? from;
+    const two = to.in ?? to;
+    for (const t of [
+      ...turnsOf(from.x, one.x, two.x, to.x),
+      ...turnsOf(from.y, one.y, two.y, to.y),
+    ])
+      along.push({
+        x: cubicAt(from.x, one.x, two.x, to.x, t),
+        y: cubicAt(from.y, one.y, two.y, to.y, t),
+      });
+  };
+  for (let index = 1; index < points.length; index += 1)
+    segment(points[index - 1]!, points[index]!);
+  if (closed && points.length > 1) segment(points.at(-1)!, points[0]!);
   return (
-    unionOf(all.map((p) => ({ x: p.x, y: p.y, width: 0, height: 0 }))) ?? {
+    unionOf(along.map((p) => ({ x: p.x, y: p.y, width: 0, height: 0 }))) ?? {
       x: 0,
       y: 0,
       width: 0,
