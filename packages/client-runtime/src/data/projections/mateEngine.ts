@@ -2269,7 +2269,9 @@ export function wordsBackOf(
       if (withdrawn) return [entry(true)];
       // A press's words name nothing of their own: the message it went on with goes back.
       if (!refused || goesOnByPress(run)) return [];
-      return saidAgain(run, item, every, items) === undefined ? [entry(false)] : [];
+      return saidAgain(run, item, every, items) === undefined
+        ? [entry(false)]
+        : [{ ...entry(false), saidAgain: true }];
     });
   return back.length === 0 ? NO_WORDS_BACK : back;
 }

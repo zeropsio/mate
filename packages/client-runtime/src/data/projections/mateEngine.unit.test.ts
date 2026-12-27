@@ -294,12 +294,18 @@ it("PJ-WORDSBACK-RETRIED: A refused message stands in the conversation, and goes
       ],
     });
     return {
-      back: engineWordsBack.derive(readsOfState(state), key).map((message) => message.text),
+      back: engineWordsBack
+        .derive(readsOfState(state), key)
+        .map((message) => (message.saidAgain ? { again: message.text } : message.text)),
       said: thread(state)?.messages.map((message) => message.text),
       undelivered: thread(state)?.messages.some((message) => "notDelivered" in message),
     };
   };
-  const gone = { back: [], said: ["Fix the footer", "Try again."], undelivered: false };
+  const gone = {
+    back: [{ again: "Fix the footer" }],
+    said: ["Fix the footer", "Try again."],
+    undelivered: false,
+  };
   expect(standing(["queued"])).toEqual(gone);
   expect(standing(["delivered"])).toEqual(gone);
   expect(standing(["refused", "delivered"])).toEqual(gone);

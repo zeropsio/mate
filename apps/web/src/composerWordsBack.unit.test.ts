@@ -8,6 +8,7 @@ import {
   putWordsBack,
   sentIn,
   takenBackIn,
+  takeWordsOut,
   useWordsBackReadStore,
   draftWordsBack,
   withBoardBack,
@@ -285,3 +286,33 @@ it("RP-WORDS-MANY: A message sent from here stays this tab's after more of them 
     for (let n = 1; n <= 41; n += 1) sent.add(`m${String(n)}`);
     expect([sent.delete("m1"), sent.delete("m1"), sent.delete("m41")]).toEqual([true, false, true]);
   }));
+
+// witness: apps/web/src/composerWordsBack.ts | attachmentsMarked(draft.prompt) !== attachmentsMarked(words) || → false ||
+it("RP-WORDS-TAKENUP: Words that went back to a composer leave it, their pictures and aim with them, once a Try again says them; a draft the person changed since, or aimed at another Draft, stays whole; breaks: the message Try again sent still stands in the composer and is sent twice", async () => {
+  const about = { kind: "change" as const, appId: "app-1", number: 11 };
+  const message = { text: "Fix\n[Picture 1]", attachments: stored(image("t-one")), about };
+  const back = async () => {
+    const target = conversation();
+    putWordsBack({ target, environmentId, messages: [message], aim: about });
+    await landWordsBack(readOf(target, 1), pngOf("one.png"), null);
+    return target;
+  };
+  const drafts = useComposerDraftStore.getState();
+  const taken = await back();
+  expect(takeWordsOut(taken, [message])).toBe(true);
+  expect(draftOf(taken)?.prompt ?? "").toBe("");
+  expect(draftOf(taken)?.images ?? []).toEqual([]);
+  expect(drafts.getComposerAim(taken)).toBeUndefined();
+  // Its picture still being read: the label stands for it, and nothing lands afterwards.
+  const reading = conversation();
+  putWordsBack({ target: reading, environmentId, messages: [message] });
+  expect(takeWordsOut(reading, [message])).toBe(true);
+  expect(readsOf(reading)).toEqual([]);
+  const changed = await back();
+  drafts.setPrompt(changed, `${draftOf(changed)?.prompt}\nand the header`);
+  expect(takeWordsOut(changed, [message])).toBe(false);
+  expect(draftOf(changed)?.images).toHaveLength(1);
+  const elsewhere = await back();
+  drafts.aimComposer(elsewhere, { ...about, number: 12 });
+  expect(takeWordsOut(elsewhere, [message])).toBe(false);
+});

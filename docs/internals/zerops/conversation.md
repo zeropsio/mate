@@ -287,9 +287,15 @@ where a test sentence names that row, and updates the row in the same commit.
   none at the Draft all of them named. _Why:_ Of two refused in one step the second was nowhere.
   _Held by:_ RPB-REFUSED-BATCH, RPB-REFUSED-AIM, RP-WORDS-RELOAD, RP-WORDS-MANY, PJ-WORDSBACK-WHOLE
 - Try again on a refused message says it again in the press's turn, on the Draft it was aimed at: the
-  message then stands in the conversation where it was sent and goes back to no composer, unless
-  that try is refused too. _Why:_ It came back as a draft after the agent had answered it, and the
-  Draft offered Accept meanwhile. _Held by:_ PJ-WORDSBACK-RETRIED, ED-RETRY-REFUSED-ABOUT
+  message then stands in the conversation where it was sent and goes back to no composer, and its
+  words leave the composer they went back to where the person did not change them, unless that try
+  is refused too. _Why:_ It came back as a draft after the agent had answered it, and the
+  Draft offered Accept meanwhile. _Held by:_ PJ-WORDSBACK-RETRIED, ED-RETRY-REFUSED-ABOUT,
+  RPB-REFUSED-TAKENUP, RP-WORDS-TAKENUP
+- A message aimed at a Draft tells its agent which one, after the person's words: sent, queued,
+  steered or said again. The conversation shows the aim, not that line, as the person never typed it.
+  _Why:_ The aim replaced "Draft #11: " written into the composer, and nothing carried the number:
+  a question about #11 was answered about #12. _Held by:_ ED-HEARSAIM, ED-AIMSENT
 - A message sent just before a reload is asked about at the Mate by its own id, and the ask closes
   that id. Taken: it is done with. Not taken: its words return to an empty composer, or wait in a
   bubble of their own beside a newer draft, until the person sends them. _Why:_ A guess from the

@@ -18,6 +18,7 @@
  */
 import type { ItemFrom } from "@t3tools/contracts";
 import { isSlashCommand, PUT_ON_BOARD_NOTE } from "@t3tools/shared/userAsk";
+import { messageAbout } from "./state.ts";
 
 /** The tag around the block, so the agent can tell it from the person. */
 const OPEN = "<zerops-update>";
@@ -133,13 +134,27 @@ const CALL_NOTE =
   "They are listening, not reading: open your final reply with two or three plain sentences made to be heard (what is done, where they see it, what you need from them), details after. " +
   "Speech is never their consent to what cannot be undone (deleting data or a service, a release to production, a payment, giving out a secret): ask them to write or press it.</zerops-note>";
 
-/** The words as the agent hears them, with `CALL_NOTE` after them where they came from a call. */
-export const calledWith = (told: string, from: ItemFrom): string =>
-  from.kind !== "aimed" || from.call !== true || isSlashCommand(told) ? told : saidOnCall(told);
+/**
+ * After words the person aimed at a Draft: which one. The composer shows the aim beside the field
+ * instead of writing it into the words, so nothing else names the Draft to the agent.
+ */
+const aimNote = (number: number): string =>
+  `<zerops-note>The person sent this about Draft #${number}. Unless their words name another, answer about that Draft and work on it, whichever one you worked on last. If it has merged or closed since, say so.</zerops-note>`;
+
+/**
+ * The words as the agent hears them, with what their sending adds after them: `CALL_NOTE` where
+ * they came from a call, `aimNote` where they were aimed at a Draft. A slash command goes alone.
+ */
+export const calledWith = (told: string, from: ItemFrom): string => {
+  if (from.kind !== "aimed" || isSlashCommand(told)) return told;
+  const called = from.call === true ? saidOnCall(told) : told;
+  const about = messageAbout({ from });
+  return about === undefined ? called : `${called}\n\n${aimNote(about.number)}`;
+};
 
 /**
  * A message's words as the agent hears them when they go again in a turn of their own: with what
- * its kind asks (`PUT_ON_BOARD_NOTE`, `CALL_NOTE`), since the context it was sent with is not kept.
+ * its kind asks (`PUT_ON_BOARD_NOTE`, `CALL_NOTE`, `aimNote`), since the context it was sent with is not kept.
  */
 export const againWith = (text: string, from: ItemFrom): string =>
   calledWith(

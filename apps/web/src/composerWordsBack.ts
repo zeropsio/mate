@@ -306,6 +306,55 @@ export function putWordsBack(input: {
   return prompt;
 }
 
+/** Words with each picture and file as one mark, whether its bytes came back yet or not. */
+const attachmentsMarked = (words: string): string =>
+  words
+    .split("\n")
+    .map((line) =>
+      line === INLINE_PICTURE_PLACEHOLDER || /^\[Picture \d+\]$/.test(line)
+        ? "[Picture]"
+        : line === INLINE_FILE_PLACEHOLDER || /^\[File \d+\]$/.test(line)
+          ? "[File]"
+          : line,
+    )
+    .join("\n")
+    .trim();
+
+/**
+ * Empties `target`'s draft, its aim with it, where it holds exactly the words of `messages` as
+ * `putWordsBack` wrote them: a Try again says them. A draft the person changed or aimed at another
+ * Draft stays. Returns whether it was emptied.
+ */
+export function takeWordsOut(
+  target: ComposerThreadTarget,
+  messages: ReadonlyArray<WordsBackMessage & Pick<EngineWordsBack, "about">>,
+): boolean {
+  const drafts = useComposerDraftStore.getState();
+  const draft = drafts.getComposerDraft(target);
+  const { words: drafted } = draftWordsBack(messages, { pictures: 0, files: 0 });
+  const words = withBoardBack("", messages, drafted);
+  const aim = drafts.getComposerAim(target);
+  const aimedElsewhere =
+    aim !== undefined &&
+    !messages.every(({ about }) => about?.appId === aim.appId && about?.number === aim.number);
+  if (
+    aimedElsewhere ||
+    draft === null ||
+    words.length === 0 ||
+    attachmentsMarked(draft.prompt) !== attachmentsMarked(words) ||
+    draft.terminalContexts.length > 0 ||
+    draft.reviewComments.length > 0
+  )
+    return false;
+  drafts.clearComposerContent(target);
+  drafts.clearComposerAim(target);
+  const targetKey = composerTargetKey(target);
+  useWordsBackReadStore.setState((state) => ({
+    reads: state.reads.filter((read) => read.targetKey !== targetKey),
+  }));
+  return true;
+}
+
 /**
  * A read of a stored attachment as its landing takes it: its file once read, null once it failed
  * for good, undefined while it runs or retries.

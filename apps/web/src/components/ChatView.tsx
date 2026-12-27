@@ -110,7 +110,7 @@ import { AsyncResult, Atom } from "effect/reactivity";
 import { isElectron } from "../env";
 import { useDiffPanelStore } from "../diffPanelStore";
 import { collapseExpandedComposerCursor } from "../composer-logic";
-import { putWordsBack, sentIn, takenBackIn } from "../composerWordsBack";
+import { putWordsBack, sentIn, takenBackIn, takeWordsOut } from "../composerWordsBack";
 import { checkingSendWords, checksSend, useSavedSendRecovery } from "./chat/savedSendRecovery";
 import {
   createMessageAttachmentPreviewProjector,
@@ -462,6 +462,7 @@ import {
   shouldWriteThreadErrorToCurrentServerThread,
   startNewThreadForProject,
   shouldRefocusComposerOnWindowFocus,
+  takenUpSince,
   wordsBackHere,
 } from "./ChatView.logic";
 import { useConversationSend } from "./chat/useConversationSend";
@@ -2237,6 +2238,18 @@ function ConversationView(props: ChatViewProps) {
     activeThreadRef === null
       ? null
       : `${activeThreadRef.environmentId}:${activeThreadRef.threadId}`;
+  // A refused message's words leave the composer once a Try again says them, or they would be sent
+  // twice; its mark goes back, so a try refused too brings them again.
+  const wordsBackSeen = useRef({ conversationKey, wordsBack });
+  useLayoutEffect(() => {
+    const before = wordsBackSeen.current;
+    wordsBackSeen.current = { conversationKey, wordsBack };
+    if (conversationKey === null || before.conversationKey !== conversationKey) return;
+    const taken = takenUpSince(before.wordsBack, wordsBack);
+    if (taken.length === 0 || !takeWordsOut(composerDraftTarget, taken)) return;
+    for (const { messageId } of taken) sentIn(conversationKey).add(messageId);
+    composerRef.current?.resetCursorState({ cursor: 0, prompt: "", detectTrigger: false });
+  }, [composerDraftTarget, composerRef, conversationKey, wordsBack]);
   // Before paint: the bubble that leaves and the words that arrive in the composer are one frame.
   useLayoutEffect(() => {
     if (activeThreadRef === null || conversationKey === null) return;

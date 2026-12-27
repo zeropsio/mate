@@ -243,7 +243,7 @@ export const passedOnAbout = (run: RunRecord): ReadonlyArray<RunDraft> => {
  * a notice's application and number are any string and integer on the wire, and one with no
  * application or a number below 1 names none (`RunAbout`).
  */
-export const messageAbout = (body: PersonBody): RunDraft | undefined => {
+export const messageAbout = (body: Pick<PersonBody, "from">): RunDraft | undefined => {
   const notice =
     body.from.kind === "mate" && body.from.message.kind === "notice"
       ? body.from.message.about

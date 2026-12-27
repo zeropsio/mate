@@ -381,3 +381,31 @@ it("ED-RETRY-REFUSED-ABOUT: Try again on a message refused before its agent star
   const twice = play([...again, refused(2), send("Try again.", { continues: r(2) })]);
   expect(about(twice, 3)).toEqual([7]);
 });
+
+// witness: apps/server/src/engine/domain/told.ts | about === undefined ? called : `${called}\n\n${aimNote(about.number)}` → called
+it("ED-AIMSENT: The agent is told the Draft a message was aimed at on every way the message reaches it: as a first send, waiting behind a run, steered into one, and said again by Try again after a refusal; breaks: a message on #11 is worked on as #12", () => {
+  const heard = (steps: Parameters<typeof play>[0]) =>
+    steps.flatMap((_, index) =>
+      play(steps.slice(0, index + 1)).effects.flatMap((effect) =>
+        effect.kind === "provider.send" || effect.kind === "provider.steer"
+          ? [(effect.payload as { readonly text: string }).text.match(/Draft #\d+/g)]
+          : [],
+      ),
+    );
+  expect(heard(aimedRunning(11)), "a first send").toEqual([["Draft #11"]]);
+  const waiting = send("and this", { from: aimed(12) });
+  expect(
+    heard([...running, waiting, ended(1), prepared(2), sent(2)]),
+    "waiting behind a run",
+  ).toEqual([null, ["Draft #12"]]);
+  expect(heard([...aimedRunning(11), steer("and this", 12)]), "steered into one").toEqual([
+    ["Draft #11"],
+    ["Draft #12"],
+  ]);
+  const refused = [
+    send("Fix the footer", { from: aimed(11) }),
+    prepared(1, { kind: "failed", reason: "expired-login", refused: true }),
+  ];
+  const again = [send("Try again.", { continues: r(1) }), prepared(2), opened(2), sent(2)];
+  expect(heard([...refused, ...again]), "said again").toEqual([["Draft #11"]]);
+});

@@ -18,6 +18,7 @@ import {
   hasServerAcknowledgedLocalDispatch,
   queuedSendOutcome,
   shouldRefocusComposerOnWindowFocus,
+  takenUpSince,
   wordsBackHere,
 } from "./ChatView.logic";
 import { draftWordsBack } from "../composerWordsBack";
@@ -292,4 +293,29 @@ it("RPB-CANVAS-KEEPS: Coming back to the window keeps the keys on a design's can
   };
   expect(shouldRefocusComposerOnWindowFocus(onPage, null, onPage)).toBe(false);
   expect(shouldRefocusComposerOnWindowFocus(button(false), null, null)).toBe(true);
+});
+
+// witness: apps/web/src/components/ChatView.logic.ts | !back.withdrawn && back.saidAgain !== true && input.sentHere.delete(back.messageId), → !back.withdrawn && input.sentHere.delete(back.messageId),
+it("RPB-REFUSED-TAKENUP: A refused message a Try again says goes back to no composer and keeps its mark, so it comes back when that try is refused too; it is taken up once, as the try begins, never when it was already said again as the conversation was read; breaks: a message Try again sent returns to the composer and goes twice", () => {
+  const refused: EngineWordsBack = {
+    messageId: "m1",
+    text: "Fix the footer",
+    withdrawn: false,
+    attachments: [],
+  };
+  const again: EngineWordsBack = { ...refused, saidAgain: true };
+  const sentHere = new Set(["m1"]);
+  const here = (back: EngineWordsBack) =>
+    wordsBackHere({
+      composerHolds: false,
+      composerAimed: false,
+      back: [back],
+      takenBackHere: new Set(),
+      sentHere,
+    });
+  expect(here(again)).toBeNull();
+  expect(wordsOf(here(refused)?.items ?? [])).toBe("Fix the footer");
+  expect(takenUpSince([refused], [again])).toEqual([again]);
+  expect(takenUpSince([again], [again])).toEqual([]);
+  expect(takenUpSince([], [again])).toEqual([]);
 });

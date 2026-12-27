@@ -1322,12 +1322,26 @@ export function wordsBackHere(input: {
   if (newest !== undefined) return { items: withdrawn, withdrawn: true, aim: newest.about ?? null };
   if (input.composerHolds) return null;
   const refused = input.back.filter(
-    (back) => !back.withdrawn && input.sentHere.delete(back.messageId),
+    (back) => !back.withdrawn && back.saidAgain !== true && input.sentHere.delete(back.messageId),
   );
   if (refused.length === 0) return null;
   const aim = input.composerAimed ? undefined : commonAim(refused);
   return { items: refused, withdrawn: false, ...(aim === undefined ? {} : { aim }) };
 }
+
+/**
+ * The messages a Try again took up since `before` was read: their words went back to a composer and
+ * now go to the agent.
+ */
+export const takenUpSince = (
+  before: ReadonlyArray<EngineWordsBack>,
+  now: ReadonlyArray<EngineWordsBack>,
+): ReadonlyArray<EngineWordsBack> =>
+  now.filter(
+    (back) =>
+      back.saidAgain === true &&
+      before.some((was) => was.messageId === back.messageId && was.saidAgain !== true),
+  );
 
 /** The one Draft every one of these messages was aimed at. */
 function commonAim(messages: ReadonlyArray<EngineWordsBack>): EngineWordsBack["about"] {

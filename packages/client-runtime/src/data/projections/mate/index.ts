@@ -1128,6 +1128,8 @@ export interface EngineWordsBack {
   readonly text: string;
   /** Taken back while it waited; else admission refused it. */
   readonly withdrawn: boolean;
+  /** A Try again says it: it goes back no more, and leaves the composer it went back to. */
+  readonly saidAgain?: true;
   /** The Draft it was aimed at from a card or a fix: taken back, the composer is aimed there again. */
   readonly about?: MessageAbout;
   /** The pictures and files it carried, as it carried them: they come back with its words. */
