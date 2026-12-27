@@ -184,6 +184,9 @@ export const here = async (folder: string, words: ReadonlyArray<string>): Promis
       now = read<SignPart>(partFile(part.root)) ?? part;
     }
     console.log(`${now.title}\n  ${now.line}`);
+    if (now.presses.some((one) => one.pressed.act === "go-on")) {
+      console.log("  To let it go on: mate-connector go-on");
+    }
   }
   if (left > 0) console.error("The connector did not answer, so this may not have changed.");
   return left;
