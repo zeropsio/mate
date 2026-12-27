@@ -26,6 +26,7 @@ import { crewRunTell } from "./crewRunAsk.logic.ts";
 import {
   CREW_ROW_VERBS,
   CREW_YOUR_ROW,
+  crewFarWords,
   crewShowFailedWords,
 } from "@t3tools/client-runtime/zerops/crew/phrases";
 
@@ -817,6 +818,30 @@ it("AK-REVIEWDRAWN: A review that stopped is drawn in the row of the piece it re
     total: card?.meter?.total,
     rows: card?.pieces.map((row) => [row.id, row.shows, row.who, row.tone]),
   }).toEqual({ total: 1, rows: [["task-built", "task-review", "erik", "failed"]] });
+});
+
+// witness: apps/web/src/components/ask/crewRunCard.logic.ts |           : piece.built →           : piece.done
+it("AK-REVIEWMETER: A crew run card's meter gives a built piece in review its own segment and count, apart from what is still to do, and says how far the run is by its done pieces, and before the first by those in review; breaks: three pieces are built and the card says 0 of 3", () => {
+  const of = (...states: ReadonlyArray<CrewTask["state"]>) => {
+    const tasks = states.map((state, index): CrewTask => ({
+      ...taskOf("task-12"),
+      id: `t-${String(index)}`,
+      state,
+    }));
+    const meter = crewRunCard(input(crewOn({ board: { tasks }, attention: [] })))?.meter;
+    return meter == null ? null : [meter.segments, crewFarWords(meter)];
+  };
+  expect([
+    of("review", "queued", "review"),
+    of("queued", "landed", "review"),
+    of("queued", "queued"),
+  ]).toEqual([
+    [["review", "review", "left"], "2 of 3 in review"],
+    [["done", "review", "left"], "1 of 3 done"],
+    [["left", "left"], "0 of 2 done"],
+  ]);
+  // A Mate that does not say its pieces in review.
+  expect(crewFarWords({ done: 0, total: 3 })).toBe("0 of 3 done");
 });
 
 // witness: apps/web/src/components/ask/crewRunCard.logic.ts | (piece) => piece.tone !== "off" && !piece.proposed → (piece) => piece.tone !== "off"

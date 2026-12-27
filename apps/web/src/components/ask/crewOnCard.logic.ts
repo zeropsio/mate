@@ -27,6 +27,7 @@ import {
   CREW_TASK_WORDS,
   CREW_WORDS,
   crewAloneWord,
+  crewFarWords,
   crewLandingAskPress,
   crewLandingRefusal,
   crewNamingTheMate,
@@ -622,7 +623,7 @@ const quiet = (press: CrewRunCard["press"], look: CrewCardPress["look"]): CrewCa
  */
 function rowWord(run: CrewRunCard, notice: CrewRunSay | null): string | null {
   if (notice?.tone === "failed" || notice?.tone === "held") return notice.words.replace(/\.$/u, "");
-  if (run.meter !== null) return `${String(run.meter.done)} of ${String(run.meter.total)}`;
+  if (run.meter !== null) return crewFarWords(run.meter);
   return run.phaseWords;
 }
 

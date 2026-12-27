@@ -2377,6 +2377,26 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     read: "`crewPulseLine` from `@t3tools/client-runtime/zerops/crew/crewPulse` (`digestCrewPulses` from HQ's digest, `snapshotCrewPulse` from the Mate's own frame, `mateCrewPulse` for a Mate with several crews), drawn by `CrewPulseRow`",
   },
   {
+    concept: "how far a crew's run is",
+    owner: [
+      `${RUNTIME}/crew/phrases.ts`,
+      "packages/contracts/src/zeropsCrew.ts",
+      `${RUNTIME}/crew/crewRunStanding.ts`,
+      `${WEB}/components/ask/crewRunCard.logic.ts`,
+      `${WEB}/components/zerops/crew/PiecesBar.tsx`,
+    ],
+    answer: [
+      "CrewProgress",
+      "CrewRunMeter",
+      "crewFar",
+      "crewFarWords",
+      "crewPiecesCounted",
+      "progressSegments",
+    ],
+    derive: [],
+    read: "`crewFarWords` from `@t3tools/client-runtime/zerops/crew/phrases` says it in every place, `PiecesBar` draws it a segment per piece; `crewPiecesCounted` gives a run of one piece neither",
+  },
+  {
     // A Mate's crews in its conversation are read once from their pulses: the crews card draws
     // these answers and works nothing out.
     concept: "a Mate's crews in its conversation",

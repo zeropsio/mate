@@ -646,7 +646,7 @@ export function MateAppBar({
       const counted =
         held.progress === undefined
           ? null
-          : crewPiecesCounted(held.progress.done, held.progress.total);
+          : crewPiecesCounted(held.progress.done, held.progress.total, held.progress.review);
       const roster = working
         ? (card?.roster ?? [])
         : [...crewAtWorkNow(crew)].map((handle) => ({ handle, state: "working" }));

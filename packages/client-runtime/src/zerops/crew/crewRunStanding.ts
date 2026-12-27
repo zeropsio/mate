@@ -5,6 +5,7 @@ import {
   type CrewAttention,
   type CrewLandingMode,
   type CrewPieceStands,
+  type CrewProgress,
   type CrewRun,
   type CrewRunEndReceipt,
   type CrewRunOptions,
@@ -138,8 +139,9 @@ export interface CrewRunDetail {
 export function crewPiecesCounted(
   done: number,
   total: number,
-): { readonly done: number; readonly total: number } | null {
-  return total > 1 ? { done, total } : null;
+  review?: number,
+): CrewProgress | null {
+  return total > 1 ? { done, total, ...(review === undefined ? {} : { review }) } : null;
 }
 
 export interface CrewRunOverview {

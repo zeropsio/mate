@@ -119,11 +119,7 @@ export function CrewEnd({
       {end.word}
     </Text>
   ) : (
-    <PiecesMeter
-      crowded={crowded}
-      meter={end.meter}
-      words={`${String(end.meter.done)} of ${String(end.meter.total)}`}
-    />
+    <PiecesMeter crowded={crowded} meter={end.meter} />
   );
 }
 

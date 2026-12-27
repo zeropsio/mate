@@ -194,6 +194,20 @@ it("CD29: A working task whose turn stopped waits on you once it has stood unatt
   expect(waits(reviewedByLead, UNATTENDED * 3)).toEqual([]);
 });
 
+// witness: apps/server/src/zerops/crew/engine/pulse.ts |     (task) => counted.has(task.id) && IN_REVIEW.has(pieceStands(state, task, needs)), →     (task) => counted.has(task.id) && task.state === "review",
+it("CD-PROGRESSREVIEW: A run's progress says how many of its pieces are built and in review, whoever judges them, the person included, beside its done and total; breaks: three built pieces wait for their review and the menu says nothing has been done", () => {
+  const board = {
+    ...withTasks(applied(), [
+      task("t-1", 1, { state: "review", started: true, runId: "run-1" }),
+      task("t-2", 2, { state: "ready", started: true, runId: "run-1" }),
+      task("t-3", 3, { state: "working", started: true, runId: "run-1" }),
+      task("t-4", 4, { runId: "run-1" }),
+    ]),
+    run: run("running"),
+  };
+  expect(crewSnapshotOf(board, view()).progress).toEqual({ done: 0, total: 4, review: 2 });
+});
+
 // witness: apps/server/src/zerops/crew/engine/project.ts |   [reviewKey(task), earlyReviewKey(task)].includes(state.lead.serving?.key ?? ""); →   true;
 it("CD-LEADATIT: Of two built pieces a lead judges, only the one its running turn is to judge says the lead is at it, early or not; with that turn over, or one that only hears of the piece's progress or judged its earlier version, neither does; breaks: every built piece shows the lead reviewing it at once", () => {
   const board = {

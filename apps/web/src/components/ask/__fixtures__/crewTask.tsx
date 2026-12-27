@@ -152,6 +152,22 @@ export function stillCrew(state: CrewTaskCardState, frame: CrewTaskFrame): CrewO
   });
 }
 
+/** The faces the Crew tab shows while that crew is at its task. */
+export const stillTabLineUp = (
+  seats: ReadonlyArray<
+    Omit<CrewLineUpSeat, "state"> & { readonly working: boolean; readonly asks: boolean }
+  >,
+): ReturnType<typeof crewLineUp> =>
+  crewLineUp({
+    seats: seats.map((seat) => ({
+      ...seat,
+      state: seat.asks ? "asks" : seat.working ? "working" : "idle",
+    })),
+    you: null,
+    editing: false,
+    size: 44,
+  });
+
 /** A still's presses do nothing. */
 const STILL = () => {};
 

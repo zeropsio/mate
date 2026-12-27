@@ -39,6 +39,7 @@ import {
   CREW_WORDS,
   crewCreateOff,
   crewDefaultName,
+  crewFarWords,
   crewRemoveAsk,
   crewSeatRemoveTip,
 } from "@t3tools/client-runtime/zerops/crew/phrases";
@@ -47,7 +48,7 @@ import {
   WORK_PHASE_WORDS,
   WORK_ENDED_WORD,
 } from "@t3tools/client-runtime/zerops/phaseWords";
-import type { CrewMemberKind } from "@t3tools/contracts";
+import type { CrewMemberKind, CrewProgress } from "@t3tools/contracts";
 import { PlusIcon, XIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
@@ -95,7 +96,7 @@ export interface CrewCardPresses {
   /** The task the crew works and how far its pieces are, where its run counts them. */
   readonly work: {
     readonly title: string;
-    readonly count: { readonly done: number; readonly total: number } | null;
+    readonly count: CrewProgress | null;
     /** Its run's one meter, as the menu and its card in the chat draw it; `null` before a plan. */
     readonly meter: CrewRunMeter | null;
     /**
@@ -599,12 +600,9 @@ function Line({
           meta={
             work?.need != null || waits !== null ? null : work?.meter != null ? (
               // Its pieces done of planned, in the one meter the menu and its card draw.
-              <PiecesMeter
-                meter={work.meter}
-                words={`${String(work.meter.done)} of ${String(work.meter.total)}`}
-              />
+              <PiecesMeter meter={work.meter} />
             ) : work?.count == null ? null : (
-              `${String(work.count.done)} of ${String(work.count.total)}`
+              crewFarWords(work.count)
             )
           }
           {...(onOpen === null ? {} : { onPress: onOpen })}

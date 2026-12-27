@@ -666,7 +666,7 @@ it("CA-SENTBACK: A piece's history tells each reviewer's verdict at its time, a 
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts |   return total > 1 ? { done, total } : null; →   return total > 0 ? { done, total } : null;
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts |   return total > 1 ? { done, total, →   return total > 0 ? { done, total,
 it("CA57: A run's pieces are counted only where it has more than one: a run of one piece, building or in, and a run with none have no count; breaks: a run of one piece shows an empty meter and 0/1 beside its building piece, then a full one and 1/1", () => {
   expect([
     crewPiecesCounted(0, 1),
@@ -674,7 +674,15 @@ it("CA57: A run's pieces are counted only where it has more than one: a run of o
     crewPiecesCounted(0, 0),
     crewPiecesCounted(0, 2),
     crewPiecesCounted(3, 3),
-  ]).toEqual([null, null, null, { done: 0, total: 2 }, { done: 3, total: 3 }]);
+    crewPiecesCounted(1, 4, 2),
+  ]).toEqual([
+    null,
+    null,
+    null,
+    { done: 0, total: 2 },
+    { done: 3, total: 3 },
+    { done: 1, total: 4, review: 2 },
+  ]);
 });
 
 // witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | const ofOtherCrew = (id: string) => id.includes("/"); → const ofOtherCrew = (id: string) => id.includes("#");

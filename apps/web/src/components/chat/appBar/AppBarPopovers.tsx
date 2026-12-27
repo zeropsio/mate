@@ -61,11 +61,7 @@ export function CrewRunSaid({
   readonly meter: CrewRunMeter | null;
   readonly word: string | null;
 }) {
-  return meter === null ? (
-    <WorkRowWords words={word} />
-  ) : (
-    <PiecesMeter meter={meter} words={`${String(meter.done)} of ${String(meter.total)}`} />
-  );
+  return meter === null ? <WorkRowWords words={word} /> : <PiecesMeter meter={meter} />;
 }
 
 /** Where a row stands, at its end: the first of these it has. */

@@ -92,7 +92,8 @@ export function crewRowFacts(read: CrewRowRead): CrewRowFacts | undefined {
       // Several runs at once are no one count: the bar and the card say each.
       runs.length > 1 || run?.progress === undefined
         ? undefined
-        : (crewPiecesCounted(run.progress.done, run.progress.total) ?? undefined),
+        : (crewPiecesCounted(run.progress.done, run.progress.total, run.progress.review) ??
+          undefined),
     paused: crewPulsePaused(run?.pulse),
     known: standing.known,
     asks: standing.need?.kind === "ask",

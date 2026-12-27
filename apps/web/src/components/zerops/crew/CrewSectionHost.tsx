@@ -833,7 +833,13 @@ export function CrewSectionHost({
               ? {
                   title: firstLineWords(runTask?.title ?? snapshot?.crew?.briefTitle ?? "") ?? "",
                   count:
-                    progress == null ? null : crewPiecesCounted(progress.inCode, progress.total),
+                    progress == null
+                      ? null
+                      : crewPiecesCounted(
+                          progress.inCode,
+                          progress.total,
+                          snapshot?.progress?.review,
+                        ),
                   meter: runMeter,
                   need: runStanding?.waits == null ? null : crewWaitLine(runStanding.waits),
                   // What a start waits on its Mate for, where the count will stand.

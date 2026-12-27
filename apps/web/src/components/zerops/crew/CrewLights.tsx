@@ -15,6 +15,7 @@
  * (`card`). On a bar with no room the crews stand as their marks alone.
  */
 import { crewLights } from "@t3tools/client-runtime/zerops/crew/crewLineUp";
+import { crewFar } from "@t3tools/client-runtime/zerops/crew/phrases";
 import {
   barCrewWorks,
   barSeatState,
@@ -114,8 +115,8 @@ export function CrewFar({
       ) : null}
       {crew.progress === undefined ? null : (
         <Text className="tabular-nums" render={<span />} variant="meta">
-          <span className="text-foreground">{crew.progress.done}</span>
-          {` of ${String(crew.progress.total)}`}
+          <span className="text-foreground">{crewFar(crew.progress).count}</span>
+          {` of ${String(crew.progress.total)} ${crewFar(crew.progress).what}`}
         </Text>
       )}
     </span>

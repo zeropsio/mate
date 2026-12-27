@@ -177,7 +177,9 @@ export function crewPulseLine(input: {
       ),
     since: pulse.since,
     progress:
-      input.progress === null ? null : crewPiecesCounted(input.progress.done, input.progress.total),
+      input.progress === null
+        ? null
+        : crewPiecesCounted(input.progress.done, input.progress.total, input.progress.review),
   };
 }
 

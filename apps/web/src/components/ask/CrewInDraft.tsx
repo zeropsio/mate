@@ -5,7 +5,7 @@
  * of planned, the pieces open under it while the run is on, and in the sheet, where something of
  * the crew waits on the reader, their part between them.
  */
-import { CREW_TASK_WORDS, crewPiecesCount } from "@t3tools/client-runtime/zerops/crew/phrases";
+import { CREW_TASK_WORDS } from "@t3tools/client-runtime/zerops/crew/phrases";
 import type { ProcessCrew } from "@t3tools/client-runtime/zerops/work/processSteps";
 import { type ReactNode, useState } from "react";
 
@@ -137,7 +137,7 @@ export function CrewBuiltPieces({
     <div className="grid min-w-0">
       <span>
         <CrewPiecesFold onFold={() => setOpen(!open)} open={open}>
-          <PiecesMeter meter={end.meter} words={crewPiecesCount(end.meter.done, end.meter.total)} />
+          <PiecesMeter meter={end.meter} />
         </CrewPiecesFold>
       </span>
       <CrewPieces actions={read.actions} crew={read.crew} open={open} ruled whole />

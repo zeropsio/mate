@@ -133,7 +133,7 @@ interface MenuRow {
   readonly works?: number;
   readonly age?: string;
   readonly crew?: ReadonlyArray<MateBarSeat>;
-  readonly progress?: { readonly done: number; readonly total: number };
+  readonly progress?: { readonly done: number; readonly total: number } | undefined;
   readonly paused?: boolean;
   /** Sevalel Mates of one project, folded: their faces. */
   readonly faces?: ReadonlyArray<readonly [string, MateTintId, boolean]>;
@@ -238,7 +238,7 @@ const factsOf = (row: MenuRow, crew: ReadonlyArray<MateBarSeat>): CrewRowFacts =
   said: undefined,
 });
 
-function MenuMate({ row }: { readonly row: MenuRow }) {
+export function MenuMateStill({ row }: { readonly row: MenuRow }) {
   const facts = row.crew === undefined ? undefined : factsOf(row, row.crew);
   const works = row.works !== undefined;
   return (
@@ -305,7 +305,7 @@ export function CrewsInPlaceScene() {
         style={{ width: 435 }}
       >
         {MENU.map((row) => (
-          <MenuMate key={row.mate} row={row} />
+          <MenuMateStill key={row.mate} row={row} />
         ))}
       </aside>
       <main className="grid min-w-180 flex-1 content-start gap-7 p-6">

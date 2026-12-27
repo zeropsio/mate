@@ -833,12 +833,7 @@ function MinimisedCard({
                 {crew.word}
               </Text>
             )}
-            {crew.end?.kind !== "meter" ? null : (
-              <PiecesMeter
-                meter={crew.end.meter}
-                words={`${String(crew.end.meter.done)} of ${String(crew.end.meter.total)}`}
-              />
-            )}
+            {crew.end?.kind !== "meter" ? null : <PiecesMeter meter={crew.end.meter} />}
           </span>
         ) : status === undefined ? null : (
           <Text
@@ -983,12 +978,7 @@ function EndedCrewTask({
             {title}
           </Text>
         </HeadPress>
-        {crew.end?.kind !== "meter" ? null : (
-          <PiecesMeter
-            meter={crew.end.meter}
-            words={`${String(crew.end.meter.done)} of ${String(crew.end.meter.total)}`}
-          />
-        )}
+        {crew.end?.kind !== "meter" ? null : <PiecesMeter meter={crew.end.meter} />}
         <Text className="shrink-0 ps-1 whitespace-nowrap" variant="meta">
           {word}
         </Text>

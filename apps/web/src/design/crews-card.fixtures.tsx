@@ -28,7 +28,7 @@ import { FRAME, run } from "./crew-task.fixtures";
 
 const nothing = () => {};
 
-const seatsOf = (crew: CrewOnCard): ReadonlyArray<MateBarSeat> =>
+export const seatsOf = (crew: CrewOnCard): ReadonlyArray<MateBarSeat> =>
   crew.seats.flatMap((seat) =>
     seat.faces.map((face) => ({
       handle: face.handle,
@@ -40,7 +40,7 @@ const seatsOf = (crew: CrewOnCard): ReadonlyArray<MateBarSeat> =>
       chat: null,
     })),
   );
-const ON_TASK = {
+export const ON_TASK = {
   kind: "at-work",
   task: null,
   draft: { number: 11 },
@@ -95,7 +95,7 @@ interface CrewsCardState {
   readonly sheet?: boolean;
 }
 
-const workRow = (key: string, title: string): MateBarRow => ({
+export const workRow = (key: string, title: string): MateBarRow => ({
   key,
   title,
   stop: 1,

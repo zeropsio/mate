@@ -16,7 +16,7 @@ import { FRAME, run } from "./crew-task.fixtures";
 const nothing = () => {};
 
 /** The run of `id` under another crew and other pieces. */
-const runWith = (
+export const runWith = (
   id: Parameters<typeof run>[0],
   crew: (
     at: NonNullable<CrewRunCardInput["crew"]>,
@@ -44,7 +44,7 @@ const builder = (
 });
 const CODEX = BUILDING.crewmates.find((each) => each.handle === "erik")!.login;
 /** Five who build, a lead and a reviewer: the crew a long task has. */
-const SEVEN: ReadonlyArray<Crewmate> = [
+export const SEVEN: ReadonlyArray<Crewmate> = [
   ...BUILDING.crewmates.filter((each) => each.kind === "lead"),
   builder("kit", "Kit", "coral"),
   builder("mira", "Mira", "olive", { effort: "medium" }),
@@ -54,7 +54,7 @@ const SEVEN: ReadonlyArray<Crewmate> = [
   { ...BUILDING.crewmates.find((each) => each.kind === "reader")!, tint: "slate" },
 ];
 const TASK_OF = BUILDING.board.tasks.find((each) => each.id === "piece-3")!;
-const made = (
+export const made = (
   n: number,
   title: string,
   owner: string,

@@ -9,7 +9,13 @@
  * number of its rows, and neither stands before the reads it comes from are whole.
  */
 import { countWords } from "@t3tools/shared/listWords";
-import type { CrewMemberKind, CrewTask, Crewmate, ThreadId } from "@t3tools/contracts";
+import type {
+  CrewMemberKind,
+  CrewProgress,
+  CrewTask,
+  Crewmate,
+  ThreadId,
+} from "@t3tools/contracts";
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import { nextOnItsMate, type HqAppTask } from "@t3tools/shared/hqIntake";
 import { changeWorkKey, taskWorkKey, type HqWorkAsk, type HqWorkRow } from "@t3tools/shared/hqWork";
@@ -96,8 +102,8 @@ export interface MateBarCrewInput {
   readonly name: string;
   readonly doing: MateBarCrewDoing;
   readonly seats: ReadonlyArray<MateBarSeat>;
-  /** Its run's pieces in the Mate's code, of how many on its plan; absent before a plan. */
-  readonly progress?: { readonly done: number; readonly total: number } | undefined;
+  /** How far its run is on its plan (`crewFarWords`); absent before a plan. */
+  readonly progress?: CrewProgress | undefined;
   /** Its run is paused: nobody goes on by itself. */
   readonly paused?: true | undefined;
 }
@@ -418,8 +424,8 @@ export interface MateBarCrew {
   readonly doing: MateBarCrewDoing;
   /** Its crewmates in seat order (lead, builders, reviewers), each as it is in THIS crew. */
   readonly seats: ReadonlyArray<MateBarSeat>;
-  /** Its run's pieces in the Mate's code, of how many on its plan; absent before a plan. */
-  readonly progress?: { readonly done: number; readonly total: number } | undefined;
+  /** How far its run is on its plan (`crewFarWords`); absent before a plan. */
+  readonly progress?: CrewProgress | undefined;
   /** Its run is paused: nobody goes on by itself. */
   readonly paused?: true | undefined;
   /** Its task as the Mate's work list draws it (`crewWork`); `null` while it has none. */

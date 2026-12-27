@@ -936,8 +936,15 @@ export const CrewSaid = Schema.Struct({
 });
 export type CrewSaid = typeof CrewSaid.Type;
 
-/** How far its run is: its pieces of work done of planned, as its Board task counts them. */
-export const CrewProgress = Schema.Struct({ done: NonNegativeInt, total: NonNegativeInt });
+/**
+ * How far its run is: its pieces of work done of planned, as its Board task counts them, and how
+ * many of the rest are built and in review; absent from a Mate older than the count.
+ */
+export const CrewProgress = Schema.Struct({
+  done: NonNegativeInt,
+  total: NonNegativeInt,
+  review: Schema.optionalKey(NonNegativeInt),
+});
 export type CrewProgress = typeof CrewProgress.Type;
 
 /**

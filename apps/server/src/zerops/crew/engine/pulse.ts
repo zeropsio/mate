@@ -6,16 +6,25 @@
  *
  * @module crew/engine/pulse
  */
-import type { CrewAttention, CrewProgress, CrewPulse, CrewSaid } from "@t3tools/contracts";
+import type {
+  CrewAttention,
+  CrewPieceStands,
+  CrewProgress,
+  CrewPulse,
+  CrewSaid,
+} from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 
 import { runProgress, waitsOnMate } from "./decide.run.ts";
+import { pieceStands } from "./pieceStands.ts";
+import { runWorkOf } from "./runWork.ts";
 import {
   isAtWork,
   isTurnPurpose,
   loginHold,
   membersInOrder,
   openTaskOf,
+  tasksInOrder,
   tasksOf,
   type CrewState,
   type MemberRecord,
@@ -164,9 +173,12 @@ export const crewSaidOf = (state: CrewState): CrewSaid | undefined => {
   return said;
 };
 
+/** A built piece's standings before it goes in. */
+const IN_REVIEW: ReadonlySet<CrewPieceStands> = new Set(["checking", "lead-reviews", "review"]);
+
 /**
- * How far the crew's run at work is: `runProgress`'s pieces done of planned. None while no run of
- * it is at work, and none for a run with no piece yet.
+ * How far the crew's run at work is: `runProgress`'s pieces done of planned, and those of its pieces
+ * that stand in review. None while no run of it is at work, and none for a run with no piece yet.
  */
 export const crewProgressOf = (
   state: CrewState,
@@ -175,5 +187,10 @@ export const crewProgressOf = (
   const run = runAtWork(state);
   if (run === null) return undefined;
   const { done, total } = runProgress(state, run, needs);
-  return total === 0 ? undefined : { done, total };
+  if (total === 0) return undefined;
+  const counted = new Set(runWorkOf(state, run).counted);
+  const review = tasksInOrder(state).filter(
+    (task) => counted.has(task.id) && IN_REVIEW.has(pieceStands(state, task, needs)),
+  ).length;
+  return { done, total, review };
 };

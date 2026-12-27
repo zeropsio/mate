@@ -26,6 +26,7 @@ import {
 import type {
   CrewAttention,
   CrewCommand,
+  CrewProgress,
   CrewRun,
   CrewRunEndReceipt,
   CrewSnapshot,
@@ -285,13 +286,11 @@ export interface CrewRunSeat {
 }
 
 /** What one segment of the meter says of its piece. */
-export type CrewRunSegment = "done" | "waits" | "failed" | "left";
+export type CrewRunSegment = "done" | "review" | "waits" | "failed" | "left";
 
-/** The card's one meter: a segment per piece of work, and how many are done. */
-export interface CrewRunMeter {
+/** The card's one meter: a segment per piece of work, and how far the run is (`crewFarWords`). */
+export interface CrewRunMeter extends CrewProgress {
   readonly segments: ReadonlyArray<CrewRunSegment>;
-  readonly done: number;
-  readonly total: number;
 }
 
 /**
@@ -505,6 +504,7 @@ function crewRunLook(
       })),
   })).filter((seat) => seat.faces.length > 0);
   const work = card.pieces.filter((piece) => piece.tone !== "off" && !piece.proposed);
+  const over = card.phase === "stopped" || card.phase === "ended";
   const segment = (piece: CrewRunPiece): CrewRunSegment =>
     piece.done
       ? "done"
@@ -512,12 +512,15 @@ function crewRunLook(
         ? "waits"
         : piece.tone === "failed"
           ? "failed"
-          : "left";
+          : piece.built
+            ? "review"
+            : "left";
   const RANK: Readonly<Record<CrewRunSegment, number>> = {
     done: 0,
-    waits: 1,
-    failed: 2,
-    left: 3,
+    review: 1,
+    waits: 2,
+    failed: 3,
+    left: 4,
   };
   // A run only its report tells counts what the report says landed of all it names.
   const reported =
@@ -535,6 +538,8 @@ function crewRunLook(
           segments: work.map(segment).toSorted((a, b) => RANK[a] - RANK[b]),
           done: work.filter((piece) => piece.done).length,
           total: work.length,
+          // An ended run is said by what it got done.
+          ...(over ? {} : { review: work.filter((piece) => piece.built).length }),
         }
       : reported !== null && reported.done + reported.rest > 0
         ? {
@@ -546,7 +551,6 @@ function crewRunLook(
             total: reported.done + reported.rest,
           }
         : null;
-  const over = card.phase === "stopped" || card.phase === "ended";
   const under = card.phase === "running" || card.phase === "planning";
   const { draftNumber: draft } = card;
   return {

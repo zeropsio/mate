@@ -11,6 +11,7 @@
  * Read from HQ (`useMateCrews`, the source `useMateCrew` reads), one subscription per Mate,
  * or a crew handed in instead (a harness).
  */
+import { crewFar, crewFarWords } from "@t3tools/client-runtime/zerops/crew/phrases";
 import { PauseIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
@@ -143,20 +144,31 @@ export function SidebarCrewMinis({
   );
 }
 
-/** How far its crew's run is, after its faces; the first of the row's marks to give way. */
+const FAR_CLASS =
+  "inline-flex h-5.5 flex-none items-center text-caption text-sidebar-muted-foreground tabular-nums";
+
+/**
+ * How far its crew's run is, after its faces; the first of the row's marks to give way. Each part is
+ * a badge of its own: with no room for the word, "2 of 6" stands alone, as counts of done pieces do.
+ * "3 of 6 in review" stands whole or not at all.
+ */
 export function SidebarCrewFar({ facts }: { readonly facts: CrewRowFacts }): ReactNode {
-  if (facts.progress === undefined && !facts.paused) return null;
+  const { progress } = facts;
+  const done = progress !== undefined && crewFar(progress).what === "done";
   return (
-    <span
-      className="inline-flex h-5.5 flex-none items-center gap-1 text-caption text-sidebar-muted-foreground tabular-nums"
-      data-zerops-surface="sidebar-crew-far"
-    >
+    <>
       {facts.paused ? (
-        <PauseIcon aria-label="Crew paused" className="size-2.5 fill-current" role="img" />
+        <span className={FAR_CLASS}>
+          <PauseIcon aria-label="Crew paused" className="size-2.5 fill-current" role="img" />
+        </span>
       ) : null}
-      {facts.progress === undefined
-        ? null
-        : `${String(facts.progress.done)} of ${String(facts.progress.total)}`}
-    </span>
+      {progress === undefined ? null : (
+        <span className={FAR_CLASS} data-zerops-surface="sidebar-crew-far">
+          {done ? `${String(progress.done)} of ${String(progress.total)}` : crewFarWords(progress)}
+        </span>
+      )}
+      {/* A word's space from its number, not a badge's. */}
+      {done ? <span className={cn(FAR_CLASS, "-ms-0.75")}>done</span> : null}
+    </>
   );
 }
