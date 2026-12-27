@@ -305,6 +305,8 @@ export function placeParts(
   lacks?: StageLacks | undefined,
 ): ReadonlyArray<PlacePart> {
   const parts = new Map<string, PlacePart & { lines: PlacePartLine[] }>();
+  // A domain leads to several parts by path: its records are listed once, at its first address.
+  const listed = new Set<AddressDomain>();
   for (const address of place.addresses) {
     const held = parts.get(address.serviceId);
     const part = held ?? {
@@ -320,13 +322,17 @@ export function placeParts(
     };
     if (held === undefined) parts.set(address.serviceId, part);
     if (address.state === "off") continue;
-    const domain = place.domains.find(({ domainName }) => domainName === address.host);
+    const domain = place.domains.find(
+      ({ domainName }) => domainName === address.host || address.host.startsWith(`${domainName}/`),
+    );
+    const asks = domain !== undefined && needsRecords(domain.face) && !listed.has(domain);
+    if (asks) listed.add(domain);
     part.lines.push({
       url: address.url,
       host: address.host,
       open: address.open,
       standing: addressStanding(address, domain),
-      waiting: domain !== undefined && needsRecords(domain.face) ? domain : undefined,
+      waiting: asks ? domain : undefined,
     });
   }
   return [...parts.values()];

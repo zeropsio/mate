@@ -301,6 +301,40 @@ it("SNL-PARTS: A place's addresses stand by part, each part once with every addr
   ]);
 });
 
+// witness: apps/web/src/components/settingsNext/places/places.logic.ts | address.host.startsWith(`${domainName}/`) → false
+it("SNL-PARTSPATH: An address on a path of a domain that waits for its records says so, and the domain lists its records once, at its first address; breaks: an API on /api of a new domain says only that it is being added, with no record to add anywhere", () => {
+  const at = (service: string, host: string) => ({
+    service,
+    serviceId: `svc-${service}`,
+    port: 3000,
+    url: `https://${host}`,
+    host,
+    ownDomain: true,
+    state: "pending" as const,
+    answers: "serves" as const,
+    open: false,
+  });
+  const domains = [
+    { domainName: "shop.example", face: "dns" },
+  ] as unknown as PlaceAddresses["domains"];
+  const lines = (addresses: PlaceAddresses["addresses"]) =>
+    placeParts({ addresses, domains }).flatMap((part) =>
+      part.lines.map(({ host, standing, waiting }) => [
+        host,
+        standing?.word,
+        waiting !== undefined,
+      ]),
+    );
+  expect(lines([at("api", "shop.example/api")])).toEqual([
+    ["shop.example/api", "Waiting for your DNS", true],
+  ]);
+  expect(lines([at("app", "shop.example"), at("api", "shop.example/api")])).toEqual([
+    ["shop.example", "Waiting for your DNS", true],
+    ["shop.example/api", "Waiting for your DNS", false],
+  ]);
+  expect(lines([at("other", "shop.example.org")])).toEqual([["shop.example.org", "Adding", false]]);
+});
+
 // witness: apps/web/src/components/settingsNext/places/places.logic.ts | readers.includes(service) → readers.includes("")
 it("SNL-PARTSLACK: On a Stage that misses a value, a service that reads it is marked so, and restarting once it was given, while its other services keep their mark; breaks: a green dot stands beside a web that answers 503", () => {
   const address = (service: string) => ({
