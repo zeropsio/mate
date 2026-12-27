@@ -390,6 +390,8 @@ it.effect(
       const mended = { settled: true, state: "idle", header: "ready", woke: "ready" };
       expect(yield* look(undefined)).toEqual(broken);
       expect(yield* look(at(conflict.version))).toEqual(broken);
+      const people = { next: { who: ["ann"], move: "review" } } as const;
+      expect(yield* look({ ...at(conflict.version), ...people })).toEqual(broken);
       expect(yield* look(at(conflict.version + 1))).toEqual(mended);
       expect(yield* look(at(conflict.version + 1))).toEqual({ ...mended, settled: false });
       const records = yield* makeRecords;
@@ -472,6 +474,7 @@ it("TA-CLASHTURN: A clash's notice starts a run only while HQ names the merge of
         describes: said(side, { who: "mate", move: "describe" }),
         waits: said(side, { who: null, move: "wait-build" }),
         people: said(side, { who: ["ann"], move: "review" }),
+        disconnected: said(side, { who: "structure-writers", move: "reconnect" }),
         older: said(side, undefined),
       },
       side,
@@ -480,6 +483,7 @@ it("TA-CLASHTURN: A clash's notice starts a run only while HQ names the merge of
       describes: "wait",
       waits: "wait",
       people: "not-asked",
+      disconnected: "wait",
       older: "run",
     });
   expect(said("accepted", mates, true)).toBe("wait");

@@ -1,13 +1,29 @@
 import { assert, it } from "@effect/vitest";
+import { ConversationId, MATE_TASKS_CONVERSATION_ID } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
 
-import { engineDatabase } from "../testing/fixtures.ts";
+import type { Command } from "../domain/command.ts";
+import { initialState } from "../domain/state.ts";
+import { makeEngineStore } from "../store/EngineStore.ts";
+import {
+  conversation,
+  drive,
+  ended,
+  engineDatabase,
+  envelope,
+  opened,
+  prepared,
+  sent,
+  signal,
+  turn,
+} from "../testing/fixtures.ts";
 import {
   followUpRunsOf,
   latestMessageRun,
   messageLastWords,
   messageRunsAlone,
+  messageTold,
   taskWordRun,
 } from "./messageRuns.ts";
 
@@ -16,6 +32,18 @@ const principal = JSON.stringify({ kind: "mate", messageId: "m-1", ownerUserId: 
 const person = (n: number) => JSON.stringify({ kind: "person", itemId: `p-${n}` });
 const wake = (cause: string) => JSON.stringify({ kind: "wake", cause, wakeId: null });
 const done = JSON.stringify({ kind: "completed" });
+
+/** A person's answer to what the run asked. */
+const answered = (n: number, kind: string) =>
+  Effect.flatMap(
+    SqlClient.SqlClient,
+    (sql) => sql`
+      INSERT INTO engine_request (request_id, conversation_id, run_id, seq, rev, at, kind, ask_json,
+        answerable, state, principal_json, answer_json)
+      VALUES (${`q-${n}-${kind}`}, 'c', ${`r-${n}`}, ${n * 10 + 2}, 1, 1, ${kind}, '{}', 1, 'answered',
+        ${principal}, '{"summary":"the private figure"}')
+    `,
+  );
 
 /** A run of the message, ended or not, and the agent's note in it when it said one. */
 const run = (n: number, trigger: string, words: string | null, ended = true) =>
@@ -97,7 +125,7 @@ it.effect(
     }).pipe(Effect.provide(engineDatabase())),
 );
 
-// witness: apps/server/src/engine/read/messageRuns.ts | WHERE other.run_id = run.run_id AND other.kind = 'person' AND other.item_id <> item.item_id → WHERE other.run_id = run.run_id AND other.kind = 'none' AND other.item_id <> item.item_id
+// witness: apps/server/src/engine/read/messageRuns.ts | WHERE other.run_id = run.run_id AND other.kind = 'person' → WHERE other.run_id = run.run_id AND other.kind = 'none'
 it.effect(
   "RS-TASKWORD: A follow-up on a task finds the run it went into, that run's last words, and whether anybody else wrote into it; breaks: an automated Mate's reply to a comment is taken from another run, or answers somebody else",
   () =>
@@ -126,5 +154,141 @@ it.effect(
       });
       yield* wrote("steer", "r-1", { kind: "person" });
       assert.isFalse((yield* taskWordRun(word))?.alone);
+    }).pipe(Effect.provide(engineDatabase())),
+);
+
+// witness: apps/server/src/engine/read/messageRuns.ts | AND request.answer_json IS NOT NULL AND request.kind <> 'approval' → AND request.answer_json IS NULL AND request.kind <> 'approval'
+it.effect(
+  "RS-MESSAGE-ANSWERED: A run in which a person answered a question is not the message's alone, for a Mate's message and a follow-up on a task, while an approval leaves it alone; breaks: what the Mate's person answered it in private is posted on the change",
+  () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const word = { conversationId: "c", messageId: "comment:7" };
+      yield* run(1, person(1), "Done.");
+      yield* sql`
+        INSERT INTO engine_item (item_id, conversation_id, run_id, kind, state, by_json, body_json,
+          opened_seq, rev, at)
+        VALUES ('own', 'c', 'r-1', 'person', 'closed', '{"kind":"person"}',
+          ${JSON.stringify({ kind: "person", text: "…", from: { kind: "task-message", message: { id: "comment:7" } } })},
+          11, 1, 1)
+      `;
+      const named = (id: string) =>
+        sql`UPDATE engine_item SET body_json = json_set(body_json, '$.from.message.id', ${id})
+          WHERE item_id = 'own'`;
+      const alone = Effect.gen(function* () {
+        // The run's one item stands for each reader's own message in turn.
+        yield* named(find.messageId);
+        const message = yield* messageRunsAlone(find);
+        yield* named(word.messageId);
+        return { message, task: (yield* taskWordRun(word))?.alone };
+      });
+      yield* answered(1, "approval");
+      assert.deepStrictEqual(yield* alone, { message: true, task: true });
+      yield* answered(1, "question");
+      assert.deepStrictEqual(yield* alone, { message: false, task: false });
+    }).pipe(Effect.provide(engineDatabase())),
+);
+
+// witness: apps/server/src/engine/read/messageRuns.ts | IN ('usage-resume', 'usage-probe', 'restart-continuation') → IN ('none')
+it.effect(
+  "RS-TASKWORD-ON: A follow-up's work a usage limit or a restart cut is not over until the run that goes on with it ended, and that run's last words are its own; breaks: an automated Mate paused by a limit never replies to the comment",
+  () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const word = { conversationId: "c", messageId: "comment:7" };
+      yield* run(1, person(1), "Reading it.");
+      yield* sql`
+        INSERT INTO engine_item (item_id, conversation_id, run_id, kind, state, by_json, body_json,
+          opened_seq, rev, at)
+        VALUES ('own', 'c', 'r-1', 'person', 'closed', '{"kind":"person"}',
+          ${JSON.stringify({ kind: "person", text: "…", from: { kind: "task-message", message: { id: "comment:7" } } })},
+          11, 1, 1)
+      `;
+      const cut = (n: number, kind: string) =>
+        sql`UPDATE engine_run SET end_json = ${JSON.stringify({ kind })} WHERE run_id = ${`r-${n}`}`;
+      const goesOn = (n: number, from: number) =>
+        sql`UPDATE engine_run SET joins = ${`r-${from}`} WHERE run_id = ${`r-${n}`}`;
+      yield* cut(1, "usage-limit");
+      assert.isFalse((yield* taskWordRun(word))?.ended);
+      yield* run(2, wake("usage-resume"), "Halfway.");
+      yield* goesOn(2, 1);
+      yield* cut(2, "cut-by-restart");
+      assert.isFalse((yield* taskWordRun(word))?.ended);
+      yield* run(3, wake("restart-continuation"), "It saves the draft.");
+      yield* goesOn(3, 2);
+      yield* run(4, person(4), "Something later.");
+      assert.deepStrictEqual(yield* taskWordRun(word), {
+        ended: true,
+        completed: true,
+        alone: true,
+        lastWords: "It saves the draft.",
+      });
+    }).pipe(Effect.provide(engineDatabase())),
+);
+
+// witness: apps/server/src/engine/read/messageRuns.ts | json_extract(event.payload_json, '$.text') AS told → json_extract(event.payload_json, '$.from') AS told
+it.effect(
+  "RS-MESSAGE-TOLD: What the agent was told with a Mate's message is read back as its run was queued, before and after it starts; breaks: words written before the agent knew they are posted go out as its public reply",
+  () =>
+    Effect.gen(function* () {
+      const store = yield* makeEngineStore();
+      const by = { kind: "mate", messageId: "m-1", ownerUserId: "u-1" } as const;
+      const own = { conversationId: conversation, messageId: "m-1" };
+      const { state } = yield* drive(store, initialState(conversation), [
+        envelope(
+          { _tag: "Send", text: "A comment.", told: "A comment. Your reply is posted." },
+          { by },
+        ),
+      ]);
+      assert.strictEqual(yield* messageTold(own), "A comment. Your reply is posted.");
+      yield* drive(store, state, [prepared(1), opened(1), sent(1), ended(1)]);
+      assert.strictEqual(yield* messageTold(own), "A comment. Your reply is posted.");
+      assert.isUndefined(yield* messageTold({ ...own, messageId: "m-2" }));
+    }).pipe(Effect.provide(engineDatabase())),
+);
+
+// witness: apps/server/src/engine/read/messageRuns.ts | WHERE other.run_id = run.run_id AND other.kind = 'person' → WHERE other.conversation_id = run.conversation_id AND other.kind = 'person'
+it.effect(
+  "RS-TASKWORD-QUEUED: A second follow-up told while the first still runs gets a run of its own, alone; breaks: a second comment to a working automated Mate never gets its reply",
+  () =>
+    Effect.gen(function* () {
+      const store = yield* makeEngineStore();
+      const tasks = ConversationId.make(MATE_TASKS_CONVERSATION_ID);
+      const by = { kind: "task", taskId: "t" } as const;
+      const at = (command: Command) => envelope(command, { conversation: tasks });
+      const comment = (n: number) =>
+        envelope(
+          {
+            _tag: "Send",
+            text: `Comment ${n}`,
+            from: {
+              kind: "task-message",
+              taskId: "t",
+              message: { id: `comment:${n}`, from: "comment", author: "u-2", text: `Comment ${n}` },
+            },
+          },
+          { by, conversation: tasks },
+        );
+      yield* drive(store, initialState(tasks), [
+        comment(1),
+        ...[prepared(1, tasks), opened(1, tasks), sent(1, tasks)].map(at),
+        comment(2),
+        at(
+          signal({
+            kind: "turn-ended",
+            turn: turn(1, tasks),
+            outcome: { kind: "completed" },
+            source: "agent",
+          }),
+        ),
+        ...[prepared(2, tasks), sent(2, tasks)].map(at),
+      ]);
+      const word = (n: number) => taskWordRun({ conversationId: tasks, messageId: `comment:${n}` });
+      const first = yield* word(1);
+      const second = yield* word(2);
+      assert.deepStrictEqual(
+        [first?.ended, first?.alone, second?.ended, second?.alone],
+        [true, true, false, true],
+      );
     }).pipe(Effect.provide(engineDatabase())),
 );

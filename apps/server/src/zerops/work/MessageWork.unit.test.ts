@@ -194,7 +194,7 @@ it.live(
         runId: "run-1",
         end: { kind: "completed" },
         principal,
-        message: { opened: true, reached: true, alone: true },
+        message: { opened: true, reached: true, alone: true, told: COMMENT_REPLY },
         lastWords: { itemId: "i-1", text: "One saves, one sends." },
       };
       const walk = (run: object, statuses: ReadonlyArray<number>) =>

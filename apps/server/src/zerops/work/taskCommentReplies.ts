@@ -5,6 +5,7 @@
  * @module zerops/work/taskCommentReplies
  */
 import type { ConversationId } from "@t3tools/contracts";
+import { taskQuestionOf } from "@t3tools/shared/taskQuestion";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";
@@ -13,9 +14,9 @@ import { MateEngine } from "../../engine/MateEngine.ts";
 import { ZeropsTaskLedger, type ReplyOwed } from "../ZeropsTaskLedger.ts";
 import { makeCommentReplyPost } from "./commentReply.ts";
 
-/** How often a reply HQ has not taken is tried again, and how long it is owed at most. */
+/** How often a reply HQ has not taken is tried again, and how long it is owed: past a weekly usage limit. */
 const TRY_AGAIN_MS = 60_000;
-const OWED_MS = 24 * 60 * 60_000;
+const OWED_MS = 8 * 24 * 60 * 60_000;
 
 /** Follows the replies owed: `moved` says a task conversation was read again. */
 export const makeTaskCommentReplies = Effect.fn("makeTaskCommentReplies")(function* (
@@ -40,8 +41,10 @@ export const makeTaskCommentReplies = Effect.fn("makeTaskCommentReplies")(functi
       });
       if (run?.ended !== true) return;
       // Words the run also owes somebody else, or cut short, are no reply to this comment.
-      const words = run.completed && run.alone ? run.lastWords : undefined;
-      if (words !== undefined && (yield* post(owed, words)) === "open") return;
+      const said = run.completed && run.alone ? run.lastWords : undefined;
+      const { question, rest } = taskQuestionOf(said ?? "");
+      const words = [rest, question ?? ""].filter((part) => part.trim() !== "").join("\n\n");
+      if (words !== "" && (yield* post(owed, words)) === "open") return;
       yield* settle(owed);
     });
 

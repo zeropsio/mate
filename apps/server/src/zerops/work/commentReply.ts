@@ -42,12 +42,16 @@ type MessageRun = NonNullable<Effect.Success<ReturnType<MateEngine["Service"]["r
 
 /**
  * The words to post under the comment: the run's own last words, once it completed for the comment alone. None where
- * a person wrote into its runs or their answer carried them on, as the end may then answer that person instead.
+ * a person wrote into its runs or their answer carried them on, as the end may then answer that person instead, nor
+ * where the agent was never told its last message is posted (a comment an earlier version delivered).
  */
 export const commentReplyWords = (
   run: Pick<MessageRun, "end" | "principal" | "message" | "lastWords">,
 ): string | undefined =>
-  run.end?.kind === "completed" && run.principal.kind === "mate" && run.message?.alone === true
+  run.end?.kind === "completed" &&
+  run.principal.kind === "mate" &&
+  run.message?.alone === true &&
+  run.message.told?.includes(COMMENT_REPLY) === true
     ? run.lastWords?.text
     : undefined;
 

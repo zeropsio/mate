@@ -38,7 +38,8 @@ type ChangeOutcome = Pick<LinkedMate, "appId"> & {
 const clashTurn = (own: OpenChange, side: "draft" | "accepted"): "run" | "wait" | "not-asked" => {
   if (own.next == null) return "run";
   if (side === "accepted" && own.standing?.draft != null) return "wait";
-  if (own.next.who === null) return "wait";
+  // GitHub is disconnected: whoever connects it again goes first, and the clash is judged after.
+  if (own.next.who === null || own.next.who === "structure-writers") return "wait";
   if (own.next.who !== "mate") return "not-asked";
   return own.next.move === "merge-main" ? "run" : "wait";
 };

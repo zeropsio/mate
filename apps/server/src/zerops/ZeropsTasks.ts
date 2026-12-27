@@ -1391,8 +1391,8 @@ export const make = Effect.gen(function* () {
               });
             }
           }
-          // A comment heard on its own gets the words its run ends on as the reply; one joining a run on does not.
-          const comment = change === undefined || atWork(held) ? undefined : commentIdOf(message);
+          // A comment gets the words its run ends on as the reply, queued behind another run too.
+          const comment = change === undefined ? undefined : commentIdOf(message);
           const context = [
             ...words.context,
             ...(comment === undefined ? [] : [COMMENT_REPLY]),

@@ -319,7 +319,8 @@ export const settleBrokenNotice = Effect.fnUntraced(function* (
   )
     return false;
   const verdict = yield* read(notice);
-  if (typeof verdict === "string") return false;
+  // Handed to people after this run failed: it was asked, and the clash still stands.
+  if (typeof verdict === "string" || verdict.settled === "not-asked") return false;
   const result = yield* deliver(
     view.conversationId,
     { _tag: "RecordSettledNotice", item: verdict },

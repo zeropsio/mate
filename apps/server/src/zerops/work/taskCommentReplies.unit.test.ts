@@ -14,7 +14,7 @@ import { makeTaskCommentReplies } from "./taskCommentReplies.ts";
 
 const conversationId = ConversationId.make("tasks");
 
-// witness: apps/server/src/zerops/work/taskCommentReplies.ts | const words = run.completed && run.alone ? run.lastWords : undefined; → const words = run.lastWords;
+// witness: apps/server/src/zerops/work/taskCommentReplies.ts | const said = run.completed && run.alone ? run.lastWords : undefined; → const said = run.lastWords;
 it.effect(
   "WM-TASKREPLY: An automated Mate's last words after a comment on its change are posted under the comment once its run completed, tried again until HQ takes them, and posted once; a run cut or shared with somebody else's words posts nothing; breaks: a person's comment on an automated Mate's change is answered only where nobody of the change reads it",
   () =>
@@ -77,6 +77,10 @@ it.effect(
         posts: [`${post} 503`, `${post} 204`],
         owed: [],
       });
+      const asks = { ...done, lastWords: "It saves the draft.\nQUESTION: Shall it send it too?" };
+      expect((yield* walk([asks], [204])).posts).toEqual([
+        `${post.replace("draft.", "draft.\\n\\nShall it send it too?")} 204`,
+      ]);
       expect(yield* walk([{ ...done, alone: false }], [])).toEqual({ posts: [], owed: [] });
       expect(yield* walk([{ ...done, completed: false }], [])).toEqual({ posts: [], owed: [] });
       expect(yield* walk([on], [])).toEqual({ posts: [], owed: ["c-1"] });
