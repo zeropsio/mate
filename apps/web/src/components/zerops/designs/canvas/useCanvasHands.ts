@@ -232,7 +232,8 @@ const gapEdit = (node: NodeId, property: string, value: number): ScreenEdit => (
   nodes: [node],
   set:
     property === "gap"
-      ? { gap: `${String(value)}px`, "row-gap": null, "column-gap": null }
+      ? // What it takes away first, as a held look lays it on (`styleEdit`).
+        { "row-gap": null, "column-gap": null, gap: `${String(value)}px` }
       : { [property]: `${String(value)}px` },
 });
 
