@@ -73,6 +73,7 @@ it("DG-LOOKS: A call shows its agent a page whole by cat, a loop of cat, sed -n 
     shown("Bash", { command: `cd ${D} && sed -n 1,60p home.html | cut -c1-200` }),
     part,
   );
+  assert.deepStrictEqual(shown("Bash", { command: `cd ${D} && sed -n 1,60p home.html` }), part);
   assert.deepStrictEqual(shown("Bash", { command: `head -40 ${D}/home.html` }), part);
   assert.deepStrictEqual(shown("Bash", { command: `cd ${D}; grep -n 'Words' home.html` }), part);
   // Taken and written back.
