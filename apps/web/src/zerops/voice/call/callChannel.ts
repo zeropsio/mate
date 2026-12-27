@@ -112,7 +112,7 @@ const CAME = [
   "said",
   "failed",
   "looked",
-  /** Its order was held back. */
+  /** What it asked for was not done: an order held back, a Stop or an answer with nothing to take it. */
   "held",
   "hungUp",
   "stopped",
@@ -157,6 +157,8 @@ interface HandOver {
 interface Left {
   readonly handOver: HandOver;
   readonly calledAt: number;
+  /** When it left; `at`: when that was known. */
+  readonly leftAt: number;
   readonly at: number;
 }
 
@@ -355,7 +357,13 @@ export function callChannel({
   /** Given to the voice and not taken by OpenAI yet; `item` where it may be told once more. */
   const given = new Map<
     string,
-    { readonly what: string; readonly length: number; readonly item: ToldNews | null }
+    {
+      readonly what: string;
+      readonly length: number;
+      readonly item: ToldNews | null;
+      /** What the Mate had said by then: while it says nothing more, this is not said. */
+      readonly lines: number;
+    }
   >();
   // What the work does now, until it is made known: the newest alone, never a queue.
   let step: CallNews | null = null;
@@ -472,7 +480,7 @@ export function callChannel({
       kind === "say"
         ? send({ type: "session.commentary.append", delegation_id: null, content })
         : send({ type: "session.thinking.append", delegation_id: null, content });
-    given.set(id, { what, length: content.length, item });
+    given.set(id, { what, length: content.length, item, lines });
   };
 
   /** It is not to be told any more, neither now nor once more. */
@@ -484,10 +492,12 @@ export function callChannel({
 
   /** Refused, a text is told once more, shorter: else the voice would never know of it. */
   const notTaken = (of: string, param: unknown) => {
-    // Where OpenAI does not name the text, it is known only while one alone waits for its word.
-    const id = of === "" && param === "content" && given.size === 1 ? [...given.keys()][0]! : of;
-    const text = given.get(id);
-    if (text === undefined) return;
+    // Another error is no word of a text's length: a session that closes says one of each text on its way.
+    if (param !== "content") return;
+    // Where OpenAI does not name the text, the longest on its way is the one too long.
+    const id = of === "" ? [...given].toSorted(([, a], [, b]) => b.length - a.length)[0]?.[0] : of;
+    const text = id === undefined ? undefined : given.get(id);
+    if (id === undefined || text === undefined) return;
     given.delete(id);
     const { what, length, item } = text;
     const again = item?.shorter === true;
@@ -755,7 +765,7 @@ export function callChannel({
 
   /** Asked for soon after an order left; what one hand-over asks for twice is one request. */
   const rightAfter = ({ at }: HandOver) => {
-    const left = lefts.at(-1)?.at;
+    const left = lefts.at(-1)?.leftAt;
     return left !== undefined && at >= left && at - left < RIGHT_AFTER_MS;
   };
 
@@ -779,11 +789,13 @@ export function callChannel({
         const stopped = stops.length;
         // What they say from its leaving on may ask for the same once more.
         let saidTo = lastWord();
+        let leftAt = calledAt;
         const going = sending.then(() =>
           hands.send(text, callId, () => {
             const instead = heldBack(handOver, text, stopped, turn);
             if (instead === null) {
               saidTo = lastWord();
+              leftAt = clock.now();
               leavesNow = text;
             }
             return instead;
@@ -804,7 +816,7 @@ export function callChannel({
           }
           counted.sent += 1;
           if (rightAfter(handOver)) counted.askedAgain += 1;
-          lefts = [...lefts, { handOver, calledAt, at: clock.now() }].slice(-ORDERS_KEPT);
+          lefts = [...lefts, { handOver, calledAt, leftAt, at: clock.now() }].slice(-ORDERS_KEPT);
           return answer;
         }
         if (answer.it_was !== undefined || isTakenBack(handOver, stopped)) return answer;
@@ -831,7 +843,7 @@ export function callChannel({
           !done.stopped && counted.takenBack > before && hands.running() === null
             ? { stopped: true, was: "the order on its way was taken back, and nothing else runs" }
             : done;
-        comes(handOver, "stopped");
+        comes(handOver, answer.stopped ? "stopped" : "held");
         if (answer.stopped) {
           if (counted.takenBack === before && rightAfter(handOver)) counted.takenBack += 1;
           uses(handOver, null);
@@ -844,7 +856,7 @@ export function callChannel({
         const text = typeof args.text === "string" ? args.text : null;
         const choice = numberOf(args.choice);
         const answer = await hands.answer(choice, text, handOver.heard);
-        comes(handOver, "answered");
+        comes(handOver, answer.answered ? "answered" : "held");
         if (answer.answered) uses(handOver, text ?? String(choice));
         return answer;
       }
@@ -1156,7 +1168,7 @@ export function callChannel({
       }
       // The work's end says it all: what was said along the way is not told beside it.
       if (item.over || (item.kind === "say" && !item.passing))
-        letBe(({ passing }) => passing === true);
+        letBe((each) => each.passing === true);
       // Answered on the screen before it was said, a question is not asked any more.
       if (item.settled !== undefined) letBe(({ waits }) => waits === item.settled);
       // Of two things said along the way only the newer one is told, the older one is known.
@@ -1171,7 +1183,14 @@ export function callChannel({
       closed();
     },
     close: () => (closing ??= finish()),
-    untold: () => (step === null ? news : [...news, step]),
+    untold: () => [
+      // Sent into a line that was going, it was not said: a finished work would stay untold.
+      ...[...given.values()].flatMap(({ what, item, lines: by }) =>
+        item !== null && what !== "taken-over" && by === lines ? [item] : [],
+      ),
+      ...news,
+      ...(step === null ? [] : [step]),
+    ],
     leaving: () => leaving,
     left: () => ({
       talk,
