@@ -13,8 +13,9 @@ import type { FamilySpec } from "./spec.ts";
 /**
  * One page a read asks for: of the application's live work (`live`) or its releases (`releases`),
  * after `before` (a change's number, a release's tag), and of live work only what `since` brought.
- * `live` is the latest merge the asker's detail says live, by its number, which HQ is never sent:
- * a release that lands or rolls back moves it and asks every page again; a merge or a drop does not.
+ * `live` is what the asker's detail says of what is live, which HQ is never sent: the number of the
+ * latest live merge, then of the earlier merges not live yet. A move of it asks every page again; a
+ * merge or a drop does not move it.
  */
 const Owner = Schema.Struct({
   appId: Schema.String,

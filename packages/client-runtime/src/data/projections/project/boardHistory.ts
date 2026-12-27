@@ -5,8 +5,8 @@
  * page of what one release brought while it is picked, and its releases older than the detail's
  * newest ten, ten a page as the reader asks. Each page after the first starts after the last one
  * read. Only a move of what is live reads every page again: a change the detail newly says live (a
- * release landed) or no longer live (a roll back). A merge or a drop moves nothing live, so the
- * pages read stand through it.
+ * release landed, or an older change turned live without one) or no longer live (a roll back). A
+ * merge or a drop moves nothing live, so the pages read stand through it.
  */
 import {
   liveWorkId,
@@ -66,13 +66,19 @@ export function boardHistoryOf(
   page: (owner: string) => PageRead,
 ): { readonly owners: ReadonlyArray<string>; readonly history: BoardHistory } {
   if (detail.changes === undefined) return { owners: [], history: NONE };
-  // The latest merge the detail says live: it moves only as a release lands or rolls back.
+  // The latest merge the detail says live, and the ones merged before it that are not live yet: they
+  // move as a release lands or rolls back, and as an older change turns live with no release.
   let newest: { readonly number: number; readonly at: string } | undefined;
   for (const change of detail.changes) {
     const at = change.mergedAt;
     if (change.work?.state !== "live" || at === null) continue;
     if (newest === undefined || at > newest.at) newest = { number: change.number, at };
   }
+  const held = detail.changes.flatMap(({ number, mergedAt, work }) =>
+    newest !== undefined && mergedAt !== null && mergedAt < newest.at && work?.state !== "live"
+      ? [number]
+      : [],
+  );
   const chain = (
     first: Omit<HqLiveWorkPageAsk, "appId">,
     limit: number,
@@ -99,7 +105,7 @@ export function boardHistoryOf(
   };
   const afterLive = (read: HqLiveWorkPage) =>
     read.of === "live" && read.more > 0 ? read.changes.at(-1)?.number.toString() : undefined;
-  const liveAsk = newest === undefined ? {} : { live: String(newest.number) };
+  const liveAsk = newest === undefined ? {} : { live: [newest.number, ...held].join(" ") };
   const live = chain({ of: "live", ...liveAsk }, key.livePages, afterLive);
   const picked =
     key.since === null

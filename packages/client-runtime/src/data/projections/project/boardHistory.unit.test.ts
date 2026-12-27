@@ -88,3 +88,26 @@ it("PD-LIVESTANDS: A merge asks no page of live work again, so Live's count stan
     stillOut: read([live], false).history.unread,
   }).toEqual({ before: 28, afterMerge: 28, stillOut: undefined });
 });
+
+// witness: packages/client-runtime/src/data/projections/project/boardHistory.ts | live: [newest.number, ...held].join(" ") → live: String(newest.number)
+it("PD-LIVEOLDER: A change merged before the latest live one that turns Live with no new release asks the live work again, so Live's count takes it in, and one that leaves the detail still live asks nothing; breaks: an open Board keeps the old count until a reload", () => {
+  const at = (number: number, state: string) => ({
+    ...change(number),
+    mergedAt: `2026-12-${String(number)}T10:00:00Z`,
+    work: { state },
+  });
+  const asked = (...changes: ReadonlyArray<ReturnType<typeof at>>) =>
+    boardHistoryOf(
+      { appId: "shop", livePages: 1, since: null, releasePages: 0 },
+      { changes, releases: [] },
+      () => ({ kind: "reading" }),
+    ).owners;
+  const held = asked(at(30, "live"), at(28, "merged"), at(27, "live"));
+  const turned = asked(at(30, "live"), at(28, "live"), at(27, "live"));
+  const pushedOut = asked(at(30, "live"), at(28, "live"));
+  const roll = (owners: ReadonlyArray<string>) => owners.join();
+  expect({
+    turnedAsksAgain: roll(turned) !== roll(held),
+    pushedOutAsksAgain: roll(pushedOut) !== roll(turned),
+  }).toEqual({ turnedAsksAgain: true, pushedOutAsksAgain: false });
+});
