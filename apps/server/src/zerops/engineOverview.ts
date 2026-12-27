@@ -338,7 +338,8 @@ export interface EngineChat {
   readonly repos?: ReadonlyArray<Omit<MateAttentionRepo, "threadId">>;
   /** The schedules it proposes on cards nobody set aside, where the attention read them. */
   readonly schedules?: ReadonlyArray<ScheduleProposal>;
-  /** The provider that refused the organization's key in its last ended run, also while the next one runs. */
+  /** The provider that refused the organization's key in its last ended run, also while the next one runs. Dated by when
+   * that run began, as it worked on the key of then. */
   readonly refusedKey?: MateAttentionRefusedKey;
 }
 
@@ -349,7 +350,7 @@ const refusedKeyOf = ({
   const refuser = organizationKeyRefuser(brokeOffLine(lastEnded?.end ?? null));
   return refuser === undefined
     ? {}
-    : { refusedKey: { provider: refuser.id, since: iso(lastEnded?.endedAt ?? updatedAt) } };
+    : { refusedKey: { provider: refuser.id, since: iso(lastEnded?.startedAt ?? updatedAt) } };
 };
 
 /** The view's open questions about a repository's GitHub, which HQ asks whoever may answer. */
