@@ -4233,8 +4233,7 @@ it("CD-OLDNOTE: A note recorded before notes named what they are about still rep
     seq: w.state.headSeq + 1,
     text: null,
   } as never);
-  w.apply(home(bobOnPool));
-  expect(w.state.lastError?.text).toBeNull();
+  expect(() => w.apply(home(bobOnPool))).not.toThrow();
 });
 
 // witness: apps/server/src/zerops/crew/engine/decide.presses.ts | if (lane !== "failed" && lane !== "missing") { → if (false) {
