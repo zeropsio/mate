@@ -82,6 +82,8 @@ export function ScrubField({
   bare = false,
 }: ScrubFieldProps) {
   const [draft, setDraft] = useState<string | null>(null);
+  // While the label is pulled the field reads the value pulled to, as the page shows it.
+  const [pulled, setPulled] = useState<string | null>(null);
   // At rest a figure is rounded for reading; with the caret in it, it is the exact value.
   const [focused, setFocused] = useState(false);
   const field = useRef<HTMLInputElement>(null);
@@ -148,12 +150,14 @@ export function ScrubField({
     const next = steps === 0 ? null : stepped(held.from, steps, step, rules, from);
     if (next === held.last) return;
     held.last = next;
+    setPulled(next);
     onPreview?.(next);
   };
   const endScrub = (set: boolean) => {
     const pull = scrub.current;
     if (pull === null) return;
     scrub.current = null;
+    setPulled(null);
     if (!pull.moved && label === null) {
       field.current?.focus();
       return;
@@ -273,7 +277,14 @@ export function ScrubField({
         placeholder={value === null ? "Mixed" : undefined}
         ref={field}
         spellCheck={false}
-        value={draft ?? (focused || value === null ? shownLength(value) : restLength(value))}
+        value={
+          draft ??
+          (pulled !== null
+            ? restLength(pulled)
+            : focused || value === null
+              ? shownLength(value)
+              : restLength(value))
+        }
       />
       {end == null ? null : (
         // After the value, which starts at the field's other end: showing it moves nothing.
