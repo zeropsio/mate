@@ -1434,7 +1434,6 @@ function wrapThatFills(session: DesignSession, ordered: ReadonlyArray<string>): 
         places: {},
         rows: Object.fromEntries(ordered.map((file, n) => [file, { at: 1, n, wrap }])),
       },
-      held: new Map(),
       heights: session.heights,
     });
     const area = unionOf([

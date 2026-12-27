@@ -64,7 +64,6 @@ export function designScreens(files: ReadonlyMap<string, DesignText>): DesignScr
   const places = placeScreens({
     screens: all.map((file) => ({ file, head: readScreen(files.get(file)!.text).head })),
     manifest,
-    held: new Map(),
   });
   const rest = pagesInOrder(
     all.filter((file) => !slides.includes(file)),

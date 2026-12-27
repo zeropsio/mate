@@ -29,7 +29,7 @@ it("DSG-MANIFEST: design.json reads what it can and leaves the rest at its defau
 });
 
 // witness: packages/shared/src/design/format.ts |     return { width: size.width, height: Math.max(heights.get(file) ?? 0, size.height) }; →     return { width: size.width, height: size.height };
-it("DSG-PLACES: A screen stands at its own place, else where it was already shown, else in its row: each row under the row before it and under what stands in its way, as the screens show, left edges aligned, in its order, a phone screen after its desktop one, a screen without a row yet in the last row; breaks: a page taller than its file says lies under the row below it", () => {
+it("DSG-PLACES: A screen stands at its own place, else in its row: each row under the row before it and under what stands in its way, as the screens show, left edges aligned, in its order, a phone screen after its desktop one, a screen without a row yet in the last row; breaks: a page taller than its file says lies under the row below it", () => {
   const head = (width: number) => ({ title: "", width, height: null });
   const places = placeScreens({
     screens: [
@@ -49,10 +49,6 @@ it("DSG-PLACES: A screen stands at its own place, else where it was already show
         "d.html": { at: 9, n: 0 },
       },
     },
-    held: new Map([
-      ["a.html", { x: 999, y: 999 }],
-      ["b.html", { x: 1600, y: 0 }],
-    ]),
     // a shows 1800 tall, twice what its file says.
     heights: new Map([["a.html", 1800]]),
   });
@@ -60,11 +56,11 @@ it("DSG-PLACES: A screen stands at its own place, else where it was already show
   const second = first + 900 + SCREEN_GAP * 2;
   expect([...places].map(([file, box]) => [file, box.x, box.y])).toEqual([
     ["a.html", 0, 100],
-    ["b.html", 1600, 0],
+    ["b.html", 800 + SCREEN_GAP, second],
     ["c-phone.html", 1440 + SCREEN_GAP, first],
     ["d.html", 0, second],
     ["c.html", 0, first],
-    ["e.html", 800 + SCREEN_GAP, second],
+    ["e.html", 800 + SCREEN_GAP + 390 + SCREEN_GAP, second],
   ]);
 });
 
@@ -83,7 +79,6 @@ it("DSG-PLACES-APART: A screen at a place of its own moves no row it does not li
   const alone = placeScreens({
     screens: screens.slice(0, 3),
     manifest: { ...EMPTY_MANIFEST, rows },
-    held: new Map(),
   });
   const end = 2 * (1440 + SCREEN_GAP) + 40;
   const below = 2 * 900 + SCREEN_GAP * 2 + 400;
@@ -94,7 +89,6 @@ it("DSG-PLACES-APART: A screen at a place of its own moves no row it does not li
       rows,
       places: { "copy.html": { x: end, y: 0 }, "frame.html": { x: end, y: below } },
     },
-    held: new Map(),
   });
   for (const file of ["a.html", "b.html", "c.html"])
     expect(places.get(file)).toEqual(alone.get(file));
@@ -103,7 +97,6 @@ it("DSG-PLACES-APART: A screen at a place of its own moves no row it does not li
   const inWay = placeScreens({
     screens: screens.slice(0, 4),
     manifest: { ...EMPTY_MANIFEST, rows, places: { "copy.html": { x: 200, y: 950 } } },
-    held: new Map(),
   });
   expect(inWay.get("a.html")!.y).toBe(0);
   expect(inWay.get("c.html")!.y).toBe(950 + 900 + SCREEN_GAP * 2);
@@ -149,7 +142,6 @@ it("DSG-NO-OVERLAP: In a tidied design no two screens, versions or pages of the 
         },
       ],
     },
-    held: new Map(),
     heights: new Map(files.map(([file, , height]) => [file, height])),
   });
   // Each as it shows, with its name's strip above it.
@@ -226,7 +218,7 @@ it("DSG-STAND-STILL: What a person puts down stands where they put it and moves 
     "c.html": { at: 2, n: 0 },
     "d.html": { at: 2, n: 1 },
   };
-  const before = { screens, manifest: { ...EMPTY_MANIFEST, rows }, held: new Map() };
+  const before = { screens, manifest: { ...EMPTY_MANIFEST, rows } };
   const was = placeScreens(before);
   const standing = (after: typeof before, moved: string) => {
     const now = placeScreens({ ...after, manifest: keepStanding(before, after) });
@@ -246,7 +238,6 @@ it("DSG-STAND-STILL: What a person puts down stands where they put it and moves 
     {
       screens: [...screens, box],
       manifest: { ...before.manifest, places: { "box.html": { x: -100, y: 1000 } } },
-      held: new Map(),
     },
     "box.html",
   );

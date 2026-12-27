@@ -1867,8 +1867,6 @@ export function createDesignSession(
     );
     return waiting.length === 0 ? NO_WAITING_HANDS : waiting;
   };
-  /** Places already shown, so a new screen never moves another. */
-  const held = new Map<string, Point>();
 
   /** A component's card is titled by its name: its file names no title. */
   const cards = new WeakMap<ScreenTree, ScreenTree>();
@@ -2380,7 +2378,7 @@ export function createDesignSession(
                 ] as const;
               }),
             );
-      const laid = layDesign({ screens: heads, manifest, held, heights: roomy });
+      const laid = layDesign({ screens: heads, manifest, heights: roomy });
       const places =
         still === null ? laid.screens : standingStill(laid.screens, still.places, heights);
       // Versions without a place follow their screen: the canvas never holds them.
@@ -2720,12 +2718,6 @@ export function createDesignSession(
         heights,
         (extra.working ?? before.working) ? before : null,
       );
-      // A place a person gave stays shown though a design.json comes without it; a screen in its
-      // row moves as the rows above it grow.
-      for (const [file, box] of places) {
-        if (manifest.places[file]) held.set(file, { x: box.x, y: box.y });
-        else held.delete(file);
-      }
       let selection = extra.selection ?? before.selection;
       // The chosen elements' looks go with their names: a choice named anew is the same choice,
       // measured as it was until its frame measures it again (the side sheet never waits on it).
@@ -3363,12 +3355,6 @@ export function createDesignSession(
           ? { undo: rest, redo: [...state.redo, inverse].slice(-HISTORY_HELD) }
           : { redo: rest, undo: [...state.undo, inverse].slice(-HISTORY_HELD) },
       );
-      // A place this takes away is the person's own word: nothing keeps the page there (`held` is
-      // for a design.json that comes without a place they gave).
-      if (files.includes(MANIFEST_FILE)) {
-        const { places } = readManifest(after.get(MANIFEST_FILE)?.text ?? null);
-        for (const file of held.keys()) if (!places[file]) held.delete(file);
-      }
       // What moved is seen where it went; a page taken away leaves the view on what stands.
       const placesBefore = state.places;
       queue(undos.map((one) => ({ ...one, change: inverse.id })));
@@ -4793,8 +4779,6 @@ export function createDesignSession(
         const flow = options?.flow ?? [];
         const unplace = [...(options?.unplace ?? []), ...flow];
         if (!state.mayEdit || (moves.size === 0 && unplace.length === 0)) return;
-        for (const [file, at] of moves) held.set(file, at);
-        for (const file of unplace) held.delete(file);
         if (options?.glide) glide();
         const at = Date.now();
         // Placed by hand, the rest stands where it stands; a tidy lays them all anew.
@@ -4845,17 +4829,10 @@ export function createDesignSession(
               return text === undefined ? [] : [{ file, head: headOf(file, text) }];
             },
           );
-        // What the canvas held of the places the act puts is the act's, never where they stood.
-        const stood = new Map(
-          [...held].filter(([file]) => after.places[file] === before.places[file]),
+        return keepStanding(
+          { screens: laid(new Map()), manifest: before, heights },
+          { screens: laid(made), manifest: after, heights },
         );
-        const kept = keepStanding(
-          { screens: laid(new Map()), manifest: before, held: stood, heights },
-          { screens: laid(made), manifest: after, held: stood, heights },
-        );
-        for (const [file, at] of Object.entries(kept.places))
-          if (after.places[file] === undefined) held.set(file, at);
-        return kept;
       },
       changeManifest: (change, options) => {
         get().changeDesign({

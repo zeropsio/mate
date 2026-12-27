@@ -1320,19 +1320,3 @@ it("PPL-UNDOSAID: Ana deletes a line, takes it back and deletes it again with â‡
   store.getState().redoChange();
   expect(said()).toEqual({ made: [], gone });
 });
-
-// witness: apps/web/src/components/zerops/designs/designSession.ts |         for (const file of held.keys()) if (!places[file]) held.delete(file); â†’         void places;
-it("PPL-UNDOPLACE: Ana pulls a page that never had a place of its own and takes it back before her Mate says a word: the page stands where it stood at once; breaks: her undo of a pulled page shows only once the Mate has answered, and not at all while it is away", () => {
-  const mates = designMates({ [HOME]: PAGE, "design.json": "{}" }, ["juno"], {
-    later: () => {},
-    lateMs: () => 1,
-    twice: () => false,
-  });
-  const { store } = canvas(mates.get("juno")!);
-  const at = () => store.getState().places.get(HOME);
-  const stood = at();
-  store.getState().placeScreens(new Map([[HOME, { x: 360, y: 144 }]]));
-  expect(at()).toMatchObject({ x: 360, y: 144 });
-  store.getState().undoChange();
-  expect(at()).toEqual(stood);
-});

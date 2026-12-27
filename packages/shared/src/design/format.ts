@@ -785,12 +785,12 @@ export const placeScreens = (input: Parameters<typeof layDesign>[0]): ReadonlyMa
  * screen with neither place nor row yet (its row not written) goes on in the last row. A page of
  * the app with no screen stands at its own place, or with none in a line of its own after the
  * rest. A component's card with no place stands in a line of its own under all of it: opening one
- * moves nothing. `held` keeps a place already shown, so a design.json written without it moves nothing.
+ * moves nothing. A place is design.json's alone: its Mate keeps a person's place against an
+ * agent's write made on a copy without it (`fileOps`, by entries).
  */
 export const layDesign = (input: {
   readonly screens: ReadonlyArray<{ readonly file: string; readonly head: ScreenHead }>;
   readonly manifest: DesignManifest;
-  readonly held: ReadonlyMap<string, Point>;
   readonly heights?: ReadonlyMap<string, number>;
 }): { readonly screens: ReadonlyMap<string, Box>; readonly live: ReadonlyMap<string, Box> } => {
   const files = input.screens.map((screen) => screen.file);
@@ -897,7 +897,7 @@ export const layDesign = (input: {
   const own: string[] = [];
   for (const screen of input.screens) {
     if (versions.has(screen.file)) continue;
-    const at = input.manifest.places[screen.file] ?? input.held.get(screen.file);
+    const at = input.manifest.places[screen.file];
     const spot = input.manifest.rows[screen.file];
     if (at) {
       placed.set(screen.file, { ...at, ...sizeOfFile(screen.file) });
