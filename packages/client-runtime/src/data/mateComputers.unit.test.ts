@@ -9,7 +9,7 @@ import { hqMateComputersScope } from "./families/hqMateComputers.ts";
 import { runningScope } from "./families/process.ts";
 import { projectServicesDemand, projectServicesScope } from "./families/service.ts";
 import { holdMateComputers } from "./mateComputers.ts";
-import { mateRow } from "./projections/mate/index.ts";
+import { mateContainerVerbs, mateRow } from "./projections/mate/index.ts";
 import { hqToldComputers } from "./projections/mate/mateComputer.ts";
 import { ownListingNeeded, projectContainers } from "./projections/mate/mateContainers.ts";
 import { makeAccountStore, readsOfState, type AccountStore } from "./store.ts";
@@ -113,6 +113,22 @@ it("ST-COMPUTERS-TOLD: A Mate's link takes its container's states from HQ while 
   });
   for (const input of graceOver(store.state())) store.dispatch(input);
   expect(told()).toEqual({});
+});
+
+// witness: packages/client-runtime/src/data/projections/mate/mateComputer.ts | row.kind !== "known" || serviceStands(row.value.status) === serviceStands(hq); → true;
+it("ST-COMPUTERS-VERBS: The verbs on a placed Mate's container are HQ's own, and none while Zerops' row of it stands elsewhere than HQ's word; breaks: a page offers a Restart HQ refuses, or one HQ meant for the state before", () => {
+  const store = account();
+  const verbs = () => mateContainerVerbs.derive(readsOfState(store.state()), ORG);
+  expect(verbs()).toEqual({});
+  seedMateComputers(store, ORG, { m: "ACTIVE", other: "ACTIVE" }, "ACTIVE", ["restart", "stop"]);
+  expect(verbs()).toEqual({ m: ["restart", "stop"] });
+  seedMateComputers(store, ORG, { m: "SCALING" }, "ACTIVE", ["restart", "stop"]);
+  expect(verbs()).toEqual({ m: ["restart", "stop"] });
+  // Zerops' row of it is still ACTIVE.
+  seedMateComputers(store, ORG, { m: "FAILED" }, "ACTIVE", ["restart", "stop"]);
+  expect(verbs()).toEqual({ m: [] });
+  computers(store, { m: "ACTIVE" });
+  expect(verbs()).toEqual({ m: [] });
 });
 
 const NOW = Date.parse("2026-12-23T12:00:00Z");

@@ -2,6 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "~/components/ui/button";
+import type { MatePresses } from "~/zerops/mateRecovery.logic";
 import { useAccountOperations } from "~/zerops/accountOperations";
 import { isTabShown, subscribeTabShown } from "~/zerops/browserSignals";
 import { useOwner, type Placement } from "~/zerops/recoveryOutcomes";
@@ -13,12 +14,12 @@ import {
 
 export function RecoveryItems({
   items,
-  onRetry,
+  presses,
   actions = true,
 }: {
   readonly items: ReadonlyArray<Placement>;
   readonly actions?: boolean;
-  readonly onRetry?: ((action: "start" | "restart") => void) | undefined;
+  readonly presses?: MatePresses | undefined;
 }) {
   const operations = useAccountOperations();
   const { owner, registry } = useOwner();
@@ -44,12 +45,14 @@ export function RecoveryItems({
               {outcome.retry.label}
             </Button>
           ) : null}
-          {actions && outcome.retry.action?.kind === "submit" && onRetry !== undefined ? (
-            <Button size="sm" variant="ghost" onClick={() => onRetry(invocation.action)}>
+          {actions &&
+          outcome.retry.action?.kind === "submit" &&
+          presses?.[invocation.action] !== undefined ? (
+            <Button size="sm" variant="ghost" onClick={presses[invocation.action]}>
               {outcome.retry.label}
             </Button>
           ) : null}
-          {actions && onRetry === undefined ? (
+          {actions && presses === undefined ? (
             <Link to="/mate/$projectId" params={{ projectId: invocation.projectId }}>
               Open {invocation.name}
             </Link>

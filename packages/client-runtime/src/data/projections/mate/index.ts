@@ -58,7 +58,7 @@ import { PROJECT_SERVICES } from "../../families/service.ts";
 import { placedMateName } from "./mateName.ts";
 import { mateStopStanding } from "./mateState.ts";
 import { mateStoppedBy, type MateStoppedBy } from "./mateStoppedBy.ts";
-import { mateComputerOf } from "./mateComputer.ts";
+import { mateComputerOf, placedComputers, verbsTaken } from "./mateComputer.ts";
 import { mateAwake } from "./mateUp.ts";
 import { projectMatesOf } from "./projectMates.ts";
 import { engineConversationId, type EngineConversationKey } from "../../families/mateEngine.ts";
@@ -931,6 +931,20 @@ export const mateOwnerless: Projection<MateProjectKey, boolean> = {
   name: "mateOwnerless",
   keyOf: ({ orgId, projectId }) => `${orgId}/${projectId}`,
   derive: (read, key) => read.derived(hqProjectPerson, key)?.owned === false,
+  equals: sameValue,
+};
+
+/** The verbs HQ takes on each placed Mate's container (`restart`, `stop`), by project. */
+export const mateContainerVerbs: Projection<
+  string,
+  Readonly<Record<string, ReadonlyArray<string>>>
+> = {
+  name: "mateContainerVerbs",
+  keyOf: (orgId) => orgId,
+  derive: (read, orgId) =>
+    Object.fromEntries(
+      placedComputers(read, orgId).map((computer) => [computer.id, verbsTaken(read, computer)]),
+    ),
   equals: sameValue,
 };
 

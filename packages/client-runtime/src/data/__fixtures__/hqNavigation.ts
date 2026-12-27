@@ -470,6 +470,7 @@ export function seedMateComputers(
   orgId: string,
   states: Readonly<Record<string, string>>,
   project = "ACTIVE",
+  offers?: ReadonlyArray<string>,
 ): void {
   const scope = hqMateComputersScope(orgId);
   const step = (event: StreamEvent) =>
@@ -488,7 +489,11 @@ export function seedMateComputers(
     rows: Object.entries(states).map(([id, status]) => ({
       family: "hqMateComputers",
       id,
-      value: { id, project, containers: [{ id: `zcp-${id}`, status }] },
+      value: {
+        id,
+        project,
+        containers: [{ id: `zcp-${id}`, status, ...(offers === undefined ? {} : { offers }) }],
+      },
       revision: { kind: "hq", incarnation: "test", revision: ++computersRevision },
     })),
     removals: [],

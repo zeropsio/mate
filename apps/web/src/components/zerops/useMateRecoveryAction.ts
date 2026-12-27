@@ -4,8 +4,11 @@ import { readerReach } from "@t3tools/client-runtime/data/projections/mate";
 import { Atom } from "effect/reactivity";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { useRecoveryCommand, useRecoveryFeedback } from "~/zerops/recoveryOutcomes";
+import type { MatePresses } from "~/zerops/mateRecovery.logic";
 import { RecoveryItems } from "./RecoveryOutcomes";
 import { mateProjectChangeOf } from "@t3tools/client-runtime/data";
+import { useZeropsContainers } from "~/zerops/zeropsContainers";
+import { useMateStates } from "./mateActions/useMateStates";
 import { mateProjectChangeLine } from "./SidebarMateRow.logic";
 import { Text } from "~/components/ui/text";
 import { Button } from "~/components/ui/button";
@@ -34,9 +37,14 @@ export function useMateWriteAccess(projectId: string | null) {
   return { rows, candidate, writes, said: reach.said };
 }
 
-/** The same admitted platform operations used by the menu, from the disconnected Mate's notice. */
+/**
+ * The same admitted platform operations used by the menu, from the disconnected Mate's notice:
+ * `presses` holds the verbs its state offers (`mateState`), and is absent for a person who may
+ * not work on it or while HQ carries one out.
+ */
 export function useMateRecoveryAction(projectId: string | null) {
   const { candidate, writes } = useMateWriteAccess(projectId);
+  const stateOf = useMateStates(useZeropsContainers().levels);
   const command = useRecoveryCommand("recovery");
   const { items } = useRecoveryFeedback(projectId);
   const mateOperation = mateProjectChangeOf(candidate?.project.hq?.operation);
@@ -47,24 +55,30 @@ export function useMateRecoveryAction(projectId: string | null) {
       ? undefined
       : mateProjectChangeLine(mateOperation);
   const busy = mateOperation?.open === true || pressing;
-  const act =
-    candidate?.service === undefined || !writes || mateOperation?.open === true
-      ? undefined
-      : async (action: "start" | "restart") => {
-          if (candidate.service === undefined) return;
-          await command(
-            {
-              key: candidate.key,
-              projectId: candidate.project.id,
-              serviceId: candidate.service.id,
-              status: candidate.service.status,
-              name: candidate.project.name,
-            },
-            action,
-          );
-        };
+  const pressesOf = (): MatePresses | undefined => {
+    const service = candidate?.service;
+    if (candidate === undefined || service === undefined) return undefined;
+    if (!writes || mateOperation?.open === true) return undefined;
+    const { verbs } = stateOf(candidate);
+    const press = (action: "start" | "restart") => () =>
+      void command(
+        {
+          key: candidate.key,
+          projectId: candidate.project.id,
+          serviceId: service.id,
+          status: service.status,
+          name: candidate.project.name,
+        },
+        action,
+      );
+    return {
+      ...(verbs.start ? { start: press("start") } : {}),
+      ...(verbs.restart ? { restart: press("restart") } : {}),
+    };
+  };
+  const presses = pressesOf();
   return {
-    act,
+    presses,
     busy,
     feedback:
       line !== undefined
@@ -75,16 +89,18 @@ export function useMateRecoveryAction(projectId: string | null) {
               variant: line.kind === "mate-change-failed" ? "error" : "remark",
               children: line.text,
             }),
-            act !== undefined && mateOperation?.kind === "mate_start" && standing?.kind === "failed"
+            presses?.start !== undefined &&
+              mateOperation?.kind === "mate_start" &&
+              standing?.kind === "failed"
               ? createElement(
                   Button,
-                  { size: "sm", variant: "ghost", onClick: () => void act("start") },
+                  { size: "sm", variant: "ghost", onClick: presses.start },
                   "Try again",
                 )
               : null,
           )
         : items.length === 0
           ? null
-          : createElement(RecoveryItems, { items, onRetry: act }),
+          : createElement(RecoveryItems, { items, presses }),
   };
 }

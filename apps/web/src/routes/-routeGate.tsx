@@ -151,8 +151,8 @@ export function RouteGateWords({
 
 /**
  * Each verb once. Start and Restart run in place, as the menu's recovery does
- * (`useMateRecoveryAction`), their outcome under the buttons; where the viewer may not run them
- * (Read only, No access, no service row) they, and Enable, send the person to the projects screen.
+ * (`useMateRecoveryAction`), their outcome under the buttons; where they are not offered
+ * (Read only, No access, no service row, HQ takes none now) they, and Enable, send the person to the projects screen.
  */
 function RouteGateActions({
   phrase,
@@ -167,7 +167,7 @@ function RouteGateActions({
   const tryMateAgain = useTryMateAgain();
   const recovery = useMateRecoveryAction(projectId);
   // While an outcome stands, its own Try again is the verb (`RecoveryItems`).
-  const act = recovery.feedback === null ? recovery.act : undefined;
+  const presses = recovery.feedback === null ? recovery.presses : undefined;
   const askAgain = askAgainLabel(phrase.actions);
   const openInZerops = projectId !== null && phrase.actions.includes("open-in-zerops");
   const containerAction = phrase.actions.includes("start")
@@ -175,15 +175,16 @@ function RouteGateActions({
     : phrase.actions.includes("restart")
       ? "restart"
       : null;
+  const press = containerAction === null ? undefined : presses?.[containerAction];
   const toProjects = phrase.actions.some(
     (action) =>
       action === "go-to-projects" ||
-      ((action === "start" || action === "restart") && recovery.act === undefined) ||
+      ((action === "start" || action === "restart") && recovery.presses?.[action] === undefined) ||
       action === "enable" ||
       (action === "open-in-zerops" && projectId === null),
   );
   if (
-    (containerAction === null || act === undefined) &&
+    press === undefined &&
     !openInZerops &&
     !toProjects &&
     recovery.feedback === null &&
@@ -192,13 +193,8 @@ function RouteGateActions({
     return null;
   return (
     <>
-      {containerAction === null || act === undefined ? null : (
-        <Button
-          disabled={recovery.busy}
-          onClick={() => void act(containerAction)}
-          size="sm"
-          variant="secondary"
-        >
+      {containerAction === null || press === undefined ? null : (
+        <Button disabled={recovery.busy} onClick={press} size="sm" variant="secondary">
           {mateRecoveryActionLabel(containerAction, recovery.busy)}
         </Button>
       )}

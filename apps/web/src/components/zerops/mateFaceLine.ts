@@ -146,6 +146,7 @@ export function useMateFaceLine<T extends CandidateRow>({
     coming,
     deletionGoing: deleting,
     placementKnown: placedKnown,
+    taken: [],
     viewer: null,
   });
   const hqPeople = useHqProjectPerson(candidate.project.id);

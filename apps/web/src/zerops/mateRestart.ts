@@ -16,10 +16,14 @@ import { randomUUID } from "~/lib/utils";
 import { useAccountOperations } from "./accountOperations";
 import { MateRestartError } from "./mateRestartRefusal";
 import { restartRefusal } from "./mateNoticeVoice";
-import { useAccountData } from "./accountData";
+import { mateContainerVerbs } from "@t3tools/client-runtime/data/projections/mate";
+import { Atom } from "effect/reactivity";
+import { useAccountData, useProjection } from "./accountData";
 import { useHeldZeropsDetailCandidates } from "./useZeropsCandidates";
 import { intendContainer } from "./zeropsContainers";
 import { noticeDoor } from "~/lib/notices";
+
+const NO_VERBS_TAKEN = Atom.make<ReturnType<typeof mateContainerVerbs.derive>>({});
 
 interface RestartTarget {
   /** The Mate's container. */
@@ -51,18 +55,21 @@ export function useRestartMate(): (target: RestartTarget) => Promise<void> {
 
 /**
  * Brings back a Mate whose container failed, by its service. Answers false for a container that
- * has not failed — its *Try now* is the link's own retry — and for one the listing does not hold.
+ * has not failed (its *Try now* is the link's own retry), one HQ takes no restart of now, and one
+ * the listing does not hold.
  */
 export function useReviveFailedMate(): (serviceId: string | undefined) => boolean {
   const rows = useHeldZeropsDetailCandidates();
   const operations = useAccountOperations();
   const { orgId } = useAccountData();
+  const taken = useProjection(mateContainerVerbs, orgId, NO_VERBS_TAKEN);
   return useCallback(
     (serviceId) => {
       if (serviceId === undefined || orgId === null) return false;
       const candidate = rows.find((row) => row.service?.id === serviceId);
       if (candidate?.service === undefined) return false;
       if (restartWay(candidate.service.status) !== "hq") return false;
+      if (!(taken[candidate.project.id] ?? []).includes("restart")) return false;
       intendContainer(candidate.key, { kind: "restart" });
       // A restart HQ took is said by its row from navigation, on every device; one it did not is
       // said here, as the menu says it.
@@ -80,6 +87,6 @@ export function useReviveFailedMate(): (serviceId: string | undefined) => boolea
         });
       return true;
     },
-    [rows, operations, orgId],
+    [rows, operations, orgId, taken],
   );
 }

@@ -964,11 +964,20 @@ export const HqAppRepositories = Schema.Struct({
   ),
 });
 export type HqAppRepositories = typeof HqAppRepositories.Type;
-/** One Mate's project and its Mate containers, each status in Zerops' own word. */
+/**
+ * One Mate's project and its Mate containers, each status in Zerops' own word. `offers` is what HQ
+ * takes of a container as it stands (`restart`, `stop`); absent where HQ takes neither.
+ */
 export const HqMateComputer = Schema.Struct({
   id: Schema.String,
   project: Schema.String,
-  containers: Schema.Array(Schema.Struct({ id: Schema.String, status: Schema.String })),
+  containers: Schema.Array(
+    Schema.Struct({
+      id: Schema.String,
+      status: Schema.String,
+      offers: Schema.optionalKey(Schema.Array(Schema.String)),
+    }),
+  ),
 });
 export type HqMateComputer = typeof HqMateComputer.Type;
 /**

@@ -257,6 +257,18 @@ const HQ_STOPPED = new Map<string, string>([
   ],
 ]);
 
+/** A stop or start that met a service of the project on its way elsewhere (HQ's `busy`), by kind. */
+const BUSY: ReadonlyMap<string, string> = new Map([
+  [
+    "mate_stop",
+    "A service in its project is changing in Platform, so the stop did not finish. Stop it again once that is done.",
+  ],
+  [
+    "mate_start",
+    "A service in its project is changing in Platform, so the start did not finish. Start it again once that is done.",
+  ],
+]);
+
 /**
  * The failure in words, one form per origin: Zerops' refusal with Zerops' own sentence as sent (its
  * code where it gave none), a failed Zerops process and HQ's own stop each as their sentence, and a
@@ -273,6 +285,7 @@ export function operationFailureWords(failure: HqOperationFailure, kind: string)
   if (failure.origin === "zerops_process")
     return PROCESS_FAILED.get(failure.code) ?? `Zerops could not finish it: ${failure.code}`;
   if (failure.origin === "hq") {
+    if (failure.code === "busy" && BUSY.has(kind)) return BUSY.get(kind)!;
     const deployTokenWords = DEPLOY_TOKEN_STOPPED.get(failure.code);
     const words = deployTokenWords ?? HQ_STOPPED.get(failure.code) ?? `It stopped: ${failure.code}`;
     const restart =

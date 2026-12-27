@@ -1,5 +1,5 @@
 import { prefersReducedMotion } from "~/lib/reducedMotion";
-import { mateRecoveryActionLabel, voiceVerbs } from "~/zerops/mateRecovery.logic";
+import { mateRecoveryActionLabel, voiceVerbs, type MatePresses } from "~/zerops/mateRecovery.logic";
 import type { WebMateVoice as MateVoice } from "~/zerops/mateNoticeVoice";
 import {
   connectionBannerCopy,
@@ -59,7 +59,7 @@ export function mateVoiceBannerItem(input: {
   readonly voice: MateVoice;
   readonly onRetry: () => void;
   readonly projects: ReactElement;
-  readonly onContainerAction?: ((action: "start" | "restart") => void) | undefined;
+  readonly presses?: MatePresses | undefined;
   readonly busy?: boolean;
   readonly projectUrl?: string;
   readonly recoveryFeedback?: ReactNode;
@@ -75,11 +75,12 @@ export function mateVoiceBannerItem(input: {
     };
   if (voice.surface !== "banner" || voice.text === null) return null;
   const { container: containerAction, askAgain } = voiceVerbs(voice.actions);
+  const press = containerAction === null ? undefined : input.presses?.[containerAction];
   const openInZerops = voice.actions.includes("open-in-zerops") && input.projectUrl !== undefined;
   const toProjects = voice.actions.some(
     (action) =>
       action === "go-to-projects" ||
-      ((action === "start" || action === "restart") && input.onContainerAction === undefined) ||
+      ((action === "start" || action === "restart") && input.presses?.[action] === undefined) ||
       action === "enable" ||
       (action === "open-in-zerops" && !openInZerops),
   );
@@ -109,20 +110,12 @@ export function mateVoiceBannerItem(input: {
               </>
             ),
         }),
-    ...(askAgain !== null ||
-    toProjects ||
-    openInZerops ||
-    (containerAction !== null && input.onContainerAction !== undefined)
+    ...(askAgain !== null || toProjects || openInZerops || press !== undefined
       ? {
           actions: (
             <>
-              {containerAction === null || input.onContainerAction === undefined ? null : (
-                <Button
-                  variant="primary"
-                  disabled={input.busy}
-                  size="md"
-                  onClick={() => input.onContainerAction?.(containerAction)}
-                >
+              {containerAction === null || press === undefined ? null : (
+                <Button variant="primary" disabled={input.busy} size="md" onClick={press}>
                   {mateRecoveryActionLabel(containerAction, input.busy)}
                 </Button>
               )}

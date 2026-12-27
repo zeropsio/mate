@@ -83,6 +83,7 @@ it("MN10: A Mate the person may see but not open offers no verb, not even a rest
     coming: undefined,
     deletionGoing: false,
     placementKnown: false,
+    taken: ["restart", "stop"],
     viewer: { role: "READ_ONLY", visibility: "listed", offers: undefined, handsOver: false },
   });
   expect(verbs).toMatchObject({ start: false, restart: false });
@@ -552,6 +553,7 @@ it("MN254: A Mate container on a project HQ holds no record of offers Set up Mat
       coming: undefined,
       deletionGoing: false,
       placementKnown: true,
+      taken: ["restart", "stop"],
       viewer: { role: "READ_ONLY", visibility: "open", offers: undefined, handsOver: false },
     }).menu,
   ).toBe("outside");

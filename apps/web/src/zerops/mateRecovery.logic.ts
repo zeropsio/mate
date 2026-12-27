@@ -4,6 +4,9 @@ import type { ReactNode } from "react";
 
 import type { WebMateVoice } from "./mateNoticeVoice";
 
+/** The container verbs a surface may press, each the press itself. */
+export type MatePresses = Partial<Record<"start" | "restart", () => void>>;
+
 /**
  * Stage and retained conversation use the same verb for a container recovery press: it starts or
  * restarts the container, and says so — beside *Try now*, which only asks again, a restart called
@@ -45,7 +48,7 @@ export interface MateAwayLine {
 
 export function mateAwayLine(input: {
   readonly voice: WebMateVoice;
-  readonly onContainerAction: ((action: "start" | "restart") => void) | undefined;
+  readonly presses: MatePresses | undefined;
   readonly busy: boolean;
   readonly onRetry: () => void;
 }): MateAwayLine | null {
@@ -53,13 +56,13 @@ export function mateAwayLine(input: {
   if (voice.surface === "none" || voice.text === null) return null;
   const words = (voice.headline ?? voice.text).replace(/(?<!\.)\.$/u, "");
   const { container, askAgain } = voiceVerbs(voice.actions);
-  const act = input.onContainerAction;
-  if (container !== null && act !== undefined)
+  const press = container === null ? undefined : input.presses?.[container];
+  if (container !== null && press !== undefined)
     return {
       words,
       press: {
         label: mateRecoveryActionLabel(container, input.busy),
-        onPress: () => act(container),
+        onPress: press,
         busy: input.busy,
       },
     };

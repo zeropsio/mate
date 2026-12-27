@@ -43,6 +43,7 @@ const facts = (over: Partial<MateFacts> = {}): MateFacts => ({
   coming: undefined,
   deletionGoing: false,
   placementKnown: true,
+  taken: ["restart", "stop"],
   viewer: OWNER,
   ...over,
 });
@@ -293,7 +294,7 @@ it("ZV175: Before HQ's first answer, and on a placed Mate whose entry has not ar
 });
 
 // witness: packages/client-runtime/src/data/projections/mate/mateState.ts | (level === undefined || !COMING_UP.has(level.level) || level.overdue), → (level === undefined || !COMING_UP.has(level.level) || true),
-it("ZV160: Restart is offered on an active project and a container that runs or failed unless the platform or our own verb is already bringing it up and has not run past its cap, and Start only on a stopped Mate the platform is not moving; breaks: the menu offers a second Restart while the first is still coming up", () => {
+it("ZV160: Restart is offered where HQ takes it unless the platform or our own verb is already bringing it up and has not run past its cap, and Start only on a stopped Mate the platform is not moving; breaks: the menu offers a second Restart while the first is still coming up", () => {
   const restarts: Readonly<Record<ContainerLevel["level"], boolean>> = {
     unknown: true,
     ready: true,
@@ -316,21 +317,8 @@ it("ZV160: Restart is offered on an active project and a container that runs or 
     expect(mateState(facts({ level: { level, overdue: true } })).verbs.restart).toBe(true);
   }
   expect(mateState(facts({ level: undefined })).verbs.restart).toBe(true);
-  // The platform's word on its container: one that runs or failed, in an ACTIVE project.
-  for (const [project, service, restart] of [
-    ["ACTIVE", "ACTIVE", true],
-    ["ACTIVE", "FAILED", true],
-    ["ACTIVE", "STOPPED", false],
-    ["STOPPED", "ACTIVE", false],
-    ["ACTIVE", "RESTARTING", false],
-  ] as const) {
-    const candidate = {
-      ...RUNNING,
-      project: { ...RUNNING.project, status: project },
-      service: { id: "s-zcp", name: "zcp", status: service },
-    };
-    expect(mateState(facts({ candidate })).verbs.restart).toBe(restart);
-  }
+  expect(mateState(facts({ taken: ["stop"] })).verbs.restart).toBe(false);
+  expect(mateState(facts({ taken: [] })).verbs.restart).toBe(false);
   // A row without `service` has no container in its project.
   const starts: ReadonlyArray<readonly [Partial<ZeropsCandidate>, boolean]> = [
     [{ group: "unavailable", service: { id: "s", name: "zcp", status: "STOPPED" } }, true],
@@ -383,26 +371,20 @@ it("ZV160: Restart is offered on an active project and a container that runs or 
   }
 });
 
-// witness: packages/client-runtime/src/data/projections/mate/mateState.ts | !isStopped(candidate) && → true &&
-it("ZV176: Stop is offered on a running project that holds its Mate container, never where that container is stopped, where the platform is starting or stopping either, or where the project holds no container; breaks: a Mate whose container is stopped offers Stop beside Start", () => {
-  const { service: _service, ...containerless } = RUNNING;
-  for (const [project, service, stop] of [
-    ["ACTIVE", "ACTIVE", true],
-    ["ACTIVE", "FAILED", true],
-    ["ACTIVE", "STOPPED", false],
-    ["ACTIVE", "STOPPING", false],
-    ["ACTIVE", "STARTING", false],
-    ["STOPPED", "STOPPED", false],
-    ["STOPPING", "ACTIVE", false],
-    ["STARTING", "STOPPED", false],
-    ["ACTIVE", undefined, false],
+// witness: packages/client-runtime/src/data/projections/mate/mateState.ts | stop: operates && mate && facts.taken.includes("stop"), → stop: operates && mate,
+it("ZV176: Stop is offered where HQ takes it, whatever the listing says of the container; breaks: a Mate that updates offers a Stop HQ refuses", () => {
+  for (const [service, taken, stop] of [
+    ["ACTIVE", ["restart", "stop"], true],
+    ["CONTAINER_FAILED", ["restart", "stop"], true],
+    ["UPGRADING", [], false],
+    ["STOPPED", [], false],
+    ["ACTIVE", [], false],
   ] as const) {
     const candidate: ZeropsCandidate = {
-      ...containerless,
-      project: { ...RUNNING.project, status: project },
-      ...(service === undefined ? {} : { service: { id: "s-zcp", name: "zcp", status: service } }),
+      ...RUNNING,
+      service: { id: "s-zcp", name: "zcp", status: service },
     };
-    expect(mateState(facts({ candidate })).verbs.stop).toBe(stop);
+    expect(mateState(facts({ candidate, taken })).verbs.stop).toBe(stop);
   }
 });
 

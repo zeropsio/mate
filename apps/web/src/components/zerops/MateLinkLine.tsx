@@ -1,5 +1,5 @@
 /** Recovery actions and optional collapsed diagnostics, aligned below the Mate's state line. */
-import { mateRecoveryActionLabel } from "~/zerops/mateRecovery.logic";
+import { mateRecoveryActionLabel, type MatePresses } from "~/zerops/mateRecovery.logic";
 import { useMateEnable } from "~/components/zerops/useMateEnable";
 import { useMateRecoveryAction } from "~/components/zerops/useMateRecoveryAction";
 import { askAgainLabel, type RouteGatePhrase } from "@t3tools/client-runtime/zerops/environments";
@@ -12,9 +12,6 @@ import { useProjectServices } from "~/zerops/ZeropsAccountData";
 import { inFirstSeenOrder } from "~/zerops/mateArrival";
 import type { ArrivalService } from "~/zerops/mateArrival";
 import { mateLinkProcesses } from "~/zerops/mateLinkProcesses";
-import { useHeldZeropsDetailCandidates } from "~/zerops/useZeropsCandidates";
-import { useZeropsContainers } from "~/zerops/zeropsContainers";
-import { useMateStates } from "./mateActions/useMateStates";
 import { Button } from "../ui/button";
 import { Failure, FailureDetails } from "../ui/failure";
 
@@ -22,9 +19,6 @@ import { ArrivalServices } from "./ZeropsArrivalSteps";
 import { Text } from "~/components/ui/text";
 
 export type Spoken = Exclude<MateVoice, { readonly surface: "none" }>;
-
-/** The container verbs a line may press, each the press itself: those the Mate's state offers. */
-type ContainerActions = Partial<Record<"start" | "restart", () => void>>;
 
 /** The platform's processes under the line, their names in the order first seen. */
 function MateLinkProcesses({
@@ -73,24 +67,13 @@ export function MateLinkProcessesView({
   );
 }
 
-/**
- * A Mate's Start and Restart as its page offers them: its state's verbs (`mateState`), as its menu
- * offers them, to whoever its recovery lets act, and none while that recovery says how a press went.
- */
+/** A Mate's presses as its page offers them: none while its recovery says how a press went. */
 function useContainerActions(projectId: string | null) {
   const recovery = useMateRecoveryAction(projectId);
-  const stateOf = useMateStates(useZeropsContainers().levels);
-  const candidate = useHeldZeropsDetailCandidates().find((row) => row.project.id === projectId);
-  const verbs = candidate === undefined ? undefined : stateOf(candidate).verbs;
-  const act = recovery.feedback === null ? recovery.act : undefined;
-  const containerActions: ContainerActions | undefined =
-    act === undefined || verbs === undefined
-      ? undefined
-      : {
-          ...(verbs.start ? { start: () => void act("start") } : {}),
-          ...(verbs.restart ? { restart: () => void act("restart") } : {}),
-        };
-  return { recovery, containerActions };
+  return {
+    recovery,
+    containerActions: recovery.feedback === null ? recovery.presses : undefined,
+  };
 }
 
 /**
@@ -168,7 +151,7 @@ export function MateLinkLineView({
   enabling,
   inBar = false,
 }: {
-  readonly containerActions?: ContainerActions | undefined;
+  readonly containerActions?: MatePresses | undefined;
   readonly busy?: boolean | undefined;
   readonly onEnable?: (() => void) | undefined;
   readonly enabling?: boolean | undefined;
@@ -222,7 +205,7 @@ export function MateOpeningLine({
   /** Its presses alone, small, on one line, beside words said elsewhere. */
   readonly inBar?: boolean;
   /** The container verbs offered here, each its press; absent, none is. */
-  readonly containerActions?: ContainerActions | undefined;
+  readonly containerActions?: MatePresses | undefined;
   readonly busy?: boolean | undefined;
   /** Sends its Create where its flag reads off; absent for a viewer who may not. */
   readonly onEnable?: (() => void) | undefined;

@@ -10,10 +10,13 @@ import {
   serviceStands,
   serviceStatusOf,
   type ProjectStatus,
+  type ServiceStatus,
 } from "../../../zerops/platformStatus.ts";
+import type { HqMateComputer } from "@t3tools/shared/hqStream";
 import type { ToldComputer } from "../../../zerops/environments/targets.ts";
 import { hqMateComputersScope } from "../../families/hqMateComputers.ts";
 import { placementsScope } from "../../families/hqNavigation.ts";
+import type { PublicRead } from "../../model.ts";
 import type { Projection, ProjectionReads } from "../../store.ts";
 import { sameValue } from "../equal.ts";
 import { scopeFreshness } from "../freshness.ts";
@@ -74,36 +77,64 @@ export function hqComputerOf(read: ProjectionReads, key: MateProjectKey): MateCo
   };
 }
 
+/** What HQ last said of each Mate's computer in the organization. */
+export function placedComputers(
+  read: ProjectionReads,
+  orgId: string,
+): ReadonlyArray<HqMateComputer> {
+  const placed = new Set(read.members(placementsScope(orgId)).ids);
+  return read.members(hqMateComputersScope(orgId)).ids.flatMap((projectId) => {
+    // HQ may take a Mate from a person before it says so of its computer.
+    if (!placed.has(projectId)) return [];
+    const fact = read.fact("hqMateComputers", projectId);
+    if (fact.kind !== "known") return [];
+    return [fact.value];
+  });
+}
+
 /** HQ's states of the organization's Mates' computers by project; none while they are not current. */
 export const hqToldComputers: Projection<string, Readonly<Record<string, ToldComputer>>> = {
   name: "hqToldComputers",
   keyOf: (orgId) => orgId,
   derive: (read, orgId) => {
     if (!read.derived(hqComputersCurrent, orgId)) return NONE_TOLD;
-    const placed = new Set(read.members(placementsScope(orgId)).ids);
     return Object.fromEntries(
-      read.members(hqMateComputersScope(orgId)).ids.flatMap((projectId) => {
-        // HQ may take a Mate from a person before it says so of its computer.
-        if (!placed.has(projectId)) return [];
-        const fact = read.fact("hqMateComputers", projectId);
-        if (fact.kind !== "known") return [];
-        return [
-          [
-            projectId,
-            {
-              project: projectStatusOf(fact.value.project),
-              containers: fact.value.containers.map(({ id, status }) => ({
-                id,
-                status: serviceStatusOf(status),
-              })),
-            },
-          ] as const,
-        ];
-      }),
+      placedComputers(read, orgId).map((computer) => [
+        computer.id,
+        {
+          project: projectStatusOf(computer.project),
+          containers: computer.containers.map(({ id, status }) => ({
+            id,
+            status: serviceStatusOf(status),
+          })),
+        },
+      ]),
     );
   },
   equals: sameValue,
 };
+
+/** Whether Zerops' own row, where one is read, stands where HQ's word does. */
+const standsAlike = (
+  row: PublicRead<{ readonly status: ServiceStatus | ProjectStatus }>,
+  hq: ServiceStatus | ProjectStatus,
+): boolean => row.kind !== "known" || serviceStands(row.value.status) === serviceStands(hq);
+
+/**
+ * The verbs HQ takes on a Mate's container (`restart`, `stop`), as HQ last said them: none while
+ * Zerops' own row of the project or the container stands elsewhere than the state HQ said them for.
+ */
+export function verbsTaken(
+  read: ProjectionReads,
+  { id, project, containers }: HqMateComputer,
+): ReadonlyArray<string> {
+  const container = toldContainer(containers);
+  const holds =
+    container !== undefined &&
+    standsAlike(read.fact("project", id), projectStatusOf(project)) &&
+    standsAlike(read.fact("service", container.id), serviceStatusOf(container.status));
+  return holds ? (container.offers ?? []) : [];
+}
 
 /** Whether one of the services is a container HQ names for the Mate, or HQ names none to tell by. */
 export function hqMayNameContainer(

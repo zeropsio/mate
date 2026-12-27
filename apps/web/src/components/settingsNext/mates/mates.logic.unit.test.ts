@@ -337,6 +337,7 @@ it("SNM3: The tab and Mate page show only the actions offered to the viewer at t
                   coming: undefined,
                   deletionGoing: false,
                   placementKnown: true,
+                  taken: stopped ? [] : ["restart", "stop"],
                   viewer,
                 }),
               },

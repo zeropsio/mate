@@ -65,14 +65,11 @@ export function useSystemComposerBannerItems({
         ? null
         : mateAwayLine({
             voice: mateLinkVoice,
-            onContainerAction:
-              mateRecoveryAction.act === undefined
-                ? undefined
-                : (action) => void mateRecoveryAction.act?.(action),
+            presses: mateRecoveryAction.presses,
             busy: mateRecoveryAction.busy,
             onRetry: retry,
           }),
-    [mateLinkVoice, mateRecoveryAction.act, mateRecoveryAction.busy, recoveryMate.kind, retry],
+    [mateLinkVoice, mateRecoveryAction.presses, mateRecoveryAction.busy, recoveryMate.kind, retry],
   );
   const systemComposerBannerItems = useMemo<ComposerBannerStackItem[]>(() => {
     const items: ComposerBannerStackItem[] = [];
@@ -89,7 +86,7 @@ export function useSystemComposerBannerItems({
       const banner = mateVoiceBannerItem({
         environmentId,
         voice: mateLinkVoice,
-        onContainerAction: mateRecoveryAction.act,
+        presses: mateRecoveryAction.presses,
         busy: mateRecoveryAction.busy,
         recoveryFeedback: mateRecoveryAction.feedback,
         projectUrl: routeMateAt.mate.projectUrl,
@@ -127,7 +124,7 @@ export function useSystemComposerBannerItems({
     healthRead,
     mateProjectId,
     notBuilt,
-    mateRecoveryAction.act,
+    mateRecoveryAction.presses,
     mateRecoveryAction.busy,
     mateRecoveryAction.feedback,
     reconnectWarningGraceElapsed,

@@ -448,3 +448,14 @@ it("PJ141: A Zerops platform error reads as Zerops' fault with the person's proj
   );
   expect(platformErrorLine({ ...stopped, code: "build_failed" }, "continue")).toBeNull();
 });
+
+// witness: packages/client-runtime/src/zerops/hq/operationFailure.ts | if (failure.code === "busy" && BUSY.has(kind)) → if (failure.code === "none" && BUSY.has(kind))
+it("PJ-BUSY-KIND: A Mate's stop and start that met a busy project say their own verb; breaks: a refused Stop says a restart stopped", () => {
+  const words = ["mate_stop", "mate_start", "mate_restart"].map((kind) =>
+    operationFailureWords(failure("hq", "busy"), kind),
+  );
+  expect(new Set(words).size).toBe(3);
+  expect(words[0]).toContain("stop");
+  expect(words[0]).not.toContain("restart");
+  expect(words[1]).not.toContain("restart");
+});

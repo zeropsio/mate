@@ -70,6 +70,8 @@ export interface MateFacts {
   readonly deletionGoing: boolean;
   /** HQ's placement is current: a project it does not place is placed nowhere. */
   readonly placementKnown: boolean;
+  /** The verbs HQ takes on its container now (`mateContainerVerbs`); empty while HQ has not said. */
+  readonly taken: ReadonlyArray<string>;
   /** Who is looking; `null` where the surface does not read them, and then no verb is offered. */
   readonly viewer: MateViewerFacts | null;
 }
@@ -212,20 +214,11 @@ export function mateState(facts: MateFacts): MateState {
       candidate.missingContainer !== true &&
       !inTransition(candidate) &&
       isStopped(candidate),
-    // From a running project only: never beside Start, nor while the platform is moving it.
-    stop:
-      operates &&
-      mate &&
-      candidate.project.status === "ACTIVE" &&
-      candidate.service !== undefined &&
-      !isStopped(candidate) &&
-      !inTransition(candidate),
-    // One that runs, or failed (`restartWay` picks how). Never while the platform or our verb already
-    // brings it up: a restart would race it.
+    stop: operates && mate && facts.taken.includes("stop"),
+    // Never while the platform or our verb already brings it up: a restart would race it.
     restart:
       operates &&
-      candidate.project.status === "ACTIVE" &&
-      ["running", "failed"].includes(serviceStands(candidate.service?.status)) &&
+      facts.taken.includes("restart") &&
       (level === undefined || !COMING_UP.has(level.level) || level.overdue),
     rename: operates && mate && reach === "administer",
     face: edits,

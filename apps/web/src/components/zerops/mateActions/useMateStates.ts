@@ -1,11 +1,15 @@
 /**
  * The one assembler of a Mate's facts (`mateState`) from what the account holds: its listing row,
  * its container's level, its arrival (a shared birth's coming carries it), HQ's deletion of it,
- * HQ's placement and offers, the person's reach on a placed Mate (HQ's), their role on a project HQ
+ * HQ's placement and offers, the verbs HQ takes on its container, the person's reach on a placed Mate (HQ's), their role on a project HQ
  * holds no Mate for, and their visibility. The menu and the Mate's page read each Mate's state through it.
  */
 import { useAtomValue } from "@effect/atom-react";
-import { readerReaches, type MateState } from "@t3tools/client-runtime/data/projections/mate";
+import {
+  mateContainerVerbs,
+  readerReaches,
+  type MateState,
+} from "@t3tools/client-runtime/data/projections/mate";
 import { mateState } from "@t3tools/client-runtime/data/mateState";
 import {
   mateDeletionOfProject,
@@ -29,6 +33,8 @@ import {
 } from "~/zerops/useZeropsCandidates";
 import { useZeropsSession } from "~/zerops/ZeropsSessionProvider";
 
+const NO_VERBS_TAKEN = Atom.make<ReturnType<typeof mateContainerVerbs.derive>>({});
+const NONE_TAKEN: ReadonlyArray<string> = [];
 const NO_REACHES = Atom.make<ReturnType<typeof readerReaches.derive>>({});
 
 /** Each Mate's state, from its container levels by target key (`useZeropsContainers().levels`). */
@@ -45,6 +51,7 @@ export function useMateStates(
   const orgId = useAccountOrgId();
   // What the person may do on each Mate HQ places, as HQ's entry and role decide it (`mateReach`).
   const reaches = useProjection(readerReaches, orgId, NO_REACHES);
+  const taken = useProjection(mateContainerVerbs, orgId, NO_VERBS_TAKEN);
   // Whether each Mate opens for the person, as HQ says it (`person.entry`); one not judged yet
   // is absent.
   const visibilities = useAtomValue(
@@ -72,6 +79,7 @@ export function useMateStates(
         coming: comingOf(candidate),
         deletionGoing: mateGoing(mateDeletionOfProject(candidate.project)),
         placementKnown,
+        taken: taken[projectId] ?? NONE_TAKEN,
         viewer:
           viewer === null
             ? null
@@ -84,6 +92,6 @@ export function useMateStates(
               },
       });
     },
-    [comingOf, levels, offersOf, placementKnown, reaches, user, viewer, visibilities],
+    [comingOf, levels, offersOf, placementKnown, reaches, taken, user, viewer, visibilities],
   );
 }
