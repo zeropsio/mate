@@ -627,9 +627,13 @@ export function useCanvasHands(
         return;
       }
       hoverAsking = true;
+      const asked = hoverPoint;
       const chain = await port.hit(inScreen(at.file, world));
       hoverAsking = false;
-      if (gesture) return;
+      // The pointer went on while the page answered: asked again where it rests now, never left on
+      // an older place. Off the canvas, nothing is under it.
+      if (hoverPoint !== null && hoverPoint !== asked) queueHover();
+      if (gesture || hoverPoint === null) return;
       const node = pickNode({
         chain: meta ? chain.map((c) => c.node) : pressable(chain, tree, at.box),
         selection: s().selection,
