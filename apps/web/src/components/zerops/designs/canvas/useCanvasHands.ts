@@ -1970,17 +1970,19 @@ export function useCanvasHands(
               screen: target.screen,
               parent: target.parent,
               index: place.index,
-              // Among its own siblings the room they make shows where it goes.
-              line: home ? null : place.line,
-              outline: home ? null : target.box,
+              // Among its own siblings the room they make shows where it goes; a copy's line does,
+              // as the thing itself stays.
+              line: home && !gesture.duplicate ? null : place.line,
+              outline: home && !gesture.duplicate ? null : target.box,
             };
           }
-          // Its siblings make room where it would drop, or close up once it leaves them.
+          // Its siblings make room where it would drop, or close up once it leaves them; for a
+          // copy (⌥) nothing leaves, so they stand still.
           if (origin) {
             const moves = roomOffsets(
               gesture.slots,
-              new Set(gesture.nodes),
-              home && drop ? drop.index : null,
+              gesture.duplicate ? new Set() : new Set(gesture.nodes),
+              home && drop && !gesture.duplicate ? drop.index : null,
               origin.axis,
             );
             const key = JSON.stringify(moves);
