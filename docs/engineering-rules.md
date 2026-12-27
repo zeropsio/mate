@@ -63,18 +63,34 @@ platform outage) is handled as its contract says.
 - **Nothing derivable is committed.** What a check can compute from the tree or its merge base (a
   number, a count, a copy, a list) it computes at both commits and compares; it stores only a
   person's decision, with its reason.
-- **One derivation per verdict.** A domain answer (an owner, a role, an access decision, the state
-  of a change) is computed by the one function that answers it from the object's key and reads its
-  own inputs; a formula fed with inputs its caller picked is not an owner. **The owner answers,
-  the receiver draws:** a verdict crosses a boundary as one closed state with its since and its
-  reason, never as the flags it was computed from, and a surface is drawn from one snapshot its
-  object's owner answers.
-- **An owner closes the raw way.** The owner of a fact, a verdict or a way of doing something (copy
-  to the clipboard, word a time, a tone or a list) exports only the owned way, and the raw way it
-  wraps is closed by construction: not exported past the owner, a type only the owner produces or
-  reads, or a lint on the code's shape (the call, the member, the type) that fails a copy wherever
-  it stands. A list of banned names does not hold: copies come back under new names or none, as an
-  inline expression no name check sees.
+- **One question, one finished answer.** Before you change what a state or a value means, say the
+  question in one sentence ("how did this deploy end?") and find the one file that answers it. Where
+  there is none, or it answers half, finish it there first. The file reads its own inputs, or takes
+  the source's whole record where several callers bring it, never a flag they worked out; a reader
+  asks it and draws what it says. An answer is finished when:
+  1. only its file can make one: private fields in a small Go package, whose zero value (any package
+     can write one) reads as "not known"; in TypeScript a type whose mark is not exported and repeats
+     the answer's word. Past that file nobody reads the raw value (a status word, a nullable field, a
+     flag). Where the compiler cannot close it (SQL, JSON, a browser
+     call), a check on the code's shape does; a sentence or a list of names does not hold;
+  2. it is whole where it is read: which one, what, by whom and why, since when, what comes next.
+     "Not known" is a word of its own, never 0, null, "none" or a failure. A part you miss is added
+     there, never beside it;
+  3. states that meet stand in one table with every cell filled, an act still owed is one of them,
+     and one test walks all cells. A lifecycle's table is its states by its events and crash points,
+     with one writer per move;
+  4. a press or an edit carries what was on screen and only what it changed, and the owner refuses
+     what changed meanwhile;
+  5. the old way goes in the same change; across products it is expand, move, cut, all the same
+     day. A field an installed older version cannot decode without stays, written from the answer and
+     read by nothing new, until no such version runs.
+
+  A role, an access, what a surface offers, a lifecycle and a value read across a border are such
+  answers; a way of doing a thing (copy to the clipboard, word a time) is owned the same way. An
+  answer crosses a border whole, in its own JSON, tested there and back. The compiler does not see SQL
+  names, JSON keys and the texts agents read: search them. To copy: `internal/deployend` in
+  zeropsio/zcp, `packages/client-runtime/src/zerops/model/deployEnd.ts` here.
+
 - **One responsibility.** A function, action or component answers for what it does and nothing
   outside it. It never prepares for, guards against or recovers from what another part's action or
   a person's own choice leads to (a reload, a deploy, a restart, a press): what must hold
@@ -88,17 +104,11 @@ platform outage) is handled as its contract says.
 - **One pattern per kind of problem.** Before building one of these, read its full definition in
   the [pattern rules](pattern-rules.md); a problem that fits none gets its pattern named there
   first, in the same change.
-  - A lifecycle: one closed state stored as one value and one transition table its guards read,
-    proven by one test over every state, event and crash point; never a state implied by flags.
-  - A role or access answer, or what a surface offers: one pure decision function, tested on a
-    table of literals.
   - An asynchronous flow: events with typed receipts; a waiter waits on a trustworthy completion
     event. Where the other side offers none, it polls with a bound, a cancel and an explicit
     timeout outcome.
   - A fact another part needs: one data path from its one owner, in the data-path ledger; no copy
     is kept in sync.
-  - A read across a boundary: the value, absent or unreadable; unreadable is refused where it
-    enters and never becomes 0, null or "none".
   - Shared database capacity: one pool per kind of waiter, chosen by the door that admits the
     work.
   - A list across many owners: one projection of their keys, codes and times; no decision reads
