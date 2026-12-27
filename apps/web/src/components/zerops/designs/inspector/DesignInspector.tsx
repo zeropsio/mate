@@ -83,6 +83,8 @@ export interface DesignInspectorProps {
   readonly gapWhereTheyStand?: () => Promise<LayoutGap | null>;
   /** Where the chosen stand in the window, for what opens beside the panel to stand clear. */
   readonly seenAt?: () => DOMRect | null;
+  /** The choice by ids that a change of the page leaves alone; absent: by its elements' names. */
+  readonly choice?: string | null;
   /** What a use says of a line becomes what its component says, for every use. */
   readonly onWordsEverywhere?: (
     instance: NodeId,
@@ -134,8 +136,9 @@ export function DesignInspector(props: DesignInspectorProps) {
       ? { nodeOf: (node: NodeId) => selection.nodes.get(node) }
       : {}),
   };
-  // A new selection starts every section afresh: a per-side toggle is the selection's own.
-  const key = hands.elements.map((element) => element.node.id).join(" ");
+  // A new selection starts every section afresh: a per-side toggle is the selection's own. The
+  // same one named anew by somebody's change keeps them, and a value being pulled in them.
+  const key = props.choice ?? hands.elements.map((element) => element.node.id).join(" ");
   const section = (name: InspectorSectionId) => {
     switch (name) {
       case "definition":

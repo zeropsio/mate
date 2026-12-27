@@ -2678,6 +2678,9 @@ export function createDesignSession(
         else held.delete(file);
       }
       let selection = extra.selection ?? before.selection;
+      // The chosen elements' looks go with their names: a choice named anew is the same choice,
+      // measured as it was until its frame measures it again (the side sheet never waits on it).
+      let looks = extra.looks ?? before.looks;
       if (extra.selection === undefined && selection.kind === "nodes") {
         const was = before.files.get(selection.screen)?.text;
         const now = files.get(selection.screen)?.text;
@@ -2696,6 +2699,11 @@ export function createDesignSession(
           const same =
             nodes.length === chosen.length && nodes.every((node, at) => node === chosen[at]);
           if (!same) selection = nodes.length > 0 ? { ...selection, nodes } : NOTHING_SELECTED;
+          if (!same)
+            looks = looks.flatMap((look) => {
+              const node = followed.get(look.node);
+              return node === undefined ? [] : [{ ...look, node }];
+            });
         }
       } else if (extra.selection === undefined && selection.kind === "screens") {
         // The same choice stays the same object: a new one reads as a new pick, and brings the
@@ -2741,6 +2749,7 @@ export function createDesignSession(
         places,
         livePlaces,
         selection,
+        looks,
         hover,
       });
     };

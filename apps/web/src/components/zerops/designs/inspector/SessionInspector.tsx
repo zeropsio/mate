@@ -18,7 +18,7 @@ import {
 import { propBindingsOf } from "@t3tools/shared/design/props";
 import { drawnFrom } from "@t3tools/shared/design/system";
 import { readTokens, themeAxes } from "@t3tools/shared/design/tokens";
-import { followNodes, nodeSource, readScreen } from "@t3tools/shared/design/tree";
+import { elementOrder, followNodes, nodeSource, readScreen } from "@t3tools/shared/design/tree";
 import { useMemo, useRef } from "react";
 
 import { LinkLine } from "../code/LinkLine";
@@ -63,6 +63,21 @@ export function SessionInspector() {
   const text = screen === null ? undefined : files.get(screen)?.text;
   const tree = useDesignSession((s) => (screen === null ? null : s.tree(screen)));
   const selected = selection.kind === "nodes" ? selection.nodes : null;
+  // The choice by its elements' ids, which a change by somebody else leaves alone: named anew, it
+  // is the same choice, and a value pulled in its fields goes on (`DesignInspector`'s key).
+  const choice = useDesignSession((s) => {
+    if (selected === null || screen === null) return null;
+    const ids = s.files.get(screen)?.ids;
+    const order = tree === null ? [] : elementOrder(tree);
+    if (ids === undefined || ids.length !== order.length) return null;
+    return selected
+      .map((node) => {
+        const [own = node] = node.split("/");
+        const at = order.indexOf(own);
+        return at < 0 ? node : `${ids[at]!}${node.slice(own.length)}`;
+      })
+      .join(" ");
+  });
   // A loose thing stands where its page stands: its X and Y are the page's on the canvas.
   const looseAt = (axis: "x" | "y") => (s: DesignSession) => {
     const page = loosePageOf(s, selection.kind === "nodes" ? selection : null);
@@ -127,6 +142,7 @@ export function SessionInspector() {
 
   return (
     <DesignInspector
+      choice={choice}
       design={<DesignLevel />}
       drawn={selection.kind === "screens" && text !== undefined && drawnFrom(text) !== null}
       joinSection={<JoinSection />}
