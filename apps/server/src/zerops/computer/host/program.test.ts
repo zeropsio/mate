@@ -176,6 +176,27 @@ it.each(["files", "programs"] as const)(
   },
 );
 
+// witness: apps/server/src/zerops/computer/host/main.ts | const may = () => goesOn() && level.now() !== "files"; → const was = level.now(); const may = () => goesOn() && was !== "files";
+it("YC-LESSEARLY: What was asked for while programs were allowed never starts once the person took them back; breaks: a slow link brings a command to a computer that no longer allows any", async () => {
+  const mac = computer("programs");
+  void mac.start();
+  const session = await mac.link();
+  const sign = NodePath.join(mac.home, "ran");
+  let send = () => {};
+  const asked = refusal(
+    ask(session, "POST", "/runs", (stream) => {
+      stream.write("{");
+      send = () => stream.end(`"line":${JSON.stringify(`touch ${sign}`)}}`);
+    }),
+  );
+  // Its first word is there before the person's no, on the one link that keeps their order.
+  await stateOf(session);
+  expect(await filesOnly(mac.socket)).toEqual({ left: 0, kept: true });
+  send();
+  expect(await asked).toMatchObject({ status: 409, message: FILES_ONLY_WORDS });
+  expect(NodeFS.existsSync(sign)).toBe(false);
+});
+
 // witness: apps/server/src/zerops/computer/host/main.ts | const left = await runs.stopEach(FILES_ONLY_WORDS); → const left = runs.running().length;
 it("YC-LESS: Taking the programs back ends what runs, refuses the rest and holds over a restart, and letting the Mate go on after a Stop gives nothing back; breaks: a Mate's program goes on after the person took that back", async () => {
   const mac = computer("programs");
