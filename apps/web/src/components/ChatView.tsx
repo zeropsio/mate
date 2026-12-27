@@ -505,6 +505,7 @@ import {
   MateServicesTab,
   FilePreviewPanel,
 } from "./ConversationLazyPanels";
+import { DesignHold } from "../zerops/designs/DesignHold";
 import { ChangeCanvasHost } from "./zerops/designs/review/ChangeOnCanvas";
 import { Text } from "~/components/ui/text";
 import { failureWords } from "@t3tools/shared/failureWords";
@@ -6027,6 +6028,15 @@ function ConversationView(props: ChatViewProps) {
       className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden bg-background"
     >
       {rightPanelOpen && !shouldUseRightPanelSheet && !appBarHeads ? panelLayoutControls : null}
+      {/* The design its panel shows is asked for with the conversation, before the panel's code. */}
+      {activeThreadRef !== null &&
+      activeRightPanelSurface?.kind === "design" &&
+      "path" in activeRightPanelSurface ? (
+        <DesignHold
+          environmentId={activeThreadRef.environmentId}
+          path={activeRightPanelSurface.path}
+        />
+      ) : null}
       <div
         className={cn(
           "flex min-h-0 min-w-0 flex-col overflow-x-hidden",

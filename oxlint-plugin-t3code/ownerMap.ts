@@ -375,6 +375,8 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     concept: "a Mate's designs",
     owner: [
       `${WEB}/zerops/designs/useDesign.ts`,
+      // A design's stream held from a conversation's first frame, before its panel's code.
+      `${WEB}/zerops/designs/DesignHold.tsx`,
       // A design as a change's commit holds it, for its review's screens before and after.
       `${WEB}/zerops/designs/useDesignAtRevision.ts`,
       // The Design tab's reads of them, in the shapes its view and the canvas take.
@@ -388,6 +390,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     answer: [
       "useDesigns",
       "useDesign",
+      "DesignHold",
       "useDesignHands",
       "useStopDesignHand",
       "DesignHandStop",

@@ -16,6 +16,7 @@ import {
   type ThreadRightPanelState,
 } from "~/rightPanelStore";
 
+import { DesignHold } from "~/zerops/designs/DesignHold";
 import { MateNotHere } from "~/zerops/designs/useMateAway";
 
 import { LazyDesignPanel, LazyDesignStandIn } from "../ConversationLazyPanels";
@@ -136,6 +137,10 @@ export function useConversationPanelStandIn(
         >
           {design && designTab !== undefined ? (
             <MateNotHere value={designTab.mateAway}>
+              {/* Asked with the conversation, before the canvas's code (`DesignHold`). */}
+              {active !== undefined && "path" in active ? (
+                <DesignHold environmentId={designTab.threadRef.environmentId} path={active.path} />
+              ) : null}
               {/* Its canvas comes in its own time: the stage beside it never waits for it. */}
               <Suspense fallback={<Loading label="The panel" shape="room" />}>
                 <LazyDesignStandIn
