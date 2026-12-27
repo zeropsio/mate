@@ -172,7 +172,6 @@ export const makeGitStatusLocal = (git: GitProcess & GitRemotes & GitStatusBase)
     const numstatEntries = yield* Effect.fromResult(numstatResult);
     const statusStdout = statusResult.stdout;
 
-    let refName: string | null = null;
     let upstreamRef: string | null = null;
     let aheadCount: number | undefined = 0;
     let behindCount = 0;
@@ -181,13 +180,9 @@ export const makeGitStatusLocal = (git: GitProcess & GitRemotes & GitStatusBase)
     const changedFilesWithoutNumstat = new Set<string>();
 
     const statusRecords = statusStdout.split("\0");
+    const refName = yield* git.readStatusBranch(cwd, statusRecords);
     for (let index = 0; index < statusRecords.length; index++) {
       const line = statusRecords[index]!;
-      if (line.startsWith("# branch.head ")) {
-        const value = line.slice("# branch.head ".length).trim();
-        refName = value.startsWith("(") ? null : value;
-        continue;
-      }
       if (line.startsWith("# branch.upstream ")) {
         const value = line.slice("# branch.upstream ".length).trim();
         upstreamRef = value.length > 0 ? value : null;

@@ -166,6 +166,22 @@ export const makeGitProcess = Effect.fnUntraced(function* () {
         result.stdoutTruncated ? `${result.stdout}${OUTPUT_TRUNCATED_MARKER}` : result.stdout,
       ),
     );
+  const readStatusBranch = Effect.fn("readStatusBranch")(function* (
+    cwd: string,
+    records?: readonly string[],
+  ) {
+    const prefix = "# branch.head ";
+    const head = records?.find((line) => line.startsWith(prefix))?.slice(prefix.length);
+    // Git prints the same header for a detached checkout and a branch named (detached).
+    if (head && head !== "(detached)") return head;
+    const result = yield* executeGitWithStableDiagnostics(
+      "GitVcsDriver.statusDetailsRemote.branch",
+      cwd,
+      ["branch", "--show-current"],
+      { fallbackErrorDetail: "Git branch lookup failed." },
+    );
+    return result.stdout.replace(/\n$/, "") || null;
+  });
   const resolveRepositoryPathsUncached = Effect.fn("resolveRepositoryPathsUncached")(function* (
     cwd: string,
   ) {
@@ -200,7 +216,7 @@ export const makeGitProcess = Effect.fnUntraced(function* () {
     const gitCommonDir = yield* fileSystem
       .realPath(resolvedGitCommonDir)
       .pipe(Effect.orElseSucceed(() => resolvedGitCommonDir));
-    const [worktreeRootResult, currentBranchResult] = yield* Effect.all(
+    const [worktreeRootResult, currentBranch] = yield* Effect.all(
       [
         executeGit(
           "GitVcsDriver.resolveRepositoryPaths.worktreeRoot",
@@ -208,12 +224,7 @@ export const makeGitProcess = Effect.fnUntraced(function* () {
           ["rev-parse", "--show-toplevel"],
           { allowNonZeroExit: true },
         ),
-        executeGit(
-          "GitVcsDriver.resolveRepositoryPaths.currentBranch",
-          cwd,
-          ["symbolic-ref", "--quiet", "--short", "HEAD"],
-          { allowNonZeroExit: true },
-        ),
+        readStatusBranch(cwd),
       ],
       { concurrency: 2 },
     );
@@ -226,12 +237,6 @@ export const makeGitProcess = Effect.fnUntraced(function* () {
               : path.resolve(cwd, worktreeRootOutput),
           )
         : null;
-    const currentBranchOutput = currentBranchResult.stdout.trim();
-    const currentBranch =
-      currentBranchResult.exitCode === 0 && currentBranchOutput.length > 0
-        ? currentBranchOutput
-        : null;
-
     return {
       gitCommonDir,
       worktreeRoot,
@@ -281,6 +286,7 @@ export const makeGitProcess = Effect.fnUntraced(function* () {
     runGit,
     runGitStdout,
     runGitStdoutWithOptions,
+    readStatusBranch,
     resolveRepositoryPathsUncached,
     repositoryPathsCache,
     repositoryPathsRefreshCache,

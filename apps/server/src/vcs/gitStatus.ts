@@ -1,12 +1,6 @@
 import * as Effect from "effect/Effect";
-import { GitCommandError } from "@t3tools/contracts";
 import * as GitVcsDriver from "./GitVcsDriver.ts";
-import {
-  gitCommandContext,
-  isMissingGitCwdError,
-  isNonRepositoryGitStderr,
-  isUnbornHeadStderr,
-} from "./gitFailure.ts";
+import { isMissingGitCwdError } from "./gitFailure.ts";
 import { parseUpstreamRefByFirstSeparator, revListCounts } from "./gitOutputParsing.ts";
 import { NON_REPOSITORY_REMOTE_STATUS_DETAILS, isDefaultBranchName } from "./gitDriverLimits.ts";
 import type { GitProcess } from "./gitProcess.ts";
@@ -21,61 +15,25 @@ export const makeGitStatus = (git: GitProcess & GitRemotes) => {
   const { readStatusDetailsLocal } = makeGitStatusLocal({ ...git, ...statusBase });
   const {
     executeGit,
-    executeGitWithStableDiagnostics,
+    readStatusBranch,
     readCurrentUpstreamRef,
     refreshStatusUpstreamIfStale,
     resolveCurrentUpstream,
     resolveDefaultBranchName,
-    runGitStdout,
   } = git;
   const readStatusDetailsRemote = Effect.fn("readStatusDetailsRemote")(function* (
     cwd: string,
     includeAheadOfDefault = true,
   ) {
-    const branchResult = yield* executeGitWithStableDiagnostics(
-      "GitVcsDriver.statusDetailsRemote.branch",
-      cwd,
-      ["rev-parse", "--abbrev-ref", "HEAD"],
-      { allowNonZeroExit: true },
-    ).pipe(
+    const branch = yield* readStatusBranch(cwd).pipe(
       Effect.catchTags({
         GitCommandError: (error) =>
-          isMissingGitCwdError(error) ? Effect.succeed(null) : Effect.fail(error),
+          isMissingGitCwdError(error) || error.reason === "not_a_repository"
+            ? Effect.undefined
+            : Effect.fail(error),
       }),
     );
-
-    if (branchResult === null) {
-      return NON_REPOSITORY_REMOTE_STATUS_DETAILS;
-    }
-    let branch: string | null;
-    if (branchResult.exitCode !== 0) {
-      if (isNonRepositoryGitStderr(branchResult.stderr)) {
-        return NON_REPOSITORY_REMOTE_STATUS_DETAILS;
-      }
-      if (!isUnbornHeadStderr(branchResult.stderr)) {
-        return yield* new GitCommandError({
-          ...gitCommandContext({
-            operation: "GitVcsDriver.statusDetailsRemote.branch",
-            cwd,
-            args: ["rev-parse", "--abbrev-ref", "HEAD"],
-          }),
-          detail: "Git branch lookup failed.",
-          exitCode: branchResult.exitCode,
-          stdoutLength: branchResult.stdout.length,
-          stderrLength: branchResult.stderr.length,
-        });
-      }
-
-      const branchValue = yield* runGitStdout(
-        "GitVcsDriver.statusDetailsRemote.unbornBranch",
-        cwd,
-        ["symbolic-ref", "--quiet", "--short", "HEAD"],
-      );
-      branch = branchValue.trim() || null;
-    } else {
-      const branchValue = branchResult.stdout.trim();
-      branch = branchValue.length > 0 && branchValue !== "HEAD" ? branchValue : null;
-    }
+    if (branch === undefined) return NON_REPOSITORY_REMOTE_STATUS_DETAILS;
     // The status needs only the full upstream ref, so the remote list is read only when the
     // ref cannot be split at its first separator.
     const { upstreamRef: currentUpstreamRef, originDefault } = yield* readCurrentUpstreamRef(cwd);
