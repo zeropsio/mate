@@ -87,7 +87,7 @@ A text in a style carries its one class (\`<h1 class="text-title">\`); a class b
 
 ## Start from a style
 
-\`GET /api/mate/design/styles\` lists the styles; \`/styles/<id>\` gives one whole. Take the style the person names ("in the Kiln style"), maybe a project design with \`"isStyle": true\` in \`design.json\` (copy its \`theme.css\`, \`parts/\` and \`shaders/\`); with none named, the app's look, else the fitting style. Copy its theme whole; read its guidance (Working pages covers forms, tables, dashboards) and sample first.
+\`GET /api/mate/design/styles\` lists the styles; \`/styles/<id>\` gives one whole. Take the style the person names ("in the Kiln style"), maybe a project design with \`"isStyle": true\` in \`design.json\` (copy its \`theme.css\`, \`parts/\` and \`shaders/\`); with none named, the app's look, else the fitting style. Copy its theme whole and put up the frame (below) before you read its guidance (Working pages covers forms, tables, dashboards) and sample.
 
 ## Components
 
@@ -108,11 +108,11 @@ Its attributes are the props: \`a | b\` lists choices, the first the default; \`
 ## Draw in steps the person can watch
 
 1. Frame first, before reading a skill or making a picture: write the screen's head (\`<title>\`, viewport) and its whole frame, every big block with its \`data-name\` and rough size, and save. The person watches the canvas; until a screen is saved it shows them nothing.
-2. Then fill one section at a time, saving after each.
+2. Then one section at a time, top to bottom: each write puts one section in finished where its block stood, the same section of its phone screen with it, and the next follows at once. A script may write a section: only that section, run now, never once the page is whole.
 3. Real words: the product's own names, numbers that add up, never lorem ipsum.
 4. Phone and desktop are two screens: \`home.html\` at 1440 and \`home-phone.html\` at 390, each composed for its width.
 5. Pictures: SVG you draw inline, coloured with the theme's variables; CSS; or files in \`assets/\`. With an image tool of your own, make it once its screen's frame stands, in the design's style at its element's size, into \`assets/\`. No pictures from the network.
-6. Several screens: one after another in the order the person named them, the front page first, each written by a call of its own. Screens that arrive together stand in file order, and the person sees none of them until the last is done.
+6. Several screens: the front page first, the others in the order the person named them. A helper draws its page the same way: frame first, then section after section.
 
 ## Layout grids
 
