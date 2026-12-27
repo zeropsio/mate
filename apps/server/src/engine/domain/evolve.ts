@@ -32,6 +32,7 @@ import {
   helperStillCalls,
   lastSaidOf,
   messageAbout,
+  passedOnAbout,
   runAbout,
   withAbout,
   type ConversationState,
@@ -238,7 +239,7 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
           event.joinsLatest === true ||
           state.runs[event.joins] === undefined
             ? []
-            : runAbout(state.runs[event.joins]!),
+            : passedOnAbout(state.runs[event.joins]!),
         wokeAbout: event.about === undefined ? [] : [event.about],
         folded: [],
         interactionMode: event.interactionMode ?? "default",

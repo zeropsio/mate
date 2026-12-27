@@ -77,6 +77,7 @@ it("RPB-STOP-ORDER: Two messages a Stop took back return to the composer oldest 
   const here = (back: ReadonlyArray<EngineWordsBack>, composerHolds = false) =>
     wordsBackHere({
       composerHolds,
+      composerAimed: false,
       back,
       takenBackHere: new Set(back.map((message) => message.messageId)),
       sentHere: new Set(),
@@ -89,14 +90,27 @@ it("RPB-STOP-ORDER: Two messages a Stop took back return to the composer oldest 
   expect(here([aimed, plain])?.aim).toBeNull();
   // Taken once: the same answer read again changes nothing.
   const takenBackHere = new Set(["m1"]);
-  wordsBackHere({ composerHolds: false, back: [plain], takenBackHere, sentHere: new Set() });
+  wordsBackHere({
+    composerHolds: false,
+    composerAimed: false,
+    back: [plain],
+    takenBackHere,
+    sentHere: new Set(),
+  });
   expect(
-    wordsBackHere({ composerHolds: false, back: [plain], takenBackHere, sentHere: new Set() }),
+    wordsBackHere({
+      composerHolds: false,
+      composerAimed: false,
+      back: [plain],
+      takenBackHere,
+      sentHere: new Set(),
+    }),
   ).toBeNull();
   const refused = [{ messageId: "m3", text: "Start work", withdrawn: false, attachments: [] }];
   expect(
     wordsBackHere({
       composerHolds: true,
+      composerAimed: false,
       back: refused,
       takenBackHere: new Set(),
       sentHere: new Set(["m3"]),
@@ -104,6 +118,7 @@ it("RPB-STOP-ORDER: Two messages a Stop took back return to the composer oldest 
   ).toBeNull();
   const refusedHere = wordsBackHere({
     composerHolds: false,
+    composerAimed: false,
     back: refused,
     takenBackHere: new Set(),
     sentHere: new Set(["m3"]),
@@ -123,7 +138,13 @@ it("RPB-REFUSED-BATCH: Two messages admission refused together both come back, o
   }));
   const sentHere = new Set(["m1", "m2"]);
   const here = (composerHolds: boolean) =>
-    wordsBackHere({ composerHolds, back, takenBackHere: new Set(), sentHere });
+    wordsBackHere({
+      composerHolds,
+      composerAimed: false,
+      back,
+      takenBackHere: new Set(),
+      sentHere,
+    });
   expect(here(true)).toBeNull();
   const both = here(false);
   expect(wordsOf(both?.items ?? [])).toBe("Fix the footer\n\nAlso the header");
@@ -134,12 +155,38 @@ it("RPB-REFUSED-BATCH: Two messages admission refused together both come back, o
   const waiting = new Set(["m1"]);
   const mixed = wordsBackHere({
     composerHolds: false,
+    composerAimed: false,
     back: [...back, stopped],
     takenBackHere: new Set(["m3"]),
     sentHere: waiting,
   });
   expect(wordsOf(mixed?.items ?? [])).toBe("Stop this");
   expect(waiting.has("m1")).toBe(true);
+});
+
+// witness: apps/web/src/components/ChatView.logic.ts | const aim = input.composerAimed ? undefined : commonAim(refused); → const aim = commonAim(refused);
+it("RPB-REFUSED-AIM: Refused words go back with the Draft they were aimed at when every one of them names it and the composer is aimed at none; breaks: a fix asked of Draft #7 goes again as plain words, or a message about something else goes to #7", () => {
+  const about = { kind: "change" as const, appId: "app-1", number: 7 };
+  const message = (messageId: string, aim?: EngineWordsBack["about"]): EngineWordsBack => ({
+    messageId,
+    text: messageId,
+    withdrawn: false,
+    attachments: [],
+    ...(aim === undefined ? {} : { about: aim }),
+  });
+  const aim = (back: ReadonlyArray<EngineWordsBack>, composerAimed = false) =>
+    wordsBackHere({
+      composerHolds: false,
+      composerAimed,
+      back,
+      takenBackHere: new Set(),
+      sentHere: new Set(back.map(({ messageId }) => messageId)),
+    })?.aim;
+  expect(aim([message("m1", about)])).toEqual(about);
+  expect(aim([message("m1", about), message("m2", { ...about })])).toEqual(about);
+  expect(aim([message("m1", about), message("m2")])).toBeUndefined();
+  expect(aim([message("m1", about), message("m2", { ...about, number: 8 })])).toBeUndefined();
+  expect(aim([message("m1", about)], true)).toBeUndefined();
 });
 
 /** A focused button, drawn with a keyboard focus ring or without one. */

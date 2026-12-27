@@ -146,6 +146,7 @@ it("RP-WORDS-AWAY: Words taken back are their conversation's draft's the moment 
   ];
   const here = wordsBackHere({
     composerHolds: false,
+    composerAimed: false,
     back,
     takenBackHere: takenBackIn(key),
     sentHere: new Set(),
@@ -161,6 +162,7 @@ it("RP-WORDS-AWAY: Words taken back are their conversation's draft's the moment 
   expect(
     wordsBackHere({
       composerHolds: true,
+      composerAimed: false,
       back,
       takenBackHere: takenBackIn(key),
       sentHere: new Set(),

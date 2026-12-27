@@ -1300,11 +1300,13 @@ export function turnSendAsk(input: {
  * one taken back from here, and the sends admission refused, together, only while the composer holds
  * nothing. The marks say which messages are this composer's; each is taken once, and a refused send
  * that finds the composer in use keeps its mark until it is empty. `aim`: the Draft the
- * newest taken-back message was aimed at, null when it was aimed at none, absent when none was
- * taken back. Null: nothing goes back here.
+ * newest taken-back message was aimed at, null when it was aimed at none. Refused sends aim a
+ * composer aimed at none where all of them were aimed; absent, the aim stays as it is.
+ * Null: nothing goes back here.
  */
 export function wordsBackHere(input: {
   readonly composerHolds: boolean;
+  readonly composerAimed: boolean;
   readonly back: ReadonlyArray<EngineWordsBack>;
   readonly takenBackHere: MessageMarks;
   readonly sentHere: MessageMarks;
@@ -1322,5 +1324,18 @@ export function wordsBackHere(input: {
   const refused = input.back.filter(
     (back) => !back.withdrawn && input.sentHere.delete(back.messageId),
   );
-  return refused.length === 0 ? null : { items: refused, withdrawn: false };
+  if (refused.length === 0) return null;
+  const aim = input.composerAimed ? undefined : commonAim(refused);
+  return { items: refused, withdrawn: false, ...(aim === undefined ? {} : { aim }) };
+}
+
+/** The one Draft every one of these messages was aimed at. */
+function commonAim(messages: ReadonlyArray<EngineWordsBack>): EngineWordsBack["about"] {
+  const aim = messages[0]?.about;
+  return messages.every(
+    ({ about }) =>
+      about?.kind === aim?.kind && about?.appId === aim?.appId && about?.number === aim?.number,
+  )
+    ? aim
+    : undefined;
 }

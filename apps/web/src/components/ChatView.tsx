@@ -732,10 +732,6 @@ function ConversationView(props: ChatViewProps) {
     (store) => store.getComposerDraft(composerDraftTarget)?.pendingSends,
   );
   const pendingSend = savedSends?.findLast((send) => send.phase !== "failed");
-  const pendingSendNotice =
-    pendingSend?.phase === "recovering"
-      ? "Your draft is saved. Waiting for the conversation history to confirm whether your message arrived."
-      : null;
   const threadShell = useShownThreadShell(routeKind === "server" ? routeThreadRef : null);
   const serverThread = useThread(routeThreadRef, { waitForShell: draftThread !== null });
   const newestRecovered = useSavedSendRecovery(routeThreadRef, savedSends, serverThread?.messages);
@@ -2193,6 +2189,10 @@ function ConversationView(props: ChatViewProps) {
     admissionMate.kind === "mate" ? admissionMate.mate : undefined,
   );
   const pageMateName = admissionMate.kind === "mate" ? admissionMate.mate.name : undefined;
+  const pendingSendNotice =
+    pendingSend?.phase === "recovering"
+      ? `Checking whether ${pageMateName ?? "the Mate"} got your last message. If not, you get it back here.`
+      : null;
   const admissionReach = useProjection(
     readerReach,
     admissionSignersOrgId === null || admissionProject === null
@@ -2248,6 +2248,7 @@ function ConversationView(props: ChatViewProps) {
       composerHasPrompt || composerHasNonPromptContent || promptRef.current.length > 0;
     const here = wordsBackHere({
       composerHolds: composerHeld,
+      composerAimed: composerDrafts().getComposerAim(composerDraftTarget) !== undefined,
       back: wordsBack,
       takenBackHere: takenBackIn(conversationKey),
       sentHere: sentIn(conversationKey),

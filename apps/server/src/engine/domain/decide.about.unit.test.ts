@@ -59,7 +59,7 @@ it("ED-RUNABOUT: A run is known to work on the Draft its message was aimed at, t
   ).toEqual([4]);
 });
 
-// witness: apps/server/src/engine/domain/evolve.ts | : runAbout(state.runs[event.joins]!), → : [],
+// witness: apps/server/src/engine/domain/evolve.ts | : passedOnAbout(state.runs[event.joins]!), → : [],
 it("ED-ABOUTJOINS: A run works on what the run it joins works on, then on what its own messages name, through every run between: a usage resume, a resume of a resume, a restart's continuation, the agent's own turn after a hidden compaction; the agent's own turn that joins the latest run only because it ran last, with no steer or finished result of it to take up, works on none of its Drafts; breaks: a watcher an aimed run on #6 left wakes the agent while the conversation is idle, and its turn names #7, the Draft the run after it worked on", () => {
   const limited = [...aimedRunning(7), signal({ kind: "usage-limit", resetsAt: T0 + MINUTE })];
   const resumed = [...limited, fired("usage-resume", r(1), T0 + MINUTE)];
@@ -368,4 +368,16 @@ it("ED-CONTINUES-LAST: Try again goes on with the run that broke off last, thoug
   expect(play(broke).state.endedRuns).toEqual([r(1), r(3), r(2)]);
   const { state } = play([...broke, send("Try again.", { continues: r(2) })]);
   expect(state.runs[r(4)]).toMatchObject({ joins: r(2) });
+});
+
+// witness: apps/server/src/engine/domain/state.ts | run.end?.kind === "failed" && run.personBody?.delivery.state === "refused" → false
+it("ED-RETRY-REFUSED-ABOUT: Try again on a message refused before its agent started works on the Draft the message was aimed at, also when a try before it was refused too, while the refused run itself names none; breaks: the Mate reworks Draft #7 while its card offers Accept", () => {
+  const refused = (n: number) =>
+    prepared(n, { kind: "failed", reason: "expired-login", refused: true });
+  const once = [send("Fix the footer", { from: aimed(7) }), refused(1)];
+  expect(about(play(once), 1)).toEqual([]);
+  const again = [...once, send("Try again.", { continues: r(1) })];
+  expect(about(play([...again, prepared(2), opened(2), sent(2)]), 2)).toEqual([7]);
+  const twice = play([...again, refused(2), send("Try again.", { continues: r(2) })]);
+  expect(about(twice, 3)).toEqual([7]);
 });

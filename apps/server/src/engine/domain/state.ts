@@ -53,7 +53,7 @@ export const KEPT_ENDED_RUNS = 16;
  * nothing here; a change of meaning alone writes a new word. A word, never a counter: two changes in
  * flight write different words and meet as a conflict.
  */
-export const STATE_EPOCH = "kept-for-open-messages";
+export const STATE_EPOCH = "retry-keeps-refused-aim";
 
 /** A file of the Mate's designs a run's agent changed, and what became of it over the run. */
 export interface RunDrawn {
@@ -162,7 +162,7 @@ export interface RunRecord {
    */
   readonly aimed: ReadonlyArray<AimedMessage>;
   /**
-   * What the run it joins works on (`runAbout`), as it stood when this one was queued; nothing
+   * What the run it joins passes on (`passedOnAbout`), as it stood when this one was queued; nothing
    * when it joins only as the latest that ran (`RunQueued.joinsLatest`).
    */
   readonly joinedAbout: ReadonlyArray<RunDraft>;
@@ -224,6 +224,18 @@ export const runAbout = (
     ),
     run.takenAbout,
   );
+
+/**
+ * What a run that goes on with `run` works on. A message refused before its run began leaves that
+ * run about nothing, but the run that goes on says the message again (`wordsOf`) and works on its Draft.
+ */
+export const passedOnAbout = (run: RunRecord): ReadonlyArray<RunDraft> => {
+  const again =
+    run.end?.kind === "failed" && run.personBody?.delivery.state === "refused"
+      ? messageAbout(run.personBody)
+      : undefined;
+  return again === undefined ? runAbout(run) : withAbout(runAbout(run), [again]);
+};
 
 /**
  * The Draft a person's message names, with its application: the one it was aimed at, or a

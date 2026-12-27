@@ -259,6 +259,57 @@ it("PJ72: A message whose admission was refused before anything ran goes back to
   ]);
 });
 
+// witness: packages/client-runtime/src/data/projections/mateEngine.ts | return again.delivery.state === "refused" ? saidAgain(next, again, runs, items) : again; → return again.delivery.state === "refused" ? undefined : again;
+it("PJ-WORDSBACK-RETRIED: A refused message stands in the conversation, and goes back to no composer, from the moment a Try again carries it; when that try is refused too, only the message goes back, never the press's own words; a slash command, which no try says again, goes back all the same; breaks: a message the agent answered comes back as a draft and is sent twice", () => {
+  const failed = {
+    startedAt: null,
+    end: { kind: "failed" as const, reason: "Claude's sign-in has expired.", next: null },
+  };
+  const refused = { state: "refused" as const, at: null };
+  const standing = (
+    tries: ReadonlyArray<"refused" | "queued" | "delivered">,
+    text = "Fix the footer",
+  ) => {
+    const state = held({
+      runs: [
+        engineRun("thread-ada", 1, failed),
+        ...tries.map((end, index) =>
+          engineRun("thread-ada", index + 2, {
+            joins: `thread-ada/r/${index + 1}` as never,
+            ...(end === "refused" ? failed : {}),
+            ...(end === "queued"
+              ? { state: "queued", startedAt: null, endedAt: null, end: null }
+              : {}),
+          }),
+        ),
+      ],
+      items: [
+        personItem(run1, 1, text, { delivery: refused }),
+        ...tries.map((end, index) =>
+          personItem(`thread-ada/r/${index + 2}`, 1, "Try again.", {
+            seq: index + 2,
+            delivery: end === "refused" ? refused : { state: end, at: null },
+          }),
+        ),
+      ],
+    });
+    return {
+      back: engineWordsBack.derive(readsOfState(state), key).map((message) => message.text),
+      said: thread(state)?.messages.map((message) => message.text),
+      undelivered: thread(state)?.messages.some((message) => "notDelivered" in message),
+    };
+  };
+  const gone = { back: [], said: ["Fix the footer", "Try again."], undelivered: false };
+  expect(standing(["queued"])).toEqual(gone);
+  expect(standing(["delivered"])).toEqual(gone);
+  expect(standing(["refused", "delivered"])).toEqual(gone);
+  expect(standing(["refused"])).toMatchObject({ back: ["Fix the footer"], said: [] });
+  expect(standing(["delivered"], "/review")).toMatchObject({
+    back: ["/review"],
+    said: ["Try again."],
+  });
+});
+
 // witness: packages/client-runtime/src/data/projections/mateEngine.ts | if (item.cut?.part === "text") return []; → if (item.cut?.part === "text") void 0;
 it("PJ-WORDSBACK-WHOLE: A refused message of which only the start was read goes back once its words are read whole; breaks: the composer gets the first 16 KB of a long message and the rest is gone", () => {
   const refused = (cut: object) =>

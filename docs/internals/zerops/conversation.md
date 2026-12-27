@@ -283,9 +283,13 @@ where a test sentence names that row, and updates the row in the same commit.
   or sent. _Why:_ A refused message drawn as "reads it after this step" promised a read that never
   came. _Held by:_ CS-NOT-DELIVERED, PJ-STEER-REFUSED, ED-STEER-REFUSED-WHY
 - Every message a Mate refuses comes back whole to the composer of the browser that sent it, once
-  that composer is empty; several come back together, in their order. _Why:_ Of two refused in one
-  step the second was nowhere. _Held by:_ RPB-REFUSED-BATCH, RP-WORDS-RELOAD, RP-WORDS-MANY,
-  PJ-WORDSBACK-WHOLE
+  that composer is empty; several come back together, in their order. They aim a composer aimed at
+  none at the Draft all of them named. _Why:_ Of two refused in one step the second was nowhere.
+  _Held by:_ RPB-REFUSED-BATCH, RPB-REFUSED-AIM, RP-WORDS-RELOAD, RP-WORDS-MANY, PJ-WORDSBACK-WHOLE
+- Try again on a refused message says it again in the press's turn, on the Draft it was aimed at: the
+  message then stands in the conversation where it was sent and goes back to no composer, unless
+  that try is refused too. _Why:_ It came back as a draft after the agent had answered it, and the
+  Draft offered Accept meanwhile. _Held by:_ PJ-WORDSBACK-RETRIED, ED-RETRY-REFUSED-ABOUT
 - A message sent just before a reload is asked about at the Mate by its own id, and the ask closes
   that id. Taken: it is done with. Not taken: its words return to an empty composer, or wait in a
   bubble of their own beside a newer draft, until the person sends them. _Why:_ A guess from the

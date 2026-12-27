@@ -98,6 +98,7 @@ import { sameValue } from "./equal.ts";
 import { liveRunActivity } from "../liveRunActivity.ts";
 import { requestKindFromRequestType } from "../../pendingRequests.ts";
 import { drawnItemId } from "@t3tools/shared/engineItems";
+import { isSlashCommand } from "@t3tools/shared/userAsk";
 
 const iso = (ms: number | null | undefined) =>
   DateTime.formatIso(DateTime.makeUnsafe(ms === null || ms === undefined ? 0 : ms));
@@ -315,6 +316,33 @@ const withdrawnRun = (run: RunRecord): boolean =>
     ((run.end.by.kind === "person" || run.end.by.kind === "mate") && run.admittedAt === null)) &&
   run.trigger.kind === "person" &&
   run.startedAt === null;
+
+type PersonItem = Extract<Item, { kind: "person" }>;
+
+/** A press that goes on with a run that broke off (Try again, Continue). */
+const goesOnByPress = (run: RunRecord): boolean =>
+  run.trigger.kind === "person" && run.joins !== null;
+
+/**
+ * The press whose turn says a refused message again: the Try again that went on with its run
+ * (`turnRun`), or a later one when that was refused too. None for a slash command, which the engine
+ * never says again (`wordsOf` in the server's `decide.queue.ts`).
+ */
+function saidAgain(
+  turnRun: RunRecord,
+  message: PersonItem,
+  runs: ReadonlyArray<RunRecord>,
+  items: ReadonlyArray<Item>,
+): PersonItem | undefined {
+  if (isSlashCommand(message.text)) return undefined;
+  const next = runs.find((run) => run.joins === turnRun.id && goesOnByPress(run));
+  const again = items.find(
+    (item): item is PersonItem =>
+      item.kind === "person" && next?.trigger.kind === "person" && item.id === next.trigger.itemId,
+  );
+  if (next === undefined || again === undefined) return undefined;
+  return again.delivery.state === "refused" ? saidAgain(next, again, runs, items) : again;
+}
 
 /**
  * Where a person's message enters the conversation's story. The person's own words stand where
@@ -1794,8 +1822,17 @@ function engineThreadOf(
   );
   for (const item of items) {
     if (item.runId !== null && refusedTries.has(item.runId)) continue;
+    const itsRun = runById.get(turnRunOf(item.runId) ?? "");
+    const again =
+      item.kind === "person" &&
+      item.delivery.state === "refused" &&
+      itsRun !== undefined &&
+      !goesOnByPress(itsRun)
+        ? saidAgain(itsRun, item, runs, items)
+        : undefined;
     const opened = messageOf(
-      item,
+      // Said again by a later turn, it arrived as that turn's message did.
+      again === undefined || item.kind !== "person" ? item : { ...item, delivery: again.delivery },
       cardOf,
       neverStarted,
       (runId) => runById.get(runId)?.state === "queued",
@@ -2197,10 +2234,10 @@ export function wordsBackOf(
 ): ReadonlyArray<EngineWordsBack> {
   const id = engineConversationId(key);
   if (read.fact("mateEngineConversation", id).kind !== "known") return NO_WORDS_BACK;
-  const runs = new Map(
-    valuesOf(read, "mateEngineRun", "engineRunsIn", id).map((run) => [run.id as string, run]),
-  );
-  const back = valuesOf(read, "mateEngineItem", "engineItemsIn", id)
+  const every = valuesOf(read, "mateEngineRun", "engineRunsIn", id);
+  const runs = new Map(every.map((run) => [run.id as string, run]));
+  const items = valuesOf(read, "mateEngineItem", "engineItemsIn", id);
+  const back = [...items]
     .sort((left, right) => placeOf(left) - placeOf(right))
     .flatMap((item): EngineWordsBack[] => {
       if (item.kind !== "person" || item.runId === null) return [];
@@ -2229,7 +2266,10 @@ export function wordsBackOf(
       if (run === undefined) return [];
       const withdrawn = withdrawnRun(run);
       const refused = run.state === "ended" && run.startedAt === null && run.end?.kind === "failed";
-      return withdrawn || refused ? [entry(withdrawn)] : [];
+      if (withdrawn) return [entry(true)];
+      // A press's words name nothing of their own: the message it went on with goes back.
+      if (!refused || goesOnByPress(run)) return [];
+      return saidAgain(run, item, every, items) === undefined ? [entry(false)] : [];
     });
   return back.length === 0 ? NO_WORDS_BACK : back;
 }
