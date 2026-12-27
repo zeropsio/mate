@@ -26,6 +26,7 @@ import {
 } from "../frame/protocol";
 import { ownPictures, pageBytes } from "./ownPictures";
 import type { PageStill, PageStills } from "./pageStills";
+import { looseThingOf } from "@t3tools/shared/design/loose";
 import { groundOf, pageTheme } from "./ground";
 import { FAILS_GIVEN_UP, PICTURE_BYTES, stillNeed, stillWidths } from "./stillNeed";
 import { watchViewMoving } from "./viewMoving";
@@ -1011,7 +1012,12 @@ export function createPageStills(store: DesignSessionStore): PageStillsMaker {
       // Read once a text: the stage asks every page still without a picture at each drawing.
       const known = grounds.get(screen);
       if (known && known.text === text && known.shown === state.screenTheme) return known.ground;
-      const ground = groundOf({ tree: state.tree(screen), text }, colours.of, state.screenTheme);
+      const tree = state.tree(screen);
+      // A thing lying loose stands on no ground of its own (`looseThingOf`): the canvas shows.
+      const loose = tree !== null && looseThingOf(tree, state.files.get("theme.css")?.text ?? null);
+      const ground = loose
+        ? "transparent"
+        : groundOf({ tree, text }, colours.of, state.screenTheme);
       grounds.set(screen, { text, shown: state.screenTheme, ground });
       return ground;
     },

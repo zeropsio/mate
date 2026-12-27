@@ -252,3 +252,15 @@ it("DSG-DARK-ROOT: A theme's block for its dark theme that says more than variab
     true,
   ]);
 });
+
+// witness: packages/shared/src/design/compose.ts | const loose = component === null && looseThingOf(source.tree, input.design.theme) !== null; → const loose = false;
+it("DSG-LOOSE-BARE: A thing lying loose on the canvas is drawn on no ground of its own, its page see-through, while a page with one smaller box in it keeps its paper; breaks: an ellipse drawn on the ground stands on a square of the design's paper", () => {
+  const page = (box: string) =>
+    `<!doctype html>\n<title>Ellipse</title>\n<meta name="viewport" content="width=120, height=80" />\n<body class="bg-white">\n  <div class="${box} rounded-[50%] bg-stone-200"></div>\n</body>\n`;
+  const loose = compose(page("absolute left-0 top-0 h-[80px] w-[120px]")).document;
+  expect(loose).toMatch(/<html[^>]* data-loose/u);
+  expect(loose).toMatch(/<body[^>]*style="background:transparent"/u);
+  const framed = compose(page("absolute left-0 top-0 h-[40px] w-[60px]")).document;
+  expect(framed).not.toMatch(/data-loose/u);
+  expect(framed).not.toMatch(/background:transparent/u);
+});

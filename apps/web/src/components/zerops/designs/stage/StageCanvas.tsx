@@ -4,6 +4,7 @@
  * view in the same task the world's transform is written in, so a picture and a live page never
  * part by a pixel.
  */
+import { looseThingOf } from "@t3tools/shared/design/loose";
 import { use, useEffect, useRef } from "react";
 
 import {
@@ -88,9 +89,11 @@ function pagesOf(
   const farOut = state.view.zoom * scale < FAR_OUT;
   const k = glide ? easeOut((now - glide.at) / SCREENS_GLIDE_MS) : 1;
   const pages: StagePage[] = [];
+  const theme = state.files.get("theme.css")?.text ?? null;
   for (const screen of state.screens) {
     const box = screenBox(state, screen);
     if (!box) continue;
+    const tree = state.tree(screen);
     const from = k < 1 ? glide?.from.get(screen) : undefined;
     const at = from
       ? { ...box, x: from.x + (box.x - from.x) * k, y: from.y + (box.y - from.y) * k }
@@ -118,6 +121,8 @@ function pagesOf(
       // Its own ground stands under its picture too: a first picture fades in over the page's
       // colour, never over the canvas's.
       ground: groundOf(screen),
+      // A thing lying loose is no page: no edge round it (its ground is none: `stills.ground`).
+      ...(tree !== null && looseThingOf(tree, theme) !== null ? { bare: true as const } : {}),
       // A frame that stands seen covers it; one let go of no longer does, gone or not yet. While a
       // zoom holds the frames as a picture, or far out but for the page typed in, those a dragged
       // colour shows on, those a walk draws in now and those showing empty blocks by name, each

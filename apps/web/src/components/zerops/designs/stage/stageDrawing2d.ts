@@ -44,12 +44,14 @@ export function createStageDrawing2d(canvas: HTMLCanvasElement): StageDrawing | 
       const w = page.box.width * z;
       const h = page.box.height * z;
       if (x > width || y > height || x + w < 0 || y + h < 0) continue;
-      // The edge, one canvas pixel outside it.
-      pen.fillStyle = edge;
-      pen.fillRect(x - scale, y - scale, w + 2 * scale, scale);
-      pen.fillRect(x - scale, y + h, w + 2 * scale, scale);
-      pen.fillRect(x - scale, y, scale, h);
-      pen.fillRect(x + w, y, scale, h);
+      // The edge, one canvas pixel outside it; none round a thing lying loose.
+      if (!page.bare) {
+        pen.fillStyle = edge;
+        pen.fillRect(x - scale, y - scale, w + 2 * scale, scale);
+        pen.fillRect(x - scale, y + h, w + 2 * scale, scale);
+        pen.fillRect(x - scale, y, scale, h);
+        pen.fillRect(x + w, y, scale, h);
+      }
       if (page.covered) {
         pen.clearRect(x, y, w, h);
         // Seen live, its picture that follows stands at once: the same pixels.

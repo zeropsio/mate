@@ -138,7 +138,8 @@ function frameRuntime(
   // A component the design does not have draws as a named placeholder, so a typo is seen.
   const hitStyle = document.createElement("style");
   hitStyle.textContent =
-    "html{background:Canvas}" +
+    // A loose thing's page (`data-loose`) stands on no ground: the canvas shows through it.
+    "html:not([data-loose]){background:Canvas}" +
     "[data-mate-missing]{display:flex!important;align-items:center;justify-content:center;min-width:120px;min-height:40px;padding:8px 12px;border:1px dashed #e5267a;border-radius:6px;background:rgb(229 38 122/0.06);color:#c21d66;font:500 12px/16px ui-sans-serif,system-ui,sans-serif}" +
     "[data-mate-missing]>*{display:none!important}" +
     "[data-mate-missing]::before{content:attr(data-mate-missing)}" +

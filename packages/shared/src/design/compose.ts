@@ -26,6 +26,7 @@ import { applyEffects, effectsHolder } from "./shaders/effects.ts";
 import { paintRuntimeScript } from "./shaders/runtime.ts";
 import { MASK_ATTRIBUTE } from "./naming.ts";
 import { readTokens, themeAxes, themedValue } from "./tokens.ts";
+import { looseThingOf } from "./loose.ts";
 import { isElement, readScreenSource, standsWide } from "./tree.ts";
 
 type Element = DefaultTreeAdapterTypes.Element;
@@ -156,6 +157,9 @@ export interface ComposedScreen {
   /** Every instance on the screen with the part that drew its elements: a press on one selects the instance. */
   readonly drawnBy: ReadonlyMap<NodeId, string>;
 }
+
+/** On a loose thing's page's `<html>`: it stands on no ground of its own. */
+export const LOOSE_ATTRIBUTE = "data-loose";
 
 /** Where the canvas draws an instance's empty place for content: a spot to drop a component into. */
 export const EMPTY_PLACE_ATTRIBUTE = "data-empty-place";
@@ -529,9 +533,18 @@ export const composeScreen = (input: ComposeInput): ComposedScreen => {
     ...sheets.filter((sheet): sheet is string => sheet !== null),
   ].join("\n");
 
+  // A thing lying loose on the canvas (`looseThingOf`) stands on no paper of its own: its page is
+  // see-through, the html's ground too (`data-loose`), in a frame, a picture and an export alike.
+  const loose = component === null && looseThingOf(source.tree, input.design.theme) !== null;
+  const bodyAttrs = (bodyElement?.attrs ?? []).map((attribute) =>
+    loose && attribute.name === "style"
+      ? { ...attribute, value: `${attribute.value.replace(/;?\s*$/u, ";")}background:transparent` }
+      : attribute,
+  );
+  if (loose && !bodyAttrs.some((attribute) => attribute.name === "style"))
+    bodyAttrs.push({ name: "style", value: "background:transparent" });
   const bodyAttributes: Record<string, string> = {};
-  for (const attribute of bodyElement?.attrs ?? [])
-    bodyAttributes[attribute.name] = attribute.value;
+  for (const attribute of bodyAttrs) bodyAttributes[attribute.name] = attribute.value;
   // Code the page names rides at the body's end, so a page changed in place gets its new text too.
   const code = codeFiles
     .map((file) => {
@@ -561,6 +574,7 @@ export const composeScreen = (input: ComposeInput): ComposedScreen => {
     (attribute) => !(attribute.name.startsWith("data-") && shownAxes.has(attribute.name.slice(5))),
   );
   if (input.showTheme) htmlAttributes.push({ name: "data-theme", value: input.showTheme });
+  if (loose) htmlAttributes.push({ name: LOOSE_ATTRIBUTE, value: "" });
   for (const [axis, value] of Object.entries(input.showAxes ?? {})) {
     if (value) htmlAttributes.push({ name: `data-${axis}`, value });
   }
@@ -589,7 +603,7 @@ export const composeScreen = (input: ComposeInput): ComposedScreen => {
       : `<style>${input.built.replace(/<\/style/gi, "<\\/style")}</style>`,
     ...headKept,
     "</head>",
-    `<body${attributesText(bodyElement?.attrs ?? [])}>${body}${
+    `<body${attributesText(bodyAttrs)}>${body}${
       painted
         ? `<script>${paintRuntimeScript(input.moving === true).replace(/<\/script/gi, "<\\/script")}</script>`
         : ""

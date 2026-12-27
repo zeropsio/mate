@@ -5,7 +5,7 @@
  */
 import { createContext, memo, use, useEffect, useLayoutEffect, useRef, useState } from "react";
 
-import type { ComposedScreen } from "@t3tools/shared/design/compose";
+import { LOOSE_ATTRIBUTE, type ComposedScreen } from "@t3tools/shared/design/compose";
 import type { Box, DesignText, NodeId, Point, ScreenTree } from "@t3tools/shared/design/model";
 import { readScreen } from "@t3tools/shared/design/tree";
 
@@ -581,11 +581,17 @@ export const ScreenFrame = memo(function ScreenFrame({
     rewatch.current();
   }, [composed, animate, marked, screen, store, text]);
 
+  // A loose thing's page is see-through: its frame takes the scheme its page is shown in, so the
+  // browser paints no ground of its own behind a page whose scheme differs from the app's.
+  const shownData = htmlDataOf(composed.document);
   const at = {
     width: place.width,
     height,
     transform: `translate(${place.x}px, ${place.y}px)`,
     transition: glide ? `transform ${String(SCREENS_GLIDE_MS)}ms ease-out` : undefined,
+    ...(LOOSE_ATTRIBUTE in shownData
+      ? { colorScheme: shownData["data-theme"] === "dark" ? "dark" : "light" }
+      : {}),
   };
   return (
     <>

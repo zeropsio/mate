@@ -19,6 +19,8 @@ export interface StagePage {
   readonly still: PageStill | undefined;
   /** Its live page stands over it: only its edge is drawn here. */
   readonly covered: boolean;
+  /** A thing lying loose, no page: no edge is drawn round it. */
+  readonly bare?: true;
   /** The ground its page paints (`groundOf`): what stands in its place until its picture comes. */
   readonly ground: StageColour;
   /** Close up, the part in sight its live page drew sharp (`closePieces.ts`), over its frame. */
@@ -466,11 +468,11 @@ export function createStageDrawing(
       const marks = marksOf(page);
       if (page.piece) piecesDrawn.add(page.screen);
       if (tangled.has(page.screen)) {
-        if (!page.covered) ordered.push({ box: page.box, mode: 0 });
+        if (!page.covered && !page.bare) ordered.push({ box: page.box, mode: 0 });
         ordered.push(...marks);
         continue;
       }
-      edges.push({ box: page.box, mode: 0 });
+      if (!page.bare) edges.push({ box: page.box, mode: 0 });
       for (const mark of marks) {
         if (mark.mode === 1) grounds.push(mark);
         else if (mark.mode === 2) pictures.push(mark);
