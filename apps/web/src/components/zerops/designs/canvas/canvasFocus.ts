@@ -314,7 +314,7 @@ export function takesKeysOnArrival(stage: HTMLElement): boolean {
   if (!(active instanceof HTMLElement) || active === document.body || active.contains(stage))
     return true;
   if (isTyping(active)) return !navigator.userActivation.hasBeenActive;
-  return designRoomOf(stage).contains(active) || active.closest('[role="tablist"]') !== null;
+  return designRoomOf(stage).contains(active) || active.closest('[data-slot="tab-strip"]') !== null;
 }
 
 /** Enter or Escape in a one-line field keeps or drops what was typed, and then the canvas has the keys. */
