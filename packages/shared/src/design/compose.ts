@@ -37,10 +37,11 @@ type TextNode = DefaultTreeAdapterTypes.TextNode;
 /** Where a node of the file stands in the page: `<button data-node="n12">`. */
 export const NODE_ATTRIBUTE = "data-node";
 /**
- * Which element of the design it is, by the id every Mate knows it by (`<button data-id="s:…">`):
- * the same element in every text, wherever it went.
+ * Which element of the design it is, by the id every Mate knows it by (`<button data-node-id="s:…">`):
+ * the same element in every text, wherever it went. A name of its own: a page's own `data-id`, a
+ * list's rows for its script, is no element's id here.
  */
-export const ID_ATTRIBUTE = "data-id";
+export const ID_ATTRIBUTE = "data-node-id";
 /** Set on an instance whose part uses itself, at the place the drawing stopped: names that part. */
 export const PART_CYCLE_ATTRIBUTE = "data-part-cycle";
 

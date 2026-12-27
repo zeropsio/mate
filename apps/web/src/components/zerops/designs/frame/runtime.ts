@@ -438,14 +438,14 @@ function frameRuntime(
   };
 
   /**
-   * The page's elements by their design id as the page stood before this change (`data-id`): the
+   * The page's elements by their design id as the page stood before this change (`data-node-id`): the
    * morph pairs by them, so a thing that went elsewhere is the same node moved there, and only an
    * id not there before enters, only one gone leaves. Pairing by look is for elements without ids.
    */
   let byId = new Map<string, Element>();
   /** The ids the page holds after this change: one of them left over somewhere is moved later. */
   let idsWanted = new Set<string>();
-  const idOf = (node: Node) => (node instanceof Element ? node.getAttribute("data-id") : null);
+  const idOf = (node: Node) => (node instanceof Element ? node.getAttribute("data-node-id") : null);
   /** Dropped where it stands, unless it is wanted elsewhere in the page: then it is moved there. */
   const letGo = (parent: Node, gone: Node, log: MorphLog | null) => {
     const id = idOf(gone);
@@ -996,14 +996,14 @@ function frameRuntime(
     template.innerHTML = message.body;
     const log: MorphLog | null = marked ? { added: [], changed: [], typed: [], gone: [] } : null;
     byId = new Map(
-      Array.from(body.querySelectorAll("[data-id]"), (element) => [
-        element.getAttribute("data-id")!,
+      Array.from(body.querySelectorAll("[data-node-id]"), (element) => [
+        element.getAttribute("data-node-id")!,
         element,
       ]),
     );
     idsWanted = new Set(
-      Array.from(template.content.querySelectorAll("[data-id]"), (element) =>
-        element.getAttribute("data-id")!,
+      Array.from(template.content.querySelectorAll("[data-node-id]"), (element) =>
+        element.getAttribute("data-node-id")!,
       ),
     );
     morphChildren(body, template.content, log);
