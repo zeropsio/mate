@@ -135,6 +135,27 @@ export function holdStage(store: DesignSessionStore, stage: HTMLElement): () => 
   };
   room.addEventListener("focusin", given);
   room.addEventListener("change", given);
+  // A page's frame holds the keys only while a field of this person is open in it: whichever way
+  // the field ends (left, taken away, its element drawn anew) or never opens, the canvas has them.
+  const inFrame = () => {
+    const at = document.activeElement;
+    return at instanceof HTMLIFrameElement && stage.contains(at);
+  };
+  let checking = 0;
+  const keysBack = () => {
+    cancelAnimationFrame(checking);
+    // A frame after: a field that is opening is said open by then.
+    checking = requestAnimationFrame(() => {
+      if (store.getState().editingText === null && inFrame()) stage.focus({ preventScroll: true });
+    });
+  };
+  const onFrameFocus = (event: FocusEvent) => {
+    if (event.target instanceof HTMLIFrameElement) keysBack();
+  };
+  stage.addEventListener("focusin", onFrameFocus);
+  const unfollow = store.subscribe((state, before) => {
+    if (before.editingText !== null && state.editingText === null) keysBack();
+  });
   let pressedHere = false;
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.code === "Tab") pressedHere = true;
@@ -162,6 +183,9 @@ export function holdStage(store: DesignSessionStore, stage: HTMLElement): () => 
     stage.removeEventListener("pointerdown", onLeft);
     room.removeEventListener("focusin", given);
     room.removeEventListener("change", given);
+    stage.removeEventListener("focusin", onFrameFocus);
+    unfollow();
+    cancelAnimationFrame(checking);
   };
 }
 
