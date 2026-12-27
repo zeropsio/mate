@@ -110,7 +110,7 @@ import {
   wordsChangedHere,
   wordsEverywhere,
 } from "./instanceSets";
-import { loosePageOf } from "./loosePages";
+import { loosePageOf, thingChosen } from "./loosePages";
 import { addScreen, copyScreens } from "./screenCopies";
 import { focusCanvas, focusProperties, focusProperty } from "./canvasFocus";
 
@@ -1828,7 +1828,10 @@ export const CANVAS_ACTS: ReadonlyArray<CanvasAct> = [
     run: (store) => {
       const session = store.getState();
       if (session.selection.kind === "screens") {
-        copyScreens(store, session.selection.screens);
+        const { screens } = session.selection;
+        // Loose things are copied where they stand, as one is (`duplicateNodes`); pages beside.
+        const loose = screens.every((screen) => thingChosen(session, [screen]) !== null);
+        copyScreens(store, screens, loose ? (_, place) => place : undefined);
         return;
       }
       return duplicateNodes(store);
