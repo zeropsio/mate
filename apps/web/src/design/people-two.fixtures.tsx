@@ -216,6 +216,8 @@ export function twoPeople(kind: TwoPeopleKind): { readonly sides: ReadonlyArray<
       twice: () => chance() < TWICE,
       // `?writes=<ms>`: each Mate answers its canvas's writes that late (a busy or a gone Mate).
       ...(writes > 0 ? { answerMs: writes } : {}),
+      // `?gather=1`: what reaches a Mate meanwhile comes to it together (a change and its undo).
+      gathers: new URLSearchParams(globalThis.location?.search ?? "").get("gather") === "1",
     },
   );
   const sides = seats.map(({ name, mate, tint, shape, away, lost }, at) => ({

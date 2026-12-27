@@ -45,6 +45,8 @@ export function designMates(
     readonly twice: () => boolean;
     /** How long a Mate takes to answer its canvas's write: a moment where not said. */
     readonly answerMs?: number;
+    /** Steps on their way to a Mate come to it together, as one fetch takes all that came. */
+    readonly gathers?: boolean;
   },
 ): ReadonlyMap<string, DesignMate> {
   const project = new Map<string, IdText>(
@@ -104,13 +106,23 @@ export function designMates(
     one.steps.push(step);
     return true;
   };
+  /** Steps on their way to each Mate, where they come together (`gathers`). */
+  const onTheWay = new Map<string, Array<OpStep>>();
   const pass = (from: string, steps: ReadonlyArray<OpStep>) => {
     for (const seat of seats) {
       if (seat === from) continue;
+      const way = onTheWay.get(seat);
+      if (way !== undefined) {
+        way.push(...steps);
+        continue;
+      }
+      if (options.gathers) onTheWay.set(seat, [...steps]);
       const times = options.twice() ? 2 : 1;
       for (let one = 0; one < times; one += 1)
         options.later(() => {
-          if (!steps.map((step) => hear(seat, step)).some(Boolean)) return;
+          const all = onTheWay.get(seat) ?? steps;
+          onTheWay.delete(seat);
+          if (!all.map((step) => hear(seat, step)).some(Boolean)) return;
           see(seat);
           tell(seat);
         }, options.lateMs());
