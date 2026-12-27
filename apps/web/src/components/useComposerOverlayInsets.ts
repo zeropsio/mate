@@ -10,6 +10,29 @@ export function roomOverEnd(input: { readonly asking: number; readonly inset: nu
   return input.asking > 0 ? Math.max(0, input.asking - input.inset) : 0;
 }
 
+/**
+ * What the docked composer covers of its pane, its gap above included, written on the pane as
+ * `--composer-room` for the wait that ends above it (`ConversationWait`). A composer that stands
+ * mid-page covers no foot and writes none.
+ */
+export function useComposerRoom(dock: HTMLElement | null): void {
+  useLayoutEffect(() => {
+    const pane = dock?.parentElement;
+    if (!dock || !pane) return;
+    const write = () => {
+      if (dock.dataset["chatComposerHero"] === "true") pane.style.removeProperty("--composer-room");
+      else pane.style.setProperty("--composer-room", `${dock.offsetHeight}px`);
+    };
+    write();
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(write);
+    observer?.observe(dock);
+    return () => {
+      observer?.disconnect();
+      pane.style.removeProperty("--composer-room");
+    };
+  }, [dock]);
+}
+
 /** The floating composer's measured height insets the conversation under it (`ConversationView`); a question it asks keeps the inset it had. */
 export function useComposerOverlayInsets({
   composerOverlayElement,
@@ -23,6 +46,7 @@ export function useComposerOverlayInsets({
   setComposerAsks: Dispatch<SetStateAction<boolean>>;
   setComposerElementHeight: Dispatch<SetStateAction<number>>;
 }) {
+  useComposerRoom(composerOverlayElement);
   useLayoutEffect(() => {
     if (!composerOverlayElement) return;
 

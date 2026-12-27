@@ -295,6 +295,9 @@ where a test sentence names that row, and updates the row in the same commit.
   bubble of their own beside a newer draft, until the person sends them. _Why:_ A guess from the
   loaded history joined taken words into a newer draft, and a late first send reached the agent
   twice. _Held by:_ CS-RELOAD-TAKEN, CS-RELOAD-APART, CS-RELOAD-ALONE, ST-ENDOFSENT, ES-IDCLOSED
+- While that is asked, one line says so: the wait's own while the conversation is read, a notice at
+  its end once its words stand; the composer says nothing of it. _Why:_ Two sentences told of one
+  wait, one cut by the composer and one squeezed onto it. _Held by:_ CS-RELOAD-ONELINE
 - Such a bubble goes under the same id from every tab that holds it, so the Mate takes it once, and
   the other tabs let go of it once the conversation has it. _Why:_ Two tabs open on one conversation
   each sent it under an id of its own. _Held by:_ CS-RELOAD-TWOTABS, ST-SENTAGAIN

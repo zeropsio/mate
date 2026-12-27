@@ -682,6 +682,8 @@ export interface ConversationNotice {
    * the row — a failure's words are never cut.
    */
   readonly failed?: boolean;
+  /** Its words stand whole as a failure's do: a sentence with nothing to press for its rest. */
+  readonly wraps?: boolean;
   /**
    * What a screen reader is told once when it comes (`NoticeAnnouncer`), outside the list: a row
    * the list remounts as it scrolls would say it again.
@@ -694,6 +696,7 @@ export interface ConversationNotice {
 /** A notice's row: an event's grammar — its mark on the text edge, its words — and its action. */
 export function NoticeLine({ notice }: { readonly notice: ConversationNotice }) {
   const { action } = notice;
+  const wraps = notice.failed || notice.wraps;
   const unavailable = action?.unavailable ?? null;
   const button =
     action === undefined ? null : (
@@ -710,16 +713,11 @@ export function NoticeLine({ notice }: { readonly notice: ConversationNotice }) 
       className="min-w-0 text-prose text-muted-foreground [&_strong]:font-medium [&_strong]:text-foreground"
       data-conversation-notice={notice.id}
     >
-      <div
-        className={cn(
-          "flex min-h-8 min-w-0",
-          notice.failed ? "items-start py-1.5" : "items-center",
-        )}
-      >
+      <div className={cn("flex min-h-8 min-w-0", wraps ? "items-start py-1.5" : "items-center")}>
         <span className="me-2 flex h-5 shrink-0 items-start">
           {notice.failed ? <NoteMark /> : <LineMark>{notice.icon}</LineMark>}
         </span>
-        {notice.failed ? (
+        {wraps ? (
           <span className="max-h-20 min-w-0 flex-1 overflow-y-auto whitespace-pre-wrap wrap-break-word">
             {notice.words}
           </span>

@@ -7,7 +7,7 @@
  * @module components/chat/savedSendRecovery
  */
 import { useAtomValue } from "@effect/atom-react";
-import { scopedThreadKey } from "@t3tools/client-runtime/environment";
+import { parseScopedThreadKey, scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { mateEngineHostAtom, type SentMessageEnd } from "@t3tools/client-runtime/data";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
@@ -28,6 +28,21 @@ import {
 } from "../../queuedMessageStore";
 
 type SavedSend = NonNullable<ComposerThreadDraftState["pendingSends"]>[number];
+
+/** What a conversation says while its Mate is still asked about a message sent before a reload. */
+export const checkingSendWords = (name: string | undefined): string =>
+  `Checking whether ${name || "the Mate"} got your last message…`;
+
+export const checksSend = (sends: ReadonlyArray<SavedSend> | undefined): boolean =>
+  sends?.some(({ phase }) => phase === "recovering") === true;
+
+/** Whether the conversation under this key still waits for that answer (`scopedThreadKey`). */
+export function useChecksSend(threadKey: string | undefined): boolean {
+  return useComposerDraftStore((store) => {
+    const thread = threadKey === undefined ? null : parseScopedThreadKey(threadKey);
+    return thread !== null && checksSend(store.getComposerDraft(thread)?.pendingSends);
+  });
+}
 
 /** Settles a conversation's saved messages, oldest first, by what became of each. */
 export function settleRecoveredSends(

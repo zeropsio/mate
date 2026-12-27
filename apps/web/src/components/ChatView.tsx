@@ -43,6 +43,7 @@ import { useDraftAddresses } from "../zerops/useDraftAddresses";
 import { feedbackNotice } from "./chat/FeedbackNotice";
 import { ComposerPlaceLine, composerPlaceNotice } from "./chat/ComposerPlace";
 import {
+  checkingSendNotice,
   crewNextConversationNotice,
   noticesHome,
   personNoticeArrived,
@@ -110,7 +111,7 @@ import { isElectron } from "../env";
 import { useDiffPanelStore } from "../diffPanelStore";
 import { collapseExpandedComposerCursor } from "../composer-logic";
 import { putWordsBack, sentIn, takenBackIn } from "../composerWordsBack";
-import { useSavedSendRecovery } from "./chat/savedSendRecovery";
+import { checkingSendWords, checksSend, useSavedSendRecovery } from "./chat/savedSendRecovery";
 import {
   createMessageAttachmentPreviewProjector,
   derivePhase,
@@ -507,7 +508,6 @@ import {
 } from "./ConversationLazyPanels";
 import { DesignHold } from "../zerops/designs/DesignHold";
 import { ChangeCanvasHost } from "./zerops/designs/review/ChangeOnCanvas";
-import { Text } from "~/components/ui/text";
 import { failureWords } from "@t3tools/shared/failureWords";
 import { noticeDoor } from "~/lib/notices";
 
@@ -2189,10 +2189,6 @@ function ConversationView(props: ChatViewProps) {
     admissionMate.kind === "mate" ? admissionMate.mate : undefined,
   );
   const pageMateName = admissionMate.kind === "mate" ? admissionMate.mate.name : undefined;
-  const pendingSendNotice =
-    pendingSend?.phase === "recovering"
-      ? `Checking whether ${pageMateName ?? "the Mate"} got your last message. If not, you get it back here.`
-      : null;
   const admissionReach = useProjection(
     readerReach,
     admissionSignersOrgId === null || admissionProject === null
@@ -4455,6 +4451,15 @@ function ConversationView(props: ChatViewProps) {
           }),
     [isWorking, pageMateName, setupFailure],
   );
+  const sendCheckWords = checksSend(savedSends)
+    ? checkingSendWords(inCrewChat ? activeCrewmate?.crewmate.displayName : pageMateName)
+    : null;
+  // Counted from the words: an answer a beat after them never flashes a row.
+  const shownSendCheck = useDelayedStatus(
+    routeThreadKey,
+    threadDetailLoading ? null : sendCheckWords,
+  );
+  const sendCheckNotice = useMemo(() => checkingSendNotice(shownSendCheck), [shownSendCheck]);
   const conversationNotices = useMemo<ReadonlyArray<ConversationNotice>>(() => {
     if (threadDetailLoading || readAlong) return EMPTY_CONVERSATION_NOTICES;
     const notices = [
@@ -4462,12 +4467,14 @@ function ConversationView(props: ChatViewProps) {
       crewNextNotice,
       ...feedbackNotices,
       usageLimitsAnswer,
+      sendCheckNotice,
     ].filter((notice): notice is ConversationNotice => notice !== null);
     return notices.length === 0 ? EMPTY_CONVERSATION_NOTICES : notices;
   }, [
     readAlong,
     crewNextNotice,
     feedbackNotices,
+    sendCheckNotice,
     setupFailedNoticeItem,
     threadDetailLoading,
     usageLimitsAnswer,
@@ -6432,16 +6439,6 @@ function ConversationView(props: ChatViewProps) {
                       <div className="chat-composer-glass-host relative z-10 w-full">
                         <div ref={attachDraftHeroComposerAnchorRef} className="relative z-10">
                           <div data-over-conversation="">
-                            {pendingSendNotice && (
-                              <Text
-                                className="px-4 py-2"
-                                render={<p />}
-                                variant="description"
-                                role="status"
-                              >
-                                {pendingSendNotice}
-                              </Text>
-                            )}
                             <AgentAdmissionExplanation
                               attention={admissionPlacement.composer}
                               onAction={openAgentAuthDialog}
@@ -6512,7 +6509,7 @@ function ConversationView(props: ChatViewProps) {
                               isSendBusy={isSendBusy || phase === "connecting"}
                               sendHint={alsoWorkingHint}
                               sendDisabledReason={
-                                pendingSendNotice ??
+                                sendCheckWords ??
                                 (feedbackUploading
                                   ? "Sending feedback"
                                   : threadDetailLoading

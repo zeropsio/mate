@@ -3,7 +3,7 @@
  * composer's dock as `ChatView` draws it, holding the composer's room (`ComposerRoomHeld`), so the
  * conversation's own footer takes its place in the same frame, in the same place.
  */
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 
 import { cn } from "~/lib/utils";
 import {
@@ -11,6 +11,7 @@ import {
   COMPOSER_ATTACHMENT_SLOT_CLASS_NAME,
   COMPOSER_PROMPT_TYPE_CLASS_NAME,
 } from "./composerTypography";
+import { useComposerRoom } from "../useComposerOverlayInsets";
 import { heldDraftRuns } from "./ComposerRoom.logic";
 
 /**
@@ -28,6 +29,8 @@ export function ComposerStandInDock({
   /** What stands over the box of a Mate nothing was asked yet: both mid-page, as its draft draws them. */
   readonly question?: ReactNode;
 }) {
+  const [dock, setDock] = useState<HTMLDivElement | null>(null);
+  useComposerRoom(question === undefined ? dock : null);
   return (
     <div
       className={cn(
@@ -37,6 +40,7 @@ export function ComposerStandInDock({
           : "inset-0 z-20 flex items-center pt-draft-lead",
       )}
       data-composer-stand-in=""
+      ref={setDock}
     >
       <div className="w-full ps-(--workspace-gutter-start) pe-(--workspace-gutter-end)">
         <div className="pointer-events-auto relative z-10">

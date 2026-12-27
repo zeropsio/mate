@@ -3329,7 +3329,14 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     // and what became of one sent just before a reload. The conversation reads these answers.
     concept: "a message whose words come back",
     owner: [`${WEB}/composerWordsBack.ts`, `${WEB}/components/chat/savedSendRecovery.ts`],
-    answer: ["putWordsBack", "sentIn", "takenBackIn", "useSavedSendRecovery"],
+    answer: [
+      "putWordsBack",
+      "sentIn",
+      "takenBackIn",
+      "useSavedSendRecovery",
+      "checksSend",
+      "useChecksSend",
+    ],
     derive: [],
   },
 ];

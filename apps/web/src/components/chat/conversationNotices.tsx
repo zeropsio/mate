@@ -3,7 +3,7 @@
  * into the quiet row at the conversation's end that says it (`NoticeLine`) — where the composer's
  * strips once stacked (the owner's pick, S6 on the "Composer Strips" board, 2026-10-12).
  */
-import { CircleAlertIcon, RefreshCwIcon } from "lucide-react";
+import { CircleAlertIcon, HourglassIcon, RefreshCwIcon } from "lucide-react";
 
 import type { MateSetupFailure, MateSetupHandOver } from "../../zerops/mateStandUp";
 import type { CrewChatNotices } from "../zerops/crew/crewChatNotices";
@@ -88,6 +88,21 @@ export function crewNextConversationNotice(
       </>
     ),
   };
+}
+
+/**
+ * The wait's own line (`ConversationWait`), said on at the conversation's end where its words came
+ * before the answer about the last message did.
+ */
+export function checkingSendNotice(words: string | null): ConversationNotice | null {
+  return words === null
+    ? null
+    : {
+        id: "checking-send",
+        icon: <HourglassIcon />,
+        words,
+        wraps: true,
+      };
 }
 
 /**

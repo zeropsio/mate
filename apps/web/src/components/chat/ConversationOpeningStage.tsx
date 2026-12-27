@@ -31,6 +31,7 @@ import {
   waitGoesOn,
 } from "~/zerops/conversationWaits";
 import { ConversationWait } from "./ConversationWait";
+import { useChecksSend } from "./savedSendRecovery";
 
 export type OpeningPhase = "waiting" | "wake" | "hand-off" | "complete";
 type OpeningProps = {
@@ -398,6 +399,7 @@ function OpeningStage({
           nothingAsked={nothingAsked}
           projectId={mate?.projectId}
           refusal={refusal}
+          threadKey={threadKey}
         />
       ) : null}
       {opening !== null ? (
@@ -424,14 +426,17 @@ function OpeningWaitStage({
   nothingAsked,
   projectId,
   refusal,
+  threadKey,
 }: {
   readonly name: string | undefined;
   readonly nothingAsked: boolean | undefined;
   readonly projectId: string | undefined;
   readonly refusal: string | undefined;
+  readonly threadKey: string | undefined;
 }) {
   const waits = use(ConversationWaitsContext);
   const [waited] = useState(() => (waits === null ? 0 : waitedFor(waits, projectId)));
+  const sendIsChecked = useChecksSend(threadKey);
   // Its own record alone: the surface that draws the wait on has replaced it by the time this leaves.
   useEffect(() => {
     const drawn = waits?.current;
@@ -440,7 +445,13 @@ function OpeningWaitStage({
     };
   }, [waits]);
   return (
-    <ConversationWait name={name} nothingAsked={nothingAsked} refusal={refusal} waited={waited} />
+    <ConversationWait
+      checksSend={sendIsChecked}
+      name={name}
+      nothingAsked={nothingAsked}
+      refusal={refusal}
+      waited={waited}
+    />
   );
 }
 
