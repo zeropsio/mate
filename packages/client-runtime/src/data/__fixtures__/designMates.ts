@@ -7,6 +7,7 @@
 import type { DesignFileEdit } from "@t3tools/contracts";
 import { designFileKind } from "@t3tools/shared/design/format";
 import type { DesignText } from "@t3tools/shared/design/model";
+import { holdsSaid } from "@t3tools/shared/design/holds";
 import {
   applyOps,
   diffOps,
@@ -72,22 +73,22 @@ export function designMates(
     const before = shown.get(seat) ?? new Map<string, DesignText>();
     const next = new Map<string, DesignText>();
     for (const file of names) {
-      const done = fileNow(
-        file,
-        project.get(file) ?? null,
-        steps.filter((step) => step.file === file),
-      ).file;
+      const own = steps.filter((step) => step.file === file);
+      const done = fileNow(file, project.get(file) ?? null, own).file;
       if (done === null) continue;
       const was = before.get(file);
+      // The steps the text folds, said beside it as a Mate says them.
+      const holds = holdsSaid(own);
       next.set(
         file,
-        was?.text === done.text
+        was?.text === done.text && JSON.stringify(was.holds) === JSON.stringify(holds)
           ? was
           : {
               file,
               revision: `ops${String(++revision)}`,
               text: done.text,
               ids: [...done.ids.values()],
+              holds,
             },
       );
     }
@@ -251,14 +252,17 @@ export function memoryMate(
       const done = fileNow(edit.file, one.from, one.steps).file;
       one.made = done;
       held.set(edit.file, one);
+      const holds = holdsSaid(one.steps);
       if (done === null) next.delete(edit.file);
-      else if (now?.text === done.text) written.push(now);
+      else if (now?.text === done.text && JSON.stringify(now.holds) === JSON.stringify(holds))
+        written.push(now);
       else {
         const shown = {
           file: edit.file,
           revision: `m${String(++revision)}`,
           text: done.text,
           ids: [...done.ids.values()],
+          holds,
         };
         next.set(edit.file, shown);
         written.push(shown);
