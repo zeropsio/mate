@@ -757,8 +757,20 @@ function frameRuntime(
   const within = (work: Promise<unknown>) =>
     Promise.race([work, new Promise((done) => setTimeout(done, FONTS_WAIT_MS))]);
 
+  /**
+   * Styles whose imports are asked for and not come yet: a page drawn while one of them stands
+   * stands on faces still to come. One taken away before they came (the page moved on) never
+   * says so, and holds nothing up.
+   */
+  const importsComing = new Set<HTMLStyleElement>();
   /** When a style's imports have come (or failed). */
-  const importsIn = (style: HTMLStyleElement) =>
+  const importsIn = (style: HTMLStyleElement) => {
+    importsComing.add(style);
+    const come = importsCome(style);
+    void come.then(() => importsComing.delete(style));
+    return come;
+  };
+  const importsCome = (style: HTMLStyleElement) =>
     new Promise((done) => {
       let rules: CSSRule[] = [];
       try {
@@ -3045,7 +3057,11 @@ function frameRuntime(
     // What stands: its fonts in, its words shown, a change's easing ended. What moves for ever
     // (a loop, a shader) is drawn as it is at that moment.
     await until(() => !root.hasAttribute("data-mate-fonts-wait"), STILL_WAIT_MS);
-    await document.fonts.ready;
+    // A face that never answers holds no picture up: one taken without it stands for now.
+    await Promise.race([
+      document.fonts.ready,
+      new Promise((done) => setTimeout(done, STILL_WAIT_MS)),
+    ]);
     const easing = document
       .getAnimations()
       .filter((animation) => {
@@ -3064,6 +3080,14 @@ function frameRuntime(
     const holds = Math.ceil(
       Math.max(document.body?.scrollHeight ?? 0, root.getBoundingClientRect().height),
     );
+    // Taken with every face its letters use and every picture it shows in: only such a picture,
+    // and the height it holds then, is the page's to keep. One taken sooner may stand for now.
+    const settled =
+      !Array.from(importsComing).some((style) => style.isConnected) &&
+      !root.hasAttribute("data-mate-fonts-wait") &&
+      // Laid out, every face its words use is asked for: none is still on its way.
+      document.fonts.status === "loaded" &&
+      Array.from(document.images).every((image) => image.complete);
     // A screen that names its height stands exactly that tall, what it holds cut there.
     const named = /\bheight\s*=\s*\d/u.test(
       document.querySelector('meta[name="viewport"]')?.getAttribute("content") ?? "",
@@ -3146,6 +3170,7 @@ function frameRuntime(
         holds: number;
         version: number;
         whole: boolean;
+        settled: boolean;
       } | null>((resolve) => {
         const limit = setTimeout(() => resolve(null), STILL_WAIT_MS);
         canvas.onpaint = () => {
@@ -3170,7 +3195,7 @@ function frameRuntime(
             return resolve(null);
           }
           createImageBitmap(canvas).then(
-            (bitmap) => resolve({ bitmap, page, holds, version: shown, whole }),
+            (bitmap) => resolve({ bitmap, page, holds, version: shown, whole, settled }),
             () => resolve(null),
           );
         };
@@ -3208,6 +3233,7 @@ function frameRuntime(
         page: drawn?.page ?? null,
         holds: drawn?.holds ?? null,
         whole: drawn?.whole ?? true,
+        settled: drawn?.settled ?? false,
       };
       window.parent.postMessage({ protocol, message }, "*", drawn ? [drawn.bitmap] : []);
     });
@@ -3540,8 +3566,9 @@ function frameRuntime(
   const whole = async () => {
     // Laid out first, so every face the words ask for is asked for.
     void document.body?.offsetHeight;
-    await document.fonts.ready;
-    // Its fonts in, it is as tall as it will stand unless a picture without a size changes it.
+    await within(document.fonts.ready);
+    // Its fonts in (or long in coming), it is as tall as it will stand unless a picture without
+    // a size changes it.
     post({ kind: "laid", height: laidHeight() });
     const grounds = new Set<string>();
     for (const element of document.querySelectorAll("*"))
@@ -3559,8 +3586,10 @@ function frameRuntime(
     post({ kind: "whole" });
     void tellMoves();
   };
-  if (document.readyState === "complete") void whole();
-  else window.addEventListener("load", () => void whole(), { once: true });
+  // From the page parsed, not loaded: a face or a picture slow to come holds the load event back,
+  // and the page's height waits for neither longer than `within`.
+  if (document.readyState !== "loading") void whole();
+  else document.addEventListener("DOMContentLoaded", () => void whole(), { once: true });
 }
 
 /** The runtime as a page's script. */

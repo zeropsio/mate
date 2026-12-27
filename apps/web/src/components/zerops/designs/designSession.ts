@@ -90,7 +90,7 @@ import { keptViewOpens, READ_ZOOM, viewCause, viewMove, type ViewOwner } from ".
 import { innerEdits } from "./canvas/instanceSets";
 import { looseFollow } from "./canvas/loosePages";
 import { viewToSee } from "./canvas/undoSight";
-import { keepMeasured, lastMeasured, measuredFor } from "./pageHeights";
+import { lastMeasured, measuredFor } from "./pageHeights";
 import { screenNameIn } from "./screenName";
 import type {
   FromFrame,
@@ -598,6 +598,13 @@ export interface FrameStill {
   readonly page: { readonly width: number; readonly height: number };
   /** False when a picture it shows could not be read and stands as the ground under it. */
   readonly whole: boolean;
+  /**
+   * Taken with every face and picture of the page in (the frame's `settled`): only such a picture
+   * is kept in the browser, and only its height replaces a guess. Absent: not so taken.
+   */
+  readonly settled?: true;
+  /** The height of what the page holds, as the frame measured it with the picture. */
+  readonly holds?: number;
 }
 
 export interface DesignSessionState {
@@ -960,8 +967,16 @@ export interface DesignSessionActions {
   readonly bringsBackNow: (change: BringBackOffer["change"]) => boolean;
   /** Whether the page standing as `file` is the make whose elements `ids` named (`sameMake`). */
   readonly sameMakeNow: (file: string, ids: ReadonlyArray<string>) => boolean;
+  /**
+   * What a live frame measured of its page. Standing as tall as its box, a page at least a
+   * screen tall fills whatever box it stands in: so a frame grows its box, never shrinks it; how
+   * much less a page holds is measured at a screen's height (`setHeights`, from its pictures).
+   */
   readonly setHeight: (screen: string, height: number) => void;
-  /** What several frames measured at once, laid out once: pictures of many pages come together. */
+  /**
+   * What pages measured at a screen's height, laid out once: pictures of many pages come
+   * together. Only those taken with every face and picture in are kept (`pageHeights`).
+   */
   readonly setHeights: (measured: ReadonlyMap<string, number>) => void;
   /** How tall a screen stands on the canvas when its page holds `measured`. */
   readonly standingHeight: (screen: string, measured: number) => number;
@@ -4040,15 +4055,20 @@ export function createDesignSession(
           ],
         });
       },
-      setHeight: (screen, measured) => get().setHeights(new Map([[screen, measured]])),
+      setHeight: (screen, measured) => {
+        const now = get().heights.get(screen);
+        if (now === undefined || get().standingHeight(screen, measured) > now)
+          return get().setHeights(new Map([[screen, measured]]));
+        // It has drawn all the same.
+        const { painted } = get();
+        if (frames.has(screen) && !painted.has(screen))
+          set({ painted: new Set(painted).add(screen) });
+      },
       setHeights: (measured) => {
-        const { heights, drag, painted, files } = get();
-        const theme = files.get("theme.css")?.text ?? null;
+        const { heights, drag, painted } = get();
         let next: Map<string, number> | null = null;
         let nextPainted: Set<string> | null = null;
         for (const [screen, holds] of measured) {
-          const text = files.get(screen)?.text;
-          if (text !== undefined) keepMeasured(latest.path, screen, text, theme, holds);
           // A frame's own measure: it has drawn. A picture's tells the height alone.
           if (frames.has(screen) && !painted.has(screen))
             (nextPainted ??= new Set(painted)).add(screen);

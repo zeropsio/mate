@@ -34,6 +34,8 @@ interface Entry extends DesignMemory {
 }
 
 const DATABASE = "mate-design-memory";
+/** What is kept: since 3 only pictures taken with every face and picture in, with their heights. */
+const KEPT_VERSION = 3;
 const STORE = "designs";
 const PAGES = "pages";
 /** About the designs a person moves between, their views' pictures and their pages' together, at most. */
@@ -60,9 +62,14 @@ let opening: Promise<IDBDatabase | null> | null = null;
 function database(): Promise<IDBDatabase | null> {
   opening ??= new Promise((resolve) => {
     try {
-      const request = indexedDB.open(DATABASE, 2);
-      request.addEventListener("upgradeneeded", () => {
+      const request = indexedDB.open(DATABASE, KEPT_VERSION);
+      request.addEventListener("upgradeneeded", (event) => {
         const db = request.result;
+        // Before version 3 a picture was kept as taken, its faces and pictures in or not, and its
+        // height as it stood (a guess among them): none of those is kept on.
+        if (event.oldVersion < 3)
+          for (const name of [STORE, PAGES])
+            if (db.objectStoreNames.contains(name)) db.deleteObjectStore(name);
         if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE);
         if (!db.objectStoreNames.contains(PAGES)) db.createObjectStore(PAGES);
       });

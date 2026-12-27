@@ -14,6 +14,8 @@ export interface PageStill {
   readonly bitmap: ImageBitmap;
   /** CSS px of the page it shows. */
   readonly page: { readonly width: number; readonly height: number };
+  /** Taken with every face and picture of the page in: it may stand in what is kept of a view. */
+  readonly settled: boolean;
 }
 
 export interface PageStills {

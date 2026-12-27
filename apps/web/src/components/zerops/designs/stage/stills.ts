@@ -14,6 +14,8 @@ import { useEffect } from "react";
 
 import type { ComposedScreen, ComposeInput, ComposeTailwind } from "@t3tools/shared/design/compose";
 
+import { deviceHeight } from "@t3tools/shared/design/format";
+
 import type { DesignSession, DesignSessionStore, FrameStill } from "../designSession";
 import { drawScreen, rasterize } from "../io/exportFrame";
 import { composeFrame, htmlDataOf, shownAsOf, type ComposeInputs } from "../frame/composeFrame";
@@ -33,6 +35,7 @@ import { FAILS_GIVEN_UP, PICTURE_BYTES, stillNeed, stillWidths } from "./stillNe
 import { watchViewMoving } from "./viewMoving";
 import { holdPagePicture, pageContentKey, pagePicture } from "./pagePictures";
 import { encodedPicture } from "./pictureEncoder";
+import { keepMeasured } from "../pageHeights";
 
 /**
  * How many unseen frames draw pictures at once. Measured at 2, 3 and 5 (M3 Max): 300 pages took
@@ -54,6 +57,12 @@ const HELD_WIDTH = 256;
 const LAY_WAIT_MS = 1500;
 /** How long the design rests before its pages' new pictures are written for the browser's memory. */
 const KEPT_AFTER_REST_MS = 4000;
+/**
+ * When a page's picture taken before its faces or pictures came is taken again: first after this,
+ * then twice as late each time, never later than `RETAKE_MOST_MS`.
+ */
+const RETAKE_FIRST_MS = 1000;
+const RETAKE_MOST_MS = 30_000;
 /** The longest a page waits for the browser's memory before a frame draws it. */
 const RECALL_WAIT_MS = 120;
 /**
@@ -87,6 +96,10 @@ interface Kept {
   /** Which page it showed (`pageOf`). */
   readonly key: string;
   used: number;
+  /** Taken with every face and picture of the page in (`FrameStill.settled`): it may be kept. */
+  readonly settled: boolean;
+  /** What the page held, as measured with this picture; unknown for one made another way. */
+  readonly holds: number | undefined;
 }
 
 const bytesOf = (still: PageStill) => still.bitmap.width * still.bitmap.height * 4;
@@ -117,6 +130,18 @@ const tallOf = (state: DesignSession, screen: string) =>
 const pageWidthOf = (state: DesignSession, screen: string) =>
   state.tree(screen)?.head.width ?? state.places.get(screen)?.width ?? 1440;
 
+/**
+ * The height a worker's frame stands at while it lays a page out and pictures it: the page's own
+ * viewport (the height it names, else its device's), never the height measured of it. A frame as
+ * tall as a guess gave the page's `min-h-screen` that guess, and the page measured it back: a height
+ * once too tall never shrank. The picture is drawn as tall as the page holds all the same.
+ */
+const viewportOf = (state: DesignSession, screen: string) => {
+  const head = state.tree(screen)?.head;
+  const width = head?.width ?? pageWidthOf(state, screen);
+  return head?.height ?? deviceHeight(width);
+};
+
 /** The height a screen's frame stands at on the canvas. */
 const frameHeightOf = (state: DesignSession, screen: string) =>
   state.heights.get(screen) ?? state.places.get(screen)?.height ?? 900;
@@ -130,7 +155,8 @@ export function makeWorker(
   /** How tall the frame stands for a screen while it draws it. */
   frameHeight: (screen: string) => number,
   /** What the page holds, said as a live frame says it. */
-  measured: (screen: string, holds: number) => void,
+  /** `settled`: measured with every face and picture in (a still's); a guess otherwise (`laid`). */
+  measured: (screen: string, holds: number, settled: boolean) => void,
 ) {
   let frame: HTMLIFrameElement | null = null;
   let version = 0;
@@ -252,7 +278,7 @@ export function makeWorker(
       });
       height = await answer;
     }
-    if (height !== null) measured(screen, Math.max(1, height));
+    if (height !== null) measured(screen, Math.max(1, height), false);
     return height;
   }
 
@@ -304,7 +330,7 @@ export function makeWorker(
         pageWidth,
         (message) => {
           // Laid out with its fonts, it stands at its height while its pictures come and it is drawn.
-          if (message.kind === "laid") measured(screen, Math.max(1, message.height));
+          if (message.kind === "laid") measured(screen, Math.max(1, message.height), false);
           return message.kind === "whole" ? true : null;
         },
         left(),
@@ -331,7 +357,7 @@ export function makeWorker(
     const id = ++nextId;
     const answer = next((message) => {
       // A page changed in place says its height once drawn, its fonts in: its box stands so now.
-      if (message.kind === "laid") measured(screen, Math.max(1, message.height));
+      if (message.kind === "laid") measured(screen, Math.max(1, message.height), false);
       return message.kind === "still" && message.id === id ? message : null;
     }, left());
     post({
@@ -345,8 +371,14 @@ export function makeWorker(
     if (!still?.bitmap || !still.page) return null;
     // What the page holds, as a live frame says it: the canvas lays the screen out by it, and the
     // picture, drawn as tall, is of the frame it lays out.
-    if (still.holds !== null) measured(screen, Math.max(1, still.holds));
-    return { bitmap: still.bitmap, page: still.page, whole: still.whole };
+    if (still.holds !== null) measured(screen, Math.max(1, still.holds), still.settled);
+    return {
+      bitmap: still.bitmap,
+      page: still.page,
+      whole: still.whole,
+      ...(still.settled ? { settled: true as const } : {}),
+      ...(still.holds === null ? {} : { holds: Math.max(1, still.holds) }),
+    };
   }
 }
 
@@ -411,6 +443,44 @@ export function createPageStills(store: DesignSessionStore): PageStillsMaker {
   >();
   /** Pages laid out for their height alone, by the page laid: each page once. */
   const laid = new Map<string, string>();
+  /** Pages whose height was measured with every face and picture in: no guess replaces it. */
+  const trueHeights = new Set<string>();
+  /**
+   * Pages whose picture was taken before every face and picture was in, by the page it showed and
+   * how many times: taken again, later each time, until one is (`retakeLater`), however long.
+   */
+  const retakes = new Map<
+    string,
+    {
+      readonly key: string;
+      readonly times: number;
+      due: boolean;
+      timer?: ReturnType<typeof setTimeout>;
+    }
+  >();
+  const retakeLater = (screen: string, key: string) => {
+    const before = retakes.get(screen);
+    clearTimeout(before?.timer);
+    const times = before?.key === key ? before.times + 1 : 0;
+    const entry: {
+      key: string;
+      times: number;
+      due: boolean;
+      timer?: ReturnType<typeof setTimeout>;
+    } = {
+      key,
+      times,
+      due: false,
+    };
+    entry.timer = setTimeout(
+      () => {
+        entry.due = true;
+        pump();
+      },
+      Math.min(RETAKE_MOST_MS, RETAKE_FIRST_MS * 2 ** times),
+    );
+    retakes.set(screen, entry);
+  };
   /** Pages looked for in the browser's memory, by the page asked for: each page once. */
   const recalled = new Map<string, string>();
   const recalling = new Set<string>();
@@ -537,11 +607,12 @@ export function createPageStills(store: DesignSessionStore): PageStillsMaker {
           bitmap.close();
           return;
         }
-        measured(screen, memory.height);
+        // Kept only as taken with every face and picture in: the page's height.
+        measured(screen, memory.height, true);
         keep(
           screen,
           page.key,
-          { bitmap, page: memory.page, whole: true },
+          { bitmap, page: memory.page, whole: true, settled: true, holds: memory.height },
           state.drawn.get(screen) ?? 0,
         );
       })
@@ -600,7 +671,8 @@ export function createPageStills(store: DesignSessionStore): PageStillsMaker {
     page: NonNullable<ReturnType<typeof pageOf>>,
     made: FrameStill,
   ) => {
-    if (!made.whole) return;
+    // Only a whole picture taken with every face and picture in is the page's to keep.
+    if (!made.whole || made.settled !== true) return;
     owed.set(screen, page);
     clearTimeout(owedTimer);
     owedTimer = setTimeout(keepOwed, KEPT_AFTER_REST_MS);
@@ -609,9 +681,10 @@ export function createPageStills(store: DesignSessionStore): PageStillsMaker {
   const keepInMemory = async (screen: string, page: NonNullable<ReturnType<typeof pageOf>>) => {
     const content = await page.content();
     const state = store.getState();
-    const height = state.heights.get(screen);
     const entry = kept.get(screen);
-    // Changed since, or gone: a picture of what it was is no picture of it.
+    // Changed since, or gone: a picture of what it was is no picture of it. Its height is the one
+    // measured with it, every face and picture in, never a guess that stood meanwhile.
+    const height = entry?.settled === true ? entry.holds : undefined;
     if (content === null || height === undefined || entry?.key !== page.key) return;
     const width = Math.min(KEPT_PAGE_WIDTH, entry.still.bitmap.width);
     const picture = await encodedPicture(entry.still.bitmap, width);
@@ -636,8 +709,17 @@ export function createPageStills(store: DesignSessionStore): PageStillsMaker {
       width: made.bitmap.width,
       bitmap: made.bitmap,
       page: made.page,
+      settled: made.settled === true,
     };
-    kept.set(screen, { still, key, used: performance.now() });
+    kept.set(screen, {
+      still,
+      key,
+      used: performance.now(),
+      settled: made.settled === true,
+      holds: made.holds,
+    });
+    if (made.settled === true) retakes.delete(screen);
+    else retakeLater(screen, key);
     failures.delete(screen);
     // A picture with a part it could not read stands where nothing better can, never as true.
     if (made.whole) partial.delete(screen);
@@ -708,7 +790,13 @@ export function createPageStills(store: DesignSessionStore): PageStillsMaker {
         keep(
           screen,
           entry.key,
-          { bitmap: smaller, page: entry.still.page, whole: partial.get(screen) !== entry.key },
+          {
+            bitmap: smaller,
+            page: entry.still.page,
+            whole: partial.get(screen) !== entry.key,
+            ...(entry.settled ? { settled: true as const } : {}),
+            ...(entry.holds === undefined ? {} : { holds: entry.holds }),
+          },
           entry.still.drawn,
         );
       })
@@ -745,7 +833,10 @@ export function createPageStills(store: DesignSessionStore): PageStillsMaker {
       failures: failed?.key === page.key ? failed.times : 0,
       lacks:
         lack?.key === page.key && (!live || lack.drawn === drawn) && lack.ended === own.ended(),
-      again: lack?.key === page.key,
+      // Taken before its faces or pictures came: again, once its time is due.
+      again:
+        lack?.key === page.key ||
+        (retakes.get(want.screen)?.key === page.key && retakes.get(want.screen)?.due === true),
       kept:
         entry === undefined
           ? undefined
@@ -787,6 +878,8 @@ export function createPageStills(store: DesignSessionStore): PageStillsMaker {
   ) => {
     const { screen, width } = want;
     const generation = started;
+    const retake = retakes.get(screen);
+    if (retake !== undefined) retake.due = false;
     /** The canvas closed meanwhile, or opened again with workers of its own: it says nothing more. */
     const over = () => !running || generation !== started;
     const painter = worker === null ? undefined : workers[worker];
@@ -816,7 +909,7 @@ export function createPageStills(store: DesignSessionStore): PageStillsMaker {
       else if (!drawsItself()) {
         const drawn = await exportStill(state, screen, width);
         // What the page holds, as a worker's frame says it: the canvas stands the page that tall.
-        if (drawn) measured(screen, Math.max(1, drawn.holds));
+        if (drawn) measured(screen, Math.max(1, drawn.holds), true);
         else failed();
         made = drawn;
       } else if (painter) {
@@ -969,7 +1062,19 @@ export function createPageStills(store: DesignSessionStore): PageStillsMaker {
     heightsToSay.clear();
     store.getState().setHeights(measured);
   };
-  const measured = (screen: string, holds: number) => {
+  /**
+   * A page's height as a frame measured it. Only one measured with every face and picture in
+   * replaces what stands; one measured sooner (`laid`, a picture taken before they came) stands only
+   * where nothing does, as a guess, and never outlives the first true one.
+   */
+  const measured = (screen: string, holds: number, settled: boolean) => {
+    if (settled) {
+      trueHeights.add(screen);
+      const { path, files } = store.getState();
+      const text = files.get(screen)?.text;
+      const theme = files.get("theme.css")?.text ?? null;
+      if (text !== undefined) keepMeasured(path, screen, text, theme, holds);
+    } else if (trueHeights.has(screen) || store.getState().heights.has(screen)) return;
     heightsToSay.set(screen, holds);
     heightsFrame ||= requestAnimationFrame(sayHeights);
   };
@@ -1061,7 +1166,7 @@ export function createPageStills(store: DesignSessionStore): PageStillsMaker {
       document.addEventListener("visibilitychange", hidden);
       window.addEventListener("pagehide", keepOwed);
       workers = Array.from({ length: drawsItself() ? WORKERS : 1 }, () =>
-        makeWorker((screen) => frameHeightOf(store.getState(), screen), measured),
+        makeWorker((screen) => viewportOf(store.getState(), screen), measured),
       );
       idle = new Set(workers.map((_, index) => index));
       moving = watchViewMoving(store, () => {
@@ -1101,6 +1206,8 @@ export function createPageStills(store: DesignSessionStore): PageStillsMaker {
             still: { ...entry.still, screen: copy, bitmap },
             key: "",
             used: performance.now(),
+            settled: false,
+            holds: undefined,
           });
           tell(copy);
           pump();

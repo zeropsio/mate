@@ -349,6 +349,12 @@ export type FromFrame =
       readonly holds: number | null;
       /** False when a picture of another site that could not be read is left out of it. */
       readonly whole: boolean;
+      /**
+       * Taken with every face the page's letters use and every picture it shows in: only such a
+       * picture, and the height it holds then, is kept or replaces a guess. False from a runtime
+       * that does not say.
+       */
+      readonly settled: boolean;
     }
   /** A picture, font or stylesheet the page could not load. */
   | { readonly kind: "asset-error"; readonly url: string }
@@ -607,6 +613,7 @@ export function readFrameMessage(data: unknown): FromFrame | null {
         page: bitmap && size ? size : null,
         holds: isNumber(message.holds) && message.holds >= 0 ? message.holds : null,
         whole: message.whole !== false,
+        settled: message.settled === true,
       };
     }
     case "asset-error":
