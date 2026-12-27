@@ -2558,9 +2558,11 @@ function ConversationView(props: ChatViewProps) {
   const canInterruptRunningThread =
     buildRunningThreadTurnInterruptInput(activeThread, phase) !== null;
 
+  // Behind a panel at full width the conversation is not seen: the keys stay with the panel, where
+  // a design's letters are its tools. What wants the composer there gives the panel up first.
   const focusComposer = useCallback(() => {
-    composerRef.current?.focusAtEnd();
-  }, [composerRef]);
+    if (!rightPanelMaximized) composerRef.current?.focusAtEnd();
+  }, [composerRef, rightPanelMaximized]);
   const scheduleComposerFocus = useCallback(() => {
     window.requestAnimationFrame(() => {
       focusComposer();
