@@ -3706,6 +3706,19 @@ export function useCanvasHands(
       if (Array.isArray(files) && files.length > 0) placePicked(files);
     };
 
+    /** What is chosen now is brought into sight once its page tells its boxes anew. */
+    const seeOnceMeasured = (screen: string) => {
+      const chosen = s().selection;
+      const before = s().boxes.get(screen);
+      if (chosen.kind !== "nodes" || chosen.screen !== screen) return;
+      const off = store.subscribe((state) => {
+        if (state.selection !== chosen) return off();
+        const boxes = state.boxes.get(screen);
+        if (boxes === before || !chosen.nodes.every((node) => boxes?.[node] !== undefined)) return;
+        off();
+        state.seeChosen();
+      });
+    };
     const putIn = (target: IncomingPlace, transfer: IncomingTransfer) => {
       const pictures = transfer.files.filter((file) => isPictureFile(file) || isVideoFile(file));
       if (pictures.length > 0) {
@@ -3747,9 +3760,10 @@ export function useCanvasHands(
             });
         }
         if (!s().edit(target.screen, edits)) s().say("That cannot be put here.");
-        // What was put in is seen: out of sight (pasted beside a thing scrolled away), the view
-        // comes just far enough, at its zoom, as for an undo; in sight, nothing moves.
-        else s().seeChosen();
+        // What was put in is seen: out of sight (pasted beside or onto a thing scrolled away), the
+        // view comes just far enough, at its zoom, as for an undo; in sight, nothing moves. Asked
+        // once its page has measured it, never by the page's box meanwhile.
+        else seeOnceMeasured(target.screen);
       })();
     };
 
