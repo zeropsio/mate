@@ -4,7 +4,8 @@ import { liveZerops, ORG, processValue } from "../__fixtures__/account.ts";
 import { accountOf, progressOf, zeropsOperations } from "../__fixtures__/operations.ts";
 import type { DetailDemand } from "../demand.ts";
 import { historyScope } from "../families/process.ts";
-import { projectVariablesScope } from "../families/projectVariables.ts";
+import { projectVariablesFamily, projectVariablesScope } from "../families/projectVariables.ts";
+import { serviceVariablesScope } from "../families/serviceVariables.ts";
 import type { ScopeKey } from "../model.ts";
 import type { AccountInput, Row } from "../reducer.ts";
 import type { AccountStore } from "../store.ts";
@@ -323,6 +324,134 @@ const vaultFrame = (keys: ReadonlyArray<string>): AccountInput => ({
   rows: [sharedVault(keys)],
 });
 
+// witness: packages/client-runtime/src/data/projections/vault.ts | return row ?? (complete ? null : "unknown"); → return row ?? null;
+it.effect(
+  "OP-VAULTBEFORE: A lost save stays uncertain if the vault could not show whether the key was there before the send; breaks: an old secret counts as the person's save",
+  () =>
+    Effect.gen(function* () {
+      const shared = projectVariablesScope(ORG, "p1");
+      const services = serviceVariablesScope(ORG, "p1");
+      const damaged = projectVariablesFamily.zeropsReads!.decode({
+        id: "p1",
+        items: [{ id: "e-STRIPE_KEY", type: "USER", sensitive: true }],
+      })!;
+      const partial = committed(shared, [
+        {
+          family: "projectVariables",
+          id: damaged.id,
+          revision: { kind: "zerops", version: null },
+          value: damaged.value,
+        },
+      ]);
+      const old = committed(shared, [sharedVault(["STRIPE_KEY"])]);
+      const app = committed(services, [
+        {
+          family: "serviceVariable",
+          id: "u1",
+          revision: { kind: "zerops", version: null },
+          value: {
+            serviceId: "s1",
+            key: "LOG_LEVEL",
+            type: "USER",
+            editable: true,
+            sensitive: false,
+            value: "info",
+            created: null,
+            lastUpdate: null,
+          },
+        },
+      ]);
+      const lost = Effect.fnUntraced(function* (
+        write: IntentOf<"vault-write">,
+        before: ReadonlyArray<AccountInput>,
+        after: ReadonlyArray<AccountInput>,
+      ) {
+        const store = account();
+        before.forEach(store.dispatch);
+        const { operations } = operationsOf(store, async () => {
+          throw new Error("Connection lost");
+        });
+        const id = yield* operations.submit(write);
+        for (const input of after)
+          store.dispatch(
+            before.length > 0 && "generation" in input ? { ...input, generation: 2 } : input,
+          );
+        yield* operations.retry(id);
+        return progressOf(store);
+      });
+      const unsure = { stage: "uncertain", next: "ask-owner-again" };
+      expect(yield* lost(ADD_SHARED, partial, old)).toEqual(unsure);
+      expect(yield* lost(ADD_SHARED, old, partial)).toEqual(unsure);
+      expect(yield* lost(ADD_SHARED, old, old)).toEqual(unsure);
+      expect(yield* lost(ADD_SHARED, [], old)).toEqual(unsure);
+      expect(
+        yield* lost(
+          ADD_SHARED,
+          [...old, { kind: "access", family: "projectVariables", id: "p1", access: "denied" }],
+          old,
+        ),
+      ).toEqual(unsure);
+      const short = committed(services, []).map((input) =>
+        input.kind === "baseline-commit" ? { ...input, partial: true } : input,
+      );
+      expect(yield* lost(ADD_APP, short, app)).toEqual(unsure);
+      expect(yield* lost(ADD_APP, app, short)).toEqual(unsure);
+      expect(
+        yield* lost(
+          ADD_APP,
+          [...app, { kind: "access", family: "serviceVariable", id: "u1", access: "denied" }],
+          app,
+        ),
+      ).toEqual(unsure);
+      expect(yield* lost(ADD_SHARED, committed(shared, [sharedVault([])]), old)).toMatchObject({
+        stage: "done",
+        outcome: "succeeded",
+      });
+      expect(yield* lost(ADD_APP, committed(services, []), app)).toMatchObject({
+        stage: "done",
+        outcome: "succeeded",
+      });
+    }),
+);
+
+// witness: packages/client-runtime/src/data/operations/vaultWrite.ts | if (before == null) return null; → if (before == null) return Boolean(effectsOf(read, intent)?.length);
+it.effect(
+  "OP-VAULTREFLECTION: With no baseline a later row cannot show a save but its own finished process can; breaks: the page treats the first read as a change",
+  () =>
+    Effect.gen(function* () {
+      const store = account();
+      const { operations } = operationsOf(store, async () => ({ processId: "proc" }));
+      yield* operations.submit(
+        intent(SHARED, {
+          kind: "update",
+          id: "e-STRIPE_KEY",
+          key: "STRIPE_KEY",
+          value: SECRET,
+          sensitive: true,
+          from: null,
+        }),
+      );
+      committed(projectVariablesScope(ORG, "p1"), [sharedVault(["STRIPE_KEY"])]).forEach(
+        store.dispatch,
+      );
+      expect(progressOf(store).stage).toBe("accepted");
+      committed(historyScope(ORG, "p1"), [
+        {
+          family: "process",
+          id: "proc",
+          revision: { kind: "zerops", version: null },
+          value: processValue({
+            id: "proc",
+            projectId: "p1",
+            actionName: "stack.updateProjectEnvs",
+            status: "FINISHED",
+          }),
+        },
+      ]).forEach(store.dispatch);
+      expect(progressOf(store)).toMatchObject({ stage: "done", outcome: "succeeded" });
+    }),
+);
+
 // witness: packages/client-runtime/src/data/operations/standing.ts | stage === "reflected" && → stage === "accepted" &&
 it.effect(
   "OP-VAULTSHOWN: A Shared value's save holds its vault whoever draws it, and the vault showing the value before its process's end is known reads the project's history afresh, once; breaks: a save Zerops finished in a second stays Saving until something else reads that history, tens of seconds later",
@@ -340,6 +469,7 @@ it.effect(
         revalidate: (demand) => asked.push(demand),
       });
       const { operations } = operationsOf(store, async () => ({ processId: "proc" }));
+      committed(projectVariablesScope(ORG, "p1"), [sharedVault([])]).forEach(store.dispatch);
       yield* operations.submit(ADD_SHARED);
       const history = { family: "process", listing: "history", ownerId: "p1" };
       const historyReads = () =>
@@ -347,22 +477,18 @@ it.effect(
       expect(held).toContainEqual({ family: "projectVariables", ownerId: "p1" });
 
       // The history lists the save running; the vault does not show it yet.
-      for (const input of [
-        ...committed(historyScope(ORG, "p1"), [
-          {
-            family: "process",
+      committed(historyScope(ORG, "p1"), [
+        {
+          family: "process",
+          id: "proc",
+          revision: { kind: "zerops", version: null },
+          value: processValue({
             id: "proc",
-            revision: { kind: "zerops", version: null },
-            value: processValue({
-              id: "proc",
-              projectId: "p1",
-              actionName: "stack.updateProjectEnvs",
-            }),
-          },
-        ]),
-        ...committed(projectVariablesScope(ORG, "p1"), [sharedVault([])]),
-      ])
-        store.dispatch(input);
+            projectId: "p1",
+            actionName: "stack.updateProjectEnvs",
+          }),
+        },
+      ]).forEach(store.dispatch);
       expect(historyReads()).toBe(0);
 
       // The vault shows it, and shows it again: the history is read once.

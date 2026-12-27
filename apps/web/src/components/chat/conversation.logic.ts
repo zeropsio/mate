@@ -61,7 +61,11 @@ import {
 } from "@t3tools/client-runtime/zerops/publishedPage";
 import { stagesStoodIn, stoodDeploy } from "@t3tools/client-runtime/zerops/bootstrapStood";
 import { placeWork } from "@t3tools/client-runtime/zerops/work/workPlacement";
-import { turnSubject, type TurnDraft } from "@t3tools/client-runtime/zerops/work/turnSubject";
+import {
+  turnChangesByDraft,
+  turnSubject,
+  type TurnDraft,
+} from "@t3tools/client-runtime/zerops/work/turnSubject";
 import {
   isActivityWork,
   workLogEntryIsToolLike,
@@ -2185,7 +2189,6 @@ function crewTaskOf(turn: ConversationTurn): { number: number; title: string } |
 /** What one run took over, read off its settled work: the same run is asked by every run before it. */
 interface TurnClaims {
   readonly services: ReadonlyArray<string>;
-  readonly changes: ReadonlyArray<string>;
   readonly pages: ReadonlyArray<string>;
   readonly views: ReadonlyArray<string>;
   readonly files: ReadonlyArray<string>;
@@ -2196,13 +2199,11 @@ interface TurnClaims {
 
 const claimsByTurn = new WeakMap<ConversationTurn, TurnClaims>();
 
-export const turnChangeKey = (change: ZeropsOperationPullRequest) => `#${change.number}`;
-
 /**
  * The changes a turn left for the person, in the order it left them: each its settled pushes
  * landed through, and each change zcp's handover named (`handedChangeOfCall`).
  */
-function turnChanges(turn: ConversationTurn): ReadonlyArray<ZeropsOperationPullRequest> {
+function turnChanges(turn: ConversationTurn, appId: string | undefined) {
   const changes = turn.stretches
     .flatMap((stretch) => stretch.entries)
     .flatMap((entry) => {
@@ -2221,13 +2222,7 @@ function turnChanges(turn: ConversationTurn): ReadonlyArray<ZeropsOperationPullR
       });
       return handed === null ? [] : [handed];
     });
-  const byKey = new Map<string, ZeropsOperationPullRequest>();
-  for (const change of changes) {
-    const key = turnChangeKey(change);
-    byKey.delete(key);
-    byKey.set(key, change);
-  }
-  return [...byKey.values()];
+  return turnChangesByDraft(changes, appId);
 }
 
 /** The Drafts a turn's zcp calls were refused on: what it was at when they failed. */
@@ -2244,7 +2239,6 @@ function turnClaims(turn: ConversationTurn): TurnClaims {
   const known = claimsByTurn.get(turn);
   if (known !== undefined) return known;
   const services: string[] = [];
-  const changes = turnChanges(turn).map(turnChangeKey);
   const pages: string[] = [];
   const views: string[] = [];
   for (const operation of turn.stretches.flatMap(stretchOperations).flatMap(splitBatchDeploy)) {
@@ -2265,7 +2259,6 @@ function turnClaims(turn: ConversationTurn): TurnClaims {
   const opener = turn.span.opener;
   const claims: TurnClaims = {
     services,
-    changes,
     pages,
     views,
     files,
@@ -2357,24 +2350,22 @@ export function conversationWorkPlacement(
    */
   readonly drafts: ReadonlyMap<string, ReadonlyArray<TurnDraft>>;
 } {
-  const left = turns.map((turn) => turnChanges(turn));
+  const left = turns.map((turn) => turnChanges(turn, appId));
   const drafts = new Map<string, ReadonlyArray<TurnDraft>>();
-  // A Draft a call left, in the application it named, else in the Mate's.
-  const inApp = (draft: LeftDraft) => {
-    const app = draft.appId ?? appId;
-    return app === undefined ? [] : [{ appId: app, number: draft.number }];
-  };
   turns.forEach((turn, index) => {
     const card = cardOf(turn);
     const subject =
       card?.workingOn !== undefined
         ? turnSubject(card.workingOn)
-        : turnSubject([
-            ...(card?.about ?? []),
-            ...left[index]!.flatMap(inApp),
-            ...(card?.helpersLeft ?? []).flatMap(inApp),
-            ...turnRefusedDrafts(turn).flatMap(inApp),
-          ]);
+        : turnSubject(
+            [
+              ...(card?.about ?? []),
+              ...left[index]!.values(),
+              ...(card?.helpersLeft ?? []),
+              ...turnRefusedDrafts(turn),
+            ],
+            appId,
+          );
     if (subject.length > 0) drafts.set(turn.key, subject);
   });
   const placed = placeWork(
@@ -2384,11 +2375,11 @@ export function conversationWorkPlacement(
       // A task's brief, delivered, opens its chapter: the task's work begins in its turns.
       opensTask:
         turn.span.opener?.message.task !== undefined && turn.span.opener.message.queued !== true,
-      left: left[index]!.map(turnChangeKey),
-      setup: left[index]!.filter((change) => change.setup === true).map(turnChangeKey),
+      left: [...left[index]!.keys()],
+      setup: [...left[index]!].flatMap(([key, change]) => (change.setup === true ? [key] : [])),
     })),
   );
-  const pulls = new Map(left.flat().map((pull) => [turnChangeKey(pull), pull] as const));
+  const pulls = new Map(left.flatMap((changes) => [...changes]));
   const cards = new Map<string, ZeropsOperationPullRequest[]>();
   const since = new Map<string, string>();
   const order = new Map(turns.map((turn, index) => [turn.key, index] as const));
@@ -2543,6 +2534,7 @@ export function turnsAfter(
  */
 export function deriveOutcome(input: {
   readonly turn: ConversationTurn;
+  readonly appId?: string | undefined;
   readonly landed: ReadonlyArray<ChangeNoticeEntry>;
   /** What its calls came to: its runs' summaries counted (`engineCardEffort`). */
   readonly activity?: ReadonlyArray<OutcomeActivity>;
@@ -2788,7 +2780,7 @@ export function deriveOutcome(input: {
     created,
     notDone,
     planLeft: planLeftOf(turn),
-    changes: turnChanges(turn),
+    changes: [...turnChanges(turn, input.appId).values()],
     crewTask: crewTaskOf(turn),
     activity: input.activity ?? [],
     later: laterClaims(input.later ?? [], input.laterDrew),

@@ -10,6 +10,8 @@
  */
 
 import { sameRunDraft, type ConversationRow, type RunDraft } from "@t3tools/contracts";
+import type { LeftDraft } from "../model/handedChange.ts";
+import type { ZeropsOperationPullRequest } from "../model/types.ts";
 
 /**
  * Whether a conversation's run is at work, as its row says (the one answer every surface reads):
@@ -28,15 +30,38 @@ export function conversationAtWork(state: ConversationRow["state"] | undefined):
  */
 export type TurnDraft = RunDraft;
 
+/** Until the Mate's application is known, a push names no Draft on the turn's head. */
+function draftInApp(draft: LeftDraft, appId: string | undefined): TurnDraft | undefined {
+  const app = draft.appId ?? appId;
+  return app === undefined ? undefined : { appId: app, number: draft.number };
+}
+
+/** Each change once, in order of last touch. A push with no known application keeps its own key. */
+export function turnChangesByDraft(
+  changes: Iterable<ZeropsOperationPullRequest>,
+  appId: string | undefined,
+): ReadonlyMap<string, ZeropsOperationPullRequest> {
+  const byKey = new Map<string, ZeropsOperationPullRequest>();
+  for (const change of changes) {
+    const draft = draftInApp(change, appId);
+    const key = JSON.stringify(draft ?? { number: change.number });
+    byKey.delete(key);
+    byKey.set(key, change);
+  }
+  return byKey;
+}
+
 /**
  * The Drafts a turn names, each once in the order they are named. Empty: no Draft is known, and
  * then none is named and no Draft's Mate is at work on it for its sake.
  */
-export function turnSubject(named: Iterable<TurnDraft>): ReadonlyArray<TurnDraft> {
+export function turnSubject(named: Iterable<LeftDraft>, appId?: string): ReadonlyArray<TurnDraft> {
   const drafts: TurnDraft[] = [];
-  for (const draft of named)
-    if (!drafts.some((held) => sameRunDraft(held, draft)))
-      drafts.push({ appId: draft.appId, number: draft.number });
+  for (const name of named) {
+    const draft = draftInApp(name, appId);
+    if (draft !== undefined && !drafts.some((held) => sameRunDraft(held, draft)))
+      drafts.push(draft);
+  }
   return drafts;
 }
 

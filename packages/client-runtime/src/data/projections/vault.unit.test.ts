@@ -236,6 +236,19 @@ it("PJ-VAULTUNREAD: A project whose shared values are not read leaves the vault 
   expect(view.complete).toBe(false);
 });
 
+// witness: packages/client-runtime/src/data/projections/vault.ts | servicesComplete; → true;
+it("PJ-VAULTWITHHELD: A withheld service variable leaves the vault incomplete and keeps its other values visible; breaks: a hidden row reads as a missing variable", () => {
+  const row = userData("s-app", "API_TOKEN", null, { sensitive: true });
+  const listed = answered(SERVICES_SCOPE, "serviceVariable", [row]);
+  const before = viewOf(base, sharedAnswer, listed);
+  expect(before.complete).toBe(true);
+  const after = viewOf(base, sharedAnswer, listed, [
+    { kind: "access", family: "serviceVariable", id: row.id, access: "denied" },
+  ]);
+  expect(after.complete).toBe(false);
+  expect(valueOf(after, "shared", "LOG_LEVEL").value).toBe("info");
+});
+
 // witness: packages/client-runtime/src/data/projections/vault.ts | `${holder?.ref.hostname ?? ""}:${key}` → key
 it("PJ-VAULTLEFT: An empty value HQ keeps as left empty says so, a service's under its own name and in any case, where one nobody left empty, another service's and one given since do not; breaks: the vault asks for a value a person said stays empty, or no longer asks for one that is missing", () => {
   const placed: Row = {

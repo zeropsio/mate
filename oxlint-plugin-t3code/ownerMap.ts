@@ -784,6 +784,12 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     derive: [],
   },
   {
+    concept: "the changes a turn left, by Draft",
+    owner: [`${RUNTIME}/work/turnSubject.ts`],
+    answer: ["turnChangesByDraft"],
+    derive: [],
+  },
+  {
     // The notice door (design-system §9): every notice the app raises goes through it, and the
     // toast managers and the stacked builder are private to it and the kit (lint notice-door).
     concept: "notice",
@@ -2815,6 +2821,17 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     answer: ["useProjectVault"],
     derive: [],
     read: "`useProjectVault` from `zerops/useProjectVault.ts`",
+  },
+  {
+    concept: "whether a vault held a key before a write",
+    owner: [`${PROJECTIONS}/vault.ts`],
+    answer: ["vaultWriteRow"],
+    derive: [],
+    inputs: {
+      reader: `${PROJECTIONS}/vault.ts`,
+      families: ["projectVariables", "serviceVariable"],
+    },
+    read: "`vaultWriteRow` from `data/projections/vault.ts`",
   },
   {
     concept: "when Zerops last wrote a vault value, which a write over it names",

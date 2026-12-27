@@ -1,9 +1,8 @@
 /**
  * One write to one vault, at Zerops: a Shared value added, updated or removed
  * (`stack.updateProjectEnvs`), or a service's own (`stack.updateUserData`). The vault's own
- * variables are its evidence: the write is reflected once they show it — an added key there, a
- * removed row gone, an update's value (or, sensitive, its row written since the send) — and done
- * once its process has finished and they show it, or failed as its process failed. They are held
+ * variables show a write by comparison with what they held at the send. Without that evidence,
+ * only the process that Zerops named for the write can confirm it. The variables are held
  * while it is open, whoever draws them: their showing it is the moment its end is read afresh,
  * since that end's push can come tens of seconds after it (measured 2026-12-19). A lost answer
  * is resolved from that same evidence, never by adopting a process: a variables write runs ~1.5 s
@@ -13,9 +12,8 @@
  * @module data/operations/vaultWrite
  */
 import { platformWord, type ProcessStatus } from "../../zerops/platformStatus.ts";
-import { projectVariablesScope } from "../families/projectVariables.ts";
-import { serviceVariablesScope } from "../families/serviceVariables.ts";
 import type { OperationReceipt } from "../model.ts";
+import { vaultWriteRow } from "../projections/vault.ts";
 import type { VaultScopeRef, VaultWrite } from "../projections/vaultModel.ts";
 import type { ProjectionReads } from "../store.ts";
 import type { IntentOf, OperationKind, Settlement } from "./kind.ts";
@@ -45,119 +43,37 @@ export const hidesValue = (write: { readonly value: string; readonly sensitive: 
 /** An effect handle: what the vault's variables show of a write, never its value. */
 const EFFECT = "vault:";
 
-interface Held {
-  readonly id: string;
-  readonly key: string;
-  readonly sensitive: boolean;
-  readonly value: string | null;
-  readonly lastUpdate: string | null;
-}
-
-/** The vault the write goes to, as observed now; `null` while it is not read. */
-function heldIn(
-  read: ProjectionReads,
-  { orgId, projectId, scope }: Intent,
-): ReadonlyArray<Held> | null {
-  if (scope.kind === "shared") {
-    if (read.coverage(projectVariablesScope(orgId, projectId)) === "unknown") return null;
-    const fact = read.fact("projectVariables", projectId);
-    // Only a read or a vault said gone is evidence; an unread or withheld one settles nothing.
-    switch (fact.kind) {
-      case "known":
-        return fact.value.rows;
-      case "deleted":
-        return [];
-      case "unknown":
-      case "withheld":
-        return null;
-    }
-  }
-  const listing = serviceVariablesScope(orgId, projectId);
-  if (read.coverage(listing) === "unknown") return null;
-  return read.members(listing).ids.flatMap((id) => {
-    const fact = read.fact("serviceVariable", id);
-    return fact.kind === "known" && fact.value.serviceId === scope.serviceId
-      ? [{ id, ...fact.value }]
-      : [];
-  });
-}
-
-/** Presence is enough for a baseline; only the owner or a complete readable listing proves removal. */
-function removalEvidence(
-  read: ProjectionReads,
-  { orgId, projectId, scope }: Intent,
-  id: string,
-): "present" | "owner-deleted" | "absent" | null {
-  if (scope.kind === "shared") {
-    const fact = read.fact("projectVariables", projectId);
-    if (fact.kind !== "known") return null;
-    if (fact.value.rows.some((row) => row.id === id)) return "present";
-    return fact.value.complete &&
-      read.coverage(projectVariablesScope(orgId, projectId)) === "complete"
-      ? "absent"
-      : null;
-  }
-  const target = read.fact("serviceVariable", id);
-  if (target.kind === "deleted") return "owner-deleted";
-  if (target.kind === "withheld") return null;
-  const listing = read.members(serviceVariablesScope(orgId, projectId));
-  if (
-    target.kind === "known" &&
-    target.value.serviceId === scope.serviceId &&
-    listing.ids.includes(id)
-  )
-    return "present";
-  if (listing.coverage !== "complete" || listing.unverified.length > 0) return null;
-  for (const member of listing.ids) {
-    if (read.fact("serviceVariable", member).kind !== "known") return null;
-  }
-  return "absent";
-}
-
-/** What the vault shows of the write now, as handles: compared with what it showed at the send. */
+/** Only a known absence gives an Add an empty baseline. */
 function effectsOf(read: ProjectionReads, intent: Intent): ReadonlyArray<string> | null {
   const { write } = intent;
-  if (write.kind === "remove") {
-    const evidence = removalEvidence(read, intent, write.id);
-    return evidence === null ? null : evidence === "present" ? [] : [`${EFFECT}gone:${write.id}`];
-  }
-  const held = heldIn(read, intent);
-  if (held === null) return [];
-  switch (write.kind) {
-    case "add": {
-      const key = write.key.toLowerCase();
-      return held.filter((row) => row.key.toLowerCase() === key).map((row) => `${EFFECT}${row.id}`);
-    }
-    case "update": {
-      const row = held.find((each) => each.id === write.id);
-      if (row === undefined) return [];
-      const shows = hidesValue(write) ? row.sensitive : !row.sensitive && row.value === write.value;
-      // Its write time tells a write since the send from the value it held already.
-      return shows ? [`${EFFECT}${row.id}@${row.lastUpdate ?? ""}`] : [];
-    }
-  }
+  const row = vaultWriteRow(read, intent);
+  if (row === "unknown") return null;
+  if (write.kind === "remove")
+    return row === null || row === "owner-deleted" ? [`${EFFECT}gone:${write.id}`] : [];
+  if (row === null || row === "owner-deleted") return [];
+  if (write.kind === "add") return [`${EFFECT}${row.id}`];
+  const shows = hidesValue(write) ? row.sensitive : !row.sensitive && row.value === write.value;
+  // Its write time tells a write since the send from the value it held already.
+  return shows ? [`${EFFECT}${row.id}@${row.lastUpdate ?? ""}`] : [];
 }
 
-/** Whether the vault shows the write: an effect it did not show at the send. */
-function shown(read: ProjectionReads, intent: Intent, receipt: OperationReceipt): boolean {
+/** Without a comparison only the write's own process can confirm it. */
+function reflection(
+  read: ProjectionReads,
+  intent: Intent,
+  receipt: OperationReceipt,
+): boolean | null {
   const before = read.operation(receipt.requestId)?.before;
   if (intent.write.kind === "remove") {
-    const evidence = removalEvidence(read, intent, intent.write.id);
+    const row = vaultWriteRow(read, intent);
+    if (row === "unknown") return null;
     return (
-      evidence === "owner-deleted" ||
-      (evidence === "absent" &&
-        before != null &&
-        !before.includes(`${EFFECT}gone:${intent.write.id}`))
+      row === "owner-deleted" ||
+      (row === null && before != null && !before.includes(`${EFFECT}gone:${intent.write.id}`))
     );
   }
-  return effectsOf(read, intent)?.some((handle) => !(before ?? []).includes(handle)) ?? false;
-}
-
-/** Whether the vault, as read now, can show the write at all: read, and not withheld. */
-function readable(read: ProjectionReads, intent: Intent): boolean {
-  return intent.write.kind === "remove"
-    ? removalEvidence(read, intent, intent.write.id) !== null
-    : heldIn(read, intent) !== null;
+  if (before == null) return null;
+  return effectsOf(read, intent)?.some((handle) => !before.includes(handle)) ?? null;
 }
 
 /** The vault the write goes to, as its operation holds it: its project's Shared or app values. */
@@ -184,14 +100,13 @@ function settled(
       reason: `Saving ${intent.write.key} ended ${platformWord(process.value.status)}.`,
     };
   if (process.value.status !== "FINISHED") return null;
-  // Done once the vault shows it — or, where the vault cannot be read, by its process.
-  return shown(read, intent, receipt) || !readable(read, intent) ? { kind: "succeeded" } : null;
+  return reflection(read, intent, receipt) === false ? null : { kind: "succeeded" };
 }
 
 export const vaultWrite: OperationKind<"vault-write"> = {
   kind: "vault-write",
   executor: "zerops",
-  reflected: shown,
+  reflected: (read, intent, receipt) => reflection(read, intent, receipt) === true,
   settledBy: settled,
   followsProcess: true,
   observedIn: (intent, receipt) => historyHolding(intent.projectId, receipt),

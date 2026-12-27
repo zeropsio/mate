@@ -29,6 +29,7 @@ import type {
   VaultScopeRef,
   VaultValue,
   VaultView,
+  VaultWrite,
 } from "./vaultModel.ts";
 import {
   readerState,
@@ -187,21 +188,86 @@ const NO_ROWS: ReadonlyArray<VariableRow> = [];
  */
 function sharedRowsOf(
   read: ProjectionReads,
-  projectId: string,
+  { orgId, projectId }: VaultKey,
 ):
   | { readonly rows: ReadonlyArray<VariableRow>; readonly complete: boolean }
+  | "deleted"
   | "unknown"
   | "withheld" {
   const fact = read.fact("projectVariables", projectId);
   switch (fact.kind) {
     case "known":
-      return fact.value;
+      return {
+        rows: fact.value.rows,
+        complete:
+          fact.value.complete &&
+          read.coverage(projectVariablesScope(orgId, projectId)) === "complete",
+      };
     case "deleted":
-      return { rows: NO_ROWS, complete: true };
     case "unknown":
     case "withheld":
       return fact.kind;
   }
+}
+
+function serviceRowsOf(read: ProjectionReads, scope: ScopeKey) {
+  const listing = read.members(scope);
+  // A denial takes the row out of the membership as well as withholding its value.
+  let complete =
+    listing.coverage === "complete" &&
+    listing.unverified.length === 0 &&
+    !listing.excluded.some((id) => read.fact("serviceVariable", id).kind === "withheld");
+  const rowsByService = new Map<string, Held[]>();
+  for (const id of listing.ids) {
+    const fact = read.fact("serviceVariable", id);
+    if (fact.kind !== "known") {
+      complete = false;
+      continue;
+    }
+    const list = rowsByService.get(fact.value.serviceId) ?? [];
+    list.push({ id, row: fact.value });
+    rowsByService.set(fact.value.serviceId, list);
+  }
+  return { rowsByService, complete };
+}
+
+/** A listed row proves presence. Only a complete list can prove absence. */
+function lookup<T extends { readonly key: string; readonly id: string }>(
+  rows: ReadonlyArray<T>,
+  target: { readonly key: string } | { readonly id: string },
+  complete: boolean,
+): T | null | "unknown" {
+  const row =
+    "id" in target
+      ? rows.find((each) => each.id === target.id)
+      : rows.find((each) => each.key.toUpperCase() === target.key.toUpperCase());
+  return row ?? (complete ? null : "unknown");
+}
+
+/** A write reads the platform rows, including ones the editor does not show. */
+export function vaultWriteRow(
+  read: ProjectionReads,
+  intent: VaultKey & { readonly scope: VaultScopeRef; readonly write: VaultWrite },
+): VariableRow | null | "unknown" | "owner-deleted" {
+  const { orgId, projectId, scope, write } = intent;
+  const target = write.kind === "add" ? { key: write.key } : { id: write.id };
+  if (scope.kind === "shared") {
+    const shared = sharedRowsOf(read, intent);
+    if (typeof shared === "string") return "unknown";
+    return lookup(shared.rows, target, shared.complete);
+  }
+  if (write.kind !== "add") {
+    const fact = read.fact("serviceVariable", write.id);
+    if (fact.kind === "deleted") return "owner-deleted";
+    if (fact.kind === "withheld") return "unknown";
+  }
+  const { rowsByService, complete } = serviceRowsOf(read, serviceVariablesScope(orgId, projectId));
+  const rows = rowsByService.get(scope.serviceId) ?? [];
+  return lookup(
+    rows.map(({ id, row }) => ({ id, ...row })),
+    target,
+    complete,
+  );
 }
 
 /**
@@ -218,7 +284,8 @@ function vaultWorldOf(read: ProjectionReads, { orgId, projectId }: VaultKey) {
     read.coverage(variablesScope),
     projectServicesCoverage(read, orgId, projectId),
   ];
-  const shared = sharedRowsOf(read, projectId);
+  const shared = sharedRowsOf(read, { orgId, projectId });
+  const { rowsByService, complete: servicesComplete } = serviceRowsOf(read, variablesScope);
   const status: VaultView["status"] =
     failing(read, linkKeys.zerops(orgId)) ||
     failing(read, sharedScope) ||
@@ -234,19 +301,12 @@ function vaultWorldOf(read: ProjectionReads, { orgId, projectId }: VaultKey) {
   );
   // An absence proves nothing until both answers are whole: nothing is "unread" or "missing".
   const whole =
-    coverage.every((each) => each === "complete") && typeof shared !== "string" && shared.complete;
+    coverage.every((each) => each === "complete") &&
+    (shared === "deleted" || (typeof shared !== "string" && shared.complete)) &&
+    servicesComplete;
 
   const sharedRows: ReadonlyArray<VariableRow> = typeof shared === "string" ? NO_ROWS : shared.rows;
   const sharedValues = sharedRows.filter((row) => isUser(row) && !isMateOwned(row.key));
-
-  const rowsByService = new Map<string, Held[]>();
-  for (const id of read.members(variablesScope).ids) {
-    const fact = read.fact("serviceVariable", id);
-    if (fact.kind !== "known") continue;
-    const list = rowsByService.get(fact.value.serviceId) ?? [];
-    list.push({ id, row: fact.value });
-    rowsByService.set(fact.value.serviceId, list);
-  }
 
   const services: Array<{
     readonly service: ServiceValue;

@@ -203,8 +203,8 @@ where a test sentence names that row, and updates the row in the same commit.
   only for subagents. _Why:_ Each job was said three times. _Held by:_ CS34, CS35
 - A run's thoughts stand under their name, Working notes. _Why:_ Thoughts read as the answer. _Held
   by:_ run card tests
-- One change card per #N, from request to Live, at the turn that last left its Draft, never earlier
-  than its task's brief. It folds once its person sends a later prompt. _Why:_ A card stood above
+- One change card per application and number, from request to Live, at the turn that last left its
+  Draft, never earlier than its task's brief. It folds once its person sends a later prompt. _Why:_ A card stood above
   the words explaining it, or under work three days old. _Held by:_ CS8, CS13, CS28-CS32
 - Subagents: one tray, from one turn-bounded roster before and after the answer. A subagent record opens
   at its call's group, a subagent's subagent stands under its parent, and a subagent's record is live

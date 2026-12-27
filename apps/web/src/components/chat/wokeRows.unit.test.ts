@@ -77,11 +77,10 @@ const records = (
   ],
 });
 
-/** What the woken run's card says woke it, by the titles it quotes; null: nothing. */
-const wokeOf = (given: EngineRecords) => {
+const wokeRows = (given: EngineRecords) => {
   const thread = engineThreadOfRecords(key, given);
   if (thread === null) throw new Error("no thread");
-  const rows = deriveMessagesTimelineRows({
+  return deriveMessagesTimelineRows({
     timelineEntries: deriveTimelineEntries(
       thread.messages,
       [],
@@ -94,6 +93,11 @@ const wokeOf = (given: EngineRecords) => {
     runningTurnId: null,
     nowMs: s(60),
   });
+};
+
+/** What the woken run's card says woke it, by the titles it quotes; null: nothing. */
+const wokeOf = (given: EngineRecords) => {
+  const rows = wokeRows(given);
   // Quoted inside its card, or a line over it where the card holds none of its lines.
   const said = rows.flatMap((row) =>
     row.kind === "background"
@@ -166,4 +170,47 @@ it("CS-WOKE-MERGED: A run a merged Draft's wake started quotes that Draft as wha
     merged: [JSON.stringify({ kind: "merged", draft: { appId: "app", number: 32 } })],
     other: null,
   });
+});
+
+// witness: apps/web/src/components/chat/timelineRows/turns.logic.ts | !sameRunDraft(draft, quotedDraft) → draft.number !== quotedDraft.number
+it("CS-QUOTEAPP: A turn omits only the quoted Draft from its head. Comparing numbers alone hides the link to another application's Draft after a move.", () => {
+  const first = { appId: "app", number: 32 };
+  const other = { appId: "other", number: 32 };
+  const merged = wokenAbout("draft-merged");
+  const notice = {
+    id: "check",
+    kind: "notice",
+    about: { ...other, repo: "web", branch: "b", head: "a".repeat(40), failed: ["preview-build"] },
+  } as const;
+  const heads = (records: EngineRecords) =>
+    wokeRows(records).flatMap((row) =>
+      row.kind === "record" && row.woke !== undefined ? [row.drafts ?? []] : [],
+    );
+  expect(
+    heads({
+      ...merged,
+      runs: [merged.runs[0]!, { ...merged.runs[1]!, about: [first, other] }],
+    }),
+  ).toEqual([[other]]);
+  const answer = noteItem(r(1), 3, "Fixed.");
+  expect(
+    heads({
+      runs: [
+        engineRun("c1", 1, {
+          about: [other, first],
+          summary: { items: 3, calls: {}, answerItemId: answer.id, lastItemSeq: 3 },
+        }),
+      ],
+      items: [
+        personItem(r(1), 1, "Fix the build.", { from: { kind: "mate", message: notice } }),
+        workItem(r(1), 2, {
+          workKind: "shell",
+          status: "completed",
+          title: "Check the build",
+          endedAt: T + 3,
+        }),
+        answer,
+      ],
+    }),
+  ).toEqual([[first]]);
 });

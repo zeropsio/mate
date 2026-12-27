@@ -19,7 +19,7 @@ export interface PlacementTurn {
   readonly changedFiles: boolean;
   /** A task's brief opened it: that task's chapter begins here. */
   readonly opensTask: boolean;
-  /** The changes it left, "repository#number", in the order it left them. */
+  /** The keys from `turnChangesByDraft`, in the order the turn left the changes. */
   readonly left: ReadonlyArray<string>;
   /** The setup changes among them: zcp's group-recipe proposed them. */
   readonly setup: ReadonlyArray<string>;

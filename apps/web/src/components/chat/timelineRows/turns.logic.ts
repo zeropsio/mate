@@ -2,7 +2,7 @@ import type { EngineRunCard } from "@t3tools/client-runtime/data";
 import { sameValue } from "@t3tools/client-runtime/data/projections/equal";
 import type { NoticeKey } from "@t3tools/client-runtime/data/projections/work";
 import { newestPages } from "@t3tools/client-runtime/zerops/publishedPage";
-import { type RunRecord, mateMessageSenderName } from "@t3tools/contracts";
+import { type RunRecord, mateMessageSenderName, sameRunDraft } from "@t3tools/contracts";
 import { quotedRequest } from "@t3tools/shared/composerPictures";
 import type { TrackedCommands } from "~/zerops/runSteps/steps";
 import { isQuestionToolCall } from "~/zerops/runSteps/toolCalls";
@@ -511,6 +511,7 @@ export function turnWriter({
       ? null
       : deriveOutcome({
           turn,
+          appId: input.appId,
           landed: landedByTurnKey.get(turn.key) ?? [],
           // Its records' count; a turn no record names yet has done nothing.
           activity: engineCard === undefined ? NO_EFFORT : engineCardEffort(engineCard.runs),
@@ -565,18 +566,17 @@ export function turnWriter({
           : merged !== null && carded && chatted
             ? { kind: "merged", draft: merged }
             : null;
-    // The Drafts its head names; the one quoted under the head (HQ's notice, a merge) is named
-    // there, once. By number alone: a push the turn made names no application and is read in the
-    // Mate's, so the same Draft may stand on the head under another application than the quote's.
-    const quotedNumber =
+    const quotedDraft =
       runWoke?.kind === "notice"
         ? "service" in runWoke.about
           ? null
-          : runWoke.about.number
+          : runWoke.about
         : runWoke?.kind === "merged"
-          ? runWoke.draft.number
+          ? runWoke.draft
           : null;
-    const named = placement.drafts.get(turn.key)?.filter((draft) => draft.number !== quotedNumber);
+    const named = placement.drafts
+      .get(turn.key)
+      ?.filter((draft) => quotedDraft === null || !sameRunDraft(draft, quotedDraft));
     // The pause a card went on from says where it was picked up, over the card that went on.
     const pauseRow = pause !== null && !(carded && chatted && !refusedOnly) ? pause : null;
     if (wentOn && pauseRow !== null) rows.push(pauseRow);

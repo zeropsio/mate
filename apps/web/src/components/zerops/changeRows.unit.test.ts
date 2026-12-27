@@ -98,8 +98,9 @@ function handover(
   action: "open-change" | "describe-change",
   number: number,
   createdAt = "2026-01-15T08:15:00.000Z",
+  appId = "project",
 ): TimelineEntry {
-  const id = `${turnId}:${number}:${action}`;
+  const id = `${turnId}:${appId}:${number}:${action}`;
   return {
     kind: "generic-call",
     id,
@@ -114,7 +115,7 @@ function handover(
       toolLifecycleStatus: "completed",
       detail: JSON.stringify({
         pullRequest: number,
-        pullRequestUrl: `https://hq.example.test/changes/project/${number}`,
+        pullRequestUrl: `https://hq.example.test/changes/${appId}/${number}`,
       }),
     },
   };
@@ -182,6 +183,48 @@ it("MN532: A turn draws the work cards placed at it, never every change it left:
     first: [5],
     later: [6],
   });
+});
+
+// witness: packages/client-runtime/src/zerops/work/turnSubject.ts | JSON.stringify(draft ?? { number: change.number }) → JSON.stringify({ number: draft?.number ?? change.number })
+it("MN-PLACEAPP: After a Mate moves, each application's Draft keeps its own card and start turn. Otherwise the new Draft counts the old one's work or hides its card on return.", () => {
+  for (const [before, after, last, visible] of [
+    ["project", "other", "next", "first"],
+    ["other", "project", "next", "next"],
+    ["project", "other", "first", "first"],
+    ["other", "project", "first", "first"],
+  ] as const) {
+    const { turns } = deriveConversationStructure({
+      runCards: {},
+      timelineEntries: [
+        handover(TurnId.make("first"), "open-change", 5, undefined, before),
+        handover(TurnId.make(last), "open-change", 5, "2026-01-15T08:25:00.000Z", after),
+      ],
+      latestTurn: null,
+      runningTurnId: null,
+      isWorking: false,
+      activeTurnStartedAt: null,
+    });
+    const { cards, since, drafts } = conversationWorkPlacement(
+      turns,
+      () => false,
+      () => undefined,
+      "project",
+    );
+    expect(turns.map((turn) => since.get(turn.key))).toEqual(turns.map((turn) => turn.key));
+    expect([...drafts.values()].flat()).toEqual([
+      { appId: before, number: 5 },
+      { appId: after, number: 5 },
+    ]);
+    const drawn = turns.flatMap((turn) => {
+      const outcome = deriveOutcome({ turn, landed: [], stoodBy: [], cards: cards.get(turn.key) });
+      assert(outcome !== null);
+      expect(outcome.changes).toEqual(drafts.get(turn.key));
+      return resultRows(outcome, twoDraftReport.facts).flatMap((row) =>
+        row.change === undefined ? [] : [turn.turnId],
+      );
+    });
+    expect(drawn).toEqual([visible]);
+  }
 });
 
 /** A turn's group-recipe call for `service`, completed with zcp's answer `answer`. */

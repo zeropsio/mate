@@ -69,9 +69,9 @@ import {
   type VaultAskRestart,
 } from "../zerops/vault/vaultRequest.logic";
 import type { ReviewTarget } from "../../zerops/review";
+import { changeAnchor } from "./cardAnchors";
 import {
   pageView,
-  turnChangeKey,
   type ActivityKind,
   type OutcomeModel,
   type OutcomeNotDone,
@@ -590,7 +590,7 @@ export function chatStandingRow(
     step.state === "live" ||
     step.state === "ended";
   return {
-    key: `change:${turnChangeKey(line)}`,
+    key: changeAnchor({ appId: groupId, number }),
     group: step.waits ? "waiting" : "running",
     mark: "change",
     tone: status.kind === "failed" ? "failed" : step.waits ? "asks" : CHANGE_RESULT_TONES[ink],
