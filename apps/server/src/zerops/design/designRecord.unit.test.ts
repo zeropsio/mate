@@ -18,6 +18,7 @@ import {
   readsOf,
   writtenOn,
   readVersions,
+  unfinishedWrite,
   sameTextOtherIds,
   stepsKept,
   toldNow,
@@ -449,6 +450,25 @@ describe("a design's record beside its folder", () => {
       ["h0", "h1"],
     );
   });
+});
+
+// witness: apps/server/src/zerops/design/designRecord.ts | idsOf(text, "written").size === 0 → idsOf(text, "written").size < 0
+it("DG-UNFINISHED: A page an agent's write left with no element in it, where the record holds one, is an unfinished write, never a wish: an empty file, a newline, a head without a body; a page with any element, a file that is no page, and a page the record holds none of are writes as any; breaks: an agent's script opens the page for writing and dies, the empty file stands, and nothing more the person draws there is ever saved", () => {
+  const page = { id: "h1", ids: ["c:1:0", "c:1:1"] };
+  const left = (file: string, text: string, held: typeof page | undefined) =>
+    unfinishedWrite(file, text, held);
+  assert.deepStrictEqual(
+    [
+      left("home.html", "", page),
+      left("home.html", "\n", page),
+      left("home.html", "<!doctype html>\n<title>Home</title>\n", page),
+      left("home.html", "<!doctype html>\n<body>\n  <p>one</p>\n</body>\n", page),
+      left("theme.css", "", page),
+      left("home.html", "", { id: "h0", ids: [] }),
+      left("home.html", "", undefined),
+    ],
+    [true, true, true, false, false, false, false],
+  );
 });
 
 describe("a design's record on disk", () => {

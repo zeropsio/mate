@@ -152,6 +152,7 @@ import {
   stepsKept,
   type Theirs,
   toldNow,
+  unfinishedWrite,
   writesAnew,
 } from "./designRecord.ts";
 import {
@@ -1442,6 +1443,24 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         // has now. The name's own page is then written back as the steps leave it.
         const target = person === undefined && now.text !== null ? writtenOn(its, file) : file;
         const on = target === file ? found.on : [record.folder[target] ?? { id: null, ids: [] }];
+        // A page an agent left with nothing in it is an unfinished write: while a call that can
+        // write runs, it may be between its open and its write, so nothing is taken; once none
+        // runs, no step either, and the page is put down again as the steps leave it.
+        if (
+          person === undefined &&
+          now.text !== null &&
+          unfinishedWrite(target, now.text, record.folder[target])
+        ) {
+          if ([...calls.values()].some((call) => call.write)) continue;
+          yield* Effect.logWarning("An agent's write left a page empty: it is put down again", {
+            design: name,
+            file: target,
+          });
+          looked.push(file);
+          delete before[file];
+          kept[file] = { id: now.id, ids: [] };
+          continue;
+        }
         // Its agents' steps are this Mate's seat's with no person's hand (logged under its Mate):
         // another Mate's agent's steps come with no hand here either, carried in that Mate's save.
         // Where its writer is known, a step of no known conversation (a shell write while two calls

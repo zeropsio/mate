@@ -11,7 +11,7 @@
  */
 import { DesignBy, DesignOp } from "@t3tools/contracts";
 import { designFileKind } from "@t3tools/shared/design/format";
-import { type Id, type IdText, keptAfter, type OpStep } from "@t3tools/shared/design/ops";
+import { type Id, type IdText, idsOf, keptAfter, type OpStep } from "@t3tools/shared/design/ops";
 import { AFTER_MS, drawnOn, stepFileKey } from "./designSteps.ts";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -564,6 +564,18 @@ export type FolderFile =
    * where the record announced a write, possibly what it held before it.
    */
   | { readonly _tag: "written"; readonly on: ReadonlyArray<Held> };
+
+/**
+ * Whether an agent's write left `file`, a page or part the record holds with elements (`held`),
+ * with no element in it: an empty file, a newline, a head without a body. A script that opened it
+ * for writing and died, or is still between its open and its write; never a wish.
+ */
+export const unfinishedWrite = (file: string, text: string, held: Held | undefined): boolean =>
+  ["screen", "part"].includes(designFileKind(file)) &&
+  held !== undefined &&
+  held.id !== null &&
+  held.ids.length > 0 &&
+  idsOf(text, "written").size === 0;
 
 /** What one file of the folder, holding `now` (git's name of its contents; null: none), is to the record. */
 export const folderFile = (record: DesignRecord, file: string, now: string | null): FolderFile => {
