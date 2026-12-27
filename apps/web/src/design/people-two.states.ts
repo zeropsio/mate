@@ -42,5 +42,6 @@ export default {
       group: together,
       label: "The same, 1.5 s late, and a page one change older for 50 ms a second after",
     },
+    { id: "bench", group: together, label: "The everyday acts' page: three grey boxes on Home" },
   ],
 } as const;

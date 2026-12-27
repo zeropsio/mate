@@ -20,5 +20,6 @@ export default defineFlow(states, {
     "free-late": twoPeople("free-late"),
     "free-later": twoPeople("free-later"),
     "free-back": twoPeople("free-back"),
+    bench: twoPeople("bench"),
   },
 });

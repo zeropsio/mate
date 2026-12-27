@@ -37,7 +37,8 @@ export type TwoPeopleKind =
   | "free"
   | "free-late"
   | "free-later"
-  | "free-back";
+  | "free-back"
+  | "bench";
 
 interface SeatAt {
   readonly name: string;
@@ -139,13 +140,21 @@ const AGENT_AT_WORK: DesignHand = {
 const REWRITE_FROM_MS = 3000;
 const agentLine = (n: number) =>
   `  <div class="absolute left-[1100px] top-[${String(40 + (n % 8) * 40)}px] h-[30px] w-[60px] bg-neutral-300" data-name="Agent ${String(n)}"></div>\n`;
-const rewriteFiles = (): Record<string, string> => ({
+/** In `bench`: the everyday acts' page, three grey boxes standing free on Home, as the test design. */
+const BENCH_HOME = `<!doctype html>
+<title>Home</title>
+<meta name="viewport" content="width=1440" />
+<body class="relative h-[900px] bg-white">
+${[122, 504, 886].map((left, at) => `  <div class="absolute left-[${String(left)}px] top-[345px] h-[270px] w-[316px] bg-neutral-300" data-name="Box ${String(at + 1)}"></div>\n`).join("")}</body>
+`;
+const pageFiles = (home: string): Record<string, string> => ({
   ...Object.fromEntries(
     Object.entries(DESIGN_FILES).filter(([file]) => file.includes("/") || !file.endsWith(".html")),
   ),
   "design.json": `${JSON.stringify({ name: "Free", places: { "home.html": { x: 0, y: 0 } } }, null, 2)}\n`,
-  "home.html": FREE_HOME,
+  "home.html": home,
 });
+const rewriteFiles = () => pageFiles(FREE_HOME);
 
 /** When a canvas's link is lost and back, in ms from the page's load: long enough to draw. */
 const LOST_MS = [4000, 40_000] as const;
@@ -174,7 +183,11 @@ export function twoPeople(kind: TwoPeopleKind): { readonly sides: ReadonlyArray<
     return least + chance() * (most - least);
   };
   const mates = designMates(
-    kind === "rewrite" || kind.startsWith("free") ? rewriteFiles() : DESIGN_FILES,
+    kind === "bench"
+      ? pageFiles(BENCH_HOME)
+      : kind === "rewrite" || kind.startsWith("free")
+        ? rewriteFiles()
+        : DESIGN_FILES,
     seats.map(({ mate }) => mate.toLowerCase()),
     { later: (then, ms) => setTimeout(then, ms), lateMs, twice: () => chance() < TWICE },
   );
