@@ -1,47 +1,55 @@
 /**
- * Whether a person's MCP proposal card is finished for one agent: nothing more waits on them
- * before that agent can use the server. The card's sign-in step and the Mate's note to the
- * conversation that proposed it read this one answer.
+ * The card and the Mate's note check the login of the conversation that proposed the server.
  */
-import type {
-  McpLoginSignIn,
-  McpServerEntry,
-  McpServerState,
-  ProviderDriverKind,
-} from "@t3tools/contracts";
+import type { McpServerAgent, McpServerEntry, ProviderDriverKind } from "@t3tools/contracts";
 
 import type { ZeropsMcpAuthKind } from "./model/proposal.ts";
 
 export interface McpServerFinishedInput {
   readonly auth: ZeropsMcpAuthKind;
-  /** The agent's state for the server; none where it lacks it. */
-  readonly state: McpServerState | undefined;
-  /** Its login's sign-in to the server, where the Mate says it. */
-  readonly signIn: McpLoginSignIn["signIn"] | undefined;
-  /** Whether the agent reports a server's state at all (`McpServerAgent.reportsState`). */
-  readonly reportsState: boolean | undefined;
-}
-
-/**
- * A server that signs in (OAuth, the person's own app) is finished once the agent reports it
- * connected or its login's sign-in done, or, for an agent that reports no state at all, once it
- * has it configured: it can never say more. Any other server once the agent has it (connected,
- * connecting, or configured where it cannot say).
- */
-export function mcpServerFinished(input: McpServerFinishedInput): boolean {
-  if (input.auth === "oauth" || input.auth === "oauth-app") {
-    return (
-      input.state === "connected" ||
-      input.signIn === "signed-in" ||
-      (input.reportsState === false && input.state === "configured")
-    );
-  }
-  return (
-    input.state === "connected" || input.state === "connecting" || input.state === "configured"
-  );
+  readonly entry: Pick<McpServerEntry, "agents">;
+  readonly agent: {
+    readonly driver: string | null;
+    readonly instanceId: string | null;
+  };
 }
 
 const read = Symbol();
+
+interface ToolStanding {
+  readonly [read]: true;
+  readonly agent: Pick<McpServerAgent, "driver" | "state" | "error"> | undefined;
+  readonly session: "running" | "idle" | "unknown";
+  readonly finished: boolean;
+  readonly unreported: boolean;
+  /** After a restart, configuration alone cannot confirm whether the server worked. */
+  readonly unheard: boolean;
+}
+
+/** Only the conversation reports live state. Any session of its login can report its sign-in. */
+export function mcpServerFinished(input: McpServerFinishedInput): ToolStanding {
+  const agent = input.entry.agents.find((each) => each.driver === input.agent.driver);
+  const matches = (login: { readonly instanceId: string }) =>
+    login.instanceId === input.agent.instanceId;
+  const running = agent?.logins?.find(matches)?.running;
+  const signIn = agent?.signIns?.find(matches)?.signIn;
+  const state = agent?.state;
+  const configured = state === "configured";
+  const signedIn = signIn === "signed-in";
+  const unreported = agent?.reportsState === false;
+  const signsIn = input.auth === "oauth" || input.auth === "oauth-app";
+  const finished = signsIn
+    ? state === "connected" || signedIn || (unreported && configured)
+    : state === "connected" || state === "connecting" || configured;
+  return {
+    [read]: true,
+    agent,
+    session: running === undefined ? "unknown" : running ? "running" : "idle",
+    finished,
+    unreported: signsIn && unreported,
+    unheard: configured && !unreported && !signedIn,
+  };
+}
 
 interface McpConnections {
   readonly [read]: true;

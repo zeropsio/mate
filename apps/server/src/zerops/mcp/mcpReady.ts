@@ -191,31 +191,23 @@ export const makeMcpReady = (options: McpReadyOptions) =>
         if (agent === null) return;
         const { name, title, auth } = call.proposal.params.server;
         const thread = ThreadId.make(call.conversationId);
-        const ownOf = (entry: McpServerEntry | undefined) =>
-          entry?.agents.find((each) => each.driver === agent.driver);
         const entryOf = (list: McpServersList) =>
           list.servers.find((server) => server.name === name);
         let entry = entryOf(yield* options.list(thread));
-        const own = ownOf(entry);
-        const signIn = own?.signIns?.find((login) => login.instanceId === agent.instanceId)?.signIn;
-        const finished = mcpServerFinished({
-          auth: auth.kind,
-          state: own?.state,
-          signIn,
-          reportsState: own?.reportsState,
-        });
-        if (entry === undefined || own === undefined || !finished) return;
-        const unheard =
-          own.state === "configured" && own.reportsState !== false && signIn !== "signed-in";
+        if (entry === undefined) return;
+        let standing = mcpServerFinished({ entry, auth: auth.kind, agent });
+        if (!standing.finished) return;
+        const { unheard } = standing;
         if (resumed && unheard) return;
-        if (own.state === "connecting") {
+        if (standing.agent?.state === "connecting") {
           yield* options.started(thread, name);
           entry = entryOf(yield* options.list(thread)) ?? entry;
           // Removed while its session was starting it.
           if (!adds.waiting(name).includes(id)) return;
+          standing = mcpServerFinished({ entry, auth: auth.kind, agent });
         }
         // A session that cannot hear of the server is replaced at rest, before the note's turn.
-        if (ownOf(entry)?.state === "configured") {
+        if (standing.agent?.state === "configured") {
           yield* engine.deliver(
             call.conversationId,
             { _tag: "ReplaceTools" },

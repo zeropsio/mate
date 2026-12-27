@@ -449,6 +449,25 @@ const settling = (withCrew: boolean) =>
     return { mcp, signedIn, signing, crew, cameBack };
   });
 
+// witness: apps/server/src/zerops/mcp/McpServers.ts | if (support.blocked !== null) { → if (loaded.stores.length === 0) {
+it.effect(
+  "RH-MCPSUPPORT: If the only installed agent refuses SSE, the Mate refuses Add before it can report success without writing a config",
+  () =>
+    Effect.gen(function* () {
+      const { mcp } = yield* settling(false);
+      const result = yield* Effect.exit(
+        mcp.add({
+          name: McpServerName.make("example"),
+          transport: { type: "sse", url: "https://mcp.example.com/sse" },
+        }),
+      );
+      expect(Exit.isFailure(result) ? Cause.squash(result.cause) : result).toMatchObject({
+        operation: "mcp.servers.add",
+        detail: expect.stringContaining("Codex"),
+      });
+    }),
+);
+
 /** The Codex login's verdict on the server in a list the service returned. */
 const verdictOf = (list: McpServersList) =>
   list.servers.find((server) => server.name === name)?.agents[0]?.signIns;

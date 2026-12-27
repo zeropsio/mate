@@ -97,7 +97,7 @@ const MCP_AGENT_NAMES: Readonly<Record<string, string>> = {
  * person's own OAuth app, and that app's client secret. The server's writers refuse exactly what
  * this says; a card names who can't before it is added.
  */
-export const MCP_AGENT_LIMITS: Readonly<
+const MCP_AGENT_LIMITS: Readonly<
   Record<
     string,
     { readonly sse: boolean; readonly ownApp: boolean; readonly ownAppSecret: boolean }
@@ -110,26 +110,63 @@ export const MCP_AGENT_LIMITS: Readonly<
   opencode: { sse: false, ownApp: true, ownAppSecret: true },
 };
 
-/**
- * Why an agent can't use a server as it is set up, or `null` when it can, read from
- * `MCP_AGENT_LIMITS` (the one table): the sentences the Mate's list says after an add and the
- * tab's add card says before it. Codex says why its own-app sign-in can't work.
- */
-export function mcpAgentCannot(driver: string, needs: McpServerNeeds): string | null {
+function mcpAgentRefusal(driver: string, needs: McpServerNeeds) {
   const limits = MCP_AGENT_LIMITS[driver];
   if (limits === undefined) return null;
   const agent = MCP_AGENT_NAMES[driver] ?? driver;
-  if (needs.transport.type === "sse" && !limits.sse) return `${agent} can't use SSE servers.`;
+  const cannot = (action: string, detail = "") => ({
+    action,
+    message: `${agent} can't ${action}${detail}.`,
+  });
+  if (needs.transport.type === "sse" && !limits.sse) return cannot("use SSE servers");
   if (needs.auth?.kind !== "oauth-app") return null;
   if (!limits.ownApp) {
-    return driver === "codex"
-      ? "Codex can't sign in with your own app: it picks a new sign-in address each time, which an app can't register."
-      : `${agent} can't sign in with your own app.`;
+    return cannot(
+      "sign in with your own app",
+      driver === "codex"
+        ? ": it picks a new sign-in address each time, which an app can't register"
+        : "",
+    );
   }
   const secret = "secret" in needs.auth ? needs.auth.secret : needs.auth.clientSecret !== undefined;
-  return secret && !limits.ownAppSecret
-    ? `${agent} can't take your app's client secret from Mate.`
-    : null;
+  return secret && !limits.ownAppSecret ? cannot("take your app's client secret from Mate") : null;
+}
+
+export function mcpAgentCannot(driver: string, needs: McpServerNeeds): string | null {
+  return mcpAgentRefusal(driver, needs)?.message ?? null;
+}
+
+const support = Symbol();
+interface McpAgentSupport {
+  readonly [support]: true;
+  readonly eligible: ReadonlyArray<ProviderDriverKind>;
+  readonly refused: ReadonlyArray<{
+    readonly driver: ProviderDriverKind;
+    readonly action: string;
+    readonly message: string;
+  }>;
+  readonly blocked: string | null;
+}
+
+/** At least one agent must accept the transport and all the sign-in options together. */
+export function mcpAgentSupport(
+  agents: ReadonlyArray<ProviderDriverKind>,
+  needs: McpServerNeeds,
+): McpAgentSupport {
+  const eligible: ProviderDriverKind[] = [];
+  const refused = [];
+  for (const driver of agents) {
+    const refusal = mcpAgentRefusal(driver, needs);
+    if (refusal === null) eligible.push(driver);
+    else refused.push({ driver, ...refusal });
+  }
+  const blocked =
+    eligible.length > 0
+      ? null
+      : agents.length === 0
+        ? "No agent is installed here to add the server to."
+        : "No agent here can use it.";
+  return { [support]: true, eligible, refused, blocked };
 }
 
 /**

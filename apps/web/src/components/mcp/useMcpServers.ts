@@ -12,6 +12,7 @@ import type {
   McpServerAddInput,
   McpServerAuth,
   McpServerSignIn,
+  ProviderInstanceId,
   ThreadId,
 } from "@t3tools/contracts";
 import { runAtomCommand, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
@@ -66,6 +67,7 @@ export type McpActionResult =
 
 interface UseMcpServers {
   readonly state: McpTabState;
+  readonly instanceId: ProviderInstanceId | null;
   /** The Mate's logins, as its agent-auth feed lists them: what names each login (`mcpSignIns`). */
   readonly logins: McpLogins;
   readonly refresh: () => void;
@@ -117,8 +119,9 @@ export function useMcpServers(input: {
     () => (threadId === undefined ? null : scopeThreadRef(environmentId, threadId)),
     [environmentId, threadId],
   );
-  // Only the key, so a card renders again when its conversation's run moves, not on every change.
+  // Select only the run key and login so unrelated shell changes leave the card alone.
   const runKey = useThreadShell(threadRef, shellRunKey);
+  const instanceId = useThreadShell(threadRef, (shell) => shell?.modelSelection.instanceId ?? null);
   const registry = useContext(RegistryContext);
   const target = useMemo(
     () => ({ environmentId, input: threadId === undefined ? {} : { threadId } }),
@@ -257,6 +260,7 @@ export function useMcpServers(input: {
     zeropsAgentAuthView(useZeropsAgentAuth(environmentId)).snapshot?.logins ?? NO_LOGINS;
   return {
     logins,
+    instanceId,
     state: {
       list: Option.getOrNull(AsyncResult.value(reading)),
       error:

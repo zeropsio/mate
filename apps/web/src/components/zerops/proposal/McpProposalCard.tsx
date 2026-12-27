@@ -14,12 +14,7 @@ import { Button, InlineButton } from "../../ui/button";
 import { blockedNote } from "./BlockedNote";
 import type { McpSigner } from "../../mcp/mcpSignIns";
 import { Input } from "../../ui/input";
-import type {
-  McpAskFace,
-  McpProposalStep,
-  McpProposalView,
-  mcpProgress,
-} from "./mcpProposal.logic";
+import type { McpAskFace, McpProposalView, mcpProgress } from "./mcpProposal.logic";
 import { Text } from "~/components/ui/text";
 
 interface McpProposalCardProps {
@@ -53,17 +48,9 @@ export function McpProposalCard(props: McpProposalCardProps) {
   // "Change key" asks for the keys again, masked: a new one replaces the stored one.
   const [changing, setChanging] = useState(false);
   const [saving, setSaving] = useState(false);
-  const provide = changing
-    ? { kind: "provide" as const, fields: view.keys }
-    : view.steps.find(
-        (step): step is Extract<McpProposalStep, { kind: "provide" }> => step.kind === "provide",
-      );
-  const approve = view.steps.find(
-    (step): step is Extract<McpProposalStep, { kind: "approve" }> => step.kind === "approve",
-  );
-  const typed =
-    provide?.fields.every((field) => field.optional || (values[field.key] ?? "").trim() !== "") ??
-    true;
+  const provide = changing ? view.keys : view.fields;
+  const { blocked, redirects, cannot } = view.addPreview(values);
+  const typed = provide.every((field) => field.optional || (values[field.key] ?? "").trim() !== "");
   const working = face.state.kind === "working";
   const held = watching || working || props.disabled === true;
 
@@ -85,6 +72,7 @@ export function McpProposalCard(props: McpProposalCardProps) {
     }
     switch (face.main?.does) {
       case "add":
+        if (blocked !== null) return;
         props.onAdd?.(values);
         return;
       case "signIn":
@@ -93,15 +81,14 @@ export function McpProposalCard(props: McpProposalCardProps) {
     }
   };
   const disabled =
-    props.disabled === true ||
-    (face.main?.does === "add" && ((approve?.blocked ?? null) !== null || !typed));
+    props.disabled === true || (face.main?.does === "add" && (blocked !== null || !typed));
   const waitsFor =
-    face.main?.does === "add" && props.waitsFor === approve?.blocked ? props.waitsFor : undefined;
+    face.main?.does === "add" && props.waitsFor === blocked ? props.waitsFor : undefined;
   const note =
     waitsFor !== undefined
       ? undefined
       : face.main?.does === "add"
-        ? blockedNote(approve?.blocked ?? undefined, props.onReadAgain)
+        ? blockedNote(blocked ?? undefined, props.onReadAgain)
         : (face.note ?? undefined);
 
   const action =
@@ -150,9 +137,9 @@ export function McpProposalCard(props: McpProposalCardProps) {
         };
 
   const fields =
-    provide === undefined
+    provide.length === 0
       ? null
-      : provide.fields.map((field) =>
+      : provide.map((field) =>
           field.hidden ? (
             <AskSecretField
               disabled={held || saving}
@@ -239,19 +226,19 @@ export function McpProposalCard(props: McpProposalCardProps) {
         />
       )}
       {fields}
-      {view.redirects.length === 0 ? null : (
+      {redirects.length === 0 ? null : (
         <Text className="grid gap-1" render={<div />} variant="note" data-mcp-redirects>
           <span>Register these addresses in your app, so each agent is sent back:</span>
-          {view.redirects.map((redirect) => (
+          {redirects.map((redirect) => (
             <Text variant="code" key={redirect.agent}>
               {redirect.agent} · {redirect.url}
             </Text>
           ))}
         </Text>
       )}
-      {view.cannot === null ? null : (
+      {cannot === null ? null : (
         <Text render={<p />} variant="note" data-mcp-cannot>
-          {view.cannot}
+          {cannot}
         </Text>
       )}
       {props.refusal === undefined ? null : <Problem alert words={props.refusal} />}

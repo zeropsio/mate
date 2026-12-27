@@ -69,7 +69,7 @@ export function McpProposalCardContent({
   readonly mateName: string;
   readonly status: McpProposalStatus;
   readonly approveBlocked: string | undefined;
-  readonly agents: ReadonlyArray<ProviderDriverKind>;
+  readonly agents: ReadonlyArray<ProviderDriverKind> | null;
   /** Each agent's sign-in as the Mate says it (`mcpServerSignIns`). */
   readonly signIns: ReadonlyArray<McpAgentSignIn>;
   readonly busy: boolean;
@@ -186,6 +186,7 @@ function LiveMcpProposal(
     list,
     readSince: readSince && !busy,
     driver,
+    instanceId: mcp.instanceId,
     logins: mcp.logins,
   });
   const signIns = mcpServerSignIns(list, name, driver, mcp.logins);
@@ -223,8 +224,8 @@ function LiveMcpProposal(
   );
 
   const add = async (values: Readonly<Record<string, string>>) => {
-    if (busy || !canAdd(status) || approveBlocked !== undefined) return;
-    const mapped = mcpAddInput(proposal, values, list?.agents ?? []);
+    if (busy || !canAdd(status) || approveBlocked !== undefined || list === null) return;
+    const mapped = mcpAddInput(proposal, values, list.agents);
     if ("refused" in mapped) {
       setRefusal(mapped.refused);
       return;
@@ -270,7 +271,7 @@ function LiveMcpProposal(
   return (
     <>
       <McpProposalCardContent
-        agents={list?.agents ?? []}
+        agents={list?.agents ?? null}
         approveBlocked={approveBlocked}
         waitsFor={approveWaits ? approveBlocked : undefined}
         onReadAgain={approveBlocked === DECISION_UNREAD ? handle.readAgain : undefined}

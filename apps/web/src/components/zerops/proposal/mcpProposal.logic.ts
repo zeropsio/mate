@@ -4,18 +4,17 @@
  * agent; Add, which writes it for every agent the Mate runs (`mcp.servers.add`); then Sign in for
  * each login that waits for one where the Mate says each login's sign-in (`mcpAgentSignIns`),
  * else for the conversation's agent. What the card shows after Add comes from the Mate's
- * server list, never from this tab's memory, so a reload draws it as it stands. The view is a list
- * of steps — approve, provide, connect — and one outcome line. Nothing here acts.
+ * server list, never from this tab's memory, so a reload draws it as it stands.
  */
 import {
-  MCP_AGENT_LIMITS,
-  MCP_APP_REDIRECTS,
+  mcpAgentSupport,
   PROVIDER_DISPLAY_NAMES,
   type McpServerAddInput,
   type McpServerAgent,
   type McpServerEntry,
   type McpServersList,
   type ProviderDriverKind,
+  type ProviderInstanceId,
 } from "@t3tools/contracts";
 import { listWords, oneOrMany } from "@t3tools/shared/listWords";
 import {
@@ -26,6 +25,7 @@ import {
 import type { ZeropsProposal } from "@t3tools/client-runtime/zerops/model";
 
 import { type AskState, notNowWords } from "../../ask/ask.logic";
+import { mcpAppRedirects, type McpAppRedirect } from "../../mcp/McpServers.logic";
 import {
   mcpAgentSignIns,
   type McpAgentSignIn,
@@ -66,12 +66,9 @@ export type McpProposalStatus =
       readonly agents: ReadonlyArray<string>;
       readonly unreported: string | null;
     }
-  /** Added and a sign-in may wait, while `agent`'s running session hasn't said, or the Mate can't. */
+  /** The Mate has yet to report the conversation's sign-in or whether its login runs. */
   | { readonly kind: "checking"; readonly agent: string | null }
-  /**
-   * Added, and a sign-in still waits, but no session of `agent` runs to open one: the person's
-   * next message starts it, and its Sign in shows then.
-   */
+  /** The conversation's login has no running session. The person's next message starts one. */
   | { readonly kind: "no-session"; readonly agent: string | null }
   | { readonly kind: "failed"; readonly words: string; readonly agent: string }
   | { readonly kind: "off" };
@@ -85,14 +82,6 @@ interface McpProposalField {
   /** Left empty, nothing is sent (an app with no client secret). */
   readonly optional: boolean;
 }
-
-export type McpProposalStep =
-  /** Masked fields the person types: never the agent's, never in the chat. */
-  | {
-      readonly kind: "provide";
-      readonly fields: ReadonlyArray<McpProposalField>;
-    }
-  | { readonly kind: "approve"; readonly label: string; readonly blocked: string | null };
 
 interface McpProposalOutcome {
   readonly tone: "working" | "done" | "attention" | "failed" | "quiet";
@@ -111,12 +100,13 @@ export interface McpProposalView {
   /** Proposed for more than this Mate: only this Mate is set up for now. */
   readonly scopeLine: string | null;
   readonly docsUrl: string | null;
-  readonly steps: ReadonlyArray<McpProposalStep>;
+  readonly fields: ReadonlyArray<McpProposalField>;
   readonly outcome: McpProposalOutcome | null;
-  /** The installed agents that can't use it as proposed, saying why; `null` when all can. */
-  readonly cannot: string | null;
-  /** Where its own app sends each agent back: the addresses the person registers in it. */
-  readonly redirects: ReadonlyArray<{ readonly agent: string; readonly url: string }>;
+  readonly addPreview: (values: Readonly<Record<string, string>>) => {
+    readonly blocked: string | null;
+    readonly cannot: string | null;
+    readonly redirects: ReadonlyArray<McpAppRedirect>;
+  };
   /** The keys it is added with: what "Change key" asks for again, masked. */
   readonly keys: ReadonlyArray<McpProposalField>;
 }
@@ -152,6 +142,7 @@ function listedStatus(
   entry: McpServerEntry,
   auth: McpServerFinishedInput["auth"],
   driver: ProviderDriverKind | null,
+  instanceId: ProviderInstanceId | null,
   logins: McpLogins,
 ): McpProposalStatus {
   const signIns = mcpAgentSignIns(entry, driver, logins);
@@ -159,32 +150,32 @@ function listedStatus(
   if (waiting !== undefined) {
     return { kind: "needs-sign-in", agent: waiting.signer.agent, signer: waiting.signer };
   }
-  const agent =
-    (driver === null ? undefined : entry.agents.find((each) => each.driver === driver)) ??
-    TELLING.map((state) => entry.agents.find((each) => each.state === state)).find(
+  let standing = mcpServerFinished({ entry, auth, agent: { driver, instanceId } });
+  if (standing.agent === undefined) {
+    const other = TELLING.map((state) => entry.agents.find((each) => each.state === state)).find(
       (each) => each !== undefined,
     );
+    if (other !== undefined) {
+      standing = mcpServerFinished({
+        entry,
+        auth,
+        agent: { driver: other.driver, instanceId: null },
+      });
+    }
+  }
+  const { agent } = standing;
   const who = agent === undefined ? null : agentName(agent.driver);
-  // Added with no state that says it connected: finished; else a sign-in no session of the agent
-  // can open yet, where the Mate says none runs; else it runs and hasn't said, or the Mate can't
-  // tell: being checked.
   const added = (): McpProposalStatus => {
-    const finished = mcpServerFinished({
-      auth,
-      state: agent?.state ?? "configured",
-      signIn: signIns.find((item) => agent === undefined || item.signer.driver === agent.driver)
-        ?.signIn,
-      reportsState: agent?.reportsState,
-    });
-    if (finished) {
+    if (standing.finished) {
       return {
         kind: "set-up",
         agents: entry.agents.map((each) => agentName(each.driver)),
-        unreported: agent?.reportsState === false && signsInAuth(auth) ? who : null,
+        unreported: standing.unreported ? who : null,
       };
     }
-    const runs = agent?.logins === undefined || agent.logins.some((login) => login.running);
-    return runs ? { kind: "checking", agent: who } : { kind: "no-session", agent: who };
+    return standing.session === "idle"
+      ? { kind: "no-session", agent: who }
+      : { kind: "checking", agent: who };
   };
   if (agent === undefined) return added();
   switch (agent.state) {
@@ -228,8 +219,9 @@ export function mcpProposalStatus(input: {
   readonly list: McpServersList | null;
   /** Whether `list` was read after the approval HQ holds. */
   readonly readSince?: boolean;
-  /** The conversation's agent: whose state the card carries. */
+  /** The conversation's login. */
   readonly driver: ProviderDriverKind | null;
+  readonly instanceId: ProviderInstanceId | null;
   /** The Mate's logins, which name a login where its agent has more than one. */
   readonly logins?: McpLogins;
 }): McpProposalStatus {
@@ -262,7 +254,13 @@ export function mcpProposalStatus(input: {
     case "unseen":
     case "done":
       if (entry !== undefined) {
-        return listedStatus(entry, proposal.params.server.auth.kind, driver, input.logins ?? []);
+        return listedStatus(
+          entry,
+          proposal.params.server.auth.kind,
+          driver,
+          input.instanceId,
+          input.logins ?? [],
+        );
       }
       if (stage === "running") return { kind: "adding" };
       if (list === null) return { kind: "reading" };
@@ -277,47 +275,6 @@ export function mcpAddedInPart(proposal: McpProposal, list: McpServersList | nul
   if (add?.state !== "failed" || list === null || entry === undefined) return undefined;
   const has = new Set(entry.agents.map((each) => each.driver));
   return list.agents.every((driver) => has.has(driver)) ? undefined : add.message;
-}
-
-/** What the proposal asks of an agent's config: an SSE server, or a sign-in through an own app. */
-function needs(proposal: McpProposal): "sse" | "ownApp" | null {
-  const { server } = proposal.params;
-  if (server.transport.type === "sse") return "sse";
-  return server.auth.kind === "oauth-app" ? "ownApp" : null;
-}
-
-/** Whether an agent can take what the proposal needs; an agent the table doesn't name can. */
-const canTake = (driver: ProviderDriverKind, need: "sse" | "ownApp"): boolean =>
-  MCP_AGENT_LIMITS[driver]?.[need] ?? true;
-
-const CANNOT_WORDS = {
-  sse: "can't use SSE servers",
-  ownApp: "can't sign in with your own app",
-} as const;
-
-/**
- * The installed agents that can't use the server as proposed, by name and why (`MCP_AGENT_LIMITS`,
- * what each agent's config can take); `null` where every one can.
- */
-function mcpCannot(
-  proposal: McpProposal,
-  agents: ReadonlyArray<ProviderDriverKind>,
-): string | null {
-  const need = needs(proposal);
-  if (need === null) return null;
-  const unable = agents.filter((driver) => !canTake(driver, need)).map(agentName);
-  return unable.length === 0 ? null : `${listWords(unable)} ${CANNOT_WORDS[need]}.`;
-}
-
-/** Why this Mate cannot add the server: none of its installed agents can use it; null where one can. */
-function mcpUnsupported(
-  proposal: McpProposal,
-  mateName: string,
-  agents: ReadonlyArray<ProviderDriverKind>,
-): string | null {
-  const need = needs(proposal);
-  if (need === null || agents.some((driver) => canTake(driver, need))) return null;
-  return `None of ${mateName}'s agents ${CANNOT_WORDS[need].replace("can't", "can")}.`;
 }
 
 function connects(proposal: McpProposal): string {
@@ -474,21 +431,12 @@ export function mcpProposalView(input: {
   /** Why Add cannot run yet (HQ, the list being read); absent when it can. */
   readonly approveBlocked: string | undefined;
   /** The agents installed in the Mate, as its server list says: who the server is written for. */
-  readonly agents: ReadonlyArray<ProviderDriverKind>;
+  readonly agents: ReadonlyArray<ProviderDriverKind> | null;
 }): McpProposalView {
   const { proposal, mateName, status, agents } = input;
   const { server, scope } = proposal.params;
-  const steps: McpProposalStep[] = [];
   const proposed = canAdd(status);
-  if (proposed) {
-    const fields = fieldsOf(proposal);
-    if (fields.length > 0) steps.push({ kind: "provide", fields });
-    steps.push({
-      kind: "approve",
-      label: `Add ${server.title}`,
-      blocked: mcpUnsupported(proposal, mateName, agents) ?? input.approveBlocked ?? null,
-    });
-  }
+  const fields = fieldsOf(proposal);
   return {
     title: `Set up ${server.title} for ${mateName}`,
     connects: connects(proposal),
@@ -500,44 +448,50 @@ export function mcpProposalView(input: {
         ? null
         : `Proposed for ${SCOPE_WORDS[scope]}. Only ${mateName} is set up for now.`,
     docsUrl: server.docsUrl ?? null,
-    steps,
+    fields: proposed ? fields : [],
     outcome: outcomeOf(status, server.title, mateName),
-    cannot: proposed ? mcpCannot(proposal, agents) : null,
-    keys: fieldsOf(proposal).filter((field) => !field.key.startsWith("oauth-app:")),
-    redirects:
-      proposed && server.auth.kind === "oauth-app"
-        ? agents.flatMap((driver) => {
-            const redirect = MCP_APP_REDIRECTS[driver];
-            return redirect === undefined || !canTake(driver, "ownApp")
-              ? []
-              : [{ agent: agentName(driver), url: redirect.url }];
-          })
-        : [],
+    keys: fields.filter((field) => !field.key.startsWith("oauth-app:")),
+    addPreview: (values) => {
+      if (!proposed || agents === null) {
+        return { blocked: input.approveBlocked ?? null, cannot: null, redirects: [] };
+      }
+      const { support, blocked, groups } = proposalSupport(proposal, values, agents, mateName);
+      const reasons = [...groups].map(([action, group]) => {
+        const names = group.map(({ driver }) => agentName(driver));
+        return `${listWords(names)} can't ${action}.`;
+      });
+      return {
+        blocked: input.approveBlocked ?? blocked,
+        cannot: reasons.join(" ") || null,
+        redirects: server.auth.kind === "oauth-app" ? mcpAppRedirects(support.eligible) : [],
+      };
+    },
   };
 }
 
-/**
- * The server as `mcp.servers.add` writes it for every agent: each key the person typed in its
- * place — a command's environment, a remote server's header after its prefix —, its transport
- * (stdio, streamable HTTP or SSE) and its sign-in (the agents' own, or the person's own app with
- * the client ID they typed). Refused until every field it needs is typed, and where none of the
- * Mate's agents can use it.
- */
-export function mcpAddInput(
+function proposalSupport(
   proposal: McpProposal,
   values: Readonly<Record<string, string>>,
   agents: ReadonlyArray<ProviderDriverKind>,
-): { readonly input: McpServerAddInput } | { readonly refused: string } {
+  mateName: string,
+) {
+  const input = proposalInput(proposal, values);
+  const support = mcpAgentSupport(agents, input);
+  const groups = Map.groupBy(support.refused, (item) => item.action);
+  const blocked =
+    support.blocked !== null && groups.size === 1
+      ? `None of ${mateName}'s agents can ${support.refused[0]!.action}.`
+      : support.blocked;
+  return { input, support, blocked, groups };
+}
+
+/** The preview and Add use the same trimmed fields, including the optional client secret. */
+function proposalInput(
+  proposal: McpProposal,
+  values: Readonly<Record<string, string>>,
+): McpServerAddInput {
   const { server, credentials } = proposal.params;
-  const unsupported = mcpUnsupported(proposal, "this Mate", agents);
-  if (unsupported !== null) return { refused: unsupported };
   const typed = (key: string) => values[key]?.trim() ?? "";
-  for (const field of credentials) {
-    if (typed(field.key) === "") return { refused: `Type the ${field.label} first.` };
-  }
-  if (server.auth.kind === "oauth-app" && typed(MCP_APP_CLIENT_ID) === "") {
-    return { refused: "Give your app's client ID." };
-  }
   const env: Record<string, string> = {};
   const headers: Record<string, string> = {};
   for (const field of credentials) {
@@ -570,14 +524,28 @@ export function mcpAddInput(
           }
         : {};
   return {
-    input: {
-      name: server.name,
-      transport,
-      ...(Object.keys(env).length === 0 ? {} : { env }),
-      ...(Object.keys(headers).length === 0 ? {} : { headers }),
-      ...(transport.type === "stdio" ? {} : auth),
-    },
+    name: server.name,
+    transport,
+    ...(Object.keys(env).length === 0 ? {} : { env }),
+    ...(Object.keys(headers).length === 0 ? {} : { headers }),
+    ...(transport.type === "stdio" ? {} : auth),
   };
+}
+
+export function mcpAddInput(
+  proposal: McpProposal,
+  values: Readonly<Record<string, string>>,
+  agents: ReadonlyArray<ProviderDriverKind>,
+): { readonly input: McpServerAddInput } | { readonly refused: string } {
+  const { input, blocked } = proposalSupport(proposal, values, agents, "this Mate");
+  if (blocked !== null) return { refused: blocked };
+  for (const field of proposal.params.credentials) {
+    if (!values[field.key]?.trim()) return { refused: `Type the ${field.label} first.` };
+  }
+  if (input.auth?.kind === "oauth-app" && input.auth.clientId === "") {
+    return { refused: "Give your app's client ID." };
+  }
+  return { input };
 }
 
 // ---------------------------------------------------------------------------
@@ -756,12 +724,7 @@ export function mcpProgress(
     return [
       addStep,
       ...signIns.map((item): McpProgressStep => {
-        const done = mcpServerFinished({
-          auth: server.auth.kind,
-          state: undefined,
-          signIn: item.signIn,
-          reportsState: undefined,
-        });
+        const done = item.signIn === "signed-in";
         return {
           id: `sign-in:${item.signer.instanceId}`,
           label: `Sign in to ${server.title} for ${item.signer.agent}`,

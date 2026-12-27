@@ -79,6 +79,7 @@ const card = (
     failure: undefined,
     list,
     driver,
+    instanceId: ProviderInstanceId.make(driver),
   });
   const view = mcpProposalView({
     proposal,
@@ -175,8 +176,8 @@ const listWith = (
 
 const ADDED = ["Add Linear", "done"];
 
-// witness: apps/web/src/components/zerops/proposal/mcpProposal.logic.ts | state: agent?.state ?? "configured", → state: "connected",
-it("MN-MCPNOSESSION: A card for a server that signs in is never done before its sign-in: added while the Mate says no session of the agent runs, it waits with no press and its sign-in step says a message to the Mate opens it, and it is done once the agent connects or its login signed in; a key server is done once added; breaks: the card says the server is added and done while nobody signed in, and nothing on it moves", () => {
+// witness: packages/client-runtime/src/zerops/mcpFinished.ts | const signedIn = signIn === "signed-in"; → const signedIn = signIn !== "needed";
+it("MN-MCPNOSESSION: If the login is idle, the card explains how to start a session. A key server finishes at Add. An OAuth server waits for connection or sign-in so the card cannot show a premature success.", () => {
   expect([
     card(LINEAR, "done", listWith({ state: "configured", running: false })),
     card(LINEAR, "done", listWith({ state: "configured", running: false, signedIn: true })),
@@ -214,8 +215,8 @@ it("MN-MCPNOSESSION: A card for a server that signs in is never done before its 
   ]);
 });
 
-// witness: apps/web/src/components/zerops/proposal/mcpProposal.logic.ts | const runs = agent?.logins === undefined || agent.logins.some((login) => login.running); → const runs = agent?.logins?.some((login) => login.running) === true;
-it("MN-MCPCHECKING: A card for a server that signs in, added while a session of the agent runs but hasn't said how the server stands, or where the Mate doesn't say whether one runs, is being checked with no press, never told to send a message; breaks: a running Claude whose report was late, or an older Mate, has the person message the Mate for nothing", () => {
+// witness: apps/web/src/components/zerops/proposal/mcpProposal.logic.ts | standing.session === "idle" → standing.session !== "running"
+it("MN-MCPCHECKING: If the login runs or its session status is unknown, the card keeps checking for sign-in. A late report would otherwise prompt an unnecessary message.", () => {
   const checking = {
     steps: [ADDED, ["Sign in to Linear", "now", "as you", null]],
     main: null,
@@ -227,7 +228,7 @@ it("MN-MCPCHECKING: A card for a server that signs in, added while a session of 
   ]).toEqual([checking, checking]);
 });
 
-// witness: apps/web/src/components/zerops/proposal/mcpProposal.logic.ts | reportsState: agent?.reportsState, → reportsState: undefined,
+// witness: apps/web/src/components/zerops/proposal/mcpProposal.logic.ts | unreported: standing.unreported ? who : null, → unreported: standing.unreported ? null : who,
 it("MN-MCPUNREPORTED: A card for a server that signs in, added for an agent that reports no server state (Grok Build), is done at once and says that agent doesn't report its sign-in here; breaks: Grok Build's card waits forever on a sign-in it can never show", () => {
   const GROK = ProviderDriverKind.make("grok");
   expect(
@@ -266,6 +267,7 @@ const kept = (stage: ProposalStage, adds: NonNullable<McpServersList["adds"]>, r
     list: { agents: [CLAUDE], servers: [], adds },
     readSince,
     driver: CLAUDE,
+    instanceId: ProviderInstanceId.make("claudeAgent"),
   });
 
 // witness: apps/web/src/components/zerops/proposal/mcpProposal.logic.ts | return input.readSince === true → return input.readSince === undefined

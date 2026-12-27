@@ -17,6 +17,7 @@
  */
 
 import {
+  mcpAgentSupport,
   mcpSignInPageRefusal,
   McpServerName,
   McpServersError,
@@ -691,12 +692,13 @@ export const make = Effect.fn("McpServers.make")(function* (options: McpServersO
           if (input.name === MANAGED_MCP_SERVER) {
             return yield* fail(operation, "Zerops' own server can't be changed here.");
           }
-          if (loaded.stores.length === 0) {
-            return yield* fail(operation, "No agent is installed here to add the server to.");
-          }
-          const reasons = loaded.stores.flatMap((store) => store.cannot(server) ?? []);
-          if (reasons.length === loaded.stores.length) {
-            return yield* fail(operation, `No agent here can use it. ${reasons.join(" ")}`);
+          const support = mcpAgentSupport(
+            loaded.stores.map((store) => store.driver),
+            server,
+          );
+          if (support.blocked !== null) {
+            const reasons = support.refused.map((item) => item.message);
+            return yield* fail(operation, [support.blocked, ...reasons].join(" "));
           }
           // A later attempt finds the server its first one already wrote somewhere.
           if (index > 0) return;

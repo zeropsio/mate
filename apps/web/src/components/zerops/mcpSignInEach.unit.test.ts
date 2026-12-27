@@ -1,4 +1,4 @@
-import { ProviderDriverKind } from "@t3tools/contracts";
+import { ProviderDriverKind, ProviderInstanceId, type McpServersList } from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
 
 import { mcpFixtures } from "../../design/mcp.fixtures";
@@ -32,6 +32,63 @@ const proposalFor = (name: string): McpProposal => ({
   },
 });
 
+const primary = ProviderInstanceId.make("codex");
+const second = ProviderInstanceId.make("codex-work");
+const driver = ProviderDriverKind.make("codex");
+
+function loginCard(instanceId: ProviderInstanceId | null, signedIn: boolean, reverse: boolean) {
+  const proposal = proposalFor("search");
+  const idle = { instanceId: primary, running: false };
+  const active = { instanceId: second, running: true };
+  const list: McpServersList = {
+    agents: [driver],
+    servers: [
+      {
+        name: "search",
+        transport: proposal.params.server.transport,
+        managed: false,
+        agents: [
+          {
+            driver,
+            state: "configured",
+            reportsState: true,
+            logins: reverse ? [active, idle] : [idle, active],
+            ...(signedIn
+              ? { signIns: [{ instanceId: second, signIn: "signed-in" as const }] }
+              : {}),
+          },
+        ],
+      },
+    ],
+  };
+  const input = { proposal, stage: "done" as const, failure: undefined, list, driver, instanceId };
+  const status = mcpProposalStatus(input);
+  const signIns = mcpServerSignIns(list, "search", driver, []);
+  const steps = mcpProgress(proposal, status, "Mate", signIns);
+  return { kind: status.kind, steps: steps?.map((step) => step.state) };
+}
+
+// witness: packages/client-runtime/src/zerops/mcpFinished.ts | agent?.signIns?.find(matches)?.signIn → agent?.signIns?.[0]?.signIn
+it("MN-MCPLOGIN: A second login's sign-in completes only its own step. Otherwise the card finishes while the proposing login still needs a session.", () => {
+  for (const reverse of [false, true]) {
+    expect(loginCard(primary, true, reverse)).toEqual({
+      kind: "no-session",
+      steps: ["done", "done", "now"],
+    });
+    expect(loginCard(second, true, reverse)).toEqual({ kind: "set-up", steps: ["done", "done"] });
+    expect(loginCard(null, true, reverse).kind).toBe("checking");
+  }
+});
+
+// witness: packages/client-runtime/src/zerops/mcpFinished.ts | agent?.logins?.find(matches)?.running → agent?.logins?.[0]?.running
+it("MN-MCPIDLE: Only the proposing login's session can open its sign-in. A running sibling would hide the prompt to start it.", () => {
+  for (const reverse of [false, true]) {
+    expect(loginCard(primary, false, reverse).kind).toBe("no-session");
+    expect(loginCard(second, false, reverse).kind).toBe("checking");
+    expect(loginCard(null, false, reverse).kind).toBe("checking");
+  }
+});
+
 /** The card for `name` in a conversation on Claude Code, as the Mate's list stands. */
 const card = (
   name: string,
@@ -45,6 +102,7 @@ const card = (
     failure: undefined,
     list,
     driver: CLAUDE,
+    instanceId: ProviderInstanceId.make("claudeAgent"),
     logins,
   });
   const signIns = mcpServerSignIns(list, name, CLAUDE, logins);
@@ -69,7 +127,7 @@ const card = (
   const steps = mcpProgress(proposal, status, "Amos", signIns);
   return {
     main: face.main,
-    cannot: view.cannot,
+    cannot: view.addPreview({}).cannot,
     steps: steps?.map((step) => [step.label, step.detail, step.state, step.signer?.agent ?? null]),
   };
 };

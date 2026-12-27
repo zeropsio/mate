@@ -63,10 +63,7 @@ const agentOf = (driver: string, profile = "default") => ({
   profile: { kind: profile },
 });
 
-const listed = (
-  name: string,
-  agents: ReadonlyArray<Pick<McpServerAgent, "driver" | "state">>,
-): McpServersList => ({
+const listed = (name: string, agents: ReadonlyArray<McpServerAgent>): McpServersList => ({
   servers: [
     {
       name: McpServerName.make(name),
@@ -264,6 +261,52 @@ it.effect(
         wakes.map((wake) => wake.text),
         ["Linear (MCP server `linear`, 1 tool): added for Claude; connected for Codex."],
       );
+    }),
+);
+
+// witness: apps/server/src/zerops/mcp/mcpReady.ts | let standing = mcpServerFinished({ entry, auth: auth.kind, agent }); → let standing = mcpServerFinished({ entry, auth: auth.kind, agent: { ...agent, instanceId: agent.driver } });
+it.effect(
+  "RH-MCPREADYLOGIN: The note waits for the proposing login in either sign-in order. The default login alone would wake the wrong conversation.",
+  () =>
+    Effect.gen(function* () {
+      const driver = ProviderDriverKind.make("codex");
+      const own = ProviderInstanceId.make("codex-work");
+      const other = ProviderInstanceId.make("codex");
+      for (const first of [own, other]) {
+        const { engine, wakes } = engineOf({
+          calls: [
+            { conversationId: mine, resultText: proposed(CARD, "search", undefined, "oauth") },
+          ],
+          agents: { [mine]: { ...agentOf(driver), instanceId: own } },
+        });
+        const signed = [first];
+        const ready = yield* makeMcpReady({
+          engine,
+          adds: yield* waitingFor(CARD, "search"),
+          list: () => {
+            const agent: McpServerAgent = {
+              driver,
+              state: "configured",
+              reportsState: true,
+              logins: [own, other].map((instanceId) => ({
+                instanceId,
+                running: signed.includes(instanceId),
+              })),
+              signIns: signed.map((instanceId) => ({ instanceId, signIn: "signed-in" as const })),
+            };
+            return Effect.succeed(listed("search", [agent]));
+          },
+          started: () => Effect.void,
+        });
+        yield* ready.added(CARD);
+        assert.strictEqual(wakes.length, first === own ? 1 : 0);
+        signed.push(first === own ? other : own);
+        yield* ready.changed("search");
+        assert.deepStrictEqual(
+          wakes.map((wake) => wake.key),
+          [CARD],
+        );
+      }
     }),
 );
 

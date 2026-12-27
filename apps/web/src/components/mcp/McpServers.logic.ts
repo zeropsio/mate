@@ -18,6 +18,7 @@ import { connectedAgents } from "@t3tools/client-runtime/zerops/mcpFinished";
 import { oneOrMany } from "@t3tools/shared/listWords";
 import { mcpCredentialRefused } from "@t3tools/shared/mcpCredential";
 import {
+  mcpAgentSupport,
   mcpSignInPageRefusal,
   MCP_APP_REDIRECTS,
   PROVIDER_DISPLAY_NAMES,
@@ -777,7 +778,7 @@ const keyValue = (name: string, key: string): string =>
 
 type ReadSignIn =
   | { readonly ok: true; readonly auth: McpServerAuth | undefined }
-  | { readonly ok: false; readonly error: string };
+  | { readonly ok: false; readonly error: string; readonly auth?: McpServerAuth };
 
 /**
  * The sign-in fields read into the server's `auth`; `undefined` where it is
@@ -806,18 +807,17 @@ function readSignIn(fields: McpSignInFields, keepSecrets: boolean): ReadSignIn {
     }
     case "oauth-app": {
       const clientId = fields.clientId.trim();
-      if (clientId === "") return { ok: false, error: "Give your app's client ID." };
       const secret = fields.clientSecret.trim();
       const scopes = scopeList(fields.scopes);
-      return {
-        ok: true,
-        auth: {
-          kind: "oauth-app",
-          clientId,
-          ...(secret !== "" ? { clientSecret: secret } : {}),
-          ...(scopes.length > 0 ? { scopes } : {}),
-        },
+      const auth: McpServerAuth = {
+        kind: "oauth-app",
+        clientId,
+        ...(secret !== "" ? { clientSecret: secret } : {}),
+        ...(scopes.length > 0 ? { scopes } : {}),
       };
+      // The person needs the redirect addresses to register the app before it has a client ID.
+      if (clientId === "") return { ok: false, auth, error: "Give your app's client ID." };
+      return { ok: true, auth };
     }
   }
 }
@@ -883,19 +883,25 @@ export function mcpEditSecrets(
   return fields.key.trim() === "" ? { ...without, renamed: { [named]: stored } } : without;
 }
 
+export interface McpAppRedirect {
+  readonly agent: string;
+  readonly url: string;
+}
+
 /** The redirect each installed agent's own-app sign-in needs registered in the app. */
 export function mcpAppRedirects(
   agents: ReadonlyArray<ProviderDriverKind>,
-): ReadonlyArray<{ readonly agent: string; readonly url: string }> {
+): ReadonlyArray<McpAppRedirect> {
   return agents.flatMap((driver) => {
     const redirect = MCP_APP_REDIRECTS[driver];
     return redirect === undefined ? [] : [{ agent: agentDisplayName(driver), url: redirect.url }];
   });
 }
 
-type ReadMcpAddForm =
+type ReadMcpAddForm = { readonly support: ReturnType<typeof mcpAgentSupport> | null } & (
   | { readonly ok: true; readonly input: McpServerAddInput }
-  | { readonly ok: false; readonly errors: McpAddFormErrors };
+  | { readonly ok: false; readonly errors: McpAddFormErrors }
+);
 
 function nameError(name: string, existing: ReadonlyArray<string>): string | null {
   if (name === "") return "Give it a name.";
@@ -908,7 +914,11 @@ function nameError(name: string, existing: ReadonlyArray<string>): string | null
   return null;
 }
 
-export function readMcpAddForm(form: McpAddForm, existing: ReadonlyArray<string>): ReadMcpAddForm {
+export function readMcpAddForm(
+  form: McpAddForm,
+  existing: ReadonlyArray<string>,
+  agents: ReadonlyArray<ProviderDriverKind>,
+): ReadMcpAddForm {
   const errors: McpAddFormErrors = {};
   const name = form.name.trim();
   const badName = nameError(name, existing);
@@ -935,10 +945,16 @@ export function readMcpAddForm(form: McpAddForm, existing: ReadonlyArray<string>
   const extra = form.kind === "command" ? parseEnvLines(form.extra) : parseHeaderLines(form.extra);
   if (!extra.ok) errors.extra = extra.error;
 
-  if (Object.keys(errors).length > 0 || transport === null || !extra.ok) {
-    return { ok: false, errors };
+  const auth = signIn?.auth;
+  const support = transport === null ? null : mcpAgentSupport(agents, { transport, auth });
+  if (
+    Object.keys(errors).length > 0 ||
+    transport === null ||
+    !extra.ok ||
+    support?.blocked !== null
+  ) {
+    return { ok: false, errors, support };
   }
-  const auth = signIn?.ok ? signIn.auth : undefined;
   // An API key is also sent as a plain header: a Mate too old to know `auth` drops it, and
   // would otherwise write the server without its key and say it was added.
   const headers =
@@ -947,6 +963,7 @@ export function readMcpAddForm(form: McpAddForm, existing: ReadonlyArray<string>
       : { ...extra.value, ...(auth?.kind === "header" ? { [auth.name]: auth.value } : {}) };
   return {
     ok: true,
+    support,
     input: {
       name,
       transport,

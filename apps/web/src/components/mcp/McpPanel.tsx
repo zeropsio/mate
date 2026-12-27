@@ -17,12 +17,11 @@
 import { InlineFold } from "~/components/ui/opens";
 import { MATE_WORD } from "@t3tools/client-runtime/zerops/mateWord";
 import { NEEDS_YOU_WORD } from "@t3tools/client-runtime/zerops/phaseWords";
-import {
-  mcpAgentCannot,
-  type EnvironmentId,
-  type McpServerAddInput,
-  type ProviderDriverKind,
-  type ThreadId,
+import type {
+  EnvironmentId,
+  McpServerAddInput,
+  ProviderDriverKind,
+  ThreadId,
 } from "@t3tools/contracts";
 import { PlugIcon, PlusIcon } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -80,6 +79,7 @@ import {
   readMcpSignInEdit,
   type McpAddForm,
   type McpAddFormErrors,
+  type McpAppRedirect,
   type McpEditSecrets,
   type McpRowGroup,
   type McpServerRow,
@@ -1216,7 +1216,7 @@ const SIGN_IN_CHOICES: ReadonlyArray<{ readonly value: McpSignInChoice; readonly
 function SignInFields(props: {
   readonly fields: McpSignInFields;
   readonly onChange: (fields: McpSignInFields) => void;
-  readonly redirects: ReadonlyArray<{ readonly agent: string; readonly url: string }>;
+  readonly redirects: ReadonlyArray<McpAppRedirect>;
   /** The edit form: an empty key or client secret keeps the stored one. */
   readonly editing?: boolean;
   readonly error?: string | undefined;
@@ -1344,12 +1344,9 @@ function McpAddCard(props: {
   const reach = mcpWhere(where);
   const full: McpAddForm = { ...form, ...reach.form };
   const command = full.kind === "command";
-  const read = readMcpAddForm(full, props.existing);
-  // Who can't use it is known from where it connects and how it signs in, before it has a name.
-  const needs = readMcpAddForm({ ...full, name: full.name.trim() || "tool" }, []);
-  const cannot = needs.ok
-    ? props.agents.flatMap((driver) => mcpAgentCannot(driver, needs.input) ?? [])
-    : [];
+  const read = readMcpAddForm(full, props.existing, props.agents);
+  const blocked = read.support?.blocked ?? null;
+  const cannot = read.support?.refused.map((item) => item.message).join(" ") || blocked;
   const edit = (patch: Partial<McpAddForm>, clears: keyof McpAddFormErrors) => {
     setForm((current) => ({ ...current, ...patch }));
     setErrors((current) => {
@@ -1445,12 +1442,12 @@ function McpAddCard(props: {
               error={errors.auth}
               fields={form.signIn}
               onChange={(signIn) => edit({ signIn }, "auth")}
-              redirects={mcpAppRedirects(props.agents)}
+              redirects={mcpAppRedirects(read.support?.eligible ?? props.agents)}
             />
           )}
-          {cannot.length === 0 ? null : (
+          {cannot === null ? null : (
             <Text render={<p />} variant="note" data-mcp-add-cannot>
-              {cannot.join(" ")}
+              {cannot}
             </Text>
           )}
           <Text variant="note">{MCP_WORDS.addNote(props.mate)}</Text>
@@ -1459,7 +1456,7 @@ function McpAddCard(props: {
           )}
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <Button
-              disabled={!filled || pending || props.disabled}
+              disabled={!filled || pending || props.disabled || blocked !== null}
               size="sm"
               type="submit"
               variant="primary"
