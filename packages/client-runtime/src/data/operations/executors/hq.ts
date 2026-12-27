@@ -54,6 +54,7 @@ import {
   type ChangePressIntent,
   type FlowWriteIntent,
 } from "../flowWrites.ts";
+import type { VaultReceipt } from "./vaultWrites.ts";
 import { failureWords } from "@t3tools/shared/failureWords";
 
 /** The flow's writes HQ executes, as its client sends them. */
@@ -149,6 +150,8 @@ export type HqWrites = Pick<
 interface HqExecutor extends OperationExecutor {
   /** Sends a base repair to the Mate once the press has passed the same gate as an HQ write. */
   readonly sendBaseRepair: (orgId: string, askMate: () => void) => string | undefined;
+  /** What a Vault write at Zerops waits for; with no HQ open there is no receipt, so it is refused. */
+  readonly vaultReceipt: VaultReceipt;
   readonly submitGitCandidate: (
     operations: Operations,
     requestId: string,
@@ -1000,6 +1003,11 @@ export function makeHqExecutor(ports: {
       if (ports.active?.() === false) return ACCOUNT_ENDED;
       askMate();
       return undefined;
+    },
+    vaultReceipt: async (orgId, projectId) => {
+      const api = ports.apiOf(orgId);
+      if (api === null) throw new Error("No HQ of this organization is open to record it.");
+      await api.recordVaultChange(projectId);
     },
     cancelGitCandidate,
     hasGitCandidate: (id) => candidates.has(id),

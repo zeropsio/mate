@@ -125,7 +125,7 @@ it("RV31: Review credits a rule acceptance to the rule for every reader; breaks:
   expect(verdict(changeNoticeLiterals.accepted, "ada").statusDetail).toBeUndefined();
 });
 
-// witness: packages/client-runtime/src/zerops/changeStatus.ts | return change.merge?.state === "merged" ? changePastActor(change.merge.by, reader) : undefined; → return change.merge?.state === "merged" ? undefined : undefined;
+// witness: packages/client-runtime/src/zerops/changeStatus.ts | return changePastActor(mergedByOf(change.merge), reader); → return undefined;
 it("RV37: A merged change's sheet names the person HQ recorded merging it, as you for that person; breaks: a colleague's merge reads as anonymous once the conversation no longer has a line for it", () => {
   const change = changeNoticeLiterals.merged;
   const body = (viewerId: string) =>

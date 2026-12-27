@@ -209,13 +209,14 @@ export function ZeropsAccountData({ children }: { readonly children: ReactNode }
     const held = byClient.get(client);
     if (held !== undefined) return held;
     const active = captureAccountLifetime();
+    const hq = makeHqExecutor({
+      apiOf: hqWritesOf,
+      active,
+      gitStore: store,
+      store,
+    });
     const wired = accountOperations(store, registry, {
-      hq: makeHqExecutor({
-        apiOf: hqWritesOf,
-        active,
-        gitStore: store,
-        store,
-      }),
+      hq,
       zerops: makeZeropsExecutor({
         client,
         viewerOf: (orgId) => platformMembership.derive(readsOfState(store.state()), orgId).viewer,
@@ -226,11 +227,7 @@ export function ZeropsAccountData({ children }: { readonly children: ReactNode }
         revalidate: (orgId, demand) => {
           if (registry.get(accountReadsAtom)?.orgId === orgId) observation.revalidate(demand);
         },
-        vaultReceipt: async (orgId, projectId) => {
-          const hq = hqWritesOf(orgId);
-          if (hq === null) throw new Error("No HQ of this organization is open to record it.");
-          await hq.recordVaultChange(projectId);
-        },
+        vaultReceipt: hq.vaultReceipt,
       }),
     });
     byClient.set(client, wired);

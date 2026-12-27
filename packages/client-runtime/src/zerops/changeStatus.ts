@@ -18,6 +18,7 @@ import { stepInks } from "./work/workCard.ts";
 import { changeOnStage, type StageLandings } from "./stageMarks.ts";
 import { standingFacts, type StandingFacts } from "./standingTable.ts";
 
+import { mergedByOf } from "./work/changeByline.ts";
 import { changePastActor, unnamedStandingReader, type StandingReader } from "./standingReader.ts";
 export { changePastActor, unnamedStandingReader, type StandingReader } from "./standingReader.ts";
 
@@ -39,12 +40,15 @@ export function changeAcceptedWords(
   return `${accepted} ${reader.clock(acceptedTime(change))}`;
 }
 
-/** Who merged a change, as HQ recorded it: "you" for that person, none where it named no one. */
+/**
+ * Who merged a change, as HQ recorded it: "you" for that person, none where it named no one, as for
+ * a merge made on GitHub while Mate's own was under way (`mergedByOf`).
+ */
 export function changeMerger(
   change: { readonly merge?: HqChange["merge"] | undefined },
   reader: Pick<StandingReader, "userId" | "person">,
 ): string | undefined {
-  return change.merge?.state === "merged" ? changePastActor(change.merge.by, reader) : undefined;
+  return changePastActor(mergedByOf(change.merge), reader);
 }
 
 /**
