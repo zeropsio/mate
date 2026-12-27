@@ -62,6 +62,7 @@ it.effect(
       assert.deepStrictEqual(asked, [preview, login]);
       assert.deepStrictEqual(yield* check(http, "https://web-2fa4-3000.prg1.zerops.app/"), {
         verdict: "frames",
+        status: 200,
       });
     }),
 );

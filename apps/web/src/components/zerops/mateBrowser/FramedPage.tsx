@@ -46,7 +46,7 @@ export function FramedPage({
     address === undefined
       ? { src: url, key: `${url}:${String(revision)}` }
       : previewFrameNavigation({ ...address, url }, revision);
-  const asked = useFrameRefusal(address, url, revision, asker);
+  const asked = useFrameRefusal(address, url, revision, asker).refusal;
   const refusal = shownRefusal ?? asked;
   // Loads of the frame now shown: its first is the address asked for, any after it the page's own.
   const loads = useRef({ key: frame.key, count: 0 });

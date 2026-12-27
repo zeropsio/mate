@@ -8,7 +8,7 @@
  */
 import { useAtomValue } from "@effect/atom-react";
 import type { AppAddress } from "@t3tools/client-runtime/data/projections/place";
-import type { EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId, ZeropsFrameCheckResult } from "@t3tools/contracts";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { useEffect, useMemo } from "react";
 
@@ -17,20 +17,52 @@ import { workspaceQuery } from "../state/workspace";
 import { mateEnvironmentOf } from "./useZeropsMates";
 
 const frameCheck = workspaceQuery("frameCheck");
-const pageFraming = workspaceQuery("pageFraming");
+const pageFramingQuery = workspaceQuery("pageFraming");
 
 const nothing = Atom.make(undefined as string | undefined);
 
+/** What the pane does with the page, as its Mate's check answers (`pageFraming`). */
+export interface FrameAnswer {
+  /** The header by which the page refuses, as the page sent it; `undefined` while it may be framed. */
+  readonly refusal: string | undefined;
+  /**
+   * Why a design's canvas shows the page as its own calm state: nothing there, its server failing,
+   * or no answer at all; null where its page stands (a sign-in page answering 401 or 403 is a page
+   * too), no Mate could be asked, or the call itself failed.
+   */
+  readonly failing: string | null;
+  /** Its Mate is asked and has not answered yet. */
+  readonly checking: boolean;
+}
+
+const UNASKED: FrameAnswer = { refusal: undefined, failing: null, checking: false };
+const NOT_ASKED = Atom.make<FrameAnswer>(UNASKED);
+
+/** What a page's check says, as the pane draws it. Pure. */
+export function pageFraming(answer: ZeropsFrameCheckResult | "reading" | "failed"): FrameAnswer {
+  if (answer === "reading") return { ...UNASKED, checking: true };
+  if (answer === "failed") return UNASKED;
+  if (answer.verdict === "refuses") return { ...UNASKED, refusal: answer.header };
+  if (answer.verdict === "unchecked")
+    return answer.reason === "unanswered" || answer.reason === "failed"
+      ? { ...UNASKED, failing: "Not answering" }
+      : UNASKED;
+  if (answer.status === 404 || answer.status === 410) return { ...UNASKED, failing: "Not found" };
+  return answer.status !== undefined && answer.status >= 500
+    ? { ...UNASKED, failing: "Its server failed" }
+    : UNASKED;
+}
+
 /**
- * The header by which the page refuses, as the page sent it; `undefined` while it may be framed.
- * `asker`: the Mate a page of another site (no `address`) is asked of.
+ * The address's own Mate's answer for the page (`zerops.frame.check`), or the canvas's Mate's for a
+ * page of another site (`asker`); asked again when `revision` rises.
  */
 export function useFrameRefusal(
   address: AppAddress | undefined,
   url: string | undefined,
   revision: number,
   asker?: string,
-): string | undefined {
+): FrameAnswer {
   // The Mate of the project the page runs in: a copy names it, a Stage names its project only.
   const projectId = address?.mate?.projectId ?? address?.projectId;
   const environmentId = useAtomValue(
@@ -43,25 +75,29 @@ export function useFrameRefusal(
     if (ofAnotherSite)
       return asker === undefined
         ? undefined
-        : pageFraming({ environmentId: asker as EnvironmentId, input });
+        : pageFramingQuery({ environmentId: asker as EnvironmentId, input });
     return environmentId === undefined
       ? undefined
       : frameCheck({ environmentId: environmentId as EnvironmentId, input });
   }, [asker, environmentId, ofAnotherSite, url]);
-  const refusal = useMemo(
+  const answer = useMemo(
     () =>
       atom === undefined
-        ? nothing
-        : Atom.make((get) => {
+        ? NOT_ASKED
+        : Atom.make((get): FrameAnswer => {
             const result = get(atom);
-            return AsyncResult.isSuccess(result) && result.value.verdict === "refuses"
-              ? result.value.header
-              : undefined;
+            return pageFraming(
+              AsyncResult.isSuccess(result)
+                ? result.value
+                : AsyncResult.isFailure(result)
+                  ? "failed"
+                  : "reading",
+            );
           }),
     [atom],
   );
   useEffect(() => {
     if (atom !== undefined && revision > 0) appAtomRegistry.refresh(atom);
   }, [atom, revision]);
-  return useAtomValue(refusal);
+  return useAtomValue(answer);
 }

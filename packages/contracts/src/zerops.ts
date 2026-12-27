@@ -1763,10 +1763,12 @@ export type ZeropsFrameUnchecked = typeof ZeropsFrameUnchecked.Type;
 /**
  * Whether the page lets the pane frame it, as its own answer's headers say (Karel 12-17 #904):
  * `frames`, `refuses` with the header that refuses (`X-Frame-Options: DENY`), or `unchecked`,
- * where the pane frames the page as it always has.
+ * where the pane frames the page as it always has. `frames` says the final answer's HTTP `status`
+ * too: a design's canvas shows a page that answers with an error as its own calm state, never the
+ * server's error page. Absent from an older Mate.
  */
 export const ZeropsFrameCheckResult = Schema.Union([
-  Schema.Struct({ verdict: Schema.Literal("frames") }),
+  Schema.Struct({ verdict: Schema.Literal("frames"), status: Schema.optionalKey(Schema.Number) }),
   Schema.Struct({ verdict: Schema.Literal("refuses"), header: Schema.String }),
   Schema.Struct({ verdict: Schema.Literal("unchecked"), reason: ZeropsFrameUnchecked }),
 ]);

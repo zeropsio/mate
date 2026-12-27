@@ -83,7 +83,7 @@ export const make = (own: OwnAddresses | undefined) =>
             input.origin,
           );
           return refusal === null
-            ? ({ verdict: "frames" } as const)
+            ? ({ verdict: "frames", status: response.status } as const)
             : ({ verdict: "refuses", header: refusal } as const);
         }
         return { verdict: "unchecked", reason: "unanswered" } as const;

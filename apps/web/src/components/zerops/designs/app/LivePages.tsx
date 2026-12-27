@@ -42,7 +42,7 @@ import { Text } from "~/components/ui/text";
 import { Toggle, ToggleGroup } from "~/components/ui/toggle-group";
 
 import { FramedPage } from "../../mateBrowser/FramedPage";
-import { PreviewWake } from "../../mateBrowser/PreviewWake";
+import { AppClosedView, PreviewWake } from "../../mateBrowser/PreviewWake";
 import { pageAboutAsk } from "../asks";
 import { newScreenAt } from "../canvas/screenCopies";
 import { NOTHING_SELECTED, useDesignSession, useDesignSessionStore } from "../designSession";
@@ -161,7 +161,9 @@ function LivePage({ app, page }: { readonly app: DesignApp; readonly page: LiveS
   }, [store, usable]);
   const active = near || picked || used || pointing || by !== null;
   // A site that refuses to be framed, as its Mate answers: its picture stands in for it.
-  const refusal = useFrameRefusal(
+  // One that answers with no page, or not at all, stands as our own calm state, never its server's
+  // error page; until its Mate has answered, the page loads unseen.
+  const { refusal, failing, checking } = useFrameRefusal(
     at?.kind === "open" ? at.address : undefined,
     url ?? undefined,
     revision,
@@ -332,6 +334,26 @@ function LivePage({ app, page }: { readonly app: DesignApp; readonly page: LiveS
         Ask about this
       </Button>
     );
+  // The page in its frame: of another site by its address, else at its own address.
+  const framed =
+    page.url !== null ? (
+      <FramedPage
+        address={undefined}
+        asker={app.environmentId}
+        onWentOn={() => setWentFrom(frameKey)}
+        revision={revision}
+        title={name}
+        url={page.url}
+      />
+    ) : at?.kind === "open" ? (
+      <FramedPage
+        address={at.address}
+        onWentOn={() => setWentFrom(frameKey)}
+        revision={revision}
+        title={name}
+        url={at.url}
+      />
+    ) : null;
   const refusedWhy =
     refusal === undefined
       ? null
@@ -590,23 +612,28 @@ function LivePage({ app, page }: { readonly app: DesignApp; readonly page: LiveS
             used={used}
             width={page.width}
           />
-        ) : page.url !== null ? (
-          <FramedPage
-            address={undefined}
-            asker={app.environmentId}
-            onWentOn={() => setWentFrom(frameKey)}
-            revision={revision}
-            title={name}
-            url={page.url}
-          />
-        ) : at?.kind === "open" ? (
-          <FramedPage
-            address={at.address}
-            onWentOn={() => setWentFrom(frameKey)}
-            revision={revision}
-            title={name}
-            url={at.url}
-          />
+        ) : framed !== null && failing !== null ? (
+          <div className="pointer-events-auto flex flex-1">
+            <AppClosedView
+              message={failing}
+              picture={pictureAddress === null ? undefined : { kind: "read", src: pictureAddress }}
+              ran
+            />
+          </div>
+        ) : framed !== null && checking ? (
+          // The page loads unseen under its last picture, or its ground, while its Mate answers.
+          <div className="relative flex flex-1 flex-col">
+            <div className="flex flex-1 flex-col opacity-0">{framed}</div>
+            {pictureAddress === null ? null : (
+              <img
+                alt=""
+                className="absolute inset-0 w-full object-cover object-top"
+                src={pictureAddress}
+              />
+            )}
+          </div>
+        ) : framed !== null ? (
+          framed
         ) : at?.kind === "asleep" ? (
           <div className="pointer-events-auto flex flex-1">
             <PreviewWake address={at.address} appId={app.groupId} />

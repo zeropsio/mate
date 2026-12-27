@@ -1620,9 +1620,9 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     // headers when the pane opens it (`zerops.frame.check`, Karel 12-17 #904); the pane draws it.
     concept: "page framing refusal",
     owner: [`${WEB}/zerops/useFrameRefusal.ts`],
-    answer: ["useFrameRefusal"],
-    derive: [],
-    read: "whether the pane's page refuses to be framed comes from `useFrameRefusal`",
+    answer: ["useFrameRefusal", "FrameAnswer"],
+    derive: ["pageFraming"],
+    read: "whether the pane's page refuses to be framed, fails or is still checked comes from `useFrameRefusal`",
   },
   {
     concept: "HQ picture",
