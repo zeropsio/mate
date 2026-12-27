@@ -2,6 +2,7 @@ import { HqEnvironmentId, ProjectId } from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
 
 import { liveZerops, ORG, zeropsVersion } from "../__fixtures__/account.ts";
+import { projectServicesScope } from "../families/service.ts";
 import {
   hqAppDeploysScope,
   hqAppsScope,
@@ -28,7 +29,14 @@ import {
 import { placeKind, placeAnswers, productionPlace } from "./place/index.ts";
 import { placeAddressLines } from "./place/appAddresses.ts";
 import { isOpen } from "./place/addressAnswers.ts";
+import { placeWritesOf } from "./place/placeWrites.ts";
+import { serviceRuns } from "./serviceRuns.ts";
+import { stopRuns } from "./stopRuns.ts";
+import { runtimeRead } from "../../zerops/__fixtures__/addressFacts.ts";
+import { placeSites } from "../../zerops/changeSites.ts";
+import { project as projectRef } from "../../zerops/data/__fixtures__/index.ts";
 import { dnsAdvice, type PlaceIps, type PublicAddress } from "../../zerops/placeAddresses.ts";
+import { servedAddressNote, servedUrls } from "../../zerops/servedAddresses.ts";
 
 const V6 = "2001:db8:4a7:1d::1";
 const SHARED = "93.185.106.128";
@@ -451,7 +459,72 @@ it("PJ289: An address is open when it is routed live and its service serves: eve
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/platformStatus.ts | version.source === "NONE" ? "not known" : "running"; → version.source === "NONE" ? "empty" : "running";
+// witness: packages/client-runtime/src/zerops/platformStatus.ts | version.kind === "deployed" → version.kind === "deployed" || version.kind === "unstated"
+it("PJ-ADDRESS-VERSION: When a push gives only a new version ID, Stage keeps its live link and waits for evidence of code before marking the service running.", () => {
+  const { project, runtime, routes } = runtimeRead.stage;
+  const { id, projectId, name, status } = runtime;
+  const { port, host } = routes[0]!;
+  const key = { orgId: ORG, projectId };
+  const listed = apply(emptyAccount, [
+    ...liveZerops({ projects: [project], services: [runtime], running: [] }),
+    ...routings({ route: serving(projectId, id, port, host, false) }),
+  ]);
+  const scope = projectServicesScope(ORG, projectId);
+  const pushed = (versionId: string) =>
+    reduceAccount(listed, {
+      kind: "rows",
+      scope,
+      generation: 1,
+      method: "push",
+      via: "zerops-realtime",
+      rows: [
+        {
+          family: "service",
+          id,
+          value: { id, projectId, name, status, activeAppVersion: { id: versionId } },
+          revision: zeropsVersion(2),
+        },
+      ],
+    }).state;
+  const standing = (state: AccountState) => {
+    const read = readsOfState(state);
+    const version = serviceRuns.derive(read, { orgId: ORG, serviceId: id });
+    const runs = stopRuns.derive(read, {
+      orgId: ORG,
+      project: projectRef(projectId),
+      detail: false,
+    });
+    const deployment = runs.state === "known" ? runs.value[0]?.deployment : undefined;
+    const { open } = placeAddressesOf(read, key);
+    const sites = placeSites("stage", placeDoors(open), { groupId: "app" }, new Set<string>());
+    return [
+      typeof version === "string" ? version : version.source,
+      deployment?.state === "known" ? deployment.value.kind : deployment?.state,
+      open[0]?.answers,
+      sites?.changed[0]?.mark,
+    ];
+  };
+  const pending = pushed("new-version");
+  expect(standing(pending)).toEqual([null, "unread", "unknown", "unknown"]);
+  const value = {
+    ...runtime,
+    activeAppVersion: { ...runtime.activeAppVersion, id: "new-version" },
+    lastUpdate: "2026-12-01T18:00:00Z",
+  };
+  const read = reduceAccount(pending, {
+    kind: "rows",
+    scope,
+    generation: 1,
+    method: "read",
+    via: "zerops-read",
+    rows: [{ family: "service", id, value, revision: { kind: "zerops", version: null } }],
+  }).state;
+  const running = ["CLI", "running", "serves", "running"];
+  expect(standing(read)).toEqual(running);
+  expect(standing(pushed(runtime.activeAppVersion!.id!))).toEqual(running);
+});
+
+// witness: packages/client-runtime/src/zerops/platformStatus.ts | if (version.kind === "empty") return "empty"; → if (version.kind === "empty" || version.kind === "without-code") return "empty";
 it("PJ290: A project's address on a runtime started without code is open while its route is live: what serves there is a process started in it, which the platform does not report; breaks: a Mate's page, its project menu or a crew try finds no address while its Draft's dev server answers", () => {
   const inputs = [
     ...liveZerops({
@@ -463,6 +536,7 @@ it("PJ290: A project's address on a runtime started without code is open while i
           projectId: "p1",
           name: "appdev",
           subdomainAccess: true,
+          serviceStackTypeInfo: { serviceStackTypeCategory: "USER" },
           ports: [{ port: 3000, scheme: "http" }],
           activeAppVersion: { id: "placeholder", source: "NONE" },
         },
@@ -475,6 +549,7 @@ it("PJ290: A project's address on a runtime started without code is open while i
     projectId: "p1",
   });
   expect(place.open.map(({ host }) => host)).toEqual(["appdev-76d5-3000.prg1.zerops.app"]);
+  expect(place.nothingDeployed).toBe(false);
 });
 
 const door = (
@@ -549,6 +624,7 @@ it("PJ24: A service its own domain reaches is never offered to the internet, tho
           id: "s1",
           projectId: "p1",
           name: "app",
+          activeAppVersion: null,
           subdomainAccess: false,
           ports: [{ port: 80, scheme: "http" }],
         },
@@ -1008,6 +1084,50 @@ const shop = ({
 };
 const placeOf = (inputs: ReadonlyArray<AccountInput>, projectId: string) =>
   placeAddressesOf(readsOfState(apply(emptyAccount, inputs)), { orgId: ORG, projectId });
+
+// witness: packages/client-runtime/src/zerops/servedAddresses.ts | place.open.map(({ url }) => url) → place.addresses.map(({ url }) => url)
+it("PJ-SERVED: A Mate hears which Production addresses are open even when the switch and routing change in either order.", () => {
+  const { project, runtime, routes } = runtimeRead.production;
+  const { host, port, url } = routes[0]!;
+  const platform = serving(project.id, runtime.id, port, host, false);
+  const domain = serving(project.id, runtime.id, port, "shop.example");
+  const urls = (service: typeof runtime, listings: ReadonlyArray<AccountInput>) => {
+    const known = liveZerops({ projects: [project], services: [service], running: [] });
+    return servedUrls(placeOf([...known, ...listings], project.id));
+  };
+  expect(urls(runtime, [])).toBeUndefined();
+  expect(urls(runtime, routings({}))).toEqual([]);
+  expect(urls({ ...runtime, subdomainAccess: false }, routings({ platform }))).toEqual([url]);
+  const both = routings({ platform, domain });
+  const open = ["https://shop.example", url];
+  const told = { keys: new Set(open), urls: open };
+  expect(urls(runtime, both)).toEqual(open);
+  const stopped = urls({ ...runtime, status: "STOPPED" }, both);
+  expect(stopped).toEqual([]);
+  expect(servedAddressNote("Production", told, stopped!, String)).toBeDefined();
+});
+
+// witness: packages/client-runtime/src/data/projections/place/placeWrites.ts | address.serviceId === write.serviceId → address.serviceId !== write.serviceId
+it("PJ-CLOSINGSWITCH: While a Zerops address closes, only its own switch reports the pending closure.", () => {
+  const key = { orgId: ORG, projectId: "shop-prod" };
+  const intent = { ...key, kind: "disable-subdomain-access", serviceId: "shop-prod-api" } as const;
+  const inputs = shop({
+    production: ["api", "app"],
+    serves: {
+      api: serving(key.projectId, intent.serviceId, 3000, "api-87c-3000.prg1.zerops.app", false),
+    },
+  });
+  const pending = apply(emptyAccount, [
+    ...inputs,
+    { kind: "operation-recorded", requestId: "close", intent },
+  ]);
+  const closing = (state: AccountState) =>
+    placeWritesOf(readsOfState(state), key).place.zerops.flatMap((address) =>
+      address.closing ? [address.serviceName] : [],
+    );
+  expect(closing(pending)).toEqual(["api"]);
+  expect(closing(apply(pending, [{ kind: "operation-unsent", requestId: "close" }]))).toEqual([]);
+});
 
 const marked = (inputs: ReadonlyArray<AccountInput>, projectId: string) =>
   placeOf(inputs, projectId).addresses.map(({ host, frontDoor }) => [host, frontDoor]);

@@ -22,6 +22,7 @@ import {
   serviceStands,
   serviceStatusOf,
 } from "./platformStatus.ts";
+import { serviceVersionOf } from "./serviceVersion.ts";
 
 // The SDK's lists at zerops-go v1.0.29, typed from its enum files, plus a near miss and a new word.
 const SDK_SERVICE =
@@ -72,10 +73,10 @@ it("ZV-RUNSCASES: Whether a service runs is one table, held to the recorded case
     "c80b60cf5e7c07412c4853597cbcdf18ef8160dea4854772409389b11d7c11ef",
   );
   const VERSIONS = {
-    live: { source: "CLI" },
-    none: null,
-    "without-code": { source: "NONE" },
-    unread: undefined,
+    live: serviceVersionOf({ activeAppVersion: { source: "CLI" } }),
+    none: serviceVersionOf({ activeAppVersion: null }),
+    "without-code": serviceVersionOf({ activeAppVersion: { source: "NONE" } }),
+    unread: serviceVersionOf({}),
   } as const;
   const cases = JSON.parse(RUNS_CASES) as ReadonlyArray<{
     readonly status: string;

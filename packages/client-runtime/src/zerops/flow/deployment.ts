@@ -1,11 +1,9 @@
 /**
  * What a stop runs, as a fact (DESIGN §4.7 "Deployment", D6).
  *
- * Existence comes from the platform's deployment facet, not from the group's
- * deploy pass, and without HQ. A native frame states the active version's
- * id, status and times but not its source or name (A14): a version whose
- * source nobody has stated yet is pending, never running and never none. The
- * pass's REST read (`userData`) names a version only where nothing else does.
+ * A native frame states the active version's ID, status and times but omits its source and name
+ * (A14). If the service row supplies neither (`serviceVersionOf`), a build or a read by ID can
+ * still identify the deploy.
  *
  * The project's running processes say the rest (A11). While a `stack.build`
  * runs for a service, the service is deploying the version it builds, whose
@@ -26,11 +24,14 @@
  */
 import type { ProcessStatus } from "../platformStatus.ts";
 import { isZcpService } from "../containerAddress.ts";
-import type { ZeropsServiceDeployedVersion } from "../serviceVersion.ts";
+import {
+  serviceVersionOf,
+  type ActiveServiceVersion,
+  type ZeropsServiceDeployedVersion,
+} from "../serviceVersion.ts";
 import type { ProjectRef, ServiceRef } from "../data/types.ts";
 import { ZeropsServiceId } from "../data/types.ts";
 import type { ProjectServices, ServiceValue } from "../projectServices.ts";
-import type { ZeropsAppVersion } from "../api/service.ts";
 
 export interface DeploymentServices extends ProjectServices {
   readonly project: ProjectRef;
@@ -46,18 +47,14 @@ export interface ServiceDeployInfo {
   readonly tag: string | null;
   readonly repository: string | null;
 }
-function deployOf(service: ServiceValue, version: ZeropsAppVersion): ServiceDeployInfo {
-  const variable = (key: string) =>
-    service.userData?.find((entry) => entry.key === key)?.content?.trim() || null;
-  const id = version.id ?? null;
+function deployOf(active: ActiveServiceVersion): ServiceDeployInfo {
+  const { version } = active;
   return {
-    id,
+    id: active.id ?? null,
     status: version.status ?? null,
-    source: version.source ?? null,
+    source: active.source ?? null,
     activatedAt: version.lastUpdate || version.created || null,
-    name:
-      version.name ??
-      (id !== null && variable("appVersionId") === id ? variable("appVersionName") : null),
+    name: active.name ?? null,
     branch:
       version.githubIntegration?.branchName ??
       version.gitlabIntegration?.branchName ??
@@ -169,13 +166,6 @@ function pushedVersion(deploy: ServiceDeployInfo): DeployedVersion {
   return { name: undefined, commit, sha, taggedBy: undefined, label: commit };
 }
 
-/**
- * A never-deployed runtime still carries an `ACTIVE` version whose source is
- * `NONE` (measured on `z3-eval`'s `s3git1`); it runs nothing.
- */
-const runsNothing = (deploy: ServiceDeployInfo | null): deploy is null =>
-  deploy === null || deploy.source === "NONE";
-
 /** What one service contributes to its stop. */
 type ServiceAnswer =
   | { readonly kind: "not-a-stop" }
@@ -195,12 +185,12 @@ type ServiceAnswer =
 
 function serviceAnswer(service: ServiceValue): ServiceAnswer {
   if (service.isSystem === true || isZcpService(service)) return { kind: "not-a-stop" };
-  if (service.activeAppVersion === undefined) return { kind: "pending" };
-  const deploy =
-    service.activeAppVersion === null ? null : deployOf(service, service.activeAppVersion);
+  const active = serviceVersionOf(service);
+  if (active.kind === "unread") return { kind: "pending" };
   const asOf = { ordinal: 0, atMs: 0 };
-  if (runsNothing(deploy)) return { kind: "none", asOf };
-  if (deploy.source === null)
+  if (active.kind === "empty" || active.kind === "without-code") return { kind: "none", asOf };
+  const deploy = deployOf(active);
+  if (active.kind === "unstated")
     return { kind: "unstated", deploy, before: service.versionBefore, asOf };
   return { kind: "running", deploy, asOf };
 }
@@ -357,7 +347,7 @@ export function unnamedVersions(
     const answer = serviceAnswer(service);
     if (answer.kind !== "unstated") return [];
     const versionId = answer.deploy.id;
-    return versionId === null || answer.deploy.name !== null || Object.hasOwn(names, versionId)
+    return versionId === null || Object.hasOwn(names, versionId)
       ? []
       : [{ service: serviceRef(services.project, service), versionId }];
   });
@@ -417,9 +407,7 @@ function activeDeployment(answer: ServiceAnswer, context: StopContext): SettledD
       const named = id === null ? undefined : context.work.names[id];
       if (named !== undefined)
         return { kind: "running", activatedAt, version: deployedVersion(named) };
-      // The embedded name is admitted only when appVersionId matches the active id (A14).
-      // It proves a deployed build just as a process's name does.
-      if (answer.kind === "running" || answer.deploy.name !== null)
+      if (answer.kind === "running")
         return { kind: "running", activatedAt, version: pushedVersion(answer.deploy) };
       const version = id === null ? undefined : context.versions.get(id);
       if (version?.kind !== "known" || id === null) return null;

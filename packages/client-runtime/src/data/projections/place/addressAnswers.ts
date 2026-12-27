@@ -4,9 +4,10 @@
  *
  * @module data/projections/place/addressAnswers
  */
-import type { ZeropsService } from "../../../zerops/api/service.ts";
+import type { ServiceValue } from "../../../zerops/projectServices.ts";
 import { isBrowsableUrl } from "../../../zerops/mateParts.ts";
 import { copyServiceDown, serviceRunsCode, servicesDown } from "../../../zerops/platformStatus.ts";
+import { serviceVersionOf } from "../../../zerops/serviceVersion.ts";
 import type { HqRun } from "@t3tools/shared/hqChanges";
 
 import type {
@@ -75,12 +76,10 @@ export function answersOf(
 
 /** Whether a service serves, by the platform's word on it: the one rule for every place's address. */
 export function serviceAnswers(
-  runtime: Pick<ZeropsService, "status" | "activeAppVersion"> | undefined,
+  runtime: Pick<ServiceValue, "status" | "activeAppVersion" | "userData"> | undefined,
 ): Answers {
   if (runtime === undefined) return "unknown";
-  // A runtime imported `startWithoutCode` is not known here: what serves there is a process started
-  // in it (a Mate's dev server), which the platform does not report.
-  const version = runtime.activeAppVersion ?? null;
+  const version = serviceVersionOf(runtime);
   switch (serviceRunsCode(runtime.status, version)) {
     case "running":
       return "serves";
@@ -89,15 +88,13 @@ export function serviceAnswers(
     case "empty":
       return "empty";
     default:
-      return version === null ? "empty" : "unknown";
+      return version.kind === "empty" ? "empty" : "unknown";
   }
 }
 
 /**
- * An address is open when it is routed live and serves: the one rule every surface opens,
- * offers and counts an address by. A place's address whose service is not read yet counts as
- * serving; a Draft's serves only on its copy's word. An address with no `place` is a project's
- * own, judged by the platform as a place's is (`placeAddressesOf`).
+ * A live route stays open while the service's answer is unknown. A Draft also needs confirmation
+ * from its copy. A project's own address has no `place` (`placeAddressesOf`).
  */
 export function isOpen({
   place,

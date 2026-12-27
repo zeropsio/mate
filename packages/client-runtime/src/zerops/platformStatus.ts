@@ -7,6 +7,7 @@
  * @module zerops/platformStatus
  */
 import type { ServiceStatusToneId } from "@t3tools/shared/brand";
+import type { ServiceVersion } from "./serviceVersion.ts";
 
 /** A word outside its kind's list: read as received, never running, ended, serving or failed. */
 export interface UnknownStatus {
@@ -249,19 +250,15 @@ export const servicesDown = (
 export const copyServiceDown = (host: string, down: ReadonlyArray<string>): boolean =>
   down.includes(host.split("-")[0]!);
 
-/**
- * How a service that needs a deployed version stands: a container that is up runs code only once a
- * version went live. One created to start without code (`NONE`) does not tell; `undefined` is a
- * version nobody read.
- */
+/** A runtime started without code can serve a dev process that Zerops does not report. */
 export function serviceRunsCode(
   status: ServiceStatus | undefined,
-  version: { readonly source?: string | null | undefined } | null | undefined,
+  version: ServiceVersion,
 ): RunWord {
   const stands = serviceStands(status);
   if (stands !== "running") return stands;
-  if (version === null) return "empty";
-  return version === undefined || version.source === "NONE" ? "not known" : "running";
+  if (version.kind === "empty") return "empty";
+  return version.kind === "deployed" ? "running" : "not known";
 }
 
 const TONE: Record<RunWord, ZeropsServiceTone> = {

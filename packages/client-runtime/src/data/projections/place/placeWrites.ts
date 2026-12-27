@@ -67,6 +67,7 @@ function withOwnWrites(
   own: ReadonlyArray<AddressWriteIntent>,
 ): PlaceAddresses {
   if (own.length === 0) return place;
+  let zerops = place.zerops;
   let domains = [...place.domains];
   let ports = [...place.ports];
   const serviceName = (serviceId: string) =>
@@ -74,6 +75,11 @@ function withOwnWrites(
       ?.serviceName ?? serviceId;
   for (const write of own) {
     switch (write.kind) {
+      case "disable-subdomain-access":
+        zerops = zerops.map((address) =>
+          address.serviceId === write.serviceId ? { ...address, closing: true as const } : address,
+        );
+        break;
       case "add-domain":
         for (const name of write.domains) {
           if (domains.some((domain) => domain.domainName === name)) continue;
@@ -140,6 +146,7 @@ function withOwnWrites(
   }
   return {
     ...place,
+    zerops,
     domains: [...domains].sort(byName),
     ports: [...ports].sort((left, right) => left.publicPort - right.publicPort),
   };

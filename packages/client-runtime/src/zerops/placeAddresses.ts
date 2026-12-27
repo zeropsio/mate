@@ -206,6 +206,8 @@ export interface ZeropsAddress {
   readonly serviceName: string;
   /** Whether its zerops.app address is on (`subdomainAccess`). */
   readonly on: boolean;
+  /** The person asked to close this address and Zerops has yet to confirm it. */
+  readonly closing?: true;
   /** Its addresses while on, one per web port. */
   readonly hosts: ReadonlyArray<{
     readonly port: number;

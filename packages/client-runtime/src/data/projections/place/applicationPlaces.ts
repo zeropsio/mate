@@ -33,6 +33,7 @@ import { isZcpService, subdomainClosing } from "../../../zerops/candidates.ts";
 import { derivePublicRoutes, isPlatformSubdomain } from "../../../zerops/publicRoutes.ts";
 import { frontDoorOf } from "../../../zerops/addressFirst.ts";
 import { platformTone, servicesDown } from "../../../zerops/platformStatus.ts";
+import { serviceVersionOf } from "../../../zerops/serviceVersion.ts";
 import { isRuntimeService } from "../../../zerops/topology.ts";
 import {
   dnsAdvice,
@@ -583,7 +584,8 @@ export function placeAddressesOf(read: ProjectionReads, key: ProjectKey): PlaceA
     ),
     readsProject,
     nothingDeployed:
-      runtimes.length > 0 && runtimes.every((service) => service.activeAppVersion === null),
+      runtimes.length > 0 &&
+      runtimes.every((service) => serviceVersionOf(service).kind === "empty"),
     unmarked,
   };
 }

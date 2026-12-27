@@ -76,7 +76,7 @@ it("ZV424: An address whose service has not been read is unknown.", () => {
   }
 });
 
-// witness: packages/client-runtime/src/data/projections/place/addressAnswers.ts | return version === null ? "empty" : "unknown"; → return "serves";
+// witness: packages/client-runtime/src/data/projections/place/addressAnswers.ts | return version.kind === "empty" ? "empty" : "unknown"; → return "serves";
 it("ZV456: A deployed Preview, Stage or Production runtime serves when it runs, also while Zerops scales it; breaks: a page that scales offers no link.", () => {
   expect(runtimeAnswers((runtime) => runtime)).toEqual(["serves", "serves", "serves"]);
   expect(runtimeAnswers((runtime) => ({ ...runtime, status: "SCALING" }))).toEqual([
@@ -100,14 +100,9 @@ it("ZV457: A Preview, Stage or Production runtime waiting for its first deploy i
   ]);
 });
 
-// witness: packages/client-runtime/src/data/projections/place/addressAnswers.ts | runtime.activeAppVersion ?? null; → runtime.activeAppVersion ?? undefined;
+// witness: packages/client-runtime/src/zerops/serviceVersion.ts | if (version === null) return { kind: "empty" } → if (version === null) return { kind: "unread" }
 it("ZV458: An active runtime with no app version is empty.", () => {
   expect(runtimeAnswers((runtime) => ({ ...runtime, activeAppVersion: null }))).toEqual([
-    "empty",
-    "empty",
-    "empty",
-  ]);
-  expect(runtimeAnswers(({ name, status }) => ({ name, status }))).toEqual([
     "empty",
     "empty",
     "empty",
@@ -403,6 +398,18 @@ const placedPreviews = [
   [{ role: "preview", has: undefined }, [PHASE_WORDS.preview]],
   [{ role: "main" }, [PHASE_WORDS.main]],
 ] as const satisfies ReadonlyArray<readonly [AddressVersion, ReadonlyArray<string>]>;
+
+// witness: packages/client-runtime/src/zerops/serviceVersion.ts | if (version === undefined) return { kind: "unread" } → if (version === undefined) return { kind: "empty" }
+it("ZV-UNREAD-VERSION: While the service row leaves its version unread, the Browser keeps the live Preview link.", () => {
+  const { name, status } = activePreview;
+  for (const [version] of placedPreviews) {
+    expect(firstPreview({ name, status }, version)[0]).toMatchObject({
+      answers: "unknown",
+      open: true,
+      listed: true,
+    });
+  }
+});
 
 // witness: packages/client-runtime/src/data/projections/place/appAddresses.ts | ? [...line, "stopped"] → ? line
 it("ZV465: A stopped Preview keeps its placement line and adds its stopped state.", () => {

@@ -391,20 +391,23 @@ export function zeropsSwitch(
   return { checked, turning, hosts: checked ? address.hosts : [] };
 }
 
-/** What this switch leaves open: the service's domains and the other Zerops addresses. */
-export function keepsWorking(
-  place: Pick<PlaceAddresses, "domains" | "zerops">,
-  serviceId: string,
-): ReadonlyArray<string> {
+/** The confirmation names each domain once, even if several paths reach this service. */
+export function keepsWorking(place: PlaceAddresses, serviceId: string): ReadonlyArray<string> {
+  const domains = new Set<string>();
+  const services = new Set<string>();
+  for (const address of place.open) {
+    if (address.ownDomain) {
+      if (address.serviceId === serviceId) domains.add(address.host.split("/", 1)[0]!);
+    } else if (address.serviceId !== serviceId) {
+      services.add(address.serviceId);
+    }
+  }
   return [
     ...place.domains
-      .filter(
-        (domain) =>
-          domain.face === "live" && domain.targets.some((target) => target.serviceId === serviceId),
-      )
+      .filter((domain) => domain.face !== "removing" && domains.has(domain.domainName))
       .map((domain) => domain.domainName),
     ...place.zerops
-      .filter((address) => address.serviceId !== serviceId && address.hosts.length > 0)
+      .filter((address) => !address.closing && services.has(address.serviceId))
       .map((address) => address.serviceName),
   ];
 }

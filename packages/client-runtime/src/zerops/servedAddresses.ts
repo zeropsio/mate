@@ -1,10 +1,6 @@
 /**
- * What a Mate is told when the addresses its application's production or stage answers on change:
- * a domain of the person's own goes live (its certificate active) or is removed, a zerops.app
- * address opens or closes. Config there that holds the old address (the app's URL, sign-in
- * callbacks, allowed origins, a public URL built into the frontend) goes stale, and the agent
- * cannot read the place's addresses itself: the owner had to type "prod domain changed to …"
- * (2026-11-17).
+ * A Mate hears when an address opens or closes on Production or Stage.
+ * The agent cannot read those addresses itself and may need to update sign-in callbacks or allowed origins.
  *
  * Pure: no network, no clock, no platform globals (rule R1).
  *
@@ -52,17 +48,10 @@ export function servedPlaces(
   ];
 }
 
-/**
- * The addresses a place answers on now, each once and sorted: its own domains that are live, and
- * each zerops.app address that is on. `undefined` until its routings and services are read.
- */
+/** Until the place is ready, keep the conversation's last list of open addresses. */
 export function servedUrls(place: PlaceAddresses): ReadonlyArray<string> | undefined {
   if (place.state !== "ready") return undefined;
-  const urls = new Set([
-    ...place.domains.filter((domain) => domain.face === "live").map((domain) => domain.url),
-    ...place.zerops.flatMap((address) => (address.on ? address.hosts.map((host) => host.url) : [])),
-  ]);
-  return [...urls].sort((left, right) => left.localeCompare(right, "en"));
+  return place.open.map(({ url }) => url).sort((left, right) => left.localeCompare(right, "en"));
 }
 
 /** What the agent was last told a place answers on. */

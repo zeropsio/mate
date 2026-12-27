@@ -1,39 +1,18 @@
 /**
- * What a service runs, from its own row, where a listing or a read of it holds one: its active
- * version, and that version's name. The API never returns a version's name; the row's own
- * variables do — `appVersionName` beside `appVersionId`, both SYSTEM variables on that row. They
- * name the build the service last started, so the name is the one it runs only
- * while `appVersionId` is its active version's id. One row is one observation: no variable is read
- * of its own, and none can trail the version the row names.
+ * The active version that the service reports (`serviceVersionOf`). If the row omits its name,
+ * a retained process can supply it for that same version.
  *
  * @module data/projections/serviceRuns
  */
-import type { ServiceValue } from "../../zerops/projectServices.ts";
 import type { Projection } from "../store.ts";
 import { sameValue } from "./equal.ts";
-import type { ZeropsServiceDeployedVersion } from "../../zerops/serviceVersion.ts";
+import {
+  serviceVersionOf,
+  type ZeropsServiceDeployedVersion,
+} from "../../zerops/serviceVersion.ts";
 
 /** `unread` until its row says; `absent` once that row left its project's listing or is gone. */
 export type ServiceRuns = ZeropsServiceDeployedVersion | "unread" | "absent";
-
-const text = (value: string | null | undefined): string | null => {
-  const trimmed = value?.trim() ?? "";
-  return trimmed.length === 0 ? null : trimmed;
-};
-
-const variable = (service: ServiceValue, key: string): string | null =>
-  text(service.userData?.find((entry) => entry.key === key)?.content);
-
-function runsOf(service: ServiceValue): ServiceRuns {
-  const version = service.activeAppVersion;
-  if (version === undefined) return "unread";
-  const activeId = text(version?.id);
-  if (version === null || activeId === null) return { activeId: null, source: null, name: null };
-  const name =
-    text(version.name) ??
-    (variable(service, "appVersionId") === activeId ? variable(service, "appVersionName") : null);
-  return { activeId, source: text(version.source), name };
-}
 
 export const serviceRuns: Projection<
   { readonly orgId: string; readonly serviceId: string },
@@ -48,8 +27,16 @@ export const serviceRuns: Projection<
       fact.kind === "known" &&
       read.index("serviceProject", fact.value.projectId).has(serviceId)
     ) {
-      const runs = runsOf(fact.value);
-      if (typeof runs === "string" || runs.activeId === null || runs.name !== null) return runs;
+      const version = serviceVersionOf(fact.value);
+      if (version.kind === "unread") return "unread";
+      if (version.kind === "empty" || version.id === undefined)
+        return { activeId: null, source: null, name: null };
+      const runs = {
+        activeId: version.id,
+        source: version.source ?? null,
+        name: version.name ?? null,
+      };
+      if (runs.name !== null) return runs;
       // A later attempt changes the service's variables. Its active id can still join the
       // exact version named by a retained process, without using the later attempt's name.
       for (const id of read.index("project", fact.value.projectId)) {

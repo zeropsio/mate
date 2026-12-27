@@ -14,6 +14,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 import type { ServiceValue } from "../../zerops/projectServices.ts";
+import { serviceVersionOf } from "../../zerops/serviceVersion.ts";
 import type { ScopeKey } from "../model.ts";
 import type { DetailListing, FamilySpec, ScopeOwner } from "./spec.ts";
 
@@ -143,33 +144,6 @@ function valueOf(row: typeof Row.Type): ServiceValue {
   return { ...fields, userData: kept };
 }
 
-const said = (value: string | null | undefined): string | undefined => {
-  const trimmed = value?.trim() ?? "";
-  return trimmed === "" ? undefined : trimmed;
-};
-
-/**
- * The version a row says the service runs, with its source and its name where the row says them:
- * the version's own name, else the row's `appVersionName` while `appVersionId` is that version (`runsOf`).
- */
-function activeVersionOf(
-  value: ServiceValue,
-):
-  | { readonly id: string; readonly name: string | undefined; readonly source: string | undefined }
-  | undefined {
-  const id = said(value.activeAppVersion?.id);
-  if (id === undefined) return undefined;
-  const variable = (key: string) =>
-    said(value.userData?.find((entry) => entry.key === key)?.content);
-  return {
-    id,
-    source: said(value.activeAppVersion?.source),
-    name:
-      said(value.activeAppVersion?.name) ??
-      (variable("appVersionId") === id ? variable("appVersionName") : undefined),
-  };
-}
-
 /**
  * A row's variables name the build the service last started, so a deploy under way — a release, or
  * one HQ sends again — takes the name of the version it still runs out of the row: what production
@@ -183,9 +157,11 @@ function activeVersionOf(
  */
 function keepSaidOfActive(held: ServiceValue | undefined, pushed: ServiceValue): ServiceValue {
   const { versionBefore: _merged, ...row } = pushed;
-  const now = activeVersionOf(row);
-  const before = held === undefined ? undefined : activeVersionOf(held);
-  if (row.activeAppVersion == null || now === undefined || before === undefined) return row;
+  if (held === undefined) return row;
+  const now = serviceVersionOf(row);
+  const before = serviceVersionOf(held);
+  if (now.kind === "unread" || now.kind === "empty" || now.id === undefined) return row;
+  if (before.kind === "unread" || before.kind === "empty" || before.id === undefined) return row;
   if (now.id !== before.id)
     return now.source === undefined
       ? { ...row, versionBefore: { id: before.id, source: before.source ?? null } }
@@ -195,11 +171,11 @@ function keepSaidOfActive(held: ServiceValue | undefined, pushed: ServiceValue):
   return {
     ...row,
     activeAppVersion: {
-      ...row.activeAppVersion,
+      ...now.version,
       ...(now.name === undefined && name !== undefined ? { name } : {}),
       ...(source === undefined ? {} : { source }),
     },
-    ...(source === undefined && held?.versionBefore !== undefined
+    ...(source === undefined && held.versionBefore !== undefined
       ? { versionBefore: held.versionBefore }
       : {}),
   };
