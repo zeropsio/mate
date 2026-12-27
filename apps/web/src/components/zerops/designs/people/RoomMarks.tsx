@@ -99,6 +99,8 @@ import { elementOfId, idOfElement } from "../elementIds";
 
 /** The least time between two of the person's own words to the room: about 20 a second. */
 const SAY_EVERY_MS = 50;
+/** What a hand holds while it goes, said no more once it let go into a step. */
+const HELD = ["drag", "pull", "size", "box"] as const;
 /** The path a pointer says: a little more than two words, so one folded or lost loses none. */
 const PATH_MS = 120;
 /** The least time between two points of the path said: about one a frame. */
@@ -485,6 +487,7 @@ export function useSayHere(room: DesignRoom | undefined, stage: HTMLElement | nu
     let was = store.getState().sizing;
     return store.subscribe((state) => {
       if (state.sizing === was) return;
+      if (was === null) tell.pressed();
       was = state.sizing;
       tell.want({ size: was && { s: was.screen, h: Math.round(was.height) } });
     });
@@ -496,6 +499,7 @@ export function useSayHere(room: DesignRoom | undefined, stage: HTMLElement | nu
     let was = store.getState().drag;
     return store.subscribe((state) => {
       if (state.drag === was) return;
+      if (was === null) tell.pressed();
       was = state.drag;
       const drag = state.drag;
       const from = drag?.kind === "marquee" || drag?.kind === "draw" ? drag.from : null;
@@ -615,6 +619,8 @@ function tellerOf(room: DesignRoom) {
   let wanted: RoomHere = {};
   /** Steps made since the last word, the newest of each stamp: sent before what is said with them. */
   const steps = new Map<string, OpStep>();
+  /** A step went since the hand last took hold (`pressed`). */
+  let letGo = false;
   let timer: ReturnType<typeof setTimeout> | null = null;
   let last = 0;
   const soon = () => {
@@ -635,12 +641,29 @@ function tellerOf(room: DesignRoom) {
   };
   return {
     want: (here: RoomHere) => {
-      wanted = { ...wanted, ...here };
+      // Let go into a step, the hand holds nothing until it presses again: never a hold said
+      // again on the page that holds it already.
+      const said = letGo
+        ? Object.fromEntries(
+            Object.entries(here).filter(
+              ([member, value]) =>
+                value === null || !(HELD as ReadonlyArray<string>).includes(member),
+            ),
+          )
+        : here;
+      wanted = { ...wanted, ...said };
       soon();
     },
     steps: (made: ReadonlyArray<OpStep>) => {
       for (const step of made) steps.set(`${step.seat}:${String(step.clock)}`, step);
+      // What the hand held is in the step: its hold goes with it, in the same word.
+      letGo = true;
+      wanted = { ...wanted, drag: null, pull: null, size: null, box: null };
       soon();
+    },
+    /** The hand takes hold again: what it holds is said. */
+    pressed: () => {
+      letGo = false;
     },
     stop: () => {
       if (timer !== null) clearTimeout(timer);
@@ -871,6 +894,8 @@ function useCarried(
   const store = useDesignSessionStore();
   const hand = use(HandsContext)(person.id);
   const drag = person.here.drag ?? null;
+  /** Their step came for what they carried: a drag said again on the page holding it carries nothing. */
+  const settled = useRef(false);
   const carry = useRef<{
     s: string;
     n: ReadonlyArray<NodeId>;
@@ -910,6 +935,8 @@ function useCarried(
   const y = drag?.y ?? 0;
   useEffect(() => {
     let one = carry.current;
+    if (!drag) settled.current = false;
+    else if (settled.current) return;
     if (!drag) {
       if (!one || one.dropAt !== null) return;
       const clock = hand.clock();
@@ -980,6 +1007,7 @@ function useCarried(
   useHeardFrom(person, (state, before) => {
     const s = carry.current?.s;
     if (s === undefined) return;
+    settled.current = true;
     if (state.files.get(s)?.text === before.files.get(s)?.text) end();
     else land(HEARD_LANDS_MS);
   });
@@ -1041,6 +1069,8 @@ function useRidden(
     /** Let go and standing: how to stop waiting for the page that holds it. */
     landing: (() => void) | null;
   } | null>(null);
+  /** Their step came for what they held: a hold said again on the page holding it moves nothing. */
+  const settled = useRef(false);
   const shows = (pages: ReadonlyArray<string>, by: { x: number; y: number } | null) =>
     store.getState().pull(who, by === null ? null : { pages, held: held(pages, by) });
   const unride = (one: NonNullable<typeof ride.current>) => {
@@ -1075,6 +1105,8 @@ function useRidden(
   const y = said?.y ?? 0;
   useEffect(() => {
     let one = ride.current;
+    if (!said) settled.current = false;
+    else if (settled.current) return;
     if (!said) {
       if (!one || one.dropAt !== null || one.landing) return;
       const clock = hand.clock();
@@ -1128,7 +1160,10 @@ function useRidden(
     follow(hand.at());
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- the hold is read by its pages and offset
   }, [pages, x, y]);
-  useHeardFrom(person, end);
+  useHeardFrom(person, () => {
+    if (ride.current) settled.current = true;
+    end();
+  });
   // oxlint-disable-next-line react-hooks/exhaustive-deps -- once, as the person goes
   useEffect(() => () => end(), []);
 }
