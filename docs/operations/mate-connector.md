@@ -19,7 +19,7 @@ because a Mate's container cannot build it.
   opposite: it starts what the Mate runs (`computer run`) without that permission, so only `computer device` sees
   the screen and other apps.
 - **The Mate's folder is where it works, not a lock.** What it runs starts in `~/ZeropsMate/<project>` and uses the
-  person's programs and graphics card. Linux keeps it there with bubblewrap where that is installed; on a Mac the
+  person's programs and graphics card. Linux keeps it there with bubblewrap where that works; on a Mac the
   sandbox is no wall to promise, and Windows has none. The page, the setup and the Mate's own instructions therefore
   say one sentence on every system, and ask the person to connect a computer only to a Mate they trust.
 - **An opened app is the person's own**, with their files and accounts. The Mate's clicks wait while the person uses the

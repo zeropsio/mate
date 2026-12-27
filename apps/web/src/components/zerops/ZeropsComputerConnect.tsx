@@ -88,6 +88,11 @@ export function ConnectSteps({
         state={waits ? "done" : "current"}
         title={onSystem === undefined ? "Copy this line" : "Copy the line for your system"}
       >
+        {again === undefined ? (
+          <Text render={<p />} variant="remark">
+            Connect a computer only to a Mate you trust.
+          </Text>
+        ) : null}
         {onSystem === undefined ? null : (
           <ToggleGroup
             aria-label="Your computer's system"

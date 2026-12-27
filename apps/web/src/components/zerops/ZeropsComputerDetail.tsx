@@ -650,7 +650,7 @@ function FolderRow() {
 
 /** What an opened app is, and when the Mate clicks in it. */
 const YOUR_APPS =
-  "They are your own, with your files and accounts. Its clicks wait while you use the Mac.";
+  "Opened apps are your own, with your files and accounts. Clicks wait while you use the Mac.";
 
 /** Seeing and using apps: its switch, and what the system still wants from the person. */
 function AppsRow({ one, onAct }: { readonly one: ComputerView; readonly onAct: ComputerAct }) {

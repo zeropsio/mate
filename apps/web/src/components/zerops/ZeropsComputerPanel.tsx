@@ -224,7 +224,7 @@ function Computers({
                   <LaptopIcon />
                 </LogoTile>
               }
-              line="Blender, native apps, a browser with a real graphics card. Connect it only to a Mate you trust."
+              line="Blender, native apps, a browser with a real graphics card."
               lineWraps
               title={`Let ${mateName} work on your computer`}
             />
