@@ -1284,7 +1284,9 @@ export const theirsStand = (
     );
   };
   // A line of hers the write takes away and puts in anew at its place, rebuilt (another look, its
-  // words broken anew): it stays, taking the new start tag's classes and attributes, her words in it.
+  // words broken anew), seen or not: it is her line said again, taking the new start tag's classes
+  // and attributes and its words, judged below as any change of it (hers stand where it never saw
+  // them, or where it writes back the words from before them).
   const lineOf = (text: string, ids: IdMap, id: Id) => {
     const tree = readScreen(text);
     const at = [...ids].find(([, one]) => one === id)?.[0];
@@ -1294,7 +1296,7 @@ export const theirsStand = (
     return node === undefined || node.children.length > 0 ? undefined : node;
   };
   let ops: ReadonlyArray<Op> = input.said;
-  for (const [, { op: hers, gone }] of standing(ops)) {
+  for (const [, { mine: change, op: hers, gone }] of putAway({ ...input, said: ops }, without)) {
     const taken = ops.find((op) => op.op === "delete" && op.id === hers.id);
     if (!gone || taken?.op !== "delete") continue;
     const rebuilt = ops.find(
@@ -1305,6 +1307,12 @@ export const theirsStand = (
     const made = readScreen(rebuilt.html);
     const root = made.nodes.get(made.nodes.get(made.body)!.children[0] ?? "");
     if (root?.tag !== mine.tag) continue;
+    // One it saw is hers again only as plain words: words broken by marks it wrote are its own.
+    const words =
+      root.children.length === 0 && root.text !== null && mine.text !== null
+        ? { to: root.text, from: mine.text }
+        : null;
+    if (change.step.clock <= input.saw && words === null) continue;
     const classes = (one: typeof root) =>
       new Set((one.attributes.get("class") ?? "").split(/\s+/u).filter(Boolean));
     const [was, now] = [classes(mine), classes(root)];
@@ -1322,6 +1330,10 @@ export const theirsStand = (
         const [from, to] = [mine.attributes.get(name) ?? null, root.attributes.get(name) ?? null];
         return from === to ? [] : [{ op: "attr", id: hers.id, name, to, from }];
       }),
+      // Its plain words; words broken by marks the line keeps as hers.
+      ...(words === null || words.to === words.from
+        ? []
+        : [{ op: "text", id: hers.id, ...words } as const]),
     ];
   }
   // A thing of hers the write takes away whole (one she made or moved in since it last saw the page)

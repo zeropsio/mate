@@ -2713,6 +2713,59 @@ it("DG-OLDCOPY: A change of a person's that an agent read still stands against i
   assert.strictEqual(look(pageOf("card bg-[#0000ff]")), "card bg-[#0000ff]");
 });
 
+// witness: apps/server/src/zerops/design/designSteps.ts |     if (change.step.clock <= input.saw && words === null) continue; →     if (change.step.clock <= input.saw) continue;
+it("DG-REBUILTBACK: A line of a person's that an agent read and puts in anew at its place (the same parent, after the same thing), rebuilt in another look, is her line: written with the words from before hers, her words stand; with other words, the agent's; a line inside a section the write rebuilds too has no place of its own and goes with it, a line put in elsewhere is another; breaks: Ana types the hour's headline, the helper reads the page and writes it anew from its generator with the old headline restyled, and her words are gone", () => {
+  const FILE = "home.html";
+  const ana = { kind: "person" as const, id: "u-ana", name: "Ana", mate: "juno" };
+  const pageOf = (line: string, more = "By the lake") =>
+    `<!doctype html>\n<html>\n<body>\n  <section data-name="The hour">\n    ${line}\n    <p>${more}</p>\n  </section>\n</body>\n</html>\n`;
+  const wrote = {
+    text: pageOf('<h2 class="text-title">The hour</h2>'),
+    ids: new Map([
+      [0, "s:juno:8:3"],
+      [1, "s:juno:8:4"],
+      [2, "s:juno:8:5"],
+    ]),
+  };
+  // The helper wrote the section at 8; Ana typed the headline at 12; the helper read it after.
+  const typed = {
+    step: {
+      seat: "juno.t1",
+      clock: 12,
+      file: FILE,
+      ops: [{ op: "runs" as const, id: "s:juno:8:4", to: ["Six seats"], from: ["The hour"] }],
+    },
+    by: ana,
+  };
+  const page = fileNow(FILE, wrote, [typed.step]).file!;
+  const left = (after: string) => {
+    const said = fewestChanges(FILE, [page], after, { seat: "juno", clock: 13 }).ops;
+    const ops = theirsStand({ file: FILE, page, steps: [typed], after, said, saw: 12 });
+    return /<h2[\s\S]*?<\/h2>/.exec(
+      fileNow(FILE, page, [{ seat: "juno", clock: 13, file: FILE, ops }]).file!.text,
+    )?.[0];
+  };
+  // Its generator's old words, restyled, among changes of its own: hers stand in the new look.
+  assert.strictEqual(
+    left(pageOf('<h2 class="display">The hour</h2>', "By the lake, all year")),
+    '<h2 class="display">Six seats</h2>',
+  );
+  // Other words: its own.
+  assert.strictEqual(
+    left(pageOf('<h2 class="display">An hour on the water</h2>', "By the lake, all year")),
+    '<h2 class="display">An hour on the water</h2>',
+  );
+  // Put in after the paragraph: not at its place, another line; hers goes (she is told).
+  const moved = pageOf("<p>By the lake, all year</p>", "").replace(
+    "<p></p>",
+    '<h2 class="display">The hour</h2>',
+  );
+  assert.strictEqual(left(moved), '<h2 class="display">The hour</h2>');
+  // The section rebuilt around it: no place of its own, it goes with the section.
+  const rebuilt = `<!doctype html>\n<html>\n<body>\n  <article data-name="Hours" class="grid">\n    <h2 class="display">The hour</h2>\n    <p>All year</p>\n  </article>\n</body>\n</html>\n`;
+  assert.strictEqual(left(rebuilt), '<h2 class="display">The hour</h2>');
+});
+
 // witness: apps/server/src/zerops/design/designSteps.ts | ops = ops.filter((op) => op !== taking); → ops = [...ops];
 it("DG-DRAWNKEPT: A thing a person drew after an agent last saw the page is never taken away by that agent's whole write: drawn on the page or into a part the write keeps, it stands where she put it; an agent that saw it may take it away; breaks: a helper that never read the page writes it whole from its generator and the box Ana drew is gone, untold", () => {
   const FILE = "book.html";
