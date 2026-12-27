@@ -126,6 +126,8 @@ const SETTLED_MS = 320;
  * its step's word lost, or a Mate that says no holds, that text comes with the Mate, 1 to 5 s.
  */
 const LANDED_MS = 10_000;
+/** How long what a hand let go stands once its step is heard: the page holding it is drawn next. */
+const HEARD_LANDS_MS = 250;
 
 /** The people in the room, for every part of the canvas that shows them: heard once, by the canvas. */
 export const RoomPeopleContext = createContext<ReadonlyArray<RoomPerson>>([]);
@@ -881,12 +883,12 @@ function useCarried(
     dropAt: number | null;
   } | null>(null);
   const show = (x: number, y: number) => standOff(held, x, y);
-  const say = (one: NonNullable<typeof carry.current>, x: number, y: number, landing = false) =>
+  const say = (one: NonNullable<typeof carry.current>, x: number, y: number, landing?: number) =>
     postTo(store, one.s, {
       kind: "carried",
       who: person.id,
       moves: Object.fromEntries(one.n.map((node) => [node, [x, y] as const])),
-      ...(landing ? { landing } : {}),
+      ...(landing === undefined ? {} : { landing }),
     });
   const unride = (one: NonNullable<typeof carry.current>) => {
     one.riding?.();
@@ -964,15 +966,15 @@ function useCarried(
    * Let go, or their step heard: the frame keeps it where it was let go until it draws the page
    * holding it, a while at most.
    */
-  const land = () => {
+  const land = (most = LANDED_MS) => {
     const one = carry.current;
     if (!one) return;
     unride(one);
-    say(one, one.target.x, one.target.y, true);
+    say(one, one.target.x, one.target.y, most);
     carry.current = null;
     setCarried(null);
   };
-  useHeardFrom(person, land);
+  useHeardFrom(person, () => land(HEARD_LANDS_MS));
   // The outline stands off with it until the page holding the move is measured.
   useLayoutEffect(() => {
     if (!carry.current) show(0, 0);
@@ -1191,6 +1193,8 @@ function useLooked(
     /** Its values: played as the pointer is. */
     playback: HandPlayback | null;
     kept: boolean;
+    /** A step of theirs was heard since it began: the page holding its values is drawn next. */
+    heard: boolean;
     frame: number;
     /** What it shows on this page now, by element. */
     looks: Record<NodeId, RoomValues>;
@@ -1198,6 +1202,9 @@ function useLooked(
   const shown = useRef<Shown | null>(null);
   const all = useRef(new Set<Shown>());
   const gestures = useRef(0);
+  useHeardFrom(person, () => {
+    for (const one of all.current) one.heard = true;
+  });
   /** The newest value heard, on the hand's clock: a look said again (named anew) plays nothing again. */
   const heard = useRef(-Infinity);
   const tell = (one: Shown, message: Omit<Extract<ToFrame, { kind: "carried" }>, "kind" | "who">) =>
@@ -1212,7 +1219,7 @@ function useLooked(
     tell(
       one,
       one.kept && !ease
-        ? { moves: {}, looks: one.looks, landing: true }
+        ? { moves: {}, looks: one.looks, landing: one.heard ? HEARD_LANDS_MS : LANDED_MS }
         : { moves: {}, ...(ease ? { ease: true } : {}) },
     );
     all.current.delete(one);
@@ -1279,6 +1286,7 @@ function useLooked(
         newest: -Infinity,
         playback: null,
         kept: false,
+        heard: false,
         frame: 0,
         looks: {},
       };

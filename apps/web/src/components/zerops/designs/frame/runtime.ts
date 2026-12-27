@@ -2019,11 +2019,6 @@ function frameRuntime(
   >();
   /** How long what somebody's hand showed, broken off, takes to go back. */
   const LOOK_BACK_MS = 300;
-  /**
-   * How long a hand's let-go waits for the page that holds it: its step comes in a frame or two, but
-   * with its word lost, or a Mate that says no holds, the page comes with the Mate, 1 to 5 s.
-   */
-  const LANDED_MS = 10_000;
   /** Elements carried, with their own style and how far they stand off it. */
   const carriedStyle = new Map<
     Element,
@@ -3573,18 +3568,18 @@ function frameRuntime(
           const entry = {
             moves,
             looks,
-            landing: message.landing === true,
+            landing: typeof message.landing === "number",
             // A new hold of theirs measures afresh.
             from: was && !was.landing ? was.from : new Map<string, readonly [number, number]>(),
           };
           carried.set(who, entry);
-          // Let go, it waits for the page that holds it a moment at most: its step may never come.
-          if (entry.landing)
+          // Let go, it waits for the page that holds it a while at most: its step may never come.
+          if (typeof message.landing === "number")
             setTimeout(() => {
               if (carried.get(who) !== entry) return;
               carried.delete(who);
               applyCarried();
-            }, LANDED_MS);
+            }, message.landing);
         }
         // Broken off: what their hand showed goes back calmly to what the page says.
         const easing =
