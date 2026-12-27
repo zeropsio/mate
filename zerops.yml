@@ -13,7 +13,8 @@ zerops:
         # Match packageManager and install into the unprivileged builder's cached base layer.
         - npm install -g --prefix "$HOME/.local" pnpm@11.10.0
         # The Go the connector's tunnel is built with: another one makes other bytes than its program names.
-        - curl -fsSL https://go.dev/dl/go1.25.6.linux-amd64.tar.gz -o /tmp/go.tgz && echo "f022b6aad78e362bcba9b0b94d09ad58c5a70c6ba3b7582905fababf5fe0181a  /tmp/go.tgz" | sha256sum -c && tar -C "$HOME/.local" -xzf /tmp/go.tgz && rm /tmp/go.tgz
+        # `scripts/deploy-web.ts` runs this on a laptop too, where the Go on its PATH fetches that version itself.
+        - '[ "$(uname -sm)" != "Linux x86_64" ] || { curl -fsSL https://go.dev/dl/go1.25.6.linux-amd64.tar.gz -o /tmp/go.tgz && echo "f022b6aad78e362bcba9b0b94d09ad58c5a70c6ba3b7582905fababf5fe0181a  /tmp/go.tgz" | sha256sum -c && tar -C "$HOME/.local" -xzf /tmp/go.tgz && rm /tmp/go.tgz; }'
       buildCommands:
         # Install only the web dependency graph. Each command runs in its own shell.
         - &web-install '"$HOME/.local/bin/pnpm" install --frozen-lockfile --prefer-offline --store-dir build/pnpm-store --filter "@t3tools/web..."'
