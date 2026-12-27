@@ -7,6 +7,7 @@ import {
 } from "react";
 
 import type ChatViewComponent from "./ChatView";
+import { staleChunkRecovery } from "../lib/staleChunk";
 import { Loading } from "./ui/loading";
 
 type ChatViewProps = ComponentProps<typeof ChatViewComponent>;
@@ -38,6 +39,20 @@ export function chatViewReady(): Promise<void> {
 }
 
 /**
+ * What holds the conversation's room while its code comes: empty for the beat it usually takes, then
+ * a spinner, for the seconds a page waits on a file the origin could not give (`staleChunk.ts`).
+ */
+export function ConversationOnItsWay() {
+  return (
+    <Loading
+      className="h-full min-h-32 flex-1 self-stretch"
+      label="The conversation"
+      shape="area"
+    />
+  );
+}
+
+/**
  * The conversation's lazy code inside the inset. Only its chunk is waited on here — `waiting`
  * stands meanwhile, the thread route's own stage, so one stage hands over to the conversation —
  * and no Suspense boundary sits around the conversation: what it waits on itself still reaches
@@ -59,8 +74,9 @@ export default function ChatViewBoundary({
         if (live) setView({ ChatView });
       },
       (error: unknown) => {
-        // A chunk a deploy removed reaches the route's error view, which reloads to the new build.
         loading = null;
+        // The page reloads for a file that did not come: what waits stands until then.
+        if (staleChunkRecovery.recover(error)) return;
         if (live) setFailure(error ?? new Error("The conversation's code did not load."));
       },
     );
@@ -69,6 +85,6 @@ export default function ChatViewBoundary({
     };
   }, [view]);
   if (failure !== null) throw failure;
-  if (view === null) return waiting ?? <Loading label="The conversation" shape="room" />;
+  if (view === null) return waiting ?? <ConversationOnItsWay />;
   return <view.ChatView {...props} />;
 }

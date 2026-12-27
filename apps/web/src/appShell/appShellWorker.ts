@@ -312,7 +312,8 @@ export function makeAppShellWorker(host: AppShellWorkerHost) {
     const assets = await host.caches.open(ASSET_CACHE);
     const kept = await assets.match(request.url, { ignoreVary: true });
     if (kept !== undefined) return kept;
-    const response = await fetchAsset(request);
+    const ask = () => fetchAsset(request);
+    const response = await askedTwice(ask(), ask);
     if (isKeepable("asset", factsOf(response), origin)) {
       keepAlive(outcomeOf(assets.put(request.url, storable(response.clone()))));
     }

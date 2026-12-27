@@ -1,5 +1,7 @@
 import { expect, it } from "vite-plus/test";
 import {
+  failedBuildFiles,
+  makeStaleChunkRecovery,
   pageFileOf,
   STALE_CHUNK_RELOAD_GUARD_MS,
   staleFileVerdict,
@@ -107,4 +109,78 @@ it("WL-DEVENTRY: A dev server's page whose module graph fails is the page's own 
   expect(pageFileOf("/src/main.tsx", page, origin)).toBe(`${origin}/src/main.tsx`);
   expect(pageFileOf("/assets/index-Bq9v.js", page, origin)).toBe(`${origin}/assets/index-Bq9v.js`);
   expect(pageFileOf("https://fonts.example/css2?family=Inter", page, origin)).toBeUndefined();
+});
+
+/** A page whose clock moves only as it waits, and whose origin answers each file as told. */
+function pageWith(answers: (file: string, now: number) => number | "none", failed: string[] = []) {
+  const kept = new Map<string, string>();
+  const asked: string[] = [];
+  let now = deployed;
+  let reloadedAt: number | null = null;
+  const reloaded = Promise.withResolvers<void>();
+  const recovery = makeStaleChunkRecovery({
+    storage: () => ({
+      getItem: (key) => kept.get(key) ?? null,
+      setItem: (key, value) => void kept.set(key, value),
+    }),
+    now: () => now,
+    build: going,
+    failedFiles: () => failed,
+    pause: async (ms) => {
+      now += ms;
+    },
+    refresh: async (file) => {
+      asked.push(file);
+      const answer = answers(file, now - deployed);
+      if (answer === "none") throw new TypeError("Failed to fetch");
+      return answer;
+    },
+    reload: () => {
+      reloadedAt = now - deployed;
+      reloaded.resolve();
+    },
+  });
+  return { recovery, asked, reloaded: reloaded.promise, reloadedAt: () => reloadedAt };
+}
+
+const missing = new TypeError(`Failed to fetch dynamically imported module: ${chunk}`);
+const imported = "https://mate.example/assets/ComposerPromptEditor-CBze.js";
+
+// witness: apps/web/src/lib/staleChunk.ts | if (answered || host.now() >= until) return; → return;
+it("WL-FILEOUTAGE: A page whose file the origin could not give waits until the origin answers for it, 10 s at most, and then reloads; breaks: its one reload meets the same outage a moment later and a person reads Something went wrong.", async () => {
+  const cases = [
+    ["a proxy's error for 3 s", (_: string, at: number) => (at < 3_000 ? 520 : 200), 3_000],
+    ["no answer for 3 s", (_: string, at: number) => (at < 3_000 ? "none" : 200), 3_000],
+    ["a file the deploy removed", () => 404, 0],
+    ["an outage that lasts", () => 523, 10_000],
+  ] as const;
+  for (const [name, answers, after] of cases) {
+    const page = pageWith(answers);
+    expect(page.recovery.recover(missing), name).toBe(true);
+    await page.reloaded;
+    expect(page.reloadedAt(), name).toBe(after);
+  }
+});
+
+// witness: apps/web/src/lib/staleChunk.ts | [...new Set([...verdict.files, ...host.failedFiles()])] → verdict.files
+it("WL-IMPORTEDFILE: A chunk whose imported file failed asks the origin for that file, which the browser's message never names; breaks: the page reloads while the file that failed is still missing.", async () => {
+  const page = pageWith((file, at) => (file === imported && at < 2_000 ? 520 : 200), [imported]);
+  page.recovery.recover(missing);
+  await page.reloaded;
+  expect(new Set(page.asked)).toEqual(new Set([chunk, imported]));
+  expect(page.reloadedAt()).toBe(2_000);
+});
+
+// witness: apps/web/src/lib/staleChunk.ts | responseStatus >= 400 → responseStatus >= 500
+it("WL-FAILEDFILES: The files of the build that failed are those of this origin the browser got an error for; breaks: a picture or another origin's failure holds the page.", () => {
+  const origin = "https://mate.example";
+  const entries = [
+    { name: imported, responseStatus: 520 },
+    { name: chunk, responseStatus: 404 },
+    { name: `${origin}/assets/index-Bq9v.js`, responseStatus: 200 },
+    { name: `${origin}/api/people`, responseStatus: 500 },
+    { name: "https://other.example/assets/x.js", responseStatus: 500 },
+    { name: `${origin}/assets/unsaid.js` },
+  ];
+  expect(failedBuildFiles(entries, origin)).toEqual([imported, chunk]);
 });

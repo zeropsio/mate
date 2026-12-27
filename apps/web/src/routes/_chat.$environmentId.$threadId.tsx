@@ -9,7 +9,7 @@ import { STILL_READING_PATIENCE_MS } from "@t3tools/client-runtime/zerops/projec
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 
-import ChatViewBoundary from "../components/ChatViewBoundary";
+import ChatViewBoundary, { ConversationOnItsWay } from "../components/ChatViewBoundary";
 import { taskCardSearch } from "../components/chat/taskCardSearch";
 import { designLinkSearch } from "../components/zerops/designs/app/designLink";
 import { threadHasStarted } from "../components/ChatView.logic";
@@ -25,7 +25,6 @@ import { Atom } from "effect/reactivity";
 
 import { SidebarInset } from "~/components/ui/sidebar";
 import { LazyOpeningView } from "~/components/zerops/MateLinkStageLazy";
-import { Loading } from "~/components/ui/loading";
 import { useZeropsMate } from "~/zerops/useZeropsMates";
 import { ObserveAuthorizationKeeper } from "~/zerops/useObserveAuthorization";
 import { useShownThreadShell } from "~/zerops/aheadConversation";
@@ -40,7 +39,7 @@ function ChatThreadRoutePending() {
   const mate = useZeropsMate(threadRef?.environmentId ?? NO_ENVIRONMENT);
   const standIn = (
     <SidebarInset className="h-svh min-h-0 overflow-hidden md:h-dvh">
-      <Loading label="The conversation" shape="room" />
+      <ConversationOnItsWay />
     </SidebarInset>
   );
   return threadRef === null || draftId !== null || mate.kind === "nobody" ? (
@@ -156,7 +155,7 @@ function ChatThreadRouteView() {
         projectId={projectId}
         standIn={
           <SidebarInset className="h-svh min-h-0 overflow-hidden md:h-dvh">
-            <Loading label="The conversation" shape="room" />
+            <ConversationOnItsWay />
           </SidebarInset>
         }
         threadRef={threadRef}

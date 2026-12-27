@@ -153,3 +153,22 @@ it("SW-MATEPAGE: A Mate's page is answered with the kept page; breaks: every ope
   const answer = await worker.answer(navigation("mate/a-mate"), () => undefined, failed);
   expect(await ended(answer)).toBe(page("one"));
 });
+
+// witness: apps/web/src/appShell/appShellWorker.ts | const response = await askedTwice(ask(), ask); → const response = await ask();
+it("SW-FILEASKEDAGAIN: A file of the build a proxy answered with its own error is asked for once more; breaks: one lost connection between the proxy and the origin takes the conversation's code away and the page says Something went wrong.", async () => {
+  const fetched: string[] = [];
+  const base = host(fetched);
+  const file = `${scope}assets/ChatView-D1bQ.js`;
+  const worker = makeAppShellWorker({
+    ...base,
+    fetch: async (input) => {
+      fetched.push(input instanceof Request ? input.url : input);
+      return fetched.length === 1
+        ? new Response("Web server is returning an unknown error", { status: 520 })
+        : new Response("export {}", { headers: { "content-type": "application/javascript" } });
+    },
+  });
+  const answer = await worker.answer(new Request(file), () => undefined);
+  expect(await answer?.text()).toBe("export {}");
+  expect(fetched).toEqual([file, file]);
+});

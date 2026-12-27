@@ -557,7 +557,7 @@ function RootRouteErrorView({ error }: ErrorComponentProps) {
   const router = useRouter();
   // A lazy surface whose code a deploy replaced reloads to the new build instead.
   const [reloading] = useState(() => staleChunkRecovery.recover(error));
-  if (reloading) return null;
+  if (reloading) return <Loading className="fixed inset-0" label="The page" shape="area" />;
   const message = errorMessage(error);
   const details = errorDetails(error);
 

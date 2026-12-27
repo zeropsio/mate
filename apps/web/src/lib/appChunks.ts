@@ -13,6 +13,8 @@
 
 import { createElement, use, type ComponentType, type ReactPromise } from "react";
 
+import { staleChunkRecovery } from "./staleChunk";
+
 type Load = () => Promise<unknown>;
 
 /** Every surface the app declared, in the order it declared them. */
@@ -44,23 +46,30 @@ export type LazySurface<P> = ComponentType<P> & { readonly preload: () => void }
  * frame (a `lazy` object suspends on its first render even then). The element type never changes,
  * so nothing remounts when the code arrives.
  *
- * A failed load is never kept: the next load starts again. A render that waited on it meets its
- * error once (the error boundary, `staleChunk.ts`); a failure no render waited on (the warmer's)
- * is dropped. Clearing it under a waiting render instead would make the render's retry load
- * again, forever, and never show the error.
+ * A failed load is never kept: the next load starts again. A failure no render waited on (the
+ * warmer's) is dropped at once. One a render waited on reloads the page where it can (`recover`),
+ * its stand-in holding until then; otherwise the error boundary meets it, and it is dropped only
+ * after that: React draws a failed render once more in the same task, and a load dropped before
+ * that would start again, forever, and never show the error.
  */
 export function appLazy<T extends ComponentType<never>>(
   load: () => Promise<{ default: T }>,
+  recover?: (error: unknown) => boolean,
 ): LazySurface<PropsOf<T>>;
 // The implementation sees every surface's props as an object it hands on unread.
 export function appLazy(
   load: () => Promise<{ default: ComponentType<object> }>,
+  recover: (error: unknown) => boolean = staleChunkRecovery.recover,
 ): LazySurface<object> {
   type Module = { default: ComponentType<object> };
   let current: SurfaceLoad<Module> | undefined;
   let awaited = false;
   const start = (): SurfaceLoad<Module> => {
-    const promise: SurfaceLoad<Module> = load();
+    const promise: SurfaceLoad<Module> = load().catch((error: unknown) => {
+      if (current === promise && awaited && recover(error))
+        return new Promise<Module>(() => undefined);
+      throw error;
+    });
     current = promise;
     awaited = false;
     void promise.then(
@@ -74,11 +83,14 @@ export function appLazy(
     );
     return promise;
   };
+  const forget = (promise: SurfaceLoad<Module>) => {
+    if (current === promise) current = undefined;
+  };
   appChunk(() => current ?? start());
   function AppLazySurface(props: object) {
     const promise = current ?? start();
-    // This render meets the failure; the next one loads again.
-    if (promise.status === "rejected") current = undefined;
+    // This render and React's retry of it meet the failure; opened again, the surface loads again.
+    if (promise.status === "rejected") setTimeout(() => forget(promise));
     else if (promise.status !== "fulfilled") awaited = true;
     return createElement(use(promise).default, props);
   }

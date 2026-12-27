@@ -4,11 +4,12 @@ import { failureWords } from "@t3tools/shared/failureWords";
  * A deploy can leave a page naming a file of its build the origin no longer holds, or does not hold
  * yet: during a deploy the old and the new build both answer. The host answers a file it lacks with
  * an uncached 404, but a browser may hold the page as that file for a year, from a host that sent its
- * page under the bundle's cache header. One rule recovers
+ * page under the bundle's cache header. Just after a deploy the proxy before the host may also answer a file with its
+ * own error for some seconds. One rule recovers
  * every such file, before the app starts (the entry, a module it imports or the stylesheet, which
  * the page's boot entry watches: `watchBootFiles`) and after (a lazy chunk, `recover`): ask the
- * origin again for the files that failed, so the browser no longer keeps the page as them, then
- * reload once into the current build. A second failure of the same build soon after its reload is a
+ * origin again for the files that failed, so the browser no longer keeps the page as them, until it
+ * answers for each (`STALE_FILE_REFRESH_MS` at most), then reload once into the current build. A second failure of the same build soon after its reload is a
  * real failure, not a deploy: the app shows its error, and a page whose app never started says it
  * could not open. The reload during a deploy may land on the build that is going, or on the new one
  * from a server that lacks its files yet, so each build has a reload of its own.
@@ -20,6 +21,9 @@ export const STALE_CHUNK_RELOAD_GUARD_MS = 60_000;
 
 /** How long the reload waits for the origin's answer to a file it asks for again. */
 const STALE_FILE_REFRESH_MS = 10_000;
+
+/** How long until a file the origin gave no answer for is asked for again. */
+const STALE_FILE_ASK_AGAIN_MS = 500;
 
 /** When the page last reloaded for a stale file, then each build that did within the guard. */
 const RELOADED_AT_KEY = "mate:stale-chunk-reloaded-at";
@@ -76,22 +80,57 @@ export function staleFileVerdict(
     : { kind: "reload", files, reloaded: [now, ...builds, build].join(" ") };
 }
 
+/**
+ * The files of the build the browser got an error for. The message of a failed import names the chunk
+ * asked for, never the file it imports that did not come.
+ */
+export function failedBuildFiles(
+  entries: ReadonlyArray<{ readonly name: string; readonly responseStatus?: number }>,
+  origin: string,
+): string[] {
+  return entries.flatMap(({ name, responseStatus }) =>
+    responseStatus !== undefined && responseStatus >= 400 && name.startsWith(`${origin}/assets/`)
+      ? [name]
+      : [],
+  );
+}
+
 interface StaleChunkHost {
   readonly storage: () => Pick<Storage, "getItem" | "setItem">;
   readonly now: () => number;
   /** The build this page runs. */
   readonly build: string;
   readonly reload: () => void;
-  /** Asks the origin for `file` again, past the browser's cache, and keeps its answer. */
-  readonly refresh: (file: string) => Promise<unknown>;
+  /** Asks the origin for `file` again, past the browser's cache, keeps its answer and says its status. */
+  readonly refresh: (file: string, withinMs: number) => Promise<number>;
+  /** The files of the build that failed in this page (`failedBuildFiles`). */
+  readonly failedFiles: () => readonly string[];
+  readonly pause: (ms: number) => Promise<unknown>;
 }
 
-function makeStaleChunkRecovery(host: StaleChunkHost) {
+export function makeStaleChunkRecovery(host: StaleChunkHost) {
   let reloading = false;
   /** Asks again for `files`, then reloads, whatever each answer. */
   const reloadAfresh = (files: readonly string[]) => {
     reloading = true;
-    void Promise.allSettled(files.map((file) => host.refresh(file))).then(() => host.reload());
+    void Promise.allSettled(files.map((file) => host.refresh(file, STALE_FILE_REFRESH_MS))).then(
+      () => host.reload(),
+    );
+  };
+  /**
+   * Resolves once the origin answered for `file`, also that it has none. A proxy's own error (5xx) or no
+   * answer is asked again: a reload meanwhile would meet the same and spend the build's one reload.
+   */
+  const originAnswers = async (file: string) => {
+    const until = host.now() + STALE_FILE_REFRESH_MS;
+    for (;;) {
+      const answered = await host.refresh(file, until - host.now()).then(
+        (status) => status < 500,
+        () => false,
+      );
+      if (answered || host.now() >= until) return;
+      await host.pause(STALE_FILE_ASK_AGAIN_MS);
+    }
   };
   /** Whether the failure is a stale file the page reloads for (it then shows nothing of it). */
   const settle = (failure: StaleFailure): boolean => {
@@ -113,7 +152,9 @@ function makeStaleChunkRecovery(host: StaleChunkHost) {
     } catch {
       return false;
     }
-    reloadAfresh(verdict.files);
+    reloading = true;
+    const files = [...new Set([...verdict.files, ...host.failedFiles()])];
+    void Promise.all(files.map(originAnswers)).then(() => host.reload());
     return true;
   };
   return {
@@ -134,12 +175,18 @@ export const staleChunkRecovery = makeStaleChunkRecovery({
   reload: () => window.location.reload(),
   // The whole answer is read, so the browser keeps it before the reload asks for it; one that does
   // not come leaves the file to the reload.
-  refresh: (file) =>
+  refresh: (file, withinMs) =>
     fetch(file, {
       cache: "reload",
       credentials: "same-origin",
-      signal: AbortSignal.timeout(STALE_FILE_REFRESH_MS),
-    }).then((answer) => answer.arrayBuffer()),
+      signal: AbortSignal.timeout(Math.max(withinMs, 0)),
+    }).then((answer) => answer.arrayBuffer().then(() => answer.status)),
+  failedFiles: () =>
+    failedBuildFiles(
+      performance.getEntriesByType("resource") as PerformanceResourceTiming[],
+      window.location.origin,
+    ),
+  pause: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
 });
 
 /**
