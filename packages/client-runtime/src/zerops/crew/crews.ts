@@ -9,6 +9,7 @@
 import {
   CREW_FINISHED_TASK_STATES,
   type CrewAttention,
+  type CrewCopyShown,
   type CrewMemberKind,
   type CrewRun,
   type CrewRunEndReceipt,
@@ -473,6 +474,17 @@ export function crewWorkDroppedWith(
     .map((task) => task.title);
 }
 
+/** A crewmate's copy as it stands on screen, for the press that lets it go. */
+export const crewCopyShown = (crewmate: {
+  readonly handle: string;
+  readonly currentThreadId: string | null;
+  readonly lane: { readonly startedAt?: string | undefined } | null;
+}): CrewCopyShown => ({
+  handle: crewmate.handle,
+  conversationId: crewmate.currentThreadId,
+  ...(crewmate.lane?.startedAt === undefined ? {} : { startedAt: crewmate.lane.startedAt }),
+});
+
 /**
  * The work that goes with a removed crew: every crewmate's pieces not finished (`crewWorkDroppedWith`)
  * and, by name, each builder with no such piece whose copy holds commits not in the Mate's code or
@@ -482,7 +494,8 @@ export function crewWorkDroppedWithCrew(
   crewmates: ReadonlyArray<{
     readonly handle: string;
     readonly displayName: string;
-    readonly lane: { readonly ahead: number } | null;
+    readonly currentThreadId: string | null;
+    readonly lane: { readonly ahead: number; readonly startedAt?: string | undefined } | null;
   }>,
   tasks: ReadonlyArray<Pick<CrewTask, "owner" | "state" | "title">>,
   attention: ReadonlyArray<Pick<CrewAttention, "kind" | "handle" | "retry">>,
@@ -492,19 +505,18 @@ export function crewWorkDroppedWithCrew(
       .filter((row) => row.kind === "interrupted" && row.retry === true)
       .map((row) => row.handle),
   );
-  return crewmates.flatMap(({ handle, displayName, lane }): ReadonlyArray<CrewDroppedWork> => {
-    const pieces = crewWorkDroppedWith(tasks, handle);
-    if (pieces.length > 0) return pieces.map((name) => ({ kind: "piece", name, handle }));
-    return (lane?.ahead ?? 0) > 0 || unread.has(handle)
-      ? [
-          {
-            kind: "copy",
-            name: displayName,
-            handle,
-            ...(unread.has(handle) ? { unread: true } : {}),
-          },
-        ]
-      : [];
+  return crewmates.flatMap((crewmate): ReadonlyArray<CrewDroppedWork> => {
+    const { handle, displayName: name, lane } = crewmate;
+    const copy = crewCopyShown(crewmate);
+    const pieces = crewWorkDroppedWith(tasks, handle).map((title): CrewDroppedWork => ({
+      kind: "piece",
+      name: title,
+      copy,
+    }));
+    // What a copy nobody can read holds is no part of its pieces: it is named beside them.
+    if (unread.has(handle)) return [...pieces, { kind: "copy", name, copy, unread: true }];
+    if (pieces.length > 0) return pieces;
+    return (lane?.ahead ?? 0) > 0 ? [{ kind: "copy", name, copy }] : [];
   });
 }
 
@@ -512,8 +524,8 @@ export function crewWorkDroppedWithCrew(
 export interface CrewDroppedWork {
   readonly kind: "piece" | "copy";
   readonly name: string;
-  /** Whose it is. */
-  readonly handle: string;
+  /** The copy it goes with, which the removal's press names. */
+  readonly copy: CrewCopyShown;
   /** The copy can't be read, so nobody knows what it holds. */
   readonly unread?: true;
 }

@@ -1,5 +1,11 @@
 import { expect, it } from "@effect/vitest";
-import { BootId, ConversationId, crewOwnerId, EffectId } from "@t3tools/contracts";
+import {
+  BootId,
+  ConversationId,
+  type CrewCopyShown,
+  crewOwnerId,
+  EffectId,
+} from "@t3tools/contracts";
 import type { CrewMemberSpec } from "@t3tools/shared/crewHome";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -2288,7 +2294,7 @@ it("CD-REMOVEALL: Remove the crew with its unlanded work let go removes it in on
     _tag: "committed",
     stats: { ahead: 1, insertions: 1, deletions: 0, dirty: false },
   });
-  w.press({ _tag: "removeCrew", discardUnlanded: true, drops: [{ handle: "bob" }] });
+  w.press({ _tag: "removeCrew", discardUnlanded: true, drops: [copyShown(w, "bob")] });
   expect([w.rejection(), w.state.applied]).toEqual([undefined, null]);
 });
 
@@ -7594,6 +7600,14 @@ it("CD-PLAINFAILED: A crew effect that failed for good with no piece waiting on 
 
 const COPY_UNMOUNTED = { swept: false, copy: { _tag: "unread", cause: "unmounted" } } as const;
 const UNMOUNTED_WORDS = "Its copy of the code can't be read: appdev isn't mounted.";
+const copyShown = (w: CrewWorld, handle: string): CrewCopyShown => {
+  const { conversationId, lane } = w.state.members[handle]!;
+  return {
+    handle,
+    conversationId,
+    ...(lane?.startedAt === undefined ? {} : { startedAt: isoAt(lane.startedAt) }),
+  };
+};
 const needs = (w: CrewWorld) =>
   crewNeedsYou(w.state, w.now).map(({ handle, text, retry }) => ({ handle, text, retry }));
 const unreadNeed = (text: string) => [{ handle: "backend", text, retry: true }];
@@ -7639,7 +7653,11 @@ it("CD-UNREADREMOVE: A copy the crew can't read holds its crewmate's removal unt
   const all = unread();
   all.press({ _tag: "removeCrew" });
   expect(all.rejection()).toBe("unlanded-commits");
-  all.press({ _tag: "removeCrew", discardUnlanded: true, drops: [{ handle: "backend" }] });
+  all.press({
+    _tag: "removeCrew",
+    discardUnlanded: true,
+    drops: [copyShown(all, "backend")],
+  });
   expect(
     ["backend", "frontend"].map((handle) => all.pending("crew.lane.remove", handle)?.payload),
   ).toMatchObject([{ discardUnlanded: true }, { discardUnlanded: false }]);
@@ -7657,7 +7675,7 @@ it("CD-DROPSNAMED: Work saved on a builder's copy after Remove crew was asked re
     stats: { ahead: 1, insertions: 1, deletions: 0, dirty: false },
   });
   const before = w.state;
-  w.press({ _tag: "removeCrew", discardUnlanded: true, drops: [{ handle: "backend" }] });
+  w.press({ _tag: "removeCrew", discardUnlanded: true, drops: [copyShown(w, "backend")] });
   expect(w.rejection()).toBe("unlanded-commits");
   expect(w.state).toBe(before);
 });
@@ -7669,10 +7687,41 @@ it("CD-DROPSOLDPAGE: A page from before Remove crew named whose work goes drops 
   restarted(w, 2);
   w.settle("crew.sweep", "backend", COPY_UNMOUNTED);
   const before = w.state;
-  const refused = w.press({ _tag: "removeCrew", discardUnlanded: true });
-  expect(w.rejection()).toBe("unlanded-commits");
-  expect(JSON.stringify(refused)).toContain("reload it");
-  expect(w.state).toBe(before);
+  for (const press of [
+    { _tag: "removeCrew", discardUnlanded: true },
+    { _tag: "removeCrewmate", handle: "backend", discardUnlanded: true },
+  ] as const) {
+    expect(JSON.stringify(w.press(press))).toContain("reload it");
+    expect(w.rejection()).toBe("unlanded-commits");
+    expect(w.state).toBe(before);
+  }
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.presses.ts |   shown.conversationId === member.conversationId && →   true &&
+it("CD-DROPSCOPY: A yes to dropping a copy is none to the copy that took its place, a crewmate seated again or a copy made again; breaks: a question left open while the crew changed deletes the new copy's files, which it never showed", () => {
+  const seated = new CrewWorld();
+  seated.apply(home(writer("backend"), writer("frontend")));
+  const first = copyShown(seated, "backend");
+  seated.press({ _tag: "removeCrewmate", handle: "backend", discardUnlanded: false });
+  seated.apply(home(writer("backend"), writer("frontend")));
+  expect(copyShown(seated, "backend").conversationId).not.toBe(first.conversationId);
+  const again = new CrewWorld();
+  again.apply(home(writer("backend"), writer("frontend")));
+  const earlier = { ...copyShown(again, "backend"), startedAt: isoAt(again.now - 1) };
+  for (const [w, copy] of [
+    [seated, first],
+    [again, earlier],
+  ] as const) {
+    const member = w.state.members.backend!;
+    const stats = { ahead: 1, insertions: 1, deletions: 0, dirty: false };
+    const holding = { ...member, lane: { ...member.lane!, stats } };
+    w.state = { ...w.state, members: { ...w.state.members, backend: holding } };
+    const whole = w.state;
+    w.press({ _tag: "removeCrew", discardUnlanded: true, drops: [copy] });
+    w.press({ _tag: "removeCrewmate", handle: "backend", discardUnlanded: true, copy });
+    expect(w.rejection()).toBe("unlanded-commits");
+    expect(w.state).toBe(whole);
+  }
 });
 
 // witness: apps/server/src/zerops/crew/engine/decide.host.ts |     if (isOldSweepRow(b.state, row.id)) b.emit({ _tag: "AttentionCleared", id: row.id }); →     continue;

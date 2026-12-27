@@ -193,28 +193,34 @@ it("CA-DROPPED: Taking a crewmate off its crew names its pieces not finished, a 
   ).toEqual(["Review pot size", "Hint"]);
 });
 
-// witness: packages/client-runtime/src/zerops/crew/crews.ts |     return (lane?.ahead ?? 0) > 0 || unread.has(handle) →     return (lane?.ahead ?? 0) > 0
-it("CA-CREWDROPS: Removing a crew names the work that goes with it: each crewmate's pieces not finished, and a builder whose copy holds commits not landed, or can't be read, and no such piece, by name, in the crew's order; breaks: Remove crew asks nothing of a builder's unlanded commits, then the Mate refuses the press", () => {
+// witness: packages/client-runtime/src/zerops/crew/crews.ts |     if (unread.has(handle)) return [...pieces, →     if (pieces.length === 0 && unread.has(handle)) return [...pieces,
+it("CA-CREWDROPS: Removing a crew names the work that goes with it: each crewmate's pieces not finished, and a builder whose copy holds commits not landed, and no such piece, or can't be read beside any piece, by name, in the crew's order; breaks: Remove crew asks nothing of a builder's unlanded commits, then the Mate refuses the press", () => {
   const piece = (title: string, owner: string, state: CrewTask["state"]) => ({
     title,
     owner,
     state,
   });
+  const shown = (handle: string) => ({ handle, conversationId: `${handle}-1` });
   expect(
     crewWorkDroppedWithCrew(
       [
-        { handle: "theo", displayName: "Theo", lane: { ahead: 2 } },
-        { handle: "bram", displayName: "Bram", lane: { ahead: 3 } },
-        { handle: "mira", displayName: "Mira", lane: null },
-        { handle: "pip", displayName: "Pip", lane: { ahead: 0 } },
+        { handle: "theo", displayName: "Theo", currentThreadId: "theo-1", lane: { ahead: 2 } },
+        { handle: "bram", displayName: "Bram", currentThreadId: "bram-1", lane: { ahead: 3 } },
+        { handle: "mira", displayName: "Mira", currentThreadId: "mira-1", lane: null },
+        { handle: "pip", displayName: "Pip", currentThreadId: "pip-1", lane: { ahead: 0 } },
       ],
-      [piece("Pot size", "theo", "working"), piece("Old", "bram", "landed")],
+      [
+        piece("Pot size", "theo", "working"),
+        piece("Old", "bram", "landed"),
+        piece("Hint", "pip", "queued"),
+      ],
       [{ kind: "interrupted", handle: "pip", retry: true }],
     ),
   ).toEqual([
-    { kind: "piece", name: "Pot size", handle: "theo" },
-    { kind: "copy", name: "Bram", handle: "bram" },
-    { kind: "copy", name: "Pip", handle: "pip", unread: true },
+    { kind: "piece", name: "Pot size", copy: shown("theo") },
+    { kind: "copy", name: "Bram", copy: shown("bram") },
+    { kind: "piece", name: "Hint", copy: shown("pip") },
+    { kind: "copy", name: "Pip", copy: shown("pip"), unread: true },
   ]);
 });
 

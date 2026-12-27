@@ -84,6 +84,8 @@ export const makeRecover = Effect.gen(function* () {
           const setups: Record<string, CheckOutcome> = { ...recovered.setups };
           for (const spec of specs) {
             if (spec.setup === undefined || setups[spec.handle] !== undefined) continue;
+            // Git can't read this copy: it did not come back, and its sweep says so.
+            if (recovered.unread.includes(spec.handle)) continue;
             setups[spec.handle] = yield* checks.run({
               host: payload.host,
               lane: laneKey(row, spec.handle),

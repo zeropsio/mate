@@ -8,11 +8,14 @@ import {
   type ChatAttachment,
   type ConversationId,
   type CrewCommand,
+  type CrewCopyShown,
   crewCommandReach,
   type Principal,
   WakeId,
 } from "@t3tools/contracts";
 import type { CrewDefinition } from "@t3tools/shared/crewHome";
+import * as DateTime from "effect/DateTime";
+
 import { runTransition } from "../crewMachines.ts";
 import { implicitTaskTitle, routeCrewMessage } from "../crewRouting.ts";
 import { answerCard, fixCard, goalCard, resolveCard, type SentCard } from "./cards.ts";
@@ -479,7 +482,7 @@ export const pressed = (
     case "removeCrew":
       return removeCrew(b, press.discardUnlanded === true, press.drops);
     case "removeCrewmate":
-      return removeCrewmate(b, b.member(press.handle), press.discardUnlanded);
+      return removeCrewmate(b, b.member(press.handle), press.discardUnlanded, press.copy);
     case "appRun":
     case "appStop": {
       const member = b.member(press.handle);
@@ -1044,13 +1047,27 @@ const takeOffCrew = (b: Builder, member: MemberRecord, discardUnlanded: boolean)
   );
 };
 
-/** `drops`: the builders whose work the question named; an older page lets work go and names nobody. */
+/** Whether `shown`, the copy a removal's question named, is the one `member` works on now. */
+const isCopyShown = (member: MemberRecord, shown: CrewCopyShown): boolean =>
+  shown.handle === member.handle &&
+  shown.conversationId === member.conversationId &&
+  (shown.startedAt === undefined
+    ? undefined
+    : DateTime.toEpochMillis(DateTime.makeUnsafe(shown.startedAt))) === member.lane?.startedAt;
+
+/** A page from before removals named the copy: nobody knows what its question showed. */
+const pageOutOfDate = (whose: string): Rejected =>
+  new Rejected(
+    "unlanded-commits",
+    `This page is out of date and didn't say whose work goes with ${whose}: reload it, then remove ${whose}`,
+  );
+
+/** `drops`: the copies whose work the question named. */
 const removeCrew = (
   b: Builder,
   discardUnlanded: boolean,
-  drops: ReadonlyArray<{ readonly handle: string }> | undefined,
+  drops: ReadonlyArray<CrewCopyShown> | undefined,
 ): void => {
-  const dropped = new Set(discardUnlanded ? drops?.map(({ handle }) => handle) : []);
   if (runFrom(b.state.run) !== "none") {
     throw wrongState("the crew is working on its own: stop it first");
   }
@@ -1059,6 +1076,11 @@ const removeCrew = (
     throw wrongState("the crew has a task up next: put it back on the Board first");
   }
   const members = membersInOrder(b.state);
+  const dropped = new Set(
+    members
+      .filter((member) => discardUnlanded && drops?.some((shown) => isCopyShown(member, shown)))
+      .map((member) => member.handle),
+  );
   const unlanded: string[] = [];
   for (const member of members) {
     try {
@@ -1071,10 +1093,7 @@ const removeCrew = (
     }
   }
   if (unlanded.length > 0 && discardUnlanded && drops === undefined)
-    throw new Rejected(
-      "unlanded-commits",
-      "This page is out of date and didn't say whose work goes with the crew: reload it, then remove the crew",
-    );
+    throw pageOutOfDate("the crew");
   if (unlanded.length > 0) throw new Rejected("unlanded-commits", unlanded.join(". "));
   for (const member of members) takeOffCrew(b, member, dropped.has(member.handle));
   for (const id of Object.keys(b.state.wakes)) {
@@ -1083,9 +1102,21 @@ const removeCrew = (
   b.emit({ _tag: "CrewRemoved" });
 };
 
-const removeCrewmate = (b: Builder, member: MemberRecord, discardUnlanded: boolean): void => {
-  requireRemovable(b, member, discardUnlanded);
-  takeOffCrew(b, member, discardUnlanded);
+const removeCrewmate = (
+  b: Builder,
+  member: MemberRecord,
+  discardUnlanded: boolean,
+  shown: CrewCopyShown | undefined,
+): void => {
+  const dropped = discardUnlanded && shown !== undefined && isCopyShown(member, shown);
+  try {
+    requireRemovable(b, member, dropped);
+  } catch (error) {
+    if (!discardUnlanded || shown !== undefined) throw error;
+    if (!(error instanceof Rejected) || error.reason !== "unlanded-commits") throw error;
+    throw pageOutOfDate(member.displayName);
+  }
+  takeOffCrew(b, member, dropped);
   const applied = b.state.applied!;
   const definition = {
     ...applied.definition,

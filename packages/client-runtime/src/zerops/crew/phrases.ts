@@ -1366,20 +1366,31 @@ export function crewNamesWords(names: ReadonlyArray<string>): string {
 export function crewRemoveAsk(
   leaving: ReadonlyArray<string>,
   /** The work not landed that goes with it (`crewWorkDroppedWithCrew`). */
-  drops: ReadonlyArray<{ readonly kind: "piece" | "copy"; readonly name: string }> = [],
+  drops: ReadonlyArray<{
+    readonly kind: "piece" | "copy";
+    readonly name: string;
+    readonly unread?: true;
+  }> = [],
 ): string {
   const who =
     leaving.length === 0
       ? ""
       : ` ${crewNamesWords(leaving)} ${oneOrMany(leaving.length, "goes", "go")} with it.`;
-  const work = drops.map((drop) =>
-    drop.kind === "piece" ? crewTaskName(drop.name) : `${crewPossessive(drop.name)} copy`,
-  );
+  const words = (some: typeof drops) =>
+    some.map((drop) =>
+      drop.kind === "piece" ? crewTaskName(drop.name) : `${crewPossessive(drop.name)} copy`,
+    );
+  const work = words(drops.filter((drop) => drop.unread !== true));
+  const unread = words(drops.filter((drop) => drop.unread === true));
   const lost =
     work.length === 0
       ? ""
       : ` ${listWords(work)}, not landed, ${oneOrMany(work.length, "is", "are")} dropped too.`;
-  return `Remove this crew?${who}${lost}`;
+  const unknown =
+    unread.length === 0
+      ? ""
+      : ` ${listWords(unread)} can't be read and ${oneOrMany(unread.length, "is", "are")} dropped too.`;
+  return `Remove this crew?${who}${lost}${unknown}`;
 }
 
 /** The remove mark on a face while its crew is edited: "Remove Theo from the crew". */

@@ -1034,6 +1034,18 @@ const taskRef = { taskId: CrewTaskId } as const;
 const seenRef = { ...taskRef, version: Schema.optionalKey(NonNegativeInt) } as const;
 const handleRef = { handle: CrewHandle } as const;
 const hostRef = { host: TrimmedNonEmptyString } as const;
+/**
+ * The copy a removal's question showed: a crewmate seated again, or a copy made again, is another,
+ * though the handle is the same.
+ */
+export const CrewCopyShown = Schema.Struct({
+  ...handleRef,
+  /** The crewmate's `currentThreadId`: seated again, it has another. */
+  conversationId: Schema.NullOr(Schema.String),
+  /** The copy's `startedAt`, as its `CrewLaneSummary` says it. */
+  startedAt: Schema.optionalKey(IsoDateTime),
+});
+export type CrewCopyShown = typeof CrewCopyShown.Type;
 const runRef = { runId: CrewRunId } as const;
 
 /**
@@ -1209,16 +1221,21 @@ const crewCommandVariants = {
    * *Remove from crew*. A copy with unlanded commits is kept and the removal
    * refused (`unlanded-commits`) unless `discardUnlanded` — the *Discard* press.
    */
-  removeCrewmate: { ...handleRef, discardUnlanded: Schema.Boolean },
+  removeCrewmate: {
+    ...handleRef,
+    discardUnlanded: Schema.Boolean,
+    /** With `discardUnlanded`, the copy let go; any other's work refuses the removal. */
+    copy: Schema.optionalKey(CrewCopyShown),
+  },
   /**
    * *Remove crew*: every crewmate leaves it as *Remove from the crew* does, and the crew is gone.
    * `discardUnlanded`: a builder's work not landed goes with it, as *Remove from the crew*'s does;
-   * absent or false, such work refuses the removal. `drops` are the builders whose work the
+   * absent or false, such work refuses the removal. `drops` are the copies whose work the
    * question named: any other's refuses the removal, as nobody was asked about it.
    */
   removeCrew: {
     discardUnlanded: Schema.optionalKey(Schema.Boolean),
-    drops: Schema.optionalKey(Schema.Array(Schema.Struct(handleRef))),
+    drops: Schema.optionalKey(Schema.Array(CrewCopyShown)),
   },
   /** *Look for lost crew work*: finds `crew/*` branches no crewmate owns. */
   orphanScan: {},

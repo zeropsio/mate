@@ -121,7 +121,11 @@ export type CrewTabLine =
       readonly kind: "remove";
       readonly leaving: ReadonlyArray<string>;
       /** The work not landed that goes with it (`crewWorkDroppedWithCrew`). */
-      readonly drops: ReadonlyArray<{ readonly kind: "piece" | "copy"; readonly name: string }>;
+      readonly drops: ReadonlyArray<{
+        readonly kind: "piece" | "copy";
+        readonly name: string;
+        readonly unread?: true;
+      }>;
     }
   /**
    * A new crew: *Create crew*, off while a seat it needs is empty (`missing`), and held where it
@@ -153,9 +157,7 @@ export interface CrewTabLineInput {
   /** Who would go from the Mate with the crew (`crewmatesOnlyHere`), by name; asked when removing. */
   readonly leaving?: ReadonlyArray<string> | undefined;
   /** Remove crew: the work not landed that goes with it. */
-  readonly drops?:
-    | ReadonlyArray<{ readonly kind: "piece" | "copy"; readonly name: string }>
-    | undefined;
+  readonly drops?: Extract<CrewTabLine, { kind: "remove" }>["drops"] | undefined;
   /**
    * Where a new crew's builders can work (the project's dev pools) is still being read: its
    * builders are never placed, nor the crew written, from places not read yet.

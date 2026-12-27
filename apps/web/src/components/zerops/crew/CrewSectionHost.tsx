@@ -54,6 +54,7 @@ import {
   crewNameFor,
   crewSeatCandidates,
   crewmatesOnlyHere,
+  crewCopyShown,
   crewWorkDroppedWith,
   crewWorkDroppedWithCrew,
 } from "@t3tools/client-runtime/zerops/crew/crews";
@@ -485,9 +486,7 @@ export function CrewSectionHost({
           ? {}
           : {
               discardUnlanded: true,
-              drops: [...new Set(crewDrops.map((drop) => drop.handle))].map((handle) => ({
-                handle,
-              })),
+              drops: crewDrops.map((drop) => drop.copy),
             }),
       },
       CREW_ORIGIN.run,
@@ -549,11 +548,15 @@ export function CrewSectionHost({
       return;
     }
     const origin = CREW_ORIGIN.crewmate(handle);
-    // The confirm that named its work dropping it already decided its unlanded copy: one press.
-    const dropsWork = dropped.length > 0;
+    const crewmate = snapshot?.crewmates.find((row) => row.handle === handle);
+    const copy = crewmate === undefined ? {} : { copy: crewCopyShown(crewmate) };
+    const unread = crewDrops.some((drop) => drop.copy.handle === handle && drop.unread === true);
+    // The confirm that named its work dropping it already decided its unlanded copy: one press. A
+    // copy nobody can read is no part of that work: it is asked about.
+    const dropsWork = dropped.length > 0 && !unread;
     if (
       (await commands.send(
-        { _tag: "removeCrewmate", handle, discardUnlanded: dropsWork },
+        { _tag: "removeCrewmate", handle, discardUnlanded: dropsWork, ...copy },
         origin,
       )) !== null
     ) {
@@ -562,16 +565,16 @@ export function CrewSectionHost({
     }
     if (dropsWork || commands.lastFailure()?.reason !== "unlanded-commits") return;
     const drop = await askConfirm({
-      title: crewDrops.some((drop) => drop.handle === handle && drop.unread === true)
-        ? crewRemoveUnreadConfirm(name)
-        : crewRemoveUnlandedConfirm(name, mateName),
+      title: unread ? crewRemoveUnreadConfirm(name) : crewRemoveUnlandedConfirm(name, mateName),
       confirm: "Drop and remove",
       tone: "destructive",
     });
     if (!drop) return;
     if (
-      (await commands.send({ _tag: "removeCrewmate", handle, discardUnlanded: true }, origin)) !==
-      null
+      (await commands.send(
+        { _tag: "removeCrewmate", handle, discardUnlanded: true, ...copy },
+        origin,
+      )) !== null
     ) {
       setView(null);
     }
