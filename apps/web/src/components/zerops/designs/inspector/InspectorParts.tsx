@@ -932,6 +932,7 @@ export function ColorProp({
         >
           <ColorPicker
             onValueChange={(next) => hands.preview(set(next))}
+            onValueBack={() => hands.preview(null)}
             onValueCommit={(next) => {
               hands.edit(set(next));
               hands.preview(null);

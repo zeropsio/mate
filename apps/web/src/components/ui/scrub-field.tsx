@@ -1,6 +1,13 @@
 "use client";
 
-import { useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type PointerEvent,
+  type ReactNode,
+} from "react";
 
 import { cn } from "~/lib/utils";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
@@ -133,11 +140,30 @@ export function ScrubField({
     return true;
   };
 
+  // Escape while the label is held gives the value back: nothing is set, no step is made.
+  const escape = useRef<((event: KeyboardEvent) => void) | null>(null);
+  useEffect(
+    () => () => {
+      if (escape.current) window.removeEventListener("keydown", escape.current, true);
+    },
+    [],
+  );
   const onPointerDown = (event: PointerEvent<HTMLElement>) => {
     if (disabled || event.button !== 0) return;
     event.preventDefault();
-    event.currentTarget.setPointerCapture(event.pointerId);
+    const target = event.currentTarget;
+    const pointer = event.pointerId;
+    target.setPointerCapture(pointer);
     scrub.current = { x: event.clientX, from: value, last: null, moved: false };
+    const onKey = (key: KeyboardEvent) => {
+      if (key.key !== "Escape") return;
+      key.preventDefault();
+      key.stopPropagation();
+      endScrub(false);
+      if (target.hasPointerCapture(pointer)) target.releasePointerCapture(pointer);
+    };
+    escape.current = onKey;
+    window.addEventListener("keydown", onKey, true);
   };
   const onPointerMove = (event: PointerEvent<HTMLElement>) => {
     const held = scrub.current;
@@ -158,6 +184,8 @@ export function ScrubField({
     if (pull === null) return;
     scrub.current = null;
     setPulled(null);
+    if (escape.current) window.removeEventListener("keydown", escape.current, true);
+    escape.current = null;
     if (!pull.moved && label === null) {
       field.current?.focus();
       return;

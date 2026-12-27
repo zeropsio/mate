@@ -1,6 +1,13 @@
 "use client";
 
-import { useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type KeyboardEvent,
+  type PointerEvent,
+} from "react";
 
 import { cn } from "~/lib/utils";
 import {
@@ -78,6 +85,11 @@ export interface ColorPickerProps {
   readonly value: string;
   /** Each value while a thumb is dragged, in the format shown. */
   readonly onValueChange?: (value: string) => void;
+  /**
+   * Escape while a thumb is held: what it showed is taken back, nothing set. Absent: the value it
+   * began at is shown again through `onValueChange`.
+   */
+  readonly onValueBack?: () => void;
   /** The value set: a thumb let go, a field's Enter, a swatch picked. */
   readonly onValueCommit: (value: string) => void;
   /** Colours to pick from in one press, in groups: a design's variables first. */
@@ -115,7 +127,13 @@ function fractionAt(event: PointerEvent<HTMLElement>): { x: number; y: number } 
  * strip, the value in hex, RGB, HSL or OKLCH with its alpha, and swatch groups under it. The hue
  * stays where it was when the colour goes grey. Arrows move a focused thumb (⇧ by ten).
  */
-export function ColorPicker({ value, onValueChange, onValueCommit, swatches }: ColorPickerProps) {
+export function ColorPicker({
+  value,
+  onValueChange,
+  onValueCommit,
+  onValueBack,
+  swatches,
+}: ColorPickerProps) {
   // Hex until the person picks another format, and that one from then on: never the format the
   // page computed (`oklch(…)` for most of Tailwind's colours).
   const [format, setFormat] = useState<ColorFormat>(() => chosenFormat);
@@ -174,11 +192,34 @@ export function ColorPicker({ value, onValueChange, onValueCommit, swatches }: C
     return true;
   };
 
+  // Escape while a thumb is held gives the colour back: nothing is set, no step is made.
+  const holding = useRef<{ readonly back: () => void } | null>(null);
+  useEffect(() => () => holding.current?.back(), []);
   const dragged = (place: (at: { x: number; y: number }) => Hsva) => ({
     onPointerDown: (event: PointerEvent<HTMLDivElement>) => {
       if (event.button !== 0) return;
-      event.currentTarget.setPointerCapture(event.pointerId);
-      event.currentTarget.focus();
+      const target = event.currentTarget;
+      const pointer = event.pointerId;
+      target.setPointerCapture(pointer);
+      target.focus();
+      const began = { hsva, said: held.said };
+      const onKey = (key: globalThis.KeyboardEvent) => {
+        if (key.key !== "Escape") return;
+        key.preventDefault();
+        key.stopPropagation();
+        holding.current?.back();
+        setHeld((before) => ({ seen: before.seen, said: began.said, hsva: began.hsva }));
+        if (onValueBack) onValueBack();
+        else onValueChange?.(began.said);
+        if (target.hasPointerCapture(pointer)) target.releasePointerCapture(pointer);
+      };
+      window.addEventListener("keydown", onKey, true);
+      holding.current = {
+        back: () => {
+          window.removeEventListener("keydown", onKey, true);
+          holding.current = null;
+        },
+      };
       show(place(fractionAt(event)), false);
     },
     onPointerMove: (event: PointerEvent<HTMLDivElement>) => {
@@ -186,6 +227,9 @@ export function ColorPicker({ value, onValueChange, onValueCommit, swatches }: C
       show(place(fractionAt(event)), false);
     },
     onPointerUp: (event: PointerEvent<HTMLDivElement>) => {
+      // Given back by Escape: the release sets nothing.
+      if (holding.current === null) return;
+      holding.current.back();
       show(place(fractionAt(event)), true);
     },
   });

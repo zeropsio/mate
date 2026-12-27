@@ -3280,16 +3280,21 @@ export function useCanvasHands(
         (gesture?.kind === "move" ||
           gesture?.kind === "resize" ||
           gesture?.kind === "screens" ||
-          gesture?.kind === "marquee")
+          gesture?.kind === "marquee" ||
+          gesture?.kind === "gap" ||
+          gesture?.kind === "height")
       ) {
         stop();
         const held = gesture;
         gesture = null;
-        if (held.kind === "move" || held.kind === "resize") s().preview(held.screen, null);
-        if (held.kind === "move") {
+        if (held.kind === "move" || held.kind === "resize" || held.kind === "gap")
+          s().preview(held.screen, null);
+        if (held.kind === "move" || (held.kind === "gap" && held.property === "space")) {
           arrangedKey = "";
           s().frame(held.screen)?.post({ kind: "arrange", moves: {} });
         }
+        // A page's height pulled goes back to the height it had.
+        if (held.kind === "height") s().previewHeight(held.screen, held.start);
         s().setDrag(null);
         return;
       }

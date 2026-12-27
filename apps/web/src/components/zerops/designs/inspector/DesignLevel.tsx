@@ -231,6 +231,7 @@ function DesignColour({
       <PopoverPopup align="end" side="left" sideOffset={12}>
         <ColorPicker
           onValueChange={preview}
+          onValueBack={() => preview(null)}
           onValueCommit={(next) => {
             onSet(next);
             preview(null);
