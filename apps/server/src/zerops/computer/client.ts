@@ -37,17 +37,10 @@ export const packedDigest = (): string | undefined => {
   return packed.digest;
 };
 
-const commandsRun = (state: HostState): boolean => state.runs.length > 0;
-/** What a newer connector waits for: a command there, or the Mate's work in an app. */
-const busy = (state: HostState): boolean => commandsRun(state) || state.app !== undefined;
-
-/** Whether a newer connector waits there; `newest` is this release's program. */
+/** Whether a newer connector waits there for what runs to end; `newest` is this release's program. */
 export const updateWaits = (state: HostState, newest: string | undefined): boolean =>
-  state.appWaits === true || (newest !== undefined && state.program !== newest && busy(state));
-
-/** Whether what kept it waiting has ended, so it goes there now. */
-export const updateDue = (state: HostState, newest: string | undefined): boolean =>
-  newest !== undefined && state.program !== newest && !busy(state);
+  state.appWaits === true ||
+  (newest !== undefined && state.program !== newest && state.runs.length > 0);
 
 export type Session = NodeHttp2.ClientHttp2Session;
 
@@ -201,17 +194,14 @@ const openStated = async (socket: string): Promise<CurrentLink | undefined> => {
 /**
  * The link with the program of this release behind it. One that runs another is handed this one,
  * unless it is busy: what runs there is worth more than the newest program, and the next call asks
- * again. The person's own act there does not wait for the Mate's work in an app (`openForPerson`).
+ * again.
  */
-export const openCurrentLink = async (
-  socket: string,
-  waitsFor = busy,
-): Promise<CurrentLink | undefined> => {
+export const openCurrentLink = async (socket: string): Promise<CurrentLink | undefined> => {
   const link = await openStated(socket);
   const program = readProgram();
   if (link === undefined || program === undefined) return link;
   const digest = digestOf(program);
-  if (link.state.program === digest || waitsFor(link.state)) return link;
+  if (link.state.program === digest || link.state.runs.length > 0) return link;
   // It ends to start again as the new one, and may take the link with it before it answers.
   await ask(link.session, "PUT", "/program", (stream) => stream.end(program)).catch(() => {});
   link.session.close();
@@ -223,9 +213,6 @@ export const openCurrentLink = async (
   }
   return undefined;
 };
-
-/** The same for what the person presses that the program there is too old to know. */
-export const openForPerson = (socket: string) => openCurrentLink(socket, commandsRun);
 
 /** Longer than the computer itself waits for what it ends, and than an update takes. */
 const STOP_WAIT_MS = 45_000;
@@ -267,7 +254,7 @@ export const stopComputer = async (socket: string): Promise<Stopped | undefined>
       await new Promise((resolve) => setTimeout(resolve, 500));
     }
     session.close();
-    session = (await openForPerson(socket))?.session;
+    session = (await openCurrentLink(socket))?.session;
     const second = await press();
     return second === "too old" ? undefined : second;
   } catch {

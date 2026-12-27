@@ -273,7 +273,13 @@ export const newAppWaits = (): boolean => appWaits;
 export const macAsksAgain = (root: string): boolean =>
   willAskAgain || NodeFS.existsSync(asksAgainFile(root));
 /** The person allowed it anew. */
-export const macAsked = (root: string): void => NodeFS.rmSync(asksAgainFile(root), { force: true });
+export const macAsked = (root: string): void => {
+  try {
+    NodeFS.rmSync(asksAgainFile(root), { force: true });
+  } catch {
+    // Only words on the page hang on it; the next grant tries again.
+  }
+};
 
 /** Brings the app that waited for what ran on this Mac to end. */
 export const bringWaiting = (service: Service): void => {

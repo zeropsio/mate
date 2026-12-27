@@ -14,7 +14,7 @@ import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 
 import { admit, arrived } from "./attach.ts";
-import { forgetComputer, saidWhy, updateDue, updateWaits } from "./client.ts";
+import { forgetComputer, saidWhy, updateWaits } from "./client.ts";
 import { misplaced } from "./host/beside.ts";
 import { confine } from "./host/confine.ts";
 import { copyName } from "./copyName.ts";
@@ -791,13 +791,12 @@ it("YC-COPYHALTED: A copy the person stops in the middle finishes the file it is
     expect(text("deep/e.txt")).toBeUndefined();
   }));
 
-// witness: apps/server/src/zerops/computer/client.ts | state.program !== newest && busy(state) → state.program !== newest
+// witness: apps/server/src/zerops/computer/client.ts | state.program !== newest && state.runs.length > 0 → state.program !== newest && state.runs.length > 1
 it("YC-UPDATEWAITS: A computer whose work keeps a newer connector waiting says so; breaks: a server left on there for days holds every update and nobody knows why", () => {
   const state = { computer, runs: [], made: [], inUse: false, program: "old" };
   const busy = { ...state, runs: [{ id: "1", label: "npm run dev", startedAt: 0 }] };
   expect(updateWaits(busy, "new")).toBe(true);
   expect(updateWaits(state, "new")).toBe(false);
-  expect(updateWaits({ ...state, app: "Mail" }, "new")).toBe(true);
   expect(updateWaits(busy, "old")).toBe(false);
   expect(updateWaits({ ...state, appWaits: true }, "old")).toBe(true);
 });
@@ -808,17 +807,6 @@ it("YC-KNOWNAPP: What macOS knows an app by is read for a signed one and for one
   expect(ruleIn(`designated => ${ours}\n`)).toBe(ours);
   expect(ruleIn(`# designated => cdhash H"3a"\n`)).toBe(`cdhash H"3a"`);
   expect(ruleIn("")).toBeUndefined();
-});
-
-// witness: apps/server/src/zerops/computer/client.ts | || state.app !== undefined →
-it("YC-UPDATEDUE: A newer connector goes to a computer as soon as its work there ends; breaks: the page says no update waits and none ever came", () => {
-  const state = { computer, runs: [], made: [], inUse: false, program: "old" };
-  const busy = { ...state, runs: [{ id: "1", label: "npm run dev", startedAt: 0 }] };
-  expect(updateDue(busy, "new")).toBe(false);
-  expect(updateDue(state, "new")).toBe(true);
-  expect(updateDue({ ...state, app: "Mail" }, "new")).toBe(false);
-  expect(updateDue(state, "old")).toBe(false);
-  expect(updateDue(state, undefined)).toBe(false);
 });
 
 // witness: apps/server/src/zerops/computer/wire.ts | !asked.headersSent && !asked.closed → !asked.headersSent && !asked.destroyed
