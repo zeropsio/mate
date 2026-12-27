@@ -7,8 +7,9 @@ import type {
 import {
   ApprovalRequestId,
   type ProviderApprovalDecision,
-  type ProviderUserInputAnswers,
   type UserInputQuestion,
+  type UserInputResolution,
+  userInputResolution,
 } from "@t3tools/contracts";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -170,15 +171,10 @@ export const makeClaudeSessionPermissions = (
       }),
     );
 
-    const answersDeferred = yield* Deferred.make<ProviderUserInputAnswers>();
-    let aborted = false;
+    const resolution = yield* Deferred.make<UserInputResolution>();
     const settleAsAborted = Effect.suspend(() => {
-      if (!pendingUserInputs.has(requestId)) {
-        return Effect.void;
-      }
-      aborted = true;
-      pendingUserInputs.delete(requestId);
-      return Deferred.succeed(answersDeferred, {} as ProviderUserInputAnswers).pipe(Effect.ignore);
+      if (!pendingUserInputs.delete(requestId)) return Effect.void;
+      return Deferred.succeed(resolution, userInputResolution("cancelled")).pipe(Effect.ignore);
     });
     const asker =
       callbackOptions.toolUseID === undefined
@@ -186,7 +182,7 @@ export const makeClaudeSessionPermissions = (
         : context.subagentToolParents.get(callbackOptions.toolUseID);
     const pendingInput: PendingUserInput = {
       questions,
-      answers: answersDeferred,
+      resolution,
       cancel: settleAsAborted,
       ...(asker === undefined && context.turnState ? { turnId: context.turnState.turnId } : {}),
     };
@@ -235,11 +231,9 @@ export const makeClaudeSessionPermissions = (
       yield* settleAsAborted;
     }
 
-    // Block until the user provides answers.
-    const answers = yield* Deferred.await(answersDeferred);
-    pendingUserInputs.delete(requestId);
+    const resolved = yield* Deferred.await(resolution);
+    callbackOptions.signal.removeEventListener("abort", onAbort);
 
-    // Emit user-input.resolved so the UI knows the interaction completed.
     const resolvedStamp = yield* makeEventStamp();
     yield* offerRuntimeEvent({
       type: "user-input.resolved",
@@ -253,18 +247,18 @@ export const makeClaudeSessionPermissions = (
           }
         : {}),
       requestId: asRuntimeRequestId(requestId),
-      payload: { answers },
+      payload: resolved,
       providerRefs: nativeProviderRefs(context, {
         providerItemId: callbackOptions.toolUseID,
       }),
       raw: {
         source: "claude.sdk.permission",
         method: "canUseTool/AskUserQuestion/resolved",
-        payload: { answers },
+        payload: resolved,
       },
     });
 
-    if (aborted) {
+    if (resolved.how === "cancelled") {
       return {
         behavior: "deny",
         message: "User cancelled tool execution.",
@@ -277,7 +271,7 @@ export const makeClaudeSessionPermissions = (
       behavior: "allow",
       updatedInput: {
         questions: toolInput.questions,
-        answers,
+        answers: resolved.answers,
       },
     } satisfies PermissionResult;
   });

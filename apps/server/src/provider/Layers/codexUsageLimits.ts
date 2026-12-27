@@ -249,43 +249,23 @@ function codexUsageLimitNextStep(rateLimitReachedType: string | null | undefined
 }
 
 /**
- * The message a usage-limit stop shows instead of the provider sentence, which
- * on a Business workspace blames credits for a window that simply ran out. The
- * window named is the exhausted one that has yet to reset, latest first; `atIso`
- * is the stopping event's timestamp, not the wall clock.
+ * On a Business workspace Codex can blame credits when a window ran out.
+ * The message and the retry use the last exhausted window to reset after the refusal.
  */
-export function codexUsageLimitMessage(
-  snapshot: CodexRateLimitSnapshot | undefined,
-  atIso: string,
-): string {
+export function codexUsageLimit(snapshot: CodexRateLimitSnapshot | undefined, atIso: string) {
   const atMs = Date.parse(atIso);
   const windows = snapshot && Number.isFinite(atMs) ? codexRateLimitsToWindows(snapshot) : [];
+  let blocked: ProviderUsageLimitBlock | undefined;
   let reset = "";
-  let latestResetMs = Number.NEGATIVE_INFINITY;
+  let latestResetMs = atMs;
   for (const window of windows) {
     if (window.usedPercent < 100 || !window.resetsAt) continue;
     const resetMs = Date.parse(window.resetsAt);
-    if (!Number.isFinite(resetMs) || resetMs <= atMs || resetMs <= latestResetMs) continue;
+    if (!Number.isFinite(resetMs) || resetMs <= latestResetMs) continue;
     latestResetMs = resetMs;
+    blocked = { window: window.label, resetsAt: window.resetsAt };
     reset = ` The ${window.kind} limit resets in ${formatCodexUsageLimitWait(resetMs - atMs)}.`;
   }
-  return `Codex usage limit reached.${reset}${codexUsageLimitNextStep(snapshot?.rateLimitReachedType)}`;
-}
-
-/** A refused turn proves a limit; only the provider's exhausted window supplies its reset. */
-export function codexUsageLimitBlock(
-  snapshot: CodexRateLimitSnapshot | undefined,
-  atIso: string,
-): ProviderUsageLimitBlock | undefined {
-  const windows = snapshot ? codexRateLimitsToWindows(snapshot) : [];
-  const exhausted = windows.filter(
-    (window) =>
-      window.usedPercent >= 100 &&
-      window.resetsAt !== undefined &&
-      Date.parse(window.resetsAt) > Date.parse(atIso),
-  );
-  const latest = exhausted.toSorted((a, b) => Date.parse(b.resetsAt!) - Date.parse(a.resetsAt!))[0];
-  return latest?.resetsAt === undefined
-    ? undefined
-    : { window: latest.label, resetsAt: latest.resetsAt };
+  const message = `Codex usage limit reached.${reset}${codexUsageLimitNextStep(snapshot?.rateLimitReachedType)}`;
+  return { blocked, message } as const;
 }

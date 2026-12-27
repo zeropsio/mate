@@ -7,6 +7,7 @@ import {
   ThreadId,
   TurnId,
   type UserInputQuestion,
+  userInputResolution,
 } from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
 import * as SecureRandom from "effect/crypto/SecureRandom";
@@ -37,6 +38,7 @@ import {
   permissionAnswerDeclines,
 } from "./AcpRuntimeModel.ts";
 import { grokSignedInFromInitialize } from "../Layers/GrokProvider.ts";
+import { makeXAiAskUserQuestionResponse } from "./XAiAcpExtension.ts";
 import { mapAcpToAdapterError } from "./AcpAdapterSupport.ts";
 import { make as makeAcpSessionRuntime, requestEndStatus } from "./AcpSessionRuntime.ts";
 import { sanitizeAcpStderrExcerpt } from "./AcpStderr.ts";
@@ -59,6 +61,25 @@ import {
   grokAcpSpawnArgs,
   grokBuildConfinement,
 } from "./GrokAcpSupport.ts";
+
+// witness: apps/server/src/provider/acp/XAiAcpExtension.ts | if (resolution.how === "cancelled") return { outcome: "cancelled" }; → if (resolution.how === "cancelled") return { outcome: "accepted", answers: {} };
+it("AP-GROKQUESTION: Grok's question callback returns cancelled on interruption and accepted with the person's reply", () => {
+  const question = {
+    sessionId: "session-1",
+    toolCallId: "question-1",
+    mode: "default",
+    questions: [{ id: "branch", question: "Which branch?", options: [{ label: "main" }] }],
+  } as const;
+  expect(makeXAiAskUserQuestionResponse(question, userInputResolution("cancelled"))).toEqual({
+    outcome: "cancelled",
+  });
+  expect(makeXAiAskUserQuestionResponse(question, userInputResolution({ branch: "main" }))).toEqual(
+    {
+      outcome: "accepted",
+      answers: { "Which branch?": ["main"] },
+    },
+  );
+});
 
 const makeGrokRecordingRuntime = () => {
   const modelCalls: Array<{

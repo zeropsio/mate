@@ -11,11 +11,12 @@ import {
   type ProviderRuntimeEvent,
   type ProviderSession,
   type RuntimeMode,
-  type ProviderUserInputAnswers,
   type RuntimeTaskStatus,
   type ThreadId,
   type TurnCompletedPayload,
   type UserInputQuestion,
+  type UserInputResolution,
+  userInputResolution,
 } from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
 import * as SecureRandom from "effect/crypto/SecureRandom";
@@ -180,6 +181,11 @@ interface PendingApproval {
   }>;
 }
 
+interface QuestionReply<Result> {
+  readonly resolution: UserInputResolution;
+  readonly result: Result;
+}
+
 /**
  * A question waiting on the person: one agy asks through the permission method, answered with
  * an option, or one its `ask_question` call asks, answered by the next prompt's text (none when
@@ -189,17 +195,12 @@ type PendingQuestion =
   | {
       readonly _tag: "permission";
       readonly request: NativePermission;
-      readonly response: Deferred.Deferred<{
-        readonly answers: ProviderUserInputAnswers;
-        readonly result: NativePermissionResponse;
-      }>;
+      readonly response: Deferred.Deferred<QuestionReply<NativePermissionResponse>>;
     }
   | {
       readonly _tag: "ask";
       readonly questions: ReadonlyArray<UserInputQuestion>;
-      readonly response: Deferred.Deferred<
-        { readonly answers: ProviderUserInputAnswers; readonly text: string } | undefined
-      >;
+      readonly response: Deferred.Deferred<QuestionReply<string | undefined>>;
     };
 
 interface OpenCommand {
@@ -477,10 +478,12 @@ export const makeAntigravityAdapter = Effect.fn("makeAntigravityAdapter")(functi
       });
     }
     for (const pending of context.questions.values()) {
-      if (pending._tag === "ask") yield* Deferred.succeed(pending.response, undefined);
+      const resolution = userInputResolution("cancelled");
+      if (pending._tag === "ask")
+        yield* Deferred.succeed(pending.response, { resolution, result: undefined });
       else
         yield* Deferred.succeed(pending.response, {
-          answers: {},
+          resolution,
           result: { outcome: { outcome: "cancelled" } },
         });
     }
@@ -591,10 +594,7 @@ export const makeAntigravityAdapter = Effect.fn("makeAntigravityAdapter")(functi
     if (isAntigravityUserInputRequest(request)) {
       const question = extractAntigravityUserInputQuestion(request);
       if (!question) return { outcome: { outcome: "cancelled" } };
-      const response = yield* Deferred.make<{
-        answers: ProviderUserInputAnswers;
-        result: NativePermissionResponse;
-      }>();
+      const response = yield* Deferred.make<QuestionReply<NativePermissionResponse>>();
       context.questions.set(requestId, { _tag: "permission", request, response });
       return yield* Effect.gen(function* () {
         yield* emit({
@@ -615,7 +615,7 @@ export const makeAntigravityAdapter = Effect.fn("makeAntigravityAdapter")(functi
           threadId: context.threadId,
           turnId,
           requestId: runtimeRequestId,
-          payload: { answers: answer.answers },
+          payload: answer.resolution,
         });
         return answer.result;
       }).pipe(Effect.ensuring(Effect.sync(() => context.questions.delete(requestId))));
@@ -1437,9 +1437,7 @@ export const makeAntigravityAdapter = Effect.fn("makeAntigravityAdapter")(functi
     Effect.gen(function* () {
       const requestId = ApprovalRequestId.make(yield* randomId);
       const runtimeRequestId = RuntimeRequestId.make(requestId);
-      const response = yield* Deferred.make<
-        { readonly answers: ProviderUserInputAnswers; readonly text: string } | undefined
-      >();
+      const response = yield* Deferred.make<QuestionReply<string | undefined>>();
       // Under the prompt lock, where a Stop or a steering send calls every question off.
       const asked = yield* context.promptLock.withPermit(
         Effect.sync(() => {
@@ -1467,9 +1465,9 @@ export const makeAntigravityAdapter = Effect.fn("makeAntigravityAdapter")(functi
           threadId: context.threadId,
           turnId: turn.turnId,
           requestId: runtimeRequestId,
-          payload: { answers: answer?.answers ?? {} },
+          payload: answer.resolution,
         });
-        return answer?.text;
+        return answer.result;
       }).pipe(Effect.ensuring(Effect.sync(() => context.questions.delete(requestId))));
     });
 
@@ -1845,7 +1843,10 @@ export const makeAntigravityAdapter = Effect.fn("makeAntigravityAdapter")(functi
             issue: "Answer each of Antigravity's questions before sending.",
           });
         }
-        yield* Deferred.succeed(pending.response, { answers, text });
+        yield* Deferred.succeed(pending.response, {
+          resolution: userInputResolution(answers),
+          result: text,
+        });
         return;
       }
       const result = makeAntigravityUserInputResponse(pending.request, answers);
@@ -1857,7 +1858,10 @@ export const makeAntigravityAdapter = Effect.fn("makeAntigravityAdapter")(functi
             "Select one of Antigravity's offered answers. Custom answers are not supported for this question.",
         });
       }
-      yield* Deferred.succeed(pending.response, { answers, result });
+      yield* Deferred.succeed(pending.response, {
+        resolution: userInputResolution(answers),
+        result,
+      });
     });
 
   const stopSession: Adapter["stopSession"] = (threadId) =>

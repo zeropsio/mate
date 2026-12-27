@@ -2,9 +2,10 @@ import * as NodeOS from "node:os";
 
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import type { SDKMessage, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
+import type { CanUseTool, SDKMessage, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
 import { expect, it } from "@effect/vitest";
 import {
+  ApprovalRequestId,
   ClaudeSettings,
   SessionId,
   ThreadId,
@@ -29,6 +30,7 @@ import { ServerSettingsService } from "../../serverSettings.ts";
 import { ClaudeThreadExtensionRegistry } from "../../spi/claudeThreadProfile.ts";
 import { ThreadToolPolicyRegistry } from "../../spi/threadToolPolicy.ts";
 import { makeTranslator, type BridgeInput } from "../bridge/translate.ts";
+import { makeToCore } from "./toCore.ts";
 
 /** The SDK's messages, handed to the adapter one at a time as the case pushes them. */
 const sdkFeed = () => {
@@ -157,6 +159,79 @@ const turnResult = {
   modelUsage: {},
   permission_denials: [],
 } as unknown as SDKMessage;
+
+// witness: apps/server/src/engine/bridge/translate.ts | ? event.payload.how → ? "answered"
+it.live(
+  "PU-QUESTION-END: The engine dismisses a question that Claude aborts as it opens and keeps an answer that arrives before the abort",
+  () =>
+    Effect.gen(function* () {
+      let ask: CanUseTool | undefined;
+      const query = fakeQuery(sdkFeed(), []);
+      const adapter = yield* makeClaudeAdapter(yield* decodeClaudeSettings({}), {
+        environment: { CLAUDE_CONFIG_DIR: "/nowhere/claude" },
+        createQuery: (input) => {
+          ask = input.options.canUseTool;
+          return query(input);
+        },
+      });
+      const threadId = ThreadId.make("question");
+      const questions = yield* Queue.unbounded<ProviderRuntimeEvent>();
+      yield* Stream.runForEach(adapter.streamEvents, (event) =>
+        event.type === "user-input.requested" || event.type === "user-input.resolved"
+          ? Queue.offer(questions, event)
+          : Effect.void,
+      ).pipe(Effect.forkScoped);
+      yield* adapter.startSession({ threadId, runtimeMode: "full-access" });
+      const sent = yield* adapter.sendTurn({ threadId, input: "Ask me first", attachments: [] });
+      const bridge = makeTranslator({ driver: "claudeAgent", threadId });
+      const core = makeToCore();
+      const step = (input: BridgeInput) =>
+        bridge.step(input).flatMap((signal) => core.step(signal, 0).signals);
+      const turn = "r1" as TurnHandle;
+      step({ kind: "start", session: SessionId.make("s1"), from: "fresh" });
+      step({ kind: "started" });
+      step({ kind: "send", turn, mode: "new" });
+      step({ kind: "sent", turn, nativeTurn: sent.turnId });
+
+      for (const first of ["abort", "answer"]) {
+        const controller = new AbortController();
+        const reply = ask!(
+          "AskUserQuestion",
+          {
+            questions: [
+              {
+                question: "Which branch?",
+                header: "Branch",
+                multiSelect: false,
+                options: [
+                  { label: "main", description: "Use the default branch" },
+                  { label: "next", description: "Use the preview branch" },
+                ],
+              },
+            ],
+          },
+          { signal: controller.signal, toolUseID: first, requestId: first },
+        );
+        if (first === "abort") controller.abort();
+        const opened = yield* Queue.take(questions);
+        step({ kind: "event", event: opened });
+        if (first === "answer") {
+          yield* adapter.respondToUserInput(threadId, ApprovalRequestId.make(opened.requestId!), {
+            "Which branch?": "main",
+          });
+          controller.abort();
+        }
+        expect(yield* Effect.promise(() => reply)).toMatchObject(
+          first === "abort"
+            ? { behavior: "deny" }
+            : { behavior: "allow", updatedInput: { answers: { "Which branch?": "main" } } },
+        );
+        expect(step({ kind: "event", event: yield* Queue.take(questions) })).toMatchObject([
+          { kind: "request-closed", state: first === "abort" ? "dismissed" : "answered" },
+        ]);
+      }
+    }).pipe(Effect.scoped, Effect.provide(adapterLayer)),
+);
 
 // witness: apps/server/src/provider/claude/ClaudeSessionStream.ts |       if (lifecycle.state !== "started") return; →       if (lifecycle.state !== "queued") return;
 it.live(

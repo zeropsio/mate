@@ -29,6 +29,7 @@ import {
   classifyTaskAgentKind,
   isToolLifecycleItemType,
   type ProviderRuntimeEvent,
+  type ProviderUsageLimitBlock,
   type RuntimeErrorClass,
   type RuntimeTaskStatus,
   type SpiEvent,
@@ -49,6 +50,7 @@ import type {
   ItemBody,
   ItemKey,
   ItemStatus,
+  RequestCloseHow,
   RequestKey,
   ResponseKey,
   SessionCloseAsk,
@@ -149,6 +151,7 @@ interface TurnState {
   accepted: boolean;
   stopAsked: boolean;
   lastError?: { readonly class?: RuntimeErrorClass; readonly words: string };
+  blocked?: ProviderUsageLimitBlock | undefined;
   itemCount: number;
   readonly responses: Map<string, ResponseKey>;
   /** Items the bridge made for deltas that name no item (ACP reasoning). */
@@ -204,7 +207,6 @@ interface SessionState {
   announced: boolean;
   sawProcessExit: boolean;
   lastResume?: string;
-  lastBlocked?: { readonly window: string; readonly resetsAt: string };
   open?: TurnState | undefined;
   last?: TurnState | undefined;
   readonly nativeTurns: Map<string, TurnState>;
@@ -400,12 +402,10 @@ export function makeTranslator(options: TranslatorOptions): Translator {
   const failureOutcome = (turn: TurnState, words: string, terminalReason?: string): TurnOutcome => {
     const said = turn.lastError;
     if (terminalReason === "usage_limit" || said?.class === "usage_limit") {
-      const window = namedWindow(turn.session.lastBlocked);
       return {
         kind: "usage-limited",
-        resetsAt: turn.session.lastBlocked?.resetsAt ?? "unknown",
+        ...limitOf(turn.blocked),
         words,
-        ...(window === undefined ? {} : { window }),
       };
     }
     if (terminalReason === "process_exit" || said?.class === "process_exit") {
@@ -643,10 +643,7 @@ export function makeTranslator(options: TranslatorOptions): Translator {
 
   // ── requests ──
 
-  const closeRequest = (
-    request: RequestState,
-    how: "answered" | "cancelled" | "superseded" | "expired",
-  ) => {
+  const closeRequest = (request: RequestState, how: RequestCloseHow) => {
     request.open = false;
     requestsByKey.delete(request.key);
     if (request.native !== undefined) request.session.requests.delete(request.native);
@@ -975,9 +972,11 @@ export function makeTranslator(options: TranslatorOptions): Translator {
         if (request === undefined || !request.open) return;
         closeRequest(
           request,
-          event.type === "request.resolved" && event.payload.decision === "cancel"
-            ? "cancelled"
-            : "answered",
+          event.type === "user-input.resolved"
+            ? event.payload.how
+            : event.payload.decision === "cancel"
+              ? "cancelled"
+              : "answered",
         );
         return;
       }
@@ -985,33 +984,24 @@ export function makeTranslator(options: TranslatorOptions): Translator {
         emit(owner, { type: "usage.context", usage: event.payload.usage });
         return;
       case "account.rate-limits.updated": {
-        // A refusal with no reset the driver believes (SPI 2.9 `refused: true`) parks the turn
-        // all the same: until unknown. A recovery (`refused: false`) parks nothing.
-        const blocked =
-          event.payload.blocked ??
-          (event.payload.refused === true
-            ? { window: REFUSED_WINDOW, resetsAt: "unknown" as const }
-            : undefined);
-        if (blocked === undefined) return;
-        owner.lastBlocked = blocked;
+        const { blocked, refused } = event.payload;
+        if (blocked === undefined && refused === undefined) return;
         const turn = owner.open;
+        if (event.turnId !== undefined && turn?.native !== String(event.turnId)) return;
+        if (turn !== undefined) turn.blocked = blocked;
+        if (blocked === undefined && refused !== true) return;
         if (turn === undefined) {
-          emit(owner, {
-            type: "usage.limit",
-            effect: "between-turns",
-            ...windowOf(blocked),
-            resetsAt: blocked.resetsAt,
-          });
+          emit(owner, { type: "usage.limit", effect: "between-turns", ...limitOf(blocked) });
           return;
         }
-        if (!caps.usageLimit.parksTurn || turn.parkedWindows.has(blocked.window)) return;
-        turn.parkedWindows.add(blocked.window);
+        const window = blocked?.window ?? REFUSED_WINDOW;
+        if (!caps.usageLimit.parksTurn || turn.parkedWindows.has(window)) return;
+        turn.parkedWindows.add(window);
         emit(owner, {
           type: "usage.limit",
           effect: "parks-turn",
           turn: turn.handle,
-          ...windowOf(blocked),
-          resetsAt: blocked.resetsAt,
+          ...limitOf(blocked),
         });
         return;
       }
@@ -1402,8 +1392,6 @@ function itemBody(
       return { kind: "reasoning" };
     case "plan":
       return { kind: "plan" };
-    case "context_compaction":
-      return { kind: "compaction" };
     case "error":
       return { kind: "error", words: payload.detail ?? payload.title ?? "unknown" };
     default:
@@ -1414,13 +1402,10 @@ function itemBody(
 /** The window a refusal names when the driver says only that the turn is refused. */
 const REFUSED_WINDOW = "usage";
 
-/** The window a block names, never the stand-in for a refusal that named none. */
-const namedWindow = (blocked: { readonly window: string } | undefined): string | undefined =>
-  blocked === undefined || blocked.window === REFUSED_WINDOW ? undefined : blocked.window;
-const windowOf = (blocked: { readonly window: string }) => {
-  const window = namedWindow(blocked);
-  return window === undefined ? {} : { window };
-};
+const limitOf = (blocked: ProviderUsageLimitBlock | undefined) => ({
+  resetsAt: blocked?.resetsAt ?? "unknown",
+  ...(blocked === undefined || blocked.window === REFUSED_WINDOW ? {} : { window: blocked.window }),
+});
 
 function itemStatus(
   event: Extract<

@@ -36,6 +36,8 @@ import {
   ThreadId,
   type ToolLifecycleItemType,
   TurnId,
+  userInputResolution,
+  userInputSuperseded,
 } from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
 import * as SecureRandom from "effect/crypto/SecureRandom";
@@ -875,7 +877,7 @@ export function makeOpenCodeAdapter(
             raw,
           })),
           type: "user-input.resolved",
-          payload: { answers: {} },
+          payload: userInputSuperseded,
         });
       }
     });
@@ -1701,7 +1703,9 @@ export function makeOpenCodeAdapter(
               raw: event,
             })),
             type: "user-input.resolved",
-            payload: { answers: event.type === "form.replied" ? { ...event.data.answer } : {} },
+            payload: userInputResolution(
+              event.type === "form.replied" ? { ...event.data.answer } : "cancelled",
+            ),
           });
           return;
         }
@@ -2501,7 +2505,7 @@ export function makeOpenCodeAdapter(
           requestId,
         })),
         type: "user-input.resolved",
-        payload: { answers: { ...answer } },
+        payload: userInputResolution(answer),
       });
     });
 

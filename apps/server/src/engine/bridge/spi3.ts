@@ -140,7 +140,6 @@ export type ItemBody =
   | { readonly kind: "text" }
   | { readonly kind: "reasoning" }
   | { readonly kind: "plan" }
-  | { readonly kind: "compaction" }
   | {
       readonly kind: "tool";
       readonly toolKind: ToolLifecycleItemType;

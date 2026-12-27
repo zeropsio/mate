@@ -15,7 +15,7 @@ import {
 } from "./baseSchemas.ts";
 import { ProviderInstanceId, ProviderDriverKind } from "./providerInstance.ts";
 import { ProviderUsageLimitBlock, ProviderUsageLimitsUpdate } from "./providerUsageLimits.ts";
-import { ProviderApprovalOption } from "./orchestration.ts";
+import { ProviderApprovalOption, ProviderUserInputAnswers } from "./orchestration.ts";
 import { UsageModelLine, UsageNativeCost } from "./agentUsage.ts";
 
 const TrimmedNonEmptyStringSchema = TrimmedNonEmptyString;
@@ -500,10 +500,32 @@ export const UserInputRequestedPayload = Schema.Struct({
 });
 export type UserInputRequestedPayload = typeof UserInputRequestedPayload.Type;
 
-const UserInputResolvedPayload = Schema.Struct({
-  answers: UnknownRecordSchema,
-});
+const UserInputAnswered = Schema.Struct({
+  how: Schema.Literal("answered"),
+  answers: ProviderUserInputAnswers,
+}).pipe(Schema.brand("UserInputAnswered"));
+const UserInputCancelled = Schema.Struct({ how: Schema.Literal("cancelled") }).pipe(
+  Schema.brand("UserInputCancelled"),
+);
+const UserInputSuperseded = Schema.Struct({ how: Schema.Literal("superseded") }).pipe(
+  Schema.brand("UserInputSuperseded"),
+);
+const UserInputResolvedPayload = Schema.Union([
+  UserInputAnswered,
+  UserInputCancelled,
+  UserInputSuperseded,
+]);
 export type UserInputResolvedPayload = typeof UserInputResolvedPayload.Type;
+
+/** A callback can return an empty form. Only an explicit cancellation dismisses the question. */
+export const userInputResolution = (result: ProviderUserInputAnswers | "cancelled") =>
+  result === "cancelled"
+    ? UserInputCancelled.make({ how: "cancelled" })
+    : UserInputAnswered.make({ how: "answered", answers: result });
+export type UserInputResolution = ReturnType<typeof userInputResolution>;
+
+/** The turn ended while the form was still pending. */
+export const userInputSuperseded = UserInputSuperseded.make({ how: "superseded" });
 
 /**
  * Typed per-task usage rollup. Field names match the orchestration-v2 subagent

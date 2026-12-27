@@ -6,7 +6,7 @@ import {
   type CanonicalRequestType,
   type ProviderApprovalDecision,
   type UserInputQuestion,
-  type ProviderUserInputAnswers,
+  type UserInputResolution,
   type CanonicalItemType,
   type ToolPresentation,
   type TaskRunHandles,
@@ -131,7 +131,7 @@ export interface PendingUserInput {
   readonly questions: ReadonlyArray<UserInputQuestion>;
   /** The turn whose own call asks, never a helper's: that turn waits on the answer. */
   readonly turnId?: TurnId;
-  readonly answers: Deferred.Deferred<ProviderUserInputAnswers>;
+  readonly resolution: Deferred.Deferred<UserInputResolution>;
   /** Unparks the waiting handler as cancelled. Session teardown must run it. */
   readonly cancel: Effect.Effect<void>;
 }

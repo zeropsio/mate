@@ -5,7 +5,8 @@ import {
   type ProviderApprovalDecision,
   type ProviderRuntimeEvent,
   type ProviderSession,
-  type ProviderUserInputAnswers,
+  type UserInputResolution,
+  userInputResolution,
   ProviderDriverKind,
   ProviderInstanceId,
   RuntimeRequestId,
@@ -87,7 +88,6 @@ import {
   extractGrokPlanMarkdownFromToolCallData,
   extractXAiAskUserQuestions,
   extractXAiExitPlanMarkdown,
-  makeXAiAskUserQuestionCancelledResponse,
   makeXAiAskUserQuestionResponse,
   makeXAiExitPlanModeCapturedResponse,
   isXAiRateLimitedError,
@@ -129,12 +129,8 @@ interface PendingApproval {
   readonly decision: Deferred.Deferred<ProviderApprovalDecision>;
 }
 
-type PendingUserInputResolution =
-  | { readonly _tag: "answered"; readonly answers: ProviderUserInputAnswers }
-  | { readonly _tag: "cancelled" };
-
 interface PendingUserInput {
-  readonly resolution: Deferred.Deferred<PendingUserInputResolution>;
+  readonly resolution: Deferred.Deferred<UserInputResolution>;
 }
 
 interface GrokSessionContext {
@@ -195,7 +191,7 @@ function settlePendingUserInputsAsCancelled(
 ): Effect.Effect<void> {
   return Effect.forEach(
     Array.from(pendingUserInputs.values()),
-    (pending) => Deferred.succeed(pending.resolution, { _tag: "cancelled" }).pipe(Effect.ignore),
+    (pending) => Deferred.succeed(pending.resolution, userInputResolution("cancelled")),
     { discard: true },
   );
 }
@@ -831,7 +827,7 @@ export function makeGrokAdapter(grokSettings: GrokSettings, options?: GrokAdapte
                       yield* logNative(input.threadId, method, params);
                       const requestId = ApprovalRequestId.make(yield* randomUUIDv4);
                       const runtimeRequestId = RuntimeRequestId.make(requestId);
-                      const resolution = yield* Deferred.make<PendingUserInputResolution>();
+                      const resolution = yield* Deferred.make<UserInputResolution>();
                       const turnId = resolveSessionCallbackTurnId(sessions, input.threadId);
                       pendingUserInputs.set(requestId, { resolution });
                       yield* offerRuntimeEvent({
@@ -850,7 +846,6 @@ export function makeGrokAdapter(grokSettings: GrokSettings, options?: GrokAdapte
                       });
                       const resolved = yield* Deferred.await(resolution);
                       pendingUserInputs.delete(requestId);
-                      const resolvedAnswers = resolved._tag === "answered" ? resolved.answers : {};
                       yield* offerRuntimeEvent({
                         type: "user-input.resolved",
                         ...(yield* makeEventStamp()),
@@ -858,19 +853,14 @@ export function makeGrokAdapter(grokSettings: GrokSettings, options?: GrokAdapte
                         threadId: input.threadId,
                         turnId,
                         requestId: runtimeRequestId,
-                        payload: { answers: resolvedAnswers },
+                        payload: resolved,
                         raw: {
                           source: "acp.grok.extension",
                           method,
                           payload: params,
                         },
                       });
-                      switch (resolved._tag) {
-                        case "answered":
-                          return makeXAiAskUserQuestionResponse(params, resolved.answers);
-                        case "cancelled":
-                          return makeXAiAskUserQuestionCancelledResponse();
-                      }
+                      return makeXAiAskUserQuestionResponse(params, resolved);
                     }),
                   ),
                 ),
@@ -2003,7 +1993,7 @@ export function makeGrokAdapter(grokSettings: GrokSettings, options?: GrokAdapte
             detail: `Unknown pending user-input request: ${requestId}`,
           });
         }
-        yield* Deferred.succeed(pending.resolution, { _tag: "answered", answers });
+        yield* Deferred.succeed(pending.resolution, userInputResolution(answers));
       });
 
     const readThread: GrokAdapterShape["readThread"] = (threadId) =>

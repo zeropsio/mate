@@ -30,6 +30,7 @@ import {
   ProviderApprovalDecision,
   ThreadId,
   ProviderSendTurnInput,
+  userInputResolution,
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as SecureRandom from "effect/crypto/SecureRandom";
@@ -95,8 +96,7 @@ import { resolveCodexLaunchArgs } from "./codexLaunchArgs.ts";
 import {
   type CodexRateLimitSnapshot,
   codexRateLimitsToUpdate,
-  codexUsageLimitMessage,
-  codexUsageLimitBlock,
+  codexUsageLimit,
   mergeCodexRateLimits,
 } from "./codexUsageLimits.ts";
 const isCodexAppServerProcessExitedError = Schema.is(CodexErrors.CodexAppServerProcessExitedError);
@@ -456,7 +456,7 @@ function toUserInputQuestions(questions: ReadonlyArray<CodexToolUserInputQuestio
 
 function toThreadState(
   status: EffectCodexSchema.V2ThreadStatusChangedNotification["status"],
-): "active" | "idle" | "archived" | "closed" | "compacted" | "error" {
+): "active" | "idle" | "archived" | "closed" | "error" {
   switch (status.type) {
     case "idle":
       return "idle";
@@ -541,6 +541,7 @@ function mapItemLifecycle(
   event: ProviderEvent,
   canonicalThreadId: ThreadId,
   lifecycle: "item.started" | "item.updated" | "item.completed",
+  compactedSize?: number,
 ): ProviderRuntimeEvent | undefined {
   const payload =
     readPayload(EffectCodexSchema.V2ItemStartedNotification, event.payload) ??
@@ -550,6 +551,17 @@ function mapItemLifecycle(
     return undefined;
   }
   const itemType = toCanonicalItemType(item.type);
+  if (itemType === "context_compaction") {
+    if (lifecycle !== "item.completed") return undefined;
+    return {
+      ...runtimeEventBase(event, canonicalThreadId),
+      type: "thread.state.changed",
+      payload: {
+        state: "compacted",
+        ...(compactedSize === undefined ? {} : { afterTokens: compactedSize }),
+      },
+    };
+  }
   if (itemType === "unknown" && lifecycle !== "item.updated") {
     return undefined;
   }
@@ -1169,8 +1181,7 @@ export function mapToRuntimeEvents(
     event.method === "thread/status/changed" ||
     event.method === "thread/archived" ||
     event.method === "thread/unarchived" ||
-    event.method === "thread/closed" ||
-    event.method === "thread/compacted"
+    event.method === "thread/closed"
   ) {
     const payload =
       event.method === "thread/status/changed"
@@ -1186,11 +1197,9 @@ export function mapToRuntimeEvents(
               ? "archived"
               : event.method === "thread/closed"
                 ? "closed"
-                : event.method === "thread/compacted"
-                  ? "compacted"
-                  : payload
-                    ? toThreadState(payload.status)
-                    : "active",
+                : payload
+                  ? toThreadState(payload.status)
+                  : "active",
           ...(event.payload !== undefined ? { detail: event.payload } : {}),
         },
       },
@@ -1370,22 +1379,8 @@ export function mapToRuntimeEvents(
         },
       ];
     }
-    const completed = mapItemLifecycle(event, canonicalThreadId, "item.completed");
-    if (!completed || itemType !== "context_compaction") {
-      return completed ? [completed] : [];
-    }
-    return [
-      completed,
-      {
-        ...runtimeEventBase(event, canonicalThreadId),
-        eventId: EventId.make(`${event.id}:thread-compacted`),
-        type: "thread.state.changed",
-        payload: {
-          state: "compacted",
-          ...(compactedSize === undefined ? {} : { afterTokens: compactedSize }),
-        },
-      },
-    ];
+    const completed = mapItemLifecycle(event, canonicalThreadId, "item.completed", compactedSize);
+    return completed ? [completed] : [];
   }
 
   if (
@@ -1569,9 +1564,7 @@ export function mapToRuntimeEvents(
       {
         ...runtimeEventBase(event, canonicalThreadId),
         type: "user-input.resolved",
-        payload: {
-          answers: toCanonicalUserInputAnswers(payload.answers),
-        },
+        payload: userInputResolution(toCanonicalUserInputAnswers(payload.answers)),
       },
     ];
   }
@@ -2076,8 +2069,8 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
                 turnError?.codexErrorInfo === "usageLimitExceeded" ||
                 turnError?.codexErrorInfo === "rateLimitExceeded"
               ) {
-                usageLimitMessage = codexUsageLimitMessage(rateLimits, event.createdAt);
-                const blocked = codexUsageLimitBlock(rateLimits, event.createdAt);
+                const { message, blocked } = codexUsageLimit(rateLimits, event.createdAt);
+                usageLimitMessage = message;
                 if (blocked)
                   usageLimitReset = {
                     ...runtimeEventBase(event, event.threadId),

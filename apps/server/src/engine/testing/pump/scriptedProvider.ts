@@ -13,12 +13,13 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as PubSub from "effect/PubSub";
 import * as Stream from "effect/Stream";
-import type {
-  ProviderSession,
-  ProviderRuntimeEvent,
-  ProviderTurnStartResult,
-  ThreadId,
-  TurnId,
+import {
+  type ProviderSession,
+  type ProviderRuntimeEvent,
+  type ProviderTurnStartResult,
+  type ThreadId,
+  type TurnId,
+  userInputResolution,
 } from "@t3tools/contracts";
 
 import {
@@ -369,7 +370,7 @@ export const makeScriptedProvider = (options: ScriptedProviderOptions) =>
           }
           yield* emit("user-input.resolved", session.thread, {
             requestId: input.requestId,
-            payload: { answers: input.answers },
+            payload: userInputResolution(input.answers),
           });
         }) as never,
       stopSession: (input) =>

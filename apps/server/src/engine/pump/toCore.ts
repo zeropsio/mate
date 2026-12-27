@@ -44,6 +44,7 @@ import type {
 } from "../bridge/spi3.ts";
 import type { ZeropsActivityResult } from "../../activity/zeropsActivityResult.ts";
 import type { ProviderSignal } from "../domain/command.ts";
+import { resetTime } from "../domain/decide.usage.ts";
 import { boardAskOfCall } from "./boardAsk.ts";
 import { mirrorAskOfCall, mirrorSettledOfCall } from "./mirrorAsk.ts";
 import { originAskOfCall, originSettledOfCall } from "./originAsk.ts";
@@ -593,12 +594,6 @@ export const makeToCore = (options: ToCoreOptions = {}): ToCore => {
   };
 };
 
-const resetTime = (resetsAt: string): number | null => {
-  if (resetsAt === "unknown") return null;
-  const at = Date.parse(resetsAt);
-  return Number.isNaN(at) ? null : at;
-};
-
 const closedState = (how: RequestCloseHow): Exclude<RequestState, "open"> => {
   switch (how) {
     case "answered":
@@ -680,8 +675,6 @@ const engineBody = (
         ...(all.length > THOUGHT_PREVIEW ? { detail: all } : {}),
       };
     }
-    case "compaction":
-      return { body: { kind: "marker", marker: { kind: "compacted" } } };
     case "error":
       return { body: { kind: "marker", marker: { kind: "error", reason: body.words } } };
     case "tool":

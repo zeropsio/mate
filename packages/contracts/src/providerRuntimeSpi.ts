@@ -139,6 +139,9 @@
  *   every rate-limit event that admits (a window with room, extra usage in use), between turns
  *   too, and Codex when its snapshot has credits. The account's `refusedUntil` is read from it and
  *   from `blocked`. The payload shape is unchanged.
+ * - 2.14 (2026-12-27): `user-input.resolved` says how the question closed. Only an answered
+ *   question carries answers. Cancellation dismisses the question. A pending form lapses when
+ *   its turn ends.
  *
  * @module providerRuntimeSpi
  */
@@ -152,7 +155,7 @@ import type { CanonicalItemType, ProviderRuntimeEvent } from "./providerRuntime.
  * enrichment) changes what owned code may depend on (a new member, a
  * renamed field, a narrowed payload shape).
  */
-export const PROVIDER_RUNTIME_SPI_VERSION = "2.13";
+export const PROVIDER_RUNTIME_SPI_VERSION = "2.14";
 
 /**
  * One image content block an MCP tool result carried, e.g. a

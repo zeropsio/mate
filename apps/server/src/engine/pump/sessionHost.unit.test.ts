@@ -1,14 +1,34 @@
+import * as NodeOS from "node:os";
+
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
+import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
+import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as PubSub from "effect/PubSub";
+import * as Queue from "effect/Queue";
+import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
-import { SessionId, type TurnHandle } from "@t3tools/contracts";
+import {
+  CodexSettings,
+  EventId,
+  ProviderDriverKind,
+  type ProviderEvent,
+  SessionId,
+  type TurnHandle,
+  TurnId,
+} from "@t3tools/contracts";
 
-import { hostEvent, makeHostHarness } from "../testing/pump/hostHarness.ts";
+import { ServerConfig } from "../../config.ts";
+import { makeCodexAdapter } from "../../provider/Layers/CodexAdapter.ts";
+import type { CodexSessionRuntimeShape } from "../../provider/Layers/CodexSessionRuntime.ts";
+import { ServerSettingsService } from "../../serverSettings.ts";
+import { hostEvent, hostThread, makeHostHarness } from "../testing/pump/hostHarness.ts";
+import { T, fired, play, prepared, r, send, sent, settled } from "../testing/scene.ts";
 import type { CallPictures } from "./callPictures.ts";
 import { ITEM_TEXT_LIMIT, type SendEvidence } from "./toCore.ts";
 
@@ -435,6 +455,128 @@ it.effect(
           tester: "completed",
         });
       }),
+    ),
+);
+
+// witness: apps/server/src/engine/bridge/translate.ts | ...limitOf(turn.blocked), → ...limitOf(turn.blocked ?? turn.session.ended.at(-1)?.blocked),
+it.live(
+  "PU-TURN-RESET: If Codex refuses a retry without a new reset, the Mate waits 15 minutes before trying again",
+  () =>
+    Effect.gen(function* () {
+      const { host, told, evidence: firstSend } = yield* sending();
+      const events = yield* Queue.unbounded<ProviderEvent>();
+      const session = {
+        provider: ProviderDriverKind.make("codex"),
+        threadId: hostThread,
+        status: "ready",
+        runtimeMode: "full-access",
+        createdAt: "2026-10-08T09:29:00Z",
+        updatedAt: "2026-10-08T09:29:00Z",
+      } as const;
+      const runtime = {
+        start: () => Effect.succeed(session),
+        getSession: Effect.succeed(session),
+        events: Stream.fromQueue(events),
+        close: Effect.void,
+      } as unknown as CodexSessionRuntimeShape;
+      const adapter = yield* makeCodexAdapter(yield* Schema.decodeEffect(CodexSettings)({}), {
+        environment: {},
+        makeRuntime: () => Effect.succeed(runtime),
+      });
+      yield* adapter.startSession({ threadId: hostThread, runtimeMode: "full-access" });
+      const refused = Effect.fn(function* (n: number, createdAt: string, reset?: number) {
+        const turnId = TurnId.make(`T${n}`);
+        const tell = (method: string, payload: object) =>
+          Queue.offer(events, {
+            id: EventId.make(`${turnId}:${method}`),
+            kind: "notification",
+            provider: session.provider,
+            threadId: hostThread,
+            createdAt,
+            method,
+            ...(method === "account/rateLimits/updated" ? {} : { turnId }),
+            payload,
+          });
+        const ack = host.record({ kind: "sent", turn: T(n), nativeTurn: turnId });
+        const evidence = n === 1 ? firstSend : yield* host.beginSend(T(n), "new");
+        if (n > 1) yield* ack;
+        const turn = { id: turnId, items: [] };
+        yield* tell("turn/started", {
+          threadId: "native",
+          turn: { ...turn, status: "inProgress" },
+        });
+        if (reset !== undefined)
+          yield* tell("account/rateLimits/updated", {
+            rateLimits: { primary: { usedPercent: 100, resetsAt: reset / 1000 } },
+          });
+        const error = {
+          codexErrorInfo: n === 3 ? "rateLimitExceeded" : "usageLimitExceeded",
+          message: "Usage limit reached.",
+        };
+        yield* tell("turn/completed", {
+          threadId: "native",
+          turn: { ...turn, status: "failed", error },
+        });
+        yield* adapter.streamEvents.pipe(
+          Stream.takeUntil((event) => event.type === "turn.completed"),
+          Stream.runForEach((event) => host.offer(event)),
+        );
+        if (n === 1) yield* ack;
+        yield* evidence;
+        yield* host.settled;
+        return {
+          at: Date.parse(createdAt),
+          command: {
+            _tag: "ProviderSignals" as const,
+            sessionId: S1,
+            signals: told.splice(0).flat(),
+          },
+        };
+      });
+      const reset = Date.parse("2026-10-08T09:30:00Z");
+      const opened = settled(r(1), "session.open", {
+        kind: "ok",
+        value: {
+          sessionId: S1,
+          driver: session.provider,
+          model: null,
+          nativeRef: hostThread,
+          capabilities: { steer: true, steerTaken: true },
+        },
+      });
+      const initial = yield* refused(1, session.createdAt, reset);
+      const first = [{ command: send(), at: initial.at }, prepared(1), opened, sent(1), initial];
+      assert.strictEqual(play(first).state.pausedUntil, reset);
+      const second = yield* refused(2, "2026-10-08T09:31:00Z");
+      const retry = [...first, fired("usage-resume", r(1), reset), prepared(2), sent(2), second];
+      const { state } = play(retry);
+      assert.strictEqual(state.pausedUntil, "unknown");
+      assert.notProperty(state.runs[r(2)]?.end, "window");
+      const probe = second.at + 15 * 60_000;
+      assert.deepInclude(
+        Object.values(state.wakes).find((wake) => wake.kind === "usage-probe"),
+        {
+          dueAt: probe,
+          joins: r(2),
+        },
+      );
+      const stale = play([...retry, fired("usage-resume", r(2), second.at)]);
+      assert.deepStrictEqual(stale.decision, {
+        _tag: "Reject",
+        rejection: { reason: "wake-not-armed" },
+      });
+      const next = Date.parse("2026-10-08T10:00:00Z");
+      const third = yield* refused(3, "2026-10-08T09:46:00Z", next);
+      const again = [...retry, fired("usage-probe", r(2), probe), prepared(3), sent(3), third];
+      assert.strictEqual(play(again).state.pausedUntil, next);
+    }).pipe(
+      Effect.scoped,
+      Effect.provide(
+        Layer.mergeAll(
+          ServerConfig.layerTest(NodeOS.tmpdir(), { prefix: "turn-reset-" }),
+          ServerSettingsService.layerTest(),
+        ).pipe(Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
+      ),
     ),
 );
 

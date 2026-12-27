@@ -2,20 +2,131 @@ import { expect, it } from "vite-plus/test";
 import {
   EventId,
   ProviderDriverKind,
+  ProviderItemId,
   SessionId,
   TurnId,
   type TurnHandle,
+  userInputResolution,
+  userInputSuperseded,
 } from "@t3tools/contracts";
 
 import type { ItemKey } from "../bridge/spi3.ts";
 import { makeTranslator, translate } from "../bridge/translate.ts";
 import { hostEvent, hostThread } from "../testing/pump/hostHarness.ts";
+import { play, running, signal, T } from "../testing/scene.ts";
 import { mapToRuntimeEvents } from "../../provider/Layers/CodexAdapter.ts";
 import {
   CODEX_APPROVAL_DECLINED,
   mcpElicitationDeclinedWords,
 } from "../../provider/Layers/CodexSessionRuntime.ts";
 import { makeToCore } from "./toCore.ts";
+
+// witness: apps/server/src/provider/Layers/CodexAdapter.ts | if (lifecycle !== "item.completed") return undefined; → if (lifecycle === "item.updated") return undefined;
+it("PU-CODEXCOMPACTION: The run counts each Codex compaction once when it completes. Breaks: a crewmate rotates its session too soon.", () => {
+  const turn = T(1);
+  const ids = { threadId: "t", turnId: "T1" };
+  const notification = (method: string, time: object, id?: string, size?: number) =>
+    mapToRuntimeEvents(
+      {
+        id: EventId.make(`${method}:${id ?? "thread"}`),
+        kind: "notification",
+        provider: ProviderDriverKind.make("codex"),
+        threadId: hostThread,
+        createdAt: "2026-12-22T00:00:00.000Z",
+        method,
+        ...(id === undefined
+          ? {}
+          : { turnId: TurnId.make(ids.turnId), itemId: ProviderItemId.make(id) }),
+        payload:
+          id === undefined ? ids : { ...ids, ...time, item: { type: "contextCompaction", id } },
+      },
+      hostThread,
+      size,
+    ).map((event) => ({ kind: "event", event }) as const);
+  const start = notification("item/started", { startedAtMs: 0 }, "c");
+  const end = notification("item/completed", { completedAtMs: 1 }, "c", 4_200);
+  const second = [
+    ...notification("item/started", { startedAtMs: 2 }, "d"),
+    ...notification("item/completed", { completedAtMs: 3 }, "d"),
+  ];
+  const notice = notification("thread/compacted", {});
+  for (const [events, sizes] of [
+    [end, [4_200]],
+    [start, []],
+    [[...start, ...end], [4_200]],
+    [[...end, ...start], [4_200]],
+    [[...notice, ...end], [4_200]],
+    [[...end, ...notice], [4_200]],
+    [
+      [...end, ...second],
+      [4_200, undefined],
+    ],
+  ] as const) {
+    const signals = translate({ driver: "codex", threadId: hostThread }, [
+      { kind: "start", session: SessionId.make("s1"), from: "fresh" },
+      { kind: "started" },
+      { kind: "send", turn, mode: "new" },
+      { kind: "sent", turn, nativeTurn: ids.turnId },
+      ...events,
+    ]);
+    const core = makeToCore();
+    const batch = signals.flatMap((each) => core.step(each, 0).signals);
+    const scene = play([...running, signal(...batch)]);
+    for (const tag of ["ItemOpened", "ItemClosed"]) {
+      expect(scene.events.filter((event) => event._tag === tag)).toMatchObject(
+        sizes.map(() => ({ body: { kind: "marker", marker: { kind: "compacted" } } })),
+      );
+    }
+    expect(
+      signals.flatMap((each) => (each.type === "context.compacted" ? [each.afterTokens] : [])),
+    ).toEqual(sizes);
+  }
+});
+
+// witness: apps/server/src/engine/bridge/translate.ts | turn?.native !== String(event.turnId) → turn === undefined
+it("PU-PARK-RESET: Only a refusal of the open Claude turn parks it, until its own reset or for an unknown time", () => {
+  const turn = "r1" as TurnHandle;
+  const session = SessionId.make("s1");
+  const blocked = { window: "5-hour", resetsAt: "2026-10-07T01:00:00.000Z" };
+  const update = (turnId: string | undefined, payload: object) =>
+    ({
+      kind: "event",
+      event: hostEvent("account.rate-limits.updated", {
+        provider: "claudeAgent",
+        turnId,
+        payload: { limits: { windows: [] }, ...payload },
+      }),
+    }) as const;
+  const reset = Date.parse(blocked.resetsAt);
+  for (const known of [true, false]) {
+    const refusal = update("T1", { refused: true, ...(known ? { blocked } : {}) });
+    const steps = translate({ driver: "claudeAgent", threadId: hostThread }, [
+      { kind: "start", session, from: "fresh" },
+      { kind: "started" },
+      { kind: "send", turn, mode: "new" },
+      update(undefined, { blocked }),
+      { kind: "sent", turn, nativeTurn: "T1" },
+      update("other", { blocked, refused: true }),
+      update("T1", { refused: false }),
+      refusal,
+      refusal,
+    ]);
+    const core = makeToCore();
+    const limits = steps
+      .flatMap((step) => core.step(step, 0).signals)
+      .filter((signal) => signal.kind === "usage-limit");
+    expect(limits).toEqual([
+      { kind: "usage-limit", parks: false, window: "5-hour", resetsAt: reset },
+      {
+        kind: "usage-limit",
+        parks: true,
+        turn,
+        ...(known ? { window: "5-hour" } : {}),
+        resetsAt: known ? reset : null,
+      },
+    ]);
+  }
+});
 
 // witness: apps/server/src/engine/pump/toCore.ts | if (signal.afterTokens === undefined) lastContext = null; → if (signal.afterTokens === undefined) lastContext = undefined;
 it("PU8: A compaction with no post-compaction token count clears the context reading until a later one; a reported post-compaction reading keeps the windows and compaction point. Breaks: an old large context is shown, or causes a second compaction, after the first made it small.", () => {
@@ -415,6 +526,44 @@ it("PU-OCCAUGHTUP: OpenCode's word at a turn's end that no finished job's result
     },
   ]);
   expect(signals.map((signal) => signal.type)).toContain("agent.caught-up");
+});
+
+// witness: packages/contracts/src/providerRuntime.ts | UserInputSuperseded.make({ how: "superseded" }) → userInputResolution({})
+it("PU-QUESTION-LAPSE: An OpenCode form still pending at turn end lapses, while a submitted empty form counts as an answer", () => {
+  const turn = "r1" as TurnHandle;
+  const native = { provider: "opencode", turnId: "T1" };
+  const form = { ...native, requestId: "form" };
+  const open = hostEvent("user-input.requested", {
+    ...form,
+    payload: {
+      questions: [
+        { id: "note", header: "Note", question: "Any notes?", options: [], multiSelect: false },
+      ],
+    },
+  });
+  const end = hostEvent("turn.completed", { ...native, payload: { state: "completed" } });
+  const submitted = hostEvent("user-input.resolved", { ...form, payload: userInputResolution({}) });
+  const pending = hostEvent("user-input.resolved", { ...form, payload: userInputSuperseded });
+  for (const [first, second, state] of [
+    [submitted, end, "answered"],
+    [pending, end, "lapsed"],
+    [end, submitted, "lapsed"],
+  ] as const) {
+    const core = makeToCore();
+    const signals = translate({ driver: "opencode", threadId: hostThread }, [
+      { kind: "start", session: SessionId.make("s1"), from: "fresh" },
+      { kind: "started" },
+      { kind: "send", turn, mode: "new" },
+      { kind: "sent", turn, nativeTurn: "T1" },
+      { kind: "event", event: open },
+      { kind: "event", event: first },
+      { kind: "event", event: second },
+    ]);
+    const closed = signals.flatMap((signal) =>
+      core.step(signal, 0).signals.filter((item) => item.kind === "request-closed"),
+    );
+    expect(closed).toMatchObject([{ state }]);
+  }
 });
 
 // witness: apps/server/src/engine/pump/toCore.ts | ...(ask.options === undefined || ask.options.length === 0 ? {} : { options: ask.options }), → ...{},

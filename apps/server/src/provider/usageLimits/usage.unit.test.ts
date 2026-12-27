@@ -26,7 +26,7 @@ import {
   codexProbeUsageLimits,
   codexRateLimitsToLimits,
   codexRateLimitsToUpdate,
-  codexUsageLimitBlock,
+  codexUsageLimit,
 } from "../Layers/codexUsageLimits.ts";
 import { withAntigravityUsageLimits } from "../Layers/AntigravityProvider.ts";
 import { readOpenCodeGoUsageLimits } from "../Layers/openCodeUsageLimits.ts";
@@ -337,17 +337,17 @@ it.effect(
     }),
 );
 
-// witness: apps/server/src/provider/Layers/codexUsageLimits.ts | const latest = exhausted.toSorted((a, b) => Date.parse(b.resetsAt!) - Date.parse(a.resetsAt!))[0]; → const latest = exhausted.toSorted((a, b) => Date.parse(a.resetsAt!) - Date.parse(b.resetsAt!))[0];
+// witness: apps/server/src/provider/Layers/codexUsageLimits.ts | resetMs <= latestResetMs → resetMs <= atMs || blocked !== undefined
 it("US6: A refused Codex turn pauses until the latest exhausted window resets, and gives no reset when no window is exhausted with a known future reset or the bucket is another model's", () => {
   const at = "2026-10-08T14:20:00Z";
   expect(
-    codexUsageLimitBlock(
+    codexUsageLimit(
       {
         primary: { usedPercent: 100, resetsAt: 1800000000 },
         secondary: { usedPercent: 100, resetsAt: 1800100000 },
       },
       at,
-    ),
+    ).blocked,
   ).toEqual({ window: "Weekly", resetsAt: "2027-01-16T11:46:40.000Z" });
   for (const snapshot of [
     undefined,
@@ -355,7 +355,7 @@ it("US6: A refused Codex turn pauses until the latest exhausted window resets, a
     { primary: { usedPercent: 100 } },
     { limitId: "spark", primary: { usedPercent: 100, resetsAt: 1800000000 } },
   ]) {
-    expect(codexUsageLimitBlock(snapshot, at)).toBeUndefined();
+    expect(codexUsageLimit(snapshot, at).blocked).toBeUndefined();
   }
 });
 

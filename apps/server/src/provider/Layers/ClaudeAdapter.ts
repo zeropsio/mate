@@ -24,6 +24,7 @@ import {
   type ProviderSession,
   ThreadId,
   TurnId,
+  userInputResolution,
 } from "@t3tools/contracts";
 import {
   getModelSelectionBooleanOptionValue,
@@ -1150,7 +1151,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
     }
 
     context.pendingUserInputs.delete(requestId);
-    yield* Deferred.succeed(pending.answers, answers);
+    yield* Deferred.succeed(pending.resolution, userInputResolution(answers));
   });
 
   const stopSession: ClaudeAdapterShape["stopSession"] = Effect.fn("stopSession")(

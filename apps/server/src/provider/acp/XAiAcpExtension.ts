@@ -1,6 +1,10 @@
 import * as NodeOS from "node:os";
 
-import type { ProviderUserInputAnswers, UserInputQuestion } from "@t3tools/contracts";
+import type {
+  ProviderUserInputAnswers,
+  UserInputQuestion,
+  UserInputResolution,
+} from "@t3tools/contracts";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Ref from "effect/Ref";
@@ -173,11 +177,12 @@ function findQuestionAnswer(
 
 export function makeXAiAskUserQuestionResponse(
   params: XAiAskUserQuestionRequest,
-  answers: ProviderUserInputAnswers,
-): XAiAskUserQuestionAcceptedResponse {
+  resolution: UserInputResolution,
+): XAiAskUserQuestionAcceptedResponse | XAiAskUserQuestionCancelledResponse {
+  if (resolution.how === "cancelled") return { outcome: "cancelled" };
   const questions = unwrapAskUserQuestionParams(params).questions;
   const normalized = questions.flatMap((question) => {
-    const entry = normalizeAnswerForXAi(question, findQuestionAnswer(answers, question));
+    const entry = normalizeAnswerForXAi(question, findQuestionAnswer(resolution.answers, question));
     return entry ? [entry] : [];
   });
   const annotations = Object.fromEntries(
@@ -193,10 +198,6 @@ export function makeXAiAskUserQuestionResponse(
     ),
     ...(Object.keys(annotations).length > 0 ? { annotations } : {}),
   };
-}
-
-export function makeXAiAskUserQuestionCancelledResponse(): XAiAskUserQuestionCancelledResponse {
-  return { outcome: "cancelled" };
 }
 
 // ---------------------------------------------------------------------------
