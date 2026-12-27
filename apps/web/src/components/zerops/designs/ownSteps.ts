@@ -6,7 +6,14 @@
 import type { DesignText } from "@t3tools/shared/design/model";
 import type { NodeId, ScreenTree } from "@t3tools/shared/design/model";
 import { elementOrder, followNodes, readScreen } from "@t3tools/shared/design/tree";
-import { fileNow, type IdText, type Op, type OpStep, valueKeyOf } from "@t3tools/shared/design/ops";
+import {
+  fileNow,
+  type IdText,
+  later,
+  type Op,
+  type OpStep,
+  valueKeyOf,
+} from "@t3tools/shared/design/ops";
 
 /** A step's place in every Mate's order: its seat and its counter. */
 export type StepStamp = Pick<OpStep, "seat" | "clock">;
@@ -93,6 +100,19 @@ export function stepsToFold(
       undoneBy(undo).some((stamp) => !unsent.has(stampKey(stamp)) || sent.has(stampKey(stamp))),
     );
     if (takesHeld) continue;
+    // What it put in stands at every Mate while anybody's later work may stand in it (`heldOf`):
+    // another seat's step after it, or its own seat's after the undo. Such a pair is folded too.
+    const workedOn =
+      step.ops.some((op) => op.op === "insert" || op.op === "make") &&
+      steps.some(
+        (other) =>
+          other !== step &&
+          !undos.includes(other) &&
+          (other.seat === step.seat
+            ? undos.some((undo) => later(other, undo))
+            : later(other, step)),
+      );
+    if (workedOn) continue;
     gone.add(key);
     for (const undo of undos) gone.add(stampKey(undo));
   }
