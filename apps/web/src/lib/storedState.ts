@@ -45,6 +45,27 @@ const storeStorage: PersistStorage<unknown> = {
   removeItem: accountLocalStorage.removeItem,
 };
 
+/** A plain record: a field kept as a map, by conversation, change or terminal. */
+const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
+  value !== null && typeof value === "object" && !Array.isArray(value);
+
+/**
+ * A field as this window writes it over what another window of the browser may have written
+ * since: of a map, the entries this window changed (`mine` against what it last read or wrote,
+ * `was`) over the rest as stored now (`disk`), an entry it took away gone; anything else whole.
+ */
+export function withOwnChanges(was: unknown, mine: unknown, disk: unknown): unknown {
+  if (!isRecord(mine) || !isRecord(disk)) return mine;
+  const known = isRecord(was) ? was : {};
+  const next: Record<string, unknown> = { ...disk };
+  for (const entry of new Set([...Object.keys(known), ...Object.keys(mine)])) {
+    if (JSON.stringify(known[entry]) === JSON.stringify(mine[entry])) continue;
+    if (Object.hasOwn(mine, entry)) next[entry] = mine[entry];
+    else delete next[entry];
+  }
+  return next;
+}
+
 export function storedStore<
   State extends object,
   const Fields extends Record<string, StorageCodec>,
@@ -54,6 +75,32 @@ export function storedStore<
   creator: StateCreator<State>,
 ): StateCreator<State, [], [["zustand/persist", unknown]]> {
   const entries = Object.entries<StorageCodec>(fields) as [keyof State & string, StorageCodec][];
+  /** The fields as this window last read or held them: what it changed since is its own. */
+  let known: Readonly<Record<string, unknown>> = {};
+  const stateOf = (read: { readonly state: unknown } | null) =>
+    read !== null && isRecord(read.state) ? read.state : {};
+  // Two windows of one browser write one key: each writes only what it changed over what the
+  // other left (`withOwnChanges`), read at the write, so neither puts its old copy back.
+  const storage: PersistStorage<unknown> = {
+    getItem(name) {
+      const read = storeStorage.getItem(name) as { readonly state: unknown } | null;
+      known = stateOf(read);
+      return read;
+    },
+    setItem(name, { state }) {
+      const mine = isRecord(state) ? state : {};
+      const disk = stateOf(storeStorage.getItem(name) as { readonly state: unknown } | null);
+      const next = Object.fromEntries(
+        Object.entries(mine).map(([field, value]) => [
+          field,
+          withOwnChanges(known[field], value, disk[field]),
+        ]),
+      );
+      known = mine;
+      return storeStorage.setItem(name, { state: next });
+    },
+    removeItem: storeStorage.removeItem,
+  };
   return (reset, get, store) => {
     const initial: State = persist<State, [], [], unknown>(
       (set, get, api) => {
@@ -64,7 +111,7 @@ export function storedStore<
       },
       {
         name: key,
-        storage: storeStorage,
+        storage,
         skipHydration: true,
         migrate: (state) => state,
         merge(persisted, current) {

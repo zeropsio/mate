@@ -277,3 +277,32 @@ it("WL27: A saved field with different wire and memory types comes back in its m
   await reopened.persist.rehydrate();
   expect(reopened.getState().width).toBe(360);
 });
+
+// witness: apps/web/src/lib/storedState.ts |   if (!isRecord(mine) || !isRecord(disk)) return mine; →   return mine;
+it("WL-TWOWINDOWS: Two windows of one browser keep each other's entries: a write changes only the conversations this window changed, an entry removed here stays removed, and a field that is no map is the last window's; breaks: Ana reloads the window of one Mate and it opens another conversation than she left, as the other window put its old copy back", async () => {
+  save({ map: { a: { open: true } }, mode: "auto" });
+  const one = createLayout();
+  const two = createLayout();
+  openAccountLifetime(OWNER);
+  const disk = () => JSON.parse(storage.getItem(storedKey())!).state;
+
+  one.setState({ map: { ...one.getState().map, b: { open: true } } });
+  two.setState({ map: { ...two.getState().map, c: { open: false } } });
+  expect(disk().map).toEqual({ a: { open: true }, b: { open: true }, c: { open: false } });
+
+  // One takes `a` away; two, which still holds it, changes `c` again: `a` is not brought back.
+  const { a: _gone, ...rest } = one.getState().map;
+  one.setState({ map: rest });
+  two.setState({ map: { ...two.getState().map, c: { open: true } } });
+  expect(disk().map).toEqual({ b: { open: true }, c: { open: true } });
+
+  one.setState({ mode: "manual" });
+  two.setState({ mode: "auto" });
+  expect(disk().mode).toBe("auto");
+
+  // A reload reads what each window left.
+  await closeAccountLifetime();
+  const reloaded = createLayout();
+  openAccountLifetime(OWNER);
+  expect(reloaded.getState().map).toEqual({ b: { open: true }, c: { open: true } });
+});
