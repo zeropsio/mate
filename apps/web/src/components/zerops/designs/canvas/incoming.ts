@@ -77,7 +77,11 @@ function putFirstAtPoint(html: string, free: { readonly x: number; readonly y: n
     ? first.replace(
         /\sclass="([^"]*)"/u,
         (_, own: string) =>
-          ` class="${`${own.replace(/(?:^|\s)(?:block|static|relative)(?=\s|$)/gu, " ").trim()} ${classes}`.trim()}"`,
+          ` class="${`${own
+            .replace(/(?:^|\s)(?:block|static|relative)(?=\s|$)/gu, " ")
+            // Its margins go as it stands free: it stands at the point, to the pixel.
+            .replace(/(?:^|\s)(?:[\w-]+:)*-?m[trblxyse]?-\S+(?=\s|$)/gu, " ")
+            .trim()} ${classes}`.trim()}"`,
       )
     : first.replace(/^(\s*<[a-zA-Z][\w-]*)/u, `$1 class="${classes}"`);
   return placed + html.slice(first.length);

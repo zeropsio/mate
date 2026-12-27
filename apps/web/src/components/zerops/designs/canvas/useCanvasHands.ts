@@ -2794,11 +2794,13 @@ export function useCanvasHands(
             return {
               kind: "style" as const,
               nodes: [node],
+              // Its margins go as it stands free: it stands where it was held, to the pixel.
               set: {
                 position: "absolute",
                 left: px(look.box.x + drag.by.x - ground.x),
                 top: px(look.box.y + drag.by.y - ground.y),
                 width: px(look.box.width),
+                margin: null,
               },
             };
           }),

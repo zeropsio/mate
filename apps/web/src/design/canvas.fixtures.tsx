@@ -817,7 +817,7 @@ function heldFreeFiles(): Record<string, string> {
       <div data-name="Picture" class="h-full bg-[linear-gradient(160deg,var(--color-surface),var(--color-line))]"></div>
       <div data-name="Group" class="absolute top-[64px] left-[64px] flex w-[640px] flex-col gap-5">
         <h1 class="font-display text-[64px] leading-[1.02] font-semibold">Your pension, kept plain.</h1>
-        <p class="text-[17px] text-muted">What you hold, what it may grow to, and what to do next.</p>
+        <p class="mt-7 text-[17px] text-muted">What you hold, what it may grow to, and what to do next.</p>
         <div class="flex gap-3"><a class="bg-ink px-5 py-3 text-paper">See your pot</a><a class="border border-ink px-5 py-3">Ask a question</a></div>
       </div>
     </section>
