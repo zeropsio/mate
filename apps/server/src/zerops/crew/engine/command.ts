@@ -488,7 +488,7 @@ export type CrewEffectPayload =
       readonly handle: string;
       readonly discardUnlanded: boolean;
       /**
-       * The files its person let go by name; `null`: told they couldn't be read, whatever it holds.
+       * The files its person let go by name; `null`: told they couldn't be read, so none that a later read names.
        * Absent: nobody was asked, so a copy holding any stays.
        */
       readonly letGo?: ReadonlyArray<string> | null;
@@ -622,14 +622,12 @@ type CopyGivenBackValue =
   | { readonly _tag: "removed" | "lease-ended" | "unlanded-commits" }
   /**
    * The copy, or its lease, stays: `copyStands` unless this side removed the copy; `unsaved`, the
-   * work it holds that nothing else does, when that is why; `unread`, when nobody could read what it
-   * holds; `reason`, for diagnosis only.
+   * work it holds that nothing else does, when that is why; `reason`, for diagnosis only.
    */
   | {
       readonly _tag: "lease-kept";
       readonly reason: string;
       readonly copyStands?: boolean;
-      readonly unread?: true;
       readonly unsaved?: {
         readonly files: number;
         readonly names?: ReadonlyArray<string>;

@@ -22,11 +22,12 @@ const givingBack = (
     readonly letGo?: ReadonlyArray<string> | null;
     readonly onService?: true;
     readonly writtenSince?: true;
+    readonly unmarked?: true;
   } = {},
 ) =>
   Effect.gen(function* () {
     const steps: Array<string> = [];
-    const letGo: Array<unknown> = [];
+    const stoodAs: Array<unknown> = [];
     const giveBack = yield* makeCopyGiveBack.pipe(
       Effect.provideService(CrewStore, {
         getLane: () => Effect.succeed(Option.some({})),
@@ -36,12 +37,15 @@ const givingBack = (
         standsOn: (_key: unknown, options: { stop?: boolean }) =>
           Effect.sync(() => {
             if (options.stop) steps.push("stop");
-            return Option.some("tinypool-1");
+            return Option.some({
+              host: "tinypool-1",
+              ...(asked.unmarked ? {} : { stoodAs: "m1" }),
+            });
           }),
-        cleanup: (_key: unknown, options: { goesWithLease?: boolean; filesLetGo?: unknown }) =>
+        cleanup: (_key: unknown, options: { goesWithLease?: boolean; stoodAs?: unknown }) =>
           Effect.sync(() => {
             if (options.goesWithLease) return { _tag: "clear" };
-            letGo.push(options.filesLetGo);
+            stoodAs.push(options.stoodAs);
             if (asked.writtenSince) return { _tag: "kept", unlanded: 0, dirty: true };
             steps.push("files", "row");
             return { _tag: "removed" };
@@ -74,7 +78,7 @@ const givingBack = (
       ...(asked.onService ? {} : { lease: { id: "lease-1" }, host: "tinypool-1" }),
     });
     const outcome = result._tag === "Done" && result.outcome.kind === "ok" && result.outcome.value;
-    return { steps, outcome, letGo, tag: result._tag };
+    return { steps, outcome, stoodAs, tag: result._tag };
   });
 
 // witness: apps/server/src/zerops/crew/engine/effects/copyGiveBack.ts | const goesWithLease = leased && !asked.discardUnlanded && asked.letGo === undefined; → const goesWithLease = false;
@@ -130,7 +134,7 @@ it.effect(
     }),
 );
 
-// witness: apps/server/src/zerops/crew/engine/effects/copyGiveBack.ts | if (!isLetGo(held, asked.letGo)) → if (false)
+// witness: apps/server/src/zerops/crew/engine/effects/copyGiveBack.ts | if (held !== null && !isLetGo(held, asked.letGo)) → if (false)
 it.effect(
   "CE-HELDFILES: A copy that goes here, on a lease or on a dev service, is read once more with its processes stopped, and goes only with files its person let go by name; breaks: an upload written while the question stood, or one nobody was told of, is deleted",
   () =>
@@ -149,11 +153,7 @@ it.effect(
           letGo: ["uploads/"],
           writtenSince: true,
         });
-        expect([written.steps, written.letGo, written.tag]).toEqual([
-          ["stop"],
-          [["uploads/"]],
-          "Retry",
-        ]);
+        expect([written.steps, written.stoodAs, written.tag]).toEqual([["stop"], ["m1"], "Retry"]);
         const unnamed = yield* givingBack(released, true, true, [...uploads, "dev.db"], {
           ...onService,
           letGo: ["uploads/"],
@@ -164,14 +164,18 @@ it.effect(
           copyStands: true,
           unsaved: { files: 2, names: ["uploads/a.png", "dev.db"] },
         });
+        // Not read, it is tried again: nothing asks once its crewmate is gone.
         const unread = yield* givingBack(released, true, true, null, onService);
-        expect(unread.steps).toEqual(["stop", "stop", "stop"]);
-        expect(unread.outcome).toMatchObject({ _tag: "lease-kept", unread: true });
+        const unmarked = { ...onService, letGo: ["uploads/"], unmarked: true } as const;
+        const ungit = yield* givingBack(released, true, true, uploads, unmarked);
+        for (const each of [unread, ungit])
+          expect([each.steps, each.tag]).toEqual([["stop"], "Retry"]);
         const toldUnread = yield* givingBack(released, true, true, null, {
           ...onService,
           letGo: null,
         });
-        expect(toldUnread.steps.slice(2, 5)).toEqual(["stop", "files", "row"]);
+        expect(toldUnread.steps.slice(0, 3)).toEqual(["stop", "files", "row"]);
+        expect(toldUnread.stoodAs).toEqual([null]);
         const readSince = yield* givingBack(released, true, true, uploads, {
           ...onService,
           letGo: null,

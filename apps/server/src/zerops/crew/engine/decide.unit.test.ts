@@ -2162,7 +2162,7 @@ it("CD21: A copy's lease zcp keeps at its removal is named, and the crewmate is 
   expect(w.state.lastError?.text).toContain("(uploads/, a, b, 1 more, 1 commit)");
 });
 
-// witness: apps/server/src/zerops/crew/engine/decide.effects.ts | ${stays}: ${leaseKeptWords(removed)}` → ${stays}: ${removed.reason}`
+// witness: apps/server/src/zerops/crew/engine/decide.effects.ts | ${stays}: ${leaseKeptWords(removed.unsaved)}` → ${stays}: ${removed.reason}`
 it("CD-PLAINLEASE: A copy's lease zcp could not give back at its removal says so in plain words, never zcp's own words about why; breaks: the person reads zcp's raw failure they can do nothing with", () => {
   const w = keptOnPool();
   w.press({ _tag: "removeCrewmate", handle: "bob", discardUnlanded: false });
@@ -7681,7 +7681,7 @@ it("CD-UNREADREMOVE: A copy the crew can't read holds its crewmate's removal unt
   ).toMatchObject([{ discardUnlanded: true }, { discardUnlanded: false }]);
 });
 
-// witness: apps/server/src/zerops/crew/engine/decide.presses.ts |       requireRemovable(b, member, dropsUnlanded(letGo(member))); →       requireRemovable(b, member, dropsUnlanded(drops?.[0]));
+// witness: apps/server/src/zerops/crew/engine/decide.presses.ts |       requireRemovable(b, member, letGo(member)); →       requireRemovable(b, member, drops?.[0]);
 it("CD-DROPSNAMED: Work saved on a builder's copy after Remove crew was asked refuses the press, which named another builder's only; breaks: a sweep that saves Frontend's edits while the press waits has them deleted without a word", () => {
   const w = new CrewWorld();
   w.apply(home(writer("backend"), writer("frontend")));
@@ -7742,8 +7742,8 @@ it("CD-DROPSCOPY: A yes to dropping a copy is none to the copy that took its pla
   }
 });
 
-// witness: apps/server/src/zerops/crew/engine/decide.presses.ts |   shown !== undefined && shown.filesOnly !== true; →   shown !== undefined;
-it("CD-FILESONLY: A yes that named a copy's files alone carries them to its removal and lets go of no work the crew knows of; breaks: work saved while the question stood goes with the uploads", () => {
+// witness: apps/server/src/zerops/crew/engine/decide.home.ts |   shown !== undefined && shown.filesOnly !== true; →   shown !== undefined;
+it("CD-FILESONLY: A yes that named a copy's files alone, or that nobody can read it, carries that to its removal and lets go of no work the crew knows of; breaks: work saved while the question stood goes with the uploads", () => {
   const w = new CrewWorld();
   w.apply(home(writer("backend")));
   const copy = { ...copyShown(w, "backend"), files: ["uploads/"], filesOnly: true as const };
@@ -7759,6 +7759,27 @@ it("CD-FILESONLY: A yes that named a copy's files alone carries them to its remo
   expect(w.pending("crew.lane.remove", "backend")?.payload).toMatchObject({
     discardUnlanded: false,
     letGo: ["uploads/"],
+  });
+  // Told that nobody can read it: its standing need is answered, a commit saved since is not.
+  const unread = new CrewWorld();
+  unread.apply(home(writer("backend")));
+  restarted(unread, 2);
+  unread.settle("crew.sweep", "backend", COPY_UNMOUNTED);
+  const told = { ...copyShown(unread, "backend"), files: null, filesOnly: true as const };
+  const drop = { _tag: "removeCrewmate", handle: "backend", discardUnlanded: true } as const;
+  const stood = unread.state;
+  const theirs = stood.members.backend!;
+  const ahead = { ...theirs, lane: { ...theirs.lane!, stats } };
+  unread.state = { ...stood, members: { ...stood.members, backend: ahead } };
+  unread.press({ ...drop, copy: told });
+  expect(unread.rejection()).toBe("unlanded-commits");
+  unread.state = stood;
+  unread.press({ ...drop, copy: { ...told, files: [] } });
+  expect(unread.rejection()).toBe("unlanded-commits");
+  unread.press({ ...drop, copy: told });
+  expect(unread.pending("crew.lane.remove", "backend")?.payload).toMatchObject({
+    discardUnlanded: false,
+    letGo: null,
   });
 });
 

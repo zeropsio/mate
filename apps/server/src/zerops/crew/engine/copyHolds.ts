@@ -41,23 +41,31 @@ export const isLetGo = (held: HeldFiles, agreed: AgreedFiles): boolean => {
   );
 };
 
-/** Reads what a copy's folder holds: nothing where there is none. `stop`: as its last read. */
+/**
+ * Reads what a copy's folder holds: nothing where there is none. `stop`: as its last read, with
+ * `stoodAs` the mark its removal finds it by (`CrewWorkspace.standsOn`).
+ */
 export const makeCopyHolds = Effect.gen(function* () {
   const workspace = yield* CrewWorkspace;
   const cli = yield* ZeropsCli;
   return (seat: CrewSeat, options: { readonly leased: boolean; readonly stop?: boolean }) =>
     Effect.gen(function* (): Effect.fn.Return<
-      HeldFiles,
+      { readonly files: HeldFiles; readonly stoodAs?: string },
       Effect.Error<ReturnType<typeof workspace.standsOn>>
     > {
-      const host = yield* workspace.standsOn(seat, { stop: options.stop === true });
-      if (Option.isNone(host)) return [];
+      const stands = yield* workspace.standsOn(seat, { stop: options.stop === true });
+      if (Option.isNone(stands)) return { files: [] };
+      const { host, stoodAs } = stands.value;
+      if (options.stop === true && stoodAs === undefined) return { files: null };
       const read = yield* cli.leaseHolds({
-        host: host.value,
+        host,
         leased: options.leased,
         path: `/var/www/${laneDirectory(seat)}`,
       });
-      return read.outcome === "holds" ? read.files : null;
+      return {
+        files: read.outcome === "holds" ? read.files : null,
+        ...(stoodAs === undefined ? {} : { stoodAs }),
+      };
     });
 });
 

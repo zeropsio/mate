@@ -1637,6 +1637,7 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
                     { crew: crewId, handle: member.handle },
                     { leased: member.pool !== null },
                   ).pipe(
+                    Effect.map((read) => read.files),
                     // It holds the crews' homes: a host its checks keep busy counts as unread.
                     Effect.timeout("30 seconds"),
                     Effect.catch((error) =>

@@ -7,6 +7,7 @@ import {
   type CrewCommand,
   crewCommandReach,
   type CrewCommandReach,
+  type CrewCopyShown,
   crewReachLogins,
 } from "@t3tools/contracts";
 import type { CrewDefinition, CrewMemberSpec } from "@t3tools/shared/crewHome";
@@ -227,6 +228,10 @@ export const copyAcquired = (
   return begun;
 };
 
+/** Whether a copy let go lets its unlanded work go too: not where the question named none. */
+export const dropsUnlanded = (shown: CrewCopyShown | undefined): boolean =>
+  shown !== undefined && shown.filesOnly !== true;
+
 /**
  * A crewmate leaves the crew only between turns: its chat is archived as it goes, and its Mate
  * refuses to archive a chat at work.
@@ -239,12 +244,15 @@ const requireBetweenTurns = (b: Builder, member: MemberRecord): void => {
 export const requireRemovable = (
   b: Builder,
   member: MemberRecord,
-  discardUnlanded: boolean,
+  /** Its copy as the question named it, let go. */
+  letGo?: CrewCopyShown,
 ): void => {
   const input = b.envelope.input;
   const gone = input._tag === "Press" && input.door.endedCopies?.includes(member.handle);
-  const unread = isCopyUnread(b.state, member.handle);
-  if ((unread || (member.lane?.stats?.ahead ?? 0) > 0) && !discardUnlanded && !gone) {
+  const unlanded = (member.lane?.stats?.ahead ?? 0) > 0;
+  // A yes to a copy nobody could read lets that go, not the work the crew knows it has.
+  const unread = isCopyUnread(b.state, member.handle) && letGo?.files !== null;
+  if ((unread || unlanded) && !dropsUnlanded(letGo) && !gone) {
     throw new Rejected(
       "unlanded-commits",
       unread
@@ -401,7 +409,7 @@ export const applyHome = (
   for (const handle of removed) {
     const old = before[handle]!;
     // A save takes only a pool's copy with the crewmate; every crewmate's chat is archived.
-    if (old.pool != null) requireRemovable(b, old, false);
+    if (old.pool != null) requireRemovable(b, old);
     else requireBetweenTurns(b, old);
   }
   b.emit({

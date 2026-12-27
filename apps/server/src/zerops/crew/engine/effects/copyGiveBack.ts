@@ -69,31 +69,30 @@ export const makeCopyGiveBack = Effect.gen(function* () {
         }
         if (needsCleanup) {
           const goesWithLease = leased && !asked.discardUnlanded && asked.letGo === undefined;
-          let filesLetGo: ReadonlyArray<string> | null | undefined;
+          let stoodAs: string | null | undefined;
           if (!goesWithLease) {
+            const read = yield* copyHolds(seat, { leased, stop: true });
+            const held = read.files;
             // Nothing asks again once the crewmate is gone, so a read that fails is tried again.
-            const held = yield* copyHolds(seat, { leased, stop: true }).pipe(
-              Effect.repeat({ until: (files) => files !== null, times: 2 }),
-            );
-            filesLetGo = held === null ? null : (asked.letGo ?? []);
-            if (!isLetGo(held, asked.letGo))
+            if (held === null && asked.letGo !== null)
+              return { _tag: "Retry", reason: "What the copy holds cannot be read." } as const;
+            stoodAs = held === null ? null : read.stoodAs;
+            if (held !== null && !isLetGo(held, asked.letGo))
               return done({
                 _tag: "lease-kept",
-                reason: held === null ? "its files could not be read" : "files nobody let go",
+                reason: "files nobody let go",
                 copyStands: true,
-                ...(held === null
-                  ? { unread: true as const }
-                  : { unsaved: { files: held.length, names: held, commits: 0 } }),
+                unsaved: { files: held.length, names: held, commits: 0 },
               });
           }
           const cleaned = yield* workspace.cleanup(seat, {
             discard: asked.discardUnlanded,
             goesWithLease,
-            filesLetGo,
+            stoodAs,
           });
           if (cleaned._tag === "kept") {
-            // A file written since that read: the next try reads it and names it.
-            if (filesLetGo !== undefined && cleaned.unlanded === 0)
+            // A file came or went since that read: the next try reads it and names it.
+            if (typeof stoodAs === "string" && cleaned.unlanded === 0)
               return { _tag: "Retry", reason: "The copy changed as it was removed." } as const;
             return done({ _tag: "unlanded-commits" });
           }

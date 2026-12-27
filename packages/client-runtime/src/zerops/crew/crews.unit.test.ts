@@ -196,7 +196,7 @@ it("CA-DROPPED: Taking a crewmate off its crew names its pieces not finished, a 
   ).toEqual(["Review pot size", "Hint"]);
 });
 
-// witness: packages/client-runtime/src/zerops/crew/crews.ts |     if (unread.has(handle)) return [...pieces, →     if (pieces.length === 0 && unread.has(handle)) return [...pieces,
+// witness: packages/client-runtime/src/zerops/crew/crews.ts | return unread.has(handle) ? [...work, → return pieces.length === 0 && unread.has(handle) ? [...work,
 it("CA-CREWDROPS: Removing a crew names the work that goes with it: each crewmate's pieces not finished, and a builder whose copy holds commits not landed, and no such piece, or can't be read beside any piece, by name, in the crew's order; breaks: Remove crew asks nothing of a builder's unlanded commits, then the Mate refuses the press", () => {
   const piece = (title: string, owner: string, state: CrewTask["state"]) => ({
     title,
@@ -211,32 +211,37 @@ it("CA-CREWDROPS: Removing a crew names the work that goes with it: each crewmat
         { handle: "bram", displayName: "Bram", currentThreadId: "bram-1", lane: { ahead: 3 } },
         { handle: "mira", displayName: "Mira", currentThreadId: "mira-1", lane: null },
         { handle: "pip", displayName: "Pip", currentThreadId: "pip-1", lane: { ahead: 0 } },
+        { handle: "kip", displayName: "Kip", currentThreadId: "kip-1", lane: { ahead: 1 } },
       ],
       [
         piece("Pot size", "theo", "working"),
         piece("Old", "bram", "landed"),
         piece("Hint", "pip", "queued"),
       ],
-      [{ kind: "interrupted", handle: "pip", retry: true }],
+      ["pip", "kip"].map((handle) => ({ kind: "interrupted", handle, retry: true })),
     ),
   ).toEqual([
     { kind: "piece", name: "Pot size", copy: shown("theo") },
     { kind: "copy", name: "Bram", copy: shown("bram") },
     { kind: "piece", name: "Hint", copy: shown("pip") },
     { kind: "copy", name: "Pip", copy: shown("pip"), unread: true },
+    { kind: "copy", name: "Kip", copy: shown("kip") },
+    { kind: "copy", name: "Kip", copy: shown("kip"), unread: true },
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/crew/crews.ts | const onlyFiles = filesOnly === true && files !== null && unlanded !== true; → const onlyFiles = files !== null && unlanded !== true;
-it("CA-LETGO: A removal's press lets go of what its questions named: the files of a refused copy by name, its unlanded work only where a question named it, an unread copy whole, each copy once; breaks: a yes to dropping uploads takes commits nobody was told of, or the same question comes back after each yes", () => {
+// witness: packages/client-runtime/src/zerops/crew/crews.ts | const onlyFiles = filesOnly === true && unlanded !== true; → const onlyFiles = unlanded !== true;
+it("CA-LETGO: A removal's press lets go of what its questions named: the files of a refused copy by name, its unlanded work only where a question named it, of an unread copy too, each copy once; breaks: a yes to dropping uploads takes commits nobody was told of, or the same question comes back after each yes", () => {
   const seat = (handle: string) => ({ handle, currentThreadId: `${handle}-1`, lane: null });
   const shown = (handle: string) => ({ handle, conversationId: `${handle}-1` });
   const drops = crewDropsLetGo([
     { kind: "piece", name: "Hint", copy: shown("pip") },
     { kind: "copy", name: "Pip", copy: shown("pip"), unread: true },
     { kind: "copy", name: "Bram", copy: shown("bram") },
+    { kind: "copy", name: "Una", copy: shown("una"), unread: true },
   ]);
-  expect(drops).toEqual([{ ...shown("pip"), files: null }, shown("bram")]);
+  const una = { ...shown("una"), files: null, filesOnly: true };
+  expect(drops).toEqual([{ ...shown("pip"), files: null }, shown("bram"), una]);
   const letGo = crewCopiesLetGo(
     drops,
     [
@@ -249,10 +254,11 @@ it("CA-LETGO: A removal's press lets go of what its questions named: the files o
   );
   expect(letGo).toEqual([
     { ...shown("pip"), files: null },
+    una,
     { ...shown("bram"), files: ["uploads/"] },
     { ...shown("theo"), files: ["dev.db"], filesOnly: true },
     { ...shown("mira"), files: ["dev.db"] },
-    { ...shown("kip"), files: null },
+    { ...shown("kip"), files: null, filesOnly: true },
   ]);
   const again = crewCopiesLetGo(letGo, [{ handle: "theo", files: ["dev.db", "a"] }], []);
   expect(again.at(-1)).toEqual({ ...shown("theo"), files: ["dev.db", "a"], filesOnly: true });

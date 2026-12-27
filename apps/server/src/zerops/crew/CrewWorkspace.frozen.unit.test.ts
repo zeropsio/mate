@@ -1,6 +1,7 @@
 import { expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
+import * as Option from "effect/Option";
 
 import { CrewChecks } from "./CrewChecks.ts";
 import { CrewShell } from "./CrewShell.ts";
@@ -50,6 +51,7 @@ const overOneCopy = (stdout: string) => {
     Effect.provideService(CrewChecks, {} as never),
     Effect.provideService(FileSystem.FileSystem, {} as never),
     Effect.provideService(CrewStore, {
+      getLane: () => Effect.succeed(Option.some(row)),
       requireLane: () => Effect.succeed(row),
       lanesOnHost: () => Effect.succeed([row]),
       deleteLane: () => Effect.void,
@@ -80,31 +82,28 @@ it.effect(
     }),
 );
 
-// witness: apps/server/src/zerops/crew/CrewWorkspace.ts | : readStatusBeside("changes", lane, letGo); → : "";
+// witness: apps/server/src/zerops/crew/CrewWorkspace.ts | || changes=changed → || changes=
 it.effect(
-  "CM-FILESLETGO: A copy whose files were let go by name stays for any other file, also where its commits go, and for commits that landed nowhere; one told unread goes without a look at its files; breaks: an edit saved while uploads are dropped goes with them",
+  "CM-STOODAS: A copy whose person let go what it held goes only as it stood at that read, git-ignored files and all, also where its commits go; one told unread goes without a look at its files; breaks: a local database written while uploads are dropped goes with them",
   () =>
     Effect.gen(function* () {
       const key = { crew: "one", handle: "backend" } as never;
-      const { workspace, scripts } = yield* overOneCopy("status\tremoved\n");
-      yield* workspace.cleanup(key, { filesLetGo: ["uploads/"] });
-      yield* workspace.cleanup(key, { filesLetGo: ["uploads/"], discard: true });
-      yield* workspace.cleanup(key, { filesLetGo: null });
-      yield* workspace.cleanup(key);
-      const beside = "':(exclude,top,literal)uploads/'";
-      expect(scripts.map((script) => script.includes(beside))).toEqual([true, true, false, false]);
-      expect(scripts.map((script) => script.includes("status --porcelain"))).toEqual([
-        true,
-        true,
-        false,
-        true,
-      ]);
-      expect(scripts.map((script) => script.includes("unlanded=$("))).toEqual([
-        true,
-        false,
-        true,
-        true,
-      ]);
+      const { workspace, scripts } = yield* overOneCopy("status\tstands\nmark\tm1\n");
+      expect(Option.getOrThrow(yield* workspace.standsOn(key, { stop: true }))).toEqual({
+        host: "appdev",
+        stoodAs: "m1",
+      });
+      const mark = "status --porcelain --untracked-files=all --ignored=matching";
+      expect(scripts[0]).toContain(mark);
+      yield* workspace.cleanup(key, { stoodAs: "m1" });
+      yield* workspace.cleanup(key, { stoodAs: "m1", discard: true });
+      yield* workspace.cleanup(key, { stoodAs: null });
+      const cleanups = scripts.slice(1);
+      expect(cleanups.map((script) => script.includes(mark))).toEqual([true, true, false]);
+      const changed = /\[ "\$mark" = '?m1'? \] \|\| changes=changed/;
+      expect(cleanups.map((script) => changed.test(script))).toEqual([true, true, false]);
+      // Told unread, it goes though git can't count its commits; those git counts keep it.
+      expect(cleanups[2]).toMatch(/unlanded=\$\(.*\) \|\| unlanded=0/);
     }),
 );
 

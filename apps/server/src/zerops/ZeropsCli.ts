@@ -68,6 +68,8 @@ const ZCP_LEASE_HOLDS_SINCE = "9.795.0";
 const ZCP_SERVICE_HOLDS_SINCE = "9.796.0";
 /** A person waits on it at a removal's press. */
 const LEASE_HOLDS_TIMEOUT = Duration.seconds(20);
+/** It names each changed file: a copy with thousands of them still reads. */
+const LEASE_HOLDS_MAX_OUTPUT_BYTES = 8 * 1024 * 1024;
 /**
  * `lease release` reads each lease's container over ssh for unsaved work (starting a parked one
  * first). Both `lease release` and `lease task` have an end-to-end budget in zcp.
@@ -1176,7 +1178,7 @@ export const make = (options: ZeropsCliOptions) =>
             cwd,
             stdin: "",
             timeout: LEASE_HOLDS_TIMEOUT,
-            maxOutputBytes: LEASE_MAX_OUTPUT_BYTES,
+            maxOutputBytes: LEASE_HOLDS_MAX_OUTPUT_BYTES,
             outputMode: "truncate",
           })
           .pipe(Effect.result);

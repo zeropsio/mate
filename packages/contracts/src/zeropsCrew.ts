@@ -1049,7 +1049,7 @@ export const CrewCopyShown = Schema.Struct({
    * `null` where it said they couldn't be read. Absent: the question named none.
    */
   files: Schema.optionalKey(Schema.NullOr(Schema.Array(Schema.String))),
-  /** The question named those files and no work not landed: such work still refuses the removal. */
+  /** The question named no work not landed: such work still refuses the removal. */
   filesOnly: Schema.optionalKey(Schema.Literal(true)),
 });
 export type CrewCopyShown = typeof CrewCopyShown.Type;

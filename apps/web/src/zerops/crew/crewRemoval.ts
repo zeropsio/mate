@@ -69,8 +69,11 @@ export async function removeCrewAsking(
   ) {
     const held = commands.lastFailure()?.copies;
     if (held === undefined || crewCopiesNamed(drops, held)) return "failed";
+    const letGo = crewCopiesLetGo(drops, held, crewmates);
+    // A builder this page doesn't know yet can't be let go here: the refusal says to reload.
+    if (!crewCopiesNamed(letGo, held)) return "failed";
     if (!(await askHeld(leaving, held, "this crew"))) return "kept";
-    drops = crewCopiesLetGo(drops, held, crewmates);
+    drops = letGo;
   }
   return "removed";
 }
@@ -104,7 +107,10 @@ export async function removeCrewmateAsking(
     if (failure?.reason !== "unlanded-commits" || crewmate === undefined) return false;
     // A Mate from before it read a copy's files names none: what the crew's rows say is asked.
     const held =
-      failure.copies ?? (unread && copy === undefined ? [{ handle, files: null }] : undefined);
+      failure.copies ??
+      (unread && copy === undefined
+        ? [{ handle, files: null, ...((crewmate.lane?.ahead ?? 0) > 0 ? { unlanded: true } : {}) }]
+        : undefined);
     if (held !== undefined) {
       if (copy !== undefined && crewCopiesNamed([copy], held)) return false;
       if (!(await askHeld(leaving, held, name))) return false;

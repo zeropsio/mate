@@ -69,7 +69,14 @@ import {
 } from "./decide.step.ts";
 import { deliver, sendTurn, rotateSession, startTask, continueTask } from "./decide.turns.ts";
 import { reviewTask, landPress, landNow, mergeIn } from "./decide.land.ts";
-import { applyHome, portsAtStart, removeLane, requireRemovable, saveHome } from "./decide.home.ts";
+import {
+  applyHome,
+  dropsUnlanded,
+  portsAtStart,
+  removeLane,
+  requireRemovable,
+  saveHome,
+} from "./decide.home.ts";
 import { copyAtHand, copyFailed, setUpCopyAgain } from "./decide.copies.ts";
 import {
   pauseRun,
@@ -1056,10 +1063,6 @@ export const isCopyShown = (member: MemberRecord, shown: CrewCopyShown): boolean
     ? undefined
     : DateTime.toEpochMillis(DateTime.makeUnsafe(shown.startedAt))) === member.lane?.startedAt;
 
-/** Whether a copy let go lets its unlanded work go too: not where the question named files alone. */
-const dropsUnlanded = (shown: CrewCopyShown | undefined): boolean =>
-  shown !== undefined && shown.filesOnly !== true;
-
 /** A page from before removals named the copy: nobody knows what its question showed. */
 const pageOutOfDate = (whose: string): Rejected =>
   new Rejected(
@@ -1086,7 +1089,7 @@ const removeCrew = (
   const unlanded: string[] = [];
   for (const member of members) {
     try {
-      requireRemovable(b, member, dropsUnlanded(letGo(member)));
+      requireRemovable(b, member, letGo(member));
     } catch (error) {
       if (!(error instanceof Rejected) || error.reason !== "unlanded-commits") throw error;
       unlanded.push(
@@ -1113,7 +1116,7 @@ const removeCrewmate = (
   const letGo =
     discardUnlanded && shown !== undefined && isCopyShown(member, shown) ? shown : undefined;
   try {
-    requireRemovable(b, member, dropsUnlanded(letGo));
+    requireRemovable(b, member, letGo);
   } catch (error) {
     if (!discardUnlanded || shown !== undefined) throw error;
     if (!(error instanceof Rejected) || error.reason !== "unlanded-commits") throw error;

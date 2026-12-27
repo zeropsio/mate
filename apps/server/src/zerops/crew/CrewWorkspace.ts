@@ -81,7 +81,7 @@ import {
   git,
   laneStands,
   readStatus,
-  readStatusBeside,
+  readTreeMark,
   script,
   shellVariable,
   statusOf,
@@ -392,25 +392,30 @@ export interface CrewWorkspaceService {
     checked?: ReadonlySet<string>,
   ) => Effect.Effect<SweepOutcome, CrewWorkspaceError>;
   /**
-   * The service or lease the copy's folder stands on, every process working in it stopped first
-   * where `stop` is set, so what is read of it next stays true; none without a folder or a record.
+   * The service or lease the copy's folder stands on; none without a folder or a record. `stop`:
+   * every process working in it is stopped first, and `stoodAs` marks the files it then held, for
+   * {@link cleanup} to find them the same; absent where git can't tell.
    */
   readonly standsOn: (
     key: LaneKey,
     options?: { readonly stop?: boolean },
-  ) => Effect.Effect<Option.Option<string>, CrewWorkspaceError>;
+  ) => Effect.Effect<
+    Option.Option<{ readonly host: string; readonly stoodAs?: string }>,
+    CrewWorkspaceError
+  >;
   /**
    * Finish or *Remove from crew*: a clean lane goes ({@link removeCopy},
    * `branch -D`), or with `goesWithLease` only reads clear; one with unlanded work stays unless
-   * `discard` is set. `filesLetGo`: the files its person let go by name, so any other file keeps
-   * it, `discard` or not; `null`: told nobody can read them, so no file does.
+   * `discard` is set. `stoodAs`: its person let go what it held at that mark ({@link standsOn}), so
+   * a file that came or went since keeps it, `discard` or not; `null`: they were told nobody can
+   * read it, so only commits git can count keep it.
    */
   readonly cleanup: (
     key: LaneKey,
     options?: {
       readonly discard?: boolean | undefined;
       readonly goesWithLease?: boolean;
-      readonly filesLetGo?: ReadonlyArray<string> | null | undefined;
+      readonly stoodAs?: string | null | undefined;
     },
   ) => Effect.Effect<CleanupOutcome, CrewWorkspaceError>;
   /** The explicit *Look for lost crew work* action; never run on its own. */
@@ -1117,26 +1122,33 @@ export const make = Effect.gen(function* () {
         lane.value.host,
         "standsOn",
         `[ -e ${shellQuote(directory)} ] || { printf 'status\\tabsent\\n'; exit 0; }\n` +
-          (options?.stop === true ? stopLaneProcesses(directory) : "") +
+          (options?.stop === true
+            ? stopLaneProcesses(directory) +
+              `mark=; if ${laneStands(seatOfLane(lane.value))}; then ${readTreeMark("mark", { lane: seatOfLane(lane.value) })}fi\n` +
+              `printf 'mark\\t%s\\n' "$mark"\n`
+            : "") +
           `printf 'status\\tstands\\n'\n`,
       );
-      return field(out, "status") === "absent" ? Option.none() : Option.some(lane.value.host);
+      if (field(out, "status") === "absent") return Option.none();
+      const stoodAs = options?.stop === true ? field(out, "mark") : "";
+      return Option.some({ host: lane.value.host, ...(stoodAs ? { stoodAs } : {}) });
     });
 
   const cleanup: CrewWorkspaceService["cleanup"] = (key, options) =>
     Effect.gen(function* () {
       const row = yield* store.requireLane(key.crew, key.handle);
       const branch = `refs/heads/${laneBranch(seatOfLane(row))}`;
-      const letGo = options?.filesLetGo;
+      const stoodAs = options?.stoodAs;
       const lane = { lane: seatOfLane(row) };
       const readChanges =
-        letGo === undefined
+        stoodAs === undefined
           ? options?.discard === true
             ? ""
             : readStatus("changes", lane)
-          : letGo === null
+          : stoodAs === null
             ? ""
-            : readStatusBeside("changes", lane, letGo);
+            : readTreeMark("mark", lane) +
+              `[ "$mark" = ${shellQuote(stoodAs)} ] || changes=changed\n`;
       const out = yield* runLane(
         row.host,
         "cleanup",
@@ -1148,9 +1160,11 @@ export const make = Effect.gen(function* () {
           `dirty=0; [ -z "$changes" ] || dirty=1\n` +
           (options?.discard === true
             ? ""
-            : // No tip while the branch still has a ref: git can't read what it holds.
-              `[ -n "$tip" ] || [ -z "$(${git("integration", ["for-each-ref", branch])} 2>&1)" ] || exit 1\n` +
-              `[ -z "$tip" ] || unlanded=$(${git("integration", unlandedCount(seatOfLane(row)))}) || exit 1\n`) +
+            : stoodAs === null
+              ? `[ -z "$tip" ] || unlanded=$(${git("integration", unlandedCount(seatOfLane(row)))}) || unlanded=0\n`
+              : // No tip while the branch still has a ref: git can't read what it holds.
+                `[ -n "$tip" ] || [ -z "$(${git("integration", ["for-each-ref", branch])} 2>&1)" ] || exit 1\n` +
+                `[ -z "$tip" ] || unlanded=$(${git("integration", unlandedCount(seatOfLane(row)))}) || exit 1\n`) +
           `if [ "$dirty" = 1 ] || [ "$unlanded" -gt 0 ]; then printf 'status\\tkept\\nunlanded\\t%s\\ndirty\\t%s\\n' "$unlanded" "$dirty"; exit 0; fi\n` +
           (options?.goesWithLease === true
             ? `printf 'status\\tclear\\n'\n`

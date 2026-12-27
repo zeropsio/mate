@@ -501,7 +501,7 @@ export function crewCopiesLetGo(
     const crewmate = crewmates.find((row) => row.handle === handle);
     if (before === undefined && crewmate === undefined) return [];
     const { filesOnly, ...copy } = before ?? { ...crewCopyShown(crewmate!), filesOnly: true };
-    const onlyFiles = filesOnly === true && files !== null && unlanded !== true;
+    const onlyFiles = filesOnly === true && unlanded !== true;
     return [{ ...copy, files, ...(onlyFiles ? { filesOnly: true as const } : {}) }];
   });
   return [...named.filter((copy) => !asked.some(({ handle }) => handle === copy.handle)), ...asked];
@@ -523,14 +523,19 @@ export const crewCopiesNamed = (
       : files.every((file) => copy.files?.includes(file) === true);
   });
 
-/** Each copy Remove crew's question named, once: what an unread one holds goes unknown. */
+/**
+ * Each copy Remove crew's question named, once: what an unread one holds goes unknown, its work not
+ * landed only where the question named some.
+ */
 export const crewDropsLetGo = (
   drops: ReadonlyArray<CrewDroppedWork>,
 ): ReadonlyArray<CrewCopyShown> =>
   [...new Set(drops.map((drop) => drop.copy.handle))].map((handle) => {
     const own = drops.filter((drop) => drop.copy.handle === handle);
     const { copy } = own[0]!;
-    return own.some((drop) => drop.unread === true) ? { ...copy, files: null } : copy;
+    if (!own.some((drop) => drop.unread === true)) return copy;
+    const work = own.some((drop) => drop.unread !== true);
+    return { ...copy, files: null, ...(work ? {} : { filesOnly: true as const }) };
   });
 
 /**
@@ -561,10 +566,10 @@ export function crewWorkDroppedWithCrew(
       name: title,
       copy,
     }));
-    // What a copy nobody can read holds is no part of its pieces: it is named beside them.
-    if (unread.has(handle)) return [...pieces, { kind: "copy", name, copy, unread: true }];
-    if (pieces.length > 0) return pieces;
-    return (lane?.ahead ?? 0) > 0 ? [{ kind: "copy", name, copy }] : [];
+    const work: ReadonlyArray<CrewDroppedWork> =
+      pieces.length === 0 && (lane?.ahead ?? 0) > 0 ? [{ kind: "copy", name, copy }] : pieces;
+    // What a copy nobody can read holds is no part of its work: it is named beside it.
+    return unread.has(handle) ? [...work, { kind: "copy", name, copy, unread: true }] : work;
   });
 }
 
