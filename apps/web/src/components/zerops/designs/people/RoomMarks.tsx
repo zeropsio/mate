@@ -32,6 +32,7 @@ import {
   useRef,
   useState,
   type CSSProperties,
+  type Ref,
   type RefObject,
 } from "react";
 
@@ -67,6 +68,7 @@ import { wordsAfterOwn, wordsTakenLine, wordsTakenOver, type OwnWords } from "./
 import {
   hereChanges,
   laidOf,
+  CHOICE_IDS_MOST,
   laidSaid,
   MAX_TYPED,
   seatNames,
@@ -149,8 +151,16 @@ function namedHere(
     const named = n ?? (last && last.mark === mark && mark !== "" ? last.n : null);
     return named === null ? null : ({ ...elements, n: named } as T);
   };
-  const nowSel = name("sel", sel);
+  // A choice said by ids is named by them: its text may not be here yet, its elements are.
+  const byIds = sel?.i?.map((id) => nodeOfId(store, sel.s, id));
+  const nowSel =
+    sel && byIds?.every((node) => node !== null)
+      ? { ...sel, n: byIds as ReadonlyArray<NodeId> }
+      : name("sel", sel);
+  // One not named here yet (a thing just made that this page does not hold) is kept without
+  // elements: its text is said, and what stands in for the thing wears the outline.
   if (nowSel) here.sel = nowSel;
+  else if (sel) here.sel = { ...sel, n: [] };
   const nowTyping = name("typing", typing);
   if (nowTyping) here.typing = nowTyping;
   const nowDrag = name("drag", drag);
@@ -400,6 +410,7 @@ export function useSayHere(room: DesignRoom | undefined, stage: HTMLElement | nu
                 s: selection.screen,
                 n: selection.nodes.slice(0, 24),
                 ...markOf(store, selection.screen),
+                ...idsOf(store, selection.screen, selection.nodes),
               }
             : null,
         typing:
@@ -630,6 +641,13 @@ export function useSayHere(room: DesignRoom | undefined, stage: HTMLElement | nu
   }, [tell, store]);
 }
 
+/** A few chosen elements' ids, so another page names them before it holds this text. */
+const idsOf = (store: DesignSessionStore, screen: string, nodes: ReadonlyArray<NodeId>) => {
+  if (nodes.length > CHOICE_IDS_MOST) return {};
+  const ids = nodes.map((node) => idOfNode(store, screen, node));
+  return ids.every((id) => id !== null) ? { i: ids as ReadonlyArray<string> } : {};
+};
+
 /** The mark of the screen's text its elements are named in now. */
 const markOf = (store: DesignSessionStore, screen: string) => {
   const text = store.getState().files.get(screen)?.text;
@@ -794,11 +812,14 @@ function useBoxes(
   nodes: ReadonlyArray<NodeId>,
   /** Asked again whenever this changes too: the words typed in them. */
   again = "",
-): ReadonlyArray<Box> {
+): ReadonlyArray<Measured> {
   const store = useDesignSessionStore();
   const drawn = useDesignSession((s) => (screen === null ? 0 : (s.drawn.get(screen) ?? 0)));
   const key = screen === null || nodes.length === 0 ? "" : `${screen}\n${nodes.join("\n")}`;
-  const [boxes, setBoxes] = useState<{ readonly key: string; readonly boxes: ReadonlyArray<Box> }>({
+  const [boxes, setBoxes] = useState<{
+    readonly key: string;
+    readonly boxes: ReadonlyArray<Measured>;
+  }>({
     key: "",
     boxes: [],
   });
@@ -813,7 +834,16 @@ function useBoxes(
         .wake(page)
         .then((port) => port?.looks(named))
         .then((looks) => {
-          if (live && looks) setBoxes({ key, boxes: looks.map((look) => look.box) });
+          if (live && looks)
+            setBoxes({
+              key,
+              boxes: looks.map((look) => ({
+                ...look.box,
+                node: look.node,
+                left: Number.parseFloat(look.style.left ?? ""),
+                top: Number.parseFloat(look.style.top ?? ""),
+              })),
+            });
         });
     ask();
     // Moved elements ease to their place: asked again once they stand there.
@@ -826,7 +856,35 @@ function useBoxes(
   return boxes.key === key ? boxes.boxes : NO_BOXES;
 }
 
-const NO_BOXES: ReadonlyArray<Box> = [];
+const NO_BOXES: ReadonlyArray<Measured> = [];
+
+/** An element's box as this canvas's frame measured it, with its `left` and `top` then. */
+interface Measured extends Box {
+  readonly node: NodeId;
+  readonly left: number;
+  readonly top: number;
+}
+
+/**
+ * Where a measured element stands with values somebody's hand gives it now (`RoomLook`): their
+ * size as said, moved by what their `left` and `top` moved since it was measured.
+ */
+const lookedBox = (measured: Measured, values: RoomValues | undefined): Box => {
+  const number = (name: string) => Number.parseFloat(values?.[name] ?? "");
+  const width = number("width");
+  const height = number("height");
+  const left = number("left");
+  const top = number("top");
+  return {
+    x:
+      measured.x +
+      (Number.isFinite(left) && Number.isFinite(measured.left) ? left - measured.left : 0),
+    y:
+      measured.y + (Number.isFinite(top) && Number.isFinite(measured.top) ? top - measured.top : 0),
+    width: Number.isFinite(width) ? width : measured.width,
+    height: Number.isFinite(height) ? height : measured.height,
+  };
+};
 
 /** What others let go stands here this long at most, waiting for their change to arrive. */
 const LOOK_STANDS_MS = 10_000;
@@ -1062,11 +1120,12 @@ function MadeOnce({ made, person }: { readonly made: RoomMade; readonly person: 
       {made.m.map((one) =>
         held.has(one.i) ? null : (
           <StandIn
+            chosen={person.here.sel?.s === made.s && person.here.sel.n.length === 0}
+            hue={personHue(person)}
             key={one.i}
             one={one}
             place={place}
             standIns={standIns}
-            hue={personHue(person)}
           />
         ),
       )}
@@ -1079,7 +1138,10 @@ function StandIn({
   place,
   standIns,
   hue,
+  chosen,
 }: {
+  /** It is what the person has chosen: their outline is on it, moving with it. */
+  readonly chosen: boolean;
   readonly one: RoomMade["m"][number];
   readonly place: { readonly x: number; readonly y: number };
   readonly standIns: Map<string, (values: RoomValues) => void>;
@@ -1122,15 +1184,14 @@ function StandIn({
   );
   return (
     <div
-      className="pointer-events-none absolute top-0 left-0 overflow-hidden"
+      className={`pointer-events-none absolute top-0 left-0 overflow-hidden ${chosen ? "ring-2 ring-person-to" : ""}`}
       ref={element}
       style={
         {
           ...worldBox({ x: place.x + x, y: place.y + y, width, height }),
           // Too big to say: a calm plain box in its place, in their colour.
-          ...(one.v === undefined
-            ? { outline: "1px solid var(--color-person-to)", "--person-hue": hue }
-            : style),
+          "--person-hue": hue,
+          ...(one.v === undefined ? { outline: "1px solid var(--color-person-to)" } : style),
         } as CSSProperties
       }
     >
@@ -1187,10 +1248,19 @@ function useGone(person: RoomPerson) {
  * older, so a change arriving under them never steps back; a while at most. Broken off, they go
  * back calmly. Nothing where this person's own hand is, nor on a page that is a picture now.
  */
-function useLooked(person: RoomPerson) {
+function useLooked(
+  person: RoomPerson,
+  /** Their outline and name, drawn from the same values at every frame: frame and thing are one. */
+  follow: (values: ReadonlyMap<NodeId, RoomValues>) => void,
+) {
   const store = useDesignSessionStore();
   const standIns = use(StandInsContext);
   const look = person.here.look ?? null;
+  // The outline as this render measured it: the frame loop runs across renders.
+  const following = useRef(follow);
+  useLayoutEffect(() => {
+    following.current = follow;
+  });
   type Shown = {
     /** Each gesture its own: one let go stands until its change is in while the next goes. */
     who: string;
@@ -1211,9 +1281,16 @@ function useLooked(person: RoomPerson) {
     kept: boolean;
     frame: number;
     /** Let go and played out: its last values stand until its change is here, or a while. */
-    standing: { readonly marks: Set<string>; readonly timer: ReturnType<typeof setTimeout> } | null;
+    standing: {
+      readonly marks: Set<string>;
+      readonly timer: ReturnType<typeof setTimeout>;
+      /** This page holds it: the frame's drawn count then; it goes once the frame has drawn it. */
+      held: number | null;
+    } | null;
     /** Texts they said while the gesture went: made on, never holding it. */
     during: Set<string>;
+    /** What it shows on this page now, by element. */
+    looks: Record<NodeId, RoomValues>;
   };
   const shown = useRef<Shown | null>(null);
   const all = useRef(new Set<Shown>());
@@ -1229,6 +1306,16 @@ function useLooked(person: RoomPerson) {
     tell(one, { moves: {}, ...(ease ? { ease: true } : {}) });
     all.current.delete(one);
     if (shown.current === one) shown.current = null;
+    one.looks = {};
+    followAll();
+  };
+  /** Their outline from every look of theirs still shown, a later one's values over an earlier one's. */
+  const followAll = () => {
+    const merged = new Map<NodeId, RoomValues>();
+    for (const one of all.current)
+      for (const [node, values] of Object.entries(one.looks))
+        merged.set(node, { ...merged.get(node), ...values });
+    following.current(merged);
   };
   /**
    * The values at a place among those said, on the elements as this page names them now, and on
@@ -1246,6 +1333,8 @@ function useLooked(person: RoomPerson) {
       if (node !== "" && !mine.has(node)) looks[node] = values[index]!;
     }
     tell(one, { moves: {}, looks });
+    one.looks = looks;
+    followAll();
   };
   /** Let go: its last values stand until this page's text is one said since they were let go. */
   const land = (one: Shown, mark: string | undefined) => {
@@ -1256,6 +1345,7 @@ function useLooked(person: RoomPerson) {
     one.standing = {
       marks: new Set(mark === undefined || one.during.has(mark) ? [] : [mark]),
       timer: setTimeout(() => stop(one, true), LOOK_STANDS_MS),
+      held: null,
     };
     if (shown.current === one) shown.current = null;
   };
@@ -1270,7 +1360,12 @@ function useLooked(person: RoomPerson) {
   useEffect(
     () =>
       store.subscribe((state, previous) => {
-        if (state.files === previous.files && state.handLook === previous.handLook) return;
+        if (
+          state.files === previous.files &&
+          state.handLook === previous.handLook &&
+          state.drawn === previous.drawn
+        )
+          return;
         const own = state.handLook;
         for (const one of all.current) {
           if (!one.standing) continue;
@@ -1284,8 +1379,13 @@ function useLooked(person: RoomPerson) {
                 one.i ? (nodeOfId(store, one.s, one.i[index]!) ?? "") : one.n[index]!,
               ),
             );
-          if (holds || hers) stop(one, false);
-          else if (state.files !== previous.files) show(one, one.said.length - 1);
+          // Held: it goes once the frame has drawn that page, its values then the page's own, so
+          // nothing moves at the hand-over; hers: at once.
+          const drawn = state.drawn.get(one.s) ?? 0;
+          if (hers || (one.standing.held !== null && drawn > one.standing.held)) stop(one, false);
+          else if (holds) one.standing.held ??= drawn;
+          if (state.files !== previous.files && all.current.has(one))
+            show(one, one.said.length - 1);
         }
       }),
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- the store's own subscription
@@ -1322,6 +1422,7 @@ function useLooked(person: RoomPerson) {
         frame: 0,
         standing: null,
         during: new Set(),
+        looks: {},
       };
       shown.current = one;
       all.current.add(one);
@@ -1551,16 +1652,20 @@ function HeldBy({
   words,
   at,
   lane,
+  ref,
 }: {
   readonly person: RoomPerson;
   readonly words: string;
   readonly at: { readonly x: number; readonly y: number };
   /** Its place among plates over the same element: each above the one before (`heldLanes`). */
   readonly lane: number;
+  /** Moved with a look as it plays (`useLooked`). */
+  readonly ref?: Ref<HTMLDivElement>;
 }) {
   return (
     <div
       className="pointer-events-none absolute top-0 left-0"
+      ref={ref}
       style={{ ...worldPoint(at.x, at.y), "--person-hue": personHue(person) } as CSSProperties}
     >
       <div className="pb-1" style={{ transform: `translateY(${String(-100 * (lane + 1))}%)` }}>
@@ -1642,8 +1747,20 @@ const PersonElements = memo(function PersonElements({
   const hue = { "--person-hue": personHue(person) } as CSSProperties;
   const first = selected[0];
   const held = useRef<HTMLDivElement>(null);
+  const rings = useRef<Array<HTMLDivElement | null>>([]);
+  const named = useRef<HTMLDivElement>(null);
   useCarried(person, held, setCarried, first ? `${first.x},${first.y}` : "");
-  useLooked(person);
+  useLooked(person, (values) => {
+    if (!selPlace) return;
+    for (const [index, measured] of selected.entries()) {
+      const box = lookedBox(measured, values.get(measured.node));
+      const at = { ...box, x: selPlace.x + box.x, y: selPlace.y + box.y };
+      const ring = rings.current[index];
+      if (ring) Object.assign(ring.style, worldBox(at));
+      if (index === 0 && named.current && !typed[0])
+        Object.assign(named.current.style, worldPoint(at.x, at.y));
+    }
+  });
   useGone(person);
   return (
     <div className="pointer-events-none absolute inset-0" ref={held}>
@@ -1652,6 +1769,9 @@ const PersonElements = memo(function PersonElements({
             <div
               className="pointer-events-none absolute top-0 left-0 ring-2 ring-person-to"
               key={`sel-${index}`}
+              ref={(ring) => {
+                rings.current[index] = ring;
+              }}
               style={{
                 ...worldBox({ ...box, x: selPlace.x + box.x, y: selPlace.y + box.y }),
                 ...hue,
@@ -1671,6 +1791,7 @@ const PersonElements = memo(function PersonElements({
           at={{ x: selPlace.x + first.x, y: selPlace.y + first.y }}
           lane={lane}
           person={person}
+          ref={named}
           words={person.name}
         />
       ) : null}

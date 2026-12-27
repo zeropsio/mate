@@ -211,6 +211,17 @@ export interface RoomElements {
   readonly h?: string;
 }
 
+/**
+ * What a person has chosen: its elements' ids too (`i`, in `n`'s order) where there are few, so
+ * another page names them before it holds the text they were named in.
+ */
+export interface RoomChoice extends RoomElements {
+  readonly i?: ReadonlyArray<string>;
+}
+
+/** The most elements of a choice said by their ids too. */
+export const CHOICE_IDS_MOST = 4;
+
 /** Elements a person drags, and how far from where they stand, in their screen's own pixels. */
 export interface RoomCarry extends RoomElements {
   readonly x: number;
@@ -256,7 +267,7 @@ export interface RoomHere {
   readonly p?: RoomPointer | null;
   /** Where they look, so that whoever follows them looks there too. */
   readonly v?: RoomView | null;
-  readonly sel?: RoomElements | null;
+  readonly sel?: RoomChoice | null;
   readonly typing?: RoomTyping | null;
   /** What they drag while it goes: the others see it travel before the change arrives. */
   readonly drag?: RoomCarry | null;
@@ -564,6 +575,17 @@ function readElements(value: unknown): RoomElements | null {
   return s === null ? null : h === null ? { s, n } : { s, n, h };
 }
 
+function readChoice(value: unknown): RoomChoice | null {
+  const elements = readElements(value);
+  if (elements === null || !isRecord(value) || !Array.isArray(value.i)) return elements;
+  const i = value.i.map((id) => short(id, 128));
+  return i.length === elements.n.length &&
+    i.length <= CHOICE_IDS_MOST &&
+    i.every((id) => id !== null)
+    ? { ...elements, i: i as ReadonlyArray<string> }
+    : elements;
+}
+
 function readCarry(value: unknown): RoomCarry | null {
   const elements = readElements(value);
   const x = isRecord(value) ? number(value.x) : null;
@@ -603,7 +625,7 @@ export function readHere(value: Readonly<Record<string, unknown>>): RoomHere {
   if (p) here.p = p;
   const v = readView(value.v);
   if (v) here.v = v;
-  const sel = readElements(value.sel);
+  const sel = readChoice(value.sel);
   if (sel) here.sel = sel;
   const typing = readTyping(value.typing);
   if (typing) here.typing = typing;

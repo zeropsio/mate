@@ -1415,7 +1415,7 @@ function frameRuntime(
     // A changed look eases from the old values, when the pointer gets there.
     const when = new Map(plans.map((plan) => [plan.element, plan.at]));
     for (const { element, before: was } of log.changed) {
-      if (!element.isConnected) continue;
+      if (!element.isConnected || carriedStyle.has(element)) continue;
       const now = easedOf(element);
       const from: Record<string, string> = {};
       const to: Record<string, string> = {};
@@ -1459,7 +1459,9 @@ function frameRuntime(
         parent = parent.parentElement;
       }
       moved.set(element, { dx, dy });
-      if (carried || getComputedStyle(element).transform !== "none") continue;
+      // Somebody's hand shows it (`carried`): it stands where they hold it, no easing of its own.
+      if (carried || carriedStyle.has(element) || getComputedStyle(element).transform !== "none")
+        continue;
       element.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "none" }], {
         duration: 240,
         easing: EASE,
