@@ -5254,6 +5254,22 @@ const count = (text: string, part: string) => text.split(part).length - 1;
 const leadSays = (w: CrewWorld, handle: string, text: string) =>
   w.tool("lead", { tool: "message", input: { handle, text } });
 
+// witness: apps/server/src/zerops/crew/engine/decide.tools.ts | const piece = open ?? starting; → const piece = open;
+it("CD-STARTINGHEARS: The lead's message to a crewmate whose piece is just starting, its copy still being made ready, waits for that piece's first turn, which reads it once; breaks: the lead is told the crewmate has no open piece and to give it one, seconds before its piece starts, and its words are lost or a second piece is proposed", () => {
+  const w = leadRun(writer("frontend"));
+  newTask(w, "frontend", "Other");
+  leadSays(w, "frontend", "Use the shared tsconfig.");
+  const refused = w.reply()?.isError === true;
+  const early = w.turns("frontend");
+  w.start("frontend");
+  expect([
+    refused,
+    early,
+    w.turns("frontend"),
+    count(turnWords(w, "frontend").join("\n"), "Use the shared tsconfig."),
+  ]).toEqual([false, [], ["task"], 1]);
+});
+
 const pause = (w: CrewWorld) => {
   w.press({ _tag: "pause", runId: w.state.run!.id });
   w.quiet();

@@ -36,6 +36,7 @@ import {
   REFUSALS_KEPT,
   takingLanded,
   tasksInOrder,
+  tasksOf,
   type CrewState,
   type MemberRecord,
   type TaskRecord,
@@ -855,7 +856,7 @@ const edit = (b: Builder, input: CrewEditInput): void => {
 /**
  * `crew_message`: the lead's words on a crewmate's open piece, as the person's message reaches it:
  * into its running turn, or carrying the piece on. A piece a person stopped keeps the words for the
- * turn a person starts.
+ * turn a person starts; one just starting, for its first turn.
  */
 const messageCrewmate = (b: Builder, lead: MemberRecord, input: CrewMessageInput): void => {
   const handle = input.handle.replace(/^@/u, "");
@@ -864,17 +865,24 @@ const messageCrewmate = (b: Builder, lead: MemberRecord, input: CrewMessageInput
   if (member.handle === lead.handle) return replyError(b, "You can't message yourself.");
   if (input.text.trim() === "") return replyError(b, "Say something to send.");
   const open = openTaskOf(b.state, handle);
-  if (open === undefined) {
+  const starting = tasksOf(b.state, handle).find((task) => task.starting !== null);
+  const piece = open ?? starting;
+  if (piece === undefined) {
     return replyError(b, `@${handle} has no open piece: give it one with crew_propose.`);
   }
-  const sent = messageCard(open, lead.handle, input.text);
-  if (personStopped(open)) {
+  const sent = messageCard(piece, lead.handle, input.text);
+  if (open === undefined || personStopped(open)) {
     b.emit({
       _tag: "CrewmateUpdated",
       handle,
-      set: { kept: [...(member.kept ?? []), { taskId: open.id, text: sent.text }] },
+      set: { kept: [...(member.kept ?? []), { taskId: piece.id, text: sent.text }] },
     });
-    return replyText(b, `${personStoppedWords(open)} @${handle} reads your message then.`);
+    return replyText(
+      b,
+      open === undefined
+        ? `Piece ${piece.number} is starting: @${handle} reads your message with its first turn.`
+        : `${personStoppedWords(open)} @${handle} reads your message then.`,
+    );
   }
   const kept = `@${handle}'s turns are held now: it reads your message with its next turn on piece ${open.number}.`;
   // The lead's words are the crew's, whoever the turn they join runs for.
