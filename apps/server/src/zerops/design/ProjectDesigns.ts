@@ -4753,11 +4753,11 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         change.files.every(({ ops }) => ops === undefined)
       )
         return;
-      // Deleted whole: its save says so, and by whom.
-      if (
-        change.files.some(({ path: file, content }) => file === MANIFEST_FILE && content === null)
-      )
-        return lookNow(name);
+      // Deleted whole: its save says so, and by whom, and the folder goes by it. Its steps are
+      // heard as any other's: every canvas is told of each, held or let go.
+      const whole = change.files.some(
+        ({ path: file, content }) => file === MANIFEST_FILE && content === null,
+      );
       const folder = folderOf(name);
       const hand = (by: DesignChangeDown["files"][number]["by"]): DesignBy =>
         by === undefined
@@ -4798,6 +4798,10 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
             theirs: [...record.theirs, ...fresh],
             clock: Math.max(record.clock, change.seq),
           };
+          if (whole) {
+            yield* keepRecord(name, record);
+            return true;
+          }
           const put = yield* putDown(
             name,
             ours,
@@ -4823,7 +4827,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       // Written over meanwhile: the next save brings it.
       if (!written) return;
       heardFrom.set(sender, Math.max(change.seq, heardFrom.get(sender) ?? 0));
-      if (behind) lookNow(name);
+      if (behind || whole) lookNow(name);
     });
 
   const relook = Effect.sync(() => {
