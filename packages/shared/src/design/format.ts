@@ -950,7 +950,12 @@ export const layDesign = (input: {
     if (!rows.has(last)) order.push(last);
     rows.set(last, [
       ...(rows.get(last) ?? []),
-      ...startFirst(loose).map((file) => ({ file, n: Number.POSITIVE_INFINITY })),
+      // The start page without a row (the blank page a design is started on) keeps the front of
+      // the row the pages written after it join, never pushed to its end.
+      ...startFirst(loose).map((file) => ({
+        file,
+        n: isStartPage(file) ? Number.NEGATIVE_INFINITY : Number.POSITIVE_INFINITY,
+      })),
     ]);
   }
   for (const at of order) {
