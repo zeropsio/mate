@@ -45,6 +45,7 @@
  *   matched nothing, a job the Mate stopped, one that reported it failed —
  *   which stand red while it runs and quiet once it ended well (K9);
  *   `?ends=stopped` ends any run by the person's Stop instead, with no answer;
+ * - `?closed` a run whose engine hands over no running call: the slot says Thinking through them;
  * - `?pictures` a settled check in the browser keeps its picture, as a real one does;
  * - `?speed=<x>` plays faster or slower, `?at=<s>` starts that far in;
  * - `?script=design` a turn that draws in the Mate's design, at a real turn's length: thoughts
@@ -323,8 +324,6 @@ interface Run {
   readonly askPanel?: { readonly by: string | undefined };
   /** What stands above its ask in place of the earlier exchange, made as the run is drawn. */
   readonly before?: () => ReadonlyArray<TimelineEntry>;
-  /** Its open calls are the engine's live calls, as a Mate's engine hands them: the slot holds them. */
-  readonly openCalls?: true;
 }
 
 /** A step and a run of the harness, for the runs other files script (`liveDesign.fixtures`). */
@@ -701,7 +700,6 @@ const CHECKS: Run = {
   write: 47,
   end: 48.5,
   answer: "The frame page holds at every width.",
-  openCalls: true,
 };
 
 /**
@@ -2563,7 +2561,7 @@ function Pane() {
       ...(drew === undefined ? {} : { drew }),
     });
     const live = runningTurnId === null ? undefined : cards[runningTurnId];
-    if (!RUN.openCalls || live === undefined) return cards;
+    if (params.has("closed") || live === undefined) return cards;
     return { ...cards, [runningTurnId!]: { ...live, liveCalls: openCalls(entries) } };
   }, [entries, ended, runningTurnId, latestTurn, step]);
   const dock = useMemo(
