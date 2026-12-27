@@ -7776,6 +7776,12 @@ it("CD-FILESONLY: A yes that named a copy's files alone, or that nobody can read
   unread.state = stood;
   unread.press({ ...drop, copy: { ...told, files: [] } });
   expect(unread.rejection()).toBe("unlanded-commits");
+  const named = new CrewWorld();
+  named.state = stood;
+  named.press({ ...drop, copy: { ...told, files: ["cart.ts"] } });
+  expect(named.pending("crew.lane.remove", "backend")?.payload).toMatchObject({
+    letGo: ["cart.ts"],
+  });
   unread.press({ ...drop, copy: told });
   expect(unread.pending("crew.lane.remove", "backend")?.payload).toMatchObject({
     discardUnlanded: false,

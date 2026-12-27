@@ -282,7 +282,7 @@ it("CA-ASKEDALREADY: A refusal that names only what the press let go is not aske
   ]).toEqual([true, true, false, false, false, false, false]);
 });
 
-// witness: packages/client-runtime/src/zerops/crew/phrases.ts | ...(lists.length === 0 ? {} : { description: lists.join("\n\n") }), → ...{},
+// witness: packages/client-runtime/src/zerops/crew/phrases.ts | ...(many ? { description: lists.join("\n\n") } : {}), → ...{},
 it("CA-HELDCOPIES: The question of a removal names each copy's files, every one where they are many, says which nobody could read, and names the work not in the Mate's code beside them; breaks: Drop is pressed without the uploads it deletes", () => {
   expect(
     crewRemoveHeldConfirm([{ name: "Uno", files: ["uploads/", "dev.db"] }], "Uno", "Opal"),
@@ -295,9 +295,22 @@ it("CA-HELDCOPIES: The question of a removal names each copy's files, every one 
       "Uno's copy holds dev.db, dev.db-shm and 2 others, saved nowhere else. Drop them and remove Uno?",
     description: "dev.db\ndev.db-shm\ndev.db-wal\nuploads/",
   });
+  // Several copies' few names together would fill the screen.
   expect(
-    crewRemoveHeldConfirm([many, { name: "Lea", files: ["a"] }], "this crew", "Opal").description,
-  ).toBe("Uno's copy:\ndev.db\ndev.db-shm\ndev.db-wal\nuploads/");
+    crewRemoveHeldConfirm(
+      [
+        { name: "Lea", files: ["a", "b"], unlanded: true },
+        { name: "Dov", files: null },
+        { name: "Uno", files: ["c", "d"] },
+      ],
+      "this crew",
+      "Opal",
+    ),
+  ).toEqual({
+    title:
+      "Lea's and Uno's copies hold work saved nowhere else. Dov's copy of the code can't be read, so what it holds isn't known. Drop them and remove this crew?",
+    description: "Lea's copy:\na\nb\nwork that isn't in Opal's code\n\nUno's copy:\nc\nd",
+  });
   expect(
     crewRemoveHeldConfirm(
       [

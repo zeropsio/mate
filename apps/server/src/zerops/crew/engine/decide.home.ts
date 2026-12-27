@@ -250,8 +250,10 @@ export const requireRemovable = (
   const input = b.envelope.input;
   const gone = input._tag === "Press" && input.door.endedCopies?.includes(member.handle);
   const unlanded = (member.lane?.stats?.ahead ?? 0) > 0;
-  // A yes to a copy nobody could read lets that go, not the work the crew knows it has.
-  const unread = isCopyUnread(b.state, member.handle) && letGo?.files !== null;
+  // A yes to a copy nobody could read, or to files read in it since, lets that go, not the work the
+  // crew knows it has.
+  const unread =
+    isCopyUnread(b.state, member.handle) && letGo?.files !== null && !letGo?.files?.length;
   if ((unread || unlanded) && !dropsUnlanded(letGo) && !gone) {
     throw new Rejected(
       "unlanded-commits",

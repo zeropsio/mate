@@ -24,10 +24,13 @@ it("CM-SAVETEMP: Two sweeps on one service that write the crew's save at once ea
 });
 
 // witness: apps/server/src/zerops/crew/CrewWorkspace.ts | stopLaneProcesses(laneDirectory(seat)) + → "" +
-it("CM-COPYGONE: What still runs in a copy is stopped before the copy goes; breaks: a dev server left on writes files back, half the copy stays, and the next run gives its builder that half", () => {
+it("CM-COPYGONE: What still runs in a copy is stopped before the copy goes, and the copy leaves its place in one step; breaks: a dev server left on writes files back, half the copy stays, and the next run gives its builder that half", () => {
   const removal = removeCopy({ crew: "crew1", handle: "ada" });
   const stopped = removal.indexOf("kill -s TERM $running");
   expect(removal).toContain('lane="$(pwd -P)/.crew/crew1-ada"');
   expect(stopped).toBeGreaterThan(0);
-  expect(removal.indexOf("worktree prune")).toBeGreaterThan(stopped);
+  const moved = removal.search(/mv \S*\.crew\/crew1-ada\S* \S*\.crew\/\.gone-crew1-ada/u);
+  expect(moved).toBeGreaterThan(stopped);
+  expect(removal).not.toMatch(/rm -rf \S*\.crew\/crew1-ada/u);
+  expect(removal.indexOf("worktree prune")).toBeGreaterThan(moved);
 });

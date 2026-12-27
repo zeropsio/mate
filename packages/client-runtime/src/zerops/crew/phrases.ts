@@ -1560,7 +1560,8 @@ export const crewRemoveQuestion = (input: {
 /**
  * What a removal deletes with the copies of the code that hold it, asked before anything goes: the
  * files saved nowhere else, or that nobody could read them (`null`). Where the question itself is too
- * short for every name, its description lists them all: a yes covers each. `leaves`: who is removed.
+ * short for every name of every copy, its description lists them all: a yes covers each. `leaves`: who
+ * is removed.
  */
 export function crewRemoveHeldConfirm(
   copies: ReadonlyArray<{
@@ -1572,19 +1573,36 @@ export function crewRemoveHeldConfirm(
   mateName: string,
 ): { readonly title: string; readonly description?: string } {
   const theirs = `work that isn't in ${crewPossessive(mateName)} code`;
-  const held = copies.map(({ name, files, unlanded }) =>
-    files === null
-      ? `${crewPossessive(name)} copy of the code can't be read, so what it holds isn't known${
-          unlanded === true ? `, and it has ${theirs}` : ""
-        }.`
-      : `${crewPossessive(name)} copy holds ${listSome(files)}, saved nowhere else${
-          unlanded === true ? `, and ${theirs}` : ""
-        }.`,
+  const named = copies.flatMap(({ name, files, unlanded }) =>
+    files === null ? [] : [{ whose: crewPossessive(name), files, unlanded }],
   );
-  const lists = copies.flatMap(({ name, files }) =>
-    files === null || listSome(files) === listWords(files)
-      ? []
-      : [[...(copies.length > 1 ? [`${crewPossessive(name)} copy:`] : []), ...files].join("\n")],
+  const many = named.reduce((sum, { files }) => sum + files.length, 0) > 3;
+  // Several copies' names together would fill the screen: the question says whose, the list what.
+  const together = many && named.length > 1;
+  const held = [
+    ...(together
+      ? [`${listWords(named.map(({ whose }) => whose))} copies hold work saved nowhere else.`]
+      : named.map(
+          ({ whose, files, unlanded }) =>
+            `${whose} copy holds ${listSome(files)}, saved nowhere else${
+              unlanded === true ? `, and ${theirs}` : ""
+            }.`,
+        )),
+    ...copies
+      .filter(({ files }) => files === null)
+      .map(
+        ({ name, unlanded }) =>
+          `${crewPossessive(name)} copy of the code can't be read, so what it holds isn't known${
+            unlanded === true ? `, and it has ${theirs}` : ""
+          }.`,
+      ),
+  ];
+  const lists = named.map(({ whose, files, unlanded }) =>
+    [
+      ...(together ? [`${whose} copy:`] : []),
+      ...files,
+      ...(together && unlanded === true ? [theirs] : []),
+    ].join("\n"),
   );
   const things = copies.reduce(
     (sum, { files, unlanded }) => sum + (files?.length ?? 1) + (unlanded === true ? 1 : 0),
@@ -1592,7 +1610,7 @@ export function crewRemoveHeldConfirm(
   );
   return {
     title: `${held.join(" ")} Drop ${oneOrMany(things, "it", "them")} and remove ${leaves}?`,
-    ...(lists.length === 0 ? {} : { description: lists.join("\n\n") }),
+    ...(many ? { description: lists.join("\n\n") } : {}),
   };
 }
 

@@ -567,12 +567,24 @@ it.effect(
         `?? ${path}/"my dir/"`,
         `?? ${path}/"\\305\\276lu\\305\\245.txt"`,
         `R  ${path}/old.yaml -> new.yaml`,
+        // As git writes them: a name with a space is quoted.
+        `RM ${path}/mapping.csv -> "EUR -> USD.csv"`,
+        `R  ${path}/"a -> \\"b" -> c.csv`,
         `${path}/dev.db`,
       ];
       const zcp = heldAnswering("9.796.0", JSON.stringify({ holds }));
       expect(yield* (yield* zcp.cli).leaseHolds({ host: "appdev", leased: false, path })).toEqual({
         outcome: "holds",
-        files: ["k.yaml", "zerops.yaml", "my dir/", "žluť.txt", "new.yaml", "dev.db"],
+        files: [
+          "k.yaml",
+          "zerops.yaml",
+          "my dir/",
+          "žluť.txt",
+          "new.yaml",
+          "EUR -> USD.csv",
+          "c.csv",
+          "dev.db",
+        ],
       });
     }),
 );

@@ -207,14 +207,15 @@ const decodeHoldsAnswer = Schema.decodeUnknownOption(
 
 /**
  * A file `lease holds` names, by its path in the copy's `folder`. zcp writes a new or changed file
- * after git's two status letters, a renamed one as `old -> new`, an ignored one bare.
+ * after git's two status letters, a renamed one as `old -> new`, an ignored one bare. Git quotes each
+ * name that holds a space, so the first arrow outside quotes is the rename's.
  */
 const heldFile = (line: string, folder: string): string => {
   const at = line.indexOf(`${folder}/`);
   if (at !== 0 && at !== 3) return line;
   const named = line.slice(at + folder.length + 1);
-  const renamed = at === 3 && /^[RC]|^.[RC]/u.test(line) ? named.lastIndexOf(" -> ") : -1;
-  return unquoteGitPath(renamed < 0 ? named : named.slice(renamed + 4));
+  const renamed = at === 3 && /^[RC]|^.[RC]/u.test(line);
+  return unquoteGitPath(renamed ? named.replace(/^(?:"(?:[^"\\]|\\.)*"|[^" ]+) -> /u, "") : named);
 };
 
 const decodeOriginAnsweredAnswer = Schema.decodeUnknownOption(

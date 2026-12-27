@@ -518,13 +518,21 @@ const dropSaved = (seat: CrewSeat): string =>
 
 /**
  * A copy gone whole: what still runs in it stopped first, since a dev server its crewmate left on
- * writes files back while they go, then its directory and git's record of it. Run again it ends the
- * same, so what an unfinished removal left goes too.
+ * writes files back while they go, then its directory and git's record of it. The directory leaves its
+ * place in one step: a removal cut short leaves no half copy to be read as one with work in it. Run
+ * again it ends the same, so what an unfinished removal left goes too.
  */
-export const removeCopy = (seat: CrewSeat): string =>
-  stopLaneProcesses(laneDirectory(seat)) +
-  `rm -rf ${shellQuote(laneDirectory(seat))} || exit 1\n` +
-  `${git("integration", ["worktree", "prune"])} || exit 1\n`;
+export const removeCopy = (seat: CrewSeat): string => {
+  const directory = shellQuote(laneDirectory(seat));
+  const gone = shellQuote(`.crew/.gone-${laneName(seat)}`);
+  return (
+    stopLaneProcesses(laneDirectory(seat)) +
+    `rm -rf ${gone} || exit 1\n` +
+    `[ ! -e ${directory} ] || mv ${directory} ${gone} || exit 1\n` +
+    `rm -rf ${gone} || exit 1\n` +
+    `${git("integration", ["worktree", "prune"])} || exit 1\n`
+  );
+};
 
 /**
  * Makes a lane's `.git` file name its gitdir relative to the lane. Git before
