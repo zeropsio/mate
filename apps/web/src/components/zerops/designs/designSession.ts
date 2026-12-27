@@ -675,10 +675,13 @@ export interface DesignSessionState {
   readonly hover: CanvasHover | null;
   readonly drag: CanvasDrag | null;
   /**
-   * Pages others pull on the canvas by their names now, and how far, as their hands play it
-   * (`RoomPull`): shown there, with all that stands on them, until their places come (`shownBox`).
+   * Pages others hold now, as their hands play it: how far they pull them by their names
+   * (`RoomPull`), how tall they pull a page's bottom edge (`RoomSize`). Shown so, with all that
+   * stands on them, until their places or heights come (`heldPageBox`).
    */
-  readonly pulled: ReadonlyMap<string, Point>;
+  readonly pulled: ReadonlyMap<string, PageHeld>;
+  /** This person's own page held by its bottom edge now: how tall, said to the room. */
+  readonly sizing: { readonly screen: string; readonly height: number } | null;
   /** The element whose words are being typed in place. */
   readonly editingText: EditingText | null;
   /** The person's changes that did not stand, each until they bring it back or let it go. */
@@ -876,8 +879,14 @@ export interface DesignSessionActions {
   readonly select: (selection: CanvasSelection) => void;
   readonly setHover: (hover: CanvasHover | null) => void;
   readonly setDrag: (drag: CanvasDrag | null) => void;
-  /** Pages a person pulls by their names, by how far, as this canvas plays it; null: none now. */
-  readonly pull: (who: string, pull: { pages: ReadonlyArray<string>; by: Point } | null) => void;
+  /**
+   * Pages another person holds, as this canvas plays it, by which hold of theirs (`who`): pulled by
+   * their names, or a page's bottom edge; null: let go of.
+   */
+  readonly pull: (
+    who: string,
+    pull: { readonly pages: ReadonlyArray<string>; readonly held: PageHeld } | null,
+  ) => void;
   /**
    * What moves the screens next glides there, as a tidy does: a gap the layers open under a held
    * screen's row, and its closing.
@@ -907,8 +916,11 @@ export interface DesignSessionActions {
   readonly setHeights: (measured: ReadonlyMap<string, number>) => void;
   /** How tall a screen stands on the canvas when its page holds `measured`. */
   readonly standingHeight: (screen: string, measured: number) => number;
-  /** A screen shown this tall while its height is pulled. */
-  readonly previewHeight: (screen: string, height: number) => void;
+  /**
+   * A screen shown this tall while its height is pulled; `held` false as the edge is let go (or
+   * the pull broken off), which the room is told.
+   */
+  readonly previewHeight: (screen: string, height: number, held?: boolean) => void;
   readonly setBoxes: (screen: string, boxes: Readonly<Record<NodeId, SeenBox>>) => void;
   readonly setLooks: (looks: ReadonlyArray<NodeLook>) => void;
   readonly setDrawn: (screen: string) => void;
@@ -1372,8 +1384,17 @@ export function heldPageBox(state: DesignSession, screen: string, box: Box): Box
     if (words && tree && looseThingOf(tree, theme) === editingText.node)
       return { ...box, width: Math.ceil(words.width), height: Math.ceil(words.height) };
   }
-  const pulled = state.pulled.get(screen);
-  return pulled ? { ...box, x: box.x + pulled.x, y: box.y + pulled.y } : box;
+  const held = state.pulled.get(screen);
+  return held
+    ? { ...box, x: box.x + held.x, y: box.y + held.y, height: held.height ?? box.height }
+    : box;
+}
+
+/** A page another person holds: how far pulled, and how tall where they hold its bottom edge. */
+export interface PageHeld {
+  readonly x: number;
+  readonly y: number;
+  readonly height?: number;
 }
 
 export function screenBox(state: DesignSessionState, screen: string): Box | null {
@@ -1486,8 +1507,8 @@ export function createDesignSession(
   let confirmed = new Map<string, DesignText>();
   /** The person's steps the Mate has not taken yet, in the order they were made. */
   let pending: PendingStep[] = [];
-  /** Pages others pull now, by who (`pull`). */
-  const pulls = new Map<string, { pages: ReadonlyArray<string>; by: Point }>();
+  /** Pages others hold now, by who and which hold (`pull`). */
+  const pulls = new Map<string, { pages: ReadonlyArray<string>; held: PageHeld }>();
   /** By file, the newest state of the Mate a write's answer gave it in. */
   const answered = new Map<string, number>();
   /**
@@ -3317,6 +3338,7 @@ export function createDesignSession(
       hover: null,
       drag: null,
       pulled: new Map(),
+      sizing: null,
       editingText: null,
       offers: [],
       keysHeld: false,
@@ -3721,8 +3743,17 @@ export function createDesignSession(
         if (pull === null) {
           if (!pulls.delete(who)) return;
         } else pulls.set(who, pull);
-        const pulled = new Map<string, Point>();
-        for (const { pages, by } of pulls.values()) for (const page of pages) pulled.set(page, by);
+        const pulled = new Map<string, PageHeld>();
+        for (const { pages, held } of pulls.values())
+          for (const page of pages) {
+            const was = pulled.get(page);
+            const height = held.height ?? was?.height;
+            pulled.set(page, {
+              x: (was?.x ?? 0) + held.x,
+              y: (was?.y ?? 0) + held.y,
+              ...(height === undefined ? {} : { height }),
+            });
+          }
         set({ pulled });
       },
       setDrag: (drag) => {
@@ -3857,7 +3888,10 @@ export function createDesignSession(
           ? measured
           : standingHeight(headOf(screen, text), screen, measured);
       },
-      previewHeight: (screen, height) => {
+      previewHeight: (screen, height, held = true) => {
+        const sizing = held ? { screen, height } : null;
+        if (sizing?.height !== get().sizing?.height || sizing?.screen !== get().sizing?.screen)
+          set({ sizing });
         if (get().heights.get(screen) !== height)
           relayout(new Map(get().heights).set(screen, height));
       },

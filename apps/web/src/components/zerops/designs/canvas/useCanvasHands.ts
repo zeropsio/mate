@@ -2625,7 +2625,7 @@ export function useCanvasHands(
           return;
         case "height":
           // The screen's own height, as its Height field writes it: one undo step.
-          s().previewHeight(done.screen, done.start);
+          s().previewHeight(done.screen, done.start, false);
           if (done.height !== done.start) {
             s().edit(done.screen, { kind: "head", height: done.height });
           }
@@ -3751,7 +3751,7 @@ export function useCanvasHands(
           s().frame(held.screen)?.post({ kind: "arrange", moves: {} });
         }
         // A page's height pulled goes back to the height it had.
-        if (held.kind === "height") s().previewHeight(held.screen, held.start);
+        if (held.kind === "height") s().previewHeight(held.screen, held.start, false);
         s().setDrag(null);
         return;
       }

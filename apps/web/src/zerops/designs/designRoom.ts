@@ -229,6 +229,12 @@ export interface RoomPull {
   readonly y: number;
 }
 
+/** A page a person holds by its bottom edge (`s`), and how tall they make it, in its own pixels. */
+export interface RoomSize {
+  readonly s: string;
+  readonly h: number;
+}
+
 /** The most pages a pull names: the rest travel when it is let go. */
 export const PULL_PAGES_MOST = 12;
 
@@ -295,6 +301,8 @@ export interface RoomHere {
   readonly drag?: RoomCarry | null;
   /** The pages they pull while it goes: the others see them travel before the places arrive. */
   readonly pull?: RoomPull | null;
+  /** The page they hold by its bottom edge while it goes: the others see it grow before it is saved. */
+  readonly size?: RoomSize | null;
   /** The box they draw out while they draw it. */
   readonly box?: RoomBox | null;
   /** What they change by hand while they do it. */
@@ -610,6 +618,13 @@ function readChoice(value: unknown): RoomChoice | null {
     : elements;
 }
 
+function readSize(value: unknown): RoomSize | null {
+  if (!isRecord(value)) return null;
+  const s = short(value.s, 256);
+  const h = number(value.h);
+  return s === null || h === null || h <= 0 ? null : { s, h };
+}
+
 function readPull(value: unknown): RoomPull | null {
   if (!isRecord(value) || !Array.isArray(value.p)) return null;
   const p = value.p.slice(0, PULL_PAGES_MOST).flatMap((page) => short(page, 256) ?? []);
@@ -677,6 +692,8 @@ export function readHere(value: Readonly<Record<string, unknown>>): RoomHere {
   if (drag) here.drag = drag;
   const pull = readPull(value.pull);
   if (pull) here.pull = pull;
+  const size = readSize(value.size);
+  if (size) here.size = size;
   const box = readBox(value.box);
   if (box) here.box = box;
   const look = readLook(value.look);
