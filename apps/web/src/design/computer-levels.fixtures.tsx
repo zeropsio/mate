@@ -1,5 +1,6 @@
 /** What a person allows on their computers, over the Your computers page's own made-up Mate and computers. */
 import type {
+  ComputerAsk,
   ComputersView,
   ComputerView,
   PersonsComputer,
@@ -29,9 +30,21 @@ const page = (
 const allowed = { by: "sam", at: Date.UTC(2026, 10, 28, 9, 12) };
 const programs = { level: "programs", allowed, ran: true } as const;
 const files = { level: "files", apps: "none" } as const;
+const WORD = "Zk3vQ8mT1xYb6Rc9LpW2dA";
 const levels = (...computers: ReadonlyArray<ComputerView>): ComputersView => ({
   ...view(...computers),
   levels: true,
+  entry: { word: WORD, asks: [] },
+});
+const MINE = {
+  key: "O8yF1m2vJ0uN6xQwTz4bKc7RpLs9DgHaVe3iYfXkUhM=",
+  name: "MacBook Pro",
+  system: "mac",
+} as const;
+const ANOTHER = { ...MINE, key: "Tq5sW9nB3kZrE7yUcG1hXv8JfPo2LmDa6iVt4RxQeYg=" };
+const asked = (shown: ComputersView, ...asks: ReadonlyArray<ComputerAsk>): ComputersView => ({
+  ...shown,
+  entry: { word: WORD, asks },
 });
 const mac = (has: Partial<PersonsComputer>, rest: Parameters<typeof one>[2] = {}) =>
   one("mac", { ...macBook, confined: false, ...has }, rest);
@@ -67,6 +80,19 @@ export const computerLevelsFixtures: Record<(typeof states.states)[number]["id"]
     "new-windows": page(levels(), { ...beside, firstSystem: "windows" }),
     "new-linux": page(levels(), { ...beside, firstSystem: "linux" }),
     "new-shared": page(levels(), { ...beside, others: shared(["Petra N."]) }),
+    "new-asks": page(asked(levels(), MINE), beside),
+    "new-asks-two": page(asked(levels(), MINE, ANOTHER), beside),
+    "new-asks-fails": {
+      ...page(asked(levels(), MINE), beside),
+      onLetIn: () =>
+        Promise.resolve({ took: true, refused: "Zerops didn't confirm it. Try again." }),
+    },
+    "asks-beside": page(asked(levels(mac(programs)), { ...MINE, name: "Mac mini" })),
+    moves: page(levels(mac(programs, { moves: MINE.key }))),
+    "old-mate": page(
+      { ...levels(mac(programs)), entry: undefined },
+      { opened: { connecting: true } },
+    ),
     "new-no-line": {
       ...page(levels(), beside),
       lineFrom: { origin: "https://mate.zerops.io", projectId: undefined },

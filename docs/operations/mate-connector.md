@@ -29,6 +29,25 @@ because a Mate's container cannot build it.
   the screen and other apps. macOS shows that name when it asks for the person's Documents, Desktop or Downloads.
 - **Node.js with the permission takes no debugger.** Whatever starts one passes `NO_DEBUGGER` (`host/confine.ts`), and on
   a Mac the sandbox lets a command signal only what it started itself.
+- **The connector carries its own way to its Mate** (`host/way.ts`): a small program (`scripts/computer-tunnels.ts`,
+  WireGuard with a network of its own inside the process) that ssh starts as its `ProxyCommand`. The computer's network,
+  its other VPN and the other projects never meet it, it asks for no administrator's password, and nothing has to be
+  installed beside it. It ends with its ssh; the connector's own waiting and trying again is what brings it back.
+- **Its key is that connection's own.** The computer makes it, the private half never leaves it and stands in a file only
+  its person reads, never in an argument or a log. One key goes to one project and one computer, so ending the
+  connection takes away that key and no other.
+- **The person lets a computer in, no Mate can** (`ZeropsComputerEntry.ts`). The line carries a word of the page's, shown
+  15 minutes and good for 30. The computer asks with it and shows a code made of its key (`computerKeyWord`); the page
+  shows who asks, with the same code, and the press adds the key to the project from the person's own session, which
+  Zerops takes only after they confirmed it is them. The words lie in the Mate's memory: after its restart the page has
+  a new line. An address stays the same for as long as the key is listed.
+- **A computer connected over the computer's VPN stays on it** until its person presses Switch in the page. It takes the new
+  way only once that reached the Mate, so a failed switch leaves the connection as it was.
+- **The tunnel program comes from the web like the connector's own**, by its digest in `host/tunnels.json`. The web's build makes
+  the files again from the pinned sources and stops where a digest differs. After a change of the sources or of Go
+  run `node scripts/computer-tunnels.ts` and commit `tunnels.json`.
+- **Only the connector goes through that way.** It reaches one address, the Mate's; the person's own programs reach
+  none of the project's services by it. That stays the Zerops VPN's work.
 - **The person chooses what the Mate may do, and their computer keeps the choice** (`host/level.ts`): exchange files,
   use programs, files and accounts, and on a Mac see and use apps. The choice lies beside the settings, outside the
   Mate's folder, and the program reads it before each run, open and press. A garbled or missing yes is a no.

@@ -1,8 +1,7 @@
 /**
  * One computer's own part of the Your computers page, under the list: what the Mate has going on
  * there right now (what runs, the app it opened, live) and what it made there (`ComputerActivity`),
- * then what it can do there (`CanDo`, which before any computer is connected says what one of the
- * chosen system will start with). A computer that is away keeps this shape: only its first row
+ * then what it can do there (`CanDo`). A computer that is away keeps this shape: only its first row
  * says so, with the way to connect it again.
  *
  * A click on the app's window is sent as a click at a pixel of the captured window; printable keys
@@ -31,6 +30,7 @@ import {
   ImageIcon,
   ClockIcon,
   MoonIcon,
+  RouteIcon,
   UsersIcon,
 } from "lucide-react";
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
@@ -73,20 +73,15 @@ const TYPING_PAUSE_MS = 150;
 const STAGE_ASPECT = 16 / 10;
 
 /** A system as it names itself. */
-const SYSTEM_NAME: Record<ComputerSystem, string> = {
+export const SYSTEM_NAME: Record<ComputerSystem, string> = {
   mac: "macOS",
   windows: "Windows",
   linux: "Linux",
 };
 
-/** When an away computer comes back by itself, and when it has to be connected again. */
-const COMES_BACK: Record<ComputerSystem, string> = {
-  mac: "It comes back by itself when it wakes. If it was restarted or its VPN is off, connect it again.",
-  windows:
-    "It comes back by itself when it wakes or you sign in. If its VPN is off, connect it again.",
-  linux:
-    "It comes back by itself when it wakes. If it was restarted or its VPN is off, connect it again.",
-};
+/** When an away computer comes back by itself, and what is left where it does not. */
+const COMES_BACK =
+  "It comes back by itself when it wakes or you sign in. If it doesn't, connect it again.";
 
 /** What a Stop leaves there: an opened app is the person's, and Windows doesn't say what a run left behind. */
 const STAYS: Record<ComputerSystem, string> = {
@@ -471,6 +466,41 @@ function StoppedRow({
   );
 }
 
+/** It still comes over the Zerops VPN and can have a way of its own: the press that gives it one. */
+function MoveRow({ mateName, onAct }: { readonly mateName: string; readonly onAct: ComputerAct }) {
+  const { busy, refused, press } = useComputerPress(
+    onAct,
+    `${mateName} did not answer. Try again.`,
+  );
+  return (
+    <Row
+      control={
+        <Button
+          aria-busy={busy || undefined}
+          disabled={busy}
+          onClick={() => press({ kind: "move" })}
+          size="sm"
+          variant="secondary"
+        >
+          <SpinnerOver waitsFor={busy ? "Switching" : undefined}>Switch</SpinnerOver>
+        </Button>
+      }
+      data-zerops-computer-moves=""
+      lead={
+        <LogoTile>
+          <RouteIcon />
+        </LogoTile>
+      }
+      line={
+        refused ??
+        `The connector can now reach ${mateName} by itself. Switch it here, and you can turn that VPN off.`
+      }
+      lineWraps
+      title="It still uses the Zerops VPN"
+    />
+  );
+}
+
 /**
  * What goes on there right now, in one card: each thing running with its Stop, then the open app,
  * live. Stopped by the person, it says so first, with the press that lets the Mate go on. With nothing going on its one row says so; for a computer that is away it says when it
@@ -550,7 +580,7 @@ function RightNow({
                 <MoonIcon />
               </LogoTile>
             }
-            line={COMES_BACK[one.computer.system]}
+            line={COMES_BACK}
             lineWraps
             title="Wake it, or connect it again"
           />
@@ -581,6 +611,9 @@ function RightNow({
             lineWraps
             title="An update is waiting"
           />
+        </Fold>
+        <Fold show={here && one.moves !== undefined}>
+          <MoveRow mateName={mateName} onAct={onAct} />
         </Fold>
         <Fold
           show={here && stopped === undefined && one.app === undefined && one.runs.length === 0}
@@ -912,46 +945,22 @@ export function ComputerActivity({
 
 /**
  * What the Mate can do on a computer, as a Mate from before levels has it: work in its own folder, and see and use apps where the system
- * has that; and who else in the project reaches the computer. Before any computer is connected the same rows say what one of
- * the chosen system starts with, so connecting one changes nothing the person was told.
+ * has that; and who else in the project reaches the computer.
  */
 export function CanDo({
   one,
-  system,
   mateName,
   onAct,
 }: {
-  /** The computer the page stands on; none before one is connected. */
-  readonly one: ComputerView | undefined;
-  /** The system chosen for the line to paste, where no computer is connected. */
-  readonly system: ComputerSystem;
+  readonly one: ComputerView;
   readonly mateName: string;
   readonly onAct: ComputerAct;
 }) {
   return (
-    <PanelGroup
-      data-zerops-computer-can={one === undefined ? "promise" : ""}
-      title={`What ${mateName} can do there`}
-    >
+    <PanelGroup data-zerops-computer-can="" title={`What ${mateName} can do there`}>
       <PanelRows>
         <FolderRow />
-        {one !== undefined ? (
-          one.computer.apps === "none" ? null : (
-            <AppsRow key={one.id} onAct={onAct} one={one} />
-          )
-        ) : system === "mac" ? (
-          <Row
-            data-zerops-computer-apps="promise"
-            lead={
-              <LogoTile>
-                <AppWindowIcon />
-              </LogoTile>
-            }
-            line={`Only once you turn it on here, and your Mac asks you first. ${YOUR_APPS}`}
-            lineWraps
-            title="See and use apps"
-          />
-        ) : null}
+        {one.computer.apps === "none" ? null : <AppsRow key={one.id} onAct={onAct} one={one} />}
         <Row
           data-zerops-computer-others=""
           lead={

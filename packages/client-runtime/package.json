@@ -355,6 +355,10 @@
       "types": "./src/zerops/browserStream.ts",
       "default": "./src/zerops/browserStream.ts"
     },
+    "./zerops/computerEntry": {
+      "types": "./src/zerops/computerEntry.ts",
+      "default": "./src/zerops/computerEntry.ts"
+    },
     "./zerops/computers": {
       "types": "./src/zerops/computers.ts",
       "default": "./src/zerops/computers.ts"

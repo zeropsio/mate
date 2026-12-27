@@ -200,9 +200,15 @@ export const computersPage = (
   mateName: MATE,
   firstSystem: "mac",
   onAct: took,
+  onLetIn: took,
   readPicture,
   others: { names: [], access: null },
-  lineFrom: { origin: "https://mate.zerops.io", projectId: "juno-shop", projectName: "juno-shop" },
+  lineFrom: {
+    origin: "https://mate.zerops.io",
+    projectId: "juno-shop",
+    projectName: "juno-shop",
+    mateAddress: "https://juno.example.com/mate",
+  },
   settingsLink: (
     <Button size="sm" variant="secondary">
       Open Mate settings
@@ -217,9 +223,7 @@ export const yourComputerFixtures: Record<
   (typeof states.states)[number]["id"],
   ComputersPageProps
 > = {
-  "none-mac": computersPage(view()),
-  "none-windows": computersPage(view(), { firstSystem: "windows" }),
-  "none-linux": computersPage(view(), { firstSystem: "linux" }),
+  none: computersPage(view()),
   reading: computersPage(undefined),
   unavailable: computersPage("unavailable"),
   away: computersPage(view(mac({ presence: "away", made: madeThere }))),

@@ -71,11 +71,15 @@ export interface LineFrom {
   readonly projectId: string | undefined;
   readonly mateName: string;
   readonly projectName?: string | undefined;
+  /** The Mate's own address, where a computer asks to be let in. */
+  readonly mateAddress?: string | undefined;
 }
 
 /** A Mate's own line, of which only the project and the host are taken. */
 const MATES_LINE =
   /^curl -fsSL https:\/\/[a-z0-9.-]+\/computer\.sh \| sh -s -- ([\w-]+)(?: ([a-z0-9][a-z0-9-]*))?$/u;
+const MATE_ADDRESS = /^https?:\/\/[\w.:/-]+$/u;
+const WORD = /^[\w-]{16,64}$/u;
 const ORIGIN = /^(?:https:\/\/[a-z0-9.-]+|http:\/\/localhost)(?::\d+)?(?:\/[\w-]+)*$/u;
 /** The name the computer's question says; it stands in quotes in either shell. */
 const WHO = /^[\p{L}\p{N}][\p{L}\p{N} ().,_-]{0,79}$/u;
@@ -83,28 +87,40 @@ const WHO = /^[\p{L}\p{N}][\p{L}\p{N} ().,_-]{0,79}$/u;
 /**
  * The line to paste, put together here, so what a person allows is what this page showed them and never
  * a Mate's own words. `level` is what the computer will ask them about; without one it keeps what it
- * has. No line where the Mate names another project than the page's, or anything a shell could read.
+ * has. `word` is what a computer the Mate doesn't know yet asks with, at the Mate's address. No line
+ * where the Mate names another project than the page's, or anything a shell could read.
  */
 export function connectLines(
   mates: ComputerLines,
-  { origin, projectId, mateName, projectName }: LineFrom,
+  { origin, projectId, mateName, projectName, mateAddress = "" }: LineFrom,
   level?: ComputerLevel,
+  word?: string,
 ): ComputerLines | undefined {
   const [, project, host = "zcp"] = MATES_LINE.exec(mates.mac) ?? [];
   if (project === undefined || project !== projectId || !ORIGIN.test(origin)) return undefined;
+  if (word !== undefined && !(WORD.test(word) && MATE_ADDRESS.test(mateAddress))) return undefined;
   const whole = projectName === undefined ? mateName : `${mateName} (project ${projectName})`;
   const named = [whole, mateName].find((who) => WHO.test(who));
-  const allows = level === undefined ? "" : ` ${level}${named === undefined ? "" : ` '${named}'`}`;
-  const words = [project, host, level, level && named].filter((word) => word !== undefined);
+  // The word stands last, so what is not said before it is said empty.
+  const given = [level ?? "''", named === undefined || level === undefined ? "''" : `'${named}'`];
+  while (word === undefined && given.at(-1) === "''") given.pop();
+  if (word !== undefined) given.push(`'${mateAddress.replace(/\/+$/u, "")}/${word}'`);
+  const allows = given.map((one) => ` ${one}`).join("");
   const elsewhere = origin !== DEFAULT_HOSTED_APP_URL;
   const unix = `curl -fsSL ${origin}/computer.sh | ${elsewhere ? `MATE_FROM=${origin} ` : ""}sh -s -- ${project} ${host}${allows}`;
   return {
     mac: unix,
     linux: unix,
     // Windows Defender blocks a line that turns the download into a script block, so this one uses `iex`.
-    windows: `${elsewhere ? `$env:MATE_FROM='${origin}'; ` : ""}$MateLine = ${words.map((word) => `'${word}'`).join(", ")}; irm ${origin}/computer.ps1 | iex`,
+    windows: `${elsewhere ? `$env:MATE_FROM='${origin}'; ` : ""}$MateLine = ${[project, host, ...given].map((one) => `'${one.replaceAll("'", "")}'`).join(", ")}; irm ${origin}/computer.ps1 | iex`,
   };
 }
+
+/** The word in a line changes by itself; the line a person copied is the same one with either. */
+export const sameLine = (one: string, other: string): boolean => {
+  const [a, b] = [one, other].map((line) => line.replace(/ 'https?:\/\/[^ ']+\/[\w-]+'/u, ""));
+  return a === b;
+};
 
 /** What a press in the tab came to: whether the Mate took it, and why the computer kept it back. */
 export interface ComputerActed {

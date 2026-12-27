@@ -6,6 +6,7 @@ import {
   browserSystem,
   computerName,
   connectLines,
+  sameLine,
   computerLevelOf,
   makeWindowInput,
   shownComputer,
@@ -193,6 +194,27 @@ it("MN-LINE: The line to paste is put together by the page: its own address, the
   expect(
     connectLines({ ...matesOwn, mac: `${matesOwn.mac}; date` }, hosted, "files"),
   ).toBeUndefined();
+});
+
+// witness: apps/web/src/components/zerops/computer.logic.ts | given = [level ?? "''", → given = [level ?? "",
+it("YC-LINEWORD: The word a new computer asks with stands last in the line, behind the level and the name in their places, and there is no line where the Mate's address can't be told; breaks: the computer takes the word for a level, or its line ends in a refusal the page could have spared", () => {
+  const word = "Zk3vQ8mT1xYb6Rc9LpW2dA";
+  const at = { ...hosted, mateAddress: "https://juno.example.com/mate/" };
+  const asks = `'https://juno.example.com/mate/${word}'`;
+  const whole = connectLines(matesOwn, at, "files", word);
+  expect(whole?.mac).toMatch(new RegExp(` zcp files 'Juno \\(project juno-shop\\)' ${asks}$`, "u"));
+  expect(whole?.windows).toContain(` zcp files 'Juno (project juno-shop)' ${asks}`);
+  expect(connectLines(matesOwn, at, undefined, word)?.linux).toContain(` zcp '' '' ${asks}`);
+  const nameless = connectLines(matesOwn, { ...at, mateName: "Ju'no" }, "apps", word);
+  expect(nameless?.mac).toContain(` zcp apps '' ${asks}`);
+  expect(connectLines(matesOwn, hosted, "files", word)).toBeUndefined();
+  expect(connectLines(matesOwn, at, "files", "x'; date #aaaaaaaaaa")).toBeUndefined();
+  // The word changes by itself; what the person copied is still the line shown.
+  const later = connectLines(matesOwn, at, "files", "another-word-0123456789");
+  expect(sameLine(whole?.mac ?? "", later?.mac ?? "")).toBe(true);
+  expect(sameLine(whole?.mac ?? "", connectLines(matesOwn, at, "apps", word)?.mac ?? "")).toBe(
+    false,
+  );
 });
 
 // witness: apps/web/src/components/zerops/computer.logic.ts | .find((who) => WHO.test(who)) → .find((who) => who !== "")

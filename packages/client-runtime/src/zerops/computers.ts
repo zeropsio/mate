@@ -5,6 +5,7 @@
 import type {
   ZeropsComputer,
   ZeropsComputerAct,
+  ZeropsComputerAsk,
   ZeropsComputerConnect,
   ZeropsComputerEvent,
   ZeropsComputerFrame,
@@ -23,6 +24,8 @@ export type ComputerLines = ZeropsComputerConnect;
 export type ComputerRun = ZeropsComputerRun;
 export type ComputerMade = ZeropsComputerMade;
 export type ComputerPicture = ZeropsComputerPicture;
+/** A computer that asks to be let into the project. */
+export type ComputerAsk = ZeropsComputerAsk;
 /** What a press in the tab asks of one computer. */
 export type ComputerPress = ZeropsComputerAct;
 

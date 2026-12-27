@@ -3,9 +3,11 @@
  * uses as far as they allow (`MayDo`; a Mate from before levels has `CanDo`). It opens with the computers themselves, one row each, and
  * shows one computer's work under them (`ComputerActivity`, `CanDo`): the only one where there is
  * one, else the one the person stands on. With none connected the same card invites the first, by the steps
- * that connect it (`ConnectSteps`); another is connected under them. The page's foot
+ * that connect it (`ConnectSteps`); another is connected under them. One that asks to be let in stands
+ * in its step, or over everything where no steps are open. The page's foot
  * never scrolls away: Stop and Forget stand there, one press each.
  */
+import { letComputerIn } from "@t3tools/client-runtime/zerops/computerEntry";
 import type {
   ComputerPress,
   ComputerSystem,
@@ -14,15 +16,18 @@ import type {
 } from "@t3tools/client-runtime/zerops/computers";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { DEFAULT_HOSTED_APP_URL } from "@t3tools/shared/hostedApp";
+import { failureWords } from "@t3tools/shared/failureWords";
 import { AsyncResult } from "effect/reactivity";
 import { CircleAlertIcon, LaptopIcon, PlusIcon, XIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
 import { appBasePath } from "../../basePath";
 import { isElectron } from "../../env";
+import { usePreparedConnection } from "../../state/session";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { zeropsCommands } from "../../state/zeropsCommands";
 import { usePersonComputers } from "../../zerops/computersLinks";
+import { useZeropsSessionOptional } from "../../zerops/ZeropsSessionProvider";
 import { MateSettingsLink } from "../settingsNext/mates/MateSettingsLink";
 import { PanelEmpty, PanelGroup, PanelPageBody, PanelRows } from "../sidePanel/PanelPageParts";
 import { Badge } from "../ui/badge";
@@ -50,6 +55,7 @@ import {
   type LineFrom,
   atWork,
 } from "./computer.logic";
+import { type AskPresses, AskRows } from "./ZeropsComputerAsks";
 import { ConnectSteps, type Others, OthersRow } from "./ZeropsComputerConnect";
 import { type ComputerPurpose, LevelRows, PurposeChoice } from "./ZeropsComputerLevels";
 import { type LinesFor, MayDo } from "./ZeropsComputerMay";
@@ -70,6 +76,8 @@ export interface ComputersPageProps {
   readonly firstSystem: ComputerSystem;
   /** What a press asks of one computer, by its id. */
   readonly onAct: (computer: string, act: ComputerPress) => Promise<ComputerActed>;
+  /** The person lets a computer that asks into the project. */
+  readonly onLetIn: AskPresses["onLetIn"];
   /** One picture made on a computer, large enough to look at. */
   readonly readPicture: (computer: string, path: string) => ReturnType<ReadPicture>;
   /** The way to the Mate's settings, where an older Mate is updated. */
@@ -115,11 +123,32 @@ function MatesComputers({
   const pictureCommand = useAtomCommand(zeropsCommands.computerPicture, "zerops computer picture");
   const { names, access, projectId, projectName } = useOthersNearComputers(environmentId);
   const [firstSystem] = useState(() => browserSystem(navigator.platform));
+  const session = useZeropsSessionOptional();
+  const connection = usePreparedConnection(environmentId);
+  const onLetIn: AskPresses["onLetIn"] = async (key) => {
+    if (session === null || projectId === undefined) {
+      return { took: true, refused: "Zerops isn't reachable from here. Reload the page." };
+    }
+    try {
+      const { client, zeropsHq } = session;
+      const isIn = await letComputerIn(client.door, zeropsHq, projectId, key);
+      return isIn ? { took: true } : { took: true, left: true };
+    } catch (cause) {
+      return { took: true, refused: failureWords(cause, "Zerops didn't take it. Try again.") };
+    }
+  };
   return (
     <ComputersPage
       firstSystem={firstSystem}
       mateName={mateName}
+      onLetIn={onLetIn}
       onAct={async (computer, act) => {
+        if (act.kind === "move" && view !== undefined && view !== "unavailable") {
+          const key = view.computers.find(({ id }) => id === computer)?.moves;
+          if (key === undefined) return { took: true };
+          const answer = await onLetIn(key);
+          if (answer.refused !== undefined || answer.left === true) return answer;
+        }
         const result = await actCommand({
           environmentId,
           input: {
@@ -136,7 +165,12 @@ function MatesComputers({
           ? { kind: "read", picture: result.value }
           : { kind: "failed" };
       }}
-      lineFrom={{ origin: PAGE_ORIGIN, projectId, projectName }}
+      lineFrom={{
+        origin: PAGE_ORIGIN,
+        projectId,
+        projectName,
+        mateAddress: connection._tag === "Some" ? connection.value.httpBaseUrl : undefined,
+      }}
       others={{
         names,
         access: access === undefined ? null : <ProjectAccessButton {...access} />,
@@ -287,11 +321,13 @@ function Computers({
   mateName,
   firstSystem,
   onAct,
+  onLetIn,
   readPicture,
   others,
   lineFrom,
+  settingsLink,
   opened,
-}: Omit<ComputersPageProps, "view" | "mateName" | "settingsLink"> & {
+}: Omit<ComputersPageProps, "view" | "mateName"> & {
   readonly view: ComputersView;
   readonly mateName: string;
 }) {
@@ -303,6 +339,8 @@ function Computers({
   const [ticked, setTicked] = useState<ComputerLevel>(
     opened?.level ?? (opened?.purpose === "files" ? "files" : "programs"),
   );
+  // Let in, and on its way here; another that asks then is one to decide about.
+  const [letIn, setLetIn] = useState(false);
   const shown = shownComputer(computers, picked);
   // The page stays on the computer it opened on: work starting elsewhere never moves it.
   if (shown !== undefined && shown.id !== picked) setPicked(shown.id);
@@ -313,6 +351,7 @@ function Computers({
     const before = new Set(seen.split("\n"));
     const arrived = computers.find((one) => !before.has(one.id));
     setSeen(ids);
+    if (arrived !== undefined) setLetIn(false);
     if (arrived !== undefined && connecting) {
       setConnecting(false);
       setPicked(arrived.id);
@@ -324,63 +363,97 @@ function Computers({
   const invites = none && !view.unreadable;
   // A Mate from before levels has its own line and its own words for what it can do.
   const levels = view.levels === true;
+  const { entry } = view;
   const linesFor: LinesFor = (allowed) =>
-    levels ? connectLines(connect, { ...lineFrom, mateName }, allowed) : connect;
+    levels ? connectLines(connect, { ...lineFrom, mateName }, allowed, entry?.word) : connect;
   // Apps ticked for a Mac are none on another system.
   const level = levelsOn(system).includes(ticked) ? ticked : "programs";
-  const steps = levels ? (
-    <ConnectSteps
-      asks={level !== "files"}
-      choice={{
-        what: {
-          title: `What should ${mateName} do there?`,
-          rows: (
-            <PurposeChoice
-              mateName={mateName}
-              onPurpose={(next) => {
-                setPurpose(next);
-                setTicked(next === "files" ? "files" : "programs");
-              }}
-              purpose={purpose}
-            />
-          ),
-        },
-        note:
-          purpose === "files" ? (
-            <Text render={<p />} variant="remark">
-              Or drop files into the chat: that needs no setup.
-            </Text>
-          ) : undefined,
-        may:
-          purpose === undefined
-            ? undefined
-            : {
-                title: `Choose what ${mateName} may do`,
-                rows: (
-                  <>
-                    <LevelRows
-                      level={level}
-                      mateName={mateName}
-                      onLevel={(next) => {
-                        setTicked(next);
-                        if (next === "files") setPurpose("files");
-                        else if (purpose === "files") setPurpose("beside");
-                      }}
-                      system={system}
-                      tight
-                    />
-                    <OthersRow filesOnly={level === "files"} mateName={mateName} others={others} />
-                  </>
-                ),
-              },
-      }}
-      lines={linesFor(level)}
-      onSystem={setSystem}
-      system={system}
-    />
-  ) : (
-    <ConnectSteps lines={connect} onSystem={setSystem} system={system} />
-  );
+  const asks = entry?.asks ?? [];
+  const asking =
+    asks.length === 0 ? undefined : (
+      <AskRows
+        asks={asks}
+        mateName={mateName}
+        onAct={onAct}
+        onLetIn={async (key) => {
+          const answer = await onLetIn(key);
+          if (answer.refused === undefined && answer.left !== true) setLetIn(true);
+          return answer;
+        }}
+      />
+    );
+  // The step it stands in is drawn once the person said what for.
+  const inSteps = (invites || connecting) && purpose !== undefined;
+  const steps =
+    entry !== undefined ? (
+      <ConnectSteps
+        code={{ asking, letIn }}
+        asks={level !== "files"}
+        choice={{
+          what: {
+            title: `What should ${mateName} do there?`,
+            rows: (
+              <PurposeChoice
+                mateName={mateName}
+                onPurpose={(next) => {
+                  setPurpose(next);
+                  setTicked(next === "files" ? "files" : "programs");
+                }}
+                purpose={purpose}
+              />
+            ),
+          },
+          note:
+            purpose === "files" ? (
+              <Text render={<p />} variant="remark">
+                Or drop files into the chat: that needs no setup.
+              </Text>
+            ) : undefined,
+          may:
+            purpose === undefined
+              ? undefined
+              : {
+                  title: `Choose what ${mateName} may do`,
+                  rows: (
+                    <>
+                      <LevelRows
+                        level={level}
+                        mateName={mateName}
+                        onLevel={(next) => {
+                          setTicked(next);
+                          if (next === "files") setPurpose("files");
+                          else if (purpose === "files") setPurpose("beside");
+                        }}
+                        system={system}
+                        tight
+                      />
+                      <OthersRow
+                        filesOnly={level === "files"}
+                        mateName={mateName}
+                        others={others}
+                      />
+                    </>
+                  ),
+                },
+        }}
+        lines={linesFor(level)}
+        onSystem={setSystem}
+        system={system}
+      />
+    ) : (
+      <Row
+        control={settingsLink}
+        data-zerops-computer-old=""
+        lead={
+          <LogoTile>
+            <CircleAlertIcon />
+          </LogoTile>
+        }
+        line={`Its version can't connect ${none ? "a" : "another"} computer yet.`}
+        lineWraps
+        title={`${mateName} needs an update`}
+      />
+    );
   // Others are stopped from here too while the Mate has work on them.
   const stoppable =
     view.stops === true
@@ -391,19 +464,7 @@ function Computers({
       <PanelPageBody>
         <div className="flex flex-col">
           <PanelRows data-zerops-computers={String(computers.length)}>
-            {invites && !levels ? (
-              <Row
-                data-zerops-computer-invite=""
-                lead={
-                  <LogoTile>
-                    <LaptopIcon />
-                  </LogoTile>
-                }
-                line="With the programs you have there and its graphics card."
-                lineWraps
-                title={`Let ${mateName} work on your computer`}
-              />
-            ) : null}
+            <Fold show={asking !== undefined && !inSteps}>{asking}</Fold>
             {computers.map((one) => {
               const stood = several && one.id === shown?.id;
               const lead = (
@@ -463,9 +524,9 @@ function Computers({
               />
             )}
           </Fold>
-          <Fold show={shown !== undefined || (invites && !levels)}>
+          <Fold show={shown !== undefined}>
             <Part>
-              {levels && shown !== undefined ? (
+              {shown === undefined ? null : levels ? (
                 <MayDo
                   key={shown.id}
                   linesFor={linesFor}
@@ -476,14 +537,7 @@ function Computers({
                   others={others}
                 />
               ) : (
-                <CanDo
-                  mateName={mateName}
-                  onAct={(act) =>
-                    shown === undefined ? Promise.resolve({ took: false }) : onAct(shown.id, act)
-                  }
-                  one={shown}
-                  system={system}
-                />
+                <CanDo mateName={mateName} onAct={(act) => onAct(shown.id, act)} one={shown} />
               )}
             </Part>
           </Fold>

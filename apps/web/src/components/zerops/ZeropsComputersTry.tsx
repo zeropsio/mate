@@ -29,12 +29,22 @@ function after(act: ComputerPress, now: number): Partial<PersonsComputer> {
 /** The page with its presses working on the made-up computers; more is allowed on a computer only. */
 export function ComputersTry(page: ComputersTried) {
   const [view, setView] = useState(page.view);
+  const settle = (key: string) =>
+    setView((now) =>
+      now === undefined || now === "unavailable" || now.entry === undefined
+        ? now
+        : {
+            ...now,
+            entry: { ...now.entry, asks: now.entry.asks.filter((ask) => ask.key !== key) },
+          },
+    );
   const change = (next: (now: ComputersView) => ComputersView["computers"]) =>
     setView((now) =>
       now === undefined || now === "unavailable" ? now : { ...now, computers: next(now) },
     );
   const onAct: ComputersPageProps["onAct"] = (id, act) => {
     if (page.onAct !== undefined) return page.onAct(id, act);
+    if (act.kind === "refuse") settle(id);
     change((now) =>
       act.kind === "forget"
         ? now.computers.filter((one) => one.id !== id)
@@ -42,7 +52,8 @@ export function ComputersTry(page: ComputersTried) {
             one.id === id
               ? {
                   ...one,
-                  ...(act.kind === "apps" || act.kind === "go-on" ? {} : { runs: [] }),
+                  ...(act.kind === "move" ? { moves: undefined } : {}),
+                  ...(["apps", "go-on", "move"].includes(act.kind) ? {} : { runs: [] }),
                   computer: { ...one.computer, ...after(act, page.now) },
                 }
               : one,
@@ -50,5 +61,10 @@ export function ComputersTry(page: ComputersTried) {
     );
     return Promise.resolve({ took: true });
   };
-  return <ComputersPage {...page} onAct={onAct} view={view} />;
+  const onLetIn: ComputersPageProps["onLetIn"] = async (key) => {
+    const answer = await page.onLetIn(key);
+    if (answer.refused === undefined) settle(key);
+    return answer;
+  };
+  return <ComputersPage {...page} onAct={onAct} onLetIn={onLetIn} view={view} />;
 }

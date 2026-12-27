@@ -2,9 +2,7 @@ export default {
   title: "Your computers",
   area: "Panels",
   states: [
-    { id: "none-mac", label: "None yet, from a Mac", group: "Connecting" },
-    { id: "none-windows", label: "None yet, from a Windows PC", group: "Connecting" },
-    { id: "none-linux", label: "None yet, from a Linux machine", group: "Connecting" },
+    { id: "none", label: "None yet, and the Mate is from before the code", group: "Connecting" },
     { id: "reading", label: "Being read", group: "Connecting" },
     { id: "unavailable", label: "The Mate's version doesn't include it", group: "Connecting" },
     { id: "away", label: "Away", group: "Not answering" },

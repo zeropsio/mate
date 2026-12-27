@@ -1,0 +1,102 @@
+/**
+ * A computer that asks to be let into the Mate's project, with the code its own terminal shows too.
+ * Whoever saw the person's line could ask, under any name: only the two codes being the same says it
+ * is their computer. Connect lets its key in at Zerops, from the person's own session.
+ */
+import type { ComputerAsk, ComputerPress } from "@t3tools/client-runtime/zerops/computers";
+import { computerKeyWord } from "@t3tools/shared/computerKey";
+import { LaptopIcon } from "lucide-react";
+import { useState } from "react";
+
+import { Button } from "../ui/button";
+import { Failure } from "../ui/failure";
+import { LogoTile } from "../ui/logo-tile";
+import { Row } from "../ui/row";
+import { SpinnerOver } from "../ui/spinner";
+import { Text } from "../ui/text";
+import type { ComputerActed } from "./computer.logic";
+import { TERMINAL } from "./ZeropsComputerConnect";
+import { SYSTEM_NAME } from "./ZeropsComputerDetail";
+
+/** What a press on one that asks does, by its key; both say what went wrong, if anything did. */
+export interface AskPresses {
+  /** The person lets it in. `left` where they closed Zerops' question: it still asks. */
+  readonly onLetIn: (key: string) => Promise<ComputerActed & { readonly left?: boolean }>;
+  readonly onAct: (computer: string, act: ComputerPress) => Promise<ComputerActed>;
+}
+
+function AskRow({
+  ask,
+  mateName,
+  onLetIn,
+  onAct,
+}: { readonly ask: ComputerAsk; readonly mateName: string } & AskPresses) {
+  // Let in, it stays busy until its computer has heard, and then it is no longer among those that ask.
+  const [press, setPress] = useState<"connect" | "refuse" | undefined>(undefined);
+  const [refused, setRefused] = useState<string | undefined>(undefined);
+  const start = (which: "connect" | "refuse") => {
+    setPress(which);
+    setRefused(undefined);
+    const answer = which === "connect" ? onLetIn(ask.key) : onAct(ask.key, { kind: "refuse" });
+    void answer.then((acted) => {
+      const trouble =
+        acted.refused ?? (acted.took ? undefined : `${mateName} did not answer. Try again.`);
+      setRefused(trouble);
+      if (trouble !== undefined || ("left" in acted && acted.left === true)) setPress(undefined);
+    });
+  };
+  return (
+    <div data-zerops-computer-asks={press ?? ""}>
+      <Row
+        lead={
+          <LogoTile>
+            <LaptopIcon />
+          </LogoTile>
+        }
+        line={`${SYSTEM_NAME[ask.system]} · asks to be connected`}
+        title={ask.name}
+        titleWraps
+      />
+      <div className="flex flex-col gap-3 ps-13.5 pe-2.5 pb-2">
+        <Text className="text-title font-medium tracking-widest text-foreground" variant="code">
+          {computerKeyWord(ask.key)}
+        </Text>
+        <Text render={<p />} variant="remark">
+          {`Connect it only if ${TERMINAL[ask.system]} there shows this same code.`}
+        </Text>
+        <div className="flex flex-wrap gap-2">
+          <Button
+            aria-busy={press === "connect" || undefined}
+            disabled={press !== undefined}
+            onClick={() => start("connect")}
+            size="sm"
+          >
+            <SpinnerOver waitsFor={press === "connect" ? `Connecting ${ask.name}` : undefined}>
+              Same code, connect
+            </SpinnerOver>
+          </Button>
+          <Button
+            aria-busy={press === "refuse" || undefined}
+            disabled={press !== undefined}
+            onClick={() => start("refuse")}
+            size="sm"
+            variant="ghost"
+          >
+            <SpinnerOver waitsFor={press === "refuse" ? `Refusing ${ask.name}` : undefined}>
+              Not mine
+            </SpinnerOver>
+          </Button>
+        </div>
+        {refused === undefined ? null : <Failure cause={refused} role="alert" size="line" />}
+      </div>
+    </div>
+  );
+}
+
+/** Those that ask now, one under another. */
+export function AskRows({
+  asks,
+  ...rest
+}: { readonly asks: ReadonlyArray<ComputerAsk>; readonly mateName: string } & AskPresses) {
+  return asks.map((ask) => <AskRow ask={ask} key={ask.key} {...rest} />);
+}

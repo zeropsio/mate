@@ -1,5 +1,5 @@
 /**
- * What `computer setup` prints for the computer to run once it is on the VPN: a Node.js of the
+ * What `computer setup` prints for the computer to run once it has a way in: a Node.js of the
  * program's own, checked against the digest named here, and the program; then the program sets itself
  * up. The person's own Node.js, if any, is left alone.
  *
@@ -20,7 +20,7 @@ export const NODE_DIGESTS = {
 
 export interface SetupInput {
   readonly project: string;
-  /** How the computer reaches the Mate on the VPN. */
+  /** How the computer reaches the Mate inside its project. */
   readonly host: string;
   readonly program: Buffer;
 }

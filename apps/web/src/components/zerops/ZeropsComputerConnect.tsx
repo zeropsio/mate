@@ -1,8 +1,7 @@
 /**
- * How a computer gets connected: what the person chooses, where the Mate knows levels, then three
- * steps they follow, in order, with the one line to paste in the first. Copying the line moves the
- * steps on: the first is done, the second is theirs now, and the third waits, turning, until the
- * computer shows up in the page by itself.
+ * How a computer gets connected: what the person chooses, then the steps they follow, in order, with
+ * the one line to paste in the first. Copying the line moves the steps on. A new computer then asks
+ * to be let in, with a code the person compares, and shows up in the page by itself.
  */
 import type { ComputerLines, ComputerSystem } from "@t3tools/client-runtime/zerops/computers";
 import { listSome } from "@t3tools/shared/listWords";
@@ -15,6 +14,7 @@ import { Row } from "../ui/row";
 import { StepNumber, type StepNumberState } from "../ui/step-number";
 import { Text } from "../ui/text";
 import { Toggle, ToggleGroup } from "../ui/toggle-group";
+import { sameLine } from "./computer.logic";
 
 /** The systems a line exists for, in the order the choice offers them. */
 const SYSTEMS: ReadonlyArray<ComputerSystem> = ["mac", "windows", "linux"];
@@ -27,7 +27,7 @@ const SYSTEM_CHOICE: Record<ComputerSystem, string> = {
 };
 
 /** Where a system's line is pasted. */
-const TERMINAL: Record<ComputerSystem, string> = {
+export const TERMINAL: Record<ComputerSystem, string> = {
   mac: "Terminal",
   windows: "PowerShell",
   linux: "a terminal",
@@ -119,6 +119,7 @@ export function ConnectSteps({
   onSystem,
   again,
   asks = false,
+  code,
   choice,
 }: {
   /** None where the page can't make the line for this Mate. */
@@ -130,6 +131,13 @@ export function ConnectSteps({
   readonly again?: string | undefined;
   /** The line has the computer itself ask for the person's yes. */
   readonly asks?: boolean;
+  /** The step where a new computer asks to be let in; none for one the Mate knows. */
+  readonly code?: {
+    /** Those that ask now; none until the line runs there. */
+    readonly asking: ReactNode | undefined;
+    /** The person let one in, and it is not here yet. */
+    readonly letIn: boolean;
+  };
   /**
    * What the person chooses before the line: what for, then what the Mate may do on the system
    * picked. The line and what follows wait for the second.
@@ -144,7 +152,11 @@ export function ConnectSteps({
   const line = lines?.[system];
   // The line the person copied: once another is shown, nothing is copied yet.
   const [copied, setCopied] = useState<string | null>(null);
-  const waits = copied !== null && copied === line;
+  const waits = copied !== null && line !== undefined && sameLine(copied, line);
+  const asking = code?.asking !== undefined;
+  const letIn = code?.letIn === true;
+  // Whoever asks has the line already, also when it was copied before this page was opened.
+  const pasted = asking || letIn;
   const where = again ?? YOURS[system];
   const chosen = choice !== undefined;
   const first = chosen ? 3 : 1;
@@ -175,7 +187,7 @@ export function ConnectSteps({
         </Step>
       )}
       {choice?.may === undefined ? null : (
-        <Step n={2} state={waits ? "done" : "current"} title={choice.may.title}>
+        <Step n={2} state={waits || pasted ? "done" : "current"} title={choice.may.title}>
           {systems}
           <div className="-mx-2.5 flex flex-col">{choice.may.rows}</div>
         </Step>
@@ -184,7 +196,7 @@ export function ConnectSteps({
         <>
           <Step
             n={first}
-            state={waits ? "done" : chosen ? "todo" : "current"}
+            state={waits || pasted ? "done" : chosen ? "todo" : "current"}
             title={
               onSystem === undefined || choice !== undefined
                 ? "Copy this line"
@@ -210,29 +222,41 @@ export function ConnectSteps({
           </Step>
           <Step
             n={first + 1}
-            state={waits ? "current" : "todo"}
+            state={pasted ? "done" : waits ? "current" : "todo"}
             title={`Paste it in ${TERMINAL[system]} on ${where}`}
           >
             <Text render={<p />} variant="remark">
-              It installs the Zerops Mate Connector. If your browser opens, sign in to Zerops and
-              approve.{" "}
-              {system === "windows"
-                ? "Windows asks you to allow it."
-                : "It may ask for the computer's password."}
+              It installs the Zerops Mate Connector.
               {asks ? ` Then it says what you allow and waits for ${RETURN[system]}.` : null}
+              {code === undefined ? null : " Leave the window open."}
               {system === "mac"
                 ? " macOS adds that the connector can run in the background: that's this."
                 : null}
             </Text>
           </Step>
+          {code === undefined ? null : (
+            <Step
+              n={first + 2}
+              state={asking ? "current" : letIn ? "done" : waits ? "busy" : "todo"}
+              title="Compare the code and connect it"
+            >
+              {asking ? (
+                <div className="-mx-2.5 flex flex-col">{code.asking}</div>
+              ) : letIn ? null : (
+                <Text render={<p />} variant="remark">
+                  {`${system === "linux" ? "The terminal" : TERMINAL[system]} shows a code there, and the same one shows here.`}
+                </Text>
+              )}
+            </Step>
+          )}
           <Step
-            n={first + 2}
-            state={waits ? "busy" : "todo"}
+            n={first + (code === undefined ? 2 : 3)}
+            state={(code === undefined ? waits : letIn && !asking) ? "busy" : "todo"}
             title={
               again === undefined ? "It shows up here by itself" : "It comes back here by itself"
             }
           >
-            {waits ? (
+            {waits || pasted ? (
               <span className="sr-only" role="status">
                 {`Waiting for ${where}`}
               </span>
