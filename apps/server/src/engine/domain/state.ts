@@ -592,8 +592,7 @@ export interface ConversationState {
    */
   readonly takes: ReadonlyArray<Take>;
   /**
-   * A usage limit holds the queue until then; `"unknown"` until a probe or a known reset ends it,
-   * or the person writes again.
+   * A usage limit holds the queue until its wake fires or the pause lifts early.
    */
   readonly pausedUntil: number | "unknown" | null;
   /** The Mate's crew this conversation set up is starting: the queue waits for it. */

@@ -24,7 +24,6 @@ import { askQuestion } from "@t3tools/shared/askWords";
 import { maskSecrets, messagePreviewText, messageWords } from "@t3tools/shared/messagePreview";
 import { attachmentsLabel, userAskOf, type UserAskSource } from "@t3tools/shared/userAsk";
 
-import { QUESTION_WAITS } from "../domain/decide.restart.ts";
 import { runStatusOf, turnStateOf } from "./runState.ts";
 
 import type { ConversationView, ViewRequest, ViewRun } from "./conversationView.ts";
@@ -57,29 +56,13 @@ const subjectOf = (person: UserAskSource): string | null => {
 
 /**
  * A run a restart cut, for the person: what the platform said happened, and whether the run
- * carries on by itself or waits for their message. One whose question is still open is no
- * failure: the row waits on that question (`restartQuestion`).
+ * carries on by itself or waits for their message.
  */
 export const restartLine = (end: Extract<RunEnd, { readonly kind: "cut-by-restart" }>): string => {
   const words = end.words ?? "The Mate restarted.";
   return end.notContinued === undefined
     ? `${words} The run was cut and carries on where it stopped.`
     : `${words} Send a message to go on.`;
-};
-
-/**
- * The question a restart left open on the run it cut: the run waits on its person's answer
- * (`QUESTION_WAITS`), asked again by message, so the conversation waits on them as on any
- * question, never reads as work that stopped (X1: "Work stopped · Ed restarted" in red over Ed's
- * open question read as an ask nobody would answer). Put aside, the row says what goes on instead.
- */
-const restartQuestion = (view: ConversationView): ViewRequest | undefined => {
-  const cut = view.lastEnded;
-  if (cut?.end?.kind !== "cut-by-restart" || cut.end.notContinued !== QUESTION_WAITS)
-    return undefined;
-  return view.openRequests.find(
-    (request) => request.runId === cut.id && request.ask.kind === "question" && request.answerable,
-  );
 };
 
 /** Why a run broke off, in the words a row shows; none for an end that is no failure. */
@@ -196,8 +179,10 @@ export const waitedOn = (
   const cardOn = card?.ask.kind === "board-plan" ? "board" : card?.ask.kind;
   if (card !== undefined && cardOn !== undefined && waitsOn(cardOn))
     return { request: card, on: cardOn };
-  // Nothing runs on: a question a restart left open waits on the person as a card's ask does.
-  const reasked = active === null ? restartQuestion(view) : undefined;
+  if (active !== null) return undefined;
+  const reasked = view.openRequests.find(
+    (request) => request.runId === view.lastEnded?.id && request.reasked && request.answerable,
+  );
   return reasked === undefined ? undefined : { request: reasked, on: "question" };
 };
 

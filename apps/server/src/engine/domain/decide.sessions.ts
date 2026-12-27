@@ -200,9 +200,7 @@ export const sessionClosed = (
   sessionId: SessionId,
   reason: SessionCloseReason,
 ): void => {
-  // An ask that outlives its run (a helper's, or one from a turn filed beside another run's)
-  // lives as long as the session it asked in: nothing can take its answer after. A close the
-  // bridge saw expired it already; a restart's, with no bridge left, expires it here.
+  // If a helper's request outlives its run, only the session that opened it can take the answer.
   if (b.state.session?.id === sessionId) {
     for (const request of Object.values(b.state.requests)) {
       if (request.byHelper !== true) continue;

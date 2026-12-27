@@ -765,7 +765,7 @@ it("RS31: A conflict or refusal notice's row says the notice came and names a ch
   }
 });
 
-// witness: apps/server/src/engine/read/conversationRow.ts | const reasked = active === null ? restartQuestion(view) : undefined; → const reasked = undefined as ViewRequest | undefined;
+// witness: apps/server/src/engine/read/conversationRow.ts | request.runId === view.lastEnded?.id && request.reasked → request.runId !== view.lastEnded?.id && request.reasked
 it("RS-REASKED: A question a restart left open on the run it cut is the row waiting on the person, never work that stopped; once put aside the row says a message goes on with it, and a run on reads as working", () => {
   const question: ViewRequest["ask"] = {
     kind: "question",
@@ -781,7 +781,7 @@ it("RS-REASKED: A question a restart left open on the run it cut is the row wait
     dismissible: true,
   } as ViewRequest["ask"];
   const cutOnQuestion = ended(1, cut({ notContinued: QUESTION_WAITS }));
-  const openRequests = [{ ...request(question), at: 500 }];
+  const openRequests = [{ ...request(question), at: 500, reasked: true }];
   const row = conversationRowOf(view({ lastEnded: cutOnQuestion, openRequests }), revision);
   expect(row.askedAt).toBe(500);
   expect(row.state).toEqual({

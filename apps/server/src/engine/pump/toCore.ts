@@ -22,7 +22,6 @@ import {
   type ItemActor,
   type ItemBody,
   type RequestAsk,
-  type RequestState,
   type SpiToolCallImage,
   type ThreadTokenUsageSnapshot,
   type TurnHandle,
@@ -37,7 +36,6 @@ import type {
   ItemBody as SpiItemBody,
   ItemStatus,
   RequestAsk as SpiRequestAsk,
-  RequestCloseHow,
   SessionCloseAsk,
   SessionCloseCause,
   WorkStatus,
@@ -507,7 +505,7 @@ export const makeToCore = (options: ToCoreOptions = {}): ToCore => {
         signals.push({
           kind: "request-closed",
           key: signal.request,
-          state: closedState(signal.how),
+          state: closedState[signal.how],
         });
         break;
       case "usage.context":
@@ -594,16 +592,11 @@ export const makeToCore = (options: ToCoreOptions = {}): ToCore => {
   };
 };
 
-const closedState = (how: RequestCloseHow): Exclude<RequestState, "open"> => {
-  switch (how) {
-    case "answered":
-      return "answered";
-    case "cancelled":
-      return "dismissed";
-    default:
-      return "lapsed";
-  }
-};
+const closedState = {
+  answered: "answered",
+  cancelled: "dismissed",
+  superseded: "lapsed",
+} as const;
 
 const engineAsk = (ask: SpiRequestAsk): RequestAsk =>
   ask.kind === "approval"

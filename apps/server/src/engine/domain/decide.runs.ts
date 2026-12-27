@@ -14,7 +14,6 @@ import {
   type RunEndSource,
   type RunId,
   type TurnHandle,
-  isCardAsk,
   getProviderAttachmentLimitError,
 } from "@t3tools/contracts";
 import { isSlashCommand } from "@t3tools/shared/userAsk";
@@ -57,7 +56,7 @@ import {
   misfit,
   turnDueWakeId,
 } from "./decide.sessions.ts";
-import { answerCarried, reopenCarried, askAgainByMessage, SESSION_ENDS } from "./decide.carried.ts";
+import { answerCarried, reopenCarried, endRunRequests, SESSION_ENDS } from "./decide.carried.ts";
 import {
   nextQueued,
   reportsPickup,
@@ -436,9 +435,8 @@ export const updatePerson = (b: StepBuilder, run: RunRecord, delivery: Delivery)
 };
 
 /**
- * Ends a run: its open items close (background work and its calls run on: `helperStillCalls`), its requests lapse, its watchdog is cancelled, and its
- * message never stays queued — refused when it never went out, or `unsent` (refused, or unknown
- * for a send that may have arrived) when it ends while sending.
+ * Background work and its calls can outlive the run (`helperStillCalls`).
+ * If the run ends while sending, `unsent` says whether the message may have arrived.
  */
 export const endRun = (
   b: StepBuilder,
@@ -476,20 +474,7 @@ export const endRun = (
       body: settledBody(item.body, end),
     });
   }
-  for (const request of Object.values(b.state.requests)) {
-    // A question asked by message outlives its turn: the person answers it with a message. An
-    // ask on a card outlives it too: the person answers it there. A helper's ask
-    // outlives it while its helper waits on the answer.
-    if (
-      request.runId !== run.id ||
-      request.dismissible === true ||
-      request.byHelper === true ||
-      isCardAsk(request.kind)
-    )
-      continue;
-    b.emit({ _tag: "RequestClosed", runId: run.id, requestId: request.id, state: "lapsed" });
-    askAgainByMessage(b, run, request, end);
-  }
+  endRunRequests(b, run, end);
   const carried = answerCarried(b, run);
   if (carried !== undefined) {
     reopenCarried(b, carried, `The answer's message did not reach the agent (${end.kind}).`);

@@ -33,6 +33,7 @@ import type {
   ToolLifecycleItemType,
   ToolPresentation,
   UserInputQuestion,
+  UserInputResolvedPayload,
 } from "@t3tools/contracts";
 import type * as Brand from "effect/Brand";
 
@@ -183,13 +184,7 @@ export type RequestAsk =
       readonly dismissible?: true;
     };
 
-export type RequestCloseHow =
-  | "answered"
-  | "cancelled"
-  /** Its turn ended with it still open. */
-  | "superseded"
-  /** Its session closed with it still open: never answerable again. */
-  | "expired";
+export type RequestCloseHow = UserInputResolvedPayload["how"];
 
 interface SignalHeader {
   readonly session: SessionId;

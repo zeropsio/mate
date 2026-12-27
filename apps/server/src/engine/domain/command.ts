@@ -38,7 +38,6 @@ import type {
   Rejection,
   RequestAsk,
   RequestId,
-  RequestState,
   RotateSession,
   RunId,
   RuntimeMode,
@@ -147,7 +146,7 @@ export type ProviderSignal =
   | {
       readonly kind: "request-closed";
       readonly key: string;
-      readonly state: Exclude<RequestState, "open">;
+      readonly state: "answered" | "dismissed" | "lapsed";
     }
   | {
       /** The agent stored values in a vault itself: an ask for one of them is answered. */

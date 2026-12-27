@@ -7,6 +7,7 @@ import { requestId as deriveRequestId, type RunEnd } from "@t3tools/contracts";
 
 import {
   isAskedAgainByMessage,
+  isRecordKeptAsk,
   type ConversationState,
   type OpenRequest,
   type RunRecord,
@@ -46,13 +47,21 @@ export const wasCut = (request: Pick<OpenRequest, "key">): boolean => request.ke
 export const afterCut = (answer: string): string =>
   `Your session restarted while your question waited; the person did not decline it. Their answer:\n\n${answer}`;
 
+export const endRunRequests = (b: StepBuilder, run: RunRecord, end: RunEnd): void => {
+  for (const request of Object.values(b.state.requests)) {
+    if (request.runId !== run.id || request.byHelper === true || isRecordKeptAsk(request)) continue;
+    b.emit({ _tag: "RequestClosed", runId: run.id, requestId: request.id, state: "lapsed" });
+    askAgainByMessage(b, run, request, end);
+  }
+};
+
 /**
  * A question whose turn waited on it, cut with its session (a restart, a crash): the session
  * that would take the answer is gone, so the question is asked again by message, for every
  * driver alike. It stays on the person's screen, and their answer reaches the agent as their
  * message (`answerByMessage`) — never lost with the turn, never typed again from memory.
  */
-export const askAgainByMessage = (
+const askAgainByMessage = (
   b: StepBuilder,
   run: RunRecord,
   request: OpenRequest,

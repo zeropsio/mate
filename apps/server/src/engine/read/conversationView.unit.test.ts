@@ -648,6 +648,31 @@ const rowAfter = (...stages: ReadonlyArray<ReadonlyArray<Command>>) =>
     }).pipe(Effect.provide(engine)),
   );
 
+// witness: apps/server/src/engine/read/conversationView.ts | wasCut(request) → request.dismissible === true
+it.effect(
+  "RS-CRASHASK: After a crash the row waits for an answer only if the engine asked the question again",
+  () =>
+    Effect.gen(function* () {
+      const question = { id: "0", header: "Plan", question: "Which package manager?", options: [] };
+      const afterCrash = (dismissible: boolean) =>
+        rowAfter([
+          send(),
+          prepared(1),
+          opened(1),
+          sent(1),
+          signal({
+            kind: "request-opened",
+            turn: turn(1),
+            key: "q1",
+            ask: { kind: "question", questions: [question], dismissible },
+          }),
+          signal({ kind: "session-exited", reason: "exit 137" }),
+        ]);
+      expect(yield* afterCrash(false)).toMatchObject([{ kind: "waiting" }]);
+      expect(yield* afterCrash(true)).toMatchObject([{ kind: "failed" }]);
+    }),
+);
+
 const settledOk = (run: number, kind: string, value: unknown): Command => ({
   _tag: "EffectSettled",
   effectId: effectId(r(run), kind, 1),

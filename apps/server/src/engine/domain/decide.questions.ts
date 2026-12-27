@@ -125,6 +125,20 @@ export const closeDriverRequest = (
   resumeIfAnswered(b, request.runId);
 };
 
+/** A turn that ended waits on nothing: a filed turn's ask can belong to a run that ended before it. */
+export const lapseParked = (b: StepBuilder, turn: string): void => {
+  for (const request of Object.values(b.state.requests)) {
+    if (request.byHelper !== true || request.parks !== turn) continue;
+    b.emit({
+      _tag: "RequestClosed",
+      runId: request.runId,
+      requestId: request.id,
+      state: "lapsed",
+    });
+    resumeIfAnswered(b, request.runId);
+  }
+};
+
 export const answer = (b: StepBuilder, command: Extract<Command, { _tag: "Answer" }>): void => {
   const request = b.state.requests[command.requestId];
   if (request === undefined) throw new Rejected("unknown-request");

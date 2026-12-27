@@ -1,8 +1,11 @@
 import { expect, it } from "vite-plus/test";
 import {
+  ApprovalRequestId,
   EventId,
   ProviderDriverKind,
   ProviderItemId,
+  type ProviderRuntimeEvent,
+  requestId,
   SessionId,
   TurnId,
   type TurnHandle,
@@ -13,7 +16,7 @@ import {
 import type { ItemKey } from "../bridge/spi3.ts";
 import { makeTranslator, translate } from "../bridge/translate.ts";
 import { hostEvent, hostThread } from "../testing/pump/hostHarness.ts";
-import { play, running, signal, T } from "../testing/scene.ts";
+import { play, r, running, settled, signal, T } from "../testing/scene.ts";
 import { mapToRuntimeEvents } from "../../provider/Layers/CodexAdapter.ts";
 import {
   CODEX_APPROVAL_DECLINED,
@@ -126,6 +129,126 @@ it("PU-PARK-RESET: Only a refusal of the open Claude turn parks it, until its ow
       },
     ]);
   }
+});
+
+const codexQuestion = (threadId: string, turnId: TurnId) => {
+  const base = {
+    provider: ProviderDriverKind.make("codex"),
+    threadId: hostThread,
+    createdAt: "2026-10-07T00:00:00.000Z",
+  };
+  const itemId = ProviderItemId.make("call");
+  const question = {
+    id: "manager",
+    header: "Packages",
+    question: "Which package manager?",
+    options: [
+      { label: "pnpm", description: "Use the lockfile" },
+      { label: "npm", description: "Create a new lockfile" },
+    ],
+  };
+  const ask = mapToRuntimeEvents(
+    {
+      ...base,
+      id: EventId.make("ask"),
+      kind: "request",
+      method: "item/tool/requestUserInput",
+      turnId,
+      itemId,
+      requestId: ApprovalRequestId.make("ask"),
+      payload: { threadId, turnId, itemId, isBlocking: true, questions: [question] },
+    },
+    hostThread,
+    undefined,
+  );
+  const exit = mapToRuntimeEvents(
+    {
+      ...base,
+      id: EventId.make("exit"),
+      kind: "session",
+      method: "session/exited",
+      message: "Codex App Server exited with code 1.",
+    },
+    hostThread,
+    undefined,
+  );
+  return { ask, exit };
+};
+
+const questionBatch = (driver: "codex" | "claudeAgent" | "opencode") => {
+  const bridge = makeTranslator({ driver, threadId: hostThread });
+  const core = makeToCore();
+  bridge.step({ kind: "start", session: SessionId.make("s1"), from: "fresh" });
+  bridge.step({ kind: "started" });
+  bridge.step({ kind: "send", turn: T(1), mode: "new" });
+  bridge.step({ kind: "sent", turn: T(1), nativeTurn: "T1" });
+  return (...events: ReadonlyArray<ProviderRuntimeEvent>) =>
+    signal(
+      ...events.flatMap((event) =>
+        bridge.step({ kind: "event", event }).flatMap((step) => core.step(step, 0).signals),
+      ),
+    );
+};
+
+// witness: apps/server/src/engine/bridge/translate.ts | if (request.turn === turn && request.byHelper !== true) forgetRequest(request); → if (request.turn === turn && request.byHelper !== true) closeRequest(request, "cancelled");
+it("PU-CRASHASK: If Codex exits, only an unanswered question returns for the person to answer by message", () => {
+  const batch = questionBatch("codex");
+  const { ask, exit } = codexQuestion("thread", TurnId.make("T1"));
+  const asked = batch(...ask);
+  const crashed = batch(...exit);
+  const answer = (ordinal: number) => ({
+    _tag: "Answer" as const,
+    requestId: requestId(r(1), ordinal),
+    answer: { answers: { manager: "pnpm" } },
+    summary: "Answered",
+  });
+  const cut = play([...running, asked, crashed]);
+  expect(cut.state.runs[r(1)]?.end?.kind).toBe("crashed");
+  expect(Object.values(cut.state.requests)).toMatchObject([
+    { answerable: true, dismissible: true },
+  ]);
+  expect(play([answer(2)], cut.state).state.runs[r(2)]?.personBody?.text).toBe(
+    "Which package manager?\npnpm",
+  );
+  const taken = settled(requestId(r(1), 1), "provider.respond", { kind: "ok" });
+  expect(play([...running, asked, answer(1), taken, crashed]).state.requests).toEqual({});
+});
+
+// witness: apps/server/src/engine/bridge/translate.ts | terminalReason === "process_exit" || said?.class === "process_exit" → terminalReason === "process_exit"
+it("PU-ASKCUT: If Claude reports a process exit before its failed turn ends, the question survives the later session exit", () => {
+  const batch = questionBatch("claudeAgent");
+  const event = (type: string, fields: object) =>
+    hostEvent(type, { provider: "claudeAgent", ...fields });
+  const question = "Which package manager?";
+  const turnId = "T1";
+  const asked = batch(
+    event("user-input.requested", {
+      turnId,
+      requestId: "ask",
+      payload: { questions: [{ id: question, header: "Plan", question, options: [] }] },
+    }),
+  );
+  const cut = batch(
+    event("runtime.error", { turnId, payload: { class: "process_exit", message: "exit 137" } }),
+    event("turn.completed", { turnId, payload: { state: "failed", errorMessage: "exit 137" } }),
+  );
+  const exit = batch(
+    event("session.exited", { payload: { exitKind: "error", reason: "exit 137" } }),
+  );
+  const { state } = play([...running, asked, cut, exit]);
+  expect(Object.values(state.requests)).toMatchObject([{ answerable: true, dismissible: true }]);
+});
+
+// witness: apps/server/src/engine/bridge/translate.ts | helper !== undefined || (turn !== undefined && turn.phase !== "open") → helper !== undefined
+it("PU-HELPEREXIT: A question that a helper asks after the turn ends expires when its session exits", () => {
+  const batch = questionBatch("codex");
+  const { ask, exit } = codexQuestion("child", TurnId.make("T2"));
+  const done = batch(
+    hostEvent("turn.completed", { turnId: "T1", payload: { state: "completed" } }),
+  );
+  const { log, state } = play([...running, done, batch(...ask), batch(...exit)]);
+  expect(log.filter((e) => e._tag === "RequestClosed")).toMatchObject([{ state: "expired" }]);
+  expect(state.requests).toEqual({});
 });
 
 // witness: apps/server/src/engine/pump/toCore.ts | if (signal.afterTokens === undefined) lastContext = null; → if (signal.afterTokens === undefined) lastContext = undefined;
@@ -530,7 +653,6 @@ it("PU-OCCAUGHTUP: OpenCode's word at a turn's end that no finished job's result
 
 // witness: packages/contracts/src/providerRuntime.ts | UserInputSuperseded.make({ how: "superseded" }) → userInputResolution({})
 it("PU-QUESTION-LAPSE: An OpenCode form still pending at turn end lapses, while a submitted empty form counts as an answer", () => {
-  const turn = "r1" as TurnHandle;
   const native = { provider: "opencode", turnId: "T1" };
   const form = { ...native, requestId: "form" };
   const open = hostEvent("user-input.requested", {
@@ -548,21 +670,13 @@ it("PU-QUESTION-LAPSE: An OpenCode form still pending at turn end lapses, while 
     [submitted, end, "answered"],
     [pending, end, "lapsed"],
     [end, submitted, "lapsed"],
+    [end, pending, "lapsed"],
   ] as const) {
-    const core = makeToCore();
-    const signals = translate({ driver: "opencode", threadId: hostThread }, [
-      { kind: "start", session: SessionId.make("s1"), from: "fresh" },
-      { kind: "started" },
-      { kind: "send", turn, mode: "new" },
-      { kind: "sent", turn, nativeTurn: "T1" },
-      { kind: "event", event: open },
-      { kind: "event", event: first },
-      { kind: "event", event: second },
-    ]);
-    const closed = signals.flatMap((signal) =>
-      core.step(signal, 0).signals.filter((item) => item.kind === "request-closed"),
-    );
-    expect(closed).toMatchObject([{ state }]);
+    const batch = questionBatch("opencode");
+    const resolved = play([...running, batch(open, first)]);
+    expect(resolved.log.filter((e) => e._tag === "RequestClosed")).toMatchObject([{ state }]);
+    const late = play([batch(second)], resolved.state);
+    expect(late.events.filter((e) => e._tag === "RequestClosed")).toEqual([]);
   }
 });
 

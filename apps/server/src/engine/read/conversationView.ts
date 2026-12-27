@@ -38,6 +38,7 @@ import { userAskOf } from "@t3tools/shared/userAsk";
 
 import { Conversations } from "../Conversations.ts";
 import { openValueAsks, originMayAnswer, type OpenValueAsk } from "../domain/decide.asks.ts";
+import { wasCut } from "../domain/decide.carried.ts";
 import { isUsageWake } from "../domain/evolve.ts";
 import { usageWakeResumes } from "../domain/decide.queue.ts";
 import { isAutoCompaction } from "../domain/decide.runs.ts";
@@ -77,6 +78,7 @@ export interface ViewRequest {
   readonly at: number;
   readonly ask: RequestAsk;
   readonly answerable: boolean;
+  readonly reasked?: boolean;
 }
 
 /** A call the run is on now. */
@@ -587,15 +589,17 @@ export const readConversationView = (conversationId: ConversationId) =>
       queued: runs.filter((run) => run.state === "queued"),
       lastEnded: ended === undefined ? null : yield* runOf(ended),
       pausedUntil: state.pausedUntil,
-      openRequests: yield* Effect.forEach(requests, (row) =>
-        Effect.map(decodeAsk(row.ask_json), (ask) => ({
+      openRequests: yield* Effect.forEach(requests, (row) => {
+        const request = state.requests[row.request_id];
+        return Effect.map(decodeAsk(row.ask_json), (ask) => ({
           id: RequestId.make(row.request_id),
           runId: RunId.make(row.run_id),
           at: row.at,
           ask,
           answerable: row.answerable === 1,
-        })),
-      ),
+          ...(request === undefined ? {} : { reasked: wasCut(request) }),
+        }));
+      }),
       lastPerson: yield* lastAskOf({}),
       lastAsked: asks.asked,
       latestAsk: asks.said,

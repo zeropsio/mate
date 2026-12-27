@@ -631,6 +631,23 @@ const onAntigravity = (state: ConversationState): ConversationState => ({
   session: { ...state.session!, driver: "antigravity" },
 });
 
+// witness: apps/server/src/engine/domain/decide.questions.ts | request.parks !== turn → request.parks === turn
+it("ED-FILEDEND: When the agent's own turn ends, its approval lapses even if the run that recorded it ended earlier", () => {
+  const { state, log } = play(
+    [
+      ...ownWhileSending(send("next"), [jobDone]),
+      ownTurn("x1", ["job"]),
+      pushAsked,
+      turnOver("x1"),
+    ],
+    firstRunLeft(),
+  );
+  expect(log.filter((e) => e._tag === "RequestClosed")).toMatchObject([
+    { runId: r(1), state: "lapsed" },
+  ]);
+  expect(state.requests).toEqual({});
+});
+
 // witness: apps/server/src/engine/domain/decide.wakes.ts | (request.parks === run.turn || run.state === "sending"), → run.state === "sending",
 it("ED-ASKWAITSIN: A message that went into the agent's own turn while that turn waits on the person's answer is waiting, never silent: the watchdog leaves it unmarked and a Stop interrupts the turn (Claude); breaks: Bo's message, taken into the turn parked on approving `git push`, reads not responding after ten minutes while the card waits on him", () => {
   const { state } = play(

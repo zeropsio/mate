@@ -72,7 +72,7 @@ import {
   secretAskOpen,
   vaultPlace,
 } from "./decide.asks.ts";
-import { closeDriverRequest } from "./decide.questions.ts";
+import { closeDriverRequest, lapseParked } from "./decide.questions.ts";
 import { sendsAgain } from "./decide.effects.ts";
 import {
   fileTurn,
@@ -429,6 +429,7 @@ const signalOne = (b: StepBuilder, sessionId: SessionId, signal: ProviderSignal)
       return;
     }
     case "turn-ended": {
+      lapseParked(b, signal.turn);
       const run = runOfTurn(b.state, signal.turn);
       if (run === undefined || !isLive(run)) return;
       // A turn filed under a run beside its own is not the run's: the run ends with its own.

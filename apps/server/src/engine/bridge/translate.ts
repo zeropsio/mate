@@ -15,12 +15,10 @@
  *   from a crash, a close or the next turn;
  * - every item, request and piece of work has an app key, never a native id;
  * - a late item never reopens a turn: it carries `afterEnd`;
- * - an open call is closed `unreturned` at its turn's end, an open request
- *   `superseded`, and at a session's close every live work is `lost` (`stopped`
- *   when a Stop closed it), a resting helper `completed` (`workEndAtClose`), and
- *   every open request `expired` — except a question
- *   asked by message, which no callback waits on: a person's message answers it
- *   after its turn.
+ * - only a driver's resolution emits `request.closed`. The bridge forgets dead callbacks
+ *   and the engine decides which questions survive the turn or session.
+ * - an open call closes `unreturned` when its turn ends. When a session closes, live work
+ *   ends `lost` (`stopped` on Stop) and a resting helper ends `completed` (`workEndAtClose`).
  *
  * Its state lives in memory: a host restart kills every driver process, so the
  * engine's own boot ends what was open and a new session starts a new fold.
@@ -191,11 +189,8 @@ interface RequestState {
   readonly turn?: TurnState;
   readonly kind: NativeRequest["kind"];
   readonly native?: string;
-  /** Asked by message: no callback waits on it, so neither its turn's end nor a close ends it. */
-  readonly byMessage?: true;
   /** Asked by a helper, or by work after its turn: its turn's end leaves it waiting. */
   readonly byHelper?: true;
-  open: boolean;
 }
 
 interface SessionState {
@@ -343,13 +338,7 @@ export function makeTranslator(options: TranslatorOptions): Translator {
     }
     turn.synthetic.clear();
     for (const request of owner.requests.values()) {
-      if (
-        request.open &&
-        request.turn === turn &&
-        request.byMessage !== true &&
-        request.byHelper !== true
-      )
-        closeRequest(request, "superseded");
+      if (request.turn === turn && request.byHelper !== true) forgetRequest(request);
     }
     turn.phase = "ended";
     if (owner.open === turn) owner.open = undefined;
@@ -466,9 +455,6 @@ export function makeTranslator(options: TranslatorOptions): Translator {
         emitWork(owner, work);
       }
     }
-    for (const request of owner.requests.values()) {
-      if (request.open && request.byMessage !== true) closeRequest(request, "expired");
-    }
     owner.phase = "closed";
     owner.open = undefined;
     emit(owner, { type: "session.closed", cause, ...definedWords(words) });
@@ -477,6 +463,7 @@ export function makeTranslator(options: TranslatorOptions): Translator {
     owner.items.clear();
     owner.work.clear();
     owner.requests.clear();
+    requestsByKey.clear();
     owner.nativeTurns.clear();
     owner.pending.length = 0;
     owner.ended.length = 0;
@@ -643,10 +630,13 @@ export function makeTranslator(options: TranslatorOptions): Translator {
 
   // ── requests ──
 
-  const closeRequest = (request: RequestState, how: RequestCloseHow) => {
-    request.open = false;
+  const forgetRequest = (request: RequestState) => {
     requestsByKey.delete(request.key);
     if (request.native !== undefined) request.session.requests.delete(request.native);
+  };
+
+  const closeRequest = (request: RequestState, how: RequestCloseHow) => {
+    forgetRequest(request);
     emit(request.session, { type: "request.closed", request: request.key, how });
   };
 
@@ -685,12 +675,12 @@ export function makeTranslator(options: TranslatorOptions): Translator {
       ...(turn === undefined ? {} : { turn }),
       kind,
       ...(event.requestId === undefined ? {} : { native: String(event.requestId) }),
-      ...(byMessage ? { byMessage: true as const } : {}),
       ...(byHelper && !byMessage ? { byHelper: true as const } : {}),
-      open: true,
     };
-    if (event.requestId !== undefined) owner.requests.set(String(event.requestId), request);
-    requestsByKey.set(request.key, request);
+    if (!byMessage && request.native !== undefined) {
+      owner.requests.set(request.native, request);
+      requestsByKey.set(request.key, request);
+    }
     return request;
   };
 
@@ -969,7 +959,7 @@ export function makeTranslator(options: TranslatorOptions): Translator {
       case "user-input.resolved": {
         const request =
           event.requestId === undefined ? undefined : owner.requests.get(String(event.requestId));
-        if (request === undefined || !request.open) return;
+        if (request === undefined) return;
         closeRequest(
           request,
           event.type === "user-input.resolved"
@@ -1266,9 +1256,7 @@ export function makeTranslator(options: TranslatorOptions): Translator {
     }),
     nativeRequest: (key) => {
       const request = requestsByKey.get(key);
-      return request?.open === true && request.native !== undefined
-        ? { id: request.native, kind: request.kind }
-        : undefined;
+      return request?.native !== undefined ? { id: request.native, kind: request.kind } : undefined;
     },
   };
 }
