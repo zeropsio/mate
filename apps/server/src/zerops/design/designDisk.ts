@@ -105,6 +105,8 @@ export const makeDesignDisk = Effect.gen(function* () {
       }),
     );
 
+  /** By folder, its change time as this Mate's own last put-down there left it. */
+  const putDirs = new Map<string, number>();
   /** A file staged beside its target, renamed into place by the commit. */
   const stage = (target: string, bytes: Uint8Array) =>
     Effect.gen(function* () {
@@ -222,6 +224,11 @@ export const makeDesignDisk = Effect.gen(function* () {
         });
       for (const [file, { was }] of told)
         if (was !== undefined) renamed.set(path.join(folder, was), file);
+      // What it left as each folder's last change: a removal there since is somebody else's.
+      for (const dir of new Set(planned.map(({ target }) => path.dirname(target)))) {
+        const at = yield* changedAt(dir);
+        if (at !== null) putDirs.set(dir, at);
+      }
       return { _tag: "written" } satisfies DiskWrite;
     });
 
@@ -238,7 +245,10 @@ export const makeDesignDisk = Effect.gen(function* () {
       Option.getOrNull(Option.map(info, ({ ctimeMs }) => Math.floor(ctimeMs))),
     );
 
-  return { lockOf, handOf, nameNow, originOf, write, changedAt };
+  /** Whether a folder's change time `at` is this Mate's own last put-down there. */
+  const putHere = (dir: string, at: number) => putDirs.get(dir) === at;
+
+  return { lockOf, handOf, nameNow, originOf, write, changedAt, putHere };
 });
 
 export type DesignDisk = Effect.Success<typeof makeDesignDisk>;

@@ -86,7 +86,7 @@ import {
 } from "./openFonts.ts";
 import * as ProcessRunner from "../../processRunner.ts";
 import * as DesignBrowserModule from "./designBrowser.ts";
-import { type CallWorks, type DesignLooks, designLooksIn } from "./designLooks.ts";
+import { type DesignLooks, designLooksIn } from "./designLooks.ts";
 import { pageAddress, pageName, pageScreenText, type DesignBrowserShape } from "./designBrowser.ts";
 import { AssetSigningKey } from "../../assets/AssetSigningKey.ts";
 import { resolveListeningPort } from "../../startupAccess.ts";
@@ -144,7 +144,8 @@ import { vectorise as traceToSvg } from "./designVectorise.ts";
 import { makeWatches } from "./designWatch.ts";
 import { makeDesignHq } from "./designHq.ts";
 import * as ProjectDesignsModule from "./ProjectDesigns.ts";
-import type { DesignAsk, DesignRemoteRead, ProjectDesigns } from "./ProjectDesigns.ts";
+import { writtenOf } from "./ProjectDesigns.ts";
+import type { CallBegun, DesignAsk, DesignRemoteRead, ProjectDesigns } from "./ProjectDesigns.ts";
 import {
   type DesignState,
   diffDesign,
@@ -2136,54 +2137,81 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
       "An agent's event came with a time that does not read: it is not heard",
     );
   });
-  if (project !== undefined && options.drawing !== undefined)
+  if (project !== undefined && options.drawing !== undefined) {
+    // Each event is noted the moment it comes (a call's start and end, a turn's ask and end, its own
+    // time, what it names), so a take meanwhile knows who is at work; the slow work of an end (what
+    // it read, what it left written) and a turn's letting go of its calls follow, in their order.
+    const work = yield* Queue.unbounded<AgentCall>();
     yield* options.drawing.pipe(
       Stream.runForEach((one) =>
         !Number.isFinite(one.at)
           ? untimed
-          : one._tag === "asked" && one.lateFrom !== undefined && !lateTold.has(one.lateFrom)
-            ? Effect.andThen(
-                Effect.sync(() => lateTold.add(one.lateFrom!)),
-                Effect.andThen(
-                  Effect.logWarning(
-                    "A turn was told after its first call: what a person did in it all counts as made during the work",
-                    { driver: one.lateFrom },
-                  ),
-                  project.designs.turnStarted(one.conversation, one.at, one.turn),
-                ),
-              )
-            : one._tag === "started"
-              ? project.designs.callStarted(
-                  one.conversation,
-                  one.call,
-                  one.write,
-                  one.works,
-                  one.at,
-                )
-              : one._tag === "turned"
-                ? project.designs.turnEnded(one.conversation)
+          : Effect.andThen(
+              one._tag === "asked" && one.lateFrom !== undefined && !lateTold.has(one.lateFrom)
+                ? Effect.andThen(
+                    Effect.sync(() => lateTold.add(one.lateFrom!)),
+                    Effect.andThen(
+                      Effect.logWarning(
+                        "A turn was told after its first call: what a person did in it all counts as made during the work",
+                        { driver: one.lateFrom },
+                      ),
+                      project.designs.turnStarted(one.conversation, one.at, one.turn),
+                    ),
+                  )
                 : one._tag === "asked"
                   ? project.designs.turnStarted(one.conversation, one.at, one.turn)
-                  : Effect.andThen(
-                      Effect.forEach(
-                        one.names,
-                        ({ name }) => project.designs.drawingIn(name, one.conversation, one.wrote),
-                        { discard: true },
-                      ),
-                      one.call === undefined
+                  : one._tag === "started"
+                    ? project.designs.callStarted(
+                        one.conversation,
+                        one.call,
+                        one.write,
+                        one.works,
+                        one.at,
+                        one.agent,
+                      )
+                    : one._tag === "turned"
+                      ? project.designs.turnEnding(one.conversation, one.at)
+                      : one.call === undefined
                         ? Effect.void
-                        : project.designs.callEnded(
+                        : project.designs.callEnding(
                             one.conversation,
                             one.call,
                             one.names,
-                            one.wrote,
                             one.looks,
                             one.at,
                           ),
-                    ),
+              one._tag === "ended" || one._tag === "turned" ? Queue.offer(work, one) : Effect.void,
+            ),
       ),
       Effect.forkScoped,
     );
+    yield* Stream.fromQueue(work).pipe(
+      Stream.runForEach((one) =>
+        one._tag === "turned"
+          ? project.designs.turnEnded(one.conversation)
+          : one._tag !== "ended"
+            ? Effect.void
+            : Effect.andThen(
+                Effect.forEach(
+                  one.names,
+                  ({ name }) => project.designs.drawingIn(name, one.conversation, one.wrote),
+                  { discard: true },
+                ),
+                one.call === undefined
+                  ? Effect.void
+                  : project.designs.callEnded(
+                      one.conversation,
+                      one.call,
+                      one.names,
+                      one.wrote,
+                      one.looks,
+                      one.at,
+                    ),
+              ),
+      ),
+      Effect.forkScoped,
+    );
+  }
 
   // An agent's write that would put away a person's change since it read the page is refused
   // before it is made (a driver asks: Claude's PreToolUse), saying what she changed.
@@ -2621,7 +2649,12 @@ export type AgentCall = (
        * changes in place (`DesignLooks.inPlace`) and the paths it takes away by name (none: named
        * only). Anything else: not known.
        */
-      readonly works: ReadonlyMap<string, CallWorks>;
+      readonly works: ReadonlyMap<string, CallBegun>;
+      /**
+       * Which of the conversation's agents made it, where its driver tells each helper's calls
+       * apart: `""` its main agent, else the helper. Absent: not told, any agent of it.
+       */
+      readonly agent?: string;
     }
   | {
       readonly _tag: "ended";
@@ -2668,6 +2701,13 @@ const namedWith = (
 };
 
 /**
+ * Drivers that tell every call a helper makes by its helper (`agentId`, else the call that launched
+ * it), so a call that names none is the main agent's: Claude. Others tag a helper's items too, not
+ * known to be every one.
+ */
+const HELPERS_TOLD: ReadonlySet<string> = new Set(["claudeAgent"]);
+
+/**
  * A provider's event as an agent's call, for the conversation `of` its thread names. Where a driver
  * keeps one shell per thread, the folder each thread's shell was left in is kept here, from its
  * commands' `cd`s; its process gone, nothing is known of it.
@@ -2710,8 +2750,16 @@ export const agentCall = (of: (thread: string) => string | undefined) => {
       if (call === undefined || !isToolLifecycleItemType(itemType)) return [];
       const { looks: begun } = designLooksIn(event.fileUse, shells.get(event.threadId), undefined);
       const works = new Map(
-        [...begun].map(([name, { inPlace, removed }]) => [name, { inPlace, removed }] as const),
+        [...begun].map(
+          ([name, { inPlace, removed, named, whole, part }]) =>
+            [name, { inPlace, removed, written: writtenOf({ named, whole, part }) }] as const,
+        ),
       );
+      const { agentId, parentToolUseId } = event.payload;
+      const agent =
+        agentId ??
+        (parentToolUseId === undefined ? undefined : `under ${parentToolUseId}`) ??
+        (HELPERS_TOLD.has(event.provider) ? "" : undefined);
       return [
         {
           _tag: "started",
@@ -2720,6 +2768,7 @@ export const agentCall = (of: (thread: string) => string | undefined) => {
           call,
           write: itemType === "command_execution" || itemType === "file_change",
           works,
+          ...(agent === undefined ? {} : { agent }),
         },
       ];
     }
