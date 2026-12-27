@@ -1,4 +1,3 @@
-// @effect-diagnostics nodeBuiltinImport:off -- a file's ctime, which Effect's FileSystem.Info lacks.
 /**
  * Writing a design's folder: every file of a write takes its place or none does, each only over
  * the contents it was made from. One write or read of a folder at a time, whoever asks: the canvas
@@ -11,7 +10,6 @@ import { DesignError, type DesignFile, type DesignHandOrigin } from "@t3tools/co
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
-import * as NodeFSP from "node:fs/promises";
 import * as Path from "effect/Path";
 import type * as PlatformError from "effect/PlatformError";
 import * as Semaphore from "effect/Semaphore";
@@ -209,17 +207,7 @@ export const makeDesignDisk = Effect.gen(function* () {
   /** What a new screen is called since another person's took the name it was made under. */
   const nameNow = (folder: string, was: string) => renamed.get(path.join(folder, was));
 
-  /**
-   * When a file was last written, by the kernel's change time in whole ms as events are stamped
-   * (`ctime`: a write or a rename over it moves it; copying with its times or `touch` does not forge it, unlike `mtime`); null
-   * where it does not stand.
-   */
-  const changedAt = (file: string) =>
-    Effect.map(Effect.option(Effect.tryPromise(() => NodeFSP.stat(file))), (info) =>
-      Option.getOrNull(Option.map(info, ({ ctimeMs }) => Math.floor(ctimeMs))),
-    );
-
-  return { lockOf, handOf, nameNow, originOf, write, changedAt };
+  return { lockOf, handOf, nameNow, originOf, write };
 });
 
 export type DesignDisk = Effect.Success<typeof makeDesignDisk>;

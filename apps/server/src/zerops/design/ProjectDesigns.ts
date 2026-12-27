@@ -72,7 +72,16 @@ import {
   isDesignTextFile,
   revisionOf,
 } from "./designFiles.ts";
-import { readSettled } from "./designRead.ts";
+import {
+  type FileIdentity,
+  type FileSeen,
+  changedAtOf,
+  identityOf,
+  READ_CONCURRENCY,
+  readSettled,
+  seenAt,
+  stillAsSeen,
+} from "./designRead.ts";
 import {
   type DesignCommit,
   type DesignGitError,
@@ -821,10 +830,19 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
   });
   yield* Effect.addFinalizer(() => Effect.sync(watches.close));
 
+  /**
+   * Each file's name in git as last read here, its time (what dates an agent's draw), and how the
+   * disk showed it then (`seen`; null: not known, so never trusted).
+   */
   const contentsById = new Map<
     string,
-    { readonly size: number; readonly mtime: number; readonly id: string }
+    { readonly mtime: number; readonly id: string; readonly seen: FileSeen | null }
   >();
+  /** The memory's name of a file the disk shows as it was when last read here; else null. */
+  const idAsSeen = (absolute: string, now: FileIdentity | null) => {
+    const known = contentsById.get(absolute);
+    return known?.seen != null && stillAsSeen(known.seen, now) ? known.id : null;
+  };
 
   interface FolderRead {
     readonly files: DesignFiles;
@@ -846,6 +864,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
     folder: string,
   ): Effect.Effect<FolderRead | null, PlatformError.PlatformError> =>
     Effect.gen(function* () {
+      const lookedAt = yield* Clock.currentTimeMillis;
       const files = new Map<string, string>();
       const folders: Array<string> = [];
       const unread = new Set<string>();
@@ -864,11 +883,23 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           );
           if (Option.isNone(entries)) return false;
           folders.push(dir);
-          for (const entry of entries.value.toSorted()) {
-            const file = prefix === "" ? entry : `${prefix}/${entry}`;
-            if (!isDesignFileName(file) || entry === "node_modules") continue;
+          // A folder's files are asked side by side, then taken in their order.
+          const named = entries.value
+            .toSorted()
+            .map((entry) => ({ entry, file: prefix === "" ? entry : `${prefix}/${entry}` }))
+            .filter(({ entry, file }) => isDesignFileName(file) && entry !== "node_modules");
+          const infos = yield* Effect.forEach(
+            named,
+            ({ entry }) =>
+              Effect.all([
+                fs.stat(path.join(dir, entry)).pipe(Effect.result),
+                identityOf(path.join(dir, entry)),
+              ]),
+            { concurrency: READ_CONCURRENCY },
+          );
+          for (const [index, { entry, file }] of named.entries()) {
             const absolute = path.join(dir, entry);
-            const info = yield* fs.stat(absolute).pipe(Effect.result);
+            const [info, identity] = infos[index]!;
             if (info._tag === "Failure") {
               if (!isNotFound(info.failure)) unread.add(file);
               continue;
@@ -889,9 +920,9 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
               onNone: () => 0,
               onSome: (date) => date.getTime(),
             });
-            const known = contentsById.get(absolute);
-            if (known !== undefined && known.size === size && known.mtime === mtime) {
-              files.set(file, known.id);
+            const known = idAsSeen(absolute, identity);
+            if (known !== null) {
+              files.set(file, known);
               continue;
             }
             const bytes = yield* settledBytes(absolute);
@@ -902,7 +933,12 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
             }
             const id = contentId(bytes);
             // A file still being written keeps its time out of the memory: it is read again.
-            if (bytes.length === size) contentsById.set(absolute, { size, mtime, id });
+            if (bytes.length === size)
+              contentsById.set(absolute, {
+                mtime,
+                id,
+                seen: identity === null ? null : seenAt(identity, lookedAt),
+              });
             files.set(file, id);
           }
           return true;
@@ -1302,11 +1338,34 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       let agents = false;
       /** Files of the folder settled by this take: taken as an agent's, or not written since. */
       const looked: Array<string> = [];
-      for (const file of new Set(files)) {
-        // When it was written, asked before it is read: its change time; a file gone, its folder's.
+      const looking = [...new Set(files)];
+      // Each file is looked at before it is read: whether it may have been written since it was read
+      // here, and when. Looked at together; once a file was read whole, each later one is looked at
+      // again at its turn, as a write and its call's end may come while one is taken.
+      const firstLooks = yield* Effect.forEach(
+        looking,
+        (file) => identityOf(path.join(folder, file)),
+        { concurrency: READ_CONCURRENCY },
+      );
+      let readOne = false;
+      for (const [index, file] of looking.entries()) {
+        const lookNow = readOne ? yield* identityOf(path.join(folder, file)) : firstLooks[index]!;
+        // The disk shows it as it was read here: that read's contents, and only the record's answer
+        // for them is asked.
+        const readAs = idAsSeen(path.join(folder, file), lookNow);
+        if (
+          readAs !== null &&
+          folderFile(againstFolder(name, record), file, readAs)._tag !== "written"
+        ) {
+          looked.push(file);
+          continue;
+        }
+        readOne = true;
+        // When it was written, by the look that says it may have been: its change time; a file gone,
+        // its folder's.
         const writtenAt =
-          (yield* disk.changedAt(path.join(folder, file))) ??
-          (yield* disk.changedAt(folder)) ??
+          changedAtOf(lookNow) ??
+          changedAtOf(yield* identityOf(folder)) ??
           (yield* Clock.currentTimeMillis);
         const now = yield* readNow(folder, file);
         // Being written: no step, and the record holds what it held.
