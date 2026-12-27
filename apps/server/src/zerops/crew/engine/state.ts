@@ -923,11 +923,12 @@ interface AppliedCrew {
 export const CREW_STATE_EPOCH = "members-name-pools";
 
 /**
- * What a noted error is about: a task, a host (its freeze or its claim) or the crew's members (a
+ * What a noted error is about: a task, a host (its freeze or its claim), a
+ * crewmate's kept copy or the crew's members (a
  * removal's leftovers). The note clears once that subject moves on (`evolve`), so it never
  * outlives the condition it names.
  */
-export type NoteSubject = `task:${string}` | `host:${string}` | "crew";
+export type NoteSubject = `task:${string}` | `host:${string}` | `copy:${string}` | "crew";
 
 interface CrewNote {
   readonly text: string;

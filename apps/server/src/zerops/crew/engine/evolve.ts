@@ -57,27 +57,29 @@ export const evolveCrew = (
   const moved: CrewState = { ...state, headSeq: event.seq };
   if (!isKnownCrewEvent(event)) return moved;
   const folded = fold(moved, event);
-  return folded.lastError !== null && folded.lastError.about === movedSubject(event)
+  return folded.lastError !== null && movedOn(event, folded.lastError.about)
     ? { ...folded, lastError: null }
     : folded;
 };
 
 /**
- * The subject an event moves on: a task that steps (it landed, was discarded, or the step that
- * failed went on), a host whose record or claim changes (it thawed, its claim was answered), the
- * crew applied again. A note about it no longer stands.
+ * Whether an event moves a note's subject on, so the note no longer stands: a task that steps (it
+ * landed, was discarded, or the step that failed went on), a host whose record or claim changes (it
+ * thawed, its claim was answered), a kept copy given back, the crew applied again.
  */
-const movedSubject = (event: CrewEvent): NoteSubject | null => {
+const movedOn = (event: CrewEvent, about: NoteSubject): boolean => {
   switch (event._tag) {
     case "TaskStepped":
-      return `task:${event.taskId}`;
+      return about === `task:${event.taskId}`;
     case "HostUpdated":
     case "ClaimUpdated":
-      return `host:${event.host}`;
+      return about === `host:${event.host}`;
+    case "CopyGivenBack":
+      return about === `copy:${event.handle}`;
     case "CrewApplied":
-      return "crew";
+      return about === "crew" || about.startsWith("copy:");
     default:
-      return null;
+      return false;
   }
 };
 

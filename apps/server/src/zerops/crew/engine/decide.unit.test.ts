@@ -731,7 +731,7 @@ it("CD-DEPLOYHOSTS: A deploy freezes each dev service it names, in a batch's tar
   ]).toEqual([true, true, false]);
 });
 
-// witness: apps/server/src/zerops/crew/engine/evolve.ts | return `host:${event.host}`; → return `host:${event._tag}`;
+// witness: apps/server/src/zerops/crew/engine/evolve.ts | return about === `host:${event.host}`; → return about === `host:${event._tag}`;
 it("CD132: A noted error about a redeploying host stands while its copies are frozen and clears once the host is back; breaks: the Crew tab says a dev service is still redeploying after its deploy ended", () => {
   const w = new CrewWorld();
   w.apply(home(writer("backend")));
@@ -1011,7 +1011,7 @@ it("CD-LANDSITSELF: A built piece its run lands by itself, held only until the M
   expect([held, w.task(1).state]).toEqual([["ready", []], "landed"]);
 });
 
-// witness: apps/server/src/zerops/crew/engine/evolve.ts | return `task:${event.taskId}`; → return `task:${event.to}`;
+// witness: apps/server/src/zerops/crew/engine/evolve.ts | return about === `task:${event.taskId}`; → return about === `task:${event.to}`;
 it("CD131: A noted error about a piece stands while the piece is held and clears once the piece lands; breaks: the Crew tab says a piece waits to land hours after it landed", () => {
   const w = new CrewWorld();
   working(w);
@@ -4209,6 +4209,17 @@ it("CD-COPYKEPT: A pool builder's copy whose giving back is refused for the work
     [["crew.tree.start", "bob"]],
     ["tinypool-1", "ready", null],
   ]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/evolve.ts | return about === `copy:${event.handle}`; → return false;
+it("CD-COPYNOTE: The words that a crewmate keeps its copy go once that copy is given back; breaks: the crew says a copy stands that is gone", () => {
+  const w = keptOnPool();
+  w.press({ _tag: "start", ...OPTIONS });
+  w.settle("crew.tree.start", "bob", { kind: "already-there" });
+  w.press({ _tag: "stop", runId: w.state.run!.id });
+  expect(w.state.lastError?.text).toContain("@bob keeps its copy");
+  w.settle("crew.copy.release", "bob", { _tag: "removed" });
+  expect(w.state.lastError).toBeNull();
 });
 
 // witness: apps/server/src/zerops/crew/engine/decide.presses.ts | if (lane !== "failed" && lane !== "missing") { → if (false) {

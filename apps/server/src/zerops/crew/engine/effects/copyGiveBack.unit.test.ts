@@ -49,7 +49,7 @@ const givingBack = (answer: unknown, discardUnlanded = false) =>
 
 // witness: apps/server/src/zerops/crew/engine/effects/copyGiveBack.ts | goesWithLease: leased && !asked.discardUnlanded → goesWithLease: false
 it.effect(
-  "CG-ZCPFIRST: A copy on a lease goes only once zcp released the lease, and one zcp keeps stays whole with its files named; on Discard it goes at once; breaks: Mate deletes the copy before zcp reads what only it holds, and files git ignores are lost",
+  "CE-ZCPFIRST: A copy on a lease goes only once zcp released the lease, and one zcp keeps stays whole with its files named; on Discard it goes at once; breaks: Mate deletes the copy before zcp reads what only it holds, and files git ignores are lost",
   () =>
     Effect.gen(function* () {
       const kept = yield* givingBack({

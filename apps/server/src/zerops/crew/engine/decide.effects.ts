@@ -685,7 +685,7 @@ const copyReleased = (
   const why =
     answer._tag === "lease-kept" ? leaseKeptWords(answer.unsaved) : "it holds work not landed yet.";
   const text = `@${member.handle} keeps its copy of the code: ${why}`;
-  b.emit({ _tag: "ErrorNoted", text, about: "crew" });
+  b.emit({ _tag: "ErrorNoted", text, about: `copy:${member.handle}` });
   if (atWork) {
     b.emit({
       _tag: "CrewmateUpdated",
