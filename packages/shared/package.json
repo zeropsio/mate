@@ -564,6 +564,10 @@
       "types": "./src/design/tree.ts",
       "import": "./src/design/tree.ts"
     },
+    "./design/holds": {
+      "types": "./src/design/holds.ts",
+      "import": "./src/design/holds.ts"
+    },
     "./design/ops": {
       "types": "./src/design/ops.ts",
       "import": "./src/design/ops.ts"

@@ -160,6 +160,13 @@ export const DesignFile = Schema.Struct({
    * step's ops name them by. Always there on a file a Mate shows (`DesignShownFile`).
    */
   ids: Schema.optionalKey(Schema.Array(DesignId)),
+  /**
+   * The steps this text folds, by their stamps: per seat its clocks as ranges (`["id-Juno.k2",
+   * "1-14,16"]`), the Mate's own `see` of the file (its waiting steps too, a seat's steps let go
+   * left out), read under the same lock as `version`. A canvas folds over the text only the steps
+   * it does not hold. Absent from an older Mate.
+   */
+  holds: Schema.optionalKey(Schema.Array(Schema.Tuple([Schema.String, Schema.String]))),
 });
 export type DesignFile = typeof DesignFile.Type;
 

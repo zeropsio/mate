@@ -34,6 +34,11 @@ export interface DesignText {
    * ops name them by (SAVES-OPS.md §1). Absent from an older Mate.
    */
   readonly ids?: ReadonlyArray<string> | undefined;
+  /**
+   * The steps this text folds, by their stamps (`holds.ts`): a canvas folds over it only the steps
+   * it does not hold. Absent from an older Mate.
+   */
+  readonly holds?: ReadonlyArray<readonly [string, string]> | undefined;
 }
 
 /**
@@ -43,7 +48,9 @@ export interface DesignText {
 export const toldAlready = (held: DesignText | undefined, next: DesignText | undefined): boolean =>
   held?.revision === next?.revision &&
   (next?.ids === undefined ||
-    (held?.ids?.length === next.ids.length && next.ids.every((id, at) => held.ids![at] === id)));
+    (held?.ids?.length === next.ids.length && next.ids.every((id, at) => held.ids![at] === id))) &&
+  // The same text holding more steps is news: a canvas folds fewer over it.
+  JSON.stringify(held?.holds) === JSON.stringify(next?.holds);
 
 export interface Point {
   readonly x: number;
