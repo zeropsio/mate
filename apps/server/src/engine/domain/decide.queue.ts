@@ -22,6 +22,7 @@ import {
   type RunId,
   type RunTrigger,
   type SessionCloseReason,
+  type SessionId,
 } from "@t3tools/contracts";
 
 import { isSlashCommand } from "@t3tools/shared/userAsk";
@@ -390,26 +391,41 @@ const ENDED_HOW: Readonly<Record<SessionCloseReason, string | null>> = {
   exited: "your session ended",
 };
 
-/**
- * The messages steered into turns now over that the ending session leaves unread, never taken or
- * taken as their turn ended with the one they open not begun yet: read before the session is gone,
- * since its driver says what "unread" means. `endRun` and `closeTaken` closed every one heard. An
- * answer still on its way is given again on its question (`reopenCarried`).
- */
-export const unheardAt = (
+type SteerBoundary =
+  | "own-turn"
+  | RunRecord
+  | { readonly sessionId: SessionId; readonly reason: SessionCloseReason };
+
+/** A late pickup still needs a turn. A run can end before the agent gets that chance. */
+const deliveryOf = (
   state: ConversationState,
-  reason: SessionCloseReason,
-): ReadonlyArray<SteeredItem> =>
-  ENDED_HOW[reason] === null || state.archived || crewCarriesOn(state)
-    ? []
-    : Object.values(state.items)
-        .filter(openSteer)
-        .filter((item) => {
-          const run = state.runs[item.runId];
-          return (
-            run !== undefined && !isLive(run) && state.answering[steerEffect(item.id)] === undefined
-          );
-        });
+  item: SteeredItem,
+  at: SteerBoundary,
+): "wait" | "not-known" | "taken" | { readonly sendAgain: string } => {
+  const run = state.runs[item.runId];
+  if (run === undefined || isLive(run)) return "wait";
+  // A run that goes again takes its messages along: only an ended one's close.
+  const settled =
+    run.state !== "ended"
+      ? "wait"
+      : item.body.delivery.takenAt === undefined
+        ? "not-known"
+        : "taken";
+  if (at === "own-turn") return settled === "taken" ? settled : "wait";
+  // RunSending assigns a turn handle even when the send fails, so only `startedAt` says it began.
+  if ("state" in at) return at.startedAt === null ? "wait" : settled;
+  // Recovery can requeue the run before closing its session. A pending answer goes back to its question.
+  const how = ENDED_HOW[at.reason];
+  if (
+    (run.state === "queued" || run.sessionId === at.sessionId) &&
+    how !== null &&
+    !state.archived &&
+    !crewCarriesOn(state) &&
+    state.answering[steerEffect(item.id)] === undefined
+  )
+    return { sendAgain: how };
+  return settled;
+};
 
 /**
  * What becomes of the work an unread message came into: it goes on by itself (a restart's
@@ -426,25 +442,26 @@ const workOf = (state: ConversationState, run: RunRecord): told.WorkItCameInto =
 };
 
 /**
- * They wait as their sender's own messages, first to last: answered in a turn of their own, under
- * an admission of their own, never left reading as sent. The turn's copy is drawn nowhere.
+ * Closes the late steers that `at` settles. One the ending session never read waits as its
+ * sender's own message, in the order sent: it gets a turn and an admission of its own, never left
+ * reading as sent. The turn's copy is drawn nowhere.
  */
-export const queueUnheard = (
-  b: StepBuilder,
-  unheard: ReadonlyArray<SteeredItem>,
-  reason: SessionCloseReason,
-): void => {
-  const how = ENDED_HOW[reason];
-  if (how === null) return;
+export const settleLateSteers = (b: StepBuilder, at: SteerBoundary): void => {
   const { result } = b;
   const moved = new Set<RunId>();
-  for (const item of unheard) {
+  for (const item of Object.values(b.state.items).filter(openSteer)) {
+    const delivery = deliveryOf(b.state, item, at);
+    if (delivery === "wait") continue;
     const { body } = item;
+    if (delivery === "taken" || delivery === "not-known") {
+      b.emit({ _tag: "ItemClosed", runId: item.runId, itemId: item.id, body });
+      continue;
+    }
     moved.add(deriveRunId(b.state.conversationId, b.state.nextRunOrdinal));
     const run = b.run(item.runId);
     const work = workOf(b.state, run);
     const queued = queueSteered(b, item, {
-      text: told.sentAgainWith(told.againWith(body.text, body.from), how, work),
+      text: told.sentAgainWith(told.againWith(body.text, body.from), delivery.sendAgain, work),
       // The same message: its sender knows it by this id.
       sendId: body.sendId,
       first: { seq: item.seq, at: item.at },
@@ -460,6 +477,7 @@ export const queueUnheard = (
       body: { ...body, delivery: { state: "unknown", at: b.now }, movedTo: queued },
     });
   }
+  if (moved.size === 0) return;
   queueAsSent(b, moved);
   // The step's caller asked for none of these runs.
   b.result = result;

@@ -300,13 +300,8 @@ it("ED-PRESS-CARRIES: Try again on a message its agent may never have had says t
   expect(worked.effects).toMatchObject([{ payload: { text: "Try again.", attachments: [] } }]);
 });
 
-const claude = [
-  send(),
-  prepared(1),
-  opened(1, { steer: true, steerTaken: true }),
-  sent(1),
-  atWork(),
-];
+const beforeWork = [send(), prepared(1), opened(1, { steer: true, steerTaken: true }), sent(1)];
+const claude = [...beforeWork, atWork()];
 const codex = [send(), prepared(1), opened(1, { steer: true }), sent(1), atWork()];
 const into = `${r(1)}/i/3`;
 const steer = { _tag: "Steer", runId: r(1), text: "and the docs" } as const;
@@ -325,6 +320,11 @@ const limit = signal({ kind: "usage-limit", resetsAt: T0 + 60 * MINUTE, parks: t
 it("ED-UNREAD-SESSION: A message sent into a turn whose session ends before the agent took it waits as its sender's own message and is answered in a turn of its own, whichever way the session ended; one the agent took, or showed a step after where its driver reports no pickup, is left as it is; breaks: it reads as sent into a turn that never read it", () => {
   const rows: ReadonlyArray<readonly [string, ReadonlyArray<Step>, moved: boolean]> = [
     ["Claude, a restart", [...claude, steer, steered, nextStep, recovered], true],
+    [
+      "Claude, a restart requeues the original run too",
+      [...beforeWork, steer, settled(`${r(1)}/i/2`, "provider.steer", { kind: "ok" }), recovered],
+      true,
+    ],
     ["Claude, its process gone", [...claude, steer, steered, exited], true],
     ["Claude, a usage limit", [...claude, steer, steered, limit, closed], true],
     [
@@ -391,7 +391,66 @@ it("ED-UNREAD-ASKED: A message sent into a turn after the agent's last request i
   ).toEqual(rows);
 });
 
-// witness: apps/server/src/engine/domain/decide.queue.ts |         .filter(openSteer) →         .filter(unreadSteer)
+// witness: apps/server/src/engine/domain/decide.queue.ts | return at.startedAt === null ? → return at.admittedAt === null ?
+it("ED-STEER-CHANCE: If the next run never starts a turn, a restart still queues the previous turn's unheard message", () => {
+  const waiting = [...claude, steer, steered, send("next"), turnEnded];
+  const refused = prepared(2, { kind: "failed", refused: true, reason: "Sign in again." });
+  const failed = settled(r(2), "provider.send", {
+    kind: "failed",
+    reason: "Its session closed before it began.",
+    undelivered: "unknown",
+  });
+  const rows: ReadonlyArray<readonly [string, ReadonlyArray<Step>, again: boolean]> = [
+    ["admission refused", [refused, recovered], true],
+    ["restart before refusal", [recovered, refused], true],
+    ["pickup before refusal", [taken, refused, recovered], true],
+    ["pickup after refusal", [refused, taken, recovered], true],
+    ["stopped before dispatch", [stop(2), recovered], true],
+    ["withdrawn while queued", [send("later"), withdraw(3), recovered], true],
+    ["send failed", [prepared(2), failed, recovered], true],
+    ["session exited before send failed", [prepared(2), exited, failed], true],
+    ["turn ended before the send settled", [prepared(2), ended(2), sent(2), recovered], false],
+    ["turn ended after the send settled", [prepared(2), sent(2), ended(2), recovered], false],
+    ["waiting for approval", [prepared(2), sent(2), requestOpened(), recovered], false],
+    [
+      "session idled after refusal",
+      [refused, fired("session-idle", "s1", T0 + 30 * MINUTE), closed],
+      false,
+    ],
+  ];
+  for (const [name, steps, again] of rows) {
+    const { log, state } = play([...waiting, ...steps]);
+    const messages = Object.entries(reads(log)).flatMap(([key, delivery]) =>
+      key.endsWith(`: ${steer.text}`) ? [delivery] : [],
+    );
+    expect(messages, name).toEqual(again ? ["moved", "queued"] : ["steered"]);
+    expect(state.items[into], name).toBeUndefined();
+  }
+  const resumed = [...waiting, refused, recovered, prepared(3), opened(3, { session: "s2" })];
+  expect(play(resumed).effects).toMatchObject([
+    { kind: "provider.send", payload: { text: expect.stringContaining(steer.text) } },
+  ]);
+});
+
+// witness: apps/server/src/engine/domain/evolve.ts | item.body.kind === "person" && item.runId !== null) needed.add(item.runId); → item.body.kind === "work" && item.runId !== null) needed.add(item.runId);
+it("ED-STEER-HISTORY: Folding a queue longer than the run history keeps the previous turn's unheard message for recovery", () => {
+  const queue = Array.from({ length: KEPT_ENDED_RUNS + 1 }, (_, i) => send(`next ${i}`));
+  const last = queue.length + 1;
+  const { log, state } = play([
+    ...claude,
+    steer,
+    steered,
+    ...queue,
+    turnEnded,
+    recovered,
+    prepared(last, { kind: "failed", refused: true, reason: "Sign in again." }),
+  ]);
+  expect(reads(log)["1: and the docs"]).toBe("moved");
+  expect(state.activeRunId).toBe(r(last + 1));
+  expect(state.runs[r(1)]).toBeUndefined();
+});
+
+// witness: apps/server/src/engine/domain/decide.queue.ts | Object.values(b.state.items).filter(openSteer) → Object.values(b.state.items).filter(unreadSteer)
 it("ED-UNREAD-TAKEN-LATE: A message the agent took as its turn ended by itself, whose session goes before the turn it opens begins, waits as its sender's own message and is answered in a turn of its own; once that turn began it goes no more; breaks: an update restarts the Mate the moment its turn ends, and the message reads as read and is never answered", () => {
   const late = [...claude, steer, steered, turnEnded, taken];
   for (const [name, gone] of [

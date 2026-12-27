@@ -16,7 +16,7 @@ import { changedOptionIds } from "@t3tools/shared/modelOptions";
 import type { ConversationState, SessionRecord } from "./state.ts";
 import { ENGINE, type StepBuilder } from "./decide.step.ts";
 import { closeHelperCalls, LOST_HOW, noteLostWork, workLives } from "./decide.lostWork.ts";
-import { queueUnheard, unheardAt } from "./decide.queue.ts";
+import { settleLateSteers } from "./decide.queue.ts";
 
 /** How long an open session sits with nothing to do before the engine closes it. */
 export const SESSION_IDLE_MS = 30 * 60_000;
@@ -189,36 +189,11 @@ export const misfit = (
 };
 
 /**
- * The messages steered into a turn that ended by itself before its agent said it took them: the
- * agent takes such a message into its next turn and says so then (`message-taken`), so each stays
- * open for that word and that turn (`closeTaken`) until the next run ends (`except`: that run's own)
- * or the session closes, and then closes as it is. So at most one ended run's messages wait for it.
- */
-export const closeLateSteers = (b: StepBuilder, except?: string): void => {
-  for (const item of Object.values(b.state.items)) {
-    if (item.runId === null || item.runId === except || item.body.kind !== "person") continue;
-    if (item.body.delivery.state !== "steered" || item.body.delivery.unread !== undefined) continue;
-    if (b.state.runs[item.runId]?.state !== "ended") continue;
-    b.emit({ _tag: "ItemClosed", runId: item.runId, itemId: item.id, body: item.body });
-  }
-};
-
-/** The turn the agent opens on what it took as its last one ended begins: those messages are read. */
-export const closeTaken = (b: StepBuilder): void => {
-  for (const item of Object.values(b.state.items)) {
-    if (item.runId === null || item.body.kind !== "person") continue;
-    if (item.body.delivery.takenAt === undefined) continue;
-    if (b.state.runs[item.runId]?.state !== "ended") continue;
-    b.emit({ _tag: "ItemClosed", runId: item.runId, itemId: item.id, body: item.body });
-  }
-};
-
-/**
  * A session is gone, and with it the background work it ran: nothing can report that work's end
  * any more (a session's own close says so through the bridge, but a restart or a close recorded
  * first never hears it), so the work ends as lost and its card stops showing it running — and the
  * Mate, which may have promised to answer once it ended, is told (`noteLostWork`). Gone too are
- * the messages it held unread: they wait again as their sender's own (`queueUnheard`).
+ * the messages it held unread: they wait again as their sender's own (`settleLateSteers`).
  */
 export const sessionClosed = (
   b: StepBuilder,
@@ -239,10 +214,8 @@ export const sessionClosed = (
       });
     }
   }
-  const unheard = b.state.session?.id === sessionId ? unheardAt(b.state, reason) : [];
   b.emit({ _tag: "SessionClosed", sessionId, reason });
-  queueUnheard(b, unheard, reason);
-  closeLateSteers(b);
+  settleLateSteers(b, { sessionId, reason });
   // Its agent is gone: the turn it would have opened on its finished work never comes.
   if (b.state.wakes[turnDueWakeId(b)] !== undefined) {
     b.emit({ _tag: "WakeCancelled", wakeId: turnDueWakeId(b), reason: "its session closed" });

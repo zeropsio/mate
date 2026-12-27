@@ -43,7 +43,7 @@ import { isCardAsk, sameRunDraft, WORK_ALIVE } from "@t3tools/contracts";
 import type { AwaitedAnswer } from "./mateAsks.ts";
 import type { Take } from "./takeTable.ts";
 
-/** How many ended runs the state keeps, beside those a run or a wake still goes on with. */
+/** How many ended runs the state keeps beyond those that open items, runs or wakes still need. */
 export const KEPT_ENDED_RUNS = 16;
 
 /**
@@ -53,7 +53,7 @@ export const KEPT_ENDED_RUNS = 16;
  * nothing here; a change of meaning alone writes a new word. A word, never a counter: two changes in
  * flight write different words and meet as a conflict.
  */
-export const STATE_EPOCH = "kept-while-gone-on-with";
+export const STATE_EPOCH = "kept-for-open-messages";
 
 /** A file of the Mate's designs a run's agent changed, and what became of it over the run. */
 export interface RunDrawn {

@@ -391,6 +391,10 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
       }));
       const all = [...state.endedRuns.filter((id) => id !== event.runId), event.runId];
       const needed = new Set([...goneOnWith(ended, event.runId), ...helpersAtWork(ended)]);
+      // A queue can fold more runs than the history keeps before the next turn even starts.
+      for (const item of Object.values(ended.items)) {
+        if (item.body.kind === "person" && item.runId !== null) needed.add(item.runId);
+      }
       const dropped = new Set(all.slice(0, -KEPT_ENDED_RUNS).filter((id) => !needed.has(id)));
       const pruned = new Set<string | null>([...dropped].filter((id) => id !== state.latestRunId));
       const prune = pruned.size > 0;

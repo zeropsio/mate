@@ -314,14 +314,15 @@ where a test sentence names that row, and updates the row in the same commit.
   known whether the Mate read it. _Why:_ What the agent did after it, or a later turn beginning,
   was drawn as the agent having read it, which nothing recorded. _Held by:_ PJ-STEERED-NO-CLAIM,
   CS-RECEIPT-FACT
-- A message steered in as the turn ended by itself stays open after the run ends, on a driver that
-  reports pickup: Claude takes it into its next turn and says so then. It reads read at that time,
-  drawn in the turn that took it, and closes as that turn begins. Not taken by the time the next run
-  ends, or an idle session closes, it closes as it is, claiming no read; so at most one ended run's
-  messages wait. Any other end of the session before that turn begins sends it again (the first
-  rule): an update waits for the turn to end, so it comes in just this moment. _Why:_
-  The run's end closed it first and the engine dropped the agent's later word, so a message the
-  agent read stayed "not reported" for good. _Held by:_ ED-LATE-PICKUP, PJ-STEERED-NO-CLAIM
+- If a turn ends by itself before Claude reports taking a steer, the message stays open through runs
+  that never start a turn. When Claude reports pickup, the message shows the read time in the turn
+  that takes it. If the next turn ends or the session idles out without a report, the message closes
+  without a read time. Any other end of the session before that turn sends the message again (the
+  first rule): an update waits for the turn to end, so it comes in just this moment. _Why:_ The
+  run's end closed the message first, so one the agent read stayed "not reported" for good. A
+  refused run closed it too, so a restart left it marked as sent with no turn to answer it.
+  _Held by:_ ED-LATE-PICKUP, ED-STEER-CHANCE, ED-STEER-HISTORY, ED-UNREAD-TAKEN-LATE,
+  PJ-STEERED-NO-CLAIM
 - The agent's reply to a mid-turn message is its next public note after it: the steer note asks
   the agent to answer in words before its next tool call, and nothing enforces it. An agent that
   answers only in thinking shows no reply under the bubble; the run's answer still comes at its end

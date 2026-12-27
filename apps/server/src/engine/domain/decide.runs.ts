@@ -20,7 +20,6 @@ import {
 import { isSlashCommand } from "@t3tools/shared/userAsk";
 
 import type { EventDraft } from "./command.ts";
-import { closeLateSteers } from "./decide.sessions.ts";
 import * as told from "./told.ts";
 import {
   activeRun,
@@ -59,7 +58,14 @@ import {
   turnDueWakeId,
 } from "./decide.sessions.ts";
 import { answerCarried, reopenCarried, askAgainByMessage, SESSION_ENDS } from "./decide.carried.ts";
-import { nextQueued, reportsPickup, unheardSteer, unreadSteer, wordsOf } from "./decide.queue.ts";
+import {
+  nextQueued,
+  reportsPickup,
+  settleLateSteers,
+  unheardSteer,
+  unreadSteer,
+  wordsOf,
+} from "./decide.queue.ts";
 
 /** Silence after which the watchdog marks a run unresponsive. */
 export const WATCHDOG_SILENCE_MS = 10 * 60_000;
@@ -442,15 +448,14 @@ export const endRun = (
   unsent: "refused" | "unknown" = "unknown",
   facts: EndFacts = {},
 ): void => {
-  closeLateSteers(b, run.id);
+  settleLateSteers(b, run);
   // A turn the person stopped is theirs to have ended, whatever ended it first.
   const stopped = end.kind === "stopped" || run.stopAsked !== null;
   for (const item of Object.values(b.state.items)) {
     if (item.runId !== run.id || item.body.kind === "work" || helperStillCalls(b.state, item))
       continue;
-    // One its agent never took: it takes one that came as the turn ended by itself into its next
-    // turn and says so then, so it stays open for that word (`closeLateSteers` bounds it), and its
-    // session's end sends it again (`queueUnheard`).
+    // The agent can still take the message in its next turn, and its session's end sends it again
+    // (`settleLateSteers`).
     if (!stopped && staysUnread(b.state, item, end)) continue;
     // A message the person steered in and stopped before the agent took it: the Stop cancelled
     // it (Claude reports pickup, so the engine knows), and it stays open, unread, until they take
