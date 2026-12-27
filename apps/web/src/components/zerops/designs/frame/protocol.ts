@@ -55,6 +55,15 @@ export type ToFrame =
       readonly nodes: ReadonlyArray<NodeId>;
     }
   /**
+   * The values a press just set (an arrow), each element's, shown at once while the page that
+   * holds them is on its way: set inline, and gone with the next change of the page, which holds
+   * the same values.
+   */
+  | {
+      readonly kind: "pressed";
+      readonly looks: Readonly<Record<NodeId, Readonly<Record<string, string | null>>>>;
+    }
+  /**
    * A look shown while a hand drags or a value is scrubbed, never written: CSS properties set
    * inline on the elements. An empty `set` takes every preview away.
    */

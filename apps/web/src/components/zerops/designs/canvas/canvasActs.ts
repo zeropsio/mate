@@ -586,11 +586,26 @@ export async function nudge(store: DesignSessionStore, dx: number, dy: number, h
     store
       .getState()
       .pressed(nodes.screen, new Map([...from].map(([node, at]) => [node, placeOf(at)])));
-    return store.getState().edit(
+    const done = store.getState().edit(
       nodes.screen,
       [...from].map(([node, at]) => ({ kind: "style" as const, nodes: [node], set: placeOf(at) })),
       hold,
     );
+    // Not taken: the look shown at once goes, the page stands as it is.
+    if (done === null)
+      store
+        .getState()
+        .frame(nodes.screen)
+        ?.post({
+          kind: "pressed",
+          looks: Object.fromEntries(
+            [...from].map(([node, at]) => [
+              node,
+              Object.fromEntries(Object.keys(placeOf(at)).map((name) => [name, null])),
+            ]),
+          ),
+        });
+    return done;
   };
 
   const asked = `${hold}:${nodes.screen}:${nodes.nodes.join()}`;

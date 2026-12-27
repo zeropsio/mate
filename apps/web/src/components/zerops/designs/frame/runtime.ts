@@ -844,6 +844,9 @@ function frameRuntime(
    * once when it brings neither. A picture the frame read for its stills (`readable`) is none to
    * wait for: a frame that draws one screen after another for stills waits for none of their own.
    */
+  /** A press's look is set and not painted yet: the page that comes meanwhile waits for it. */
+  let pressedPainting = false;
+  let pressedPage: MorphMessage | null = null;
   const morphWhenFonts = (message: MorphMessage) => {
     if (fontsComing) {
       fontsWaiting = message;
@@ -3115,6 +3118,9 @@ function frameRuntime(
     switch (message.kind) {
       case "morph":
         if (asleep) waiting = { ...(message as unknown as MorphMessage), animate: false };
+        // A press's look just set is painted first; its page, which holds the same values, comes
+        // in after that paint.
+        else if (pressedPainting) pressedPage = message as unknown as MorphMessage;
         else morphWhenFonts(message as unknown as MorphMessage);
         break;
       case "hit":
@@ -3143,6 +3149,29 @@ function frameRuntime(
           ]).then(answer);
         break;
       }
+      case "pressed":
+        if (!pressedPainting) {
+          pressedPainting = true;
+          requestAnimationFrame(() =>
+            setTimeout(() => {
+              pressedPainting = false;
+              const page = pressedPage;
+              pressedPage = null;
+              if (page) morphWhenFonts(page);
+            }),
+          );
+        }
+        // Shown now, before the page's own round (its classes, Tailwind's rules for them, the
+        // layout): the page that holds these values takes the inline look away as it comes.
+        for (const [node, set] of Object.entries(
+          message.looks as Record<string, Record<string, string | null>>,
+        ))
+          for (const element of outerElementsOf(node))
+            for (const [name, value] of Object.entries(set))
+              (element as HTMLElement).style.setProperty(name, value ?? "", "important");
+        // Its outline and handles come along in the same frame: its box is said as it paints.
+        queueMeasure();
+        break;
       case "preview":
         preview(
           message.nodes as string[],

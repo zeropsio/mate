@@ -225,6 +225,18 @@ export const ScreenFrame = memo(function ScreenFrame({
           return { ...message, nodes: toFrame(message.nodes) };
         case "preview":
           return { ...message, nodes: toFrame(message.nodes) };
+        case "pressed": {
+          const nodes = Object.keys(message.looks);
+          const named = toFrame(nodes);
+          return {
+            ...message,
+            looks: Object.fromEntries(
+              nodes.flatMap((node, at) =>
+                named[at] === undefined ? [] : [[named[at], message.looks[node]!] as const],
+              ),
+            ),
+          };
+        }
         case "heard":
           // Words heard on an element the frame's page does not hold are laid nowhere, never on
           // the element that stands at its old place.
@@ -369,6 +381,9 @@ export const ScreenFrame = memo(function ScreenFrame({
           else lastHeard.set(message.line, { message, text: nowText() });
         }
         if (message.kind === "morph" || message.kind === "sleep") post(message);
+        // A press's look goes at once, by the names of the page the frame shows: it is shown
+        // before the page that holds it, never after it.
+        else if (message.kind === "pressed") post(translated(message));
         else whenCurrent(() => post(translated(message)));
       },
       hit,

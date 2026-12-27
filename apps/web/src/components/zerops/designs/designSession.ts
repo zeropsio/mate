@@ -4096,6 +4096,8 @@ export function createDesignSession(
 
       pressed: (screen, values) => {
         if (values.size === 0) return;
+        // Shown on the page at once, the same values the room is told and the page will hold.
+        frames.get(screen)?.post({ kind: "pressed", looks: Object.fromEntries(values) });
         clearTimeout(handEnds);
         set({
           handLook: {
