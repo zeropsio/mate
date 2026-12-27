@@ -781,8 +781,8 @@ it("DG-TURNENDS: A conversation's turn ends for the designs however it ends, don
     assert.deepStrictEqual(of(event(type)), [], type);
 });
 
-// witness: apps/server/src/spi/fileUse.ts |     return filesOf({ shell: unwrapShell(command), ...(cwd === undefined ? {} : { cwd }), read }); →     return filesOf({ shell: command, ...(cwd === undefined ? {} : { cwd }), read });
-it("DG-DRIVERS: Every driver's read of a page, read of some of its lines, edit, patch and shell command show it to the designs alike, whole, in part, or taken and written back, a command's relative names read in the folder its call began in or, where a driver keeps one shell per thread, where its last command left it, and in no folder not known; breaks: a Codex or Antigravity agent is never seen to look at a page, so all a person changed stands against its writes and the change she asks of it is dropped", () => {
+// witness: apps/server/src/spi/fileUse.ts |         shell: unwrapShell(command), →         shell: command,
+it("DG-DRIVERS: Every driver's read of a page, read of some of its lines, edit, patch and shell command show it to the designs alike, whole, in part, or taken and written back, an answer its driver cut in part, a command's relative names read in the folder its call began in or, where a driver keeps one shell per thread, where its last command left it, and in no folder not known; breaks: a Codex or Antigravity agent is never seen to look at a page, so all a person changed stands against its writes and the change she asks of it is dropped", () => {
   const D = "/var/www/app-designs/design/shop";
   const H = `${D}/home.html`;
   const none: Array<string> = [];
@@ -864,6 +864,35 @@ it("DG-DRIVERS: Every driver's read of a page, read of some of its lines, edit, 
           input: { command: "cat home.html" },
         }),
         null,
+      ],
+      // Claude Code 2.1.357's own mark of a cut output (its binary's strings).
+      [
+        "claude cut answer",
+        shown("claudeAgent", "t-claude", "command_execution", {
+          toolName: "Bash",
+          input: { command: `cd ${D} && cat home.html` },
+          result: {
+            content: "<!doctype html>\n\n... [41234 characters truncated] ...\n\n</html>",
+            is_error: false,
+          },
+        }),
+        part,
+      ],
+      // Codex 0.142.5 keeps 10 000 tokens of an output for its agent: its own prompt, in its binary.
+      [
+        "codex long answer",
+        shown("codex", "t-codex", "command_execution", {
+          item: {
+            type: "commandExecution",
+            id: "x",
+            command: "/bin/zsh -lc 'cat home.html'",
+            cwd: D,
+            commandActions: [],
+            aggregatedOutput: "<p>x</p>\n".repeat(1500),
+            status: "completed",
+          },
+        }),
+        part,
       ],
       // Codex, from code alone (its app-server's item schema, CodexAdapter's payload).
       [

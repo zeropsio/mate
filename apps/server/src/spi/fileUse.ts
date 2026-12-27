@@ -51,6 +51,39 @@ const first = (from: Record<string, unknown>, keys: ReadonlyArray<string>) =>
 
 const NONE: FileUseReadResult = { kind: "none" };
 
+/**
+ * How a driver says it cut a call's answer before its agent saw it: Claude Code's own marks
+ * (2.1.357: `... [N characters truncated] ...`, a persisted or too large output, a read over its
+ * token cap), and any bracketed "truncated" another driver writes.
+ */
+const CUT_SAID =
+  /\[\d+ (?:characters|lines) truncated\]|<persisted-output>|<truncated-output>|^Output too large|\(output truncated|exceeds maximum allowed tokens|\[[^\]\n]{0,99}truncated[^\]\n]{0,99}\]/mu;
+
+/**
+ * Codex 0.142.5 gives its agent at most `max_output_tokens` of a command's output, 10 000 tokens
+ * unless the agent asks for fewer, and its item carries the whole output: one longer than this many
+ * characters may have been cut. A smaller budget the agent asked for is not told.
+ */
+const CODEX_UNCUT_CHARS = 10_000;
+
+/** The text of an answer, from a string or content blocks. */
+const answerText = (value: unknown): string =>
+  typeof value === "string"
+    ? value
+    : Array.isArray(value)
+      ? value
+          .map((block) => (isRecord(block) ? answerText(block.text ?? block.content) : ""))
+          .join("")
+      : isRecord(value)
+        ? answerText(value.content ?? value.text)
+        : "";
+
+/** The use, cut where its answer says so. */
+const cutWhere = (result: FileUseReadResult, answer: string): FileUseReadResult =>
+  result.kind === "fileUse" && CUT_SAID.test(answer)
+    ? { kind: "fileUse", use: { ...result.use, cut: true } }
+    : result;
+
 const filesOf = (shape: Partial<SpiFileUse>): FileUseReadResult => ({
   kind: "fileUse",
   use: { read: [], edited: [], written: [], ...shape },
@@ -90,7 +123,14 @@ const patchFiles = (patch: string) => {
 
 const readClaude = (payload: ItemLifecyclePayload): FileUseReadResult => {
   const data = payload.data;
-  if (!isRecord(data) || !isRecord(data.input)) return NONE;
+  return isRecord(data) ? cutWhere(readClaudeCall(payload, data), answerText(data.result)) : NONE;
+};
+
+const readClaudeCall = (
+  payload: ItemLifecyclePayload,
+  data: Record<string, unknown>,
+): FileUseReadResult => {
+  if (!isRecord(data.input)) return NONE;
   const input = data.input;
   const file = first(input, ["file_path", "notebook_path"]);
   switch (data.toolName) {
@@ -140,7 +180,16 @@ const readCodex = (payload: ItemLifecyclePayload): FileUseReadResult => {
         ? [{ path: text(action.path)!, whole: false }]
         : [],
     );
-    return filesOf({ shell: unwrapShell(command), ...(cwd === undefined ? {} : { cwd }), read });
+    const output = text(item.aggregatedOutput) ?? "";
+    return cutWhere(
+      filesOf({
+        shell: unwrapShell(command),
+        ...(cwd === undefined ? {} : { cwd }),
+        read,
+        ...(output.length > CODEX_UNCUT_CHARS ? { cut: true as const } : {}),
+      }),
+      output,
+    );
   }
   if (item.type === "fileChange") {
     const changes = Array.isArray(item.changes) ? item.changes.filter(isRecord) : [];
@@ -162,8 +211,18 @@ const readCodex = (payload: ItemLifecyclePayload): FileUseReadResult => {
 
 const readOpenCode = (payload: ItemLifecyclePayload): FileUseReadResult => {
   const data = payload.data;
-  if (!isRecord(data) || !isRecord(data.state) || !isRecord(data.state.input)) return NONE;
-  const input = data.state.input;
+  return isRecord(data) && isRecord(data.state)
+    ? cutWhere(readOpenCodeCall(payload, data, data.state), answerText(data.state.output))
+    : NONE;
+};
+
+const readOpenCodeCall = (
+  payload: ItemLifecyclePayload,
+  data: Record<string, unknown>,
+  state: Record<string, unknown>,
+): FileUseReadResult => {
+  if (!isRecord(state.input)) return NONE;
+  const input = state.input;
   const file = text(input.filePath);
   switch (data.tool) {
     case "bash": {
@@ -216,7 +275,15 @@ const ACP_PATH_KEYS = [
 
 const readAcp = (payload: ItemLifecyclePayload): FileUseReadResult => {
   const data = payload.data;
-  if (!isRecord(data)) return NONE;
+  return isRecord(data)
+    ? cutWhere(readAcpCall(payload, data), answerText(data.rawOutput) + answerText(data.content))
+    : NONE;
+};
+
+const readAcpCall = (
+  payload: ItemLifecyclePayload,
+  data: Record<string, unknown>,
+): FileUseReadResult => {
   const input = isRecord(data.rawInput) ? data.rawInput : {};
   const located = (Array.isArray(data.locations) ? data.locations : []).flatMap((location) =>
     isRecord(location) && text(location.path) !== undefined ? [text(location.path)!] : [],

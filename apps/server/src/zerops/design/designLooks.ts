@@ -103,12 +103,66 @@ const note = (found: Map<string, Found>, design: string) => {
   return one;
 };
 
+/**
+ * A command's simple commands in order, each as the stages of its pipe (`|`), split where the
+ * shell splits them (newline, `;`, `&&`, `||`, `&`), never inside quotes.
+ */
+const pipelines = (run: string): Array<Array<string>> => {
+  const all: Array<Array<string>> = [[""]];
+  let quote: string | null = null;
+  for (let at = 0; at < run.length; at++) {
+    const char = run[at]!;
+    const stages = all.at(-1)!;
+    const add = (more: string) => {
+      stages[stages.length - 1] += more;
+    };
+    if (quote !== null) {
+      add(char);
+      if (char === quote) quote = null;
+      else if (char === "\\" && quote === '"') add(run[++at] ?? "");
+      continue;
+    }
+    const two = run.slice(at, at + 2);
+    if (char === "'" || char === '"') {
+      quote = char;
+      add(char);
+    } else if (char === "\\") add(char + (run[++at] ?? ""));
+    else if (two === "&&" || two === "||") {
+      all.push([""]);
+      at++;
+    } else if (char === "\n" || char === ";") all.push([""]);
+    else if (char === "|") {
+      stages.push("");
+      if (run[at + 1] === "&") at++;
+    } else if (char === "&" && run[at - 1] !== ">" && run[at + 1] !== ">") all.push([""]);
+    else add(char);
+  }
+  return all
+    .map((stages) => stages.map((stage) => stage.trim()))
+    .filter((stages) => stages[0] !== "");
+};
+
+/** A stage that lets no line of what it is given through to the agent: a count, a sum, a file. */
+const silences = (stage: string) => {
+  const [verb, ...args] = wordsOf(stage);
+  return (
+    /^(wc|md5sum|shasum|sha\d*sum|cksum|true|:)$/u.test(verb ?? "") ||
+    (verb === "grep" && args.some((arg) => /^-[a-zA-Z]*[clLq]/u.test(arg))) ||
+    args.some((arg) => /^1?>>?(?!&)/u.test(arg))
+  );
+};
+
 /** One shell command's looks, its `cd`s followed in order from `began`; the folder it ends in. */
 const shellLooks = (text: string, began: string | undefined, found: Map<string, Found>) => {
   const { run, bodies } = heredocs(text);
   let cwd = began;
   const loops = new Map<string, Array<string>>();
-  const shown = (name: string, whole: boolean) => {
+  // What the stage being read shows: as it says, only a part of it when its lines are piped on,
+  // nothing when a later stage lets none through.
+  let reach: "uncut" | "part" | "none" = "uncut";
+  const shown = (name: string, wholly: boolean) => {
+    if (reach === "none") return;
+    const whole = wholly && reach === "uncut";
     const where = inDesign(cwd, unquote(name));
     if (where === null) return;
     // A glob over the pages is every page; over a folder in the design, none of its pages.
@@ -129,7 +183,21 @@ const shellLooks = (text: string, began: string | undefined, found: Map<string, 
       return arg.startsWith("-") || arg.includes("$") ? [] : [arg];
     });
   let heredoc = -1;
-  for (const piece of run.split(/\n|;|&&|\|\||\|/u)) {
+  // A group piped on (`done | head`, `} | grep`): all it showed is a part.
+  let groupPiped = false;
+  const pieces = pipelines(run).flatMap((stages) => {
+    if (stages.length > 1 && /^(done|fi|esac|\}|\))$/u.test(stages[0]!)) groupPiped = true;
+    return stages.map((piece, at) => ({
+      piece,
+      reach: stages.slice(at + 1).some(silences)
+        ? ("none" as const)
+        : at < stages.length - 1
+          ? ("part" as const)
+          : ("uncut" as const),
+    }));
+  });
+  for (const { piece, reach: its } of pieces) {
+    reach = its;
     const words = wordsOf(piece.trim().replace(/^(do|then|else)\s+/u, ""));
     const [verb, ...args] = words;
     if (/<<-?\s*['"]?[A-Za-z_]/u.test(piece)) heredoc++;
@@ -174,7 +242,16 @@ const shellLooks = (text: string, began: string | undefined, found: Map<string, 
       }
     }
   }
+  if (groupPiped) for (const one of found.values()) partOnly(one);
   return cwd;
+};
+
+/** What was shown whole shown only in part. */
+const partOnly = (one: Found) => {
+  for (const file of one.whole) one.part.add(file);
+  if (one.wholeAny) one.partAny = true;
+  one.whole.clear();
+  one.wholeAny = false;
 };
 
 /** Strings in a call's arguments, to a few levels. */
@@ -205,6 +282,8 @@ export const designLooksIn = (
     if (whole) one.whole.add(where.file);
     one.part.add(where.file);
   }
+  // An answer its driver cut reached the agent in part.
+  if (use?.cut === true) for (const one of found.values()) partOnly(one);
   // An edit or a patch takes the page as it stands and writes it back.
   for (const file of use?.edited ?? []) {
     const where = inDesign(cwd, file);
