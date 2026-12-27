@@ -1,8 +1,8 @@
 /**
  * A Mate's hand-over as the web offers it: to an owner or admin of the organization
  * (`handsOverMates`), to one of the organization's active members as Zerops answers the person's own
- * read of them, and — where Zerops refused the Mate's key (`keyRefused`) — as the one way its page
- * offers back. HQ decides again who may hand over and to whom at the call.
+ * read of them, who can open it, and — where Zerops refused the Mate's key (`keyRefused`) — as the
+ * one way its page offers back. HQ decides again who may hand over and to whom at the call.
  *
  * Pure (rule R1).
  */
@@ -10,7 +10,11 @@ import { peopleOfMembers, type HqProjectPeople } from "@t3tools/client-runtime/d
 import { mateKeyRefusedLine } from "@t3tools/client-runtime/zerops/candidates";
 import { zeropsRoleWords, type ZeropsOrganizationMember } from "@t3tools/client-runtime/zerops";
 import { mateMemberName } from "@t3tools/client-runtime/zerops/mateAccess";
-import { projectReach, ZEROPS_ACTIVE_MEMBER_STATUS } from "@t3tools/shared/zeropsRoles";
+import {
+  isKnownRole,
+  projectReach,
+  ZEROPS_ACTIVE_MEMBER_STATUS,
+} from "@t3tools/shared/zeropsRoles";
 import type { ProjectGrant } from "@t3tools/client-runtime/zerops/projectAccess";
 
 /** The verb, in the Mate's menu and as its refused page's primary action. */
@@ -26,6 +30,8 @@ export interface HandOverCandidate {
   readonly userId: string;
   readonly name: string;
   readonly detail: string | null;
+  /** Why they cannot be picked: they could not open the Mate. Absent for whom HQ takes. */
+  readonly refused?: string | undefined;
 }
 
 const projectRoleWords = {
@@ -34,6 +40,27 @@ const projectRoleWords = {
   work: "Works on this project",
   administer: "Full access to this project",
 };
+
+/** Why a person of a role that opens no Mate of the project cannot be picked. */
+const cannotOpenWords = {
+  none: "Can't open this Mate: no access to its project",
+  read: "Can't open this Mate: only read access to its project",
+};
+
+/**
+ * The person's role on the project as HQ decides it: their grant, else their organization role. A
+ * role nobody could read refuses nobody here, since HQ reads it again.
+ */
+function cannotOpen(
+  member: ZeropsOrganizationMember,
+  grants: ReadonlyMap<string, ProjectGrant> | undefined,
+): string | undefined {
+  if (grants === undefined) return undefined;
+  const role = grants.get(member.id)?.roleCode ?? member.roleCode;
+  if (!isKnownRole(role)) return undefined;
+  const reach = projectReach(role);
+  return reach === "none" || reach === "read" ? cannotOpenWords[reach] : undefined;
+}
 
 /** The address, unless it is already the name, then the role; `null` where Zerops gives neither. */
 function candidateDetail(
@@ -48,9 +75,16 @@ function candidateDetail(
   return facts.length > 0 ? facts.join(" · ") : null;
 }
 
+/** Whether the Mate on `projectId` is the reader's live Chief; nobody else reads another's Chief. */
+export const isLiveChief = (
+  people: Readonly<Record<string, HqProjectPeople>>,
+  projectId: string,
+): boolean => people[projectId]?.chief?.projectId === projectId;
+
 /**
  * The organization's active members by name. A Mate whose key was refused can be handed back to
- * its current owner for a new key. An invitation not yet taken supplies no candidate.
+ * its current owner for a new key. An invitation not yet taken supplies no candidate. Who could not
+ * open the Mate follows the others and says why; a live Chief goes to nobody but its own person.
  */
 export function handOverCandidates(
   members: ReadonlyArray<ZeropsOrganizationMember>,
@@ -58,13 +92,15 @@ export function handOverCandidates(
     grants,
     ownerUserId,
     keyRefused,
+    chief,
   }: {
     readonly grants?: ReadonlyArray<ProjectGrant> | undefined;
     readonly ownerUserId?: string | undefined;
     readonly keyRefused?: boolean | undefined;
+    readonly chief?: boolean | undefined;
   } = {},
 ): ReadonlyArray<HandOverCandidate> {
-  const byMember = new Map(grants?.map((grant) => [grant.clientUserId, grant]));
+  const byMember = grants && new Map(grants.map((grant) => [grant.clientUserId, grant]));
   const people = peopleOfMembers(members);
   return members
     .flatMap((member) => {
@@ -72,17 +108,23 @@ export function handOverCandidates(
       const name = mateMemberName(member);
       const active = member.status === undefined || member.status === ZEROPS_ACTIVE_MEMBER_STATUS;
       const choosingOwner = userId === ownerUserId && keyRefused !== true;
-      return active && userId !== undefined && name !== undefined && !choosingOwner
+      const another = chief === true && userId !== ownerUserId;
+      return active && userId !== undefined && name !== undefined && !choosingOwner && !another
         ? [
             {
               userId,
               name: member.user?.email?.trim() ? name : (people.get(userId)?.name ?? name),
-              detail: candidateDetail(member, name, byMember.get(member.id)),
+              detail: candidateDetail(member, name, byMember?.get(member.id)),
+              refused: cannotOpen(member, byMember),
             },
           ]
         : [];
     })
-    .toSorted((a, b) => a.name.localeCompare(b.name));
+    .toSorted(
+      (a, b) =>
+        Number(a.refused !== undefined) - Number(b.refused !== undefined) ||
+        a.name.localeCompare(b.name),
+    );
 }
 
 /**

@@ -36,7 +36,8 @@ it("ZV-REFUSALS-WORDED: Every code and reason the pinned HQ refuses with (mate-h
 
 /**
  * The tables of words hq/refusals.ts keys by what HQ refuses with. PERMISSION_WORDS is not among
- * them: its keys are the verb rule's reasons (`zeropsPermissions`), which Mate decides for itself too.
+ * them: its keys are the verb rule's reasons (`zeropsPermissions`), which Mate decides for itself too;
+ * nor is HAND_OVER_WORDS, whose reasons the hand-over dialog decides too (`mateHandOver.logic`).
  */
 const HQ_KEYED = [
   "MERGE_WORDS",

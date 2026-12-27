@@ -672,6 +672,18 @@ export const RELEASE_GATE_WORDS: { readonly [R in HqGateReason]: string } = {
 
 const isGateReason = (reason: string): reason is HqGateReason =>
   Object.hasOwn(RELEASE_GATE_WORDS, reason);
+/**
+ * Why HQ starts no hand-over of a Mate to a person who could not open it. The dialog refuses both
+ * itself (`mateHandOver.logic.ts`), so like the verb rule's reasons these are not HQ's alone.
+ */
+export const HAND_OVER_WORDS = {
+  receiver_without_project:
+    "That person can't open this Mate yet. Give them access to work on its project first.",
+  chief_stays: "A Chief stays with its own person, so it can't be handed over.",
+};
+const isHandOverReason = (reason: string): reason is keyof typeof HAND_OVER_WORDS =>
+  Object.hasOwn(HAND_OVER_WORDS, reason);
+
 const isPermissionReason = (reason: string): reason is Reason =>
   Object.hasOwn(PERMISSION_WORDS, reason);
 const isMergeRefusal = (reason: string): reason is keyof typeof MERGE_WORDS =>
@@ -838,6 +850,7 @@ function refusalWords(refusal: Said): string | undefined {
   }
   if (reason !== undefined) {
     if (isPermissionReason(reason)) return PERMISSION_WORDS[reason];
+    if (isHandOverReason(reason)) return HAND_OVER_WORDS[reason];
     if (isMergeRefusal(reason)) return MERGE_WORDS[reason];
     if (isReleaseRefusal(reason)) return RELEASE_WORDS[reason];
     // A release refusal HQ says as its code and what to do ("release_plan_changed; review the release again").

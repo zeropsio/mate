@@ -1,6 +1,6 @@
 import type { ZeropsOrganizationMember } from "@t3tools/client-runtime/zerops";
 import { expect, it } from "vite-plus/test";
-import { handOverCandidates, mateKeyRefused } from "~/zerops/mateHandOver.logic";
+import { handOverCandidates, isLiveChief, mateKeyRefused } from "~/zerops/mateHandOver.logic";
 
 const members: ReadonlyArray<ZeropsOrganizationMember> = [
   {
@@ -63,11 +63,59 @@ it("MN258: Hand over tells each person apart by their address and organization r
 // witness: apps/web/src/zerops/mateHandOver.logic.ts | const role = reach === null ? zeropsRoleWords(member) : projectRoleWords[reach]; → const role = zeropsRoleWords(member);
 it("MN263: A hand-over candidate's project grant is shown ahead of their organization role", () => {
   const candidates = handOverCandidates(members, {
-    grants: [{ clientUserId: "m-ada-2", roleCode: "READ_ONLY" }],
+    grants: [{ clientUserId: "m-ada-2", roleCode: "ADMIN" }],
   });
   expect(candidates.find((candidate) => candidate.userId === "u-ada-2")?.detail).toBe(
-    "ada@mill.example · Read access to this project",
+    "ada@mill.example · Full access to this project",
   );
+});
+
+// witness: apps/web/src/zerops/mateHandOver.logic.ts | return reach === "none" || reach === "read" ? cannotOpenWords[reach] : undefined; → return reach === "none" ? cannotOpenWords[reach] : undefined;
+// witness: apps/web/src/zerops/mateHandOver.logic.ts | if (!isKnownRole(role)) return undefined; →
+it("MN-HANDOVER-REACH: Hand over keeps a person who could not open the Mate in the list, after the others and with the reason, by their grant on the project ahead of their organization role, and refuses nobody whose role is unread; breaks: a Mate is handed to a person who cannot open it, or a missing person looks like a fault", () => {
+  const guest = (id: string, roleCode: string): ZeropsOrganizationMember => ({
+    id: `m-${id}`,
+    userId: id,
+    status: "ACTIVE",
+    roleCode,
+    user: { fullName: id, email: `${id}@shop.example` },
+  });
+  const people = [
+    guest("a-outsider", "NO_ACCESS"),
+    guest("b-reader", "NO_ACCESS"),
+    guest("c-shut-out", "BASIC_USER"),
+    guest("d-worker", "NO_ACCESS"),
+    guest("e-unknown", "SOMETHING_NEW"),
+  ];
+  const grants = [
+    { clientUserId: "m-b-reader", roleCode: "READ_ONLY" },
+    { clientUserId: "m-c-shut-out", roleCode: "NO_ACCESS" },
+    { clientUserId: "m-d-worker", roleCode: "BASIC_USER" },
+  ];
+  expect(
+    handOverCandidates(people, { grants }).map(({ userId, refused }) => [userId, refused]),
+  ).toEqual([
+    ["d-worker", undefined],
+    ["e-unknown", undefined],
+    ["a-outsider", "Can't open this Mate: no access to its project"],
+    ["b-reader", "Can't open this Mate: only read access to its project"],
+    ["c-shut-out", "Can't open this Mate: no access to its project"],
+  ]);
+  expect(handOverCandidates(people).every(({ refused }) => refused === undefined)).toBe(true);
+});
+
+// witness: apps/web/src/zerops/mateHandOver.logic.ts | const another = chief === true && userId !== ownerUserId; → const another = false;
+// witness: apps/web/src/zerops/mateHandOver.logic.ts | people[projectId]?.chief?.projectId === projectId; → people[projectId]?.chief !== undefined;
+it("MN-HANDOVER-CHIEF: A person's live Chief is offered to nobody but them, and only for a new key, while their other Mates are no Chief; breaks: a Chief is recorded as another person's and refuses them", () => {
+  const ownerUserId = "u-ada-1";
+  const offered = (keyRefused: boolean) =>
+    handOverCandidates(members, { ownerUserId, keyRefused, chief: true }).map(
+      ({ userId }) => userId,
+    );
+  expect([offered(false), offered(true)]).toEqual([[], [ownerUserId]]);
+  const own = { owned: true, owner: null, mine: true, chief: { projectId: "p-chief", mine: true } };
+  const people = { "p-chief": own, "p-other": own };
+  expect([isLiveChief(people, "p-chief"), isLiveChief(people, "p-other")]).toEqual([true, false]);
 });
 
 // witness: apps/web/src/zerops/mateHandOver.logic.ts | const choosingOwner = userId === ownerUserId && keyRefused !== true; → const choosingOwner = userId === ownerUserId && keyRefused === true;

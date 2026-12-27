@@ -4,5 +4,6 @@ export default {
   states: [
     { id: "healthy", label: "Choose another owner" },
     { id: "refused", label: "Replace a refused key" },
+    { id: "chief", label: "A Chief stays with its person" },
   ],
 } as const;
