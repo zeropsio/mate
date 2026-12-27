@@ -83,6 +83,7 @@ import {
   SCREENS_TYPE,
 } from "./screenCopies";
 import { copiedLook, lookArrives, LOOK_TYPE, readLook } from "./carriedLook";
+import { copiedHome, HOME_TYPE, homeEdits, readHome } from "./carriedHome";
 import {
   drawnCorners,
   heldToAngle,
@@ -4150,14 +4151,18 @@ export function useCanvasHands(
     const onBlur = () => s().holdTool(null);
 
     // ── Clipboard ────────────────────────────────────────────────────────────────────────────
-    const copySelection = (event: ClipboardEvent) => {
+    const copySelection = (event: ClipboardEvent, cut = false) => {
       const picked = carriedPicked(s());
       const state = s();
       if (picked) {
         const text = state.files.get(picked.screen)?.text;
         const tree = treeOf(picked.screen);
         if (!text || !tree) return false;
-        const html = picked.nodes.map((node) => nodeSource(text, tree, node).trim()).join("\n");
+        const sources = picked.nodes.map((node) => ({
+          node,
+          html: nodeSource(text, tree, node).trim(),
+        }));
+        const html = sources.map((one) => one.html).join("\n");
         event.clipboardData?.setData("text/html", html);
         event.clipboardData?.setData("text/plain", html);
         // What it needs to look as it looks here, wherever it is pasted (`carriedLook.ts`).
@@ -4165,6 +4170,9 @@ export function useCanvasHands(
           LOOK_TYPE,
           copiedLook(state, html, { screen: picked.screen, node: picked.nodes[0]! }),
         );
+        // Where it came from: pasted with nothing chosen, it goes back there (`carriedHome.ts`).
+        const home = copiedHome(state, picked.screen, sources, cut);
+        if (home !== null) event.clipboardData?.setData(HOME_TYPE, home);
         return true;
       }
       if (state.selection.kind === "screens") {
@@ -4189,7 +4197,7 @@ export function useCanvasHands(
     };
     const onCut = (event: ClipboardEvent) => {
       if (isTyping(event.target) || !s().mayEdit) return;
-      if (!copySelection(event)) return;
+      if (!copySelection(event, true)) return;
       event.preventDefault();
       const picked = carriedPicked(s());
       if (picked) s().edit(picked.screen, { kind: "remove", nodes: picked.nodes });
@@ -4205,6 +4213,14 @@ export function useCanvasHands(
         const look = readLook(transfer.words[LOOK_TYPE]);
         if (screens) {
           pasteScreens(store, screens, look);
+          return;
+        }
+        // With nothing chosen, what was cut or copied in this design goes home, as one change.
+        const home = s().selection.kind === "none" ? readHome(transfer.words[HOME_TYPE]) : null;
+        const back = home === null ? null : homeEdits(s(), home);
+        if (back !== null) {
+          if (s().edit(back.screen, back.edits)) seeOnceMeasured(back.screen);
+          else s().say("That cannot be put here.");
           return;
         }
         const target = pasteTarget(s().selection, transfer.words["text/html"] ?? "");
