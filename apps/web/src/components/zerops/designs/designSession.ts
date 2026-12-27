@@ -3305,6 +3305,12 @@ export function createDesignSession(
           ? { undo: rest, redo: [...state.redo, inverse].slice(-HISTORY_HELD) }
           : { redo: rest, undo: [...state.undo, inverse].slice(-HISTORY_HELD) },
       );
+      // A place this takes away is the person's own word: nothing keeps the page there (`held` is
+      // for a design.json that comes without a place they gave).
+      if (files.includes(MANIFEST_FILE)) {
+        const { places } = readManifest(after.get(MANIFEST_FILE)?.text ?? null);
+        for (const file of held.keys()) if (!places[file]) held.delete(file);
+      }
       // What moved is seen where it went; a page taken away leaves the view on what stands.
       const placesBefore = state.places;
       queue(undos.map((one) => ({ ...one, change: inverse.id })));
