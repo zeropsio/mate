@@ -1019,17 +1019,11 @@ function frameRuntime(
   /** The fonts of the page it loaded with, taken as the runtime's own; its words wait for them. */
   const adoptFonts = () => {
     const tailwind = tailwindStyle();
-    // Compose writes the page's imports, and the sheets read in their place, just before it.
-    const first = Array.from(document.head.querySelectorAll("style:not([type])")).find(
-      (element): element is HTMLStyleElement =>
-        element instanceof HTMLStyleElement &&
-        tailwind !== null &&
-        element.nextElementSibling === tailwind,
-    );
+    // The style compose marked as the page's imports and the sheets read in their place.
+    const first = document.head.querySelector<HTMLStyleElement>("style[data-mate-imports]");
     const imports = first?.textContent ?? "";
     const imported: Promise<unknown>[] = [];
     if (first) {
-      first.setAttribute("data-mate-imports", "");
       for (const statement of importsOf(imports)) importStyles.set(statement, first);
       imported.push(importsIn(first));
     }

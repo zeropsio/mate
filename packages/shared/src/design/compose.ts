@@ -618,9 +618,13 @@ export const composeScreen = (input: ComposeInput): ComposedScreen => {
             : `<script>${input.tailwind.script.replace(/<\/script/gi, "<\\/script")}</script>`,
         ]
       : []),
+    // The canvas's frame knows the page's imports, and the sheets written in their place, by
+    // this mark alone (`frame/runtime.ts`), never by where the style stands or how it begins.
     ...(plainStyles === "" || input.built !== undefined
       ? []
-      : [`<style>${plainStyles.replace(/<\/style/gi, "<\\/style")}</style>`]),
+      : [
+          `<style${input.marked ? " data-mate-imports" : ""}>${plainStyles.replace(/<\/style/gi, "<\\/style")}</style>`,
+        ]),
     input.built === undefined
       ? `<style type="text/tailwindcss">${styles.replace(/<\/style/gi, "<\\/style")}</style>`
       : `<style>${input.built.replace(/<\/style/gi, "<\\/style")}</style>`,
