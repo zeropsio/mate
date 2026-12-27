@@ -561,7 +561,7 @@ it("PPL-TOLDBACK: Ana sets a heading to Hi, then to Hey; Ben at another Mate, he
   }
 });
 
-// witness: apps/web/src/components/zerops/designs/designSession.ts | else confirmed.set(file, text); → else { confirmed.set(file, text); if (sending.size > 0) pending = pending.filter((one) => one.step.file !== file); }
+// witness: apps/web/src/components/zerops/designs/designSession.ts | const steps = toFoldOn(base, all, file, mayHold, true, theirs); → const steps = toFoldOn(base, all.filter((step) => !everSent.has(stampKey(step))), file, mayHold, true, theirs);
 it("PPL-TOLDWHILESENT: Ana's recolour of a heading is on its way, its answer late, while her Mate tells Ben's words in that heading: her canvas shows his words with her colour on them, and so does everybody's once the answer comes; breaks: her colour goes from her canvas until the answer, or his words do", async () => {
   const mates = designMates({ [HOME]: PAGE }, ["juno", "mira"], {
     later: (then) => void Promise.resolve().then(then),
