@@ -153,11 +153,12 @@ export function jsxElement(
 
 /** Arguments that differ from the playground's initial ones, as the address carries them. */
 export function encodeKitArgs(args: KitArgs, initial: KitArgs): string | undefined {
-  const parts = Object.entries(args).flatMap(([name, value]) =>
-    value === initial[name]
-      ? []
-      : [`${name}:${typeof value === "boolean" ? `!${value}` : encodeURIComponent(value)}`],
-  );
+  const parts = Object.entries(args).flatMap(([name, value]) => {
+    if (value === initial[name]) return [];
+    const raw =
+      typeof value === "boolean" ? `!${value}` : encodeURIComponent(value).replaceAll("!", "%21");
+    return [`${name}:${raw}`];
+  });
   return parts.length === 0 ? undefined : parts.join(";");
 }
 
