@@ -67,6 +67,7 @@ import {
   type LandingTarget,
 } from "./landing";
 import { drawMark } from "./drawMark";
+import { loosePageOf, thingChosen } from "./loosePages";
 import { NEW_TEXT } from "./newText";
 import { putNote } from "./putNote";
 import { pageTextFace, textLookOf } from "./textLook";
@@ -370,6 +371,8 @@ type Gesture =
       joined: JoinedDrag | null;
       /** One turned thing: its turn in degrees; `start` is then its own box, before the turn. */
       turn: number | null;
+      /** A loose thing: its page takes the size as it goes (`looseFollow` on release). */
+      loose: boolean;
     }
   /** Screens dragged; with ⌥ at the press, copies of them land where they are let go. */
   | { kind: "screens"; from: Point; screens: ReadonlyArray<string>; duplicate: boolean }
@@ -1066,8 +1069,17 @@ export function useCanvasHands(
         // What the frame said was of a page changed meanwhile (somebody's change, an answer that
         // came too late): asked once more on today's page, the drag goes on and lands where she
         // let go. Only what is gone, or cannot be read again, ends it, and that is said.
-        const start = async () => {
+        const start = async (): Promise<Gesture | null> => {
           const picked = selectedNodes();
+          // A loose thing is pulled as its page is: whole, never cut away by it (⌥: a copy).
+          const loose = loosePageOf(s(), picked);
+          if (loose !== null)
+            return {
+              kind: "screens",
+              from: press.from,
+              screens: [loose],
+              duplicate: press.duplicate,
+            };
           return picked
             ? startMove(press.from, picked.screen, picked.nodes, press.duplicate)
             : null;
@@ -1675,6 +1687,7 @@ export function useCanvasHands(
             ],
             joined,
             turn: seen?.turned?.angle ?? null,
+            loose: loosePageOf(s(), picked) !== null,
           });
         });
         return;
@@ -2281,8 +2294,9 @@ export function useCanvasHands(
                 );
           // Edges and sizes snap (⌘ holds them free); a kept ratio, a middle-out resize or a
           // turned thing, whose sides lie aslant, does not.
+          // A loose thing's own page is no edge to snap to: it is the page.
           const snapped =
-            keys.metaKey || keepRatio || keys.altKey || gesture.turn !== null
+            keys.metaKey || keepRatio || keys.altKey || gesture.turn !== null || gesture.loose
               ? { box: sized, guides: [] }
               : snapResize(
                   sized,
@@ -2302,6 +2316,7 @@ export function useCanvasHands(
             box,
             handle: gesture.handle,
             guides: snapped.guides,
+            ...(gesture.loose ? { loose: true as const } : {}),
           });
           if (gesture.joined) {
             s()
@@ -2313,10 +2328,13 @@ export function useCanvasHands(
                 attributes: joinedPreview(gesture.joined, gesture.start, box),
               });
           } else {
+            // A loose thing fills its page, which the canvas draws at the box (`drag.loose`).
             s().preview(gesture.screen, {
               kind: "style",
               nodes: gesture.nodes,
-              set: resizeStyle(gesture, box),
+              set: gesture.loose
+                ? { width: px(box.width), height: px(box.height) }
+                : resizeStyle(gesture, box),
             });
           }
           return;
@@ -2495,10 +2513,14 @@ export function useCanvasHands(
           return;
         case "screens":
           if (drag?.kind === "screens" && done.duplicate) {
-            copyScreens(store, done.screens, (_, place) => ({
+            const things = s().selection.kind === "nodes";
+            const copies = copyScreens(store, done.screens, (_, place) => ({
               x: place.x + drag.by.x,
               y: place.y + drag.by.y,
             }));
+            // A loose thing's copy is chosen as the thing was: its fill, not its page.
+            const chosen = things ? thingChosen(s(), copies) : null;
+            if (chosen) s().select(chosen);
           } else if (drag?.kind === "screens") {
             const state = s();
             const moves = new Map<string, Point>();

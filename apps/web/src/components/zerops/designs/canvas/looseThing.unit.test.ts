@@ -1,0 +1,79 @@
+import { expect, it } from "vite-plus/test";
+
+import { mateNamedFiles } from "@t3tools/client-runtime/data/fixtures";
+import { applyEdit } from "@t3tools/shared/design/edit";
+import { looseThingOf } from "@t3tools/shared/design/loose";
+import { readScreen } from "@t3tools/shared/design/tree";
+
+import { createDesignSession } from "../designSession";
+import type { DesignSource } from "../source";
+
+const RECT = "rectangle.html";
+const rectangle = `<!doctype html>\n<title>Rectangle</title>\n<meta name="viewport" content="width=120, height=80" />\n<body>\n  <div class="absolute left-0 top-0 h-[80px] w-[120px] bg-brand" data-name="Rectangle"></div>\n</body>\n`;
+const manifest = JSON.stringify({ places: { [RECT]: { x: 400, y: 300 } } });
+
+// witness: apps/web/src/components/zerops/designs/canvas/loosePages.ts | const moved = own.x !== 0 || own.y !== 0; → const moved = false;
+it("CNV-LOOSE: A loose thing nudged, resized or copied stays one thing: its page moves and sizes with it, a copy stands loose on a page of its own, and one undo takes each back whole; breaks: a box drawn on the ground and pulled is cut away by its page, leaving an empty paper", () => {
+  const told = mateNamedFiles();
+  const files = new Map([
+    ["design.json", told("design.json", manifest)],
+    [RECT, told(RECT, rectangle)],
+  ]);
+  const source: DesignSource = {
+    path: "app/design/fernwood",
+    state: "live",
+    files,
+    assets: new Map(),
+    mayEdit: true,
+    order: { seat: "juno", clock: 0 },
+    hands: [],
+    write: () => new Promise(() => {}),
+    putAsset: () => Promise.reject(new Error("no pictures here")),
+  };
+  const store = createDesignSession(source);
+  store.getState().sync(source);
+  const thing = () => {
+    const tree = readScreen(store.getState().files.get(RECT)!.text);
+    return { tree, node: looseThingOf(tree, null) };
+  };
+  const place = (file: string) => {
+    const box = store.getState().places.get(file);
+    return box && { x: box.x, y: box.y };
+  };
+
+  // Nudged 30 right and 20 down: the page goes there, the thing stays at its corner.
+  store
+    .getState()
+    .edit(RECT, { kind: "style", nodes: [thing().node!], set: { left: "30px", top: "20px" } });
+  expect(thing().node).not.toBe(null);
+  expect(place(RECT)).toEqual({ x: 430, y: 320 });
+
+  // Made wider: its page is as wide.
+  store.getState().edit(RECT, { kind: "style", nodes: [thing().node!], set: { width: "200px" } });
+  expect(thing().node).not.toBe(null);
+  expect(thing().tree.head.width).toBe(200);
+
+  // Copied and the copy moved on: a page of its own beside, chosen; the first stays whole.
+  const before = new Set(store.getState().files.keys());
+  const duplicate = { kind: "duplicate" as const, nodes: [thing().node!] };
+  const copied = applyEdit(store.getState().files.get(RECT)!.text, duplicate, null)!.selection;
+  store
+    .getState()
+    .edit(RECT, [duplicate, { kind: "style", nodes: copied, set: { left: "240px" } }]);
+  const made = [...store.getState().files.keys()].filter((file) => !before.has(file));
+  expect(made).toHaveLength(1);
+  const copy = readScreen(store.getState().files.get(made[0]!)!.text);
+  expect(looseThingOf(copy, null)).not.toBe(null);
+  expect(place(made[0]!)).toEqual({ x: 670, y: 320 });
+  expect(thing().node).not.toBe(null);
+  expect(store.getState().selection).toMatchObject({ kind: "nodes", screen: made[0] });
+
+  // One undo each: the copy goes, then the width, then the place.
+  store.getState().undoChange();
+  expect(store.getState().files.has(made[0]!)).toBe(false);
+  store.getState().undoChange();
+  expect(thing().tree.head.width).toBe(120);
+  store.getState().undoChange();
+  expect(place(RECT)).toEqual({ x: 400, y: 300 });
+  expect(store.getState().files.get(RECT)!.text).toBe(rectangle);
+});

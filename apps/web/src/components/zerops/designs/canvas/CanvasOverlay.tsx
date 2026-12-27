@@ -29,6 +29,7 @@ import {
   useScreenBox,
   type CanvasGuide,
   type DesignSession,
+  heldPageBox,
 } from "../designSession";
 import type { SeenBox } from "../frame/protocol";
 import { HandedFrames } from "../frame/ScreenFrame";
@@ -214,8 +215,11 @@ const ScreenTitle = memo(function ScreenTitle({
     (s) =>
       s.hover?.screen === screen || (s.selection.kind === "nodes" && s.selection.screen === screen),
   );
-  const by = useDesignSession((s) =>
-    s.drag?.kind === "screens" && s.drag.screens.includes(screen) ? s.drag.by : null,
+  const held = useDesignSession((s) =>
+    (s.drag?.kind === "screens" && s.drag.screens.includes(screen)) ||
+    (s.drag?.kind === "resize" && s.drag.loose && s.drag.screen === screen)
+      ? s.drag
+      : null,
   );
   // A screen's phone or tablet page wears that sign before its pair's name, cut to its width, so
   // far out it still says which page it is and never stands over the next page's name.
@@ -227,7 +231,7 @@ const ScreenTitle = memo(function ScreenTitle({
   // A tidy glides the screens; their edge and name go with them.
   const glide = useDesignSession((s) => (s.gliding ? GLIDE : undefined));
   if (!place) return null;
-  const at = by ? offset(place, by) : place;
+  const at = heldPageBox(held, screen, place);
   return (
     <>
       <div
@@ -406,14 +410,15 @@ function SelectionMark() {
   const mayEdit = useDesignSession((s) => s.mayEdit);
   const drag = useDesignSession((s) => s.drag);
   const editing = useDesignSession((s) => s.editingText !== null);
-  // The outline goes with the screens in hand only when it is theirs: the layers open a gap by
-  // moving screens that are not the selected one.
+  // The outline goes with the screens in hand only when it is theirs (a loose thing's own page
+  // included): the layers open a gap by moving screens that are not the selected one.
   const dragsSelection = useDesignSession((s) => {
     const moved = s.drag?.kind === "screens" ? s.drag.screens : null;
     return (
       moved !== null &&
-      s.selection.kind === "screens" &&
-      s.selection.screens.some((screen) => moved.includes(screen))
+      ((s.selection.kind === "screens" &&
+        s.selection.screens.some((screen) => moved.includes(screen))) ||
+        (s.selection.kind === "nodes" && moved.includes(s.selection.screen)))
     );
   });
   const screensBy = drag?.kind === "screens" && dragsSelection ? drag.by : null;

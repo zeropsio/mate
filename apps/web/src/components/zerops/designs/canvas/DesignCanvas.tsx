@@ -65,6 +65,7 @@ import {
   useDesignSessionStore,
   useSheetSession,
   type DesignSessionStore,
+  heldPageBox,
 } from "../designSession";
 import {
   composeFrame,
@@ -1988,8 +1989,12 @@ const CanvasScreen = memo(function CanvasScreen({
   const own = useDesignSession((s) => s.ownTexts.get(screen) === s.files.get(screen)?.text);
   const place = useDesignSession((s) => s.places.get(screen));
   const height = useDesignSession((s) => s.heights.get(screen));
-  const by = useDesignSession((s) =>
-    s.drag?.kind === "screens" && s.drag.screens.includes(screen) ? s.drag.by : null,
+  // Where it stands in hand: the drag itself, of this page only.
+  const held = useDesignSession((s) =>
+    (s.drag?.kind === "screens" && s.drag.screens.includes(screen)) ||
+    (s.drag?.kind === "resize" && s.drag.loose && s.drag.screen === screen)
+      ? s.drag
+      : null,
   );
   // A component's card wears the page it is used on: its ground, ink, font, theme and width.
   const shownKey = useDesignSession((s) => JSON.stringify(shownAsOf(s, screen)));
@@ -2004,14 +2009,14 @@ const CanvasScreen = memo(function CanvasScreen({
     [text, inputs, tailwind, built, shown],
   );
   if (!place) return null;
-  const at: Box = by ? { ...place, x: place.x + by.x, y: place.y + by.y } : place;
+  const at = heldPageBox(held, screen, { ...place, height: height ?? place.height });
   return (
     <ScreenFrame
       animate={!own && !prefersReducedMotion()}
       marked={!own}
       composed={composed}
       glide={glide}
-      height={height ?? place.height}
+      height={at.height}
       place={at}
       screen={screen}
       text={text}

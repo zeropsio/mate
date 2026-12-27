@@ -5,7 +5,8 @@
  * change leaves it is a press: it opens the design at that screen, with the change's Mate
  * (`mateDesignPath`); a design whose place on a Mate the change does not say stays a picture.
  */
-import { isLooseShape, readScreen } from "@t3tools/shared/design/tree";
+import { looseThingOf } from "@t3tools/shared/design/loose";
+import { readScreen } from "@t3tools/shared/design/tree";
 import { ArrowRightIcon } from "lucide-react";
 import { use, useMemo, type ComponentProps } from "react";
 
@@ -83,7 +84,9 @@ function ReviewDesign(props: ReviewScreensProps & { readonly design: ChangedDesi
       new Set(
         design.screens.flatMap(({ file }) => {
           const text = (after.files.get(file) ?? before.files.get(file))?.text;
-          return text !== undefined && isLooseShape(readScreen(text)) ? [file] : [];
+          const theme =
+            (after.files.get("theme.css") ?? before.files.get("theme.css"))?.text ?? null;
+          return text !== undefined && looseThingOf(readScreen(text), theme) !== null ? [file] : [];
         }),
       ),
     [after.files, before.files, design.screens],

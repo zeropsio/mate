@@ -110,6 +110,7 @@ import {
   wordsChangedHere,
   wordsEverywhere,
 } from "./instanceSets";
+import { loosePageOf } from "./loosePages";
 import { addScreen, copyScreens } from "./screenCopies";
 import { focusCanvas, focusProperties, focusProperty } from "./canvasFocus";
 
@@ -606,11 +607,15 @@ function writtenPlaces(
  */
 export async function nudge(store: DesignSessionStore, dx: number, dy: number, hold: string) {
   const state = store.getState();
-  // Selected screens are nudged on the canvas, as their elements are inside them.
-  if (state.selection.kind === "screens") {
+  // Selected screens are nudged on the canvas, as their elements are inside them; a loose thing
+  // with its page.
+  const loose = loosePageOf(state, picked(state));
+  const screens =
+    loose !== null ? [loose] : state.selection.kind === "screens" ? state.selection.screens : null;
+  if (screens !== null) {
     if (!state.mayEdit) return;
     const moves = new Map(
-      state.selection.screens.flatMap((screen) => {
+      screens.flatMap((screen) => {
         const box = screenBox(state, screen);
         return box
           ? [[screen, { x: Math.round(box.x + dx), y: Math.round(box.y + dy) }] as const]
@@ -1838,7 +1843,10 @@ export const CANVAS_ACTS: ReadonlyArray<CanvasAct> = [
     run: (store) => {
       const session = store.getState();
       const nodes = carriedPicked(session);
-      if (nodes) session.edit(nodes.screen, { kind: "remove", nodes: nodes.nodes });
+      // A loose thing goes with its page: no empty paper stays.
+      const loose = loosePageOf(session, picked(session));
+      if (loose !== null) session.removeFiles([loose]);
+      else if (nodes) session.edit(nodes.screen, { kind: "remove", nodes: nodes.nodes });
       else if (session.selection.kind === "screens") {
         const screens = session.selection.screens;
         // A component in use goes as its menu deletes it: each use keeps what it shows.

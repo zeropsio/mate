@@ -12,6 +12,7 @@ import {
   useDesignSessionStore,
   type DesignSession,
   type DesignSessionState,
+  heldPageBox,
 } from "../designSession";
 import type { PageStills } from "./pageStills";
 import { FRAME_SHARPEST, PIECES_DRAWN } from "./closePiece";
@@ -86,7 +87,6 @@ function pagesOf(
   // browser rasters a frame scaled that far with its photos all steps and thin lines in dashes.
   const farOut = state.view.zoom * scale < FAR_OUT;
   const k = glide ? easeOut((now - glide.at) / SCREENS_GLIDE_MS) : 1;
-  const by = state.drag?.kind === "screens" ? state.drag : null;
   const pages: StagePage[] = [];
   for (const screen of state.screens) {
     const box = screenBox(state, screen);
@@ -95,9 +95,7 @@ function pagesOf(
     const at = from
       ? { ...box, x: from.x + (box.x - from.x) * k, y: from.y + (box.y - from.y) * k }
       : box;
-    const moved = by?.screens.includes(screen)
-      ? { ...at, x: at.x + by.by.x, y: at.y + by.by.y }
-      : at;
+    const moved = heldPageBox(state.drag, screen, at);
     const still = stills?.now(screen);
     const drawn = pieces?.now(screen);
     pages.push({

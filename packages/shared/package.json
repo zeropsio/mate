@@ -592,6 +592,10 @@
       "types": "./src/design/edit.ts",
       "import": "./src/design/edit.ts"
     },
+    "./design/loose": {
+      "types": "./src/design/loose.ts",
+      "import": "./src/design/loose.ts"
+    },
     "./design/changed": {
       "types": "./src/design/changed.ts",
       "import": "./src/design/changed.ts"

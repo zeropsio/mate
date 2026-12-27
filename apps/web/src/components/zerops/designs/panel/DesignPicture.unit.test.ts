@@ -12,7 +12,7 @@ const page = (title: string) =>
 const shape = (title: string) =>
   `<!doctype html><title>${title}</title><meta name="viewport" content="width=120, height=80" /><body><div class="absolute left-0 top-0 h-[80px] w-[120px] bg-brand" data-name="${title}"></div></body>`;
 
-// witness: apps/web/src/components/zerops/designs/panel/DesignPicture.tsx | return text !== undefined && !isLooseShape(readScreen(text)); → return text !== undefined;
+// witness: apps/web/src/components/zerops/designs/panel/DesignPicture.tsx | return text !== undefined && looseThingOf(readScreen(text), theme) === null; → return text !== undefined;
 it("DP-PAGESONLY: A design's card counts and draws its pages only, never a shape lying loose on the canvas beside them; breaks: Guestbook's card says 4 pages and draws two blank tiles for a rectangle and an ellipse", () => {
   const card = cardSheetsOf(
     new Map([

@@ -26,6 +26,7 @@ import {
   screenBox,
   useDesignSession,
   useDesignSessionStore,
+  type DesignSession,
   type DesignSessionStore,
 } from "../designSession";
 import { stageOf } from "../canvas/canvasFocus";
@@ -38,6 +39,7 @@ import { editsForVariant, renamedProp, slotSuggestions } from "../system/compone
 import { paintSlot } from "../paint/paintSlot";
 import { variableUses } from "../system/variables.logic";
 import { dropAmong } from "../canvas/geometry";
+import { loosePageOf } from "../canvas/loosePages";
 import { withInnerNodes, wordsEverywhere } from "../canvas/instanceSets";
 import { DesignInspector } from "./DesignInspector";
 import { JoinSection } from "./JoinSection";
@@ -74,6 +76,13 @@ export function SessionInspector() {
   const text = screen === null ? undefined : files.get(screen)?.text;
   const tree = useDesignSession((s) => (screen === null ? null : s.tree(screen)));
   const selected = selection.kind === "nodes" ? selection.nodes : null;
+  // A loose thing stands where its page stands: its X and Y are the page's on the canvas.
+  const looseAt = (axis: "x" | "y") => (s: DesignSession) => {
+    const page = loosePageOf(s, selection.kind === "nodes" ? selection : null);
+    return page === null ? null : (screenBox(s, page)?.[axis] ?? null);
+  };
+  const looseX = useDesignSession(looseAt("x"));
+  const looseY = useDesignSession(looseAt("y"));
   const versionOf = useDesignSession((s) => {
     const base = screen === null ? undefined : versionOfFile(screen)?.base;
     return base !== undefined && s.files.has(base) ? s.screenName(base) : null;
@@ -145,6 +154,7 @@ export function SessionInspector() {
         </>
       }
       mayEdit={mayEdit}
+      looseAt={looseX === null || looseY === null ? null : { x: looseX, y: looseY }}
       onDetach={(nodes: ReadonlyArray<NodeId>) => {
         if (screen === null || tree === null || text === undefined) return;
         // Each instance in its place as plain elements: taken out, then its expansion put where

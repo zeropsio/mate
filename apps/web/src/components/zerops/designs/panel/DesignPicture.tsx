@@ -8,7 +8,8 @@
  */
 import { deviceHeight, withCompanions } from "@t3tools/shared/design/format";
 import type { DesignText } from "@t3tools/shared/design/model";
-import { DEFAULT_SCREEN_WIDTH, isLooseShape, readScreen } from "@t3tools/shared/design/tree";
+import { looseThingOf } from "@t3tools/shared/design/loose";
+import { DEFAULT_SCREEN_WIDTH, readScreen } from "@t3tools/shared/design/tree";
 import { MOTION } from "@t3tools/shared/brand";
 import { useMemo, useState } from "react";
 
@@ -46,9 +47,10 @@ export interface CardSheets {
 /** A design's pages as its card counts and draws them: never a shape lying loose. */
 export function cardSheetsOf(files: ReadonlyMap<string, DesignText>): CardSheets {
   const design = designScreens(files);
+  const theme = files.get("theme.css")?.text ?? null;
   const pages = design.screens.filter((file) => {
     const text = files.get(file)?.text;
-    return text !== undefined && !isLooseShape(readScreen(text));
+    return text !== undefined && looseThingOf(readScreen(text), theme) === null;
   });
   return {
     pages: pages.length,

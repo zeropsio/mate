@@ -52,6 +52,7 @@ import {
   freeName,
 } from "@t3tools/shared/design/format";
 import { applyEdit } from "@t3tools/shared/design/edit";
+import { looseThingOf } from "@t3tools/shared/design/loose";
 import { editOps, type IdsApart } from "@t3tools/shared/design/editOps";
 import {
   applyOps,
@@ -73,7 +74,6 @@ import {
   carriedSource,
   elementOrder,
   followNodes,
-  isLooseShape,
   readScreenSource,
   type ScreenSource,
 } from "@t3tools/shared/design/tree";
@@ -87,6 +87,7 @@ import { freeScreenFile } from "./screenFiles";
 import { pagesUsing } from "./system/variables.logic";
 import { keptViewOpens, READ_ZOOM, viewCause, viewMove, type ViewOwner } from "./canvas/viewOwner";
 import { innerEdits } from "./canvas/instanceSets";
+import { looseFollow } from "./canvas/loosePages";
 import { viewToSee } from "./canvas/undoSight";
 import { keepMeasured, lastMeasured, measuredFor } from "./pageHeights";
 import { screenNameIn } from "./screenName";
@@ -313,6 +314,8 @@ export type CanvasDrag =
       readonly handle: ResizeHandle;
       /** The edges and sizes it snapped to, in the screen's own pixels. */
       readonly guides: ReadonlyArray<CanvasGuide>;
+      /** A loose thing: its page is drawn at the box while it is pulled. */
+      readonly loose?: true;
     }
   | { readonly kind: "screens"; readonly screens: ReadonlyArray<string>; readonly by: Point }
   /** A row's, a column's or a grid's gap pulled on the canvas: its value now, by the pointer. */
@@ -1343,6 +1346,18 @@ export const followPersonId = (person: string) => `person:${person}`;
 export const followedPerson = (following: string): string | null =>
   following.startsWith("person:") ? following.slice("person:".length) : null;
 
+/**
+ * Where a page stands while a hand holds it: pulled with others (`screens`), or a loose thing's
+ * page at the box its thing is pulled to.
+ */
+export function heldPageBox(drag: CanvasDrag | null, screen: string, box: Box): Box {
+  if (drag?.kind === "screens" && drag.screens.includes(screen))
+    return { ...box, x: box.x + drag.by.x, y: box.y + drag.by.y };
+  if (drag?.kind === "resize" && drag.loose && drag.screen === screen)
+    return { ...drag.box, x: box.x + drag.box.x, y: box.y + drag.box.y };
+  return box;
+}
+
 export function screenBox(state: DesignSessionState, screen: string): Box | null {
   const place = state.places.get(screen);
   if (!place) return null;
@@ -1405,7 +1420,10 @@ export function screenInView(state: DesignSessionState, screen: string): boolean
 export function pageInView(state: DesignSession): string | null {
   const seen = state.screens.filter((screen) => {
     const tree = state.tree(screen);
-    return screenInView(state, screen) && (tree === null || !isLooseShape(tree));
+    return (
+      screenInView(state, screen) &&
+      (tree === null || looseThingOf(tree, state.files.get(THEME_FILE)?.text ?? null) === null)
+    );
   });
   return seen.length === 1 ? seen[0]! : null;
 }
@@ -4159,11 +4177,14 @@ export function createDesignSession(
           );
           return null;
         }
+        // A loose thing stays one: its page moves, sizes and copies with it, in the same step.
+        const loose = looseFollow(get(), screen, inner.edits, screenBox(get(), screen));
         const applied = get().changeDesign({
-          screen: { file: screen, edits: inner.edits },
-          files: [...inner.files, ...alsoChanges(get(), screen, edits)],
+          screen: { file: screen, edits: [...inner.edits, ...(loose?.edits ?? [])] },
+          files: [...inner.files, ...alsoChanges(get(), screen, edits), ...(loose?.files ?? [])],
           ...(run === undefined ? {} : { run }),
         });
+        if (applied && loose?.chosen) get().select(loose.chosen);
         // An element inside an instance stays selected: its set is no element of the screen's.
         const named = edits.flatMap((each) =>
           "nodes" in each ? each.nodes.filter((node) => node.includes("/")) : [],

@@ -3,7 +3,13 @@
  * applies. It holds nothing of the design: it reads the selection as plain values and answers
  * edits, and a value being dragged as a preview.
  */
-import type { DesignPart, DesignToken, NodeId, ScreenEdit } from "@t3tools/shared/design/model";
+import type {
+  DesignPart,
+  DesignToken,
+  NodeId,
+  Point,
+  ScreenEdit,
+} from "@t3tools/shared/design/model";
 
 import { Fragment, type ReactNode, use } from "react";
 
@@ -102,6 +108,8 @@ export interface DesignInspectorProps {
   readonly partLink?: (part: DesignPart) => ReactNode;
   /** What the column says with nothing selected: the design itself (`DesignLevel`). */
   readonly design?: ReactNode;
+  /** Where the page of a loose thing chosen stands on the canvas: the thing's X and Y. */
+  readonly looseAt?: Point | null;
 }
 
 export function DesignInspector(props: DesignInspectorProps) {
@@ -191,6 +199,7 @@ export function DesignInspector(props: DesignInspectorProps) {
               corners={!sections.includes("path") && !sections.includes("shape")}
               drawnPart={sections.includes("shape")}
               hands={hands}
+              looseAt={props.looseAt ?? null}
             />
             {/* Shapes taken together join here, where their place was just read. */}
             {props.joinSection}

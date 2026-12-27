@@ -1,5 +1,5 @@
 /** Where the selection stands and how big it is, how it lays out what it holds, and its corners. */
-import type { NodeId, ScreenEdit, ScreenNode } from "@t3tools/shared/design/model";
+import type { NodeId, Point, ScreenEdit, ScreenNode } from "@t3tools/shared/design/model";
 import {
   AlignCenterHorizontalIcon,
   AlignCenterVerticalIcon,
@@ -201,12 +201,18 @@ export function PositionSection({
   hands,
   corners = true,
   drawnPart = false,
+  looseAt = null,
 }: {
   readonly hands: InspectorHands;
   /** False for what has no corners of its own to round: a drawn path. */
   readonly corners?: boolean;
   /** A joined shape's parts: placed by their own numbers, never in a layout. */
   readonly drawnPart?: boolean;
+  /**
+   * A loose thing's page's place: its X and Y; set, it moves by as much within its page, which
+   * then goes there with it (`looseFollow`).
+   */
+  readonly looseAt?: Point | null;
 }) {
   const { elements, mayEdit } = hands;
   const free = drawnPart || elements.every(isPlacedFreely);
@@ -219,7 +225,15 @@ export function PositionSection({
       label={axis === "x" ? "X" : "Y"}
       name={axis === "x" ? "X" : "Y"}
       property={axis === "x" ? "left" : "top"}
-      read={(element) => `${placeOf(element)[axis]}px`}
+      read={(element) => `${looseAt?.[axis] ?? placeOf(element)[axis]}px`}
+      {...(looseAt === null
+        ? {}
+        : {
+            write: (value: string) =>
+              styleEdit(elements, {
+                [axis === "x" ? "left" : "top"]: `${Number.parseFloat(value) - looseAt[axis]}px`,
+              }),
+          })}
     />
   );
   const size = (axis: Axis) => (
@@ -241,7 +255,8 @@ export function PositionSection({
       actions={
         drawnPart ? undefined : (
           <TogglePress
-            disabled={!mayEdit || !inLayout}
+            // A loose thing has no layout to go back into: its page is its place.
+            disabled={!mayEdit || !inLayout || looseAt !== null}
             icon={<PinIcon />}
             name={free ? "Back into its parent's layout" : "Place it freely"}
             onPressedChange={(pressed) => {

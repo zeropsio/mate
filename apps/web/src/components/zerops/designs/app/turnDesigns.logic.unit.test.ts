@@ -83,7 +83,7 @@ it("DA-GONE-TOLD: A reply says a page its turn drew is no longer there only wher
 const shapeText = (title: string, look: string) =>
   `<!doctype html><title>${title}</title><meta name="viewport" content="width=120, height=80" /><body><div class="absolute left-0 top-0 h-[80px] w-[120px] ${look}" data-name="${title}"></div></body>`;
 
-// witness: apps/web/src/components/zerops/designs/app/turnDesigns.logic.ts | return tree === undefined || !isLooseShape(tree); → return true;
+// witness: apps/web/src/components/zerops/designs/app/turnDesigns.logic.ts | return tree === undefined || looseThingOf(tree, theme) === null; → return true;
 it("DA-LOOSE: A reply whose turn coloured a design's theme shows its pages, never a shape lying loose on the canvas beside them; breaks: under a red Guestbook stand small pictures named Ellipse and Rectangle", () => {
   const design: TurnDesign = {
     path: "app-designs/design/guestbook",

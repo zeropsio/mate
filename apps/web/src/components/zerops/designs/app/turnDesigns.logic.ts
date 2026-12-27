@@ -19,7 +19,8 @@ import {
 } from "@t3tools/shared/design/format";
 import type { DesignText } from "@t3tools/shared/design/model";
 import { partWords } from "@t3tools/shared/design/naming";
-import { isLooseShape, readScreen } from "@t3tools/shared/design/tree";
+import { looseThingOf } from "@t3tools/shared/design/loose";
+import { readScreen } from "@t3tools/shared/design/tree";
 import { screenNameIn } from "../screenName";
 import { designsAhead, isDrawnFile, type DesignAhead, type DrawnFile } from "./drawnFiles.logic";
 
@@ -298,9 +299,10 @@ export function sheetsOf(design: TurnDesign, files: ReadonlyMap<string, DesignTe
   // A page the turn took away is gone for this reply, though a later turn made one of its name.
   const stands = (file: string) => files.has(file) && !design.removed.includes(file);
   // A shape lying loose on the canvas is no page: the reply shows none of them.
+  const theme = files.get("theme.css")?.text ?? null;
   const page = (file: string) => {
     const tree = trees.get(file);
-    return tree === undefined || !isLooseShape(tree);
+    return tree === undefined || looseThingOf(tree, theme) === null;
   };
   const touched = (
     design.screens.length === 0 && design.theme ? all : design.screens.filter(stands)

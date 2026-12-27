@@ -909,7 +909,16 @@ export const writtenValue = (
     found = strength === strongest ? null : utility;
     strongest = strength;
   }
-  return found === null ? null : valueOfUtility(property, found, tailwind.lengths);
+  if (found === null) return null;
+  const value = valueOfUtility(property, found, tailwind.lengths);
+  if (value !== null) return value;
+  // A free value of a class of it alone (`w-[120px]`, as a shape drawn by hand is written), never
+  // of one that sets more (`inset-[4px]` for `left`): that value.
+  const free = /-\[([^\]]+)\]$/u.exec(found)?.[1];
+  const alone = probesFor(property).some(
+    (probe) => tailwind.isReplacedBy(found, probe) && tailwind.isReplacedBy(probe, found),
+  );
+  return free !== undefined && alone ? free.replaceAll("_", " ") : null;
 };
 
 /** The look of a new container, written the way the file writes its looks. */
