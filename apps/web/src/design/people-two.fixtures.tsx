@@ -8,7 +8,8 @@
  * link can be lost and brought back. In `rewrite` Juno's agent, its plate on the page, writes Home whole every 0.3 s.
  * In `rough` the room's link is bad: words late, some lost, a stall every three seconds. In
  * `free` the page of `rewrite`, whose things stand free, with no agent at it; in `free-late` and
- * `free-later` there, every step reaches the other Mate 1.5 s and 8 s late.
+ * `free-later` there, every step reaches the other Mate 1.5 s and 8 s late; in `free-back` 1.5 s,
+ * and a second after each Mira's page shows the one before it again for 50 ms, as a live play's did.
  */
 
 import type { DesignCanvasProps } from "~/components/zerops/designs/canvas/DesignCanvas";
@@ -35,7 +36,8 @@ export type TwoPeopleKind =
   | "rough"
   | "free"
   | "free-late"
-  | "free-later";
+  | "free-later"
+  | "free-back";
 
 interface SeatAt {
   readonly name: string;
@@ -167,6 +169,7 @@ export function twoPeople(kind: TwoPeopleKind): { readonly sides: ReadonlyArray<
             : SEATS.two;
   const lateMs = () => {
     if (kind === "free-late" || kind === "free-later") return FREE_LATE_MS[kind];
+    if (kind === "free-back") return 1500;
     const [least, most] = kind === "late" ? LATE_MS.slow : LATE_MS.usual;
     return least + chance() * (most - least);
   };
@@ -243,6 +246,18 @@ export function twoPeople(kind: TwoPeopleKind): { readonly sides: ReadonlyArray<
     const about = { file: "home.html", of: "look", tag: "h2", who: [ada], lost: [mira] } as const;
     setTimeout(tell(1, { ...about, label: "Bestsellers", kind: "gone" }), NOTES_MS[0]);
     setTimeout(tell(2, { ...about, label: "Bestsellers", kind: "since" }), NOTES_MS[1]);
+  }
+  if (kind === "free-back") {
+    const mira = sides[1]!;
+    let before = mira.mate.files();
+    mira.mate.listen(() => {
+      const was = before;
+      before = mira.mate.files();
+      setTimeout(() => {
+        mira.session?.getState().sync({ ...sourceOf(1), files: was });
+        setTimeout(() => mira.session?.getState().sync(sourceOf(1)), 50);
+      }, 1000);
+    });
   }
   sides.forEach((side, index) => {
     // A lost link hears nothing; back, it reads what its Mate shows now.
