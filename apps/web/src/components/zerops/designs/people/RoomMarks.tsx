@@ -526,8 +526,8 @@ export function useSayHere(room: DesignRoom | undefined, stage: HTMLElement | nu
     });
   }, [tell, store]);
 
-  // What the hand changes, value by value as it goes (a size, a radius, a colour dragged, arrows
-  // pressed), with the values just before: a picture for the others, never a change.
+  // What the hand drags, value by value as it goes (a size, a radius, a colour), with the values
+  // just before: a picture for the others, never a change.
   useEffect(() => {
     if (!tell) return;
     let was = store.getState().handLook;
@@ -537,20 +537,21 @@ export function useSayHere(room: DesignRoom | undefined, stage: HTMLElement | nu
       const look = state.handLook;
       if (look === was) return;
       was = look;
-      if (!look || look.ended === "dropped") {
+      // A press is a step of its own: the others draw it from that (`saySteps`).
+      if (!look || look.ended === "dropped" || !look.eased) {
         said = [];
         gesture = "";
         tell.want({ look: null });
         return;
       }
-      const key = `${look.screen}\n${look.nodes.join(" ")}\n${String(look.eased)}`;
+      const key = `${look.screen}\n${look.nodes.join(" ")}`;
       if (key !== gesture) said = [];
       gesture = key;
       if (look.ended === null) {
         const point = { t: Math.round(look.at), values: look.values };
-        // A drag's values one a frame or so; every press its own.
+        // A drag's values one a frame or so.
         const before = said.at(-2);
-        if (look.eased && before !== undefined && point.t - before.t < LOOK_STEP_MS)
+        if (before !== undefined && point.t - before.t < LOOK_STEP_MS)
           said[said.length - 1] = point;
         else said.push(point);
         said = said.filter((one) => one.t >= point.t - PATH_MS);
@@ -560,7 +561,6 @@ export function useSayHere(room: DesignRoom | undefined, stage: HTMLElement | nu
           look.screen,
           look.nodes,
           said,
-          look.eased,
           look.ended === "kept",
           markOf(store, look.screen),
           look.nodes.map((node) => idOfNode(store, look.screen, node)),
@@ -823,10 +823,6 @@ const lookedBox = (measured: Measured, values: RoomValues | undefined): Box => {
 
 /** A gap this long between two values a hand said is the hand holding still. */
 const LOOK_STILL_MS = 100;
-/** Room a press's step keeps past the quickest a word came: a word waits up to a tick at HQ. */
-const PRESS_ROOM_MS = 50;
-/** The most a press's lateness shrinks from one word to the next: a step never comes visibly early. */
-const PRESS_EASE_MS = 4;
 
 /** Tells a screen's frame, waking it when it is a picture. */
 function postTo(store: DesignSessionStore, screen: string, message: ToFrame) {
@@ -853,13 +849,15 @@ interface Carried {
 /**
  * What a person drags, travelling on this canvas while it goes: the elements in their frame and
  * the person's outline (`held`) ride their hand, frame by frame on its clock, held where they took
- * hold of it. It ends as their step comes (`heardFrom`), the change drawn here, or as the hand lets
- * go and has played there.
+ * hold of it. As their step comes (`heardFrom`) it stands where it was let go until the page that
+ * holds the move is drawn; let go with no step heard, it goes home with the hand.
  */
 function useCarried(
   person: RoomPerson,
   held: RefObject<HTMLDivElement | null>,
   setCarried: (carried: Carried | null) => void,
+  /** Where the outline's elements are measured: it stands off till the moved page is measured. */
+  measured: string,
 ) {
   const store = useDesignSessionStore();
   const hand = use(HandsContext)(person.id);
@@ -877,11 +875,12 @@ function useCarried(
     dropAt: number | null;
   } | null>(null);
   const show = (x: number, y: number) => standOff(held, x, y);
-  const say = (one: NonNullable<typeof carry.current>, x: number, y: number) =>
+  const say = (one: NonNullable<typeof carry.current>, x: number, y: number, landing = false) =>
     postTo(store, one.s, {
       kind: "carried",
       who: person.id,
       moves: Object.fromEntries(one.n.map((node) => [node, [x, y] as const])),
+      ...(landing ? { landing } : {}),
     });
   const unride = (one: NonNullable<typeof carry.current>) => {
     one.riding?.();
@@ -955,7 +954,20 @@ function useCarried(
     ride(hand.at());
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- the drag is read by its screen, names and offset
   }, [screen, names, x, y]);
-  useHeardFrom(person, end);
+  // Their step heard: the frame keeps it where it was let go until it draws the page holding it.
+  useHeardFrom(person, () => {
+    const one = carry.current;
+    if (!one) return;
+    unride(one);
+    say(one, one.target.x, one.target.y, true);
+    carry.current = null;
+    setCarried(null);
+  });
+  // The outline stands off with it until the page holding the move is measured.
+  useLayoutEffect(() => {
+    if (!carry.current) show(0, 0);
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- only a new measure ends it
+  }, [measured]);
   // oxlint-disable-next-line react-hooks/exhaustive-deps -- once, as the person goes
   useEffect(() => () => end(), []);
 }
@@ -1134,15 +1146,10 @@ function useLooked(
     key: string;
     n: ReadonlyArray<NodeId>;
     i: ReadonlyArray<string> | undefined;
-    eased: boolean;
     said: Array<ReadonlyArray<RoomValues>>;
-    /** When each was said, on the hand's clock. */
-    times: Array<number>;
     newest: number;
-    /** A drag's values: played as the pointer is. */
+    /** Its values: played as the pointer is. */
     playback: HandPlayback | null;
-    /** Presses: each stands this long after it was pressed (with `PRESS_ROOM_MS`). */
-    late: number;
     kept: boolean;
     frame: number;
     /** What it shows on this page now, by element. */
@@ -1151,14 +1158,23 @@ function useLooked(
   const shown = useRef<Shown | null>(null);
   const all = useRef(new Set<Shown>());
   const gestures = useRef(0);
+  /** The newest value heard, on the hand's clock: a look said again (named anew) plays nothing again. */
+  const heard = useRef(-Infinity);
   const tell = (one: Shown, message: Omit<Extract<ToFrame, { kind: "carried" }>, "kind" | "who">) =>
     store
       .getState()
       .frame(one.s)
       ?.post({ kind: "carried", who: one.who, ...message });
+  /** Ended: broken off, back calmly (`ease`); let go, kept until the frame draws its next page. */
   const stop = (one: Shown, ease: boolean) => {
     cancelAnimationFrame(one.frame);
-    tell(one, { moves: {}, ...(ease ? { ease: true } : {}) });
+    if (one.kept && !ease) show(one, one.said.length - 1);
+    tell(
+      one,
+      one.kept && !ease
+        ? { moves: {}, looks: one.looks, landing: true }
+        : { moves: {}, ...(ease ? { ease: true } : {}) },
+    );
     all.current.delete(one);
     if (shown.current === one) shown.current = null;
     one.looks = {};
@@ -1179,7 +1195,7 @@ function useLooked(
   const show = (one: Shown, at: number) => {
     const own = store.getState().handLook;
     const mine = new Set(own?.screen === one.s ? own.nodes : []);
-    const values = valuesAt(one.said, at, one.eased);
+    const values = valuesAt(one.said, at);
     const n = one.i ? one.i.map((id) => nodeOfId(store, one.s, id) ?? "") : one.n;
     const looks: Record<NodeId, RoomValues> = {};
     for (const [index, node] of n.entries())
@@ -1195,7 +1211,12 @@ function useLooked(
       if (one && !one.kept) stop(one, true);
       return;
     }
-    const key = `${look.s}\n${(look.i ?? look.n).join(" ")}\n${String(look.e === 1)}`;
+    const key = `${look.s}\n${(look.i ?? look.n).join(" ")}`;
+    if (look.t <= heard.current) {
+      if (one?.key === key) one.n = look.n;
+      return;
+    }
+    heard.current = look.t;
     if (one && one.key !== key) {
       stop(one, !one.kept);
       one = null;
@@ -1208,12 +1229,9 @@ function useLooked(
         key,
         n: look.n,
         i: look.i,
-        eased: look.e === 1,
         said: [],
-        times: [],
         newest: -Infinity,
         playback: null,
-        late: Infinity,
         kept: false,
         frame: 0,
         looks: {},
@@ -1231,49 +1249,16 @@ function useLooked(
     ].flatMap((point) => {
       if (point.t <= current.newest) return [];
       current.said.push(point.values);
-      current.times.push(point.t);
       current.newest = point.t;
       return [{ t: point.t, x: current.said.length - 1, y: 0 }];
     });
     current.kept = look.l === 1;
-    // The quickest a word came, reached a little at a time, so the steps keep the pace they were
-    // pressed at; a word later than its room shows its step as it comes, the next on pace again.
-    current.late =
-      current.late === Infinity
-        ? now - look.t
-        : Math.max(Math.min(current.late, now - look.t), current.late - PRESS_EASE_MS);
-    if (current.eased) current.playback = hearPath(current.playback, path, now, LOOK_STILL_MS);
-    // Presses step at the pace they were pressed: each its time after the first, never sooner
-    // than the quickest word came; a value between two presses stands, nothing to play.
-    const pressedAt = (time: number) => {
-      const due = time - current.late - PRESS_ROOM_MS;
-      let index = -1;
-      while (index + 1 < current.times.length && current.times[index + 1]! <= due) index += 1;
-      return index;
-    };
-    if (!current.eased) {
-      const step = (time: number) => {
-        current.frame = 0;
-        const at = pressedAt(time);
-        const last = at === current.said.length - 1;
-        if (last && current.kept) {
-          stop(current, false);
-          return;
-        }
-        // Before the first press is due the page stands as it is.
-        if (at >= 0) show(current, at);
-        if (!last) current.frame = requestAnimationFrame(step);
-      };
-      if (prefersReducedMotion() || store.getState().frame(current.s) === undefined) {
-        if (current.kept) stop(current, false);
-        else show(current, current.said.length - 1);
-      } else if (!current.frame) step(performance.now());
-      return;
-    }
-    if (!current.playback) return;
+    const heardPath = hearPath(current.playback, path, now, LOOK_STILL_MS);
+    current.playback = heardPath;
+    if (!heardPath) return;
     // Less motion, or a page that is a picture now: the newest values at once, no frames.
     if (prefersReducedMotion() || store.getState().frame(current.s) === undefined) {
-      playNewest(current.playback);
+      playNewest(heardPath);
       if (current.kept) stop(current, false);
       else show(current, current.said.length - 1);
       return;
@@ -1497,7 +1482,7 @@ const PersonElements = memo(function PersonElements({
   const held = useRef<HTMLDivElement>(null);
   const rings = useRef<Array<HTMLDivElement | null>>([]);
   const named = useRef<HTMLDivElement>(null);
-  useCarried(person, held, setCarried);
+  useCarried(person, held, setCarried, first ? `${first.x},${first.y}` : "");
   // Their looks as last followed: laid again over each measure React draws.
   const lastLooked = useRef<ReadonlyMap<NodeId, RoomValues>>(new Map());
   const outline = (values: ReadonlyMap<NodeId, RoomValues>) => {

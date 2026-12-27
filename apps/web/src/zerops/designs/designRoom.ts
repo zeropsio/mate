@@ -78,12 +78,12 @@ export interface RoomBox extends RoomPoint {
 export type RoomValues = Readonly<Record<string, string | null>>;
 
 /**
- * What a person changes by hand while they do it (a size, a rotation, a radius, a value or a
- * colour dragged, arrows pressed): the values of each element of `n` in `v`, in its order, as
- * they stand at `t` on the hand's clock (the pointer's `t`). `q`: the values just before, from
- * the newest back, each as ms earlier and its values. `e`: dragged, so the values between two
- * are passed through; absent: pressed, one step each. `l`: let go into a change, which the
- * others' pages take over; taken away without it, it was broken off. A picture, never a change.
+ * What a person drags by hand while they do it (a size, a rotation, a radius, a value or a
+ * colour): the values of each element of `n` in `v`, in its order, as they stand at `t` on the
+ * hand's clock (the pointer's `t`), the values between two passed through. `q`: the values just
+ * before, from the newest back, each as ms earlier and its values. `l`: let go into a change,
+ * which the others' pages take over; taken away without it, it was broken off. A picture, never a
+ * change; a press is a step of its own.
  */
 export interface RoomLook extends RoomElements {
   /** The elements' ids, in `n`'s order, where the text has them: named by them on any text. */
@@ -91,7 +91,6 @@ export interface RoomLook extends RoomElements {
   readonly t: number;
   readonly v: ReadonlyArray<RoomValues>;
   readonly q?: ReadonlyArray<readonly [number, ReadonlyArray<RoomValues>]>;
-  readonly e?: 1;
   readonly l?: 1;
 }
 
@@ -131,7 +130,6 @@ export function lookSaid(
   s: string,
   n: ReadonlyArray<NodeId>,
   said: ReadonlyArray<{ readonly t: number; readonly values: ReadonlyArray<RoomValues> }>,
-  eased: boolean,
   kept: boolean,
   mark: { readonly h?: string },
   ids: ReadonlyArray<string | null>,
@@ -162,7 +160,6 @@ export function lookSaid(
     t: newest.t,
     v: short(newest.values),
     ...(before.length === 0 ? {} : { q: before }),
-    ...(eased ? { e: 1 as const } : {}),
     ...(kept ? { l: 1 as const } : {}),
   });
   let before = q;
@@ -518,7 +515,6 @@ function readLook(value: unknown): RoomLook | null {
     t,
     v,
     ...(q.length === 0 ? {} : { q }),
-    ...(value.e === 1 ? { e: 1 as const } : {}),
     ...(value.l === 1 ? { l: 1 as const } : {}),
   };
 }

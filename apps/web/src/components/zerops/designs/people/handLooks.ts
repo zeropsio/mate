@@ -44,12 +44,11 @@ function between(from: string | null, to: string | null, share: number): string 
 
 /**
  * The values each element shows at `at`, a place among the said ones (`2.5`: halfway from the
- * third to the fourth). `eased`: passed through; else the one said last by then stands.
+ * third to the fourth), passed through.
  */
 export function valuesAt(
   said: ReadonlyArray<ReadonlyArray<RoomValues>>,
   at: number,
-  eased: boolean,
 ): ReadonlyArray<RoomValues> {
   const last = said.length - 1;
   // A step stands from the moment it was said: a place a hair under it is still the one before.
@@ -57,7 +56,7 @@ export function valuesAt(
   const share = at - index;
   const from = said[index]!;
   const to = said[index + 1];
-  if (!eased || to === undefined || share <= 0) return from;
+  if (to === undefined || share <= 0) return from;
   return from.map((values, element) =>
     Object.fromEntries(
       Object.entries(values).map(([name, value]) => [
