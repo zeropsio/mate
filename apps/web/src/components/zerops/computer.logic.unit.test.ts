@@ -1,9 +1,13 @@
+// @effect-diagnostics nodeBuiltinImport:off -- the rule it tests is two public files' text.
+import * as NodeFS from "node:fs";
+
 import type { ComputerPress, ComputerView } from "@t3tools/client-runtime/zerops/computers";
 import { expect, it } from "vite-plus/test";
 
 import {
   appPlainName,
   browserSystem,
+  CONNECTING_PAUSED_WORDS,
   makeWindowInput,
   shownComputer,
   systemHoldsFolder,
@@ -126,4 +130,19 @@ it("MN-WINDOWORDER: What is typed after a click goes in after it, also while the
   answerFirst();
   await over;
   expect(reached).toEqual(["first", "click", "second"]);
+});
+
+// witness: apps/web/public/computer.sh | echo "Connecting a computer → true "Connecting a computer
+it("MN-PAUSED: While connecting is paused, the line pasted on any system says so and ends before it installs, asks or changes anything; breaks: a computer gets connected during the pause.", () => {
+  const steps = (name: string) =>
+    NodeFS.readFileSync(new URL(`../../../public/${name}`, import.meta.url), "utf8")
+      .split("\n")
+      .filter((line) => line !== "" && !line.startsWith("#"));
+  expect(steps("computer.sh").slice(0, 2)).toEqual([`echo "${CONNECTING_PAUSED_WORDS}"`, "exit 0"]);
+  // PowerShell takes parameters only as a script's first statement.
+  expect(steps("computer.ps1").slice(0, 3)).toEqual([
+    "param([string]$Project, [string]$Mate = 'zcp')",
+    `Write-Host '${CONNECTING_PAUSED_WORDS}'`,
+    "return",
+  ]);
 });

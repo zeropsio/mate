@@ -51,6 +51,7 @@ import { Text } from "../ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger, TooltipWhole } from "../ui/tooltip";
 import {
   appPlainName,
+  CONNECTING_PAUSED,
   makeWindowInput,
   systemHoldsFolder,
   type ComputerActed,
@@ -75,13 +76,14 @@ const SYSTEM_NAME: Record<ComputerSystem, string> = {
   linux: "Linux",
 };
 
+/** A connector that still runs returns by itself once it reaches the project's VPN. */
+const AGAIN = CONNECTING_PAUSED ? "start this project's VPN there with zcli" : "connect it again";
+
 /** When an away computer comes back by itself, and when it has to be connected again. */
 const COMES_BACK: Record<ComputerSystem, string> = {
-  mac: "It comes back by itself when it wakes. If it was restarted or its VPN is off, connect it again.",
-  windows:
-    "It comes back by itself when it wakes or you sign in. If its VPN is off, connect it again.",
-  linux:
-    "It comes back by itself when it wakes. If it was restarted or its VPN is off, connect it again.",
+  mac: `It comes back by itself when it wakes. If it was restarted or its VPN is off, ${AGAIN}.`,
+  windows: `It comes back by itself when it wakes or you sign in. If its VPN is off, ${AGAIN}.`,
+  linux: `It comes back by itself when it wakes. If it was restarted or its VPN is off, ${AGAIN}.`,
 };
 
 /** A key that types a character: one printable character, without a shortcut's modifier. */
@@ -440,7 +442,7 @@ function RightNow({
         <Fold show={away}>
           <Row
             control={
-              again ? undefined : (
+              again || CONNECTING_PAUSED ? undefined : (
                 <Button onClick={() => setAgain(true)} size="sm" variant="secondary">
                   Connect again
                 </Button>
@@ -454,7 +456,7 @@ function RightNow({
             }
             line={COMES_BACK[one.computer.system]}
             lineWraps
-            title="Wake it, or connect it again"
+            title={CONNECTING_PAUSED ? "Wake it, or start its VPN" : "Wake it, or connect it again"}
           />
           <Fold show={again}>
             <ConnectSteps again={name} lines={lines} system={one.computer.system} />

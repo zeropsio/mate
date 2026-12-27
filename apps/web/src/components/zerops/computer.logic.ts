@@ -8,6 +8,13 @@ import type {
   ComputerView,
 } from "@t3tools/client-runtime/zerops/computers";
 
+/** While true, the page offers no way to connect; `public/computer.sh` and `computer.ps1` then end first. */
+export const CONNECTING_PAUSED: boolean = true;
+
+/** What the page and both files say while connecting is paused. */
+export const CONNECTING_PAUSED_WORDS =
+  "Connecting a computer is paused for now. Your Mate will offer it again.";
+
 /**
  * The system the line starts on: the one the person's browser runs on (`navigator.platform`),
  * a Mac where it says neither Windows nor Linux.

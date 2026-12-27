@@ -3,7 +3,8 @@
  * works on, each in a folder of its own. It opens with the computers themselves, one row each, and
  * shows one computer's work under them (`ComputerActivity`, `CanDo`): the only one where there is
  * one, else the one the person stands on. With none connected the same card invites the first, by the steps
- * that connect it (`ConnectSteps`); another is connected from the page's foot.
+ * that connect it (`ConnectSteps`); another is connected from the page's foot. While `CONNECTING_PAUSED`,
+ * one sentence replaces the steps and the press that opens them.
  */
 import type {
   ComputerPress,
@@ -31,8 +32,16 @@ import { Row } from "../ui/row";
 import { Skeleton } from "../ui/skeleton";
 import { Spinner } from "../ui/spinner";
 import { StateWord } from "../ui/state-word";
-import { appPlainName, browserSystem, shownComputer, type ComputerActed } from "./computer.logic";
-import { ConnectSteps } from "./ZeropsComputerConnect";
+import { Text } from "../ui/text";
+import {
+  appPlainName,
+  browserSystem,
+  CONNECTING_PAUSED,
+  CONNECTING_PAUSED_WORDS,
+  shownComputer,
+  type ComputerActed,
+} from "./computer.logic";
+import { ConnectPaused, ConnectSteps } from "./ZeropsComputerConnect";
 import {
   CanDo,
   ComputerActivity,
@@ -268,13 +277,17 @@ function Computers({
                   <CircleAlertIcon />
                 </LogoTile>
               }
-              line={`${mateName} can't read all it keeps about your computers. If one is missing, connect it again.`}
+              line={`${mateName} can't read all it keeps about your computers.${CONNECTING_PAUSED ? "" : " If one is missing, connect it again."}`}
               lineWraps
               title={none ? "There may be computers connected" : "There may be more"}
             />
           ) : null}
           <Fold show={invites}>
-            <ConnectSteps lines={connect} onSystem={setSystem} system={system} />
+            {CONNECTING_PAUSED ? (
+              <ConnectPaused />
+            ) : (
+              <ConnectSteps lines={connect} onSystem={setSystem} system={system} />
+            )}
           </Fold>
         </PanelRows>
         <Fold show={shown !== undefined}>
@@ -289,7 +302,7 @@ function Computers({
             />
           )}
         </Fold>
-        <Fold show={shown !== undefined || invites}>
+        <Fold show={shown !== undefined || (invites && !CONNECTING_PAUSED)}>
           <Part>
             <CanDo
               mateName={mateName}
@@ -301,7 +314,7 @@ function Computers({
             />
           </Part>
         </Fold>
-        <Fold show={!invites && connecting}>
+        <Fold show={!invites && connecting && !CONNECTING_PAUSED}>
           <Part>
             <PanelGroup
               action={
@@ -326,7 +339,16 @@ function Computers({
         <Fold show={!invites}>
           <Part>
             <div className="flex flex-wrap items-center gap-2" data-zerops-computer-foot="">
-              {connecting ? null : (
+              {CONNECTING_PAUSED ? (
+                <Text
+                  className="min-w-0 flex-1 basis-60"
+                  data-zerops-computer-paused=""
+                  render={<p />}
+                  variant="remark"
+                >
+                  {CONNECTING_PAUSED_WORDS}
+                </Text>
+              ) : connecting ? null : (
                 <Button onClick={() => setConnecting(true)} size="xs" variant="outline">
                   <PlusIcon />
                   {none ? "Connect a computer" : "Connect another"}
@@ -339,7 +361,7 @@ function Computers({
                   onClick={() => {
                     void askConfirm({
                       title: `Forget ${shown.computer.name}?`,
-                      description: `${mateName} can no longer work on it. ${shown.presence === "away" ? "Its connection is removed there once the computer is back on this project's VPN. " : ""}The files ${mateName} made there stay in the ZeropsMate folder.`,
+                      description: `${mateName} can no longer work on it. ${shown.presence === "away" ? "Its connection is removed there once the computer is back on this project's VPN. " : ""}The files ${mateName} made there stay in the ZeropsMate folder.${CONNECTING_PAUSED ? " You can't connect it again while connecting is paused." : ""}`,
                       confirm: "Forget it",
                       tone: "destructive",
                     }).then((yes) => {

@@ -5,6 +5,8 @@
 # It gets what is missing (zcli and WireGuard), signs you in to Zerops in your browser, connects this
 # PC to your project's VPN, and starts the connector, which works in a folder of its own.
 param([string]$Project, [string]$Mate = 'zcp')
+Write-Host 'Connecting a computer is paused for now. Your Mate will offer it again.'
+return
 $ErrorActionPreference = 'Stop'
 # Since this version signing in and a new VPN key are approved in the browser.
 $zcliOldest = [version]'1.1.4'
