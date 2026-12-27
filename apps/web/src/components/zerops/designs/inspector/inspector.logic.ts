@@ -540,6 +540,17 @@ export function keepRatioEdits(
 }
 
 /**
+ * A width or height as its field says it: a share of its parent where the file writes one
+ * (`w-[50%]` says 50%), else the pixels it stands at. All of it is Fill, which the sizing press
+ * beside the field says; the field then gives its pixels.
+ */
+export function sizeOf(element: InspectedElement, axis: Axis): string {
+  const written = element.declared[axis]?.trim() ?? "";
+  if (/^\d+(?:\.\d+)?%$/u.test(written) && written !== "100%") return written;
+  return `${Math.round(ownBox(element)[axis] * 100) / 100}px`;
+}
+
+/**
  * A width or height typed: with the proportion kept the other side goes with it, as it does
  * where the canvas resizes it. Several that keep different proportions take the length alone.
  */
