@@ -2138,15 +2138,15 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
                   "A turn was told after its first call: what a person did in it all counts as made during the work",
                   { driver: one.lateFrom },
                 ),
-                project.designs.turnStarted(one.conversation, one.turn),
+                project.designs.turnStarted(one.conversation, one.at, one.turn),
               ),
             )
           : one._tag === "started"
-            ? project.designs.callStarted(one.conversation, one.call, one.write, one.works)
+            ? project.designs.callStarted(one.conversation, one.call, one.write, one.works, one.at)
             : one._tag === "turned"
               ? project.designs.turnEnded(one.conversation)
               : one._tag === "asked"
-                ? project.designs.turnStarted(one.conversation, one.turn)
+                ? project.designs.turnStarted(one.conversation, one.at, one.turn)
                 : Effect.andThen(
                     Effect.forEach(
                       one.names,
@@ -2161,6 +2161,7 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
                           one.names,
                           one.wrote,
                           one.looks,
+                          one.at,
                         ),
                   ),
       ),
@@ -2586,9 +2587,13 @@ export const designsNamedIn = (
 /**
  * A start or an end of a conversation's agent's call (`call`: the thread's item; absent where the
  * driver names none), or the end of its turn. `write`: it can write files, a command or a file change; `names`: the
- * project's designs its end names in what it was given or answered; `wrote`: a file change.
+ * project's designs its end names in what it was given or answered; `wrote`: a file change. `at`:
+ * when it happened, as its driver stamped the event (`createdAt`), however late the designs hear it:
+ * Claude's as the server reads it from the CLI, a turn's as it is sent; OpenCode's its own where it
+ * gives one; Codex's, Grok's, Antigravity's and the rest of OpenCode's as the server receives it, so
+ * a call's start may lie a moment after its tool began.
  */
-export type AgentCall =
+export type AgentCall = (
   | {
       readonly _tag: "started";
       readonly conversation: string;
@@ -2621,7 +2626,8 @@ export type AgentCall =
       readonly conversation: string;
       readonly lateFrom?: string;
       readonly turn?: string;
-    };
+    }
+) & { readonly at: number };
 
 /**
  * The designs a call named in its words, with those its commands named against the folder they ran
@@ -2668,12 +2674,14 @@ export const agentCall = (of: (thread: string) => string | undefined) => {
       return [];
     const conversation = of(event.threadId);
     if (conversation === undefined) return [];
-    if (ends) return [{ _tag: "turned", conversation }];
+    const at = Date.parse(event.createdAt);
+    if (ends) return [{ _tag: "turned", conversation, at }];
     if (asked)
       return [
         {
           _tag: "asked",
           conversation,
+          at,
           ...(late ? { lateFrom: event.provider } : {}),
           ...(event.turnId === undefined ? {} : { turn: event.turnId }),
         },
@@ -2682,9 +2690,9 @@ export const agentCall = (of: (thread: string) => string | undefined) => {
     const { itemType } = event.payload;
     if (event.type === "item.started") {
       if (call === undefined || !isToolLifecycleItemType(itemType)) return [];
-      const { looks: at } = designLooksIn(event.fileUse, shells.get(event.threadId), undefined);
+      const { looks: begun } = designLooksIn(event.fileUse, shells.get(event.threadId), undefined);
       const works = new Map(
-        [...at].flatMap(([name, { inPlace, removed }]) =>
+        [...begun].flatMap(([name, { inPlace, removed }]) =>
           inPlace.length + removed.length === 0 ? [] : [[name, { inPlace, removed }] as const],
         ),
       );
@@ -2692,6 +2700,7 @@ export const agentCall = (of: (thread: string) => string | undefined) => {
         {
           _tag: "started",
           conversation,
+          at,
           call,
           write: itemType === "command_execution" || itemType === "file_change",
           works,
@@ -2711,6 +2720,7 @@ export const agentCall = (of: (thread: string) => string | undefined) => {
       {
         _tag: "ended",
         conversation,
+        at,
         call,
         names: namedWith(designsNamedIn(event.payload), looks),
         wrote: itemType === "file_change",

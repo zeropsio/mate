@@ -771,12 +771,14 @@ it.effect(
 
 // witness: apps/server/src/zerops/design/Designs.ts |       event.type === "turn.aborted" || →       false ||
 it("DG-TURNENDS: A conversation's turn ends for the designs however it ends, done, stopped by the person, or with its agent's process, and by nothing else; breaks: a turn stopped with Stop stays open until the server starts again, and every later write of a page it deleted is put back while the design says saved", () => {
-  const event = (type: string) => ({ type, threadId: "t1" }) as unknown as SpiEvent;
+  const createdAt = "2026-12-27T10:00:00.000Z";
+  const at = Date.parse(createdAt);
+  const event = (type: string) => ({ type, threadId: "t1", createdAt }) as unknown as SpiEvent;
   const of = Designs.agentCall((thread) => (thread === "t1" ? "c1" : undefined));
   for (const type of ["turn.completed", "turn.aborted", "session.exited"])
-    assert.deepStrictEqual(of(event(type)), [{ _tag: "turned", conversation: "c1" }], type);
+    assert.deepStrictEqual(of(event(type)), [{ _tag: "turned", conversation: "c1", at }], type);
   // A turn's start is its ask, no end.
-  assert.deepStrictEqual(of(event("turn.started")), [{ _tag: "asked", conversation: "c1" }]);
+  assert.deepStrictEqual(of(event("turn.started")), [{ _tag: "asked", conversation: "c1", at }]);
   for (const type of ["session.started", "runtime.error"])
     assert.deepStrictEqual(of(event(type)), [], type);
 });
@@ -1264,19 +1266,22 @@ it("DG-WORKS: A call says as it starts which pages it changes where they stand, 
 // witness: apps/server/src/zerops/design/Designs.ts |     const late = event.type === "turn.started" && calling.has(event.threadId); →     const late = false;
 it("DG-LATEASK: A turn its driver tells only after a call of it began is said as late, with the driver's name, and one told before its first call is not; breaks: a driver that tells its turns late makes all a person did count as made during the work, every asked removal mixed with other work is dropped, and nothing in the log says why", () => {
   const of = Designs.agentCall(() => "c1");
+  const createdAt = "2026-12-27T10:00:00.000Z";
+  const at = Date.parse(createdAt);
   const event = (type: string, itemType?: string) =>
     ({
       type,
       provider: "grok",
       threadId: "t1",
       itemId: "i1",
+      createdAt,
       payload: itemType === undefined ? {} : { itemType },
     }) as unknown as SpiEvent;
-  assert.deepStrictEqual(of(event("turn.started")), [{ _tag: "asked", conversation: "c1" }]);
+  assert.deepStrictEqual(of(event("turn.started")), [{ _tag: "asked", conversation: "c1", at }]);
   of(event("turn.completed"));
   of(event("item.started", "command_execution"));
   assert.deepStrictEqual(of(event("turn.started")), [
-    { _tag: "asked", conversation: "c1", lateFrom: "grok" },
+    { _tag: "asked", conversation: "c1", at, lateFrom: "grok" },
   ]);
 });
 
