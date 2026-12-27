@@ -4331,7 +4331,10 @@ export function createDesignSession(
       },
       showCanvas: (shown) => {
         if (get().shown !== shown) set(shown ? { shown, openAt: null, openLook: null } : { shown });
-        if (shown) settle();
+        if (!shown) return;
+        settle();
+        // A held look judged while the canvas stood unseen is taken now: the view is the person's.
+        if (lookHeld !== null && roomKnown && get().heights.has(lookHeld.s)) lookHeld = null;
       },
       showLook: (look) => {
         const state = get();
@@ -5089,9 +5092,10 @@ export function createDesignSession(
   });
   /**
    * Aims the view at the held look; false where it is refused (`keptViewOpens`), judged only once
-   * its page is placed at its measured height in the measured room, and then let go: the design
-   * opens as a fresh one. Until then the view is the look's as far as it is known, the person's,
-   * and nothing else moves it.
+   * its page is placed at its measured height in the measured room, and then let go either way:
+   * refused, the design opens as a fresh one; taken, once the canvas is shown, the view is the
+   * person's, and a page moved later by anybody moves on it, never the view with the page. Until
+   * then the view is the look's as far as it is known, and nothing else moves it.
    */
   function aimHeld(state: DesignSessionState): boolean {
     const look = lookHeld!;
@@ -5105,7 +5109,8 @@ export function createDesignSession(
       if (state.viewOwner !== "person") store.setState({ viewOwner: "person" });
       return true;
     }
-    if (roomKnown && state.heights.has(look.s) && lookOpens(state, look) === null) {
+    const judged = roomKnown && state.heights.has(look.s);
+    if (judged && lookOpens(state, look) === null) {
       lookHeld = null;
       return false;
     }
@@ -5114,6 +5119,7 @@ export function createDesignSession(
       Math.abs(view.x - state.view.x) < 0.5 &&
       Math.abs(view.y - state.view.y) < 0.5;
     heldView = same ? state.view : view;
+    if (judged && state.shown) lookHeld = null;
     if (!same || state.viewOwner !== "person")
       store.setState({ view: heldView, viewOwner: "person" });
     return true;
