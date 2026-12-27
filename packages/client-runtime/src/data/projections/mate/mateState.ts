@@ -220,11 +220,12 @@ export function mateState(facts: MateFacts): MateState {
       candidate.service !== undefined &&
       !isStopped(candidate) &&
       !inTransition(candidate),
-    // Never while the platform or our verb already brings it up: a restart would race it.
+    // One that runs, or failed (`restartWay` picks how). Never while the platform or our verb already
+    // brings it up: a restart would race it.
     restart:
       operates &&
       candidate.project.status === "ACTIVE" &&
-      serviceStands(candidate.service?.status) === "running" &&
+      ["running", "failed"].includes(serviceStands(candidate.service?.status)) &&
       (level === undefined || !COMING_UP.has(level.level) || level.overdue),
     rename: operates && mate && reach === "administer",
     face: edits,

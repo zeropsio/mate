@@ -689,15 +689,19 @@ it("ZV-CARDMAIN: A merged change opens its Mate's main once main runs its merge 
 });
 
 // witness: packages/client-runtime/src/zerops/changeSites.ts |   const told = mains.every((run) => run.state !== "unknown"); →   const told = true;
-it("ZV-MERGEDUNTOLD: While nobody can tell whether main's preview of a merged change runs, the change's own copy that works stays its door, with nothing told of a build; without one main's own tile stands, not told as running; breaks: a card swaps a working preview for a main that does not answer", () => {
+it("ZV-MERGEDUNTOLD: While nobody can tell whether main's preview of a merged change runs, the change's own copy that runs stays its door, with nothing told of a build; without one, or beside one asleep, main's own tile stands, not told as running, on a held stage too; breaks: a card swaps a working preview for a main that does not answer, or loses main while one worker restarts", () => {
   const main = [mainRun(landing, "unknown")];
   const preview = copyRun("preview", { change: 15 });
   expect([
     mergedLinks(main, [preview], undefined),
     mergedLinks(main, [{ ...preview, state: "unknown" }], undefined),
     mergedLinks(main, [], undefined),
+    mergedLinks(main, [{ ...preview, state: "asleep" }], undefined),
+    mergedLinks(main, [], "held"),
   ]).toEqual([
     ["preview", undefined, [["running", "preview-a001-3000.prg1.zerops.app", undefined]]],
+    ["main", undefined, [["unknown", "appstage-a001-3000.prg1.zerops.app", undefined]]],
+    ["main", undefined, [["unknown", "appstage-a001-3000.prg1.zerops.app", undefined]]],
     ["main", undefined, [["unknown", "appstage-a001-3000.prg1.zerops.app", undefined]]],
     ["main", undefined, [["unknown", "appstage-a001-3000.prg1.zerops.app", undefined]]],
   ]);

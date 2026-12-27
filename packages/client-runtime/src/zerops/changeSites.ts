@@ -892,7 +892,7 @@ export function mergedCardLinks(
     // It runs before its address is there: main is still on its way.
     if (!mains.some((run) => run.state === "running" && awaitsAddress(run.host))) return NO_LINKS;
   }
-  if (main.standing === "held") return NO_LINKS;
+  if (main.standing === "held" && (told || !landed)) return NO_LINKS;
   // Its copies by their change's number, else a dev copy that still runs the head that merged.
   const heads = new Map(
     change.repos.map(({ repo, head, landedHead }) => [repo, landedHead ?? head]),
@@ -917,7 +917,7 @@ export function mergedCardLinks(
     parts: answers ? kept : [],
   } as const;
   if (landed && !told) {
-    if (kept.some(({ address, mark }) => address !== undefined && mark !== "unknown")) return copy;
+    if (kept.some(({ address, mark }) => address !== undefined && mark === "running")) return copy;
     return opensMain ? { kind: "copy", place: "main", parts: atMain } : NO_LINKS;
   }
   if (main.standing === "failed") return { ...copy, main: "failed" };

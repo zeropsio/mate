@@ -293,7 +293,7 @@ it("ZV175: Before HQ's first answer, and on a placed Mate whose entry has not ar
 });
 
 // witness: packages/client-runtime/src/data/projections/mate/mateState.ts | (level === undefined || !COMING_UP.has(level.level) || level.overdue), → (level === undefined || !COMING_UP.has(level.level) || true),
-it("ZV160: Restart is offered on an active project and container unless the platform or our own verb is already bringing it up and has not run past its cap, and Start only on a stopped Mate the platform is not moving; breaks: the menu offers a second Restart while the first is still coming up", () => {
+it("ZV160: Restart is offered on an active project and a container that runs or failed unless the platform or our own verb is already bringing it up and has not run past its cap, and Start only on a stopped Mate the platform is not moving; breaks: the menu offers a second Restart while the first is still coming up", () => {
   const restarts: Readonly<Record<ContainerLevel["level"], boolean>> = {
     unknown: true,
     ready: true,
@@ -316,9 +316,10 @@ it("ZV160: Restart is offered on an active project and container unless the plat
     expect(mateState(facts({ level: { level, overdue: true } })).verbs.restart).toBe(true);
   }
   expect(mateState(facts({ level: undefined })).verbs.restart).toBe(true);
-  // The platform's word on its container: only ACTIVE in an ACTIVE project restarts.
+  // The platform's word on its container: one that runs or failed, in an ACTIVE project.
   for (const [project, service, restart] of [
     ["ACTIVE", "ACTIVE", true],
+    ["ACTIVE", "FAILED", true],
     ["ACTIVE", "STOPPED", false],
     ["STOPPED", "ACTIVE", false],
     ["ACTIVE", "RESTARTING", false],
