@@ -1590,8 +1590,16 @@ function frameRuntime(
       const at = reached?.at ?? steps[0]!.at;
       if (at <= 0) continue;
       const stand = element.cloneNode(true) as HTMLElement;
-      for (const one of [stand, ...Array.from(stand.querySelectorAll("[data-node]"))])
+      // The runtime's own while it fades: no element of the page by name or by id (a change that
+      // comes meanwhile pairs the page's elements by their ids, never this copy).
+      for (const one of [
+        stand,
+        ...Array.from(stand.querySelectorAll("[data-node], [data-node-id]")),
+      ]) {
         one.removeAttribute("data-node");
+        one.removeAttribute("data-node-id");
+      }
+      stand.setAttribute("data-mate-leaving", "");
       stand.setAttribute("aria-hidden", "true");
       Object.assign(stand.style, {
         position: "absolute",
