@@ -1753,8 +1753,9 @@ function Notice() {
   return notice === null ? null : (
     <NoticeCard
       key={notice.id}
-      // One that carries an Undo stands long enough to be reached.
-      lasts={notice.takesBack === undefined ? NOTICE_MS : UNDO_NOTICE_MS}
+      // One that carries an Undo stands long enough to be reached; a line of something taken
+      // until its way back comes (`toldOnce`).
+      lasts={notice.stands ?? (notice.takesBack === undefined ? NOTICE_MS : UNDO_NOTICE_MS)}
       onRead={notice.working ? null : dismiss}
       working={notice.working}
     >

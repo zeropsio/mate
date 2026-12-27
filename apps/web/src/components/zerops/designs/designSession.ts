@@ -105,6 +105,15 @@ import { joinedPathNow } from "./paint/joinedLoader";
 import { madeMeanwhileLine, names, notTakenBackLine } from "./people/clashLines";
 import { ownWork, type WorkTaken } from "./people/ownWork";
 import { matesHands, type MateHandsHere } from "./people/matesHands";
+import {
+  type Heard,
+  noticeGone,
+  type Say,
+  sayOnce,
+  type ToldLine,
+  type ToldRange,
+  toldLinesAfter,
+} from "./people/toldOnce";
 import { pageNamedBy, whoWrote } from "./people/whoWrote";
 import type { DesignEdit, DesignHand, DesignLibrary, DesignSource } from "./source";
 import type { Piece } from "./stage/closePiece";
@@ -471,6 +480,8 @@ export interface DesignNotice {
   readonly working?: boolean;
   /** The person's own change it tells of, by its id: the notice carries an Undo that takes it back. */
   readonly takesBack?: number;
+  /** How long it stands, in ms, where not as long as any notice (`toldOnce`'s line of a taking). */
+  readonly lasts?: number;
 }
 
 /** A frame as the session talks to it; the canvas registers each screen's. */
@@ -796,10 +807,15 @@ export interface DesignSessionState {
   readonly taken: ReadonlyArray<
     WorkTaken & {
       readonly who: NonNullable<DesignText["who"]>;
-      /** Taken by the Mate's own agent: named by its hand, else by the Mate. */
-      readonly agent?: true;
     }
   >;
+  /**
+   * The counters of the steps the files' latest change brought (`toldOnce`): above the order this
+   * canvas stood at before it, up to the one after; null before the first or where the Mate says none.
+   */
+  readonly lastChange: ToldRange | null;
+  /** What this person was told of writes that took something of hers (`toldOnce`), newest last. */
+  readonly told: ReadonlyArray<ToldLine>;
   /** The column beside the canvas stands open: layers, components or variables. */
   readonly layersOpen: boolean;
   /** Which page that column shows. */
@@ -876,7 +892,13 @@ export interface EditingText {
  * with the word of the one overruled. Joined to what the file holds by now, `theirs` the base,
  * `mine` comes back alone.
  */
-type FileAside = NonNullable<DesignSource["clashes"]>["asides"][number];
+type FileAside = NonNullable<DesignSource["clashes"]>["asides"][number] & {
+  /**
+   * The person's things taken away by a page rewritten whole, as the elements they were
+   * (`ownWork`): what a press puts back, under their own ids.
+   */
+  readonly restore?: ReadonlyArray<Op>;
+};
 
 /** A change of the person's that somebody else's stands in place of, in one file. */
 export interface BringBackOffer {
@@ -1209,7 +1231,15 @@ export interface DesignSessionActions {
   /** Takes back one change from the history, anybody's. */
   readonly takeBackChange: (id: number) => void;
   readonly redoChange: () => void;
-  readonly say: (text: string, how?: { readonly takesBack: number }) => void;
+  readonly say: (
+    text: string,
+    how?: { readonly takesBack: number } | { readonly lasts: number },
+  ) => void;
+  /**
+   * What to say of a write a teller knows (`sayOnce`), kept as told: a line, more to the standing
+   * line, its press, or nothing.
+   */
+  readonly heardOnce: (heard: Heard) => Say;
   /**
    * Says work under way until `work` settles: the notice stands, its spinner in it, and goes when
    * the work ends unless something else was said meanwhile. The caller says the outcome.
@@ -1984,7 +2014,7 @@ export function createDesignSession(
       return get().viewOwner === "fit" ? { viewOwner: "person" } : {};
     };
 
-    const say = (text: string, how?: { readonly takesBack: number }) =>
+    const say = (text: string, how?: { readonly takesBack: number } | { readonly lasts: number }) =>
       set({ notice: { id: ++noticeId, text, ...how } });
     const sayWhile = (text: string, work: Promise<unknown>) => {
       const id = ++noticeId;
@@ -3553,6 +3583,8 @@ export function createDesignSession(
       ownTexts: new Map(),
       clashes: source.clashes ?? null,
       taken: [],
+      lastChange: null,
+      told: [],
       layersOpen: false,
       columnPage: "layers",
       cardFront: "left",
@@ -3603,6 +3635,7 @@ export function createDesignSession(
           if (sameMate && read !== undefined && read < at) behind.set(file, at);
         }
         readBehind = new Set(behind.keys());
+        const stoodAt = latest.order;
         latest = next;
         // What the answers said is in the read now, but where it is behind them.
         answered.clear();
@@ -3714,16 +3747,17 @@ export function createDesignSession(
           );
           // An earlier state brought back whole takes nothing from anybody.
           const asked = text !== undefined && !anew && text.back !== undefined;
-          // The Mate's own agent's write (found on disk, nobody's through the server) or its taking
-          // a page away (naming nobody) is told as anybody's, by its hand where one wrote there:
-          // she may have asked for it, but an ask is not told from an accident, and a way back
-          // does no harm.
-          const agent =
+          // A write or a page's going the Mate names no hand for (found on disk, nobody's through
+          // the server: its agent's, a hand outside the canvas; a page gone in a read that holds no
+          // removal) is offered with no author, by the hand the Mate tells writing there where one
+          // does: she may have asked for it, but an ask is not told from an accident, and a way
+          // back does no harm. Never said as the agent's out of the absence of a name.
+          const nameless =
             !first &&
             (text === undefined
               ? saved.length === 0
               : text.by === undefined && text.back === undefined);
-          const hand = agent ? (writer ?? whoWrote(next.hands, file)) : null;
+          const hand = nameless ? (writer ?? whoWrote(next.hands, file)) : null;
           // Offered only where the Mate names another hand than this person's here: a change it names
           // nobody for may be this person's own told back otherwise, and is nobody's to offer. A
           // page another make took the name of went by somebody's hand, named or not.
@@ -3731,8 +3765,8 @@ export function createDesignSession(
             ...(anew ? (next.removedBy?.get(file)?.who ?? []) : saved),
             ...(hand === null ? [] : [{ kind: "mate" as const, id: hand.name, name: hand.name }]),
           ].filter((one) => !mine(one));
-          if (lost !== null && !asked && (others.length > 0 || anew || agent))
-            taken.push({ ...lost, who: others, ...(agent ? { agent: true as const } : {}) });
+          if (lost !== null && !asked && (others.length > 0 || anew || nameless))
+            taken.push({ ...lost, who: others });
           byFile.set(file, writer?.name ?? (saved.length > 0 ? names(saved) : null));
           if (writer) whoFile.set(file, [{ kind: "mate", id: writer.name, name: writer.name }]);
           else if (saved.length > 0) whoFile.set(file, saved);
@@ -3790,6 +3824,10 @@ export function createDesignSession(
                 : get().askedScreen,
           clashes: next.clashes ?? null,
           ...(taken.length === 0 ? {} : { taken }),
+          lastChange:
+            stoodAt == null || next.order == null || next.order.clock <= stoodAt.clock
+              ? null
+              : { from: stoodAt.clock, to: next.order.clock },
           library: next.library ?? null,
           appWrites: next.appWrites ?? null,
         });
@@ -4038,8 +4076,20 @@ export function createDesignSession(
         set(offers.length === 0 ? { offers, brought: null } : { offers });
         // Pressed as what it names came back another way: it stands, nothing more to do.
         if (!back || standsAgain(offer, get().files)) return;
-        const { file, theirs, mine } = offer.change;
+        const { file, theirs, mine, restore } = offer.change;
         const text = get().files.get(file)?.text ?? null;
+        // Her things taken away by a page rewritten whole come back as the elements they were,
+        // under their own ids: one step of hers, which a second press or another seat finds
+        // standing already. One Undo takes them away again.
+        if (restore !== undefined && text !== null) {
+          const stamp = stampNow();
+          const change = record(
+            { by: "You", files: [{ file, before: text, after: mine }], steps: [stamp] },
+            undefined,
+          );
+          queue([{ step: { ...stamp, file, ops: restore }, change }]);
+          return;
+        }
         // A page taken away whose name another make holds now comes back whole beside it, under a
         // free name, the new page as it is: one step, so one Undo takes it away again.
         if (
@@ -4954,7 +5004,13 @@ export function createDesignSession(
       takeBackChange: (id) => takeBack("undo", (stack) => stack.findIndex((c) => c.id === id)),
       say,
       sayWhile,
-      dismissNotice: () => set({ notice: null }),
+      dismissNotice: () => set({ notice: null, told: noticeGone(get().told) }),
+      heardOnce: (heard) => {
+        const said = sayOnce(get().told, heard);
+        const pressed = said.kind === "press" || (said.kind !== "nothing" && heard.press);
+        set({ told: toldLinesAfter(get().told, heard, said, pressed) });
+        return said;
+      },
       dismissBrought: () => set({ brought: null }),
       screenName: (screen) => {
         const kind = designFileKind(screen);

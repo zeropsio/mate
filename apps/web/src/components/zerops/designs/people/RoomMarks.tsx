@@ -66,6 +66,7 @@ import { hearPath, playedOut, playNewest, stepPlayback, type HandPlayback } from
 import { valuesAt } from "./handLooks";
 import { textMark, textsSeen, type TextsSeen } from "./roomNames";
 import { lineNow, type Typing, type Typist } from "./heardLine";
+import { TOLD_STANDS_MS } from "./toldOnce";
 import { changedBy } from "./whoWrote";
 import { wordsAfterOwn, wordsTakenLine, wordsTakenOver, type OwnWords } from "./wordsKept";
 import {
@@ -121,8 +122,21 @@ const MADE_SHOWN = [
 ] as const;
 /** The least time between two values of a drag said: the others pass through those between. */
 const LOOK_STEP_MS = 40;
-/** How far apart a server's clash and the files it is about may come: one line for both. */
+/**
+ * How long the Mate's words of a file's happenings gather before they are said together, one note
+ * for all that came close together.
+ */
 const CLASH_WINDOW_MS = 1_500;
+
+type Clash = FileHeard["mate"][number];
+
+/** A thing as both tellers name it: its id, else what it is called. */
+const thingOf = (one: { readonly id?: string | undefined; readonly label: string }) =>
+  one.id ?? one.label;
+
+/** A step as the told lines key it. */
+const stepKey = (step: { readonly seat: string; readonly clock: number }) =>
+  `${step.seat}:${String(step.clock)}`;
 /** When a change's moved elements stand where they go (the frame eases them 240 ms). */
 const SETTLED_MS = 320;
 
@@ -2301,10 +2315,25 @@ export function useWordsKept(people: ReadonlyArray<RoomPerson>, room: DesignRoom
         gone?: true;
       }
     >();
-    // A words clash the server tells for a file is the one line for it: this check's own line
-    // waits a moment (the clash comes just before or after the files) and stands down for it.
-    const clashedAt = new Map<string, number>();
-    const waiting = new Map<string, ReturnType<typeof setTimeout>>();
+    /**
+     * What of a write the Mate's clashes tell, said once with whatever else knows that write
+     * (`toldOnce`): the clashes not yet told; one with no step is said as it comes.
+     */
+    const once = (file: string, clashes: ReadonlyArray<Clash>, press: boolean) =>
+      [
+        ...Map.groupBy(clashes, (clash) => (clash.step === undefined ? "" : stepKey(clash.step))),
+      ].flatMap(([, group]) => {
+        const step = group[0]!.step;
+        if (step === undefined) return group;
+        const said = store.getState().heardOnce({
+          file,
+          step,
+          things: group.map(thingOf),
+          press,
+          at: performance.now(),
+        });
+        return said.kind === "nothing" ? [] : group;
+      });
     /** The person's things the canvas saw deleted, per file: what the Mate's line's press brings back. */
     const backs = new Map<
       string,
@@ -2350,7 +2379,18 @@ export function useWordsKept(people: ReadonlyArray<RoomPerson>, room: DesignRoom
     const saidPlain = new Map<string, { readonly said: FileHeard; readonly line: string }>();
     let moment: { readonly began: number; timer: ReturnType<typeof setTimeout> } | null = null;
     /** Says the files' notes now, as `momentSaid` gives them: the offers first, then one note. */
-    const tell = (files: ReadonlyMap<string, { said: FileHeard; offer: (() => void) | null }>) => {
+    const tell = (
+      heardNow: ReadonlyMap<string, { said: FileHeard; offer: (() => void) | null }>,
+    ) => {
+      const files = new Map(
+        [...heardNow].map(([file, one]) => [
+          file,
+          {
+            ...one,
+            said: { ...one.said, mate: once(file, one.said.mate, backs.has(file)) },
+          },
+        ]),
+      );
       const { screenName, personId } = store.getState();
       const mate = new Map(
         [...files].map(([file, { said }]) => [
@@ -2383,7 +2423,8 @@ export function useWordsKept(people: ReadonlyArray<RoomPerson>, room: DesignRoom
           saidPlain.set(file, { said, line });
         else saidPlain.delete(file);
       }
-      if (told.note !== null) store.getState().say(told.note);
+      // A line of something taken stands until its way back comes, for a while at most.
+      if (told.note !== null) store.getState().say(told.note, { stands: TOLD_STANDS_MS });
     };
     const endMoment = () => {
       moment = null;
@@ -2441,16 +2482,18 @@ export function useWordsKept(people: ReadonlyArray<RoomPerson>, room: DesignRoom
         }));
         // What of the person's went with another's deletion waits a moment for the canvas's own
         // line of it, which can bring it back (`fileSaid`); the rest is said as it comes.
-        const { went, rest } = wentApart(list, state.personId);
+        const apart = wentApart(list, state.personId);
+        const { went } = apart;
+        const rest = [...Map.groupBy(apart.rest, (clash) => clash.file)].flatMap(
+          ([file, clashes]) =>
+            once(
+              file,
+              clashes,
+              asides.some((aside) => aside.file === file),
+            ),
+        );
         for (const file of new Set(went.map((clash) => clash.file)))
           hear(file, { mate: went.filter((clash) => clash.file === file) });
-        for (const { file, kind } of rest) {
-          // A clash of both changing a file is its one line; the words check stands down for it.
-          if (kind !== "both" && kind !== "kept") continue;
-          clashedAt.set(file, performance.now());
-          clearTimeout(waiting.get(file));
-          waiting.delete(file);
-        }
         const { mine, news } = clashWords(rest, state.screenName, state.personId, asides, mates);
         // Whoever is overruled is offered their own back; without what brings it back, it is said.
         for (const { file, ...words } of mine) {
@@ -2460,17 +2503,6 @@ export function useWordsKept(people: ReadonlyArray<RoomPerson>, room: DesignRoom
         }
         if (news.length > 0) state.say(news.join("\n"));
       }
-      const later = (file: string, tell: () => void) => {
-        if (performance.now() - (clashedAt.get(file) ?? -Infinity) < CLASH_WINDOW_MS) return;
-        clearTimeout(waiting.get(file));
-        waiting.set(
-          file,
-          setTimeout(() => {
-            waiting.delete(file);
-            tell();
-          }, CLASH_WINDOW_MS),
-        );
-      };
       const offered = state.taken === before.taken ? [] : state.taken;
       for (const { who, met, deleted, broughtBack, backable, agent, ...change } of offered) {
         const { file } = change;
@@ -2487,7 +2519,6 @@ export function useWordsKept(people: ReadonlyArray<RoomPerson>, room: DesignRoom
           me === undefined
             ? null
             : { mate: me.mate === undefined ? null : (room?.mateOf(me.mate)?.name ?? null) };
-        if (performance.now() - (clashedAt.get(file) ?? -Infinity) < CLASH_WINDOW_MS) continue;
         // A press only where it still brings back what the sentence names, the page lacking it.
         const stands = backable && store.getState().bringsBackNow(change);
         // What another set otherwise or deleted of theirs is the Mate's to tell; the canvas keeps
@@ -2515,6 +2546,15 @@ export function useWordsKept(people: ReadonlyArray<RoomPerson>, room: DesignRoom
           if (heard.has(file)) hear(file, {});
           continue;
         }
+        // Said once with what the Mate tells of the same write.
+        const told = store.getState().heardOnce({
+          file,
+          ...(state.lastChange === null ? {} : { range: state.lastChange }),
+          things: [...whole.map(thingOf), ...broughtBack],
+          press: stands,
+          at: performance.now(),
+        });
+        if (told.kind === "nothing") continue;
         const words = takenWords(
           { file, met: whole, deleted: [], broughtBack },
           state.screenName,
@@ -2566,12 +2606,20 @@ export function useWordsKept(people: ReadonlyArray<RoomPerson>, room: DesignRoom
         if (offered.some((one) => one.file === file)) continue;
         const who = changedBy(state, file, seatOf) ?? lastAt.current.get(file) ?? null;
         const line = wordsTakenLine(who, taken);
-        if (line) later(file, () => store.getState().say(line));
+        if (!line) continue;
+        // Said once with what the Mate tells of the same write, and standing as long.
+        const told = store.getState().heardOnce({
+          file,
+          ...(state.lastChange === null ? {} : { range: state.lastChange }),
+          things: taken.map(({ id }) => id),
+          press: false,
+          at: performance.now(),
+        });
+        if (told.kind !== "nothing") store.getState().say(line, { stands: TOLD_STANDS_MS });
       }
     });
     return () => {
       unsubscribe();
-      for (const timer of waiting.values()) clearTimeout(timer);
       if (moment !== null) clearTimeout(moment.timer);
     };
   }, [room, store]);

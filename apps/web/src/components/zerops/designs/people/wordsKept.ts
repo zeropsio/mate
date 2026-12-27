@@ -73,18 +73,23 @@ export function wordsTakenOver(
   /** What the screen is called among the design's others. */
   screen: string,
 ): {
-  readonly taken: ReadonlyArray<{ readonly what: string; readonly gone: boolean }>;
+  readonly taken: ReadonlyArray<{
+    readonly what: string;
+    readonly gone: boolean;
+    /** The element the words were typed into, by its id. */
+    readonly id: string;
+  }>;
   readonly kept: OwnWords;
 } {
   const followed = followNodes(mine, theirs, [...own.keys()]);
-  const taken: Array<{ what: string; gone: boolean }> = [];
+  const taken: Array<{ what: string; gone: boolean; id: string }> = [];
   const kept = new Map<NodeId, string>();
   for (const [node, typed] of own) {
     const what = `${screen}'s ${kindOf(mine, node)}`;
     const now = followed.get(node);
     const words = now === undefined ? null : wordsOf(theirs, now);
-    if (now === undefined) taken.push({ what, gone: true });
-    else if (words === null || !words.includes(typed)) taken.push({ what, gone: false });
+    if (now === undefined) taken.push({ what, gone: true, id: node });
+    else if (words === null || !words.includes(typed)) taken.push({ what, gone: false, id: node });
     else kept.set(now, typed);
   }
   return { taken, kept };
