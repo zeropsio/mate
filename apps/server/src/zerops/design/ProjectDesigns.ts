@@ -820,6 +820,8 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
   const untold = new Map<string, ReadonlyArray<OpStep>>();
   /** By design, what this Mate's agent put away of a person's without having read it, not told yet. */
   const untoldOver = new Map<string, ReadonlyArray<LostHere>>();
+  /** By design and file: the last take there put aside some of an agent's write under the law. */
+  const refused = new Set<string>();
   /** The last change taken from each run of another Mate. */
   const heardFrom = new Map<string, number>();
   /** When another Mate's live step no save of theirs holds is due to go back here; null for none. */
@@ -1548,6 +1550,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       );
       let readOne = false;
       for (const [index, file] of looking.entries()) {
+        refused.delete(`${name}\n${file}`);
         const lookNow = readOne ? yield* identityOf(path.join(folder, file)) : firstLooks[index]!;
         // The disk shows it as it was read here: that read's contents, and only the record's answer
         // for them is asked.
@@ -1937,25 +1940,37 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         // names every thing that stood there, never only what a reading once saw (SAVES-OPS §3).
         const removed =
           now.text === null ? yield* Effect.forEach(bases, (held) => idTextOf(file, held)) : null;
-        const { on: base, ops: diffed } = fewestChanges(
-          target,
-          removed ?? texts,
-          now.text,
-          stamp,
-          seen === undefined
-            ? undefined
-            : { has: (id) => seen.has(id) || id.startsWith(`s:${me}:`) },
-          // Its own things: what its agent's steps here made, never a person's through this Mate.
-          ownThing,
-          // What stands of the page as the record holds it, which every change is laid on.
-          ["screen", "part"].includes(designFileKind(target))
-            ? {
-                page: on[0]!.id !== null && !droppedHere,
-                has: (id) => on[0]!.ids.includes(id),
-                text: yield* idTextOf(target, on[0]!),
-              }
-            : undefined,
-        );
+        // What stands of the file as the record holds it: the fold of the steps.
+        const folded = yield* idTextOf(target, on[0]!);
+        const diffOn = (from: ReadonlyArray<IdText | null>) =>
+          fewestChanges(
+            target,
+            from,
+            now.text,
+            stamp,
+            seen === undefined
+              ? undefined
+              : { has: (id) => seen.has(id) || id.startsWith(`s:${me}:`) },
+            // Its own things: what its agent's steps here made, never a person's through this Mate.
+            ownThing,
+            // What stands of the page as the record holds it, which every change is laid on.
+            ["screen", "part"].includes(designFileKind(target))
+              ? {
+                  page: on[0]!.id !== null && !droppedHere,
+                  has: (id) => on[0]!.ids.includes(id),
+                  text: folded,
+                }
+              : undefined,
+          );
+        const first = diffOn(removed ?? texts);
+        // No difference against what it was made on, while the bytes are not what the steps hold
+        // (it wrote again a text of its own the law put aside, or one the folder held untaken): a
+        // take never ends without a step there. The difference against what the steps hold is
+        // the write, judged as any other.
+        const { on: base, ops: diffed } =
+          first.ops.length === 0 && now.text !== null && folded !== null && folded.text !== now.text
+            ? diffOn([folded])
+            : first;
         // Her things the writer was last shown whole (the floor) and its write leaves out go with
         // it, though it was diffed on an older page of its own that never held them: diffed on the
         // floor, their deletions join the write, as do hers inside a thing it takes away whole.
@@ -2010,7 +2025,6 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
               ];
         // What a person changed after its agent last saw the page stands against the write: of all
         // that could have written it (one running call or not), the least any had read.
-        const standing = yield* idTextOf(target, on[0]!);
         // A page its agent cleared said "all of it away": only what she made during the work stands.
         const { part: saw, whole: sawWhole } =
           cleared === undefined
@@ -2050,15 +2064,18 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
             by?.kind === "person" && step.file === target ? [[stepFileKey(step), false]] : [],
           ),
         ]);
+        // The law judges an agent's write only: one that no call of a running turn can have made
+        // (a hand in the shell, a command left running past its turn's end) is an outside write,
+        // taken whole as it stands, nothing of it refused.
         const judged =
-          person === undefined && standing !== null && now.text !== null
+          person === undefined && writers?.size !== 0 && folded !== null && now.text !== null
             ? {
                 file: target,
                 saw,
                 sawWhole,
                 during,
                 inPlace,
-                page: standing,
+                page: folded,
                 steps: [...record.log, ...record.theirs, ...record.mine],
                 after: now.text,
                 said: written,
@@ -2080,8 +2097,9 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           cleared === undefined ? stood : [{ op: "undo", of: cleared.step }, ...stood];
         // A write of an agent's conversation put aside, wholly or in part, was taken: the folder is
         // put down from the record at the next pass, at once, never left showing the agent's bytes
-        // over hers until another. Bytes of no known writer (a page the settle moved apart) wait
-        // for their pass as ever.
+        // over hers until another; a take that tells it puts it right at once (`refused`). Bytes of
+        // no known writer (a page the settle moved apart) wait for their pass as ever.
+        if (stood !== written) refused.add(`${name}\n${file}`);
         if (ops !== written && writers !== null && writers.size > 0) owe({ look: true });
         // The calls that may have made it wrote here; one whose end was noted before the file was
         // written did not, though its end's work is still to come.
@@ -4561,16 +4579,22 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       // Only a step made here is an act: a canvas's write its steps already took is none again.
       const took = taken.clock !== record.clock;
       if (took) yield* drawnNow(name, yield* Clock.currentTimeMillis);
+      // A page this write left empty that the take settled as unfinished (no step) is put down too.
+      const unfinished = writes.some(
+        ({ path: file, text }) =>
+          text !== null &&
+          unfinishedWrite(file, text, record.folder[file]) &&
+          taken.folder[file]?.id !== record.folder[file]?.id,
+      );
+      // What the law put aside of an agent's write, in part or whole.
+      const putAside = writes.filter(({ path: file }) => refused.delete(`${name}\n${file}`));
       // What a canvas is told is the fold of the steps, never the bytes as written: where they
       // leave out what the steps keep (a box drawn since the agent's read, her thing the law keeps
-      // against the write, a page an unfinished write left empty), the folder is put right now,
-      // under the lock the caller holds, before anybody reads it, whether the take made steps of
-      // the write or settled it with none. Its agent, reading the page again while its command
-      // runs, finds the page as the steps leave it.
-      if (
-        took ||
-        writes.some(({ path: file }) => taken.folder[file]?.id !== record.folder[file]?.id)
-      ) {
+      // against a named writer's write, a page an unfinished write left empty), the folder is put
+      // right now, under the lock the caller holds, before anybody reads it. Its agent, reading the
+      // page again while its command runs, finds the page as the steps leave it. Nothing else is
+      // put right: a write no step was made of for any other reason stands as written.
+      if (took || unfinished || putAside.length > 0) {
         const folder = folderOf(name);
         const held = yield* readFolder(folder);
         const ours = held?.files ?? NO_FILES;
