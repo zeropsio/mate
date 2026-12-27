@@ -16,6 +16,7 @@ import * as TestClock from "effect/testing/TestClock";
 
 import { AssetSigningKey } from "../../assets/AssetSigningKey.ts";
 import { revisionOf } from "./designFiles.ts";
+import { EMPTY_DESIGN, identityOf, readDesign } from "./designRead.ts";
 import { makeDesignDisk } from "./designDisk.ts";
 import * as Designs from "./Designs.ts";
 import { OpenFontsAway, type OpenFontSource } from "./openFonts.ts";
@@ -221,6 +222,29 @@ it.effect(
         { files: [...read.state.files.keys()], unread: read.state.unread },
         { files: ["plans.html"], unread: ["home.html"] },
       );
+    }).pipe(run),
+);
+
+// witness: apps/server/src/zerops/design/designRead.ts | now.ctimeNs === seen.identity.ctimeNs; → true;
+it.effect(
+  "DG-REWRITTEN: A page rewritten in place with the same size and its modification time set back as it was is read again at the next look; breaks: after `cp -p`, `touch -r` or `tar x` over a page, the canvas keeps the page as it was",
+  () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const folder = yield* fs.realPath(yield* fs.makeTempDirectoryScoped());
+      const page = `${folder}/home.html`;
+      // 2026-01-01, in seconds.
+      const long = 1_767_225_600;
+      yield* fs.writeFileString(page, SCREEN.replace("Hello", "Alpha"));
+      yield* fs.utimes(page, long, long);
+      // Looked at well after its last change: nothing near the look makes it read again anyway.
+      const written = yield* identityOf(page);
+      yield* TestClock.setTime(Number(written!.ctimeNs / 1_000_000n) + 60_000);
+      const before = yield* readDesign(folder, EMPTY_DESIGN);
+      yield* fs.writeFileString(page, SCREEN.replace("Hello", "Omega"));
+      yield* fs.utimes(page, long, long);
+      const after = yield* readDesign(folder, before!);
+      assert.include(after!.files.get("home.html")!.text, "Omega");
     }).pipe(run),
 );
 

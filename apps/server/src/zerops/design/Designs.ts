@@ -401,8 +401,19 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
   const scope = yield* Effect.scope;
   const signingKey = yield* AssetSigningKey;
   const root = options.root;
+  /**
+   * A design read again, a text the read before took kept where the disk shows it the same: only on
+   * the Mate's own disk, which holds the project's designs. A service's mounted folder may answer a
+   * look from what it kept for a while, and its change time is its modification time: there every
+   * text is read again.
+   */
   const readDesign = (folder: string, previous: DesignState) =>
-    readDesignWith(folder, previous).pipe(
+    readDesignWith(
+      folder,
+      project !== undefined && folder.startsWith(`${path.join(root, project.home)}/`)
+        ? previous
+        : { ...previous, looks: EMPTY_DESIGN.looks },
+    ).pipe(
       Effect.provideService(FileSystem.FileSystem, fs),
       Effect.provideService(Path.Path, path),
     );
