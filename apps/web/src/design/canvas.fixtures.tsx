@@ -1574,7 +1574,11 @@ export function canvasScene(kind: CanvasSceneKind): DesignCanvasProps {
         const stands = store.subscribe((state) => {
           if (!state.shown || !state.screens.every((screen) => state.heights.has(screen))) return;
           stands();
-          state.setView({ zoom: 0.22, x: state.insetLeft + 48, y: 140 });
+          // As the page's address asks (`zoom`, in per cent), else far out.
+          const zoom =
+            Number(new URLSearchParams(globalThis.location?.search ?? "").get("zoom") ?? "22") /
+            100;
+          state.setView({ zoom, x: state.insetLeft + 48, y: 140 });
         });
       }
     },

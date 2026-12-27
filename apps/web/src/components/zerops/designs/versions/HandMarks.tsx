@@ -5,6 +5,7 @@
  * screen's corner until its first write lands); its chip follows it. In the canvas's corner stands
  * a face for each who draws, in view or not: the way to them.
  */
+import { countWords } from "@t3tools/shared/listWords";
 import { readMateFace } from "@t3tools/shared/mateFaces";
 import type { Box } from "@t3tools/shared/design/model";
 import {
@@ -178,7 +179,9 @@ export const HandMarks = memo(function HandMarks({
   readonly view?: ReactNode;
 }) {
   const hands = useDesignSession((s) => s.hands);
-  const waitingHands = useDesignSession((s) => s.waitingHands);
+  const allWaiting = useDesignSession((s) => s.waitingHands);
+  // Another Mate's hands with no page known stand on none: one plate a Mate, with their count.
+  const waiting = useMemo(() => gatherWaiting(allWaiting), [allWaiting]);
   const store = useDesignSessionStore();
   // Where a waiting pointer stood when its hand began to draw: its pointer there goes on from it.
   const [handoff] = useState(() => new Map<string, { x: number; y: number }>());
@@ -241,7 +244,7 @@ export const HandMarks = memo(function HandMarks({
     const sizeOf = (plate: string) => sizes.get(plate) ?? PLATE_GUESS;
     const plates: Array<PlateIn> = [];
     // Who stood longest keeps its plate's place: waiting ones, then hands by when they last set off.
-    for (const [index, hand] of waitingHands.entries()) {
+    for (const [index, { hand }] of waiting.entries()) {
       const at = waitingSpot(s, hand, index);
       plates.push({ id: hand.id, tip: onStage(at.x, at.y), size: sizeOf(hand.id), page: null });
     }
@@ -344,8 +347,9 @@ export const HandMarks = memo(function HandMarks({
           ? []
           : [<WritingRing hands={writing} key={screen} screen={screen} />];
       })}
-      {waitingHands.map((hand, index) => (
+      {waiting.map(({ hand, count }, index) => (
         <WaitingPointer
+          count={count}
           hand={hand}
           handoff={handoff}
           index={index}
@@ -374,7 +378,7 @@ export const HandMarks = memo(function HandMarks({
       <FollowFrame people={people} stage={stage} />
       <DrawingNow
         hands={hands}
-        waiting={waitingHands}
+        waiting={allWaiting}
         onStop={onStop}
         people={people}
         barRef={barRef}
@@ -904,24 +908,58 @@ function waitingSpot(
   const beside = Math.max(...boxes.map((box) => box.x + box.width)) + 40 / zoom;
   if (beside <= furthest)
     return { x: beside, y: Math.min(...boxes.map((box) => box.y)) + gap, zoom };
-  // Under the pages, and never under the canvas's foot: pages taller than the view have the
-  // waiting ones stand over them, just above the tools.
+  // Under the pages where they end in view; else left of them where the stage has room for a
+  // name; else over their top. Never on a page: a hand with no page known stands on none.
+  const left = Math.min(...boxes.map((box) => box.x));
+  const top = Math.min(...boxes.map((box) => box.y));
   const under = Math.max(...boxes.map((box) => box.y + box.height)) + 48 / zoom + gap;
-  const after = s.waitingHands.length - 1 - index;
+  // Counted as they stand: another Mate's several as one plate.
+  const after = gatherWaiting(s.waitingHands).length - 1 - index;
   const lowest =
     (s.viewport.height - s.insetBottom - WAITING_FOOT_PX - after * WAITING_GAP_PX - s.view.y) /
     zoom;
-  return { x: Math.min(...boxes.map((box) => box.x)), y: Math.min(under, lowest), zoom };
+  if (under <= lowest) return { x: left, y: under, zoom };
+  const leftOf = left - (CHIP_ROOM + 40) / zoom;
+  if (s.view.x + leftOf * zoom >= s.insetLeft + 16) return { x: leftOf, y: top + gap, zoom };
+  const over = top - (48 + (after + 1) * WAITING_GAP_PX) / zoom;
+  if (s.view.y + over * zoom >= 16) return { x: left, y: over, zoom };
+  // The pages fill the stage: at its foot, the least they hide there.
+  return { x: (s.insetLeft + 16 - s.view.x) / zoom, y: lowest, zoom };
+}
+
+/**
+ * The waiting hands as they stand: this Mate's each with its pointer; another Mate's, which tells
+ * no page for them (an older Mate tells none), one plate a Mate, its first hand standing for all.
+ */
+function gatherWaiting(
+  hands: ReadonlyArray<DesignHand>,
+): ReadonlyArray<{ readonly hand: DesignHand; readonly count: number }> {
+  const out: Array<{ hand: DesignHand; count: number }> = [];
+  const byMate = new Map<string, { hand: DesignHand; count: number }>();
+  for (const hand of hands) {
+    const first = hand.mate === undefined ? undefined : byMate.get(hand.mate);
+    if (first !== undefined) {
+      first.count += 1;
+      continue;
+    }
+    const one = { hand, count: 1 };
+    if (hand.mate !== undefined) byMate.set(hand.mate, one);
+    out.push(one);
+  }
+  return out;
 }
 
 function WaitingPointer({
   hand,
+  count,
   index,
   handoff,
   spot,
   onPlateSize,
 }: {
   readonly hand: DesignHand;
+  /** How many of another Mate's hands it stands for. */
+  readonly count: number;
   readonly index: number;
   readonly handoff: Map<string, { x: number; y: number }>;
   /** Where its plate stands among every plate on the stage (`placePlates`). */
@@ -950,13 +988,18 @@ function WaitingPointer({
   const plateFace = readMateFace(hand.ofFace ?? hand.face);
   // The turn's own hand says what its working card says it does, a word held long enough to read.
   const waitingDoing = useHeldDoing(useHandDoing(hand));
+  // Another Mate's: no page known, so no arrow; several, their count, as the head says them.
+  const theirs = hand.mate !== undefined;
+  const many = count > 1 ? `${hand.of ?? hand.name} · ${countWords(count, "subagent")}` : null;
   return (
     <Pointer
+      bare={theirs}
       colour={`var(--zerops-mate-tint-${readMateFace(hand.face)?.tint ?? "sky"})`}
       label={
-        hand.by === "subagent" && hand.of !== null
+        many ??
+        (hand.by === "subagent" && hand.of !== null
           ? `${hand.of}'s subagent ${hand.name}`
-          : hand.name
+          : hand.name)
       }
       onPlateSize={(size) => onPlateSize(hand.id, size)}
       ref={pointer}
@@ -973,8 +1016,10 @@ function WaitingPointer({
             />
             {/* As the plate of a hand that drew says it: the name as its press does, then what
                 it does, quieter. */}
-            <span className="text-2xs font-medium text-foreground">{plateName(hand)}</span>
-            {waitingDoing === null ? null : <PlateDoing id={hand.id} words={waitingDoing} />}
+            <span className="text-2xs font-medium text-foreground">{many ?? plateName(hand)}</span>
+            {waitingDoing === null || many !== null ? null : (
+              <PlateDoing id={hand.id} words={waitingDoing} />
+            )}
           </span>
         </Toolbar>
       </div>
