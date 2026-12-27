@@ -215,6 +215,12 @@ const AGENT_LAUNCH_KEPT_FIELDS = ["name"] as const;
 
 const TOOL_INPUT_FIELD_MAX_LENGTH = 300;
 
+/**
+ * A file read's numbers, as Claude's and OpenCode's `read` take them (the first line and how many):
+ * kept as words, so a canvas shows the part of a page an agent reads.
+ */
+const TOOL_INPUT_KEPT_NUMBERS = ["offset", "limit"] as const;
+
 /** The keys another driver spells a kept field with, in Claude's spelling: OpenCode's `filePath`. */
 const TOOL_INPUT_ALIASES: Readonly<Record<string, (typeof TOOL_INPUT_KEPT_FIELDS)[number]>> = {
   filePath: "file_path",
@@ -239,10 +245,15 @@ function callInputOf(data: Record<string, unknown>): Record<string, unknown> | n
   }
   if (input.file_path === undefined && ACP_FILE_KINDS.has(data.kind)) {
     const located = Array.isArray(data.locations)
-      ? data.locations.map((location) => asTrimmedString(asRecord(location)?.path)).find(Boolean)
+      ? data.locations
+          .map((location) => asRecord(location))
+          .find((one) => asTrimmedString(one?.path))
       : undefined;
     if (located) {
-      input.file_path = located;
+      input.file_path = asTrimmedString(located.path);
+      // The line an ACP agent says it is at, read as the first of what it reads.
+      if (input.offset === undefined && typeof located.line === "number")
+        input.offset = located.line;
     }
   }
   return given === null && Object.keys(input).length === 0 ? null : input;
@@ -269,6 +280,11 @@ function projectToolInput(
       value.length <= TOOL_INPUT_FIELD_MAX_LENGTH
         ? value
         : Array.from(`${value.slice(0, TOOL_INPUT_FIELD_MAX_LENGTH - 1).trimEnd()}…`).join("");
+  }
+  for (const key of TOOL_INPUT_KEPT_NUMBERS) {
+    const value = input[key];
+    if (typeof value === "number" && Number.isSafeInteger(value) && value >= 0)
+      projected[key] = String(value);
   }
   return Object.keys(projected).length > 0 ? projected : undefined;
 }

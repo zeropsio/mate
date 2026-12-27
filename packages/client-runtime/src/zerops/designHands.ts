@@ -7,6 +7,7 @@
 import type { ConversationRow, Item } from "@t3tools/contracts";
 
 import { extractChangedFiles } from "../work-log/activityNormalization.ts";
+import { readPlaceOf, type ReadPlace } from "./designReadPlace.ts";
 import { subagentName } from "./subagentName.ts";
 
 /**
@@ -213,6 +214,8 @@ export interface DesignWriter {
   readonly helper: { readonly index: number; readonly words: string | null } | null;
   readonly screen: string | null;
   readonly looking: boolean;
+  /** Where on its screen its last call read, as the call says; null after a write or none. */
+  readonly reading: ReadPlace | null;
   /** It writes the design in another copy of the code. */
   readonly copy: boolean;
   readonly writing: boolean;
@@ -284,11 +287,12 @@ export function designWriters({
       screen: string | null;
       own: boolean;
       look: boolean;
+      reading: ReadPlace | null;
     }
-  >(live ? [["", { item: null, screen: null, own: true, look: false }]] : []);
+  >(live ? [["", { item: null, screen: null, own: true, look: false, reading: null }]] : []);
   for (const item of items) {
     if (item.kind === "work" && item.workKind === "helper" && !ended.has(item.work)) {
-      last.set(item.work, { item: null, screen: null, own: true, look: false });
+      last.set(item.work, { item: null, screen: null, own: true, look: false, reading: null });
     }
   }
   // The design each writer's calls named last, and each run's (whoever of it wrote).
@@ -317,17 +321,29 @@ export function designWriters({
     for (const changed of extractChangedFiles({ data: item.shows ?? null })) {
       const own = designScreenOf(changed, path, root);
       const screen = own ?? designScreenInCopy(changed, path);
-      if (screen !== null) last.set(writer, { item, screen, own: own !== null, look: false });
+      if (screen !== null)
+        last.set(writer, { item, screen, own: own !== null, look: false, reading: null });
     }
     // A shell write or a patch names its file only in its words; a look, the screen's address.
     const touched = designScreensNamed(callWords(item), path, root).at(-1);
     if (touched !== undefined && last.get(writer)?.item !== item) {
-      last.set(writer, { item, ...touched });
+      const reading = readPlaceOf(item, touched.screen);
+      const part = /^parts\/([\w.-]+)\.html?$/u.exec(touched.screen)?.[1];
+      const was = last.get(writer);
+      // A component read while it draws a page: where that page uses it.
+      if (
+        part !== undefined &&
+        reading !== null &&
+        was?.screen != null &&
+        !was.screen.includes("/")
+      )
+        last.set(writer, { ...was, item, reading: { kind: "part", part } });
+      else last.set(writer, { item, ...touched, reading });
     }
   }
   const helping = [...last.keys()].some((writer) => writer !== "");
   const writers: Array<DesignWriter> = [];
-  for (const [writer, { item, screen, own, look }] of last) {
+  for (const [writer, { item, screen, own, look, reading }] of last) {
     const helper = writer === "" ? null : subagentOf(writer);
     const run = writer === "" ? row.activeRunId : (helperRun.get(writer) ?? null);
     const here = handIsIn(path, {
@@ -342,6 +358,7 @@ export function designWriters({
       helper,
       screen,
       looking: look,
+      reading,
       copy: !own,
       writing: item !== null && item.state === "running" && !look,
       ...(running.has(writer) ? { step: running.get(writer)! } : {}),

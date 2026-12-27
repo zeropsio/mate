@@ -1335,6 +1335,24 @@ export function canvasScene(kind: CanvasSceneKind): DesignCanvasProps {
         });
         session?.getState().sync(sourceNow());
       }, 1500);
+      // `reads=1`: each reads a part of its own page first, as its call says: Home the lines of
+      // its Content block, Rooms the block a look waits on, Room the menu's component.
+      if (asked.get("reads") !== "1") return;
+      const places: ReadonlyArray<NonNullable<DesignHand["reading"]>> = [
+        { kind: "lines", first: 7, last: 7 },
+        { kind: "selector", selector: '[data-name="More"]' },
+        { kind: "part", part: "nav" },
+      ];
+      setTimeout(() => {
+        hands = hands.map((hand) => {
+          const at = HELPER_PAGES.findIndex((page) => hand.id === helper(page).id);
+          const page = HELPER_PAGES[at];
+          return page === undefined
+            ? hand
+            : { ...hand, screen: page.file, step: "read", reading: places[at]! };
+        });
+        session?.getState().sync(sourceNow());
+      }, 1600);
     }, HELPERS_START_MS);
     for (const [at, page] of HELPER_PAGES.entries()) {
       setTimeout(() => {

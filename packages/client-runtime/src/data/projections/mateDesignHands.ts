@@ -20,6 +20,7 @@ import {
   handNameIn,
   runsAtWork,
 } from "../../zerops/designHands.ts";
+import type { ReadPlace } from "../../zerops/designReadPlace.ts";
 import { recordedMateFace } from "../../zerops/mateTints.ts";
 import { extractChangedFiles } from "../../work-log/activityNormalization.ts";
 import { engineFactId, engineRowsKey } from "../families/mateEngine.ts";
@@ -42,6 +43,8 @@ export interface MateDesignHand {
   readonly screen: string | null;
   /** Its last touch was a look at the screen (its address), not a write. */
   readonly looking: boolean;
+  /** Where on its screen its last call read (`ReadPlace`); absent after a write or none. */
+  readonly reading?: ReadPlace;
   /** What a subagent was started for, in its words ("Home · V2"): it may name its screen. */
   readonly words: string | null;
   /** The Mate itself, a subagent it or a crewmate started, or a crewmate. */
@@ -134,6 +137,7 @@ export const mateDesignHands: Projection<MateDesignHandsKey, ReadonlyArray<MateD
         step,
         screen,
         looking,
+        reading,
         copy,
         writing,
         waiting,
@@ -142,6 +146,7 @@ export const mateDesignHands: Projection<MateDesignHandsKey, ReadonlyArray<MateD
         hands.push({
           screen,
           looking,
+          ...(reading === null ? {} : { reading }),
           copy,
           writing,
           waiting,

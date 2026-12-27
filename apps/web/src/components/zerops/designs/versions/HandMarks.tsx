@@ -67,7 +67,8 @@ import {
   useSayHere,
   useWordsKept,
 } from "../people/RoomMarks";
-import { walkBounds, walkEnd, walkPath } from "../people/walkPath";
+import { tipOn, walkBounds, walkEnd, walkPath } from "../people/walkPath";
+import { readNode } from "../people/readNode";
 import { SeatFace } from "../people/SeatFace";
 import {
   ALL_FOLDED,
@@ -718,6 +719,42 @@ function HandPointer({
     if (motion.at() === null) motion.set(corner.x, corner.y);
     else motion.glide(corner.x, corner.y);
   }, [handoff, hand.id, hand.screen, onRest, place]);
+
+  // Between its writes it stands where its last call read, as the call says: the element that
+  // stands for the lines, words or selector it read, a component's first use; a read of the page
+  // whole, at the page's top. A place the page does not hold moves it nowhere.
+  const readingKey = hand.reading === undefined ? "" : JSON.stringify(hand.reading);
+  useEffect(() => {
+    const motion = pointer.current;
+    if (readingKey === "" || !motion || motion.walking()) return;
+    const screen = hand.screen;
+    const reading = JSON.parse(readingKey) as NonNullable<DesignHand["reading"]>;
+    const state = store.getState();
+    const text = state.files.get(screen)?.text;
+    const tree = state.tree(screen);
+    const node = text === undefined || tree === null ? null : readNode(text, tree, reading);
+    let gone = false;
+    const restAt = (point: { x: number; y: number }) => {
+      const origin = store.getState().places.get(screen);
+      if (gone || !origin || motion.walking()) return;
+      rest.current = { screen, ...point };
+      onRest(hand.id, { s: screen, x: Math.round(point.x), y: Math.round(point.y) });
+      motion.glide(origin.x + point.x, origin.y + point.y);
+    };
+    if (node === null) {
+      if (reading.kind === "whole") restAt(tipOn({ x: 0, y: 0, width: 28, height: 20 }));
+    } else
+      void state
+        .frame(screen)
+        ?.looks([node])
+        .then((looks) => {
+          const box = looks[0]?.box;
+          if (box) restAt(tipOn(box));
+        });
+    return () => {
+      gone = true;
+    };
+  }, [hand.id, hand.screen, onRest, readingKey, store]);
 
   const plateFace = readMateFace(hand.ofFace ?? hand.face);
   // The turn's own hand says what its working card says it does, a word held long enough to read.
