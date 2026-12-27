@@ -34,7 +34,7 @@ export interface DesignMention {
 }
 
 /** At most this many of the designs stand in the menu, so the files stay in sight under them. */
-const MENTIONS_SHOWN = 6;
+export const MENTIONS_SHOWN = 6;
 
 /** A design as `@` reads it: its folder, its name, its files once they are read. */
 export interface MentionedDesign {

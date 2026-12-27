@@ -60,7 +60,12 @@ import type {
   DesignWriteAnswer,
 } from "../source";
 import { designMadeHere } from "./designMadeHere";
-import { designMentions, type DesignMention, type MentionedDesign } from "./designMentions";
+import {
+  designMentions,
+  MENTIONS_SHOWN,
+  type DesignMention,
+  type MentionedDesign,
+} from "./designMentions";
 
 /**
  * The Mate's designs; until it holds every design of the project, the project's as HQ holds them
@@ -137,17 +142,22 @@ export function useScreenFileActs(
 }
 
 /**
- * The Mate's designs with their files, read only while `reading`: what the composer's `@` and
- * Search find among (`designMentions`). Empty while they are read.
+ * The Mate's designs with their files: what the composer's `@` and Search find among
+ * (`designMentions`). `reading` says whose files are read: none, only those of the designs `@`
+ * shows with nothing typed (`shown`), or all of them. Files are empty while they are read.
  */
 export function useMentionedDesigns(
   environmentId: EnvironmentId | null,
-  reading: boolean,
+  reading: "none" | "shown" | "all",
 ): { readonly designs: ReadonlyArray<MentionedDesign>; readonly guide: string | null } {
-  const read = useDesigns(reading ? environmentId : null);
+  const read = useDesigns(reading === "none" ? null : environmentId);
   const list = useMemo(() => designListView(read), [read]);
   const known = list.state !== "known" ? NO_DESIGNS : list.designs;
-  const paths = useMemo(() => known.map((design) => design.path), [known]);
+  const paths = useMemo(
+    () =>
+      (reading === "shown" ? known.slice(0, MENTIONS_SHOWN) : known).map((design) => design.path),
+    [known, reading],
+  );
   const files = useDesignsRead(environmentId, paths);
   const designs = useMemo(
     () =>
@@ -164,13 +174,18 @@ export function useMentionedDesigns(
 
 /**
  * What the composer's `@` offers of the Mate's designs for what is typed after it (`designMentions`);
- * `query` null while no `@` is open, which reads nothing.
+ * `query` null while no `@` is open, which reads nothing. With nothing typed only the designs it
+ * shows are read, for their pictures: an `@` left in the box never reads a project's every design
+ * at its Mate. Their screens and components come with the first letter.
  */
 export function useDesignMentions(
   environmentId: EnvironmentId,
   query: string | null,
 ): { readonly mentions: ReadonlyArray<DesignMention>; readonly guide: string | null } {
-  const { designs, guide } = useMentionedDesigns(environmentId, query !== null);
+  const { designs, guide } = useMentionedDesigns(
+    environmentId,
+    query === null ? "none" : query.trim() === "" ? "shown" : "all",
+  );
   const mentions = useMemo(
     () => (query === null ? NO_MENTIONS : designMentions(designs, query)),
     [designs, query],

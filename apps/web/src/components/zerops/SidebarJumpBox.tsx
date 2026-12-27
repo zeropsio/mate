@@ -179,7 +179,7 @@ function useJumpDesigns(finds: boolean): {
   readonly open: (design: JumpDesign) => void;
 } | null {
   const { threadRef } = useShownMate();
-  const { designs } = useMentionedDesigns(threadRef?.environmentId ?? null, finds);
+  const { designs } = useMentionedDesigns(threadRef?.environmentId ?? null, finds ? "all" : "none");
   return useMemo(
     () =>
       !finds || threadRef === null
