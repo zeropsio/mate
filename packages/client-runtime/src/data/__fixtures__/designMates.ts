@@ -49,6 +49,13 @@ export function designMates(
     readonly silent?: ReadonlySet<string>;
     /** Steps on their way to a Mate come to it together, as one fetch takes all that came. */
     readonly gathers?: boolean;
+    /**
+     * How long another Mate's live step stands at a Mate without that Mate's save: past it, it is
+     * let go, and it comes again with the save (every Mate's 45 s). Absent: never let go.
+     */
+    readonly withinMs?: number;
+    /** How long a Mate takes to save its own steps, each time: at once where not said. */
+    readonly savesMs?: () => number;
   },
 ): ReadonlyMap<string, DesignMate> {
   const project = new Map<string, IdText>(
@@ -116,6 +123,49 @@ export function designMates(
     one.steps.push(step);
     return true;
   };
+  /** What each Mate knows the project's saves hold (keys of steps), and what it let go. */
+  const savedAt = new Map(seats.map((seat) => [seat, new Set<string>()] as const));
+  const letGo = new Map(seats.map((seat) => [seat, new Map<string, OpStep>()] as const));
+  const makerOf = (step: OpStep) => step.seat.split(".")[0]!;
+  /** Another's step not saved within its while is let go here; its save brings it again. */
+  const standOrGo = (seat: string, step: OpStep) => {
+    if (options.withinMs === undefined || makerOf(step) === seat) return;
+    options.later(() => {
+      const key = keyOf(step);
+      const one = heard.get(seat)!;
+      if (savedAt.get(seat)!.has(key) || !one.keys.has(key)) return;
+      const at = one.steps.findIndex((was) => keyOf(was) === key);
+      if (at < 0) return;
+      letGo.get(seat)!.set(key, one.steps[at]!);
+      one.steps.splice(at, 1);
+      see(seat);
+      tell(seat);
+    }, options.withinMs);
+  };
+  /** A Mate saves its own steps; the others hear of the save as late as of a step. */
+  const save = (from: string, steps: ReadonlyArray<OpStep>) =>
+    options.later(() => {
+      for (const seat of seats)
+        options.later(
+          () => {
+            const known = savedAt.get(seat)!;
+            let back = false;
+            for (const step of steps) {
+              const key = keyOf(step);
+              known.add(key);
+              const gone = letGo.get(seat)!.get(key);
+              if (gone === undefined) continue;
+              letGo.get(seat)!.delete(key);
+              heard.get(seat)!.steps.push(gone);
+              back = true;
+            }
+            if (!back) return;
+            see(seat);
+            tell(seat);
+          },
+          seat === from ? 0 : options.lateMs(),
+        );
+    }, options.savesMs?.() ?? 0);
   /** Steps on their way to each Mate, where they come together (`gathers`). */
   const onTheWay = new Map<string, Array<OpStep>>();
   const pass = (from: string, steps: ReadonlyArray<OpStep>) => {
@@ -132,6 +182,7 @@ export function designMates(
         options.later(() => {
           const all = onTheWay.get(seat) ?? steps;
           onTheWay.delete(seat);
+          for (const step of all) standOrGo(seat, step);
           if (!all.map((step) => hear(seat, step)).some(Boolean)) return;
           see(seat);
           tell(seat);
@@ -172,6 +223,7 @@ export function designMates(
           }
         const now = see(seat);
         pass(seat, fresh);
+        if (fresh.length > 0) save(seat, fresh);
         tell(seat);
         return {
           kind: "written",

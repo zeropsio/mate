@@ -206,6 +206,9 @@ export function twoPeople(kind: TwoPeopleKind): { readonly sides: ReadonlyArray<
   // anywhere from at once to that late (from the seed).
   const lateMax = Number(search.get("lateMax")) || 0;
   const writesMax = Number(search.get("writesMax")) || 0;
+  // `?savesMax=<ms>`: each Mate saves its own steps anywhere from at once to that late; another's
+  // step not saved within 45 s is let go at a Mate, as every Mate does, and comes with the save.
+  const savesMax = Number(search.get("savesMax")) || 0;
   const lateMs = () => {
     if (lateMax > 0) return chance() * lateMax;
     if (late > 0) return late;
@@ -238,6 +241,8 @@ export function twoPeople(kind: TwoPeopleKind): { readonly sides: ReadonlyArray<
       // `?mute=hearth`: that Mate never answers its canvas (its link cut): what it draws reaches
       // the others over the room only.
       silent: new Set((search.get("mute") ?? "").split(",").filter(Boolean)),
+      withinMs: 45_000,
+      ...(savesMax > 0 ? { savesMs: () => chance() * savesMax } : {}),
       // `?gather=1`: what reaches a Mate meanwhile comes to it together (a change and its undo).
       gathers: new URLSearchParams(globalThis.location?.search ?? "").get("gather") === "1",
     },
