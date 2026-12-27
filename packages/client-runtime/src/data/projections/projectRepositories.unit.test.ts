@@ -61,7 +61,7 @@ it("PJ250: A project's repositories are every repository HQ holds; unread reads 
         kind: "repos",
         value: [
           held("app", "project", { remote: { url: "https://github.com/acme/app.git" } }),
-          held("docs", "project"),
+          held("docs", "project", { remote: null, follows: "https://github.com/example/docs.git" }),
           held(RECIPE_REPO, "setup"),
           held("mailpit", "utility"),
         ],

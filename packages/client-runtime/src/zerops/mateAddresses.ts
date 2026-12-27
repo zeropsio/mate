@@ -9,6 +9,7 @@ import {
   type RepoListEntry,
 } from "@t3tools/shared/hqChanges";
 import { isRecipeChange } from "./projectFlow.ts";
+import { repoRelationship } from "./repoState.ts";
 
 export const isMateDraft = (change: HqChange, projectId: string): boolean =>
   change.mateProjectId === projectId &&
@@ -31,7 +32,7 @@ function leaseMatchesDraft(
   )
     return false;
 
-  const remote = repository?.remote?.url ?? repository?.follows;
+  const remote = repoRelationship(repository).address;
   if (remote !== undefined && normalizeGitRemoteUrl(lease.repo) === normalizeGitRemoteUrl(remote))
     return true;
 

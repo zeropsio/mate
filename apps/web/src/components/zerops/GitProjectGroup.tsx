@@ -16,7 +16,7 @@ import {
 } from "@t3tools/client-runtime/zerops";
 import type { KeptGitQuestionView } from "@t3tools/client-runtime/data";
 import { formatStorageBytes } from "@t3tools/client-runtime/zerops/gitBrowse/home";
-import { githubName } from "@t3tools/client-runtime/zerops/repoState";
+import { repoRelationship } from "@t3tools/client-runtime/zerops/repoState";
 import type { KnownMateFace } from "~/zerops/mateFaces";
 import { appBasePath } from "~/basePath";
 import { agoWords } from "@t3tools/shared/timeWords";
@@ -178,7 +178,7 @@ function GitRepositoryRow({
   const href = repositoryHref?.(appId, repository.name);
   const changesHref = repositoryHref?.(appId, repository.name, "changes");
   const status = gitChangesStatus(repository.changes, marks);
-  const address = repository.facts?.remote?.url ?? repository.facts?.follows;
+  const { github } = repoRelationship(repository.facts);
   const line = [
     repositoryWhere(repository.facts),
     repository.facts?.usedBytes === undefined
@@ -235,15 +235,7 @@ function GitRepositoryRow({
         controlStays
         data-zerops-git-app={appId}
         data-zerops-git-repository={repository.name}
-        lead={
-          <LogoTile>
-            {address !== undefined && githubName(address) !== null ? (
-              <GitHubIcon />
-            ) : (
-              <FolderGit2Icon />
-            )}
-          </LogoTile>
-        }
+        lead={<LogoTile>{github !== null ? <GitHubIcon /> : <FolderGit2Icon />}</LogoTile>}
         line={line.length === 0 ? undefined : line.join(" · ")}
         onClick={(event) => {
           if (!(event.target as Element).closest("a,button")) openRow();

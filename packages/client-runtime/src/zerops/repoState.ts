@@ -75,8 +75,7 @@ function remoteLabel(url: string): string {
 }
 
 /** Where a remote goes, as a row names it: `acme/tea-shop` on GitHub, else its whole address. */
-export function remoteDestination(url: string): { readonly label: string; readonly href: string } {
-  const name = githubName(url);
+function remoteDestination(url: string, name: string | null) {
   const label = name ?? remoteLabel(url);
   return {
     label,
@@ -84,14 +83,43 @@ export function remoteDestination(url: string): { readonly label: string; readon
   };
 }
 
+const fromRepo = Symbol();
+
+interface RepoSource<Remote = { readonly url: string }> {
+  readonly remote?: Remote | null | undefined;
+  readonly follows?: string | undefined;
+}
+
+function relationship<
+  Kind extends "unknown" | "local" | "imported" | "connected",
+  Address extends string | undefined,
+  Remote,
+>(kind: Kind, address: Address, remote: Remote) {
+  const github = address === undefined ? null : githubName(address);
+  return {
+    [fromRepo]: kind,
+    kind,
+    address,
+    remote,
+    github,
+    connectedGithub: kind === "connected" ? github : null,
+  } as const;
+}
+
+/** HQ keeps the source of a one-time import when the repository connects and disconnects. */
+export function repoRelationship<Remote extends { readonly url: string }>(
+  repo: RepoSource<Remote> | undefined,
+) {
+  if (repo === undefined) return relationship("unknown", undefined, null);
+  if (repo.remote != null) return relationship("connected", repo.remote.url, repo.remote);
+  if (repo.follows !== undefined) return relationship("imported", repo.follows, null);
+  return relationship("local", undefined, null);
+}
+
 /** The page of a repository's remote, else of what it follows, on its host; none while in Mate alone. */
-export function remotePageOf(
-  repo:
-    | { readonly remote?: { readonly url: string } | null; readonly follows?: string }
-    | undefined,
-): string | undefined {
-  const address = repo?.remote?.url ?? repo?.follows;
-  return address === undefined ? undefined : remoteDestination(address).href;
+export function remotePageOf(repo: RepoSource | undefined): string | undefined {
+  const { address, github } = repoRelationship(repo);
+  return address === undefined ? undefined : remoteDestination(address, github).href;
 }
 
 /**
@@ -245,27 +273,27 @@ export function repoState(
     readonly press?: RepoPress;
   },
 ): RepoState {
-  const { remote, follows } = repo;
+  const { kind, address, github, remote } = repoRelationship(repo);
   const { apps, now, press = null } = context;
   const org = context.orgName ?? "The organization";
   if (press === "connecting")
     return {
-      destination: remote == null ? null : remoteDestination(remote.url),
+      destination: kind === "connected" ? remoteDestination(address, github) : null,
       line: "Connecting…",
       tone: "busy",
       fix: null,
     };
-  if (remote == null) {
-    if (follows !== undefined)
+  if (kind !== "connected") {
+    if (kind === "imported")
       return {
-        destination: remoteDestination(follows),
+        destination: remoteDestination(address, github),
         line: "Brought in from there once · Mate keeps the code",
         tone: "quiet",
         fix: "connect",
       };
     return { destination: null, line: "Not on GitHub", tone: "quiet", fix: "connect" };
   }
-  const destination = remoteDestination(remote.url);
+  const destination = remoteDestination(address, github);
   if (press === "disconnecting")
     return { destination, line: "Disconnecting…", tone: "busy", fix: null };
   const lost = githubLost(remote.githubState);

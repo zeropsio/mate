@@ -18,7 +18,7 @@ import type {
 } from "~/zerops/useGitMirrorApps";
 
 import { APP_NAME_MAX, defaultAppName } from "../../settings/automationSettings.logic";
-import { githubName, remoteGithubAppId } from "@t3tools/client-runtime/zerops/repoState";
+import { remoteGithubAppId, type repoRelationship } from "@t3tools/client-runtime/zerops/repoState";
 
 /** A repository's name, its `owner/` aside, lowercased: what "named like the code" compares. */
 const nameOf = (fullName: string) => fullName.split("/")[1]?.toLowerCase();
@@ -150,16 +150,6 @@ export function usedAppIds(
   return [...counts.entries()].toSorted((a, b) => b[1] - a[1]).map(([id]) => id);
 }
 
-/**
- * The GitHub repository the picker suggests for a code repository: the one it is connected to (a
- * reconnect), else the one it follows, else nothing — the name match is per account.
- */
-export function heldRepository(entry: RepoListEntry | undefined): string | null {
-  if (entry === undefined) return null;
-  if (entry.remote != null) return githubName(entry.remote.url);
-  return entry.follows === undefined ? null : githubName(entry.follows);
-}
-
 /** One repository as the picker lists it. */
 export interface PickerRepository {
   readonly repository: GitMirrorRepository;
@@ -169,6 +159,7 @@ export interface PickerRepository {
   /** Why it can't be picked: "Archived on GitHub", "Notes · appdev uses it"; `null` where it can. */
   readonly inactive: string | null;
   readonly suggested: boolean;
+  readonly nameMatches: boolean;
   /** This code repository goes there now. */
   readonly current: boolean;
   /** It wasn't there before the person last left for GitHub. */
@@ -177,23 +168,25 @@ export interface PickerRepository {
 
 /**
  * An account's repositories: the suggested one first, then the rest by name, the inactive ones last.
- * Suggested is the held repository, else the one named like the code repository.
+ * The remote or import source takes precedence over a name match.
  */
 export function pickerRepositories(input: {
   readonly account: PickerAccount;
   readonly project: string;
   readonly repo: string;
-  readonly held: string | null;
+  readonly relationship: ReturnType<typeof repoRelationship>;
   readonly fresh: ReadonlySet<string>;
   readonly projectNameOf: (applicationId: string) => string | undefined;
 }): ReadonlyArray<PickerRepository> {
-  const { account, project, repo, held, fresh, projectNameOf } = input;
-  const named = (repository: GitMirrorRepository) =>
-    nameOf(repository.fullName) === repo.toLowerCase();
-  const isHeld = (repository: GitMirrorRepository) =>
-    held !== null && repository.fullName.toLowerCase() === held.toLowerCase();
-  const anyHeld = account.reach.some((each) => isHeld(each.repository));
+  const { account, project, repo, relationship, fresh, projectNameOf } = input;
+  const held = relationship.github?.toLowerCase();
+  const connected = relationship.connectedGithub?.toLowerCase();
+  const anyHeld = account.reach.some(
+    ({ repository }) => repository.fullName.toLowerCase() === held,
+  );
   const rows = account.reach.map(({ repository, app, installation }): PickerRepository => {
+    const key = repository.fullName.toLowerCase();
+    const nameMatches = nameOf(repository.fullName) === repo.toLowerCase();
     const usedBy = repository.usedBy;
     const mine = usedBy !== null && usedBy.application === project && usedBy.repo === repo;
     const inactive = repository.archived
@@ -208,9 +201,10 @@ export function pickerRepositories(input: {
       app,
       installation,
       inactive,
-      suggested: inactive === null && (anyHeld ? isHeld(repository) : named(repository)),
-      current: mine || isHeld(repository),
-      fresh: fresh.has(repository.fullName.toLowerCase()),
+      suggested: inactive === null && (anyHeld ? key === held : nameMatches),
+      nameMatches,
+      current: relationship.kind === "unknown" ? mine : connected === key,
+      fresh: fresh.has(key),
     };
   });
   const order = (row: PickerRepository) => (row.suggested ? 0 : row.inactive === null ? 1 : 2);

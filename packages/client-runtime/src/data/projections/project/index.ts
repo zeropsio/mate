@@ -12,6 +12,7 @@ import type { HqSourceHealth } from "@t3tools/shared/hqIntake";
 import type { HqBoardCard } from "@t3tools/shared/hqStream";
 
 import type { HqOperation } from "../../../zerops/hq/client.ts";
+import { repoRelationship } from "../../../zerops/repoState.ts";
 import type { HqAppDetailValue } from "../../families/hqAppDetail.ts";
 import { hqAppBoardScope, knownAppBoard } from "../../families/hqNavigation.ts";
 import type { Projection, ProjectionReads } from "../../store.ts";
@@ -200,24 +201,6 @@ export interface ProjectRepositories {
   readonly onGithub: ReadonlyArray<string> | undefined;
 }
 
-/** `owner/name` of a GitHub repository's address; null for any other host. */
-function githubRepoOf(url: string): string | null {
-  let parsed: URL;
-  try {
-    parsed = new URL(url);
-  } catch {
-    return null;
-  }
-  if (parsed.hostname.toLowerCase() !== "github.com") return null;
-  const [owner, name] = parsed.pathname
-    .replace(/^\/+|\/+$/gu, "")
-    .replace(/\.git$/u, "")
-    .split("/");
-  return owner === undefined || name === undefined || owner === "" || name === ""
-    ? null
-    : `${owner}/${name}`;
-}
-
 /** The project's records HQ said, by record key; one it did not say is absent. */
 function recordsOf(read: ProjectionReads, { appId }: HqAppKey, records: ReadonlyArray<string>) {
   const held = new Map<string, HqAppDetailValue>();
@@ -243,7 +226,7 @@ export const projectRepositories: Projection<HqAppKey, ProjectRepositories> = {
     if (repos?.kind !== "repos") return UNREAD;
     const all = repos.value.map((repo): RepositoryReading => ({
       ...repo,
-      github: repo.remote == null ? null : githubRepoOf(repo.remote.url),
+      github: repoRelationship(repo).connectedGithub,
     }));
     const shown = all.filter((repo) => repo.role === "project");
     return {

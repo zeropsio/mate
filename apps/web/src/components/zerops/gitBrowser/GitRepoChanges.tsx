@@ -7,7 +7,7 @@ import { LogoTile } from "~/components/ui/logo-tile";
 import { Section } from "~/components/ui/section";
 import { GitPullRequestIcon } from "lucide-react";
 import { Text } from "~/components/ui/text";
-import { githubName, remotePageOf } from "@t3tools/client-runtime/zerops/repoState";
+import { repoRelationship } from "@t3tools/client-runtime/zerops/repoState";
 import { changeWorkTitle } from "@t3tools/client-runtime/zerops/work/workTitle";
 import { ZeropsGitChangeRow } from "../ZeropsGitChangeRow";
 import { repositoryChanges } from "../ZeropsRepositoryBrowser.logic";
@@ -37,9 +37,8 @@ export function GitRepoChanges({
   const answer = repositoryChanges(repository);
   const changes = answer.kind === "read" ? answer.open : [];
   // HQ lists only the changes Mates opened: a pull request a person opened on GitHub is only there.
-  const remote = repository?.facts?.remote;
-  const pulls =
-    remote == null || githubName(remote.url) === null ? null : `${remotePageOf({ remote })}/pulls`;
+  const { connectedGithub } = repoRelationship(repository?.facts);
+  const pulls = connectedGithub === null ? null : `https://github.com/${connectedGithub}/pulls`;
   return (
     <Section title="Open changes" count={answer.kind === "read" ? changes.length : undefined}>
       {changesFailure === undefined ? (

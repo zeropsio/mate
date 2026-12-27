@@ -1,8 +1,22 @@
 import { expect, it } from "vite-plus/test";
 
-import { repoState } from "./repoState.ts";
+import { remotePageOf, repoState } from "./repoState.ts";
 
 const NOW = Date.parse("2026-12-21T12:00:00.000Z");
+
+// witness: packages/client-runtime/src/zerops/repoState.ts | if (kind === "imported") → if (kind === "imported" && repo.remote !== null)
+it("ZV-IMPORTSOURCE: A one-time import links to its source and still offers to connect", () => {
+  const entry = {
+    remote: null,
+    follows: "https://github.com/example/source.git",
+    main: { branch: "main", head: null, movedAt: null, movedBy: null },
+  };
+  const state = repoState(entry, { apps: null, orgName: undefined, now: NOW });
+  expect(state.destination?.href).toBe("https://github.com/example/source");
+  expect(state.fix).toBe("connect");
+  expect(remotePageOf(entry)).toBe(state.destination?.href);
+});
+
 const stoppedRemote = {
   url: "https://github.com/krls2020/jouda.git",
   repositoryId: "1",

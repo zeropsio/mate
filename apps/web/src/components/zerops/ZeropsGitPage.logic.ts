@@ -19,17 +19,16 @@ import {
 } from "@t3tools/client-runtime/zerops";
 import { couldntRead, hqRefusalWords } from "@t3tools/client-runtime/zerops/hq";
 import type { GitSearch } from "~/components/zerops/gitBrowser/gitSearch";
-import { githubName, hostWords } from "@t3tools/client-runtime/zerops/repoState";
+import { hostWords, repoRelationship } from "@t3tools/client-runtime/zerops/repoState";
 
 /** The host and path of the repository's remote, or of the one its code was brought in from once: later pushes there reach Mate only when a Mate brings them in. */
 export function repositoryWhere(facts: GitRepositoryFacts | undefined): string | undefined {
-  if (facts === undefined) return undefined;
-  const address = facts.remote?.url ?? facts.follows;
+  const { address, github, kind } = repoRelationship(facts);
+  if (kind === "unknown") return undefined;
   if (address === undefined) return "Only in Mate";
   const path =
-    githubName(address) ??
-    new URL(address).pathname.replace(/^\/+|\/+$/gu, "").replace(/\.git$/u, "");
-  return `${facts.remote == null ? "From " : ""}${hostWords(address)} ${path}`;
+    github ?? new URL(address).pathname.replace(/^\/+|\/+$/gu, "").replace(/\.git$/u, "");
+  return `${kind === "imported" ? "From " : ""}${hostWords(address)} ${path}`;
 }
 
 /** One application, as the page asks about it. */

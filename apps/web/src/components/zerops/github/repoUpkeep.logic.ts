@@ -1,6 +1,7 @@
 import type { HqRemoteProbe, RepoListEntry } from "@t3tools/shared/hqChanges";
 import {
   hostWords,
+  repoRelationship,
   type RepoPress,
   type RepoState,
 } from "@t3tools/client-runtime/zerops/repoState";
@@ -29,15 +30,7 @@ export type RepositoryUpkeepEntry =
   | "delete";
 
 /** The ordered upkeep offered for the facts and operations HQ gives this person. */
-export function repositoryUpkeep({
-  remote,
-  follows,
-  canDelete,
-  destination,
-  writes,
-  press,
-  actions,
-}: {
+export function repositoryUpkeep(input: {
   readonly remote: RepoListEntry["remote"];
   readonly follows: RepoListEntry["follows"];
   readonly canDelete: RepoListEntry["canDelete"];
@@ -46,10 +39,11 @@ export function repositoryUpkeep({
   readonly press: RepoPress;
   readonly actions: RepoRowActions;
 }): RepositoryUpkeepEntry[] {
+  const { canDelete, destination, writes, press, actions } = input;
+  const { kind, remote } = repoRelationship(input);
   const entries: RepositoryUpkeepEntry[] = [];
   if (remote != null && destination !== null) entries.push("open");
-  if (writes && press === null && remote == null && follows === undefined) entries.push("connect");
-  if (writes && press === null && (remote != null || follows !== undefined)) entries.push("change");
+  if (writes && press === null) entries.push(kind === "local" ? "connect" : "change");
   if (
     writes &&
     press === null &&
@@ -60,8 +54,7 @@ export function repositoryUpkeep({
     entries.push("token");
   if (writes && press === null && remote != null && actions.sendDisconnect !== undefined)
     entries.push("disconnect");
-  if (writes && remote == null && follows !== undefined && actions.unfollow !== undefined)
-    entries.push("unfollow");
+  if (writes && kind === "imported" && actions.unfollow !== undefined) entries.push("unfollow");
   if (canDelete?.allow === true && actions.deleteRepository !== undefined) entries.push("delete");
   return entries;
 }
@@ -88,7 +81,7 @@ export function deleteFromMateKeeps(
   repo: Pick<RepoListEntry, "remote" | "follows">,
   destination: RepoState["destination"],
 ): string | null {
-  const url = repo.remote?.url ?? repo.follows;
+  const url = repoRelationship(repo).address;
   if (url === undefined || destination === null) return null;
   return `${destination.label} on ${hostWords(url)} stays as it is.`;
 }

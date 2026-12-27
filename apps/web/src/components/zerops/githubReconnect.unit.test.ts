@@ -1,6 +1,9 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vite-plus/test";
 
 import { repositoryLinesOf } from "@t3tools/client-runtime/data/repositoryLines";
+import { repoRelationship } from "@t3tools/client-runtime/zerops/repoState";
 import type { RepoListEntry } from "@t3tools/shared/hqChanges";
 
 import {
@@ -10,6 +13,7 @@ import {
   pickerAccounts,
   pickerRepositories,
 } from "./github/githubConnect.logic";
+import { GithubConnectPickerView } from "./github/GithubConnectPicker";
 
 const app = {
   appId: 7,
@@ -98,7 +102,7 @@ it("MN-ARCHIVEDINACTIVE: A repository archived on GitHub is listed inactive with
     account: account!,
     project: "tea",
     repo: "appdev",
-    held: null,
+    relationship: repoRelationship({ remote: null }),
     fresh: new Set(),
     projectNameOf: () => undefined,
   });
@@ -126,6 +130,69 @@ const archived = (mirror: RepoListEntry["mirror"]): RepoListEntry => ({
     githubState: "archived",
   },
   ...(mirror === undefined ? {} : { mirror }),
+});
+
+const base = archived(undefined);
+const remote = { ...base.remote!, repositoryId: "1", invalidSince: null, githubState: "present" };
+const imported = { ...base, remote: null, follows: remote.url };
+const connected = { ...imported, remote };
+
+function picker(entry: RepoListEntry | undefined, inUse = false) {
+  const installed = installation(app.owner, [base.name, "shop"]);
+  const repositories = installed.repositories.map((repo) => ({
+    ...repo,
+    usedBy:
+      inUse && repo.fullName === `${app.owner}/shop`
+        ? { application: "p", repo: base.name, githubAppId: app.appId }
+        : null,
+  }));
+  return renderToStaticMarkup(
+    createElement(GithubConnectPickerView, {
+      apps: { kind: "ready", apps: [app], installations: [{ ...installed, repositories }] },
+      entry,
+      project: "p",
+      projectName: "p",
+      repo: entry?.name ?? base.name,
+      line: undefined,
+      rules: undefined,
+      usedApps: [],
+      viewerId: app.setUpBy,
+      admin: true,
+      orgName: undefined,
+      nameOf: () => undefined,
+      projectNameOf: () => undefined,
+      authority: null,
+      fresh: new Set<string>(),
+      returned: null,
+      press: { kind: "none" },
+      installing: { kind: "idle" },
+      density: "compact",
+      actions: {
+        connectViaApp: async () => null,
+        install: async () => false,
+        again: () => {},
+        checking: false,
+        leaving: () => {},
+        dismiss: () => {},
+      },
+    }),
+  );
+}
+
+// witness: apps/web/src/components/zerops/github/githubConnect.logic.ts | current: relationship.kind === "unknown" ? mine : connected === key, → current: mine || key === held,
+it("MN-IMPORTSOURCE: Connect suggests the source of a one-time import and marks it connected only while HQ records the remote", () => {
+  const first = picker(imported);
+  expect(first).toContain("Connect shop");
+  expect(first).not.toContain("connected now");
+  expect(picker(connected)).toContain("connected now");
+  expect(picker(undefined, true)).toContain("connected now");
+  expect(picker(imported, true)).not.toContain("connected now");
+});
+
+// witness: apps/web/src/components/zerops/github/GithubConnectPicker.tsx | row.suggested && row.nameMatches && !row.current → row.suggested && !row.current
+it("MN-IMPORTNAME: Connect shows a name match only when the suggested source shares the code repository's name", () => {
+  expect(picker(imported)).not.toContain("name matches");
+  expect(picker({ ...imported, name: "shop" })).toContain("name matches");
 });
 
 const progressOf = (entry: RepoListEntry) =>

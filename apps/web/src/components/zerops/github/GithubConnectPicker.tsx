@@ -64,7 +64,11 @@ import { KeyField } from "../../settings/ConnectFlow";
 import { PersonAvatar } from "../primitives";
 import { githubConnectLocation, mirrorGateLine } from "../gitMirror.logic";
 import { reconcileMirrorAsk } from "@t3tools/client-runtime/zerops/work/changeSheetWords";
-import { hostWords, remoteSyncedAt } from "@t3tools/client-runtime/zerops/repoState";
+import {
+  hostWords,
+  remoteSyncedAt,
+  repoRelationship,
+} from "@t3tools/client-runtime/zerops/repoState";
 import {
   projectRepositories,
   repositoryLines,
@@ -76,7 +80,6 @@ import {
   type GithubTrip,
   githubTrip,
   heldOutOfReach,
-  heldRepository,
   installWay,
   NEW_REPOSITORY,
   newRepositoryOffer,
@@ -452,7 +455,7 @@ export function GithubConnectPickerView(props: GithubConnectPickerViewProps) {
     () => (ready === null ? [] : pickerAccounts(ready, viewerId, usedApps)),
     [ready, usedApps, viewerId],
   );
-  const held = heldRepository(entry);
+  const relationship = useMemo(() => repoRelationship(entry), [entry]);
   const [step, setStep] = useState<Step>(initial?.step ?? "pick");
   const [chosenAccount, setAccount] = useState<string | null>(initial?.account ?? null);
   const [chosenRepository, setPicked] = useState<string | null>(initial?.picked ?? null);
@@ -472,7 +475,10 @@ export function GithubConnectPickerView(props: GithubConnectPickerViewProps) {
   const [pageOpened, setPageOpened] = useState(false);
   const account =
     accounts.find((each) => each.account === chosenAccount) ??
-    accounts.find((each) => each.account === openingAccount(accounts, { repo, held, fresh })) ??
+    accounts.find(
+      (each) =>
+        each.account === openingAccount(accounts, { repo, held: relationship.github, fresh }),
+    ) ??
     null;
   const rows = useMemo(
     () =>
@@ -482,11 +488,11 @@ export function GithubConnectPickerView(props: GithubConnectPickerViewProps) {
             account,
             project: props.project,
             repo,
-            held,
+            relationship,
             fresh,
             projectNameOf: props.projectNameOf,
           }),
-    [account, fresh, held, props.project, props.projectNameOf, repo],
+    [account, fresh, relationship, props.project, props.projectNameOf, repo],
   );
   const offer = account === null ? null : newRepositoryOffer(account, repo);
   // Named like the code, the repository to create is the suggestion where no listed one is.
@@ -682,7 +688,7 @@ export function GithubConnectPickerView(props: GithubConnectPickerViewProps) {
     ({ body, foot, card } = pickStep({
       ...props,
       accounts,
-      outOfReach: heldOutOfReach(accounts, entry?.remote == null ? null : held),
+      outOfReach: heldOutOfReach(accounts, relationship.connectedGithub),
       account,
       rows,
       picked,
@@ -1184,7 +1190,7 @@ function RepositoryList({
             const words = [
               row.repository.private ? "Private" : "Public",
               row.current ? "connected now" : null,
-              row.suggested && !row.current ? "name matches" : null,
+              row.suggested && row.nameMatches && !row.current ? "name matches" : null,
             ]
               .filter((part) => part !== null)
               .join(" · ");
