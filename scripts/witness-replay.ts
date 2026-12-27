@@ -484,7 +484,7 @@ function witnessedLinesChanged(owner: string, baseOwner: string | undefined, old
 
 /**
  * The replays a CLI invocation names. Without a base: every witness of the files. With a base: in
- * each file (the changed test files when none is named), the cases `witnessedCases` finds changed
+ * each file (the changed test files when none is named), the cases whose title, body or witness changed
  * and the witnesses whose mutated owner lines changed (`witnessedLinesChanged`); any other case
  * keeps its verdict.
  */

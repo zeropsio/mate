@@ -3,6 +3,7 @@ import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import { expect, it } from "vite-plus/test";
+import { admittedUnit } from "./check-sentences.ts";
 import { packageWorkerShares } from "./lib/test-worker-budget.ts";
 import { replayWitnesses, wallClock, type StageRun, type VitestReport } from "./witness-replay.ts";
 
@@ -207,4 +208,19 @@ it("GA-WORKER-SHARES: The packages one T1 run tests at once share its workers by
   expect(packageWorkerShares([270, 146, 125, 18, 5, 2], 17)).toEqual([8, 4, 3, 1, 1, 1]);
   expect(packageWorkerShares([3], 17)).toEqual([3]);
   expect(packageWorkerShares([40, 40], 17)).toEqual([8, 8]);
+});
+
+// witness: scripts/check-sentences.ts | parseSync(file, source)).length === 0; → parseSync(file, source)).length >= 0;
+it("GA-REFUSED: A unit file that reaches a module which starts programs is refused before it runs; breaks: a run of the reached units starts a shell on the builder's machine", () => {
+  const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "unit-admission-"));
+  try {
+    const write = (name: string, text: string) =>
+      NodeFS.writeFileSync(NodePath.join(root, name), text);
+    write("plain.unit.test.ts", "export {};\n");
+    write("spawns.unit.test.ts", 'import "node:child_process";\n');
+    expect(admittedUnit(root, "plain.unit.test.ts")).toBe(true);
+    expect(admittedUnit(root, "spawns.unit.test.ts")).toBe(false);
+  } finally {
+    NodeFS.rmSync(root, { recursive: true, force: true });
+  }
 });

@@ -587,6 +587,12 @@ function admission(
   return problems;
 }
 
+/** False for a unit file refused for what it imports or uses. It may start programs, so T1 does not run it. */
+export function admittedUnit(root: string, file: string): boolean {
+  const source = NodeFS.readFileSync(NodePath.join(root, file), "utf8");
+  return admission(root, file, source, parseSync(file, source)).length === 0;
+}
+
 function witness(root: string, file: string, line: number, text: string): Problem[] {
   const parsed = parseWitness(text);
   if (!parsed) return [{ file, line, what: "witness is not `<product file> | <old> → <new>`" }];

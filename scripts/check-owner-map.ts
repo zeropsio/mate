@@ -1090,7 +1090,7 @@ function commitTree(root: string, commit: string): Tree {
   };
 }
 
-/** The owner map's findings and the raw reads of one tree, by this check's own rules. */
+/** What an inspection reads from one tree. */
 function treeInputs(tree: Tree) {
   const listed = tree.paths.filter((path) => rawSourcePath.test(path));
   const manifests = tree.paths.filter((path) => manifestPath.test(path));
@@ -1164,8 +1164,11 @@ const inspectors = [
   "node_modules/.pnpm/lock.yaml",
 ];
 
+/** A file changed since this process began may differ from the rules it loaded. */
+const changedSinceStart = (path: string) => NodeFS.statSync(path).ctimeMs >= performance.timeOrigin;
+
+/** The owner map's findings and the raw reads of one tree, by this check's own rules. */
 function inspectTree(root: string, { sources, entries, imported }: Inputs) {
-  const directory = checkMemoryDirectory("owner-map");
   const texts = function* (): Iterable<readonly [string, string]> {
     yield ["node", process.version];
     for (const file of inspectors)
@@ -1173,7 +1176,11 @@ function inspectTree(root: string, { sources, entries, imported }: Inputs) {
     yield ["resolution", JSON.stringify([imported, [...entries]])];
     yield* sources;
   };
-  const found = keptInspection(directory, texts(), () => ({
+  const kept = [...texts()];
+  const directory = inspectors.some((file) => changedSinceStart(NodePath.join(root, file)))
+    ? undefined
+    : checkMemoryDirectory("owner-map");
+  const found = keptInspection(directory, kept, () => ({
     inspection: inspectOwnerMap(OWNER_MAP, sources, imported),
     rawReads: inspectRawReads(
       OBJECTS,

@@ -22,7 +22,7 @@ import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import * as NodeURL from "node:url";
 import type {} from "vite-plus/test/config";
-import { readUnits } from "./check-sentences.ts";
+import { admittedUnit, readUnits } from "./check-sentences.ts";
 import { witnessOwners } from "./gate-input-scopes.ts";
 import { packageWorkerShares, testWorkerBudget } from "./lib/test-worker-budget.ts";
 import { openUnitMemory, type UnitRunEvidence, checkMemoryDirectory } from "./lib/unit-memory.ts";
@@ -292,15 +292,25 @@ function replay(root: string, base: string, files: ReadonlyArray<string> | undef
     console.log("T1 replay: no unit file selected");
     return 0;
   }
+  const admitted = admittedOf(root, files);
+  if (!admitted.length) return 1;
   const result = NodeChildProcess.spawnSync(
     "node",
-    ["scripts/witness-replay.ts", "--changed", base, ...files],
+    ["scripts/witness-replay.ts", "--changed", base, ...admitted],
     { cwd: root, stdio: "inherit" },
   );
   if (result.error) console.error(`T1 replay: ${result.error.message}`);
   if (result.signal)
     console.error(`T1 replay: witness replay was killed by ${result.signal} before its summary`);
-  return result.status ?? 1;
+  return admitted.length < files.length ? 1 : (result.status ?? 1);
+}
+
+/** The files T1 may run; the refused ones are named. */
+function admittedOf(root: string, files: ReadonlyArray<string>): string[] {
+  const refused = new Set(files.filter((file) => !admittedUnit(root, file)));
+  for (const file of refused)
+    console.error(`T1 does not run ${file}: node scripts/check-sentences.ts refuses it`);
+  return files.filter((file) => !refused.has(file));
 }
 
 if (import.meta.main) {
@@ -316,8 +326,9 @@ if (import.meta.main) {
       const files = args.length > 2 ? args.slice(2) : changedUnitFiles(root, base);
       process.exit(replay(root, base, files));
     }
-    const selected = args[0] === "units" && args.length > 1 ? args.slice(1) : undefined;
-    if (!selected && args.length > 0) {
+    const named = args[0] === "units" && args.length > 1 ? args.slice(1) : undefined;
+    const selected = named && admittedOf(root, named);
+    if (!named && args.length > 0) {
       console.error("Usage: node scripts/t1.ts [units <file>… | replay <base> [<file>…]]");
       process.exit(1);
     }
@@ -341,6 +352,6 @@ if (import.meta.main) {
         `T1 ${selected.length - files!.length} of ${selected.length} unit files passed before on the same content and did not run (MATE_CHECK_MEMORY=off runs them)`,
       );
     // Not process.exit(): it cuts what a pipe has not taken yet, a red's own words first.
-    process.exitCode = green ? 0 : 1;
+    process.exitCode = green && selected?.length === named?.length ? 0 : 1;
   }
 }

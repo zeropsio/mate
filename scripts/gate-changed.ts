@@ -1387,8 +1387,9 @@ export function selectGateSteps(
     /** Unit files whose witnesses the gate replays (`unitReplaySelection` in `t1.ts`). */
     readonly unitReplays?: ReadonlyArray<string>;
     /**
-     * Present (`--item`): the item check of a whole's part (`itemStageIds`), with T1's cases of
-     * those of T1's unit files (`units`) that the diff changes or that import a changed file.
+     * Present (`--item`, `--join`): T1's cases of those of T1's unit files (`units`) that the diff
+     * changes or that import a changed file, after the item check's stages (`itemStageIds`) or,
+     * with `join`, all of the ship's.
      */
     readonly item?: { readonly units: ReadonlyArray<string>; readonly join?: boolean };
   },
