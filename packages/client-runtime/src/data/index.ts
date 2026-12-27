@@ -25,7 +25,6 @@ export { peopleOfMembers } from "./projections/zeropsPeople.ts";
 export {
   accessAsksOf,
   MENU_LOADING,
-  menuComing,
   menuMateKeys,
   menuMateVisibilities,
   menuPlacedProjectIds,

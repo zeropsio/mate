@@ -343,6 +343,12 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     derive: [],
   },
   {
+    concept: "what the menu draws while the project list loads",
+    owner: [`${WEB}/zerops/menuRows.ts`],
+    answer: ["menuDraw", "MenuDraw"],
+    derive: [],
+  },
+  {
     // The order a person has the menu's projects in, as the menu's head and Settings offer it: the
     // one chosen, the ones there are, and the choice of one from what the menu stands.
     concept: "the order the menu's list goes by",

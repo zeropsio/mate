@@ -40,7 +40,6 @@ import {
   buildCanonicalGroupTree,
   groupFlow,
   inActivityOrder,
-  mateEnvironmentsEmptyReason,
   rankZeropsCandidateForListing,
   selectMateEnvironments,
   mateDot,
@@ -62,7 +61,6 @@ import { shownHqMateIdentitiesAtom } from "@t3tools/client-runtime/data";
 import type { ZeropsCandidate } from "@t3tools/client-runtime/zerops/candidates";
 import type { CandidateRow } from "@t3tools/client-runtime/zerops/projections";
 import type { KnownAffordance } from "@t3tools/client-runtime/zerops/knowledge";
-import type { CandidatesNotice } from "@t3tools/client-runtime/zerops/projections";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
 import {
   MATE_SHAPE_OF_TINT,
@@ -103,7 +101,13 @@ import { MateOwnerMark } from "./MateOwnerMark";
 import { mateBirthFace, type ZeropsAgentActivity } from "@t3tools/client-runtime/data";
 import type { MateComing, MenuTree } from "@t3tools/client-runtime/data";
 import { useNeedsYou, useNeedsYouByMate } from "~/zerops/useNeedsYou";
-import { comingMember, memberKeyOf, menuComingAtom, menuTreeAtom } from "~/zerops/menuRows";
+import {
+  comingMember,
+  memberKeyOf,
+  menuDraw,
+  menuTreeAtom,
+  type MenuDraw,
+} from "~/zerops/menuRows";
 import { ListingNotice } from "./SidebarListingNotice";
 import { MateUnit } from "./SidebarMateUnit";
 import { MateSignInLine } from "./SidebarMateSignInLine";
@@ -167,7 +171,6 @@ import {
   openMateReveal,
   opensOpenProject,
   type MateReveal,
-  menuDrawsLoadingRows,
   slackAfterScroll,
   slackForFold,
   unfoldScroll,
@@ -275,7 +278,7 @@ export interface SidebarProjectFlow {
 }
 
 export interface SidebarZeropsTreeProps<T extends RosterCandidate> {
-  readonly candidates: ReadonlyArray<T>;
+  readonly draw: MenuDraw<T>;
   readonly keyedReadings?: boolean;
   readonly onSelect: (candidate: T) => void;
   /**
@@ -356,25 +359,6 @@ export interface SidebarZeropsTreeProps<T extends RosterCandidate> {
   readonly getProjectSites?: ((groupId: string) => ProjectSitesRead | undefined) | undefined;
   readonly className?: string;
   /**
-   * The listing is known and complete, and every row's presence is read
-   * (`candidatesComplete`). Until then the tree says its notice rather than
-   * "none". A re-read is not that — the list already read stays up.
-   */
-  readonly complete: boolean;
-  /**
-   * What the tree says while the listing may not say "none" yet
-   * (`candidatesNotice`, DESIGN §3.4) — in place of the empty state when it has
-   * nothing to draw, under the rows when it holds some: a placeholder while it
-   * is unread, the read's cause when it failed, "Still reading…" while a
-   * project's presence is unread. Absent or `null`, it says nothing.
-   */
-  readonly notice?: CandidatesNotice | null;
-  /**
-   * The listing is still being read: with no row and no notice yet, the tree holds the rows' room
-   * with a skeleton rather than drawing nothing.
-   */
-  readonly reading?: boolean;
-  /**
    * The menu holds the rows in the loading rows' place until what waits on the viewer is read
    * with them, so the Needs you row and the rows come in one frame (`Sidebar`).
    */
@@ -401,13 +385,6 @@ export interface SidebarZeropsTreeProps<T extends RosterCandidate> {
    * Absent, everyone's.
    */
   readonly scope?: MateScope | undefined;
-  /**
-   * A project only Platform holds (`isPlatformProject`): never a Mate here, whatever runs in it.
-   * Absent, none is.
-   */
-  readonly platformProject?: ((candidate: T) => boolean) | undefined;
-  /** The Platform projects asked for: each drawn under the Mates, a plain row to Platform. */
-  readonly showPlatformProjects?: boolean | undefined;
   /**
    * Shows or hides the Platform projects, from the line under the list that counts them or from
    * their section's label. Absent, neither is drawn.
@@ -468,7 +445,33 @@ interface ProjectShared {
   readonly sites: ProjectSitesInput | undefined;
 }
 
-export const SidebarZeropsTree = memo(SidebarZeropsTreeView) as typeof SidebarZeropsTreeView;
+const DrawnTree = memo(SidebarZeropsTreeView) as typeof SidebarZeropsTreeView;
+
+/** The menu's tree over the draw its sidebar read (`menuDraw`). */
+export function SidebarMenuTree<T extends RosterCandidate>(props: SidebarZeropsTreeProps<T>) {
+  return <DrawnTree {...props} />;
+}
+
+/** The preview and standalone menus have no sidebar to supply the draw. */
+export function SidebarZeropsTree<T extends RosterCandidate>({
+  candidates,
+  complete,
+  reading = false,
+  ...props
+}: Omit<SidebarZeropsTreeProps<T>, "draw"> & {
+  readonly candidates: ReadonlyArray<T>;
+  readonly complete: boolean;
+  readonly reading?: boolean;
+}) {
+  const menu = useAtomValue(menuTreeAtom);
+  const draw = menuDraw(menu, {
+    candidates,
+    complete,
+    reading,
+    activeProjectId: props.activeProjectId ?? null,
+  });
+  return <SidebarMenuTree {...props} draw={draw} />;
+}
 
 const NO_MATE_ROWS = Atom.make<ReturnType<typeof orgMateRows.derive>>({});
 
@@ -476,7 +479,7 @@ const NO_MATE_ORDER = Atom.make<ReturnType<typeof orgMateOrder.derive>>(undefine
 const NO_WORK_MARKS = Atom.make<Readonly<Record<string, MateWorkMark>>>({});
 
 function SidebarZeropsTreeView<T extends RosterCandidate>({
-  candidates,
+  draw,
   onSelect,
   getComing,
   onOpenComing,
@@ -496,9 +499,6 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
   getApplicationFlow,
   getPlaceLine,
   getProjectSites,
-  complete,
-  notice = null,
-  reading = false,
   hold = false,
   onNoticeAct,
   className,
@@ -508,13 +508,10 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
   stoppedCreations = [],
   shown,
   scope = "everyone",
-  platformProject,
-  showPlatformProjects = false,
   onShowPlatformProjects,
   onShowEveryone,
 }: SidebarZeropsTreeProps<T>) {
-  // The menu's one tree of HQ's records (`menuTree`): its applications, their members, HQ's births.
-  const menu = useAtomValue(menuTreeAtom);
+  const { menu, candidates, complete, notice, platformOnly, showPlatformProjects } = draw;
   const structureView = useAtomValue(shownHqListNavigationAtom);
   const rowsOrgId = useAtomValue(hqNavigationAtom, (navigation) => navigation.orgId);
   const identities = useAtomValue(shownHqMateIdentitiesAtom);
@@ -587,21 +584,10 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
   const ungroupedComing = menu.ungrouped.flatMap((member) =>
     member.placement === null ? [comingMember(member)] : [],
   );
-  const makingMates = useAtomValue(menuComingAtom);
   // A listed Mate's key is its member's in the tree (`menuMateKeys`): its birth's while HQ holds
   // one, else its project's — the key its row had while HQ was making it.
   const memberKeys = menuMateKeys(menu);
   const mateKeyOf = (item: T): string => memberKeys.get(item.project.id) ?? item.project.id;
-  // Platform's own projects shown are rows to draw; hidden, a zcp container in one is no Mate. Which
-  // project is one is the tree's word: HQ names it nowhere.
-  const menuPlatform = new Set(menu.platform.map((project) => project.id));
-  const platformOnly = (candidate: T) =>
-    menuPlatform.has(candidate.project.id) && (platformProject?.(candidate) ?? false);
-  const emptyReason =
-    candidates.some((candidate) => candidate.project.hq !== undefined) ||
-    (showPlatformProjects && candidates.some(platformOnly))
-      ? undefined
-      : mateEnvironmentsEmptyReason(candidates, platformOnly);
   const mateFacts = useProjection(orgMateRows, accountOrgId, NO_MATE_ROWS);
   // Which listed projects are Mates: their rows' word (`mateRow.mate`), as every Mates list says it.
   const hasMate = useCallback(
@@ -960,34 +946,23 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
   // Until the rows below are drawn, the jump box has no menu to find in.
   jumpIndex.current = null;
 
-  // A Mate HQ is making is one to draw, whatever the listing holds yet. An application of HQ's
-  // alone is drawn only once the listing is complete: before, its Mates are still read, and a
-  // reload would paint it as a bare row the Mates' rows then replace.
-  const nothing = (complete && menuApps.length > 0) || makingMates ? undefined : emptyReason;
-
-  // Nothing to draw, and the listing may not say "none" yet: its notice, at
-  // the menu's own left edge, never an empty state it has not earned.
-  if (menuDrawsLoadingRows({ candidates, coming: makingMates, complete, reading, notice })) {
-    return <MenuSkeleton className={className} />;
-  }
-  if (nothing !== undefined && !complete) {
+  if (draw.word === "loading") return <MenuSkeleton className={className} />;
+  if (draw.word === "not-known") {
     if (notice !== null)
       return <ListingNotice className={className} notice={notice} onAct={onNoticeAct} />;
     return null;
   }
   // Its rows wait in the loading rows' place while the menu holds them (`hold`).
   if (hold) return <MenuSkeleton className={className} />;
-
-  // A whole list that draws no Mate row: the next load's loading rows stand in for none.
-  if (nothing !== undefined && rowsOrgId !== null) rememberMenuRows(rowsOrgId, 0);
-
-  // A whole list that draws no Mate: what its place offers, or nothing (`menuEmptyOffer`).
-  if (nothing !== undefined) {
+  // A whole list that draws no Mate: what its place offers, or nothing (`menuEmptyOffer`), and the
+  // next load's loading rows stand in for none.
+  if (draw.word !== "rows") {
+    if (rowsOrgId !== null) rememberMenuRows(rowsOrgId, 0);
     jumpIndex.current = EMPTY_JUMP_INDEX;
     return (
       <SidebarEmptyPlace
         className={className}
-        offer={menuEmptyOffer({ reason: nothing, state: menu.state, door: newProjectDoor })}
+        offer={menuEmptyOffer({ reason: draw.word, state: menu.state, door: newProjectDoor })}
         onNewProject={onNewProject}
       />
     );

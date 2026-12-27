@@ -11,7 +11,6 @@
 import {
   accountReadsAtom,
   MENU_LOADING,
-  menuComing,
   menuPlacedProjectIds,
   menuTree,
   shownHqListNavigationAtom,
@@ -25,22 +24,28 @@ import {
   type MenuTree,
   type MenuTreeState,
 } from "@t3tools/client-runtime/data";
-import { readMateFace, type ZeropsGroupPendingMember } from "@t3tools/client-runtime/zerops";
+import {
+  mateEnvironmentsEmptyReason,
+  readMateFace,
+  type ZeropsGroupPendingMember,
+} from "@t3tools/client-runtime/zerops";
 import { placedMenuRows, placedNames } from "@t3tools/client-runtime/zerops/hq";
-import type { CandidateRow } from "@t3tools/client-runtime/zerops/projections";
+import type { CandidateRow, CandidatesNotice } from "@t3tools/client-runtime/zerops/projections";
 import { Atom } from "effect/reactivity";
 
 import { hqPlacementsAtom } from "../state/zerops";
+import { isPlatformProject } from "./platformProjects";
 import { menuRows } from "./zeropsMenu.logic";
 
 export interface MenuRows<Row extends CandidateRow = CandidateRow> {
   /** Where HQ's word on the organization in view stands; `loading`: no row yet. */
   readonly state: MenuTreeState;
+  readonly tree: MenuTree;
   readonly rows: ReadonlyArray<Row | CandidateRow>;
 }
 
 const NO_ROWS: ReadonlyArray<CandidateRow> = [];
-const LOADING: MenuRows<never> = { state: "loading", rows: NO_ROWS };
+const LOADING: MenuRows<never> = { state: "loading", tree: MENU_LOADING, rows: NO_ROWS };
 
 /** The menu's tree of the organization in view (`menuTree`); loading with no account mounted. */
 export const menuTreeAtom = Atom.make((get): MenuTree => {
@@ -53,8 +58,65 @@ export const menuTreeStateAtom = Atom.make((get): MenuTreeState => get(menuTreeA
   Atom.withLabel("zerops:menu-tree-state"),
 );
 
-/** HQ is making a Mate the menu draws from its birth (`menuComing`): the menu has a row to draw. */
-export const menuComingAtom = Atom.make((get): boolean => menuComing(get(menuTreeAtom)));
+declare const drawn: unique symbol;
+type Word = "rows" | "loading" | "not-known" | "no-projects" | "no-mate";
+
+export type MenuDraw<T extends CandidateRow> = {
+  [W in Word]: {
+    readonly word: W;
+    readonly [drawn]: W;
+    readonly menu: MenuTree;
+    readonly candidates: ReadonlyArray<T>;
+    readonly complete: boolean;
+    readonly notice: CandidatesNotice | null;
+    readonly platformOnly: (candidate: T) => boolean;
+    readonly showPlatformProjects: boolean;
+  };
+}[Word];
+
+/**
+ * What the menu draws now. `rows`: HQ's groups and Mates (one still being made too) stand from HQ's
+ * answer, whatever Zerops has listed; `loading`: loading rows from the boot frame's until rows
+ * replace them, so a reload never empties the menu; `not-known`: nothing to draw and the listing may
+ * not say "none", so its notice or nothing; `no-projects` and `no-mate`: a whole list that holds none.
+ */
+export function menuDraw<T extends CandidateRow>(
+  menu: MenuTree,
+  input: {
+    readonly candidates: ReadonlyArray<T>;
+    readonly complete: boolean;
+    readonly reading?: boolean;
+    readonly notice?: CandidatesNotice | null;
+    readonly activeProjectId?: string | null;
+    readonly showPlatformProjects?: boolean;
+  },
+): MenuDraw<T> {
+  const { candidates, reading, notice = null, showPlatformProjects = false } = input;
+  const complete = input.complete && (menu.state === "known" || menu.state === "refused");
+  const platform = new Set(menu.platform.map((project) => project.id));
+  const platformOnly = (candidate: T) =>
+    platform.has(candidate.project.id) &&
+    isPlatformProject(candidate.project, {
+      placementKnown: menu.state === "known",
+      active: candidate.project.id === input.activeProjectId,
+    });
+  const draw = (word: Word) =>
+    ({
+      word,
+      menu,
+      candidates,
+      complete,
+      notice,
+      platformOnly,
+      showPlatformProjects,
+    }) as MenuDraw<T>;
+  if (menu.groups.length > 0 || menu.ungrouped.length > 0) return draw("rows");
+  if (showPlatformProjects && candidates.some(platformOnly)) return draw("rows");
+  const reason = mateEnvironmentsEmptyReason(candidates, platformOnly);
+  if (reason === undefined) return draw("rows");
+  if (complete) return draw(reason);
+  return draw(reading && menu.state !== "unreachable" && notice === null ? "loading" : "not-known");
+}
 
 /**
  * A Mate of the tree that no row draws, as its group draws it: its birth's id is its key from the
@@ -107,7 +169,7 @@ export function menuRowsAtom<Row extends CandidateRow>(
         listedMate: (row) => directory !== null && isListedMateProject(directory, row.project),
         gone,
       });
-      return rows === null ? LOADING : { state, rows };
+      return rows === null ? LOADING : { state, tree, rows };
     };
     if (state !== "known") return draw(NO_ROWS);
     const allPlacements = get(hqPlacementsAtom);

@@ -364,6 +364,9 @@ export function seedHqNavigation(store: AccountStore, orgId: string, seed: Seede
             ...birth,
           })),
           mates: matesListed(app),
+          ...(app.hiddenEnvironments === undefined
+            ? {}
+            : { hiddenEnvironments: app.hiddenEnvironments }),
           ...(app.operation === undefined ? {} : { operation: app.operation }),
           ...(app.places === undefined ? {} : { places: app.places }),
           ...(app.mergers === undefined ? {} : { mergers: app.mergers }),

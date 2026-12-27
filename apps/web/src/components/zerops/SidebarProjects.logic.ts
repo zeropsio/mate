@@ -4,8 +4,6 @@
  *
  * Pure: no React, no clock, no store.
  */
-import { mateEnvironmentsEmptyReason } from "@t3tools/client-runtime/zerops";
-import type { ZeropsCandidate } from "@t3tools/client-runtime/zerops/candidates";
 
 /** A reveal waiting for its row: asked for, and whether a draw has passed since. */
 export interface PendingLanding<T> {
@@ -143,24 +141,4 @@ export function opensOpenProject(input: {
 }): boolean {
   if (input.groupId === undefined) return false;
   return input.paintedFolded === undefined || input.paintedFolded !== input.conversation;
-}
-
-/**
- * Whether the menu's list draws its loading rows: nothing of its own to draw yet — no Mate being
- * made, none HQ lists, none among the projects read so far — while its listing is read and says
- * nothing of its own. They stand from the boot frame's until rows replace them: a reload never
- * empties the menu.
- */
-export function menuDrawsLoadingRows(input: {
-  readonly candidates: ReadonlyArray<ZeropsCandidate>;
-  /** HQ is making a Mate the menu draws from its birth (`menuComingAtom`). */
-  readonly coming: boolean;
-  readonly complete: boolean;
-  readonly reading: boolean;
-  readonly notice: unknown;
-}): boolean {
-  if (input.complete || !input.reading || (input.notice ?? null) !== null) return false;
-  if (input.coming) return false;
-  if (input.candidates.some((candidate) => candidate.project.hq !== undefined)) return false;
-  return mateEnvironmentsEmptyReason(input.candidates) !== undefined;
 }

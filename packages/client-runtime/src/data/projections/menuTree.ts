@@ -438,6 +438,3 @@ const NO_ASKS: ReadonlyArray<HqHiddenEnvironment> = [];
 export function menuMateVisibilities(tree: MenuTree): ReadonlyMap<string, MateVisibility> {
   return new Map(Object.entries(tree.projectVisibilities));
 }
-/** HQ is making a Mate no row draws yet: a member its birth alone holds. */
-export const menuComing = (tree: MenuTree): boolean =>
-  membersOf(tree).some((member) => member.kind === "mate" && member.placement === null);

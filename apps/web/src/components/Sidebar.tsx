@@ -42,7 +42,7 @@ import {
 
 import { useZeropsCandidates } from "../zerops/useZeropsCandidates";
 import { useMenuRows } from "../zerops/useMenuRows";
-import { menuComingAtom } from "../zerops/menuRows";
+import { menuDraw } from "../zerops/menuRows";
 import { useZeropsMateOwners } from "../zerops/useZeropsMateOwners";
 import { useZeropsSession } from "../zerops/ZeropsSessionProvider";
 import { AccountVoiceLine } from "./zerops/AccountVoiceLine";
@@ -54,23 +54,18 @@ import { useNowMs } from "../zerops/useNowMs";
 import { useOtherOrganizationsFollow } from "../zerops/otherOrganizations";
 import { SidebarHqStatus } from "./zerops/SidebarHqStatus";
 import {
-  SidebarZeropsTree,
+  SidebarMenuTree,
   type SidebarProjectFlow,
   type SidebarZeropsTreeProps,
 } from "./zerops/SidebarZeropsTree";
 import { useMatesActivity } from "../zerops/useZeropsAgentActivity";
 import { useSidebarMateActions } from "./zerops/mateActions/useSidebarMateActions";
 import { stoppedCreationsOf } from "./zerops/SidebarZeropsTree.logic";
-import { menuDrawsLoadingRows } from "./zerops/SidebarProjects.logic";
 import { overviewDoor, parseProjectsSearch } from "./zerops/projects/projectsView.logic";
 import { useViewerWaits, useWaitingNext } from "./zerops/useSidebarWaiting";
 import { waitingCountWords } from "../zerops/waiting.logic";
 import { shownInScope, useMateScope, useMineMates } from "../zerops/mateScope";
-import {
-  hqPlacementKnownAtom,
-  isPlatformProject,
-  usePlatformProjects,
-} from "../zerops/platformProjects";
+import { usePlatformProjects } from "../zerops/platformProjects";
 import { SidebarCreditLine } from "./zerops/SidebarCreditLine";
 import { SidebarNewProjectRow, SidebarProjectsRow } from "./zerops/SidebarProjectsRow";
 import { SidebarOrderButton } from "./zerops/SidebarOrderButton";
@@ -132,13 +127,7 @@ export default function Sidebar() {
   const zeropsHeld = useMemo(() => heldCandidates(zeropsListing), [zeropsListing]);
   // Until HQ's first answer no row is drawn and the menu is loading; with HQ unreachable before
   // it, none is drawn either, and the header says why (`hqOutage`).
-  const { rows: zeropsCandidates, state: zeropsMenuState } = useMenuRows(zeropsHeld.rows);
-  const zeropsMenuComplete =
-    zeropsHeld.complete && (zeropsMenuState === "known" || zeropsMenuState === "refused");
-  const zeropsMenuReading =
-    zeropsSession.organizationStatus === "selected" &&
-    !zeropsMenuComplete &&
-    zeropsMenuState !== "unreachable";
+  const { rows: zeropsCandidates, tree: zeropsMenu } = useMenuRows(zeropsHeld.rows);
   const zeropsMade = useCreations();
   const sharedBirths = useSharedBirths();
   const orgId = zeropsSession.activeOrganization?.id;
@@ -155,8 +144,6 @@ export default function Sidebar() {
     },
     [sharedBirths],
   );
-  // A Mate HQ is making is a row to draw before any project of its is listed (`menuTree`).
-  const zeropsMenuComing = useAtomValue(menuComingAtom);
   // Whose each Mate is, for the badge on the corner of its face.
   const zeropsMateOwner = useZeropsMateOwners();
   // Until the listing may say "none", the tree says what it can instead.
@@ -300,6 +287,28 @@ export default function Sidebar() {
           ? "waiting"
           : "all",
   });
+  const [zeropsPlatformProjects, setZeropsPlatformProjects] = usePlatformProjects();
+  const zeropsDraw = useMemo(
+    () =>
+      menuDraw(zeropsMenu, {
+        candidates: zeropsCandidates,
+        complete: zeropsHeld.complete,
+        reading: zeropsSession.organizationStatus === "selected",
+        notice: zeropsNotice,
+        activeProjectId: activeZeropsProjectId,
+        showPlatformProjects: zeropsPlatformProjects === "shown",
+      }),
+    [
+      zeropsMenu,
+      zeropsCandidates,
+      zeropsHeld.complete,
+      zeropsSession.organizationStatus,
+      zeropsNotice,
+      activeZeropsProjectId,
+      zeropsPlatformProjects,
+    ],
+  );
+  const { complete: zeropsMenuComplete, platformOnly: zeropsPlatformProject } = zeropsDraw;
   // While the menu is still reading, the line says nothing rather than "No projects yet".
   const zeropsHeadline = useMemo(
     () =>
@@ -344,21 +353,9 @@ export default function Sidebar() {
   const [zeropsMateScope, setZeropsMateScope] = useMateScope();
   const showEveryoneMates = useCallback(() => setZeropsMateScope("everyone"), [setZeropsMateScope]);
   const zeropsMine = useMineMates();
-  // A project only Platform holds is never one of the Mates: the tree draws it as a plain row to
-  // its page there, only once the person asked for them from the line under the list.
-  const [zeropsPlatformProjects, setZeropsPlatformProjects] = usePlatformProjects();
   const showZeropsPlatformProjects = useCallback(
     (shown: boolean) => setZeropsPlatformProjects(shown ? "shown" : "hidden"),
     [setZeropsPlatformProjects],
-  );
-  const zeropsPlacementKnown = useAtomValue(hqPlacementKnownAtom);
-  const zeropsPlatformProject = useCallback(
-    (candidate: (typeof zeropsCandidates)[number]) =>
-      isPlatformProject(candidate.project, {
-        placementKnown: zeropsPlacementKnown,
-        active: candidate.project.id === activeZeropsProjectId,
-      }),
-    [activeZeropsProjectId, zeropsPlacementKnown],
   );
   const zeropsShown = useCallback(
     (candidate: (typeof zeropsCandidates)[number]) =>
@@ -431,14 +428,7 @@ export default function Sidebar() {
       : undefined,
     enabled: zeropsSignedIn,
   });
-  const zeropsListLoading = menuDrawsLoadingRows({
-    candidates: zeropsCandidates,
-    coming: zeropsMenuComing,
-    complete: zeropsMenuComplete,
-    reading: zeropsMenuReading,
-    notice: zeropsNotice,
-  });
-  const zeropsListHeld = useZeropsListHeld({ zeropsListLoading });
+  const zeropsListHeld = useZeropsListHeld({ zeropsListLoading: zeropsDraw.word === "loading" });
   // The words of the rail's count: the rail covered by the open menu keeps its last drawing
   // (`SidebarStage`) until they change, so its count never names what no longer waits.
   const zeropsRailWaits = useMemo(
@@ -599,17 +589,14 @@ export default function Sidebar() {
       >
         <SidebarGroup variant="list">
           {zeropsSignedIn && !zeropsFirstRun ? (
-            <SidebarZeropsTree
+            <SidebarMenuTree
               hold={zeropsListHeld}
               onShowEveryone={zeropsMateScope === "mine" ? showEveryoneMates : undefined}
               activeProjectId={activeZeropsProjectId}
               activeSettings={activeSettings}
               activeProjectResolving={activeZeropsProjectResolving}
               activeConversation={activeZeropsConversation}
-              candidates={zeropsListed}
-              complete={zeropsMenuComplete}
-              notice={zeropsNotice}
-              reading={zeropsMenuReading}
+              draw={zeropsDraw}
               onNoticeAct={onZeropsNoticeAct}
               getComing={zeropsListedComing}
               onOpenComing={openComingMate}
@@ -626,8 +613,6 @@ export default function Sidebar() {
               stoppedCreations={stoppedCreations}
               shown={zeropsShown}
               scope={zeropsMateScope}
-              platformProject={zeropsPlatformProject}
-              showPlatformProjects={zeropsPlatformProjects === "shown"}
               onShowPlatformProjects={showZeropsPlatformProjects}
               timestampFormat={timestampFormat}
               onOpenGroup={openGroup}
