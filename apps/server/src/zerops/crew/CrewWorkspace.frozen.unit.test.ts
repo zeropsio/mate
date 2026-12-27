@@ -138,14 +138,16 @@ it.effect(
     }),
 );
 
-// witness: apps/server/src/zerops/crew/CrewWorkspace.ts | 2>&1)" ]; then :\n` → 2>&1)" ]; then printf 'missing\\t%s\\n' ${shellQuote(row.lane)}\n`
+// witness: apps/server/src/zerops/crew/CrewWorkspace.ts | printf 'unread\\t%s\\n' ${shellQuote(row.lane)} → printf 'missing\\t%s\\n' ${shellQuote(row.lane)}
 it.effect(
-  "CM-UNREADRECOVER: A branch git can't read is no lost branch as a host's copies are brought back; breaks: one broken branch, and no other copy of the host comes back",
+  "CM-UNREADRECOVER: A branch git can't read is named as a host's copies are brought back and stops none of the others; breaks: one broken branch, and no other copy of the host comes back, or nobody hears of the broken one",
   () =>
     Effect.gen(function* () {
-      const { workspace, scripts } = yield* overOneCopy("");
+      const { workspace, scripts } = yield* overOneCopy("unread\tbackend\n");
       const recovered = yield* workspace.recover("appdev", "one", [{ handle: "backend" }] as never);
-      expect(scripts[0]).toMatch(/elif \[ -n "\$\(.*for-each-ref.*2>&1\)" \]; then :\nelse/);
-      expect(recovered._tag).toBe("recovered");
+      expect(scripts[0]).toMatch(
+        /elif \[ -n "\$\(.*for-each-ref.*2>&1\)" \]; then printf 'unread\\t/,
+      );
+      expect(recovered).toMatchObject({ _tag: "recovered", unread: ["backend"] });
     }),
 );

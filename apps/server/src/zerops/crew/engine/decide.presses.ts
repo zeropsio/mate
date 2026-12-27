@@ -47,6 +47,7 @@ import {
   changedSince,
   ownsTask,
   plannedFor,
+  isCopyUnread,
 } from "./state.ts";
 import {
   busyWords,
@@ -1043,6 +1044,15 @@ const takeOffCrew = (b: Builder, member: MemberRecord, discardUnlanded: boolean)
   );
 };
 
+/**
+ * Whether Remove crew's question named a builder's work (`crewWorkDroppedWithCrew`): a piece not
+ * finished, commits not landed, or a copy the crew can't read.
+ */
+const holdsNamedWork = (b: Builder, member: MemberRecord): boolean =>
+  (member.lane?.stats?.ahead ?? 0) > 0 ||
+  isCopyUnread(b.state, member.handle) ||
+  tasksOf(b.state, member.handle).some((task) => !CREW_FINISHED_TASK_STATES.has(task.state));
+
 const removeCrew = (b: Builder, discardUnlanded: boolean): void => {
   if (runFrom(b.state.run) !== "none") {
     throw wrongState("the crew is working on its own: stop it first");
@@ -1059,12 +1069,14 @@ const removeCrew = (b: Builder, discardUnlanded: boolean): void => {
     } catch (error) {
       if (!(error instanceof Rejected) || error.reason !== "unlanded-commits") throw error;
       unlanded.push(
-        `${error.detail}: land it, or remove ${member.displayName} from the crew to decide about it`,
+        `${error.detail}: ${isCopyUnread(b.state, member.handle) ? "" : "land it, or "}remove ${member.displayName} from the crew to decide about it`,
       );
     }
   }
   if (unlanded.length > 0) throw new Rejected("unlanded-commits", unlanded.join(". "));
-  for (const member of members) takeOffCrew(b, member, discardUnlanded);
+  // A yes to dropping one builder's work is no yes to another's: the question named only these.
+  for (const member of members)
+    takeOffCrew(b, member, discardUnlanded && holdsNamedWork(b, member));
   for (const id of Object.keys(b.state.wakes)) {
     b.emit({ _tag: "WakeCancelled", wakeId: WakeId.make(id), reason: "the crew was removed" });
   }

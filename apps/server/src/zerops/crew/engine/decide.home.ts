@@ -22,6 +22,7 @@ import {
   isFree,
   isWorking,
   isAtWork,
+  isCopyUnread,
   membersInOrder,
   openTaskOf,
   personStopped,
@@ -242,8 +243,14 @@ export const requireRemovable = (
 ): void => {
   const input = b.envelope.input;
   const gone = input._tag === "Press" && input.door.endedCopies?.includes(member.handle);
-  if ((member.lane?.stats?.ahead ?? 0) > 0 && !discardUnlanded && !gone) {
-    throw new Rejected("unlanded-commits", `${member.displayName}'s copy has work not landed yet`);
+  const unread = isCopyUnread(b.state, member.handle);
+  if ((unread || (member.lane?.stats?.ahead ?? 0) > 0) && !discardUnlanded && !gone) {
+    throw new Rejected(
+      "unlanded-commits",
+      unread
+        ? `${member.displayName}'s copy can't be read, so what it holds isn't known`
+        : `${member.displayName}'s copy has work not landed yet`,
+    );
   }
   requireBetweenTurns(b, member);
   requireFreeCopy(b, member.handle);

@@ -852,10 +852,10 @@ export const make = Effect.gen(function* () {
   /**
    * A task's run that ended done since this Mate began — no question, nothing more of it on or
    * due, no other conversation at work that may have changed its working copies — with work on
-   * them never delivered, or not to be read (`ZeropsWorkingCopy.undelivered`; new files only where the task's work
+   * them never delivered (`ZeropsWorkingCopy.undelivered`; new files only where the task's work
    * started on them clean): its agent is told once per task, in the same session, to deliver it
    * or say why not, and the task works on. A task run ending so after that word ends the task
-   * saying where its work was left. A run whose working copies hold nothing undelivered (a
+   * saying where its work was left; a working copy not to be read is only said there. A run whose working copies hold nothing undelivered (a
    * question answered) ends as it did. A run stopped — by people, its limit, or at a word in the
    * Mate — is read so too, its agent told nothing: the task's end says where its work was left,
    * and the next task's working copies keep it (`ZeropsWorkingCopy.hold`). Each end read once; the
@@ -901,7 +901,8 @@ export const make = Effect.gen(function* () {
       if (work.where.length === 0 && work.unread.length === 0) return view;
       const left = () =>
         ledger.update(taskId, (kept) => ({ ...kept, undelivered: { run: ended.id, ...work } }));
-      if (stopped || entry?.nudgeRun !== undefined) {
+      // A working copy git can't read is only said: no word to the agent makes a service answer.
+      if (stopped || work.where.length === 0 || entry?.nudgeRun !== undefined) {
         yield* left();
         yield* Effect.logInfo("zerops tasks: a task ended with its work undelivered", work);
         return view;

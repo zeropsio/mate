@@ -273,6 +273,8 @@ export type RecoverOutcome =
       /** Lanes whose directory was added back (and set up again). */
       readonly readded: ReadonlyArray<string>;
       readonly setups: Readonly<Record<string, CheckOutcome>>;
+      /** Lanes whose branch git can't read: not brought back. */
+      readonly unread: ReadonlyArray<string>;
     }
   | {
       readonly _tag: "lost";
@@ -905,8 +907,8 @@ export const make = Effect.gen(function* () {
                 `  dir=0; ${laneStands(seatOfLane(row))} && dir=1\n` +
                 `  kept=1; [ -z ${recorded} ] || ${git("integration", ["merge-base", "--is-ancestor", row.recordedTip ?? "", shellVariable("tip")])} 2>/dev/null || kept=0\n` +
                 `  printf 'lane\\t%s\\t%s\\t%s\\t%s\\n' ${shellQuote(row.lane)} "$dir" "$kept" "$(${git("integration", ["log", "-1", "--format=%cI", shellVariable("tip")])})"\n` +
-                // A branch git can't read is no loss yet: its own sweep says so, the others come back.
-                `elif [ -n "$(${git("integration", ["for-each-ref", branch])} 2>&1)" ]; then :\n` +
+                // A branch git can't read is no reason to leave the others gone: it is named apart.
+                `elif [ -n "$(${git("integration", ["for-each-ref", branch])} 2>&1)" ]; then printf 'unread\\t%s\\n' ${shellQuote(row.lane)}\n` +
                 `else\n` +
                 `  printf 'missing\\t%s\\n' ${shellQuote(row.lane)}\n` +
                 `fi\n`
@@ -955,7 +957,12 @@ export const make = Effect.gen(function* () {
         }
       }
       yield* setFrozen(host, crew, null);
-      return { _tag: "recovered", readded, setups } satisfies RecoverOutcome;
+      return {
+        _tag: "recovered",
+        readded,
+        setups,
+        unread: fieldsOf(out, "unread"),
+      } satisfies RecoverOutcome;
     });
 
   const sweep: CrewWorkspaceService["sweep"] = (host, crew, checked = new Set()) =>

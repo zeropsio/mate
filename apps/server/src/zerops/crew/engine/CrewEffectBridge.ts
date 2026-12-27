@@ -62,6 +62,7 @@ import {
   settleError,
   copyUnreadable,
   sweepHostGone,
+  sweptUnrecorded,
   type AppRunPayload,
   type AppStopPayload,
   type AppRunValue,
@@ -221,6 +222,8 @@ const lossesOf = (value: RecoverValue, crew: string): ReadonlyArray<string> => {
       ];
     case "landings-lost":
       return value.landings.map((landing) => `landing of ${landing.title}`);
+    case "recovered":
+      return value.unread.map((handle) => `${laneBranch({ crew, handle })}, which git can't read`);
     default:
       return [];
   }
@@ -785,7 +788,9 @@ export const makeCrewEngineEffectHandlers = Effect.gen(function* () {
         }),
       verdict: (value, asked, row): Effect.Effect<Verdict<"crew.sweep">> => {
         const copy = value.lanes.find((lane) => lane.handle === asked.handle);
-        if (copy === undefined) return Effect.succeed({ swept: false });
+        // The crew has no record of it to sweep by, yet it may stand: whether it reads is told.
+        if (copy === undefined)
+          return sweptUnrecorded(shell, asked.host, laneKey(row, asked.handle));
         const found =
           copy._tag === "committed"
             ? ({ _tag: "committed", commit: copy.tip, paths: copy.saved } as const)

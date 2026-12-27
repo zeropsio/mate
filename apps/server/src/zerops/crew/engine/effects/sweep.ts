@@ -67,6 +67,17 @@ export const copyReads = (shell: CrewShellService, host: string, seat: CrewSeat)
   ).pipe(Effect.as(true), Effect.catchTags({ CrewGitError: () => Effect.succeed(false) }));
 };
 
+/** A copy the crew has no record of to sweep by: only whether it reads, so a need about it can go. */
+export const sweptUnrecorded = (shell: CrewShellService, host: string, seat: CrewSeat) =>
+  copyReads(shell, host, seat).pipe(
+    Effect.map((reads) => ({
+      swept: false,
+      copy: reads ? ({ _tag: "clean" } as const) : ({ _tag: "unread", cause: "git" } as const),
+    })),
+    // No answer is no read of it: the need stands and the copy is looked at again.
+    Effect.catchTags({ CrewShellError: () => Effect.succeed({ swept: false }) }),
+  );
+
 /** The try (about 15 s after the first) from which a boot no longer waits for a mount to come up. */
 const MOUNTS_UP_BY_TRY = 5;
 

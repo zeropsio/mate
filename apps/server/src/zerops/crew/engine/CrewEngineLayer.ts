@@ -182,6 +182,7 @@ import {
   diffSourceOf,
   type CrewState,
   type MemberRecord,
+  isCopyUnread,
 } from "./state.ts";
 
 /** The press starts a run now, or waits for its turn: a start, and a new crew's first run. */
@@ -1603,7 +1604,7 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
             const checkGone = membersInOrder(current).filter(
               (member) =>
                 member.pool !== null &&
-                (member.lane?.stats?.ahead ?? 0) > 0 &&
+                ((member.lane?.stats?.ahead ?? 0) > 0 || isCopyUnread(current, member.handle)) &&
                 ((press._tag === "removeCrew" && press.discardUnlanded !== true) ||
                   (press._tag === "removeCrewmate"
                     ? press.handle === member.handle && !press.discardUnlanded

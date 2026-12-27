@@ -5,7 +5,14 @@ import type { ZeropsRepositories } from "../../../ZeropsRepositorySource.ts";
 import { CrewShell } from "../../CrewShell.ts";
 import { CrewStore } from "../../CrewStore.ts";
 import { CrewWorkspace, type SweepLane } from "../../CrewWorkspace.ts";
-import { copyReads, copyUnreadable, makeSweep, SWEEP_SUBJECT, sweepHostGone } from "./sweep.ts";
+import {
+  copyReads,
+  copyUnreadable,
+  makeSweep,
+  SWEEP_SUBJECT,
+  sweepHostGone,
+  sweptUnrecorded,
+} from "./sweep.ts";
 
 const mounts = (hosts: ReadonlyArray<string>, limitations?: ReadonlyArray<string>) =>
   ({
@@ -109,5 +116,25 @@ it.effect(
         );
       expect([yield* looked(0), yield* looked(128)]).toEqual([true, false]);
       expect(scripts[0]).not.toMatch(/commit|mktemp|gitdir|add/u);
+    }),
+);
+
+// witness: apps/server/src/zerops/crew/engine/effects/sweep.ts | copy: reads ? ({ _tag: "clean" } as const) → copy: !reads ? ({ _tag: "clean" } as const)
+it.effect(
+  "CE-UNRECORDED: A copy the crew has no record of is told as reading or not; breaks: once its lease is back, the need about it stands for good and Try again changes nothing",
+  () =>
+    Effect.gen(function* () {
+      const told = (code: number) =>
+        Effect.map(
+          sweptUnrecorded(
+            {
+              run: () => Effect.succeed({ stdout: "", stderr: "", code, timedOut: false }),
+            } as never,
+            "tinypool-1",
+            { crew: "main", handle: "pip" } as never,
+          ),
+          (told) => ("copy" in told ? told.copy._tag : undefined),
+        );
+      expect([yield* told(0), yield* told(128)]).toEqual(["clean", "unread"]);
     }),
 );

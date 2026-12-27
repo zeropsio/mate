@@ -78,7 +78,11 @@ export const makeCopyGiveBack = Effect.gen(function* () {
         if (releasing !== undefined) {
           const result = yield* releasing;
           if (result.outcome === "failed")
-            return done({ _tag: "lease-kept", reason: result.reason, copyStands: needsCleanup });
+            return done({
+              _tag: "lease-kept",
+              reason: result.reason,
+              copyStands: needsCleanup || unmounted,
+            });
           if (result.outcome === "refused") {
             const reason = result.leases
               .map(({ lease, unsaved }) => [lease, ...unsaved.files, ...unsaved.commits].join(" "))
@@ -86,7 +90,7 @@ export const makeCopyGiveBack = Effect.gen(function* () {
             const files = result.leases.flatMap(({ unsaved }) => unsaved.files);
             return done({
               _tag: "lease-kept",
-              copyStands: needsCleanup,
+              copyStands: needsCleanup || unmounted,
               reason: asked.lease ? reason.replaceAll(asked.lease.id, "[lease id]") : reason,
               unsaved: {
                 files: files.length,

@@ -7623,6 +7623,28 @@ it("CD-UNREADONCE: A copy the crew can't read is one need however often the Mate
   expect(needs(w)).toEqual([]);
 });
 
+// witness: apps/server/src/zerops/crew/engine/decide.presses.ts | takeOffCrew(b, member, discardUnlanded && holdsNamedWork(b, member)); → takeOffCrew(b, member, discardUnlanded);
+it("CD-UNREADREMOVE: A copy the crew can't read holds its crewmate's removal until a person lets it go, and Remove crew lets go only the builders its question named; breaks: a yes to one builder's copy deletes another's unsaved files", () => {
+  const unread = () => {
+    const w = new CrewWorld();
+    w.apply(home(writer("backend"), writer("frontend")));
+    restarted(w, 2);
+    w.settle("crew.sweep", "frontend", { swept: false, copy: { _tag: "clean" } });
+    w.settle("crew.sweep", "backend", COPY_UNMOUNTED);
+    return w;
+  };
+  const one = unread();
+  one.press({ _tag: "removeCrewmate", handle: "backend", discardUnlanded: false });
+  expect(one.rejection()).toBe("unlanded-commits");
+  const all = unread();
+  all.press({ _tag: "removeCrew" });
+  expect(all.rejection()).toBe("unlanded-commits");
+  all.press({ _tag: "removeCrew", discardUnlanded: true });
+  expect(
+    ["backend", "frontend"].map((handle) => all.pending("crew.lane.remove", handle)?.payload),
+  ).toMatchObject([{ discardUnlanded: true }, { discardUnlanded: false }]);
+});
+
 // witness: apps/server/src/zerops/crew/engine/decide.host.ts |     if (isOldSweepRow(b.state, row.id)) b.emit({ _tag: "AttentionCleared", id: row.id }); →     continue;
 it("CD-OLDSWEEPROWS: The needs an earlier Mate raised anew at each restart leave at the Mate's own start; breaks: hundreds of the same need stand until a person presses each", () => {
   const w = new CrewWorld();

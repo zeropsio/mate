@@ -893,6 +893,10 @@ export const isCopyUnreadRow = (id: string): boolean => id.startsWith(copyUnread
 export const isOldSweepRow = (state: Pick<CrewState, "ownerId">, id: string): boolean =>
   id.startsWith(`${state.ownerId}/e/crew.sweep/`);
 
+/** Whether a crewmate's row says its copy can't be read: it may hold work, however little it is known to. */
+export const isCopyUnread = (state: Pick<CrewState, "attention">, handle: string): boolean =>
+  state.attention.some((row) => row.id === copyUnreadRowId(handle));
+
 /**
  * The writers whose copy the crew can't read and may read again now: nothing runs in it, and no
  * redeploy holds its host (its end sweeps the copy).
@@ -902,7 +906,7 @@ export const unreadCopies = (state: CrewState): ReadonlyArray<MemberRecord & { h
     (member): member is MemberRecord & { host: string } =>
       member.host !== null &&
       (member.lane?.state === "ready" || member.lane?.state === "kept") &&
-      state.attention.some((row) => row.id === copyUnreadRowId(member.handle)) &&
+      isCopyUnread(state, member.handle) &&
       isFree(state, member.handle) &&
       !hostFrozen(state, member.host),
   );

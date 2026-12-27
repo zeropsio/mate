@@ -268,9 +268,11 @@ export const make = Effect.gen(function* () {
     return Effect.gen(function* () {
       // A working copy of no repository on HQ's git delivers nowhere: a dev service with no
       // repository yet, or one with no `origin` (git's own exit for a remote it does not have).
-      const stands = yield* fileSystem
-        .exists(`${repository.mountPath}/.git`)
-        .pipe(Effect.match({ onFailure: () => true, onSuccess: (there) => there }));
+      const stands = yield* fileSystem.exists(`${repository.mountPath}/.git`).pipe(
+        // A mount that doesn't answer says nothing: the git below is bounded too, and says so.
+        Effect.timeout(STEP_TIMEOUT_MS),
+        Effect.match({ onFailure: () => true, onSuccess: (there) => there }),
+      );
       if (!stands) return "nothing" as const;
       const origin = yield* git(["remote", "get-url", "origin"]);
       if (origin.code === NO_SUCH_REMOTE) return "nothing" as const;

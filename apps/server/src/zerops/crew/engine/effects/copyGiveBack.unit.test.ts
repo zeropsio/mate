@@ -97,5 +97,7 @@ it.effect(
         yield* steps({ outcome: "failed", reason: "no answer" }),
         yield* steps({ outcome: "released" }),
       ]).toEqual([["zcp"], ["zcp", "row"]]);
+      const kept = yield* givingBack({ outcome: "failed", reason: "no answer" }, false, false);
+      expect(kept.outcome).toMatchObject({ _tag: "lease-kept", copyStands: true });
     }),
 );
