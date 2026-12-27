@@ -60,7 +60,8 @@ import {
   type PlaceLine as PlaceLineData,
   stageRemovingLine,
 } from "./projectCard.logic";
-import { NeedsYouWait, WaitRow, type OpenMateIn } from "./NeedsYouWait";
+import { NeedsYouWait, type OpenMateIn } from "./NeedsYouWait";
+import { WaitRow } from "./WaitRow";
 import { usePlaceFix } from "./usePlaceFix";
 import { placePageLocation } from "../../settingsNext/settingsNext.logic";
 import { useStagesBeingRemoved } from "../system/useStagesBeingRemoved";

@@ -12,10 +12,12 @@ export function validateUsageSearch(raw: Record<string, unknown>) {
   const app = presentString(raw.app);
   const project = app === undefined ? presentString(raw.project) : undefined;
   const mate = presentString(raw.mate);
+  const voice = raw.view === "voice";
   return {
     ...(person === undefined ? {} : { person }),
     ...(app === undefined ? {} : { app }),
     ...(project === undefined ? {} : { project }),
     ...(mate === undefined ? {} : { mate: EnvironmentId.make(mate) }),
+    ...(voice ? { view: "voice" as const } : {}),
   };
 }

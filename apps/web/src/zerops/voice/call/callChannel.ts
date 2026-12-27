@@ -16,6 +16,7 @@ import {
   type CallCounts,
   type CallEnding,
   type CallEvent,
+  type CallFigures,
   type CallHands,
   type CallNews,
   endingOf,
@@ -192,6 +193,8 @@ export interface CallChannel {
   readonly left: () => CallLeft;
   /** The call in numbers, so far. */
   readonly counts: () => CallCounts;
+  /** What it costs, so far: each only grows. */
+  readonly figures: () => CallFigures;
 }
 
 export function callChannel({
@@ -315,7 +318,7 @@ export function callChannel({
   let tellTimer: (() => void) | undefined;
   let toldAt = -Infinity;
 
-  // The call in numbers, for the Mate's log.
+  // The call in numbers, for HQ's log and its bill.
   const born = clock.now();
   const counted = {
     handOvers: 0,
@@ -332,7 +335,10 @@ export function callChannel({
     tokensCached: 0,
     tokensOut: 0,
   };
+  /** Tokens written to OpenAI's cache, a part of what went in. */
+  let tokensWritten = 0;
   let connectedMs: number | null = null;
+  let goneAt: number | null = null;
   let firstSoundMs: number | null = null;
   let seconds: number | null = null;
   let lefts: ReadonlyArray<Left> = [];
@@ -879,6 +885,7 @@ export function callChannel({
           const usage = jsonOf(jsonOf(inner.response).usage);
           counted.tokensIn += numberOf(usage.input_tokens) ?? 0;
           counted.tokensCached += numberOf(jsonOf(usage.input_tokens_details).cached_tokens) ?? 0;
+          tokensWritten += numberOf(jsonOf(usage.input_tokens_details).cache_write_tokens) ?? 0;
           counted.tokensOut += numberOf(usage.output_tokens) ?? 0;
           const was = thinks();
           answered(handOver);
@@ -1002,6 +1009,7 @@ export function callChannel({
       flush();
     },
     lost: () => {
+      goneAt ??= clock.now();
       gone = true;
       closed();
     },
@@ -1016,6 +1024,17 @@ export function callChannel({
         ...(leavesNow === null ? [] : [{ text: leavesNow, sure: false }]),
       ].slice(-ORDERS_KEPT),
       asked: askedAloud,
+    }),
+    figures: () => ({
+      // OpenAI's own count comes only as it closes the session.
+      seconds: Math.ceil(
+        seconds ??
+          (connectedMs === null ? 0 : ((goneAt ?? clock.now()) - born - connectedMs) / 1000),
+      ),
+      tokensIn: counted.tokensIn,
+      tokensCached: counted.tokensCached,
+      tokensWritten,
+      tokensOut: counted.tokensOut,
     }),
     counts: () => ({
       ...counted,

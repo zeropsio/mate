@@ -8,7 +8,7 @@ import { loadDoorEnvironmentCount } from "./-doorEnvironments";
 import { validateUsageSearch } from "./-usageSearch";
 
 function UsageRoute() {
-  const { person, app, project, mate } = Route.useSearch();
+  const { person, app, project, mate, view } = Route.useSearch();
   const scope: UsageScope = { person, project: app, legacyProject: project, mate };
   const navigate = useNavigate({ from: "/usage" });
   const changeScope = useCallback(
@@ -24,7 +24,7 @@ function UsageRoute() {
     },
     [navigate],
   );
-  return <UsagePage scope={scope} onScopeChange={changeScope} />;
+  return <UsagePage scope={scope} onScopeChange={changeScope} opensVoice={view === "voice"} />;
 }
 
 export const Route = createFileRoute("/usage")({

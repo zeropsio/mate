@@ -4,6 +4,7 @@
  * or the conversation itself.
  */
 import type { VoiceCallTrace, VoiceLimit, VoiceRefusal } from "@t3tools/contracts";
+import type { HqVoiceCallReport } from "@t3tools/shared/hqVoice";
 
 import type { CallLevels } from "./callFigure";
 import type { CallConversation } from "./callHands";
@@ -16,7 +17,6 @@ export type CallEnding =
   | "not-left"
   | "microphone-blocked"
   | "microphone-missing"
-  | "no-language"
   | "key-refused"
   | "key-not-allowed"
   /** Credit or a limit is spent, and OpenAI did not say which; beside it, the one it named. */
@@ -39,14 +39,13 @@ export type CallEnding =
 const ENDINGS: Record<VoiceRefusal, CallEnding> = {
   "no-key": "key-removed",
   "not-yours": "key-removed",
-  "no-language": "no-language",
   "key-refused": "key-refused",
   "model-refused": "key-not-allowed",
   "no-credit": "no-credit",
   "too-busy": "openai-busy",
   "openai-failed": "openai-failed",
-  "storage-failed": "openai-failed",
   moved: "moved",
+  "key-removed": "key-removed",
   longest: "longest",
 };
 
@@ -205,3 +204,6 @@ export type ConnectCall = (
 
 /** A call in numbers, as its line counted it. */
 export type CallCounts = Omit<VoiceCallTrace, "why">;
+
+/** What a call costs, so far. */
+export type CallFigures = Omit<HqVoiceCallReport, "trace">;

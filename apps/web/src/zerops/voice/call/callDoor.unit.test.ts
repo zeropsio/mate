@@ -127,7 +127,7 @@ it("VCH-DOOR: Everything a call sends to OpenAI goes out by one door, masked and
 });
 
 // witness: apps/web/src/zerops/voice/call/callDoor.ts | ...told(facts, VOICE_CALL_FACT_MAX_CHARS), → ...facts,
-it("VCH-OPENING: What a call is opened with is masked and cut to what the Mate takes, and only the browser's offer goes as it is; breaks: a long question refuses the call, or a secret in it reaches OpenAI", () => {
+it("VCH-OPENING: What a call is opened with is masked and cut to what the Mate takes; breaks: a long question refuses the call, or a secret in it reaches OpenAI", () => {
   const work: WorkNow = {
     ...NOT_BEGUN,
     messages: [LONG, LEAK].map((text, index) => ({
@@ -150,17 +150,14 @@ it("VCH-OPENING: What a call is opened with is masked and cut to what the Mate t
       optional: false,
     },
   };
-  const offer = `v=0 password=${"o".repeat(3_000)}`;
-  const who = { mateName: LONG, personName: LEAK, projectName: LEAK, known: [LEAK] };
-  const {
-    offer: given,
-    names,
-    mateName,
-    messages,
-    waits,
-    ...rest
-  } = openingOf(offer, who, work, 0);
-  expect(given).toBe(offer);
+  const who = {
+    language: "cs",
+    mateName: LONG,
+    personName: LEAK,
+    projectName: LEAK,
+    known: [LEAK],
+  } as const;
+  const { names, mateName, messages, waits, ...rest } = openingOf(who, work, 0);
   expect(JSON.stringify({ names, mateName, messages, waits, rest })).not.toContain(SECRET);
   expect(waits).toHaveLength(VOICE_CALL_FACT_MAX_CHARS);
   expect(mateName).toHaveLength(VOICE_NAME_MAX_CHARS);
@@ -237,8 +234,14 @@ it("VCH-NEVEROUT: Terminal output, data, a file's lines, a tool's result, a comm
   expect(asking.waits?.kind).toBe("press");
   expect(failed.runs[0]?.end?.kind).toBe("failed");
 
-  const who = { mateName: "Nova", personName: undefined, projectName: undefined, known: [] };
-  const opened = [asking, failed].map((work) => openingOf("v=0", who, work, 0));
+  const who = {
+    language: "cs",
+    mateName: "Nova",
+    personName: undefined,
+    projectName: undefined,
+    known: [],
+  } as const;
+  const opened = [asking, failed].map((work) => openingOf(who, work, 0));
   const { door, sent, opens } = line();
   opens();
   for (const work of [asking, failed]) {
@@ -259,7 +262,7 @@ it("VCH-NEVEROUT: Terminal output, data, a file's lines, a tool's result, a comm
   expect(out).not.toMatch(/harbour|nineteen/u);
 });
 
-// witness: apps/web/src/zerops/voice/call/useCallLine.ts | input: openingOf( → input: ((offer: string, ..._: ReadonlyArray<unknown>) => ({ offer, mateName: "", names: [], messages: [] }))(
+// witness: apps/web/src/zerops/voice/call/useCallLine.ts | input: openingOf( → input: ((..._: ReadonlyArray<unknown>) => ({ language: "en" as const, mateName: "", names: [], messages: [] }))(
 it("VCH-ONEDOOR: Nothing in a call but its door holds the line to OpenAI or opens a session with its own words; breaks: something new is sent past the masking", () => {
   const sources = import.meta.glob<string>("../**/*.{ts,tsx}", {
     query: "?raw",
@@ -270,8 +273,9 @@ it("VCH-ONEDOOR: Nothing in a call but its door holds the line to OpenAI or open
   const using = (what: RegExp) =>
     code.filter(([, text]) => what.test(text)).map(([path]) => path.replace(/^.*\//u, ""));
   expect(using(/createDataChannel|RTCDataChannel|datachannel/u)).toEqual(["callDoor.ts"]);
-  expect(using(/\bopenCall\(/u)).toEqual(["useCallLine.ts"]);
-  expect(using(/\bopenCall\(\{\s*environmentId,\s*input: openingOf\(/u)).toEqual([
+  expect(using(/\bopenVoiceCall\(/u)).toEqual(["useCallLine.ts"]);
+  expect(using(/\bvoiceEnvironment\.callSession\b/u)).toEqual(["useCallLine.ts"]);
+  expect(using(/\bsessionOf\(\{\s*environmentId,\s*input: openingOf\(/u)).toEqual([
     "useCallLine.ts",
   ]);
 });

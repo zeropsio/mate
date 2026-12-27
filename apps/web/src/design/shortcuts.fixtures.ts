@@ -75,6 +75,7 @@ export const ROWS: ReadonlyArray<KeybindingRow> = [
   row("modelPicker.previousProvider", ["mod", "shift", "arrowup"]),
   row("usage.cost", ["c"]),
   row("usage.tokens", ["t"]),
+  row("usage.voice", ["v"]),
   row("usage.limits", ["l"]),
   row("usage.period.day", ["mod", "shift", "1"]),
   row("usage.period.week", ["mod", "shift", "2"]),

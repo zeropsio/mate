@@ -11,7 +11,10 @@ import { useNavigate } from "@tanstack/react-router";
 import { Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { appLazy } from "~/lib/appChunks";
-import { cn } from "~/lib/utils";
+import { VoiceAskWait, VoiceKeyWait } from "~/components/voice/VoiceWaits";
+import { organizationVoiceLink } from "~/components/voice/voicePlaces";
+import { useVoicePresses, useVoiceStanding } from "~/zerops/voice/useVoice";
+import { useVoiceOrganization } from "~/zerops/voice/useVoicePages";
 import { useInstallationAccept } from "~/zerops/useInstallationAccept";
 import { useOldKeyDelete } from "~/zerops/useOldKeyDelete";
 import { useTaskMarkDone, useTaskReply } from "~/zerops/useTaskSession";
@@ -37,7 +40,6 @@ import {
 import { fixRequest, type NeedsYouAct } from "~/zerops/waitingKinds";
 
 import { Button } from "../../ui/button";
-import { Card } from "../../ui/card";
 import { Failure } from "../../ui/failure";
 import { Spinner } from "../../ui/spinner";
 import { Text } from "../../ui/text";
@@ -46,6 +48,7 @@ import { namesOriginReturn } from "../github/githubReturn";
 import { ActButton, ActSaid } from "../AskPeople";
 import { CardWaitFace } from "./CardWaitFace";
 import { OpenConversation } from "./OpenConversation";
+import { WaitRow } from "./WaitRow";
 
 // What a row opens to draws Markdown and the editor, which no first screen needs: a plain import
 // here puts them in the start-up script, and the build refuses it (`scripts/startupScript.ts`).
@@ -85,59 +88,6 @@ const conversationAsking = ({ environmentId, threadId }: WaitingMateItem["mate"]
   environmentId,
 });
 
-/**
- * One wait, a row on the card's own ground inside the callout: who wants it, a sentence, its one
- * verb; a narrow card puts the verb under the sentence, and `stacked` always does, for two presses
- * would leave the sentence no room beside them. What it opens to stands under them, its
- * sentence then whole, as `whole` always has it.
- */
-export function WaitRow({
-  waitKey,
-  face,
-  text,
-  verb,
-  stacked = false,
-  whole = false,
-  children,
-}: {
-  readonly waitKey: string;
-  readonly face: ReactNode;
-  readonly text: string;
-  readonly verb: ReactNode;
-  readonly stacked?: boolean;
-  readonly whole?: boolean;
-  readonly children?: ReactNode;
-}) {
-  return (
-    <Card data-zerops-wait={waitKey} size="rows" variant="flat">
-      <div
-        className={cn(
-          "grid gap-x-2",
-          stacked
-            ? "grid-cols-[24px_minmax(0,1fr)] items-start gap-y-1.5"
-            : "grid-cols-[24px_minmax(0,1fr)_auto] items-center @max-[17rem]/waits:grid-cols-[24px_minmax(0,1fr)] @max-[17rem]/waits:items-start @max-[17rem]/waits:gap-y-1.5",
-        )}
-      >
-        <span
-          aria-hidden="true"
-          className="grid size-6 place-items-center rounded-control text-primary"
-        >
-          {face}
-        </span>
-        <span
-          className={cn("text-body leading-4.75", !whole && children == null && "line-clamp-3")}
-        >
-          {text}
-        </span>
-        <span className={cn("flex", stacked ? "col-start-2" : "@max-[17rem]/waits:col-start-2")}>
-          {verb}
-        </span>
-        {children}
-      </div>
-    </Card>
-  );
-}
-
 /** A Needs you entry as its project's card draws it, with its press and what that opens. */
 export function NeedsYouWait({
   entry,
@@ -171,6 +121,10 @@ export function NeedsYouWait({
     return <OldKeyWait entry={entry} oldKey={entry.item.oldKey} />;
   if (entry.kind === "one" && entry.item.kind === "installation" && !entry.item.unclear)
     return <InstallationWait entry={entry} installationId={entry.item.installationId} />;
+  if (entry.kind === "one" && entry.item.kind === "voice-ask")
+    return <VoiceAsked entry={entry} names={entry.item.people.map(({ called }) => called)} />;
+  if (entry.kind === "one" && entry.item.kind === "voice-key")
+    return <VoiceKeyBroken entry={entry} need={entry.item.need} />;
   return (
     <WaitRow
       face={<CardWaitFace wait={entry} />}
@@ -349,6 +303,45 @@ function OldKeyWait({
   );
 }
 
+/** Who asks for voice: the page that turns it on for everyone, or Not now to all of them. */
+function VoiceAsked({
+  entry,
+  names,
+}: {
+  readonly entry: AskedEntry;
+  readonly names: ReadonlyArray<string>;
+}) {
+  const { notNow } = useVoicePresses();
+  return (
+    <VoiceAskWait
+      face={<CardWaitFace wait={entry} />}
+      names={names}
+      onNotNow={notNow}
+      organizationPage={organizationVoiceLink}
+      waitKey={entry.key}
+    />
+  );
+}
+
+function VoiceKeyBroken({
+  entry,
+  need,
+}: {
+  readonly entry: AskedEntry;
+  readonly need: "replace" | "raise-limit";
+}) {
+  const organization = useVoiceOrganization()?.name;
+  const trouble = useVoiceStanding()?.standing.shared?.trouble;
+  return (
+    <VoiceKeyWait
+      organization={organization ?? "Your organization"}
+      organizationPage={organizationVoiceLink}
+      trouble={trouble ?? { reason: need === "replace" ? "key-refused" : "no-credit" }}
+      waitKey={entry.key}
+    />
+  );
+}
+
 /** A GitHub account Mate was added on, accepted in place; a refusal is said under the press. */
 function InstallationWait({
   entry,
@@ -423,6 +416,9 @@ function useGoTo(openMate: OpenMateIn, askMate: AskMateIn, handOver: HandOverMat
       case "installation":
       case "model-key":
         return void navigate({ to: "/settings/automation" });
+      case "voice-ask":
+      case "voice-key":
+        return void navigate({ to: "/settings/voice" });
       case "mate-key":
         return handOver(item.mate.projectId);
       case "asked":

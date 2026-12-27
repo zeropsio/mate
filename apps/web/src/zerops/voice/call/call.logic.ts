@@ -198,6 +198,21 @@ export type CallLine =
   | { readonly kind: "words"; readonly said: CallSaid }
   | ({ readonly kind: "line" } & CallSentence);
 
+const KEY_ENDINGS: ReadonlySet<CallEnding> = new Set([
+  "key-refused",
+  "key-not-allowed",
+  "no-credit",
+  "spent-credit",
+  "spent-key",
+  "spent-project",
+  "spent-organization",
+  "spent-assigned",
+]);
+
+/** The call is over because OpenAI no longer takes its key. */
+export const aboutKey = ({ link, ending }: Call): boolean =>
+  link === "ended" && ending !== null && KEY_ENDINGS.has(ending);
+
 /** Why a call is over; `null` where the person ended it, and nothing is left to say. */
 export function endingLine(
   ending: CallEnding,
@@ -229,12 +244,10 @@ export function endingLine(
       );
     case "microphone-missing":
       return failed("No microphone was found.", "again");
-    case "no-language":
-      return failed("Choose the language you speak first.", "settings");
     case "key-refused":
-      return failed("OpenAI refused your key.", "settings");
+      return failed("OpenAI refused the key.", "settings");
     case "key-not-allowed":
-      return failed("Your key may not use OpenAI’s voice model.", "settings");
+      return failed("The key may not use OpenAI’s voice model.", "settings");
     case "no-credit":
       return spent();
     case "spent-credit":

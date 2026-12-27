@@ -186,6 +186,13 @@ function rowOf(
       account: item.account,
       unclear: item.account === undefined || sharedAccounts.has(item.account),
     };
+  if (item.kind === "voice-ask")
+    return {
+      key,
+      kind: "voice-ask",
+      people: [item.person ?? { called: "Somebody", avatarUrl: null }],
+    };
+  if (item.kind === "voice-key") return { key, kind: "voice-key", need: item.need };
   if (item.kind === "model-key")
     return {
       key,

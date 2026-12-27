@@ -37,7 +37,8 @@ export default defineFlow<(typeof states.states)[number], AccountFixtureProps>(s
         pages: {
           ...PANEL.pages,
           organization: PANEL.pages.organization.filter(
-            ({ to }) => to !== "/settings/billing" && to !== "/settings/activity",
+            ({ to }) =>
+              to !== "/settings/billing" && to !== "/settings/activity" && to !== "/settings/voice",
           ),
         },
       },

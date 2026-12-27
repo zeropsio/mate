@@ -14,6 +14,7 @@ import type { NeedsYouPerson } from "@t3tools/client-runtime/data";
 import { NEED_WORDS, WORK_PRESS_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import { workNeedPhrase, workNeedWord } from "@t3tools/client-runtime/zerops/work/workStep";
 import { mateTurnRefused } from "@t3tools/client-runtime/data/mateStatus";
+import { voiceAskWords, voiceKeyWords } from "~/zerops/voice/voiceStanding";
 import { needsSignIn } from "@t3tools/client-runtime/zerops/signInWords";
 
 import type {
@@ -125,6 +126,7 @@ const CONNECTION_ASKS: ReadonlySet<NonNullable<WaitingChange["need"]>> = new Set
 /** Who asked the viewer for it by name; none where a Mate asks, or nobody by name. */
 export function waitAskers(item: WaitingItem): ReadonlyArray<NeedsYouPerson> {
   if (item.kind === "release-asked") return item.asked.by;
+  if (item.kind === "voice-ask") return item.people;
   const by =
     item.kind === "work"
       ? item.change.askedBy
@@ -547,6 +549,28 @@ const KINDS: { readonly [K in Kind]: WaitKind<ItemOf<K>> } = {
     row: ({ provider }) => ({
       title: `${provider} refused the organization's API key`,
       word: NEED_WORDS.replaceKey,
+    }),
+  },
+  "voice-ask": {
+    place: () => "your organization",
+    soon: () => SOON.asked,
+    phrase: () => "Turn on voice",
+    row: ({ people }) => ({
+      title: voiceAskWords(people.map(({ called }) => called)),
+      word: "Turn on voice",
+    }),
+  },
+  "voice-key": {
+    place: () => "your organization",
+    soon: () => SOON.keys,
+    phrase: ({ need }) =>
+      need === "replace" ? "Replace the voice key" : "Check the voice key’s limit",
+    row: ({ need }) => ({
+      title:
+        need === "replace"
+          ? voiceKeyWords("the organization", { reason: "key-refused" })
+          : voiceKeyWords("the organization", { reason: "no-credit" }),
+      word: need === "replace" ? "Replace it" : "Check it",
     }),
   },
   "sign-in": {

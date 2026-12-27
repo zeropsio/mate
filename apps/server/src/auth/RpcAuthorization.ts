@@ -160,15 +160,9 @@ const RPC_ACCESS = {
   [WS_METHODS.subscribeZeropsComputers]: { scope: AuthOrchestrationReadScope, door: "operate" },
   [WS_METHODS.zeropsComputerAct]: { scope: AuthOrchestrationOperateScope, door: "operate" },
   [WS_METHODS.zeropsComputerPicture]: { scope: AuthOrchestrationReadScope, door: "operate" },
-  // Voice runs on the operator's own OpenAI key: whether there is one shows to every reader, using
-  // or changing it is the operator's.
-  [WS_METHODS.subscribeVoice]: { scope: AuthOrchestrationReadScope, door: "read" },
-  [WS_METHODS.voiceSetKey]: { scope: AuthOrchestrationOperateScope, door: "operate" },
-  [WS_METHODS.voiceRemoveKey]: { scope: AuthOrchestrationOperateScope, door: "operate" },
-  [WS_METHODS.voiceSetSpeech]: { scope: AuthOrchestrationOperateScope, door: "operate" },
-  [WS_METHODS.voiceCallOpen]: { scope: AuthOrchestrationOperateScope, door: "operate" },
-  [WS_METHODS.voiceCallEnded]: { scope: AuthOrchestrationOperateScope, door: "operate" },
-  [WS_METHODS.subscribeVoiceCall]: { scope: AuthOrchestrationOperateScope, door: "operate" },
+  // What a call with the Mate is to be: its persona and what the page knows of it. Only the
+  // operator calls.
+  [WS_METHODS.voiceCallSession]: { scope: AuthOrchestrationOperateScope, door: "operate" },
   // Updating the Mate operates its container.
   [WS_METHODS.zeropsMateUpdate]: { scope: AuthExecOperateScope, door: "administer" },
   // A check reads the manifest; it does not operate.

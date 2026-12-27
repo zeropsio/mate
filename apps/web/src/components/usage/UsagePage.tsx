@@ -74,6 +74,8 @@ import {
   type UsageMetric,
 } from "./usageShortcuts";
 import { sortModelsByTokens } from "./usageBreakdown";
+import { VoiceMonthUsage } from "../voice/VoicePages";
+import { useVoiceUsage } from "../../zerops/voice/useVoicePages";
 import { UsageModelDialog } from "./UsageModelDialog";
 import { providersWithUsage } from "./usageProviders";
 import {
@@ -124,13 +126,23 @@ const HOURLY_UP_TO_DAYS = 1;
 export function UsagePage({
   scope: requestedScope,
   onScopeChange,
+  opensVoice = false,
 }: {
   readonly scope: UsageScope;
+  /** The address names Voice: it stands first, whatever was picked last. */
+  readonly opensVoice?: boolean;
   readonly onScopeChange: (scope: UsageScope) => void;
 }) {
-  const [preferences, setPreferences] = useState(() =>
-    readUsagePagePreferences(requestedScope.project),
-  );
+  const [preferences, setPreferences] = useState(() => {
+    const saved = readUsagePagePreferences(requestedScope.project);
+    return opensVoice ? { ...saved, metric: "voice" as const } : saved;
+  });
+  // Back to the address that names it shows it again.
+  const [namedVoice, setNamedVoice] = useState(opensVoice);
+  if (namedVoice !== opensVoice) {
+    setNamedVoice(opensVoice);
+    if (opensVoice) setPreferences((before) => ({ ...before, metric: "voice" }));
+  }
   useEscapeToGoBack();
   const clock = useHourClock();
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
@@ -162,11 +174,17 @@ export function UsagePage({
     refresh,
     scope,
     canSeeOtherPeople,
-  } = useAgentUsage(window, requestedScope, preferences.metric !== "limits");
+  } = useAgentUsage(
+    window,
+    requestedScope,
+    preferences.metric !== "limits" && preferences.metric !== "voice",
+  );
   // Costs HQ hides from this reader are not offered: Cost then shows tokens, and no cost reads $0.
   const costsHidden = usageCostsHidden(report);
   const metric = costsHidden && preferences.metric === "cost" ? "tokens" : preferences.metric;
   const showingLimits = metric === "limits";
+  const showingVoice = metric === "voice";
+  const voiceShown = useVoiceUsage(showingVoice);
   const unpriced = costsHidden ? "Hidden" : "Unpriced";
   const { identities, labels } = useMemo(
     () =>
@@ -292,6 +310,7 @@ export function UsagePage({
     const nextPreferences = { metric: nextMetric, windowDays };
     setPreferences(nextPreferences);
     saveUsagePagePreferences(nextPreferences);
+    if (opensVoice && nextMetric !== "voice") onScopeChange(requestedScope);
   };
   const onUsageKeyDown = useEffectEvent((event: KeyboardEvent) => {
     if (
@@ -309,7 +328,7 @@ export function UsagePage({
     event.preventDefault();
     event.stopPropagation();
     if (metricOption) selectMetric(metricOption.value);
-    if (periodOption && !showingLimits) selectWindow(periodOption.days);
+    if (periodOption && !showingLimits && !showingVoice) selectWindow(periodOption.days);
   });
   useEffect(() => {
     globalThis.window.addEventListener("keydown", onUsageKeyDown, true);
@@ -317,6 +336,10 @@ export function UsagePage({
   }, []);
 
   const refreshWindow = () => {
+    if (showingVoice) {
+      voiceShown.refresh();
+      return;
+    }
     if (showingLimits) {
       const refreshes: Promise<unknown>[] = [];
       for (const [environmentId, presentation] of presentations) {
@@ -390,7 +413,13 @@ export function UsagePage({
           variant="ghost"
         >
           {/* A read under way spins here, never a line that comes and goes on the page. */}
-          {(showingLimits ? limits.page.reading && baseline !== "unavailable" : settling) ? (
+          {(
+            showingVoice
+              ? voiceShown.shown.state === "reading"
+              : showingLimits
+                ? limits.page.reading && baseline !== "unavailable"
+                : settling
+          ) ? (
             <Spinner />
           ) : (
             <RefreshCwIcon />
@@ -414,7 +443,7 @@ export function UsagePage({
             }),
           )}
         >
-          {showingLimits ? null : (
+          {showingLimits || showingVoice ? null : (
             <UsageScopeFilters
               filters={filters}
               scope={scope}
@@ -426,22 +455,33 @@ export function UsagePage({
             />
           )}
           {/* The period does not apply to Limits: it stays where it stands, off, so nothing moves. */}
-          <SettingsChoice
-            disabled={showingLimits}
-            label="Usage period"
-            onChange={selectPeriod}
-            options={WINDOW_OPTIONS.map((option) => ({
-              value: String(option.days),
-              label: (
-                <ShortcutHint shortcut={shortcutOf(option)}>
-                  <span>{option.label}</span>
-                </ShortcutHint>
-              ),
-            }))}
-            value={windowValue}
-          />
+          {showingVoice ? (
+            <SettingsChoice
+              label="Usage period"
+              onChange={() => {}}
+              options={[{ value: "month", label: voiceShown.name }]}
+              value="month"
+            />
+          ) : (
+            <SettingsChoice
+              disabled={showingLimits}
+              label="Usage period"
+              onChange={selectPeriod}
+              options={WINDOW_OPTIONS.map((option) => ({
+                value: String(option.days),
+                label: (
+                  <ShortcutHint shortcut={shortcutOf(option)}>
+                    <span>{option.label}</span>
+                  </ShortcutHint>
+                ),
+              }))}
+              value={windowValue}
+            />
+          )}
         </SettingsViews>
-        {showingLimits ? (
+        {showingVoice ? (
+          <VoiceMonthUsage month={voiceShown} />
+        ) : showingLimits ? (
           baseline === "unavailable" ? (
             <Card>
               <EmptyState
@@ -664,7 +704,7 @@ export function UsagePage({
             </SettingsGroup>
           </>
         )}
-        {!showingLimits && !settling && report !== null ? (
+        {!showingLimits && !showingVoice && !settling && report !== null ? (
           <UsageCoverage
             report={report}
             labels={labels}

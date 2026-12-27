@@ -1360,7 +1360,8 @@ export const HqNavigationAppWaits = Schema.Struct({
 });
 /**
  * What waits in the organization itself (`waits`), sent to its Owners and Admins: a GitHub account
- * to accept (`installation`), a model provider's refused key (`model-key`).
+ * to accept (`installation`), a model provider's refused key (`model-key`), somebody who asks for voice
+ * (`voice-ask`, by their user id), the voice key OpenAI refuses or whose limit is reached (`voice-key`).
  */
 export const HqNavigationOrgWaits = Schema.Struct({ rows: Schema.Array(HqWait) });
 export const HqNavigationProject = Schema.Struct({

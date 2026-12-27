@@ -1,16 +1,16 @@
 /**
  * The page's link to the Mate's server while a call is on: when it was last lost, for how long, and
- * whether its person was looking. It goes into the call's line in the Mate's log, so a call that
+ * whether its person was looking. It goes into the call's line in HQ's log, so a call that
  * dropped tells what it dropped on.
  */
 import type { VoiceCallTrace } from "@t3tools/contracts";
 
-/** From the answer to the page being heard by the Mate's server. */
+/** From the answer to the page being heard by HQ. */
 const HEARD_WITHIN_MS = 15_000;
 
 /**
- * The sound of a call begins only once the Mate's server has heard its page. So a call the server
- * never heard of has nobody on the line, and the server may close it without cutting anyone off.
+ * The sound of a call begins only once HQ has heard its page. So a call HQ never heard of has
+ * nobody on the line, and HQ may close it without cutting anyone off.
  * False: it was not heard in time, and nothing began.
  */
 export async function beginsHeard(

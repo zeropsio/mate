@@ -1,18 +1,28 @@
+import { OrganizationVoicePage } from "~/components/voice/VoicePages";
+
 import { organizationEvidence } from "./add-mate.fixtures";
 import { defineFlow, type EvidenceFixture } from "./mount";
 import { VoiceForEveryone, type VoiceForEveryoneProps } from "./voice-for-everyone.fixtures";
 import states from "./voice-for-everyone.states";
+
+/** `nowhere`: the page itself, which stands in no organization here. */
+type DrawnProps = VoiceForEveryoneProps & { readonly nowhere?: true };
+
+const Drawn = ({ nowhere, ...props }: DrawnProps) =>
+  nowhere ? <OrganizationVoicePage /> : <VoiceForEveryone {...props} />;
 
 type StateId = (typeof states.states)[number]["id"];
 
 const TYPED = "sk-typed-in-the-drawing";
 const ON = { by: "Jana", on: "Dec 1" } as const;
 const EVA = { viewer: "eva" } as const;
-const REFUSED = { ...ON, trouble: "refused" } as const;
-const LIMIT = { ...ON, trouble: "limit" } as const;
+const REFUSES = { reason: "key-refused" } as const;
+const REFUSED = { ...ON, trouble: REFUSES } as const;
+const LIMIT = { ...ON, trouble: { reason: "no-credit", limit: "key" } } as const;
+const CREDIT = { ...ON, trouble: { reason: "no-credit", limit: "credit" } } as const;
 const ASKED = { state: "asked", at: "today at 14:05" } as const;
 
-const drawn: Record<StateId, VoiceForEveryoneProps> = {
+const drawn: Record<StateId, DrawnProps> = {
   walk: { walk: true },
 
   "admin-button": {},
@@ -28,6 +38,7 @@ const drawn: Record<StateId, VoiceForEveryoneProps> = {
   "admin-alone": { cardOpen: true, world: { alone: true } },
   "admin-asked": { world: { place: "needs-you", ask: ASKED, alsoAsking: ["Tom"] } },
   "admin-page-off": { world: { place: "organization", ask: ASKED, alsoAsking: ["Tom"] } },
+  "admin-page-nowhere": { nowhere: true },
   "admin-page": { world: { place: "organization", shared: ON } },
 
   "member-card": { cardOpen: true, world: EVA },
@@ -61,6 +72,10 @@ const drawn: Record<StateId, VoiceForEveryoneProps> = {
     usage: { initialSplit: "person", detailsOpen: true },
     world: { place: "usage", shared: ON },
   },
+  "usage-member-day": {
+    usage: { initialDay: "2026-12-18" },
+    world: { ...EVA, place: "usage", shared: ON },
+  },
   "usage-member": { world: { ...EVA, place: "usage", shared: ON } },
 
   "refused-admin": { world: { shared: REFUSED, met: ["jana"] } },
@@ -68,32 +83,36 @@ const drawn: Record<StateId, VoiceForEveryoneProps> = {
   "refused-needs-you": { world: { place: "needs-you", shared: REFUSED } },
   "refused-page": { world: { place: "organization", shared: REFUSED } },
   "limit-admin": { cardOpen: true, world: { shared: LIMIT, met: ["jana"] } },
+  "credit-admin": { cardOpen: true, world: { shared: CREDIT, met: ["jana"] } },
+  "model-admin": {
+    cardOpen: true,
+    world: { shared: { ...ON, trouble: { reason: "model-refused" } }, met: ["jana"] },
+  },
+  "credit-page": { world: { place: "organization", shared: CREDIT } },
   "refused-member": { world: { ...EVA, shared: REFUSED, met: ["eva"] } },
   "limit-member": { cardOpen: true, world: { ...EVA, shared: LIMIT, met: ["eva"] } },
   "refused-own": {
     cardOpen: true,
-    world: { ...EVA, shared: ON, own: { eva: { trouble: "refused" } }, met: ["eva"] },
+    world: { ...EVA, shared: ON, own: { eva: { trouble: REFUSES } }, met: ["eva"] },
   },
   "refused-you": {
-    world: { ...EVA, place: "you", shared: ON, own: { eva: { trouble: "refused" } } },
+    world: { ...EVA, place: "you", shared: ON, own: { eva: { trouble: REFUSES } } },
   },
 
   "chief-card": { cardOpen: true, chief: true },
   "chief-first": { cardOpen: true, chief: true, world: { shared: ON } },
-
-  "no-phone": { noPhone: true, world: EVA },
 };
 
-const fixture = (props: VoiceForEveryoneProps): EvidenceFixture<VoiceForEveryoneProps> => ({
+const fixture = (props: DrawnProps): EvidenceFixture<DrawnProps> => ({
   kind: "evidence",
   evidence: organizationEvidence,
   props,
 });
 
-export default defineFlow<(typeof states.states)[number], VoiceForEveryoneProps>(states, {
-  view: VoiceForEveryone,
+export default defineFlow<(typeof states.states)[number], DrawnProps>(states, {
+  view: Drawn,
   frame: "page",
   states: Object.fromEntries(
     Object.entries(drawn).map(([id, props]) => [id, fixture(props)]),
-  ) as Record<StateId, EvidenceFixture<VoiceForEveryoneProps>>,
+  ) as Record<StateId, EvidenceFixture<DrawnProps>>,
 });

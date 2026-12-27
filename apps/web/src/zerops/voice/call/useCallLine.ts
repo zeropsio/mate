@@ -1,9 +1,12 @@
 /**
- * OpenAI's line for a call with this Mate, opened by the Mate's own server with its person's key:
- * what the server is told of the conversation, and why it ends a call.
+ * OpenAI's line for a call with this Mate: the Mate builds the session, HQ opens it with the key
+ * that stands nearest its person, and HQ is told what it costs and how it ended.
  */
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
-import type { EnvironmentId } from "@t3tools/contracts";
+import { orgVoice } from "@t3tools/client-runtime/data";
+import { HqError } from "@t3tools/client-runtime/zerops/hq";
+import type { EnvironmentId, VoiceCallTrace } from "@t3tools/contracts";
+import { hqVoiceRefusal } from "@t3tools/shared/hqVoice";
 import { AsyncResult } from "effect/reactivity";
 import { useLayoutEffect, useMemo, useRef } from "react";
 
@@ -11,56 +14,99 @@ import { environmentCatalog } from "~/connection/catalog";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { voiceEnvironment } from "~/state/voice";
-import { useMateCommand } from "~/zerops/accountEnvironments";
+import { useOfficialHq } from "~/zerops/accountHq";
 import { isTabShown } from "~/zerops/browserSignals";
 import { type CallWho, openingOf } from "~/zerops/voice/call/callDoor";
-import { type ConnectCall, endingOf } from "~/zerops/voice/call/callEngine";
+import {
+  type CallEnding,
+  type CallFigures,
+  type ConnectCall,
+  endingOf,
+} from "~/zerops/voice/call/callEngine";
 import { callLink } from "~/zerops/voice/call/callLink";
 import { CallRefused, liveCall } from "~/zerops/voice/call/liveCall";
-import { voiceRefusalOf } from "~/zerops/voice/useMateVoice";
+import { useAccountOrgId, useAccountStoreForAdapters } from "~/zerops/ZeropsAccountData";
 
 const QUIET = { reportFailure: false, reportDefect: false } as const;
-/** A call often ends because the link is gone: how it ended is told once it is back. */
-const TELLS_APART_MS = 5000;
-/** By then the server has ended the call by itself, as the longest one. */
-const TELLS_FOR_MS = 7_200_000;
-
-async function tellUntilHeard(tell: () => Promise<{ readonly _tag: string }>): Promise<void> {
-  const until = Date.now() + TELLS_FOR_MS;
-  while (Date.now() < until) {
-    if ((await tell())._tag === "Success") return;
-    await new Promise((resolve) => setTimeout(resolve, TELLS_APART_MS));
-  }
-}
-
 /** The call begins without what the page has not read by then. */
 const READ_WITHIN_MS = 1500;
+/** Until HQ heard of the call, nothing begins on it. */
+const HEARD_AGAIN_MS = 1000;
+/** What a call costs is told this often, so that a page that vanished loses little of it. */
+const FIGURES_APART_MS = 30_000;
+/** A call often ends because the link is gone: how it ended is told once it is back. */
+const TELLS_APART_MS = 5000;
+/** By then HQ has ended the call by itself, as the longest one. */
+const TELLS_FOR_MS = 7_200_000;
 
-export function useCallLine(environmentId: EnvironmentId, who: CallWho): ConnectCall {
-  const openCall = useAtomCommand(voiceEnvironment.openCall, QUIET);
-  const callEnded = useMateCommand(voiceEnvironment.callEnded, QUIET);
+/** Why HQ ended a call, as its line tells it. */
+const HQ_ENDINGS: Readonly<Record<string, CallEnding>> = {
+  moved: "moved",
+  "key-removed": "key-removed",
+  longest: "longest",
+  left: "not-restored",
+  failed: "openai-failed",
+};
+
+const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+export function useCallLine(
+  environmentId: EnvironmentId,
+  projectId: string | undefined,
+  who: CallWho,
+): ConnectCall {
+  const sessionOf = useAtomCommand(voiceEnvironment.callSession, QUIET);
+  const api = useOfficialHq()?.api ?? null;
+  const orgId = useAccountOrgId();
+  const store = useAccountStoreForAdapters();
   const whoRef = useRef(who);
   useLayoutEffect(() => {
     whoRef.current = who;
   });
   return useMemo(() => {
     const links = new Map<string, ReturnType<typeof callLink>>();
+    const tellHq = async (callId: string, figures: CallFigures, trace?: VoiceCallTrace) => {
+      if (api === null) throw new CallRefused("unreachable");
+      await api.reportVoiceCall(callId, { ...figures, ...(trace === undefined ? {} : { trace }) });
+    };
+    /** Told until HQ has it, or says that it takes no more of this call. */
+    const tellUntilHeard = async (callId: string, figures: CallFigures, trace: VoiceCallTrace) => {
+      const until = Date.now() + TELLS_FOR_MS;
+      while (Date.now() < until) {
+        try {
+          return await tellHq(callId, figures, trace);
+        } catch (cause) {
+          if (cause instanceof HqError && cause.kind === "refused" && cause.status !== 429) return;
+        }
+        await pause(TELLS_APART_MS);
+      }
+    };
     return liveCall({
       open: async (offer, conversation, takesOver) => {
+        if (api === null || projectId === undefined) throw new CallRefused("unreachable");
         const until = Date.now() + READ_WITHIN_MS;
-        while (conversation() === null && Date.now() < until)
-          await new Promise((resolve) => setTimeout(resolve, 50));
+        while (conversation() === null && Date.now() < until) await pause(50);
         const work = conversation()?.now();
-        const result = await openCall({
+        const built = await sessionOf({
           environmentId,
-          input: openingOf(offer, whoRef.current, work, Date.now(), takesOver),
+          input: openingOf(whoRef.current, work, Date.now()),
         });
-        if (result._tag === "Success") return result.value;
-        const cause = squashAtomCommandFailure(result);
-        const refusal = voiceRefusalOf(cause);
-        throw new CallRefused(refusal === undefined ? "unreachable" : endingOf(refusal), cause);
+        if (built._tag !== "Success")
+          throw new CallRefused("unreachable", squashAtomCommandFailure(built));
+        try {
+          const { id, answer } = await api.openVoiceCall({
+            projectId,
+            offer,
+            session: built.value.session,
+            ...(takesOver === null ? {} : { takesOver }),
+          });
+          return { callId: id, answer };
+        } catch (cause) {
+          const refusal = cause instanceof HqError ? hqVoiceRefusal(cause) : undefined;
+          throw new CallRefused(refusal === undefined ? "unreachable" : endingOf(refusal), cause);
+        }
       },
-      watch: (callId, since, ended) => {
+      watch: (callId, since, ended, figures) => {
         const link = callLink({ since, now: () => performance.now(), hidden: () => !isTabShown() });
         links.set(callId, link);
         const unlink = appAtomRegistry.subscribe(
@@ -70,35 +116,59 @@ export function useCallLine(environmentId: EnvironmentId, who: CallWho): Connect
           },
           { immediate: true },
         );
-        let isHeard = () => {};
-        const heard = new Promise<void>((resolve) => {
-          isHeard = resolve;
-        });
-        const unwatch = appAtomRegistry.subscribe(
-          voiceEnvironment.watchCall(JSON.stringify([environmentId, callId])),
-          (state) => {
-            // Unread or lost says nothing of the call: its own line tells when it drops.
-            if (!AsyncResult.isSuccess(state)) return;
-            isHeard();
-            if (state.value.ended === null) return;
-            ended(state.value.ended === "left" ? "not-restored" : state.value.ended);
-          },
-          { immediate: true },
-        );
+        const unwatch =
+          store === null || orgId === null
+            ? () => undefined
+            : appAtomRegistry.subscribe(
+                store.data.project(orgVoice, orgId),
+                (voice) => {
+                  // Unread, lost or not in it yet says nothing of the call: its own line tells
+                  // when it drops.
+                  const why = voice?.calls.find(({ id }) => id === callId)?.ended ?? null;
+                  if (why !== null)
+                    ended(
+                      (typeof why === "string" ? HQ_ENDINGS[why] : undefined) ?? "openai-failed",
+                    );
+                },
+                { immediate: true },
+              );
+        let stopped = false;
+        const heard = (async () => {
+          while (!stopped) {
+            try {
+              await tellHq(callId, figures());
+              break;
+            } catch {
+              await pause(HEARD_AGAIN_MS);
+            }
+          }
+        })();
+        const goesOn = async (): Promise<void> => {
+          await pause(FIGURES_APART_MS);
+          if (stopped) return;
+          // The next one holds it too.
+          void tellHq(callId, figures()).catch(() => undefined);
+          return goesOn();
+        };
+        void heard.then(goesOn);
         return {
           heard,
           stop: () => {
+            stopped = true;
             unwatch();
             unlink();
           },
         };
       },
-      ended: (callId, trace) => {
+      ended: (callId, trace, figures) => {
         const link = links.get(callId);
         links.delete(callId);
-        const told = link === undefined ? trace : { ...trace, link: link.told() };
-        void tellUntilHeard(() => callEnded({ environmentId, input: { callId, trace: told } }));
+        void tellUntilHeard(
+          callId,
+          figures,
+          link === undefined ? trace : { ...trace, link: link.told() },
+        );
       },
     });
-  }, [callEnded, environmentId, openCall]);
+  }, [api, environmentId, orgId, projectId, sessionOf, store]);
 }

@@ -43,11 +43,9 @@ import {
   matePageOffers,
   matePageReadingEntries,
   matePageReach,
-  mateSettingsLocation,
   mateSettingsOf,
   mateSettingsTarget,
   mateTabOffers,
-  mateVoiceDoor,
   settingsMateRowReading,
 } from "./mates.logic";
 
@@ -146,24 +144,6 @@ it("SNM16: The head of a Mate's chat popover opens that Mate's page on its proje
     search: { tab: "mates", mate: "birth-amos" },
   });
   expect(mateSettingsOf(groups, "orchard", "fern")).toBeNull();
-});
-
-// witness: apps/web/src/components/settingsNext/mates/mates.logic.ts | ? ({ kind: "here" } as const) → ? null
-it("SNM-VOICEDOOR: Voice settings opens from a refused call on every Mate: on its settings page where its project lists it, over the conversation for the reader's Chief, which no project lists; breaks: a Chief whose key is refused leaves its owner no way to change it", () => {
-  const chiefsProject = {
-    id: "orchard",
-    name: "Orchard",
-    createdAt: undefined,
-    hiddenEnvironments: [],
-    members: [],
-  } satisfies MenuGroup;
-  expect(mateVoiceDoor(mateSettingsOf([chiefsProject], "orchard", "chief"))).toEqual({
-    kind: "here",
-  });
-  expect(mateVoiceDoor(mateSettingsLocation("orchard", "birth-amos"))).toMatchObject({
-    kind: "page",
-    page: { params: { groupId: "orchard" }, search: { mate: "birth-amos", sub: "voice" } },
-  });
 });
 
 // witness: apps/web/src/components/settingsNext/mates/mates.logic.ts | if (member.visibility === "listed") { → if (member.visibility === "listed" && group.id === groupId) {

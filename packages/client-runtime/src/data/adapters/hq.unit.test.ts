@@ -1748,6 +1748,7 @@ it.effect(
         status: "hqStatus",
         "auto-update-policy": "hqAutoUpdatePolicy",
         "persona-templates": "hqPersonaTemplates",
+        voice: "hqVoice",
       };
       const kinds: Readonly<Record<string, Family>> = {
         app: "hqApp",

@@ -35,19 +35,6 @@ export function mateSettingsOf(
 }
 
 /**
- * Where a Mate's Voice opens from its conversation: its settings page, or, for a Mate no project
- * lists (the reader's Chief, a Mate in no project), the same page over the conversation.
- */
-export function mateVoiceDoor(settings: ReturnType<typeof mateSettingsLocation> | null) {
-  return settings === null
-    ? ({ kind: "here" } as const)
-    : ({
-        kind: "page",
-        page: { ...settings, search: { ...settings.search, sub: "voice" } },
-      } as const);
-}
-
-/**
  * A saved link follows a Mate whose current application HQ names to this reader. An open page also
  * follows the Mate it showed (`shownProject`): Set up Mate opens a new birth for the same project,
  * which HQ lists by that birth's key until it ends, so a key gone from HQ's lists finds its Mate by

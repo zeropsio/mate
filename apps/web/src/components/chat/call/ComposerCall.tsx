@@ -1,24 +1,25 @@
 /**
  * The call in a message box: the Mate's head beside Send that begins it, the lane over the box while
  * it runs, and the words it writes there. The box holds the call of its own conversation, and a call
- * ends as its conversation is left. Everything a call needs loads with this file, so the box draws
- * it only for a person whose own key the Mate holds.
+ * ends as its conversation is left. Before a key stands, or while one is broken, the press opens the
+ * card that says what is missing. Everything a call needs loads with this file, so the box draws it
+ * only for a person who may call this Mate.
  */
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import type { EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
 import { useNavigate } from "@tanstack/react-router";
-import { use, useCallback, useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { use, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 import type { ComposerThreadTarget } from "~/composerDraftStore";
-import { mateVoiceDoor } from "~/components/settingsNext/mates/mates.logic";
-import { useMateSettingsLocation } from "~/components/settingsNext/mates/useMateSettingsLocation";
 import { mateTintStyle } from "~/components/zerops/mateTint";
+import { YOUR_VOICE } from "~/components/voice/voicePlaces";
+import { knowsTheCall, voicePayer, voiceTrouble } from "~/zerops/voice/voiceStanding";
 import { DesignInSightContext, pageInSight } from "~/components/zerops/designs/panel/designInSight";
-import { useAccountOrgId, useProjectServices } from "~/zerops/accountData";
-import { usePersonNames } from "~/zerops/useZeropsMateOwners";
+import { useProjectServices } from "~/zerops/accountData";
+import { useViewerCalled } from "~/zerops/useZeropsMateOwners";
 import { useKnownMate } from "~/zerops/useZeropsMates";
-import type { CallPress } from "~/zerops/voice/call/call.logic";
+import { aboutKey, type CallPress } from "~/zerops/voice/call/call.logic";
 import { useCallConnector } from "~/zerops/voice/call/callConnector";
 import { CallAtWork } from "~/zerops/voice/call/CallAtWork";
 import { callBoxOf } from "~/zerops/voice/call/callBox";
@@ -32,11 +33,17 @@ import {
   useFinishingAt,
 } from "~/zerops/voice/call/callSession";
 import { useCallLine } from "~/zerops/voice/call/useCallLine";
-import { useVoiceState } from "~/zerops/voice/useMateVoice";
+import {
+  useMateBuildsCalls,
+  useMayCall,
+  useVoicePresses,
+  useVoiceStanding,
+} from "~/zerops/voice/useVoice";
+import type { SpokenLanguage } from "~/zerops/voice/voice.logic";
 
 import { CallEntry, CallLane } from "./CallParts";
-import type { CallVoiceMate } from "./CallVoiceSettings";
 import { tintLanded } from "./landedTint";
+import { VoiceAtBox } from "./VoiceAtBox";
 
 export interface ComposerCallProps {
   readonly environmentId: EnvironmentId;
@@ -59,8 +66,6 @@ export interface ComposerCallProps {
   readonly onSent: () => void;
   /** The box's own Stop; false: nothing was stopped. */
   readonly onStop: () => Promise<boolean>;
-  /** Opens Voice settings over the conversation, for a Mate without a settings page. */
-  readonly onVoiceSettings: (mate: CallVoiceMate) => void;
   /** The question's own answer, as a press on it gives; false: it was not taken. */
   readonly onAnswer: CallBox["answer"];
 }
@@ -68,16 +73,41 @@ export interface ComposerCallProps {
 /** Drawn inside the box's main surface: the tint on what the call just wrote lies over it. */
 export function ComposerCall(box: ComposerCallProps) {
   const { environmentId, threadRef, lane } = box;
-  const voice = useVoiceState(environmentId);
+  const mayCall = useMayCall(environmentId);
+  const builds = useMateBuildsCalls(environmentId);
+  const at = useVoiceStanding(false);
+  const { speak } = useVoicePresses();
+  // Picked in the card, it is kept with the key or the first call, not before. It stands over the
+  // language HQ had then: one said elsewhere since is the newer word.
+  const [picked, setPicked] = useState<{
+    readonly language: SpokenLanguage;
+    readonly over: SpokenLanguage | null;
+  } | null>(null);
+  const said = at?.voice.language ?? null;
+  const language = picked?.over === said ? picked.language : (at?.language ?? "en");
+  const [open, setOpen] = useState(false);
+  const openCard = useCallback((next: boolean) => {
+    setOpen(next);
+    if (!next) setPicked(null);
+  }, []);
+  const place = threadRef === null ? null : scopedThreadKey(threadRef);
+  useEffect(() => () => openCard(false), [openCard, place]);
+  const phone = useRef<HTMLSpanElement>(null);
   const mate = useKnownMate(environmentId);
   const { services } = useProjectServices(mate?.projectId);
-  const nameOf = usePersonNames(useAccountOrgId() ?? undefined);
-  const voiceDoor = mateVoiceDoor(useMateSettingsLocation(mate?.groupId, mate?.projectId));
+  const personName = useViewerCalled();
   const navigate = useNavigate();
-  const key = voice?.key?.mine === true ? voice.key : null;
-  const line = useCallLine(environmentId, {
+  const trouble = at === null ? undefined : voiceTrouble(at.standing);
+  const ready =
+    builds &&
+    at !== null &&
+    voicePayer(at.standing) !== null &&
+    trouble === undefined &&
+    knowsTheCall(at.voice);
+  const line = useCallLine(environmentId, mate?.projectId, {
+    language,
     mateName: mate?.name ?? "",
-    personName: key?.addedBy === undefined ? undefined : nameOf(key.addedBy),
+    personName,
     projectName: mate?.project ?? undefined,
     known: [mate?.name, mate?.project, ...box.names, ...(services ?? []).map(({ name }) => name)],
   });
@@ -160,57 +190,78 @@ export function ComposerCall(box: ComposerCallProps) {
     switch (press) {
       case "let-speak":
         return here?.letSpeak ?? null;
-      case "settings": {
-        if (voiceDoor.kind === "page")
-          return () => {
-            dismissCall();
-            void navigate(voiceDoor.page);
-          };
-        if (mate?.projectId === undefined) return null;
-        const of = { environmentId, mateName: mate.name, projectId: mate.projectId };
+      case "settings":
         return () => {
           dismissCall();
-          box.onVoiceSettings(of);
+          void navigate({ to: YOUR_VOICE });
         };
-      }
       default:
         return callAgain;
     }
   };
+  const call = (from: number) => {
+    if (mate === undefined || threadRef === null) return;
+    openCard(false);
+    startCall({
+      place: {
+        threadRef,
+        mateName: mate.name,
+        tint: mate.tint,
+        shape: mate.shape,
+        projectName: mate.project ?? null,
+      },
+      connect,
+      czech: language === "cs",
+      ...stand,
+      from,
+    });
+  };
+  const callFromCard = () => {
+    if (said !== language) speak(language);
+    const stands = phone.current?.getBoundingClientRect();
+    call(stands === undefined ? 0 : stands.left + stands.width / 2);
+  };
+  // The call's own end says that its key broke; once HQ has said it too, the standing line says it
+  // with its way out.
+  const saysIt = here !== null && !(trouble !== undefined && aboutKey(here.call));
+  const shown = (mayCall && box.open) || running;
   return (
     <>
-      {box.entry !== null &&
-      key !== null &&
-      mate !== undefined &&
-      threadRef !== null &&
-      (box.open || running)
+      {box.entry !== null && shown && mate !== undefined && threadRef !== null
         ? createPortal(
-            <CallEntry
-              mateName={mate.name}
-              tint={mate.tint}
-              shape={mate.shape}
-              thumb={box.thumb}
-              held={running}
-              onCall={(from, byKey) => {
-                keyed.current = byKey;
-                startCall({
-                  place: {
-                    threadRef,
-                    mateName: mate.name,
-                    tint: mate.tint,
-                    shape: mate.shape,
-                    projectName: mate.project ?? null,
-                  },
-                  connect,
-                  czech: key.language === "cs",
-                  ...stand,
-                  from,
-                });
-              }}
-            />,
+            <span className="flex" ref={phone}>
+              <CallEntry
+                mateName={mate.name}
+                tint={mate.tint}
+                shape={mate.shape}
+                thumb={box.thumb}
+                held={running}
+                onCall={(from, byKey) => {
+                  keyed.current = byKey;
+                  if (ready) call(from);
+                  else openCard(!open);
+                }}
+              />
+            </span>,
             box.entry,
           )
         : null}
+      {mayCall && mate !== undefined && place !== null ? (
+        <VoiceAtBox
+          place={place}
+          mateName={mate.name}
+          chief={mate.chief === true}
+          builds={builds}
+          open={open && box.open && !running}
+          onOpenChange={openCard}
+          phone={phone}
+          lane={saysIt ? null : lane}
+          language={language}
+          onLanguage={(next) => setPicked({ language: next, over: said })}
+          onCall={callFromCard}
+          onSettings={() => void navigate({ to: YOUR_VOICE })}
+        />
+      ) : null}
       {atWork === null ? null : (
         <CallAtWork
           key={scopedThreadKey(atWork.place.threadRef)}
@@ -220,7 +271,7 @@ export function ComposerCall(box: ComposerCallProps) {
           screen={screen}
         />
       )}
-      {here === null || lane === null
+      {here === null || !said || lane === null
         ? null
         : createPortal(
             <CallLane

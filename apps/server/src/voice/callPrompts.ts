@@ -8,7 +8,7 @@
  *
  * @module voice/callPrompts
  */
-import type { VoiceCallOpenInput, VoiceLanguage, VoiceSound } from "@t3tools/contracts";
+import type { VoiceCallSessionInput, VoiceLanguage, VoiceSound } from "@t3tools/contracts";
 import { maskSecrets } from "@t3tools/shared/messagePreview";
 
 import { type CallWords, CZECH, ENGLISH } from "./callWords.ts";
@@ -41,7 +41,7 @@ const LANGUAGE_NAMES: Record<VoiceLanguage, string> = {
 };
 
 export interface CallFacts {
-  readonly input: Omit<VoiceCallOpenInput, "offer" | "takesOver">;
+  readonly input: Omit<VoiceCallSessionInput, "language">;
   readonly language: VoiceLanguage;
   readonly sound: VoiceSound;
   /** The Mate's persona, where it has one. */

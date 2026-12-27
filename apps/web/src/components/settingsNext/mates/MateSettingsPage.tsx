@@ -57,16 +57,15 @@ import { vaultCount } from "../values/values.logic";
 import { valuesPageLine, ValuesVault, ValuesVaultBody } from "../values/ValuesVault";
 import {
   MATE_SUB_PAGE_TITLES,
-  MateExperimental,
   MateHowItWorks,
   MatePageLoading,
   MatePageNotRead,
   MatePageUnavailable,
   MatePageView,
 } from "./MatePageView";
-import { MateVoicePage } from "./MateVoicePage";
-import { useVoiceState } from "~/zerops/voice/useMateVoice";
-import { voiceRowLine } from "~/zerops/voice/voice.logic";
+import { VoicePick } from "~/components/voice/voiceFields";
+import { useMateSound } from "~/zerops/voice/useVoicePages";
+import { VOICE_SOUNDS } from "~/zerops/voice/voice.logic";
 import {
   enabledMateToolNames,
   mateSettingsLocation,
@@ -401,17 +400,6 @@ function ExistingMatePage({
             />
           </Suspense>
         )
-      ) : sub === "voice" ? (
-        controlsEnvironment === undefined ? null : (
-          <MateVoicePage
-            environmentId={controlsEnvironment}
-            key={controlsEnvironment}
-            mateName={name}
-            orgId={orgId}
-            projectId={projectId}
-            writable={reading.person?.entry === "operates"}
-          />
-        )
       ) : sub === "addresses" ? (
         platformAccess && orgId !== null ? (
           <PlaceAddressesPage
@@ -505,6 +493,7 @@ function ExistingMatePage({
             arriving={arriving}
             connected={connected}
             environmentId={controlsEnvironment}
+            name={name}
             open={pageLink}
             vault={vaultLine}
           />
@@ -535,13 +524,7 @@ function ExistingMatePage({
       whose={card?.whose}
       services={reach.live ? <MateServiceList services={services} /> : undefined}
       mainPreview={<MateMainPreview form="page" groupId={groupId} mateProjectId={projectId} />}
-      follow={
-        <FollowSettingsFold level={{ level: "mate", projectId }}>
-          {controlsEnvironment !== undefined && reading.person?.entry === "operates" ? (
-            <LiveMateExperimental environmentId={controlsEnvironment} name={name} open={pageLink} />
-          ) : null}
-        </FollowSettingsFold>
-      }
+      follow={<FollowSettingsFold level={{ level: "mate", projectId }} />}
       asks={<MateAsksSetting name={name} projectId={projectId} />}
     />
   );
@@ -552,10 +535,12 @@ function LiveMateHowItWorks({
   environmentId,
   arriving,
   connected,
+  name,
   open,
   vault,
 }: {
   readonly environmentId: EnvironmentId;
+  readonly name: string;
   readonly arriving: boolean;
   readonly connected: boolean;
   readonly open: (page: MateSubPage) => ReactElement;
@@ -563,6 +548,7 @@ function LiveMateHowItWorks({
 }) {
   const settings = useAtomValue(serverEnvironment.settingsValueAtom(environmentId));
   const tools = useMcpServers({ environmentId, threadId: undefined }).state;
+  const voice = useMateSound(environmentId);
   return (
     <MateHowItWorks
       persona={settings === null ? undefined : (settings.persona?.name ?? null)}
@@ -576,20 +562,16 @@ function LiveMateHowItWorks({
       vault={vault}
       connected={connected || arriving}
       open={open}
+      voice={
+        voice === null ? undefined : (
+          <VoicePick
+            choices={VOICE_SOUNDS}
+            name={`${name}’s voice`}
+            onPick={voice.pick}
+            value={voice.sound}
+          />
+        )
+      }
     />
   );
-}
-
-/** Voice for whoever runs the Mate; nothing where its server is from before voice. */
-function LiveMateExperimental({
-  environmentId,
-  name,
-  open,
-}: {
-  readonly environmentId: Parameters<typeof useVoiceState>[0];
-  readonly name: string;
-  readonly open: (page: MateSubPage) => ReactElement;
-}) {
-  const voice = voiceRowLine(useVoiceState(environmentId), name);
-  return voice === undefined ? null : <MateExperimental open={open} voice={voice} />;
 }

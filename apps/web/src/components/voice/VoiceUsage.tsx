@@ -26,30 +26,25 @@ import { cn } from "~/lib/utils";
 import { niceScale } from "../usage/UsageProviderChart";
 import { ShareLine } from "../usage/UsageSplit";
 import {
+  howMuch,
   splitCalls,
   sumCalls,
-  type VoiceCalls,
+  type VoiceMonth,
+  type VoicePaid,
   type VoiceSplit,
   type VoiceSum,
-} from "./voiceUsage.logic";
+  whoPaid,
+} from "~/zerops/voice/voiceUsage.logic";
 
-export interface VoiceUsageProps {
-  readonly calls: ReadonlyArray<VoiceCalls>;
+export interface VoiceUsageProps
+  extends
+    Omit<VoiceMonth, "organization" | "besides">,
+    Partial<Pick<VoiceMonth, "organization" | "besides">> {
   /** Every day of the month so far, `YYYY-MM-DD`. */
   readonly days: ReadonlyArray<string>;
   /** The month's name. */
   readonly month: string;
-  /** Tokens the models took, for the cost's details. */
-  readonly tokens: { readonly input: number; readonly cached: number; readonly output: number };
-  /** Calls whose final figures never came. */
-  readonly unfinished: number;
-  /** A member sees only their own calls, by who paid for them. */
-  readonly paid?: ReadonlyArray<{
-    readonly name: string;
-    readonly line: string;
-    readonly usd: number | null;
-  }>;
-  readonly lead: (name: string, by: VoiceSplit) => ReactNode;
+  readonly lead: (name: string, by: VoiceSplit, key: string) => ReactNode;
   readonly initialDay?: string | undefined;
   readonly initialSplit?: VoiceSplit | undefined;
   readonly detailsOpen?: boolean | undefined;
@@ -60,9 +55,6 @@ const SPLITS: ReadonlyArray<{ readonly value: VoiceSplit; readonly label: string
   { value: "mate", label: "Mate" },
   { value: "person", label: "Person" },
 ];
-
-const howMuch = ({ minutes, calls }: { readonly minutes: number; readonly calls: number }) =>
-  `${String(minutes)} min · ${countWords(calls, "call")}`;
 
 const withTokens = (sum: VoiceSum) =>
   sum.tokens === 0 ? howMuch(sum) : `${howMuch(sum)} · ${formatTokens(sum.tokens)} tokens`;
@@ -143,13 +135,32 @@ function VoiceDays({
   );
 }
 
+function Paid({
+  rows,
+  title,
+  line,
+}: {
+  readonly rows: ReadonlyArray<VoicePaid>;
+  readonly title: string;
+  readonly line?: ReactNode;
+}) {
+  return (
+    <SettingsGroup line={line} title={title}>
+      {rows.map(({ name, line, usd }) => (
+        <ShareLine key={name} line={line} name={name} share={null} value={formatUsd(usd)} />
+      ))}
+    </SettingsGroup>
+  );
+}
+
 export function VoiceUsage({
   calls,
   days,
   month,
   tokens,
   unfinished,
-  paid,
+  organization,
+  besides = [],
   lead,
   initialDay,
   initialSplit = "project",
@@ -166,6 +177,14 @@ export function VoiceUsage({
     );
   const shown = day === null ? calls : calls.filter((call) => call.day === day);
   const sum = sumCalls(shown);
+  const onOwn = whoPaid(day === null ? besides : besides.filter((call) => call.day === day), "");
+  const at =
+    day === null ? undefined : (
+      <>
+        {formatUsd(sum.usd)} · {howMuch(sum)}.{" "}
+        <InlineButton onClick={() => setDay(null)}>Show all of {month}</InlineButton>
+      </>
+    );
   return (
     <>
       <Card>
@@ -174,8 +193,8 @@ export function VoiceUsage({
             {formatUsd(whole.usd)}
           </p>
           <Text render={<p />} variant="description">
-            {paid === undefined ? "Everyone’s calls" : "Your calls"} in {month}: {howMuch(whole)}.
-            Estimated at OpenAI’s prices; its bill has the last word.
+            {organization === undefined ? "Everyone’s calls" : "Your calls"} in {month}:{" "}
+            {howMuch(whole)}. Estimated at OpenAI’s prices; its bill has the last word.
           </Text>
         </div>
         <div className="px-5 pb-4">
@@ -187,7 +206,7 @@ export function VoiceUsage({
               <Text variant="note">
                 {unfinished === 0
                   ? "Every call’s final figures came."
-                  : `${countWords(unfinished, "call")} ended before OpenAI sent the final figures: they count by their minutes only.`}
+                  : `${countWords(unfinished, "call")} ended before OpenAI sent the final figures: the last ones that came count.`}
               </Text>
               <Text variant="note">
                 <CollapsibleTrigger render={<InlineButton tone="muted" />}>
@@ -213,25 +232,18 @@ export function VoiceUsage({
           </Collapsible>
         </div>
       </Card>
-      {paid === undefined ? (
+      {organization === undefined ? (
         <SettingsGroup
           action={
             <SettingsChoice label="Split by" onChange={setSplit} options={SPLITS} value={split} />
           }
-          line={
-            day === null ? undefined : (
-              <>
-                {formatUsd(sum.usd)} · {howMuch(sum)}.{" "}
-                <InlineButton onClick={() => setDay(null)}>Show all of {month}</InlineButton>
-              </>
-            )
-          }
+          line={at}
           title={day === null ? "Where it went" : `On ${formatDayShort(day)}`}
         >
-          {splitCalls(shown, split).map(({ name, of, sum: part }) => (
+          {splitCalls(shown, split).map(({ key, name, of, sum: part }) => (
             <ShareLine
-              key={name}
-              lead={lead(name, split)}
+              key={key}
+              lead={lead(name, split, key)}
               line={of === undefined ? withTokens(part) : `${of} · ${withTokens(part)}`}
               name={name}
               share={sum.usd === 0 ? 0 : part.usd / sum.usd}
@@ -240,18 +252,13 @@ export function VoiceUsage({
           ))}
         </SettingsGroup>
       ) : (
-        <SettingsGroup title="Who paid">
-          {paid.map(({ name, line, usd }) => (
-            <ShareLine
-              key={name}
-              line={line}
-              name={name}
-              share={null}
-              value={usd === null ? "" : formatUsd(usd)}
-            />
-          ))}
-        </SettingsGroup>
+        <Paid
+          line={at}
+          rows={whoPaid(shown, organization)}
+          title={day === null ? "Who paid" : `Who paid on ${formatDayShort(day)}`}
+        />
       )}
+      {onOwn.length === 0 ? null : <Paid rows={onOwn} title="On your own key" />}
     </>
   );
 }

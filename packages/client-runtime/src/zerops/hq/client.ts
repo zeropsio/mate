@@ -13,6 +13,7 @@ import {
   type KeptGitAnswer,
   type MatePersona,
   type ReadAccessRequestRow,
+  type VoiceLanguage,
 } from "@t3tools/contracts";
 import { HqRemoteRefusal } from "@t3tools/shared/hqGitTargets";
 import { HqGitOperationReceipt, type HqGitTargetIntent } from "@t3tools/shared/hqGitTargets";
@@ -185,6 +186,15 @@ import {
   type TaskPicture,
 } from "@t3tools/shared/taskPictures";
 import { HqTakeOverList, HqTakeOverStarted } from "@t3tools/shared/hqTakeOver";
+import {
+  type HqVoiceCallReport,
+  type HqVoiceCallRequest,
+  HqVoiceCallOpened,
+  HqVoiceOwnKey,
+  type HqVoiceKeyRequest,
+  type HqVoiceSharedKeyRequest,
+  HqVoiceUsage,
+} from "@t3tools/shared/hqVoice";
 import { HqChatLink } from "@t3tools/shared/hqChatLinks";
 import type { OverviewLogins } from "@t3tools/shared/mateLink";
 import type { RoleProjectKind } from "@t3tools/shared/zeropsRoles";
@@ -835,6 +845,8 @@ export class HqError extends Error {
   readonly problems: ReadonlyArray<HqProblem> | undefined;
   /** The change the refusal waits on (`change_half_merged`). */
   readonly change: number | undefined;
+  /** Which limit of OpenAI's a voice key reached (`no-credit`). */
+  readonly limit: string | undefined;
   constructor(input: {
     readonly kind: HqError["kind"];
     readonly code: string;
@@ -844,6 +856,7 @@ export class HqError extends Error {
     readonly message: string;
     readonly problems?: ReadonlyArray<HqProblem> | undefined;
     readonly change?: number | undefined;
+    readonly limit?: string | undefined;
   }) {
     super(input.message);
     this.name = "HqError";
@@ -854,6 +867,7 @@ export class HqError extends Error {
     this.status = input.status;
     this.problems = input.problems;
     this.change = input.change;
+    this.limit = input.limit;
   }
 }
 
@@ -1372,6 +1386,29 @@ export interface HqApi {
   readonly bellMates: () => Promise<ReadonlyArray<HqBellMate>>;
   /** Whether the Mate rings the person, on every device of theirs (`PUT /api/me/bell/mates/:id`). */
   readonly setBellMate: (projectId: string, rings: boolean) => Promise<void>;
+  /** Keeps the person's own OpenAI key and what they speak, once OpenAI took it (`PUT /api/voice/key`). */
+  readonly keepVoiceKey: (request: HqVoiceKeyRequest) => Promise<void>;
+  readonly removeVoiceKey: () => Promise<void>;
+  /** The organization's key, for its Owners and Admins (`PUT /api/org/voice-key`). */
+  readonly keepSharedVoiceKey: (request: HqVoiceSharedKeyRequest) => Promise<void>;
+  readonly removeSharedVoiceKey: () => Promise<void>;
+  /** Asks OpenAI again about the key the person calls on (`POST /api/voice/check`). */
+  readonly checkVoiceKey: () => Promise<void>;
+  /** The same about the organization's key, for its Owners and Admins (`POST /api/org/voice-key/check`). */
+  readonly checkSharedVoiceKey: () => Promise<void>;
+  readonly setVoiceLanguage: (language: VoiceLanguage) => Promise<void>;
+  /** Asks the Owners and Admins for a key, or takes the ask back (`/api/voice/ask`). */
+  readonly askForVoice: (asks: boolean) => Promise<void>;
+  /** Answers everybody who asks for a key (`POST /api/org/voice-asks/not-now`). */
+  readonly voiceNotNow: () => Promise<void>;
+  /** Opens a call with the person's Mate; asked once, for each opening costs (`POST /api/voice/calls`). */
+  readonly openVoiceCall: (request: HqVoiceCallRequest) => Promise<HqVoiceCallOpened>;
+  /** The call's figures so far; with a trace it is over (`POST /api/voice/calls/:id/report`). */
+  readonly reportVoiceCall: (id: string, report: HqVoiceCallReport) => Promise<void>;
+  /** Whether the person keeps a key of their own in this organization (`GET /api/voice/key`). */
+  readonly ownVoiceKey: () => Promise<boolean>;
+  /** The calls of a UTC month, `YYYY-MM` (`GET /api/voice/usage`). */
+  readonly voiceUsage: (month: string) => Promise<HqVoiceUsage>;
   /**
    * Whether this organization stays quiet while the person is in another, on every device of theirs
    * (`PUT /api/me/muted`).
@@ -1859,7 +1896,10 @@ async function errorOf(
   // A merge HQ refused for a file above its limit: one sentence the person hands to their Mate.
   const tooLarge =
     merge && code === MERGE_TOO_LARGE
-      ? mergeTooLargeWords(refusal?.limit, refusal?.size)
+      ? mergeTooLargeWords(
+          typeof refusal?.limit === "number" ? refusal.limit : undefined,
+          refusal?.size,
+        )
       : undefined;
   const change = typeof refusal?.change === "object" ? refusal.change.number : refusal?.change;
   return new HqError({
@@ -1868,6 +1908,7 @@ async function errorOf(
     reason,
     problems,
     change,
+    limit: typeof refusal?.limit === "string" ? refusal.limit : undefined,
     status: response.status,
     message:
       probeMessage ??
@@ -2080,6 +2121,9 @@ const readSnoozes = decoded(HqSnoozesView, "what you set aside");
 const readBell = decoded(HqBellView, "your devices");
 const readBellDevice = decoded(HqBellDeviceKept, "this device");
 const readBellMates = decoded(HqBellMatesView, "the Mates that ring you");
+const readVoiceCall = decoded(HqVoiceCallOpened, "a call");
+const readOwnVoiceKey = decoded(HqVoiceOwnKey, "your key");
+const readVoiceUsage = decoded(HqVoiceUsage, "the month's calls");
 
 /**
  * The Board's opt-in on a read of an application's tasks: an HQ that knows the Board answers its
@@ -3575,6 +3619,68 @@ export function makeHqApi(input: {
         true,
       );
     },
+    keepVoiceKey: async (request) => {
+      await authorized(
+        "/api/voice/key",
+        { method: "PUT", body: JSON.stringify(request satisfies HqVoiceKeyRequest) },
+        true,
+      );
+    },
+    removeVoiceKey: async () => {
+      await authorized("/api/voice/key", { method: "DELETE" }, true);
+    },
+    keepSharedVoiceKey: async (request) => {
+      await authorized(
+        "/api/org/voice-key",
+        { method: "PUT", body: JSON.stringify(request satisfies HqVoiceSharedKeyRequest) },
+        true,
+      );
+    },
+    removeSharedVoiceKey: async () => {
+      await authorized("/api/org/voice-key", { method: "DELETE" }, true);
+    },
+    checkVoiceKey: async () => {
+      await authorized("/api/voice/check", { method: "POST" }, true);
+    },
+    checkSharedVoiceKey: async () => {
+      await authorized("/api/org/voice-key/check", { method: "POST" }, true);
+    },
+    setVoiceLanguage: async (language) => {
+      await authorized(
+        "/api/voice/language",
+        { method: "PUT", body: JSON.stringify({ language }) },
+        true,
+      );
+    },
+    askForVoice: async (asks) => {
+      await authorized("/api/voice/ask", { method: asks ? "PUT" : "DELETE" }, true);
+    },
+    voiceNotNow: async () => {
+      await authorized("/api/org/voice-asks/not-now", { method: "POST" }, true);
+    },
+    openVoiceCall: async (request) =>
+      readVoiceCall(
+        await authorized(
+          "/api/voice/calls",
+          { method: "POST", body: JSON.stringify(request satisfies HqVoiceCallRequest) },
+          true,
+        ),
+      ),
+    reportVoiceCall: async (id, report) => {
+      await authorized(
+        `/api/voice/calls/${encodeURIComponent(id)}/report`,
+        // The last one often leaves with its page.
+        {
+          method: "POST",
+          body: JSON.stringify(report satisfies HqVoiceCallReport),
+          keepalive: true,
+        },
+        true,
+      );
+    },
+    ownVoiceKey: async () => (await readOwnVoiceKey(await authorized("/api/voice/key"))).own,
+    voiceUsage: async (month) =>
+      readVoiceUsage(await authorized(`/api/voice/usage?month=${encodeURIComponent(month)}`)),
     muteOrganization: async (muted) => {
       await authorized("/api/me/muted", { method: "PUT", body: JSON.stringify({ muted }) }, true);
     },

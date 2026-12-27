@@ -16,29 +16,28 @@ import { Sheet, SheetPanel, SheetPopup } from "~/components/ui/sheet";
 import { Spinner } from "~/components/ui/spinner";
 import { Text } from "~/components/ui/text";
 import { useMediaQuery } from "~/hooks/useMediaQuery";
+import { askConfirm } from "~/confirmDialog";
 import {
-  OPENAI_LIMITS_URL,
+  checkEnds,
   type SpokenLanguage,
   SPOKEN_LANGUAGES,
+  voiceMend,
   type VoiceWords,
 } from "~/zerops/voice/voice.logic";
 
 import { useVoiceKeyDraft, type VoiceKeyDraft, VoiceKeyField, VoicePick } from "./voiceFields";
 import {
   adminNames,
+  adminsTold,
   voiceTroubleWords,
   voicePayer,
   type VoiceStanding,
   voiceTrouble,
-} from "./voiceStanding";
+  type VoiceAsk,
+} from "~/zerops/voice/voiceStanding";
 
 /** Who a key is for: everybody in the organization, or the person who types it. */
 export type VoiceKeyFor = "everyone" | "me";
-
-/** A member's ask for the organization's voice. */
-export type VoiceAsk =
-  | { readonly state: "asked"; readonly at: string }
-  | { readonly state: "not-now"; readonly by: string; readonly on: string };
 
 export interface VoiceCardProps {
   readonly mateName: string;
@@ -52,12 +51,30 @@ export interface VoiceCardProps {
   readonly onCall: () => void;
   readonly onAsk: () => void;
   readonly onTakeBack: () => void;
-  /** Leaves the person's own key for the organization's. */
+  /** Asks first (`askForShared`), with the card closed: it would stand over the question. */
   readonly onUseShared: () => void;
   readonly onSettings: () => void;
   readonly draft?: VoiceKeyDraft | undefined;
   /** The member's own key form is open. */
   readonly ownOpen?: boolean | undefined;
+}
+
+/** Leaving one's own key for the organization's moves the bill, so it is asked first. */
+export const askForShared = (organization: string): Promise<boolean> =>
+  askConfirm({
+    title: `Use ${organization}’s key?`,
+    description: `${organization} pays from your next call, and its admins see how long you talk. Your own key is removed, and a call on it ends.`,
+    confirm: `Use ${organization}’s`,
+    tone: "primary",
+  });
+
+function UseShared({ standing, onUseShared }: Pick<VoiceCardProps, "standing" | "onUseShared">) {
+  const { organization, own, shared } = standing;
+  return own === null || shared === null || shared.trouble !== undefined ? null : (
+    <Button onClick={onUseShared} size="sm" variant="ghost">
+      Use {organization}’s
+    </Button>
+  );
 }
 
 /** What a call sends away, whole behind its one sentence. */
@@ -154,6 +171,8 @@ function KeyCard({
       data-voice-card="key"
       onSubmit={(event) => {
         event.preventDefault();
+        // The card stands in the message box's own form, which would send its draft.
+        event.stopPropagation();
         void draft.save((key) => card.onSave(key, who));
       }}
     >
@@ -251,7 +270,11 @@ function AskCard({
           <Button onClick={card.onAsk} size="sm" variant="primary">
             Ask {names}
           </Button>
-        ) : null}
+        ) : waits ? null : (
+          <Button onClick={card.onAsk} size="sm" variant="ghost">
+            Ask again
+          </Button>
+        )}
       </CardPresses>
     </div>
   );
@@ -289,35 +312,38 @@ function FirstCallCard(card: VoiceCardProps) {
   );
 }
 
-/** The key the calls run on is used up, or it is refused and the person cannot replace it. */
+/** The key the calls run on is mended at OpenAI, or the person cannot replace it. */
 function StoppedCard({ onKey, ...card }: VoiceCardProps & { readonly onKey: () => void }) {
   const { standing } = card;
-  const trouble = voiceTrouble(standing) ?? "refused";
-  const own = voicePayer(standing) === "own";
-  const mends = own || standing.admin;
+  const trouble = voiceTrouble(standing);
+  if (trouble === undefined) return null;
+  const mend = voiceMend(trouble);
+  const mends = standing.own !== null || standing.admin;
   return (
     <div className="flex flex-col gap-4" data-voice-card="stopped">
       <CardHead title={voiceTroubleWords(standing, trouble)}>
         {mends
-          ? "Raise it at OpenAI, then call again."
-          : `${adminNames(standing)} have been told. You can wait, or call on your own key.`}
+          ? `${mend?.does ?? "Check it"} at OpenAI, then call again.`
+          : `${adminsTold(standing)} You can wait, or call on your own key.`}
       </CardHead>
       <CardPresses>
-        {own && standing.shared !== null && standing.shared.trouble === undefined ? (
-          <Button onClick={card.onUseShared} size="sm" variant="ghost">
-            Use {standing.organization}’s
-          </Button>
-        ) : null}
+        <UseShared onUseShared={card.onUseShared} standing={standing} />
         <Button onClick={onKey} size="sm" variant={mends ? "ghost" : "secondary"}>
           {mends ? "Use another key" : "Use your own key"}
         </Button>
-        {mends ? (
+        {mends && !checkEnds(trouble) ? (
+          // Nothing but a call shows that OpenAI allows the voice model now.
+          <Button onClick={card.onCall} size="sm" variant="secondary">
+            Call again
+          </Button>
+        ) : null}
+        {mends && mend !== null ? (
           <Button
-            render={<a href={OPENAI_LIMITS_URL} rel="noreferrer" target="_blank" />}
+            render={<a href={mend.href} rel="noreferrer" target="_blank" />}
             size="sm"
             variant="primary"
           >
-            Raise it at OpenAI ↗
+            {mend.does} at OpenAI ↗
           </Button>
         ) : null}
       </CardPresses>
@@ -352,18 +378,13 @@ export function VoiceCard(card: VoiceCardProps) {
   }
   if (trouble === undefined) return <FirstCallCard {...card} />;
   const own = payer === "own";
-  if (keyOpen || (trouble === "refused" && (own || standing.admin))) {
+  const refused = voiceMend(trouble) === null;
+  if (keyOpen || (refused && (own || standing.admin))) {
     const replaces = own || standing.admin;
     return (
       <KeyCard
         {...card}
-        foot={
-          own && standing.shared !== null && standing.shared.trouble === undefined ? (
-            <Button onClick={card.onUseShared} size="sm" variant="ghost">
-              Use {standing.organization}’s
-            </Button>
-          ) : undefined
-        }
+        foot={<UseShared onUseShared={card.onUseShared} standing={standing} />}
         lead={
           !replaces
             ? ownLead
@@ -374,7 +395,7 @@ export function VoiceCard(card: VoiceCardProps) {
         title={
           !replaces
             ? "Your own OpenAI key"
-            : trouble === "refused"
+            : refused
               ? voiceTroubleWords(standing, trouble)
               : own
                 ? "Replace your key"

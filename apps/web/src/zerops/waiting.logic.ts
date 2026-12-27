@@ -311,6 +311,17 @@ export type WaitingItem = {
     }
   /** The organization's key a model provider refuses, by the provider's name. */
   | { readonly kind: "model-key"; readonly key: string; readonly provider: string }
+  /** Who asks for voice on the organization's key, one press for all of them. */
+  | {
+      readonly kind: "voice-ask";
+      readonly key: string;
+      readonly people: ReadonlyArray<NeedsYouPerson>;
+    }
+  | {
+      readonly kind: "voice-key";
+      readonly key: string;
+      readonly need: "replace" | "raise-limit";
+    }
 );
 
 /** What waits in a Mate's own conversation: its plan, question, error, changes or sign-in. */
@@ -322,7 +333,14 @@ export function isMateWait(item: WaitingItem): item is WaitingMateItem {
 
 /** Whether it waits in the organization itself, on a card of the organization's name. */
 export const isOrgWait = (entry: NeedsYouEntry): boolean =>
-  entry.kind === "one" && (entry.item.kind === "installation" || entry.item.kind === "model-key");
+  entry.kind === "one" && ORG_WAITS.has(entry.item.kind);
+
+const ORG_WAITS: ReadonlySet<WaitingItem["kind"]> = new Set([
+  "installation",
+  "model-key",
+  "voice-ask",
+  "voice-key",
+]);
 
 /** The Needs you row drawn for an owner's conversation question. */
 export function waitingKindOf(kind: ThreadStatusKind | undefined): "failed" | "plan" | "question" {
@@ -395,8 +413,19 @@ function askedAt(entry: NeedsYouEntry): number {
   return Number.isNaN(at) ? Number.POSITIVE_INFINITY : at;
 }
 
+/** Everybody who asks for voice in one item, in the place of the first: one key answers them all. */
+function voiceAsksAsOne(items: ReadonlyArray<WaitingItem>): ReadonlyArray<WaitingItem> {
+  const people = items.flatMap((item) => (item.kind === "voice-ask" ? item.people : []));
+  const first = items.find(({ kind }) => kind === "voice-ask");
+  return items.flatMap((item): ReadonlyArray<WaitingItem> => {
+    if (item.kind !== "voice-ask") return [item];
+    return item === first ? [{ ...item, people }] : [];
+  });
+}
+
 /** `NeedsYouList`, from what waits in its order. */
-export function needsYouList(items: ReadonlyArray<WaitingItem>): NeedsYouList {
+export function needsYouList(waits: ReadonlyArray<WaitingItem>): NeedsYouList {
+  const items = voiceAsksAsOne(waits);
   // The changes of one project held alike (`sameHold`): one press frees them all, whatever stop
   // each stands at, so the project's one hold is one row however much of its Work is read.
   const groups: Array<{

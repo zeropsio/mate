@@ -18,9 +18,6 @@ const copies = Atom.family((environmentId: EnvironmentId) =>
 const standUpVerdict = Atom.family((environmentId: EnvironmentId) =>
   mateFeedAtom({ family: "mateStandUpVerdict", environmentId, input: {} }),
 );
-const voice = Atom.family((environmentId: EnvironmentId) =>
-  mateFeedAtom({ family: "mateVoice", environmentId, input: {} }),
-);
 export const zeropsFeeds = {
   copies: (environmentId: EnvironmentId) => copies(environmentId),
   lifecycle: (target: {
@@ -38,6 +35,4 @@ export const zeropsFeeds = {
   }) => crewFeedAtom(target.environmentId)(target.input.crewId ?? ""),
   /** zcp's stand-up verdict, from the Mate's signed-in socket. */
   standUpVerdict: (environmentId: EnvironmentId) => standUpVerdict(environmentId),
-  /** Voice's key on this Mate, as this person may know it. */
-  voice: (environmentId: EnvironmentId) => voice(environmentId),
 };

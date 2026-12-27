@@ -1,6 +1,6 @@
 /**
  * A call over OpenAI's own line: the browser speaks and listens straight to it (WebRTC), on a
- * session the Mate's server opened with its person's key. The microphone, the sound and the
+ * session HQ opened with a key it keeps. The microphone, the sound and the
  * connection all begin in the press itself: a browser lets no later one speak.
  */
 import type { VoiceCallTrace } from "@t3tools/contracts";
@@ -9,6 +9,7 @@ import {
   type CallEnding,
   type CallEngine,
   type CallEvent,
+  type CallFigures,
   type CallNews,
   type ConnectCall,
   mayPass,
@@ -32,7 +33,7 @@ const GATHERS_MS = 1500;
 const STARTS_MS = 15_000;
 /** A line gone this long does not come back by itself: a new session takes the call over. */
 const RETURNS_MS = 6000;
-/** The Mate's server may still say why the line went: a call ended elsewhere is not called back. */
+/** HQ may still say why the line went: a call ended elsewhere is not called back. */
 const VERDICT_MS = 1000;
 /** A call is called back for this long, a try after a try. */
 const CALLS_BACK_MS = 60_000;
@@ -56,10 +57,10 @@ const MUTED_TALK = 0.45;
 
 /** Endings by which nothing goes over the line any more. */
 const LINE_GONE: ReadonlySet<CallEnding> = new Set(["not-restored", "locked"]);
-/** As the Mate's log has the end of a line another session took over. */
+/** As HQ's log has the end of a line another session took over. */
 const DROPPED = "line-dropped";
 
-/** The Mate's server, as a call uses it. */
+/** The Mate and HQ, as a call uses them. */
 export interface LiveLine {
   /**
    * Opens the session for this offer, once, or in place of the call `takesOver`; throws a
@@ -71,16 +72,17 @@ export interface LiveLine {
     takesOver: string | null,
   ) => Promise<{ readonly callId: string; readonly answer: string }>;
   /**
-   * Listens to the call at the server and tells why it ended it; `since`: when it was pressed.
-   * `heard`: the server listens to this page too, and holds the call as taken up.
+   * Listens to the call at HQ and tells why HQ ended it, and tells HQ what it costs as it goes on;
+   * `since`: when it was pressed. `heard`: HQ heard this page too, and holds the call as taken up.
    */
   readonly watch: (
     callId: string,
     since: number,
     ended: (why: CallEnding) => void,
+    figures: () => CallFigures,
   ) => { readonly heard: Promise<unknown>; readonly stop: () => void };
-  /** Tells the server that it is over and how it went. */
-  readonly ended: (callId: string, trace: VoiceCallTrace) => void;
+  /** Tells HQ that it is over, how it went and what it cost. */
+  readonly ended: (callId: string, trace: VoiceCallTrace, figures: CallFigures) => void;
 }
 
 export class CallRefused extends Error {
@@ -150,7 +152,7 @@ interface Session {
   /** It has begun: OpenAI said so. */
   on: boolean;
   dropped: boolean;
-  /** Why it is over, for the Mate's log. */
+  /** Why it is over, for HQ's log. */
   finished: string | null;
   told: boolean;
   /** It called back a line that was lost: how long after the loss it was on. */
@@ -202,14 +204,18 @@ export const liveCall =
     };
 
     /** Once both are known: which call it was, and why it is over. */
-    const tellServer = (of: Session) => {
+    const tellHq = (of: Session) => {
       if (of.callId === null || of.finished === null || of.told) return;
       of.told = true;
-      line.ended(of.callId, {
-        why: of.finished,
-        ...of.channel.counts(),
-        ...(of.backMs === null ? {} : { backMs: of.backMs }),
-      });
+      line.ended(
+        of.callId,
+        {
+          why: of.finished,
+          ...of.channel.counts(),
+          ...(of.backMs === null ? {} : { backMs: of.backMs }),
+        },
+        of.channel.figures(),
+      );
       of.unwatch();
     };
 
@@ -300,7 +306,7 @@ export const liveCall =
       await peer.setLocalDescription(await peer.createOffer());
       await gathered(peer);
       if (over) return;
-      // The server ends the line before this one as it opens this one: that is no word on the call.
+      // HQ ends the line before this one as it opens this one: that is no word on the call.
       session.unwatch();
       session.unwatch = () => undefined;
       const opened = await line.open(
@@ -309,17 +315,22 @@ export const liveCall =
         session.callId,
       );
       of.callId = opened.callId;
-      const watched = line.watch(opened.callId, since, (why) => {
-        if (!of.told) endWith(why);
-      });
+      const watched = line.watch(
+        opened.callId,
+        since,
+        (why) => {
+          if (!of.told) endWith(why);
+        },
+        of.channel.figures,
+      );
       of.unwatch = watched.stop;
       const isHeard = await beginsHeard(watched.heard, async () => {
         if (!over) await peer.setRemoteDescription({ type: "answer", sdp: opened.answer });
       });
-      // Ended while it was opened: the server closes its session.
+      // Ended while it was opened: HQ closes its session.
       if (over) {
         of.finished ??= "not-taken-up";
-        return tellServer(of);
+        return tellHq(of);
       }
       if (!isHeard) throw new CallRefused("unreachable");
       of.starts = setTimeout(
@@ -364,7 +375,7 @@ export const liveCall =
           await opens(next, microphone);
           if (over) {
             next.finished ??= "not-taken-up";
-            tellServer(next);
+            tellHq(next);
             return next.peer.close();
           }
           // From here on the call is this one, and the one before it is told as over.
@@ -372,13 +383,13 @@ export const liveCall =
           session = next;
           for (const news of held.splice(0)) next.channel.tell(news);
           from.finished = DROPPED;
-          tellServer(from);
+          tellHq(from);
           from.peer.close();
           // Another microphone may have come while it was opened.
           return await giveMicrophone().catch((cause: unknown) => endWith(microphoneEnding(cause)));
         } catch (cause) {
           next.finished = "not-taken-up";
-          tellServer(next);
+          tellHq(next);
           next.peer.close();
           if (cause instanceof CallRefused && !mayPass(cause.why)) return endWith(cause.why);
         }
@@ -457,7 +468,7 @@ export const liveCall =
       if (persisted) return;
       session.door.post({ type: "session.close" });
       session.finished ??= "page-closed";
-      tellServer(session);
+      tellHq(session);
     };
     window.addEventListener("pagehide", pageCloses);
 
@@ -524,7 +535,7 @@ export const liveCall =
         const [lost] = await Promise.all([last.channel.close(), lettingGo]);
         return lost || [...held, ...last.channel.untold()].some(({ text }) => text === orderLost);
       } finally {
-        tellServer(last);
+        tellHq(last);
         window.removeEventListener("pagehide", pageCloses);
         last.peer.close();
       }

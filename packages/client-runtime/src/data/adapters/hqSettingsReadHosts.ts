@@ -15,6 +15,7 @@ import { makeTakeOver } from "./hqTakeOver.ts";
 import { makeTaskSourceSettings } from "./hqTaskSources.ts";
 import { makeTierTags } from "./hqTierTags.ts";
 import { makeFollow } from "./hqFollow.ts";
+import { makeVoiceUsage } from "./hqVoiceUsage.ts";
 
 const factories = {
   activity: makeActivity,
@@ -32,6 +33,7 @@ const factories = {
   taskSources: makeTaskSourceSettings,
   tierTags: makeTierTags,
   follow: makeFollow,
+  voiceUsage: makeVoiceUsage,
 };
 
 export type SettingsReadKind = keyof typeof factories;

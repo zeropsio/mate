@@ -82,8 +82,11 @@ export const HqRefusal = Schema.Struct({
   /** The link service's own sentence on what it does not take (`artifact_refused`). */
   words: added(Schema.String),
   problems: added(Schema.Array(HqProblem)),
-  /** A merge's file limit in bytes and the largest file above it (`too_large`). */
-  limit: added(Schema.Number),
+  /**
+   * A merge's file limit in bytes, with the largest file above it as `size` (`too_large`); or which
+   * limit of OpenAI's a voice key reached, by name (`no-credit`).
+   */
+  limit: added(Schema.Union([Schema.Number, Schema.String])),
   size: added(Schema.Number),
   /**
    * A deploy's release and the services it could not create (`release_creation_unresolved`); the

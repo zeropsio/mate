@@ -155,7 +155,6 @@ import {
 import { attachmentUploadBlockReason } from "../../lib/attachmentUploadState";
 import { draftOnOneLine } from "../../lib/draftOnOneLine";
 import { picturesBlockReason } from "../../lib/composerPictures";
-import type { CallVoiceMate } from "./call/CallVoiceSettings";
 import type { ComposerPictureView } from "./ComposerPicture";
 import { type ComposerPictureOptions, useComposerPictures } from "./useComposerPictures";
 import type { ComposerFileView } from "./ComposerFile";
@@ -211,7 +210,7 @@ import {
 } from "./ComposerCommandMenu";
 import { ComposerPendingApprovalActions } from "./ComposerPendingApprovalActions";
 import { ComposerPrimaryActions } from "./ComposerPrimaryActions";
-import { useVoiceState } from "~/zerops/voice/useMateVoice";
+import { useMayCall } from "~/zerops/voice/useVoice";
 import { ComposerAskArrival, ComposerAskFace, useComposerAskName } from "./ComposerAsk";
 import { ComposerPendingApprovalPanel } from "./ComposerPendingApprovalPanel";
 import { ComposerPendingUserInputPanel } from "./ComposerPendingUserInputPanel";
@@ -300,9 +299,6 @@ import { noticeDoor } from "~/lib/notices";
 
 const CallOnBox = lazy(() =>
   import("./call/ComposerCall").then((module) => ({ default: module.ComposerCall })),
-);
-const CallVoiceSettings = lazy(() =>
-  import("./call/CallVoiceSettings").then((module) => ({ default: module.CallVoiceSettings })),
 );
 /** A call that could not load leaves the box as it is without one. */
 const NoCall = () => null;
@@ -2077,22 +2073,16 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     setIsComposerFocused(true);
     setOpenedByCall(true);
   };
-  // The call loads for a person whose own key the Mate holds, and for nobody else. One begun stays
-  // through its end, also when the key goes under it. A crewmate's chat has none.
-  const callable = useVoiceState(environmentId)?.key?.mine === true;
+  // The call loads for the Mate's own person, with a key or before one, and for nobody else. One
+  // begun stays through its end, whatever goes under it. A crewmate's chat has none.
+  const callable = useMayCall(environmentId);
   const [callLoaded, setCallLoaded] = useState(callable);
   if (callable && !callLoaded) setCallLoaded(true);
   const callDrawn = callLoaded && crewmateModel === undefined;
   const [callEntry, setCallEntry] = useState<HTMLElement | null>(null);
   const callEntryPlace = callDrawn ? <span ref={setCallEntry} className="contents" /> : null;
-  /** Voice settings over the conversation, and the Mate they opened for. */
-  const [voiceSettings, setVoiceSettings] = useState<{
-    readonly mate: CallVoiceMate;
-    readonly open: boolean;
-  } | null>(null);
   const callProps = {
     environmentId,
-    onVoiceSettings: (mate: CallVoiceMate) => setVoiceSettings({ mate, open: true }),
     threadRef: routeThreadRef,
     target: composerDraftTarget,
     open: !composerInputClosed("editor", {
@@ -4239,17 +4229,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         </div>
       </form>
       {zeropsSignInDialog.dialog}
-      {voiceSettings === null ? null : (
-        <CatchBoundary getResetKey={() => environmentId} errorComponent={NoCall}>
-          <Suspense fallback={null}>
-            <CallVoiceSettings
-              mate={voiceSettings.mate}
-              open={voiceSettings.open && voiceSettings.mate.environmentId === environmentId}
-              onOpenChange={(open) => setVoiceSettings({ mate: voiceSettings.mate, open })}
-            />
-          </Suspense>
-        </CatchBoundary>
-      )}
     </>
   );
 });

@@ -14,13 +14,24 @@ import { SETTINGS_ROOMS } from "../settings/settingsRooms";
 import type { JumpPage } from "./JumpBox.logic";
 import { PROJECTS_PAGE_NAME } from "./projects/projectsView.logic";
 
+/** Two sections of one name say whose each is. */
+const sectionPlace = (to: SettingsPath): string => {
+  const [whose, ...more] = (["organization", "you"] as const).filter((room) =>
+    SETTINGS_ROOMS[room].some(({ label }) => label === SETTINGS_SECTION_LABELS[to]),
+  );
+  if (whose === undefined || more.length === 0) return "Settings";
+  return SETTINGS_ROOMS.you.some((page) => page.to === to)
+    ? "Settings · You"
+    : "Settings · Organization";
+};
+
 const fold = (text: string) => text.toLocaleLowerCase();
 
 /** What else people call the pages beside the settings: their former names among it. */
 const ALSO_CALLED: Readonly<Record<string, ReadonlyArray<string>>> = {
   "/zerops": ["overview", "home"],
   "/git": ["git", "repositories"],
-  "/usage": ["cost", "tokens"],
+  "/usage": ["cost", "tokens", "voice"],
 };
 
 /** The pages beside the settings' own: every project and Mate, Code, Usage. */
@@ -56,7 +67,7 @@ export function findJumpPages(
     .map((to): JumpPage => ({
       key: `section:${to}`,
       title: SETTINGS_SECTION_LABELS[to],
-      where: "Settings",
+      where: sectionPlace(to),
       to,
       hash: undefined,
     }));

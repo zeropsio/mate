@@ -1,6 +1,7 @@
 import type { ComponentType } from "react";
 import {
   ArchiveIcon,
+  AudioLinesIcon,
   BellIcon,
   BotIcon,
   ActivityIcon,
@@ -27,6 +28,8 @@ export const SETTINGS_PAGE_ICONS: Readonly<
   "/settings/keybindings": KeyboardIcon,
   "/settings/providers": BotIcon,
   "/settings/automation": WorkflowIcon,
+  "/settings/voice": AudioLinesIcon,
+  "/settings/your-voice": AudioLinesIcon,
   "/settings/team": UsersIcon,
   "/git": GitPullRequestIcon,
   "/usage": ChartNoAxesColumnIcon,

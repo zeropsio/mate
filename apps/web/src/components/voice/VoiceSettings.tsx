@@ -20,19 +20,23 @@ import {
   OPENAI_LIMITS_URL,
   type SpokenLanguage,
   SPOKEN_LANGUAGES,
+  keyTroubleWords,
+  voiceMend,
+  type VoiceTrouble,
   type VoiceWords,
 } from "~/zerops/voice/voice.logic";
 
 import { useVoiceKeyDraft, type VoiceKeyDraft, VoiceKeyField, VoicePick } from "./voiceFields";
-import { type VoiceAsk, VoiceLeaves } from "./VoiceSetUp";
+import { askForShared, VoiceLeaves } from "./VoiceSetUp";
 import {
   adminNames,
+  adminsTold,
   voiceAskWords,
   type VoiceStanding,
-  type VoiceTrouble,
   voicePayer,
   voiceTrouble,
-} from "./voiceStanding";
+  type VoiceAsk,
+} from "~/zerops/voice/voiceStanding";
 
 type SaveKey = (key: string) => Promise<VoiceWords | null>;
 
@@ -90,24 +94,27 @@ function KeyForm({
   );
 }
 
-const RaiseLimit = () => (
-  <Button
-    render={<a href={OPENAI_LIMITS_URL} rel="noreferrer" target="_blank" />}
-    size="sm"
-    variant="ghost"
-  >
-    Raise it at OpenAI ↗
-  </Button>
-);
+/** The key's trouble mended at OpenAI; nothing where only another key helps. */
+function MendAtOpenAi({ trouble }: { readonly trouble: VoiceTrouble | undefined }) {
+  const mend = trouble === undefined ? null : voiceMend(trouble);
+  return mend === null ? null : (
+    <Button
+      render={<a href={mend.href} rel="noreferrer" target="_blank" />}
+      size="sm"
+      variant="ghost"
+    >
+      {mend.does} at OpenAI ↗
+    </Button>
+  );
+}
+
+const refuses = (trouble: VoiceTrouble | undefined): boolean =>
+  trouble !== undefined && voiceMend(trouble) === null;
 
 /** What is wrong with a key, in its row's line. */
 const keyTrouble = (whose: string, trouble: VoiceTrouble, then: string) => (
   <Failure
-    cause={
-      trouble === "refused"
-        ? `OpenAI no longer accepts ${whose}. ${then}`
-        : `${whose.charAt(0).toUpperCase()}${whose.slice(1)} reached its monthly limit. ${then}`
-    }
+    cause={`${refuses(trouble) ? `OpenAI no longer accepts ${whose}.` : keyTroubleWords(whose, trouble)} ${then}`}
     size="line"
   />
 );
@@ -128,6 +135,8 @@ export interface YourVoiceProps {
   readonly formOpen?: boolean | undefined;
   /** The organization's own Voice page, for an admin. */
   readonly organizationPage?: ReactElement | undefined;
+  /** How the person's Chief Mate sounds, whose own page has no settings. */
+  readonly chief?: ReactNode;
 }
 
 /** You › Voice. */
@@ -144,6 +153,7 @@ export function YourVoice({
   several = false,
   formOpen = false,
   organizationPage,
+  chief,
 }: YourVoiceProps) {
   const [open, setOpen] = useState(formOpen);
   const { organization, admin, shared, own } = standing;
@@ -155,16 +165,15 @@ export function YourVoice({
     if (own !== null) {
       if (own.trouble !== undefined)
         return keyTrouble("your key", own.trouble, "Your calls wait for you.");
-      return shared === null
-        ? "Your own key. OpenAI bills you."
-        : `Your own key. OpenAI bills you, not ${organization}.`;
+      const from = own.movedFrom === undefined ? "" : `, moved here from ${own.movedFrom}`;
+      return `Your own key${from}. OpenAI bills you${shared === null ? "" : `, not ${organization}`}.`;
     }
     if (shared !== null) {
       if (shared.trouble !== undefined)
         return keyTrouble(
           `${organization}’s key`,
           shared.trouble,
-          admin ? "Nobody can call on it." : `${names} have been told.`,
+          admin ? "Nobody can call on it." : adminsTold(standing),
         );
       return `From ${organization}, which pays for your calls.`;
     }
@@ -180,20 +189,15 @@ export function YourVoice({
     </Button>
   );
   const remove = () =>
-    void askConfirm(
+    void (
       shared === null
-        ? {
+        ? askConfirm({
             title: "Remove your key?",
             description: "You can’t call your Mates until you add another one.",
             confirm: "Remove",
             tone: "destructive",
-          }
-        : {
-            title: `Use ${organization}’s key?`,
-            description: `${organization} pays from your next call, and its admins see how long you talk. Your own key is removed.`,
-            confirm: `Use ${organization}’s`,
-            tone: "primary",
-          },
+          })
+        : askForShared(organization)
     ).then((yes) => {
       if (yes) onRemove();
     });
@@ -206,13 +210,13 @@ export function YourVoice({
           <Button onClick={remove} size="sm" variant="ghost">
             {shared === null ? "Remove" : `Use ${organization}’s`}
           </Button>
-          {trouble === "limit" ? <RaiseLimit /> : null}
+          <MendAtOpenAi trouble={trouble} />
         </>
       ) : payer === "shared" ? (
         <>
           {trouble !== undefined && admin && organizationPage !== undefined ? (
             <Button render={organizationPage} size="sm" variant="secondary">
-              {trouble === "refused" ? "Replace it" : "Open its page"}
+              {refuses(trouble) ? "Replace it" : "Open its page"}
             </Button>
           ) : null}
           {add("Use your own")}
@@ -233,7 +237,11 @@ export function YourVoice({
             <Button onClick={onTakeBack} size="sm" variant="ghost">
               Take back
             </Button>
-          ) : null}
+          ) : (
+            <Button onClick={onAsk} size="sm" variant="ghost">
+              Ask again
+            </Button>
+          )}
           {add("Add your own key")}
         </>
       )}
@@ -272,10 +280,11 @@ export function YourVoice({
             />
           }
           description={
-            several ? "Your Mates speak it too, in every organization." : "Your Mates speak it too."
+            several ? `Your Mates in ${organization} speak it too.` : "Your Mates speak it too."
           }
           title="Language you speak"
         />
+        {chief}
       </SettingsGroup>
       {admin && organizationPage !== undefined && payer !== null ? (
         <SettingsGroup title={`Everyone in ${organization}`}>
@@ -344,11 +353,11 @@ export function OrganizationVoice({
           control={
             shared === null || open ? undefined : (
               <span className="flex flex-wrap justify-end gap-1">
-                {shared.trouble === "limit" ? <RaiseLimit /> : null}
+                <MendAtOpenAi trouble={shared.trouble} />
                 <Button
                   onClick={() => setOpen(true)}
                   size="sm"
-                  variant={shared.trouble === "refused" ? "secondary" : "ghost"}
+                  variant={refuses(shared.trouble) ? "secondary" : "ghost"}
                 >
                   Replace
                 </Button>

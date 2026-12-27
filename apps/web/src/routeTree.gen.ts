@@ -22,6 +22,8 @@ import { Route as ChatLinkRouteImport } from './routes/chat-link'
 import { Route as ChatRouteImport } from './routes/_chat'
 import { Route as ChatIndexRouteImport } from './routes/_chat.index'
 import { Route as ZeropsNewRouteImport } from './routes/zerops_.new'
+import { Route as SettingsYourVoiceRouteImport } from './routes/settings.your-voice'
+import { Route as SettingsVoiceRouteImport } from './routes/settings.voice'
 import { Route as SettingsTeamRouteImport } from './routes/settings.team'
 import { Route as SettingsProvidersRouteImport } from './routes/settings.providers'
 import { Route as SettingsNotificationsRouteImport } from './routes/settings.notifications'
@@ -119,6 +121,16 @@ const ZeropsNewRoute = ZeropsNewRouteImport.update({
   id: '/zerops_/new',
   path: '/zerops/new',
   getParentRoute: () => rootRouteImport,
+} as any)
+const SettingsYourVoiceRoute = SettingsYourVoiceRouteImport.update({
+  id: '/your-voice',
+  path: '/your-voice',
+  getParentRoute: () => SettingsRoute,
+} as any)
+const SettingsVoiceRoute = SettingsVoiceRouteImport.update({
+  id: '/voice',
+  path: '/voice',
+  getParentRoute: () => SettingsRoute,
 } as any)
 const SettingsTeamRoute = SettingsTeamRouteImport.update({
   id: '/team',
@@ -321,6 +333,8 @@ export interface FileRoutesByFullPath {
   '/settings/notifications': typeof SettingsNotificationsRoute
   '/settings/providers': typeof SettingsProvidersRoute
   '/settings/team': typeof SettingsTeamRoute
+  '/settings/voice': typeof SettingsVoiceRoute
+  '/settings/your-voice': typeof SettingsYourVoiceRoute
   '/zerops/new': typeof ZeropsNewRoute
   '/$environmentId/$threadId': typeof ChatEnvironmentIdThreadIdRoute
   '/draft/$draftId': typeof ChatDraftDraftIdRoute
@@ -367,6 +381,8 @@ export interface FileRoutesByTo {
   '/settings/notifications': typeof SettingsNotificationsRoute
   '/settings/providers': typeof SettingsProvidersRoute
   '/settings/team': typeof SettingsTeamRoute
+  '/settings/voice': typeof SettingsVoiceRoute
+  '/settings/your-voice': typeof SettingsYourVoiceRoute
   '/zerops/new': typeof ZeropsNewRoute
   '/': typeof ChatIndexRoute
   '/$environmentId/$threadId': typeof ChatEnvironmentIdThreadIdRoute
@@ -416,6 +432,8 @@ export interface FileRoutesById {
   '/settings/notifications': typeof SettingsNotificationsRoute
   '/settings/providers': typeof SettingsProvidersRoute
   '/settings/team': typeof SettingsTeamRoute
+  '/settings/voice': typeof SettingsVoiceRoute
+  '/settings/your-voice': typeof SettingsYourVoiceRoute
   '/zerops_/new': typeof ZeropsNewRoute
   '/_chat/': typeof ChatIndexRoute
   '/_chat/$environmentId/$threadId': typeof ChatEnvironmentIdThreadIdRoute
@@ -466,6 +484,8 @@ export interface FileRouteTypes {
     | '/settings/notifications'
     | '/settings/providers'
     | '/settings/team'
+    | '/settings/voice'
+    | '/settings/your-voice'
     | '/zerops/new'
     | '/$environmentId/$threadId'
     | '/draft/$draftId'
@@ -512,6 +532,8 @@ export interface FileRouteTypes {
     | '/settings/notifications'
     | '/settings/providers'
     | '/settings/team'
+    | '/settings/voice'
+    | '/settings/your-voice'
     | '/zerops/new'
     | '/'
     | '/$environmentId/$threadId'
@@ -560,6 +582,8 @@ export interface FileRouteTypes {
     | '/settings/notifications'
     | '/settings/providers'
     | '/settings/team'
+    | '/settings/voice'
+    | '/settings/your-voice'
     | '/zerops_/new'
     | '/_chat/'
     | '/_chat/$environmentId/$threadId'
@@ -696,6 +720,20 @@ declare module '@tanstack/react-router' {
       fullPath: '/zerops/new'
       preLoaderRoute: typeof ZeropsNewRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/settings/your-voice': {
+      id: '/settings/your-voice'
+      path: '/your-voice'
+      fullPath: '/settings/your-voice'
+      preLoaderRoute: typeof SettingsYourVoiceRouteImport
+      parentRoute: typeof SettingsRoute
+    }
+    '/settings/voice': {
+      id: '/settings/voice'
+      path: '/voice'
+      fullPath: '/settings/voice'
+      preLoaderRoute: typeof SettingsVoiceRouteImport
+      parentRoute: typeof SettingsRoute
     }
     '/settings/team': {
       id: '/settings/team'
@@ -977,6 +1015,8 @@ interface SettingsRouteChildren {
   SettingsNotificationsRoute: typeof SettingsNotificationsRoute
   SettingsProvidersRoute: typeof SettingsProvidersRoute
   SettingsTeamRoute: typeof SettingsTeamRoute
+  SettingsVoiceRoute: typeof SettingsVoiceRoute
+  SettingsYourVoiceRoute: typeof SettingsYourVoiceRoute
   SettingsTeamClientUserIdRoute: typeof SettingsTeamClientUserIdRoute
   SettingsTeamInviteRoute: typeof SettingsTeamInviteRoute
 }
@@ -995,6 +1035,8 @@ const SettingsRouteChildren: SettingsRouteChildren = {
   SettingsNotificationsRoute: SettingsNotificationsRoute,
   SettingsProvidersRoute: SettingsProvidersRoute,
   SettingsTeamRoute: SettingsTeamRoute,
+  SettingsVoiceRoute: SettingsVoiceRoute,
+  SettingsYourVoiceRoute: SettingsYourVoiceRoute,
   SettingsTeamClientUserIdRoute: SettingsTeamClientUserIdRoute,
   SettingsTeamInviteRoute: SettingsTeamInviteRoute,
 }

@@ -28,6 +28,7 @@ export const SETTINGS_ROOMS: Readonly<Record<SettingsRoomId, ReadonlyArray<Setti
       label: SETTINGS_SECTION_LABELS["/settings/automation"],
       adminsChange: true,
     },
+    { to: "/settings/voice", label: SETTINGS_SECTION_LABELS["/settings/voice"] },
     {
       to: "/settings/mates",
       label: SETTINGS_SECTION_LABELS["/settings/mates"],
@@ -43,6 +44,7 @@ export const SETTINGS_ROOMS: Readonly<Record<SettingsRoomId, ReadonlyArray<Setti
     { to: "/settings/appearance", label: SETTINGS_SECTION_LABELS["/settings/appearance"] },
     { to: "/settings/notifications", label: SETTINGS_SECTION_LABELS["/settings/notifications"] },
     { to: "/settings/providers", label: SETTINGS_SECTION_LABELS["/settings/providers"] },
+    { to: "/settings/your-voice", label: SETTINGS_SECTION_LABELS["/settings/your-voice"] },
     { to: "/settings/keybindings", label: SETTINGS_SECTION_LABELS["/settings/keybindings"] },
     { to: "/settings/archived", label: SETTINGS_SECTION_LABELS["/settings/archived"] },
   ],

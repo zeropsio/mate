@@ -1689,6 +1689,30 @@ it("PJ-ORGWAITS: Needs you lists what waits in the organization itself, a GitHub
   expect(read().count).toBe(0);
 });
 
+// witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts | (need === "replace" || need === "raise-limit") → need === "replace"
+it("PJ-VOICEWAITS: Needs you lists who asks for voice, by name where the organization's people are read, and the voice key that broke by what it needs; a need this build does not know is left out; breaks: an admin never hears who asks, or is told to replace a key whose limit is only reached", () => {
+  const { store, read } = account();
+  seedHqNavigation(store, orgId, { person });
+  baseline(store, hqOrgWaitsScope(orgId), [
+    {
+      family: "hqOrgWaits",
+      id: orgId,
+      revision: { ...revision, incarnation: "seed", revision: 200 },
+      value: {
+        rows: [
+          { kind: "voice-ask", key: "somebody-new", need: "add-key", since: at },
+          { kind: "voice-key", key: "openai", need: "raise-limit", since: at },
+          { kind: "voice-key", key: "openai", need: "later" },
+        ],
+      },
+    },
+  ]);
+  expect(read().items).toEqual([
+    { kind: "voice-ask", sourceKey: "somebody-new", since: at },
+    { kind: "voice-key", sourceKey: "openai", need: "raise-limit", since: at },
+  ]);
+});
+
 // witness: packages/shared/src/hqStream.ts | asks: Schema.UndefinedOr(HqMateAsks), → asks: HqMateAsks,
 it("PJ-SENDASK: Needs you lists a Mate's question that waits for a Send the reader may press, on a colleague's Mate too, by its card's proposal, and drops it once HQ says it no longer; an ask this build cannot read leaves the others; breaks: a decided question stays in Needs you, or one HQ added later takes the rest with it", () => {
   const { store, read } = account();

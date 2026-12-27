@@ -8,6 +8,8 @@ export type SettingsPath =
   | "/settings/keybindings"
   | "/settings/providers"
   | "/settings/automation"
+  | "/settings/voice"
+  | "/settings/your-voice"
   | "/settings/team"
   | "/settings/billing"
   | "/settings/activity"
@@ -35,22 +37,30 @@ export const SETTINGS_SECTION_LABELS: Readonly<Record<SettingsPath, string>> = {
   "/settings/billing": "Billing",
   "/settings/activity": "Activity",
   "/settings/automation": "Automation",
+  "/settings/voice": "Voice",
+  "/settings/your-voice": "Voice",
   "/settings/mates": "How Mates work",
 };
 
 /**
- * The team, its billing, its activity and how its Mates work are an organization's: offered only
- * signed in with one.
+ * The team, its billing, its activity, how its Mates work and whose key a call runs on are an
+ * organization's: offered only signed in with one.
  */
 const ORGANIZATION_PAGES: ReadonlySet<SettingsPath> = new Set([
   "/settings/team",
   "/settings/billing",
   "/settings/activity",
   "/settings/mates",
+  "/settings/voice",
+  "/settings/your-voice",
 ]);
 
-/** Billing and activity are its owners' and admins' alone: nobody else is offered them. */
-const ADMIN_PAGES: ReadonlySet<SettingsPath> = new Set(["/settings/billing", "/settings/activity"]);
+/** Billing, activity and voice for everyone are its owners' and admins' alone: nobody else is offered them. */
+const ADMIN_PAGES: ReadonlySet<SettingsPath> = new Set([
+  "/settings/billing",
+  "/settings/activity",
+  "/settings/voice",
+]);
 
 /** Whether a settings page is offered to this viewer: in an organization, and as its admin. */
 export function settingsPageOffered(
@@ -360,6 +370,18 @@ const SETTINGS_SEARCH_ITEMS = [
     title: "Team",
     to: "/settings/team",
     searchTerms: ["invite people members users colleagues roles"],
+  },
+  {
+    id: "voice-everyone",
+    title: "Voice for everyone",
+    to: "/settings/voice",
+    searchTerms: ["openai key organization call talk microphone"],
+  },
+  {
+    id: "your-voice",
+    title: "Voice",
+    to: "/settings/your-voice",
+    searchTerms: ["openai key language you speak call talk microphone"],
   },
   {
     id: "billing",

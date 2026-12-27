@@ -1,14 +1,9 @@
 /**
- * Voice's words: the languages a person may say they speak, the voices a Mate may have, its Voice
- * row, and every failure of a key.
+ * Voice's words: the languages a person may say they speak, the voices a Mate may have, and every
+ * failure of a key. A key is the person's own or their organization's, so none of them says whose.
  */
-import type {
-  VoiceError,
-  VoiceLanguage,
-  VoiceLimit,
-  VoiceSound,
-  VoiceState,
-} from "@t3tools/contracts";
+import type { VoiceLanguage, VoiceLimit, VoiceRefusal, VoiceSound } from "@t3tools/contracts";
+import type { HqVoiceTrouble } from "@t3tools/shared/hqVoice";
 
 export const OPENAI_KEYS_URL = "https://platform.openai.com/api-keys";
 export const OPENAI_BILLING_URL = "https://platform.openai.com/settings/organization/billing";
@@ -73,21 +68,6 @@ export const VOICE_SOUNDS = Object.entries(VOICE_SOUND_NAMES).flatMap(([value, l
   isSound(value) ? [{ value, label }] : [],
 );
 
-const spentRow = (limit: VoiceLimit | undefined): string => {
-  if (limit === undefined) return "OpenAI credit or limit spent";
-  return limit === "credit" ? "OpenAI credit ran out" : "OpenAI limit reached";
-};
-
-/** The Voice row's line on the Mate's page. */
-export function voiceRowLine(state: VoiceState | null, mateName: string): string | undefined {
-  if (state === null) return undefined;
-  if (state.key === null) return `Off · Talk with ${mateName} instead of typing`;
-  if (state.key.refused === "no-credit") return spentRow(state.key.limit);
-  if (state.key.refused !== undefined) return "Key refused";
-  if (!state.key.mine) return "On another person’s key";
-  return state.key.language === undefined ? "Choose your language" : "On";
-}
-
 /** A sentence that may hold one link. */
 export interface VoiceWords {
   readonly text: string;
@@ -95,49 +75,107 @@ export interface VoiceWords {
   readonly rest?: string;
 }
 
+/** A limit of OpenAI's that is spent: said under the key's field, of a kept key, and mended where. */
+const SPENT: Record<
+  VoiceLimit | "unsaid",
+  {
+    readonly text: string;
+    readonly of: (whose: string) => string;
+    readonly does: string;
+    readonly href: string;
+  }
+> = {
+  credit: {
+    text: "The key’s OpenAI credit has run out. ",
+    of: (whose) => `${whose} has run out of OpenAI credit.`,
+    does: "Add more",
+    href: OPENAI_BILLING_URL,
+  },
+  key: {
+    text: "The key reached its spending limit at OpenAI. ",
+    of: (whose) => `${whose} reached its monthly limit at OpenAI.`,
+    does: "Raise it",
+    href: OPENAI_KEYS_URL,
+  },
+  project: {
+    text: "The key’s OpenAI project reached its spending limit. ",
+    of: (whose) => `${whose} reached its project’s monthly limit at OpenAI.`,
+    does: "Raise it",
+    href: OPENAI_SETTINGS_URL,
+  },
+  organization: {
+    text: "The key’s OpenAI organization reached its spending limit. ",
+    of: (whose) => `${whose} reached the spending limit of its OpenAI organization.`,
+    does: "Raise it",
+    href: OPENAI_LIMITS_URL,
+  },
+  assigned: {
+    text: "The key’s OpenAI organization reached the limit OpenAI gives it. ",
+    of: (whose) => `${whose} reached the limit OpenAI gives its organization.`,
+    does: "Ask for more",
+    href: OPENAI_LIMITS_URL,
+  },
+  unsaid: {
+    text: "The key’s OpenAI credit or limit is spent. ",
+    of: (whose) => `${whose} has no OpenAI credit or limit left.`,
+    does: "Check it",
+    href: OPENAI_BILLING_URL,
+  },
+};
+
 /** What of the key's account is spent, with the page of OpenAI's where it is raised. */
 export function voiceSpentWords(limit: VoiceLimit | undefined): VoiceWords {
-  switch (limit) {
-    case "credit":
-      return {
-        text: "Your OpenAI credit has run out. ",
-        link: { label: "Add more ↗", href: OPENAI_BILLING_URL },
-      };
-    case "key":
-      return {
-        text: "Your OpenAI key reached its spending limit. ",
-        link: { label: "Raise it ↗", href: OPENAI_KEYS_URL },
-      };
-    case "project":
-      return {
-        text: "Your key’s OpenAI project reached its spending limit. ",
-        link: { label: "Raise it ↗", href: OPENAI_SETTINGS_URL },
-      };
-    case "organization":
-      return {
-        text: "Your OpenAI organization reached its spending limit. ",
-        link: { label: "Raise it ↗", href: OPENAI_LIMITS_URL },
-      };
-    case "assigned":
-      return {
-        text: "Your OpenAI organization reached the limit OpenAI gives it. ",
-        link: { label: "Ask for more ↗", href: OPENAI_LIMITS_URL },
-      };
-    case undefined:
-      return {
-        text: "Your OpenAI credit or limit is spent. ",
-        link: { label: "Check it ↗", href: OPENAI_BILLING_URL },
-      };
-  }
+  const { text, does, href } = SPENT[limit ?? "unsaid"];
+  return { text, link: { label: `${does} ↗`, href } };
+}
+
+/** What OpenAI last refused a kept key for (mate-hq `spec/voice.md`). */
+export type VoiceTrouble = HqVoiceTrouble;
+
+/** What the key's owner does at OpenAI and where; `null` where only another key helps. */
+export function voiceMend({
+  reason,
+  limit,
+}: VoiceTrouble): { readonly does: string; readonly href: string } | null {
+  if (reason === "model-refused") return { does: "Allow it", href: OPENAI_KEYS_URL };
+  return reason === "no-credit" ? SPENT[limit ?? "unsaid"] : null;
+}
+
+/**
+ * HQ's check has the key write down a second of silence: that ends a spent limit, but says nothing
+ * of the voice model, whose refusal only a call ends.
+ */
+export const checkEnds = (trouble: VoiceTrouble | undefined): boolean =>
+  trouble?.reason === "no-credit";
+
+/** What is wrong with a kept key, whose it is said as "your key" or "Acme's key". */
+export function keyTroubleWords(whose: string, { reason, limit }: VoiceTrouble): string {
+  const subject = `${whose.charAt(0).toUpperCase()}${whose.slice(1)}`;
+  if (reason === "model-refused") return `${subject} may not use OpenAI’s voice model.`;
+  return reason === "no-credit" ? SPENT[limit ?? "unsaid"].of(subject) : `OpenAI refused ${whose}.`;
+}
+
+/**
+ * Trying a key takes seconds: once it is kept, the call begins only where the card it was typed in
+ * still stands.
+ */
+export async function keptThenCall(
+  save: Promise<VoiceWords | null>,
+  stands: () => boolean,
+  call: () => void,
+): Promise<VoiceWords | null> {
+  const refused = await save;
+  if (refused === null && stands()) call();
+  return refused;
 }
 
 export interface VoiceRefused {
-  readonly refusal: VoiceError["refusal"];
+  readonly refusal: VoiceRefusal;
   readonly limit?: VoiceLimit | undefined;
 }
 
 /** Why a key was not kept, said under its field. */
-export function keyRefusedWords({ refusal, limit }: VoiceRefused, mateName: string): VoiceWords {
+export function keyRefusedWords({ refusal, limit }: VoiceRefused): VoiceWords {
   switch (refusal) {
     case "key-refused":
       return { text: "OpenAI refused this key. Check that you copied all of it." };
@@ -151,17 +189,7 @@ export function keyRefusedWords({ refusal, limit }: VoiceRefused, mateName: stri
       return voiceSpentWords(limit);
     case "too-busy":
       return { text: "OpenAI is too busy to check the key right now." };
-    case "storage-failed":
-      return { text: `The key could not be saved on ${mateName}’s computer.` };
-    case "not-yours":
-      return { text: `Only ${mateName}’s owner can add a key.` };
     default:
       return { text: "OpenAI did not answer, so the key was not saved." };
   }
 }
-
-/** Why a kept key stopped working, said beside it. */
-export const keptKeyRefusedWords = (refused: VoiceRefused, mateName: string): VoiceWords =>
-  refused.refusal === "key-refused"
-    ? { text: "OpenAI no longer takes this key. Replace it." }
-    : keyRefusedWords(refused, mateName);

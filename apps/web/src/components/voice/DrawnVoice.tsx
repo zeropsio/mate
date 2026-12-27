@@ -14,7 +14,6 @@ import type {
   SettingsPagePath,
   SettingsRoomId,
 } from "~/components/settings/settingsRooms";
-import { SETTINGS_PAGE_ICONS } from "~/components/settings/settingsSectionIcons";
 import { InlineButton } from "~/components/ui/button";
 import { MessageBubble } from "~/components/ui/message-bubble";
 import { Text } from "~/components/ui/text";
@@ -22,12 +21,11 @@ import { VoicePick, type VoiceKeyDraft } from "./voiceFields";
 import {
   ORGANIZATION_VOICE,
   organizationVoiceLink,
-  VoicePageIcon,
-  voiceUsageLink,
+  voiceUsagePage,
   YOUR_VOICE,
 } from "./voicePlaces";
 import {
-  type VoiceAsk,
+  askForShared,
   VoiceCard,
   VoiceCardSurface,
   type VoiceKeyFor,
@@ -36,19 +34,27 @@ import {
 import { OrganizationVoice, YourVoice } from "./VoiceSettings";
 import {
   adminNames,
+  adminsTold,
   voiceTroubleWords,
   voicePayer,
   type VoiceStanding,
   voiceTrouble,
-} from "./voiceStanding";
+  type VoiceAsk,
+} from "~/zerops/voice/voiceStanding";
 import { VoiceUsage } from "./VoiceUsage";
-import type { VoiceCalls, VoiceSplit } from "./voiceUsage.logic";
-import { VoiceWaitsCard } from "./VoiceWaits";
+import type { VoiceCalls, VoiceSplit } from "~/zerops/voice/voiceUsage.logic";
+import { VoiceAskWait, VoiceKeyWait } from "./VoiceWaits";
+import { WaitsCard } from "~/components/zerops/projects/ProjectCards";
 import { MateFace, PersonAvatar } from "~/components/zerops/primitives";
 import { CARD_ROW, RAIL } from "~/components/zerops/projects/overviewLayout";
 import { useMediaQuery } from "~/hooks/useMediaQuery";
 import { usePlayedCall } from "~/zerops/voice/call/played/usePlayedCall";
-import { type SpokenLanguage, VOICE_SOUNDS, type VoiceWords } from "~/zerops/voice/voice.logic";
+import {
+  type SpokenLanguage,
+  VOICE_SOUNDS,
+  voiceMend,
+  type VoiceWords,
+} from "~/zerops/voice/voice.logic";
 
 type Viewer = "jana" | "eva";
 type Place = "chat" | "needs-you" | "you" | "organization" | "usage" | "mate" | "panel";
@@ -70,12 +76,6 @@ export interface VoiceWorld {
 
 const NAMES: Readonly<Record<Viewer, string>> = { jana: "Jana", eva: "Eva" };
 
-// The pages have no address yet, so the panel's icons learn theirs here.
-Object.assign(SETTINGS_PAGE_ICONS, {
-  [ORGANIZATION_VOICE]: VoicePageIcon,
-  [YOUR_VOICE]: VoicePageIcon,
-});
-
 const START: VoiceWorld = {
   viewer: "jana",
   place: "chat",
@@ -89,21 +89,17 @@ const START: VoiceWorld = {
 };
 const TODAY = "Dec 27";
 
-const after = (
-  pages: ReadonlyArray<SettingsPage>,
-  to: SettingsPagePath,
-  voice: SettingsPage,
-): ReadonlyArray<SettingsPage> =>
-  pages.flatMap((page) => (page.to === to ? [page, voice] : [page]));
-
 type RoomPages = Readonly<Record<SettingsRoomId, ReadonlyArray<SettingsPage>>>;
 
-/** Both rooms' pages with Voice among them; a member has neither the bill, the activity nor it. */
-const withVoice = ({ organization, you }: RoomPages, admin: boolean): RoomPages => ({
+/** Both rooms' pages; a member has neither the bill, the activity nor voice for everyone. */
+const roomPages = ({ organization, you }: RoomPages, admin: boolean): RoomPages => ({
   organization: admin
-    ? after(organization, "/settings/automation", { to: ORGANIZATION_VOICE, label: "Voice" })
-    : organization.filter(({ to }) => to !== "/settings/billing" && to !== "/settings/activity"),
-  you: after(you, "/settings/providers", { to: YOUR_VOICE, label: "Voice" }),
+    ? organization
+    : organization.filter(
+        ({ to }) =>
+          to !== "/settings/billing" && to !== "/settings/activity" && to !== ORGANIZATION_VOICE,
+      ),
+  you,
 });
 
 /** Where a press on a link leads in the drawing. */
@@ -174,9 +170,9 @@ const ACMES: ReadonlyArray<VoiceCalls> = [
     ] as const
   ).map(of(null, CHIEF_NAME, "Jana")),
 ];
-const EVAS_OWN: ReadonlyArray<VoiceCalls> = ([[2, 7, 1, 0.08]] as const).map(
-  of("Shop", "Iris", "Eva"),
-);
+const EVAS_OWN: ReadonlyArray<VoiceCalls> = ([[2, 7, 1, 0.08]] as const)
+  .map(of("Shop", "Iris", "Eva"))
+  .map((calls) => ({ ...calls, payer: "own" }));
 
 const FACES = {
   Nova: { tint: "sky", shape: "pick" },
@@ -219,7 +215,6 @@ export interface DrawnVoiceProps {
   readonly ownOpen?: boolean;
   readonly formOpen?: boolean;
   readonly chief?: boolean;
-  readonly noPhone?: boolean;
   readonly calling?: boolean;
   /** Eva hears over the box that voice is on. */
   readonly told?: boolean;
@@ -264,7 +259,7 @@ function VoiceDrawing({
   const [heard, setHeard] = useState(shown.told !== true);
   const { viewer, place, organization, ask } = world;
   const admin = viewer === "jana";
-  const pages = withVoice(around.pages, admin);
+  const pages = roomPages(around.pages, admin);
   const standing: VoiceStanding = {
     organization,
     admins: ["Jana", "Petr"],
@@ -340,13 +335,46 @@ function VoiceDrawing({
         <div className={RAIL}>
           <div className={CARD_ROW} role="list">
             {admin && (asking.length > 0 || world.shared?.trouble !== undefined) ? (
-              <VoiceWaitsCard
-                asking={asking}
-                onNotNow={() =>
-                  change({ ask: { state: "not-now", by: "Jana", on: TODAY }, alsoAsking: [] })
-                }
-                organizationPage={organizationVoiceLink}
-                standing={standing}
+              <WaitsCard
+                name={organization}
+                waits={[
+                  ...(world.shared !== null || asking.length === 0
+                    ? []
+                    : [
+                        {
+                          key: "voice-ask",
+                          row: (
+                            <VoiceAskWait
+                              face={<PersonAvatar name={asking[0]!} picture={null} size={24} />}
+                              names={asking}
+                              onNotNow={() =>
+                                change({
+                                  ask: { state: "not-now", by: "Jana", on: TODAY },
+                                  alsoAsking: [],
+                                })
+                              }
+                              organizationPage={organizationVoiceLink}
+                              waitKey="voice-ask"
+                            />
+                          ),
+                        },
+                      ]),
+                  ...(world.shared?.trouble === undefined
+                    ? []
+                    : [
+                        {
+                          key: "voice-key",
+                          row: (
+                            <VoiceKeyWait
+                              organization={organization}
+                              organizationPage={organizationVoiceLink}
+                              trouble={world.shared.trouble}
+                              waitKey="voice-key"
+                            />
+                          ),
+                        },
+                      ]),
+                ]}
               />
             ) : (
               <Text variant="description">
@@ -395,7 +423,7 @@ function VoiceDrawing({
             onRemove={() => change({ shared: null })}
             onSave={(key) => save(key, "everyone")}
             standing={standing}
-            usagePage={voiceUsageLink}
+            usagePage={voiceUsagePage}
             waiting={asking}
           />
         ) : (
@@ -429,14 +457,12 @@ function VoiceDrawing({
             />
           ) : (
             <VoiceUsage
+              {...shown.usage}
               calls={[...EVAS, ...EVAS_OWN]}
               days={DAYS}
               lead={partLead}
               month="December"
-              paid={[
-                { name: organization, line: "70 min · 6 calls", usd: 4.4 },
-                { name: "You", line: "7 min · 1 call, on your own key", usd: 0.43 },
-              ]}
+              organization={organization}
               tokens={{ input: 563_000, cached: 340_000, output: 21_000 }}
               unfinished={0}
             />
@@ -560,7 +586,6 @@ function Chat({
   draft,
   ownOpen,
   chief = false,
-  noPhone = false,
   calling = false,
 }: Pick<
   Parameters<typeof VoiceCard>[0],
@@ -601,11 +626,11 @@ function Chat({
         failed
         press={
           <InlineButton onClick={() => setOpen(true)}>
-            {!mends ? "Use your own key" : trouble === "refused" ? "Replace it" : "Raise it"}
+            {mends ? (voiceMend(trouble)?.does ?? "Replace it") : "Use your own key"}
           </InlineButton>
         }
       >
-        {`${voiceTroubleWords(standing, trouble)}${mends ? "" : ` ${names} have been told.`}`}
+        {`${voiceTroubleWords(standing, trouble)}${mends ? "" : ` ${adminsTold(standing)}`}`}
       </VoiceLine>
     ) : news ? (
       <VoiceLine press={<InlineButton onClick={() => setOpen(true)}>Call {mateName}</InlineButton>}>
@@ -627,13 +652,11 @@ function Chat({
       <DrawnBox
         above={sent.length === 0 ? CONVERSATION : undefined}
         call={session?.call ?? null}
-        entryAs={(entry) =>
-          noPhone ? null : (
-            <span className="flex" ref={phone}>
-              {entry}
-            </span>
-          )
-        }
+        entryAs={(entry) => (
+          <span className="flex" ref={phone}>
+            {entry}
+          </span>
+        )}
         folded={narrow}
         from={session?.from ?? null}
         line={line}
@@ -668,7 +691,12 @@ function Chat({
           }}
           onSettings={onSettings}
           onTakeBack={onTakeBack}
-          onUseShared={onUseShared}
+          onUseShared={() => {
+            setOpen(false);
+            void askForShared(standing.organization).then((yes) => {
+              if (yes) onUseShared();
+            });
+          }}
           ownOpen={ownOpen}
           standing={standing}
         />

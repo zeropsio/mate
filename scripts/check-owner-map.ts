@@ -238,6 +238,14 @@ const askedByASheet: ReadonlyMap<string, string> = new Map([
     `${hqClient}client.ts GET {}/{}/rollback`,
     "HQ computes a rollback's plan from what Zerops runs at that moment; only its sheet asks, while it offers the press (rollbackPlanAsked)",
   ],
+  [
+    `${hqClient}client.ts GET /api/voice/usage`,
+    "a month of an organization's calls, asked while Usage › Voice or Organization › Voice is open (useVoiceUsage)",
+  ],
+  [
+    `${hqClient}client.ts GET /api/voice/key`,
+    "whether the person keeps a key in another organization, whose stream is not open; You › Voice asks once (useYourVoice)",
+  ],
 ]);
 
 /** An address's text, each interpolation as `shown` gives it; undefined for an expression. */

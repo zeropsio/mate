@@ -10,6 +10,7 @@ import {
   TrimmedString,
 } from "./baseSchemas.ts";
 import { UsageLimitSourceId } from "./usageLimitSourceId.ts";
+import { VoiceSound } from "./voice.ts";
 import { CustomModelSetting } from "./model.ts";
 import { ModelSelection, ProjectScript } from "./orchestration.ts";
 import {
@@ -624,6 +625,8 @@ export const ServerSettings = Schema.Struct({
    * `null`: nothing written. Absent: a Mate older than this field, which has no such slot.
    */
   writtenPersona: Schema.optionalKey(WrittenMatePersona),
+  /** The voice the Mate speaks with on a call; absent while nobody picked one (`DEFAULT_VOICE_SOUND`). */
+  voiceSound: Schema.optionalKey(VoiceSound),
 
   // Every coding agent's settings, one entry per instance, keyed by `ProviderInstanceId`. A
   // driver's default instance is absent until someone changes it (`defaultProviderInstanceConfig`).
@@ -790,6 +793,7 @@ export const ServerSettingsPatch = Schema.Struct({
   backgroundActivityProfile: Schema.optionalKey(BackgroundActivityProfile),
   /** Replaces the whole persona; `null` removes it. */
   persona: Schema.optionalKey(Schema.NullOr(MatePersona)),
+  voiceSound: Schema.optionalKey(VoiceSound),
   observability: Schema.optionalKey(
     Schema.Struct({
       otlpTracesUrl: Schema.optionalKey(TrimmedString),

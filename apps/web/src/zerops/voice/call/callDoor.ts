@@ -1,15 +1,16 @@
 /**
- * The one way out of a call to OpenAI: the event line, and what the Mate's server opens the session
- * with. Everything that is told goes through `told`, so no credential leaves and nothing is longer
+ * The one way out of a call to OpenAI: the event line, and what the Mate builds the session
+ * from. Everything that is told goes through `told`, so no credential leaves and nothing is longer
  * than it may be. The line itself is held here alone: nobody else can send on it.
  * What a message says in its own words may still name a secret the mask does not know: a stated limit,
- * told on the Voice page before a key is kept. Variables, files, terminal output and tool results are
+ * told where a key is typed and on the Voice pages. Variables, files, terminal output and tool results are
  * no such text and never come here.
  */
 import {
   VOICE_CALL_FACT_MAX_CHARS,
   VOICE_NAME_MAX_CHARS,
-  type VoiceCallOpenInput,
+  type VoiceCallSessionInput,
+  type VoiceLanguage,
 } from "@t3tools/contracts";
 import { maskSecrets } from "@t3tools/shared/messagePreview";
 
@@ -82,6 +83,8 @@ export function openDoor(peer: Pick<RTCPeerConnection, "createDataChannel">) {
 
 /** Who is on the call and what may be named on it. */
 export interface CallWho {
+  /** What the person speaks. */
+  readonly language: VoiceLanguage;
   readonly mateName: string;
   readonly personName: string | undefined;
   readonly projectName: string | undefined;
@@ -89,7 +92,7 @@ export interface CallWho {
   readonly known: ReadonlyArray<string | null | undefined>;
 }
 
-const factsOf = (here: Here): Pick<VoiceCallOpenInput, "work" | "lastResult" | "waits"> => {
+const factsOf = (here: Here): Pick<VoiceCallSessionInput, "work" | "lastResult" | "waits"> => {
   const { question } = here;
   const waits =
     question === null ? here.needs_press : [question.text, ...question.choices].join(" / ");
@@ -104,15 +107,12 @@ const factsOf = (here: Here): Pick<VoiceCallOpenInput, "work" | "lastResult" | "
 /** The page had not read the work in time: it is not told as resting. */
 const NOT_READ = "not read yet";
 
-/** What the session is opened with; `work` is absent where the page had not read it in time. */
+/** What the session is built from; `work` is absent where the page had not read it in time. */
 export function openingOf(
-  /** The browser's own offer of a connection: no words, and masking would break it. */
-  offer: string,
-  { mateName, personName, projectName, known }: CallWho,
+  { language, mateName, personName, projectName, known }: CallWho,
   work: WorkNow | undefined,
   now: number,
-  takesOver: string | null = null,
-): VoiceCallOpenInput {
+): VoiceCallSessionInput {
   const said = work?.messages.filter(({ closed }) => closed) ?? [];
   const names = {
     mateName,
@@ -127,8 +127,7 @@ export function openingOf(
     messages: said.slice(-MESSAGES_TOLD).map(({ by, text }) => ({ by, text: text.trim() })),
   };
   return {
-    offer,
-    ...(takesOver === null ? {} : { takesOver }),
+    language,
     ...told(names, VOICE_NAME_MAX_CHARS),
     ...told(facts, VOICE_CALL_FACT_MAX_CHARS),
   };

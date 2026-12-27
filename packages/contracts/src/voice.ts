@@ -1,13 +1,11 @@
 /**
- * Voice: a call with the Mate, on the OpenAI key of the person who added it. The key never
- * crosses this wire towards a client: a client learns only whether there is one, whose it is to
- * use, and its last characters.
+ * Voice: a call with the Mate. HQ keeps the OpenAI keys and makes every request that needs one
+ * (mate-hq `spec/voice.md`; its shapes are `@t3tools/shared/hqVoice`). The Mate gives its person's
+ * page what the call is told to be, and never sees a key.
  *
  * @module voice
  */
 import * as Schema from "effect/Schema";
-
-import { ZeropsUserId } from "./auth.ts";
 
 /** The most names a call is told of, and the longest one. */
 export const VOICE_NAMES_MAX = 60;
@@ -44,14 +42,15 @@ export const VoiceSound = Schema.Literals([
 ]);
 export type VoiceSound = typeof VoiceSound.Type;
 
-/** Why voice did not do what was asked, as the person can act on it. */
+/** The voice of a Mate whose person picked none (`ServerSettings.voiceSound`). */
+export const DEFAULT_VOICE_SOUND: VoiceSound = "vesper";
+
+/** Why voice did not do what was asked, as HQ answers it and the person can act on it. */
 export const VoiceRefusal = Schema.Literals([
-  /** No key is added on this Mate. */
+  /** Neither the person nor their organization has a key. */
   "no-key",
-  /** The Mate, or the key on it, is another person's: only they use voice there. */
+  /** The Mate is another person's: only its owner calls it. */
   "not-yours",
-  /** The key's person never said which language they speak. */
-  "no-language",
   /** OpenAI does not accept the key. */
   "key-refused",
   /** OpenAI knows the key, but the key may not use the model voice asks for. */
@@ -62,12 +61,12 @@ export const VoiceRefusal = Schema.Literals([
   "too-busy",
   /** OpenAI did not answer, or answered with an error of its own. */
   "openai-failed",
-  /** The Mate could not keep or read the key. */
-  "storage-failed",
   /** The call it would go on with was taken up elsewhere since. */
   "moved",
   /** The call it would go on with has lasted as long as a call may. */
   "longest",
+  /** The key the call began on was removed or replaced. */
+  "key-removed",
 ]);
 export type VoiceRefusal = typeof VoiceRefusal.Type;
 
@@ -84,59 +83,6 @@ export const VoiceLimit = Schema.Literals([
 ]);
 export type VoiceLimit = typeof VoiceLimit.Type;
 
-export class VoiceError extends Schema.TaggedError<VoiceError>()("VoiceError", {
-  refusal: VoiceRefusal,
-  /** Absent where OpenAI did not say which, and from a Mate of before it was told. */
-  limit: Schema.optionalKey(VoiceLimit),
-  detail: Schema.String,
-}) {
-  override get message(): string {
-    return this.detail;
-  }
-}
-
-/** The key as a client may know it: never its value. */
-export const VoiceKeyView = Schema.Struct({
-  /** The person asking added it, so voice is theirs to use. */
-  mine: Schema.Boolean,
-  /** The key's last four characters, to tell it from another; only for who added it. */
-  hint: Schema.optionalKey(Schema.String),
-  addedAt: Schema.String,
-  /** Who added it, where the Mate knows them as a Zerops person. */
-  addedBy: Schema.optionalKey(ZeropsUserId),
-  /** What its person speaks; absent on a key kept before it was asked for. */
-  language: Schema.optionalKey(VoiceLanguage),
-  /** The voice the Mate speaks with, picked or not. */
-  sound: VoiceSound,
-  /** OpenAI turned it down after it was added: set again or replaced. */
-  refused: Schema.optionalKey(VoiceRefusal),
-  /** Which limit, as in `VoiceError`. */
-  limit: Schema.optionalKey(VoiceLimit),
-});
-export type VoiceKeyView = typeof VoiceKeyView.Type;
-
-/** Voice on this Mate, for one person. */
-export const VoiceState = Schema.Struct({
-  key: Schema.NullOr(VoiceKeyView),
-});
-export type VoiceState = typeof VoiceState.Type;
-
-export const VoiceSetKeyInput = Schema.Struct({
-  key: Schema.String.check(Schema.isNonEmpty(), Schema.isMaxLength(512)),
-  /** What the person speaks: always said, never guessed from the sound. */
-  language: VoiceLanguage,
-});
-export type VoiceSetKeyInput = typeof VoiceSetKeyInput.Type;
-
-/** How a call sounds: the language spoken on it, the Mate's voice, or both. */
-export const VoiceSetSpeechInput = Schema.Struct({
-  language: Schema.optionalKey(VoiceLanguage),
-  sound: Schema.optionalKey(VoiceSound),
-});
-export type VoiceSetSpeechInput = typeof VoiceSetSpeechInput.Type;
-
-/** The longest offer and answer of a call's connection (SDP). */
-export const VOICE_CALL_SDP_MAX_CHARS = 64_000;
 /** The longest single thing the page tells a call about the work. */
 export const VOICE_CALL_FACT_MAX_CHARS = 1_400;
 /** The most of the conversation's last messages a call begins with. */
@@ -145,17 +91,12 @@ export const VOICE_CALL_MESSAGES_MAX = 4;
 const VoiceName = Schema.String.check(Schema.isMaxLength(VOICE_NAME_MAX_CHARS));
 const VoiceFact = Schema.String.check(Schema.isMaxLength(VOICE_CALL_FACT_MAX_CHARS));
 
-/** OpenAI's name of one session, as it goes into a request's path. */
-export const VoiceCallId = Schema.String.check(Schema.isPattern(/^[\w-]{1,200}$/));
-
 /**
- * What the page gives a call it begins: its connection's offer, and what stands in the conversation
- * now. The model, what it is told to be and what it may do are the server's alone.
+ * What the page tells of the conversation as it begins a call, and the language its person speaks.
+ * The model, what the call is told to be and what it may do are the Mate's alone.
  */
-export const VoiceCallOpenInput = Schema.Struct({
-  offer: Schema.String.check(Schema.isNonEmpty(), Schema.isMaxLength(VOICE_CALL_SDP_MAX_CHARS)),
-  /** The call this one goes on with, its line lost. */
-  takesOver: Schema.optionalKey(VoiceCallId),
+export const VoiceCallSessionInput = Schema.Struct({
+  language: VoiceLanguage,
   mateName: VoiceName,
   /** Absent where the page does not know what the person is called. */
   personName: Schema.optionalKey(VoiceName),
@@ -172,18 +113,17 @@ export const VoiceCallOpenInput = Schema.Struct({
     Schema.Struct({ by: Schema.Literals(["person", "mate"]), text: VoiceFact }),
   ).check(Schema.isMaxLength(VOICE_CALL_MESSAGES_MAX)),
 });
-export type VoiceCallOpenInput = typeof VoiceCallOpenInput.Type;
+export type VoiceCallSessionInput = typeof VoiceCallSessionInput.Type;
 
-export const VoiceCallOpened = Schema.Struct({ callId: VoiceCallId, answer: Schema.String });
-export type VoiceCallOpened = typeof VoiceCallOpened.Type;
-
-export const VoiceCallWatchInput = Schema.Struct({ callId: VoiceCallId });
+/** OpenAI's session as JSON text: the page passes it to HQ, and HQ to OpenAI, untouched. */
+export const VoiceCallSession = Schema.Struct({ session: Schema.String });
+export type VoiceCallSession = typeof VoiceCallSession.Type;
 
 const Count = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 1_000_000_000 }));
 const Took = Schema.NullOr(Count);
 
 /**
- * What a page tells of its call as it ends, for the Mate's log: numbers, and the error OpenAI ended
+ * What a page tells of its call as it ends, for HQ's log: numbers, and the error OpenAI ended
  * it on. Never a word that was said on it.
  */
 export const VoiceCallTrace = Schema.Struct({
@@ -237,23 +177,3 @@ export const VoiceCallTrace = Schema.Struct({
   ),
 });
 export type VoiceCallTrace = typeof VoiceCallTrace.Type;
-
-export const VoiceCallEndedInput = Schema.Struct({ callId: VoiceCallId, trace: VoiceCallTrace });
-export type VoiceCallEndedInput = typeof VoiceCallEndedInput.Type;
-
-/** Why the Mate's server ended a call. */
-export const VoiceCallEnd = Schema.Literals([
-  /** The same person began a newer one. */
-  "moved",
-  /** The key was removed or replaced, or the Mate is another person's now. */
-  "key-removed",
-  /** It lasted as long as a call may. */
-  "longest",
-  /** Its page is off it, or never took it up. */
-  "left",
-]);
-export type VoiceCallEnd = typeof VoiceCallEnd.Type;
-
-/** A call as the Mate's server holds it: on, or ended by it and why. */
-export const VoiceCallState = Schema.Struct({ ended: Schema.NullOr(VoiceCallEnd) });
-export type VoiceCallState = typeof VoiceCallState.Type;

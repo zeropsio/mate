@@ -176,6 +176,18 @@ export type NeedsYouItem = { readonly sourceKey: string } & (
       readonly kind: "model-key";
       readonly since?: string;
     }
+  | {
+      /** Somebody asks for voice on the organization's key: its key is their user id. */
+      readonly kind: "voice-ask";
+      readonly person?: NeedsYouPerson;
+      readonly since?: string;
+    }
+  | {
+      /** OpenAI refuses the organization's voice key, or its limit is reached: nobody can call on it. */
+      readonly kind: "voice-key";
+      readonly need: "replace" | "raise-limit";
+      readonly since?: string;
+    }
 );
 
 /**
@@ -347,10 +359,19 @@ const isAsk = Schema.is(HqWorkAsk.fields.kind);
 const decodeRule = Schema.decodeUnknownOption(HqWaitRule);
 
 /** What waits in the organization itself; null for a kind this build does not know. */
-function orgItem({ kind, key, name, since }: HqWait): NeedsYouItem | null {
+function orgItem(
+  { kind, key, name, need, since }: HqWait,
+  people: ReturnType<typeof zeropsPeople>,
+): NeedsYouItem | null {
   const base = { sourceKey: key, ...(since === undefined ? {} : { since }) };
   if (kind === "installation")
     return { ...base, kind, ...(name === undefined ? {} : { account: name }) };
+  if (kind === "voice-ask") {
+    const person = personOf(people, key);
+    return { ...base, kind, ...(person === undefined ? {} : { person }) };
+  }
+  if (kind === "voice-key" && (need === "replace" || need === "raise-limit"))
+    return { ...base, kind, need };
   return kind === "model-key" ? { ...base, kind } : null;
 }
 
@@ -456,16 +477,16 @@ export const needsOfViewer: Projection<string, NeedsYouRead> = {
       }
     }
 
+    const people = zeropsPeople(read, orgId);
     // HQ can omit the organization's own rows without delaying the count.
     const own = read.fact("hqOrgWaits", orgId);
     if (own.kind === "known")
       for (const row of own.value.rows ?? []) {
-        const item = orgItem(row);
+        const item = orgItem(row, people);
         if (item !== null) items.push(item);
       }
 
     const viewer = zeropsViewerId(read, orgId);
-    const people = zeropsPeople(read, orgId);
     for (const appId of read.members(hqAppsScope(orgId)).ids) {
       const waits = read.fact("hqAppWaits", appId);
       if (waits.kind !== "known") continue;

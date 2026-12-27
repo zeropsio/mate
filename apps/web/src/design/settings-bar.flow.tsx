@@ -30,7 +30,8 @@ export default defineFlow<
     "view-only": {
       ...organization,
       pages: ORGANIZATION_PAGES.filter(
-        ({ to }) => to !== "/settings/billing" && to !== "/settings/activity",
+        ({ to }) =>
+          to !== "/settings/billing" && to !== "/settings/activity" && to !== "/settings/voice",
       ),
       viewOnly: true,
     },

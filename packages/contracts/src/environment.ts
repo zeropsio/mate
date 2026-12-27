@@ -102,6 +102,9 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
   /** Server understands `designs.readPage`: its own browser reads a page for a change's review on
       the canvas. Absent on older servers, so a client asks for the Mate's update there instead. */
   pageRead: Schema.optionalKey(Schema.Boolean),
+  /** Server gives its person's page what a call is told to be, and HQ opens the call. Absent on
+      older servers, which opened calls on a key of their own: they are asked to update. */
+  voiceSession: Schema.optionalKey(Schema.Boolean),
 });
 export type ExecutionEnvironmentCapabilities = typeof ExecutionEnvironmentCapabilities.Type;
 

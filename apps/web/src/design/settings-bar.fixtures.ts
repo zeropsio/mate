@@ -8,6 +8,7 @@ export const ORGANIZATION_PAGES: ReadonlyArray<SettingsPage> = [
   { to: "/settings/billing", label: "Billing" },
   { to: "/settings/activity", label: "Activity" },
   { to: "/settings/automation", label: "Automation", adminsChange: true },
+  { to: "/settings/voice", label: "Voice" },
   { to: "/settings/mates", label: "How Mates work", adminsChange: true },
 ];
 
@@ -16,6 +17,7 @@ export const YOUR_PAGES: ReadonlyArray<SettingsPage> = [
   { to: "/settings/appearance", label: "Appearance" },
   { to: "/settings/notifications", label: "Notifications" },
   { to: "/settings/providers", label: "Coding agents" },
+  { to: "/settings/your-voice", label: "Voice" },
   { to: "/settings/keybindings", label: "Shortcuts" },
   { to: "/settings/archived", label: "Archive" },
 ];

@@ -171,6 +171,10 @@
       "types": "./src/hqIntake.ts",
       "import": "./src/hqIntake.ts"
     },
+    "./hqVoice": {
+      "types": "./src/hqVoice.ts",
+      "import": "./src/hqVoice.ts"
+    },
     "./hqChatLinks": {
       "types": "./src/hqChatLinks.ts",
       "import": "./src/hqChatLinks.ts"

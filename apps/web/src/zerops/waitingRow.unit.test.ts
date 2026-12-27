@@ -225,6 +225,35 @@ it("CDS-ORGWAITS: What waits in the organization names the GitHub account to acc
   expect(needsYouEntries(needsYouList(rows)).map(isOrgWait)).toEqual([true, true, true]);
 });
 
+// witness: apps/web/src/zerops/waiting.logic.ts | return item === first ? [{ ...item, people }] : []; → return [item];
+it("CDS-VOICEWAITS: Everybody who asks for voice stands in one row, since one key answers them all, and a broken voice key says which press mends it; breaks: an admin answers three rows with one key, or reads somebody's id", () => {
+  const asks = (sourceKey: string, called?: string) =>
+    waitingRowOf(
+      {
+        kind: "voice-ask",
+        sourceKey,
+        since,
+        ...(called === undefined ? {} : { person: { called, avatarUrl: null } }),
+      },
+      facts,
+    );
+  const list = needsYouList([
+    asks("u-1", "Eva"),
+    waitingRowOf({ kind: "voice-key", sourceKey: "openai", need: "raise-limit", since }, facts),
+    asks("u-2", "Tom"),
+    asks("u-3"),
+  ]);
+  const entries = needsYouEntries(list);
+  expect(entries.map(isOrgWait)).toEqual([true, true]);
+  expect(list.count).toBe(2);
+  expect(
+    entries.map((entry) => (entry.kind === "one" ? needsYouRow(entry.item).title : null)),
+  ).toEqual([
+    "Eva, Tom and Somebody want to talk with their Mates.",
+    "The organization’s voice key has no OpenAI credit or limit left. Nobody can call on it.",
+  ]);
+});
+
 // witness: apps/web/src/zerops/waitingRow.ts | unclear: item.account === undefined || sharedAccounts.has(item.account), → unclear: item.account === undefined,
 it("CDS-SAMEACCOUNT: Two installations that wait on one GitHub account are opened in Settings, which names their apps, and one that stands alone is accepted in place; breaks: an Owner accepts one of two rows that read the same, not knowing which app they let in", () => {
   const items = ["leaf-labs", "leaf-labs", "acme"].map(
