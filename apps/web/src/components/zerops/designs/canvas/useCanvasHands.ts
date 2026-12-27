@@ -591,6 +591,8 @@ export function useCanvasHands(
       world: Point;
       before: CanvasSelection;
     } | null = null;
+    /** The last press on a page's name: a second one soon after on the same name renames it. */
+    let lastName: { at: number; screen: string } | null = null;
     /** Where the last press on a screen fell, in the world: where a paste from elsewhere lands. */
     let pastesAt: Point | null = null;
 
@@ -1716,6 +1718,17 @@ export function useCanvasHands(
               ?.getAttribute("data-screen-title")
           : null;
       if (title) {
+        const now = performance.now();
+        const twice =
+          !event.shiftKey && lastName?.screen === title && now - lastName.at < DOUBLE_PRESS_MS;
+        lastName = twice ? null : { at: now, screen: title };
+        if (twice && state.mayEdit) {
+          // A page's name pressed twice is typed where it stands (Figma's).
+          event.preventDefault();
+          s().select({ kind: "screens", screens: [title] });
+          s().setNaming(title);
+          return;
+        }
         const already = state.selection.kind === "screens" ? state.selection.screens : [];
         const screens = event.shiftKey
           ? already.includes(title)

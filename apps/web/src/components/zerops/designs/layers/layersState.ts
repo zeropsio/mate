@@ -5,7 +5,9 @@
  */
 import { createStore, type StoreApi } from "zustand";
 
+import { looseThingOf } from "@t3tools/shared/design/loose";
 import type { NodeId } from "@t3tools/shared/design/model";
+import { THEME_FILE } from "@t3tools/shared/design/format";
 
 import type { DesignSessionStore } from "../designSession";
 import {
@@ -166,10 +168,50 @@ export function findLayer(session: DesignSessionStore) {
 export const NAMED_BY_COMPONENT =
   "Inside a component in use a layer is called as its component calls it: rename it there.";
 
-/** F2: the selected row's name is typed in place, the column opening on its layers for it. */
+/**
+ * A layer's or a page's name as typed, in the list or on the canvas: trimmed; dropped (null) or
+ * unchanged, nothing is written; a page emptied keeps its name, an element emptied takes back the
+ * name its kind gives it.
+ */
+export function renameLayer(
+  session: DesignSessionStore,
+  layer: { readonly screen: string; readonly node: NodeId | null; readonly written: string },
+  name: string | null,
+) {
+  const trimmed = name?.trim() ?? null;
+  if (trimmed === null || trimmed === layer.written) return;
+  if (layer.node === null) {
+    if (trimmed !== "") session.getState().edit(layer.screen, { kind: "head", title: trimmed });
+    return;
+  }
+  session.getState().edit(layer.screen, {
+    kind: "attribute",
+    nodes: [layer.node],
+    name: "data-name",
+    value: trimmed === "" ? null : trimmed,
+  });
+}
+
+/**
+ * F2: the selected row's name is typed in place: a page's where its name stands on the canvas
+ * while the list is not open on its layers, else in the list, the column opening on its layers.
+ */
 export function renameSelected(session: DesignSessionStore) {
   const state = session.getState();
   const selection = state.selection;
+  if (
+    selection.kind === "screens" &&
+    selection.screens.length === 1 &&
+    !(state.layersOpen && state.columnPage === "layers")
+  ) {
+    const screen = selection.screens[0]!;
+    const tree = state.tree(screen);
+    // A thing lying loose has no name over it on the canvas: the list names it.
+    if (tree && looseThingOf(tree, state.files.get(THEME_FILE)?.text ?? null) === null) {
+      state.setNaming(screen);
+      return;
+    }
+  }
   const layers = layersOf(session).getState();
   const key =
     selection.kind === "nodes" && selection.nodes[0] !== undefined

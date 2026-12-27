@@ -707,6 +707,8 @@ export interface DesignSessionState {
   readonly writeNote: string | null;
   /** The one note this person has open; every other stands folded to its mark. */
   readonly openNote: string | null;
+  /** The page whose name is typed where it stands on the canvas (a double press on it, ⌘R). */
+  readonly naming: string | null;
   /** Boxes of selected and hovered elements, per screen, as their frames last measured. */
   readonly boxes: ReadonlyMap<string, Readonly<Record<NodeId, SeenBox>>>;
   /** How many changes each screen's frame has drawn: looks are asked again at each. */
@@ -968,6 +970,7 @@ export interface DesignSessionActions {
   readonly setKeysHeld: (held: boolean) => void;
   readonly setWriteNote: (note: string | null) => void;
   readonly setOpenNote: (note: string | null) => void;
+  readonly setNaming: (screen: string | null) => void;
   /** The person takes the view (a press on the canvas): a glide stops; from now on it moves only by their hand. */
   readonly holdView: () => void;
   /** One who may only look tried to change something (a double press on words). */
@@ -3435,6 +3438,7 @@ export function createDesignSession(
       keysHeld: false,
       writeNote: null,
       openNote: null,
+      naming: null,
       boxes: new Map(),
       looks: [],
       drawn: new Map(),
@@ -4069,6 +4073,9 @@ export function createDesignSession(
         if (get().keysHeld !== keysHeld) set({ keysHeld });
       },
       setWriteNote: (writeNote) => set({ writeNote }),
+      setNaming: (naming) => {
+        if (get().naming !== naming) set({ naming });
+      },
       setOpenNote: (openNote) => {
         if (get().openNote !== openNote) set({ openNote });
       },

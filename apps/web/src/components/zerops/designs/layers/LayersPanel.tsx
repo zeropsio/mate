@@ -51,7 +51,7 @@ import { instanceChanges } from "../system/instance.logic";
 import { INDENT } from "./drop";
 import { KindMark } from "./KindMark";
 import { CHEVRON, ElementRow, ROW_START, ScreenRow, type RowActs } from "./LayerRows";
-import { layersOf, NAMED_BY_COMPONENT, type LayersStore } from "./layersState";
+import { layersOf, NAMED_BY_COMPONENT, renameLayer, type LayersStore } from "./layersState";
 import {
   filtering,
   insideUse,
@@ -572,20 +572,7 @@ function LayerList({ layers }: { readonly layers: LayersStore }) {
       },
       rename: (row, name, next) => {
         const state = layers.getState();
-        const trimmed = name?.trim() ?? null;
-        if (trimmed !== null && trimmed !== row.written) {
-          if (row.node === null) {
-            if (trimmed !== "")
-              session.getState().edit(row.screen, { kind: "head", title: trimmed });
-          } else {
-            session.getState().edit(row.screen, {
-              kind: "attribute",
-              nodes: [row.node],
-              name: "data-name",
-              value: trimmed === "" ? null : trimmed,
-            });
-          }
-        }
+        renameLayer(session, row, name);
         const back = state.renameBack;
         state.setRenaming(
           next ? (nextRowKey(scroller.current, row.key) ?? null) : null,

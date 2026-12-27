@@ -9,6 +9,7 @@ import { looseThingOf } from "@t3tools/shared/design/loose";
 import { memo, use, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useShallow } from "zustand/react/shallow";
 
+import { Input } from "~/components/ui/input";
 import { Text } from "~/components/ui/text";
 import {
   desktopOf,
@@ -37,6 +38,7 @@ import type { SeenBox } from "../frame/protocol";
 import { HandedFrames } from "../frame/ScreenFrame";
 import { drawScreen } from "../io/exportFrame";
 import { usePageStands } from "../stage/stageStands";
+import { renameLayer } from "../layers/layersState";
 import { DrawnLines } from "./DrawnLines";
 import { useOverlaySlot } from "./OnCanvas";
 import { PressLines } from "./PressLines";
@@ -138,6 +140,8 @@ function titleStands(state: DesignSession, screen: string): boolean {
   if (!place) return false;
   const tree = state.tree(screen);
   if (tree && looseThingOf(tree, state.files.get(THEME_FILE)?.text ?? null) !== null) return false;
+  // Its name being typed stands, wherever the view goes, until it is done.
+  if (state.naming === screen) return true;
   const { view, viewport } = state;
   const marked =
     state.hover?.screen === screen ||
@@ -233,8 +237,10 @@ const ScreenTitle = memo(function ScreenTitle({
   const Sign = pair === "tablet" ? TabletIcon : SmartphoneIcon;
   // A tidy glides the screens; their edge and name go with them.
   const glide = useDesignSession((s) => (s.gliding ? GLIDE : undefined));
+  const naming = useDesignSession((s) => s.naming === screen && s.mayEdit && !visitor);
   if (!place || !held) return null;
   const at = held;
+  const nameLook = `flex min-w-0 items-center gap-1 font-medium text-caption transition-colors duration-150 ${selected ? "text-info" : "text-muted-foreground hover:text-foreground"}`;
   return (
     <>
       <div
@@ -246,26 +252,30 @@ const ScreenTitle = memo(function ScreenTitle({
           transition: glide,
         }}
       >
-        {/* A name the canvas's hands read (select, drag): no control of its own. */}
-        <span
-          className={`group/name pointer-events-auto flex min-w-0 cursor-default items-center gap-1 font-medium text-caption transition-colors duration-150 ${selected ? "text-info" : "text-muted-foreground hover:text-foreground"}`}
-          data-screen-title={screen}
-        >
-          {pair !== null ? (
-            <Sign
-              aria-label={pair === "tablet" ? "Tablet page" : "Phone page"}
-              className="size-3 shrink-0"
-            />
-          ) : versionOf !== null ? (
-            <GalleryHorizontalEndIcon aria-label="A version" className="size-3 shrink-0" />
-          ) : null}
+        {naming ? (
+          <NameTyped look={nameLook} screen={screen} />
+        ) : (
+          /* A name the canvas's hands read (select, drag): no control of its own. */
           <span
-            // A screen too narrow for more than a letter of its name wears none.
-            className="min-w-0 truncate @max-[2.5rem]:hidden"
+            className={`group/name pointer-events-auto cursor-default ${nameLook}`}
+            data-screen-title={screen}
           >
-            {title}
+            {pair !== null ? (
+              <Sign
+                aria-label={pair === "tablet" ? "Tablet page" : "Phone page"}
+                className="size-3 shrink-0"
+              />
+            ) : versionOf !== null ? (
+              <GalleryHorizontalEndIcon aria-label="A version" className="size-3 shrink-0" />
+            ) : null}
+            <span
+              // A screen too narrow for more than a letter of its name wears none.
+              className="min-w-0 truncate @max-[2.5rem]:hidden"
+            >
+              {title}
+            </span>
           </span>
-        </span>
+        )}
         {versions > 0 && !visitor ? (
           // It gives way before the name does; a visitor sees pages, not how many were tried.
           <Text className="ms-2 min-w-0 shrink-[99]" truncate variant="note">
@@ -276,6 +286,43 @@ const ScreenTitle = memo(function ScreenTitle({
     </>
   );
 });
+
+/**
+ * A page's name typed where it stands: the field is the name's own line (its type, its colour),
+ * as wide as its words; Enter or a press elsewhere keeps it, Escape leaves it as it was. Written
+ * as the list writes a name (`renameLayer`); the keys go back to the canvas.
+ */
+function NameTyped({ screen, look }: { readonly screen: string; readonly look: string }) {
+  const store = useDesignSessionStore();
+  const written = useDesignSession((s) => s.tree(screen)?.head.title ?? "");
+  const done = (field: HTMLInputElement, name: string | null) => {
+    const state = store.getState();
+    if (state.naming !== screen) return;
+    state.setNaming(null);
+    renameLayer(store, { screen, node: null, written }, name);
+    field.closest<HTMLElement>('[role="application"]')?.focus({ preventScroll: true });
+  };
+  return (
+    // Its own press, never the canvas's (a press there moves the caret): a part of the chrome.
+    // The field's hairline stands outside its words: they stay where the name's stood.
+    <span className={`pointer-events-auto -mx-0.5 ${look}`} data-canvas-chrome>
+      <Input
+        aria-label="Page name"
+        autoFocus
+        data-name-typed
+        defaultValue={written}
+        onBlur={(event) => done(event.currentTarget, event.currentTarget.value)}
+        onFocus={(event) => event.currentTarget.select()}
+        onKeyDown={(event) => {
+          event.stopPropagation();
+          if (event.key === "Enter") event.currentTarget.blur();
+          if (event.key === "Escape") done(event.currentTarget, null);
+        }}
+        size="inline"
+      />
+    </span>
+  );
+}
 
 // ── Hover ──────────────────────────────────────────────────────────────────────────────────────
 
