@@ -202,6 +202,8 @@ export const effectSettled = (b: StepBuilder, id: EffectId, outcome: EffectOutco
         return;
       }
       openSession(b, outcome.kind === "ok" ? outcome.value : undefined);
+      // The replaced session may have held a message sent before this run's: that one goes first.
+      if (b.run(run.id).state === "queued") return admitNext(b);
       if (run.state === "admitted") dispatch(b, b.run(run.id), true);
       return;
     case "provider.send": {
@@ -346,7 +348,7 @@ export const sendsAgain = (b: StepBuilder, run: RunRecord, reason: string): bool
   // The person's Stop comes before the cap: a message they stopped ends stopped, never failed.
   if (run.sendAttempts >= 2 && run.stopAsked === null) return false;
   if (b.state.session !== null && b.state.session.id === run.sessionId) {
-    sessionClosed(b, b.state.session.id, "exited");
+    sessionClosed(b, b.state.session.id, run.stopAsked === null ? "exited" : "stop");
   }
   sendAgain(b, b.run(run.id), { reason: `undelivered: ${reason}` });
   admitNext(b);

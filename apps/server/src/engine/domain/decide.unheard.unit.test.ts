@@ -639,6 +639,46 @@ it("ED-UNREAD-PLACE: Messages sent into a turn whose session ends before the age
   ).toEqual(["first in line", "and the docs", "and the tests", "last in line"]);
 });
 
+// witness: apps/server/src/engine/domain/decide.queue.ts |   standBack(b, moved); →   void standBack;
+it("ED-UNREAD-CORRECTED: A message whose session is replaced before the agent took it is answered before one sent since that waits only for the new session; breaks: the correction runs first and the instruction it corrects then undoes it", () => {
+  const model: Command = {
+    _tag: "ChooseAgent",
+    instanceId: "codex",
+    driver: "codex",
+    model: "model",
+    resumes: false,
+  };
+  const { state, effects } = play([
+    ...claude,
+    steer,
+    steered,
+    model,
+    { command: send("no docs after all"), by: bo },
+    turnEnded,
+    prepared(2),
+    closed,
+  ]);
+  expect(
+    [state.activeRunId!, ...state.queue].map((id) => state.runs[id]?.personBody?.text),
+  ).toEqual(["and the docs", "no docs after all"]);
+  expect(effects).toMatchObject([{ kind: "run.prepare", runId: state.activeRunId }]);
+});
+
+// witness: apps/server/src/engine/domain/decide.signals.ts | run?.stopAsked ? "stop" : "exited" → "exited"
+it("ED-UNREAD-STOP-LOST: After a Stop on a message still on its way, the loss of its session starts no earlier message the agent never took; breaks: the Mate starts working right after the person stopped it", () => {
+  const stopping = [...claude, steer, steered, send("next"), turnEnded, prepared(2), stop(2)];
+  const undelivered = settled(r(2), "provider.send", {
+    kind: "failed",
+    reason: "Its session is gone.",
+    undelivered: true,
+  });
+  for (const lost of [exited, undelivered]) {
+    const { state } = play([...stopping, lost]);
+    expect([state.activeRunId, ...state.queue]).toEqual([null]);
+    expect(state.items[into]).toBeUndefined();
+  }
+});
+
 // witness: apps/server/src/engine/domain/decide.queue.ts | b.run(id).personBody?.first?.seq ?? b.run(id).sinceSeq → b.run(id).queuedAt
 it("ED-UNREAD-FIRST: A message sent again after its session ended stays its sender's one message: under the id they sent it by, naming where it was first sent, and before one sent since in the same millisecond; breaks: the later instruction runs first, and the sender's own page takes the earlier one for a new message", () => {
   const { state, log } = play([

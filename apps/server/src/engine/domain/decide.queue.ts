@@ -478,18 +478,35 @@ export const settleLateSteers = (b: StepBuilder, at: SteerBoundary): void => {
     });
   }
   if (moved.size === 0) return;
+  standBack(b, moved);
   queueAsSent(b, moved);
   // The step's caller asked for none of these runs.
   b.result = result;
 };
 
+/** Where a run's message stands in the order sent, whichever run carries it now. */
+const sentSeq = (b: StepBuilder, id: RunId) =>
+  b.run(id).personBody?.first?.seq ?? b.run(id).sinceSeq;
+
+/**
+ * A run admitted but not sent yet, whose message came after one of the `moved`, waits behind it
+ * again: it may correct the earlier one. One whose admission is still being asked keeps its place,
+ * since a refusal that settles on a waiting run ends nothing.
+ */
+const standBack = (b: StepBuilder, moved: ReadonlySet<RunId>): void => {
+  const { activeRunId } = b.state;
+  const run = activeRunId === null ? undefined : b.run(activeRunId);
+  if (run?.state !== "admitted" || run.maintenance || run.prepare === "asked") return;
+  if (![...moved].some((id) => sentSeq(b, id) < sentSeq(b, run.id))) return;
+  b.emit({ _tag: "RunRequeued", runId: run.id, reason: "a message sent before it goes first" });
+};
+
 /** Puts the `moved` runs before the first waiting run whose message was sent after theirs. */
 const queueAsSent = (b: StepBuilder, moved: ReadonlySet<RunId>): void => {
   const { queue } = b.state;
-  const sentSeq = (id: RunId) => b.run(id).personBody?.first?.seq ?? b.run(id).sinceSeq;
   const order = queue.filter((id) => !moved.has(id));
   for (const run of moved) {
-    const next = order.findIndex((id) => sentSeq(id) > sentSeq(run));
+    const next = order.findIndex((id) => sentSeq(b, id) > sentSeq(b, run));
     order.splice(next === -1 ? order.length : next, 0, run);
   }
   putInOrder(b, order);

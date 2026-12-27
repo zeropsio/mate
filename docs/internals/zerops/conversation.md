@@ -48,7 +48,10 @@ where a test sentence names that row, and updates the row in the same commit.
   same way when the limit lifts, before what was sent since. One sent during work that its session's
   end left unread waits as **Queued** and gets a turn of its own; the turn it was sent into draws it
   no more, and that turn's work goes on after it, or in its turn where a crash broke the work off.
-  A turn the person stopped sends nothing again: the message is theirs to take back. After three
+  It goes before a message sent after it that has not reached the agent yet, also one that waits
+  only for the new session.
+  A turn the person stopped sends nothing again, nor does a session that dies after their Stop: the
+  message is theirs to take back. After three
   restarts in a row it goes no more: its run broke off, and Try again says its words and files with
   the press. A session whose process died is not tried again by itself, for the same reason.
   _Why:_ A message queued at a usage limit went out as the login was changed, the restart took it
@@ -56,7 +59,7 @@ where a test sentence names that row, and updates the row in the same commit.
   _Held by:_ ED-UNHEARD-LOGIN, ED-UNHEARD-LIMIT, ED-UNHEARD-WROTE, ED-UNHEARD-ORDER,
   ED-UNHEARD-RESUME-CUT, ED-UNHEARD-ADMITTED, ED-UNHEARD-THIRD, ED-PRESS-CARRIES,
   ED-UNREAD-SESSION, ED-UNREAD-TAKEN-LATE, ED-UNREAD-WORK-GOES-ON, ED-UNREAD-LIMIT-WORK,
-  ED-UNREAD-CRASH, ED-UNREAD-STOPPED, PJ-SENT-AGAIN
+  ED-UNREAD-CRASH, ED-UNREAD-STOPPED, ED-UNREAD-STOP-LOST, ED-UNREAD-CORRECTED, PJ-SENT-AGAIN
 - What a message needs before its agent hears it is made ready as the person writes. Where the work
   stands is read then, and read again while they write: the message takes a read of the last half
   minute, which says when it was made, and any other message reads its own. _Why:_ zcp's read takes

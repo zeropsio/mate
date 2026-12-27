@@ -667,7 +667,8 @@ const signalOne = (b: StepBuilder, sessionId: SessionId, signal: ProviderSignal)
           endRun(b, run, { kind: "crashed", reason: signal.reason }, "inferred-from-crash");
         }
       }
-      sessionClosed(b, sessionId, "exited");
+      // The Stop holds for what the session never read too: none of it starts by itself.
+      sessionClosed(b, sessionId, run?.stopAsked ? "stop" : "exited");
       // A run held for a setting the lost work stood against goes on a new session now.
       const admitted = activeRun(b.state);
       if (admitted?.state === "admitted") return dispatch(b, admitted);
