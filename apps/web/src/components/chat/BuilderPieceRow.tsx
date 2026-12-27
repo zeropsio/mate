@@ -29,7 +29,7 @@ import type {
   ProcessReader,
   WorkProcess,
 } from "@t3tools/client-runtime/zerops/work/processSteps";
-import { crewAtWorkNow, crewPulseWho } from "@t3tools/client-runtime/zerops/crew/crewPulse";
+import { crewPulseWho } from "@t3tools/client-runtime/zerops/crew/crewPulse";
 import { workReading, type WorkReading } from "@t3tools/client-runtime/data/projections/work";
 import { Atom } from "effect/reactivity";
 import { CheckIcon } from "lucide-react";
@@ -48,7 +48,8 @@ import {
 import { useZeropsSessionOptional } from "../../zerops/sessionContext";
 import { zeropsMateAt } from "../../zerops/mateIdentities";
 import { useZeropsMateDirectory } from "../../zerops/useZeropsMates";
-import { useCrew } from "../../zerops/crew/useCrew";
+import { useCrewValue } from "../../zerops/crew/useCrew";
+import { useBuilderTurn } from "../zerops/crew/crewPulseReads";
 import { type CrewPieceStopped, CrewStoppedPiece } from "../ask/CrewRunCard";
 import { useCrewAccess } from "../../zerops/crew/useCrewAccess";
 import { useCrewCommand } from "../../zerops/crew/useCrewCommand";
@@ -115,7 +116,7 @@ export function BuilderPieceRow({
   const builder = crew?.crewmate.profile ?? null;
   // Work's time moves on by the second while the piece builds.
   const nowMs = useSecondsNowMs(task !== undefined && builderPieceBuilds(task));
-  const { snapshot, view, current } = useCrew(environmentId, crewId);
+  const { snapshot, view } = useCrewValue(environmentId, crewId);
   // Who of the crew has a turn running, as its pulse says: only they build anything now.
   const pulseWho = snapshot === null ? null : crewPulseWho(snapshot);
   const door = useCrewAccess(environmentId, snapshot);
@@ -141,12 +142,7 @@ export function BuilderPieceRow({
         },
     NO_WORK,
   );
-  // Whether its builder is at its own piece: its turn runs, its turn is over, or nobody can see.
-  const turn = !current
-    ? "unseen"
-    : builder !== null && crewAtWorkNow({ snapshot, view, current }).has(builder.handle)
-      ? "runs"
-      : "none";
+  const turn = useBuilderTurn(environmentId, crewId, builder?.handle ?? null);
   const piecePart = useMemo(
     () =>
       task === undefined || builder === null ? null : builderPiecePart(task, builder, nowMs, turn),
@@ -224,7 +220,7 @@ export function BuilderPieceRow({
         doneAt={task.landedAt === null ? null : reader.clock(task.landedAt)}
         process={process}
         owner={owner?.name ?? null}
-        unseen={!current}
+        unseen={turn === "unseen"}
         stopped={stopped}
         mateName={mate?.name ?? MATE_FALLBACK}
         title={task.title}

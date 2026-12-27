@@ -376,15 +376,15 @@ export function crewPulsePieces(input: {
   const who = crewAtWorkNow(input);
   if (crewPulseWho(snapshot) === null) {
     const own = ownWork(snapshot).map((task) => {
-      const moves = who.has(task.owner);
+      const runs = who.has(task.owner);
       return {
         taskId: task.id,
         title: crewTaskName(task.title),
         handle: task.owner,
-        moves,
+        moves: runs,
         why:
-          moves || !current || task.state === "checking" ? null : CREW_PROCESS_WORDS.pieceNextTurn,
-        time: crewPieceTime(task, moves || task.state === "checking"),
+          runs || !current || task.state === "checking" ? null : CREW_PROCESS_WORDS.pieceNextTurn,
+        time: crewPieceTime(task, runs || task.state === "checking"),
       };
     });
     return own.length === 0 ? null : own;

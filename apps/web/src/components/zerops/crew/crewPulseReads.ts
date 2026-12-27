@@ -4,6 +4,7 @@
  * and decide nothing.
  */
 import type { ZeropsAgentActivity } from "@t3tools/client-runtime/data";
+import type { BuilderTurn } from "@t3tools/client-runtime/zerops/crew/builderWork";
 import {
   crewAtWorkNow,
   crewPulsePieces,
@@ -251,6 +252,20 @@ function cardRuns(
       return [[crewId, run] as const];
     }),
   );
+}
+
+/**
+ * Whether a crewmate is at its own piece: its turn runs, none does, or its Mate is not reached to
+ * say so.
+ */
+export function useBuilderTurn(
+  environmentId: EnvironmentId | null,
+  crewId: string,
+  handle: string | null,
+): BuilderTurn {
+  const read = useCrew(environmentId, crewId);
+  if (!read.current) return "unseen";
+  return handle !== null && crewAtWorkNow(read).has(handle) ? "runs" : "none";
 }
 
 /**

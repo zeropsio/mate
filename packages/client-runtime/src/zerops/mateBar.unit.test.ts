@@ -469,7 +469,7 @@ describe("mateBar", () => {
     });
   });
 
-  // witness: packages/client-runtime/src/zerops/mateBar.ts |       .toSorted((a, b) => SEAT_ORDER[a.kind] - SEAT_ORDER[b.kind]) →       .toSorted(() => 0)
+  // witness: packages/client-runtime/src/zerops/mateBar.ts |     seats: crew.seats.toSorted((a, b) => SEAT_ORDER[a.kind] - SEAT_ORDER[b.kind]), →     seats: crew.seats.toSorted(() => 0),
   it("ZV546: A Mate's app bar lists its crews in the order they were made whatever each does, each crewmate in seat order (lead, builders, reviewers) and working only where its own crew says it does, and says them together, the crew at work first and each crewmate once; breaks: the crew at work jumps to the top of the popover, a reviewer stands before the lead, a crewmate seated in two crews is said twice, or a builder at a piece in one crew lights in every crew it sits in", () => {
     const bar = mateBar(
       input({
