@@ -8352,6 +8352,43 @@ it("CD-LATERREVIEW: A piece reported again is asked once of a reader with severa
   ]);
 });
 
+// witness: apps/server/src/zerops/crew/engine/decide.tools.ts | .filter((review) => REVIEW_UNDER_WAY.has(review.state)) → .filter((review) => review.state === "reviewed")
+it("CD-CLOSESUNREAD: A lead that accepts a piece its reader has not read is told that the reader's review closes with it and how to have it checked after; breaks: the lead counts on a check that never runs, and work goes in that nobody played", () => {
+  const w = builtOnce("lead", reader("reviewer"));
+  w.tool("lead", { tool: "review", input: { task: 1, verdict: "accept", note: "" } });
+  expect([w.reply()?.isError, w.reply()?.text]).toEqual([
+    false,
+    expect.stringMatching(/@reviewer's review of it, piece 2, closes with it.*reviews "none"/u),
+  ]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.tools.ts | new Set(["ready", "landing", "landed"]) → new Set(["landed"])
+it("CD-EDITCLOSING: A lead's change to the review of a piece already accepted is refused and says how to have the piece checked after it is in; breaks: the lead is told the review is changed, and it closes with nobody having read the change", () => {
+  const w = new CrewWorld();
+  w.apply(home(lead(), writer("backend"), reader("reviewer")));
+  newTask(w, "backend", "Button");
+  w.press({ _tag: "start", ...LEAD_LANDS }, OTHER);
+  w.quiet();
+  w.start("backend");
+  // Its reader is at another piece, so the review has not started when the lead changes it.
+  w.tool("lead", {
+    tool: "propose",
+    plan: [{ owner: "reviewer", title: "Look around", brief: "Play it.", reviews: "none" }],
+  });
+  w.run("reviewer");
+  reviewPlanned(w, "#1");
+  finish(w, "backend");
+  w.run("lead");
+  const change = { task: 3, title: "Play it once it is in" };
+  w.tool("lead", { tool: "edit", input: change });
+  const before = [w.reply()?.isError, w.task(3).title];
+  w.tool("lead", { tool: "review", input: { task: 1, verdict: "accept", note: "" } });
+  w.tool("lead", { tool: "edit", input: { ...change, title: "Play it again" } });
+  expect([before, w.reply()?.isError, w.reply()?.text.includes('"none"'), w.task(3).title]).toEqual(
+    [[false, change.title], true, true, change.title],
+  );
+});
+
 // witness: apps/server/src/zerops/crew/engine/state.ts | return now === seen → return now >= seen
 it("CD-STALEVERDICT: A verdict that names a version the piece is past is refused and changes nothing, the reader's and the lead's, and says to read the piece again; breaks: a reviewer accepts work it never read, because the builder changed it meanwhile", () => {
   const w = builtOnce("lead", reader("reviewer"));

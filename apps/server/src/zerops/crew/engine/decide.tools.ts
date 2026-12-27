@@ -5,7 +5,7 @@
  *
  * @module crew/engine/decide.tools
  */
-import { CREW_FINISHED_TASK_STATES } from "@t3tools/contracts";
+import { CREW_FINISHED_TASK_STATES, type CrewTaskState } from "@t3tools/contracts";
 import { BUILT_STATES, initialTaskState } from "../crewMachines.ts";
 import type {
   CrewEditInput,
@@ -34,6 +34,8 @@ import {
   runningRun,
   runOn,
   REFUSALS_KEPT,
+  REVIEW_UNDER_WAY,
+  reviewsOf,
   takingLanded,
   tasksInOrder,
   tasksOf,
@@ -90,6 +92,7 @@ export const tool = (b: Builder, handle: string, call: CrewToolCall): void => {
       if (task.state !== "review") return notInReview(b, member, task);
       const changed = changedSince(task, call.input.version);
       if (changed !== undefined) return readAgain(b, task, changed);
+      const closing = closesUnread(b.state, task);
       reviewTask(b, task, call.input.verdict, call.input.note, member.handle);
       if (call.input.verdict === "reject") {
         return replyText(b, `Piece ${task.number} goes back to @${task.owner} with your note.`);
@@ -110,18 +113,21 @@ export const tool = (b: Builder, handle: string, call: CrewToolCall): void => {
         );
         return replyText(
           b,
-          `Accepted — @${task.owner} is still at work and was told to stop; piece ${task.number} goes on once that turn ends.`,
+          `Accepted — @${task.owner} is still at work and was told to stop; piece ${task.number} goes on once that turn ends.${closing}`,
         );
       }
       const run = runningRun(b.state);
       if (run === undefined || run.options.landing !== "lead") {
-        return replyText(b, `Accepted — piece ${task.number} waits for the person to land it`);
+        return replyText(
+          b,
+          `Accepted — piece ${task.number} waits for the person to land it.${closing}`,
+        );
       }
       return replyText(
         b,
         b.state.members[task.owner]?.lane?.stats?.ahead === 0
-          ? `Accepted — piece ${task.number} had no changes, closed`
-          : "Accepted — landing…",
+          ? `Accepted — piece ${task.number} had no changes, closed.${closing}`
+          : `Accepted — landing…${closing}`,
       );
     }
     case "propose":
@@ -293,6 +299,20 @@ const readAgain = (b: Builder, task: TaskRecord, changed: string): void =>
     b,
     `${changed}. Read it again with crew_diff (handle ${task.owner}), then give your verdict on that version.`,
   );
+
+/** How a lead still has a piece checked that went in before its reader read it. */
+const CHECK_AFTER =
+  'what should still be checked once it is in is a new piece, planned with reviews "none".';
+
+/** What a lead's accept of `piece` closes: the readers' reviews of it that have no verdict yet. */
+const closesUnread = (state: CrewState, piece: TaskRecord): string =>
+  reviewsOf(state, piece)
+    .filter((review) => REVIEW_UNDER_WAY.has(review.state))
+    .map(
+      (review) =>
+        ` @${review.owner}'s review of it, piece ${review.number}, closes with it: ${CHECK_AFTER}`,
+    )
+    .join("");
 
 /**
  * A reader's `crew_review` decides nothing: its verdict is kept on its own task, which the lead
@@ -594,7 +614,7 @@ const report = (b: Builder, member: MemberRecord, input: CrewReportInput): void 
 };
 
 /** The task a proposed task reviews; none for `"none"`, a reader's task that reviews no task. */
-const reviewsOf = (task: CrewProposedTask): string | undefined =>
+const reviewRefOf = (task: CrewProposedTask): string | undefined =>
   task.reviews === undefined || task.reviews.trim().toLowerCase() === "none"
     ? undefined
     : task.reviews;
@@ -628,7 +648,7 @@ const propose = (b: Builder, plan: ReadonlyArray<CrewProposedTask>): void => {
     const known = (ref: string) =>
       plan.some((other) => other.title === ref) ||
       board.some((row) => row.number === pieceRef(ref));
-    const reviews = reviewsOf(task);
+    const reviews = reviewRefOf(task);
     const unknown = [...(task.dependsOn ?? []), ...(reviews === undefined ? [] : [reviews])].filter(
       (ref) => !known(ref),
     );
@@ -663,7 +683,7 @@ const propose = (b: Builder, plan: ReadonlyArray<CrewProposedTask>): void => {
         : []),
       ...(owner?.kind === "writer" &&
       readers.length > 0 &&
-      !plan.some((other) => kindOf(other) === "reader" && reviewsOf(other) === task.title)
+      !plan.some((other) => kindOf(other) === "reader" && reviewRefOf(other) === task.title)
         ? [
             `${task.title}: the crew has a reader, so every writer's piece is reviewed: add a piece for ${readers.join(" or ")} whose reviews names "${task.title}"`,
           ]
@@ -702,7 +722,7 @@ const propose = (b: Builder, plan: ReadonlyArray<CrewProposedTask>): void => {
       created.get(ref)?.id ?? board.find((other) => other.number === pieceRef(ref))!.id;
     const dependsOn = (task.dependsOn ?? []).map(idOf);
     if (dependsOn.length > 0) b.emit({ _tag: "TaskUpdated", taskId: row.id, set: { dependsOn } });
-    const reviews = reviewsOf(task);
+    const reviews = reviewRefOf(task);
     if (reviews !== undefined) {
       b.emit({ _tag: "TaskUpdated", taskId: row.id, set: { reviews: idOf(reviews) } });
     }
@@ -828,6 +848,9 @@ const goFirst = (
   return first;
 };
 
+/** An accepted piece on its way in, or in: nobody reads it for its verdict any more. */
+const GOES_IN: ReadonlySet<CrewTaskState> = new Set(["ready", "landing", "landed"]);
+
 /** `crew_edit`: a lead's piece that has not started, as the person's edit changes it. */
 const edit = (b: Builder, input: CrewEditInput): void => {
   const task = leadPiece(b.state, input.task);
@@ -842,6 +865,13 @@ const edit = (b: Builder, input: CrewEditInput): void => {
     return replyError(
       b,
       `Piece ${task.number} has started (${started}): message @${task.owner} with crew_message.`,
+    );
+  }
+  const read = task.reviews === undefined ? undefined : b.state.tasks[task.reviews];
+  if (read !== undefined && GOES_IN.has(read.state)) {
+    return replyError(
+      b,
+      `Piece ${read.number} is accepted, so its review, piece ${task.number}, closes with it: ${CHECK_AFTER}`,
     );
   }
   const dependsOn = goFirst(b.state, task, input.dependsOn ?? []);
