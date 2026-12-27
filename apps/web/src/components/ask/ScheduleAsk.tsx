@@ -36,7 +36,9 @@ import { hostTimeZone } from "@t3tools/shared/dateWords";
 import { AppSchedulesView } from "../zerops/projectAutomation/sourceForms";
 import { AskCard, AskFooter } from "./AskCard";
 import type { AskState } from "./ask.logic";
-import { scheduleAskMade, scheduleAskRequest } from "./scheduleAsk.logic";
+import { useScheduleAsk, type SchedulePress } from "./scheduleAsk.logic";
+
+export type { SchedulePress } from "./scheduleAsk.logic";
 
 const NOBODY_SET_ASIDE: ReadonlySet<string> = new Set();
 
@@ -82,17 +84,16 @@ function ScheduleAskCard({
   const groupId = mate?.groupId ?? null;
   const { schedule } = viewerOffers(useZeropsSessionOptional());
   // Only an Owner or Admin reads an application's schedules; HQ refuses anyone else.
-  const schedules = useAppTaskSource("hqAppSchedules", schedule ? groupId : null);
+  const appId = schedule ? groupId : null;
   const automatedMates = useAutomatedMateCount(groupId ?? "");
   const addOffer = useAddMateOffer();
   const addAutomatedMates = useAddAutomatedMates();
   const navigate = useNavigate();
   const setAside = use(ScheduleAskContext).has(ask.key);
-  // The press this card made: its write's progress and refusal are the setting's latest write.
-  const [pressed, setPressed] = useState(false);
   const [editing, setEditing] = useState(false);
+  const form = useAppTaskSource("hqAppSchedules", editing ? appId : null);
   const [zone] = useState(hostTimeZone);
-  const request = scheduleAskRequest(ask, zone);
+  const { request, made, press, create, forget } = useScheduleAsk(ask, appId, zone);
   // A Mate HQ names a project of but no application yet is unread, not in no project.
   const project =
     mate === undefined
@@ -102,34 +103,13 @@ function ScheduleAskCard({
         : mate.project === undefined
           ? null
           : undefined;
-  const setting = schedules.read.setting;
-  const action = schedules.read.action;
-  const listed = setting.state === "known" ? scheduleAskMade(ask, setting.held) : undefined;
-  const made =
-    listed ??
-    (pressed && action.kind === "done" && action.verb === "schedule-make"
-      ? { rule: request.rule }
-      : undefined);
-  const press: SchedulePress = !pressed
-    ? { kind: "idle" }
-    : action.kind === "working"
-      ? { kind: "working" }
-      : action.kind === "failed" || action.kind === "unresolved"
-        ? { kind: "refused", words: action.words }
-        : { kind: "idle" };
-  const create = () => {
-    setPressed(true);
-    schedules.write({ kind: "schedule-make", request });
-  };
   return (
     <>
       <ScheduleAskCardView
         admin={schedule}
         ask={ask}
         automatedMates={automatedMates}
-        made={
-          made ?? (setting.state === "unread" || setting.state === "reading" ? null : undefined)
-        }
+        made={made}
         mate={mate?.name}
         onAddAutomatedMates={
           groupId !== null && addOffer(groupId).kind === "allowed"
@@ -141,7 +121,7 @@ function ScheduleAskCard({
         onCreate={create}
         onEdit={() => {
           // What the form makes is its own write: this card's press no longer stands for it.
-          setPressed(false);
+          forget();
           setEditing(true);
         }}
         onNotNow={() => {
@@ -167,7 +147,7 @@ function ScheduleAskCard({
           }}
         >
           <AppSchedulesView
-            controls={schedules}
+            controls={form}
             initial={request}
             name={
               project === null || project === undefined || project === "" ? "This project" : project
@@ -214,16 +194,10 @@ export function ScheduleFormSheet({
   );
 }
 
-/** Where this card's own press stands; a press made elsewhere is no press of its. */
-export type SchedulePress =
-  | { readonly kind: "idle" }
-  | { readonly kind: "working" }
-  | { readonly kind: "refused"; readonly words: string };
-
 /**
  * The card as it reads its sources, every read handed in. `project`: the Mate's project by name
  * (`""` where HQ has not named it), `null` for a Mate in none, `undefined` while who lives here is
- * unread. `automatedMates`: how many, `null` unread. `made`: the schedule HQ lists for it, `null`
+ * unread. `automatedMates`: how many, `null` unread. `made`: the rule HQ lists or accepted, `null`
  * while its schedules are read, `undefined` for none.
  */
 export function ScheduleAskCardView({

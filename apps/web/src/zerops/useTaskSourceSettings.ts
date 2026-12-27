@@ -115,12 +115,12 @@ export function useRepoTaskSource<F extends RepoSetting>(
   };
 }
 
-function useAppHost(appId: string | null) {
+function useAppHost(appId: string | null, scheduleCard?: string) {
   const { store, key: target } = useHqDetailTarget("app", appId);
   const host = useSettingsReadHost("taskSources");
   const key = useMemo(
-    () => (target === null ? null : { orgId: target.orgId, appId: target.id }),
-    [target],
+    () => (target === null ? null : { orgId: target.orgId, appId: target.id, scheduleCard }),
+    [target, scheduleCard],
   );
   return { host, store, key };
 }
@@ -129,8 +129,9 @@ function useAppHost(appId: string | null) {
 export function useAppTaskSource<F extends AppSetting>(
   family: F,
   appId: string | null,
+  scheduleCard?: string,
 ): TaskSourceControls<F> {
-  const { host, key } = useAppHost(appId);
+  const { host, key } = useAppHost(appId, scheduleCard);
   const read = useProjection(
     taskSourceSetting,
     key === null ? null : { family, ...key },

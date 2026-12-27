@@ -1,7 +1,7 @@
 import { agentCard } from "@t3tools/shared/agentCards";
 import { expect, it } from "vite-plus/test";
 
-import { scheduleAskRequest } from "./scheduleAsk.logic";
+import { scheduleAskRequest, scheduleAskStanding } from "./scheduleAsk.logic";
 
 const fence = (fields: Record<string, unknown>) =>
   JSON.stringify({
@@ -39,4 +39,54 @@ it("AK1: A schedule ask proposes the schedule its fence names, its weekday and i
   expect(requestOf({ every: "day", at: "24:00" })).toBeNull();
   expect(requestOf({ every: "day", at: "3pm" })).toBeNull();
   expect(agentCard("schedule-ask", "every night at three")).toBeNull();
+});
+
+// witness: apps/web/src/components/ask/scheduleAsk.logic.ts | if (action.acceptedSchedule !== undefined) → if (action.kind === "done")
+it("AK-SCHEDULE: A card uses its own answer until the refreshed list says which rule exists.", () => {
+  const request = requestOf({ every: "day", at: "08:00" })!;
+  const other = { ...request, id: "b", name: "Other", nextAt: null };
+  const edited = {
+    ...other,
+    name: request.name.toUpperCase(),
+    brief: "Check updates",
+    rule: { ...request.rule, at: "09:00" },
+  };
+  const known = { state: "known", held: [other], stale: false, checking: false } as const;
+  const idle = { kind: "idle" } as const;
+  const done = { kind: "done", verb: "schedule-make" } as const;
+  const accepted = { ...done, acceptedSchedule: request.rule };
+  const stale = { ...known, stale: true };
+  const failed = { state: "failed", words: "Read failed" } as const;
+  for (const [setting, action, word, made, press] of [
+    [{ state: "unread" }, idle, "not-known", null, idle],
+    [{ state: "reading" }, idle, "not-known", null, idle],
+    [{ state: "withheld" }, idle, "not-known", undefined, idle],
+    [stale, idle, "not-known", undefined, idle],
+    [failed, idle, "not-known", undefined, idle],
+    [known, done, "absent", undefined, idle],
+    [stale, accepted, "accepted", { rule: request.rule }, idle],
+    [failed, accepted, "accepted", { rule: request.rule }, idle],
+    [known, { kind: "working", verb: "schedule-make" }, "working", undefined, { kind: "working" }],
+    [
+      known,
+      { kind: "failed", words: "No" },
+      "refused",
+      undefined,
+      { kind: "refused", words: "No" },
+    ],
+    [
+      known,
+      { kind: "unresolved", words: "Lost" },
+      "unresolved",
+      undefined,
+      { kind: "refused", words: "Lost" },
+    ],
+    [{ ...known, held: [other, edited] }, done, "listed", edited, idle],
+  ] as const) {
+    expect(scheduleAskStanding(request, { setting, action, revealed: null })).toEqual({
+      word,
+      made,
+      press,
+    });
+  }
 });

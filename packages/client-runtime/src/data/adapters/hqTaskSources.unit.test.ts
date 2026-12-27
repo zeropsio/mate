@@ -1,7 +1,7 @@
-import type { HqAppTask } from "@t3tools/shared/hqIntake";
+import type { HqAppTask, HqScheduleView } from "@t3tools/shared/hqIntake";
 import { AtomRegistry } from "effect/reactivity";
 import { expect, it } from "vite-plus/test";
-import { makeHqApi } from "../../zerops/hq/client.ts";
+import { HqError, makeHqApi } from "../../zerops/hq/client.ts";
 import { hqFiled } from "../../zerops/__fixtures__/hqTaskFiled.ts";
 import {
   hqAppsScope,
@@ -11,6 +11,8 @@ import {
   type PlacementValue,
 } from "../families/hqNavigation.ts";
 import { settingId, settingScope } from "../families/hqTaskSources.ts";
+import { hqRefusalWords } from "../../zerops/hq/refusals.ts";
+import { taskSourceSetting } from "../projections/hqTaskSources.ts";
 import { streamOf } from "../reducer.ts";
 import { makeAccountStore, readsOfState, type AccountStore } from "../store.ts";
 import { boardVersion } from "./hqTaskBoardRefresh.ts";
@@ -347,5 +349,92 @@ it("AD145: A chapter naming a task the Board's read does not hold reads that tas
     board();
     sources.close();
     store.close();
+  }
+});
+
+function scheduleCards() {
+  const registry = AtomRegistry.make();
+  const store = makeAccountStore(registry);
+  const list = Promise.withResolvers<readonly HqScheduleView[]>();
+  const refusal = { code: "invalid", reason: "time_zone" };
+  const words = hqRefusalWords(refusal);
+  const rule = { every: "day", at: "09:00", timeZone: "UTC" } as const;
+  const made = { name: "B", brief: "Check updates", rule, id: "b", nextAt: "2026-12-28T09:00:00Z" };
+  let id = 0;
+  const sources = makeTaskSourceSettings({
+    store,
+    makeId: () => String(++id),
+    api: hqOf({
+      schedules: () => list.promise,
+      makeSchedule: async (_, request) => {
+        if (request.rule.timeZone === "Europe/Unknown")
+          throw new HqError({ ...refusal, kind: "refused", message: words });
+        return made;
+      },
+    }),
+  });
+  const key = { family: "hqAppSchedules", ...APP } as const;
+  return {
+    words,
+    list,
+    made,
+    press: (name: string) =>
+      sources.write(
+        { ...APP, scheduleCard: name },
+        {
+          kind: "schedule-make",
+          request: {
+            name,
+            brief: made.brief,
+            rule: name === "A" ? { ...rule, timeZone: "Europe/Unknown" } : rule,
+          },
+        },
+      ),
+    action: (scheduleCard: string) =>
+      registry.get(store.data.project(taskSourceSetting, { ...key, scheduleCard })).action,
+    refreshed: () =>
+      until(store, () => {
+        const { setting } = taskSourceSetting.derive(readsOfState(store.state()), key);
+        return setting.state === "failed" || (setting.state === "known" && !setting.checking);
+      }),
+    close: () => {
+      sources.close();
+      store.close();
+      registry.dispose();
+    },
+  };
+}
+
+// witness: packages/client-runtime/src/data/families/hqTaskSources.ts | [family, settingId(key), key.scheduleCard] → [family, settingId(key)]
+it("AD-SCHEDULE: Each schedule card keeps its own answer when another card in the project writes.", async () => {
+  for (const order of ["AB", "BA"]) {
+    const cards = scheduleCards();
+    try {
+      for (const name of order) await cards.press(name);
+      expect(cards.action("B").kind).toBe("working");
+      cards.list.resolve([cards.made]);
+      await cards.refreshed();
+      expect(cards.action("A")).toEqual({ kind: "failed", words: cards.words });
+      expect(cards.action("B")).toEqual({ kind: "done", verb: "schedule-make" });
+      expect(cards.action("C").kind).toBe("idle");
+    } finally {
+      cards.close();
+    }
+  }
+});
+
+// witness: packages/client-runtime/src/data/projections/hqTaskSources.ts | && shown && !refreshed → && shown && !refreshed && fact.kind === "known"
+it("AD-SCHEDULE-READ: If the list fails after HQ accepts a schedule, the card keeps the accepted rule.", async () => {
+  const cards = scheduleCards();
+  try {
+    await cards.press("B");
+    const refusal = { code: "app_not_found", reason: undefined };
+    cards.list.reject(
+      new HqError({ ...refusal, kind: "refused", message: hqRefusalWords(refusal) }),
+    );
+    await cards.refreshed();
+    expect(cards.action("B").acceptedSchedule).toEqual(cards.made.rule);
+  } finally {
+    cards.close();
   }
 });

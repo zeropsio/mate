@@ -80,6 +80,8 @@ export interface OrgSettingKey {
 export interface AppSettingKey {
   readonly orgId: string;
   readonly appId: string;
+  /** Only the write belongs to the card. All cards read the same list. */
+  readonly scheduleCard?: string | undefined;
 }
 /** A setting read per GitHub repository of the organization: `repository` is `owner/name`. */
 export interface RepoSettingKey {
@@ -146,9 +148,11 @@ export const settingScope = (family: TaskSourceSetting, key: SettingKey) =>
 export const settingLink = (family: TaskSourceSetting, key: SettingKey) =>
   `hq:${SUFFIX[family]}-${encodeURIComponent(settingId(key))}` satisfies LinkKey;
 
-/** The request record's id: which setting it was written to. */
+/** A schedule card follows its own request through the next read of the application's schedules. */
 export const settingRequestId = (family: TaskSourceSetting, key: SettingKey): string =>
-  JSON.stringify([family, settingId(key)]);
+  family === "hqAppSchedules" && "appId" in key && key.scheduleCard !== undefined
+    ? JSON.stringify([family, settingId(key), key.scheduleCard])
+    : JSON.stringify([family, settingId(key)]);
 export const settingRequestScope = (family: TaskSourceSetting, key: SettingKey): ScopeKey =>
   `hq:${key.orgId}:task-source-request:${settingRequestId(family, key)}`;
 /**

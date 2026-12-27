@@ -1470,6 +1470,13 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     read: "a change's comments are read through `useChangeDiscussion` and drawn as `conversationRows`, the reader's own marked",
   },
   {
+    concept: "the schedule proposed in a conversation",
+    owner: [`${WEB}/components/ask/scheduleAsk.logic.ts`],
+    answer: ["useScheduleAsk", "scheduleAskRequest"],
+    derive: [],
+    read: "`useScheduleAsk` reads the project's schedules and the answer to this card's own press",
+  },
+  {
     concept: "picture ask answers",
     owner: [`${WEB}/components/ask/pictureAsk.logic.ts`],
     answer: ["PictureAnswer", "pictureAnswersOf"],

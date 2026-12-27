@@ -5,7 +5,7 @@
  * setting as it was after saying it changed — and, for an application's webhooks, the one made
  * from this screen with its secret, while the screen stays open.
  */
-import type { HqWebhookView } from "@t3tools/shared/hqIntake";
+import type { HqScheduleRule, HqWebhookView } from "@t3tools/shared/hqIntake";
 import {
   settingId,
   settingRequestId,
@@ -26,6 +26,7 @@ interface TaskSourceSettingKey {
   readonly orgId: string;
   /** For an application's setting. */
   readonly appId?: string;
+  readonly scheduleCard?: string | undefined;
   /** For a setting of one GitHub repository (`owner/name`). */
   readonly repository?: string;
 }
@@ -78,12 +79,14 @@ function writeAction(
   const action = taskSourceWriteAction(record);
   if (verb === "task-take") return taskMoved ? { kind: "idle" } : action;
   if (write.kind === "task-message") return { ...action, askedAt: write.askedAt };
-  const shown =
+  const refreshed =
     request.value.after !== null &&
-    (stream.fault !== null ||
-      (fact.kind === "known" &&
-        fact.revision.kind === "mate-link" &&
-        fact.revision.sequence > request.value.after));
+    fact.kind === "known" &&
+    fact.revision.kind === "mate-link" &&
+    fact.revision.sequence > request.value.after;
+  const shown = refreshed || (request.value.after !== null && stream.fault !== null);
+  if (write.kind === "schedule-make" && action.kind === "done" && shown && !refreshed)
+    return { ...action, acceptedSchedule: write.request.rule };
   const stands: TaskWriteAction =
     action.kind === "done" && !shown ? { kind: "working", verb } : action;
   return write.kind === "github-accept"
@@ -130,7 +133,7 @@ export function taskWriteAnswer(
 
 const keyOfSetting = (key: TaskSourceSettingKey) =>
   key.appId !== undefined
-    ? { orgId: key.orgId, appId: key.appId }
+    ? { orgId: key.orgId, appId: key.appId, scheduleCard: key.scheduleCard }
     : key.repository !== undefined
       ? { orgId: key.orgId, repository: key.repository }
       : { orgId: key.orgId };
@@ -140,7 +143,7 @@ export const taskSourceSetting: Projection<
   TaskSourceSettingRead<FamilyValues[TaskSourceSetting]>
 > = {
   name: "taskSourceSetting",
-  keyOf: (key) => JSON.stringify([key.family, settingId(keyOfSetting(key))]),
+  keyOf: (key) => settingRequestId(key.family, keyOfSetting(key)),
   derive: (read, key) => {
     const owner = keyOfSetting(key);
     const id = settingId(owner);
@@ -184,6 +187,8 @@ interface AppTaskWritesKey {
  * Where this account's write stands; `verb` names which write it is.
  */
 export type TaskWriteAction = AutomationAction<TaskSourceWrite["kind"]> & {
+  /** HQ accepted this rule, but the read after the write failed. */
+  readonly acceptedSchedule?: HqScheduleRule;
   /** Which HQ question the task-message was written for, even after a refusal. */
   readonly askedAt?: string;
   /** Which GitHub installation the `github-accept` accepts. */
