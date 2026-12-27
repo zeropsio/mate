@@ -25,7 +25,7 @@ import type {} from "vite-plus/test/config";
 import { readUnits } from "./check-sentences.ts";
 import { witnessOwners } from "./gate-input-scopes.ts";
 import { packageWorkerShares, testWorkerBudget } from "./lib/test-worker-budget.ts";
-import { openUnitMemory, type UnitRunEvidence, unitMemoryDirectory } from "./lib/unit-memory.ts";
+import { openUnitMemory, type UnitRunEvidence, checkMemoryDirectory } from "./lib/unit-memory.ts";
 import type { UnitRead } from "./lib/unit-reads.ts";
 import { workerCpuMicroseconds } from "./lib/worker-cpu.ts";
 import { decodeVitestReport } from "./witness-replay.ts";
@@ -326,7 +326,7 @@ if (import.meta.main) {
       if (/^(?:CLAUDE|(?:OLD)?PWD$)/u.test(name)) delete process.env[name];
     const started = process.hrtime.bigint();
     const startedAt = Date.now();
-    const directory = selected && unitMemoryDirectory();
+    const directory = selected && checkMemoryDirectory("unit-memory");
     const memory = directory === undefined ? undefined : openUnitMemory(root, directory);
     const files = memory?.unanswered(selected!) ?? selected;
     const { cases, green, timings, evidence } = await runUnits(root, files, memory !== undefined);

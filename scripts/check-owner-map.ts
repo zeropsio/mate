@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// @effect-diagnostics nodeBuiltinImport:off globalConsole:off -- Repository gate over source and Git.
+// @effect-diagnostics nodeBuiltinImport:off globalConsole:off globalDate:off -- Repository gate over source and Git.
+import { baseFiles } from "./lib/base-files.ts";
 import {
   DOOR_ONLY,
   FREE_NAMES,
@@ -14,10 +15,12 @@ import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import * as NodeURL from "node:url";
+import * as NodeV8 from "node:v8";
 import { parseSync, Visitor, type Node, type ParserOptions, type Program } from "oxc-parser";
 import { LanguageVariant, SyntaxKind } from "typescript/unstable/ast";
 import { createScanner } from "typescript/unstable/ast/scanner";
 import { ratchetBase, ratchetGrownAt } from "./lib/github-ratchet.ts";
+import { checkMemoryDirectory } from "./lib/unit-memory.ts";
 
 const sourcePath = /^(?:apps\/web\/src|packages\/[^/]+\/src)\/.+\.[cm]?[jt]sx?$/u;
 // TanStack's file router requires every route module to export its route as `Route`; files
@@ -1083,32 +1086,12 @@ function commitTree(root: string, commit: string): Tree {
     paths: git(root, "ls-tree", "-r", "-z", "--name-only", commit, "--", "apps", "packages")
       .split("\0")
       .filter(Boolean),
-    read: (paths) => {
-      const batch = NodeChildProcess.spawnSync("git", ["cat-file", "--batch"], {
-        cwd: root,
-        input: paths.map((path) => `${commit}:${path}\n`).join(""),
-        maxBuffer: 1024 * 1024 * 1024,
-      });
-      if (batch.status !== 0) throw new Error(`git cat-file of ${commit} failed`);
-      const output = batch.stdout;
-      const texts = new Map<string, string>();
-      let offset = 0;
-      for (const path of paths) {
-        const end = output.indexOf(10, offset);
-        const header = output.toString("utf8", offset, end);
-        offset = end + 1;
-        if (header.endsWith(" missing")) continue;
-        const size = Number(header.split(" ")[2]);
-        texts.set(path, output.toString("utf8", offset, offset + size));
-        offset += size + 1;
-      }
-      return texts;
-    },
+    read: (paths) => baseFiles(root, commit, paths),
   };
 }
 
 /** The owner map's findings and the raw reads of one tree, by this check's own rules. */
-function inspectTree(tree: Tree) {
+function treeInputs(tree: Tree) {
   const listed = tree.paths.filter((path) => rawSourcePath.test(path));
   const manifests = tree.paths.filter((path) => manifestPath.test(path));
   const owners = OWNER_MAP.flatMap((row) => row.owner);
@@ -1128,8 +1111,69 @@ function inspectTree(tree: Tree) {
   const entries = packageEntries(
     new Map(manifests.flatMap((path) => (texts.has(path) ? [[path, texts.get(path)!]] : []))),
   );
-  return {
-    sources,
+  return { sources, entries, imported };
+}
+
+type Inputs = ReturnType<typeof treeInputs>;
+
+const keptInspections = 32;
+
+/**
+ * What `inspect` finds in `texts`, kept in `directory` under one digest of every name and text.
+ * A file there that cannot be read is made again.
+ */
+export function keptInspection<Found>(
+  directory: string | undefined,
+  texts: Iterable<readonly [name: string, text: string]>,
+  inspect: () => Found,
+): Found {
+  if (directory === undefined) return inspect();
+  const hash = NodeCrypto.createHash("sha256");
+  for (const [name, text] of texts)
+    hash.update(JSON.stringify([name, Buffer.byteLength(text)])).update(text);
+  const file = NodePath.join(directory, hash.digest("hex"));
+  try {
+    const found = NodeV8.deserialize(NodeFS.readFileSync(file)) as Found;
+    const now = new Date();
+    NodeFS.utimesSync(file, now, now);
+    return found;
+  } catch {
+    // Nothing usable is kept for this content.
+  }
+  const found = inspect();
+  try {
+    NodeFS.mkdirSync(directory, { recursive: true });
+    const scratch = `${file}.${process.pid}`;
+    NodeFS.writeFileSync(scratch, NodeV8.serialize(found));
+    NodeFS.renameSync(scratch, file);
+    const kept = NodeFS.readdirSync(directory)
+      .map((name) => NodePath.join(directory, name))
+      .map((path) => ({ path, used: NodeFS.statSync(path).mtimeMs }))
+      .toSorted((one, other) => other.used - one.used);
+    for (const { path } of kept.slice(keptInspections)) NodeFS.rmSync(path, { force: true });
+  } catch {
+    // A disk that refuses the file costs the next run its time and changes no verdict.
+  }
+  return found;
+}
+
+/** The files whose content decides what an inspection finds in the same sources. */
+const inspectors = [
+  "scripts/check-owner-map.ts",
+  "oxlint-plugin-t3code/ownerMap.ts",
+  "node_modules/.pnpm/lock.yaml",
+];
+
+function inspectTree(root: string, { sources, entries, imported }: Inputs) {
+  const directory = checkMemoryDirectory("owner-map");
+  const texts = function* (): Iterable<readonly [string, string]> {
+    yield ["node", process.version];
+    for (const file of inspectors)
+      yield [file, NodeFS.readFileSync(NodePath.join(root, file), "utf8")];
+    yield ["resolution", JSON.stringify([imported, [...entries]])];
+    yield* sources;
+  };
+  const found = keptInspection(directory, texts(), () => ({
     inspection: inspectOwnerMap(OWNER_MAP, sources, imported),
     rawReads: inspectRawReads(
       OBJECTS,
@@ -1138,7 +1182,8 @@ function inspectTree(tree: Tree) {
       makeResolver((path) => sources.has(path), entries),
       OWNER_MAP,
     ),
-  };
+  }));
+  return { sources, ...found };
 }
 
 type Inspected = ReturnType<typeof inspectTree>;
@@ -1158,14 +1203,14 @@ function run(root: string, args: ReadonlyArray<string>): number {
     throw new Error(
       "Usage: node scripts/check-owner-map.ts [--base <ref> | --print-wire-modules | --print-object <object>]",
     );
-  const head = inspectTree(worktree(root));
-  const { inspection, rawReads } = head;
+  const inputs = treeInputs(worktree(root));
   if (printWire) {
+    const { rawReads } = inspectTree(root, inputs);
     console.log(rawReads.wireModules.join("\n"));
     return 0;
   }
   if (printObject !== undefined) {
-    const names = rawReads.objects.get(printObject);
+    const names = inspectTree(root, inputs).rawReads.objects.get(printObject);
     if (names === undefined) throw new Error(`No object ${printObject} in the object table`);
     for (const [name, each] of [...names].sort(([, left], [, right]) => right - left))
       console.log(`${name} ${String(each)}`);
@@ -1177,17 +1222,20 @@ function run(root: string, args: ReadonlyArray<string>): number {
   // not grow on the base, so the trailer lets only its own commit's growth through.
   const base = ratchetBase(root, args[1] ?? "origin/main");
   const grownAt = ratchetGrownAt(root, base, "HEAD", ratchetName);
+  const head = inspectTree(root, inputs);
+  const { inspection, rawReads } = head;
+  const inspectCommit = (commit: string) => inspectTree(root, treeInputs(commitTree(root, commit)));
   const growth = (now: Inspected, then: Inspected) => [
     ...checkOwnerMap(now.inspection, baselineOf(then.inspection)),
     ...checkRawReads(now.rawReads, Object.fromEntries(then.rawReads.counts), DOOR_ONLY),
   ];
-  const baseTree = inspectTree(commitTree(root, base));
+  const baseTree = inspectCommit(base);
   const problems = [
-    ...growth(head, grownAt === undefined ? baseTree : inspectTree(commitTree(root, grownAt))),
+    ...growth(head, grownAt === undefined ? baseTree : inspectCommit(grownAt)),
     ...checkDoors(OBJECTS, head.sources),
   ];
   if (grownAt !== undefined) {
-    const before = inspectTree(commitTree(root, `${grownAt}^`));
+    const before = inspectCommit(`${grownAt}^`);
     problems.push(
       ...growth(
         {

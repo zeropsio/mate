@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // @effect-diagnostics nodeBuiltinImport:off globalConsole:off globalDate:off globalJsonInEffect:off globalTimers:off -- host witness replay.
-import * as NodeChildProcess from "node:child_process";
+import { baseFiles } from "./lib/base-files.ts";
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import { collectTestCases } from "./check-sentences.ts";
@@ -36,34 +36,20 @@ export interface Replay {
   readonly witness: string;
 }
 
-/**
- * The cases of a test file whose witness line, title or own text (title to the end of its call)
- * differs from every case at the base. With no base every witnessed case counts.
- */
-function witnessedCases(file: string, source: string, baseSource?: string): Replay[] {
-  const keyed = (text: string) =>
-    collectTestCases(text, file)
-      .filter((testCase) => !testCase.suite)
-      .flatMap((testCase) =>
-        testCase.witnesses.map((witness) => ({
-          testCase,
+/** The witness and its case body identify the same case across line moves. */
+function witnessedCases(file: string, source: string) {
+  return collectTestCases(source, file)
+    .filter((testCase) => !testCase.suite)
+    .flatMap((testCase) =>
+      testCase.witnesses.map((witness) => ({
+        replay: { file, line: testCase.line, titles: testCase.titles, witness },
+        key: JSON.stringify([
+          testCase.titles[0],
           witness,
-          key: JSON.stringify([
-            testCase.titles[0],
-            witness,
-            text.slice(testCase.titleStart, testCase.end),
-          ]),
-        })),
-      );
-  const before = new Set(baseSource === undefined ? [] : keyed(baseSource).map(({ key }) => key));
-  return keyed(source)
-    .filter(({ key }) => !before.has(key))
-    .map(({ testCase, witness }) => ({
-      file,
-      line: testCase.line,
-      titles: testCase.titles,
-      witness,
-    }));
+          source.slice(testCase.titleStart, testCase.end),
+        ]),
+      })),
+    );
 }
 
 interface VitestCase {
@@ -511,18 +497,28 @@ function selectReplays(
     if (!NodeFS.existsSync(NodePath.join(root, file)))
       throw new Error(`Missing test file: ${file}`);
   const read = (file: string) => NodeFS.readFileSync(NodePath.join(root, file), "utf8");
-  if (base === undefined) return files.flatMap((file) => witnessedCases(file, read(file)));
+  if (base === undefined)
+    return files.flatMap((file) => witnessedCases(file, read(file)).map(({ replay }) => replay));
   const ancestor = comparisonBase(root, base);
   const changed = new Set(changedPaths(root, ancestor));
-  const atBase = (file: string) => {
-    const shown = NodeChildProcess.spawnSync("git", ["show", `${ancestor}:${file}`], {
-      cwd: root,
-      encoding: "utf8",
-      maxBuffer: 64 * 1024 * 1024,
-    });
-    return shown.status === 0 ? shown.stdout : undefined;
-  };
+  const scope = files.length
+    ? files
+    : [...changed].filter(
+        (path) => /\.test\.tsx?$/u.test(path) && NodeFS.existsSync(NodePath.join(root, path)),
+      );
+  const cases = scope.map((file) => ({
+    file,
+    replays: witnessedCases(file, read(file)),
+  }));
+  const inputs = new Set(scope.filter((file) => changed.has(file)));
+  for (const { replays } of cases)
+    for (const { replay } of replays) {
+      const owner = parseWitness(replay.witness)?.owner;
+      if (owner && changed.has(owner)) inputs.add(owner);
+    }
+  const previous = baseFiles(root, ancestor, inputs);
   const owners = new Map<string, boolean>();
+  const current = new Map<string, string>();
   const lines = (witness: string) => {
     const parsed = parseWitness(witness);
     if (!parsed || !changed.has(parsed.owner)) return false;
@@ -530,25 +526,27 @@ function selectReplays(
     let result = owners.get(key);
     if (result === undefined) {
       const path = NodePath.join(root, parsed.owner);
+      if (!current.has(parsed.owner) && NodeFS.existsSync(path))
+        current.set(parsed.owner, read(parsed.owner));
+      const source = current.get(parsed.owner);
       result =
-        !NodeFS.existsSync(path) ||
-        witnessedLinesChanged(NodeFS.readFileSync(path, "utf8"), atBase(parsed.owner), parsed.old);
+        source === undefined ||
+        witnessedLinesChanged(source, previous.get(parsed.owner), parsed.old);
       owners.set(key, result);
     }
     return result;
   };
-  const scope = files.length
-    ? files
-    : [...changed].filter(
-        (path) => /\.test\.tsx?$/u.test(path) && NodeFS.existsSync(NodePath.join(root, path)),
-      );
-  return scope.flatMap((file) => {
-    const source = read(file);
-    const fresh = changed.has(file) ? witnessedCases(file, source, atBase(file)) : [];
-    const same = (a: Replay, b: Replay) => a.line === b.line && a.witness === b.witness;
-    const owned = witnessedCases(file, source).filter(
-      (replay) => lines(replay.witness) && !fresh.some((candidate) => same(candidate, replay)),
+  return cases.flatMap(({ file, replays }) => {
+    const prior = previous.get(file);
+    const before = new Set(
+      prior === undefined ? [] : witnessedCases(file, prior).map(({ key }) => key),
     );
+    const fresh: Replay[] = [];
+    const owned: Replay[] = [];
+    for (const { key, replay } of replays) {
+      if (changed.has(file) && !before.has(key)) fresh.push(replay);
+      else if (lines(replay.witness)) owned.push(replay);
+    }
     return [...fresh, ...owned];
   });
 }

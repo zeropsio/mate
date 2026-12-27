@@ -1,9 +1,13 @@
+// @effect-diagnostics nodeBuiltinImport:off -- A temporary directory holds the kept inspections.
 import {
   OWNER_MAP,
   type FreeName,
   type ObjectRow,
   type OwnerRow,
 } from "@t3tools/oxlint-plugin-t3code/ownerMap";
+import * as NodeFS from "node:fs";
+import * as NodeOS from "node:os";
+import * as NodePath from "node:path";
 import { expect, it } from "vite-plus/test";
 import {
   baselineOf,
@@ -12,6 +16,7 @@ import {
   checkRawReads,
   inspectOwnerMap,
   inspectRawReads,
+  keptInspection,
   makeResolver,
 } from "./check-owner-map.ts";
 import { githubRatchetRevision, heldSteps, ratchetGrowsOf } from "./lib/github-ratchet.ts";
@@ -469,4 +474,29 @@ it("GA-HQ-SHEET-READ: The one question a press's sheet asks HQ, a rollback's pla
   expect(checkOwnerMap(asks(plan), base)).toEqual([]);
   expect(checkOwnerMap(asks(plan, plan), base)).toHaveLength(1);
   expect(checkOwnerMap(asks("authorized(`${releases}/${tag}/plan`);"), base)).toHaveLength(1);
+});
+
+// witness: scripts/check-owner-map.ts | hash.update(JSON.stringify([name, Buffer.byteLength(text)])).update(text); → hash.update(name);
+it("GA-OWNER-KEPT: A kept inspection answers only for the same files with the same text, and one that cannot be read is made again; breaks: a duplicate added to a file inspected before passes with the file's old findings", () => {
+  const directory = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "owner-map-"));
+  const duplicates = (text: string) => {
+    const sources = new Map([
+      [place, releaseTarget],
+      [project, text],
+    ]);
+    return [
+      ...keptInspection(directory, sources, () => inspectOwnerMap([], sources, [])).exports.keys(),
+    ];
+  };
+  try {
+    expect(duplicates("export const other = 1;")).toEqual([]);
+    expect(duplicates(releaseTarget)).toEqual(["rollBackTarget"]);
+    expect(duplicates("export const other = 1;")).toEqual([]);
+    const kept = NodeFS.readdirSync(directory);
+    expect(kept).toHaveLength(2);
+    for (const name of kept) NodeFS.writeFileSync(NodePath.join(directory, name), "cut");
+    expect(duplicates(releaseTarget)).toEqual(["rollBackTarget"]);
+  } finally {
+    NodeFS.rmSync(directory, { recursive: true, force: true });
+  }
 });

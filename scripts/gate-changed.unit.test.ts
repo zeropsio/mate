@@ -236,6 +236,27 @@ it("GA38: A whole's part checks its items with the sentences, touched files, own
   }
 });
 
+// witness: scripts/gate-changed.ts | const steps = item.join → const steps = false
+it("GA-JOIN: A join runs each of the ship's checks once and the cases of the units its changes reach; breaks: assembled parts land with a check of the ship left out, or a unit they broke turns red only on main", () => {
+  const { root, select } = stageFixture();
+  try {
+    const paths = ["apps/app/src/view.unit.test.ts"];
+    const joined = selectGateSteps(buildGateGraph(root), {
+      comparison: "base",
+      paths,
+      existing: paths,
+      tests: false,
+      item: { units: paths, join: true },
+    });
+    expect(joined.steps).toEqual([
+      ...select(paths).steps,
+      { name: "t1 units", command: "node", args: ["scripts/t1.ts", "units", ...paths] },
+    ]);
+  } finally {
+    NodeFS.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 // witness: scripts/gate-changed.ts | source === sources(file).at(-1) && → true &&
 it("GA-READS-ENDED: A test that stops reading files needs no declaration for its base text or for a landed commit's tree, and one that reads them does; breaks: a test loses its only file read and the gate, or every web release after it, is red until a declaration nobody needs comes back", () => {
   const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "gate-reads-"));

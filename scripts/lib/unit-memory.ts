@@ -92,13 +92,11 @@ export function provenUnits({
   return proven;
 }
 
-export function unitMemoryDirectory(env: NodeJS.ProcessEnv = process.env): string | undefined {
-  const named = env.MATE_CHECK_MEMORY;
-  if (named === "off" || (!named && env.CI)) return undefined;
-  return NodePath.join(
-    named || NodePath.join(NodeOS.homedir(), ".cache/mate-checks"),
-    "unit-memory",
-  );
+/** Where a check keeps what it found; undefined in CI and when the memory is off. */
+export function checkMemoryDirectory(check: "unit-memory" | "owner-map"): string | undefined {
+  const named = process.env.MATE_CHECK_MEMORY;
+  if (named === "off" || (!named && process.env.CI)) return undefined;
+  return NodePath.join(named || NodePath.join(NodeOS.homedir(), ".cache/mate-checks"), check);
 }
 
 /** The states of uses as they are now, each read once. */

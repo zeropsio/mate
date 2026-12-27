@@ -21,7 +21,11 @@ this repository's checks, inputs and suites. Suites other than T1 run only when 
   kit render, the lockfile policy and the resource monitor's checks run only in CI, on every pull request and push to `main` (the
   resource monitor's tests on a manual dispatch), and the change that broke one fixes it
   forward. On a push to `main` the runtime cycles and the data-path ledger compare with the push before and
-  with the newest commit whose CI was green (`ratchetBases`), so growth stays red until it is gone. The gate keeps no receipt and reuses no stage's verdict. Each stage's verdict and minutes go to `MATE_GATE_CHECKS_LOG` when it is set, with the CPU seconds of everything the stage started. A part built to land with others as one whole runs `--item`: the sentence
+  with the newest commit whose CI was green (`ratchetBases`), so growth stays red until it is gone.
+  The gate keeps no receipt for a tree and reuses no stage's verdict. Each stage records its verdict,
+  minutes and CPU seconds in `MATE_GATE_CHECKS_LOG` when it is set. Parts assembled into one tree
+  are checked once by `--join`: the ship's stages, then T1's cases of the units the whole diff
+  reaches. A part checked alone, before it is assembled, runs `--item`: the sentence
   check, its touched files, the owner map, typecheck of its packages and T1's cases of the units its
   diff reaches (`t1.ts units`); the whole's gate and CI run the rest. On a builder's machine those
   leave out each unit file that already passed there, in any checkout, on the same content: T1's
@@ -29,7 +33,7 @@ this repository's checks, inputs and suites. Suites other than T1 run only when 
   `scripts/lib/unit-memory.ts` keeps the answer against the state of all of them, the config, the
   setup, the installed lockfile, Node and the variables its sources name. A unit that started a
   program, read a file outside the repository or skipped a case runs every time.
-  `MATE_CHECK_MEMORY=off` runs them all; CI keeps no memory. A red `--item` stage stops none
+  `MATE_CHECK_MEMORY=off` runs them all; CI keeps no memory. A red `--item` or `--join` stage stops none
   of the others, so one run names every red; the gate stops at a red sentence check or
   touched-files check. Sentences, lint findings and grown counts stay the builder's. The web build takes the switches of the `prod` setup in `zerops.yml`, including
   the service worker and the design harness, and fails if they are missing. CI runs its stages against
@@ -42,8 +46,11 @@ this repository's checks, inputs and suites. Suites other than T1 run only when 
   stage as `--stage <id>`, whose output goes whole to the job log; Vitest under the gate keeps its
   default report.
 - The owner map check counts duplicate client exports, clones and raw reads at HEAD and at the
-  merge base, by HEAD's own rules: a count above the base's is refused, and nothing is stored, so a
-  removed duplicate needs no bookkeeping. It counts each path HQ's client reads beside HQ's stream
+  merge base, by HEAD's own rules, and refuses a count above the base's. On a builder's machine it
+  keeps what it found in a tree, not the verdict, in `~/.cache/mate-checks/owner-map`. The key is a
+  digest of the tree's sources, the rules, the checker, the installed lockfile and Node, so
+  branches with one base read that base once. CI and `MATE_CHECK_MEMORY=off` read both trees every time.
+  The check counts each path HQ's client reads beside HQ's stream
   the same way, so a part of a page that asks HQ by itself is refused.
   The clone check uses literal design state ids to distinguish rows in the kit's state manifests.
 - `scripts/data-paths-ledger.json` lists each gesture's crossings (engineering rules §2) and

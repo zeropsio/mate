@@ -9,6 +9,7 @@
  *
  * The title's form and the branch rule on the ids a branch adds live in `sentence-list.ts`.
  */
+import { baseFiles } from "./lib/base-files.ts";
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
@@ -112,7 +113,7 @@ function memberName(value: unknown): string | undefined {
 }
 
 const testFunctions = ["it", "test", "describe"];
-const testModules = ["vitest", "@effect/vitest", "vite-plus/test"];
+const testModules = new Set(["vitest", "@effect/vitest", "vite-plus/test"]);
 
 /**
  * The test function each local name stands for: the file's named imports of `it`, `test` and
@@ -125,7 +126,7 @@ function testNames(program: unknown): ReadonlyMap<string, string> {
   for (const declaration of (Array.isArray(body) ? body : []).map(record)) {
     if (
       declaration?.type !== "ImportDeclaration" ||
-      !testModules.includes(String(record(declaration.source)?.value)) ||
+      !testModules.has(String(record(declaration.source)?.value)) ||
       !Array.isArray(declaration.specifiers)
     )
       continue;
@@ -297,8 +298,12 @@ function rootName(value: unknown, names: ReadonlyMap<string, string>): string | 
   return undefined;
 }
 
-export function collectTestCases(source: string, file: string): TestCase[] {
-  const { program, comments, errors } = parseSync(file, source);
+export function collectTestCases(
+  source: string,
+  file: string,
+  parsed = parseSync(file, source),
+): TestCase[] {
+  const { program, comments, errors } = parsed;
   if (errors.length) throw new Error(`${file}: ${errors[0]!.message}`);
   const names = testNames(program);
   const lineStarts = [0];
@@ -539,15 +544,21 @@ function imports(program: unknown, at: (offset: number) => number) {
 }
 
 /** Admission of a unit file and the executable test helpers it reaches through relative imports. */
-function admission(root: string, unitFile: string): Problem[] {
+function admission(
+  root: string,
+  unitFile: string,
+  text: string,
+  unit: ReturnType<typeof parseSync>,
+): Problem[] {
   const problems: Problem[] = [];
   const queue = [unitFile];
   const visited = new Set(queue);
   while (queue.length) {
     const file = queue.shift()!;
     const reached = file === unitFile ? "" : ` (reached from ${unitFile})`;
-    const source = NodeFS.readFileSync(NodePath.join(root, file), "utf8");
-    const { program, errors } = parseSync(file, source);
+    const source =
+      file === unitFile ? text : NodeFS.readFileSync(NodePath.join(root, file), "utf8");
+    const { program, errors } = file === unitFile ? unit : parseSync(file, source);
     if (errors.length) {
       problems.push({ file, line: 1, what: `does not parse: ${errors[0]!.message}${reached}` });
       continue;
@@ -611,15 +622,17 @@ function unitCases(root: string, files: ReadonlyArray<string>, problems: Problem
     const own: Titled[] = [];
     read.set(file, { source, titled: own });
     let collected;
+    let parsed;
     try {
-      collected = collectTestCases(source, file);
+      parsed = parseSync(file, source);
+      collected = collectTestCases(source, file, parsed);
     } catch (error) {
       problems.push({ file, line: 1, what: `does not parse: ${String(error)}` });
       continue;
     }
     const at = lineOf(source);
     const caseLines = new Set(collected.filter((entry) => !entry.suite).map((entry) => entry.line));
-    problems.push(...bannedForms(parseSync(file, source).program, at, file, caseLines));
+    problems.push(...bannedForms(parsed.program, at, file, caseLines));
     const lines = source.split("\n");
     for (const testCase of collected) {
       if (testCase.suite) continue;
@@ -633,7 +646,7 @@ function unitCases(root: string, files: ReadonlyArray<string>, problems: Problem
         });
       else problems.push(...witness(root, file, testCase.line - 1, above[1]!.trimEnd()));
     }
-    problems.push(...admission(root, file));
+    problems.push(...admission(root, file, source, parsed));
     titled.push(...own);
   }
   return { list: listOf(titled, problems), read };
@@ -672,13 +685,8 @@ function unitDeltas(
   for (const unit of units.values())
     for (const [file, { titled }] of unit.read)
       if (!changed.includes(file)) before.set(file, titled);
-  for (const file of changed) {
-    const shown = NodeChildProcess.spawnSync("git", ["show", `${base}:${file}`], {
-      cwd: root,
-      encoding: "utf8",
-    });
-    if (shown.status === 0) before.set(file, titlesOf(shown.stdout, file));
-  }
+  for (const [file, source] of baseFiles(root, base, changed))
+    before.set(file, titlesOf(source, file));
   const baseUnits = unitsOf([...before.keys()].toSorted());
   const deltas: UnitDelta[] = [];
   for (const dir of [...new Set([...units.keys(), ...baseUnits.keys()])].toSorted()) {

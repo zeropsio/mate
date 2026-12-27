@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // @effect-diagnostics nodeBuiltinImport:off globalConsole:off globalDate:off globalJsonInEffect:off -- host gate runner.
+import { baseFiles } from "./lib/base-files.ts";
 import { Jsonc } from "effect/encoding";
 import { getOrThrow } from "effect/Result";
 import * as NodeChildProcess from "node:child_process";
@@ -135,7 +136,6 @@ export function meaningfulChanges(
     }),
   ),
 ) {
-  const previous = new Map<string, string>();
   const oldFiles = new Set(
     [...entries].filter(([, entry]) => !entry.startsWith("040000 ")).map(([path]) => path),
   );
@@ -150,6 +150,11 @@ export function meaningfulChanges(
         files?: string[];
       })
     : undefined;
+  const previous = baseFiles(
+    root,
+    base,
+    paths.filter((path) => oldFiles.has(path) && !documentation(path)),
+  );
   const meaningful = paths.filter((path) => {
     if (webConfig && webTestSource(path)) {
       const relative = NodePath.posix.relative("apps/web", path);
@@ -160,16 +165,6 @@ export function meaningfulChanges(
         return false;
     }
     if (documentation(path)) return false;
-    if (oldFiles.has(path)) {
-      const old = NodeChildProcess.spawnSync("git", ["show", `${base}:${path}`], {
-        cwd: root,
-        encoding: "utf8",
-        maxBuffer: 64 * 1024 * 1024,
-      });
-      if (old.error) throw old.error;
-      if (old.status !== 0) throw new Error(old.stderr);
-      previous.set(path, old.stdout);
-    }
     if (
       path === gateDefinition ||
       !oldFiles.has(path) ||
@@ -1394,7 +1389,7 @@ export function selectGateSteps(
      * Present (`--item`): the item check of a whole's part (`itemStageIds`), with T1's cases of
      * those of T1's unit files (`units`) that the diff changes or that import a changed file.
      */
-    readonly item?: { readonly units: ReadonlyArray<string> };
+    readonly item?: { readonly units: ReadonlyArray<string>; readonly join?: boolean };
   },
 ) {
   const { workspace, units, related } = graph;
@@ -1413,7 +1408,9 @@ export function selectGateSteps(
     const touchedUnits = [...new Set([...paths, ...(related?.select(paths) ?? [])])]
       .filter((file) => t1Units.has(file))
       .sort();
-    const steps = itemStageIds.flatMap((id) => gateStageTable[id](context));
+    const steps = item.join
+      ? Object.values(gateStageTable).flatMap((make) => make(context))
+      : itemStageIds.flatMap((id) => gateStageTable[id](context));
     if (touchedUnits.length)
       steps.push(nodeCheck(t1UnitsName, "scripts/t1.ts", ["units", ...touchedUnits]));
     return { steps, ownedUnits: [], stopsTheRest: new Set<string>() };
@@ -1554,35 +1551,29 @@ export function stageEnvironment(root: string, stage?: GateStage): NodeJS.Proces
  * A sentence, a lint finding and a grown count stay the builder's: the gate reports them. It commits
  * nothing; the board's runner commits what it wrote and gates that head.
  */
-function fixTree(
-  root: string,
-  comparison: string,
-  existing: ReadonlyArray<string>,
-  steps: ReadonlyArray<GateStage>,
-): number {
-  const selected = (name: string) => steps.some((step) => step.name === name);
-  const failed: string[] = [];
-  const spawn = (name: string, command: string, args: ReadonlyArray<string>) => {
-    const result = NodeChildProcess.spawnSync(command, args, { cwd: root, stdio: "inherit" });
-    if (result.status !== 0) failed.push(name);
-  };
-  if (selected("check touched files"))
-    spawn("formatter", "vp", ["fmt", "--no-error-on-unmatched-pattern", ...existing]);
-  if (failed.length) console.error(`fix failed: ${failed.join(", ")}`);
-  return failed.length ? 1 : 0;
+function fixTree(root: string, existing: ReadonlyArray<string>): number {
+  if (!existing.length) return 0;
+  const result = NodeChildProcess.spawnSync(
+    "vp",
+    ["fmt", "--no-error-on-unmatched-pattern", ...existing],
+    { cwd: root, stdio: "inherit" },
+  );
+  if (result.status !== 0) console.error("fix failed: formatter");
+  return result.status === 0 ? 0 : 1;
 }
 
 /** The CLI for one worktree; resolves to the exit status. */
 export async function runGate(root: string, args: ReadonlyArray<string>): Promise<number> {
   if (args.includes("--help")) {
     console.log(
-      "Usage: node scripts/gate-changed.ts [--base origin/main] [--list] [--verbose] [--item] [--tests] [--fix]\n" +
+      "Usage: node scripts/gate-changed.ts [--base origin/main] [--list] [--verbose] [--item | --join | --tests | --fix]\n" +
         "Default: the ship's gate, the cheap checks scoped to the diff that catch what CI would otherwise\n" +
         "turn red for everyone: sentences, touched files, owner map, guard ledgers, the\n" +
         "tree's static checks, typecheck of the touched packages and the replay of new or changed\n" +
         "witnesses, and the count of the openings when the web changed. T1, the other builds, the\n" +
         "lockfile policy, the runtime cycles and the data-path ledger\n" +
         "run only in CI on main (--stage).\n" +
+        "--join runs the ship gate and the item check's T1 cases in one tree.\n" +
         "--tests adds changed-test witness replay and related units.\n" +
         "--item is a whole's part checking its items: sentences, touched files, owner map, typecheck of the\n" +
         "touched packages and T1's cases of the units the diff touches.\n" +
@@ -1643,6 +1634,7 @@ export async function runGate(root: string, args: ReadonlyArray<string>): Promis
       arg === "--list" ||
       arg === "--verbose" ||
       arg === "--item" ||
+      arg === "--join" ||
       arg === "--tests" ||
       arg === "--fix"
     )
@@ -1653,11 +1645,14 @@ export async function runGate(root: string, args: ReadonlyArray<string>): Promis
       base = ref;
     } else {
       throw new Error(
-        "Usage: node scripts/gate-changed.ts [--base origin/main] [--list] [--verbose] [--item] [--tests] [--fix]",
+        "Usage: node scripts/gate-changed.ts [--base origin/main] [--list] [--verbose] [--item | --join | --tests | --fix]",
       );
     }
   }
-  const item = args.includes("--item");
+  const join = args.includes("--join");
+  if (join && (args.includes("--item") || tests || args.includes("--fix")))
+    throw new Error("Run --join without --item, --tests or --fix");
+  const item = join || args.includes("--item");
   const fix = args.includes("--fix");
   if (fix && (item || args.includes("--list")))
     throw new Error("--fix repairs a branch before its gate: --item and --list are not");
@@ -1665,7 +1660,7 @@ export async function runGate(root: string, args: ReadonlyArray<string>): Promis
   const comparison = comparisonBase(root, base);
   const [lane, baseTree] = await Promise.all([
     laneSnapshot(root, comparison),
-    readGit(root, baseTreeArgs(comparison)).then(baseEntries),
+    fix ? undefined : readGit(root, baseTreeArgs(comparison)).then(baseEntries),
   ]);
   const paths = lane.paths;
   if (paths.length === 0) {
@@ -1678,6 +1673,7 @@ export async function runGate(root: string, args: ReadonlyArray<string>): Promis
   const existing = paths.filter(
     (path) => workspace.has(path) && NodeFS.existsSync(NodePath.join(root, path)),
   );
+  if (fix) return fixTree(root, existing);
   const meaningful = meaningfulChanges(root, comparison, paths, baseTree);
   const graph = buildGateGraph(root, meaningful.previous, meaningful.paths);
   const { steps, stopsTheRest } = selectGateSteps(graph, {
@@ -1687,11 +1683,11 @@ export async function runGate(root: string, args: ReadonlyArray<string>): Promis
     changed: paths,
     tests,
     // Every change against the base counts, a comment-only owner edit too.
-    unitReplays: unitReplaySelection(root, paths),
-    ...(item ? { item: { units: readUnits(root).flatMap((unit) => unit.files) } } : {}),
+    unitReplays: item && !join ? [] : unitReplaySelection(root, paths),
+    ...(item ? { item: { units: readUnits(root).flatMap((unit) => unit.files), join } } : {}),
   });
-  if (fix) return fixTree(root, comparison, existing, steps);
-  if (item)
+  if (join) console.log("Join runs the ship stages and reached T1 units. CI runs all of T1.");
+  else if (item)
     console.log(
       `Item check: ${steps.map((step) => step.name).join(", ")}; the ship's gate and CI check the rest.`,
     );
