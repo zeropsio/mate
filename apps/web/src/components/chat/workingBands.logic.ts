@@ -5,10 +5,10 @@
  * Pure: the band draws this.
  */
 import { oneOrMany } from "@t3tools/shared/listWords";
-import { NEEDS_YOU_WORD } from "@t3tools/client-runtime/zerops/phaseWords";
 import type { ServiceStatusToneId } from "@t3tools/shared/brand";
 
 import type { DockBackgroundTask, DockModel } from "./conversationDock.logic";
+import { backgroundItemWord } from "./backgroundLine.logic";
 
 export interface BandLine {
   /** Its mark: how it stands. */
@@ -23,15 +23,6 @@ export interface BandLine {
   /** What a screen reader hears, the mark said in its word. */
   readonly label: string;
 }
-
-/** A mark's state in a word, for those who cannot see the mark. */
-const TONE_WORD: Record<ServiceStatusToneId, string> = {
-  busy: "working",
-  ok: "done",
-  failed: "failed",
-  attention: NEEDS_YOU_WORD.toLowerCase(),
-  off: "stopped",
-};
 
 function newest<T extends { readonly startedAt: string }>(rows: ReadonlyArray<T>): T | undefined {
   return rows.reduce<T | undefined>(
@@ -53,14 +44,15 @@ const TASK_TONE: Record<DockBackgroundTask["state"], ServiceStatusToneId> = {
   lost: "off",
 };
 
-/** The others' states, in the order a reader wants them; one that never reported stopped. */
-const OTHERS_ORDER = ["running", "done", "failed", "stopped"] as const;
+const OTHERS_ORDER = ["running", "done", "failed", "stopped", "lost"] as const;
+
+const bandWord = (state: DockBackgroundTask["state"]) =>
+  state === "lost" ? backgroundItemWord({ state }) : state;
 
 function othersWords(tasks: ReadonlyArray<DockBackgroundTask>): string | null {
   const groups = OTHERS_ORDER.map((state) => ({
-    state,
-    count: tasks.filter((task) => (task.state === "lost" ? "stopped" : task.state) === state)
-      .length,
+    state: bandWord(state),
+    count: tasks.filter((task) => task.state === state).length,
   })).filter((group) => group.count > 0);
   if (groups.length === 0) return null;
   return groups
@@ -94,7 +86,7 @@ export function backgroundBand(background: NonNullable<DockModel["background"]>)
     endedAt: focus?.endedAt ?? null,
     label: [
       `Background: ${title}`,
-      TONE_WORD[tone] === "working" ? "running" : TONE_WORD[tone],
+      focus === undefined || focus.still ? "stopped" : bandWord(focus.state),
       others,
     ]
       .filter((part) => part !== null)

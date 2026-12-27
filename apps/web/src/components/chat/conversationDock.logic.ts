@@ -7,6 +7,7 @@
  * Pure: the ChatView reads the thread and hands the pieces here.
  */
 import { subagentName } from "@t3tools/client-runtime/zerops/subagentName";
+import { taskEndOf, taskEntryOf } from "@t3tools/client-runtime/work-log/activity-normalization";
 import { oneOrMany } from "@t3tools/shared/listWords";
 import {
   isActiveSubagentStatus,
@@ -17,6 +18,7 @@ import { standupRunsOn, type ZeropsOperation } from "@t3tools/client-runtime/zer
 import { INERT_TASK_TYPES, type OrchestrationThreadActivity } from "@t3tools/contracts";
 
 import type { ActivePlanState, TimelineEntry } from "../../session-logic";
+import type { BackgroundState } from "./backgroundLine.logic";
 import { splitBatchDeploy, timelineEntryTurnId } from "./conversation.logic";
 import { jobLost, type LiveJobs } from "~/zerops/runSteps/liveJobs";
 import { beyondTitle, helperNowWords, helperSpan } from "./helpers.logic";
@@ -67,7 +69,7 @@ export interface DockBackgroundTask {
   /** What it was asked to do, in the words it was given. */
   readonly title: string;
   /** "lost": it never reported and the server holds it no longer (`jobLost`). */
-  readonly state: "running" | "done" | "failed" | "stopped" | "lost";
+  readonly state: BackgroundState;
   readonly turnId: string | null;
   readonly startedAt: string;
   readonly endedAt: string | null;
@@ -191,14 +193,12 @@ function payloadString(payload: Record<string, unknown>, key: string): string | 
   return typeof value === "string" && value.trim().length > 0 ? value.trim() : undefined;
 }
 
-const STOPPED_STATUSES: ReadonlySet<string> = new Set(["stopped", "cancelled", "interrupted"]);
-
 /** A task and its command's call that ended together: the task was the call. */
 const TRACKED_TOLERANCE_MS = 3_000;
 
 /**
  * The thread's background tasks, from their lifecycle: each by what it was
- * asked to do, running until it ends done, failed or stopped. Helpers are
+ * asked to do, running until it ends. Helpers are
  * the helpers panel's, a helper's own shells its own, and plan bookkeeping
  * no one's. Claude Code also tracks any command that runs past a few seconds
  * as a task: while the Mate waits on its call the task is the call — a step
@@ -233,13 +233,8 @@ export function foldBackgroundTasks(
   }
   const byId = new Map<string, Draft>();
   for (const activity of activities) {
-    if (
-      activity.kind !== "task.started" &&
-      activity.kind !== "task.progress" &&
-      activity.kind !== "task.completed"
-    ) {
-      continue;
-    }
+    const task = taskEntryOf(activity);
+    if (task === undefined) continue;
     const payload =
       activity.payload !== null && typeof activity.payload === "object"
         ? (activity.payload as Record<string, unknown>)
@@ -250,7 +245,7 @@ export function foldBackgroundTasks(
     const taskType = payloadString(payload, "taskType");
     if (taskType !== undefined && INERT_TASK_TYPES.has(taskType)) continue;
     const title =
-      payloadString(payload, "title") ??
+      task.toolTitle ??
       (activity.kind === "task.started" ? payloadString(payload, "detail") : undefined);
     const toolUseId = payloadString(payload, "toolUseId");
     let draft = byId.get(taskId);
@@ -269,16 +264,9 @@ export function foldBackgroundTasks(
       if (draft.title === undefined) draft.title = title;
       if (draft.toolUseId === undefined) draft.toolUseId = toolUseId;
     }
-    if (activity.kind === "task.completed") {
-      const status = payloadString(payload, "status");
-      draft.state =
-        status === "failed" || activity.tone === "error"
-          ? "failed"
-          : status === "lost"
-            ? "lost"
-            : status !== undefined && STOPPED_STATUSES.has(status)
-              ? "stopped"
-              : "done";
+    const end = taskEndOf(task);
+    if (end.word !== "not-known") {
+      draft.state = end.word;
       draft.endedAt = activity.createdAt;
     }
   }

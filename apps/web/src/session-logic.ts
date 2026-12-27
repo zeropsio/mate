@@ -3,6 +3,8 @@ import type { ChangeNoticeRow } from "@t3tools/client-runtime/zerops";
 import {
   extractChangedFiles,
   extractWorkLogToolLifecycleStatus,
+  taskEndOf,
+  taskEntryOf,
   type WorkLogToolLifecycleStatus,
   extractToolCommand,
   stripTrailingExitCode,
@@ -260,8 +262,6 @@ export interface WorkLogEntry {
   spilledTo?: string;
   /** A task's kind, as the runtime names it ("local_bash", "local_agent", …). */
   taskType?: string;
-  /** A task's: it ended unreported, its session gone (an engine Mate says so: `status: "lost"`). */
-  taskLost?: boolean;
   itemType?: ToolLifecycleItemType;
   requestKind?: PendingApproval["requestKind"];
   /** From runtime item / task payload `status` when present (e.g. tool.updated). */
@@ -419,6 +419,7 @@ export function isActivityWork(entry: WorkLogEntry): boolean {
  * ended, though the kill ended it with an error.
  */
 export function workEntryDisplayIndicatesToolFailure(entry: WorkLogEntry): boolean {
+  if (entry.sourceActivityKind === "task.completed") return taskEndOf(entry).word === "failed";
   if (entry.toolLifecycleStatus === "stopped") return false;
   return (
     entry.tone === "error" ||
@@ -1090,23 +1091,9 @@ function toDerivedWorkLogEntry(activity: OrchestrationThreadActivity): DerivedWo
       : null;
   const commandPreview = extractToolCommand(payload);
   const changedFiles = extractChangedFiles(payload);
-  const title = extractToolTitle(payload);
-  const isTaskActivity =
-    activity.kind === "task.started" ||
-    activity.kind === "task.progress" ||
-    activity.kind === "task.completed";
-  const taskSummary =
-    isTaskActivity && typeof payload?.summary === "string" && payload.summary.length > 0
-      ? payload.summary
-      : null;
-  const taskDetailAsLabel =
-    isTaskActivity &&
-    !taskSummary &&
-    typeof payload?.detail === "string" &&
-    payload.detail.length > 0
-      ? payload.detail
-      : null;
-  const taskLabel = taskSummary || taskDetailAsLabel;
+  const task = taskEntryOf(activity);
+  const isTaskActivity = task !== undefined;
+  const title = isTaskActivity ? task.toolTitle : extractToolTitle(payload);
   // A provider failure's row reads its first line: a cause printed with its
   // stack (rows written before servers sent one sentence) never shows.
   const isProviderFailure =
@@ -1116,12 +1103,7 @@ function toDerivedWorkLogEntry(activity: OrchestrationThreadActivity): DerivedWo
       ? payload.detail.split("\n")[0]?.trim() || null
       : null
     : isTaskActivity
-      ? !taskDetailAsLabel &&
-        payload &&
-        typeof payload.detail === "string" &&
-        payload.detail.length > 0
-        ? stripTrailingExitCode(payload.detail).output
-        : null
+      ? task.detail
       : extractToolDetail(payload, title ?? activity.summary);
   const toolCallId = isTaskActivity ? null : extractToolCallId(payload);
   const responseId =
@@ -1136,7 +1118,7 @@ function toDerivedWorkLogEntry(activity: OrchestrationThreadActivity): DerivedWo
     ...(responseId !== undefined ? { responseId } : {}),
     ...(toolPresentation !== undefined ? { toolPresentation } : {}),
     turnId: activity.turnId,
-    label: taskLabel || activity.summary,
+    label: task?.label ?? activity.summary,
     tone:
       activity.kind === "task.progress"
         ? "thinking"
@@ -1261,21 +1243,15 @@ function toDerivedWorkLogEntry(activity: OrchestrationThreadActivity): DerivedWo
   if (toolCallId) {
     entry.toolCallId = toolCallId;
   }
-  let toolLifecycleStatus = extractWorkLogToolLifecycleStatus(payload);
+  let toolLifecycleStatus = isTaskActivity
+    ? task.toolLifecycleStatus
+    : extractWorkLogToolLifecycleStatus(payload);
   if (!toolLifecycleStatus && activity.kind === "tool.completed") {
     toolLifecycleStatus = "completed";
   }
   // Its turn's end closed it: the call never returned, so no result.
   if (activity.kind === "tool.completed" && payload?.unreturned === true) {
     toolLifecycleStatus = "inProgress";
-  }
-  // `timeout` stopped a background command at the limit the Mate gave it (exit code 124): an end the
-  // Mate chose, and no failure.
-  if (
-    activity.kind === "task.completed" &&
-    /^Background command\b.*\bexit code 124\W*$/su.test(entry.detail ?? entry.label)
-  ) {
-    toolLifecycleStatus = "stopped";
   }
   if (toolLifecycleStatus) {
     entry.toolLifecycleStatus = toolLifecycleStatus;
@@ -1285,10 +1261,7 @@ function toDerivedWorkLogEntry(activity: OrchestrationThreadActivity): DerivedWo
   }
   const nativeTaskId = isTaskActivity ? asTrimmedString(payload?.nativeTaskId) : null;
   if (nativeTaskId !== null) entry.nativeTaskId = nativeTaskId;
-  if (activity.kind === "task.completed" && payload?.status === "lost") entry.taskLost = true;
-  if (isTaskActivity && typeof payload?.role === "string" && payload.role.length > 0) {
-    entry.agentRole = payload.role;
-  }
+  if (task?.agentRole) entry.agentRole = task.agentRole;
   const taskToolUseId = isTaskActivity ? asTrimmedString(payload?.toolUseId) : null;
   if (taskToolUseId !== null) entry.taskToolUseId = taskToolUseId;
   const taskType = isTaskActivity ? asTrimmedString(payload?.taskType) : null;

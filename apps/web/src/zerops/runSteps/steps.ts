@@ -12,6 +12,7 @@
  * forty-minute run, all 27 "background tasks" were commands the Mate waited on.
  */
 import { designLookOf, designLookWords } from "@t3tools/client-runtime/zerops/designLooks";
+import { taskEndOf, type TaskEnd } from "@t3tools/client-runtime/work-log/activity-normalization";
 import { listWords } from "@t3tools/shared/listWords";
 import { mateMessageAskedLine, workflowActionWords } from "@t3tools/client-runtime/zerops/model";
 
@@ -85,7 +86,7 @@ export interface BackgroundJob {
   /** What it was asked to do: the task's words, else the command's own. */
   readonly title: string;
   /** "lost": its session is gone and it never reported — it never will. */
-  readonly state: "running" | "done" | "failed" | "stopped" | "lost";
+  readonly state: "running" | Exclude<TaskEnd["word"], "not-known">;
   readonly startedAt: string;
   /** When its task ended; null while it runs. */
   readonly endedAt: string | null;
@@ -440,7 +441,8 @@ export function backgroundJobOf(
   if (track === undefined && !sent) return null;
   if (command.toolLifecycleStatus === "inProgress" && !sent) return null;
   const task = track?.task;
-  const ended = task?.sourceActivityKind === "task.completed";
+  const end = taskEndOf(task);
+  const ended = end.word !== "not-known";
   // Else a task that ended with its call was the command itself.
   if (!sent && task !== undefined && ended && endOf(task) - endOf(command) <= TRACK_TOLERANCE_MS) {
     return null;
@@ -453,52 +455,31 @@ export function backgroundJobOf(
     command.command ??
     "A background job"
   ).trim();
-  const failed =
-    task !== undefined &&
-    ended &&
-    (task.tone === "error" ||
-      task.toolLifecycleStatus === "failed" ||
-      /\bfailed\b/iu.test(task.detail ?? ""));
   return {
     key: command.id,
     title,
-    state:
-      task === undefined || !ended
-        ? jobLost(
+    state: ended
+      ? end.word
+      : jobLost(
             { id: command.sentToBackground ?? task?.taskId, ofLiveTurn: live },
             tracked.liveJobs ?? null,
           )
-          ? "lost"
-          : "running"
-        : task.taskLost === true
-          ? "lost"
-          : // Stopped is the engine's word for it, though the kill ended it with an error.
-            task.toolLifecycleStatus === "stopped"
-            ? "stopped"
-            : failed
-              ? "failed"
-              : "done",
+        ? "lost"
+        : "running",
     startedAt: command.startedAt ?? command.createdAt,
     endedAt: task !== undefined && ended ? new Date(endOf(task)).toISOString() : null,
-    report: task !== undefined && ended ? taskReportWords(taskSaid(task), title) : null,
+    report: ended ? taskReportWords(end, title) : null,
   };
-}
-
-/**
- * What a task said as it ended: its detail, else its label where the work
- * log put Claude Code's own word there (`Background command "…" failed …`).
- */
-export function taskSaid(task: WorkLogEntry): string | undefined {
-  return task.detail ?? (/^Background command\b/u.test(task.label) ? task.label : undefined);
 }
 
 /**
  * What a task reported, past what its line already says: Claude Code says
  * `Background command "Run the soak test" failed with exit code 3`, whose
- * title and verdict the line has — "Exit code 3" is all it adds. Exit code 124 is `timeout`'s own.
+ * title and verdict the line has — "Exit code 3" is all it adds.
  */
-export function taskReportWords(detail: string | undefined, title: string): string | null {
-  const whole = (detail ?? "").trim();
+export function taskReportWords(end: TaskEnd, title: string): string | null {
+  if (end.reason === "time-limit") return "Time limit reached";
+  const whole = (end.report ?? "").trim();
   if (whole.length === 0) return null;
   const quoted = /^Background command\s+"[^"]*"\s*/u.exec(whole);
   const rest =
@@ -514,7 +495,6 @@ export function taskReportWords(detail: string | undefined, title: string): stri
     return code === undefined || code === "0" ? null : `Exit code ${code}`;
   }
   if (/^(?:was\s+)?(?:stopped|killed)\b/iu.test(rest)) return "Stopped";
-  if (code === "124") return "Time limit reached";
   const said = rest.replace(/^failed\b\s*(?:with\s+)?/iu, "").trim();
   return said.length === 0 ? null : said.charAt(0).toUpperCase() + said.slice(1);
 }

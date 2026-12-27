@@ -10,19 +10,13 @@ import { DidMark, type Failure, FailedMark } from "./RunMarks";
 import { PlanSteps } from "./RunPlanSteps";
 import { DisclosureButton, Headline, OutputBlock, useDisclosure } from "./RunDisclosure";
 import { CallRow } from "./RunCallRow";
-import {
-  workEntryDisplayIndicatesToolFailure,
-  type TurnPlanEntry,
-  type WorkLogEntry,
-} from "../../session-logic";
+import type { TurnPlanEntry, WorkLogEntry } from "../../session-logic";
 import { helperGroupsOf, helperRecordLine } from "./helperGroups.logic";
 import { spanOf, ToneDot } from "./DetailRow";
 import { opensOnto } from "./opens.logic";
 import { usePanelDraws } from "./conversationWatch";
 import { showHelpers } from "./helperFocus";
-import { normalizeCompactToolLabel } from "@t3tools/client-runtime/work-log/presentation";
-import { capitalizePhrase } from "./timelineRows/words.logic";
-import { taskReportWords } from "~/zerops/runSteps/steps";
+import { backgroundItemWord, backgroundTaskItem } from "./backgroundLine.logic";
 import { TimelineHelpersCtx, TimelineRowCtx, TimelineWorkingCtx } from "./timelineContext";
 
 /** The record at the call's place in the transcript. */
@@ -104,17 +98,6 @@ export function HelpersBubble({ entry }: { readonly entry: WorkLogEntry }) {
   );
 }
 
-/** A task in the words it was given. */
-function taskTitle(entry: WorkLogEntry): string {
-  return capitalizePhrase(normalizeCompactToolLabel(entry.toolTitle ?? entry.label));
-}
-
-/** What a task reported: a helper's report, or what a shell's end adds to its line. */
-function taskReport(entry: WorkLogEntry): string | null {
-  const said = entry.detail?.trim() ?? "";
-  return entry.agentRole === undefined ? taskReportWords(said, taskTitle(entry)) : said || null;
-}
-
 /** A background task or a helper reporting back, where its result reached the run; its report under it. */
 export function TaskBubble({
   entry,
@@ -125,12 +108,13 @@ export function TaskBubble({
   readonly undone?: boolean;
 }) {
   const disclosure = useDisclosure();
-  const failed = workEntryDisplayIndicatesToolFailure(entry);
+  const item = backgroundTaskItem(entry);
+  const failed = item.state === "failed";
   const failure: Failure | null = !failed ? null : undone ? "undone" : "broken";
-  const end = entry.toolLifecycleStatus === "stopped" ? "stopped" : failed ? "failed" : "finished";
-  const words = `${taskTitle(entry)} ${end}`;
+  const words = `${item.title} ${backgroundItemWord(item)}`;
   const where = entry.agentRole !== undefined ? "subagent" : "ran in the background";
-  const report = taskReport(entry);
+  const report =
+    entry.detail === undefined ? null : item.mono ? item.report : entry.detail.trim() || null;
   const line = (
     <Headline column opens={report !== null}>
       <span className="text-foreground/75">{words}</span>

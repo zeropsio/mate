@@ -225,6 +225,7 @@ export type WorkLogToolLifecycleStatus =
   | "completed"
   | "failed"
   | "declined"
+  | "lost"
   | "stopped";
 
 export function extractWorkLogToolLifecycleStatus(
@@ -235,18 +236,87 @@ export function extractWorkLogToolLifecycleStatus(
   // that child status is unavailable; do not retain the earlier running marker.
   if (status === "idle" && payload?.taskType === "subagent_batch") return "stopped";
   if (status === "pending" || status === "running" || status === "waiting") return "inProgress";
-  // "lost": an engine Mate's word for work its session took with it, unreported.
-  if (status === "cancelled" || status === "interrupted" || status === "lost") return "stopped";
+  if (status === "cancelled" || status === "interrupted") return "stopped";
   if (
     status === "inProgress" ||
     status === "completed" ||
     status === "failed" ||
     status === "declined" ||
+    status === "lost" ||
     status === "stopped"
   ) {
     return status;
   }
   return undefined;
+}
+
+declare const taskEnd: unique symbol;
+type EndWord = "not-known" | "lost" | "stopped" | "failed" | "done";
+export type TaskEnd = {
+  [W in EndWord]: {
+    readonly word: W;
+    readonly report: string | undefined;
+    readonly reason: "time-limit" | undefined;
+    readonly [taskEnd]: W;
+  };
+}[EndWord];
+
+export interface WorkLogTaskEntry {
+  readonly id: string;
+  readonly sourceActivityKind?: string;
+  readonly toolLifecycleStatus?: WorkLogToolLifecycleStatus;
+  readonly tone: string;
+  readonly detail?: string;
+  readonly label: string;
+  readonly toolTitle?: string;
+  readonly agentRole?: string;
+}
+
+export function taskEntryOf(activity: {
+  readonly id: string;
+  readonly kind: string;
+  readonly tone: string;
+  readonly summary: string;
+  readonly payload: unknown;
+}): WorkLogTaskEntry | undefined {
+  const { kind } = activity;
+  if (kind !== "task.started" && kind !== "task.progress" && kind !== "task.completed") {
+    return undefined;
+  }
+  const payload = asRecord(activity.payload);
+  const summary = typeof payload?.summary === "string" ? payload.summary : "";
+  const report = typeof payload?.detail === "string" ? payload.detail : "";
+  const detail = summary && report ? stripTrailingExitCode(report).output : null;
+  const title = asTrimmedString(payload?.title);
+  const role = typeof payload?.role === "string" ? payload.role : "";
+  const status = extractWorkLogToolLifecycleStatus(payload);
+  return {
+    id: activity.id,
+    sourceActivityKind: kind,
+    tone: activity.tone,
+    label: summary || report || activity.summary,
+    ...(detail ? { detail } : {}),
+    ...(title ? { toolTitle: title } : {}),
+    ...(role ? { agentRole: role } : {}),
+    ...(status ? { toolLifecycleStatus: status } : {}),
+  };
+}
+
+export function taskEndOf(task: WorkLogTaskEntry | undefined): TaskEnd {
+  // The work log uses the report as the label when the task has no separate summary.
+  const report =
+    task?.detail ?? (task && /^Background command\b/u.test(task.label) ? task.label : undefined);
+  const end = (word: EndWord, reason?: "time-limit") => ({ word, report, reason }) as TaskEnd;
+  if (task?.sourceActivityKind !== "task.completed") return end("not-known");
+  const status = task.toolLifecycleStatus;
+  if (status === "lost") return end("lost");
+  if (status === "stopped") return end("stopped");
+  // Claude reports a command that reached the limit set by `timeout` as a failure.
+  if (/^Background command\b.*\bexit code 124\W*$/su.test(report ?? "")) {
+    return end("stopped", "time-limit");
+  }
+  if (status === "failed" || task.tone === "error") return end("failed");
+  return end(status === "completed" ? "done" : "not-known");
 }
 
 /**

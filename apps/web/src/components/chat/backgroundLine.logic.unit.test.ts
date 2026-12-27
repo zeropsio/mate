@@ -1,8 +1,18 @@
 import { expect, it } from "vite-plus/test";
 import { backgroundJobOf, trackCommands, type BackgroundJob } from "~/zerops/runSteps/steps";
-import type { WorkLogEntry } from "../../session-logic";
-import { EventId } from "@t3tools/contracts";
-import { deriveWorkLogEntries } from "../../session-logic";
+import { EventId, TurnId, type OrchestrationThreadActivity } from "@t3tools/contracts";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { ROW_SHARED } from "../../kit/states/fixtures";
+import {
+  deriveWorkLogEntries,
+  workEntryDisplayIndicatesToolFailure,
+  type WorkLogEntry,
+} from "../../session-logic";
+import { TaskBubble } from "./RunHelperBubbles";
+import { TimelineRowCtx } from "./timelineContext";
+import { foldBackgroundTasks } from "./conversationDock.logic";
+import { backgroundBand } from "./workingBands.logic";
 import {
   backgroundLineOf,
   backgroundRowItems,
@@ -10,37 +20,98 @@ import {
   jobsListStands,
 } from "./backgroundLine.logic";
 
-const reported = (said: string) =>
-  deriveWorkLogEntries([
-    {
-      id: EventId.make("task"),
-      tone: "error",
-      kind: "task.completed",
-      summary: "Wait for the preview",
-      turnId: null,
-      payload: {
-        taskId: "task",
-        title: "Wait for the preview",
-        detail: `Background command "Wait for the preview" ${said}`,
-        status: "failed",
-      },
-      createdAt: "2026-12-09T10:00:00.000Z",
-    },
-  ]);
+const endedTask = (
+  status: "lost" | "stopped" | "failed" | "completed",
+  detail?: string,
+): OrchestrationThreadActivity => ({
+  id: EventId.make("task"),
+  tone: status === "failed" ? "error" : "info",
+  kind: "task.completed",
+  summary: "Wait for the preview",
+  turnId: TurnId.make("preview"),
+  payload: {
+    taskId: "b-check",
+    taskType: "local_bash",
+    title: "Wait for the preview",
+    ...(detail === undefined ? {} : { detail }),
+    status,
+  },
+  createdAt: "2026-12-09T10:00:00.000Z",
+});
 
-// witness: apps/web/src/session-logic.ts | \bexit code 124\W*$/su.test( → \bexit code 125\W*$/su.test(
-it("CS-JOB-TIME-LIMIT: A background job that ran out of the time limit the Mate gave it stopped, in no red; any other failing exit still failed; breaks: a person reads a red failure where the Mate only stopped waiting", () => {
-  const line = (said: string) =>
-    backgroundLineOf(
-      backgroundRowItems({
-        key: "row",
-        entries: reported(said),
-        failed: 1,
-        helpers: false,
-        title: null,
-      }),
-      false,
+const taskItems = (entries: WorkLogEntry[]) =>
+  backgroundRowItems({ key: "row", entries, failed: 0, helpers: false, title: null });
+
+// witness: packages/client-runtime/src/work-log/activityNormalization.ts | if (status === "lost") return end("lost"); → if (status === "lost") return end("stopped");
+it("CS-JOB-LOST: The command and its background line agree when a job loses its session; breaks: the line says someone stopped the job", () => {
+  const command = sent("check", "2026-12-09T09:59:00.000Z");
+  for (const [status, state] of [
+    ["lost", "lost"],
+    ["stopped", "stopped"],
+    ["failed", "failed"],
+    ["completed", "done"],
+  ] as const) {
+    const entries = deriveWorkLogEntries([endedTask(status)]);
+    expect(jobState([command, ...entries])).toEqual([state]);
+    expect(jobState([...entries, command])).toEqual([state]);
+    expect(backgroundLineOf(taskItems(entries), false).mark).toBe(state);
+  }
+});
+
+// witness: apps/web/src/components/chat/RunHelperBubbles.tsx | backgroundItemWord(item) → item.state === "lost" ? "stopped" : backgroundItemWord(item)
+it("CS-JOB-RECORD: If an imported shell never reported back, its run record says so; breaks: the record claims a stop that nobody requested", () => {
+  const entry = deriveWorkLogEntries([endedTask("lost")])[0]!;
+  const record = renderToStaticMarkup(
+    createElement(
+      TimelineRowCtx.Provider,
+      { value: ROW_SHARED },
+      createElement(TaskBubble, { entry }),
+    ),
+  );
+  expect(record).toContain("report back");
+});
+
+// witness: apps/web/src/components/chat/workingBands.logic.ts | "failed", "stopped", "lost" → "failed", "stopped"
+it("CS-JOB-BAND: The working bar counts a job that never reported separately from a stopped job; breaks: a session loss reads as a stop beside the next job", () => {
+  const end = endedTask("lost");
+  const start = {
+    ...end,
+    id: EventId.make("start"),
+    kind: "task.started",
+    payload: { taskId: "b-check", taskType: "local_bash" },
+    createdAt: "2026-12-09T09:59:00.000Z",
+  };
+  const next = {
+    ...start,
+    id: EventId.make("next"),
+    payload: { taskId: "next", taskType: "local_bash" },
+  };
+  for (const events of [
+    [start, end],
+    [end, start],
+  ]) {
+    const tasks = foldBackgroundTasks(events);
+    const band = { tasks, running: 0, done: 0, failed: 0 };
+    expect(backgroundBand(band).label).toContain("didn't report back");
+    const together = foldBackgroundTasks([...events, next]);
+    expect(backgroundBand({ ...band, tasks: together, running: 1 }).others).toBe(
+      "1 other didn't report back",
     );
+  }
+});
+
+// witness: packages/client-runtime/src/work-log/activityNormalization.ts | \bexit code 124\W*$/su.test( → \bexit code 125\W*$/su.test(
+it("CS-JOB-TIME-LIMIT: A background job that ran out of the time limit the Mate gave it stopped, in no red; any other failing exit still failed; breaks: a person reads a red failure where the Mate only stopped waiting", () => {
+  const line = (said: string) => {
+    const end = endedTask("failed", `Background command "Wait for the preview" ${said}`);
+    const entries = deriveWorkLogEntries([end]);
+    const result = backgroundLineOf(taskItems(entries), false);
+    expect(workEntryDisplayIndicatesToolFailure(entries[0]!)).toBe(result.failed);
+    const command = sent("check", "2026-12-09T09:59:00.000Z");
+    expect(jobState([command, ...entries])).toEqual([result.mark]);
+    expect(foldBackgroundTasks([end])[0]?.state).toBe(result.mark);
+    return result;
+  };
   expect(line("failed with exit code 124")).toMatchObject({
     words: "Background job stopped",
     detail: "Wait for the preview · Time limit reached",

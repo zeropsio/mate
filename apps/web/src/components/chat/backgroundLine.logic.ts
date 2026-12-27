@@ -7,12 +7,15 @@
  * Pure: the row hands its jobs or its tasks' entries here, and the row draws this.
  */
 import { workEntryDisplayIndicatesToolFailure, type WorkLogEntry } from "../../session-logic";
+import {
+  taskEndOf,
+  type WorkLogTaskEntry,
+} from "@t3tools/client-runtime/work-log/activity-normalization";
 import { normalizeCompactToolLabel } from "@t3tools/client-runtime/work-log/presentation";
-import { taskReportWords, taskSaid, type BackgroundJob } from "~/zerops/runSteps/steps";
+import { taskReportWords, type BackgroundJob } from "~/zerops/runSteps/steps";
 import { formatWorkDuration } from "./conversation.logic";
 
-/** "lost": its session is gone and it never reported. */
-export type BackgroundState = "running" | "done" | "failed" | "stopped" | "lost";
+export type BackgroundState = BackgroundJob["state"];
 
 /** One task, as the opened line lists it. */
 export interface BackgroundItem {
@@ -239,24 +242,33 @@ export function jobsListStands(
   );
 }
 
+export function backgroundTaskItem(entry: WorkLogTaskEntry): BackgroundItem {
+  const title = capitalized(normalizeCompactToolLabel(entry.toolTitle ?? entry.label));
+  const end = taskEndOf(entry);
+  return {
+    key: entry.id,
+    title,
+    state: end.word === "not-known" ? "running" : end.word,
+    report: taskReportWords(end, title),
+    mono: entry.agentRole === undefined,
+  };
+}
+
 /** Tasks that reported in, by task — the last word of each — as the line's items. */
 function taskItems(entries: ReadonlyArray<WorkLogEntry>): ReadonlyArray<BackgroundItem> {
   const lastByTask = new Map<string, WorkLogEntry>();
   for (const entry of entries) lastByTask.set(entry.taskId ?? entry.id, entry);
   return [...lastByTask.values()].map((entry) => {
-    const title = capitalized(normalizeCompactToolLabel(entry.toolTitle ?? entry.label));
-    return {
-      key: entry.id,
-      title,
-      state:
-        entry.toolLifecycleStatus === "stopped"
-          ? "stopped"
-          : workEntryDisplayIndicatesToolFailure(entry)
-            ? "failed"
-            : "done",
-      report: taskReportWords(taskSaid(entry), title),
-      mono: entry.agentRole === undefined,
-    };
+    const item = backgroundTaskItem(entry);
+    if (entry.sourceActivityKind?.startsWith("task.")) return item;
+    // A loose line can also contain a tool call that no turn owns.
+    const state: BackgroundState =
+      entry.toolLifecycleStatus === "stopped"
+        ? "stopped"
+        : workEntryDisplayIndicatesToolFailure(entry)
+          ? "failed"
+          : "done";
+    return { ...item, state };
   });
 }
 
