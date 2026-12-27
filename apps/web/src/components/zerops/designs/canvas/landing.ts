@@ -55,6 +55,66 @@ export const takesIn = (tree: ScreenTree, id: NodeId): boolean => {
   );
 };
 
+/**
+ * Elements that stand only in a parent of a kind, as HTML has it: anywhere else a browser drops
+ * them or builds them anew (an item in an item, a row outside a table).
+ */
+const ONLY_IN: Readonly<Record<string, ReadonlySet<string>>> = {
+  li: new Set(["ol", "ul", "menu"]),
+  dt: new Set(["dl", "div"]),
+  dd: new Set(["dl", "div"]),
+  tr: new Set(["table", "thead", "tbody", "tfoot"]),
+  td: new Set(["tr"]),
+  th: new Set(["tr"]),
+  thead: new Set(["table"]),
+  tbody: new Set(["table"]),
+  tfoot: new Set(["table"]),
+  caption: new Set(["table"]),
+  colgroup: new Set(["table"]),
+  col: new Set(["colgroup"]),
+  option: new Set(["select", "datalist", "optgroup"]),
+  optgroup: new Set(["select"]),
+  source: new Set(["picture", "video", "audio"]),
+  track: new Set(["video", "audio"]),
+  figcaption: new Set(["figure"]),
+  summary: new Set(["details"]),
+  legend: new Set(["fieldset"]),
+};
+
+/** The tags of a markup's outermost elements, in order. */
+const rootTagsOf = (html: string): ReadonlyArray<string> => {
+  const tags: string[] = [];
+  let depth = 0;
+  for (const [, close, tag, end] of html.matchAll(/<(\/?)([a-zA-Z][\w-]*)\b[^>]*?(\/?)>/gu)) {
+    const name = tag!.toLowerCase();
+    if (close) depth -= 1;
+    else {
+      if (depth === 0) tags.push(name);
+      if (!end && !VOID_TAGS.has(name)) depth += 1;
+    }
+  }
+  return tags;
+};
+const VOID_TAGS: ReadonlySet<string> = new Set([
+  "area",
+  "base",
+  "br",
+  "col",
+  "embed",
+  "hr",
+  "img",
+  "input",
+  "link",
+  "meta",
+  "source",
+  "track",
+  "wbr",
+]);
+
+/** Whether every outermost element of `html` may stand inside a `parent` element. */
+export const standsIn = (parent: string, html: string): boolean =>
+  rootTagsOf(html).every((tag) => ONLY_IN[tag]?.has(parent) ?? true);
+
 /** A parent as something carried from outside lands in it. */
 export interface LandingTarget extends DropTarget {
   /** Whether it lays its children out (a row, a column, a grid): else they stand where put. */

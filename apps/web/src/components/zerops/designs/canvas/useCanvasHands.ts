@@ -62,6 +62,7 @@ import {
   CONTAINERS,
   laysOut,
   pageLandings,
+  standsIn,
   takesIn,
   type LandingKind,
   type DropTarget,
@@ -4216,11 +4217,14 @@ export function useCanvasHands(
           return;
         }
         // With nothing chosen, what was cut or copied in this design goes home, as one change.
-        const home = s().selection.kind === "none" ? readHome(transfer.words[HOME_TYPE]) : null;
-        const back = home === null ? null : homeEdits(s(), home);
-        if (back !== null) {
-          if (s().edit(back.screen, back.edits)) seeOnceMeasured(back.screen);
-          else s().say("That cannot be put here.");
+        const home = readHome(transfer.words[HOME_TYPE]);
+        const goHome = () => {
+          const back = home === null ? null : homeEdits(s(), home);
+          if (back !== null && s().edit(back.screen, back.edits)) seeOnceMeasured(back.screen);
+          return back !== null;
+        };
+        if (s().selection.kind === "none" && home !== null && homeEdits(s(), home) !== null) {
+          if (!goHome()) s().say("That cannot be put here.");
           return;
         }
         const target = pasteTarget(s().selection, transfer.words["text/html"] ?? "");
@@ -4233,7 +4237,13 @@ export function useCanvasHands(
         const own = copiedFromSelection(s().selection, transfer.words["text/html"] ?? "");
         // Its own copy, pasted beside what carries it: its copy of the chosen is chosen after.
         const carried = own ? carriedPicked(s()) : null;
-        const place = own ? target : await pasteLanding(target, middle);
+        // Beside the chosen, never into it where one pressed in it (an item into an item).
+        const chosen = s().selection;
+        const beside =
+          target !== null && chosen.kind === "nodes" && !chosen.nodes.includes(target.parent)
+            ? chosen.nodes
+            : [];
+        const place = own ? target : await pasteLanding(target, middle, beside);
         // A reader of what arrived (SVG, a page, a Figma frame) takes it first.
         // Its look lands here once, before the ways it may go in part (`lookArrives`).
         const arrived = lookArrives(s(), transfer, place);
@@ -4242,7 +4252,11 @@ export function useCanvasHands(
           s().say("Select a page or an element to paste into.");
           return;
         }
-        await putIn(place, arrived);
+        // Refused where it was to go, what was cut is never lost: it goes back where it was.
+        if ((await putIn(place, arrived)) === false && home?.cut === true && goHome()) {
+          s().say("That cannot be put there, so it went back where it was.");
+          return;
+        }
         const made = s().selection;
         if (carried && made.kind === "nodes")
           pickCarried(store, made.screen, made.nodes, carried.depths);
@@ -4258,6 +4272,8 @@ export function useCanvasHands(
     const pasteLanding = async (
       target: IncomingPlace | null,
       middle: Point,
+      /** What it goes beside: a press inside one of them is no place for it. */
+      beside: ReadonlyArray<NodeId> = [],
     ): Promise<IncomingPlace | null> => {
       if (!target) return null;
       for (const world of [pastesAt, middle]) {
@@ -4268,7 +4284,8 @@ export function useCanvasHands(
         if (
           landing?.screen !== target.screen ||
           !tree ||
-          !isWithin(tree, landing.parent, target.parent)
+          !isWithin(tree, landing.parent, target.parent) ||
+          beside.some((node) => isWithin(tree, landing.parent, node))
         )
           continue;
         return {
@@ -4486,6 +4503,13 @@ export function useCanvasHands(
               ? ""
               : `<p>${escapeText(text.trim()).replace(/\n/gu, "<br />")}</p>`;
       if (markup === "") return;
+      // What cannot stand in that parent (a row outside a table) is never put in as what is left
+      // of it once a browser reads it: refused, said.
+      const into = treeOf(target.screen)?.nodes.get(target.parent)?.tag;
+      if (into !== undefined && !standsIn(into, markup)) {
+        s().say("That cannot be put here.");
+        return Promise.resolve(false);
+      }
       // What its look brings into this design goes in with it (`lookArrives`).
       const brought = transfer.brought ?? [];
       // Done once it is in: a paste chooses in what it made after.
@@ -4520,6 +4544,7 @@ export function useCanvasHands(
         // view comes just far enough, at its zoom, as for an undo; in sight, nothing moves. Asked
         // once its page has measured it, never by the page's box meanwhile.
         else seeOnceMeasured(target.screen);
+        return done;
       })();
     };
 
@@ -4740,8 +4765,9 @@ export function useCanvasHands(
         // shape pasted into itself stands at twice its place).
         const own = copiedFromSelection(selection, pasted);
         // Into the selected when it takes things in (a section, a frame), as its last; beside a
-        // text, a picture or a drawn shape, after it.
-        if (!own && takesIn(tree, last)) {
+        // text, a picture or a drawn shape, after it. Beside it, too, what cannot stand in it (an
+        // item onto an item, a row onto a cell).
+        if (!own && takesIn(tree, last) && standsIn(node.tag, pasted)) {
           return { screen: selection.screen, parent: last, index: node.children.length };
         }
         // Beside it is beside what carries it (a row round its link): never a second link in it.
