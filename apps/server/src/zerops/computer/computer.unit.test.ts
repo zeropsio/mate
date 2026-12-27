@@ -962,15 +962,14 @@ it("YC-UNSHARED: Stop Sharing on the Mac is heard while the picture still waits 
   withFolder(async (folder) => {
     const streamer = NodePath.join(folder, "streamer");
     // What it leaves holds the pipe open, as a write nobody reads does.
-    NodeFS.writeFileSync(streamer, '#!/bin/sh\nsleep 20 &\necho $! > "$0.pid"\nexit 76\n', {
+    NodeFS.writeFileSync(streamer, '#!/bin/sh\nsleep 3 &\necho $! > "$0.pid"\nexit 76\n', {
       mode: 0o755,
     });
-    const ended = await Promise.race([
-      throughStreamer(streamer, "Mail", false, new NodeStream.PassThrough(), () => {}),
-      new Promise((resolve) => setTimeout(() => resolve("not heard"), 1_500)),
-    ]);
-    process.kill(Number(NodeFS.readFileSync(`${streamer}.pid`, "utf8")));
-    expect(ended).toBe("unshared");
+    const link = new NodeStream.PassThrough();
+    expect(await throughStreamer(streamer, "Mail", false, link, () => {})).toBe("unshared");
+    // Heard before the pipe closed: what holds it is there to be ended.
+    const holds = Number(NodeFS.readFileSync(`${streamer}.pid`, "utf8"));
+    expect(() => process.kill(holds)).not.toThrow();
   }));
 
 // witness: apps/server/src/zerops/computer/host/apps.ts | if (app !== press.app || window === undefined) { → if (window === undefined) {
