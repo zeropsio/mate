@@ -1289,6 +1289,9 @@ export const takenBy = (input: JudgedWrite): ReadonlyArray<Overwritten> => {
     : [...putAway(input, met.without, true).values()];
 };
 
+/** Whether nothing of a person's can be judged against an agent's write (theirsStand keeps all of hers). */
+export const unjudged = (input: JudgedWrite): boolean => meetable(input)?.without === null;
+
 /**
  * An agent's write (`said`), less what of it would put away a change a person made that stands
  * against it: one made after that agent last saw the page (her steps later than `saw`, the latest
@@ -1303,16 +1306,9 @@ export const theirsStand = (input: JudgedWrite): ReadonlyArray<Op> => {
   const met = meetable(input);
   if (met === null) return input.said;
   const { theirs, undone, without } = met;
-  // Nothing to judge by: what she changed since it last saw the page stands, the write's every
-  // op on those things left out, deletions and settings alike; the rest goes through.
+  // Nothing can be judged (no case known reaches it; the take says it once): all of hers stands.
   if (without === null) {
-    const hers = new Set(
-      theirs.flatMap(({ step }) =>
-        step.clock > (input.sawWhole ?? input.saw) || input.during?.has(stepFileKey(step)) === true
-          ? step.ops.flatMap(thingsOf)
-          : [],
-      ),
-    );
+    const hers = new Set(theirs.flatMap(({ step }) => step.ops.flatMap(thingsOf)));
     return input.said.filter((op) => !thingsOf(op).some((id) => hers.has(id)));
   }
   const values = (op: Op, id: Id) =>
