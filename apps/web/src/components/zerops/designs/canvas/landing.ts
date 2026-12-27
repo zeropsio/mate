@@ -63,6 +63,14 @@ export interface LandingTarget extends DropTarget {
   readonly position: string;
 }
 
+/**
+ * Whether a box lays out what comes into it: a flex or a grid layout, or a plain box whose things
+ * stand in its flow one after another (two or more). One that holds at most one thing in its flow
+ * (a picture filling it) and the rest standing free lays nothing out: what comes stands free where
+ * it is let go. One rule for what is drawn, pulled and pasted.
+ */
+export const laysOut = (flows: boolean, inFlow: number): boolean => flows || inFlow >= 2;
+
 /** A `position` that takes an element out of its parent's layout. */
 const FREE_POSITION = /^(?:absolute|fixed)$/u;
 
@@ -225,12 +233,9 @@ export function pageLandings(store: DesignSessionStore) {
       if (componentPlaces.get(key) === found) componentPlaces.delete(key);
       return null;
     }
-    // A layout whose things all stand free lays nothing out: what comes stands free there too.
-    const allFree =
-      target.children.length === 0 && (tree.nodes.get(parent)?.children.length ?? 0) > 0;
-    // A component joins a layout that flows; among things that all stand free it stands free
-    // where it is let go, never at the page's top over the whole width.
-    if (carried === "floating" || (carried === "component" ? allFree : !target.flows || allFree)) {
+    // A box that lays nothing out (`laysOut`): what comes stands free where it is let go, never at
+    // the page's top over the whole width.
+    if (carried === "floating" || !laysOut(target.flows, target.children.length)) {
       const own = parent === tree.body;
       return {
         screen: target.screen,

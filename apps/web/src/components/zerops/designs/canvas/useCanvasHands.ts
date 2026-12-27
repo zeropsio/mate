@@ -59,6 +59,7 @@ import { pressTargets } from "./presses";
 import { originOf } from "./wrapPlaced";
 import {
   CONTAINERS,
+  laysOut,
   pageLandings,
   takesIn,
   type LandingKind,
@@ -267,6 +268,12 @@ interface Judged {
   readonly line: Box;
   readonly outline: Box;
   readonly home: boolean;
+  /**
+   * A box that lays nothing out where it is let go (as a drawn shape lands, `landingAt`): it goes
+   * in standing free at the point it is seen, no line; `anchor`, the box stands static and is
+   * made the ground its free things stand on.
+   */
+  readonly free: { readonly anchor: boolean } | null;
 }
 
 type Gesture =
@@ -744,7 +751,7 @@ export function useCanvasHands(
         const parent = dropParent(chain, tree, screen, move, point);
         if (move.free) {
           // A free thing joins a layout it is held over, never its own (it floats there by
-          // choice), nor one whose things all stand free (it lays nothing out).
+          // choice), nor a box that lays nothing out (`laysOut`).
           const key = `${screen}\u0000${parent}`;
           let found = parent === move.originParent ? null : componentPlaces.get(key);
           if (found === undefined) {
@@ -752,10 +759,8 @@ export function useCanvasHands(
             componentPlaces.set(key, found);
           }
           const into = await found;
-          const laysOut =
-            into?.flows === true &&
-            (into.children.length > 0 || (tree.nodes.get(parent)?.children.length ?? 0) === 0);
-          if (gesture === move) move.into = laysOut && screen === move.screen ? into : null;
+          const joins = into !== null && laysOut(into.flows, into.children.length);
+          if (gesture === move) move.into = joins && screen === move.screen ? into : null;
           return;
         }
         const key = `${screen}\u0000${parent}`;
@@ -825,15 +830,25 @@ export function useCanvasHands(
           ? "row"
           : "column";
       const place = dropAmong(siblings, axis, point, own.box);
+      // Into another box that lays nothing out (`laysOut`, as a drawn or pasted thing lands):
+      // free, where it is seen.
+      const flowing = siblings.filter(
+        (one) => !/^(?:absolute|fixed)$/u.test(byNode.get(one.node)?.position ?? ""),
+      );
+      const free =
+        !home && screen === move.screen && !laysOut(/flex|grid/u.test(display), flowing.length)
+          ? { anchor: own.position === "static" && named !== tree.body }
+          : null;
       move.judged = {
         screen,
         tree,
         parent: named,
         siblings: siblings.map((one) => one.node),
-        at: siblings.filter((one) => one.index < place.index).length,
+        at: free ? siblings.length : siblings.filter((one) => one.index < place.index).length,
         line: place.line,
         outline: own.box,
         home,
+        free,
       };
       showJudged(move);
     };
@@ -873,7 +888,7 @@ export function useCanvasHands(
           index: now.index,
           // Among its own siblings the room they make shows where it goes; a copy's line does,
           // as the thing itself stays.
-          line: now.judged.home && !move.duplicate ? null : now.judged.line,
+          line: (now.judged.home && !move.duplicate) || now.judged.free ? null : now.judged.line,
           outline: now.judged.home && !move.duplicate ? null : now.judged.outline,
         },
       });
@@ -2220,7 +2235,8 @@ export function useCanvasHands(
             screen: now.screen,
             parent: now.parent,
             index: now.index,
-            line: now.judged.home && !gesture.duplicate ? null : now.judged.line,
+            line:
+              (now.judged.home && !gesture.duplicate) || now.judged.free ? null : now.judged.line,
             outline: now.judged.home && !gesture.duplicate ? null : now.judged.outline,
           };
           arrangeRoom(gesture, now);
@@ -2739,6 +2755,37 @@ export function useCanvasHands(
         settleRoom();
         // Where it was let go was there no more: never a drop gone in silence.
         if (drag.drop !== null) session.say(DROP_LOST);
+        return;
+      }
+      // Into a box that lays nothing out it stands free, where it was let go, as wide as it was.
+      const free = drop.judged.free;
+      if (free) {
+        const ground = drop.judged.outline;
+        const freeIn = (nodes: ReadonlyArray<NodeId>): ReadonlyArray<ScreenEdit> => [
+          ...(free.anchor
+            ? [{ kind: "style" as const, nodes: [drop.parent], set: { position: "relative" } }]
+            : []),
+          ...nodes.map((node, at) => {
+            const look = done.looks[at] ?? done.looks[0]!;
+            return {
+              kind: "style" as const,
+              nodes: [node],
+              set: {
+                position: "absolute",
+                left: px(look.box.x + drag.by.x - ground.x),
+                top: px(look.box.y + drag.by.y - ground.y),
+                width: px(look.box.width),
+              },
+            };
+          }),
+          { kind: "move", nodes, parent: drop.parent, index: drop.index },
+        ];
+        if (
+          !(done.duplicate ? copiedThen(freeIn) : session.edit(done.screen, freeIn(done.nodes)))
+        ) {
+          settleRoom();
+          session.say("That element cannot go there.");
+        }
         return;
       }
       const tree = treeOf(done.screen);
@@ -3991,9 +4038,8 @@ export function useCanvasHands(
         // Into a layout, what stood free where it was copied takes its place in it (1.14).
         const parent =
           target.free === undefined ? await describeParent(target.screen, target.parent) : null;
-        // A layout whose things all stand free lays nothing out (`landingAt`).
-        const held = treeOf(target.screen)?.nodes.get(target.parent)?.children.length ?? 0;
-        if (parent?.flows && (parent.children.length > 0 || held === 0)) {
+        // Only a box that lays things out takes it into its flow (`laysOut`).
+        if (parent && laysOut(parent.flows, parent.children.length)) {
           const theme = s().files.get(THEME_FILE)?.text ?? null;
           let text = s().files.get(target.screen)?.text ?? null;
           let made: ReadonlyArray<NodeId> = [];
