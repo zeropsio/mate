@@ -466,6 +466,8 @@ export type WorkProcess = {
    * nobody, where its Mate takes no notice.
    */
   readonly clashes?: ClashTurn | undefined;
+  /** HQ's next move is its Mate's, which asked a person something about it and waits. */
+  readonly mateAsks?: true | undefined;
   /** Whom HQ names next (`changeWorkPeople`); absent where the host read no change. */
   readonly turn?: ProcessWho | undefined;
   /** Where it clashes with main, for a change of several repositories: "api and web". */

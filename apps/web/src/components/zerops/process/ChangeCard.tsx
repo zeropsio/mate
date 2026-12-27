@@ -757,7 +757,11 @@ function workerOf(
 
 /** HQ's ask shows while nobody is at it: not while its Mate has it, nor while a press runs. */
 const mayWait = ({ now }: ChangeCardModel): boolean =>
-  now.is !== "worked-on" && now.is !== "paused" && now.is !== "told" && now.is !== "pressed";
+  now.is !== "worked-on" &&
+  now.is !== "asks" &&
+  now.is !== "paused" &&
+  now.is !== "told" &&
+  now.is !== "pressed";
 
 /**
  * The card folded to one row: its stop with who works on it (`StopAtWork`, the reader's

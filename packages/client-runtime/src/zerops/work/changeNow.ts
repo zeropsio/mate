@@ -80,6 +80,8 @@ export type ChangeNow =
     }
   /** HQ waits for its Mate to finish it, and no turn of it is known at work. */
   | { readonly is: "unfinished"; readonly trouble?: ChangeTrouble | undefined }
+  /** Its Mate asked a person something about it: it goes on once somebody answers. */
+  | { readonly is: "asks"; readonly trouble?: ChangeTrouble | undefined }
   /** HQ told its Mate what is wrong: taken, or not picked up yet. */
   | { readonly is: "told"; readonly taken: boolean; readonly trouble: ChangeTrouble }
   /** Its check: its build waits its turn, waits to be tried again, or runs part by part. */
@@ -143,7 +145,12 @@ export type ChangeNow =
 /** What goes on, by name alone: what a mark beside a change's number carries of it. */
 export type ChangeSituation = ChangeNow["is"];
 
-const IN_MATES_HANDS: ReadonlySet<ChangeSituation> = new Set(["worked-on", "paused", "unfinished"]);
+const IN_MATES_HANDS: ReadonlySet<ChangeSituation> = new Set([
+  "worked-on",
+  "asks",
+  "paused",
+  "unfinished",
+]);
 
 /** Its Mate or a crew has it in hand, or owes it: nobody accepts or merges it until they are done. */
 export const inMatesHands = (now: ChangeSituation): boolean => IN_MATES_HANDS.has(now);
@@ -156,7 +163,7 @@ const ON_ITS_WAY: ReadonlySet<ChangeSituation> = new Set([
   "checking",
 ]);
 
-/** It goes on with no press of anybody: in its Mate's hands, or on its way by itself. */
+/** It goes on with no press of anybody on the change itself: in its Mate's hands, or on its way by itself. */
 export const goesOnAlone = (now: ChangeSituation): boolean =>
   inMatesHands(now) || ON_ITS_WAY.has(now);
 
@@ -213,6 +220,8 @@ function openNow(work: Open, reader: ProcessReader): ChangeNow {
     return { is: "pressed", press: "merge" };
   const hold = work.hold;
   const trouble = troubleOf(work);
+
+  if (work.mateAsks === true) return { is: "asks", trouble: trouble ?? saidBy(work).trouble };
 
   // Somebody is at it, or owes it.
   if (work.at !== "setup" && work.changing === true) {

@@ -761,6 +761,8 @@ const HqChangeNext = Schema.Struct({
       "wait-core",
     ]),
   ]),
+  /** The Mate whose move it is asked a person something about it and waits for the answer. */
+  waitsAnswer: Schema.optionalKey(Schema.Boolean),
 });
 export type HqChangeNext = typeof HqChangeNext.Type;
 

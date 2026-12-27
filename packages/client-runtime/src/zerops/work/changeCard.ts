@@ -14,6 +14,7 @@ import {
   PLACE_STATE_WORDS,
   setupMergedWhere,
   STOP_WORDS,
+  WAITS_FOR_ANSWER,
   WORK_PHASE,
   WORK_PRESS_WORDS,
   type AppProduction,
@@ -242,6 +243,12 @@ const ROWS: {
       short: { says: `Waits for ${at.mate.name}` },
     }),
   }),
+  asks: ({ trouble }, at) => ({
+    status: wrong(trouble, at, {
+      who: { face: at.mate, at: "rest" },
+      says: `${at.mate.name} ${WAITS_FOR_ANSWER}`,
+    }),
+  }),
   told: ({ taken, trouble }, at) => ({
     status: wrong(trouble, at, {
       who: { face: at.mate, at: "rest" },
@@ -460,7 +467,8 @@ function asksToChange(
 
 /** Its Mate repairs its clash with main by itself: sent back now, it would lose its Accept under the repair. */
 const repairsClash = (now: ChangeNow): boolean =>
-  now.is === "worked-on" && now.does === "fixing" && now.trouble?.is === "clash";
+  (now.is === "asks" || (now.is === "worked-on" && now.does === "fixing")) &&
+  now.trouble?.is === "clash";
 
 /** The moments whose stop's press keeps its seat: Accept from the first request, then Merge. */
 const SEATED: ReadonlySet<WorkProcess["at"]> = new Set<WorkProcess["at"]>([

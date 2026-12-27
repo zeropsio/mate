@@ -650,6 +650,8 @@ export interface WorkChangeFacts {
   readonly turn?: ProcessWho | undefined;
   /** Its head clashes with main (`copyStanding`), and whose turn it is (`clashTurn`). */
   readonly clashes?: ClashTurn | undefined;
+  /** HQ's next move is its Mate's, which waits for a person's answer about it. */
+  readonly mateAsks?: true | undefined;
   /** Where it clashes, and where main moved since its check, told apart among several repositories. */
   readonly clashIn?: string | undefined;
   readonly movedIn?: string | undefined;
@@ -751,6 +753,7 @@ export function workMoment(frame: WorkFrame, change: WorkChangeFacts): WorkProce
     ...(change.turn === undefined ? {} : { turn: change.turn }),
     ...(change.clashes === undefined ? {} : { clashes: change.clashes }),
     ...(change.clashIn === undefined ? {} : { clashIn: change.clashIn }),
+    ...(change.mateAsks === undefined ? {} : { mateAsks: change.mateAsks }),
     ...(change.movedIn === undefined ? {} : { movedIn: change.movedIn }),
     ...(change.setup === true ? { setup: true as const } : {}),
     ...(change.design === true ? { design: true as const } : {}),

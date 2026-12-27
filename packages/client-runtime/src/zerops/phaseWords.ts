@@ -234,14 +234,26 @@ export const WORK_CONVERSATION_WORDS = {
   current: "this conversation",
 } as const;
 
-/** How a clash's sentence says its Mate settles it, now or once it is back. */
-export const clashMateWords = (turn: "mate" | "mate-away", mate: string): string =>
-  turn === "mate"
-    ? `${mate} is bringing in the merged code.`
-    : `${mate} brings in the merged code once it picks this up.`;
+/** What a Mate does while a person's answer holds its work on a change. */
+export const WAITS_FOR_ANSWER = "waits for an answer";
 
-/** Whose turn commits pushed only to GitHub are: its Mate's, its people's, or its Mate's once updated. */
-export type GithubTurn = "mate" | "people" | "update";
+/** How a clash's sentence says its Mate settles it, now or once it is back. */
+export const clashMateWords = (turn: "mate" | "mate-asks" | "mate-away", mate: string): string => {
+  switch (turn) {
+    case "mate":
+      return `${mate} is bringing in the merged code.`;
+    case "mate-asks":
+      return `${mate} ${WAITS_FOR_ANSWER}.`;
+    case "mate-away":
+      return `${mate} brings in the merged code once it picks this up.`;
+  }
+};
+
+/**
+ * Whose turn commits pushed only to GitHub are: its Mate's, its Mate's once a person answers it, its
+ * people's, or its Mate's once updated.
+ */
+export type GithubTurn = "mate" | "mate-asks" | "people" | "update";
 
 /** What comes next on a change whose branch on GitHub has commits its Mate lacks. */
 export const githubWorkWords = ({
@@ -259,6 +271,8 @@ export const githubWorkWords = ({
   switch (githubTurn) {
     case "mate":
       return `${pushed}. ${mate} brings that work in next, as a new version to accept.`;
+    case "mate-asks":
+      return `${pushed}. ${mate} ${WAITS_FOR_ANSWER}.`;
     case "people":
       return watcher
         ? `${pushed}, and ${mate} can’t bring that work in now. ${owner ?? "Its owner"} reviews it.`
@@ -998,7 +1012,7 @@ interface CellEvidence {
   readonly moved?: string | undefined;
   readonly taken?: boolean | undefined;
   /** Whose turn a clash with main is (`clashTurn`). */
-  readonly clashTurn?: "mate" | "mate-away" | "people" | "nobody" | undefined;
+  readonly clashTurn?: "mate" | "mate-asks" | "mate-away" | "people" | "nobody" | undefined;
   /** Who brings in the commits only GitHub has (`githubTurn`). */
   readonly githubTurn?: GithubTurn | undefined;
   readonly checksFailed?: boolean | undefined;
@@ -1245,6 +1259,8 @@ export const WORK_CELLS = {
       case "mate":
       case "mate-away":
         return running(word, clashMateWords(clashTurn, mate));
+      case "mate-asks":
+        return quiet(word, clashMateWords(clashTurn, mate));
       case "people":
         return quiet(
           word,

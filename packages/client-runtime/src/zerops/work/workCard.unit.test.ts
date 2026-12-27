@@ -2910,6 +2910,29 @@ it("WSA-FAILEDPART: A Draft whose Accept did not build names the part that did n
   expect([wrong, short?.wrong]).toEqual([undefined, "api didn’t build"]);
 });
 
+// witness: packages/client-runtime/src/zerops/work/changeNow.ts | if (work.mateAsks === true) return → if (work.at === "draft" && work.mateAsks === true) return
+it("WSA-CLASHASKS: A change whose Mate asked a person about it before it goes on says the Mate waits for an answer, its face at rest, with no press and no ask to change it, whether it clashes or has work only on GitHub; breaks: every surface says the Mate is fixing a clash that stands until a person answers", () => {
+  const next = { who: "mate", move: "merge-main", waitsAnswer: true } as const;
+  expect(clashCard({ ...standingLiterals.conflictTold, next }, "dana")).toEqual({
+    wrong: CLASHES,
+    says: "Lark waits for an answer",
+    presses: [],
+    working: false,
+    face: "lark",
+    reply: false,
+    waits: false,
+  });
+  const diverged = {
+    ...standingLiterals.sendingDiverged,
+    next: { ...next, move: "describe" },
+  } as const;
+  expect(clashCard(diverged, "dana")).toMatchObject({
+    says: "Lark waits for an answer",
+    presses: [],
+    working: false,
+  });
+});
+
 // witness: packages/client-runtime/src/zerops/work/workStep.ts | return notice === "waiting" ? "mate-away" : "mate"; → return "mate";
 it("WSA-CLASHAWAY: A clash HQ hands its Mate whose notice still waits for the Mate to take it says the Mate has yet to pick it up, its face at rest and nobody asked; a clash HQ names nobody for says only that it clashes, asking nobody to review it; breaks: an offline Mate reads as fixing a clash it never received, or the card tells a reader to review what HQ asked of nobody", () => {
   const conflict = standingLiterals.conflictWaiting;

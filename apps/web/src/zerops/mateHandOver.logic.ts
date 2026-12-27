@@ -88,16 +88,25 @@ export function handOverCandidates(
 /**
  * What a Mate whose key Zerops refused says in place of a Mate that does not connect, and whether
  * its hand-over is offered there — to whoever hands Mates over (`handsOverMates`); `null` for a
- * Mate HQ does not say that of.
+ * Mate HQ does not say that of. An automated Mate has no owner to hand it to, so it is replaced.
  */
 export function mateKeyRefused(
   people: HqProjectPeople | undefined,
   name: string,
   handOver: boolean,
+  automated: boolean,
 ): { readonly headline: string; readonly sentence: string; readonly handOver: boolean } | null {
   if (people?.keyRefused !== true) return null;
+  const headline = mateKeyRefusedLine(name.length > 0 ? name : "This Mate");
+  if (automated)
+    return {
+      headline,
+      sentence:
+        "It connects again on its own if Zerops accepts its key. If it doesn't, delete it in its settings and add another automated Mate.",
+      handOver: false,
+    };
   return {
-    headline: mateKeyRefusedLine(name.length > 0 ? name : "This Mate"),
+    headline,
     sentence: handOver
       ? "It connects again on its own if Zerops accepts its key. Hand it over to give it a new key; whoever you pick becomes its owner."
       : "It connects again on its own if Zerops accepts its key, or once an owner or admin of the organization, or its owner, hands it over.",

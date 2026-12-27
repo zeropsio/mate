@@ -1,6 +1,6 @@
 import type { ZeropsOrganizationMember } from "@t3tools/client-runtime/zerops";
 import { expect, it } from "vite-plus/test";
-import { handOverCandidates } from "~/zerops/mateHandOver.logic";
+import { handOverCandidates, mateKeyRefused } from "~/zerops/mateHandOver.logic";
 
 const members: ReadonlyArray<ZeropsOrganizationMember> = [
   {
@@ -79,4 +79,13 @@ it("MN264: A hand-over picker offers the current owner only when the Mate's key 
   expect(
     handOverCandidates(members, { ownerUserId, keyRefused: true }).map(({ userId }) => userId),
   ).toContain(ownerUserId);
+});
+
+// witness: apps/web/src/zerops/mateHandOver.logic.ts | if (automated) → if (automated && !handOver)
+it("MN-AUTOKEY: An automated Mate whose key was refused offers no hand-over, also to an admin; breaks: its page shows a grey button nobody can press", () => {
+  const refused = { owned: false, owner: null, mine: false, keyRefused: true } as const;
+  expect(mateKeyRefused(refused, "Cyra", true, false)?.handOver).toBe(true);
+  const automated = mateKeyRefused(refused, "Cyra", true, true);
+  expect(automated?.handOver).toBe(false);
+  expect(automated?.sentence).toContain("delete it in its settings");
 });

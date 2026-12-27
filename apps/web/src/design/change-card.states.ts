@@ -226,6 +226,10 @@ export default {
     { id: "stops-review-one", label: "Its tiles at In review: one service" },
     { id: "stops-review-three", label: "Its tiles at In review: three services, one building" },
     {
+      id: "clash-asks",
+      label: "A clash its Mate asks a person about: Lark waits for an answer",
+    },
+    {
       id: "clash-away",
       label: "A clash its offline Mate has not heard of: Lark hasn’t picked it up yet",
     },

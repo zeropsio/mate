@@ -1147,7 +1147,12 @@ function ExistingMateComingPage({
   // organization (`handsOverMates`).
   const keyRefused =
     shown === undefined
-      ? mateKeyRefused(projectPerson, named.name, handsOverMates(activeOrganization ?? undefined))
+      ? mateKeyRefused(
+          projectPerson,
+          named.name,
+          handsOverMates(activeOrganization ?? undefined),
+          candidate?.project.hq?.mate?.automated === true,
+        )
       : null;
   const openHandOver = candidate === undefined ? undefined : mateActions.handOver(candidate);
   const keyRefusedView =

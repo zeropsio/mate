@@ -387,10 +387,10 @@ export function changeSheetVerdict(
   const turn = clashTurn(change);
   const reviewer = clashReviewer(change.next, { userId: viewerId, person: nameOf });
   // The sentence of a clash its Mate settles says that its notice waits or was taken.
-  const settles = turn === "mate" || turn === "mate-away";
+  const settles = turn === "mate" || turn === "mate-asks" || turn === "mate-away";
   const notice = settles ? undefined : changeNoticeWords(look.row?.notice, mateName);
   const clashTurnLine =
-    turn === "mate" || turn === "mate-away"
+    turn === "mate" || turn === "mate-asks" || turn === "mate-away"
       ? clashMateWords(turn, mateName)
       : turn === "people" && change.next?.move === "review"
         ? reviewer.owner === undefined

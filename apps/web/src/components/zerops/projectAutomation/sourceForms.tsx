@@ -710,7 +710,7 @@ function ScheduleForm({
           </Select>
         </div>
         {/* Always in its place: choosing how often never moves the fields after it. */}
-        <div className="grid w-32 gap-1.5">
+        <div className="grid w-36 gap-1.5">
           <Label>On</Label>
           <Select
             disabled={every !== "week"}

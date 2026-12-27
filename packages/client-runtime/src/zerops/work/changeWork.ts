@@ -330,6 +330,7 @@ export function changeWorkProcess(
     maySendBack: presses.includes("send-back"),
     ...(clashing === undefined ? {} : { clashes: clashTurn(change) }),
     ...(clashIn === undefined ? {} : { clashIn }),
+    ...(change.next?.waitsAnswer === true ? { mateAsks: true as const } : {}),
     ...(movedIn === undefined ? {} : { movedIn }),
     mayStop: presses.includes("stop"),
     mayMerge: presses.includes("merge"),

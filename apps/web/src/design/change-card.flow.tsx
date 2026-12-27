@@ -1089,6 +1089,10 @@ export default defineFlow(states, {
         ),
       }),
     }),
+    // Lark asked which of the two should stay: its question stands in the conversation.
+    "clash-asks": {
+      process: { ...clashFixing, clashes: "mate-asks", mateAsks: true },
+    },
     // Lark is offline: HQ's notice of the clash still waits for it.
     "clash-away": {
       process: { ...clashFixing, clashes: "mate-away" },

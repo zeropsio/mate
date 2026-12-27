@@ -3,13 +3,13 @@
  * plain words, and on which project's automated Mates. Create schedule makes it through the
  * Automation section's own write; Edit… opens the Automation section's schedule form filled in
  * with it; Not now tells the Mate, in the conversation. Every state is read from its source: made,
- * from the schedules HQ lists for the project; Not now, from the person's message; refused, from
- * HQ's answer to this card's press. A project with no automated Mates says so, with the press that
+ * from the schedules HQ lists for the project; deleted since, from HQ's record that the ask was
+ * answered; Not now, from the person's message; refused, from HQ's answer to this card's press. A project with no automated Mates says so, with the press that
  * adds them; anyone but an Owner or Admin reads who can.
  */
 import type { ScheduleAsk } from "@t3tools/shared/agentCards";
 import type { ScopedThreadRef } from "@t3tools/contracts";
-import type { HqScheduleRequest, HqScheduleView } from "@t3tools/shared/hqIntake";
+import type { HqScheduleRequest } from "@t3tools/shared/hqIntake";
 import { scheduleAskNotNowWords } from "@t3tools/shared/scheduleAsks";
 import { viewerOffers } from "@t3tools/client-runtime/zerops/teamRoles";
 import { useNavigate } from "@tanstack/react-router";
@@ -36,7 +36,7 @@ import { hostTimeZone } from "@t3tools/shared/dateWords";
 import { AppSchedulesView } from "../zerops/projectAutomation/sourceForms";
 import { AskCard, AskFooter } from "./AskCard";
 import type { AskState } from "./ask.logic";
-import { useScheduleAsk, type SchedulePress } from "./scheduleAsk.logic";
+import { type SchedulePress, useScheduleAsk } from "./scheduleAsk.logic";
 
 export type { SchedulePress } from "./scheduleAsk.logic";
 
@@ -93,7 +93,13 @@ function ScheduleAskCard({
   const [editing, setEditing] = useState(false);
   const form = useAppTaskSource("hqAppSchedules", editing ? appId : null);
   const [zone] = useState(hostTimeZone);
-  const { request, made, press, create, forget } = useScheduleAsk(ask, appId, zone);
+  const { request, made, press, create, forget } = useScheduleAsk(ask, {
+    appId,
+    lists: schedule,
+    projectId: mate?.projectId,
+    threadRef,
+    zone,
+  });
   // A Mate HQ names a project of but no application yet is unread, not in no project.
   const project =
     mate === undefined
@@ -197,8 +203,7 @@ export function ScheduleFormSheet({
 /**
  * The card as it reads its sources, every read handed in. `project`: the Mate's project by name
  * (`""` where HQ has not named it), `null` for a Mate in none, `undefined` while who lives here is
- * unread. `automatedMates`: how many, `null` unread. `made`: the rule HQ lists or accepted, `null`
- * while its schedules are read, `undefined` for none.
+ * unread. `automatedMates`: how many, `null` unread. `made`: what became of it (`ScheduleAskEnd`).
  */
 export function ScheduleAskCardView({
   ask,
@@ -223,7 +228,7 @@ export function ScheduleAskCardView({
   /** An Owner or Admin: who may add a schedule. */
   readonly admin: boolean;
   readonly automatedMates: number | null;
-  readonly made: Pick<HqScheduleView, "rule"> | null | undefined;
+  readonly made: ReturnType<typeof useScheduleAsk>["made"];
   readonly press: SchedulePress;
   readonly setAside: boolean;
   readonly onCreate: () => void;
@@ -237,25 +242,29 @@ export function ScheduleAskCardView({
   const named = typeof project === "string" && project !== "" ? project : undefined;
   const noMates = automatedMates === 0;
   const state: AskState =
-    made !== null && made !== undefined
-      ? { kind: "done", words: `Scheduled · ${scheduleLine(made.rule)}`, told: null }
-      : setAside
-        ? { kind: "notNow", words: "Not now" }
-        : project === null
-          ? {
-              kind: "failed",
-              words: `${name} is in no project, so no automated Mates can run this.`,
-            }
-          : !admin
-            ? {
-                kind: "othersToAnswer",
-                words: `Only an Owner or Admin can add a schedule to ${named ?? "this project"}.`,
-              }
-            : press.kind === "refused"
-              ? { kind: "failed", words: press.words }
-              : press.kind === "working"
-                ? { kind: "working", words: "Creating…", pressed: "main" }
-                : { kind: "waiting" };
+    made === "deleted"
+      ? { kind: "notNow", words: "Schedule deleted" }
+      : made === "created"
+        ? { kind: "done", words: "Schedule created", told: null }
+        : made !== null && made !== undefined
+          ? { kind: "done", words: `Scheduled · ${scheduleLine(made.rule)}`, told: null }
+          : setAside
+            ? { kind: "notNow", words: "Not now" }
+            : project === null
+              ? {
+                  kind: "failed",
+                  words: `${name} is in no project, so no automated Mates can run this.`,
+                }
+              : !admin
+                ? {
+                    kind: "othersToAnswer",
+                    words: `Only an Owner or Admin can add a schedule to ${named ?? "this project"}.`,
+                  }
+                : press.kind === "refused"
+                  ? { kind: "failed", words: press.words }
+                  : press.kind === "working"
+                    ? { kind: "working", words: "Creating…", pressed: "main" }
+                    : { kind: "waiting" };
   const live =
     state.kind === "waiting" ||
     state.kind === "working" ||
@@ -278,7 +287,13 @@ export function ScheduleAskCardView({
       footer={
         <AskFooter
           action={
-            state.kind === "done" ? (
+            made === "created" ? undefined : made === "deleted" ? (
+              admin ? (
+                <Button onClick={onEdit} size="md" variant="secondary">
+                  Set up again…
+                </Button>
+              ) : undefined
+            ) : state.kind === "done" ? (
               <InlineButton onClick={onOpenAutomation}>Open in Automation</InlineButton>
             ) : state.kind === "failed" && press.kind === "refused" ? (
               <Button onClick={onCreate} size="md" variant="secondary">

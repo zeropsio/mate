@@ -1651,12 +1651,21 @@ const SCHEDULE_ASK = agentCard(
 )!;
 const SCHEDULE_REQUEST = scheduleAskRequest(SCHEDULE_ASK, "Europe/Prague");
 
-type ScheduleAskState = "ready" | "none" | "working" | "made" | "refused" | "member" | "notNow";
+type ScheduleAskState =
+  | "ready"
+  | "none"
+  | "working"
+  | "made"
+  | "deleted"
+  | "refused"
+  | "member"
+  | "notNow";
 const SCHEDULE_ASK_STATES: ReadonlyArray<readonly [ScheduleAskState, string]> = [
   ["ready", "Waiting"],
   ["none", "No automated Mates"],
   ["working", "Creating"],
   ["made", "Created"],
+  ["deleted", "Deleted since"],
   ["refused", "Refused"],
   ["member", "Not an Admin"],
   ["notNow", "Not now"],
@@ -1691,7 +1700,13 @@ function ScheduleSetUp() {
         admin={state !== "member"}
         ask={SCHEDULE_ASK}
         automatedMates={state === "none" ? 0 : 2}
-        made={state === "made" ? { rule: SCHEDULE_REQUEST.rule } : undefined}
+        made={
+          state === "made"
+            ? { rule: SCHEDULE_REQUEST.rule }
+            : state === "deleted"
+              ? "deleted"
+              : undefined
+        }
         mate={MATE}
         onAddAutomatedMates={() => undefined}
         onCreate={() => undefined}

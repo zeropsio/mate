@@ -83,10 +83,36 @@ it("AK-SCHEDULE: A card uses its own answer until the refreshed list says which 
     ],
     [{ ...known, held: [other, edited] }, done, "listed", edited, idle],
   ] as const) {
-    expect(scheduleAskStanding(request, { setting, action, revealed: null })).toEqual({
+    const asked = { answered: false, lists: true };
+    expect(scheduleAskStanding(request, { setting, action, revealed: null }, asked)).toEqual({
       word,
       made,
       press,
     });
   }
+});
+
+// witness: apps/web/src/components/ask/scheduleAsk.logic.ts | return answered ? standing("deleted", "deleted") : standing("absent", undefined); → return standing("absent", undefined);
+it("AK-SCHEDULEEND: An answered schedule ask reads as deleted once HQ lists no schedule of its name, and as created to a person HQ lists no schedules to; until HQ answered both, and where it did not list them, nothing is claimed; breaks: a deleted schedule's card asks again as if nobody had answered it, or a standing one reads as deleted", () => {
+  const request = requestOf({ every: "day", at: "08:00" })!;
+  const held = { ...request, id: "a", nextAt: null };
+  const known = { state: "known", stale: false, checking: false } as const;
+  const word = (
+    setting: Parameters<typeof scheduleAskStanding>[1]["setting"],
+    answered: boolean | null,
+    lists = true,
+  ) =>
+    scheduleAskStanding(
+      request,
+      { setting, action: { kind: "idle" }, revealed: null },
+      { answered, lists },
+    ).word;
+  expect(word({ ...known, held: [held] }, true)).toBe("listed");
+  expect(word({ ...known, held: [] }, true)).toBe("deleted");
+  expect(word({ ...known, held: [] }, false)).toBe("absent");
+  expect(word({ ...known, held: [] }, null)).toBe("not-known");
+  expect(word({ ...known, held: [], stale: true }, true)).toBe("not-known");
+  expect(word({ state: "reading" }, true)).toBe("not-known");
+  expect(word({ state: "withheld" }, true, false)).toBe("created");
+  expect(word({ state: "withheld" }, false, false)).toBe("not-known");
 });

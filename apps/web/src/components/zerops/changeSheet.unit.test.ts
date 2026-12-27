@@ -213,6 +213,9 @@ it("MN-SHEETCLASH: A Draft that clashes with the merged code says so in its shee
   expect(notes(["web"], ["web"], mate, "taken")).toEqual([
     "It clashes with the merged code. Wren is bringing in the merged code.",
   ]);
+  expect(notes(["web"], ["web"], { ...mate, waitsAnswer: true }, "taken")).toEqual([
+    "It clashes with the merged code. Wren waits for an answer.",
+  ]);
   expect(notes(["web"], ["web"], mate, "waiting")).toEqual([
     "It clashes with the merged code. Wren brings in the merged code once it picks this up.",
   ]);

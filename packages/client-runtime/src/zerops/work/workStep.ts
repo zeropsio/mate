@@ -127,17 +127,20 @@ export function copyStanding(change: {
 
 /**
  * Whose turn a change's clash with main is, by HQ's next move (HQ's protocol, _A current
- * conflict_): its Mate's while that move is its `merge-main`, `mate-away` while HQ's notice of it
+ * conflict_): its Mate's while that move is its `merge-main`, `mate-asks` while that Mate waits for a
+ * person's answer about it, `mate-away` while HQ's notice of it
  * (on the accepted version's conflict, else on the Draft's clash) still waits for the Mate to take
  * it; the people HQ names for the move; else nobody's. The one reading every surface that says a
  * clash takes.
  */
-export type ClashTurn = "mate" | "mate-away" | "people" | "nobody";
+export type ClashTurn = "mate" | "mate-asks" | "mate-away" | "people" | "nobody";
+
+type NextTurn = Pick<NonNullable<HqChange["next"]>, "who" | "move" | "waitsAnswer">;
 
 type ClashSide = { readonly kind: string; readonly notice?: string; readonly note?: string };
 
 export function clashTurn(change: {
-  readonly next?: Pick<NonNullable<HqChange["next"]>, "who" | "move"> | null | undefined;
+  readonly next?: NextTurn | null | undefined;
   readonly standing?:
     | {
         readonly change?: ClashSide | null | undefined;
@@ -148,6 +151,7 @@ export function clashTurn(change: {
 }): ClashTurn {
   const who = change.next?.who;
   if (who === "mate" && change.next?.move === "merge-main") {
+    if (change.next.waitsAnswer === true) return "mate-asks";
     const { change: moved, draft } = change.standing ?? {};
     const notice =
       draft?.note === CLASHES_WITH_MAIN
@@ -163,11 +167,9 @@ export function clashTurn(change: {
 }
 
 /** Whose turn an accepted change is whose GitHub branch has commits its Mate lacks, by HQ's next move. */
-export function githubTurn(
-  next: Pick<NonNullable<HqChange["next"]>, "who" | "move"> | null | undefined,
-): GithubTurn | undefined {
+export function githubTurn(next: NextTurn | null | undefined): GithubTurn | undefined {
   if (next?.move === "wait-mate") return "update";
-  if (next?.who === "mate") return "mate";
+  if (next?.who === "mate") return next.waitsAnswer === true ? "mate-asks" : "mate";
   return next?.move === "review" ? "people" : undefined;
 }
 
@@ -1196,7 +1198,8 @@ export function workStep(row: WorkStepRow, reader: WorkStepReader): WorkStep {
     }
     if (change?.kind === "sending") {
       // Its Mate repairs a clash whatever GitHub's branch holds.
-      if (clashTurn(evidence ?? {}) === "mate") return clash();
+      const turn = clashTurn(evidence ?? {});
+      if (turn === "mate" || turn === "mate-asks") return clash();
       return cell(
         "C7",
         {
