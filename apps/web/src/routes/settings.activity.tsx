@@ -3,7 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { ActivitySettings } from "../components/settings/ActivitySettings";
 import { activitySearch } from "../components/settings/activitySettings.logic";
 
-function ActivityPage() {
+function ActivityRouteView() {
   const { show = "people" } = Route.useSearch();
   const navigate = Route.useNavigate();
   return (
@@ -18,5 +18,5 @@ function ActivityPage() {
 
 export const Route = createFileRoute("/settings/activity")({
   validateSearch: activitySearch,
-  component: ActivityPage,
+  component: ActivityRouteView,
 });
