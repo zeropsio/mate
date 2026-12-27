@@ -3,17 +3,14 @@ import { expect, it } from "vite-plus/test";
 import { createDesignSession } from "../designSession";
 import type { DesignSource } from "../source";
 
-const HOME = `<title>Home</title>\n<body>\n  <h1>Plants that stay</h1>\n</body>\n`;
+const HOME = `<title>Home</title>\n<meta name="viewport" content="width=390" />\n<body>\n  <h1>Plants that stay</h1>\n</body>\n`;
 
 const source: DesignSource = {
   path: "app/design/shop",
   state: "live",
   files: new Map(
     [
-      {
-        file: "design.json",
-        text: JSON.stringify({ screens: { "home.html": { x: 0, y: 0, width: 390 } } }),
-      },
+      { file: "design.json", text: "{}" },
       { file: "home.html", text: HOME },
     ].map((file) => [file.file, { ...file, revision: "r0" }]),
   ),

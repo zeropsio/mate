@@ -2524,10 +2524,12 @@ it("DG-WORDSSTAND: What a person changed after an agent last saw the page (its o
     by: ana,
   };
   const page = fileNow(FILE, wrote, [typed.step]).file!;
-  // Its next write, from its generator: the headline broken anew, and restyled.
-  const after = pageOf("A floating<br />sauna", "hero big");
-  const said = fewestChanges(FILE, [wrote], after, { seat: "juno", clock: 18 }).ops;
+  // Its next write, from its generator: other words, broken in two, and restyled.
+  const after = pageOf("Warm water<br />all year", "hero big");
   const left = (saw: number) => {
+    // A write is made on the page its writer last saw.
+    const on = saw < typed.step.clock ? wrote : page;
+    const said = fewestChanges(FILE, [on], after, { seat: "juno", clock: 18 }).ops;
     const ops = theirsStand({ file: FILE, page, steps: [typed], after, said, saw });
     return /<h1[\s\S]*?<\/h1>/.exec(
       fileNow(FILE, page, [{ seat: "juno", clock: 18, file: FILE, ops }]).file!.text,
@@ -2535,7 +2537,7 @@ it("DG-WORDSSTAND: What a person changed after an agent last saw the page (its o
   };
   assert.strictEqual(left(14), '<h1 class="hero big">Six seats</h1>');
   // It read the page after her words: its own stand.
-  assert.strictEqual(left(17), '<h1 class="hero big">A floating<br />sauna</h1>');
+  assert.strictEqual(left(17), '<h1 class="hero big">Warm water<br />all year</h1>');
 });
 
 // witness: apps/server/src/zerops/design/designSteps.ts | rest.every((other) => other.has(key)) ? [one] : [] → []
