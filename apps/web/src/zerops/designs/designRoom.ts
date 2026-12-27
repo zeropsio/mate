@@ -65,6 +65,14 @@ export function pointerSaid(
   return { s, x: newest.x, y: newest.y, t: newest.t, ...(q.length === 0 ? {} : { q }) };
 }
 
+/**
+ * A box a person draws out with their pointer, from where they pressed (this point) to where
+ * the pointer is: `m` choosing what it covers, `d` drawing a frame or a shape, `o` an ellipse.
+ */
+export interface RoomBox extends RoomPoint {
+  readonly k: "m" | "d" | "o";
+}
+
 /** What a person looks at: the middle of their canvas's free room, on a screen, and their zoom. */
 export interface RoomView extends RoomPoint {
   readonly z: number;
@@ -127,6 +135,8 @@ export interface RoomHere {
   readonly typing?: RoomTyping | null;
   /** What they drag while it goes: the others see it travel before the change arrives. */
   readonly drag?: RoomCarry | null;
+  /** The box they draw out while they draw it. */
+  readonly box?: RoomBox | null;
 }
 
 /** The Mate a seat is at, as its face shows it. */
@@ -313,6 +323,12 @@ function readPointer(value: unknown): RoomPointer | null {
   return path === null || path.length === 0 ? { ...point, t } : { ...point, t, q: path };
 }
 
+function readBox(value: unknown): RoomBox | null {
+  const point = readPoint(value);
+  const k = isRecord(value) ? value.k : null;
+  return point === null || (k !== "m" && k !== "d" && k !== "o") ? null : { ...point, k };
+}
+
 function readView(value: unknown): RoomView | null {
   const point = readPoint(value);
   const z = isRecord(value) ? number(value.z) : null;
@@ -372,5 +388,7 @@ export function readHere(value: Readonly<Record<string, unknown>>): RoomHere {
   if (typing) here.typing = typing;
   const drag = readCarry(value.drag);
   if (drag) here.drag = drag;
+  const box = readBox(value.box);
+  if (box) here.box = box;
   return here;
 }

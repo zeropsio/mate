@@ -1,8 +1,10 @@
 /**
  * The others on the canvas, through the design's room (`DesignRoom`): each person's pointer with
  * their name, what they selected (a thin outline in their colour) and the text they type in ("Mira
- * is typing here", on the element, before anyone's words are at stake). It says the person's own
- * the same way: the pointer while it moves over a screen, the selection and the text being typed.
+ * is typing here", on the element, before anyone's words are at stake), what they drag and the
+ * box they draw out, both riding their pointer as it plays here (`personHand`). It says the
+ * person's own the same way: the pointer and its path wherever it moves on the canvas, the
+ * selection, the text being typed, what is dragged or drawn out.
  * Never oneself; nothing is kept. The other Mates' hands come as each Mate tells them to the room
  * (`useMatesDrawing`), and are drawn as the canvas's own hands are.
  */
@@ -42,7 +44,7 @@ import { personMark } from "~/components/zerops/primitives/person.logic";
 import { prefersReducedMotion } from "~/lib/reducedMotion";
 
 import { BarGiveWay, FACES_FOLDED } from "../canvas/barGiveWay";
-import { toWorld, worldBox, worldPoint } from "../canvas/geometry";
+import { boxBetween, toWorld, worldBox, worldPoint } from "../canvas/geometry";
 import {
   screenBox,
   useDesignSession,
@@ -400,7 +402,7 @@ export function useSayHere(room: DesignRoom | undefined, stage: HTMLElement | nu
     };
   }, [tell, store]);
 
-  // What is dragged, by how far, while it goes.
+  // What is dragged, by how far, while it goes; the box drawn out, from where it was pressed.
   useEffect(() => {
     if (!tell) return;
     let was = store.getState().drag;
@@ -408,7 +410,21 @@ export function useSayHere(room: DesignRoom | undefined, stage: HTMLElement | nu
       if (state.drag === was) return;
       was = state.drag;
       const drag = state.drag;
+      const from = drag?.kind === "marquee" || drag?.kind === "draw" ? drag.from : null;
+      const corner = from === null ? null : onScreen(store, from.x, from.y);
       tell.want({
+        box:
+          corner === null
+            ? null
+            : {
+                ...corner,
+                k:
+                  drag?.kind === "marquee"
+                    ? "m"
+                    : drag?.kind === "draw" && drag.tool === "ellipse"
+                      ? "o"
+                      : "d",
+              },
         drag:
           drag?.kind === "move"
             ? {
@@ -950,6 +966,40 @@ function HeldBy({
 }
 
 /**
+ * The box a person draws out, from where they pressed to their pointer as it plays here: it
+ * grows with their hand, frame by frame, and goes as they let go.
+ */
+function PersonBox({ person }: { readonly person: RoomPerson }) {
+  const store = useDesignSessionStore();
+  const hand = use(HandsContext)(person.id);
+  const box = person.here.box ?? null;
+  const shape = useRef<HTMLDivElement>(null);
+  const s = box?.s;
+  const x = box?.x;
+  const y = box?.y;
+  useEffect(() => {
+    if (s === undefined || x === undefined || y === undefined) return;
+    const corner = worldOf(store, { s, x, y });
+    const draw = (at: { x: number; y: number } | null) => {
+      const element = shape.current;
+      if (!element) return;
+      element.style.visibility = corner && at ? "visible" : "hidden";
+      if (corner && at) Object.assign(element.style, worldBox(boxBetween(corner, at)));
+    };
+    draw(hand.at());
+    return hand.listen(draw);
+  }, [hand, s, x, y, store]);
+  if (!box) return null;
+  return (
+    <div
+      className={`pointer-events-none invisible absolute top-0 left-0 border border-person-to bg-person-to/8 ${box.k === "o" ? "rounded-full" : ""}`}
+      ref={shape}
+      style={{ "--person-hue": personHue(person) } as CSSProperties}
+    />
+  );
+}
+
+/**
  * What a person holds: an outline in their colour, the pointer's, never the blue of one's own
  * choice, and their name on it; the text they type, named on it.
  */
@@ -1052,6 +1102,9 @@ export const RoomMarks = memo(function RoomMarks({
           lane={held.get(person.id) ?? 0}
           person={person}
         />
+      ))}
+      {people.map((person) => (
+        <PersonBox key={`box-${person.id}`} person={person} />
       ))}
       {people.map((person) => (
         <PersonPointer
