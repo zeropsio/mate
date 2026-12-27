@@ -315,15 +315,20 @@ export function selectAll(store: DesignSessionStore) {
   session.select({ kind: "screens", screens: session.screens });
 }
 
-/** Escape: out of a held tool, a drawing tool, a crop, then one level up, then nothing. */
-export function goOut(store: DesignSessionStore) {
+/** Escape: out of a held tool, a drawing tool, a crop, then nothing is chosen, as in Figma. */
+export function letGo(store: DesignSessionStore) {
   const session = store.getState();
   if (session.heldTool) session.holdTool(null);
   if (session.tool !== "move") {
     session.setTool("move");
     return;
   }
-  if (endCrop(store)) return;
+  if (!endCrop(store)) session.select(NOTHING_SELECTED);
+}
+
+/** ⇧Enter: what holds the selection, a level at a time, then its page. */
+export function goOut(store: DesignSessionStore) {
+  const session = store.getState();
   const selection = session.selection;
   if (selection.kind === "nodes") {
     const tree = session.tree(selection.screen);
@@ -348,9 +353,7 @@ export function goOut(store: DesignSessionStore) {
     if (!tree || !parent || parent === tree.body) {
       session.select({ kind: "screens", screens: [selection.screen] });
     } else session.select({ kind: "nodes", screen: selection.screen, nodes: [parent] });
-    return;
   }
-  session.select(NOTHING_SELECTED);
 }
 
 /** Enter: into what is selected; words start typing. */
@@ -2394,9 +2397,17 @@ export const CANVAS_ACTS: ReadonlyArray<CanvasAct> = [
     id: "go-out",
     name: "Select its parent",
     group: "Edit",
-    keys: "⎋",
+    keys: "⇧↵",
     can: always,
     run: (store) => goOut(store),
+  },
+  {
+    id: "let-go",
+    name: "Select nothing",
+    group: "Edit",
+    keys: "⎋",
+    can: always,
+    run: (store) => letGo(store),
   },
   {
     id: "select-next",

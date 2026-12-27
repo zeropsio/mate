@@ -146,7 +146,7 @@ export const HELD_KEYS: ReadonlyArray<{
  * or ⌃: tidy up's ⌃⌥T arrives there.
  */
 export function actForKey({ code, meta, ctrl = false, shift, alt }: CanvasKey): string | null {
-  if (code === "Escape") return "go-out";
+  if (code === "Escape") return "let-go";
   if (code === "Enter" && !meta) return shift ? "go-out" : "go-in";
   // With nothing selected the canvas leaves Tab to the browser, so nobody is held in it.
   if (code === "Tab" && !meta && !alt) return shift ? "select-previous" : "select-next";

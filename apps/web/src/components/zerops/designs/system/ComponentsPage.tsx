@@ -286,7 +286,7 @@ export function ComponentsPage() {
         ],
       },
     });
-    // What was put in is chosen on the canvas: its keys go there too (⎋ goes to its parent, 2.22).
+    // What was put in is chosen on the canvas: its keys go there too (⎋ lets go of it).
     focusCanvas(store);
   };
 
