@@ -2205,9 +2205,9 @@ const keptBehind = () => {
 };
 
 const dropShown = (w: CrewWorld): CrewCommand => {
-  const [copy] = keptCopiesOf(w);
-  if (copy === undefined) throw new Error("no kept copy is shown");
-  const { id: row, handle, at, files, commits } = copy;
+  const copies = keptCopiesOf(w);
+  expect(copies.map(({ handle }) => handle)).toEqual(["bob"]);
+  const { id: row, handle, at, files, commits } = copies[0]!;
   return { _tag: "copyDrop", handle, row, at, files, commits };
 };
 
