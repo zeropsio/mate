@@ -51,11 +51,14 @@ const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
 
 /**
  * A field as this window writes it over what another window of the browser may have written
- * since: of a map, the entries this window changed (`mine` against what it last read or wrote,
- * `was`) over the rest as stored now (`disk`), an entry it took away gone; anything else whole.
+ * since: only what this window changed (`mine` against what it last read or held, `was`) is its
+ * own to write, over what is stored now (`disk`). Of a map, each entry so, one taken away gone;
+ * any other value whole, or as stored where this window left it as it was.
  */
 export function withOwnChanges(was: unknown, mine: unknown, disk: unknown): unknown {
-  if (!isRecord(mine) || !isRecord(disk)) return mine;
+  if (disk === undefined) return mine;
+  if (!isRecord(mine) || !isRecord(disk))
+    return JSON.stringify(was) === JSON.stringify(mine) ? disk : mine;
   const known = isRecord(was) ? was : {};
   const next: Record<string, unknown> = { ...disk };
   for (const entry of new Set([...Object.keys(known), ...Object.keys(mine)])) {

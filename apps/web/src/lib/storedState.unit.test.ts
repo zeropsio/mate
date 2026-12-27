@@ -278,8 +278,8 @@ it("WL27: A saved field with different wire and memory types comes back in its m
   expect(reopened.getState().width).toBe(360);
 });
 
-// witness: apps/web/src/lib/storedState.ts |   if (!isRecord(mine) || !isRecord(disk)) return mine; →   return mine;
-it("WL-TWOWINDOWS: Two windows of one browser keep each other's entries: a write changes only the conversations this window changed, an entry removed here stays removed, and a field that is no map is the last window's; breaks: Ana reloads the window of one Mate and it opens another conversation than she left, as the other window put its old copy back", async () => {
+// witness: apps/web/src/lib/storedState.ts |     return JSON.stringify(was) === JSON.stringify(mine) ? disk : mine; →     return mine;
+it("WL-TWOWINDOWS: Two windows of one browser keep each other's entries: a write changes only the conversations this window changed, an entry removed here stays removed, and a value that is no map is written only by the window that changed it; breaks: Ana reloads the window of one Mate and it opens another conversation than she left, as the other window put its old copy back", async () => {
   save({ map: { a: { open: true } }, mode: "auto" });
   const one = createLayout();
   const two = createLayout();
@@ -296,13 +296,20 @@ it("WL-TWOWINDOWS: Two windows of one browser keep each other's entries: a write
   two.setState({ map: { ...two.getState().map, c: { open: true } } });
   expect(disk().map).toEqual({ b: { open: true }, c: { open: true } });
 
-  one.setState({ mode: "manual" });
-  two.setState({ mode: "auto" });
-  expect(disk().mode).toBe("auto");
+  // A value that is no map is written only by the window that changed it.
+  one.setState({ label: "one's" });
+  two.setState({ map: { ...two.getState().map, d: { open: true } } });
+  expect(disk().label).toBe("one's");
+  two.setState({ label: "two's" });
+  expect(disk().label).toBe("two's");
 
   // A reload reads what each window left.
   await closeAccountLifetime();
   const reloaded = createLayout();
   openAccountLifetime(OWNER);
-  expect(reloaded.getState().map).toEqual({ b: { open: true }, c: { open: true } });
+  expect(reloaded.getState().map).toEqual({
+    b: { open: true },
+    c: { open: true },
+    d: { open: true },
+  });
 });
