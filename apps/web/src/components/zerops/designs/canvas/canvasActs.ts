@@ -487,18 +487,21 @@ export function order(
   const parent = nodes && tree ? tree.nodes.get(nodes.nodes[0]!)?.parent : null;
   if (!nodes || !tree || !parent) return;
   const children = tree.nodes.get(parent)?.children ?? [];
-  const indexes = nodes.nodes.map((n) => children.indexOf(n)).filter((i) => i >= 0);
-  if (indexes.length === 0) return;
-  const first = Math.min(...indexes);
-  const last = Math.max(...indexes);
+  // Moved among its sibling elements: the words and spaces between them take no place of their
+  // own, so the frontmost brought forward (or the backmost back) goes nowhere, and makes no step.
+  const elements = children.filter((child) => tree.nodes.get(child)?.tag);
+  const at = nodes.nodes.map((n) => elements.indexOf(n)).filter((i) => i >= 0);
+  if (at.length === 0) return;
+  const first = Math.min(...at);
+  const last = Math.max(...at);
+  if (step > 0 ? last === elements.length - 1 : first === 0) return;
   const index = toEnd
     ? step > 0
       ? children.length
       : 0
     : step > 0
-      ? Math.min(children.length, last + 1 + places)
-      : Math.max(0, first - places);
-  if (!toEnd && (step > 0 ? last === children.length - 1 : first === 0)) return;
+      ? children.indexOf(elements[Math.min(elements.length - 1, last + places)]!) + 1
+      : children.indexOf(elements[Math.max(0, first - places)]!);
   const done = session.edit(nodes.screen, { kind: "move", nodes: nodes.nodes, parent, index }, run);
   // A copy moved past the twin it was made from leaves the page's words as they were: what is
   // chosen still goes where it went, so the next arrow moves it on.
