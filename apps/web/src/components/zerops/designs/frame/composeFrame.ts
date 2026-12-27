@@ -8,6 +8,7 @@ import { useShallow } from "zustand/react/shallow";
 import {
   composeScreen,
   type ComposedScreen,
+  type ComposeInput,
   type ComposeTailwind,
 } from "@t3tools/shared/design/compose";
 import { designFileKind } from "@t3tools/shared/design/format";
@@ -190,8 +191,11 @@ export const composeFrame = (
   tailwind: ComposeTailwind,
   built: string | undefined,
   shown: ShownAs,
+  /** What a worker's page loads that the app read for it, written in as bytes (`pageBytes`). */
+  bytes?: ComposeInput["bytes"],
 ): ComposedScreen =>
   composeScreen({
+    ...(bytes === undefined ? {} : { bytes }),
     text,
     design: inputs.design,
     library: inputs.library,

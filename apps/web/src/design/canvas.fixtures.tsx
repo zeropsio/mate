@@ -821,6 +821,22 @@ function tidiedFiles(): Record<string, string> {
  * The six screens with a theme that takes its two faces from another site, as nearly every design a
  * Mate draws does: Fraunces for its headings, Figtree for the rest.
  */
+/** Each page with the photo at its top; the files as they are without one. */
+const withPhoto = (files: Record<string, string>, photo: string | null): Record<string, string> =>
+  photo === null
+    ? files
+    : Object.fromEntries(
+        Object.entries(files).map(([file, text]) => [
+          file,
+          file.endsWith(".html")
+            ? text.replace(
+                /(<body[^>]*>)/u,
+                `$1\n  <img src="${photo.replaceAll('"', "&quot;")}" alt="" class="block h-64 w-full object-cover">`,
+              )
+            : text,
+        ]),
+      );
+
 function fontsFiles(): Record<string, string> {
   const theme = DESIGN_FILES["theme.css"]!.replace(
     /--font-display:[^;]*;/u,
@@ -1557,11 +1573,12 @@ export function canvasScene(kind: CanvasSceneKind): DesignCanvasProps {
       if (kind === "selected" || kind === "several" || kind === "words") select(store);
       if (kind === "slow") slow(store);
       if (kind === "opening" && !answered) {
-        const after = Number(
-          new URLSearchParams(globalThis.location?.search ?? "").get("answer") ?? "900",
-        );
+        const asked = new URLSearchParams(globalThis.location?.search ?? "");
+        const after = Number(asked.get("answer") ?? "900");
+        // `?photo=`: a photo from another site at the top of every page, as real designs have.
+        const photo = asked.get("photo");
         setTimeout(() => {
-          files = memoryFiles({ ...fontsFiles(), "design.json": ROWS_MANIFEST });
+          files = memoryFiles(withPhoto({ ...fontsFiles(), "design.json": ROWS_MANIFEST }, photo));
           answered = true;
           session?.getState().sync(sourceNow());
         }, after);

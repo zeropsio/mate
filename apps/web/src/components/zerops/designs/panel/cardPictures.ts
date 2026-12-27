@@ -18,7 +18,9 @@ import {
   pageContentKey,
   pagePicture,
 } from "../stage/pagePictures";
+import { pageBytes } from "../stage/ownPictures";
 import { makeWorker } from "../stage/stills";
+import { onAccountLifetimeClose } from "~/zerops/accountLifetime";
 
 /**
  * How many unseen frames draw the cards' pages at once: three filled a screen of cards no later than
@@ -27,6 +29,8 @@ import { makeWorker } from "../stage/stills";
 const WORKERS = 3;
 /** A card's page is drawn this wide at most: enough for its sheet, sharp on a dense screen. */
 const CARD_WIDTH = 480;
+/** The longest a card's page waits for what it names from other addresses before a frame reads it. */
+const BYTES_WAIT_MS = 4000;
 /** How long a picture replaced stays readable: past the fade of the one that took its place. */
 const GONE_AFTER_MS = 1000;
 /** How long the frames stay once nothing is asked: a list at rest holds none. */
@@ -47,6 +51,13 @@ interface Ask {
 export type CardDesign = Pick<DesignSource, "files" | "assets" | "library">;
 
 const asked: Ask[] = [];
+/** What the list's pages name from other addresses, read once; the account's alone. */
+let listBytes = pageBytes();
+let firstSent = false;
+onAccountLifetimeClose(() => {
+  listBytes = pageBytes();
+  firstSent = false;
+});
 let workers: Array<ReturnType<typeof makeWorker>> = [];
 let busy = 0;
 let rest: ReturnType<typeof setTimeout> | undefined;
@@ -100,7 +111,16 @@ async function draw(worker: ReturnType<typeof makeWorker>, ask: Ask): Promise<vo
   let picture: Blob | null = null;
   try {
     const inputs = composeInputsOf(ask.design);
-    const composed = composeFrame(ask.text, inputs, ask.tailwind, undefined, SHOWN_AS_DESIGNED);
+    // What the page names from other addresses goes in as bytes the list read once.
+    // The list's first page goes as today, its frame reading what it names itself while the list
+    // reads it for the pages after (`stills.ts`'s `waitFor`).
+    const composed = await listBytes.inline(
+      (bytes) => composeFrame(ask.text, inputs, ask.tailwind, undefined, SHOWN_AS_DESIGNED, bytes),
+      firstSent ? BYTES_WAIT_MS : 0,
+    );
+    firstSent = true;
+    // Its card went while what it names was read: nothing is drawn for it.
+    if (ask.gone) return;
     const width = Math.min(CARD_WIDTH, ask.pageWidth);
     const drawn = await worker.draw(screen, composed, ask.pageWidth, width, Promise.resolve([]));
     if (drawn === "again" || drawn === null) {

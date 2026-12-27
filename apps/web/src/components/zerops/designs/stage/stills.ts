@@ -12,7 +12,7 @@
  */
 import { useEffect } from "react";
 
-import type { ComposedScreen, ComposeTailwind } from "@t3tools/shared/design/compose";
+import type { ComposedScreen, ComposeInput, ComposeTailwind } from "@t3tools/shared/design/compose";
 
 import type { DesignSession, DesignSessionStore, FrameStill } from "../designSession";
 import { drawScreen, rasterize } from "../io/exportFrame";
@@ -24,7 +24,7 @@ import {
   type HandedPicture,
   type ToFrame,
 } from "../frame/protocol";
-import { ownPictures } from "./ownPictures";
+import { ownPictures, pageBytes } from "./ownPictures";
 import type { PageStill, PageStills } from "./pageStills";
 import { groundOf, pageTheme } from "./ground";
 import { FAILS_GIVEN_UP, PICTURE_BYTES, stillNeed, stillWidths } from "./stillNeed";
@@ -44,6 +44,11 @@ const REST_MS = 400;
 const PAGE_WAIT_MS = 12_000;
 /** The widest a design's pictures stand while another design is shown in the tab. */
 const HELD_WIDTH = 256;
+/**
+ * The longest a page laid out for its height waits for what it names from other addresses (its
+ * faces set its height): past it the frame reads what is left itself.
+ */
+const LAY_WAIT_MS = 1500;
 /** The longest a page waits for the browser's memory before a frame draws it. */
 const RECALL_WAIT_MS = 120;
 /**
@@ -394,6 +399,7 @@ export function createPageStills(store: DesignSessionStore): PageStillsMaker {
       readonly from: readonly unknown[];
       readonly key: string;
       readonly composed: () => ComposedScreen;
+      readonly composedWith: (bytes: NonNullable<ComposeInput["bytes"]>) => ComposedScreen;
       /** What it is drawn from as one name that outlives the page (`pageContentKey`), asked once. */
       readonly content: () => Promise<string | null>;
     }
@@ -414,6 +420,19 @@ export function createPageStills(store: DesignSessionStore): PageStillsMaker {
   /** Which start the frames belong to: a run from before a stop gives nothing back. */
   let started = 0;
   const own = ownPictures(() => pump());
+  /** What the design's pages name from other addresses, read once for every worker's page. */
+  const bytes = pageBytes();
+  /**
+   * The first page a worker loads goes as today, its frame reading what it names itself while the
+   * app reads it for the pages after: waiting for the app's read first made it stand 140 ms later
+   * on a fast link (harness, five loads); every later page takes what was read.
+   */
+  let firstSent = false;
+  const waitFor = (ms: number) => {
+    if (firstSent) return ms;
+    firstSent = true;
+    return 0;
+  };
   /** A live frame that drew no picture, by the drawing it could not: asked again at the next. */
   const liveMissed = new Map<string, number>();
 
@@ -448,6 +467,9 @@ export function createPageStills(store: DesignSessionStore): PageStillsMaker {
       // Composed when drawn and not kept: a thousand pages' documents held a few hundred MB.
       // With the inputs as they are then: a picture's address renewed since keys no page anew.
       composed: () => composeFrame(text, inputs?.inputs ?? composeInputs, tailwind, built, shown),
+      /** The same, with what it loads that the app read written in (`pageBytes`): a worker's page. */
+      composedWith: (bytes: NonNullable<ComposeInput["bytes"]>) =>
+        composeFrame(text, inputs?.inputs ?? composeInputs, tailwind, built, shown, bytes),
     };
     pages.set(screen, made);
     return made;
@@ -532,9 +554,12 @@ export function createPageStills(store: DesignSessionStore): PageStillsMaker {
       const painter = workers[worker];
       const state = store.getState();
       // A page that hung is let go with its frame, as one being drawn is: the next loads anew.
+      const composed = painter ? await bytes.inline(page.composedWith, waitFor(LAY_WAIT_MS)) : null;
       if (
         painter &&
-        (await painter.lay(screen, page.composed(), pageWidthOf(state, screen))) === null
+        composed !== null &&
+        generation === started &&
+        (await painter.lay(screen, composed, pageWidthOf(state, screen))) === null
       )
         painter.reset();
     } finally {
@@ -767,13 +792,18 @@ export function createPageStills(store: DesignSessionStore): PageStillsMaker {
         made = drawn;
       } else if (painter) {
         const pageWidth = pageWidthOf(state, screen);
-        const drawn = await painter.draw(screen, page.composed(), pageWidth, width, pictures!);
+        // What the page names from other addresses goes in as bytes the app read once.
+        const composed = await bytes.inline(page.composedWith, waitFor(HANDED_WAIT_MS));
+        // Closed meanwhile: nothing is drawn, and it is no failure of the page.
+        const drawn = over()
+          ? undefined
+          : await painter.draw(screen, composed, pageWidth, width, pictures!);
         // A page that hung is let go of with its frame: the next page loads in a new one.
         if (drawn === "again") painter.reset();
         else if (drawn === null) {
           painter.reset();
           failed();
-        } else made = drawn;
+        } else if (drawn !== undefined) made = drawn;
       }
       // A live page that could not draw itself (no HTML-in-Canvas) is pictured the export's way.
       if (live && !made && !drawsItself()) made = await exportStill(state, screen, width);

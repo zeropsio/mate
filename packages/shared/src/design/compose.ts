@@ -97,6 +97,19 @@ export interface ComposeInput {
   readonly built?: string | undefined;
   /** Marks each element with its node id, for the canvas; an export leaves them out. */
   readonly marked: boolean;
+  /**
+   * What the page loads that its host read for it, written in as its bytes instead of its address:
+   * a picture by its address (`data:`), asked of every place the page loads a picture from (an
+   * img's src, a source's src in a picture or a video, a video's poster, an SVG image's href,
+   * url() in its styles) and of nothing else; an imported style sheet by its address, its text
+   * written where it was imported (inside its media query; one under a layer or a supports
+   * condition is never asked). Only absolute http(s) addresses are asked; null leaves one as it
+   * stands. None: every address as it stands.
+   */
+  readonly bytes?: {
+    readonly picture: (address: string) => string | null;
+    readonly sheet: (address: string) => string | null;
+  };
   /** Put at the end of the body as its own script: the canvas's frame runtime. */
   readonly script?: string;
   /** The theme of `theme.css` the page shows (`dark`); none shows the base. */
@@ -238,6 +251,7 @@ export const composeScreen = (input: ComposeInput): ComposedScreen => {
       }
     : fileRoot;
   const resolve = resolver(input.assetUrl);
+  const picture = asBytes(resolve, input.bytes);
   const library = input.library ?? null;
   // A prop set to a variable takes its value in the theme it stands in: the page's, or the one an
   // element around it sets (data-theme). The library's variables come first, the design's own win.
@@ -266,6 +280,7 @@ export const composeScreen = (input: ComposeInput): ComposedScreen => {
     return out ?? around;
   };
   const resolveInLibrary = library === null ? resolve : resolver(library.assetUrl);
+  const pictureInLibrary = asBytes(resolveInLibrary, input.bytes);
 
   // What the page shows before any element chooses: the canvas's theme and its other axes.
   const shown: Chosen = { ...input.showAxes, theme: input.showTheme ?? null };
@@ -295,7 +310,11 @@ export const composeScreen = (input: ComposeInput): ComposedScreen => {
         next.push(child);
         continue;
       }
-      resolveElement(child, own.within === "library" ? resolveInLibrary : resolve);
+      resolveElement(
+        child,
+        own.within === "library" ? resolveInLibrary : resolve,
+        own.within === "library" ? pictureInLibrary : picture,
+      );
       applyEffects(child, effectFilters);
       const id = own.owner ?? idOf.get(child) ?? null;
       const theme = chosenAt(child, own.theme);
@@ -430,7 +449,7 @@ export const composeScreen = (input: ComposeInput): ComposedScreen => {
       theme: chosenAt(bodyElement, shown),
     });
   } else if (bodyElement) {
-    resolveElement(bodyElement, resolve);
+    resolveElement(bodyElement, resolve, picture);
     mark(bodyElement, source.tree.body);
     draw(bodyElement, {
       owner: null,
@@ -457,7 +476,7 @@ export const composeScreen = (input: ComposeInput): ComposedScreen => {
     if (child.tagName === "style") {
       ownStyles.push(child.childNodes.map((node) => (node as TextNode).value ?? "").join(""));
     } else if (child.tagName === "script" || child.tagName === "link") {
-      resolveElement(child, resolve);
+      resolveElement(child, resolve, picture);
       headKept.push(serializeElement(child));
     }
   }
@@ -487,12 +506,12 @@ export const composeScreen = (input: ComposeInput): ComposedScreen => {
   const both = `${libraryTheme}\n${theme}`;
   const written = [
     TAILWIND_IMPORT.test(both) ? null : '@import "tailwindcss";',
-    resolveCss(rulesBelowClasses(libraryTheme), resolveInLibrary).trim() || null,
-    resolveCss(rulesBelowClasses(theme), resolve).trim() || null,
+    resolveCss(rulesBelowClasses(libraryTheme), pictureInLibrary).trim() || null,
+    resolveCss(rulesBelowClasses(theme), picture).trim() || null,
     DARK_VARIANT.test(both)
       ? null
       : '@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));',
-    ...ownStyles.map((css) => resolveCss(takeImports(css), resolve).trim() || null),
+    ...ownStyles.map((css) => resolveCss(takeImports(css), picture).trim() || null),
   ]
     .filter((part): part is string => part !== null)
     .join("\n");
@@ -501,7 +520,14 @@ export const composeScreen = (input: ComposeInput): ComposedScreen => {
   // there: the browser's preload scanner reads a style's imports whatever its type.
   const unimported = written.replace(PLAIN_TAILWIND_IMPORT, "");
   const styles = unimported.includes("@import") ? written : unimported.trim();
-  const plainStyles = imports.map((statement) => resolveCss(statement, resolve)).join("\n");
+  // A sheet the host read stands where it was imported; the imports left come first, as CSS wants.
+  const sheets = imports.map((statement) => sheetWritten(statement, input.bytes));
+  const plainStyles = [
+    ...imports.flatMap((statement, at) =>
+      sheets[at] === null ? [resolveCss(statement, resolve)] : [],
+    ),
+    ...sheets.filter((sheet): sheet is string => sheet !== null),
+  ].join("\n");
 
   const bodyAttributes: Record<string, string> = {};
   for (const attribute of bodyElement?.attrs ?? [])
@@ -639,22 +665,77 @@ const resolver =
 const URL_ATTRIBUTES = new Set(["src", "poster"]);
 const HREF_ELEMENTS = new Set(["image", "use", "link", "feimage"]);
 
-const resolveElement = (element: Element, resolve: (reference: string) => string) => {
+/**
+ * `resolve`s each address an element names; `picture` those it loads as a picture (`picturePlace`),
+ * and the url()s of its styles.
+ */
+const resolveElement = (
+  element: Element,
+  resolve: (reference: string) => string,
+  picture: (reference: string) => string = resolve,
+) => {
   for (const attribute of element.attrs) {
     const name = attribute.name;
-    if (URL_ATTRIBUTES.has(name)) attribute.value = resolve(attribute.value);
+    const way = picturePlace(element, name) ? picture : resolve;
+    if (URL_ATTRIBUTES.has(name)) attribute.value = way(attribute.value);
     else if (name === "srcset") attribute.value = resolveSrcset(attribute.value, resolve);
     else if (name === "href" && HREF_ELEMENTS.has(element.tagName.toLowerCase())) {
-      attribute.value = resolve(attribute.value);
-    } else if (name === "style") attribute.value = resolveCss(attribute.value, resolve);
+      attribute.value = way(attribute.value);
+    } else if (name === "style") attribute.value = resolveCss(attribute.value, picture);
     else if (name === "class") attribute.value = resolveClassUrls(attribute.value, resolve);
   }
   if (element.tagName === "style") {
     for (const child of element.childNodes) {
       if (child.nodeName === "#text")
-        (child as TextNode).value = resolveCss((child as TextNode).value, resolve);
+        (child as TextNode).value = resolveCss((child as TextNode).value, picture);
     }
   }
+};
+
+/**
+ * Whether an element loads what its attribute names as a picture: an img's src, a source's src in
+ * a picture or a video, a video's poster, an SVG image's href. A link, a script or a frame never.
+ */
+const picturePlace = (element: Element, attribute: string): boolean => {
+  const tag = element.tagName.toLowerCase();
+  const parent =
+    element.parentNode !== null && isElement(element.parentNode)
+      ? element.parentNode.tagName.toLowerCase()
+      : null;
+  if (attribute === "src")
+    return tag === "img" || (tag === "source" && (parent === "picture" || parent === "video"));
+  if (attribute === "poster") return tag === "video";
+  if (attribute === "href") return tag === "image";
+  return false;
+};
+
+/** A reference resolved, then written in as bytes where the host read them (`ComposeInput.bytes`). */
+const asBytes =
+  (resolve: (reference: string) => string, bytes: ComposeInput["bytes"]) =>
+  (reference: string): string => {
+    const address = resolve(reference);
+    if (bytes === undefined || !/^https?:\/\//iu.test(address.trim())) return address;
+    return bytes.picture(address.trim()) ?? address;
+  };
+
+/**
+ * An `@import` written as the sheet's text the host read for it, inside its media query; null to
+ * keep the import: none read, or one under a layer or a supports condition, which stays the
+ * browser's to apply.
+ */
+const sheetWritten = (statement: string, bytes: ComposeInput["bytes"]): string | null => {
+  if (bytes === undefined) return null;
+  const found =
+    /^@import\s+(?:url\(\s*(['"]?)([^'")]+?)\1\s*\)|(['"])([^'"]+)\3)\s*([^;]*);?$/iu.exec(
+      statement.trim(),
+    );
+  const address = (found?.[2] ?? found?.[4] ?? "").trim();
+  const condition = (found?.[5] ?? "").trim();
+  if (!/^https?:\/\//iu.test(address) || /^layer\b|\bsupports\s*\(/iu.test(condition)) return null;
+  const css = bytes.sheet(address);
+  if (css === null) return null;
+  if (condition === "") return css;
+  return `@media ${condition} {\n${css}\n}`;
 };
 
 const resolveSrcset = (value: string, resolve: (reference: string) => string) =>
