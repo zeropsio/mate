@@ -19,6 +19,9 @@ import { countWords } from "@t3tools/shared/listWords";
 import type { EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
 import {
   browserCheckCaption,
+  browserChecks,
+  type BrowserChecks,
+  type BrowserTakeState,
   browserPageWords,
   type ZeropsOperation,
 } from "@t3tools/client-runtime/zerops/model";
@@ -41,12 +44,10 @@ import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import {
   browserCheckDevice,
   browserCheckFailure,
-  browserTakeState,
   formatWorkDuration,
   TAKE_ASPECT,
   type BrowserDevice,
   type BrowserStripModel,
-  type BrowserTakeState,
 } from "./conversation.logic";
 import { usePanelDraws } from "./conversationWatch";
 import type { ExpandedImagePreview } from "./ExpandedImagePreview";
@@ -99,6 +100,7 @@ const TAKE_FRAME: Record<BrowserTakeState, string> = {
   retried: "border-status-attention",
   failed: "border-status-failed",
   unfinished: "border-border",
+  "not-known": "border-border",
 };
 
 /** A take's thumbnail in the list of takes, in its device's shape. */
@@ -225,9 +227,9 @@ export function BrowserStrip({
   const readOnStage = stageSrc === undefined && onStage.phase !== "running";
   const staged = running || stageSrc !== undefined || readOnStage;
   const caption = browserCheckCaption(onStage);
-  const stageState = browserTakeState(onStage, strip.checks);
+  const checks = browserChecks(strip.checks);
+  const stageState = checks.stateOf(onStage);
   const failedOnStage = stageState === "failed";
-  const settledCount = strip.checks.filter((check) => check.phase !== "running").length;
 
   const filmRef = useRef<HTMLDivElement>(null);
   const shownFramesRef = useRef(0);
@@ -281,9 +283,7 @@ export function BrowserStrip({
           strip.unfinished > 0
             ? countWords(strip.unfinished, "not finished", "not finished")
             : null,
-          strip.failures === 0 && strip.unfinished === 0 && settledCount === frames
-            ? "all passed"
-            : null,
+          checks.allPassed ? "all passed" : null,
         ]
           .filter(Boolean)
           .join(" · ");
@@ -444,7 +444,7 @@ export function BrowserStrip({
           data-browser-strip-film
         >
           {strip.checks.map((check) => {
-            const state = browserTakeState(check, strip.checks);
+            const state = checks.stateOf(check);
             const live = state === "running";
             const takeDevice = browserCheckDevice(check);
             // No picture and no page read: it looked only at errors, the
@@ -456,7 +456,11 @@ export function BrowserStrip({
             const takeWords = [
               check.deviceName ?? DEVICE_WORD[takeDevice],
               browserCheckCaption(check),
-              state === "passed" || live ? null : state === "unfinished" ? "not finished" : state,
+              state === "passed" || state === "not-known" || live
+                ? null
+                : state === "unfinished"
+                  ? "not finished"
+                  : state,
               live ? "running" : checkDuration(check),
             ]
               .filter(Boolean)
@@ -516,7 +520,7 @@ export function BrowserStrip({
                       aria-hidden="true"
                       className="size-3.5 shrink-0 text-status-attention"
                     />
-                  ) : state === "unfinished" ? (
+                  ) : state === "unfinished" || state === "not-known" ? (
                     <MinusIcon
                       aria-hidden="true"
                       className="size-3.5 shrink-0 text-muted-foreground"
@@ -573,12 +577,14 @@ export function BrowserStrip({
  * it read is the stage's to show.
  */
 export function BrowserTakes({
+  checks,
   takes,
   onOpenImage,
   environmentId = null,
   threadRef = null,
   quiet,
 }: {
+  readonly checks: BrowserChecks;
   readonly takes: ReadonlyArray<ZeropsOperation>;
   readonly onOpenImage: (preview: ExpandedImagePreview) => void;
   /** Its run is at work or ended well: a failed take says so in no red (K9). */
@@ -600,7 +606,7 @@ export function BrowserTakes({
       : [],
   );
   const failedBare = (take: ZeropsOperation) =>
-    take.screenshot === undefined && browserTakeState(take, takes) === "failed";
+    take.screenshot === undefined && checks.stateOf(take) === "failed";
   if (shots.length === 0 && !takes.some((take) => take.phase === "running" || failedBare(take)))
     return null;
   // Each take that failed with no picture: what it checked, and why it failed. Why stands as a
@@ -653,7 +659,7 @@ export function BrowserTakes({
             );
           const src = takeSource(take.screenshot?.src, threadRef);
           if (src === undefined) return null;
-          const state = browserTakeState(take, takes);
+          const state = checks.stateOf(take);
           const device = browserCheckDevice(take);
           const index = shots.findIndex((shot) => shot.key === take.key);
           return (

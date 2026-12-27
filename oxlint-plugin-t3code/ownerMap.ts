@@ -2562,6 +2562,13 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     read: "`brokenWords` from `components/zerops/projectAutomation/taskBoard.logic.ts`: the Board row, the task's sheet and its Needs you row say what broke",
   },
   {
+    concept: "how many browser checks passed",
+    owner: [`${RUNTIME}/model/browserChecks.ts`],
+    answer: ["browserChecks", "BrowserChecks", "BrowserTakeState", "browserCheckPage"],
+    derive: [],
+    read: "The log, pictures and report read each take and the counts from `browserChecks`.",
+  },
+  {
     // A row claims a change's card (`rowCardAnchors`) only where it draws it: a press on the
     // change's number never lands on a row that draws nothing.
     concept: "where a run's changes are drawn in its conversation",

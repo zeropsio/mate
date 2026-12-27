@@ -48,7 +48,10 @@ import type { VaultView } from "@t3tools/client-runtime/data";
 import type { EnvironmentId, OrchestrationThreadActivity } from "@t3tools/contracts";
 import {
   browserCheckCaption,
+  browserCheckPage,
+  browserChecks,
   browserCheckUrl,
+  type BrowserChecks,
   type ZeropsOperation,
   type ZeropsStandupStop,
 } from "@t3tools/client-runtime/zerops/model";
@@ -67,12 +70,8 @@ import {
 } from "../zerops/vault/vaultRequest.logic";
 import type { ReviewTarget } from "../../zerops/review";
 import {
-  browserCheckPage,
-  browserCheckPassed,
   pageView,
-  browserTakeState,
   turnChangeKey,
-  unsettledUnfinishedChecks,
   type ActivityKind,
   type OutcomeModel,
   type OutcomeNotDone,
@@ -254,7 +253,6 @@ export interface ResultRow {
 /** One page the run checked, with every take of it and how the last of them ended. */
 interface CheckedPage {
   readonly page: string;
-  readonly caption: string;
   /** Null for a check of the page already open, which named no address. */
   readonly host: string | null;
   readonly url: string | null;
@@ -274,17 +272,17 @@ function checkedPages(takes: ReadonlyArray<ZeropsOperation>): CheckedPage[] {
     if (list) list.push(take);
     else byPage.set(page, [take]);
   }
-  const unfinished = unsettledUnfinishedChecks(takes);
-  return [...byPage].map(([page, list]) => {
+  return [...byPage].flatMap(([page, list]) => {
+    const { passed, failures, unfinished } = browserChecks(list);
+    if (passed + failures + unfinished === 0) return [];
     const url = browserCheckUrl(list[0]!);
     return {
       page,
-      caption: browserCheckCaption(list[0]!),
       host: url?.host ?? null,
       url: url?.href ?? null,
       takes: list,
-      failed: list.some((take) => browserTakeState(take, takes) === "failed"),
-      unfinished: list.filter((take) => unfinished.includes(take)).length,
+      failed: failures > 0,
+      unfinished,
     };
   });
 }
@@ -320,7 +318,8 @@ function serviceAtHost(
     .toSorted((left, right) => right.hostname.length - left.hostname.length)[0];
 }
 
-function checksWord(count: number): string {
+function checksWord({ passed: count, allPassed }: BrowserChecks): string {
+  if (!allPassed) return `${count} passed`;
   return count === 2 ? "both checks passed" : `all ${count} checks passed`;
 }
 
@@ -336,12 +335,11 @@ function unfinishedTally(count: number, unfinished: number): string {
  * finished". The home page is the service itself, so its checks need no
  * page named.
  */
-function checkedLine(pages: ReadonlyArray<CheckedPage>): string | null {
-  const count = pages.reduce((sum, page) => sum + page.takes.filter(browserCheckPassed).length, 0);
-  const unfinished = pages.reduce((sum, page) => sum + page.unfinished, 0);
-  if (pages.length === 0 || count + unfinished === 0) return null;
-  if (pages.length === 1) {
-    const caption = pages[0]!.caption;
+function checkedLine(verdict: BrowserChecks): string | null {
+  const { passed: count, unfinished, views, takes } = verdict;
+  if (count + unfinished === 0) return null;
+  if (views === 1) {
+    const caption = browserCheckCaption(takes[0]!);
     if (unfinished > 0) {
       if (count > 0) {
         const tally = unfinishedTally(count, unfinished);
@@ -350,11 +348,11 @@ function checkedLine(pages: ReadonlyArray<CheckedPage>): string | null {
       const checks = oneOrMany(unfinished, "check", `${unfinished} checks`);
       return caption === "/" ? `${checks} not finished` : `${caption}: ${checks} not finished`;
     }
-    if (caption === "/") return count === 1 ? "checked ✓" : checksWord(count);
-    return oneOrMany(count, `${caption} checked ✓`, `${caption} checked, ${checksWord(count)}`);
+    if (caption === "/") return count === 1 ? "checked ✓" : checksWord(verdict);
+    return oneOrMany(count, `${caption} checked ✓`, `${caption} checked, ${checksWord(verdict)}`);
   }
-  return `${pages.length} pages checked, ${
-    unfinished > 0 ? unfinishedTally(count, unfinished) : checksWord(count)
+  return `${views} pages checked, ${
+    unfinished > 0 ? unfinishedTally(count, unfinished) : checksWord(verdict)
   }`;
 }
 
@@ -490,23 +488,23 @@ function serviceRow(
     tone: atRest ? "muted" : service.tone,
     words: service.word,
     sub: null,
-    ...checkedOf(ok ? checkedLine(pages) : null),
+    ...checkedOf(ok ? checkedLine(browserChecks(pages.flatMap((page) => page.takes))) : null),
     action: null,
   };
 }
 
 function pagesRow(host: string, pages: ReadonlyArray<CheckedPage>): ResultRow {
   // A host whose checks only did not finish stands neutral: nothing says it works.
-  const passedOne = pages.some((page) => page.takes.some(browserCheckPassed));
+  const verdict = browserChecks(pages.flatMap((page) => page.takes));
   return {
     key: `pages:${host}`,
     group: "running",
     mark: "dot",
-    tone: passedOne ? "ok" : "muted",
+    tone: verdict.passed > 0 ? "ok" : "muted",
     title: "Browser check",
     words: null,
     sub: null,
-    ...checkedOf(checkedLine(pages)),
+    ...checkedOf(checkedLine(verdict)),
     url: pages.length === 1 ? pages[0]!.url : null,
     action: null,
   };

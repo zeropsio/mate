@@ -3,6 +3,7 @@ import { countWords } from "@t3tools/shared/listWords";
 import type { EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
 import {
   browserCheckCaption,
+  browserChecks,
   browserPageWords,
   operationLineWords,
   type ZeropsOperation,
@@ -31,7 +32,6 @@ import { standInOf } from "@t3tools/client-runtime/zerops/serviceMap";
 import { useZeropsMateCopies, useZeropsTopology } from "../../zerops/useZeropsFeeds";
 import { BrowserStrip, BrowserTakes } from "./BrowserStrip";
 import {
-  browserTakeState,
   checksVerdict,
   formatWorkDuration,
   operationUnreturnedWords,
@@ -517,7 +517,7 @@ export function ChecksBubble({
   // are pages of two hosts, whose paths do not say which is which ("/" on
   // another port is not the app's front page).
   const captions = strip.checks.map(browserCheckCaption);
-  const states = strip.checks.map((check) => browserTakeState(check, strip.checks));
+  const checks = browserChecks(strip.checks);
   const pages = [...new Set(captions)];
   const hosts = new Set(strip.checks.map((check) => checkHost(check.subject)));
   // As the now line said it while it ran: "Checking /status in the browser"; a look at one of the
@@ -535,7 +535,7 @@ export function ChecksBubble({
             ? `Checked ${browserPageWords(pages[0]!)} and ${browserPageWords(pages[1]!)}`
             : `Checked ${strip.views} pages`
     } in the browser`;
-  const verdict = checksVerdict(strip);
+  const verdict = checksVerdict(checks);
   const startedMs = Date.parse(strip.checks[0]!.anchorAt);
   const endedMs = Date.parse(latest.settledAt ?? latest.anchorAt);
   const tookMs = endedMs - startedMs;
@@ -546,10 +546,10 @@ export function ChecksBubble({
     : Number.isFinite(tookMs) && tookMs >= 1000
       ? formatWorkDuration(tookMs)
       : null;
-  const failed = strip.failures > 0;
+  const failed = checks.failures > 0;
   const failure: Failure | null = !failed ? null : undone ? "undone" : "broken";
   const takes = strip.checks.some(
-    (check, index) => check.screenshot || check.phase === "running" || states[index] === "failed",
+    (check) => check.screenshot || check.phase === "running" || checks.stateOf(check) === "failed",
   );
   const takesRef = useRef<HTMLDivElement>(null);
   useTakesGlide(takesRef);
@@ -558,23 +558,14 @@ export function ChecksBubble({
   // its address under it says nothing a person reads.
   const ownPages = designWords !== null;
   if (slotKeys !== undefined) {
-    const anyRuns = strip.checks.some((check) => check.phase === "running");
+    const anyRuns = checks.running;
     const what = pages.length === 1 ? browserPageWords(pages[0]!) : `${pages.length} pages`;
-    const slotFailure: Failure | null = !states.includes("failed")
-      ? null
-      : undone
-        ? "undone"
-        : "broken";
     return (
       <CallRow
-        failure={slotFailure}
+        failure={failure}
         kind="checks"
         mark={
-          slotFailure === null ? (
-            <DidMark icon={AppWindowIcon} />
-          ) : (
-            <FailedMark failure={slotFailure} />
-          )
+          failure === null ? <DidMark icon={AppWindowIcon} /> : <FailedMark failure={failure} />
         }
       >
         <div>
@@ -608,7 +599,7 @@ export function ChecksBubble({
                 runKey={slotKeys[index] ?? check.key}
                 syncing={ctx.syncing}
                 page={browserPageWords(captions[index]!)}
-                failed={states[index] === "failed" && !undone}
+                failed={checks.stateOf(check) === "failed" && !undone}
                 time={
                   check.phase === "running" ? (
                     <ElapsedSince since={check.openedAt ?? check.anchorAt} />
@@ -622,6 +613,7 @@ export function ChecksBubble({
                   environmentId={ctx.activeThreadEnvironmentId}
                   onOpenImage={ctx.onImageExpand}
                   quiet={undone}
+                  checks={checks}
                   takes={[check]}
                 />
               </SlotTake>
@@ -686,6 +678,7 @@ export function ChecksBubble({
             environmentId={ctx.activeThreadEnvironmentId}
             onOpenImage={ctx.onImageExpand}
             quiet={undone}
+            checks={checks}
             takes={strip.checks}
           />
         </div>

@@ -34,7 +34,9 @@ import {
 } from "@t3tools/contracts";
 import {
   browserCheckCaption,
-  browserCheckUrl,
+  browserCheckPage,
+  browserChecks,
+  type BrowserChecks,
   DEPLOY_CANCELLED,
   devServerAction,
   envChangeWords,
@@ -1476,26 +1478,8 @@ export function pageView(page: string, device: string | null): string {
   return `${page} on ${device ?? "a desktop"}`;
 }
 
-/** Which page a check looked at, for counting pages: its host and its path. */
-export function browserCheckPage(operation: ZeropsOperation): string {
-  const url = browserCheckUrl(operation);
-  return url === null
-    ? browserCheckCaption(operation)
-    : `${url.host}${browserCheckCaption(operation)}`;
-}
-
-/** A check that did not show what it looked for: failed, or finished with errors. */
-function browserCheckFailed(operation: ZeropsOperation): boolean {
-  return (
-    operation.phase === "failed" ||
-    operation.browserSummary?.failedStep !== undefined ||
-    (operation.browserSummary?.errorCount ?? 0) > 0
-  );
-}
-
 /** Why a check failed, in words: the failed step, else the card's own closing. */
-export function browserCheckFailure(operation: ZeropsOperation): string | null {
-  if (!browserCheckFailed(operation)) return null;
+export function browserCheckFailure(operation: ZeropsOperation): string {
   const step = operation.browserSummary?.failedStep;
   if (step) {
     // The step as a thing the check could not do. The tool's bare class of
@@ -1521,81 +1505,6 @@ export function browserCheckFailure(operation: ZeropsOperation): string | null {
   return closing && closing.length > 0 ? closing.replace(/\.$/, "") : "failed";
 }
 
-/**
- * A check whose walk ended before it read the page's errors — zcp ended it at
- * a wedged browser, or its deadline cut it — and nothing it did read failed:
- * it neither passed nor failed.
- */
-function browserCheckUnfinished(operation: ZeropsOperation): boolean {
-  return (
-    operation.phase === "done" &&
-    !browserCheckFailed(operation) &&
-    operation.browserSummary?.unfinished === true
-  );
-}
-
-/** A check that showed what it looked for: it read the page through, and nothing failed. */
-export function browserCheckPassed(operation: ZeropsOperation): boolean {
-  return (
-    operation.phase === "done" &&
-    !browserCheckFailed(operation) &&
-    operation.browserSummary?.unfinished !== true
-  );
-}
-
-/** A later check of the same page passed: it settles this one. */
-function settledLater(checks: ReadonlyArray<ZeropsOperation>, index: number): boolean {
-  const page = browserCheckPage(checks[index]!);
-  return checks
-    .slice(index + 1)
-    .some((later) => browserCheckPassed(later) && browserCheckPage(later) === page);
-}
-
-/**
- * The checks that failed and stayed failed: a failure a later check of the
- * same page passed is a retry — the Mate asked for a device the browser does
- * not know, or took the page before it was up — never the page's. A later
- * check that did not finish settles nothing.
- */
-function unrecoveredCheckFailures(
-  checks: ReadonlyArray<ZeropsOperation>,
-): ReadonlyArray<ZeropsOperation> {
-  return checks.filter((check, index) => browserCheckFailed(check) && !settledLater(checks, index));
-}
-
-/** The checks that did not finish and stayed so: a later check of the same page that passed settles one. */
-export function unsettledUnfinishedChecks(
-  checks: ReadonlyArray<ZeropsOperation>,
-): ReadonlyArray<ZeropsOperation> {
-  return checks.filter(
-    (check, index) => browserCheckUnfinished(check) && !settledLater(checks, index),
-  );
-}
-
-export type BrowserTakeState = "running" | "passed" | "retried" | "failed" | "unfinished";
-
-/**
- * How a take ended, as its frame tells it — the same reading the heading and
- * the report count by: a failure a later take of the same page passed is a
- * retry, never the page's failure. A take that did not finish says so
- * whether or not a later one settled it: it alarms nobody either way, and
- * the counts take only the ones still standing.
- */
-export function browserTakeState(
-  check: ZeropsOperation,
-  checks: ReadonlyArray<ZeropsOperation>,
-): BrowserTakeState {
-  if (check.phase === "running") return "running";
-  if (browserCheckUnfinished(check)) return "unfinished";
-  if (!browserCheckFailed(check)) return "passed";
-  return unrecoveredCheckFailures(checks).includes(check) ? "failed" : "retried";
-}
-
-/** How many pages the checks looked at. */
-function browserCheckViews(checks: ReadonlyArray<ZeropsOperation>): number {
-  return new Set(checks.map(browserCheckPage)).size;
-}
-
 export interface BrowserStripModel {
   readonly key: string;
   readonly checks: ReadonlyArray<ZeropsOperation>;
@@ -1615,12 +1524,13 @@ export function checksStrip(
   checks: ReadonlyArray<ZeropsOperation>,
   live: boolean,
 ): BrowserStripModel {
+  const { views, failures, unfinished } = browserChecks(checks);
   return {
     key: `strip:${checks[0]!.key}`,
     checks,
-    views: browserCheckViews(checks),
-    failures: unrecoveredCheckFailures(checks).length,
-    unfinished: unsettledUnfinishedChecks(checks).length,
+    views,
+    failures,
+    unfinished,
     live,
   };
 }
@@ -1631,20 +1541,18 @@ export function checksStrip(
  * page is never counted as one that passed. Null while one runs, and for one
  * check that passed: its words say it.
  */
-export function checksVerdict(strip: BrowserStripModel): string | null {
-  if (strip.checks.at(-1)?.phase === "running") return null;
-  const settled = strip.checks.filter((check) => check.phase !== "running").length;
-  if (strip.failures > 0) {
-    return oneOrMany(strip.failures, "1 check failed", `${strip.failures} checks failed`);
+export function checksVerdict(checks: BrowserChecks): string | null {
+  const { running, failures, unfinished, passed, count } = checks;
+  if (running) return null;
+  if (failures > 0) return oneOrMany(failures, "1 check failed", `${failures} checks failed`);
+  if (passed === 0) {
+    return unfinished === 0
+      ? null
+      : oneOrMany(unfinished, "not finished", `${unfinished} checks not finished`);
   }
-  if (strip.unfinished > 0) {
-    if (settled === 1) return "not finished";
-    const passed = settled - strip.unfinished;
-    return passed === 0
-      ? `${strip.unfinished} checks not finished`
-      : `${passed} ${oneOrMany(passed, "check", "checks")} passed, ${strip.unfinished} not finished`;
-  }
-  return settled === 1 ? null : `${settled} checks passed`;
+  if (count === 1) return null;
+  const verdict = `${passed} ${oneOrMany(passed, "check", "checks")} passed`;
+  return unfinished === 0 ? verdict : `${verdict}, ${unfinished} not finished`;
 }
 
 /** `rest`: not running where nothing is meant to run — said, never as a fault. */
@@ -2578,10 +2486,8 @@ function lookBefore(
  * last. A look at a page the turn published is none: the page itself stands
  * whole above its answer.
  */
-function turnPictures(
-  turn: ConversationTurn,
-  checks: ReadonlyArray<ZeropsOperation>,
-): OutcomePicture[] {
+function turnPictures(turn: ConversationTurn, verdict: BrowserChecks): OutcomePicture[] {
+  const checks = verdict.takes;
   const entries = turn.stretches.flatMap((stretch) => stretch.entries);
   const published = new Set(
     entries.flatMap((entry) => {
@@ -2616,7 +2522,7 @@ function turnPictures(
         caption: browserCheckCaption(check),
         page: browserCheckPage(check),
         device: check.deviceName ?? null,
-        failed: browserTakeState(check, checks) === "failed",
+        failed: verdict.stateOf(check) === "failed",
         ratio: browserCheckShape(check),
       },
     });
@@ -2854,6 +2760,7 @@ export function deriveOutcome(input: {
   }
 
   const checks = settled.filter((operation) => operation.kind === "browser");
+  const verdict = browserChecks(checks);
   const created = settled.flatMap((operation) =>
     operation.kind === "import" && operation.phase === "done" ? [operation.subject] : [],
   );
@@ -2899,13 +2806,13 @@ export function deriveOutcome(input: {
     checks:
       checks.length > 0
         ? {
-            count: checks.length,
-            views: browserCheckViews(checks),
-            failures: unrecoveredCheckFailures(checks).length,
+            count: verdict.count,
+            views: verdict.views,
+            failures: verdict.failures,
             takes: checks,
           }
         : null,
-    pictures: turnPictures(turn, checks),
+    pictures: turnPictures(turn, verdict),
     created,
     notDone,
     planLeft: planLeftOf(turn),
