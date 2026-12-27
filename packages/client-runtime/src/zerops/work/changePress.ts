@@ -72,13 +72,15 @@ export type ChangePressOutcome =
 /**
  * Whether the last press's outcome is still said. A held press's why stands while its hold does,
  * so "Reconnecting…" never outlives the reconnection; one HQ no longer offers says so until
- * the next press.
+ * the record offers that act again (`offered`).
  */
 export function changePressOutcomeStands(
   outcome: ChangePressOutcome,
   hold: ChangePressState,
+  offered: boolean,
 ): boolean {
-  if (outcome.kind !== "held" || outcome.cause === "not-offered") return true;
+  if (outcome.kind !== "held") return true;
+  if (outcome.cause === "not-offered") return !offered;
   return hold.kind === "held";
 }
 

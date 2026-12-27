@@ -32,7 +32,8 @@ import type { StreamEvent } from "../streamMachine.ts";
 import { appWork, appWorkRows, namedWork } from "./appWork.ts";
 import { openDrafts } from "./work/index.ts";
 import { projectRelease, releaseOffers } from "./project/index.ts";
-import { hqChangeMetadata } from "./hqChangeMetadata.ts";
+import { hqChangeMetadata, UNREAD_REVIEW } from "./hqChangeMetadata.ts";
+import { KIT_CHANGE } from "./work/__fixtures__/changeSheet.ts";
 import { hqReleaseReview } from "./hqReleaseReview.ts";
 
 const appId = "shop";
@@ -877,6 +878,72 @@ it("PJ-SHEETSTAGE: A change's sheet stands its change as the application's detai
   expect(hqChangeMetadata.derive(readsOfState(store.state()), { orgId: ORG, owner })).toMatchObject(
     { kind: "read", detail: { change: { state: "merged" }, review } },
   );
+});
+
+// Production, 27 Dec: the read a Merge asked for answered 23 ms before the application's detail listed the change its check had passed on.
+// witness: packages/client-runtime/src/data/projections/hqChangeMetadata.ts |   const listed = navigationRowDrawn(inList, own); →   const listed = inList;
+it("PJ-CHANGENEWER: A change read ahead of the application's detail stands as that read says until the detail lists it as new, and the detail's word holds once it is as new; breaks: a Merge pressed the second its Preview passes is never sent, its fresh record hidden behind the older list", () => {
+  const store = makeAccountStore(AtomRegistry.make());
+  const before = "2026-12-27T20:47:54.107Z";
+  const passed = "2026-12-27T20:47:55.028Z";
+  const change = (updatedAt: string, title = "Export invoices") =>
+    ({
+      ...KIT_CHANGE,
+      appId,
+      number: 9,
+      title,
+      updatedAt,
+      may: updatedAt === before ? ["review"] : ["review", "merge"],
+    }) satisfies HqChange;
+  const owner = changeReadOwner({ link: { appId, number: 9 } });
+  const metadataScope = changeMetadataScope(ORG, owner);
+  const detailScope = hqAppDetailScope(ORG, appId);
+  let revision = 0;
+  const list = (value: HqChange) => {
+    start(store, detailScope);
+    store.dispatch({
+      kind: "baseline-commit",
+      scope: detailScope,
+      generation: readsOfState(store.state()).stream(detailScope).generation,
+      via: "hq-stream",
+      members: [`${appId}/changes`],
+      rows: [
+        {
+          family: "hqAppDetail",
+          id: `${appId}/changes`,
+          revision: { kind: "hq", incarnation: "test", revision: (revision += 1) },
+          value: { kind: "changes", value: [value], unread: 0 },
+        },
+      ],
+    });
+    event(store, detailScope, { kind: "baseline-committed" });
+  };
+  const shown = () => {
+    const read = hqChangeMetadata.derive(readsOfState(store.state()), { orgId: ORG, owner });
+    return read.kind === "read"
+      ? { may: read.detail.change.may, title: read.detail.change.title }
+      : read.kind;
+  };
+  list(change(before));
+  start(store, metadataScope);
+  store.dispatch({
+    kind: "baseline-commit",
+    scope: metadataScope,
+    generation: readsOfState(store.state()).stream(metadataScope).generation,
+    via: "hq-stream",
+    members: [changeReadId(ORG, owner)],
+    rows: [
+      {
+        family: "hqChangeMetadata",
+        id: changeReadId(ORG, owner),
+        revision: { kind: "hq", incarnation: "test", revision: 1 },
+        value: { change: change(passed), review: UNREAD_REVIEW },
+      },
+    ],
+  });
+  expect(shown()).toEqual({ may: ["review", "merge"], title: "Export invoices" });
+  list(change(passed, "Export all invoices"));
+  expect(shown()).toEqual({ may: ["review", "merge"], title: "Export all invoices" });
 });
 
 // witness: packages/client-runtime/src/data/projections/work/index.ts | ? stepStanding({ ...step, state }) → ? stepStanding({ ...step, state: "making" })
