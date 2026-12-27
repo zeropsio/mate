@@ -2,7 +2,7 @@ import type { CrewPulse, CrewTask } from "@t3tools/contracts";
 import type { CrewDigest } from "@t3tools/shared/mateLink";
 import { expect, it } from "vite-plus/test";
 
-import { crewPulsePieces, digestCrewPulses, mateCrewPulse } from "./crewPulse.ts";
+import { crewAtWorkNow, crewPulsePieces, digestCrewPulses, mateCrewPulse } from "./crewPulse.ts";
 import { crewSnapshotFixture, withCrewWork } from "./testing/fixtures.ts";
 
 const SINCE = "2026-12-21T20:00:00.000Z";
@@ -120,6 +120,8 @@ it("CA-HELDCLOCK: A piece whose builder a used-up plan holds counts no time, whi
         ],
       },
     }),
+    view: null,
+    current: true,
     mateName: "Lark",
   });
   expect(read?.map((piece) => piece.time)).toEqual([{ since: begun.begunAt }, null]);
@@ -161,6 +163,8 @@ it("CA-PIECEROWS: The crews card lists a crew's pieces under way, a review among
         ],
       },
     }),
+    view: null,
+    current: true,
     mateName: "Lark",
   });
   const nameOf = (handle: string) =>
@@ -168,7 +172,7 @@ it("CA-PIECEROWS: The crews card lists a crew's pieces under way, a review among
   expect([
     read?.map(({ taskId, title, moves, why }) => [taskId, title, moves, why]),
     read?.at(-1)?.time,
-    crewPulsePieces({ snapshot: fixture, mateName: "Lark" }),
+    crewPulsePieces({ snapshot: fixture, view: null, current: true, mateName: "Lark" }),
   ]).toEqual([
     [
       ["t1", "Piece t1", true, null],
@@ -181,5 +185,53 @@ it("CA-PIECEROWS: The crews card lists a crew's pieces under way, a review among
     ],
     null,
     null,
+  ]);
+});
+
+// witness: packages/client-runtime/src/zerops/crew/crewPulse.ts |   if (snapshot === null || !current) return NOBODY; →   if (snapshot === null) return NOBODY;
+it("CA-WHOWORKS: Who of a crew works is whoever has a turn running: its pulse's word, else its conversations', and nobody once its frame is not current; a builder whose own piece's turn was stopped works no more, and its piece says it waits; breaks: a face keeps its ring after the link is lost or the turn was stopped", () => {
+  const fixture = crewSnapshotFixture();
+  const [first, second] = fixture.crewmates as [
+    (typeof fixture.crewmates)[number],
+    (typeof fixture.crewmates)[number],
+  ];
+  const view = (working: string | null) => ({
+    crewmates: fixture.crewmates.map((crewmate) => ({
+      crewmate,
+      working: crewmate.handle === working,
+    })),
+  });
+  const pulsed = { ...fixture, pulse: pulse("works", { who: [first.handle] }) };
+  const { pulse: _, ...unpulsed } = fixture;
+  const own = withCrewWork({
+    ...unpulsed,
+    run: null,
+    board: {
+      tasks: [{ ...fixture.board.tasks[0]!, owner: second.handle, state: "working", direct: true }],
+    },
+  });
+  const who = (read: Parameters<typeof crewAtWorkNow>[0]) => [...crewAtWorkNow(read)];
+  const pieces = (working: string | null, current = true) =>
+    crewPulsePieces({ snapshot: own, view: view(working), current, mateName: "Lark" })?.map(
+      ({ moves, why }) => [moves, why],
+    );
+  expect([
+    who({ snapshot: pulsed, view: view(second.handle), current: true }),
+    who({ snapshot: pulsed, view: view(second.handle), current: false }),
+    who({ snapshot: own, view: view(second.handle), current: true }),
+    who({ snapshot: own, view: view(null), current: true }),
+    who({ snapshot: null, view: null, current: true }),
+    pieces(second.handle),
+    pieces(null),
+    pieces(null, false),
+  ]).toEqual([
+    [first.handle],
+    [],
+    [second.handle],
+    [],
+    [],
+    [[true, null]],
+    [[false, "Waits for its next turn"]],
+    [[false, null]],
   ]);
 });

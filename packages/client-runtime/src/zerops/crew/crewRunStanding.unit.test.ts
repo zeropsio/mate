@@ -799,8 +799,8 @@ it("CA-CREATEHELD: A crew still to be made whose create and start the crew refus
   ]).toEqual([{ kind: "offMain", refusal: "appdev isn't on main" }, null, null, null]);
 });
 
-// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts |     if (working.has(handle) && !upNext && phase !== "paused") →     if (working.has(handle) && phase !== "paused")
-it("CA-UPNEXTFACE: A crewmate whose turn still runs while its piece waits its turn is drawn at rest, as its row says Up next; one at a piece works; breaks: a reviewer's face spins on the card's line-up while its review's row says Up next", () => {
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts |     if (working.has(handle)) →     if (working.has(handle) && phase !== "paused")
+it("CA-UPNEXTFACE: A crewmate whose turn runs is drawn at work whatever its next piece waits for, and while a run just paused lets that turn end; one with no turn rests; breaks: a face on the card rests while its crewmate works and the menu says so", () => {
   const reviewer = {
     ...builder,
     handle: "reviewer",
@@ -829,13 +829,19 @@ it("CA-UPNEXTFACE: A crewmate whose turn still runs while its piece waits its tu
     ),
     run(),
   );
-  const faceOf = (each: CrewDetailedStanding) =>
-    each.roster.find((face) => face.handle === reviewer.handle)?.state;
+  const paused = crewRunStanding(
+    detail(snapshot, { working: new Set([reviewer.handle]) }),
+    run("paused"),
+  );
+  const faceOf = (each: CrewDetailedStanding, handle = reviewer.handle) =>
+    each.roster.find((face) => face.handle === handle)?.state;
   expect([
     standing.pieces.find((piece) => piece.task.id === "piece-2")?.kind,
     faceOf(standing),
     faceOf(atReview),
-  ]).toEqual(["next", "idle", "working"]);
+    faceOf(paused),
+    faceOf(atReview, builder.handle),
+  ]).toEqual(["next", "working", "working", "working", "idle"]);
 });
 
 /** A builder on Codex, held with its login at the run's usage stop until the plan renews. */

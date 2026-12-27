@@ -5,7 +5,7 @@
  *
  * Pure: a Mate older than the pulse sends none, and its crews have no line.
  */
-import type { CrewProgress, CrewPulse, CrewSnapshot, CrewTask } from "@t3tools/contracts";
+import type { Crewmate, CrewProgress, CrewPulse, CrewSnapshot, CrewTask } from "@t3tools/contracts";
 import {
   MATE_SHAPE_OF_TINT,
   MATE_TINT_IDS,
@@ -303,15 +303,34 @@ const OWN_WORK: ReadonlySet<CrewTask["state"]> = new Set(["working", "checking"]
 const ownWork = (snapshot: Pick<CrewSnapshot, "board">) =>
   snapshot.board.tasks.filter((task) => task.direct === true && OWN_WORK.has(task.state));
 
+/** A crew as its feed is read (`useCrew`): its frame, its conversations, and whether it is current. */
+export interface CrewWorkRead {
+  readonly snapshot: Pick<CrewSnapshot, "pulse"> | null;
+  readonly view: {
+    readonly crewmates: ReadonlyArray<{
+      readonly crewmate: Pick<Crewmate, "handle">;
+      readonly working: boolean;
+    }>;
+  } | null;
+  /** The frame is current; a lost link or a Mate that sleeps keeps its last one. */
+  readonly current: boolean;
+}
+
+const NOBODY: ReadonlySet<string> = new Set();
+
 /**
- * Who of a crew works now, whether its run is on or a person asked one of its builders for a piece
- * themselves: its pulse's `who`, else the builders at a piece of their own. What lights a face in
- * the bar and gives it a row in the crews card.
+ * Who of a crew works now, the one answer every face, row and ring of it reads: whoever has a turn
+ * running, as its pulse says, whether its run is on or a person asked one of its builders for a
+ * piece themselves; where no pulse stands, as their own conversations say, never as a piece's state
+ * does, which stays as it was once its turn is stopped. Nobody while the frame is not current: what
+ * the last one said may be over.
  */
-export function crewAtWorkNow(
-  snapshot: Pick<CrewSnapshot, "pulse" | "board">,
-): ReadonlySet<string> {
-  return crewPulseWho(snapshot) ?? new Set(ownWork(snapshot).map((task) => task.owner));
+export function crewAtWorkNow({ snapshot, view, current }: CrewWorkRead): ReadonlySet<string> {
+  if (snapshot === null || !current) return NOBODY;
+  return (
+    crewPulseWho(snapshot) ??
+    new Set(view?.crewmates.flatMap((row) => (row.working ? [row.crewmate.handle] : [])))
+  );
 }
 
 /** Whether a crew's run stands paused, by a person or at a plan's limit: nobody goes on by itself. */
@@ -340,27 +359,34 @@ const UNDER_WAY: ReadonlySet<CrewTask["state"]> = new Set(["working", "rework", 
 /**
  * A crew's pieces under way in its plan's order, a review among them, each moving only while its
  * crewmate is in its pulse's `who`; one that does not says why as its builder's card does
- * (`handedPieceProcess`). Built and finished pieces are no rows. With no pulse, the pieces its
- * builders are at that a person asked them for themselves; `null` for none.
+ * (`handedPieceProcess`), but for a frame that is not current, which says nothing of now. Built and
+ * finished pieces are no rows. With no pulse, the pieces its builders are at that a person asked
+ * them for themselves; `null` for none.
  */
 export function crewPulsePieces(input: {
   readonly snapshot: Pick<
     CrewSnapshot,
     "pulse" | "board" | "run" | "crewmates" | "attention" | "work" | "progress"
   >;
+  readonly view: CrewWorkRead["view"];
+  readonly current: boolean;
   readonly mateName: string;
 }): ReadonlyArray<CrewPulsePiece> | null {
-  const { snapshot, mateName } = input;
-  const who = crewPulseWho(snapshot);
-  if (who === null) {
-    const own = ownWork(snapshot).map((task) => ({
-      taskId: task.id,
-      title: crewTaskName(task.title),
-      handle: task.owner,
-      moves: true,
-      why: null,
-      time: crewPieceTime(task, true),
-    }));
+  const { snapshot, current, mateName } = input;
+  const who = crewAtWorkNow(input);
+  if (crewPulseWho(snapshot) === null) {
+    const own = ownWork(snapshot).map((task) => {
+      const moves = who.has(task.owner);
+      return {
+        taskId: task.id,
+        title: crewTaskName(task.title),
+        handle: task.owner,
+        moves,
+        why:
+          moves || !current || task.state === "checking" ? null : CREW_PROCESS_WORDS.pieceNextTurn,
+        time: crewPieceTime(task, moves || task.state === "checking"),
+      };
+    });
     return own.length === 0 ? null : own;
   }
   const { tasks } = crewRunWorkOf(snapshot, snapshot.run);
@@ -375,13 +401,14 @@ export function crewPulsePieces(input: {
     .map((task): CrewPulsePiece => {
       const moves = who.has(task.owner);
       const crewmate = snapshot.crewmates.find((mate) => mate.handle === task.owner);
-      const moment = moves
-        ? null
-        : handedPieceMoment(task, {
-            stopped: false,
-            heldForUpdate: crewmate?.heldForUpdate === true,
-            working: false,
-          });
+      const moment =
+        moves || !current
+          ? null
+          : handedPieceMoment(task, {
+              stopped: false,
+              heldForUpdate: crewmate?.heldForUpdate === true,
+              working: false,
+            });
       // Its builder is in no turn: whoever builds the piece it named, else its lead, has the word.
       const waitsOn =
         moment === "next-turn" ? crewWaitsFor(task, tasks, snapshot.crewmates) : undefined;

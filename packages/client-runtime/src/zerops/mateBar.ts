@@ -108,7 +108,9 @@ export interface MateBarCrewInput {
  */
 export interface MateBarBuilderPiece {
   readonly task: Pick<CrewTask, "id" | "state" | "title">;
-  readonly builder: Pick<Crewmate, "handle" | "displayName" | "tint" | "currentThreadId">;
+  readonly builder: Pick<Crewmate, "displayName" | "tint">;
+  /** Its builder has a turn running now (`crewAtWorkNow`), whatever the piece's own state says. */
+  readonly working: boolean;
   /** The Mate's open Draft that carries it: it stands as that Draft's row, never one of its own. */
   readonly draft?: { readonly number: number } | undefined;
 }
@@ -493,19 +495,6 @@ export function upNextOnMate<
     .toSorted((a, b) => (a.takenAt ?? "").localeCompare(b.takenAt ?? ""));
 }
 
-/** A builder at its own piece as a face: its corner spins while it builds or checks. */
-function builderPieceSeat({ task, builder }: MateBarBuilderPiece): MateBarSeat {
-  return {
-    handle: builder.handle,
-    name: builder.displayName,
-    tint: builder.tint,
-    kind: "writer",
-    working: task.state === "working" || task.state === "checking",
-    asks: false,
-    chat: builder.currentThreadId,
-  };
-}
-
 /**
  * A crew's crewmates as its faces, read from that crew's own feed: each works while its run's mood
  * says so (`moods`, by handle; none while the crew is not at work), asks while something of the
@@ -592,22 +581,15 @@ function crewWork(
 
 /**
  * The Mate's crews on the pill, in the order they were made, each crewmate in seat order and
- * working where its crew's run or its own piece works; and its crewmates together. `null` while it
- * has none.
+ * working where its own crew says so; and its crewmates together. `null` while it has none.
  */
 function crewsOf(
   crews: ReadonlyArray<MateBarCrewInput>,
-  pieces: ReadonlyArray<MateBarBuilderPiece>,
 ): (Omit<MateBarCrews, "crews"> & { readonly crews: ReadonlyArray<MateBarCrewInput> }) | null {
   if (crews.every((crew) => crew.seats.length === 0)) return null;
-  const building = new Set(
-    pieces.flatMap((piece) => (builderPieceSeat(piece).working ? [piece.builder.handle] : [])),
-  );
   const drawn = crews.map((crew) => ({
     ...crew,
-    seats: crew.seats
-      .toSorted((a, b) => SEAT_ORDER[a.kind] - SEAT_ORDER[b.kind])
-      .map((seat) => (building.has(seat.handle) ? { ...seat, working: true } : seat)),
+    seats: crew.seats.toSorted((a, b) => SEAT_ORDER[a.kind] - SEAT_ORDER[b.kind]),
   }));
   const crewmates = mateCrews(
     drawn.map((crew) => ({
@@ -620,7 +602,7 @@ function crewsOf(
 
 export function mateBar(input: MateBarInput): MateBar {
   const { mateProjectId, tasks, crews } = input;
-  const drawn = crews === null ? null : crewsOf(crews, input.builderWork);
+  const drawn = crews === null ? null : crewsOf(crews);
   const run = drawn?.crews.find((row) => row.doing.kind === "at-work");
   const runDoing = run?.doing.kind === "at-work" ? run.doing : null;
   const runAsks = run?.seats.some((seat) => seat.asks) === true;
@@ -743,7 +725,7 @@ export function mateBar(input: MateBarInput): MateBar {
             builder: {
               name: piece.builder.displayName,
               tint: piece.builder.tint,
-              working: builderPieceSeat(piece).working,
+              working: piece.working,
             },
             open: { kind: "piece", taskId: piece.task.id },
           },

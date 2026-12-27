@@ -613,7 +613,9 @@ export function MateAppBar({
       crews.flatMap(({ crew }) =>
         crew.snapshot === null
           ? []
-          : builderPieces(crew.snapshot, mate.projectId ?? "", drafts ?? NO_DRAFTS),
+          : builderPieces(crew.snapshot, mate.projectId ?? "", drafts ?? NO_DRAFTS).map(
+              (piece) => ({ ...piece, working: crewAtWorkNow(crew).has(piece.builder.handle) }),
+            ),
       ),
     [crews, mate.projectId, drafts],
   );
@@ -639,15 +641,15 @@ export function MateAppBar({
       const held = crew.snapshot;
       if (held?.crew == null) return [];
       const working = crewAtWork && held.crewId === snapshot?.crewId;
-      // The crew at work wears its run card's moods (their working its pulse's); every other crew
-      // whoever works in it, a builder a person asked for a piece themselves among them.
+      // The crew at work wears its run card's moods; every other crew whoever works in it, a builder
+      // a person asked for a piece themselves among them.
       const counted =
         held.progress === undefined
           ? null
           : crewPiecesCounted(held.progress.done, held.progress.total);
       const roster = working
         ? (card?.roster ?? [])
-        : [...crewAtWorkNow(held)].map((handle) => ({ handle, state: "working" }));
+        : [...crewAtWorkNow(crew)].map((handle) => ({ handle, state: "working" }));
       return [
         {
           id: crewId,

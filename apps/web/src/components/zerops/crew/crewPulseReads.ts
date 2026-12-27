@@ -216,9 +216,9 @@ function cardRuns(
     crews.flatMap(({ crewId, crew }) => {
       const snapshot = crew.snapshot;
       if (snapshot === null) return [];
-      const read = crewPulsePieces({ snapshot, mateName });
+      const read = crewPulsePieces({ snapshot, view: crew.view, current: crew.current, mateName });
       const line = snapshotCrewPulse({ snapshot, asks: null, mateName, owner });
-      const atWork = crewAtWorkNow(snapshot);
+      const atWork = crewAtWorkNow(crew);
       const now = Object.fromEntries(
         snapshot.crewmates.flatMap(({ handle, currentThreadId }) => {
           const activity =
@@ -244,7 +244,7 @@ function cardRuns(
         still:
           line === null || line.upNext || atWork.size > 0
             ? null
-            : { words: line.words, moves: line.state === "works" },
+            : { words: line.words, moves: crew.current && line.state === "works" },
         runsOn: crewRunsOnMarks(snapshot.crewmates, logins),
       };
       return [[crewId, run] as const];

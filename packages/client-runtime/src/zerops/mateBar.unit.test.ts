@@ -276,7 +276,8 @@ describe("mateBar", () => {
   it("ZV539: A Mate's app bar counts at In progress and In review exactly the rows its popover lists there: a task HQ holds in progress with no Draft yet and a builder's own piece each stand as a row, and a Draft that carries a builder's piece stands once; breaks: the pill says In progress 2 while its popover lists no work, or one work stands twice", () => {
     const piece = (id: string, draft?: { number: number }) => ({
       task: { id, state: "review" as const, title: id },
-      builder: { handle: "pax", displayName: "Pax", tint: "coral" as const, currentThreadId: null },
+      builder: { displayName: "Pax", tint: "coral" as const },
+      working: false,
       ...(draft === undefined ? {} : { draft }),
     });
     const bar = mateBar(
@@ -392,7 +393,8 @@ describe("mateBar", () => {
         builderWork: [
           {
             task: { id: "sort", state: "working", title: "sort" },
-            builder: { handle: "pax", displayName: "Pax", tint: "coral", currentThreadId: null },
+            builder: { displayName: "Pax", tint: "coral" },
+            working: true,
           },
         ],
         crews: [atWork("wrap", "wrap")],
@@ -468,13 +470,14 @@ describe("mateBar", () => {
   });
 
   // witness: packages/client-runtime/src/zerops/mateBar.ts |       .toSorted((a, b) => SEAT_ORDER[a.kind] - SEAT_ORDER[b.kind]) →       .toSorted(() => 0)
-  it("ZV546: A Mate's app bar lists its crews in the order they were made whatever each does, each crewmate in seat order (lead, builders, reviewers) and working where its crew's run or its own piece works, and says them together, the crew at work first and each crewmate once; breaks: the crew at work jumps to the top of the popover, a reviewer stands before the lead, a crewmate seated in two crews is said twice, or a builder at its own piece rests on the pill", () => {
+  it("ZV546: A Mate's app bar lists its crews in the order they were made whatever each does, each crewmate in seat order (lead, builders, reviewers) and working only where its own crew says it does, and says them together, the crew at work first and each crewmate once; breaks: the crew at work jumps to the top of the popover, a reviewer stands before the lead, a crewmate seated in two crews is said twice, or a builder at a piece in one crew lights in every crew it sits in", () => {
     const bar = mateBar(
       input({
         builderWork: [
           {
             task: { id: "sort", state: "working", title: "Sort orders" },
-            builder: { handle: "theo", displayName: "Theo", tint: "sky", currentThreadId: null },
+            builder: { displayName: "Theo", tint: "sky" },
+            working: true,
           },
         ],
         crews: [
@@ -501,7 +504,7 @@ describe("mateBar", () => {
         "Fix crew",
         [
           ["nell", false],
-          ["theo", true],
+          ["theo", false],
           ["mira", false],
         ],
       ],
@@ -516,7 +519,7 @@ describe("mateBar", () => {
     expect(bar.crew?.crewmates.map((mate) => [mate.name, mate.state])).toEqual([
       ["nell", "working"],
       ["pax", "asks"],
-      ["theo", "working"],
+      ["theo", "idle"],
       ["mira", "idle"],
     ]);
     expect(mateBar(input({ crews: [] })).crew).toBeNull();
