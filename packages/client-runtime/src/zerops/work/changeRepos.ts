@@ -31,24 +31,34 @@ export const reposToldApart = (
   touched: Touched | undefined,
 ): string | undefined => ((touched?.length ?? 0) > 1 ? reposRead(repos) : undefined);
 
+/** What a repository of a change says of the change's work there. */
+interface Reviewed {
+  readonly repo: string;
+  readonly head?: string | null | undefined;
+  /** Navigation's word for a head, which it does not carry whole. */
+  readonly hasHead?: boolean | undefined;
+  readonly landing?: string | undefined;
+}
+
 /**
- * The repository a change's review opens in where nobody chose one, by HQ's own rule for a read that
- * names none: the first it lands or landed something in, else the first that holds its work.
+ * The repository a change's review opens in where nobody chose one: the first it lands or landed
+ * something in, else the first that holds its work, else its first.
  */
-export const reviewedRepo = (
-  repos: ReadonlyArray<{
-    readonly repo: string;
-    readonly head?: string | null | undefined;
-    /** Navigation's word for a head, which it does not carry whole. */
-    readonly hasHead?: boolean | undefined;
-    readonly landing?: string | undefined;
-  }>,
-): string | undefined =>
+export const reviewedRepo = (repos: ReadonlyArray<Reviewed>): string | undefined =>
   (
     repos.find(({ landing }) => landing === "lands" || landing === "landed") ??
     repos.find(({ head, hasHead }) => hasHead ?? head != null) ??
     repos.at(0)
   )?.repo;
+
+/**
+ * The repository a read of a change's review names where nobody chose one (`reviewedRepo`): HQ answers a
+ * read that names none with the change's first, so none where that is the one.
+ */
+export const reviewAsk = (repos: ReadonlyArray<Reviewed>): string | undefined => {
+  const reviewed = reviewedRepo(repos);
+  return reviewed === repos.at(0)?.repo ? undefined : reviewed;
+};
 
 /**
  * The repositories of a change there is something to read in, in its own order: where its work is or landed. A

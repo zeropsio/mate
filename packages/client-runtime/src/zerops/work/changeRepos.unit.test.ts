@@ -5,13 +5,14 @@ import {
   readableRepos,
   reposRead,
   reposToldApart,
+  reviewAsk,
   reviewedRepo,
   sideRepos,
 } from "./changeRepos.ts";
 import { changeHoldRepo } from "./workStep.ts";
 
 // witness: packages/client-runtime/src/zerops/work/changeRepos.ts |     repos.find(({ landing }) => landing === "lands" || landing === "landed") ?? →
-it("R-REVIEW-REPO: Where nobody chose a repository a change's review is of the first one it lands or landed something in, else the first that holds its work, else its first, as HQ answers a read that names none; breaks: a change with work only in its second repository opens on an empty one", () => {
+it("R-REVIEW-REPO: Where nobody chose a repository a change's review is of the first one it lands or landed something in, else the first that holds its work, else its first; breaks: a change with work only in its second repository opens on an empty one", () => {
   const open = (...repos: Parameters<typeof reviewedRepo>[0]) => reviewedRepo(repos);
   expect([
     open(
@@ -27,6 +28,17 @@ it("R-REVIEW-REPO: Where nobody chose a repository a change's review is of the f
     open({ repo: "api", head: null, landing: "none" }, { repo: "web", head: null }),
     open(),
   ]).toEqual(["web", "web", "web", "web", "api", undefined]);
+});
+
+// witness: packages/client-runtime/src/zerops/work/changeRepos.ts |   return reviewed === repos.at(0)?.repo ? undefined : reviewed; →   return undefined;
+it("R-REVIEW-ASK: A read of a change's review names the repository it opens in where that is not the change's first, which HQ answers a read that names none with; breaks: the files of the first repository are drawn under the second one's name", () => {
+  const web = { repo: "web", head: "b" };
+  expect([
+    reviewAsk([{ repo: "api", head: null }, web]),
+    reviewAsk([{ repo: "api", head: "a" }, web]),
+    reviewAsk([web]),
+    reviewAsk([]),
+  ]).toEqual(["web", undefined, undefined, undefined]);
 });
 
 // witness: packages/client-runtime/src/zerops/work/changeRepos.ts | (head == null && landedHead == null ? [] : [repo]) → [repo]

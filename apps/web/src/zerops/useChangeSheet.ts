@@ -22,7 +22,7 @@ import {
   type ChangeSheetLink,
   type ChangeSheetRead,
 } from "@t3tools/client-runtime/data/changeSheet";
-import { reviewedRepo } from "@t3tools/client-runtime/zerops/work/changeRepos";
+import { reviewAsk } from "@t3tools/client-runtime/zerops/work/changeRepos";
 import { changeCard } from "@t3tools/client-runtime/zerops/work/changeCard";
 import {
   changeSheet,
@@ -184,7 +184,8 @@ export function useChangeSheetRead(target: ChangeSheetTarget, initialVersion: nu
   // The repository its files and history are read in, where it touches several.
   const [repo, setRepo] = useState<string>();
   const link = { appId: target.groupId, number: target.number };
-  const { read, readAgain, openChanges } = useChangeReviewRead(link, version, undefined, repo);
+  const review = useChangeReviewRead(link, version, undefined, repo);
+  const { read, readAgain, openChanges } = review;
   const operation = useChangeReviewPress(read);
   const reread = operation.reread;
   const select = (next: number | undefined) => {
@@ -209,7 +210,8 @@ export function useChangeSheetRead(target: ChangeSheetTarget, initialVersion: nu
     select,
     cursor,
     setCursor,
-    repo,
+    /** The one read: the reader's choice, else the one its review opens in, none for its first. */
+    repo: review.repo,
     setRepo,
   };
 }
@@ -472,17 +474,28 @@ export function useChangeSheetSide({
 const UNREAD_CHANGE = Atom.make<HqChangeMetadata>({ kind: "reading" });
 
 /**
- * The held metadata read follows the change while the sheet is open: its review of `repo`, the
- * one HQ names (`reviewedRepo`) where none is chosen.
+ * The held metadata read follows the change while the sheet is open: its review of `chosen`, else of
+ * the repository its review opens in (`reviewAsk`), by the application's detail where that lists the
+ * change, else by the record first read.
  */
 export function useChangeReviewRead(
   link: ChangeSheetLink,
   version?: number,
   versionsAfter?: string,
-  repo?: string,
+  chosen?: string,
 ) {
   const account = useAccountDataOptional();
   const app = useHqAppDetail(link.appId);
+  const listed = app.changes?.find(({ number }) => number === link.number);
+  const linkKey = changeReadOwner({ link });
+  const [found, setFound] = useState<{ readonly linkKey: string; readonly repo: string }>();
+  const opensIn =
+    listed === undefined
+      ? found?.linkKey === linkKey
+        ? found.repo
+        : undefined
+      : reviewAsk(listed.repos);
+  const repo = chosen ?? opensIn;
   const snapshot = {
     ...(repo === undefined ? {} : { repo }),
     ...(version === undefined ? {} : { version }),
@@ -498,6 +511,10 @@ export function useChangeReviewRead(
     account?.orgId == null ? null : { orgId: account.orgId, owner },
     UNREAD_CHANGE,
   );
+  if (listed === undefined && repo === undefined && read.kind === "read") {
+    const next = reviewAsk(read.detail.change.repos);
+    if (next !== undefined) setFound({ linkKey, repo: next });
+  }
   const retryDetail = account?.retryDetail;
   const readAgain = useCallback(
     () => retryDetail?.({ family: "hqChangeMetadata", ownerId: owner }),
@@ -512,10 +529,11 @@ export function useChangeReviewRead(
     [owner, readAfreshOf],
   );
   // What a press acts on: the change as the application's detail lists it, its review read or not.
-  const listed = app.changes?.find(({ number }) => number === link.number);
   const pressRead = useMemo(() => changePressRecord(read, listed), [read, listed]);
   return {
     read,
+    /** The repository the read names; none reads the change's first. */
+    repo,
     pressRead,
     readAgain,
     readAfresh,
@@ -528,7 +546,7 @@ export function useChangeReviewRead(
 
 /**
  * Files that HQ hasn't recorded can be compared at the displayed ref when asked, in the repository
- * the review reads (`shown`): the one asked for, else the one HQ answers with (`reviewedRepo`), with its head in the view
+ * the review reads (`shown`): the one asked for, else the change's first, with its head in the view
  * shown and the Accepted version's frozen refs there.
  */
 export function useReviewFiles(
@@ -537,7 +555,7 @@ export function useReviewFiles(
   askedRepo: string | undefined,
 ) {
   const { repos } = detail.change;
-  const repo = repos.find((entry) => entry.repo === askedRepo)?.repo ?? reviewedRepo(repos) ?? "";
+  const repo = repos.find((entry) => entry.repo === askedRepo)?.repo ?? repos.at(0)?.repo ?? "";
   const version = look.version?.repos.find((entry) => entry.repo === repo);
   const head = look.heads[repo] ?? null;
   const shown = { repo, head, version, ref: version?.headRef ?? head };
