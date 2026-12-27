@@ -1994,11 +1994,9 @@ const CanvasScreen = memo(function CanvasScreen({
   }, [screen, store]);
   const now = useDesignSession((s) => s.files.get(screen)?.text ?? "");
   const text = from ?? now;
-  // Drawn at once, as at its maker's: the person's own edit, or a colleague's heard step.
-  const own = useDesignSession((s) => {
-    const text = s.files.get(screen)?.text;
-    return s.ownTexts.get(screen) === text || s.heardTexts.get(screen) === text;
-  });
+  // Drawn at once on every page a hand's step touches (a component's or the theme's too), as at
+  // its maker's; a text written with no hand known walks in.
+  const own = useDesignSession((s) => s.drawnBy === "hand");
   const place = useDesignSession((s) => s.places.get(screen));
   // Where it stands in hand (`heldPageBox`): pulled, sized, or a loose text being written.
   const at = useDesignSession(
