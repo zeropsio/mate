@@ -321,3 +321,24 @@ export function agentWritesWhole(
     { file, base: null, text: null, steps: [{ ...step, ops: diffOps(page, text, step) }] },
   ]);
 }
+
+/**
+ * A person at another seat changes `file` to `text`, as their canvas sends it: one step of theirs,
+ * ops on the page's ids (`diffOps`), for a test's Mate to take as it takes any canvas's.
+ */
+export function personEdit(
+  file: DesignText,
+  text: string,
+  step: { readonly seat: string; readonly clock: number },
+): DesignFileEdit {
+  const page: IdText = {
+    text: file.text,
+    ids: new Map((file.ids ?? []).map((id, at) => [at, id] as const)),
+  };
+  return {
+    file: file.file,
+    base: null,
+    text: null,
+    steps: [{ ...step, ops: diffOps(page, text, step) }],
+  };
+}

@@ -6,7 +6,12 @@
  * The flow's view is `DesignCanvas` itself: each state hands it a source over files held here,
  * and the scripted agent writes through the session the canvas hands back (`onSession`).
  */
-import { fixtureIds, memoryMate, toldAfter } from "@t3tools/client-runtime/data/fixtures";
+import {
+  fixtureIds,
+  memoryMate,
+  personEdit,
+  toldAfter,
+} from "@t3tools/client-runtime/data/fixtures";
 import type { DesignText } from "@t3tools/shared/design/model";
 
 import type { DesignCanvasProps } from "~/components/zerops/designs/canvas/DesignCanvas";
@@ -657,6 +662,7 @@ export type CanvasSceneKind =
   | "look-only"
   | "slow"
   | "slow-writes"
+  | "slow-colleague"
   | "ledger"
   | "sixty-long"
   | "twelve-long"
@@ -1477,17 +1483,18 @@ export function canvasScene(kind: CanvasSceneKind): DesignCanvasProps {
    * A Mate busy drawing: every frame answers its questions late, and Juno writes a line at the
    * top of Home again and again, so the elements a hand holds change their names meanwhile.
    * `always` (`slow-writes`): Juno writes on her beat even while a question is out, so an answer
-   * comes about a page that has changed since.
+   * comes about a page that has changed since; `colleague` (`slow-colleague`): Mira does, as a
+   * person's steps come.
    */
-  const slow = (store: DesignSessionStore, always = false) => {
+  const slow = (store: DesignSessionStore, always = false, colleague = false) => {
     const frame = store.getState().frame;
-    // As a frame busy drawing: its answer comes late. The agent holds its writes while one is
-    // on its way, so the answer still names today's page; it writes between them, during drags.
+    // As a frame busy drawing: it answers late, about its page as it stands when it answers. The
+    // agent holds its writes while one is on its way (`slow`), or writes on its beat (`slow-writes`).
     let asking = 0;
-    const late = <T,>(answer: Promise<T>) => {
+    const late = <T,>(answer: () => Promise<T>) => {
       asking += 1;
-      return answer
-        .then((value) => new Promise<T>((resolve) => setTimeout(() => resolve(value), SLOW_MS)))
+      return new Promise<void>((resolve) => setTimeout(resolve, SLOW_MS))
+        .then(answer)
         .finally(() => {
           asking -= 1;
         });
@@ -1498,8 +1505,8 @@ export function canvasScene(kind: CanvasSceneKind): DesignCanvasProps {
         return port
           ? {
               ...port,
-              hit: (point) => late(port.hit(point)),
-              looks: (nodes) => late(port.looks(nodes)),
+              hit: (point) => late(() => port.hit(point)),
+              looks: (nodes, options) => late(() => port.looks(nodes, options)),
             }
           : null;
       },
@@ -1516,6 +1523,11 @@ export function canvasScene(kind: CanvasSceneKind): DesignCanvasProps {
         "",
       );
       const next = without.replace(/(<main[^>]*>\n)/u, `$1${count % 2 === 0 ? "" : line}`);
+      if (colleague) {
+        // Mira's change, as a person's step comes: ops on the page's ids, through the Mate.
+        void write([personEdit(files.get("home.html")!, next, { seat: "mira", clock: count })]);
+        return;
+      }
       files = new Map(files).set("home.html", agentWrote("home.html", next));
       session?.getState().sync(sourceNow());
     }, AGENT_WRITES_MS);
@@ -1576,6 +1588,7 @@ export function canvasScene(kind: CanvasSceneKind): DesignCanvasProps {
       if (kind === "selected" || kind === "several" || kind === "words") select(store);
       if (kind === "slow") slow(store);
       if (kind === "slow-writes") slow(store, true);
+      if (kind === "slow-colleague") slow(store, true, true);
       if (kind === "opening" && !answered) {
         const asked = new URLSearchParams(globalThis.location?.search ?? "");
         const after = Number(asked.get("answer") ?? "900");

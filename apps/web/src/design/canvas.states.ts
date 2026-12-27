@@ -44,6 +44,11 @@ export default {
       group: standing,
       label: "A busy Mate: late answers, writes every 1.5 s whatever is asked",
     },
+    {
+      id: "slow-colleague",
+      group: standing,
+      label: "A busy Mate: late answers, a colleague's change every 1.5 s",
+    },
     { id: "ledger", group: real, label: "A long page: a ledger with tables" },
     { id: "sixty-long", group: real, label: "Sixty long screens while Juno draws one more" },
     {
