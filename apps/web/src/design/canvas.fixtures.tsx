@@ -901,9 +901,10 @@ const withPhoto = (files: Record<string, string>, photo: string | null): Record<
       );
 
 /**
- * Home as a page whose faces and pictures come late (`opening`): `?face=` a sheet of one face from
- * another site, its long heading set in it; `?tall=` a picture whose markup says it is far taller
- * than it is; `?screen=1` a body at least as tall as its viewport (`min-h-screen`).
+ * The design as one whose faces and pictures come late (`opening`): `?face=` the sheet its theme
+ * imports its two faces from in place of theirs, every page's words set in them and Home's long
+ * heading too; `?tall=` a picture on Home whose markup says it is far taller than it is;
+ * `?screen=1` Home's body at least as tall as its viewport (`min-h-screen`).
  */
 const withLate = (
   files: Record<string, string>,
@@ -922,14 +923,19 @@ const withLate = (
   if (face !== null)
     home = home.replace(
       /(<body[^>]*>)/u,
-      `$1\n  <h1 class="p-12 text-7xl leading-tight" style="font-family: 'Slow Face', monospace">Every page stands at the height it holds once its faces and its pictures are in, and never at one it held before they came</h1>`,
+      `$1\n  <h1 class="p-12 font-display text-7xl leading-tight">Every page stands at the height it holds once its faces and its pictures are in, and never at one it held before they came</h1>`,
     );
   return {
     ...files,
     "home.html": home,
     ...(face === null
       ? {}
-      : { "theme.css": `@import url("${face}");\n${files["theme.css"] ?? ""}` }),
+      : {
+          "theme.css": (files["theme.css"] ?? "").replace(
+            /@import url\("https:\/\/fonts\.googleapis\.com[^"]*"\);/u,
+            `@import url("${face}");`,
+          ),
+        }),
   };
 };
 
