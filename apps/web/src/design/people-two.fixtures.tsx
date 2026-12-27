@@ -242,6 +242,8 @@ export function twoPeople(kind: TwoPeopleKind): { readonly sides: ReadonlyArray<
       // the others over the room only.
       silent: new Set((search.get("mute") ?? "").split(",").filter(Boolean)),
       withinMs: 45_000,
+      // `?unsaved=hearth`: that Mate never saves its own steps; the others let them go after 45 s.
+      unsaved: new Set((search.get("unsaved") ?? "").split(",").filter(Boolean)),
       ...(savesMax > 0 ? { savesMs: () => chance() * savesMax } : {}),
       // `?gather=1`: what reaches a Mate meanwhile comes to it together (a change and its undo).
       gathers: new URLSearchParams(globalThis.location?.search ?? "").get("gather") === "1",

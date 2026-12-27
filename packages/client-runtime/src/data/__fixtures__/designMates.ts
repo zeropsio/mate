@@ -56,6 +56,8 @@ export function designMates(
     readonly withinMs?: number;
     /** How long a Mate takes to save its own steps, each time: at once where not said. */
     readonly savesMs?: () => number;
+    /** Mates that never save their own steps (stopped before a save), by seat. */
+    readonly unsaved?: ReadonlySet<string>;
   },
 ): ReadonlyMap<string, DesignMate> {
   const project = new Map<string, IdText>(
@@ -224,7 +226,7 @@ export function designMates(
           }
         const now = see(seat);
         pass(seat, fresh);
-        if (fresh.length > 0) save(seat, fresh);
+        if (fresh.length > 0 && options.unsaved?.has(seat) !== true) save(seat, fresh);
         tell(seat);
         return {
           kind: "written",
