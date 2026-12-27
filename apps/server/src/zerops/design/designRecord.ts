@@ -540,8 +540,8 @@ export const clearedInWork = (
 
 /**
  * The record's counter of the newest whole look at `file` by agent `agent` of conversation
- * `writer` that ended before `time` (`Reads.looks`): the version a write of that agent's that began
- * then was made on. None: -1.
+ * `writer` that ended before `time` (`Reads.looks`): a write of that agent's that began then was
+ * made on nothing older than the version it was shown. None: -1.
  */
 export const shownWholeBefore = (
   reads: Reads,
@@ -631,8 +631,12 @@ export const readSeen = (
   );
 };
 
-/** A version an agent's write may have been made on; `read`: a call that ended read it. */
+/**
+ * A version an agent's write may have been made on, held from version `at` of the design on;
+ * `read`: a call that ended read it.
+ */
 export interface ReadVersion extends Held {
+  readonly at: number;
   readonly clock: number | undefined;
   readonly read: boolean;
 }
@@ -663,7 +667,16 @@ export const readVersions = (
     const until = versions[place + 1]?.at ?? Infinity;
     const during = ({ start, end }: Reading) => from <= end && until > start;
     return until === Infinity || place === left || readings.some(during)
-      ? [{ id, ids, clock, read: ended.some(during), ...(holds === undefined ? {} : { holds }) }]
+      ? [
+          {
+            id,
+            ids,
+            at,
+            clock,
+            read: ended.some(during),
+            ...(holds === undefined ? {} : { holds }),
+          },
+        ]
       : [];
   });
 };

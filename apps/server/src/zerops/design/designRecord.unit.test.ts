@@ -11,6 +11,7 @@ import {
   firstSight,
   folderFiles,
   lastSaw,
+  shownWholeBefore,
   withLooks,
   makeDesignRecords,
   prunedLog,
@@ -332,6 +333,23 @@ describe("a design's record beside its folder", () => {
     // Shown nothing, or nobody to name: nothing.
     assert.deepStrictEqual(saw("writer"), { part: -1, whole: -1 });
     assert.deepStrictEqual(saw(), { part: -1, whole: -1 });
+  });
+  // witness: apps/server/src/zerops/design/designRecord.ts |         by === agent && ended < time ? [clock] : [], →         ended < time ? [clock] : [],
+  it("DG-SHOWNFLOOR: A write is made on nothing older than the newest version its own agent was shown whole by a look that ended before the write began, and that look is no proof it was made on that version; a look by another agent of its conversation, one that ended later, one in part, or a driver that tells no agent sets no floor; breaks: a helper writing Home from its old memory after the main agent looked at it whole takes away the box Ana drew, or a write begun before a look is taken to hold what the look showed", () => {
+    let reads = readsOf(EMPTY_RECORD);
+    // The main agent ("") was shown Home whole at 10, ending at 100, and at 30, ending at 300; its
+    // helper at 20, ending at 200; a part at 40; a look of a driver that tells no agent at 50.
+    reads = withLooks(reads, "c", 10, { whole: ["home.html"], part: ["home.html"] }, 100, "");
+    reads = withLooks(reads, "c", 20, { whole: ["home.html"], part: ["home.html"] }, 200, "h");
+    reads = withLooks(reads, "c", 30, { whole: ["home.html"], part: ["home.html"] }, 300, "");
+    reads = withLooks(reads, "c", 40, { whole: [], part: ["home.html"] }, 400, "");
+    reads = withLooks(reads, "c", 50, { whole: ["home.html"], part: ["home.html"] }, 500);
+    const floor = (agent: string, began: number) =>
+      shownWholeBefore(reads, "c", agent, "home.html", began);
+    assert.deepStrictEqual(
+      [floor("", 250), floor("", 1000), floor("h", 1000), floor("h", 150), floor("x", 1000)],
+      [10, 30, 20, -1, -1],
+    );
   });
   // witness: apps/server/src/zerops/design/designRecord.ts | return until === Infinity || place === left || readings.some(during) → return until === Infinity || readings.some(during)
   it("DG-OWNBASE: A write by an agent after its own write on a page may be made on the page its own write left, though it read nothing of it; breaks: a helper writes the page whole, Ana marks the heading, the helper writes it whole again from its script and her mark is gone", () => {

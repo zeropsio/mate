@@ -2261,7 +2261,7 @@ describe("a design's steps and saves, as ops on element ids", () => {
     assert.deepStrictEqual(name, nameIn(stood.text, [...stood.ids.values()], id));
     assert.notStrictEqual(name, null);
   });
-  // witness: apps/server/src/zerops/design/designSteps.ts |     if (!unseen && (better(base, safe) || tied(base, safe))) safe = base; →     if (better(base, safe) || tied(base, safe)) safe = base;
+  // witness: apps/server/src/zerops/design/designSteps.ts |     if (!unseen && better(base, safe)) safe = base; →     if (better(base, safe)) safe = base;
   it("DG-UNSEENKEPT: An agent's whole-page write never takes away what none of its readers saw, even where a later version explains it with fewer changes; breaks: Ana's box drawn while the agent worked goes with the agent's write because she also made four of its five changes", () => {
     const read = {
       text: page("a", "b", "c", "d", "e"),

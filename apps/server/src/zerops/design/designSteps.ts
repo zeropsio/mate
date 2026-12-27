@@ -165,8 +165,7 @@ const keptChanged = (
  * drawn since, both stand rather than one turned into the other. Of equals, a later one whose
  * changes all fall on what the earlier held (a move of a thing it saw, never a twin put in), then
  * the one that changes fewer things not its own (a deletion of what a reader saw is no change of it), then the one that
- * puts fewer in (what stands is not put in again), then the newest its readers were shown
- * (`newest`), then the earliest. Where `seen` says what its
+ * puts fewer in (what stands is not put in again), then the earliest. Where `seen` says what its
  * readers saw, a base whose changes would take away anything else is taken only where no other is:
  * nothing a reader never saw goes with a whole-page write.
  */
@@ -185,8 +184,6 @@ export function fewestChanges(
    * is. Some changes that do not land (a thing deleted since) leave a base as good as before.
    */
   now?: PageNow,
-  /** The newest of `texts` its readers were shown: of complete equals, the base. */
-  newest?: IdText,
 ): { readonly on: IdText | null; readonly ops: ReadonlyArray<Op> } {
   type Base = { readonly on: IdText | null; readonly ops: ReadonlyArray<Op> };
   const count = (ops: ReadonlyArray<Op>, which: (op: Op) => boolean) => ops.filter(which).length;
@@ -241,16 +238,14 @@ export function fewestChanges(
   const landing = all.filter(({ ops }) => ops.length === 0 || ops.some(lands));
   let best: Base | null = null;
   let safe: Base | null = null;
-  const tied = (base: Base, than: Base | null) =>
-    than !== null && newest !== undefined && base.on === newest && !better(than, base);
   for (const base of landing.length > 0 ? landing : all) {
-    if (better(base, best) || tied(base, best)) best = base;
+    if (better(base, best)) best = base;
     if (seen === undefined) continue;
     const unseen = base.ops.some(
       (op) =>
         (op.op === "delete" || op.op === "drop") && (op.ids ?? []).some((id) => !seen.has(id)),
     );
-    if (!unseen && (better(base, safe) || tied(base, safe))) safe = base;
+    if (!unseen && better(base, safe)) safe = base;
   }
   const chosen = safe ?? best;
   if (chosen === null) return { on: null, ops: fileOps(file, null, after, stamp) };
