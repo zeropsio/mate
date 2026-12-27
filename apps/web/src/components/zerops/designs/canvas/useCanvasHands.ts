@@ -461,6 +461,8 @@ function shapeColours(theme: string | null): { readonly fill: string; readonly g
 
 /** A length as written into a file: whole pixels, as a designer sets them. */
 const px = (value: number) => `${Math.round(value)}px`;
+/** A loose text's page before its words are first drawn: about one word of body type. */
+const LOOSE_TEXT_START = { width: 40, height: 24 } as const;
 const escapeText = (text: string) =>
   text.replace(/&/gu, "&amp;").replace(/</gu, "&lt;").replace(/>/gu, "&gt;");
 
@@ -3335,12 +3337,14 @@ export function useCanvasHands(
       const look = textLookOf(store);
       void (look !== null || !at ? Promise.resolve(look) : pageTextFace(s(), at.file))
         .then((face) =>
-          insertAt(
-            box === null ? world : { x: Math.min(world.x, to!.x), y: world.y },
-            box,
-            (place) => `<p class="${place}${size(place)}">${NEW_TEXT}</p>`,
-            face,
-          ),
+          at
+            ? insertAt(
+                box === null ? world : { x: Math.min(world.x, to!.x), y: world.y },
+                box,
+                (place) => `<p class="${place}${size(place)}">${NEW_TEXT}</p>`,
+                face,
+              )
+            : looseText(world, to, face),
         )
         .then((made) => {
           const node = made?.applied?.selection[0];
@@ -3356,6 +3360,39 @@ export function useCanvasHands(
           if (leaveText === leave) leaveText = null;
           awake();
         });
+    };
+
+    /**
+     * A text made on the empty ground: loose, a page of its own holding it alone, hugging its words
+     * (its page as large as they are drawn, `hugWords`); pulled open, as wide as pulled.
+     */
+    const looseText = async (
+      world: Point,
+      to: Point | null,
+      look: Readonly<Record<string, string>> | null,
+    ) => {
+      const wide = to !== null && Math.abs(to.x - world.x) >= 2 ? Math.abs(to.x - world.x) : null;
+      const file = newScreenAt(
+        store,
+        {
+          x: to === null ? world.x : Math.min(world.x, to.x),
+          y: world.y,
+          width: wide ?? LOOSE_TEXT_START.width,
+          height: LOOSE_TEXT_START.height,
+        },
+        {
+          title: "Text",
+          body: `<p class="absolute left-0 top-0 ${wide === null ? "w-max" : `w-[${Math.round(wide)}px]`}">${NEW_TEXT}</p>`,
+          look,
+        },
+      );
+      const tree = file === null ? null : treeOf(file);
+      const node = tree?.nodes.get(tree.body)?.children[0];
+      if (file === null || node === undefined) return null;
+      s().select({ kind: "nodes", screen: file, nodes: [node] });
+      // Its field is written in its own frame: the frame stands before the writing begins.
+      await s().wake(file);
+      return { screen: file, applied: { text: s().files.get(file)!.text, selection: [node] } };
     };
 
     /** A press of the Text tool on words writes in them, where it was pressed; elsewhere a new text. */

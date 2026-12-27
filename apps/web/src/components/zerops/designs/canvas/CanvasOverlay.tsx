@@ -215,11 +215,11 @@ const ScreenTitle = memo(function ScreenTitle({
     (s) =>
       s.hover?.screen === screen || (s.selection.kind === "nodes" && s.selection.screen === screen),
   );
-  const held = useDesignSession((s) =>
-    (s.drag?.kind === "screens" && s.drag.screens.includes(screen)) ||
-    (s.drag?.kind === "resize" && s.drag.loose && s.drag.screen === screen)
-      ? s.drag
-      : null,
+  const held = useDesignSession(
+    useShallow((s) => {
+      const box = s.places.get(screen);
+      return box && heldPageBox(s, screen, box);
+    }),
   );
   // A screen's phone or tablet page wears that sign before its pair's name, cut to its width, so
   // far out it still says which page it is and never stands over the next page's name.
@@ -230,8 +230,8 @@ const ScreenTitle = memo(function ScreenTitle({
   const Sign = pair === "tablet" ? TabletIcon : SmartphoneIcon;
   // A tidy glides the screens; their edge and name go with them.
   const glide = useDesignSession((s) => (s.gliding ? GLIDE : undefined));
-  if (!place) return null;
-  const at = heldPageBox(held, screen, place);
+  if (!place || !held) return null;
+  const at = held;
   return (
     <>
       <div

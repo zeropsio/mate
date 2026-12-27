@@ -1988,13 +1988,13 @@ const CanvasScreen = memo(function CanvasScreen({
   const text = from ?? now;
   const own = useDesignSession((s) => s.ownTexts.get(screen) === s.files.get(screen)?.text);
   const place = useDesignSession((s) => s.places.get(screen));
-  const height = useDesignSession((s) => s.heights.get(screen));
   // Where it stands in hand: the drag itself, of this page only.
-  const held = useDesignSession((s) =>
-    (s.drag?.kind === "screens" && s.drag.screens.includes(screen)) ||
-    (s.drag?.kind === "resize" && s.drag.loose && s.drag.screen === screen)
-      ? s.drag
-      : null,
+  // Where it stands in hand (`heldPageBox`): pulled, sized, or a loose text being written.
+  const at = useDesignSession(
+    useShallow((s) => {
+      const box = s.places.get(screen);
+      return box && heldPageBox(s, screen, { ...box, height: s.heights.get(screen) ?? box.height });
+    }),
   );
   // A component's card wears the page it is used on: its ground, ink, font, theme and width.
   const shownKey = useDesignSession((s) => JSON.stringify(shownAsOf(s, screen)));
@@ -2008,8 +2008,7 @@ const CanvasScreen = memo(function CanvasScreen({
     () => composeFrame(text, inputs, tailwind, built, shown),
     [text, inputs, tailwind, built, shown],
   );
-  if (!place) return null;
-  const at = heldPageBox(held, screen, { ...place, height: height ?? place.height });
+  if (!place || !at) return null;
   return (
     <ScreenFrame
       animate={!own && !prefersReducedMotion()}

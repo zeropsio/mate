@@ -77,3 +77,38 @@ it("CNV-LOOSE: A loose thing nudged, resized or copied stays one thing: its page
   expect(place(RECT)).toEqual({ x: 400, y: 300 });
   expect(store.getState().files.get(RECT)!.text).toBe(rectangle);
 });
+
+const TEXT = "text.html";
+const looseText = `<!doctype html>\n<title>Text</title>\n<meta name="viewport" content="width=40, height=24" />\n<body>\n  <p class="absolute left-0 top-0 w-max">Hello Mira</p>\n</body>\n`;
+
+// witness: apps/web/src/components/zerops/designs/designSession.ts | return width === tree.head.width && height === tree.head.height ? null : { width, height }; → return null;
+it("CNV-LOOSETEXT: A text made on the empty ground is a loose thing whose page is as large as its words are drawn, written once she leaves them, never while she writes; breaks: the words typed on the ground stand cut off by a page one word wide", () => {
+  const told = mateNamedFiles();
+  const source: DesignSource = {
+    path: "app/design/fernwood",
+    state: "live",
+    files: new Map([
+      ["design.json", told("design.json", JSON.stringify({ places: { [TEXT]: { x: 0, y: 0 } } }))],
+      [TEXT, told(TEXT, looseText)],
+    ]),
+    assets: new Map(),
+    mayEdit: true,
+    order: { seat: "juno", clock: 0 },
+    hands: [],
+    write: () => new Promise(() => {}),
+    putAsset: () => Promise.reject(new Error("no pictures here")),
+  };
+  const store = createDesignSession(source);
+  store.getState().sync(source);
+  const head = () => readScreen(store.getState().files.get(TEXT)!.text).head;
+  const node = looseThingOf(readScreen(looseText), null)!;
+  expect(node).not.toBe(null);
+  const drawn = { [node]: { x: 0, y: 0, width: 195.6, height: 24 } };
+
+  store.getState().setEditingText({ screen: TEXT, node });
+  store.getState().setBoxes(TEXT, drawn);
+  expect(head().width).toBe(40);
+
+  store.getState().setEditingText(null);
+  expect(head()).toMatchObject({ width: 196, height: 24 });
+});

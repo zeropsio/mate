@@ -28,6 +28,7 @@ import { changedBy } from "../people/whoWrote";
 import { focusCanvas, stageOf } from "./canvasFocus";
 import { componentFieldOf } from "./componentField";
 import { namesInField } from "./fieldNames";
+import { loosePageOf } from "./loosePages";
 import { toWorld } from "./geometry";
 import { leftEmpty, NEW_TEXT } from "./newText";
 import { twinsOf } from "./twins";
@@ -439,10 +440,25 @@ function Field({ editing }: { readonly editing: EditingText }) {
       !gone &&
       leftEmpty({ made: editing.made ? NEW_TEXT : undefined, wrote: wrote.current, typed })
     ) {
-      session.changeDesign({
-        screen: { file: screen, edits: [{ kind: "remove", nodes: [node] }] },
-        typing: editing.id,
-      });
+      // A loose text goes with its page: no empty paper stays.
+      const loose = loosePageOf(session, { screen, nodes: [node] });
+      session.changeDesign(
+        loose === null
+          ? {
+              screen: { file: screen, edits: [{ kind: "remove", nodes: [node] }] },
+              typing: editing.id,
+            }
+          : {
+              files: [
+                {
+                  file: loose,
+                  apply: () => null,
+                  refused: "The text was changed meanwhile, so it stayed.",
+                },
+              ],
+              typing: editing.id,
+            },
+      );
     } else if (element && laid.current) {
       const inner = gone ? null : innerElement(session, screen, node);
       const same = typedOf(element) === laid.current.words;

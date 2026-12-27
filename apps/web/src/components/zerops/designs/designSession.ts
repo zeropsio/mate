@@ -52,7 +52,7 @@ import {
   freeName,
 } from "@t3tools/shared/design/format";
 import { applyEdit } from "@t3tools/shared/design/edit";
-import { looseThingOf } from "@t3tools/shared/design/loose";
+import { hugsWords, looseThingOf } from "@t3tools/shared/design/loose";
 import { editOps, type IdsApart } from "@t3tools/shared/design/editOps";
 import {
   applyOps,
@@ -1347,14 +1347,23 @@ export const followedPerson = (following: string): string | null =>
   following.startsWith("person:") ? following.slice("person:".length) : null;
 
 /**
- * Where a page stands while a hand holds it: pulled with others (`screens`), or a loose thing's
- * page at the box its thing is pulled to.
+ * Where a page stands while a hand holds it: pulled with others (`screens`), a loose thing's page
+ * at the box its thing is pulled to, or a loose text's as large as its words are drawn while she
+ * writes them (written once she leaves them, `huggedSize`).
  */
-export function heldPageBox(drag: CanvasDrag | null, screen: string, box: Box): Box {
+export function heldPageBox(state: DesignSession, screen: string, box: Box): Box {
+  const { drag, editingText } = state;
   if (drag?.kind === "screens" && drag.screens.includes(screen))
     return { ...box, x: box.x + drag.by.x, y: box.y + drag.by.y };
   if (drag?.kind === "resize" && drag.loose && drag.screen === screen)
     return { ...drag.box, x: box.x + drag.box.x, y: box.y + drag.box.y };
+  if (editingText?.screen === screen && !editingText.gone) {
+    const words = state.boxes.get(screen)?.[editingText.node];
+    const tree = words ? state.tree(screen) : null;
+    const theme = state.files.get(THEME_FILE)?.text ?? null;
+    if (words && tree && looseThingOf(tree, theme) === editingText.node)
+      return { ...box, width: Math.ceil(words.width), height: Math.ceil(words.height) };
+  }
   return box;
 }
 
@@ -2241,6 +2250,20 @@ export function createDesignSession(
      * The places as the heights now stand: rows (and versions) under a screen that grew move
      * down, gliding.
      */
+    /**
+     * A loose text's page is as large as its words are drawn: derived, no step of its own, once she
+     * has left them (while she writes, it is drawn so: `heldPageBox`).
+     */
+    const hugWords = (screen: string) => {
+      const { editingText, boxes } = get();
+      if (editingText?.screen === screen && !editingText.gone) return;
+      const hug = huggedSize(get(), screen, boxes.get(screen) ?? {});
+      if (hug !== null)
+        get().changeDesign({
+          screen: { file: screen, edits: [{ kind: "head", ...hug }] },
+          history: false,
+        });
+    };
     const relayout = (heights: ReadonlyMap<string, number>) => {
       const state = get();
       const { places, livePlaces } = placeAll(
@@ -3685,6 +3708,7 @@ export function createDesignSession(
       },
       setEditingText: (given, options) => {
         const id = ++givenId;
+        const left = get().editingText;
         // Words drawn twice for effect are written in their first copy, the one a reader hears.
         const text = given === null ? undefined : get().files.get(given.screen)?.text;
         const tree = given === null ? null : get().tree(given.screen);
@@ -3700,6 +3724,7 @@ export function createDesignSession(
             editing === null ? null : { ...editing, id, ...(joins ? { made: true } : {}) },
           ...(joins ? { undo: [...undo.slice(0, -1), { ...last, typing: id }] } : {}),
         });
+        if (left !== null && left.screen !== editing?.screen) hugWords(left.screen);
       },
       // The offer says it all: what a line said of it a moment ago goes, and an older offer of the
       // same thing.
@@ -3810,6 +3835,7 @@ export function createDesignSession(
       setBoxes: (screen, boxes) => {
         set({ boxes: new Map(get().boxes).set(screen, boxes) });
         if (fitWaiting) get().fitSelection(fitWaiting);
+        hugWords(screen);
       },
       setLooks: (looks) => set({ looks }),
       setDrawn: (screen) => {
@@ -4862,6 +4888,26 @@ function asideStands({ file, theirs, mine }: FileAside, now: string): boolean {
  * A change of look to what is chosen, made to what is chosen with it on other pages too: the same
  * properties on each of them, as one step. Anything else changes the page in hand only.
  */
+/**
+ * The size a loose text's page takes from its words as its frame drew them, where it differs from
+ * the page's; null where the page is no loose text that hugs its words, or the frame has not drawn
+ * them yet.
+ */
+function huggedSize(
+  state: DesignSession,
+  screen: string,
+  boxes: Readonly<Record<NodeId, SeenBox>>,
+): { width: number; height: number } | null {
+  const tree = state.mayEdit ? state.tree(screen) : null;
+  const theme = state.files.get(THEME_FILE)?.text ?? null;
+  const thing = tree ? looseThingOf(tree, theme) : null;
+  const box = thing === null ? undefined : boxes[thing];
+  if (!tree || thing === null || !box || !hugsWords(tree, thing, theme)) return null;
+  const width = Math.max(1, Math.ceil(box.width));
+  const height = Math.max(1, Math.ceil(box.height));
+  return width === tree.head.width && height === tree.head.height ? null : { width, height };
+}
+
 function alsoChanges(
   state: DesignSessionState,
   screen: string,

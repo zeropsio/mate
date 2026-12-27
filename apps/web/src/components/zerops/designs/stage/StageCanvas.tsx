@@ -95,7 +95,7 @@ function pagesOf(
     const at = from
       ? { ...box, x: from.x + (box.x - from.x) * k, y: from.y + (box.y - from.y) * k }
       : box;
-    const moved = heldPageBox(state.drag, screen, at);
+    const moved = heldPageBox(state, screen, at);
     const still = stills?.now(screen);
     const drawn = pieces?.now(screen);
     pages.push({

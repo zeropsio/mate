@@ -3,9 +3,11 @@
  * it was drawn, and a copy of a screen (⌘D, ⌘V, or a drag with ⌥) is a new file under its screen's name and the
  * next free number. Each is one change with its place in `design.json`: one undo takes back both.
  */
-import { readManifest, writeManifest } from "@t3tools/shared/design/format";
+import { applyEdit } from "@t3tools/shared/design/edit";
+import { readManifest, THEME_FILE, writeManifest } from "@t3tools/shared/design/format";
 import type { Box, DesignText, Point } from "@t3tools/shared/design/model";
 import { copyName } from "@t3tools/shared/design/naming";
+import { readScreen } from "@t3tools/shared/design/tree";
 
 import type { DesignSession, DesignSessionStore, FileChange } from "../designSession";
 import { screenFile } from "../io/bringIn";
@@ -73,7 +75,12 @@ function designBodyClass(session: DesignSession): string | null {
 export function newScreenAt(
   store: DesignSessionStore,
   box: Box,
-  made?: { readonly title: string; readonly body: string },
+  made?: {
+    readonly title: string;
+    readonly body: string;
+    /** The look its one element starts in (a text's face), written on it in the same change. */
+    readonly look?: Readonly<Record<string, string>> | null;
+  },
 ): string | null {
   const session = store.getState();
   if (!session.mayEdit) return null;
@@ -81,13 +88,20 @@ export function newScreenAt(
   const title = made?.title ?? `Screen ${String(count)}`;
   const file = session.newScreenFile(title);
   const bodyClass = designBodyClass(session);
-  const text = screenFile({
+  const plain = screenFile({
     title,
     width: Math.max(1, Math.round(box.width)),
     height: Math.max(1, Math.round(box.height)),
     body: made?.body ?? "",
     ...(bodyClass === null ? {} : { bodyClass }),
   });
+  const tree = made?.look ? readScreen(plain) : null;
+  const first = tree?.nodes.get(tree.body)?.children[0];
+  const theme = session.files.get(THEME_FILE)?.text ?? null;
+  const text =
+    made?.look && first !== undefined
+      ? (applyEdit(plain, { kind: "style", nodes: [first], set: made.look }, theme)?.text ?? plain)
+      : plain;
   const place = { x: Math.round(box.x), y: Math.round(box.y) };
   session.changeDesign({
     files: [
