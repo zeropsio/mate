@@ -87,7 +87,7 @@ A text in a style carries its one class (\`<h1 class="text-title">\`); a class b
 
 ## Start from a style
 
-\`GET /api/mate/design/styles\` lists the styles; \`/styles/<id>\` gives one whole. Take the style the person names ("in the Kiln style"), maybe a project design with \`"isStyle": true\` in \`design.json\` (copy its \`theme.css\`, \`parts/\` and \`shaders/\`); with none named, the app's look, else the fitting style. Once the frames stand (below), copy its theme whole in one command: \`/styles/<id>/theme.css\` is the theme alone, \`curl -s\` it into \`theme.css\`. Read its guidance (Working pages covers forms, tables, dashboards) and sample only when the section you draw next needs them.
+\`GET /api/mate/design/styles\` lists the styles; \`/styles/<id>\` gives one whole. Take the style the person names ("in the Kiln style"), which may be a project design (one whose \`design.json\` says \`"isStyle": true\`: copy its \`theme.css\`, \`parts/\` and \`shaders/\`; a project design is a style only where the person names it); with none named, the app's look, else the fitting style. Once the frames stand (below), copy its theme whole in one command: \`/styles/<id>/theme.css\` is the theme alone, \`curl -s\` it into \`theme.css\`. Read its guidance (Working pages covers forms, tables, dashboards) and sample only when the section you draw next needs them.
 
 ## Components
 
