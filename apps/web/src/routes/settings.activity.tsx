@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 
 import { ActivitySettings } from "../components/settings/ActivitySettings";
+import { activitySearch } from "../components/settings/activitySettings.logic";
 
 function ActivityPage() {
   const { show = "people" } = Route.useSearch();
@@ -16,8 +17,6 @@ function ActivityPage() {
 }
 
 export const Route = createFileRoute("/settings/activity")({
-  // `?show=everything`: what Mates, GitHub, HQ and operators did too; without it what people did.
-  validateSearch: (raw: Record<string, unknown>): { show?: "everything" } =>
-    raw.show === "everything" ? { show: raw.show } : {},
+  validateSearch: activitySearch,
   component: ActivityPage,
 });

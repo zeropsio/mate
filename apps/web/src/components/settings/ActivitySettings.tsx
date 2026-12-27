@@ -278,7 +278,12 @@ export function ActivityPagesView({
   const targetRef = useSettingsSearchTarget<HTMLDivElement>("activity");
   return (
     <div className="grid gap-12" id="activity" ref={targetRef} tabIndex={-1}>
-      {tail.kind === "withheld" ? null : <ShowChoice onShow={onShow} show={show} />}
+      {tail.kind === "withheld" ? null : (
+        // Nearer to what it chooses than one day is to the next.
+        <div className="-mb-6">
+          <ShowChoice onShow={onShow} show={show} />
+        </div>
+      )}
       {tail.kind === "reading" && tail.first ? (
         <Card>
           <Loading height={480} label="The organization's activity" shape="area" />

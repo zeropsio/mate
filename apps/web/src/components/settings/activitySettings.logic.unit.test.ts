@@ -2,7 +2,12 @@ import { HqActivityEntry } from "@t3tools/shared/hqActivity";
 import * as Schema from "effect/Schema";
 import { expect, it } from "vite-plus/test";
 
-import { activityFeed, activityReferenceLabel, type ActivityNames } from "./activitySettings.logic";
+import {
+  activityFeed,
+  activityReferenceLabel,
+  activitySearch,
+  type ActivityNames,
+} from "./activitySettings.logic";
 
 const names: ActivityNames = {
   person: (id) => ({ nina: "Nina", ben: "Ben" })[id],
@@ -281,4 +286,14 @@ it("TI-ACTIVITY-OLDER-HQ: An entry of an HQ that sends no person about and no pa
     endedAt: null,
   };
   expect(() => Schema.decodeUnknownSync(HqActivityEntry)(entry)).not.toThrow();
+});
+
+// witness: apps/web/src/components/settings/activitySettings.logic.ts | return { show: raw.show === "everything" ? raw.show : undefined }; → return raw.show === "everything" ? { show: raw.show } : {};
+it("TI-ACTIVITY-ADDRESS: Activity's address opens Everything only by its own word, and any other value opens People, also laid over the raw query as the router does; breaks: a mistyped link opens on Something went wrong", () => {
+  const read = (raw: Record<string, unknown>) => ({ ...raw, ...activitySearch(raw) }).show;
+  expect([read({}), read({ show: "everything" }), read({ show: "nonsense" })]).toEqual([
+    undefined,
+    "everything",
+    undefined,
+  ]);
 });
