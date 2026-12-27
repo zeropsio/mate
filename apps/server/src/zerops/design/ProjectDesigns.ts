@@ -181,6 +181,12 @@ import { makeWatches } from "./designWatch.ts";
  * that Mate's save, if that Mate still has it.
  */
 const OTHERS_SAVE_WITHIN_MS = 45_000;
+/** How many nameless steps' workers are kept (`namelessAt`): a page's writing, many times over. */
+const NAMELESS_KEPT = 4096;
+/** How many ended write calls are kept (`spans`): what a late take may still need. */
+const SPANS_KEPT = 64;
+/** How late a call's start may be told after it began: a script writes in its first moment. */
+const CALL_TOLD_LATE_MS = 1000;
 /** A design that says saving this long with no save is said in the log, with what waits for what. */
 const SAVING_TOO_LONG_MS = 45_000;
 /**
@@ -452,6 +458,63 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       ...[...calls.values()].flatMap((one) => (one.write ? [one.conversation] : [])),
       ...(endedSince.get(name) ?? []).map((one) => one.conversation),
     ]);
+  /**
+   * Who of this Mate's conversations was at work at a moment, for a write nobody told whose it is:
+   * the spans of its calls that can write, from their start (told up to `CALL_TOLD_LATE_MS` late)
+   * to their end (none yet: open), the open ones and the newest `SPANS_KEPT` ended; at work at
+   * `time` where one of its calls held it.
+   */
+  const spans = new Map<
+    string,
+    { readonly conversation: string; readonly from: number; to: number | null }
+  >();
+  /** The open spans of `conversation` (all of them: undefined) end now. */
+  const spansEnd = (conversation: string | undefined, call?: string) =>
+    Effect.gen(function* () {
+      const now = yield* Clock.currentTimeMillis;
+      for (const [key, span] of spans)
+        if (
+          span.to === null &&
+          (call === undefined ? span.conversation === conversation : key === call)
+        )
+          span.to = now;
+      const ended = [...spans].filter(([, span]) => span.to !== null);
+      for (const [key] of ended.slice(0, Math.max(0, ended.length - SPANS_KEPT))) spans.delete(key);
+    });
+  const atWork = (time: number): ReadonlySet<string> =>
+    new Set(
+      [...spans.values()].flatMap(({ conversation, from, to }) =>
+        from - CALL_TOLD_LATE_MS <= time && (to === null || to >= time) ? [conversation] : [],
+      ),
+    );
+  /**
+   * By step (`stepFileKey`), those at work as the file of an agent's step whose writer nobody told was written:
+   * it is no other's against a writer when none of them is another. The newest `NAMELESS_KEPT`.
+   */
+  const namelessAt = new Map<string, ReadonlySet<string>>();
+  /**
+   * Whether a step of this Mate's agent that names no conversation is `writers`' own: where it was
+   * taken here, when they were at work then and nobody else (with nobody at work it may be a
+   * person's own hand outside the canvas, and stands); taken before this start, when `writers`
+   * wrote in the design and no other conversation of this Mate did.
+   */
+  const namelessOwn = (
+    step: OpStep,
+    writers: ReadonlySet<string>,
+    record: DesignRecord,
+    me: string,
+  ) => {
+    const at = namelessAt.get(stepFileKey(step));
+    if (at !== undefined)
+      return at.size > 0 && [...at].every((conversation) => writers.has(conversation));
+    const agents = [...record.log, ...record.mine].filter(
+      (one) => one.step.seat === me && one.by?.kind !== "person" && one.conversation !== undefined,
+    );
+    return (
+      agents.some((one) => writers.has(one.conversation!)) &&
+      agents.every((one) => writers.has(one.conversation!))
+    );
+  };
   /**
    * Conversations whose agent began a call that can write since this start: it may have read any
    * design, in a folder it named nowhere, so each design's next change counts its reading as begun.
@@ -1240,6 +1303,11 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       /** Files of the folder settled by this take: taken as an agent's, or not written since. */
       const looked: Array<string> = [];
       for (const file of new Set(files)) {
+        // When it was written, asked before it is read: its change time; a file gone, its folder's.
+        const writtenAt =
+          (yield* disk.changedAt(path.join(folder, file))) ??
+          (yield* disk.changedAt(folder)) ??
+          (yield* Clock.currentTimeMillis);
         const now = yield* readNow(folder, file);
         // Being written: no step, and the record holds what it held.
         if (now === null) continue;
@@ -1262,6 +1330,11 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         // One possible writer: its steps are its own. Several: only those of the one with a call
         // running, if one alone has; else none, so another agent's piece stands, at worst doubled.
         const possible = person === undefined ? writersOf(name) : new Set<string>();
+        // A write no call is known for is, for its step, the conversation's that alone had a call
+        // that can write running as the file was written; how it is judged stays as for any write
+        // of a writer nobody knows.
+        const working =
+          person === undefined && possible.size === 0 ? atWork(writtenAt) : new Set<string>();
         const running = new Set(
           [...calls.values()].flatMap((one) =>
             one.write && possible.has(one.conversation) ? [one.conversation] : [],
@@ -1295,7 +1368,9 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
             one.by?.kind !== "person" &&
             one.step.file === target &&
             (writers.size === 0 ||
-              (one.conversation !== undefined && writers.has(one.conversation))),
+              (one.conversation === undefined
+                ? namelessOwn(one.step, writers, record, me)
+                : writers.has(one.conversation))),
         );
         const read: Array<IdText | null> = [];
         /** Those a call that ended read: what is not in them its agent did not know. */
@@ -1475,7 +1550,11 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
               ),
             ]);
           // Whose agent's it is, where that is one conversation alone.
-          const [writer] = writers?.size === 1 ? writers : [];
+          const [writer] = writers?.size === 1 ? writers : working.size === 1 ? working : [];
+          if (person === undefined && writer === undefined) {
+            namelessAt.set(stepFileKey(step), atWork(writtenAt));
+            if (namelessAt.size > NAMELESS_KEPT) namelessAt.delete(namelessAt.keys().next().value!);
+          }
           mine.push({
             step,
             ...(person === undefined ? {} : { by: { ...person, mate: me } }),
@@ -4109,8 +4188,9 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         ),
       ),
     callStarted: (conversation: string, call: string, write: boolean) =>
-      Effect.sync(() => {
+      Effect.gen(function* () {
         if (write) {
+          spans.set(call, { conversation, from: yield* Clock.currentTimeMillis, to: null });
           opening.add(conversation);
           writeActs++;
         }
@@ -4174,6 +4254,8 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         Effect.catchCause((cause) =>
           Effect.logWarning("What an agent's call read was not kept", { call, cause }),
         ),
+        // Its span ends as it ends, before what it left written is taken.
+        Effect.ensuring(spansEnd(undefined, call)),
         Effect.ensuring(
           Effect.sync(() => {
             const ended = calls.get(call);
@@ -4242,7 +4324,8 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
      * the page stays in its memory: a later turn's write from it is made on what it read.
      */
     turnEnded: (conversation: string) =>
-      Effect.sync(() => {
+      Effect.gen(function* () {
+        yield* spansEnd(conversation);
         opening.delete(conversation);
         for (const [call, one] of calls)
           if (one.conversation === conversation) {
