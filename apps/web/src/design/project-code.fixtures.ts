@@ -43,6 +43,18 @@ export const tokenRefused = {
   },
 } satisfies RepoListEntry;
 
+/** Connected with a token: only a Git Stage or Production pushes there, so HQ keeps no copy in step. */
+export const tokenConnected = {
+  ...weather,
+  name: "harbor-tools",
+  remote: {
+    ...remote,
+    url: "https://github.com/acme/harbor-tools.git",
+    via: "token",
+    githubAppId: null,
+  },
+} satisfies RepoListEntry;
+
 export const syncing = {
   ...synced,
   name: "harbor-docs",

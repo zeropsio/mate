@@ -15,6 +15,7 @@ import {
   productionBranch,
   sized,
   synced,
+  tokenConnected,
   syncing,
   tokenRefused,
   weather,
@@ -155,6 +156,7 @@ export default defineFlow(states, {
     developer: fixture(kettle, kettleName, [weather, synced], { developer: true }),
     "harbor-code": fixture(harbor, harborName, [
       synced,
+      tokenConnected,
       tokenRefused,
       { ...weather, name: "harbor-infra" },
     ]),
