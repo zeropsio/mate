@@ -2,10 +2,11 @@
 import type { ZeropsOrganization } from "../../zerops/api/account.ts";
 import { resolveMateProjectRole } from "../../zerops/mateAccess.ts";
 import type { Projection } from "../store.ts";
+import { projectEvidenceFor } from "./projects.ts";
 import { sameValue } from "./equal.ts";
 
 type PlatformAccess =
-  | { readonly kind: "allowed"; readonly role: string }
+  | { readonly kind: "allowed"; readonly role: string; readonly verifying: boolean }
   | { readonly kind: "unknown" | "denied" | "deleted" };
 export interface PlatformAccessKey {
   readonly orgId: string;
@@ -16,14 +17,15 @@ export const platformAccess: Projection<PlatformAccessKey, PlatformAccess> = {
   name: "platformAccess",
   keyOf: (key) => JSON.stringify(key),
   derive: (read, { orgId, projectId, viewer }) => {
-    const fact = read.fact("project", projectId);
-    if (fact.kind === "deleted") return { kind: "deleted" };
-    if (fact.kind === "withheld") return { kind: fact.reason === "denied" ? "denied" : "unknown" };
-    if (fact.kind !== "known" || viewer === undefined) return { kind: "unknown" };
-    const project = fact.value;
-    if (project.clientId !== orgId) return { kind: "unknown" };
-    const role = resolveMateProjectRole({ project, viewer });
-    return role === "NO_ACCESS" ? { kind: "denied" } : { kind: "allowed", role };
+    const row = projectEvidenceFor(read, orgId)(projectId);
+    if (row.kind === "deleted" || row.kind === "denied") return { kind: row.kind };
+    if ((row.kind !== "known" && row.kind !== "verifying") || viewer === undefined)
+      return { kind: "unknown" };
+    const role = resolveMateProjectRole({ project: row.project, viewer });
+    // Inventory keeps the last readable row while an operation waits for verification.
+    return role === "NO_ACCESS"
+      ? { kind: "denied" }
+      : { kind: "allowed", role, verifying: row.kind === "verifying" };
   },
   equals: sameValue,
 };

@@ -19,9 +19,9 @@
 import { projectReach, roleAtLeast, type ProjectReach } from "@t3tools/shared/zeropsRoles";
 import { zeropsClientsFromUser } from "../../zerops/api.ts";
 import type { ZeropsOrganization } from "../../zerops/api/account.ts";
-import { projectsScope } from "../families/project.ts";
 import type { Projection, ProjectionReads } from "../store.ts";
-import { platformAccess } from "./platformAccess.ts";
+import { organizationProjects } from "./projects.ts";
+import { platformAccess, type PlatformAccessKey } from "./platformAccess.ts";
 import { sameValue } from "./equal.ts";
 
 interface PlatformMembership {
@@ -73,6 +73,11 @@ interface PlatformCapabilities {
   readonly administer: boolean;
 }
 
+function currentProjectAccess(read: ProjectionReads, key: PlatformAccessKey) {
+  const access = read.derived(platformAccess, key);
+  return "verifying" in access && access.verifying ? ({ kind: "unknown" } as const) : access;
+}
+
 function organizationProjectReach(
   read: ProjectionReads,
   orgId: string,
@@ -80,14 +85,11 @@ function organizationProjectReach(
   base: ProjectReach,
 ): ProjectReach {
   if (viewer === undefined) return "none";
-  const roster = read.members(projectsScope(orgId));
+  const roster = read.derived(organizationProjects, orgId);
   // Until the roster names its projects, the organization role supplies their reach.
-  let reach: ProjectReach =
-    roster.coverage !== "complete" || roster.ids.length === 0 || roster.unverified.length > 0
-      ? base
-      : "none";
-  for (const projectId of roster.ids) {
-    const access = read.derived(platformAccess, { orgId, projectId, viewer });
+  let reach: ProjectReach = !roster.complete || roster.projects.length === 0 ? base : "none";
+  for (const { id: projectId } of roster.projects) {
+    const access = currentProjectAccess(read, { orgId, projectId, viewer });
     const project =
       access.kind === "allowed"
         ? projectReach(access.role)
@@ -107,7 +109,7 @@ export const platformCapabilities: Projection<PlatformCapabilitiesKey, PlatformC
     const access =
       projectId === undefined
         ? undefined
-        : read.derived(platformAccess, { orgId, projectId, viewer });
+        : currentProjectAccess(read, { orgId, projectId, viewer });
     const reach = projectReach(access?.kind === "allowed" ? access.role : undefined);
     const member = viewer !== undefined && viewer.id === orgId ? viewer : undefined;
     const baseReach = projectReach(member?.roleCode);

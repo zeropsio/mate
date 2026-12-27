@@ -55,7 +55,6 @@ import {
   applicationProjects,
   decided,
   livePermissionFacts,
-  memberPermissionFacts,
   organizationOfferStates,
   projectPermissionFacts,
 } from "./permissionFacts.ts";
@@ -317,7 +316,6 @@ function structureOf(read: ProjectionReads, orgId: string): HqStructure | null {
   const facts = livePermissionFacts(read, orgId);
   // A Mate's own verbs wait for its project alone, never for the rest of the organization.
   const ownFacts = projectPermissionFacts(read, orgId);
-  const memberFacts = memberPermissionFacts(read, orgId);
   const placementCan = (projectId: string, kind: string, app: ApplicationFacts) =>
     decided(facts, [projectId, ...app.projectIds], (live) =>
       placementOffers(live, { projectId, kind }, app),
@@ -362,9 +360,9 @@ function structureOf(read: ProjectionReads, orgId: string): HqStructure | null {
         name: app.name ?? "Unknown",
         ...(setUpOffered ? { setUpOffered: true as const } : {}),
         ...offered(can),
-        ...(can !== undefined || memberFacts === undefined
+        ...(can !== undefined || ownFacts === undefined
           ? {}
-          : { canBeforeProjects: applicationOffersBeforeProjects(memberFacts, appFacts) }),
+          : { canBeforeProjects: applicationOffersBeforeProjects(ownFacts, appFacts) }),
         ...(releases?.problems === undefined ? {} : { problems: releases.problems }),
         ...(structure.operation === undefined ? {} : { operation: structure.operation }),
         // Deleting: as HQ lists it, then each project the person's own Zerops list shows deleting.

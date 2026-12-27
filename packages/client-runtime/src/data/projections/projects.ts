@@ -9,9 +9,10 @@
  *
  * @module data/projections/projects
  */
+import { detailScopeOf } from "../demand.ts";
 import { placementsScope } from "../families/hqNavigation.ts";
-import { projectsScope, type ProjectValue } from "../families/project.ts";
-import type { Projection } from "../store.ts";
+import { projectsScope, ROUTE_PROJECT, type ProjectValue } from "../families/project.ts";
+import type { Projection, ProjectionReads } from "../store.ts";
 import { sameValue } from "./equal.ts";
 import { scopeFreshness } from "./freshness.ts";
 import { hqLinkOf } from "./hqLink.ts";
@@ -34,6 +35,66 @@ export interface OrganizationProjects extends Omit<ScopeFreshness, "complete"> {
   readonly complete: boolean;
 }
 
+declare const evidence: unique symbol;
+/**
+ * What Zerops confirms of one project to the viewer. `known`: listed by the search (`roster`) or
+ * read by its id ahead of it (`own`); `verifying`: the search dropped it and its departure is being
+ * checked, so it is drawn and nothing is offered on it; `elsewhere`: another organization's;
+ * `unknown`: nothing says yet, never a refusal.
+ */
+type Answer =
+  | { readonly kind: "known"; readonly project: ProjectValue; readonly source: "roster" | "own" }
+  | { readonly kind: "verifying"; readonly project: ProjectValue }
+  | { readonly kind: "denied"; readonly name?: string }
+  | { readonly kind: "deleted"; readonly name?: string }
+  | { readonly kind: "unknown" }
+  | { readonly kind: "elsewhere" };
+type ProjectEvidence = {
+  [K in Answer["kind"]]: Extract<Answer, { kind: K }> & { readonly [evidence]: K };
+}[Answer["kind"]];
+
+type Membership = "listed" | "verifying" | "excluded";
+const projectRoster: Projection<string, ReadonlyMap<string, Membership>> = {
+  name: "projectRoster",
+  keyOf: (orgId) => orgId,
+  derive: (read, orgId) => {
+    const { ids, unverified, excluded } = read.members(projectsScope(orgId));
+    const roster = new Map<string, Membership>();
+    for (const id of excluded) roster.set(id, "excluded");
+    for (const id of unverified) roster.set(id, "verifying");
+    for (const id of ids) roster.set(id, "listed");
+    return roster;
+  },
+  equals: sameValue,
+};
+
+/** Search can trail a new project. Only a read by id can supply a row missing from the roster. */
+export function projectEvidenceFor(read: ProjectionReads, orgId: string) {
+  const roster = read.derived(projectRoster, orgId);
+  const answer = (id: string): Answer => {
+    const fact = read.fact("project", id);
+    if (fact.kind === "unknown") return { kind: "unknown" };
+    if (fact.kind !== "known") {
+      const kind =
+        fact.kind === "deleted" ? "deleted" : fact.reason === "denied" ? "denied" : "unknown";
+      return { kind, ...(fact.label === undefined ? {} : { name: fact.label }) };
+    }
+    const project = fact.value;
+    if (project.clientId !== orgId)
+      return { kind: project.clientId === undefined ? "unknown" : "elsewhere" };
+    const membership = roster.get(id);
+    if (membership === "verifying") return { kind: "verifying", project };
+    if (membership === "listed") return { kind: "known", project, source: "roster" };
+    // A push replaces the fact's scope while the by-id read still confirms the project.
+    const own = detailScopeOf(orgId, { family: "project", listing: "project", ownerId: id });
+    const ahead = detailScopeOf(orgId, { family: "project", listing: ROUTE_PROJECT, ownerId: id });
+    return read.members(own).ids.includes(id) || read.members(ahead).ids.includes(id)
+      ? { kind: "known", project, source: "own" }
+      : { kind: "unknown" };
+  };
+  return (id: string) => answer(id) as ProjectEvidence;
+}
+
 const byName = (left: ProjectValue, right: ProjectValue) =>
   left.name.localeCompare(right.name) || left.id.localeCompare(right.id);
 
@@ -43,25 +104,26 @@ export const organizationProjects: Projection<string, OrganizationProjects> = {
   derive: (read, orgId) => {
     const scope = projectsScope(orgId);
     const { complete: baselined, ...freshness } = scopeFreshness(read, scope);
-    const { ids, unverified, excluded } = read.members(scope);
+    const roster = read.derived(projectRoster, orgId);
+    const project = projectEvidenceFor(read, orgId);
     const projects: ProjectValue[] = [];
     let unreadRows = false;
-    for (const id of [...ids, ...unverified]) {
-      const fact = read.fact("project", id);
-      if (fact.kind === "known") projects.push(fact.value);
-      else if (fact.kind === "unknown") unreadRows = true;
+    for (const [id, membership] of roster) {
+      if (membership === "excluded") continue;
+      const row = project(id);
+      if (row.kind === "known" || row.kind === "verifying") projects.push(row.project);
+      if (row.kind !== "known") unreadRows = true;
     }
-    const named = new Set([...ids, ...unverified, ...excluded]);
     for (const id of read.members(placementsScope(orgId)).ids) {
-      if (named.has(id)) continue;
-      const fact = read.fact("project", id);
-      if (fact.kind === "known" && fact.value.clientId === orgId) projects.push(fact.value);
+      if (roster.has(id)) continue;
+      const row = project(id);
+      if (row.kind === "known") projects.push(row.project);
     }
     const phase = read.phase(scope);
     return {
       projects: projects.sort(byName),
       read: baselined ? "read" : phase === "idle" || phase === "paused" ? "unread" : "reading",
-      complete: baselined && !unreadRows && unverified.length === 0,
+      complete: baselined && !unreadRows,
       ...freshness,
       // Its registration goes through Zerops' search, which nobody waits for: failing alone, it is
       // no outage while HQ and Zerops' own reads answer.
@@ -91,9 +153,9 @@ export const listedProject: Projection<
 > = {
   name: "listedProject",
   keyOf: ({ orgId, projectId }) => `${orgId}/${projectId}`,
-  derive: (read, { projectId }) => {
-    const fact = read.fact("project", projectId);
-    return fact.kind === "known" ? fact.value : null;
+  derive: (read, key) => {
+    const standing = read.derived(projectStanding, key);
+    return standing.kind === "listed" ? standing.project : null;
   },
   equals: sameValue,
 };
@@ -110,9 +172,8 @@ export const projectGone: Projection<
 };
 
 /**
- * Where one project stands with the viewer, as the account's store holds it: its row while the
- * roster lists it — Zerops filters the organization's listing by the viewer's token, so a listed
- * project is the viewer's — denied once its owner refused it, deleted once proven, otherwise not
+ * Where one project stands with the viewer (`projectEvidenceFor`): listed while Zerops confirms it
+ * or verifies its departure, denied once its owner refused it, deleted once proven, otherwise not
  * known.
  */
 export type ProjectStanding =
@@ -127,17 +188,16 @@ export const projectStanding: Projection<
 > = {
   name: "projectStanding",
   keyOf: ({ orgId, projectId }) => `${orgId}/${projectId}`,
-  derive: (read, { projectId }) => {
-    const fact = read.fact("project", projectId);
-    switch (fact.kind) {
+  derive: (read, { orgId, projectId }) => {
+    const row = projectEvidenceFor(read, orgId)(projectId);
+    switch (row.kind) {
       case "known":
-        return { kind: "listed", project: fact.value };
+      case "verifying":
+        return { kind: "listed", project: row.project };
       case "deleted":
-        return { kind: "deleted", ...(fact.label === undefined ? {} : { name: fact.label }) };
-      case "withheld":
-        return fact.reason === "denied"
-          ? { kind: "denied", ...(fact.label === undefined ? {} : { name: fact.label }) }
-          : { kind: "unknown" };
+      case "denied":
+        return row;
+      case "elsewhere":
       case "unknown":
         return { kind: "unknown" };
     }
@@ -146,14 +206,20 @@ export const projectStanding: Projection<
 };
 
 /**
- * Whether a project's own row is read, by its id: only where it decides the viewer's access — a
- * NO_ACCESS member's project whose listing row names no grant of theirs (or that the roster does
- * not list yet). An organization member is judged on their membership, and whose a Mate is comes
- * from HQ's person facts; neither asks Zerops per project. Its one reader is the account's hold
- * (`data/placedRows.ts`). Held `userRoles` came from the own row and never release this demand:
- * only the listing naming the viewer's grant makes the own read unnecessary.
+ * Whether a project's own row is read, by its id: where the roster does not list it yet, or where a
+ * NO_ACCESS member's listing row names no grant of theirs. An organization member is judged on
+ * their membership, and whose a Mate is comes from HQ's person facts; neither asks Zerops per
+ * project. Its one reader is the account's hold (`data/placedRows.ts`). Held `userRoles` came from
+ * the own row and never release this demand: only the listing naming the viewer's grant does.
  */
-export const ownRowWanted = (
-  viewerRole: string | undefined,
-  listed: Pick<ProjectValue, "listingNamesGrants"> | null,
-): boolean => viewerRole === "NO_ACCESS" && listed?.listingNamesGrants !== true;
+export function ownRowWanted(read: ProjectionReads, orgId: string, viewerRole: string | undefined) {
+  const roster = read.derived(projectRoster, orgId);
+  const project = projectEvidenceFor(read, orgId);
+  const { reading } = read.members(projectsScope(orgId));
+  return (id: string) => {
+    if (!roster.has(id)) return true;
+    if (reading || viewerRole !== "NO_ACCESS") return false;
+    const row = project(id);
+    return row.kind === "known" && row.source === "roster" && !row.project.listingNamesGrants;
+  };
+}

@@ -26,7 +26,6 @@ import {
   placementsScope,
   knownAppDeploys,
 } from "./families/hqNavigation.ts";
-import { projectsScope } from "./families/project.ts";
 import { platformMembership } from "./projections/platformCapabilities.ts";
 import { organizationProjects, ownRowWanted } from "./projections/projects.ts";
 import { derivedOverState, type AccountStore, type ProjectionReads } from "./store.ts";
@@ -63,17 +62,8 @@ function namedProjects(read: ProjectionReads, orgId: string): ReadonlyArray<stri
  */
 function placedRowsWanted(read: ProjectionReads, orgId: string): ReadonlyArray<string> {
   if (read.derived(organizationProjects, orgId).read !== "read") return [];
-  const { ids, unverified, excluded, reading } = read.members(projectsScope(orgId));
-  const listed = new Set(ids);
-  const named = new Set([...ids, ...unverified, ...excluded]);
   const viewerRole = read.derived(platformMembership, orgId).viewer?.roleCode;
-  return namedProjects(read, orgId).filter((id) => {
-    if (!named.has(id)) return true;
-    if (!listed.has(id) || reading) return false;
-    // A listed row not read yet is already being read by the roster; its listing is judged once read.
-    const row = read.fact("project", id);
-    return row.kind === "known" && ownRowWanted(viewerRole, row.value);
-  });
+  return namedProjects(read, orgId).filter(ownRowWanted(read, orgId, viewerRole));
 }
 
 /** Holds each wanted project's own row while navigation names it; the result lets every hold go. */

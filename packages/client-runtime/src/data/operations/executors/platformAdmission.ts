@@ -21,12 +21,6 @@ export function admitPlatformOperation(input: {
   return Effect.gen(function* () {
     if (!input.active()) return yield* refused("This Zerops sign-in has ended.");
     const { intent, viewer } = input;
-    const capabilities = (projectId?: string) =>
-      platformCapabilities.derive(readsOfState(input.store.state()), {
-        orgId: viewer?.id ?? "",
-        projectId,
-        viewer,
-      });
     if (viewer === undefined) return yield* refused("Your Zerops access is still being checked.");
     let projectId = "projectId" in intent ? intent.projectId : undefined;
     if (projectId === undefined && "serviceId" in intent) {
@@ -42,22 +36,18 @@ export function admitPlatformOperation(input: {
     if (projectId === undefined)
       return yield* refused("Your access to this project is still being checked.");
     const key = { orgId: viewer.id, projectId, viewer };
-    const access = () => platformAccess.derive(readsOfState(input.store.state()), key);
-    if (access().kind === "unknown")
+    if (platformAccess.derive(readsOfState(input.store.state()), key).kind === "unknown")
       yield* Effect.promise(() =>
         input.readDetail({ family: "project", listing: "project", ownerId: projectId! }),
       );
     if (!input.active()) return yield* refused("This Zerops sign-in has ended.");
-    const current = access();
-    if (current.kind === "unknown")
+    const rights = platformCapabilities.derive(readsOfState(input.store.state()), key);
+    if (!rights.projectAccessKnown)
       return yield* refused("Your access to this project is still being checked.");
     const needsAdmin =
       // Buying the project its own IPv4 spends the organization's credit: an admin's to do.
       intent.kind === "request-ipv4";
-    if (
-      current.kind !== "allowed" ||
-      !(needsAdmin ? capabilities(projectId).administer : capabilities(projectId).operate)
-    )
+    if (!(needsAdmin ? rights.administer : rights.operate))
       return yield* refused("Your role in this project doesn't allow this.");
     if (
       intent.kind === "start-project" &&

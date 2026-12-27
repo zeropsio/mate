@@ -1,8 +1,8 @@
 /**
  * What the verb rule (`@t3tools/shared/zeropsPermissions`) reads of Zerops for the signed-in
  * person, live: their membership in the organization (`organizationUser`) and each project Zerops
- * lists them, with their own override there (`project`, its `userRoles` pushed). `undefined` until
- * both are read: nothing is offered or refused on a guess.
+ * confirms to them, with their own override there (`projectEvidenceFor`). An offer stays unknown
+ * until each project that decides it has an answer: nothing is offered or refused on a guess.
  *
  * @module data/projections/permissionFacts
  */
@@ -17,11 +17,11 @@ import type {
   HqStructureValue,
 } from "../families/hqNavigation.ts";
 import { detailScopeOf } from "../demand.ts";
-import { projectsScope, type ProjectValue } from "../families/project.ts";
-import type { PublicRead } from "../model.ts";
+import { projectsScope } from "../families/project.ts";
 import type { Projection, ProjectionReads } from "../store.ts";
 import { sameValue } from "./equal.ts";
 import { platformMembership } from "./platformCapabilities.ts";
+import { projectEvidenceFor } from "./projects.ts";
 import { sampledRead } from "./sampled.ts";
 
 interface LivePermissionFacts extends PermissionFacts {
@@ -33,47 +33,21 @@ export function livePermissionFacts(
   read: ProjectionReads,
   orgId: string,
 ): LivePermissionFacts | undefined {
-  const roster = read.members(projectsScope(orgId));
-  if (roster.coverage !== "complete") return undefined;
-  const listed = new Set(roster.ids);
-  return factsOver(read, orgId, (projectId) =>
-    listed.has(projectId) ? read.fact("project", projectId) : undefined,
-  );
+  return read.coverage(projectsScope(orgId)) === "complete"
+    ? projectPermissionFacts(read, orgId)
+    : undefined;
 }
 
-/**
- * The same for a verb one project alone decides, from that project's own read: before Zerops has
- * listed every project of the organization, a project read in it stands, and one not read stays
- * unknown.
- */
+/** A Mate's own verbs need only its project, even before the roster answers. */
 export function projectPermissionFacts(
   read: ProjectionReads,
   orgId: string,
-): LivePermissionFacts | undefined {
-  return (
-    livePermissionFacts(read, orgId) ??
-    factsOver(read, orgId, (projectId) => {
-      const project = read.fact("project", projectId);
-      return project.kind === "known" && project.value.clientId === orgId
-        ? project
-        : { kind: "unknown" };
-    })
-  );
-}
-
-/** The person's membership alone, for a verb no project decides: every project stays unknown. */
-export const memberPermissionFacts = (read: ProjectionReads, orgId: string) =>
-  factsOver(read, orgId, () => ({ kind: "unknown" }));
-
-function factsOver(
-  read: ProjectionReads,
-  orgId: string,
-  fact: (projectId: string) => PublicRead<ProjectValue> | undefined,
 ): LivePermissionFacts | undefined {
   const viewer = read.derived(platformMembership, orgId).viewer;
   // Who they are in Zerops, from the same read their membership comes from (`organizationUser`).
   const user = read.fact("organizationUser", orgId);
   if (viewer === undefined || user.kind !== "known") return undefined;
+  const project = projectEvidenceFor(read, orgId);
   return {
     member: {
       userId: user.value.id,
@@ -81,12 +55,16 @@ function factsOver(
       canCreateProjects: viewer.canCreateProjects,
     },
     project: (projectId) => {
-      const project = fact(projectId);
-      return project?.kind === "known"
-        ? { override: viewerProjectGrant({ project: project.value, viewer }) }
+      const row = project(projectId);
+      return row.kind === "known"
+        ? { override: viewerProjectGrant({ project: row.project, viewer }) }
         : undefined;
     },
-    read: (projectIds) => projectIds.every((projectId) => fact(projectId)?.kind !== "unknown"),
+    read: (projectIds) =>
+      projectIds.every((id) => {
+        const row = project(id);
+        return row.kind === "known" || row.kind === "denied" || row.kind === "deleted";
+      }),
   };
 }
 
@@ -154,7 +132,7 @@ export const projectOperator = {
   name: "projectOperator",
   keyOf: ({ orgId, projectId }) => `${orgId}/${projectId}`,
   derive: (read, { orgId, projectId }) =>
-    decided(livePermissionFacts(read, orgId), [projectId], (facts) =>
+    decided(projectPermissionFacts(read, orgId), [projectId], (facts) =>
       operateMatePermission(facts, projectId),
     )?.allow,
   equals: (a, b) => a === b,

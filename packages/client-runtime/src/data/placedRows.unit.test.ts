@@ -70,7 +70,7 @@ const listed = (store: AccountStore) =>
     .derive(readsOfState(store.state()), { orgId: ORG, viewer: GUEST })
     .projects.map(({ id }) => id);
 
-// witness: packages/client-runtime/src/data/placedRows.ts | if (read.derived(organizationProjects, orgId).read !== "read") return []; → if (read.derived(organizationProjects, orgId).read !== "read" || read.members(projectsScope(orgId)).ids.length > 0) return [];
+// witness: packages/client-runtime/src/data/placedRows.ts | if (read.derived(organizationProjects, orgId).read !== "read") return []; → if (read.derived(organizationProjects, orgId).projects.length > 0) return [];
 it("ST37: A Mate HQ places that Zerops' search has not listed is read by its own id: a Guest given Read sees it at once, and one Zerops refuses stays unlisted", () => {
   for (const { answer, expected } of [
     { answer: "read", expected: ["nova", "wren"] },
@@ -98,7 +98,7 @@ it("ST37: A Mate HQ places that Zerops' search has not listed is read by its own
   }
 });
 
-// witness: packages/client-runtime/src/data/placedRows.ts | if (!listed.has(id) || reading) return false; → if (named.has(id)) return false;
+// witness: packages/client-runtime/src/data/projections/projects.ts | if (reading || viewerRole !== "NO_ACCESS") return false; → if (viewerRole !== "NO_ACCESS") return false;
 it("ST81: A No-access person's Mate whose listing names no grant of theirs has its own row read once, by the account, and one Zerops is verifying gone is not read a second time; breaks: a person with a project grant sees no Read-only or Open, or a demotion reads each Mate twice", () => {
   const roster = projectsScope(ORG);
   const hold = (store: AccountStore) => {

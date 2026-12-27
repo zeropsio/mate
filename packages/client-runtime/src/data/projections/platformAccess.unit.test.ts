@@ -12,7 +12,7 @@ const known = () =>
 const accessIn = (state: AccountState) =>
   platformAccess.derive(readsOfState(state), { orgId: "org", projectId: "p", viewer }).kind;
 
-// witness: packages/client-runtime/src/data/projections/platformAccess.ts | fact.reason === "denied" ? "denied" : "unknown" → fact.reason === "removed" ? "denied" : "unknown"
+// witness: packages/client-runtime/src/data/projections/projects.ts | fact.reason === "denied" ? "denied" : "unknown" → fact.reason === "removed" ? "denied" : "unknown"
 it("PJ35: A project Zerops denies the viewer reads as denied, and an outage keeps the access last read", () => {
   expect(
     accessIn(
