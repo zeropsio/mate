@@ -257,6 +257,12 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     derive: [],
   },
   {
+    concept: "the failure notice at the end of a conversation",
+    owner: [`${WEB}/components/chat/threadErrorNotice.logic.ts`],
+    answer: ["threadErrorNotice", "dismissThreadError", "threadErrorDismissed", "ThreadEndNotice"],
+    derive: [],
+  },
+  {
     // How a conversation's subagents stand: which work and which ended, and of each its mark, word,
     // line, time and tokens. The Subagents page and an opened subagent draw these answers.
     concept: "how a subagent stands",

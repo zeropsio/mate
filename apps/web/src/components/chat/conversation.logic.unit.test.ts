@@ -16,7 +16,11 @@ import { expect, it } from "vite-plus/test";
 import { deriveTimelineEntries, deriveWorkLogEntries } from "../../session-logic";
 import { deriveMessagesTimelineRows } from "./MessagesTimeline.logic";
 import { messageReceipt, unrecoveredFailures } from "./conversation.logic";
-import { threadErrorNotice } from "./threadErrorNotice.logic";
+import {
+  dismissThreadError,
+  threadErrorDismissed,
+  threadErrorNotice,
+} from "./threadErrorNotice.logic";
 
 const key = { environmentId: "env-ada", conversationId: "thread-ada" };
 const run1 = "thread-ada/r/1";
@@ -321,7 +325,7 @@ const failedAndReopened = (
   items: number,
   calls: Readonly<Record<string, number>>,
   reason = "The model was not found.",
-  lastError: string | null = null,
+  localError: string | null = null,
 ) => {
   const records = {
     runs: [
@@ -335,13 +339,19 @@ const failedAndReopened = (
     spans: [{ runId: run1, from: null, to: 1, reading: null }],
   };
   const thread = engineThreadOfRecords(key, records);
+  const runCards = engineRunCardsOfRecords(key, records);
   return deriveMessagesTimelineRows({
     timelineEntries: deriveTimelineEntries(thread?.messages ?? [], [], []),
-    runCards: engineRunCardsOfRecords(key, records) ?? {},
+    runCards,
     cardPaging: engineCardPagingOfRecords(key, records),
     isWorking: false,
     activeTurnStartedAt: null,
-    endNotice: threadErrorNotice({ error: lastError }),
+    endNotice: threadErrorNotice({
+      threadKey: key.conversationId,
+      session: thread?.session,
+      localError,
+      cards: runCards,
+    }),
   }).flatMap((row) =>
     row.kind === "record"
       ? [row.status?.face]
@@ -361,13 +371,124 @@ it("CS-FAILEDWORKED: A run that failed after it worked keeps its card and its st
   expect(failedAndReopened(2, {})).toEqual(["failed"]);
 });
 
-// witness: apps/web/src/components/chat/timelineRows/tail.logic.ts | input.endNotice.error?.includes(lastTurn.brokeOff.reason) === true; → input.endNotice.words.includes(lastTurn.brokeOff.reason);
+// witness: apps/web/src/components/chat/threadErrorNotice.logic.ts | localError === null ? engineCardsShowError(input.cards, session) : null → engineCardsShowError(input.cards, session)
 it("CS-FAILEDONCE: A failure its run already says is said once, however its words are put, and another one stands at the conversation's end; breaks: a run refused for a lost sign-in says so twice, one line under the other", () => {
   const refused = "Claude Code's login on this project no longer works. Sign in again.";
-  expect(failedAndReopened(2, {}, refused, refused)).toEqual(["failed"]);
+  expect(failedAndReopened(2, {}, refused)).toEqual(["failed"]);
   expect(failedAndReopened(2, {}, refused, "The Mate did not answer.")).toEqual([
     "failed",
     "notice",
+  ]);
+});
+
+const crashes = (held: number, reported: number) => {
+  const end = { kind: "crashed", reason: "The agent's process exited." } as const;
+  const runs = [1, 2].map((ordinal) =>
+    engineRun(key.conversationId, ordinal, {
+      end,
+      endSource: "inferred-from-crash",
+      queuedAt: started + ordinal * second,
+      admittedAt: started + ordinal * second,
+      startedAt: started + ordinal * second,
+      endedAt: started + (ordinal + 1) * second,
+      summary: { items: 1, calls: {}, answerItemId: null, lastItemSeq: 1 },
+    }),
+  );
+  const latest = runs[reported - 1]!;
+  const records = {
+    runs: runs.slice(0, held),
+    items: runs
+      .slice(0, held)
+      .map((run) => personItem(run.id, 1, "Read server.js", { at: run.startedAt! })),
+    row: engineRow(key.environmentId, key.conversationId, {
+      state: { kind: "failed", errorLine: end.reason },
+      latestRun: { id: latest.id, end, endedAt: latest.endedAt, turnState: "error" },
+    }),
+  };
+  const thread = engineThreadOfRecords(key, records)!;
+  const shell = engineShellThreadOfRecords(key, records, {
+    ...thread,
+    latestUserMessageAt: null,
+    hasPendingApprovals: false,
+    hasPendingUserInput: false,
+    hasActionableProposedPlan: false,
+  })!;
+  const runCards = engineRunCardsOfRecords(key, records);
+  return {
+    timelineEntries: deriveTimelineEntries(thread.messages, [], []),
+    runCards,
+    latestTurn: shell.latestTurn,
+    isWorking: false,
+    activeTurnStartedAt: null,
+    endNotice: threadErrorNotice({
+      threadKey: key.conversationId,
+      session: shell.session,
+      localError: null,
+      cards: runCards,
+    }),
+  };
+};
+
+// witness: packages/client-runtime/src/data/projections/mateEngine.ts | sessionError(row.state.errorLine, latest?.id) → sessionError(row.state.errorLine, held?.latestRunId ?? latest?.id)
+it("CS-FAILURE-ORDER: Each crash shows until its own card reports it. An earlier crash with the same words can hide the next one.", () => {
+  const notices = (held: number, reported: number) =>
+    deriveMessagesTimelineRows(crashes(held, reported)).filter((row) => row.kind === "error")
+      .length;
+  expect([notices(1, 2), notices(2, 1), notices(2, 2)]).toEqual([1, 0, 0]);
+});
+
+// witness: apps/web/src/components/chat/threadErrorNotice.logic.ts | failure.word === "not-known" ? error : failure.run → error
+it("CS-FAILURE-DISMISS: Dismissing a crash hides it on reopening the conversation. The next crash stays visible even if the agent reports the same reason.", () => {
+  dismissThreadError(crashes(0, 1).endNotice!);
+  expect(threadErrorDismissed(crashes(0, 1).endNotice!)).toBe(true);
+  expect(threadErrorDismissed(crashes(1, 2).endNotice!)).toBe(false);
+});
+
+// witness: apps/web/src/components/chat/threadErrorNotice.logic.ts | failure.word === "not-known" ? error : failure.run → failure.run
+it("CS-FAILURE-DISMISS-UNKNOWN: Dismissing a failure whose run is not known hides those words alone; breaks: one dismissed failure hides every later one that names no run", () => {
+  const session = engineThreadOfRecords(key, { runs: [], items: [] })?.session;
+  const notice = (lastError: string) =>
+    threadErrorNotice({
+      threadKey: "thread-unknown",
+      session: { ...session!, lastError },
+      localError: null,
+      cards: {},
+    })!;
+  dismissThreadError(notice("Its run state cannot be read."));
+  expect(threadErrorDismissed(notice("Its run state cannot be read."))).toBe(true);
+  expect(threadErrorDismissed(notice("The agent's process exited."))).toBe(false);
+});
+
+// witness: apps/web/src/components/chat/threadErrorNotice.logic.ts | if (failure?.word === "shown") return null; → if (failure?.word === "not-shown") return null;
+it("CS-FAILURE-BACK: A run refused before it started, whose message went back to its sender, says why once; breaks: the refusal is said twice, or nowhere", () => {
+  const records = {
+    runs: [
+      engineRun(key.conversationId, 1, {
+        startedAt: null,
+        end: { kind: "failed", reason: "The project has no room.", next: null },
+      }),
+    ],
+    items: [
+      personItem(run1, 1, "Read server.js", { delivery: { state: "refused", at: null } as never }),
+    ],
+  };
+  const thread = engineThreadOfRecords(key, records)!;
+  const runCards = engineRunCardsOfRecords(key, records);
+  expect(thread.messages).toEqual([]);
+  const rows = deriveMessagesTimelineRows({
+    timelineEntries: [],
+    runCards,
+    isWorking: false,
+    activeTurnStartedAt: null,
+    endNotice: threadErrorNotice({
+      threadKey: key.conversationId,
+      session: thread.session,
+      localError: null,
+      cards: runCards,
+    }),
+  });
+  expect(rows.flatMap((row) => (row.kind === "event" ? [row.event.type] : [row.kind]))).toEqual([
+    "failed",
   ]);
 });
 

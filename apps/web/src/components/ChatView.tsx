@@ -9,7 +9,6 @@ import { isUsageLimitError, mateEngineHostAtom } from "@t3tools/client-runtime/d
 import { zeropsCommands } from "../state/zeropsCommands";
 import {
   agentAdmission,
-  engineCardsShowError,
   engineRunRefusal,
   type AgentRefusalSource,
 } from "@t3tools/client-runtime/data";
@@ -405,7 +404,6 @@ import { WorkspacePageHeader } from "./WorkspacePageHeader";
 import { RightPanelPage } from "./RightPanelPage";
 import {
   dismissThreadError,
-  threadErrorDismissalKey,
   threadErrorDismissed,
   threadErrorNotice,
 } from "./chat/threadErrorNotice.logic";
@@ -1068,28 +1066,9 @@ function ConversationView(props: ChatViewProps) {
   // depend on which route is mounted.
   const isServerThread = activeServerThread !== null;
   const activeThread = activeServerThread ?? localDraftThread;
-  const threadError = isServerThread
-    ? (localServerError ?? activeServerThread?.session?.lastError ?? null)
-    : localDraftError;
-  // A persisted runtime failure already has its place in the conversation.
-  // Keep command refusals in the banner; they have no durable timeline entry.
-  const threadErrorInTimeline =
-    localServerError == null &&
-    activeServerThread?.activities.some(
-      (activity) =>
-        activity.kind === "runtime.error" &&
-        typeof activity.payload === "object" &&
-        activity.payload !== null &&
-        "turnEnd" in activity.payload &&
-        (activity.payload.turnEnd === "crash" || activity.payload.turnEnd === "failed") &&
-        activity.turnId === activeServerThread.latestTurn?.turnId &&
-        (activity.summary === threadError ||
-          (typeof activity.payload === "object" &&
-            activity.payload !== null &&
-            "message" in activity.payload &&
-            activity.payload.message === threadError)),
-    );
-  const visibleThreadError = threadErrorInTimeline ? null : threadError;
+  const localError = isServerThread ? localServerError : localDraftError;
+  const errorSession = activeServerThread?.session;
+  const threadError = localError ?? errorSession?.lastError ?? null;
   const runtimeMode = composerRuntimeMode ?? activeThread?.runtimeMode ?? DEFAULT_RUNTIME_MODE;
   const isLocalDraftThread = !isServerThread && localDraftThread !== undefined;
   const activeThreadId = activeThread?.id ?? null;
@@ -2380,11 +2359,6 @@ function ConversationView(props: ChatViewProps) {
       ? Math.max(composerOverlayHeight, readAlongRoom.heldHeight)
       : (rememberedInset ?? Math.max(composerOverlayHeight, readAlongRoom.heldHeight));
 
-  // An engine run that broke off says so on its card, as a V1 turn's error activity did.
-  const shownThreadError =
-    admission.explainsRefusal || engineCardsShowError(engineCards, visibleThreadError)
-      ? null
-      : visibleThreadError;
   const activeThreadWorktreePath = activeThread?.worktreePath ?? null;
   const activeTerminalLaunchContext =
     terminalUiLaunchContext?.threadId === activeThreadId ? terminalUiLaunchContext : null;
@@ -4152,33 +4126,38 @@ function ConversationView(props: ChatViewProps) {
   // A failure no run shows — a send refused here, a Mate that cannot say its run state — is the
   // conversation's last row, never an alert over it (S6).
   const endNoticeMateName = admissionMate.kind === "mate" ? admissionMate.mate.name : undefined;
-  const endNoticeDriver = activeServerThread?.session?.providerName ?? null;
   const latestTurnIdForNotice = activeThread?.latestTurn?.turnId;
-  const endNoticeLimitShown = useMemo(
+  const notice = useMemo(
     () =>
-      shownThreadError !== null &&
-      conversationEntries.some(
-        (entry) => isUsageLimitError(entry) && timelineEntryTurnId(entry) === latestTurnIdForNotice,
-      ),
-    [conversationEntries, latestTurnIdForNotice, shownThreadError],
+      admission.explainsRefusal
+        ? null
+        : threadErrorNotice({
+            threadKey: routeThreadKey,
+            session: errorSession,
+            localError,
+            cards: engineCards,
+            mateName: endNoticeMateName,
+            usageLimitShown:
+              threadError !== null &&
+              conversationEntries.some(
+                (entry) =>
+                  isUsageLimitError(entry) && timelineEntryTurnId(entry) === latestTurnIdForNotice,
+              ),
+          }),
+    [
+      admission.explainsRefusal,
+      conversationEntries,
+      endNoticeMateName,
+      engineCards,
+      errorSession,
+      latestTurnIdForNotice,
+      localError,
+      routeThreadKey,
+      threadError,
+    ],
   );
-  // The row's ×: a local error is cleared, a server-held one masked for the session; the mask is
-  // no state of the view's, so the × bumps a render of its own.
   const [, setEndNoticeDismissals] = useState(0);
-  const endNoticeKey =
-    shownThreadError === null ? null : threadErrorDismissalKey(routeThreadKey, shownThreadError);
-  const endNoticeDismissed = endNoticeKey !== null && threadErrorDismissed(endNoticeKey);
-  const errorNotice = useMemo(
-    () =>
-      threadErrorNotice({
-        error: shownThreadError,
-        mateName: endNoticeMateName,
-        driver: endNoticeDriver,
-        usageLimitShown: endNoticeLimitShown,
-        dismissed: endNoticeDismissed,
-      }),
-    [endNoticeDismissed, endNoticeDriver, endNoticeLimitShown, endNoticeMateName, shownThreadError],
-  );
+  const errorNotice = notice !== null && threadErrorDismissed(notice) ? null : notice;
   // A Stop pressed here that ended everything says so plainly, as the conversation's last row,
   // until the next turn or its ×.
   const stoppedShown =
@@ -4194,11 +4173,11 @@ function ConversationView(props: ChatViewProps) {
       if (stopKey !== null) useStopPressStore.getState().clear(stopKey);
       return;
     }
-    if (endNoticeKey === null) return;
-    dismissThreadError(endNoticeKey);
+    if (errorNotice === null) return;
+    dismissThreadError(errorNotice);
     setThreadError(activeThreadIdForNotice, null);
     setEndNoticeDismissals((count) => count + 1);
-  }, [activeThreadIdForNotice, endNoticeKey, setThreadError, stopKey, stoppedShown]);
+  }, [activeThreadIdForNotice, errorNotice, setThreadError, stopKey, stoppedShown]);
   // A crewmate's *Change its job*, and its composer's *Runs on*: that crewmate in the Crew tab.
   const editCrewmateJob = (handle: string) => {
     if (activeThreadRef === null) return;

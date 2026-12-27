@@ -1869,13 +1869,12 @@ function engineThreadOf(
       : { providerInstanceId: agent.instanceId as OrchestrationSession["providerInstanceId"] }),
     runtimeMode: known(header.runtimeMode) ?? shell?.runtimeMode ?? "full-access",
     activeTurnId: turn.activeTurnId as OrchestrationSession["activeTurnId"],
-    lastError:
-      header.runStatus === undefined || header.runStatus === "unknown"
-        ? RUN_STATE_UNAVAILABLE
-        : turn.latestTurn?.state !== "interrupted" &&
-            (latest?.end?.kind === "failed" || latest?.end?.kind === "crashed")
-          ? (latest.end.reason as OrchestrationSession["lastError"])
-          : null,
+    ...(header.runStatus === undefined || header.runStatus === "unknown"
+      ? sessionError(RUN_STATE_UNAVAILABLE)
+      : turn.latestTurn?.state !== "interrupted" &&
+          (latest?.end?.kind === "failed" || latest?.end?.kind === "crashed")
+        ? sessionError(latest.end.reason, latest.id)
+        : sessionError(null)),
     updatedAt: turn.sessionAt,
   };
   return {
@@ -2234,26 +2233,34 @@ export function wordsBackOf(
   return back.length === 0 ? NO_WORDS_BACK : back;
 }
 
-/**
- * Whether the latest run's card says `error` itself: a run that broke off once it ran draws its
- * reason on its card. One refused before anything of it ran has no card line; the banner says it.
- */
+// The row can precede the records. Its run can also share an earlier run's turn ID.
+const failureRun = Symbol("failureRun");
+const sessionError = (lastError: OrchestrationSession["lastError"], run?: RunRecord["id"]) => ({
+  lastError,
+  [failureRun]: run ?? ("not-known" as const),
+});
+
+declare const shown: unique symbol;
+type CardFailure<W extends "shown" | "not-shown" | "not-known"> = {
+  readonly word: W;
+  readonly [shown]: W;
+  readonly run: RunRecord["id"] | "not-known";
+};
+
+/** A card reports only its last run's failure, including a refusal before the run started. */
 export function engineCardsShowError(
   cards: Readonly<Record<string, EngineRunCard>>,
-  error: string | null,
-): boolean {
-  if (error === null) return false;
-  const latest = Object.values(cards)
-    .flatMap((card) => card.runs)
-    .reduce<RunRecord | undefined>(
-      (a, b) => (a === undefined || b.ordinal > a.ordinal ? b : a),
-      undefined,
-    );
-  return (
-    latest?.startedAt != null &&
-    (latest.end?.kind === "failed" || latest.end?.kind === "crashed") &&
-    latest.end.reason === error
-  );
+  session: (OrchestrationSession & Partial<ReturnType<typeof sessionError>>) | null | undefined,
+) {
+  const run = session?.[failureRun] ?? "not-known";
+  if (run === "not-known") return { word: "not-known", run } as CardFailure<"not-known">;
+  const reported = Object.values(cards).some((card) => {
+    const last = card.runs.at(-1);
+    return last?.id === run && (last.end?.kind === "failed" || last.end?.kind === "crashed");
+  });
+  return reported
+    ? ({ word: "shown", run } as CardFailure<"shown">)
+    : ({ word: "not-shown", run } as CardFailure<"not-shown">);
 }
 
 /** What a card's runs' calls came to, as the server counts them (`RunSummary`). */
@@ -2782,7 +2789,9 @@ export function overlayEngineRow(
           : held.activeTurnId) as OrchestrationSession["activeTurnId"],
       // A restart that cut its run and left it waiting for its person, as a V1 session says one.
       interruption: rowInterruption(row),
-      lastError: row.state.kind === "failed" ? row.state.errorLine : null,
+      ...(row.state.kind === "failed"
+        ? sessionError(row.state.errorLine, latest?.id)
+        : sessionError(null)),
       // Held, when its runs last moved (`HeldTurn.sessionAt`); the row's every change is no sign.
       updatedAt: held?.sessionAt ?? iso(row.at),
     },
