@@ -2019,6 +2019,8 @@ function frameRuntime(
   >();
   /** How long what somebody's hand showed, broken off, takes to go back. */
   const LOOK_BACK_MS = 300;
+  /** How long a hand's let-go waits for the page that holds it (its step comes in a frame or two). */
+  const LANDED_MS = 600;
   /** Elements carried, with their own style and how far they stand off it. */
   const carriedStyle = new Map<
     Element,
@@ -2061,23 +2063,35 @@ function frameRuntime(
         }
       }
     }
-    for (const { moves, landing, from } of carried.values()) {
-      for (const [node, [dx, dy]] of Object.entries(moves)) {
-        for (const element of outermostOf(node)) {
-          if (previewed.has(element) || carriedStyle.has(element)) continue;
+    for (const [who, { moves, looks, landing, from }] of carried) {
+      const placed = Object.entries(moves).flatMap(([node, [dx, dy]]) =>
+        outermostOf(node).flatMap((element) => {
+          if (previewed.has(element) || carriedStyle.has(element)) return [];
           const box = element.getBoundingClientRect();
           const at = from.get(node);
           if (!at && !landing) from.set(node, [box.left + scrollX, box.top + scrollY]);
-          const [x, y] =
+          const by: readonly [number, number] =
             landing && at
               ? [at[0] + dx - box.left - scrollX, at[1] + dy - box.top - scrollY]
               : [dx, dy];
-          carriedStyle.set(element, { style: element.getAttribute("style"), by: [x, y], landing });
-          element.style.setProperty("translate", `${x}px ${y}px`, "important");
-          element.style.setProperty("z-index", "2147483646", "important");
-          if (getComputedStyle(element).position === "static")
-            element.style.setProperty("position", "relative", "important");
-        }
+          return [{ element, by }];
+        }),
+      );
+      // Let go onto a page that holds it already: nothing of it is left to show.
+      if (
+        landing &&
+        Object.keys(looks).length === 0 &&
+        placed.every(({ by }) => Math.abs(by[0]) < 0.5 && Math.abs(by[1]) < 0.5)
+      ) {
+        carried.delete(who);
+        continue;
+      }
+      for (const { element, by } of placed) {
+        carriedStyle.set(element, { style: element.getAttribute("style"), by, landing });
+        element.style.setProperty("translate", `${by[0]}px ${by[1]}px`, "important");
+        element.style.setProperty("z-index", "2147483646", "important");
+        if (getComputedStyle(element).position === "static")
+          element.style.setProperty("position", "relative", "important");
       }
     }
     queueMeasure();
@@ -3550,14 +3564,23 @@ function frameRuntime(
         const looks = (message.looks ?? {}) as Record<string, Record<string, string | null>>;
         const was = carried.get(who);
         if (Object.keys(moves).length === 0 && Object.keys(looks).length === 0) carried.delete(who);
-        else
-          carried.set(who, {
+        else {
+          const entry = {
             moves,
             looks,
             landing: message.landing === true,
             // A new hold of theirs measures afresh.
-            from: was && !was.landing ? was.from : new Map(),
-          });
+            from: was && !was.landing ? was.from : new Map<string, readonly [number, number]>(),
+          };
+          carried.set(who, entry);
+          // Let go, it waits for the page that holds it a moment at most: its step may never come.
+          if (entry.landing)
+            setTimeout(() => {
+              if (carried.get(who) !== entry) return;
+              carried.delete(who);
+              applyCarried();
+            }, LANDED_MS);
+        }
         // Broken off: what their hand showed goes back calmly to what the page says.
         const easing =
           message.ease === true && was
