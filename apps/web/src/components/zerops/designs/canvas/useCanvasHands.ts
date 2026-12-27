@@ -92,6 +92,7 @@ import {
   boxBetween,
   contains,
   dropAmong,
+  readsReversed,
   placeAmongNow,
   intersects,
   unionOf,
@@ -852,7 +853,11 @@ export function useCanvasHands(
         (display.includes("flex") && !direction.startsWith("column")) || display.includes("grid")
           ? "row"
           : "column";
-      const place = dropAmong(siblings, axis, point, own.box);
+      const laid = children.flatMap((node) => {
+        const look = byNode.get(node);
+        return look ? [{ box: look.box }] : [];
+      });
+      const place = dropAmong(siblings, axis, point, own.box, readsReversed(laid, axis));
       // Into another box that lays nothing out (`laysOut`, as a drawn or pasted thing lands):
       // free, where it is seen.
       const flowing = siblings.filter(
@@ -938,8 +943,10 @@ export function useCanvasHands(
 
     /**
      * Which element under the pointer takes the drop: the innermost that can hold others and is
-     * not the dragged one or inside it, nor a component's drawing. Over a sibling's edge the
-     * element stays among its siblings; only well inside one does it go in.
+     * not the dragged one or inside it, nor a component's drawing. Inside its parent's box it
+     * stays among its siblings, as in Figma: it leaves the parent only when the pointer leaves
+     * its box. In a parent that lays nothing out (a page's sections) it goes into a sibling only
+     * well inside one.
      */
     const dropParent = (
       chain: ReadonlyArray<{ node: NodeId; box: Box }>,
@@ -949,17 +956,19 @@ export function useCanvasHands(
       point: Point,
     ): NodeId => {
       const own = screen === move.screen;
-      // Over a sibling, or anything in it, it stays among its siblings; only well inside one that
-      // takes things does it go in: never into a box that only stands round its one thing (a
-      // list's row round its link), which would then hold two.
-      const sibling =
-        own && !move.free && move.originParent !== null
-          ? chain.find((entry) => {
-              const node = tree.nodes.get(entry.node);
-              return node?.parent === move.originParent && !move.nodes.includes(entry.node);
-            })
-          : undefined;
-      if (sibling && move.originParent !== null) {
+      if (
+        own &&
+        !move.free &&
+        move.originParent !== null &&
+        chain.some((entry) => entry.node === move.originParent)
+      ) {
+        const sibling = chain.find((entry) => {
+          const node = tree.nodes.get(entry.node);
+          return node?.parent === move.originParent && !move.nodes.includes(entry.node);
+        });
+        if (!sibling || move.looks[0]?.parentLayout !== "flow") return move.originParent;
+        // Never into a box that only stands round its one thing (a list's row round its link),
+        // which would then hold two.
         const node = tree.nodes.get(sibling.node);
         const roundOne = node?.layer.folded === "wrapper" && node.children.length === 1;
         const inset = { x: sibling.box.width * 0.25, y: sibling.box.height * 0.25 };
@@ -2316,6 +2325,7 @@ export function useCanvasHands(
                   into.axis,
                   inScreen(into.screen, world),
                   into.box,
+                  readsReversed(into.children, into.axis),
                 );
                 drop = {
                   screen: into.screen,
@@ -2356,14 +2366,13 @@ export function useCanvasHands(
             target.screen === gesture.screen &&
             target.parent === gesture.originParent;
           // Over the empty ground it lands nowhere: let go there, it stays where it was.
+          // Its place is where the pointer is, as in Figma, among its own siblings too: past a
+          // neighbour's middle after it, before it short of that.
           if (over && target && target.fits) {
-            const start = gesture.looks[0]!.box;
             judge(gesture, {
               screen: target.screen,
               parent: target.parent,
-              point: home
-                ? { x: start.x + start.width / 2 + dx, y: start.y + start.height / 2 + dy }
-                : inScreen(target.screen, world),
+              point: inScreen(target.screen, world),
               home,
             });
           } else gesture.judged = null;
