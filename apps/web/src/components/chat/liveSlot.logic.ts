@@ -14,22 +14,20 @@
  *   nothing until it returns, a quick call that started and ended while
  *   another stood — waits its turn in the order it came, and enters alone:
  *   nothing reaches the history without standing in the slot first.
- * - An item leaves as it ends, once it has been shown `SLOT_MIN_SHOW_MS` —
- *   `SLOT_BUSY_SHOW_MS` while three or more wait behind it, `SLOT_RUSH_SHOW_MS`
- *   past eight, a question once
- *   the person's answer has stood that long under it, the pair as one — and
- *   plops into the history,
- *   one at a time: never two plops within `SLOT_BUSY_SHOW_MS`. Simulated on
- *   a real run's 669 items, the history trails the Mate by 2.4 s at most.
+ * - An item leaves as it ends, once it has been shown `SLOT_MIN_SHOW_MS` and
+ *   its end `SLOT_ENDED_SHOW_MS`, so how it went is read where it stood —
+ *   `SLOT_BUSY_SHOW_MS` in all while three or more wait behind it, a question
+ *   once the person's answer has stood that long under it, the pair as one —
+ *   and plops into the history, one at a time: never two plops within
+ *   `SLOT_BUSY_SHOW_MS`.
  * - The last one standing holds its place `SLOT_HOLD_MS` past its end for the
  *   next, which takes it in one change; only a longer quiet says "Thinking",
  *   and once said it stands its minimum against words — a call takes its
  *   place once it has stood the pace, so the call shows as it runs.
- * - A burst (the owner, 2026-11-10: "sometimes it pumps out 10 rows in two
- *   seconds"): once `SLOT_BURST_WAITING` wait behind what stands, the slot is
- *   in a burst until what stood and waited has passed — the working row is
- *   then one compact line of one height, saying which of how many passes
- *   (`slotBurst`), so nothing changes height while it lasts.
+ * - Quick calls one after another (`foldQuickCalls`) stand as the one row they
+ *   become in the history: one that ended joins the row of its run standing
+ *   there (`with`), which names it and lands once (the owner, 2026-11-10:
+ *   "sometimes it pumps out 10 rows in two seconds").
  * - What the record holds when the slot is first drawn is history at once,
  *   and so is what is read in before its newest line (a live card paging
  *   back), and
@@ -48,7 +46,7 @@ const SLOT_MIN_SHOW_MS = 800;
 
 /**
  * How long an item stands while `SLOT_BUSY_WAITING` or more wait behind it,
- * and the least time between two plops: a burst passes as a quick sequence,
+ * and the least time between two plops: many pass as a quick sequence,
  * never as one plop.
  */
 const SLOT_BUSY_SHOW_MS = 250;
@@ -56,16 +54,8 @@ const SLOT_BUSY_SHOW_MS = 250;
 /** How many waiting items make the slot hurry. */
 const SLOT_BUSY_WAITING = 3;
 
-/**
- * How long an item stands, and the least time between two plops, while
- * `SLOT_RUSH_WAITING` or more wait: a long burst of quick calls (twenty reads
- * in two seconds) passes as a ticker, and what follows it is seconds behind
- * at most.
- */
-const SLOT_RUSH_SHOW_MS = 125;
-
-/** How many waiting items make the slot rush. */
-const SLOT_RUSH_WAITING = 8;
+/** How long an item's end stands before it leaves: "Failed", its time, read where it ran. */
+const SLOT_ENDED_SHOW_MS = 240;
 
 /**
  * How long an item that ended, the last one standing, holds the slot past its
@@ -74,9 +64,6 @@ const SLOT_RUSH_WAITING = 8;
  * slot changed 277 times in 25 minutes, its median state stood 1.0 s).
  */
 const SLOT_HOLD_MS = 1200;
-
-/** How many items waiting behind what stands make a burst: "more than two". */
-const SLOT_BURST_WAITING = 3;
 
 /** How many rows the slot draws at once (`slotRows`); what runs in the rest is "+N more running". */
 export const SLOT_MAX_ROWS = 3;
@@ -89,7 +76,13 @@ export interface SlotEntry {
   readonly endedAt: number | null;
   /** A question's: the person's answer, which rises in under it and plops with it as one. */
   readonly answer?: string;
+  /** A quick call's: the ones that went on its run while it stood, one row with it. */
+  readonly with?: ReadonlyArray<string>;
 }
+
+/** Which run of quick calls each quick call of the record goes on, by a key they share: none for one alone. */
+type QuickRuns = ReadonlyMap<string, string>;
+const NO_RUNS: QuickRuns = new Map();
 
 export interface LiveSlot {
   /** The slot, by when each item entered it. */
@@ -108,11 +101,8 @@ export interface LiveSlot {
   readonly pending: ReadonlyArray<string>;
   /** When the last item plopped: the next plops no sooner than `SLOT_BUSY_SHOW_MS` after it. */
   readonly lastPlopAt: number | null;
-  /**
-   * The burst it is in, by how many items passed through it since it began;
-   * null while it is calm.
-   */
-  readonly burst: { readonly passed: number } | null;
+  /** The record's quick calls, as last offered: what joins the row that stands. */
+  readonly runs: QuickRuns;
 }
 
 /** What the caller offers: what is live, what the record holds, and whether the run is over. */
@@ -127,6 +117,7 @@ interface SlotOffer {
    * "Thinking" never restarts with a reload or a resync.
    */
   readonly quietFrom?: number;
+  readonly runs?: QuickRuns;
 }
 
 /** A question stands its minimum from its answer, so the pair is read together. */
@@ -134,60 +125,50 @@ function standsAfterItsEnd(key: string): boolean {
   return key.startsWith("question:");
 }
 
-type Queue = Pick<LiveSlot, "entries" | "live" | "pending">;
+type Queue = Pick<LiveSlot, "entries" | "live" | "pending" | "runs">;
 
-/** How many items wait to enter: live ones behind an ended item, and what arrived ended. */
+/**
+ * How many rows wait to enter: live items behind an ended one, and what arrived ended, quick calls
+ * of one run a row together.
+ */
 function waiting(slot: Queue): number {
   const shown = new Set(slot.entries.map((entry) => entry.key));
-  return slot.live.filter((key) => !shown.has(key)).length + slot.pending.length;
+  const rows = slot.pending.filter((key, index) => {
+    const run = slot.runs.get(key);
+    return run === undefined || run !== slot.runs.get(slot.pending[index - 1] ?? "");
+  });
+  return slot.live.filter((key) => !shown.has(key)).length + rows.length;
 }
 
 /**
- * The burst after a change of the slot, `plopped` items having passed in it:
- * it begins once enough wait behind what stands, counts what passes, and is
- * over once nothing waits and nothing that ended stands — the last of it
- * stands its time in it, and what runs next is shown whole.
+ * The quick calls waiting first join the row of their run standing in the slot: it names them, and
+ * its end is theirs, so the newest name is read before it lands.
  */
-function burstAfter(burst: LiveSlot["burst"], after: Queue, plopped: number): LiveSlot["burst"] {
-  const behind = waiting(after);
-  if (burst === null) return behind >= SLOT_BURST_WAITING ? { passed: 0 } : null;
-  if (behind === 0 && after.entries.every((entry) => entry.endedAt === null)) return null;
-  return plopped === 0 ? burst : { passed: burst.passed + plopped };
+function gathered<Q extends Queue>(queue: Q, at: number): Q {
+  const host = queue.entries.findLast(
+    (entry) => entry.endedAt !== null && queue.runs.has(entry.key),
+  );
+  if (host === undefined) return queue;
+  const run = queue.runs.get(host.key);
+  const past = queue.pending.findIndex((key) => queue.runs.get(key) !== run);
+  const joining = past === -1 ? queue.pending : queue.pending.slice(0, past);
+  if (joining.length === 0) return queue;
+  return {
+    ...queue,
+    entries: queue.entries.map((entry) =>
+      entry === host ? { ...entry, endedAt: at, with: [...(entry.with ?? []), ...joining] } : entry,
+    ),
+    pending: queue.pending.slice(joining.length),
+  };
 }
 
-/**
- * Which of how many passes through the slot in a burst — "3 of 10": what
- * passed, the one standing, and what still waits — or null while it is calm.
- */
-export function slotBurst(slot: LiveSlot): { readonly at: number; readonly of: number } | null {
-  if (slot.burst === null) return null;
-  const of = slot.burst.passed + slot.entries.length + waiting(slot);
-  return { at: Math.min(of, slot.burst.passed + 1), of };
-}
-
-/**
- * Whether the working row is the burst's one compact line: from the first item that enters in
- * it. The one standing as it begins keeps its form until it leaves — redrawn compact in place,
- * a call that had just entered was painted whole for a single frame.
- */
-export function slotCompact(slot: LiveSlot): boolean {
-  return slot.burst !== null && slot.burst.passed > 0;
-}
-
-/** How long an item stands once shown: less while three or more wait behind it, less again past eight. */
+/** How long an item stands once shown: less while three or more wait behind it. */
 function showFor(slot: Queue): number {
-  const behind = waiting(slot);
-  if (behind >= SLOT_RUSH_WAITING) return SLOT_RUSH_SHOW_MS;
-  return behind >= SLOT_BUSY_WAITING ? SLOT_BUSY_SHOW_MS : SLOT_MIN_SHOW_MS;
-}
-
-/** The least time between two plops, so each lands on its own. */
-function plopGap(slot: Queue): number {
-  return Math.min(showFor(slot), SLOT_BUSY_SHOW_MS);
+  return waiting(slot) >= SLOT_BUSY_WAITING ? SLOT_BUSY_SHOW_MS : SLOT_MIN_SHOW_MS;
 }
 
 /**
- * When an ended entry may plop: once it stood its minimum and ended — and,
+ * When an ended entry may plop: once it stood its minimum and its end was seen — and,
  * the last one standing with nothing waiting, once it held its place
  * `SLOT_HOLD_MS` past its end for the next. Never sooner than
  * `SLOT_BUSY_SHOW_MS` after the plop before it.
@@ -197,11 +178,12 @@ function plopsAt(slot: Queue & Pick<LiveSlot, "lastPlopAt">, entry: SlotEntry): 
   const from = standsAfterItsEnd(entry.key)
     ? Math.max(entry.shownAt, entry.endedAt)
     : entry.shownAt;
-  const shown = Math.max(entry.endedAt, from + showFor(slot));
+  const busy = waiting(slot) >= SLOT_BUSY_WAITING;
+  const shown = Math.max(entry.endedAt + (busy ? 0 : SLOT_ENDED_SHOW_MS), from + showFor(slot));
   // The last one standing, nothing behind it, holds its place for the next.
   const last = slot.entries.length === 1 && waiting(slot) === 0;
   const due = last ? Math.max(shown, entry.endedAt + SLOT_HOLD_MS) : shown;
-  return slot.lastPlopAt === null ? due : Math.max(due, slot.lastPlopAt + plopGap(slot));
+  return slot.lastPlopAt === null ? due : Math.max(due, slot.lastPlopAt + SLOT_BUSY_SHOW_MS);
 }
 
 /** A call of the Mate's — a step, an operation, a call — rather than its words or the person's. */
@@ -276,7 +258,11 @@ function quietStart(offer: Omit<SlotOffer, "final">): number | null {
 
 /** The slot as first drawn: what the record holds is history, what is live shows at once. */
 export function slotStart(offer: Omit<SlotOffer, "final">): LiveSlot {
-  const { entries } = admit({ entries: [], live: offer.live, pending: [] }, offer.at, null);
+  const { entries } = admit(
+    { entries: [], live: offer.live, pending: [], runs: NO_RUNS },
+    offer.at,
+    null,
+  );
   return {
     entries,
     live: offer.live,
@@ -284,7 +270,7 @@ export function slotStart(offer: Omit<SlotOffer, "final">): LiveSlot {
     quietSince: quietAfter(entries, quietStart(offer), offer.at),
     pending: [],
     lastPlopAt: null,
-    burst: null,
+    runs: offer.runs ?? NO_RUNS,
   };
 }
 
@@ -297,7 +283,11 @@ export function slotResync(slot: LiveSlot, offer: Omit<SlotOffer, "final">): Liv
   const live = new Set(offer.live);
   const kept = slot.entries.filter((entry) => entry.endedAt === null && live.has(entry.key));
   // Nobody watched the quiet either: what is live shows at once.
-  const { entries } = admit({ entries: kept, live: offer.live, pending: [] }, offer.at, null);
+  const { entries } = admit(
+    { entries: kept, live: offer.live, pending: [], runs: NO_RUNS },
+    offer.at,
+    null,
+  );
   const seen = new Set([...slot.seen, ...offer.record]);
   const same =
     entries.length === slot.entries.length &&
@@ -305,7 +295,7 @@ export function slotResync(slot: LiveSlot, offer: Omit<SlotOffer, "final">): Liv
     offer.live.length === slot.live.length &&
     offer.live.every((key, index) => slot.live[index] === key) &&
     seen.size === slot.seen.size;
-  return same && slot.pending.length === 0 && slot.burst === null
+  return same && slot.pending.length === 0
     ? slot
     : {
         entries,
@@ -314,12 +304,14 @@ export function slotResync(slot: LiveSlot, offer: Omit<SlotOffer, "final">): Liv
         quietSince: quietAfter(entries, quietStart(offer), offer.at),
         pending: [],
         lastPlopAt: slot.lastPlopAt,
-        burst: null,
+        runs: offer.runs ?? NO_RUNS,
       };
 }
 
 /** Plops the one item due first, and lets in what waited. */
-export function slotSettle(slot: LiveSlot, at: number): LiveSlot {
+export function slotSettle(standing: LiveSlot, at: number): LiveSlot {
+  // What goes on the run standing there joins its row before anything leaves.
+  const slot = gathered(standing, at);
   let plopping: SlotEntry | null = null;
   let plopsFirst = Infinity;
   for (const entry of slot.entries) {
@@ -332,23 +324,22 @@ export function slotSettle(slot: LiveSlot, at: number): LiveSlot {
   if (plopping === null) {
     const admitted = admit(slot, at, slot.quietSince);
     const quietSince = quietAfter(admitted.entries, slot.quietSince, at);
-    const burst = burstAfter(slot.burst, { ...slot, ...admitted }, 0);
-    return admitted.entries === slot.entries &&
-      quietSince === slot.quietSince &&
-      burst === slot.burst
+    return admitted.entries === slot.entries && quietSince === slot.quietSince
       ? slot
-      : { ...slot, ...admitted, quietSince, burst };
+      : gathered({ ...slot, ...admitted, quietSince }, at);
   }
   const left = slot.entries.filter((entry) => entry !== plopping);
   // What plops makes way for what waited at once: one change, never a "Thinking" between.
   const admitted = admit({ ...slot, entries: left }, at, null);
-  return {
-    ...slot,
-    ...admitted,
-    quietSince: quietAfter(admitted.entries, null, at),
-    lastPlopAt: at,
-    burst: burstAfter(slot.burst, { ...slot, ...admitted }, 1),
-  };
+  return gathered(
+    {
+      ...slot,
+      ...admitted,
+      quietSince: quietAfter(admitted.entries, null, at),
+      lastPlopAt: at,
+    },
+    at,
+  );
 }
 
 /**
@@ -368,7 +359,7 @@ export function slotOffer(slot: LiveSlot, offer: SlotOffer): LiveSlot {
       quietSince: null,
       pending: [],
       lastPlopAt: null,
-      burst: null,
+      runs: NO_RUNS,
     };
   }
   const live = new Set(offer.live);
@@ -389,7 +380,7 @@ export function slotOffer(slot: LiveSlot, offer: SlotOffer): LiveSlot {
   // arrives, so only what lands after the newest seen is new.
   const lastSeen = offer.record.findLastIndex((key) => slot.seen.has(key));
   const drawnIn = new Set(lastSeen <= 0 ? [] : offer.record.slice(0, lastSeen));
-  const inSlot = new Set(entries.map((entry) => entry.key));
+  const inSlot = new Set(entries.flatMap(rowKeys));
   const waitingAlready = new Set(slot.pending);
   // Never shown live — a note placed, a call that said nothing until it
   // returned, one that started and ended while another stood: it waits its
@@ -434,7 +425,7 @@ export function slotOffer(slot: LiveSlot, offer: SlotOffer): LiveSlot {
       quietSince: entries.length > 0 ? null : slot.quietSince,
       pending,
       lastPlopAt: slot.lastPlopAt,
-      burst: slot.burst,
+      runs: offer.runs ?? NO_RUNS,
     },
     offer.at,
   );
@@ -490,6 +481,11 @@ export function slotRunningPast(
   return past.size;
 }
 
+/** The record keys an entry's row draws: its own, its answer's, the quick calls that joined it. */
+export function rowKeys(entry: SlotEntry): ReadonlyArray<string> {
+  return [entry.key, ...(entry.answer === undefined ? [] : [entry.answer]), ...(entry.with ?? [])];
+}
+
 /** When the slot next changes on its own — an ended item's plop — or null. */
 export function slotDue(slot: LiveSlot): number | null {
   let due: number | null = null;
@@ -510,13 +506,7 @@ export function slotDue(slot: LiveSlot): number | null {
  * its turn, and what is live — a question waits in the record and the slot.
  */
 export function slotHolds(slot: LiveSlot): ReadonlySet<string> {
-  return new Set([
-    ...slot.entries.flatMap((entry) =>
-      entry.answer === undefined ? [entry.key] : [entry.key, entry.answer],
-    ),
-    ...slot.live,
-    ...slot.pending,
-  ]);
+  return new Set([...slot.entries.flatMap(rowKeys), ...slot.live, ...slot.pending]);
 }
 
 /**

@@ -1,8 +1,11 @@
 /** Measured work folding shut into its run's line; the list owns the outer handoff. */
-import { ROOM_TAU_MS, approach } from "./runMotion.logic";
+import { approach } from "./runMotion.logic";
 
 /** How long the fold takes to gather its speed: at full speed from rest, its first frame leapt 27 px. */
-const FOLD_GATHER_MS = 120;
+const FOLD_GATHER_MS = 80;
+
+/** How it comes to rest: a card of 480 px shuts in 0.36 s, most of it at the fastest a move goes. */
+const FOLD_TAU_MS = 28;
 
 /** The list executes the fold's effects outside the measured child. */
 export interface FoldOuter {
@@ -45,7 +48,7 @@ export function foldWork({
     if (last === 0) began = now;
     const frameMs = last === 0 ? 1000 / 60 : now - last;
     const pace = Math.min(1, (now - began + 1000 / 60) / FOLD_GATHER_MS);
-    const next = approach(height, 0, frameMs * pace, ROOM_TAU_MS);
+    const next = approach(height, 0, frameMs * pace, FOLD_TAU_MS);
     last = now;
     height = next;
     const shown = next === 0 ? 0 : from - Math.round(from - next);

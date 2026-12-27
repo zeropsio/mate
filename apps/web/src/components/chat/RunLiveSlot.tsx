@@ -1,15 +1,14 @@
-import { CheckIcon } from "lucide-react";
 import { use, useEffect, useLayoutEffect, useRef, useState, type Ref } from "react";
 import { afterLayout } from "~/lib/afterLayout";
 import { formatDayAwareTimestamp } from "~/timestampFormat";
-import { Mark, HelperFace } from "./RunMarks";
+import { Mark } from "./RunMarks";
 import { TypingDots } from "./RunTypingDots";
-import { NOW_DOTS, RUN_NOW_WORDS } from "./runTray";
+import { NOW_DOTS } from "./runTray";
+import { ROW } from "./RunBubble";
+import { cn } from "~/lib/utils";
 import { CallGroup } from "./RunCallRow";
 import { THOUGHT_MARK, itemLine, ChatRow } from "./RunItemLine";
 import { placeSlot, slotPasses } from "./runSlotGeometry";
-import { MateFace } from "../zerops/primitives";
-import { Spinner } from "../ui/spinner";
 import { useCalmLine } from "./useCalmLine";
 import {
   SLOT_MAX_ROWS,
@@ -17,6 +16,7 @@ import {
   slotRunningPast,
   type LiveSlot as LiveSlotState,
 } from "./liveSlot.logic";
+import { QuickCallsBubble } from "./RunCallBubbles";
 import { ChecksBubble } from "./RunOperationBubbles";
 import { warmCommandGrammar } from "./CommandScript";
 import { easeRooms, type Rooms } from "./runRoom";
@@ -32,6 +32,7 @@ import {
   ChatShownContext,
   InSlotContext,
   SlotStandsOpenContext,
+  WearsFaceContext,
 } from "./runCardContext";
 import {
   type ChatEntry,
@@ -68,12 +69,15 @@ function slotEntries(
 }
 
 /** What the slot says between things, muted: "Thinking", "Writing", a wait. */
-const SLOT_WORD = "font-medium text-muted-foreground";
+const SLOT_WORD = "text-muted-foreground";
 
 /** Whether two cards-by-call maps say the same. */
 function sameCards(left: ReadonlyMap<string, string>, right: ReadonlyMap<string, string>) {
   return left.size === right.size && [...left].every(([call, card]) => right.get(call) === card);
 }
+
+/** What wears its Mate's face while it runs: a call of its own. */
+const FACED: ReadonlySet<string> = new Set(["step", "operation", "strip"]);
 
 const NO_CARDS: ReadonlyMap<string, string> = new Map();
 
@@ -197,13 +201,16 @@ function SlotFillerWords({
 /**
  * The working row, the card's foot while the run goes on (pass 35; the board,
  * 2026-11-10): the one panel inside the card, holding what the Mate is doing
- * this moment with its body — its face at work, its words in ink, a
- * command's code, a spinner while a call runs — and nothing to open: it
- * shows the thing up to its cap, and lands in the log as its row. Several at
- * once are a row each — checks in the browser one row of their takes side by
- * side — three rows at most, as many as fit its room (`--run-slot-cap`), then
- * "+N more running". In a burst it is one compact line of one height. Nothing standing in it, it says what
- * the Mate does between things: "Thinking", "Writing", a wait.
+ * this moment — its face at work, its words in ink, a command's code on its
+ * line, a spinner while a call runs — each a press that opens it in place up to
+ * its cap, and lands in the log as its row. Several at
+ * once are a line each — checks in the browser one row of their takes side by
+ * side, quick calls one after another one row that names them — three rows at
+ * most, as many as fit its room (`--run-slot-cap`), then "+N more running". It
+ * is as tall as what it says, no room kept for a next step: a step landing gives
+ * the log the room it leaves (the owner, 2026-12-27: "its high when it doesn't
+ * have to be"). Nothing standing in it, it says what the Mate does between
+ * things: "Thinking", "Writing", a wait.
  */
 const NO_ITEMS: ReadonlyMap<string, RecordItem> = new Map();
 
@@ -227,7 +234,6 @@ function fillerKey(filler: SlotFiller): string {
 export function LiveSlot({
   ref,
   folded,
-  burst,
   slot,
   live,
   items,
@@ -240,8 +246,6 @@ export function LiveSlot({
 }: {
   readonly ref: Ref<HTMLDivElement>;
   readonly folded: boolean;
-  /** The burst it is in (`slotBurst`): which of how many passes through it. */
-  readonly burst: { readonly at: number; readonly of: number } | null;
   readonly slot: LiveSlotState;
   /** What is live now, as the items they become. */
   readonly live: ReadonlyArray<RecordItem>;
@@ -317,8 +321,10 @@ export function LiveSlot({
     // A question's answer rises in under it, and the pair plops as one.
     const said =
       item.kind === "question" && entry.answer !== undefined ? byKey.get(entry.answer) : undefined;
-    const answer = said?.kind === "person" ? [{ entry, item: said }] : [];
-    return [{ entry, item }, ...answer];
+    const answer = said?.kind === "person" ? [{ entry, item: said, drawn: [said] }] : [];
+    // The quick calls that joined it are drawn in its one row (`gathered`).
+    const joined = (entry.with ?? []).flatMap((key) => byKey.get(key) ?? []);
+    return [{ entry, item, drawn: [item, ...joined] }, ...answer];
   });
   // Checks in the browser standing at once are one row of takes (`slotRows`); the slot draws its
   // first rows, as many as fit its room (`--run-slot-cap`), so the log above keeps its own.
@@ -387,7 +393,21 @@ export function LiveSlot({
       // The checks of the row, each by the item it stands for (a second of one item's, by its own).
       const strips = row.flatMap(({ item }) => (item.kind === "strip" ? [item] : []));
       const first = strips[0];
-      if (first === undefined || nextChecksRow === null) return itemLine(row[0]!.item, undone);
+      if (first === undefined || nextChecksRow === null) {
+        const { item, drawn: calls } = row[0]!;
+        const own = calls.map((each) => itemLine(each, undone));
+        if (own.length === 1) return own[0]!;
+        return {
+          key: item.key,
+          bubble: (
+            <QuickCallsBubble
+              lines={own}
+              steps={calls.flatMap((each) => (each.kind === "step" ? [each.step] : []))}
+            />
+          ),
+          call: true,
+        };
+      }
       const slotKeys = strips.flatMap((item) =>
         item.strip.checks.map((check, index) =>
           index === 0 ? item.key : `${item.key}#${check.key}`,
@@ -410,8 +430,16 @@ export function LiveSlot({
       line.theirs === true && all[index - 1]?.asks === true ? { ...line, pairs: true } : line,
     );
   const firstDrawn = lines.length === 0 ? undefined : drawn[0];
-  // A wait with nothing standing in the slot is the card's head's to say: never twice.
-  const saysHead = lines.length === 0 && headSays(said);
+  // Of the calls running here the first wears the Mate's face (`WearsFaceContext`).
+  const faced =
+    lines[
+      drawnRows.findIndex((row) =>
+        row.some(({ entry, item }) => entry.endedAt === null && FACED.has(item.kind)),
+      )
+    ]?.key;
+  // A wait with nothing standing in the slot is the card's head's to say, and so is an agent's
+  // silence: never twice, nor "Thinking" under it.
+  const saysHead = lines.length === 0 && (headSays(said) || latest.kind === "silent");
   // Which card each call stands in, kept from draw to draw (`slotEntries`).
   const [cards, setCards] = useState<ReadonlyMap<string, string>>(NO_CARDS);
   const slotted = slotEntries(lines, cards);
@@ -516,7 +544,7 @@ export function LiveSlot({
       className="relative -mx-2 mt-0.5 flex flex-col [[data-run-above]:not([hidden])+&]:mt-2 [[data-run-above]:not([hidden])+&]:before:absolute [[data-run-above]:not([hidden])+&]:before:inset-x-2 [[data-run-above]:not([hidden])+&]:before:top-0 [[data-run-above]:not([hidden])+&]:before:h-px [[data-run-above]:not([hidden])+&]:before:bg-rule"
       data-run-slot=""
       // Its last row is the Mate's words to the person, which become the answer (`liveHeightOf`).
-      data-run-words={feet.length > 0 && lines.length > 0 && burst === null ? "" : undefined}
+      data-run-words={feet.length > 0 && lines.length > 0 ? "" : undefined}
       hidden={shut}
       style={shut ? { display: "none" } : undefined}
       data-run-now={lines.length === 0 ? said.kind : "items"}
@@ -527,36 +555,8 @@ export function LiveSlot({
         <InSlotContext value>
           <SlotStandsOpenContext value={standsOpen}>
             <ChatShownContext value={shownRef}>
-              <ol ref={listRef} className="flex min-w-0 flex-col gap-4">
-                {burst !== null ? (
-                  // A burst: one line of one height, whatever passes through it — what it is,
-                  // and which of how many (the board, 2026-11-10).
-                  <li key="compact" className="flex min-w-0 items-start gap-2 text-body">
-                    <Mark line="call">
-                      {ctx.speaker.helper ? (
-                        <HelperFace />
-                      ) : (
-                        <MateFace
-                          shape={ctx.speaker.shape}
-                          size={20}
-                          state="working"
-                          tint={ctx.speaker.tint}
-                        />
-                      )}
-                    </Mark>
-                    <span className="min-w-0 flex-1 truncate font-medium">
-                      {slotWords(firstDrawn?.item ?? null, said, ctx.asker)}
-                    </span>
-                    <span className="flex-none text-line tabular-nums text-muted-foreground">{`${burst.at} of ${burst.of}`}</span>
-                    <span className="flex h-5 w-3.5 flex-none items-center justify-center">
-                      {burst.at === burst.of && firstDrawn?.entry.endedAt != null ? (
-                        <CheckIcon aria-hidden="true" className="size-3.5 text-muted-foreground" />
-                      ) : (
-                        <Spinner aria-hidden="true" role="presentation" size="xs" tone="muted" />
-                      )}
-                    </span>
-                  </li>
-                ) : lines.length === 0 ? (
+              <ol ref={listRef} className="flex min-w-0 flex-col gap-2">
+                {lines.length === 0 ? (
                   <li
                     key={`filler:${said.kind}`}
                     // Nothing standing in it: a row as an item's, its mark in the Mate's column.
@@ -568,7 +568,7 @@ export function LiveSlot({
                     <Mark line={said.kind === "thinking" ? "thought" : "call"}>
                       {said.kind === "thinking" ? THOUGHT_MARK : null}
                     </Mark>
-                    <span className={RUN_NOW_WORDS}>
+                    <span className={cn("min-w-0", ROW)}>
                       <SlotFillerWords filler={said} whose={ctx.asker} />
                     </span>
                   </li>
@@ -579,7 +579,9 @@ export function LiveSlot({
                         <CallGroup>
                           {entry.calls.map((line) => (
                             <ChatLineContext key={line.key} value={line.key}>
-                              {line.bubble}
+                              <WearsFaceContext value={line.key === faced}>
+                                {line.bubble}
+                              </WearsFaceContext>
                             </ChatLineContext>
                           ))}
                         </CallGroup>
@@ -600,7 +602,7 @@ export function LiveSlot({
                     ),
                   )
                 )}
-                {more > 0 && burst === null ? (
+                {more > 0 ? (
                   <Text
                     className="ps-7"
                     render={<li />}

@@ -388,7 +388,9 @@ export type RunScrollEvent =
   /** The person closed something in it, by its switch `key`. */
   | { readonly kind: "closed"; readonly key: string }
   /** A move of the person's ended (the browser's `scrollend`). */
-  | { readonly kind: "ended" };
+  | { readonly kind: "ended" }
+  /** The person pressed their way back to its newest line; what they opened stays open. */
+  | { readonly kind: "returned" };
 
 /**
  * Whether the run's scroll follows its foot after `event`: every arrival
@@ -434,6 +436,8 @@ export function followAfter(state: RunScrollFollow, event: RunScrollEvent): RunS
       return { ...state, stood: event.top, reach: null };
     case "ended":
       return state.reach === null ? state : { ...state, reach: null };
+    case "returned":
+      return { ...state, follows: true, resumes: false, reach: null };
     case "scrolled": {
       const { position } = event;
       const top = position.scrollTop;

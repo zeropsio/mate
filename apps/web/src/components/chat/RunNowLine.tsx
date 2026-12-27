@@ -149,14 +149,7 @@ function StepNowWords({
 }
 
 /** The now line's words, by what the run is doing. */
-function NowWords({
-  line,
-  brief = false,
-}: {
-  readonly line: NowLineModel;
-  /** Its line has no room for all it says: how long it worked gives way first. */
-  readonly brief?: boolean;
-}) {
+function NowWords({ line }: { readonly line: NowLineModel }) {
   switch (line.kind) {
     case "thinking":
       return (
@@ -223,16 +216,14 @@ function NowWords({
           {line.name === undefined ? null : (
             <span className="me-1.5 font-medium text-foreground">{line.name}</span>
           )}
-          {brief ? null : (
-            <span
-              className={cn(
-                "tabular-nums",
-                line.failed === true ? "text-status-failed-text" : "text-muted-foreground",
-              )}
-            >
-              {line.meta}
-            </span>
-          )}
+          <span
+            className={cn(
+              "tabular-nums",
+              line.failed === true ? "text-status-failed-text" : "text-muted-foreground",
+            )}
+          >
+            {line.meta}
+          </span>
         </>
       );
   }
@@ -396,15 +387,16 @@ export function NowLine({
   const moves =
     !prefersReducedMotion() &&
     (typeof document === "undefined" || document.visibilityState !== "hidden");
-  // Over, its line stands on one line: where the column has no room for all of it, how long it
-  // worked gives way to what it came to ("Juno · 3 pages"), and only then are its words cut. Read
+  // Over, its line stands on one line: where the column has no room for all of it, its second count
+  // gives way ("worked 30s · 6 commands") and stands with the rest of them under its opened
+  // work, and only then are its words cut. Read
   // once the browser has laid the line out, before that frame's paint, and again when the line's
   // room changes: read in the commit, every card forced the page's layout on every render
   // (12-30 ms a conversation switch, 2026-12-24).
   const wordsRef = useRef<HTMLDivElement>(null);
   const [tight, setTight] = useState(false);
   const gives =
-    line.kind === "worked" && line.failed !== true && head !== undefined && worked.facts.length > 0;
+    line.kind === "worked" && line.failed !== true && head !== undefined && worked.facts.length > 1;
   const brief = gives && tight;
   useLayoutEffect(() => {
     const element = wordsRef.current;
@@ -414,8 +406,10 @@ export function NowLine({
       const widened = width !== null && element.clientWidth !== width;
       width = element.clientWidth;
       const lineHeight = Number.parseFloat(getComputedStyle(element).lineHeight);
-      const wraps =
-        Number.isFinite(lineHeight) && element.getBoundingClientRect().height > lineHeight * 1.5;
+      // The line itself: the rest of its counts stand on a row of their own under it.
+      const { top, bottom } = element.getBoundingClientRect();
+      const under = element.querySelector("[data-run-now-rest]")?.getBoundingClientRect().top;
+      const wraps = Number.isFinite(lineHeight) && (under ?? bottom) - top > lineHeight * 1.5;
       // Its whole words measured on another room are measured again on this one.
       flushSync(() => setTight((held) => (held ? !widened : wraps)));
     });
@@ -435,7 +429,7 @@ export function NowLine({
         (wordsChanged || risesIn) && moves && "animate-run-now-in",
       )}
     >
-      <NowWords brief={brief} line={line} />
+      <NowWords line={line} />
     </span>
   );
   const toggle = head?.toggle ?? null;
@@ -457,14 +451,16 @@ export function NowLine({
   const facts =
     line.kind !== "worked" || head === undefined || worked.facts.length === 0
       ? null
-      : worked.facts.join(" · ");
-  const rest =
+      : (brief ? worked.facts.slice(0, 1) : worked.facts).join(" · ");
+  const left =
     line.kind !== "worked" || line.effort === null || head === undefined || toggle?.open !== true
       ? []
-      : [
-          ...worked.rest,
-          ...(head.steps > 0 ? [`${head.steps} ${oneOrMany(head.steps, "step", "steps")}`] : []),
-        ];
+      : [...(brief ? worked.facts.slice(1) : []), ...worked.rest];
+  // How many steps it took goes with the counts the head left out: alone it says nothing new.
+  const rest =
+    left.length === 0 || head === undefined || head.steps === 0
+      ? left
+      : [...left, `${head.steps} ${oneOrMany(head.steps, "step", "steps")}`];
   const restWords = rest.length === 0 ? null : rest.join(" · ");
   // A run that said nothing: the latest one offers to ask where it stands.
   const askWhere =
@@ -558,8 +554,7 @@ export function NowLine({
         {headWords}
         {facts === null ? null : (
           <span className="text-muted-foreground" data-run-now-facts="">
-            {/* The dot parts them from how long it worked: that gone, so is the dot. */}
-            {brief ? null : " · "}
+            {" · "}
             {facts}
           </span>
         )}

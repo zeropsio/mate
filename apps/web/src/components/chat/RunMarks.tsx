@@ -4,6 +4,7 @@ import { cn } from "~/lib/utils";
 import { MateFace } from "../zerops/primitives";
 import { Spinner } from "../ui/spinner";
 import { Text } from "../ui/text";
+import { WearsFaceContext } from "./runCardContext";
 import { TimelineRowCtx } from "./timelineContext";
 import { ElapsedSince } from "./ConversationRows";
 
@@ -13,27 +14,30 @@ export function DidMark({ icon: Icon }: { readonly icon: LucideIcon }) {
 }
 
 /**
- * A step's mark: its Mate's own face at work while it runs, its kind's once it is done (the
+ * A call's mark: its Mate's own face at work while it runs, its kind's once it is done (the
  * owner, 2026-10-12: "the active row should always have the mate avatar do the job, it should
- * change to the icon only after it's done") — the kind's arriving by a short fade. A command whose
+ * change to the icon only after it's done") — the kind's arriving by a short fade; of several at
+ * once the first wears it (`WearsFaceContext`). A command whose
  * job runs on in the background (`busy`) is no work of the Mate's hands: the spinner, until its
  * job ends.
  */
 export function StepMark({
-  icon,
+  did,
   running,
   busy = false,
 }: {
-  readonly icon: LucideIcon;
+  /** Its kind's mark. */
+  readonly did: ReactNode;
   readonly running: boolean;
   readonly busy?: boolean;
 }) {
   const ctx = use(TimelineRowCtx);
+  const wearsFace = use(WearsFaceContext);
   const [ran, setRan] = useState(running || busy);
   if ((running || busy) && !ran) setRan(true);
   if (busy && !running)
     return <Spinner aria-hidden="true" role="presentation" size="sm" tone="busy" />;
-  if (running)
+  if (running && wearsFace)
     return ctx.speaker.helper ? (
       <HelperFace />
     ) : (
@@ -41,7 +45,7 @@ export function StepMark({
     );
   return (
     <span className={ran ? "flex animate-run-mark-done motion-reduce:animate-none" : "contents"}>
-      <DidMark icon={icon} />
+      {did}
     </span>
   );
 }
@@ -100,7 +104,7 @@ const MARK_LINE: Record<MarkLine, string> = {
   // Another voice's line: the words' size, with no bubble's room over it.
   voice: "text-prose",
   call: "text-body",
-  thought: "text-line leading-5",
+  thought: "text-body",
 };
 
 /**

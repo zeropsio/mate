@@ -2,7 +2,7 @@ import { use } from "react";
 
 import { useKnownMate } from "../../zerops/useZeropsMates";
 import { useMateRow } from "~/zerops/useMateRow";
-import { Bubble, META } from "./RunBubble";
+import { Bubble, META, ROW } from "./RunBubble";
 import { TypingDots } from "./RunTypingDots";
 import { DisclosureButton, OpensMark, OpensWhole, useDisclosure } from "./RunDisclosure";
 import type { ChatMessage } from "../../types";
@@ -130,10 +130,9 @@ export function NoteBubble({ message: recorded }: { readonly message: ChatMessag
   );
 }
 
-/** A thought's words in the log: the card's quiet size, 13 px on 20 px lines, in the muted ink. */
-const THOUGHT_TEXT = "chat-markdown-aside text-muted-foreground text-line leading-5";
-/** A thought as it is thought, in the working row: the prose size on 22 px lines, in ink. */
-const THOUGHT_NOW_TEXT = "chat-markdown-aside text-foreground text-body leading-5.5";
+/** A thought's words, a row's size in both places: in ink as it is thought, grey in the log. */
+const THOUGHT_TEXT = "chat-markdown-aside text-muted-foreground text-body";
+const THOUGHT_NOW_TEXT = "chat-markdown-aside text-foreground text-body";
 
 /**
  * An agent's thinking, in its box beside its asterisk, with no name over it: "Working notes" over
@@ -164,7 +163,7 @@ export function ThoughtBubble({
   );
   if (!quiet)
     return (
-      <Bubble kind="thought" size={META} tone="thought">
+      <Bubble kind="thought" size={ROW} tone="thought">
         {words}
       </Bubble>
     );

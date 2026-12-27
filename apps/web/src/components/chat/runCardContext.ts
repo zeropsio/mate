@@ -1,4 +1,4 @@
-import { createContext, use, useId, useState } from "react";
+import { createContext, use, useEffectEvent, useId, useLayoutEffect, useState } from "react";
 import { TimelineRowCtx, type TimelineRowSharedState } from "./timelineContext";
 
 // ---------------------------------------------------------------------------
@@ -16,16 +16,23 @@ export const ChatShownContext = createContext<{ readonly current: boolean } | nu
  * scroll where it stands, rather than following its foot; closing the last of
  * it lets it follow again (`followAfter`).
  */
-export const RunScrollHoldContext = createContext<((key: string, opens: boolean) => void) | null>(
-  null,
-);
+export const RunScrollHoldContext = createContext<
+  ((key: string, opens: boolean, landsAs?: string) => void) | null
+>(null);
 
 /**
  * Whether a bubble stands in the live slot (pass 35): drawn as the row it
- * becomes in the history, with no mark, time or chevron of its own — the
- * slot's face, clock and caps stand for them — and nothing to open.
+ * becomes in the history, its Mate's face for its mark while it runs, and what
+ * it opens capped, so the slot keeps its room.
  */
 export const InSlotContext = createContext(false);
+
+/**
+ * Whether a line stands in a card at work. What the person opens there never stops the page
+ * following its end: the card's own scroll holds what they read, and the card grows up into view,
+ * its working row in sight (opened in place, it grew under the message field and hid it).
+ */
+export const AtWorkContext = createContext(false);
 
 /** The key of the chat's line a bubble is drawn for: what its plop finds it by. */
 export const ChatLineContext = createContext<string | null>(null);
@@ -94,6 +101,12 @@ export function useCarried(
  */
 export const SlotStandsOpenContext = createContext<string | null>(null);
 
+/**
+ * Whether a line at work wears its Mate's face: of several running at once in the live slot, the
+ * first alone. Three equal faces said nothing their spinners did not.
+ */
+export const WearsFaceContext = createContext(true);
+
 /** Whether the line lands by a plop from the live slot: then it never rises in on its own. */
 export const PlopsContext = createContext(false);
 
@@ -148,13 +161,31 @@ export function useHoldReading(part?: string): (opens: boolean, which?: string) 
   const ctx = use(TimelineRowCtx) as TimelineRowSharedState | null;
   const holdScroll = use(RunScrollHoldContext);
   const line = use(ChatLineContext);
+  const atWork = use(AtWorkContext);
   const id = useId();
   const key = line !== null && part !== undefined ? `${line}#${part}` : id;
   const holdPage = ctx?.onHoldReading ?? HOLD_NOTHING;
   return (opens, which) => {
     holdScroll?.(which === undefined ? key : `${key}#${which}`, opens);
-    if (opens) holdPage();
+    if (opens && !atWork) holdPage();
   };
+}
+
+/**
+ * What the person opened in the working row and what lands open is theirs to read in the log too:
+ * its scroll follows it whole into view, and holds there once the next line lands.
+ */
+export function useHoldsLandedOpen(part: string): void {
+  const carried = use(CarriedOpenContext);
+  const holdScroll = use(RunScrollHoldContext);
+  const line = use(ChatLineContext);
+  const key = line === null ? null : `${line}#${part}`;
+  const holds = useEffectEvent(() => {
+    const kept = key === null ? undefined : carried?.get(key);
+    if (key !== null && kept?.own === true && kept.value && line !== null)
+      holdScroll?.(key, true, line);
+  });
+  useLayoutEffect(() => holds(), []);
 }
 
 /**
@@ -171,7 +202,7 @@ export const CallGroupContext = createContext<{ readonly current: boolean } | nu
 /**
  * Whether a call is drawn in the list a folded row of quick calls opens onto
  * (`QuickCallsBubble`): one line of the list — its words at the quiet size,
- * no mark and no code beside it — that still opens what it ran and printed.
+ * no mark beside it — that still opens what it ran and printed.
  */
 export const ListedContext = createContext(false);
 

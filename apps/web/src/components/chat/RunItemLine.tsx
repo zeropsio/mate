@@ -165,6 +165,7 @@ export function itemLine(item: RecordItem, undone: ReadonlySet<string>): ChatLin
         key: item.key,
         bubble: <RunQuestion item={item} />,
         mark: <SpeakerMark />,
+        markLine: "voice",
         asks: true,
         said: true,
       };
@@ -319,9 +320,9 @@ export function ChatRow({
   readonly lineKey: string;
   readonly across: boolean;
   readonly theirs: boolean;
-  /** It answers the question right above it: 6 px under it, not 16. */
+  /** It answers the question right above it: right under it, no gap. */
   readonly pairs?: boolean;
-  /** The Mate's words: 22 px over and under them, where rows stand 16 px apart. */
+  /** The Mate's words: 14 px over and under them, where rows stand 8 px apart. */
   readonly said?: boolean;
   readonly mark?: ReactNode;
   readonly markLine?: MarkLine | undefined;
@@ -342,7 +343,7 @@ export function ChatRow({
   }
   return (
     <li
-      className={cn("flex min-w-0 items-start", MARK_GAP, pairs ? "-mt-4" : roomy && "my-1.5")}
+      className={cn("flex min-w-0 items-start", MARK_GAP, pairs ? "-mt-2" : roomy && "my-1.5")}
       data-chat-row
       data-run-key={lineKey}
     >
@@ -420,7 +421,7 @@ function RunQuestion({ item }: { readonly item: Extract<RecordItem, { kind: "que
       </span>
     );
     return inSlot ? (
-      <div className="min-w-0 text-body">{words}</div>
+      <div className="min-w-0 text-prose">{words}</div>
     ) : (
       <Bubble kind="note" tone="speech">
         {words}

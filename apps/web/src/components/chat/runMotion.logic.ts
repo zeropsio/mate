@@ -9,9 +9,6 @@
  * arrives, and never passes its target.
  */
 
-/** A fold's time constant: from its start to standing still in about 220 ms. */
-export const ROOM_TAU_MS = 45;
-
 /** The scroll following its foot glides on the same curve. */
 export const FOLLOW_TAU_MS = 45;
 

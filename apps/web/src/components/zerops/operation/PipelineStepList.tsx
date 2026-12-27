@@ -112,7 +112,7 @@ function Row({
       {duration !== undefined ? (
         // Under a line of the run's log the times end where the line's own does.
         <span
-          className="shrink-0 text-line text-muted-foreground leading-5 tabular-nums in-data-run-line-detail:pe-5"
+          className="shrink-0 text-line text-muted-foreground leading-5 tabular-nums"
           data-zerops-pipeline-duration
         >
           {duration}

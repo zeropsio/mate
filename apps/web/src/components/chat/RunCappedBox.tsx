@@ -25,16 +25,15 @@ function cappedAtEnd(box: HTMLElement): boolean {
 
 /**
  * One item's box: at most four of the card's lines, what the person opened under a call twelve,
- * the Mate's words as tall as the run's scroll — or by its own lines: in the working row a
- * command's code six, a thought five; in the log a thought two and a command's code one. In the
- * working row what runs past scrolls inside it, a fade at an edge saying there is more past it;
- * in the log nothing scrolls inside it, its foot fades where more runs past (never under a box
+ * the Mate's words as tall as the run's scroll — or by its own lines: a thought two in the working
+ * row, one in the log. In the working row what runs past scrolls inside it, a fade at an edge
+ * saying there is more past it; in the log nothing scrolls inside it, its foot fades where more runs past (never under a box
  * whose lines its item cuts: its last line is whole, "more" over it), and opened it is whole.
  */
 function capClassName(box: {
   readonly detail: boolean;
   readonly words: boolean;
-  readonly lines: "thought" | "code" | undefined;
+  readonly lines: "thought" | undefined;
   readonly log: boolean;
   readonly whole: boolean;
 }): string {
@@ -43,28 +42,22 @@ function capClassName(box: {
     box.log ? "overflow-hidden" : "overflow-x-hidden overflow-y-auto",
     box.whole
       ? "max-h-none"
-      : box.lines === "code"
-        ? box.log
-          ? "max-h-[1lh]"
-          : "max-h-[6lh]"
-        : box.lines === "thought"
-          ? // Its lines are whole lines: the room between its paragraphs closes, so the cap never
-            // cuts one to a sliver — in the log under its first, in the working row over its last,
-            // where the box counts lines as tall as the thought's own.
-            cn("[&_.grid]:gap-0 [&_p]:my-0!", box.log ? "max-h-[2lh]" : "max-h-[5lh] leading-5.5")
-          : box.detail
-            ? "max-h-60"
-            : box.words
-              ? "max-h-[min(440px,52svh)]"
-              : "max-h-20",
+      : box.lines === "thought"
+        ? // Its lines are whole lines: the room between its paragraphs closes, so the cap never
+          // cuts one to a sliver — in the log under its first, in the working row over its last,
+          // where the box counts lines as tall as the thought's own.
+          cn("text-body [&_.grid]:gap-0 [&_p]:my-0!", box.log ? "max-h-[1lh]" : "max-h-[2lh]")
+        : box.detail
+          ? "max-h-60"
+          : box.words
+            ? "max-h-[calc(var(--run-card-cap)-2.5rem)]"
+            : "max-h-20",
     box.log
       ? box.lines === undefined &&
           "data-more-below:[mask-image:linear-gradient(to_top,transparent,currentColor_14px)]"
-      : box.lines === "thought"
-        ? // Its first line is a whole one, so it dims whole: faded from its top, only the feet of
-          // its letters showed, and it read as cut.
-          "data-more-above:[mask-image:linear-gradient(to_bottom,color-mix(in_srgb,currentColor_40%,transparent)_1lh,currentColor_1lh)] data-more-below:[mask-image:linear-gradient(to_top,color-mix(in_srgb,currentColor_40%,transparent)_1lh,currentColor_1lh)] [&[data-more-above][data-more-below]]:[mask-image:linear-gradient(to_bottom,color-mix(in_srgb,currentColor_40%,transparent)_1lh,currentColor_1lh,currentColor_calc(100%-1lh),color-mix(in_srgb,currentColor_40%,transparent)_calc(100%-1lh))]"
-        : "data-more-above:[mask-image:linear-gradient(to_bottom,transparent,currentColor_14px)] data-more-below:[mask-image:linear-gradient(to_top,transparent,currentColor_14px)] [&[data-more-above][data-more-below]]:[mask-image:linear-gradient(to_bottom,transparent,currentColor_14px,currentColor_calc(100%-14px),transparent)]",
+      : // A thought's two lines are whole ones: neither fades.
+        box.lines === undefined &&
+          "data-more-above:[mask-image:linear-gradient(to_bottom,transparent,currentColor_14px)] data-more-below:[mask-image:linear-gradient(to_top,transparent,currentColor_14px)] [&[data-more-above][data-more-below]]:[mask-image:linear-gradient(to_bottom,transparent,currentColor_14px,currentColor_calc(100%-14px),transparent)]",
   );
 }
 
@@ -89,11 +82,10 @@ interface CappedBoxProps {
    */
   readonly words?: boolean;
   /**
-   * What it holds, where that sets its lines (the board, 2026-11-10): a
-   * thought two lines in the log and five in the working row, a command's
-   * code six in the working row.
+   * What it holds, where that sets its lines (the board, 2026-12-27): a
+   * thought its newest two in the working row, its first in the log.
    */
-  readonly lines?: "thought" | "code";
+  readonly lines?: "thought";
   /** In the slot, the message its words are: where they stood is told as the box leaves. */
   readonly stood?: string;
   /** Which of its line's boxes it is, where the line has several. */
@@ -103,15 +95,15 @@ interface CappedBoxProps {
    * stands whole there — it is drawn only once its call is opened.
    */
   readonly open?: boolean;
-  /** In the log: whether what it holds runs past the cap, so its item offers the rest. */
+  /** Whether what it holds runs past the cap, so its item offers the rest. */
   readonly onCut?: (cut: boolean) => void;
   readonly className?: string;
   readonly children: ReactNode;
 }
 
 /**
- * One item's box, capped at its lines (`lines`, else four of the card's). In the working row what runs past the cap scrolls inside
- * it (`SlotBox`) — what the Mate does now is read with its body; in the log
+ * One item's box, capped at its lines (`lines`, else four of the card's). In
+ * the working row what runs past the cap scrolls inside it (`SlotBox`) — what the Mate does now is read with its body; in the log
  * nothing scrolls inside it (`LogBox`) and it is shorter — what happened is
  * skimmed (the board, 2026-11-10).
  */
@@ -128,7 +120,7 @@ export function CappedBox(props: CappedBoxProps) {
 const logBoxes = new Map<Element, () => (() => void) | null>();
 let logBoxesObserver: ResizeObserver | undefined;
 
-function watchLogBox(content: Element, read: () => (() => void) | null): () => void {
+export function watchLogBox(content: Element, read: () => (() => void) | null): () => void {
   logBoxesObserver ??= new ResizeObserver((entries) => {
     const draws = entries.flatMap(({ target }) => logBoxes.get(target)?.() ?? []);
     if (draws.length === 0) return;
@@ -322,6 +314,7 @@ function SlotBox({
   lines,
   stood,
   part,
+  onCut,
   className,
   children,
 }: CappedBoxProps) {
@@ -339,7 +332,10 @@ function SlotBox({
   // Where it last scrolled itself: a scroll that lands there is its own,
   // any other the person's — even in the same frame as its own.
   const ownTopRef = useRef<number | null>(null);
-  const tellPast = useEffectEvent((next: boolean) => setPast(next));
+  const tellPast = useEffectEvent((next: boolean) => {
+    setPast(next);
+    onCut?.(next);
+  });
   useLayoutEffect(() => {
     const box = boxRef.current;
     const content = contentRef.current;

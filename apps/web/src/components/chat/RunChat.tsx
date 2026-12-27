@@ -72,7 +72,7 @@ import { RunScroll } from "./RunScroll";
 import { easeFeedHeight, type FeedRoom, roomOf, shutFeed } from "./runFeedFold";
 import { bubbleHeights, cardHeightOf, rowByKey, rowTops } from "./runSlotGeometry";
 import { glideBy, glideLines, stopGliding, visibleTravel } from "./runGlide";
-import { foldQuickCalls, quickCallsAtEnd } from "./quickCalls.logic";
+import { foldQuickCalls } from "./quickCalls.logic";
 import { AsPainted } from "./AsPainted";
 import {
   headStood,
@@ -81,10 +81,9 @@ import {
   wordsCutUnder,
   wordsStoodUnder,
 } from "./wordsLanding";
-import { slotBurst, slotCompact, slotHoldsIn } from "./liveSlot.logic";
+import { slotHoldsIn } from "./liveSlot.logic";
 import { useLiveSlot } from "./useLiveSlot";
 import { useRunFold } from "./useRunFold";
-import { useStandingHeight } from "./useStandingHeight";
 import { readStandingLog, type StandingLog } from "./standingLog";
 import { foldWork } from "./foldWork";
 import { usePace } from "./usePace";
@@ -110,13 +109,12 @@ import { useKeptPlace } from "./keptOpens";
 import { InlineButton } from "../ui/button";
 import { Text } from "../ui/text";
 import { WaitLine } from "../zerops/WaitLine";
-import type { WorkStep } from "~/zerops/runSteps/steps";
 import {
   type Carried,
+  AtWorkContext,
   CarriedOpenContext,
   NO_PATHS,
   ResultPicturesContext,
-  useHoldReading,
 } from "./runCardContext";
 import type { ChatLine, RecordRow, RunMotion } from "./runChatLine";
 
@@ -201,7 +199,6 @@ export function RunChat({ row }: { readonly row: RecordRow }) {
   useTimelineRowReading(paging?.outcomeUnread === true);
   const pages = useEngineCardPages(paging);
   const outcome = row.outcome;
-  const hold = useHoldReading();
   const rootRef = useRef<HTMLDivElement>(null);
   const aboveRef = useRef<HTMLDivElement>(null);
   // How tall the card stood as last painted while live: its settle's fold starts there.
@@ -334,14 +331,6 @@ export function RunChat({ row }: { readonly row: RecordRow }) {
       cardRoomsRef.current = null;
     };
   }, []);
-  // Its foot stands still while its run goes on. Its work hidden, it is its head alone. Waiting on
-  // the person it holds no room for a next step: that may be hours, and it would stand hollow.
-  const kept = !(use(KeptTimelineContext)?.shown ?? true);
-  useStandingHeight({
-    rootRef,
-    roomsRef: cardRoomsRef,
-    keeps: row.live && row.now?.kind !== "waiting" && fold !== "folded" && !ctx.syncing && !kept,
-  });
   // A run the person comes back to (D3), or one that just settled: its
   // worked line alone — the summary — and "Show work" opens the whole run
   // under it (K12).
@@ -393,6 +382,16 @@ export function RunChat({ row }: { readonly row: RecordRow }) {
   // Where each row leaving the slot stood, and each line of the history, read
   // before they move: the plop starts there, and the history glides from there.
   const [landing, setLanding] = useState<Landing | null>(null);
+  // Quick calls one after another are one row, in the slot as in the history.
+  const runs = useMemo(
+    () =>
+      new Map(
+        foldedItems(model.record, (item) => item).flatMap((entry) =>
+          "quick" in entry ? entry.quick.map((item) => [item.key, entry.key] as const) : [],
+        ),
+      ),
+    [model.record],
+  );
   const slot = useLiveSlot({
     live: slotted ? liveKeys.filter((key) => !liveHeld.has(key)) : NO_KEYS,
     // What waits its turn to go live is not the record's yet either: a
@@ -403,6 +402,7 @@ export function RunChat({ row }: { readonly row: RecordRow }) {
     // shows it, never a backlog still playing one line at a time.
     syncing: ctx.syncing || outOfSight,
     quietFrom,
+    runs,
     onChange: (from, to, redrawn) => {
       // Out of sight, nobody watches it land: what arrives is simply there.
       if (outOfSight) return;
@@ -605,30 +605,8 @@ export function RunChat({ row }: { readonly row: RecordRow }) {
   });
   const entered =
     historyHeld.size === 0 ? history : history.filter(({ item }) => !historyHeld.has(item.key));
-  // A burst (`slotBurst`): quick calls land folded into one row. The first of
-  // them is no row on its own — it waits for the second, and they enter as
-  // the one row whose count then ticks, so the log moves once for the batch
-  // and never once per row. What the log held as the burst began stays.
-  const burst = slotted ? slotBurst(slot) : null;
-  const [burstBase, setBurstBase] = useState<ReadonlySet<string> | null>(null);
-  if (burst === null && burstBase !== null) setBurstBase(null);
-  if (burst !== null && burstBase === null) {
-    setBurstBase(new Set(entered.map(({ item }) => item.key)));
-  }
-  const landedQuick = burst === null ? 0 : quickCallsAtEnd(entered, stepOfSelected);
-  const lone =
-    burst !== null && burstBase !== null && landedQuick === 1 ? entered.at(-1) : undefined;
-  // Which of how many the working row says: counted with the calls the folded
-  // row already holds, so the row's count and the working row's agree.
-  const passedBefore = burst === null ? 0 : Math.max(landedQuick, burst.at - 1);
-  const passingOf = burst === null ? 0 : passedBefore + burst.of - (burst.at - 1);
-  const passing =
-    burst === null || !slotCompact(slot)
-      ? null
-      : { at: Math.min(passedBefore + 1, passingOf), of: passingOf };
-  const logged =
-    lone !== undefined && !burstBase?.has(lone.item.key) ? entered.slice(0, -1) : entered;
-  const stepLines = above || !folded ? chatLines(logged, undone, burst !== null, lineCache) : [];
+  const logged = entered;
+  const stepLines = above || !folded ? chatLines(logged, undone, lineCache) : [];
   // Every step of the run, the working row's last.
   const allSteps = useMemo(
     () =>
@@ -759,7 +737,6 @@ export function RunChat({ row }: { readonly row: RecordRow }) {
   );
   const settledOutcome = settled ? row.outcome : null;
   const toggleWork = () => {
-    hold(folded || shutting);
     // Watched to its end and still open over its line: it
     // folds into the line as a run settling does.
     if (fold === "watched") {
@@ -817,7 +794,6 @@ export function RunChat({ row }: { readonly row: RecordRow }) {
         ? {
             open: !liveFolded,
             onToggle: () => {
-              hold(!liveFolded);
               chooseLiveRunFold(ctx.routeThreadKey, row.turnKey, liveFolded ? "watched" : "folded");
             },
           }
@@ -826,7 +802,6 @@ export function RunChat({ row }: { readonly row: RecordRow }) {
             onToggle: () => {
               if (folded && pages !== null && paging !== null && !paging.holdsLines) {
                 if (openingRef.current !== null) return;
-                hold(folded);
                 openingRef.current = { reading: false };
                 pages.read("later");
                 return;
@@ -841,107 +816,109 @@ export function RunChat({ row }: { readonly row: RecordRow }) {
     // One container for the card's head, its chat and what the Mate does now: the Mate's column
     // keeps one gap for them all. Its words wear its tint (`--mate-tint`). Keyed, so the scroll
     // the person watched is the one that folds away.
-    <CarriedOpenContext value={carriedOpen}>
-      <StepPagesContext value={stepPagesHeld}>
-        <ResultPicturesContext value={resultPictures}>
-          <div
-            ref={rootRef}
-            // While the run goes on, once the record holds its height, the history and the working row
-            // share it, so the card's outer box stands still: a row that grows takes its room from
-            // the history, never from the page; on a short page the row alone can pass the cap, and
-            // the card holds it whole (`--run-slot-room`, run-card.css). Holding an older height
-            // while its edge travels to a taller one (`runRoom`), the history stands as laid out.
-            className="@container/chat min-w-0 data-run-live:flex data-run-live:max-h-[max(min(560px,60svh),var(--run-slot-room,0px))] data-run-live:flex-col [&[data-run-live]>[data-run-above]]:flex [&[data-run-live]>[data-run-above]]:min-h-0 [&[data-run-live]>[data-run-above]]:flex-initial [&[data-run-live]>[data-run-above]]:flex-col [&[data-run-live]>[data-run-above]>[data-run-scroll]]:min-h-0 [&[data-run-live]>[data-run-above]>[data-run-scroll]]:flex-initial [&[data-run-live]>[data-run-slot]]:flex-none [&[data-run-live][data-room-easing]>[data-run-above]]:shrink-0"
-            data-run-chat
-            data-run-fold={settled ? fold : undefined}
-            // The shared height holds through the settle's fold: dropped in the
-            // commit the fold measures, the history jumped to its own height first.
-            data-run-live={slotted || settling || fold === "folding" ? "" : undefined}
-            style={
-              {
-                "--mate-tint": `var(--zerops-mate-tint-${ctx.speaker.tint})`,
-              } as CSSProperties
-            }
-          >
-            {/* The card's head: the same line in every state, its words changed in place as the
+    <AtWorkContext value={row.live}>
+      <CarriedOpenContext value={carriedOpen}>
+        <StepPagesContext value={stepPagesHeld}>
+          <ResultPicturesContext value={resultPictures}>
+            <div
+              ref={rootRef}
+              // While the run goes on, once the record holds its height, the history and the working row
+              // share it, so the card's outer box stands still: a row that grows takes its room from
+              // the history, never from the page; on a short page the row alone can pass the cap, and
+              // the card holds it whole, and two rows of the history over it up to 480 px
+              // (`--run-slot-room`, run-card.css). Holding an older height
+              // while its edge travels to a taller one (`runRoom`), the history stands as laid out.
+              className="@container/chat min-w-0 data-run-live:flex data-run-live:max-h-[max(var(--run-card-cap),var(--run-slot-room,0px),min(480px,var(--run-slot-room,0px)+56px))] data-run-live:flex-col [&[data-run-live]>[data-run-above]]:flex [&[data-run-live]>[data-run-above]]:min-h-0 [&[data-run-live]>[data-run-above]]:flex-initial [&[data-run-live]>[data-run-above]]:flex-col [&[data-run-live]>[data-run-above]>[data-run-scroll]]:min-h-0 [&[data-run-live]>[data-run-above]>[data-run-scroll]]:flex-initial [&[data-run-live]>[data-run-slot]]:flex-none [&[data-run-live][data-room-easing]>[data-run-above]]:shrink-0"
+              data-run-chat
+              data-run-fold={settled ? fold : undefined}
+              // The shared height holds through the settle's fold: dropped in the
+              // commit the fold measures, the history jumped to its own height first.
+              data-run-live={slotted || settling || fold === "folding" ? "" : undefined}
+              style={
+                {
+                  "--mate-tint": `var(--zerops-mate-tint-${ctx.speaker.tint})`,
+                } as CSSProperties
+              }
+            >
+              {/* The card's head: the same line in every state, its words changed in place as the
               run settles — it never moves, and the work folds under it. */}
-            {row.status === null ? null : (
-              <NowLine
-                key="head"
-                answering={row.answering}
-                head={{
-                  steps: row.chatItems.length,
-                  toggle: headToggle,
-                  ...(row.drafts === undefined ? {} : { drafts: row.drafts }),
-                }}
-                now={row.live ? now : null}
-                outcome={settled ? outcome : null}
-                // Only once it ended: a card that came in live drew "Working" from nothing beside
-                // its standing clock, a blink as the card arrived.
-                settledHere={watchedLive && settled && motionAllowed}
-                status={row.status}
-              />
-            )}
-            {row.woke === undefined ? null : (
-              <RunWokeQuote key="woke" live={row.live} woke={row.woke} />
-            )}
-            {settled && folded ? (
-              <JoinedLines
-                key="joined"
-                answered={row.answering}
-                joined={row.joined}
-                mate={ctx.speaker.name}
-              />
-            ) : null}
-            {above && scroll !== null ? (
-              <div
-                key="above"
-                ref={aboveRef}
-                // The log's first row stands 14 px under the head's line; over the working row, its
-                // scroll ends 12 px over the hairline that parts them (`LiveSlot`). Settling, it folds
-                // shut into the line, the newest lines the last to go under a soft edge
-                // (`foldAway`), its room over the work with it.
-                className={cn(
-                  "mt-2.5 [&:not([hidden]):has(+[data-run-slot]:not([hidden]))]:pb-1",
-                  fold === "folding" &&
-                    "mt-0 flex flex-col justify-end overflow-hidden [mask-image:linear-gradient(to_bottom,transparent,currentColor_24px)] *:flex-none",
-                )}
-                data-run-above=""
-                hidden={row.live && liveFolded}
-                style={row.live && liveFolded ? { display: "none" } : undefined}
-                data-folding={fold === "folding" ? "" : undefined}
-              >
-                {scroll}
-              </div>
-            ) : null}
-            {row.status === null || settled ? null : (
-              <LiveSlot
-                key="slot"
-                folded={liveFolded}
-                ref={slotRef}
-                items={model.record}
-                live={model.live}
-                filler={model.filler}
-                now={now}
-                answering={row.answering}
-                burst={passing}
-                slot={slot}
-                status={row.status}
-                undone={undone}
-                motionRef={motionRef}
-              />
-            )}
-            {/* A run come back to: the log 14 px under its head, in its own box, so the height it
+              {row.status === null ? null : (
+                <NowLine
+                  key="head"
+                  answering={row.answering}
+                  head={{
+                    steps: row.chatItems.length,
+                    toggle: headToggle,
+                    ...(row.drafts === undefined ? {} : { drafts: row.drafts }),
+                  }}
+                  now={row.live ? now : null}
+                  outcome={settled ? outcome : null}
+                  // Only once it ended: a card that came in live drew "Working" from nothing beside
+                  // its standing clock, a blink as the card arrived.
+                  settledHere={watchedLive && settled && motionAllowed}
+                  status={row.status}
+                />
+              )}
+              {row.woke === undefined ? null : (
+                <RunWokeQuote key="woke" live={row.live} woke={row.woke} />
+              )}
+              {settled && folded ? (
+                <JoinedLines
+                  key="joined"
+                  answered={row.answering}
+                  joined={row.joined}
+                  mate={ctx.speaker.name}
+                />
+              ) : null}
+              {above && scroll !== null ? (
+                <div
+                  key="above"
+                  ref={aboveRef}
+                  // The log's first row stands 14 px under the head's line; over the working row, its
+                  // scroll ends 12 px over the hairline that parts them (`LiveSlot`). Settling, it folds
+                  // shut into the line, the newest lines the last to go under a soft edge
+                  // (`foldAway`), its room over the work with it.
+                  className={cn(
+                    "relative mt-2.5 [&:not([hidden]):has(+[data-run-slot]:not([hidden]))]:pb-1",
+                    fold === "folding" &&
+                      "mt-0 flex flex-col justify-end overflow-hidden [mask-image:linear-gradient(to_bottom,transparent,currentColor_24px)] *:flex-none",
+                  )}
+                  data-run-above=""
+                  hidden={row.live && liveFolded}
+                  style={row.live && liveFolded ? { display: "none" } : undefined}
+                  data-folding={fold === "folding" ? "" : undefined}
+                >
+                  {scroll}
+                </div>
+              ) : null}
+              {row.status === null || settled ? null : (
+                <LiveSlot
+                  key="slot"
+                  folded={liveFolded}
+                  ref={slotRef}
+                  items={model.record}
+                  live={model.live}
+                  filler={model.filler}
+                  now={now}
+                  answering={row.answering}
+                  slot={slot}
+                  status={row.status}
+                  undone={undone}
+                  motionRef={motionRef}
+                />
+              )}
+              {/* A run come back to: the log 14 px under its head, in its own box, so the height it
               eases to is the height it keeps. */}
-            <div key="below" ref={feedRef} className="flow-root not-empty:mt-2.5">
-              {above ? null : (scroll ?? unreadLine)}
+              <div key="below" ref={feedRef} className="flow-root not-empty:mt-2.5">
+                {above ? null : (scroll ?? unreadLine)}
+              </div>
+              {/* A landing is drawn in a commit of its own, its row the same: read before that one too. */}
+              <AsPainted key="painted" of={row} and={landing} />
             </div>
-            {/* A landing is drawn in a commit of its own, its row the same: read before that one too. */}
-            <AsPainted key="painted" of={row} and={landing} />
-          </div>
-        </ResultPicturesContext>
-      </StepPagesContext>
-    </CarriedOpenContext>
+          </ResultPicturesContext>
+        </StepPagesContext>
+      </CarriedOpenContext>
+    </AtWorkContext>
   );
 }
 
@@ -998,9 +975,19 @@ function lineOwners(
   return owners;
 }
 
-/** A line's step where the line is a call of the Mate's own: what may be a quick call. */
-function stepOfSelected({ item }: RecordRow["chatItems"][number]): WorkStep | null {
-  return item.kind === "step" ? item.step : null;
+/** A run's items, each in what holds it (`itemOf`), its quick calls in a row folded into one. */
+function foldedItems<Held>(
+  held: ReadonlyArray<Held>,
+  itemOf: (held: Held) => RecordRow["chatItems"][number]["item"],
+) {
+  return foldQuickCalls(
+    held,
+    (each) => {
+      const item = itemOf(each);
+      return item.kind === "step" ? item.step : null;
+    },
+    (each) => itemOf(each).key,
+  );
 }
 
 /**
@@ -1016,7 +1003,6 @@ type LineCache = Map<
     readonly items: ReadonlyArray<RecordItem>;
     readonly undone: boolean;
     readonly pairs: boolean;
-    readonly ticks: boolean;
     readonly line: ChatLine;
   }
 >;
@@ -1024,31 +1010,27 @@ type LineCache = Map<
 /**
  * Build bubbles only for the selected history once its work is drawn: each
  * item its line, quick calls in a row folded into one (`foldQuickCalls`).
- * `ticks`: a burst goes on, and the folded row at the log's foot counts it.
  * A line whose items draw as they did is the line `cache` holds.
  */
 function chatLines(
   items: RecordRow["chatItems"],
   undone: ReadonlySet<string>,
-  ticks: boolean,
   cache: LineCache,
 ): ChatLine[] {
-  const folded = foldQuickCalls(items, stepOfSelected, ({ item }) => item.key);
+  const folded = foldedItems(items, ({ item }) => item);
   const drawn = new Set<string>();
-  const lines = folded.map((entry, index) => {
+  const lines = folded.map((entry) => {
     const quick = "quick" in entry;
     const key = quick ? `quick:${entry.key}` : entry.item.key;
     const made = quick ? entry.quick.map(({ item }) => item) : [entry.item];
     const fails = made.some((item) => undone.has(item.key));
     const pairs = quick ? false : entry.pairs;
-    const counts = quick && ticks && index === folded.length - 1;
     drawn.add(key);
     const held = cache.get(key);
     if (
       held !== undefined &&
       held.undone === fails &&
       held.pairs === pairs &&
-      held.ticks === counts &&
       held.items.length === made.length &&
       held.items.every((item, at) => sameRecordItem(item, made[at]!))
     ) {
@@ -1060,14 +1042,13 @@ function chatLines(
           bubble: (
             <QuickCallsBubble
               lines={made.map((item) => itemLine(item, undone))}
-              steps={entry.quick.flatMap((selected) => stepOfSelected(selected) ?? [])}
-              ticks={counts}
+              steps={made.flatMap((item) => (item.kind === "step" ? [item.step] : []))}
             />
           ),
           call: true,
         }
       : { ...itemLine(entry.item, undone), pairs };
-    cache.set(key, { items: made, undone: fails, pairs, ticks: counts, line });
+    cache.set(key, { items: made, undone: fails, pairs, line });
     return line;
   });
   // What left the log is not kept: the cache holds one run's lines as drawn.

@@ -1,6 +1,6 @@
 /**
  * The live slot as it shows (`liveSlot.logic`): what is live enters, what
- * ended stands its minimum and plops, a burst rides along — on one timer, the
+ * ended stands its minimum and plops, quick calls share one row — on one timer, the
  * way `useCalmLine` paces the now line. `onChange` hears a change before it
  * is drawn, while the slot still shows what is leaving it: where a row stood
  * is where its plop starts.
@@ -23,6 +23,7 @@ export function useLiveSlot({
   final,
   syncing = false,
   quietFrom,
+  runs,
   onChange,
 }: {
   readonly live: ReadonlyArray<string>;
@@ -36,6 +37,8 @@ export function useLiveSlot({
   readonly syncing?: boolean;
   /** When the quiet began, from the data (`SlotOffer.quietFrom`). */
   readonly quietFrom?: number;
+  /** The record's quick calls, by the row they fold into (`foldQuickCalls`): one row in the slot. */
+  readonly runs: ReadonlyMap<string, string>;
   /**
    * Hears a change before it is drawn. `redrawn`: heard right after a draw of
    * the card, which may have moved things already — where they stood is what
@@ -44,7 +47,13 @@ export function useLiveSlot({
   readonly onChange?: (from: LiveSlot, to: LiveSlot, redrawn: boolean) => void;
 }): LiveSlot {
   const [slot, setSlot] = useState(() =>
-    slotStart({ live, record, at: Date.now(), ...(quietFrom === undefined ? {} : { quietFrom }) }),
+    slotStart({
+      live,
+      record,
+      runs,
+      at: Date.now(),
+      ...(quietFrom === undefined ? {} : { quietFrom }),
+    }),
   );
   const slotRef = useRef(slot);
   // A tab in the background wakes its timers once a second at best, then once a minute: nobody
@@ -81,6 +90,7 @@ export function useLiveSlot({
       const next = slotResync(slotRef.current, {
         live,
         record,
+        runs,
         at: Date.now(),
         ...(quietFrom === undefined ? {} : { quietFrom }),
       });
@@ -90,7 +100,7 @@ export function useLiveSlot({
       setSlot(next);
       return;
     }
-    move(slotOffer(slotRef.current, { live, record, at: Date.now(), final }), true, onChange);
+    move(slotOffer(slotRef.current, { live, record, runs, at: Date.now(), final }), true, onChange);
   });
   const due = slotDue(slot);
   useEffect(() => {

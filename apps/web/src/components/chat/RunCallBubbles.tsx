@@ -10,12 +10,11 @@ import {
   GlobeIcon,
   ImageIcon,
   SearchIcon,
-  SquareStackIcon,
   SquareTerminalIcon,
   WrenchIcon,
   type LucideIcon,
 } from "lucide-react";
-import { use, useMemo, useState, type ReactNode } from "react";
+import { use, useMemo, type ReactNode } from "react";
 
 import { AssetImage } from "~/assets/AssetImage";
 import { cn } from "~/lib/utils";
@@ -29,10 +28,9 @@ import { FileWriteDetail } from "./FileWriteDetail";
 import { stepWriteCalls } from "./fileWrites.logic";
 import { useAssetUrlState } from "../../assets/assetUrls";
 import { formatWorkDuration } from "./conversation.logic";
-import { quickCallsSpanMs, quickCallsWords } from "./quickCalls.logic";
-import { Badge } from "../ui/badge";
-import { Spinner } from "../ui/spinner";
-import { useRunsPast } from "./useRunsPast";
+import { quickCallsWords, quickCallsSpanMs } from "./quickCalls.logic";
+import { useLineCut } from "./useLineCut";
+import { oneOrMany } from "@t3tools/shared/listWords";
 import { opensOnto, stepOutput } from "./opens.logic";
 import type { ExpandedImagePreview } from "./ExpandedImagePreview";
 import { TimelineRowCtx } from "./timelineContext";
@@ -40,7 +38,13 @@ import { StepRunsNow } from "./StepRunsNow";
 import { waitsOnPlatform } from "./stepRunsNow.logic";
 
 import { stepNowWords } from "~/zerops/runSteps/nowWords";
-import { stepOf, type StepKind, type StepPhrase, type WorkStep } from "~/zerops/runSteps/steps";
+import {
+  commandWords,
+  stepOf,
+  type StepKind,
+  type StepPhrase,
+  type WorkStep,
+} from "~/zerops/runSteps/steps";
 import { jobStoodAt, stepTime } from "./runStepTime";
 import { ElapsedSince } from "./ConversationRows";
 import {
@@ -68,14 +72,23 @@ import { Skeleton } from "~/components/ui/skeleton";
 function PhraseWords({
   phrase,
   paths = NO_PATHS,
+  changed = false,
 }: {
   readonly phrase: StepPhrase;
+  /** The names are what it changed: in ink, down one column of a grey log. */
+  readonly changed?: boolean;
   /** The files its calls wrote, whole: a design's file among them is said by its name. */
   readonly paths?: ReadonlyArray<string>;
 }) {
   const name = (target: string) => {
     const plain = (
-      <span className={cn("min-w-0 break-words", phrase.code && "font-mono text-line")}>
+      <span
+        className={cn(
+          "min-w-0 break-words",
+          phrase.code && "font-mono text-line",
+          changed && "text-foreground",
+        )}
+      >
         {target}
       </span>
     );
@@ -182,56 +195,51 @@ const STEP_GLYPH: Record<StepKind, LucideIcon> = {
   tool: WrenchIcon,
 };
 
+/** What a command nothing described is said by where its code, beside it, already says as much. */
+const SAYS_ITS_CODE: ReadonlySet<string> = new Set(
+  ["", "git"].flatMap((program) => [commandWords(program, true), commandWords(program, false)]),
+);
+
 /**
- * A command's code, in mono, in its item's box — a script never prints whole
- * into the chat unasked (the owner, 2026-09-28: "I see 100s of LoC printed
- * directly"). In the working row, six lines of it, following the code as it
- * streams in. In the log its first line under what the command was for,
- * muted and untinted — its title already says what it does, and three
- * commands of four lines each filled the card (the board, 2026-11-10), their
- * grammar's hues outshining the words over them; opened, all of it in a
- * well, nothing scrolling in it, its grammar tinting its ink without raising
- * it (`CommandScript`). `onCut` says whether lines run past the one shown,
- * `watch` measures whether that line itself is cut.
+ * A command's code on its line, after its words: its first line and how many more it has, in mono
+ * and grey, the same in the working row and in the log, so every step is one line and what it ran
+ * is read without a press (the board, 2026-12-27).
  */
-function CommandCode({
+function CodeOnLine({
   script,
-  follows,
-  open,
-  onCut,
-  watch,
+  alone = false,
 }: {
   readonly script: string;
-  readonly follows: boolean;
-  readonly open: boolean;
-  readonly onCut: (cut: boolean) => void;
-  readonly watch: (element: HTMLElement | null) => void;
+  /** It is the whole line, in the line's own ink. */
+  readonly alone?: boolean;
 }) {
-  const inSlot = use(InSlotContext);
-  const whole = !inSlot && open;
+  const [first = "", ...rest] = script.trimEnd().split("\n");
   return (
-    <CappedBox
-      follows={follows}
-      lines="code"
-      onCut={onCut}
-      open={open}
-      // Capped, its lines are the code's own, so the cap never shows a sliver of the next one.
-      className={whole ? cn(WELL, "px-3 py-3") : META}
+    <span
+      className={cn(
+        "flex min-w-0 items-baseline gap-2",
+        !alone && "flex-1 basis-[8ch] text-muted-foreground",
+      )}
     >
+      <code className="min-w-0 truncate font-mono text-line">{first}</code>
+      {rest.length === 0 ? null : (
+        <span className="shrink-0 text-line tabular-nums">{`+${rest.length} ${oneOrMany(rest.length, "line", "lines")}`}</span>
+      )}
+    </span>
+  );
+}
+
+/** A command's code opened: all of it in a well, its grammar tinting its ink (`CommandScript`). */
+function CodeWhole({ script }: { readonly script: string }) {
+  return (
+    <CappedBox className={cn(WELL, "px-3 py-3")} detail part="code">
       <code
-        ref={inSlot || whole ? undefined : watch}
         className={cn(
-          "block font-mono",
+          "block font-mono whitespace-pre-wrap break-words text-foreground/80 select-text",
           META,
-          inSlot || whole
-            ? "whitespace-pre-wrap break-words text-foreground/80"
-            : "overflow-hidden text-ellipsis whitespace-pre text-muted-foreground/80",
-          whole && "select-text",
         )}
       >
-        {/* In the log its one line is plain: the step's words lead, its code stands quiet
-            under them; opened whole, or running in the working row, its grammar tints it. */}
-        {inSlot || whole ? <CommandScript script={script} /> : script}
+        <CommandScript script={script} />
       </code>
     </CappedBox>
   );
@@ -266,7 +274,7 @@ export function DrewBubble({ drawn }: { readonly drawn: ReadonlyArray<DrawnLine>
   return (
     <CallRow kind="drew" mark={<DidMark icon={STEP_GLYPH.edit} />}>
       <div>
-        <Headline column>
+        <Headline>
           <span>
             {stands.length === 0
               ? null
@@ -285,13 +293,11 @@ export function DrewBubble({ drawn }: { readonly drawn: ReadonlyArray<DrawnLine>
 }
 
 /**
- * A call the Mate made, as its row of the ledger: led by what kind of call it
- * was, its time and a chevron on the card's right edge. A command says what
- * it was for, then one line of its code (one said by its program, its words
- * alone); pressed, the row opens its code
- * whole in place, and what it printed under it. In the working row it stands
- * with its body — its code, six lines of it — and a spinner at its line's
- * end, with the call's elapsed time.
+ * A call the Mate made, as its row, the same in the working row and in the log: led by its Mate's
+ * face while it runs and by what kind of call it was once it is over, how it stands on the card's
+ * right edge. A command says what it was for and what it ran on its one line; one that nothing
+ * described is its code. Pressed, wherever it stands, the row opens its code whole in place, and
+ * what it printed under it; open as it lands, it lands open.
  */
 export function StepBubble({
   step,
@@ -317,22 +323,20 @@ export function StepBubble({
   const awaySince = use(MateAwaySinceContext);
   const stoodAt = job === null ? null : jobStoodAt(job, awaySince);
   const time = job === null ? stepTime(step) : (stoodAt ?? <ElapsedSince since={job.startedAt} />);
-  const showsCode = script !== null;
-  // In the log its code is one line: a script of several, or a line that runs
-  // past the row, opens onto the whole of it.
-  const [linesPast, setLinesPast] = useState(false);
-  const [linePast, watchLine] = useRunsPast(false, true);
-  // In a folded row's list it is its words alone: its code is all behind its press. So is a
-  // command said by its program (`commandWords`): its code says no more than its words.
-  const listed = use(ListedContext);
-  const behind = listed || (!inSlot && step.kind === "command" && step.phrase !== null);
-  const codeCut = !inSlot && showsCode && (behind || linesPast || linePast);
-  const opens = opensOnto({ control: "step", step, codeCut });
-  const title = step.words ?? step.code ?? "A command";
+  // Described by nobody, "Ran a command" says nothing its code does not: the line is the code.
+  const undescribed = script !== null && step.words !== null && SAYS_ITS_CODE.has(step.words);
+  const title = (undescribed ? step.code : step.words) ?? step.code ?? "A command";
+  // Its line says a short command whole; what it cuts of a longer one is behind its press.
+  const [lineCut, watchLine] = useLineCut(`${step.words ?? ""}\n${script ?? ""}`, disclosure.open);
+  const codeCut = script !== null && (lineCut || script.trimEnd().includes("\n"));
+  const opens = opensOnto({ control: "step", step, codeCut: codeCut || disclosure.open });
   const headline = (
     <Headline
-      column
-      now={running ? <RunsNow since={step.startedAt} /> : null}
+      code={
+        script === null || undescribed || disclosure.open ? null : <CodeOnLine script={script} />
+      }
+      line={script === null || (disclosure.open && !undescribed) ? undefined : watchLine}
+      now={running && inSlot ? <RunsNow since={step.startedAt} /> : null}
       opens={opens}
       running={running}
       time={
@@ -348,19 +352,24 @@ export function StepBubble({
     >
       {step.kind === "command" ? (
         // Its input not streamed in yet: what it does, never an empty row (run 5).
-        <span>{step.words ?? (running ? stepNowWords(step) : title)}</span>
+        undescribed ? (
+          <CodeOnLine alone script={script} />
+        ) : (
+          <span>{step.words ?? (running ? stepNowWords(step) : title)}</span>
+        )
       ) : step.phrase !== null ? (
-        <PhraseWords paths={stepPaths} phrase={step.phrase} />
+        <PhraseWords changed={step.kind === "edit"} paths={stepPaths} phrase={step.phrase} />
       ) : (
         <span>{title}</span>
       )}
-      {step.kind === "edit" && step.entries.length > 1 ? (
+      {/* Only what its names do not count: one file edited three times, never two files once each. */}
+      {step.kind === "edit" &&
+      step.phrase !== null &&
+      step.entries.length > step.phrase.targets.length + step.phrase.more ? (
         <span className="text-muted-foreground">{` · ${step.entries.length} edits`}</span>
       ) : null}
     </Headline>
   );
-  // Its code stands under its line: behind its press only once it is opened.
-  const code = showsCode && (!behind || disclosure.open);
   return (
     <CallRow
       failure={failure}
@@ -371,7 +380,7 @@ export function StepBubble({
         ) : (
           <StepMark
             busy={job !== null && stoodAt === null}
-            icon={STEP_GLYPH[step.kind]}
+            did={<DidMark icon={STEP_GLYPH[step.kind]} />}
             running={running}
           />
         )
@@ -379,7 +388,7 @@ export function StepBubble({
     >
       {opens ? (
         <DisclosureButton
-          // Closed, the whole row is its press: its line and the code under it.
+          // Closed, the whole row is its press.
           {...(disclosure.open
             ? {}
             : { className: "after:absolute after:inset-0 after:content-['']" })}
@@ -395,15 +404,9 @@ export function StepBubble({
       {inSlot && running && waitsOnPlatform(step.entries[0]?.toolName) ? (
         <StepRunsNow since={step.startedAt} />
       ) : null}
-      {code ? (
-        <div className={inSlot || disclosure.open ? "pt-2" : undefined}>
-          <CommandCode
-            follows={inSlot && running}
-            onCut={setLinesPast}
-            open={disclosure.open && codeCut}
-            script={script}
-            watch={watchLine}
-          />
+      {disclosure.open && script !== null ? (
+        <div className={cn("pt-2", rises(disclosure.made))}>
+          <CodeWhole script={script} />
         </div>
       ) : null}
       <StepPictures step={step} />
@@ -441,52 +444,54 @@ export function StepBubble({
 }
 
 /**
- * Quick calls in a row as one row of the ledger (`quickCalls.logic`): what
- * they were and how many, their time together on the card's right edge, and
- * a chevron — pressed, it opens in place onto each of them, a line apiece.
- * While its burst goes on (`ticks`) its count stands in a chip that turns:
- * the count is the one thing in the log that changes then, and the words
- * beside it never shift for it.
+ * Quick calls in a row as one row of the ledger (`quickCalls.logic`): what they were by name, two
+ * of a kind and how many more, their time together on the card's right edge — pressed, it opens in
+ * place onto each of them, a line apiece. In the working row it is the row the ones still coming
+ * join: only its count changes, on one line, so no word shifts for it.
  */
 export function QuickCallsBubble({
   lines,
   steps,
-  ticks,
 }: {
   /** Each of its calls, as the line it is on its own. */
   readonly lines: ReadonlyArray<ChatLine>;
   readonly steps: ReadonlyArray<WorkStep>;
-  readonly ticks: boolean;
 }) {
   const disclosure = useDisclosure(false, "quick");
-  const { verb, count, noun } = quickCallsWords(steps);
+  const parts = quickCallsWords(steps);
   const span = quickCallsSpanMs(steps);
+  const said = parts
+    .map(({ verb, names, more }) =>
+      [verb, names.join(", "), more > 0 ? `and ${more} more` : ""].filter(Boolean).join(" "),
+    )
+    .join(", ");
   return (
-    <CallRow kind="quick" mark={<DidMark icon={SquareStackIcon} />}>
+    <CallRow kind="quick" mark={<DidMark icon={STEP_GLYPH[steps[0]?.kind ?? "tool"]} />}>
       <DisclosureButton
-        label={`${verb} ${count} ${noun}. ${disclosure.open ? "Hide" : "Show"} each one`}
+        label={`${said}. ${disclosure.open ? "Hide" : "Show"} each one`}
         onToggle={disclosure.toggle}
         open={disclosure.open}
       >
-        <Headline
-          column
-          opens
-          time={span !== null && span >= 1000 ? formatWorkDuration(span) : null}
-        >
-          {verb}{" "}
-          {/* While its burst goes on, the count turns in a pill of one width, so the words beside
-              it never shift as it ticks; then it is a number in the line's ink. */}
-          {ticks ? (
-            <Badge className="mx-0.5 align-top" data-quick-count="">
-              <Spinner aria-hidden="true" role="presentation" size="xs" tone="muted" />
-              <span className="min-w-[2ch] text-center tabular-nums">{count}</span>
-            </Badge>
-          ) : (
-            <span className="tabular-nums" data-quick-count="">
-              {count}
-            </span>
-          )}{" "}
-          {noun}
+        <Headline opens time={span !== null && span >= 1000 ? formatWorkDuration(span) : null}>
+          <span className="block truncate">
+            {parts.map(({ verb, names, more, code }, index) => (
+              <span key={verb}>
+                {index === 0 ? null : " · "}
+                {verb === "" ? null : `${verb} `}
+                {names.map((name, at) => (
+                  <span key={name}>
+                    {at === 0 ? null : ", "}
+                    <span className={code ? "font-mono text-line" : undefined}>{name}</span>
+                  </span>
+                ))}
+                {more === 0 ? null : (
+                  <span className="tabular-nums" data-quick-count="">
+                    {` +${more}`}
+                  </span>
+                )}
+              </span>
+            ))}
+          </span>
         </Headline>
       </DisclosureButton>
       {disclosure.open ? (

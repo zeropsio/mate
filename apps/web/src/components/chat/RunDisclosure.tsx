@@ -6,12 +6,17 @@ import { ChevronDownIcon } from "lucide-react";
 import { cn } from "~/lib/utils";
 import { Button } from "../ui/button";
 import { Collapsible, CollapsibleTrigger } from "../ui/collapsible";
-import { Text } from "../ui/text";
 import { META, ROW } from "./RunBubble";
 import { RunShimmer } from "./RunShimmer";
 import { keepInPlace, scrollerOf } from "./keepInPlace";
 import { CappedBox } from "./RunCappedBox";
-import { InSlotContext, ListedContext, useCarried, useHoldReading } from "./runCardContext";
+import {
+  InSlotContext,
+  ListedContext,
+  useCarried,
+  useHoldReading,
+  useHoldsLandedOpen,
+} from "./runCardContext";
 
 /** A well in the log — a command's code opened, what it printed: the page's own ground, under the tray. */
 export const WELL = "rounded-card bg-background/70";
@@ -23,6 +28,7 @@ export const WELL = "rounded-card bg-background/70";
 /** A bubble's detail: open or not, and its switch — the person's reading held while it opens. */
 export function useDisclosure(initial = false, part = "open", follows = false, shut = false) {
   const hold = useHoldReading(part);
+  useHoldsLandedOpen(part);
   const [open, setOpen] = useCarried(part, () => initial, follows, shut);
   // Opened by the person here: only that open moves (a carried, a first or a
   // landing one is simply there).
@@ -66,9 +72,6 @@ export function DisclosureButton({
   readonly className?: string;
   readonly children: ReactNode;
 }) {
-  if (use(InSlotContext)) {
-    return <div className={cn("block w-full min-w-0", className)}>{children}</div>;
-  }
   return (
     // A disclosure row is the kit's CollapsibleTrigger; what it opens is drawn by its caller.
     <Collapsible className="contents" open={open} onOpenChange={onToggle}>
@@ -89,16 +92,18 @@ export function DisclosureButton({
 /**
  * The chevron a call that opens wears after its time: shown while the pointer is on its row, the
  * row has focus or stands open, and always on a touch screen, turned over while open; its room is
- * kept, so nothing moves when it shows. A chevron on every row at rest read as a column of noise.
- * In the live slot nothing opens, so nothing wears it (Erza, 2026-10-19: a thought's chevron there
- * opened nothing).
+ * kept, so nothing moves when it shows. A chevron on every row at rest read as a column of noise;
+ * on what runs in the working row it stands at rest (`rests`): a deploy of minutes is opened there.
  */
-export function OpensMark() {
-  if (use(InSlotContext)) return null;
+export function OpensMark({ rests = false }: { readonly rests?: boolean }) {
   return (
     <ChevronDownIcon
       aria-hidden="true"
-      className="size-3.5 shrink-0 text-muted-foreground/55 opacity-0 transition-[color,opacity,rotate] duration-150 ease-out-strong group-hover/disclose:text-foreground group-hover/disclose:opacity-100 group-focus-visible/disclose:opacity-100 group-aria-expanded/disclose:rotate-180 group-aria-expanded/disclose:opacity-100 pointer-coarse:opacity-100 motion-reduce:transition-none"
+      className={cn(
+        "size-3.5 shrink-0 text-muted-foreground/55 transition-[color,opacity,rotate] duration-150 ease-out-strong group-hover/disclose:text-foreground group-aria-expanded/disclose:rotate-180 motion-reduce:transition-none",
+        !rests &&
+          "opacity-0 group-hover/disclose:opacity-100 group-focus-visible/disclose:opacity-100 group-aria-expanded/disclose:opacity-100 pointer-coarse:opacity-100",
+      )}
     />
   );
 }
@@ -118,9 +123,11 @@ function collapseInPlace(pressed: HTMLElement, close: () => void) {
 
 /**
  * A line's words in its item's box. In the working row, the box as it
- * streams. In the log, the head of them; past the cap the line is a press
- * onto the whole of them — "more" at the end of its last line — and
- * "Show less" under them closes it again, standing where it was pressed.
+ * streams; a thought past its two lines opens there onto twelve, by its text
+ * or the chevron at its end. In the log, the head of them; past the cap the
+ * line is a press onto the whole of them — "more" at the end of its last
+ * line — and "Show less" under them closes it again, standing where it was
+ * pressed.
  */
 export function OpensWhole({
   follows = false,
@@ -144,14 +151,42 @@ export function OpensWhole({
   const inSlot = use(InSlotContext);
   const disclosure = useDisclosure(false, "open");
   const [cut, setCut] = useState(false);
+  if (inSlot && lines === "thought")
+    return (
+      // The chevron's room is kept at its end, so no word moves as it comes.
+      <div className="relative min-w-0 pe-6">
+        <CappedBox
+          detail={disclosure.open}
+          follows={follows}
+          onCut={setCut}
+          part="capped-end"
+          {...(disclosure.open ? {} : { lines })}
+        >
+          {children}
+        </CappedBox>
+        {cut || disclosure.open ? (
+          <Button
+            aria-expanded={disclosure.open}
+            aria-label={`${disclosure.open ? "Show less" : "Show more"} of the ${what}`}
+            // Open, its words scroll and are selected: the chevron alone closes it.
+            className={cn(
+              "group/disclose absolute end-0 top-0",
+              disclosure.open ? "h-[1lh] w-6" : "inset-0",
+            )}
+            data-chat-disclose
+            onClick={disclosure.toggle}
+            variant="bare"
+          >
+            <span className="absolute end-0 top-0 flex h-5 items-center">
+              <OpensMark rests />
+            </span>
+          </Button>
+        ) : null}
+      </div>
+    );
   if (inSlot)
     return (
-      <CappedBox
-        follows={follows}
-        words={words}
-        {...(lines === undefined ? {} : { lines })}
-        {...(stood === undefined ? {} : { stood })}
-      >
+      <CappedBox follows={follows} words={words} {...(stood === undefined ? {} : { stood })}>
         {children}
       </CappedBox>
     );
@@ -242,30 +277,35 @@ export function OutputBlock({
 }
 
 /**
- * A line's first line: its words, and at the right edge its time and the
- * chevron, centred on the first line of words however far they wrap. In the
- * working row it is what the Mate does now, in ink, with the Mate's face beside
- * it (`Mark`); in the log it is a grey line on the well's text edge. In a run
- * of calls the chevron keeps its slot on every row, so each call's time stands
- * on the well's one edge.
+ * A line's first line, one form in the working row and in the log, so a step lands as the row it
+ * was (the board, 2026-12-27): its words, and on the card's right edge, under its clock, how it
+ * stands — its spinner and its time while it runs, its time or "Failed" once it ended — with the
+ * chevron before it, centred on the first line of words however far they wrap. In ink while it is
+ * what the Mate does now; ended, it turns grey where it stands.
  */
 export function Headline({
   children,
   time = null,
   timeTone = "muted",
   opens = false,
-  column = false,
   running = false,
   now = null,
+  code = null,
+  line,
 }: {
   readonly children: ReactNode;
-  /** In the working row, at its line's end: that it runs, and for how long (`RunsNow`). */
+  /**
+   * What it ran, after its words on its one line (`line`): cut where the line ends, and not there
+   * at all where it would have no room for a word of it.
+   */
+  readonly code?: ReactNode;
+  /** Its words keep to one line: given that line, for what of it is cut (`useLineCut`). */
+  readonly line?: ((line: HTMLElement | null) => void) | undefined;
+  /** While it runs in the working row: that it runs, and for how long (`RunsNow`). */
   readonly now?: ReactNode;
   readonly time?: ReactNode;
   readonly timeTone?: "muted" | "failed";
   readonly opens?: boolean;
-  /** A row of a card of calls: the time and the chevron keep their column. */
-  readonly column?: boolean;
   /**
    * The call is running now: a light sweeps across its words, in their own
    * inks, until it returns — the card's "this, now" without a spinner.
@@ -273,37 +313,48 @@ export function Headline({
   readonly running?: boolean;
 }) {
   const listed = use(ListedContext);
-  // The working row draws its running indicator and elapsed time in `now`.
-  if (use(InSlotContext)) {
-    return (
-      <Text className="flex min-w-0 items-start gap-2" render={<span />} variant="heading">
+  const inSlot = use(InSlotContext);
+  const stands = inSlot && now !== null;
+  const end = stands ? now : time;
+  return (
+    <span
+      className={cn(
+        "flex min-w-0 items-start gap-2 transition-colors duration-150 ease-out-strong motion-reduce:transition-none",
+        stands ? "text-foreground" : "text-muted-foreground",
+        listed ? META : ROW,
+      )}
+    >
+      {line === undefined ? (
         <RunShimmer className="min-w-0 flex-1 break-words" sweeps={running}>
           {children}
         </RunShimmer>
-        {now}
-      </Text>
-    );
-  }
-  return (
-    <span
-      // A line of the log: grey, at the well's 13 px, so the Mate's own words among them lead.
-      className={cn("flex min-w-0 items-start gap-2 text-muted-foreground", listed ? META : ROW)}
-    >
-      <RunShimmer className="min-w-0 flex-1 break-words" sweeps={running}>
-        {children}
-      </RunShimmer>
-      {time !== null || opens || column ? (
+      ) : (
+        // Its code wraps under its words where 8 characters of it do not fit beside them: out of
+        // the one line this shows.
+        <span ref={line} className="flex h-[1lh] min-w-0 flex-1 flex-wrap gap-x-3 overflow-hidden">
+          <RunShimmer className="block max-w-full truncate" sweeps={running}>
+            <span data-line-words="">{children}</span>
+          </RunShimmer>
+          {code}
+        </span>
+      )}
+      {end !== null || opens ? (
         <span className="flex h-[1lh] shrink-0 items-center gap-1.5 ps-2">
-          <span
-            className={cn(
-              META,
-              "tabular-nums",
-              timeTone === "failed" ? "text-status-failed-text" : "text-muted-foreground",
-            )}
-          >
-            {time}
-          </span>
-          {opens ? <OpensMark /> : column ? <span className="size-3.5 shrink-0" /> : null}
+          {/* Another mark as it ends: with its time gone it stands elsewhere, and never slides there. */}
+          {opens ? <OpensMark key={stands ? "rests" : "shows"} rests={stands} /> : null}
+          {stands ? (
+            now
+          ) : end === null ? null : (
+            <span
+              className={cn(
+                META,
+                "tabular-nums",
+                timeTone === "failed" ? "text-status-failed-text" : "text-muted-foreground",
+              )}
+            >
+              {end}
+            </span>
+          )}
         </span>
       ) : null}
     </span>

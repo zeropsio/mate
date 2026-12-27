@@ -11,14 +11,14 @@ import { cn } from "~/lib/utils";
 // their bubble on their side.
 
 /**
- * The log's two sizes, by weight (K14): what anyone said — the person's words, the Mate's — at
- * the conversation's 15 px in ink; everything else at 13 px, grey: what it did (a call's row), what it thought, a
- * time, a caption, the way to more, code.
+ * The log's sizes, by weight (K14): what anyone said — the person's words, the Mate's — at
+ * the conversation's 15 px in ink; what it did (`ROW`) and thought at 14 px, grey; a time, a
+ * caption, the way to more, code at 13 px.
  */
 export const WORDS = "text-prose";
 export const META = "text-line";
-/** A row's first line in the log: what it did, 13 px on the well's 20 px line. */
-export const ROW = "text-line";
+/** A row's first line, in the working row and in the log: what it did, 14 px on a 20 px line. */
+export const ROW = "text-body";
 
 /** How a line reads: its words to the person, a thought, a thing it did — and in what state. */
 type BubbleTone = "speech" | "thought" | "tool";

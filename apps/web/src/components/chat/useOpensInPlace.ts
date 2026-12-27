@@ -74,6 +74,32 @@ export function useOpensInPlace(
       if (key === undefined || state === undefined) return null;
       return state.indexByKey(key) === state.data.length - 1 ? key : null;
     };
+    // Whether a press opens the work of the conversation's latest run: its card's own head, its
+    // reply under it, so its row is not the list's last. What opens there grew down under the
+    // message field, a line or two of it in sight; it grows up into view where its whole room
+    // (`--run-card-cap` at most) leaves the pressed line in what is read.
+    const opensLatestWork = (press: HTMLElement) => {
+      if (!press.hasAttribute("data-run-now-fold")) return false;
+      const key = press.closest<HTMLElement>("[data-timeline-root]")?.dataset.timelineRoot;
+      const state = listRef.current?.getState();
+      const view = listRef.current?.getScrollableNode();
+      if (key === undefined || state === undefined || !(view instanceof HTMLElement)) return false;
+      const at = state.indexByKey(key);
+      if (at === undefined) return false;
+      const after = state.data.slice(at + 1) as ReadonlyArray<{
+        readonly kind: string;
+        readonly message?: { readonly role: string };
+      }>;
+      if (after.some((row) => row.kind === "record" || row.message?.role === "user")) return false;
+      const pressed = press.getBoundingClientRect();
+      const way = openingWay({
+        pressedTop: pressed.top,
+        pressedHeight: pressed.height,
+        viewTop: view.getBoundingClientRect().top,
+        fade: pixels(getComputedStyle(view).getPropertyValue("--topbar-scroll-fade-height")),
+      });
+      return way >= pixels(getComputedStyle(press).getPropertyValue("--run-card-cap"));
+    };
     const onClick = (event: globalThis.MouseEvent) => {
       const button =
         event.target instanceof Element
@@ -83,7 +109,9 @@ export function useOpensInPlace(
       if (button === null || button.hasAttribute("aria-haspopup")) return;
       openedRef.current = null;
       if (button.getAttribute("aria-expanded") === "true") return;
-      const row = wrapper.hasAttribute("data-timeline-follows-end") ? lastRowOf(button) : null;
+      const follows = wrapper.hasAttribute("data-timeline-follows-end");
+      if (follows && opensLatestWork(button)) return;
+      const row = follows ? lastRowOf(button) : null;
       const view = listRef.current?.getScrollableNode();
       if (row === null || !(view instanceof HTMLElement)) {
         onHoldReading();

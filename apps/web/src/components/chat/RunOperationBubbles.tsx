@@ -18,9 +18,9 @@ import { Text } from "../ui/text";
 import { useMateBrowserCallFrames } from "../../zerops/browserStreamLinks";
 import { frameImageSrc } from "@t3tools/client-runtime/zerops/browserStream";
 import { Bubble, ROW, rises } from "./RunBubble";
-import { DidMark, type Failure, FailedMark, RunsNow } from "./RunMarks";
+import { DidMark, type Failure, FailedMark, RunsNow, StepMark } from "./RunMarks";
 import { RunShimmer } from "./RunShimmer";
-import { DisclosureButton, Headline, useDisclosure } from "./RunDisclosure";
+import { DisclosureButton, Headline, OutputBlock, useDisclosure } from "./RunDisclosure";
 import { CallRow } from "./RunCallRow";
 import { KindGlyph, readsPipeline, ZeropsOperationCard } from "../zerops/ZeropsOperationCard";
 import {
@@ -70,7 +70,6 @@ import { RealName } from "~/components/ui/real-name";
 /** An operation whose call returned while it runs on: the band under the chat draws it. */
 function runsOnInBand(operation: ZeropsOperation): boolean {
   return (
-    operation.kind !== "standup" &&
     operation.phase === "running" &&
     operation.returnedAt !== undefined &&
     operation.openedAt === undefined
@@ -167,6 +166,7 @@ export function StandupBubble({
   );
   return (
     <OperationBubble
+      inBand={operation.phase !== "running" && reading !== null && reading.building > 0}
       lines={detailLines(operation, reading?.rows.length ?? null)}
       operation={operation}
       standing={reading === null || reading.rows.length === 0 ? undefined : standupLine(reading)}
@@ -185,6 +185,8 @@ interface OperationLineProps {
    * the run goes on, "closed" ("No result") once it is over.
    */
   readonly noResult?: "stale" | "closed" | undefined;
+  /** A stand-up whose call returned while builds of it run on: the band draws them. */
+  readonly inBand?: boolean;
   /** How much it opens to: its services' lines, its card's parts (`detailLines`). */
   readonly lines?: number;
   /**
@@ -231,8 +233,8 @@ function WatchedOperationBubble(props: OperationLineProps) {
 }
 
 /**
- * A line's words with the service they name in the mono face: a hostname is a real thing's own
- * name, never a label (`RealName`). Only where it stands as a word of its own.
+ * A line's words with the service they name in the mono face and in ink, down a grey log: a
+ * hostname is a real thing's own name, never a label (`RealName`). Only where it stands as a word of its own.
  */
 function ServiceNamed({
   words,
@@ -250,7 +252,9 @@ function ServiceNamed({
   return (
     <>
       {words.slice(0, at)}
-      <RealName>{name}</RealName>
+      <span className="text-foreground">
+        <RealName>{name}</RealName>
+      </span>
       {words.slice(end)}
     </>
   );
@@ -260,6 +264,7 @@ function OperationLine({
   operation,
   undone = false,
   noResult,
+  inBand: buildsRunOn,
   lines: given,
   standing,
   regions,
@@ -273,9 +278,9 @@ function OperationLine({
   const standsOpen = use(SlotStandsOpenContext);
   const ctx = use(TimelineRowCtx);
   const turnRuns = useTurnRuns(operation);
-  // Its call returned while it runs on: the band under the chat draws it, so
-  // its line here lands closed and opens onto nothing until it ends.
-  const inBand = !inSlot && turnRuns && runsOnInBand(operation);
+  // Its call returned while it runs on: the band under the chat draws it from then, so its line
+  // shuts, lands closed and opens onto nothing until it ends.
+  const inBand = turnRuns && (buildsRunOn ?? runsOnInBand(operation));
   // A dev server's card draws the way to its address, where the topology knows it.
   const topology = useZeropsTopology(ctx.activeThreadEnvironmentId);
   const devServerUrl = devServerUrlFor(operation, topology);
@@ -310,9 +315,15 @@ function OperationLine({
               : liveOperationStep(operation, regions?.observed?.pipeline),
         }
       : null;
+  // While its turn runs, the band says which services of a stand-up still build, and drops them as
+  // they come up: said on its line too, they were said twice, and stood there once they were up.
+  const told =
+    operation.kind === "standup" && turnRuns
+      ? { ...operation, steps: operation.steps.filter((step) => step.state !== "running") }
+      : operation;
   const words =
     noResult === undefined
-      ? ((running ? operation.liveCallTitle : undefined) ?? operationLineWords(operation))
+      ? ((running ? operation.liveCallTitle : undefined) ?? operationLineWords(told))
       : operationUnreturnedWords(operation);
   // A deploy's steps are its progress, under its name: the line holds its
   // name and its time alone — no step word, no reason (the owner,
@@ -320,24 +331,24 @@ function OperationLine({
   const stepped = noResult === undefined && readsPipeline(operation);
   const reason =
     failed && !stepped ? (operation.explanation?.reason ?? operation.closing ?? null) : null;
-  // A refused call's reason is the refusal's sentence a person reads (`plainSentenceOf`), said as
-  // words; every other reason is the tool's own output, in the mono face.
+  // A refused call's reason is the refusal's sentence a person reads (`plainSentenceOf`), said on
+  // its line; every other reason is the tool's own output, whole behind the line's press.
   const spoken = reason !== null && operation.kind === "error" && !operation.explanation?.reason;
-  const detail =
-    reason ??
-    (operation.kind === "deploy" && !stepped
+  const printed = spoken ? null : reason;
+  const detail = spoken
+    ? reason
+    : operation.kind === "deploy" && !stepped
       ? (versionNameLabel(operation.version?.name) ?? null)
-      : null);
+      : null;
   // Its reason cut short on its one line is a way to the whole of it.
   // Opened, it stands whole in place, wrapped: no longer cut, still the
   // way back to its one line.
   const [cut, watchDetail] = useRunsPast(false, true);
-  const reasonCut = reason !== null && (cut || disclosure.open);
+  const reasonCut = printed !== null || (spoken && (cut || disclosure.open));
   // Nothing to add: no chevron, and it does not press.
   const opens = opensOnto({ control: "operation", lines, reasonCut });
   const head = (
     <Headline
-      column
       now={running ? <RunsNow since={operation.openedAt ?? operation.anchorAt} /> : null}
       opens={opens}
       time={
@@ -346,11 +357,8 @@ function OperationLine({
       timeTone={failure === "broken" ? "failed" : "muted"}
     >
       <span className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-0.5">
-        <RunShimmer
-          className={stepped ? "text-foreground" : "text-foreground/75"}
-          // A deploy's running step pulses: its name stands still in the ink.
-          sweeps={live !== null && !stepped}
-        >
+        {/* A deploy's running step pulses: its name stands still. */}
+        <RunShimmer sweeps={live !== null && !stepped}>
           <ServiceNamed name={operation.target?.hostname} words={words} />
         </RunShimmer>
         {stepped || live === null || live.word === null ? null : (
@@ -367,15 +375,7 @@ function OperationLine({
             {detail}
           </Text>
         ) : (
-          <span
-            ref={watchDetail}
-            className={cn(
-              "min-w-0 font-mono text-muted-foreground",
-              reason !== null && disclosure.open ? "whitespace-pre-wrap break-words" : "truncate",
-            )}
-          >
-            {detail}
-          </span>
+          <span className="min-w-0 truncate font-mono text-muted-foreground">{detail}</span>
         )}
       </span>
     </Headline>
@@ -385,7 +385,11 @@ function OperationLine({
       failure={failure}
       kind={`operation:${operation.kind}`}
       mark={
-        failure === null ? <KindGlyph kind={operation.kind} /> : <FailedMark failure={failure} />
+        failure === null ? (
+          <StepMark did={<KindGlyph kind={operation.kind} />} running={running && inSlot} />
+        ) : (
+          <FailedMark failure={failure} />
+        )
       }
     >
       {opens ? (
@@ -411,9 +415,8 @@ function OperationLine({
           )}
           data-chat-detail
           data-chat-detail-rises={disclosure.made ? "" : undefined}
-          // In the log its times end where the line's own does, the chevron's seat held.
-          data-run-line-detail={inSlot ? undefined : ""}
         >
+          {printed === null ? null : <OutputBlock part="reason" text={printed} />}
           {lines !== 0 ? (
             <OperationDetail
               environmentId={ctx.activeThreadEnvironmentId}
@@ -565,7 +568,11 @@ export function ChecksBubble({
         failure={failure}
         kind="checks"
         mark={
-          failure === null ? <DidMark icon={AppWindowIcon} /> : <FailedMark failure={failure} />
+          failure === null ? (
+            <StepMark did={<DidMark icon={AppWindowIcon} />} running={anyRuns} />
+          ) : (
+            <FailedMark failure={failure} />
+          )
         }
       >
         <div>
@@ -578,7 +585,7 @@ export function ChecksBubble({
               ) : null
             }
           >
-            <span className="text-foreground/75">
+            <span>
               {designChecksWords(strip.checks, anyRuns) ??
                 `${anyRuns ? "Checking" : "Checked"} ${what} in the browser`}
             </span>
@@ -636,14 +643,13 @@ export function ChecksBubble({
   });
   const head = (
     <Headline
-      column
       now={running ? <RunsNow since={latest.openedAt ?? latest.anchorAt} /> : null}
       opens={opens}
       time={time}
       timeTone={failure === "broken" ? "failed" : "muted"}
     >
       <span>
-        <span className="text-foreground/75">{words}</span>
+        {words}
         {verdict === null ? null : (
           <span
             className={failure === "broken" ? "text-status-failed-text" : "text-muted-foreground"}

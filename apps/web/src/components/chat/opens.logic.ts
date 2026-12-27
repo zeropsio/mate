@@ -23,10 +23,10 @@ interface StepOutput {
 
 /**
  * What a step holds besides what its line says: what it printed or returned,
- * the files of an edit of several files, what a search or a read of the web
- * was asked past what its line names. Nothing for a call whose line is the
- * whole of it — a read (whatever text the driver handed back), a one-file
- * edit, a search for a pattern alone.
+ * where the files its line names are, what a search or a read of the web was
+ * asked past what its line names. Nothing for a call whose line is the whole
+ * of it — a search for a pattern alone — and never the text of a file a read
+ * handed back.
  */
 export function stepOutput(step: WorkStep): ReadonlyArray<StepOutput> {
   // A command sent to the background returned only that it went there: what
@@ -36,14 +36,15 @@ export function stepOutput(step: WorkStep): ReadonlyArray<StepOutput> {
     return report === null ? [] : [{ key: "job", label: null, text: report }];
   }
   const blocks: StepOutput[] = [];
+  // Its line names a file, or two and a count: where each is, and the rest of them. What a write
+  // wrote says its own path.
+  if (NAMES_FILES.has(step.kind) && !wrote(step)) {
+    const files = [...new Set(step.entries.flatMap(namedFiles))];
+    if (files.length > 1 || files.some((file) => /[\\/]/u.test(file)))
+      blocks.push({ key: "files", label: null, text: files.join("\n") });
+  }
   step.entries.forEach((entry, index) => {
     const command = (entry.rawCommand ?? entry.command)?.trim();
-    if (step.kind === "edit") {
-      const files = editedFiles(entry);
-      // One file is the one its line names.
-      if (files.length > 1)
-        blocks.push({ key: `${index}:files`, label: "Files", text: files.join("\n") });
-    }
     const asked = askedPastTheLine(entry, step.kind);
     if (asked.length > 0) {
       blocks.push({ key: `${index}:asked`, label: "Asked", text: asked.join("\n") });
@@ -76,7 +77,13 @@ function namedByTheCall(entry: WorkLogEntry, detail: string): boolean {
   return named.some((value) => value.trim() === detail);
 }
 
-function editedFiles(entry: WorkLogEntry): string[] {
+/** The steps whose line names the files they were on. */
+const NAMES_FILES: ReadonlySet<string> = new Set(["read", "edit", "look"]);
+
+/** Whether it wrote something its row shows. */
+const wrote = (step: StepOpener["step"]) => stepWriteCalls(step).length > 0;
+
+function namedFiles(entry: WorkLogEntry): string[] {
   return [
     ...new Set([
       ...(entry.changedFiles ?? []),
@@ -106,6 +113,12 @@ function askedPastTheLine(entry: WorkLogEntry, kind: WorkStep["kind"]): string[]
   ].filter((line): line is string => line !== null);
 }
 
+interface StepOpener {
+  readonly control: "step";
+  readonly step: WorkStep;
+  readonly codeCut: boolean;
+}
+
 /** A control that opens, by what it would open and what its line already shows. */
 export type Opener =
   /** An operation's row or bar: its card's parts, its services' lines, a reason its line cut short. */
@@ -125,8 +138,8 @@ export type Opener =
       /** Takes with a picture, a read of the page or a reason it failed. */
       readonly shown: number;
     }
-  /** A step: what it printed, past its code's four lines; what a write or an edit wrote. */
-  | { readonly control: "step"; readonly step: WorkStep; readonly codeCut: boolean }
+  /** A step: its code where its line cuts it, what it printed, where its files are, what a write or an edit wrote. */
+  | StepOpener
   /** A thought: past its four lines. */
   | { readonly control: "thought"; readonly pastCap: boolean }
   /** "Show work" on a settled run's line: the scroll of what the run shows. */
@@ -147,11 +160,7 @@ export function opensOnto(opener: Opener): boolean {
     case "checks":
       return opener.checks > 1 || opener.shown > 0;
     case "step":
-      return (
-        opener.codeCut ||
-        stepOutput(opener.step).length > 0 ||
-        stepWriteCalls(opener.step).length > 0
-      );
+      return opener.codeCut || stepOutput(opener.step).length > 0 || wrote(opener.step);
     case "thought":
       return opener.pastCap;
     case "work":

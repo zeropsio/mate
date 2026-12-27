@@ -116,9 +116,9 @@ export function TaskBubble({
   const report =
     entry.detail === undefined ? null : item.mono ? item.report : entry.detail.trim() || null;
   const line = (
-    <Headline column opens={report !== null}>
-      <span className="text-foreground/75">{words}</span>
-      <span className="text-muted-foreground">{` · ${where}`}</span>
+    <Headline opens={report !== null}>
+      {words}
+      {` · ${where}`}
     </Headline>
   );
   return (
@@ -169,10 +169,10 @@ export function PlanBubble({ plan }: { readonly plan: TurnPlanEntry }) {
   // A list of the one step its line names is the whole of it.
   const opens = opensOnto({ control: "plan", steps: steps.map((step) => step.step), current });
   const head = (
-    <Headline column opens={opens} time={`${done}/${steps.length}`}>
+    <Headline opens={opens} time={`${done}/${steps.length}`}>
       <span>
-        <span className="text-foreground/75">To-do list</span>
-        {current !== null ? <span className="text-muted-foreground">{` · ${current}`}</span> : null}
+        To-do list
+        {current !== null ? ` · ${current}` : null}
       </span>
     </Headline>
   );

@@ -1,5 +1,6 @@
 import {
   memo,
+  use,
   useCallback,
   useEffect,
   useEffectEvent,
@@ -9,6 +10,10 @@ import {
   useState,
 } from "react";
 import { prefersReducedMotion } from "~/lib/reducedMotion";
+import { ArrowDownIcon } from "lucide-react";
+import { oneOrMany } from "@t3tools/shared/listWords";
+import { Button } from "../ui/button";
+import { Text } from "../ui/text";
 import { CallGroup } from "./RunCallRow";
 import { ChatRow } from "./RunItemLine";
 import { rowByKey, rowInView, selectionTouches, topAmongLines } from "./runSlotGeometry";
@@ -43,6 +48,7 @@ import {
 } from "./runCard.logic";
 import { useRunScrollResettle } from "./useRunScrollResettle";
 import {
+  AtWorkContext,
   ChatLineContext,
   ChatShownContext,
   DrawnEarlierContext,
@@ -239,6 +245,18 @@ export function RunScroll({
   useLayoutEffect(() => {
     laterRef.current = pages?.later ?? false;
   });
+  // The newest line as it stopped following: what landed after it is what the way back counts.
+  const [leftAt, setLeftAt] = useState<string | null>(null);
+  const lastKeyRef = useRef<string | null>(null);
+  const lastKey = lines.at(-1)?.key ?? null;
+  // What landed open, by its switch, and the line it landed as: held once another lands after it.
+  const landedOpenRef = useRef(new Map<string, string>());
+  // Over, a run lands nothing more: its log is read as it stands.
+  const atWork = use(AtWorkContext);
+  const landedSince =
+    !atWork || leftAt === null || pages?.later === true
+      ? 0
+      : lines.length - 1 - lines.findLastIndex((line) => line.key === leftAt);
   const followRef = useRef<RunScrollFollow>({
     follows: !opensAtStart,
     stood: opensAtStart ? 0 : Number.POSITIVE_INFINITY,
@@ -251,7 +269,7 @@ export function RunScroll({
     // Its furthest top as it last stood: what a clamp since can take it up by.
     const stoodAt = { max: 0 };
     const heard = (event: RunScrollEvent) => {
-      const stood = followRef.current.stood;
+      const { stood, follows: followed } = followRef.current;
       followRef.current = followAfter(followRef.current, event);
       // Its foot is not its run's end while later lines are still to read: what pages in joins
       // under what the person reads, and the scroll never follows it there.
@@ -262,6 +280,7 @@ export function RunScroll({
         stoodAt.max = element.scrollHeight - element.clientHeight;
       }
       const { follows } = followRef.current;
+      if (follows !== followed) setLeftAt(follows ? null : lastKeyRef.current);
       // Said on it, as its cut edges are, for what looks at the page.
       scrollRef.current?.toggleAttribute("data-follows", follows);
       // Scrolled up in it is no reading: its work folds as its run ends all the same.
@@ -437,7 +456,12 @@ export function RunScroll({
       /** Whether anything of the card moves it this moment: its glide, a room easing in it, beside it or around it. */
       moving: () =>
         gliding.frame !== 0 || (roomRef.current?.easing() ?? false) || slotEases() || heldAbove(),
-      hold: (key: string, opens: boolean) => {
+      hold: (key: string, opens: boolean, landsAs?: string) => {
+        if (opens && landsAs !== undefined) {
+          landedOpenRef.current.set(key, landsAs);
+          return;
+        }
+        landedOpenRef.current.delete(key);
         const element = scrollRef.current;
         // A move of theirs not heard yet is theirs, before the press counts.
         if (element !== null) heard({ kind: "scrolled", position: positionOf(element) });
@@ -457,6 +481,14 @@ export function RunScroll({
       },
     };
   }, [readingRef, motionRef]);
+  useLayoutEffect(() => {
+    for (const [key, line] of landedOpenRef.current) {
+      if (line === lastKey) continue;
+      landedOpenRef.current.delete(key);
+      follow.heard({ kind: "opened", key });
+    }
+    lastKeyRef.current = lastKey;
+  }, [lastKey, follow]);
   // Its node re-inserted puts it back at 0, silently: following, it stands at
   // its foot again; read above the foot, where the person read.
   const startRef = useRef<HTMLDivElement>(null);
@@ -728,10 +760,10 @@ export function RunScroll({
             aria-label={label}
             // The run's one scroll: everything the run said and did, the newest at its foot, as tall
             // as a run's usual stretch before it scrolls; it keeps the 2 px its lines' outlines
-            // paint into and its bar's room (run-card.css), and scrolls up and down only. A fade
+            // paint into, its bar in the card's own padding (run-card.css), and scrolls up and down only. A fade
             // at an edge says there is more past it, over the lines only: the bar's 16 px gutter
             // stays whole. Focused by keyboard it wears the kit's outline.
-            className="-m-0.5 max-h-[min(560px,60svh)] overflow-x-hidden overflow-y-auto p-0.5 [overflow-anchor:none] [scrollbar-gutter:stable] focus-visible:rounded-card focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring data-more-above:[mask-image:linear-gradient(to_bottom,transparent,currentColor_24px),linear-gradient(currentColor,currentColor)] data-more-below:[mask-image:linear-gradient(to_top,transparent,currentColor_24px),linear-gradient(currentColor,currentColor)] [&[data-more-above][data-more-below]]:[mask-image:linear-gradient(to_bottom,transparent,currentColor_24px,currentColor_calc(100%-24px),transparent),linear-gradient(currentColor,currentColor)] [&:is([data-more-above],[data-more-below])]:[mask-position:left_top,right_top] [&:is([data-more-above],[data-more-below])]:[mask-repeat:no-repeat] [&:is([data-more-above],[data-more-below])]:[mask-size:calc(100%-16px)_100%,16px_100%]"
+            className="-my-0.5 -ms-0.5 -me-4 max-h-(--run-card-cap) overflow-x-hidden overflow-y-auto py-0.5 ps-0.5 max-sm:-me-3 [overflow-anchor:none] [scrollbar-gutter:stable] focus-visible:rounded-card focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring data-more-above:[mask-image:linear-gradient(to_bottom,transparent,currentColor_24px),linear-gradient(currentColor,currentColor)] data-more-below:[mask-image:linear-gradient(to_top,transparent,currentColor_24px),linear-gradient(currentColor,currentColor)] [&[data-more-above][data-more-below]]:[mask-image:linear-gradient(to_bottom,transparent,currentColor_24px,currentColor_calc(100%-24px),transparent),linear-gradient(currentColor,currentColor)] [&:is([data-more-above],[data-more-below])]:[mask-position:left_top,right_top] [&:is([data-more-above],[data-more-below])]:[mask-repeat:no-repeat] [&:is([data-more-above],[data-more-below])]:[mask-size:calc(100%-16px)_100%,16px_100%]"
             data-run-scroll=""
             onScroll={(event) => {
               // One read of where it stands serves the whole event, and every
@@ -763,7 +795,7 @@ export function RunScroll({
             <div ref={startRef} aria-hidden="true" data-run-scroll-start="" />
             <ol
               ref={listRef}
-              className="flex min-w-0 flex-col gap-4"
+              className="flex min-w-0 flex-col gap-2"
               // The room of the lines set aside over the first one drawn.
               style={spacer > 0 ? { paddingTop: spacer } : undefined}
             >
@@ -777,9 +809,48 @@ export function RunScroll({
             </ol>
             <div ref={endRef} aria-hidden="true" data-run-scroll-end="" />
           </div>
+          {landedSince > 0 ? (
+            <BackToNow
+              landed={landedSince}
+              onPress={() => {
+                // The press goes with it: the keyboard's place is the log's.
+                scrollRef.current?.focus({ preventScroll: true });
+                follow.heard({ kind: "returned" });
+                follow.glide();
+              }}
+            />
+          ) : null}
         </DrawnEarlierContext>
       </ChatShownContext>
     </RunScrollHoldContext>
+  );
+}
+
+/**
+ * The way back to the log's newest line, for a person reading above it: an arrow and how many lines
+ * landed since they left, on the hairline over the working row, at its right end. Nothing while
+ * the log follows or its foot is in view, before a line lands, or once the run is over.
+ */
+function BackToNow({ landed, onPress }: { readonly landed: number; readonly onPress: () => void }) {
+  return (
+    <Button
+      aria-label={`Back to the newest: ${landed} more ${oneOrMany(landed, "line", "lines")}`}
+      // Centred on the hairline, 8 px under the log (`LiveSlot`), over neither's lines; gone while
+      // the log's foot is in view, as its fade is (`markEdges`).
+      className="[[data-run-scroll]:not([data-more-below])+&]:hidden group/now absolute end-0 -bottom-4.5 z-1 h-5 pointer-coarse:after:absolute pointer-coarse:after:-inset-3 pointer-coarse:after:content-['']"
+      data-run-back-to-now=""
+      onClick={onPress}
+      variant="bare"
+    >
+      <Text
+        className="flex h-full animate-run-fade items-center gap-0.5 bg-(--run-tray) ps-2 tabular-nums transition-colors duration-150 ease-out-strong group-hover/now:text-foreground"
+        render={<span />}
+        variant="remark"
+      >
+        <ArrowDownIcon aria-hidden="true" className="size-3" />
+        {landed}
+      </Text>
+    </Button>
   );
 }
 

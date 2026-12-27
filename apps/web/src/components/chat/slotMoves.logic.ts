@@ -6,7 +6,7 @@
  * held behind "Thinking" (`pending`) was never drawn, and its entrance makes
  * its room all the same.
  */
-import { slotHolds, type LiveSlot } from "./liveSlot.logic";
+import { rowKeys, slotHolds, type LiveSlot } from "./liveSlot.logic";
 
 /** Sibling rows keep their layout gaps throughout a landing, including after clipping limits travel. */
 export function orderedGlides(travel: ReadonlyArray<number>): ReadonlyArray<number> {
@@ -30,7 +30,7 @@ export function slotMoves(
 /**
  * The lines leaving the slot that land at once, by their plop: what stood in
  * the slot, and what was drawn there with it — a question's answer under it,
- * the pair landing as one.
+ * the pair landing as one, the quick calls of one row.
  */
 export function landingHosts(
   from: LiveSlot,
@@ -38,7 +38,7 @@ export function landingHosts(
   /** The keys the slot drew a row for. */
   drawn: ReadonlySet<string>,
 ): ReadonlySet<string> {
-  const stood = new Set(from.entries.map((entry) => entry.key));
+  const stood = new Set(from.entries.flatMap(rowKeys));
   return new Set(leaving.filter((key) => stood.has(key) || drawn.has(key)));
 }
 
