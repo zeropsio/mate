@@ -271,27 +271,36 @@ export const stepsKept = (
 };
 
 /**
- * The others' steps let go as the record keeps them (`DesignRecord.dropped`): those `letGo` takes
- * out of `before`'s live ones now that `after` holds nowhere, and those let go before while
- * `HOLDS_SAID_MS` lasts.
+ * The steps let go as the record keeps them (`DesignRecord.dropped`): those `letGo` takes out of
+ * `before` now that `after` holds nowhere (another's past its while; when the design is taken
+ * away, every step it had, its own, heard and saved), those `also` names (what the save that took
+ * the design away carries), and those let go before while `HOLDS_SAID_MS` lasts.
  */
 export const droppedNow = (
   before: DesignRecord,
   after: DesignRecord,
   letGo: ReadonlySet<string>,
   now: number,
+  also: ReadonlyArray<OpStep> = [],
 ): NonNullable<DesignRecord["dropped"]> => {
   const stays = new Set(
     [...after.mine, ...after.theirs, ...after.log].map(({ step }) => stepFileKey(step)),
   );
-  const fresh = before.theirs.flatMap(({ step }) =>
-    letGo.has(stepFileKey(step)) && !stays.has(stepFileKey(step))
-      ? [{ step: { seat: step.seat, clock: step.clock, file: step.file }, at: now }]
-      : [],
-  );
   const kept = (before.dropped ?? []).filter(
     ({ step, at }) => at + HOLDS_SAID_MS > now && !stays.has(stepFileKey(step)),
   );
+  const named = new Set(kept.map(({ step }) => stepFileKey(step)));
+  const fresh = [
+    ...[...before.mine, ...before.theirs, ...before.log].flatMap(({ step }) =>
+      letGo.has(stepFileKey(step)) ? [step] : [],
+    ),
+    ...also,
+  ].flatMap((step) => {
+    const key = stepFileKey(step);
+    if (stays.has(key) || named.has(key)) return [];
+    named.add(key);
+    return [{ step: { seat: step.seat, clock: step.clock, file: step.file }, at: now }];
+  });
   return [...kept, ...fresh];
 };
 

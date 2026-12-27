@@ -162,6 +162,27 @@ describe("a design's record beside its folder", () => {
     assert.deepStrictEqual(droppedNow(saved, saved, new Set(), now + 60_000), kept.slice(0, 1));
     assert.deepStrictEqual(droppedNow(later, later, new Set(), now + 10 * 60_000), []);
   });
+  // witness: apps/server/src/zerops/design/designRecord.ts |     ...[...before.mine, ...before.theirs, ...before.log].flatMap(({ step }) => →     ...before.theirs.flatMap(({ step }) =>
+  it("DG-LETGOGONE: A design taken away names let go every step its record had, its own, heard and saved within the day, and each the save that took it away carries, once; breaks: Ana takes the design away and makes it anew, and Ben's canvas keeps her drops for ever, her new files never shown there", () => {
+    const step = (seat: string, clock: number) => ({ seat, clock, file: "home.html", ops: [] });
+    const by = { kind: "person" as const, id: "u-ben", name: "Ben" };
+    const before = {
+      ...EMPTY_RECORD,
+      mine: [{ step: step("mira.b", 2) }],
+      theirs: [{ step: step("juno.a", 3), at: 0, from: "juno", by }],
+      log: [{ step: step("juno.a", 1), at: 0 }],
+    };
+    const letGo = new Set(["mira.b\n2\nhome.html", "juno.a\n3\nhome.html", "juno.a\n1\nhome.html"]);
+    const now = 1_000_000;
+    const gone = droppedNow(before, EMPTY_RECORD, letGo, now, [
+      step("juno.a", 3),
+      step("juno.a", 4),
+    ]);
+    assert.deepStrictEqual(
+      gone.map(({ step: { seat, clock } }) => `${seat} ${String(clock)}`).toSorted(),
+      ["juno.a 1", "juno.a 3", "juno.a 4", "mira.b 2"],
+    );
+  });
   // witness: apps/server/src/zerops/design/designRecord.ts |         gone(holds).some((one) => !gone(was.holds).includes(one)) →         false
   it("DG-LETGOTOLD: A file whose text stands while its holds newly name a step let go is told to the open canvases again, unlike one whose let-go steps were named already or whose text changed; breaks: a heard step that changed nothing is let go, and the canvas at rest never hears it", () => {
     const held = (id: string | null, letGo?: string) => ({

@@ -117,6 +117,7 @@ import {
   type DesignSaveRecord,
   saveHolds,
   stretchesOf,
+  unpackSteps,
 } from "./designSave.ts";
 import { changedBy, type Standing, withSave } from "./designOneSave.ts";
 import {
@@ -695,6 +696,8 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
     letGo: ReadonlySet<string> = NO_NAMES,
     /** Pages this change named apart: by the name each had, the name it went to. */
     renamed?: ReadonlyMap<string, string>,
+    /** Steps let go that the record does not hold: those the save that took the design carries. */
+    gone: ReadonlyArray<OpStep> = [],
   ) =>
     Effect.gen(function* () {
       const last = recorded.get(name) ?? wanted;
@@ -702,7 +705,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       // would is kept where it was, and said aloud; a save that holds it takes it as ever.
       const steady = stepsKept(last, wanted, letGo);
       const at = yield* Clock.currentTimeMillis;
-      const dropped = droppedNow(last, steady.record, letGo, at);
+      const dropped = droppedNow(last, steady.record, letGo, at, gone);
       for (const { step, from } of steady.vanished)
         yield* Effect.logWarning("A step was about to vanish from a design's record: kept", {
           design: name,
@@ -1478,6 +1481,10 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       }
       const [save] = yield* savesOf(tip, name, 1);
       deletions.set(name, { by: save?.by ?? [], back });
+      // Every step the design had, and those its taking away carries, are named let go: a canvas
+      // that heard one before the design was made anew never folds it again.
+      const carried =
+        save?.steps === undefined ? [] : (unpackSteps(save.steps) ?? []).map(({ step }) => step);
       if (edits.length > 0) {
         const written = yield* disk.write(folderOf(name), edits, "project");
         if (written._tag === "conflict") return false;
@@ -1492,8 +1499,12 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         undefined,
         undefined,
         new Set(
-          [...(was?.mine ?? []), ...(was?.theirs ?? [])].map(({ step }) => stepFileKey(step)),
+          [...(was?.mine ?? []), ...(was?.theirs ?? []), ...(was?.log ?? [])].map(({ step }) =>
+            stepFileKey(step),
+          ),
         ),
+        undefined,
+        carried,
       );
       return true;
     });
