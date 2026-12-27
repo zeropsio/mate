@@ -305,7 +305,6 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "browserSystem",
       "appPlainName",
       "shownComputer",
-      "systemHoldsFolder",
     ],
     derive: [],
   },

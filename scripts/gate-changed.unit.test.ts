@@ -236,6 +236,24 @@ it("GA38: A whole's part checks its items with the sentences, touched files, own
   }
 });
 
+// witness: scripts/gate-changed.ts | source === sources(file).at(-1) && → true &&
+it("GA-READS-ENDED: A test that stops reading files needs no declaration for its base text, and one that reads them does; breaks: a test loses its only file read and the gate is red until a declaration nobody needs comes back", () => {
+  const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "gate-reads-"));
+  try {
+    for (const directory of ["apps/app/src", "packages", "infra"])
+      NodeFS.mkdirSync(NodePath.join(root, directory), { recursive: true });
+    NodeFS.writeFileSync(NodePath.join(root, "apps/app/package.json"), '{"name":"app"}');
+    const test = "apps/app/src/a.unit.test.ts";
+    const reads = 'import * as NodeFS from "node:fs";\nNodeFS.readFileSync("a");';
+    NodeFS.writeFileSync(NodePath.join(root, test), "export {};");
+    expect(() => buildGateGraph(root, new Map([[test, reads]]))).not.toThrow();
+    NodeFS.writeFileSync(NodePath.join(root, test), reads);
+    expect(() => buildGateGraph(root)).toThrow("need a declaration");
+  } finally {
+    NodeFS.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 // witness: scripts/gate-file-inputs.ts | "packages/client-runtime/src/data/__fixtures__/recordings/**/*.json", → ...[],
 it("GA-RECORDINGS: A changed recording selects the units that read it through the recordings' reader; breaks: a recording taken anew from HQ lands with none of its readers run, and main's T1 turns red", () => {
   const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "gate-recordings-"));

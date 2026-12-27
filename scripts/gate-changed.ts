@@ -457,10 +457,12 @@ export function buildRelatedFileGraph(
       if (!sourceFile.test(file)) continue;
       const parsed = parseSync(file, source, parserOptions);
       if (parsed.errors.length) throw new Error(`${file}: ${parsed.errors[0]!.message}`);
-      // A test the lane deleted never runs again; only its base text is read, for its edges.
+      // Only the text that runs needs a declaration: a base text, the last one of a deleted test, is
+      // read for its edges.
       if (
         /\.(?:test|spec)\.[cm]?[jt]sx?$/u.test(file) &&
         NodeFS.existsSync(NodePath.join(root, file)) &&
+        source === sources(file).at(-1) &&
         hasFileReads(parsed.program) &&
         !Object.hasOwn(fileReadInputs, file)
       )
