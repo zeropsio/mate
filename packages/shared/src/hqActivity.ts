@@ -65,6 +65,3 @@ export const HqActivityPage = Schema.Struct({
   next: Schema.NullOr(Schema.String),
 });
 export type HqActivityPage = typeof HqActivityPage.Type;
-
-/** What of the activity is read: what people did, or everything. */
-export type HqActivityShow = "people" | "everything";

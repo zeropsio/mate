@@ -3,13 +3,14 @@
  * entries per key, the first page (`before` `null`) and each page after the one that named it, read
  * once while a screen demands it.
  */
-import type { HqActivityPage, HqActivityShow } from "@t3tools/shared/hqActivity";
+import type { HqActivityPage } from "@t3tools/shared/hqActivity";
 import type { LinkKey, ScopeKey } from "../model.ts";
 import type { FamilySpec } from "./spec.ts";
 
 export interface ActivityKey {
   readonly orgId: string;
-  readonly show: HqActivityShow;
+  /** What people did, or everything. */
+  readonly show: "people" | "everything";
   /** The entry the page reads before; `null` for the newest. */
   readonly before: string | null;
 }

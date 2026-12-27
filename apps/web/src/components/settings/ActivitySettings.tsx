@@ -13,7 +13,6 @@ import {
   shownProjectsAtom,
   type MembersRead,
 } from "@t3tools/client-runtime/data";
-import type { HqActivityShow } from "@t3tools/shared/hqActivity";
 import { useAtomValue } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
 import { BotIcon, ChevronRightIcon, KeyRoundIcon } from "lucide-react";
@@ -23,6 +22,7 @@ import { useRecordedMateFaces } from "~/zerops/mateFaces";
 import { hqPlacementsAtom, hqPlacementStatusAtom } from "~/state/zerops";
 import { useAccountOrgId, useDetailDemand, useProjection } from "~/zerops/accountData";
 import {
+  type ActivityShow,
   useActivityOpened,
   useActivityPages,
   useActivityWithheld,
@@ -223,15 +223,15 @@ function ManyRow({ many }: { readonly many: ActivityMany }) {
 const SHOWS = [
   { show: "people", label: "People" },
   { show: "everything", label: "Everything" },
-] as const satisfies ReadonlyArray<{ readonly show: HqActivityShow; readonly label: string }>;
+] as const satisfies ReadonlyArray<{ readonly show: ActivityShow; readonly label: string }>;
 
 /** What people did, or everything. */
 function ShowChoice({
   show,
   onShow,
 }: {
-  readonly show: HqActivityShow;
-  readonly onShow: (show: HqActivityShow) => void;
+  readonly show: ActivityShow;
+  readonly onShow: (show: ActivityShow) => void;
 }) {
   return (
     <ToggleGroup
@@ -259,8 +259,8 @@ export function ActivityPagesView({
   onOlder,
   again,
 }: {
-  readonly show: HqActivityShow;
-  readonly onShow: (show: HqActivityShow) => void;
+  readonly show: ActivityShow;
+  readonly onShow: (show: ActivityShow) => void;
   readonly pages: ReadonlyArray<ActivityPage>;
   readonly names: ActivityNames;
   readonly onOlder: (next: string) => void;
@@ -351,14 +351,14 @@ export function ActivityPagesView({
 const WITHHELD: ReadonlyArray<ActivityPage> = [{ before: null, read: { state: "withheld" } }];
 const NO_PAGES: ReadonlyArray<null> = [];
 /** The pages each view shows: its newest, until older ones are asked for. */
-const NEWEST: Readonly<Record<HqActivityShow, ReadonlyArray<string | null>>> = {
+const NEWEST: Readonly<Record<ActivityShow, ReadonlyArray<string | null>>> = {
   people: [null],
   everything: [null],
 };
 
 interface Shown {
-  readonly show: HqActivityShow;
-  readonly onShow: (show: HqActivityShow) => void;
+  readonly show: ActivityShow;
+  readonly onShow: (show: ActivityShow) => void;
 }
 
 function ActivityFeed({ show, onShow }: Shown) {
