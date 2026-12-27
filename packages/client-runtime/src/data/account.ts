@@ -18,6 +18,8 @@ import {
   type HqOpened,
   type HqRoomAsk,
   type HqRoomListener,
+  type HqRoomStepsListener,
+  type HqRoomStepsSaid,
   type HqWire,
 } from "./adapters/hq.ts";
 import type { HqRoomMateHands, HqRoomPerson } from "@t3tools/shared/hqStream";
@@ -27,6 +29,10 @@ export interface DesignRoomShown {
   readonly say: (here: Readonly<Record<string, unknown>>) => void;
   /** Who else is there, and every Mate drawing there with its hands. */
   readonly hear: (listener: HqRoomListener) => () => void;
+  /** The seat's drawing steps to the other seats, where HQ carries them; else nothing. */
+  readonly saySteps: (steps: HqRoomStepsSaid) => void;
+  /** The other seats' drawing steps, with the seat. */
+  readonly hearSteps: (listener: HqRoomStepsListener) => () => void;
   readonly leave: () => void;
 }
 import { zeropsNavigationLink, type ZeropsWire } from "./adapters/zerops.ts";
@@ -182,6 +188,8 @@ function startHqNavigation(options: {
       return {
         say: (here) => void Effect.runFork(shown.say(here)),
         hear: shown.hear,
+        saySteps: (steps) => void Effect.runFork(shown.saySteps(steps)),
+        hearSteps: shown.hearSteps,
         leave: () => void Effect.runFork(shown.leave()),
       };
     },
@@ -383,10 +391,15 @@ export function observeAccount(options: {
     /** What the person said there, merged: said whole to a new link. */
     said: Record<string, unknown>;
     readonly listeners: Set<HqRoomListener>;
+    readonly stepListeners: Set<HqRoomStepsListener>;
     /** Who is there, as HQ last said. */
     people: ReadonlyArray<HqRoomPerson>;
     mates: ReadonlyArray<HqRoomMateHands>;
-    in: { readonly shown: DesignRoomShown; readonly stopHearing: () => void } | null;
+    in: {
+      readonly shown: DesignRoomShown;
+      readonly stopHearing: () => void;
+      readonly stopHearingSteps: () => void;
+    } | null;
   }
   const roomHolds = new Set<RoomHold>();
   const tellRoomHold = (
@@ -405,11 +418,15 @@ export function observeAccount(options: {
     hold.in = {
       shown,
       stopHearing: shown.hear((people, mates) => tellRoomHold(hold, people, mates)),
+      stopHearingSteps: shown.hearSteps((steps, userId, mate) => {
+        for (const listener of hold.stepListeners) listener(steps, userId, mate);
+      }),
     };
   };
   const leaveRoom = (hold: RoomHold) => {
     if (hold.in === null) return;
     hold.in.stopHearing();
+    hold.in.stopHearingSteps();
     hold.in.shown.leave();
     hold.in = null;
     tellRoomHold(hold, [], []);
@@ -539,6 +556,7 @@ export function observeAccount(options: {
         ask,
         said: {},
         listeners: new Set(),
+        stepListeners: new Set(),
         people: [],
         mates: [],
         in: null,
@@ -560,6 +578,14 @@ export function observeAccount(options: {
           listener(hold.people, hold.mates);
           return () => {
             hold.listeners.delete(listener);
+          };
+        },
+        // Steps are drawing only: a link that comes later is told none of those before.
+        saySteps: (steps) => hold.in?.shown.saySteps(steps),
+        hearSteps: (listener) => {
+          hold.stepListeners.add(listener);
+          return () => {
+            hold.stepListeners.delete(listener);
           };
         },
         leave: () => {

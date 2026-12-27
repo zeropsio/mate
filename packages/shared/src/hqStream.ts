@@ -223,6 +223,16 @@ export const HQ_ROOMS_PROTOCOL = 1;
  * Mate, the same person at two Mates two, one's own other seat among them.
  */
 export const HQ_ROOM_SEATS_PROTOCOL = 1;
+/**
+ * HQ carries a seat's drawing steps to the other seats' tabs (`scope-ready.core.roomSteps`), for
+ * drawing only: 1 to 64 objects the web defines, at most 49,152 bytes, reaching a tab no later than
+ * a `room-here` sent after them.
+ */
+export const HQ_ROOM_STEPS_PROTOCOL = 1;
+const HqRoomSteps = Schema.Array(Schema.Record(Schema.String, Schema.Unknown)).check(
+  Schema.isMinLength(1),
+  Schema.isMaxLength(64),
+);
 const HqRoomName = {
   appId: Schema.String,
   design: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(100)),
@@ -321,6 +331,8 @@ export const HqStreamRequest = Schema.Union([
   Schema.Struct({ type: Schema.Literal("room-leave"), ...HqRoomName }),
   /** Each member replaces the one HQ holds, null removes it; `{}` says the tab is still there. */
   Schema.Struct({ type: Schema.Literal("room-here"), ...HqRoomName, here: HqRoomHere }),
+  /** Only where `roomSteps` is 1, from a tab joined at a Mate. */
+  Schema.Struct({ type: Schema.Literal("room-steps"), ...HqRoomName, steps: HqRoomSteps }),
 ]);
 export type HqStreamRequest = typeof HqStreamRequest.Type;
 
@@ -437,6 +449,15 @@ export const HqRoomMovesMessage = Schema.Struct({
   /** Each Mate whose hands changed, with all of them now. */
   mates: Schema.optionalKey(Schema.Array(HqRoomMateHands)),
 });
+/** Steps a seat drew, to a tab joined with seats at another seat, as that seat sent them. */
+export const HqRoomStepsMessage = Schema.Struct({
+  type: Schema.Literal("room-steps"),
+  ...HqRoomName,
+  userId: Schema.String,
+  mate: Schema.String,
+  steps: Schema.Array(Schema.Record(Schema.String, Schema.Unknown)),
+});
+export type HqRoomStepsMessage = typeof HqRoomStepsMessage.Type;
 export const HqRoomError = Schema.Struct({
   type: Schema.Literal("room-error"),
   ...HqRoomName,
@@ -455,6 +476,7 @@ export const HqStreamMessage = Schema.Union([
   HqCompareError,
   HqRoomMessage,
   HqRoomMovesMessage,
+  HqRoomStepsMessage,
   HqRoomError,
   Schema.Struct({ type: Schema.Literal("ping") }),
 ]);

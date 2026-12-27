@@ -39,6 +39,7 @@ import {
   type HqScopeDelivery,
   HQ_ROOMS_PROTOCOL,
   HQ_ROOM_SEATS_PROTOCOL,
+  HQ_ROOM_STEPS_PROTOCOL,
   type HqRoomMateHands,
   type HqRoomPerson,
   type HqStreamRequest,
@@ -110,6 +111,13 @@ export interface HqRoomShown {
    * there, with its hands as it said them last.
    */
   readonly hear: (listener: HqRoomListener) => () => void;
+  /**
+   * Sends the seat's drawing steps to the other seats, where HQ carries them (`roomSteps`); else
+   * nothing. Sent before anything said after them.
+   */
+  readonly saySteps: (steps: HqRoomStepsSaid) => Effect.Effect<void>;
+  /** Hears the other seats' steps, each word whole, in the order its seat sent them. */
+  readonly hearSteps: (listener: HqRoomStepsListener) => () => void;
   readonly leave: () => Effect.Effect<void>;
 }
 
@@ -117,6 +125,11 @@ export type HqRoomListener = (
   people: ReadonlyArray<HqRoomPerson>,
   mates: ReadonlyArray<HqRoomMateHands>,
 ) => void;
+
+/** Steps as the web says them: 1 to 64 objects HQ reads none of. */
+export type HqRoomStepsSaid = ReadonlyArray<Readonly<Record<string, unknown>>>;
+/** A seat's steps, with the seat: its person and Mate. */
+export type HqRoomStepsListener = (steps: HqRoomStepsSaid, userId: string, mate: string) => void;
 
 /** How often a shown room tells HQ the tab is still there: HQ forgets a person silent 15 s. */
 const ROOM_STILL_HERE_MS = 4_000;
@@ -618,6 +631,7 @@ export function hqNavigationLink(options: {
       /** The Mates drawing there, by project: what each said last of its hands, never empty. */
       readonly mates: Map<string, HqRoomMateHands>;
       readonly listeners: Set<HqRoomListener>;
+      readonly stepListeners: Set<HqRoomStepsListener>;
     }
   >();
   type ShownRoom = typeof rooms extends Map<string, infer R> ? R : never;
@@ -625,6 +639,8 @@ export function hqNavigationLink(options: {
   let roomsServed = false;
   /** It tells of seats: a person at each Mate is one entry, keyed by `seatKey`. */
   let seatsServed = false;
+  /** It carries steps between seats (`roomSteps`): none is sent where it does not. */
+  let stepsServed = false;
   const roomKey = (appId: string, design: string) => `${appId}\u0000${design}`;
   /** One entry of a room: a seat where HQ tells of seats, else a person. */
   const seatKey = (userId: string, mate: string | null) =>
@@ -666,6 +682,7 @@ export function hqNavigationLink(options: {
   const forgetRooms = () => {
     roomsServed = false;
     seatsServed = false;
+    stepsServed = false;
     for (const room of rooms.values()) {
       room.joined = false;
       if (room.people.size === 0 && room.mates.size === 0) continue;
@@ -1093,6 +1110,7 @@ export function hqNavigationLink(options: {
               if (!roomsServed && open !== null && message.core.rooms === HQ_ROOMS_PROTOCOL) {
                 roomsServed = true;
                 seatsServed = message.core.roomSeats === HQ_ROOM_SEATS_PROTOCOL;
+                stepsServed = seatsServed && message.core.roomSteps === HQ_ROOM_STEPS_PROTOCOL;
                 for (const room of rooms.values()) yield* joinRoom(open, room);
               }
               const scopeKey = hqScopeKey(message.scope);
@@ -1186,6 +1204,13 @@ export function hqNavigationLink(options: {
               for (const { scope } of entry.generations)
                 yield* signal(scope, { kind: "fault", fault, jitter });
               if (message.disposition !== "refused") wakeAttempt?.();
+              return;
+            }
+            case "room-steps": {
+              // A seat may send steps before this tab is told of it: they are heard all the same.
+              const room = rooms.get(roomKey(message.appId, message.design));
+              for (const listener of room?.stepListeners ?? [])
+                listener(message.steps, message.userId, message.mate);
               return;
             }
             case "room":
@@ -1753,6 +1778,7 @@ export function hqNavigationLink(options: {
         people: new Map(),
         mates: new Map(),
         listeners: new Set(),
+        stepListeners: new Set(),
       };
       room.shown += 1;
       if (known === undefined) rooms.set(key, room);
@@ -1782,6 +1808,30 @@ export function hqNavigationLink(options: {
           listener([...room.people.values()], [...room.mates.values()]);
           return () => {
             room.listeners.delete(listener);
+          };
+        },
+        saySteps: (steps) =>
+          Effect.suspend(() =>
+            left ||
+            steps.length === 0 ||
+            room.ask.mate === undefined ||
+            !stepsServed ||
+            open === null ||
+            !room.joined
+              ? Effect.void
+              : open
+                  .send({
+                    type: "room-steps" as const,
+                    appId: room.ask.appId,
+                    design: room.ask.design,
+                    steps,
+                  })
+                  .pipe(Effect.catch(() => Effect.void)),
+          ),
+        hearSteps: (listener) => {
+          room.stepListeners.add(listener);
+          return () => {
+            room.stepListeners.delete(listener);
           };
         },
         leave: () =>

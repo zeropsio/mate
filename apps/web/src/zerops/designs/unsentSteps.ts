@@ -56,7 +56,9 @@ export interface UnsentKey {
   readonly path: string;
 }
 
-const KeptSteps = Schema.Array(Schema.Struct({ ...DesignOpStep.fields, file: DesignFileName }));
+/** One step of a person's on one file, as it is kept and as it goes over the room. */
+export const StepOnFile = Schema.Struct({ ...DesignOpStep.fields, file: DesignFileName });
+const KeptSteps = Schema.Array(StepOnFile);
 
 const PREFIX = "design-steps:";
 const keyOf = (key: UnsentKey, seat: string) =>

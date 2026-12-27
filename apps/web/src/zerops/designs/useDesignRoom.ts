@@ -22,6 +22,9 @@ import { useEnvironmentProjectRef } from "../useZeropsFeeds";
 import { useRecordedMateFaces } from "../mateFaces";
 import { readToldHands } from "@t3tools/shared/design/toldHands";
 import type { HqRoomMateHands } from "@t3tools/shared/hqStream";
+import type { OpStep } from "@t3tools/shared/design/ops";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 
 import {
   readHere,
@@ -30,6 +33,10 @@ import {
   type RoomMateHands,
   type RoomSeat,
 } from "./designRoom";
+import { StepOnFile } from "./unsentSteps";
+
+/** Another seat's steps as the canvas folds them; a word that is not (another web's) is passed by. */
+const readSteps = Schema.decodeUnknownOption(Schema.Array(StepOnFile));
 
 const NO_FACES = Atom.make<DesignRoomFaces>({ viewer: undefined, people: new Map() });
 
@@ -69,6 +76,8 @@ export function useDesignRoom(input: {
     let heard: ReadonlyArray<RoomSeat> = [];
     let heardHands: ReadonlyArray<RoomMateHands> = [];
     const ears = new Set<(seats: ReadonlyArray<RoomSeat>) => void>();
+    const stepEars = new Set<(steps: ReadonlyArray<OpStep>, seat: string) => void>();
+    let stopHearingSteps: (() => void) | null = null;
     const handEars = new Set<(mates: ReadonlyArray<RoomMateHands>) => void>();
     const tell = (people: ReadonlyArray<HqRoomPerson>, mates: ReadonlyArray<HqRoomMateHands>) => {
       const hands = mates.flatMap((one) => {
@@ -97,11 +106,18 @@ export function useDesignRoom(input: {
       shown = room({ appId, design, mate: mateNow.current });
       if (Object.keys(said).length > 0) shown.say(said);
       stopHearing = shown.hear(tell);
+      stopHearingSteps = shown.hearSteps((said, userId, mate) => {
+        const steps = Option.getOrUndefined(readSteps(said));
+        if (steps === undefined) return;
+        for (const ear of stepEars) ear(steps, `${userId}\u0000${mate}`);
+      });
     };
     const leave = () => {
       stopHearing?.();
+      stopHearingSteps?.();
       shown?.leave();
       stopHearing = null;
+      stopHearingSteps = null;
       shown = null;
     };
     const designRoom: DesignRoom = {
@@ -126,13 +142,22 @@ export function useDesignRoom(input: {
         said = next;
         shown?.say(here as Readonly<Record<string, unknown>>);
       },
+      saySteps: (steps) => shown?.saySteps(steps.map((step) => ({ ...step }))),
+      hearSteps: (listener) => {
+        stepEars.add(listener);
+        if (shown === null) enter();
+        return () => {
+          stepEars.delete(listener);
+          if (ears.size === 0 && handEars.size === 0 && stepEars.size === 0) leave();
+        };
+      },
       hear: (listener) => {
         ears.add(listener);
         if (shown === null) enter();
         else listener(heard);
         return () => {
           ears.delete(listener);
-          if (ears.size === 0 && handEars.size === 0) leave();
+          if (ears.size === 0 && handEars.size === 0 && stepEars.size === 0) leave();
         };
       },
       hearHands: (listener) => {
@@ -141,7 +166,7 @@ export function useDesignRoom(input: {
         else listener(heardHands);
         return () => {
           handEars.delete(listener);
-          if (ears.size === 0 && handEars.size === 0) leave();
+          if (ears.size === 0 && handEars.size === 0 && stepEars.size === 0) leave();
         };
       },
     };
