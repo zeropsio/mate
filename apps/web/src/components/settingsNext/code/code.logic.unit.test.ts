@@ -74,8 +74,8 @@ it("PCO7: The Code list draws no press outside a row: each repository row is one
   const container = await renderCode();
   try {
     const rows = [...container.querySelectorAll('[data-zerops-surface="project-code"] li')];
-    // In sync, token refused, and kept in Mate: one row for each repository state.
-    expect(rows.length).toBe(3);
+    // In sync, connected with a token, token refused, and kept in Mate: one row for each state.
+    expect(rows.length).toBe(4);
     for (const row of rows) {
       const presses = [...row.querySelectorAll<HTMLElement>("a, button")];
       const inside = presses.filter((press) => press.getAttribute("target") !== "_blank");
