@@ -176,7 +176,7 @@ const BUDGET_WORDS = hqRefusalWords({ code: "invalid", reason: "budget" });
 
 export type TaskLimitField = "minutes" | "costUsd" | "monthlyBudgetUsd";
 
-/** A field commit changes one limit. HQ still requires both per-task values on each write. */
+/** A field's commit sends that limit alone; HQ keeps the others as it holds them. */
 export function taskLimitWrite(
   held: Pick<HqTaskLimitsView, TaskLimitField>,
   field: TaskLimitField,
@@ -193,14 +193,7 @@ export function taskLimitWrite(
       return { error: field === "costUsd" ? COST_WORDS : BUDGET_WORDS };
   }
   if (held[field] === amount) return null;
-  return {
-    kind: "task-limits",
-    limits: {
-      minutes: held.minutes,
-      costUsd: held.costUsd,
-      [field]: amount,
-    },
-  };
+  return { kind: "task-limits", limits: { [field]: amount } };
 }
 
 /** Slack's page that makes an app, from a manifest when one is given. */

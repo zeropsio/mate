@@ -891,8 +891,7 @@ function TaskLimitSetting({
     setPending(null);
   }
 
-  // Every write to this record carries the per-task limits. Wait for its confirmed values
-  // before editing another field, so the next write keeps the one that just changed.
+  // One save at a time: HQ's answer or refusal belongs to the one field that was sent.
   const readOnly = save.sent || working(read.action);
   function commit(field: TaskLimitField, value: string) {
     if (held === null || readOnly) return;
@@ -1000,7 +999,7 @@ const AUTOMATED_PROVIDER = OPENCODE_KEY_PROVIDERS[0]!;
 /**
  * The model the organization's automated Mates run each new task on: the current one and its
  * price in the row's line; *Change* opens the offered models, each with its price and why, the
- * current one marked. A pick saves at once, with the limits as HQ holds them; a run under way
+ * current one marked. A pick saves at once and is sent alone; a run under way
  * keeps the model it started on.
  */
 export function AutomatedModelView({
@@ -1082,7 +1081,7 @@ export function AutomatedModelView({
           save.send();
           write({
             kind: "task-limits",
-            limits: { minutes: held.minutes, costUsd: held.costUsd, model: value },
+            limits: { model: value },
           });
         }}
         value={shown}

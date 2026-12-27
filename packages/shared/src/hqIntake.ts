@@ -292,12 +292,12 @@ export const HqTaskLimitsView = Schema.Struct({
 export type HqTaskLimitsView = typeof HqTaskLimitsView.Type;
 
 /**
- * A write of the organization's limits on each task (`PUT /api/org/task-limits`): the budget and
- * the model, left out, are kept as they are. HQ answers {@link HqTaskLimitsView}.
+ * A write of the organization's limits on each task (`PUT /api/org/task-limits`): a field left out
+ * is kept as HQ holds it. HQ answers {@link HqTaskLimitsView}.
  */
 export const HqTaskLimitsRequest = Schema.Struct({
-  minutes: Schema.Int,
-  costUsd: Schema.NullOr(Schema.Number),
+  minutes: Schema.optionalKey(Schema.Int),
+  costUsd: Schema.optionalKey(Schema.NullOr(Schema.Number)),
   monthlyBudgetUsd: Schema.optionalKey(Schema.NullOr(Schema.Number)),
   model: Schema.optionalKey(Schema.String),
 });

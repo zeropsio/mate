@@ -45,21 +45,21 @@ it("TI1: An invitation carries the typed names, membership and project grants to
   });
 });
 
-// witness: apps/web/src/components/settings/taskSourcesSettings.logic.ts | [field]: amount, → [field]: held[field],
-it("TI2: A changed task limit is sent without Save", () => {
+// witness: apps/web/src/components/settings/taskSourcesSettings.logic.ts | limits: { [field]: amount } → limits: { minutes: held.minutes, [field]: amount }
+it("TI2: A changed task limit is sent without Save, alone; breaks: a colleague's new minutes fall back to what this page held when a budget is saved here", () => {
   const held = { minutes: 60, costUsd: 5, monthlyBudgetUsd: 50 };
 
   expect(taskLimitWrite(held, "minutes", "75")).toEqual({
     kind: "task-limits",
-    limits: { minutes: 75, costUsd: 5 },
+    limits: { minutes: 75 },
   });
   expect(taskLimitWrite(held, "costUsd", "")).toEqual({
     kind: "task-limits",
-    limits: { minutes: 60, costUsd: null },
+    limits: { costUsd: null },
   });
   expect(taskLimitWrite(held, "monthlyBudgetUsd", "65")).toEqual({
     kind: "task-limits",
-    limits: { minutes: 60, costUsd: 5, monthlyBudgetUsd: 65 },
+    limits: { monthlyBudgetUsd: 65 },
   });
   expect(taskLimitWrite(held, "minutes", "060")).toBeNull();
 });
