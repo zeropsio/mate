@@ -62,7 +62,12 @@ const plainWords = (words: string): string =>
 /** The designs a call names, in the order its paths and screen addresses stand: `design/<name>`. */
 export function designFoldersNamed(words: string): ReadonlyArray<string> {
   const named: Array<{ at: number; folder: string }> = [];
-  for (const match of words.matchAll(/(?:^|[/\s"'`=])(design\/[\w.-]+)\//gu)) {
+  // A path into it (`design/ember/home.html`), or to it alone where a command stands in it
+  // (`cd /var/www/app-designs/design/ember && …`, a quoted folder): a name with no dot there,
+  // which a file beside the designs (`design/guide.md`) has.
+  for (const match of words.matchAll(
+    /(?:^|[/\s"'`=])(design\/(?:[\w.-]+(?=\/)|[\w-]+(?=[\s"'`;&|)]|$)))/gu,
+  )) {
     named.push({ at: match.index, folder: match[1]! });
   }
   for (const match of words.matchAll(/[?&]design=([^&\s"'`]+)/gu)) {
