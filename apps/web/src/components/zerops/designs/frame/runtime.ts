@@ -497,7 +497,13 @@ function frameRuntime(
       if (id !== null) {
         const same = byId.get(id);
         byId.delete(id);
-        if (same !== undefined && ownField(same, next) && !same.contains(fromParent)) {
+        // An element of another kind is made anew (a box that became a link): what it holds moves in.
+        if (
+          same !== undefined &&
+          sameKind(same, next) &&
+          ownField(same, next) &&
+          !same.contains(fromParent)
+        ) {
           if (same === cursor) cursor = skip(cursor.nextSibling);
           else fromParent.insertBefore(same, cursor ?? (fromParent === document.body ? own : null));
           morphNode(same, next, log);

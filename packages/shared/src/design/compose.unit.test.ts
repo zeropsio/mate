@@ -56,6 +56,33 @@ it("DSG-PARTS-INSIDE: A component used inside a component is one element of the 
   expect(button).toContain('data-node="n1"');
 });
 
+// witness: packages/shared/src/design/compose.ts | if (own === undefined || named.has(id)) return; → if (own === undefined) return;
+it("DSG-ID-ONCE: An id names one element of the drawn page: a component's stands on the outermost element it draws, what is slotted into it keeps its own; breaks: a header in use is paired with the last button inside it, so after any change of the page it stands as a button", () => {
+  const text = `<body>\n<x-card title="A"><p>In</p></x-card>\n<p>Under</p>\n</body>`;
+  const out = composeScreen({
+    text,
+    design: { theme: null, parts, code: new Map() },
+    assetUrl: (file) => `/files/${file}`,
+    tailwind: { url: "/tailwind.js" },
+    marked: true,
+    ids: new Map([
+      ["n1", "s:juno:5:0"],
+      ["n2", "s:juno:5:1"],
+      ["n3", "s:juno:5:2"],
+    ]),
+  });
+  expect(
+    [...out.live.body.matchAll(/<(\w+)[^>]* data-node-id="([^"]+)"/gu)].map(([, tag, id]) => [
+      tag,
+      id,
+    ]),
+  ).toEqual([
+    ["section", "s:juno:5:0"],
+    ["p", "s:juno:5:1"],
+    ["p", "s:juno:5:2"],
+  ]);
+});
+
 // witness: packages/shared/src/design/compose.ts | if (TAILWIND_IMPORT.test(statement)) return statement; → return statement;
 it("DSG-PAGE: The page loads Tailwind with the theme, never naming Tailwind as a file a browser would fetch, puts web font imports before it, and resolves the design's own files through their addresses", () => {
   const out = compose(

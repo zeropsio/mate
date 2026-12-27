@@ -315,11 +315,16 @@ export const composeScreen = (input: ComposeInput): ComposedScreen => {
   }
   const slottedIn = new Map<ChildNode, Context>();
 
+  // Everything a component draws answers for its instance, but the instance is one element: its id
+  // stands on the first one drawn, the outermost, so an id names one element of the page.
+  const named = new Set<NodeId>();
   const mark = (element: Element, id: NodeId | null) => {
     if (!input.marked || id === null) return;
     element.attrs.push({ name: NODE_ATTRIBUTE, value: id });
     const own = input.ids?.get(id);
-    if (own !== undefined) element.attrs.push({ name: ID_ATTRIBUTE, value: own });
+    if (own === undefined || named.has(id)) return;
+    named.add(id);
+    element.attrs.push({ name: ID_ATTRIBUTE, value: own });
   };
 
   const draw = (parent: ParentNode, context: Context) => {
