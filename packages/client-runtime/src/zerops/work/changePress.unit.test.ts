@@ -100,17 +100,18 @@ it("WSA-PRESSHELDSAYS: A held press, pressed, says why it did not go, never as a
 });
 
 // witness: packages/client-runtime/src/zerops/work/changePress.ts |   return hold.kind === "held"; →   return true;
-it('WSA-PRESSHELDSTANDS: A held press\'s why is said while its hold lasts, and one HQ no longer offers says so until the next press; breaks: "Reconnecting…" left under Accept after HQ came back', () => {
+it('WSA-PRESSHELDSTANDS: A held press\'s why is said while its hold lasts, and one HQ no longer offers until HQ offers the act again; breaks: "Reconnecting…" left under Accept after HQ came back, or "This is no longer offered" left beside a Merge the card offers', () => {
   const away = changePressState(settled, { ...idle, hqAway: true });
   const back = changePressState(settled, idle);
   const said = { kind: "held", cause: "hq-away", why: "Reconnecting…" } as const;
   const gone = { kind: "held", cause: "not-offered", why: "No longer offered" } as const;
   expect([
-    changePressOutcomeStands(said, away),
-    changePressOutcomeStands(said, back),
-    changePressOutcomeStands(gone, back),
-    changePressOutcomeStands({ kind: "moved" }, back),
-  ]).toEqual([true, false, true, true]);
+    changePressOutcomeStands(said, away, true),
+    changePressOutcomeStands(said, back, true),
+    changePressOutcomeStands(gone, back, false),
+    changePressOutcomeStands(gone, back, true),
+    changePressOutcomeStands({ kind: "moved" }, back, true),
+  ]).toEqual([true, false, true, false, true]);
 });
 
 // witness: packages/client-runtime/src/zerops/work/changePress.ts | !read.unavailable && !offered; → !read.unavailable && offered;

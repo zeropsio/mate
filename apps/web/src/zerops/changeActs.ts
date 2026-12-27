@@ -394,8 +394,9 @@ export function useChangeReviewPress(read: HqChangeMetadata, drawn?: ChangePress
   const busy = sent.elsewhere || sent.settling || (sent.sent !== null && !sent.sent.askAgain);
   // The record's hold now, whatever the press: a held press's why is said only while it holds.
   const hold = changePressState(read, { connected, hqAway, underWay: false, offered: true });
+  const lastOffered = last?.press !== undefined && offerAmong([last.press]) !== undefined;
   const outcome: ChangePressOutcome | undefined =
-    last !== undefined && changePressOutcomeStands(last.outcome, hold)
+    last !== undefined && changePressOutcomeStands(last.outcome, hold, lastOffered)
       ? last.outcome
       : answer === "retry"
         ? { kind: "unanswered", reason: answerReason }

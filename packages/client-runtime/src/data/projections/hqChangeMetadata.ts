@@ -1,7 +1,8 @@
 /**
  * A review keeps its body during an outage; source refusals are explicit and final. The change
- * itself is the application's detail's where that lists it: HQ pushes it there as it moves (a
- * merge, a drop), while this read is taken once, so a sheet and the Board say one stage.
+ * itself is the application's detail's where that lists it, unless this read is newer
+ * (`navigationRowDrawn`): HQ pushes the list as the change moves (a merge, a drop), so a sheet and
+ * the Board say one stage, and a read asked by a press can answer before that push.
  */
 import type { ChangeMetadataResponse, ChangeReview, HqChange } from "@t3tools/shared/hqChanges";
 import { changeReadId, changeReadRequest } from "../families/hqChangeRead.ts";
@@ -9,6 +10,7 @@ import { changeMetadataScope } from "../families/hqChangeMetadata.ts";
 import type { Projection } from "../store.ts";
 import { hqAppDetail } from "./hqAppDetail.ts";
 import { sameValue } from "./equal.ts";
+import { navigationRowDrawn } from "./work/changeRecordDrawn.ts";
 export type HqChangeMetadata =
   | { readonly kind: "reading" }
   | {
@@ -31,9 +33,12 @@ export const UNREAD_REVIEW: ChangeReview = {
   commitsTruncated: false,
 };
 
-/** The change as HQ's list says it now; who merged here last, only its own read says. */
-const listedChange = (own: HqChange, listed: HqChange): HqChange =>
-  own.lastMerger === undefined ? listed : { ...listed, lastMerger: own.lastMerger };
+/** The newer of the change's own read and HQ's list; who merged here last, only its own read says. */
+const newerChange = (own: HqChange, inList: HqChange | undefined): HqChange => {
+  const listed = navigationRowDrawn(inList, own);
+  if (listed === undefined) return own;
+  return own.lastMerger === undefined ? listed : { ...listed, lastMerger: own.lastMerger };
+};
 
 export const hqChangeMetadata: Projection<
   { readonly orgId: string; readonly owner: string },
@@ -70,10 +75,7 @@ export const hqChangeMetadata: Projection<
     if (fact.kind === "known") {
       return {
         kind: "read",
-        detail:
-          listed === undefined
-            ? fact.value
-            : { ...fact.value, change: listedChange(fact.value.change, listed) },
+        detail: { ...fact.value, change: newerChange(fact.value.change, listed) },
         generation,
         refreshing: asking,
         unavailable: fault !== null,
