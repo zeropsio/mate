@@ -147,7 +147,7 @@ export function screensSplitAsk(): PreparedAsk {
   return ask(
     "Draw this with a subagent per page: ",
     "Draw what is asked with one subagent per page, its desktop and phone screens drawn together, frame first and then section after section as the guide says, so they draw at the same time; without subagents, draw them one after another.",
-    "Write theme.css and any shared components first, before they start.",
+    "Write theme.css first, alone; then the header and footer as components; any other component is made by whoever draws it first.",
   );
 }
 

@@ -142,11 +142,12 @@ export function newDesignOf(body: string): { readonly name: string | null } | nu
 }
 const GUIDE_LINE_START = "How to write a design, read once: ";
 /**
- * What an agent does first with a new design, before it reads anything: the pages' frames, which
- * need nothing the guide holds but their form. The guide's first step says the same.
+ * What an agent does first with a new design, before it reads anything: the pages' frames, then a
+ * short theme that colours them, which need nothing the guide holds but their form. The guide's
+ * first steps say the same.
  */
 const FRAME_FIRST =
-  'Before anything else, in one short write, put up each page you will draw as <page>.html in its folder: `<!doctype html><title>Home</title><meta name="viewport" content="width=1440"><body><section data-name="Hero" class="bg-surface" style="min-height:640px"></section>…</body>` (each block on its ground: bg-paper, bg-surface or bg-brand), its phone screen as <page>-phone.html at 390, nothing else in them. Then read the guide.';
+  'Before anything else, in one short write, put up each page you will draw as <page>.html in its folder: `<!doctype html><title>Home</title><meta name="viewport" content="width=1440"><body><section data-name="Hero" class="bg-surface" style="min-height:640px"></section>…</body>` (each block on its ground: bg-paper, bg-surface or bg-brand), its phone screen as <page>-phone.html at 390, nothing else in them. Then theme.css beside them, alone and short: an `@import` of two Google faces, `@theme { --color-*: initial; --color-paper; --color-surface; --color-ink; --color-muted; --color-line; --color-brand; --color-brand-ink; --font-display; --font-body }` in oklch, and `[data-theme="dark"] { … }` for the colours: a ground, an ink, one strong colour and two faces that suit what the pages are for. Then read the guide.';
 
 /**
  * The chip's contents for the composer. `guide` is the guide's address, as the design list gives it; without
