@@ -2127,43 +2127,60 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
 
   /** Drivers whose turn was told after its first call: said once each. */
   const lateTold = new Set<string>();
+  /** An agent's event whose time does not read is that event's trouble alone: said once. */
+  let untimedSaid = false;
+  const untimed = Effect.suspend(() => {
+    if (untimedSaid) return Effect.void;
+    untimedSaid = true;
+    return Effect.logWarning(
+      "An agent's event came with a time that does not read: it is not heard",
+    );
+  });
   if (project !== undefined && options.drawing !== undefined)
     yield* options.drawing.pipe(
       Stream.runForEach((one) =>
-        one._tag === "asked" && one.lateFrom !== undefined && !lateTold.has(one.lateFrom)
-          ? Effect.andThen(
-              Effect.sync(() => lateTold.add(one.lateFrom!)),
-              Effect.andThen(
-                Effect.logWarning(
-                  "A turn was told after its first call: what a person did in it all counts as made during the work",
-                  { driver: one.lateFrom },
-                ),
-                project.designs.turnStarted(one.conversation, one.at, one.turn),
-              ),
-            )
-          : one._tag === "started"
-            ? project.designs.callStarted(one.conversation, one.call, one.write, one.works, one.at)
-            : one._tag === "turned"
-              ? project.designs.turnEnded(one.conversation)
-              : one._tag === "asked"
-                ? project.designs.turnStarted(one.conversation, one.at, one.turn)
-                : Effect.andThen(
-                    Effect.forEach(
-                      one.names,
-                      ({ name }) => project.designs.drawingIn(name, one.conversation, one.wrote),
-                      { discard: true },
-                    ),
-                    one.call === undefined
-                      ? Effect.void
-                      : project.designs.callEnded(
-                          one.conversation,
-                          one.call,
-                          one.names,
-                          one.wrote,
-                          one.looks,
-                          one.at,
-                        ),
+        !Number.isFinite(one.at)
+          ? untimed
+          : one._tag === "asked" && one.lateFrom !== undefined && !lateTold.has(one.lateFrom)
+            ? Effect.andThen(
+                Effect.sync(() => lateTold.add(one.lateFrom!)),
+                Effect.andThen(
+                  Effect.logWarning(
+                    "A turn was told after its first call: what a person did in it all counts as made during the work",
+                    { driver: one.lateFrom },
                   ),
+                  project.designs.turnStarted(one.conversation, one.at, one.turn),
+                ),
+              )
+            : one._tag === "started"
+              ? project.designs.callStarted(
+                  one.conversation,
+                  one.call,
+                  one.write,
+                  one.works,
+                  one.at,
+                )
+              : one._tag === "turned"
+                ? project.designs.turnEnded(one.conversation)
+                : one._tag === "asked"
+                  ? project.designs.turnStarted(one.conversation, one.at, one.turn)
+                  : Effect.andThen(
+                      Effect.forEach(
+                        one.names,
+                        ({ name }) => project.designs.drawingIn(name, one.conversation, one.wrote),
+                        { discard: true },
+                      ),
+                      one.call === undefined
+                        ? Effect.void
+                        : project.designs.callEnded(
+                            one.conversation,
+                            one.call,
+                            one.names,
+                            one.wrote,
+                            one.looks,
+                            one.at,
+                          ),
+                    ),
       ),
       Effect.forkScoped,
     );
