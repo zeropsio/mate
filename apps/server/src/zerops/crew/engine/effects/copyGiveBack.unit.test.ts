@@ -10,7 +10,7 @@ import { CrewWorkspace } from "../../CrewWorkspace.ts";
 import { makeCopyGiveBack } from "./copyGiveBack.ts";
 
 /** One pool copy with a clean lane; every step that ends something is told in order. */
-const givingBack = (answer: unknown, discardUnlanded = false) =>
+const givingBack = (answer: unknown, discardUnlanded = false, mounted = true) =>
   Effect.gen(function* () {
     const steps: Array<string> = [];
     const giveBack = yield* makeCopyGiveBack.pipe(
@@ -34,7 +34,10 @@ const givingBack = (answer: unknown, discardUnlanded = false) =>
           }),
       } as never),
       Effect.provideService(ZeropsRepositorySource, {
-        refresh: Effect.succeed({ _tag: "available", repositories: [{ host: "tinypool-1" }] }),
+        refresh: Effect.succeed({
+          _tag: "available",
+          repositories: mounted ? [{ host: "tinypool-1" }] : [],
+        }),
       } as never),
     );
     const result = yield* giveBack({ conversationId: crewOwnerId("main") } as never, {
@@ -80,5 +83,19 @@ it.effect(
         "row",
         "zcp",
       ]);
+    }),
+);
+
+// witness: apps/server/src/zerops/crew/engine/effects/copyGiveBack.ts | if (needsCleanup || unmounted) yield* → if (needsCleanup) yield*
+it.effect(
+  "CE-UNMOUNTEDBACK: A copy whose lease isn't mounted keeps its record until zcp ended the lease; breaks: zcp refuses, and the copy that stays is one the crew no longer knows",
+  () =>
+    Effect.gen(function* () {
+      const steps = (answer: unknown) =>
+        Effect.map(givingBack(answer, false, false), (g) => g.steps);
+      expect([
+        yield* steps({ outcome: "failed", reason: "no answer" }),
+        yield* steps({ outcome: "released" }),
+      ]).toEqual([["zcp"], ["zcp", "row"]]);
     }),
 );

@@ -27,6 +27,7 @@ import {
   copyBusy,
   copyWriting,
   hostFrozen,
+  isCopyUnreadRow,
   isDeliveryRow,
   isFree,
   runOn,
@@ -83,7 +84,7 @@ import {
 } from "./decide.run.ts";
 import { endRequest, requestClaim, grantClaim, releaseClaim } from "./decide.claims.ts";
 import { pump } from "./decide.advance.ts";
-import { recover, runApp } from "./decide.host.ts";
+import { readCopyAgain, recover, runApp } from "./decide.host.ts";
 
 type StartPress = Extract<CrewCommand, { readonly _tag: "start" }>;
 
@@ -559,6 +560,11 @@ export const pressed = (
     case "operationDiscard": {
       const row = b.state.attention.find((entry) => entry.id === press.operationId);
       if (row === undefined) throw wrongState("that row is gone");
+      // Only a read that answers takes it away: hidden, the copy would still be unread.
+      if (press._tag === "operationContinue" && isCopyUnreadRow(row.id)) {
+        if (!readCopyAgain(b, row.handle!)) throw wrongState(busyWords(row.handle!));
+        return;
+      }
       b.emit({ _tag: "AttentionCleared", id: row.id });
       // A failed delivery's row: *Try again* sends it once more; *Not now* only lets it go.
       if (isDeliveryRow(b.state, row.id)) {

@@ -1,4 +1,5 @@
 import { crewSnapshotFixture } from "@t3tools/client-runtime/zerops/crew/testing/fixtures";
+import { crewNeedSentence } from "@t3tools/client-runtime/zerops/crew/phrases";
 import { expect, it } from "vite-plus/test";
 
 import { taskNotStarted } from "@t3tools/client-runtime/zerops/work/taskWork";
@@ -128,4 +129,25 @@ it("MN-USEDUP: A crewmate's usage-limit row continues its work first on another 
     [],
     ["passStop", "continueOn"],
   ]);
+});
+
+// witness: apps/web/src/components/zerops/crew/CrewRows.logic.ts | labelled(row.retry === true ? "readAgain" : "carryOn", mateName) → labelled("carryOn", mateName)
+it("MN-UNREADCOPY: A crewmate's copy that can't be read says only what stands, and its one press reads it again; breaks: the row says Interrupted and Continue where no work was cut", () => {
+  const fixture = crewSnapshotFixture();
+  const snapshot = { ...fixture, revision: { epoch: 1, seq: 1 } };
+  const row = {
+    id: "copy-unread:backend",
+    kind: "interrupted" as const,
+    handle: "backend",
+    taskId: null,
+    text: "Its copy of the code can't be read: appdev isn't mounted.",
+    paths: [],
+    host: null,
+    at: "2026-12-06T14:01:00.000Z",
+    retry: true as const,
+  };
+  expect([
+    crewNeedSentence(row, snapshot, "Fen", "24-hour"),
+    crewNeedActions(row, snapshot, "Fen", []).map(({ label, line }) => [label, line]),
+  ]).toEqual([row.text, [["Try again", "Reads its copy of the code again."]]]);
 });

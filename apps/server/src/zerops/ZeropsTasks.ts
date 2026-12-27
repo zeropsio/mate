@@ -134,6 +134,7 @@ import { standUpAgents } from "./zeropsSetupSteps.ts";
 import {
   type WorkingCopiesHeld,
   type WorkingCopyBase,
+  type UndeliveredWork,
   ZeropsWorkingCopy,
 } from "./ZeropsWorkingCopy.ts";
 
@@ -202,14 +203,36 @@ const ON_ITS_CHANGE =
 /**
  * What a task's agent is told once its run ended with its work never delivered on `where`'s
  * working copies (uncommitted, or committed on no change's branch): the turn ended, no change
- * opened.
+ * opened; and on the ones git can't read (`unread`), where what is left isn't known.
  */
-const deliverWords = (where: ReadonlyArray<string>) =>
-  `Your work on ${where.join(", ")} isn't delivered yet: commit it and deliver it the way you open changes here, so its change opens for review, or say in one line why it shouldn't be.`;
+const deliverWords = ({ where, unread }: UndeliveredWork) =>
+  [
+    ...(where.length === 0
+      ? []
+      : [
+          `Your work on ${where.join(", ")} isn't delivered yet: commit it and deliver it the way you open changes here, so its change opens for review, or say in one line why it shouldn't be.`,
+        ]),
+    ...(unread.length === 0
+      ? []
+      : [
+          `Git can't read the working copy on ${unread.join(", ")}, so nobody knows whether your work there is delivered: find out why, deliver what it holds, or say in one line what stays there.`,
+        ]),
+  ].join(" ");
 
-/** How a task that ended with its work still undelivered on `where` says so where it came from. */
-const undeliveredDetail = (where: ReadonlyArray<string>) =>
-  `The work on ${where.join(", ")} was left undelivered.`;
+/** How a task that ended with its work still undelivered, or unread, says so where it came from. */
+const undeliveredDetail = ({
+  where,
+  unread = [],
+}: {
+  readonly where: ReadonlyArray<string>;
+  readonly unread?: ReadonlyArray<string>;
+}) =>
+  [
+    ...(where.length === 0 ? [] : [`The work on ${where.join(", ")} was left undelivered.`]),
+    ...(unread.length === 0
+      ? []
+      : [`What is left on ${unread.join(", ")} isn't known: git can't read it.`]),
+  ].join(" ");
 
 /** Why a task's work started where it was: the working copies that could not be put on its base. */
 const asItWasDetail = (held: WorkingCopiesHeld) =>
@@ -423,7 +446,7 @@ export const taskReportOf = (
 ): MateTaskReport | undefined => {
   const base = { taskId, conversationId: view.conversationId };
   const lastRun = isTasks(view.lastEnded, taskId) ? view.lastEnded.id : own?.runId;
-  const left = entry?.undelivered?.run === lastRun ? entry?.undelivered?.where : undefined;
+  const left = entry?.undelivered?.run === lastRun ? entry?.undelivered : undefined;
   const leaving = (detail: string) =>
     left === undefined ? detail : `${detail} ${undeliveredDetail(left)}`;
   const leftWords = left === undefined ? {} : { detail: undeliveredDetail(left) };
@@ -829,7 +852,7 @@ export const make = Effect.gen(function* () {
   /**
    * A task's run that ended done since this Mate began — no question, nothing more of it on or
    * due, no other conversation at work that may have changed its working copies — with work on
-   * them never delivered (`ZeropsWorkingCopy.undelivered`; new files only where the task's work
+   * them never delivered, or not to be read (`ZeropsWorkingCopy.undelivered`; new files only where the task's work
    * started on them clean): its agent is told once per task, in the same session, to deliver it
    * or say why not, and the task works on. A task run ending so after that word ends the task
    * saying where its work was left. A run whose working copies hold nothing undelivered (a
@@ -874,19 +897,19 @@ export const make = Effect.gen(function* () {
         desk.views.some((other) => other.conversationId !== view.conversationId && atWork(other))
       )
         return view;
-      const where = yield* workingCopy.undelivered((yield* ledger.workingCopyHolds) === taskId);
-      if (where.length === 0) return view;
+      const work = yield* workingCopy.undelivered((yield* ledger.workingCopyHolds) === taskId);
+      if (work.where.length === 0 && work.unread.length === 0) return view;
       const left = () =>
-        ledger.update(taskId, (kept) => ({ ...kept, undelivered: { run: ended.id, where } }));
+        ledger.update(taskId, (kept) => ({ ...kept, undelivered: { run: ended.id, ...work } }));
       if (stopped || entry?.nudgeRun !== undefined) {
         yield* left();
-        yield* Effect.logInfo("zerops tasks: a task ended with its work undelivered", { where });
+        yield* Effect.logInfo("zerops tasks: a task ended with its work undelivered", work);
         return view;
       }
       const told = yield* engine
         .deliver(
           view.conversationId,
-          { _tag: "Send", text: deliverWords(where), from: { kind: "task", taskId } },
+          { _tag: "Send", text: deliverWords(work), from: { kind: "task", taskId } },
           CommandId.make(`task-deliver:${taskId}`),
           principalOf(taskId),
         )
@@ -907,7 +930,7 @@ export const make = Effect.gen(function* () {
       }
       const nudgeRun = told.runId;
       yield* ledger.update(taskId, (kept) => ({ ...kept, nudgeRun }));
-      yield* Effect.logInfo("zerops tasks: a task's agent was told to deliver its work", { where });
+      yield* Effect.logInfo("zerops tasks: a task's agent was told to deliver its work", work);
       return (yield* engine.conversation(view.conversationId)) ?? view;
     }).pipe(
       // One frame at a time with the takes: the working copies never read while one moves them.

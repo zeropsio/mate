@@ -129,7 +129,8 @@ export function crewNeedActions(
         return [
           {
             kind: "command",
-            ...labelled("carryOn", mateName),
+            // Its copy couldn't be read: no work carries on, the copy is read again.
+            ...labelled(row.retry === true ? "readAgain" : "carryOn", mateName),
             command: engineRow("operationContinue"),
           },
           ...(taskId === null

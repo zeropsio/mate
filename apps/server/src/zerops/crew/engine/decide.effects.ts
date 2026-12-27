@@ -21,6 +21,9 @@ import {
 } from "./command.ts";
 import type { TaskPatch } from "./events.ts";
 import {
+  copyUnreadRowId,
+  copyUnreadWords,
+  type CopyUnreadCause,
   isAtWork,
   openTaskOf,
   takingLanded,
@@ -622,7 +625,14 @@ const sweptCopy = (
   member: MemberRecord,
   copy: CrewEffectValues["crew.sweep"]["copy"],
 ): void => {
-  switch (copy?._tag) {
+  if (copy?._tag === "unread") return copyUnread(b, member, copy.cause);
+  // No answer about this copy is no read of it.
+  if (copy === undefined) return;
+  const unread = copyUnreadRowId(member.handle);
+  if (b.state.attention.some((row) => row.id === unread)) {
+    b.emit({ _tag: "AttentionCleared", id: unread });
+  }
+  switch (copy._tag) {
     case "committed":
       if (copy.paths.length > 0) {
         seam(b, member, {
@@ -654,6 +664,20 @@ const sweptCopy = (
     default:
       return;
   }
+};
+
+/**
+ * The crew can't read a copy: one row says so and why, however many reads ask, until a read
+ * answers or the copy is gone (`evolve`).
+ */
+const copyUnread = (b: Builder, member: MemberRecord, cause: CopyUnreadCause): void => {
+  const id = copyUnreadRowId(member.handle);
+  const text = copyUnreadWords(member.host, cause);
+  if (b.state.attention.some((row) => row.id === id && row.text === text)) return;
+  b.emit({
+    _tag: "AttentionRaised",
+    row: { id, handle: member.handle, taskId: null, at: b.now, text },
+  });
 };
 
 /** A first run that began tells its lead the goal now. */
@@ -742,7 +766,6 @@ const FAILED_WORDS: Readonly<Partial<Record<string, string>>> = {
   "crew.app.probe": "Whether its app runs couldn't be read.",
   "crew.deploy.poll": "Whether a deploy still runs on its service couldn't be read.",
   "crew.recover": "The copies on its service couldn't be brought back after a deploy.",
-  "crew.sweep": "Its copy couldn't be read after the Mate restarted.",
   "crew.host.freeze": "Its service couldn't be held still for a deploy.",
 };
 
@@ -780,6 +803,9 @@ const failedForGood = (b: Builder, effectId: EffectId, pending: PendingEffect): 
   }
   if (pending.kind === "crew.copy.release" && member !== undefined) {
     return goalOnceBegun(b, copyReleased(b, member, { _tag: "lease-kept", reason: "failed" }));
+  }
+  if (pending.kind === "crew.sweep") {
+    return member === undefined ? undefined : copyUnread(b, member, "failed");
   }
   if (draftEffectFailed(b, pending)) return;
   if (pending.kind === "crew.app.run" && member !== undefined) {

@@ -48,6 +48,8 @@ export const makeCopyGiveBack = Effect.gen(function* () {
       Effect.gen(function* () {
         const seat = laneKey(row, asked.handle);
         const leased = asked.lease !== undefined || asked.pool !== undefined;
+        // Its service is mounted no more: its record goes once zcp says the lease did.
+        let unmounted = false;
         let needsCleanup = Option.isSome(yield* store.getLane(seat.crew, seat.handle));
         if (needsCleanup && leased) {
           const mounts = yield* repositories.refresh;
@@ -56,7 +58,7 @@ export const makeCopyGiveBack = Effect.gen(function* () {
           if (!mounts.repositories.some((repo) => repo.host === asked.host)) {
             if (mounts.limitations?.length)
               return { _tag: "Retry", reason: mounts.limitations.join(" ") } as const;
-            yield* store.deleteLane(seat.crew, seat.handle);
+            unmounted = true;
             needsCleanup = false;
           }
         }
@@ -96,7 +98,7 @@ export const makeCopyGiveBack = Effect.gen(function* () {
               },
             });
           }
-          if (needsCleanup) yield* store.deleteLane(seat.crew, seat.handle);
+          if (needsCleanup || unmounted) yield* store.deleteLane(seat.crew, seat.handle);
           if (result.outcome === "ended") return done({ _tag: "lease-ended" });
         }
         return done({ _tag: "removed" });

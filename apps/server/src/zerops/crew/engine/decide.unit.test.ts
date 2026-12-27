@@ -140,8 +140,8 @@ const turnEnds = (w: CrewWorld) => {
 
 const CUT = { kind: "cut-by-restart", continuedBy: null } as const;
 
-const restarted = (w: CrewWorld) =>
-  w.tell({ _tag: "Recovered", bootId: BootId.make("boot-2") }, { kind: "engine" });
+const restarted = (w: CrewWorld, boot = 2) =>
+  w.tell({ _tag: "Recovered", bootId: BootId.make(`boot-${boot}`) }, { kind: "engine" });
 
 const COMMIT = "c".repeat(40);
 const LANDED = { _tag: "landed", commit: COMMIT } as const;
@@ -628,6 +628,22 @@ it("CD-MISSINGFROZEN: A copy found gone while its host is being redeployed comes
   w.observe("mate-thread", [deployRow(2, "ItemClosed", "done")] as never);
   w.settle("crew.deploy.poll", "appdev", { phase: "ended" });
   expect([during, recovers()]).toEqual([false, true]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.host.ts |       member.active === null →       member.host === host
+it("CD-THAWWORKING: Copies brought back while another crewmate of the host works leave that one's copy to its own turn's save; breaks: its half-done edits are committed under it", () => {
+  const w = new CrewWorld();
+  w.apply(home(writer("backend"), { ...writer("frontend"), host: "appdev" }));
+  restarted(w);
+  w.settle("crew.sweep", "frontend", { swept: false, copy: { _tag: "clean" } });
+  newTask(w, "frontend", "First");
+  w.start("frontend");
+  sweptMissing(w);
+  w.settle("crew.recover", "appdev", { lost: [], losses: [] });
+  expect([w.pending("crew.sweep", "frontend"), w.pending("crew.sweep", "backend")]).toEqual([
+    undefined,
+    expect.anything(),
+  ]);
 });
 
 // witness: apps/server/src/zerops/crew/engine/decide.host.ts | if (b.state.hosts[host]?.unknownSince == null) return false; → return false;
@@ -7573,6 +7589,118 @@ it("CD-PLAINFAILED: A crew effect that failed for good with no piece waiting on 
       handle: "backend",
       text: "Its own copy of the code couldn't be made.",
     },
+  ]);
+});
+
+const COPY_UNMOUNTED = { swept: false, copy: { _tag: "unread", cause: "unmounted" } } as const;
+const UNMOUNTED_WORDS = "Its copy of the code can't be read: appdev isn't mounted.";
+const needs = (w: CrewWorld) =>
+  crewNeedsYou(w.state, w.now).map(({ handle, text, retry }) => ({ handle, text, retry }));
+const unreadNeed = (text: string) => [{ handle: "backend", text, retry: true }];
+
+// witness: apps/server/src/zerops/crew/engine/decide.effects.ts |   if (b.state.attention.some((row) => row.id === id && row.text === text)) return; →   if (b.state.attention.some((row) => row.id === id)) return;
+it("CD-UNREADONCE: A copy the crew can't read is one need however often the Mate restarts, in the words of its cause, and none once a read answers; breaks: every restart adds the same need again, and none of them ever goes", () => {
+  const w = new CrewWorld();
+  w.apply(home(writer("backend"), writer("frontend")));
+  const since: Array<number | undefined> = [];
+  for (const boot of [2, 3, 4]) {
+    restarted(w, boot);
+    w.settle("crew.sweep", "frontend", { swept: false, copy: { _tag: "clean" } });
+    w.settle("crew.sweep", "backend", COPY_UNMOUNTED);
+    since.push(w.state.attention[0]?.at);
+    expect(needs(w)).toEqual(unreadNeed(UNMOUNTED_WORDS));
+    w.advance(60_000);
+  }
+  expect(new Set(since).size).toBe(1);
+  restarted(w, 5);
+  w.settle("crew.sweep", "backend", { swept: false, copy: { _tag: "unread", cause: "git" } });
+  expect(needs(w)).toEqual(unreadNeed("Its copy of the code can't be read: git can't open it."));
+  restarted(w, 6);
+  w.fail("crew.sweep", "backend", "ssh: connect to host appdev port 22: No route to host");
+  expect(needs(w)).toEqual(unreadNeed("Its copy of the code couldn't be looked through."));
+  restarted(w, 7);
+  w.settle("crew.sweep", "backend", { swept: false, copy: { _tag: "clean" } });
+  expect(needs(w)).toEqual([]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.host.ts |     if (isOldSweepRow(b.state, row.id)) b.emit({ _tag: "AttentionCleared", id: row.id }); →     continue;
+it("CD-OLDSWEEPROWS: The needs an earlier Mate raised anew at each restart leave at the Mate's own start; breaks: hundreds of the same need stand until a person presses each", () => {
+  const w = new CrewWorld();
+  w.apply(home(writer("backend")));
+  const row = (n: number) => ({
+    id: `${w.state.ownerId}/e/crew.sweep/${n}`,
+    handle: "backend",
+    taskId: null,
+    text: "Its copy couldn't be read after the Mate restarted.",
+    at: n,
+  });
+  w.state = { ...w.state, attention: [row(1), row(2), row(3)] };
+  restarted(w, 2);
+  expect(needs(w)).toEqual([]);
+  w.settle("crew.sweep", "backend", COPY_UNMOUNTED);
+  expect(needs(w)).toEqual(unreadNeed(UNMOUNTED_WORDS));
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.presses.ts |       if (press._tag === "operationContinue" && isCopyUnreadRow(row.id)) { →       if (press._tag === "operationContinue" && isCopyUnreadRow(press._tag)) {
+it("CD-UNREADAGAIN: Try again, or the Mate finding that the copy reads, has the copy read once more, one read at a time, and the need stands until that read answers; breaks: the press hides the need while the copy is still unread, or two reads write one copy", () => {
+  const w = new CrewWorld();
+  w.apply(home(writer("backend")));
+  restarted(w, 2);
+  w.settle("crew.sweep", "backend", COPY_UNMOUNTED);
+  const again = () =>
+    w.press({
+      _tag: "operationContinue",
+      handle: "backend",
+      operationId: "copy-unread:backend",
+    })._tag;
+  expect([again(), again(), w.pending("crew.sweep", "backend"), needs(w)]).toEqual([
+    "Accept",
+    "Reject",
+    expect.anything(),
+    unreadNeed(UNMOUNTED_WORDS),
+  ]);
+  w.settle("crew.sweep", "backend", COPY_UNMOUNTED);
+  expect(needs(w)).toEqual(unreadNeed(UNMOUNTED_WORDS));
+  w.tell({ _tag: "CopyReads", handle: "backend" }, { kind: "engine" });
+  w.tell({ _tag: "CopyReads", handle: "backend" }, { kind: "engine" });
+  w.settle("crew.sweep", "backend", { swept: false, copy: { _tag: "clean" } });
+  expect([needs(w), w.pending("crew.sweep", "backend")]).toEqual([[], undefined]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/evolve.ts |       const updated = event.set.lane === undefined ? set : withoutGoneCopyRows(set); →       const updated = set;
+it("CD-UNREADGONE: A need about an unread copy goes with the copy: found gone, or its crewmate removed; breaks: the crew asks a person about a copy that is no more", () => {
+  const unread = () => {
+    const w = new CrewWorld();
+    w.apply(home(writer("backend"), writer("frontend")));
+    restarted(w, 2);
+    w.settle("crew.sweep", "frontend", { swept: false, copy: { _tag: "clean" } });
+    w.settle("crew.sweep", "backend", COPY_UNMOUNTED);
+    return w;
+  };
+  const rows = (w: CrewWorld) => w.state.attention.map(({ id }) => id);
+  const missing = unread();
+  const stood = rows(missing);
+  const lane = missing.state.members["backend"]!.lane!;
+  const gone = evolveCrew(missing.state, {
+    _tag: "CrewmateUpdated",
+    seq: missing.state.headSeq + 1,
+    handle: "backend",
+    set: { lane: { ...lane, state: "missing" } },
+  } as never);
+  // Asked back, it stands until its lease ended: it may yet stay.
+  const releasing = evolveCrew(missing.state, {
+    _tag: "CrewmateUpdated",
+    seq: missing.state.headSeq + 1,
+    handle: "backend",
+    set: { lane: { ...lane, state: "releasing" } },
+  } as never);
+  const removed = unread();
+  removed.apply(home(writer("frontend")));
+  expect([stood, releasing.attention.length, gone.attention, rows(removed)]).toEqual([
+    ["copy-unread:backend"],
+    1,
+    [],
+    [],
   ]);
 });
 

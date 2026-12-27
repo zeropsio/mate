@@ -51,7 +51,12 @@ const TaskEntry = Schema.Struct({
   nudgeRun: Schema.optionalKey(Schema.String),
   /** The run that ended the task with its work still undelivered, and the dev services it is on. */
   undelivered: Schema.optionalKey(
-    Schema.Struct({ run: Schema.String, where: Schema.Array(Schema.String) }),
+    Schema.Struct({
+      run: Schema.String,
+      where: Schema.Array(Schema.String),
+      /** The ones git couldn't read: whether they hold work isn't known. */
+      unread: Schema.optionalKey(Schema.Array(Schema.String)),
+    }),
   ),
   /** The limit that stopped it, or turned a follow-up away. */
   limitHit: Schema.optionalKey(Schema.Literals(["minutes", "cost"])),

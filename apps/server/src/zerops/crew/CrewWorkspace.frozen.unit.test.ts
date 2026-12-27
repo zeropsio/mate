@@ -96,6 +96,9 @@ it.effect(
         parked,
       ]);
       expect((yield* workspace.sweep("appdev", "one")).lanes).toEqual([parked]);
+      // Moved, or mid-merge: what it holds isn't known all the same.
+      const moved = yield* overOneCopy("lane\tbackend\tother\t1\tunread\tunread\n");
+      expect((yield* moved.workspace.sweep("appdev", "one")).lanes).toEqual([parked]);
     }),
 );
 
@@ -107,5 +110,42 @@ it.effect(
       const { workspace, scripts } = yield* overOneCopy("");
       yield* workspace.recover("appdev", "one", []);
       expect(scripts.join("\n")).not.toContain("backend");
+    }),
+);
+
+// witness: apps/server/src/zerops/crew/CrewWorkspace.ts | [ -n "$tip" ] || [ -z "$( → [ -n "$tip" ] || [ -n "$(
+it.effect(
+  "CM-UNREADTIP: A copy whose directory is gone and whose branch git can't read is not removed: what it holds isn't known; breaks: Drop says removed and the crewmate's saved work is forgotten",
+  () =>
+    Effect.gen(function* () {
+      const { workspace, scripts } = yield* overOneCopy("status\tremoved\n");
+      yield* workspace.cleanup({ crew: "one", handle: "backend" } as never);
+      expect(scripts[0]).toContain('[ -n "$tip" ] || [ -z "$(');
+      expect(scripts[0]).toMatch(
+        /for-each-ref\W+refs\/heads\/crew\/one-backend\W+2>&1\)" \] \|\| exit 1/,
+      );
+    }),
+);
+
+// witness: apps/server/src/zerops/crew/CrewWorkspace.ts | shellVariable("H"), "--remotes=origin"])}) || exit 1\n` → shellVariable("H"), "--remotes=origin"])})\n`
+it.effect(
+  "CM-UNREADHISTORY: Following the tree to a new head stops where git can't tell a copy's own commits; breaks: a failed read says the copy has none, and the copy is reset over them",
+  () =>
+    Effect.gen(function* () {
+      const { workspace, scripts } = yield* overOneCopy("head\th\ntip\th\n");
+      yield* workspace.followTree("appdev");
+      expect(scripts[0]).toMatch(/own=\$\(.*rev-list.*\) \|\| exit 1\n/);
+    }),
+);
+
+// witness: apps/server/src/zerops/crew/CrewWorkspace.ts | 2>&1)" ]; then :\n` → 2>&1)" ]; then printf 'missing\\t%s\\n' ${shellQuote(row.lane)}\n`
+it.effect(
+  "CM-UNREADRECOVER: A branch git can't read is no lost branch as a host's copies are brought back; breaks: one broken branch, and no other copy of the host comes back",
+  () =>
+    Effect.gen(function* () {
+      const { workspace, scripts } = yield* overOneCopy("");
+      const recovered = yield* workspace.recover("appdev", "one", [{ handle: "backend" }] as never);
+      expect(scripts[0]).toMatch(/elif \[ -n "\$\(.*for-each-ref.*2>&1\)" \]; then :\nelse/);
+      expect(recovered._tag).toBe("recovered");
     }),
 );

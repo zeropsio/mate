@@ -59,6 +59,7 @@ import {
   hostFrozen,
   isOpenTask,
   leadAnswers,
+  isCopyUnreadRow,
   isDeliveryRow,
   crewWorkTitle,
   plannedFor,
@@ -593,7 +594,9 @@ const crewAttention = (state: CrewState): ReadonlyArray<CrewAttention> => [
       text: entry.text,
       ...(entry.ask === undefined ? {} : { ask: entry.ask }),
       ...(entry.unshipped === undefined ? {} : { unshipped: entry.unshipped }),
-      ...(entry.redeliver === undefined ? {} : { retry: true as const }),
+      ...(entry.redeliver === undefined && !isCopyUnreadRow(entry.id)
+        ? {}
+        : { retry: true as const }),
       paths: [],
       host: entry.id.startsWith("deploy-unreadable:")
         ? entry.id.slice("deploy-unreadable:".length)

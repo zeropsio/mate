@@ -102,6 +102,8 @@ interface Copy {
   untracked?: boolean;
   /** It has no `origin`: a working copy of no repository on HQ's git. */
   noOrigin?: boolean;
+  /** Its dev service holds no repository yet. */
+  noRepository?: boolean;
   /** Commits of HEAD on no remote branch. */
   unpushed: number;
   /** The branches HQ's git holds for this repository, by name, at their commits. */
@@ -226,8 +228,12 @@ const rig = (copies: ReadonlyArray<Copy>) =>
         })),
       }),
     });
+    const files = FileSystem.layerNoop({
+      exists: (path) =>
+        Effect.succeed(byPath.get(path.replace(/\/\.git$/u, ""))?.noRepository !== true),
+    });
     const built = yield* Layer.build(
-      ZeropsWorkingCopyModule.layer.pipe(Layer.provide(Layer.mergeAll(vcs, source))),
+      ZeropsWorkingCopyModule.layer.pipe(Layer.provide(Layer.mergeAll(vcs, source, files))),
     );
     return { workingCopy: Context.get(built, ZeropsWorkingCopy), ran };
   });
@@ -643,7 +649,10 @@ it.effect(
         copy("appdev", { dirty: true }),
         copy("webpool-3", { kind: "lease", dirty: true, unpushed: 2 }),
       ]);
-      assert.deepStrictEqual(yield* leased.workingCopy.undelivered(true), ["appdev"]);
+      assert.deepStrictEqual(yield* leased.workingCopy.undelivered(true), {
+        where: ["appdev"],
+        unread: [],
+      });
       assert.isFalse(leased.ran.some((step) => step.startsWith("webpool-3:")));
     }),
 );
@@ -673,9 +682,9 @@ it.effect(
     }),
 );
 
-// witness: apps/server/src/zerops/ZeropsWorkingCopy.ts | if ((yield* git(["remote", "get-url", "origin"])) === undefined) return false; → if ((yield* git(["remote", "get-url", "origin"])) === "") return false;
+// witness: apps/server/src/zerops/ZeropsWorkingCopy.ts | if (origin.code === NO_SUCH_REMOTE) return "nothing" as const; → if (origin.code === 1) return "nothing" as const;
 it.effect(
-  "AM18: The working copies holding undelivered work (uncommitted files, or commits on no remote branch) are named by a read that changes nothing, never one of no repository on HQ's git, and new files count only where the task's work started clean",
+  "AM18: The working copies holding undelivered work (uncommitted files, or commits on no remote branch) are named by a read that changes nothing, one git can't read apart, never one of no repository on HQ's git, and new files count only where the task's work started clean",
   () =>
     Effect.gen(function* () {
       const { workingCopy, ran } = yield* rig([
@@ -683,19 +692,24 @@ it.effect(
         copy("apidev", { unpushed: 2 }),
         copy("webdev"),
         copy("docsdev", { failing: "status" }),
+        copy("jobsdev", { failing: "rev-list" }),
+        copy("logsdev", { failing: "remote" }),
         // A working copy of no repository on HQ's git delivers nowhere: never named.
         copy("scratchdev", { dirty: true, noOrigin: true }),
+        copy("emptydev", { failing: "remote", noRepository: true }),
       ]);
-      assert.deepStrictEqual((yield* workingCopy.undelivered(true)).toSorted(), [
-        "apidev",
-        "appdev",
-      ]);
+      assert.deepStrictEqual(yield* workingCopy.undelivered(true), {
+        where: ["appdev", "apidev"],
+        unread: ["docsdev", "jobsdev", "logsdev"],
+      });
       // Read only: nothing kept, fetched or moved.
       assert.deepStrictEqual(changing(ran), []);
       assert.isFalse(ran.some((step) => step.includes(": fetch ")));
 
       const untracked = yield* rig([copy("appdev", { untracked: true })]);
-      assert.deepStrictEqual(yield* untracked.workingCopy.undelivered(true), ["appdev"]);
-      assert.deepStrictEqual(yield* untracked.workingCopy.undelivered(false), []);
+      const heldWith = (withNew: boolean) =>
+        Effect.map(untracked.workingCopy.undelivered(withNew), ({ where }) => where);
+      assert.deepStrictEqual(yield* heldWith(true), ["appdev"]);
+      assert.deepStrictEqual(yield* heldWith(false), []);
     }),
 );

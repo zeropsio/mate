@@ -8,6 +8,8 @@ import { isKnownCrewEvent, type CrewEvent } from "./events.ts";
 import {
   EMPTY_LEAD,
   attemptRowsOf,
+  copyUnreadRowId,
+  isCopyUnreadRow,
   type AttentionRecord,
   type CrewState,
   type MemberRecord,
@@ -49,6 +51,23 @@ const appliedMember = (member: MemberRecord): MemberRecord => ({
   leaseId: member.leaseId ?? null,
   container: member.container ?? null,
 });
+
+const COPY_STANDS: ReadonlySet<string> = new Set(["ready", "kept", "releasing"]);
+
+/**
+ * A copy that stands no longer (given back, gone, made again, its crewmate removed) can't be
+ * unread: the row that said so goes with it, whatever took the copy. One asked back still stands
+ * until its lease ended: it may stay (`kept`).
+ */
+const withoutGoneCopyRows = (state: CrewState): CrewState => {
+  const stands = new Set(
+    Object.values(state.members)
+      .filter(({ lane }) => lane !== null && COPY_STANDS.has(lane.state))
+      .map(({ handle }) => copyUnreadRowId(handle)),
+  );
+  const attention = state.attention.filter((row) => !isCopyUnreadRow(row.id) || stands.has(row.id));
+  return attention.length === state.attention.length ? state : { ...state, attention };
+};
 
 export const evolveCrew = (
   state: CrewState,
@@ -139,7 +158,7 @@ const fold = (state: CrewState, event: CrewEvent): CrewState => {
       }
       // The crew was created by its first apply; a later one keeps that time.
       const createdAt = state.applied === null ? event.at : state.applied.createdAt;
-      return {
+      return withoutGoneCopyRows({
         ...state,
         applied: {
           definition: event.definition,
@@ -151,7 +170,7 @@ const fold = (state: CrewState, event: CrewEvent): CrewState => {
         ordinals,
         hosts,
         claims,
-      };
+      });
     }
     case "CrewRemoved":
       return {
@@ -171,7 +190,8 @@ const fold = (state: CrewState, event: CrewEvent): CrewState => {
         lastError: null,
       };
     case "CrewmateUpdated": {
-      const updated = withMember(state, event.handle, (member) => ({ ...member, ...event.set }));
+      const set = withMember(state, event.handle, (member) => ({ ...member, ...event.set }));
+      const updated = event.set.lane === undefined ? set : withoutGoneCopyRows(set);
       // Its next turn that completed took its work up again.
       return event.set.lastEnd?.completed === true
         ? withoutInterruptions(updated, (row) => row.handle === event.handle)
@@ -181,16 +201,18 @@ const fold = (state: CrewState, event: CrewEvent): CrewState => {
       const member = state.members[event.handle];
       if (member === undefined) return state;
       const alias = member.host;
-      const updated = withMember(state, event.handle, (held) => ({
-        ...held,
-        host: null,
-        leaseId: null,
-        container: null,
-        crewPort: null,
-        app: "stopped",
-        appFailure: null,
-        lane: { branch: `crew/${held.handle}`, state: "unheld", detail: null, stats: null },
-      }));
+      const updated = withoutGoneCopyRows(
+        withMember(state, event.handle, (held) => ({
+          ...held,
+          host: null,
+          leaseId: null,
+          container: null,
+          crewPort: null,
+          app: "stopped",
+          appFailure: null,
+          lane: { branch: `crew/${held.handle}`, state: "unheld", detail: null, stats: null },
+        })),
+      );
       return alias === null
         ? updated
         : {

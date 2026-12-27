@@ -193,8 +193,8 @@ it("CA-DROPPED: Taking a crewmate off its crew names its pieces not finished, a 
   ).toEqual(["Review pot size", "Hint"]);
 });
 
-// witness: packages/client-runtime/src/zerops/crew/crews.ts |     return (lane?.ahead ?? 0) > 0 ? [{ kind: "copy", name: displayName }] : []; →     return [];
-it("CA-CREWDROPS: Removing a crew names the work that goes with it: each crewmate's pieces not finished, and a builder whose copy holds commits not landed and no such piece, by name, in the crew's order; breaks: Remove crew asks nothing of a builder's unlanded commits, then the Mate refuses the press", () => {
+// witness: packages/client-runtime/src/zerops/crew/crews.ts |     return (lane?.ahead ?? 0) > 0 || unread.has(handle) →     return (lane?.ahead ?? 0) > 0
+it("CA-CREWDROPS: Removing a crew names the work that goes with it: each crewmate's pieces not finished, and a builder whose copy holds commits not landed, or can't be read, and no such piece, by name, in the crew's order; breaks: Remove crew asks nothing of a builder's unlanded commits, then the Mate refuses the press", () => {
   const piece = (title: string, owner: string, state: CrewTask["state"]) => ({
     title,
     owner,
@@ -206,12 +206,15 @@ it("CA-CREWDROPS: Removing a crew names the work that goes with it: each crewmat
         { handle: "theo", displayName: "Theo", lane: { ahead: 2 } },
         { handle: "bram", displayName: "Bram", lane: { ahead: 3 } },
         { handle: "mira", displayName: "Mira", lane: null },
+        { handle: "pip", displayName: "Pip", lane: { ahead: 0 } },
       ],
       [piece("Pot size", "theo", "working"), piece("Old", "bram", "landed")],
+      [{ kind: "interrupted", handle: "pip", retry: true }],
     ),
   ).toEqual([
     { kind: "piece", name: "Pot size" },
     { kind: "copy", name: "Bram" },
+    { kind: "copy", name: "Pip" },
   ]);
 });
 

@@ -23,7 +23,8 @@
  * Read only, a task's end asks which working copies hold work never delivered (`undelivered`):
  * changes to tracked files, or commits on no remote branch — a delivery pushes its branch to HQ's
  * git, which leaves none. New files count only where the task's work started on a clean working
- * copy (put on its base, every file it held kept away), so they are the task's own.
+ * copy (put on its base, every file it held kept away), so they are the task's own. One git cannot
+ * read is named apart: what it holds is not known, which is never "nothing".
  *
  * A pool container a thread's agent leased is that thread's working copy, never one of these.
  *
@@ -31,6 +32,7 @@
  */
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 
 import { VcsProcess } from "../vcs/VcsProcess.ts";
@@ -46,6 +48,8 @@ import {
 const STEP_TIMEOUT_MS = 30_000;
 /** How long a fetch from HQ's git may take, asked through `zcp git` in this container. */
 const FETCH_TIMEOUT_MS = 120_000;
+/** `git remote get-url` in a repository that has no such remote; one it cannot read exits 128. */
+const NO_SUCH_REMOTE = 2;
 
 /**
  * Where a task's work starts: HQ's `main`, or its change's branch on HQ's git, one name in each
@@ -54,6 +58,12 @@ const FETCH_TIMEOUT_MS = 120_000;
 export type WorkingCopyBase =
   | { readonly kind: "main" }
   | { readonly kind: "change"; readonly repos: ReadonlyArray<string>; readonly branch: string };
+
+/** The dev services (by host) whose working copy holds undelivered work, or can't be read for it. */
+export interface UndeliveredWork {
+  readonly where: ReadonlyArray<string>;
+  readonly unread: ReadonlyArray<string>;
+}
 
 /**
  * What putting the working copies on a task did: the dev services (by host) left as they were,
@@ -79,9 +89,9 @@ export class ZeropsWorkingCopy extends Context.Service<
     /**
      * The dev services (by host) whose working copy of a repository on HQ's git holds work never
      * delivered: changes to tracked files — new files too, `withNew` — or commits on no remote
-     * branch. One git cannot read is left out; none where none is reached.
+     * branch; and apart, the ones git cannot read. None where none is reached.
      */
-    readonly undelivered: (withNew: boolean) => Effect.Effect<ReadonlyArray<string>>;
+    readonly undelivered: (withNew: boolean) => Effect.Effect<UndeliveredWork>;
   }
 >()("t3/zerops/ZeropsWorkingCopy") {}
 
@@ -107,6 +117,7 @@ const repoOfOrigin = (url: string): string | undefined => {
 export const make = Effect.gen(function* () {
   const source = yield* ZeropsRepositorySource;
   const vcs = yield* VcsProcess;
+  const fileSystem = yield* FileSystem.FileSystem;
 
   const hostOf = (
     repository: ZeropsRepository,
@@ -236,7 +247,7 @@ export const make = Effect.gen(function* () {
       return { missed: missed.filter((host) => host !== undefined), unlisted: false };
     });
 
-  /** Whether the working copy holds work never delivered; none where git cannot read it. */
+  /** Whether the working copy holds work never delivered, or that git cannot read it. */
   const holdsUndelivered = (repository: ZeropsRepository, withNew: boolean) => {
     const git = (args: ReadonlyArray<string>) =>
       Effect.map(
@@ -248,19 +259,29 @@ export const make = Effect.gen(function* () {
           timeoutMs: STEP_TIMEOUT_MS,
           allowNonZeroExit: true,
         }),
-        (output) => (output.exitCode === 0 ? output.stdout.trim() : undefined),
+        (output) => ({ code: Number(output.exitCode), out: output.stdout.trim() }),
+      );
+    const read = (args: ReadonlyArray<string>) =>
+      Effect.flatMap(git(args), ({ code, out }) =>
+        code === 0 ? Effect.succeed(out) : Effect.fail({ message: `git ${args[0]}: exit ${code}` }),
       );
     return Effect.gen(function* () {
-      // A working copy of no repository on HQ's git delivers nowhere.
-      if ((yield* git(["remote", "get-url", "origin"])) === undefined) return false;
+      // A working copy of no repository on HQ's git delivers nowhere: a dev service with no
+      // repository yet, or one with no `origin` (git's own exit for a remote it does not have).
+      const stands = yield* fileSystem
+        .exists(`${repository.mountPath}/.git`)
+        .pipe(Effect.match({ onFailure: () => true, onSuccess: (there) => there }));
+      if (!stands) return "nothing" as const;
+      const origin = yield* git(["remote", "get-url", "origin"]);
+      if (origin.code === NO_SUCH_REMOTE) return "nothing" as const;
+      if (origin.code !== 0)
+        return yield* Effect.fail({ message: `git remote: exit ${origin.code}` });
       const status = withNew
         ? ["status", "--porcelain"]
         : ["status", "--porcelain", "--untracked-files=no"];
-      const changed = yield* git(status);
-      if (changed === undefined) return false;
-      if (changed !== "") return true;
-      const unpushed = yield* git(["rev-list", "--count", "HEAD", "--not", "--remotes=origin"]);
-      return unpushed !== undefined && unpushed !== "" && unpushed !== "0";
+      if ((yield* read(status)) !== "") return "work" as const;
+      const unpushed = yield* read(["rev-list", "--count", "HEAD", "--not", "--remotes=origin"]);
+      return unpushed === "0" ? ("nothing" as const) : ("work" as const);
     }).pipe(
       Effect.catch((error) =>
         Effect.as(
@@ -268,7 +289,7 @@ export const make = Effect.gen(function* () {
             host: repository.host,
             error: error.message,
           }),
-          false,
+          "unread" as const,
         ),
       ),
     );
@@ -277,16 +298,19 @@ export const make = Effect.gen(function* () {
   const undelivered = (withNew: boolean) =>
     Effect.gen(function* () {
       const listed = yield* source.list;
-      if (listed._tag !== "available") return [];
+      if (listed._tag !== "available") return { where: [], unread: [] };
       const held = yield* Effect.forEach(
         devServices(listed.repositories),
         (repository) =>
-          Effect.map(holdsUndelivered(repository, withNew), (holds) =>
-            holds ? repository.host : undefined,
-          ),
+          Effect.map(holdsUndelivered(repository, withNew), (holds) => ({
+            host: repository.host,
+            holds,
+          })),
         { concurrency: "unbounded" },
       );
-      return held.filter((host) => host !== undefined);
+      const hosts = (as: "work" | "unread") =>
+        held.filter(({ holds }) => holds === as).map(({ host }) => host);
+      return { where: hosts("work"), unread: hosts("unread") };
     });
 
   return ZeropsWorkingCopy.of({ hold, undelivered });

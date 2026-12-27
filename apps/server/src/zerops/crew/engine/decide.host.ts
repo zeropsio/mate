@@ -22,6 +22,8 @@ import {
   tasksInOrder,
   DEFAULT_CREW_TIMING,
   frozenHosts,
+  isOldSweepRow,
+  unreadCopies,
   type CrewState,
   type CrewTiming,
   type MemberRecord,
@@ -210,6 +212,29 @@ export const setupsFailed = (
   }
 };
 
+/** The copy read from git, and what it holds unsaved committed, unless its piece's check passed. */
+const sweepCopy = (b: Builder, member: MemberRecord, host: string): void => {
+  const open = openTaskOf(b.state, member.handle);
+  b.effect(
+    {
+      kind: "crew.sweep",
+      handle: member.handle,
+      host,
+      checked: open !== undefined && CHECKED_STATES.has(open.state),
+    },
+    member.handle,
+    { handle: member.handle },
+  );
+};
+
+/** A copy the crew couldn't read is read once more; `false` where nothing may touch it now. */
+export const readCopyAgain = (b: Builder, handle: string): boolean => {
+  const member = unreadCopies(b.state).find((unread) => unread.handle === handle);
+  if (member === undefined) return false;
+  sweepCopy(b, member, member.host);
+  return true;
+};
+
 const thaw = (
   b: Builder,
   host: string,
@@ -245,18 +270,11 @@ const thaw = (
     if (
       member.kind === "writer" &&
       member.lane?.state === "ready" &&
-      !lost.includes(member.handle)
+      !lost.includes(member.handle) &&
+      // One at work saves its copy itself as its turn ends; its half-done edits are nobody's to commit.
+      member.active === null
     ) {
-      b.effect(
-        {
-          kind: "crew.sweep",
-          handle: member.handle,
-          host,
-          checked: CHECKED_STATES.has(openTaskOf(b.state, member.handle)?.state ?? "queued"),
-        },
-        member.handle,
-        { handle: member.handle },
-      );
+      sweepCopy(b, member, host);
     }
     // A redeploy drops the supervisor's crew apps (spec-mate §2.8a.2): the engine adds them again.
     if (
@@ -338,6 +356,10 @@ const AFTER_TURN_STAGES: Readonly<Partial<Record<TaskRecord["state"], string>>> 
 
 export const recovered = (b: Builder): void => {
   renewLeadWakes(b);
+  // Each sweep that failed once had a row of its own: the sweep asked below says it in one.
+  for (const row of b.state.attention) {
+    if (isOldSweepRow(b.state, row.id)) b.emit({ _tag: "AttentionCleared", id: row.id });
+  }
   // A redeploy the restart cut off may still run: its host stays frozen until a read says it ended.
   for (const host of frozenHosts(b.state)) {
     readDeploy(b, host);
@@ -360,17 +382,7 @@ export const recovered = (b: Builder): void => {
       // A frozen host's copies are swept once its redeploy ends.
       !hostFrozen(b.state, member.host)
     ) {
-      const open = openTaskOf(b.state, member.handle);
-      b.effect(
-        {
-          kind: "crew.sweep",
-          handle: member.handle,
-          host: member.host!,
-          checked: open !== undefined && CHECKED_STATES.has(open.state),
-        },
-        member.handle,
-        { handle: member.handle },
-      );
+      sweepCopy(b, member, member.host!);
     }
   }
   // What a restart cut after a turn's end (its save, its check, its landing) ends the attempt in

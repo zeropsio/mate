@@ -140,6 +140,8 @@ import type { CrewEffectValues, CrewInput, CrewPieceHead, HostRead, LandTree } f
 import { CrewDeliveryContext, type CrewDeliveryContextShape } from "./CrewDeliveryContext.ts";
 import { CrewPlatformProcesses } from "../crewDeployState.ts";
 import { CrewInputUnrecorded, observeCrew } from "./CrewObserver.ts";
+import { lookAtUnreadCopies } from "./copyLook.ts";
+import { copyReads, sweepHostGone } from "./effects/sweep.ts";
 import { crewDomain, crewRefusalOf, type CrewAccepted } from "./CrewOwner.ts";
 import { makeEngineCrewDirectory } from "./crewEngineDirectory.ts";
 import { crewMoves, landsMoves } from "./crewFeed.ts";
@@ -1961,6 +1963,20 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
             Stream.map(agentAuth.changes, (snapshot) => withLogins(snapshot, []).logins ?? []),
           ).pipe(Stream.map(moved)),
           processes: platform.moved,
+        }).pipe(Scope.provide(scope));
+        yield* lookAtUnreadCopies({
+          crewState: state,
+          tell: tellObserved,
+          look: (host, handle) =>
+            Effect.gen(function* () {
+              const mounts = yield* repositories.refresh;
+              if (sweepHostGone(mounts, host, Number.POSITIVE_INFINITY))
+                return "unmounted" as const;
+              const reads = yield* copyReads(shell, host, { crew: crewId, handle });
+              return reads ? ("reads" as const) : ("git" as const);
+            }).pipe(
+              Effect.match({ onFailure: () => "unknown" as const, onSuccess: (found) => found }),
+            ),
         }).pipe(Scope.provide(scope));
 
         return {

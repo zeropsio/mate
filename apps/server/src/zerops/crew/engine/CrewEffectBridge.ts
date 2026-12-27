@@ -60,6 +60,7 @@ import {
   makeCrewEffectHandlers,
   readLane,
   settleError,
+  copyUnreadable,
   sweepHostGone,
   type AppRunPayload,
   type AppStopPayload,
@@ -740,7 +741,11 @@ export const makeCrewEngineEffectHandlers = Effect.gen(function* () {
       verdict: (value, asked, row) =>
         Effect.map(
           Effect.filter(asked.handles, (handle) =>
-            Effect.map(readLane(shell, asked.host, laneKey(row, handle)), (copy) => !copy.present),
+            readLane(shell, asked.host, laneKey(row, handle)).pipe(
+              Effect.map((copy) => !copy.present),
+              // Git can't read this one, so it stands: its sweep says so, and the others go on.
+              Effect.catchTags({ CrewGitError: () => Effect.succeed(false) }),
+            ),
           ),
           (lost) => ({
             lost,
@@ -762,7 +767,13 @@ export const makeCrewEngineEffectHandlers = Effect.gen(function* () {
           if (sweepHostGone(yield* repositories.refresh, asked.host, row.attempt))
             return new SettledAtOnce({
               _tag: "Done",
-              outcome: { kind: "failed", reason: `${asked.host} is not mounted.` },
+              outcome: {
+                kind: "ok",
+                value: {
+                  swept: false,
+                  copy: { _tag: "unread", cause: "unmounted" },
+                } satisfies Verdict<"crew.sweep">,
+              },
             });
           const lanes = yield* store.lanesOnHost(asked.host);
           return {
@@ -778,7 +789,9 @@ export const makeCrewEngineEffectHandlers = Effect.gen(function* () {
         const found =
           copy._tag === "committed"
             ? ({ _tag: "committed", commit: copy.tip, paths: copy.saved } as const)
-            : ({ _tag: copy._tag } as const);
+            : copyUnreadable(copy)
+              ? ({ _tag: "unread", cause: "git" } as const)
+              : ({ _tag: copy._tag } as const);
         const verdict = { swept: copy._tag === "committed", copy: found };
         if (copy._tag === "missing") return Effect.succeed(verdict);
         const told = withStats(laneKey(row, asked.handle), verdict);

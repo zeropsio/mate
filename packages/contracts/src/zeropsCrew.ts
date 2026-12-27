@@ -762,7 +762,10 @@ export const CrewAttention = Schema.Struct({
    * another model is its way on. Absent once it runs on another, where trying again is.
    */
   agentRefused: Schema.optionalKey(Schema.Literal(true)),
-  /** A `delivery-failed` row whose delivery *Try again* sends once more; absent: it can't go again. */
+  /**
+   * *Try again* does what the row's text says did not happen: a `delivery-failed` row's delivery
+   * goes once more, an `interrupted` one's copy is read again. Absent: it can't go again.
+   */
   retry: Schema.optionalKey(Schema.Literal(true)),
   /**
    * Since when the row stands; for `stalled`, when the task's last turn ended;

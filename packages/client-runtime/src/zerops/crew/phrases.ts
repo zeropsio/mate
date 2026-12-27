@@ -877,6 +877,8 @@ export function crewNeedSentence(
   const task = crew.board.tasks.find((candidate) => candidate.id === row.taskId);
   switch (row.kind) {
     case "interrupted":
+      // One that is tried again says itself what stands; no work of it was cut.
+      if (row.retry === true && row.text !== null) return row.text;
       return (
         (row.operation?.status === "failed" ? "Stopped · " : "Interrupted · ") +
         (row.text ?? "Its work stays in its copy.")
@@ -1005,6 +1007,7 @@ export const CREW_ROW_VERBS = {
   leaveRow: "Not now",
   tryAgain: "Try again",
   sendAgain: "Try again",
+  readAgain: "Try again",
   carryOn: "Continue",
   dropIt: "Drop it",
   startAfresh: "Start afresh",
@@ -1058,6 +1061,8 @@ export function crewRowVerbLine(
       return "It starts again.";
     case "sendAgain":
       return "Sends it once more.";
+    case "readAgain":
+      return "Reads its copy of the code again.";
     case "carryOn":
       return "Carries on where it stopped.";
     case "dropIt":

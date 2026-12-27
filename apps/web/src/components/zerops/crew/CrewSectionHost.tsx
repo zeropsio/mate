@@ -368,7 +368,7 @@ export function CrewSectionHost({
   // What a removal drops: the crew's work not landed, named by its question and dropped by its press.
   const crewDrops =
     created && snapshot !== null
-      ? crewWorkDroppedWithCrew(snapshot.crewmates, snapshot.board.tasks)
+      ? crewWorkDroppedWithCrew(snapshot.crewmates, snapshot.board.tasks, snapshot.attention)
       : [];
   // Asked to be removed, the crew stands as shown: its question is on its line.
   const editing = !created || mode === "editing";

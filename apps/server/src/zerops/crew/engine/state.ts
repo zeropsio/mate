@@ -874,6 +874,39 @@ export const limitHeld = (
 ): AttentionRecord | undefined =>
   state.attention.find((row) => row.id === limitRowId(handle) && row.limit !== undefined);
 
+/** The one row that says the crew can't read a crewmate's copy, whatever read it how often. */
+export const copyUnreadRowId = (handle: string): string => `copy-unread:${handle}`;
+
+/** Why a copy can't be read: its service isn't mounted, git can't open it, or the look itself failed. */
+export type CopyUnreadCause = "unmounted" | "git" | "failed";
+
+export const copyUnreadWords = (host: string | null, cause: CopyUnreadCause): string =>
+  ({
+    unmounted: `Its copy of the code can't be read: ${host} isn't mounted.`,
+    git: "Its copy of the code can't be read: git can't open it.",
+    failed: "Its copy of the code couldn't be looked through.",
+  })[cause];
+
+export const isCopyUnreadRow = (id: string): boolean => id.startsWith(copyUnreadRowId(""));
+
+/** A row a Mate before `copyUnreadRowId` raised anew with every sweep that failed. */
+export const isOldSweepRow = (state: Pick<CrewState, "ownerId">, id: string): boolean =>
+  id.startsWith(`${state.ownerId}/e/crew.sweep/`);
+
+/**
+ * The writers whose copy the crew can't read and may read again now: nothing runs in it, and no
+ * redeploy holds its host (its end sweeps the copy).
+ */
+export const unreadCopies = (state: CrewState): ReadonlyArray<MemberRecord & { host: string }> =>
+  membersInOrder(state).filter(
+    (member): member is MemberRecord & { host: string } =>
+      member.host !== null &&
+      (member.lane?.state === "ready" || member.lane?.state === "kept") &&
+      state.attention.some((row) => row.id === copyUnreadRowId(member.handle)) &&
+      isFree(state, member.handle) &&
+      !hostFrozen(state, member.host),
+  );
+
 /**
  * A row a delivery raised as it failed for good: its id is the delivery's effect id
  * (`<owner>/e/crew.deliver/<n>`).

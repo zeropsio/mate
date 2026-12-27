@@ -143,7 +143,7 @@ export const settled = <R>(
 
 export const payloadOf = <P>(row: EffectRow): P => row.payload as P;
 
-const READ_TIMEOUT = Duration.seconds(30);
+export const READ_TIMEOUT = Duration.seconds(30);
 
 /** A copy as git shows it now, read for evidence before a handler acts. */
 export interface LaneEvidence {

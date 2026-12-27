@@ -13,17 +13,32 @@
  */
 import { crewIdOfOwner } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
-import { seatOfLane } from "../../crewLanes.ts";
+import { seatOfLane, type CrewSeat } from "../../crewLanes.ts";
 
 import type { EffectHandler } from "../../../../engine/outbox/EffectWorker.ts";
 import type { ZeropsRepositories } from "../../../ZeropsRepositorySource.ts";
-import { CrewShell } from "../../CrewShell.ts";
+import {
+  CrewShell,
+  git,
+  laneStands,
+  runFields,
+  statusOf,
+  type CrewShellService,
+} from "../../CrewShell.ts";
 import { CrewStore } from "../../CrewStore.ts";
 import { CrewWorkspace, type SweepLane, type SweepOutcome } from "../../CrewWorkspace.ts";
-import { CREW_EFFECT_KINDS, done, payloadOf, readLane, savedBy, settled } from "./shared.ts";
+import {
+  CREW_EFFECT_KINDS,
+  done,
+  payloadOf,
+  READ_TIMEOUT,
+  readLane,
+  savedBy,
+  settled,
+} from "./shared.ts";
 
 /** The subject of the WIP commit `CrewWorkspace.sweep` writes. */
-const SWEEP_SUBJECT = "wip(sweep): lane work left uncommitted at boot";
+export const SWEEP_SUBJECT = "wip(sweep): lane work left uncommitted at boot";
 
 export interface SweepPayload {
   readonly host: string;
@@ -32,6 +47,25 @@ export interface SweepPayload {
 }
 
 export type SweepValue = SweepOutcome;
+
+/** Git could not read the copy: what it holds is not known. */
+export const copyUnreadable = (copy: SweepLane): boolean =>
+  copy._tag === "parked" &&
+  (copy.reason === "unreadable-ref" || copy.reason === "unreadable-status");
+
+/** Whether git reads a seat's copy now; it never writes. One not there at all is the sweep's to find. */
+export const copyReads = (shell: CrewShellService, host: string, seat: CrewSeat) => {
+  const at = { lane: seat };
+  return runFields(
+    shell,
+    host,
+    "copyReads",
+    `${laneStands(seat)} || exit 0\n` +
+      `${git(at, ["rev-parse", "-q", "--verify", "HEAD"])} >/dev/null || exit 1\n` +
+      `${statusOf(at)} >/dev/null || exit 1\n`,
+    READ_TIMEOUT,
+  ).pipe(Effect.as(true), Effect.catchTags({ CrewGitError: () => Effect.succeed(false) }));
+};
 
 /** The try (about 15 s after the first) from which a boot no longer waits for a mount to come up. */
 const MOUNTS_UP_BY_TRY = 5;
@@ -58,8 +92,12 @@ export const makeSweep = Effect.gen(function* () {
       const adopted = new Map<string, string>();
       for (const lane of yield* store.lanesOnHost(host)) {
         if (lane.crew !== crew || lane.recordedTip === null || lane.frozenSince !== null) continue;
-        const evidence = yield* readLane(shell, host, seatOfLane(lane));
+        const evidence = yield* readLane(shell, host, seatOfLane(lane)).pipe(
+          // Git can't read this copy: the sweep parks it, and the others are read all the same.
+          Effect.catchTags({ CrewGitError: () => Effect.succeed(undefined) }),
+        );
         if (
+          evidence !== undefined &&
           evidence.present &&
           evidence.tip !== lane.recordedTip &&
           evidence.parent === lane.recordedTip &&

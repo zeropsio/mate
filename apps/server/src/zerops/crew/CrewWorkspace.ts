@@ -832,7 +832,8 @@ export const make = Effect.gen(function* () {
             readStatus("changes", { lane: seatOfLane(row) }) +
             `[ -z "$changes" ] || printf 'dirty\tyes\n'\n` +
             `if ${lg(["merge-base", "--is-ancestor", shellVariable("H"), shellVariable("tip")])}; then printf 'contains\tyes\n'; fi\n` +
-            `${lg(["rev-list", shellVariable("tip"), "--not", shellVariable("H"), "--remotes=origin"])} | sed 's/^/own\t/'\n`,
+            `own=$(${lg(["rev-list", shellVariable("tip"), "--not", shellVariable("H"), "--remotes=origin"])}) || exit 1\n` +
+            `[ -z "$own" ] || printf '%s\n' "$own" | sed 's/^/own\t/'\n`,
         );
         // A copy gone is the recovery's. One moved outside the engine stays where it stands, never
         // reset to the tree's head over what moved it: its next start takes it as it stands.
@@ -904,6 +905,8 @@ export const make = Effect.gen(function* () {
                 `  dir=0; ${laneStands(seatOfLane(row))} && dir=1\n` +
                 `  kept=1; [ -z ${recorded} ] || ${git("integration", ["merge-base", "--is-ancestor", row.recordedTip ?? "", shellVariable("tip")])} 2>/dev/null || kept=0\n` +
                 `  printf 'lane\\t%s\\t%s\\t%s\\t%s\\n' ${shellQuote(row.lane)} "$dir" "$kept" "$(${git("integration", ["log", "-1", "--format=%cI", shellVariable("tip")])})"\n` +
+                // A branch git can't read is no loss yet: its own sweep says so, the others come back.
+                `elif [ -n "$(${git("integration", ["for-each-ref", branch])} 2>&1)" ]; then :\n` +
                 `else\n` +
                 `  printf 'missing\\t%s\\n' ${shellQuote(row.lane)}\n` +
                 `fi\n`
@@ -1013,6 +1016,14 @@ export const make = Effect.gen(function* () {
               paths: [],
             } satisfies SweepLane;
           }
+          if (state.dirty === "unread" || state.tracked === "unread") {
+            return {
+              handle,
+              _tag: "parked",
+              reason: "unreadable-status",
+              paths: [],
+            } satisfies SweepLane;
+          }
           // Read in one script for every lane, ancestry unread: a moved copy is left as it stands,
           // and its next start or save takes it when it still holds the recorded tip.
           if (state.tip !== row.recordedTip) {
@@ -1026,14 +1037,6 @@ export const make = Effect.gen(function* () {
           if (state.merging) {
             const paths = unmerged.filter(([lane]) => lane === handle).map(([, path]) => path);
             return { handle, _tag: "merging", paths } satisfies SweepLane;
-          }
-          if (state.dirty === "unread" || state.tracked === "unread") {
-            return {
-              handle,
-              _tag: "parked",
-              reason: "unreadable-status",
-              paths: [],
-            } satisfies SweepLane;
           }
           // A checked copy's untracked files are neither edits after its check nor committed.
           if (checked.has(handle))
@@ -1097,6 +1100,8 @@ export const make = Effect.gen(function* () {
               `if ${laneStands(seatOfLane(row))}; then\n` +
               readStatus("changes", { lane: seatOfLane(row) }) +
               `fi\n` +
+              // No tip while the branch still has a ref: git can't read what it holds.
+              `[ -n "$tip" ] || [ -z "$(${git("integration", ["for-each-ref", branch])} 2>&1)" ] || exit 1\n` +
               `dirty=0; [ -z "$changes" ] || dirty=1\n` +
               `unlanded=0; [ -z "$tip" ] || unlanded=$(${git("integration", unlandedCount(seatOfLane(row)))}) || exit 1\n` +
               `if [ "$dirty" = 1 ] || [ "$unlanded" -gt 0 ]; then printf 'status\\tkept\\nunlanded\\t%s\\ndirty\\t%s\\n' "$unlanded" "$dirty"; exit 0; fi\n`) +

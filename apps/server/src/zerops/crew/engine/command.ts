@@ -201,6 +201,11 @@ export type CrewInput =
   /** Zerops pushed a process of the project, or its socket (re)connected: frozen hosts read again. */
   | { readonly _tag: "ProcessesMoved" }
   /**
+   * A copy the crew couldn't read (`copyUnreadRowId`) reads again, or can't be read for another
+   * reason than its row says (`copyLook`): it is swept now.
+   */
+  | { readonly _tag: "CopyReads"; readonly handle: string }
+  /**
    * None of the Mate's other crews works any more: this crew's start up next goes now, with what
    * the Mate read for it as a start's press reads it.
    */
@@ -771,7 +776,9 @@ export interface CrewEffectValues {
           readonly commit: string;
           readonly paths: ReadonlyArray<string>;
         }
-      | { readonly _tag: "held" | "missing" | "clean" | "merging" | "parked" | "frozen" };
+      | { readonly _tag: "held" | "missing" | "clean" | "merging" | "parked" | "frozen" }
+      /** What it holds is not known: its service is not mounted, or git can't read the copy. */
+      | { readonly _tag: "unread"; readonly cause: "unmounted" | "git" };
   };
 }
 
