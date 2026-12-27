@@ -38,8 +38,7 @@ export function SidebarProjectsRow({
   onGo,
 }: {
   readonly at: ProjectsPageAt;
-  /** What waits on the person; 0 while it is not known. */
-  readonly waiting: number;
+  readonly waiting: number | null;
   /** A press: the phone's menu closes over the page it opens. */
   readonly onGo?: (() => void) | undefined;
 }) {
@@ -65,7 +64,7 @@ export function SidebarProjectsRow({
           {PROJECTS_PAGE_NAME}
         </span>
       </Button>
-      {waiting === 0 ? null : (
+      {waiting === null || waiting === 0 ? null : (
         <Button
           aria-current={at === "waiting" ? "page" : undefined}
           className="relative z-1 flex-none motion-safe:transition-opacity motion-safe:duration-200 motion-safe:starting:opacity-0"

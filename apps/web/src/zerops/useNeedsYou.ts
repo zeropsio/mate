@@ -12,18 +12,27 @@ import { useMemo } from "react";
 
 import { sameValue } from "@t3tools/client-runtime/data/projections/equal";
 import { useAccountDataOptional, useAccountOrgId, useProjection } from "./accountData";
-import type { TaskAnswer } from "./waiting.logic";
+import { needsYouList, type TaskAnswer, type WaitingItem } from "./waiting.logic";
 
 const NO_WAITS: ReadonlyArray<NeedsYouItem> = [];
-const EMPTY = Atom.make<NeedsYouRead>({ items: NO_WAITS, count: 0, byMate: {}, whole: false });
+const EMPTY = Atom.make(null);
+const NO_ORGANIZATION = { items: NO_WAITS, byMate: {} as NeedsYouRead["byMate"], read: null };
 
-function useNeedsYouAtom(): Atom.Atom<NeedsYouRead> {
+function useNeedsYouAtom(): Atom.Atom<NeedsYouRead | null> {
   const account = useAccountDataOptional();
   return account?.orgId == null ? EMPTY : account.data.project(needsYou, account.orgId);
 }
 
-export function useNeedsYou(): NeedsYouRead {
-  return useAtomValue(useNeedsYouAtom());
+export function useNeedsYou() {
+  const read = useAtomValue(useNeedsYouAtom());
+  if (read === null) return NO_ORGANIZATION;
+  return { items: read.items, byMate: read.byMate, read };
+}
+
+/** The badge counts presses. Several changes can share one press. */
+export function viewerWaits(needs: NeedsYouRead | null, items: ReadonlyArray<WaitingItem>) {
+  const list = needsYouList(items);
+  return { items, list, count: needs?.count == null ? null : list.count };
 }
 
 /** What waits on the viewer in one application (`appNeedsYou`), as its surfaces look it up. */
@@ -79,7 +88,7 @@ export function useMateNeedsYou(projectId: string | undefined): MateNeedsYou {
   const atom = useMemo(
     () =>
       Atom.make((get) =>
-        projectId === undefined ? NO_MATE_WAITS : (get(source).byMate[projectId] ?? NO_MATE_WAITS),
+        projectId === undefined ? NO_MATE_WAITS : (get(source)?.byMate[projectId] ?? NO_MATE_WAITS),
       ).pipe(Atom.withEquality(sameValue)),
     [projectId, source],
   );
@@ -96,7 +105,7 @@ export function useMateWaitingChanges(projectId: string | undefined): ReadonlySe
       Atom.make((get) =>
         projectId === undefined
           ? NO_CHANGES
-          : (get(source).byMate[projectId]?.changes ?? NO_CHANGES),
+          : (get(source)?.byMate[projectId]?.changes ?? NO_CHANGES),
       ).pipe(Atom.withEquality(sameValue)),
     [projectId, source],
   );
@@ -104,12 +113,10 @@ export function useMateWaitingChanges(projectId: string | undefined): ReadonlySe
   return useMemo(() => new Set(changes), [changes]);
 }
 
-const UNREAD_NEEDS_YOU = Atom.make({ items: [], count: 0, byMate: {}, whole: false });
-
 /**
  * What waits on the reader through each Mate (`needsYou.byMate`), from the reader's door: the one
  * answer a Mate's row, face, rail tile and its project's lead read.
  */
 export function useNeedsYouByMate() {
-  return useProjection(needsYou, useAccountOrgId(), UNREAD_NEEDS_YOU).byMate;
+  return useNeedsYou().byMate;
 }

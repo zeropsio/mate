@@ -29,11 +29,10 @@ export function OverviewFilters({
   ownsMates,
   onShow,
   withCards,
-  counted,
 }: {
   readonly show: OverviewShow | undefined;
   /** What waits on the viewer, as Needs you counts it (`NeedsYouList`). */
-  readonly waiting: number;
+  readonly waiting: number | null;
   /** How many projects something runs in now (`projectWorks`). */
   readonly working: number;
   /** How many projects hold a Mate of the viewer's. */
@@ -49,14 +48,9 @@ export function OverviewFilters({
    * a moment of their own, or stood for 0.1 s and went grey again as the first cards came.
    */
   readonly withCards?: boolean | undefined;
-  /**
-   * Every read the counts sum has answered (`NeedsYouRead.whole`: HQ's placements, applications and
-   * Mates' summaries, whose activity and crews Working counts): on a load the filters keep their
-   * seats for it too, so no count comes in after its filter. Once answered it is answered.
-   */
-  readonly counted: boolean;
 }) {
   const filled = useCardRowFirstFilled();
+  const counted = waiting !== null;
   const [countsKnown, setCountsKnown] = useState(counted);
   if (counted && !countsKnown) setCountsKnown(true);
   const waits = withCards === true && (!filled || !countsKnown);

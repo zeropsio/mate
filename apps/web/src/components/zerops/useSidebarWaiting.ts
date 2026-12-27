@@ -9,29 +9,20 @@ import { useCallback, useEffect, useMemo } from "react";
 import { useMateCrews } from "~/zerops/crew/useCrew";
 import { nextWaitingMate, useSidebarReveal } from "~/zerops/sidebarReveal";
 import { useMateRowActivity } from "~/zerops/useMenuMateReadings";
-import { useNeedsYou } from "~/zerops/useNeedsYou";
+import { useNeedsYou, viewerWaits } from "~/zerops/useNeedsYou";
 import { useMatesActivity } from "~/zerops/useZeropsAgentActivity";
 import { ownChiefCandidateAtom } from "~/zerops/useZeropsCandidates";
 import { useMateRows } from "~/zerops/useMateRows";
-import { needsYouList, waitingNextKey, type WaitingItem } from "~/zerops/waiting.logic";
+import { waitingNextKey, type WaitingItem } from "~/zerops/waiting.logic";
 import { waitingProjectId } from "~/zerops/waitingKinds";
 import { sharedAccountsOf, waitingRowOf, type WaitingRowFacts } from "~/zerops/waitingRow";
 
-/**
- * Give each owner item its web row without changing its membership, newest first within each Mate.
- * The count is the badge's number, the presses the list owes (`needsYouList`): null, not known, until
- * every read it sums answered (`NeedsYouRead.whole`), so it never counts up while the page loads and
- * nothing says that nothing waits.
- */
 export function useViewerWaits(
   /** The menu's rows (`useMenuRows`), as the surface drawing the list holds them. */
   rows: ReadonlyArray<ZeropsCandidate>,
   options?: { readonly text?: boolean },
-): {
-  readonly items: ReadonlyArray<WaitingItem>;
-  readonly count: number | null;
-} {
-  const needs = useNeedsYou();
+) {
+  const { items: needs, read } = useNeedsYou();
   const chief = useAtomValue(ownChiefCandidateAtom);
   // The menu's rows and the person's own Chief, which heads the menu and is none of them: what it
   // asks says why, as any Mate's does.
@@ -94,18 +85,17 @@ export function useViewerWaits(
       faceOf: (id) => ({ name: rowName(mateRows, id), ...rowFace(mateRows, id) }),
       crews: crewViews,
       appNames: new Map(apps?.map((app) => [app.id, app.name])),
-      sharedAccounts: sharedAccountsOf(needs.items),
+      sharedAccounts: sharedAccountsOf(needs),
     };
     const rank = new Map(order.map((id, index) => [id, index]));
     const rankOf = (item: NeedsYouItem) =>
       ("projectId" in item && item.projectId !== null ? rank.get(item.projectId) : undefined) ??
       order.length + Number(item.kind === "release-failed");
-    return needs.items
+    return needs
       .toSorted((left, right) => rankOf(left) - rankOf(right))
       .map((item) => waitingRowOf(item, facts));
-  }, [apps, crewViews, mateRows, needs.items, order, viewMates]);
-  const count = useMemo(() => needsYouList(items).count, [items]);
-  return { items, count: needs.whole ? count : null };
+  }, [apps, crewViews, mateRows, needs, order, viewMates]);
+  return useMemo(() => viewerWaits(read, items), [read, items]);
 }
 
 /** A key typed into a field is the field's: ⌥↓ moves a caret there. */

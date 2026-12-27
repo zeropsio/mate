@@ -49,6 +49,7 @@ import { scopeFreshness } from "../projections/freshness.ts";
 import { organizationRepositories } from "../projections/project/index.ts";
 import { environmentsWithJobs } from "../families/hqAppDeliveries.ts";
 import { hqNavigation } from "../projections/hqNavigation.ts";
+import { needsYou, releaseWait } from "../projections/viewer/index.ts";
 import { streamOf } from "../reducer.ts";
 import { makeAccountStore, readsOfState, type AccountStore } from "../store.ts";
 import { STREAM_POLICY, type StreamFault } from "../streamMachine.ts";
@@ -72,7 +73,7 @@ const opened = (
     const supervisor = yield* superviseLink({ ...link, store, repairSession: Effect.void });
     const fiber = yield* Effect.forkChild(supervisor.run);
     yield* settle;
-    return { store, fixture, link, fiber };
+    return { store, fixture, link, fiber, supervisor };
   });
 
 /**
@@ -2161,6 +2162,37 @@ it.effect(
       expect(asks.length).toBe(2);
       expect(asks[1]).toMatchObject({ position: "0", knownKeys: [] });
       expect(drawn(yield* opened("v265", {}, kept))).toBe(0);
+    }),
+);
+
+// witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts | if (phase === "refused") return "refused"; → if (phase === "refused") return "live";
+it.effect(
+  "AD-WAITSREFUSED: If HQ refuses navigation, Needs you cannot tell the reader that nothing waits, even after an earlier count",
+  () =>
+    Effect.gen(function* () {
+      const orgId = "v9";
+      const { store, fixture, fiber, supervisor } = yield* opened(orgId);
+      const checkRefusal = Effect.gen(function* () {
+        yield* fixture.drop(classifyHqClose(4403));
+        yield* settle;
+        const read = readsOfState(store.state());
+        expect(releaseWait.derive(read, { orgId, appId: "v3" })).toBe("unread");
+        expect(needsYou.derive(read, orgId).count).toBeNull();
+        expect(needsYou.derive(read, orgId).countStanding).toBe("refused");
+      });
+      yield* checkRefusal;
+      yield* supervisor.signal("manual-retry");
+      yield* settle;
+      const frame = recorded("scope-reset", "mate-hq/navigation.scope-reset");
+      yield* fixture.send({
+        ...frame,
+        values: [...frame.values, { key: "waits:v3", value: { id: "v3", rows: [] } }],
+      });
+      yield* fixture.send(recorded("scope-ready", "mate-hq/navigation.scope-ready"));
+      yield* settle;
+      expect(needsYou.derive(readsOfState(store.state()), orgId).count).toBe(0);
+      yield* checkRefusal;
+      yield* Fiber.interrupt(fiber);
     }),
 );
 

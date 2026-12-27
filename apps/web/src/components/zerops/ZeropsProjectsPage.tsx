@@ -1,4 +1,4 @@
-import { useNeedsYou } from "~/zerops/useNeedsYou";
+import { useNeedsYouByMate } from "~/zerops/useNeedsYou";
 import { useReleaseOffers } from "~/zerops/useAppWork";
 import { rowAppId, rowFace, rowName } from "~/zerops/mateRowFallback";
 import { makeOrganizationRef } from "@t3tools/client-runtime/zerops/data";
@@ -52,13 +52,7 @@ import { Spinner } from "../ui/spinner";
 import { menuMateVisibilities, shownHqProjectPeopleAtom } from "@t3tools/client-runtime/data";
 import { menuTreeAtom } from "~/zerops/menuRows";
 import { useViewerWaits } from "~/components/zerops/useSidebarWaiting";
-import {
-  isOrgWait,
-  needsYouEntries,
-  needsYouIn,
-  needsYouList,
-  signInAsked,
-} from "~/zerops/waiting.logic";
+import { isOrgWait, needsYouEntries, needsYouIn, signInAsked } from "~/zerops/waiting.logic";
 import { isSignInAgain } from "~/zerops/waitingKinds";
 import { useApplicationEnvironmentFacts } from "~/zerops/useAddEnvironment";
 import { hqPlacementsAtom, hqPlacementStatusAtom } from "~/state/zerops";
@@ -1284,7 +1278,7 @@ export function ZeropsProjectsContent({
   // Every group's flow — its declared environments and what they run, what
   // is waiting to land, what was released — read while the page is drawn.
   // What a release would put live is compared on the project's own page.
-  const { byMate: waitsByMate, whole: waitsKnown } = useNeedsYou();
+  const waitsByMate = useNeedsYouByMate();
   const projectFlow = useCompactProjectFlows("every");
   const verbs = useFlowVerbs();
   const deployments = useStopDeploymentsShown();
@@ -1430,7 +1424,7 @@ export function ZeropsProjectsContent({
   // (`needsYouIn`), which its card asks and its filter and order read; and what waits on no card,
   // as their Chief's asks and a Mate's in no project do, which Needs you says by itself.
   const { projectAsks, asksElsewhere } = useMemo(() => {
-    const entries = needsYouEntries(needsYouList(waiting.items));
+    const entries = needsYouEntries(waiting.list);
     const asks = new Map(
       flowGroups.map((entry) => [
         entry.group.groupId,
@@ -1443,7 +1437,7 @@ export function ZeropsProjectsContent({
     );
     const onCards = new Set([...asks.values()].flat());
     return { projectAsks: asks, asksElsewhere: entries.filter((entry) => !onCards.has(entry)) };
-  }, [flowGroups, waiting.items]);
+  }, [flowGroups, waiting.list]);
   const filterFacts = useMemo(() => {
     const mine = new Set(
       candidates.flatMap((candidate) => {
@@ -1977,14 +1971,12 @@ export function ZeropsProjectsContent({
   const filters =
     project === undefined && flowGroups.some((entry) => entry.flow.mates.length > 0) ? (
       <OverviewFilters
-        // Its counts come with the filters, once every read they sum is in.
-        counted={waitsKnown}
         mine={flowGroups.filter((entry) => keeps("mine", entry)).length}
         onShow={onShow}
         ownsMates={newProjectDoor.kind === "offered"}
         show={search.show}
         // The things that wait on the viewer, the menu's badge's number at the same moment.
-        waiting={waiting.count ?? 0}
+        waiting={waiting.count}
         working={flowGroups.filter((entry) => keeps("working", entry)).length}
         withCards={painted && (keptGroups.length > 0 || placementWaiting.reading)}
       />
@@ -2052,7 +2044,7 @@ export function ZeropsProjectsContent({
       projectFlow.groupsRead &&
       (search.show !== "waiting" || waiting.count === 0) &&
       (search.show !== "mine" || mineView !== undefined) &&
-      (search.show !== "working" || waitsKnown) ? (
+      (search.show !== "working" || waiting.count !== null) ? (
         <OverviewFilterEmpty onShow={onShow} show={search.show} />
       ) : null}
       <ZeropsProjectsFlow

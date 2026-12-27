@@ -64,7 +64,7 @@ import { stoppedCreationsOf } from "./zerops/SidebarZeropsTree.logic";
 import { menuDrawsLoadingRows } from "./zerops/SidebarProjects.logic";
 import { overviewDoor, parseProjectsSearch } from "./zerops/projects/projectsView.logic";
 import { useViewerWaits, useWaitingNext } from "./zerops/useSidebarWaiting";
-import { needsYouList, waitingCountWords } from "../zerops/waiting.logic";
+import { waitingCountWords } from "../zerops/waiting.logic";
 import { shownInScope, useMateScope, useMineMates } from "../zerops/mateScope";
 import {
   hqPlacementKnownAtom,
@@ -282,7 +282,7 @@ export default function Sidebar() {
   const zeropsWaiting = useViewerWaits(zeropsCandidates);
   // Overview's door, as its grid's press: on Needs you while anything waits, else on All.
   // Not known yet draws no figure: only the page says that nothing waits (`useViewerWaits`).
-  const zeropsWaitingCount = zeropsWaiting.count ?? 0;
+  const zeropsWaitingCount = zeropsWaiting.count;
   const navigateToZeropsProjects = useCallback(() => {
     if (isMobile) {
       setOpenMobile(false);
@@ -443,10 +443,10 @@ export default function Sidebar() {
   // (`SidebarStage`) until they change, so its count never names what no longer waits.
   const zeropsRailWaits = useMemo(
     () =>
-      zeropsListHeld || zeropsWaitingCount === 0
+      zeropsListHeld || zeropsWaitingCount === null || zeropsWaitingCount === 0
         ? ""
-        : waitingCountWords(needsYouList(zeropsWaiting.items), zeropsWaitingCount).label,
-    [zeropsListHeld, zeropsWaitingCount, zeropsWaiting.items],
+        : waitingCountWords(zeropsWaiting.list, zeropsWaitingCount).label,
+    [zeropsListHeld, zeropsWaitingCount, zeropsWaiting.list],
   );
   // A rail tile opens its Mate's conversation, closing the phone's menu first.
   const openZeropsMate = useCallback(
@@ -519,7 +519,7 @@ export default function Sidebar() {
   // Who may not start one still opens the page: it says who may.
   const onNewProject =
     newProjectDoor.kind === "offered" || newProjectDoor.kind === "off" ? openNewProject : undefined;
-  const zeropsWaits = zeropsFirstRun || zeropsListHeld ? 0 : zeropsWaitingCount;
+  const zeropsWaits = zeropsFirstRun || zeropsListHeld ? null : zeropsWaitingCount;
   // The closed menu on a desktop; the open one stays drawn under it (`SidebarStage`).
   const zeropsRail = isMobile ? null : (
     <SidebarRail

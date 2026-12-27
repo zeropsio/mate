@@ -3147,6 +3147,8 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "useAppNeedsYou",
       "AppNeedsYou",
       "needsYouList",
+      "useNeedsYouByMate",
+      "viewerWaits",
       // Where a pressed release request opens: Needs you, or its Task Board once it was answered.
       "usePressedAsk",
       "pressedMergeWork",

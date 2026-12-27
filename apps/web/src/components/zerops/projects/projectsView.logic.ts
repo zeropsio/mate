@@ -67,8 +67,8 @@ export function parseProjectsSearch(raw: Record<string, unknown>): ProjectsSearc
  * Where Overview's door opens it (the menu's grid, the rail's, ⌥0): on Needs you while anything
  * waits on the viewer, on All when nothing does — the count on the door says which.
  */
-export function overviewDoor(waiting: number): ProjectsSearch {
-  return waiting > 0 ? { show: "waiting" } : {};
+export function overviewDoor(waiting: number | null): ProjectsSearch {
+  return waiting !== null && waiting > 0 ? { show: "waiting" } : {};
 }
 
 /** Whether a project's card shows under the overview's filter. */
@@ -184,21 +184,21 @@ interface OverviewFilterTab {
  * Mates work, moves no other filter.
  */
 export function overviewFilterTabs(input: {
-  /** How many things wait on the viewer (`useViewerWaits().items`), not how many projects. */
-  readonly waiting: number;
+  /** The presses that Needs you counts across all projects. */
+  readonly waiting: number | null;
   /** How many projects run now (`projectWorks`). */
   readonly working: number;
   readonly mine: number;
   readonly ownsMates: boolean;
   readonly show: OverviewShow | undefined;
 }): ReadonlyArray<OverviewFilterTab> {
-  const counted = (count: number) => (count > 0 ? count : undefined);
+  const counted = (count: number | null) => (count !== null && count > 0 ? count : undefined);
   const filters: ReadonlyArray<OverviewFilterTab & { readonly fills: boolean }> = [
     {
       show: "waiting",
       label: NEEDS_YOU_WORD,
       count: counted(input.waiting),
-      fills: input.ownsMates || input.waiting > 0,
+      fills: input.ownsMates || (input.waiting !== null && input.waiting > 0),
     },
     {
       show: "mine",

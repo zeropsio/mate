@@ -71,11 +71,7 @@ function account() {
     registry.dispose();
   });
   const waits = store.data.project(needsYou, orgId);
-  const read = () => {
-    const { whole: _whole, ...list } = registry.get(waits);
-    return list;
-  };
-  return { store, read, registry, whole: () => registry.get(waits).whole };
+  return { store, read: () => registry.get(waits), registry };
 }
 
 function baseline(store: AccountStore, scope: ScopeKey, rows: ReadonlyArray<Row>) {
@@ -192,14 +188,15 @@ it("PJ204: Needs you lists exactly the work HQ's rows name, each with the title 
   ];
   expect(read()).toEqual({
     items,
-    count: 2,
+    countStanding: "unread",
+    count: null,
     byMate: { [projectId]: { items, count: 2, changes: [1, 3] } },
   });
 });
 
-// witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts | appIds.every((appId) => read.fact("hqAppWaits", appId).kind === "known"); → true;
+// witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts | if (read.fact("hqAppWaits", appId).kind !== "known") return "unread"; → if (false) return "unread";
 it("PJ-WAITSUNREAD: What waits is not known until HQ said it of every application the reader opens; breaks: the number counts up while the page loads, or an HQ that says no rows reads as nothing waits", () => {
-  const { store, whole } = account();
+  const { store, read } = account();
   for (const scope of [
     placementsScope(orgId),
     matePartsScope(orgId),
@@ -210,11 +207,11 @@ it("PJ-WAITSUNREAD: What waits is not known until HQ said it of every applicatio
   baseline(store, hqAppsScope(orgId), [
     { family: "hqApp", id: appId, revision, value: { id: appId } },
   ]);
-  expect(whole()).toBe(false);
+  expect(read().count).toBeNull();
   baseline(store, hqAppWaitsScope(orgId), []);
-  expect(whole()).toBe(false);
+  expect(read().count).toBeNull();
   waits(store, []);
-  expect(whole()).toBe(true);
+  expect(read().count).toBe(0);
 });
 
 // witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts | if (!isAsk(row.need) || row.since === undefined) return null; → if (row.since === undefined) return null;
@@ -328,6 +325,7 @@ it("PJ207: Needs you shows the crew question and the ready task once each", () =
   ];
   expect(read()).toEqual({
     items,
+    countStanding: "live",
     count: 2,
     byMate: { [projectId]: { items, count: 2, changes: [] } },
   });
@@ -419,7 +417,7 @@ it("PJ208: Needs you lists a Mate's sign-in as HQ's rows ask it, on its applicat
   const item = { kind: "sign-in", projectId, sourceKey: projectId };
   expect(read().items).toEqual([{ ...item, need: "sign-in-again" }]);
   waits(store, []);
-  expect(read()).toEqual({ items: [], count: 0, byMate: {} });
+  expect(read()).toEqual({ items: [], countStanding: "unread", count: null, byMate: {} });
   const alone = account();
   seedHqNavigation(alone.store, orgId, {
     mates: { [projectId]: { presence } },
@@ -433,7 +431,8 @@ it("PJ209: Needs you lists a release that failed, by its tag, once HQ's rows say
   const { store, read } = account();
   app(store, {}, [{ kind: "release-failed", key: "release:v1.0.0" }]);
   expect(read()).toEqual({
-    count: 1,
+    countStanding: "unread",
+    count: null,
     byMate: {},
     items: [{ kind: "release-failed", appId, sourceKey: "release:v1.0.0", tag: "v1.0.0" }],
   });
@@ -1511,9 +1510,9 @@ it("PJ-RELEASEASK: Merged work people asked the reader to put live waits as one 
   });
 });
 
-// witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts | if (!whole || read.phase(hqAppWaitsScope(orgId)) !== "live") return "unread"; → if (!whole) return "unread";
+// witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts | if (countStanding !== "live") return "unread"; → if (countStanding === "unread") return "unread";
 it("PJ-RELEASEWAIT: An application's release waits on the reader or not only as HQ says it on the open connection; breaks: a pressed notification opens the Task Board for a request the phone had not read yet.", () => {
-  const { store, registry } = account();
+  const { store, registry, read } = account();
   const wait = store.data.project(releaseWait, { orgId, appId });
   const other = store.data.project(releaseWait, { orgId, appId: "blog" });
   for (const scope of [
@@ -1535,6 +1534,7 @@ it("PJ-RELEASEWAIT: An application's release waits on the reader or not only as 
     event: { kind: "parent-lost" },
     now: 1,
   });
+  expect(read()).toMatchObject({ countStanding: "kept", count: 1 });
   expect([registry.get(wait), registry.get(other)]).toEqual(["unread", "unread"]);
 });
 
@@ -1662,9 +1662,9 @@ it("PJ-MATEOWNWAITS: Needs you lists a schedule a Mate proposes, with its name, 
 
 // witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts | for (const row of own.value.rows ?? []) { → for (const row of []) {
 it("PJ-ORGWAITS: Needs you lists what waits in the organization itself, a GitHub account to accept and a model provider's refused key, a kind this build does not know left out, and drops each once HQ says it no longer; whether the count is whole never waits for it; breaks: an account Mate was added on waits for an Owner who never hears of it, or an HQ from before these rows leaves the number unknown", () => {
-  const { store, read, whole } = account();
+  const { store, read } = account();
   seedHqNavigation(store, orgId, { person });
-  const known = whole();
+  expect(read().count).toBe(0);
   let said = 100;
   const own = (rows: ReadonlyArray<HqWait>) =>
     baseline(store, hqOrgWaitsScope(orgId), [
@@ -1686,7 +1686,7 @@ it("PJ-ORGWAITS: Needs you lists what waits in the organization itself, a GitHub
   ]);
   own([]);
   expect(read().items).toEqual([]);
-  expect([known, whole()]).toEqual([true, true]);
+  expect(read().count).toBe(0);
 });
 
 // witness: packages/shared/src/hqStream.ts | asks: Schema.UndefinedOr(HqMateAsks), → asks: HqMateAsks,

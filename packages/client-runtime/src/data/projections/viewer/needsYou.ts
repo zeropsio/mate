@@ -16,8 +16,7 @@ import {
   matePartsScope,
   placementsScope,
 } from "../../families/hqNavigation.ts";
-import type { ScopeKey } from "../../model.ts";
-import type { Projection } from "../../store.ts";
+import type { Projection, ProjectionReads } from "../../store.ts";
 import { sameValue } from "../equal.ts";
 import { hqMateOverview } from "../hqMates.ts";
 import { matesAttention } from "../mateAttention.ts";
@@ -195,13 +194,9 @@ function askedTask(item: NeedsYouItem): string | null {
 }
 
 /** What waits, newest first: a question, a crew's need or a sign-in asks now; work since its ask. */
-interface NeedsYouList {
+interface NeedsYouMate {
   readonly items: ReadonlyArray<NeedsYouItem>;
   readonly count: number;
-}
-
-/** What waits on the reader through one Mate. */
-interface NeedsYouMate extends NeedsYouList {
   /**
    * Its changes whose Work asks the reader, by number in the list's order: the one answer of
    * whether a review of the reader's waits on it, which its menu row, rail tile, face and card read.
@@ -209,13 +204,45 @@ interface NeedsYouMate extends NeedsYouList {
   readonly changes: ReadonlyArray<number>;
 }
 
-export interface NeedsYouRead extends NeedsYouList {
+declare const counted: unique symbol;
+type Standing = "unread" | "refused" | "kept" | "live";
+
+export type NeedsYouRead = {
+  readonly items: ReadonlyArray<NeedsYouItem>;
   readonly byMate: Readonly<Record<string, NeedsYouMate>>;
-  /**
-   * HQ has said what waits in every application and on every Mate, with what names it: one
-   * navigation. Before then the count is a part of the whole, not known.
-   */
-  readonly whole: boolean;
+} & {
+  [S in Standing]: {
+    readonly [counted]: S;
+    readonly countStanding: S;
+    readonly count: S extends "live" | "kept" ? number : null;
+  };
+}[Standing];
+
+function viewerRead(
+  countStanding: Standing,
+  items: ReadonlyArray<NeedsYouItem>,
+  byMate: NeedsYouRead["byMate"],
+): NeedsYouRead {
+  const count = countStanding === "live" || countStanding === "kept" ? items.length : null;
+  return { items, byMate, countStanding, count } as NeedsYouRead;
+}
+
+function countStanding(read: ProjectionReads, orgId: string): Standing {
+  const waits = hqAppWaitsScope(orgId);
+  const phase = read.phase(waits);
+  if (phase === "refused") return "refused";
+  const complete = [
+    placementsScope(orgId),
+    matePartsScope(orgId),
+    hqAppsScope(orgId),
+    hqAppChangesScope(orgId),
+    hqAppReleasesScope(orgId),
+    waits,
+  ].every((scope) => read.coverage(scope) === "complete");
+  if (!complete) return "unread";
+  for (const appId of read.members(hqAppsScope(orgId)).ids)
+    if (read.fact("hqAppWaits", appId).kind !== "known") return "unread";
+  return phase === "live" ? "live" : "kept";
 }
 
 /** When a wait began asking; one that asks now (a question, a crew's need, a sign-in) is newest. */
@@ -338,17 +365,7 @@ export const needsOfViewer: Projection<string, NeedsYouRead> = {
   derive: (read, orgId) => {
     const items: Array<NeedsYouItem> = [];
     const attention = read.derived(matesAttention, orgId);
-    const answered = (scope: ScopeKey) =>
-      read.coverage(scope) !== "unknown" || read.phase(scope) === "refused";
-    const appIds = read.members(hqAppsScope(orgId)).ids;
-    const whole =
-      answered(placementsScope(orgId)) &&
-      answered(matePartsScope(orgId)) &&
-      answered(hqAppsScope(orgId)) &&
-      answered(hqAppChangesScope(orgId)) &&
-      answered(hqAppReleasesScope(orgId)) &&
-      answered(hqAppWaitsScope(orgId)) &&
-      appIds.every((appId) => read.fact("hqAppWaits", appId).kind === "known");
+    const standing = countStanding(read, orgId);
 
     const signInOf = (row: HqWait): NeedsYouItem | null =>
       row.need === "first-sign-in" || row.need === "sign-in-again"
@@ -439,7 +456,7 @@ export const needsOfViewer: Projection<string, NeedsYouRead> = {
       }
     }
 
-    // An HQ from before it says none, so `whole` never waits for it.
+    // HQ can omit the organization's own rows without delaying the count.
     const own = read.fact("hqOrgWaits", orgId);
     if (own.kind === "known")
       for (const row of own.value.rows ?? []) {
@@ -449,7 +466,7 @@ export const needsOfViewer: Projection<string, NeedsYouRead> = {
 
     const viewer = zeropsViewerId(read, orgId);
     const people = zeropsPeople(read, orgId);
-    for (const appId of appIds) {
+    for (const appId of read.members(hqAppsScope(orgId)).ids) {
       const waits = read.fact("hqAppWaits", appId);
       if (waits.kind !== "known") continue;
       const rows = waits.value.rows ?? [];
@@ -535,10 +552,10 @@ export const needsOfViewer: Projection<string, NeedsYouRead> = {
       waits.push(item);
       byMate.set(item.projectId, waits);
     }
-    return {
+    return viewerRead(
+      standing,
       items,
-      count: items.length,
-      byMate: Object.fromEntries(
+      Object.fromEntries(
         [...byMate].map(([projectId, waits]) => [
           projectId,
           {
@@ -548,8 +565,7 @@ export const needsOfViewer: Projection<string, NeedsYouRead> = {
           },
         ]),
       ),
-      whole,
-    };
+    );
   },
   equals: sameValue,
 };
@@ -567,8 +583,8 @@ export const releaseWaitOfViewer: Projection<
   name: "releaseWait",
   keyOf: ({ orgId, appId }) => JSON.stringify([orgId, appId]),
   derive: (read, { orgId, appId }) => {
-    const { items, whole } = read.derived(needsOfViewer, orgId);
-    if (!whole || read.phase(hqAppWaitsScope(orgId)) !== "live") return "unread";
+    const { items, countStanding } = read.derived(needsOfViewer, orgId);
+    if (countStanding !== "live") return "unread";
     return items.some(
       (item) =>
         (item.kind === "release-asked" || item.kind === "release-failed") && item.appId === appId,

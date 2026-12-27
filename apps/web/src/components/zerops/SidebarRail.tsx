@@ -674,7 +674,7 @@ function RailProjects({
   headline,
 }: {
   readonly at: ProjectsPageAt;
-  readonly waiting: number;
+  readonly waiting: number | null;
   readonly headline: string;
 }) {
   return (
@@ -699,7 +699,7 @@ function RailProjects({
           <RailTip line={headline} name={PROJECTS_PAGE_NAME} shortcut="⌥0" />
         </TooltipPopup>
       </Tooltip>
-      {waiting === 0 ? null : (
+      {waiting === null || waiting === 0 ? null : (
         <Tooltip>
           <TooltipTrigger
             render={
@@ -759,7 +759,7 @@ export function SidebarRail({
   readonly projectsAt: ProjectsPageAt;
   readonly headline: string;
   /** How many things wait on the viewer (`needsYou`). */
-  readonly waitingCount: number;
+  readonly waitingCount: number | null;
   readonly openShortcut: string | undefined;
   readonly onSelect: (projectId: string) => void;
   /** Opens a Mate being created where it comes up, as its menu row's press does. */

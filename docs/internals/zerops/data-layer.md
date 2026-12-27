@@ -460,9 +460,9 @@ exceptions. Inside the client runtime `data` imports `zerops` and never the reve
   lists exactly those rows, so the number is the same in every tab. It takes a row's title, Mate and
   people from the ask, the change, the crew's report or the question beside it in Navigation, and
   decides nothing by them. A row of a kind or a need this build does not know is left out.
-  Until HQ has said the rows of every application, the number is not known (`whole`; it never waits
-  for the organization's own rows, which an HQ from before them does not send): the menu
-  draws none, and no screen says that nothing waits. A card may hide its press sooner, while this tab
+  If HQ refuses navigation or has yet to list every application's waits, the count is unknown.
+  The organization's own rows are optional. A lost connection keeps the last count, but opening
+  a release from a notification needs a live answer. A card may hide its press sooner, while this tab
   hears the Mate's turn; the list and the number wait for HQ.
 - Navigation serves a Mate’s inventory in `inventoryWork` after its first report. The client
   reads it independently of the keyed `work` selection. The selection supplies the Work line's
