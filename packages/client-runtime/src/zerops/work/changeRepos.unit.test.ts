@@ -28,7 +28,7 @@ it("R-REVIEW-REPO: Where nobody chose a repository a change's review is of the f
     open({ repo: "api", hasHead: false }, { repo: "web", hasHead: true }),
     open({ repo: "api", head: null, landing: "none" }, { repo: "web", head: null }),
     open(),
-    // One opened in web stays there once api joins before it, unless web holds nothing.
+    // One opened in web stays there once api joins before it, unless web holds nothing or lands nothing.
     reviewedRepo(
       [
         { repo: "api", head: "a" },
@@ -43,7 +43,14 @@ it("R-REVIEW-REPO: Where nobody chose a repository a change's review is of the f
       ],
       "web",
     ),
-  ]).toEqual(["web", "web", "web", "web", "api", undefined, "web", "api"]);
+    reviewedRepo(
+      [
+        { repo: "api", head: "a", landing: "lands" },
+        { repo: "web", head: "b", landing: "nothing" },
+      ],
+      "web",
+    ),
+  ]).toEqual(["web", "web", "web", "web", "api", undefined, "web", "api", "api"]);
 });
 
 // witness: packages/client-runtime/src/zerops/work/changeRepos.ts | reviewed === repos.at(0)?.repo ? undefined : reviewed → undefined
@@ -56,13 +63,20 @@ it("R-REVIEW-ASK: A read of a change's review names the repository meant where t
   ]).toEqual(["web", undefined, undefined]);
 });
 
-// witness: packages/client-runtime/src/zerops/work/changeRepos.ts | last !== undefined && last.repo !== answered.repo → last === undefined
-it("R-REVIEW-DRAWN: While a review moves to another repository the one read last stays drawn, under its own repository, and any other read is drawn as it stands; breaks: a repository joining the change empties the sheet and takes a Send back note nobody sent yet", () => {
-  const web = { read: { kind: "read" }, repo: "web" };
-  const reading = { read: { kind: "reading" }, repo: "api" };
-  const failed = { read: { kind: "failed" }, repo: "api" };
+// witness: packages/client-runtime/src/zerops/work/changeRepos.ts | answered.read.kind === "unavailable" → answered.read.kind === "unanswered"
+it("R-REVIEW-DRAWN: While a review moves to another repository, or HQ does not answer that one, the one read last stays drawn under its own repository, and a change gone or refused goes; breaks: a repository joining the change, or its first read failing, empties the sheet and takes a Send back note nobody sent yet", () => {
+  const answer = (kind: string, repo: string) => ({ read: { kind }, repo });
+  const web = answer("read", "web");
+  const reading = answer("reading", "api");
+  const gone = answer("gone", "api");
+  const unanswered = answer("unavailable", "api");
   expect(reviewDrawn(reading, web)).toBe(web);
-  expect(reviewDrawn(failed, web)).toBe(failed);
+  expect(reviewDrawn(unanswered, web)).toEqual({
+    read: { kind: "read", unavailable: true },
+    repo: "web",
+  });
+  expect(reviewDrawn(unanswered, undefined)).toBe(unanswered);
+  expect(reviewDrawn(gone, web)).toBe(gone);
   expect(reviewDrawn(reading, undefined)).toBe(reading);
   expect(reviewDrawn(reading, { ...web, repo: "api" })).toBe(reading);
 });

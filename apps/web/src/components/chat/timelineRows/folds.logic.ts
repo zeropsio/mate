@@ -167,26 +167,21 @@ function foldFailureRows(rows: MessagesTimelineRow[]): ReadonlySet<number> {
 }
 
 /** The notices of a person's comment no card quotes: the comment's own line says it, so its row would be a gap. */
-const commentNotices = (rows: ReadonlyArray<MessagesTimelineRow>): number[] =>
-  rows.flatMap((row, index) =>
-    row.kind === "mate-message" && row.item.kind === "notice" && "commentId" in row.item.about
-      ? [index]
-      : [],
+const commentNotices = (rows: ReadonlyArray<MessagesTimelineRow>): ReadonlySet<number> =>
+  new Set(
+    rows.flatMap((row, index) =>
+      row.kind === "mate-message" && row.item.kind === "notice" && "commentId" in row.item.about
+        ? [index]
+        : [],
+    ),
   );
 
-/** Folds what the rows say twice and takes out the rows that go; the cards' ranges move with them. */
-export function dropFolded(
+/** Takes out the rows that go; the cards' ranges move with them. */
+function dropRows(
   rows: MessagesTimelineRow[],
   cardRanges: Array<readonly [start: number, end: number]>,
+  drops: ReadonlySet<number>,
 ): void {
-  const drops = new Set([
-    ...bareLineDrops(rows),
-    ...foldFailureRows(rows),
-    ...foldCrewNotes(rows),
-    ...idleSeamDrops(rows),
-    ...reportsUnderTheirRun(rows),
-    ...commentNotices(rows),
-  ]);
   if (drops.size > 0) {
     const before = (index: number) => [...drops].filter((dropped) => dropped < index).length;
     for (const [at, [start, end]] of cardRanges.entries()) {
@@ -194,4 +189,24 @@ export function dropFolded(
     }
     for (const index of [...drops].toSorted((a, b) => b - a)) rows.splice(index, 1);
   }
+}
+
+/** Folds what the rows say twice and takes out the rows that go. */
+export function dropFolded(
+  rows: MessagesTimelineRow[],
+  cardRanges: Array<readonly [start: number, end: number]>,
+): void {
+  // First, so a day or a time said over one alone goes with it.
+  dropRows(rows, cardRanges, commentNotices(rows));
+  dropRows(
+    rows,
+    cardRanges,
+    new Set([
+      ...bareLineDrops(rows),
+      ...foldFailureRows(rows),
+      ...foldCrewNotes(rows),
+      ...idleSeamDrops(rows),
+      ...reportsUnderTheirRun(rows),
+    ]),
+  );
 }

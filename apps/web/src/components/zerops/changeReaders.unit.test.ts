@@ -478,8 +478,8 @@ it("MN-ENDEDNOROW: A notice settled because its change merged or was dropped bef
   expect([rows("merged"), rows("closed"), rows("obsolete")]).toEqual([0, 0, 1]);
 });
 
-// witness: apps/web/src/components/chat/timelineRows/folds.logic.ts |     ...commentNotices(rows), →
-it("MN-COMMENTNOROW: The notice of a person's comment that no card quotes takes no row in the conversation; breaks: an empty gap stands under the card until its Mate takes the comment", () => {
+// witness: apps/web/src/components/chat/timelineRows/folds.logic.ts |   dropRows(rows, cardRanges, commentNotices(rows)); →
+it("MN-COMMENTNOROW: The notice of a person's comment that no card quotes takes no row in the conversation, nor the time it came at; breaks: an empty gap, or a time over nothing, stands under the card until its Mate takes the comment", () => {
   const [repair] = mergedRepair.props.timelineEntries;
   if (repair?.kind !== "message" || repair.message.mateMessage?.kind !== "notice")
     throw new Error("Expected a repair notice");
@@ -492,13 +492,23 @@ it("MN-COMMENTNOROW: The notice of a person's comment that no card quotes takes 
     commentId: "comment",
   };
   const mateMessage = { id: repair.message.mateMessage.id, kind: "notice" as const, about };
+  const { mateMessage: _notice, ...said } = repair.message;
+  const earlier = new Date(Date.parse(repair.createdAt) - 3 * 3_600_000).toISOString();
   const rows = deriveMessagesTimelineRows({
     runCards: {},
-    timelineEntries: [{ ...repair, message: { ...repair.message, mateMessage } }],
+    timelineEntries: [
+      {
+        ...repair,
+        id: "earlier",
+        createdAt: earlier,
+        message: { ...said, createdAt: earlier, updatedAt: earlier, text: "Done." },
+      },
+      { ...repair, message: { ...repair.message, mateMessage } },
+    ],
     isWorking: false,
     activeTurnStartedAt: null,
   });
-  expect(rows.filter((row) => row.kind === "mate-message")).toEqual([]);
+  expect(rows.at(-1)).toMatchObject({ kind: "message", message: { text: "Done." } });
 });
 
 // witness: apps/web/src/components/chat/runResult.logic.ts | words: line.words ?? null, → words: line.step.explain ?? null,

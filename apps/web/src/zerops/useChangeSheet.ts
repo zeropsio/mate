@@ -480,8 +480,8 @@ const UNREAD_CHANGE = Atom.make<HqChangeMetadata>({ kind: "reading" });
 /**
  * The held metadata read follows the change while the sheet is open: its review of `chosen`, else of
  * the repository it opened in (`reviewedRepo`), by the application's detail where that lists the
- * change, else by the record read. While a move to another repository is read, the review drawn stays
- * with its own repository, so what a person writes over it stays too.
+ * change, else by the record read. While a move to another repository is read or unanswered, the review
+ * drawn stays with its own repository, so what a person writes over it stays too.
  */
 export function useChangeReviewRead(
   link: ChangeSheetLink,
@@ -529,7 +529,10 @@ export function useChangeReviewRead(
   );
   if (answered.kind === "read" && (kept?.read !== answered || kept.repo !== asked))
     setDrawn({ reviewKey, repo: asked, read: answered });
-  const { read, repo } = reviewDrawn({ reviewKey, read: answered, repo: asked }, kept);
+  const { read, repo } = useMemo(
+    () => reviewDrawn({ read: answered, repo: asked }, kept),
+    [answered, asked, kept],
+  );
   const retryDetail = account?.retryDetail;
   const readAgain = useCallback(
     () => retryDetail?.({ family: "hqChangeMetadata", ownerId: owner }),
@@ -544,7 +547,8 @@ export function useChangeReviewRead(
     [owner, readAfreshOf],
   );
   // What a press acts on: the change as the application's detail lists it, its review read or not.
-  const pressRead = useMemo(() => changePressRecord(read, listed), [read, listed]);
+  // Never a review kept drawn through a move: its revision may be from before.
+  const pressRead = useMemo(() => changePressRecord(answered, listed), [answered, listed]);
   return {
     read,
     /** The repository the read names; none reads the change's first. */
