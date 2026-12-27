@@ -127,6 +127,7 @@ import {
 } from "./canvasFocus";
 import { holdAppSize, isPinch, keepGesture, keepPinch, wheelOwnerAt } from "./wheelOwner";
 import { snapLinesOf, snapPointOf } from "./aids/aids";
+import { names } from "../people/clashLines";
 
 const withModifier = (event: KeyboardEvent) => event.metaKey || event.ctrlKey;
 
@@ -280,6 +281,18 @@ interface Judged {
   readonly free: { readonly anchor: boolean } | null;
 }
 
+/**
+ * What a gesture holds by name, in one place: its page, the tree its names are of, and the names
+ * of the elements the hand holds (previewed and written on). Somebody's change of the page names
+ * them anew, all at once (`followAcross`): the hand goes on holding the same elements, or lets go
+ * quietly when one of them is gone.
+ */
+interface Held {
+  readonly screen: string;
+  tree: ScreenTree;
+  nodes: ReadonlyArray<NodeId>;
+}
+
 type Gesture =
   | {
       kind: "pan";
@@ -318,19 +331,15 @@ type Gesture =
       last: { local: Point; keys: Keys } | null;
       released: { local: Point; keys: Keys } | null;
     }
-  | {
+  /** `nodes`: what carries each chosen element (`carrierOf`): what travels, makes room and lands. */
+  | (Held & {
       kind: "move";
       from: Point;
-      screen: string;
-      /** What carries each chosen element (`carrierOf`): what travels, makes room and lands. */
-      nodes: ReadonlyArray<NodeId>;
       /** How deep in each the chosen one stands: it is chosen again there once let go. */
       depths: ReadonlyArray<number>;
       looks: ReadonlyArray<NodeLook>;
       free: boolean;
       duplicate: boolean;
-      /** The screen's tree the drag began on: an agent may write meanwhile. */
-      tree: ScreenTree;
       /** Its own parent: every child with its box, the dragged ones too, as they stand. */
       origin: DropTarget | null;
       slots: ReadonlyArray<{ node: NodeId; box: Box }>;
@@ -356,12 +365,10 @@ type Gesture =
         readonly tree: ScreenTree;
       } | null;
       judging: boolean;
-    }
-  | {
+    })
+  | (Held & {
       kind: "resize";
       from: Point;
-      screen: string;
-      nodes: ReadonlyArray<NodeId>;
       handle: ResizeHandle;
       start: Box;
       looks: ReadonlyArray<NodeLook>;
@@ -376,7 +383,7 @@ type Gesture =
       turn: number | null;
       /** A loose thing: its page takes the size as it goes (`looseFollow` on release). */
       loose: boolean;
-    }
+    })
   /** Screens dragged; with ⌥ at the press, copies of them land where they are let go. */
   | { kind: "screens"; from: Point; screens: ReadonlyArray<string>; duplicate: boolean }
   | {
@@ -420,22 +427,20 @@ type Gesture =
   /** The Marker down: a line over the screens, in the world's pixels. */
   | { kind: "marker"; from: Point; points: ReadonlyArray<Point> }
   /** An element's link handle pulled: dropped on a screen it leads there, on the ground nowhere. */
-  | { kind: "link"; from: Point; screen: string; node: NodeId }
+  | (Held & { kind: "link"; from: Point })
   /** A selected screen's foot pulled: its height, from what it stood at. */
   | { kind: "height"; from: Point; screen: string; start: number; height: number }
   /** The gap of a selected row, column or grid pulled (`GapHandles`), from what it stood at. */
-  | {
+  | (Held & {
       kind: "gap";
       from: Point;
-      screen: string;
-      node: NodeId;
       axis: "x" | "y";
       property: string;
       start: number;
       value: number;
       /** Several placed freely, the room between them pulled (`space`): known once measured. */
       among: SpaceAmong | null;
-    }
+    })
   /** Pictures picked and held: a drag puts them in its box, a press alone in the view's middle. */
   | { kind: "pictures"; from: Point; files: ReadonlyArray<File> };
 
@@ -535,7 +540,7 @@ export function useCanvasHands(
      * the ground it leads nowhere; on its own screen or a component's card nothing changes.
      */
     const finishLink = (done: Extract<Gesture, { kind: "link" }>, world: Point) => {
-      const node = treeOf(done.screen)?.nodes.get(done.node);
+      const node = treeOf(done.screen)?.nodes.get(done.nodes[0]!);
       if (!node) return;
       const target = linkTarget(done.screen, world);
       if (target === null && screenAt(world)) return;
@@ -1162,30 +1167,95 @@ export function useCanvasHands(
       return selection.nodes.filter((node) => tree?.nodes.get(node)?.tag.startsWith("x-"));
     };
     /**
-     * Somebody's change of the page while it is dragged names what is held anew: it is followed
-     * by ids (`followAcross`), so the hand goes on holding the same elements; true when renamed.
+     * Somebody's change of the page while a hand holds something on it names what is held anew,
+     * all at once, by ids (`followTrees`): the hand goes on holding the same elements, and what
+     * else the gesture reads by name (a move's parent and slots, what a resize scales with it)
+     * follows by the same map. `gone`: one of the held is no longer there; `lost`: a joined
+     * shape's part, whose shape is read from the page it was pressed on.
      */
-    const followHeld = (move: Extract<Gesture, { kind: "move" }>) => {
-      const now = treeOf(move.screen);
-      if (!now || now === move.tree) return false;
-      const map = followTrees(move.tree, now, [
-        ...move.nodes,
-        ...move.slots.map((slot) => slot.node),
-        ...(move.originParent === null ? [] : [move.originParent]),
+    const followAcross = (held: Gesture & Held): "same" | "renamed" | "gone" | "lost" => {
+      const now = treeOf(held.screen);
+      if (!now || now === held.tree) return "same";
+      const move = held.kind === "move" ? held : null;
+      const resize = held.kind === "resize" ? held : null;
+      const among = held.kind === "gap" ? held.among : null;
+      const map = followTrees(held.tree, now, [
+        ...held.nodes,
+        ...(move?.slots.map((slot) => slot.node) ?? []),
+        ...(move?.originParent ? [move.originParent] : []),
+        ...(resize?.inside.map((look) => look.node) ?? []),
+        ...(among?.items.map((item) => item.node) ?? []),
       ]);
-      const nodes = move.nodes.map((node) => map.get(node));
-      if (!nodes.every((node) => node !== undefined)) return false;
-      move.nodes = nodes as NodeId[];
-      if (move.originParent !== null) move.originParent = map.get(move.originParent) ?? null;
-      // What was asked of the page before names elements of then: asked again of today's.
-      targets.clear();
-      move.slots = move.slots.flatMap((slot) => {
-        const node = map.get(slot.node);
-        return node === undefined ? [] : [{ ...slot, node }];
-      });
-      move.tree = now;
-      return true;
+      const nodes = held.nodes.map((node) => map.get(node));
+      if (!nodes.every((node) => node !== undefined)) return "gone";
+      if ((move ?? resize)?.joined) return "lost";
+      held.nodes = nodes as NodeId[];
+      held.tree = now;
+      const renamed = <T extends { readonly node: NodeId }>(list: ReadonlyArray<T>) =>
+        list.flatMap((each) => {
+          const node = map.get(each.node);
+          return node === undefined ? [] : [{ ...each, node }];
+        });
+      if (move) {
+        move.originParent =
+          move.originParent === null ? null : (map.get(move.originParent) ?? null);
+        move.slots = renamed(move.slots);
+        move.looks = renamed(move.looks);
+        // What was asked of the page before names elements of then: asked again of today's.
+        targets.clear();
+      }
+      if (resize) {
+        resize.looks = renamed(resize.looks);
+        resize.inside = renamed(resize.inside);
+      }
+      if (held.kind === "gap" && held.among)
+        held.among = { ...held.among, items: renamed(held.among.items) };
+      return "renamed";
     };
+    /**
+     * The gesture under way ends and gives back what it showed: nothing written, what is carried
+     * where it was, a pulled value as it stood (Escape midway, a held thing gone meanwhile).
+     */
+    const endGesture = () => {
+      const held = gesture;
+      gesture = null;
+      if (!held) return;
+      if (held.kind === "move" || held.kind === "resize" || held.kind === "gap")
+        s().preview(held.screen, null);
+      if (held.kind === "move" || (held.kind === "gap" && held.property === "space")) {
+        arrangedKey = "";
+        s().frame(held.screen)?.post({ kind: "arrange", moves: {} });
+      }
+      // A page's height pulled goes back to the height it had.
+      if (held.kind === "height") s().previewHeight(held.screen, held.start, false);
+      s().setDrag(null);
+    };
+    /** Whether a gesture holds elements by name (`Held`). */
+    const holds = (one: Gesture | null): one is Gesture & Held =>
+      one !== null && "tree" in one && "nodes" in one;
+    /** Said when what a hand holds is deleted by somebody else meanwhile: by them, where known. */
+    const heldGone = (screen: string) => {
+      const who = s().files.get(screen)?.who ?? [];
+      return who.length > 0
+        ? `${names(who)} deleted what you were holding: nothing of yours was written.`
+        : "What you were holding was deleted meanwhile: nothing of yours was written.";
+    };
+    /**
+     * What the gesture under way holds, followed onto the page as it stands (`followAcross`);
+     * one gone ends it quietly, nothing written, and says so. Asked on every change of the
+     * files, and before a move or a release reads it (a change may come between).
+     */
+    const stillHeld = (): "same" | "renamed" | "ended" => {
+      if (!holds(gesture)) return "same";
+      const followed = followAcross(gesture);
+      if (followed === "same" || followed === "renamed") return followed;
+      const { screen } = gesture;
+      endGesture();
+      s().say(followed === "gone" ? heldGone(screen) : DRAG_LOST);
+      return "ended";
+    };
+    /** The pointer's last place and keys in a gesture: a held thing named anew is shown there again. */
+    let lastHand: { local: Point; keys: Keys } | null = null;
     const shownFor = new Map<string, string>();
     const unshowPlaces = store.subscribe((state, previous) => {
       // The view moved under a gesture (a pinch, the wheel, Space held): its start stays on the
@@ -1199,9 +1269,14 @@ export function useCanvasHands(
         gesture.kind !== "pinch"
       )
         gesture.from = toScreen(state.view, toWorld(previous.view, gesture.from));
-      // What is dragged is named anew at once, so its outline stays on it; where it would go is
-      // judged again on the page as it stands now, the pointer resting or not.
-      if (state.files !== previous.files && gesture?.kind === "move" && followHeld(gesture)) {
+      // What a hand holds is named anew at once, so its preview and outline stay on it; one gone
+      // ends the gesture quietly, nothing written, and says who took it.
+      const followed = state.files !== previous.files ? stillHeld() : "same";
+      if (followed === "renamed" && gesture?.kind !== "move" && lastHand) {
+        moveTo(lastHand.local, lastHand.keys);
+      }
+      // A move is judged again on the page as it stands now, the pointer resting or not.
+      if (followed === "renamed" && gesture?.kind === "move") {
         const drag = state.drag;
         if (drag?.kind === "move") state.setDrag({ ...drag, nodes: gesture.nodes });
         const last = gesture.asked;
@@ -1605,7 +1680,13 @@ export function useCanvasHands(
         tool() === "move"
       ) {
         const node = picked.nodes[0]!;
-        gesture = { kind: "link", from: local, screen: picked.screen, node };
+        gesture = {
+          kind: "link",
+          from: local,
+          screen: picked.screen,
+          tree: treeOf(picked.screen)!,
+          nodes: [node],
+        };
         s().setDrag({ kind: "link", screen: picked.screen, node, to: world, over: null });
         return;
       }
@@ -1625,7 +1706,9 @@ export function useCanvasHands(
           kind: "gap",
           from: local,
           screen: picked.screen,
-          node: picked.nodes[0]!,
+          tree: treeOf(picked.screen)!,
+          // Between several placed freely, all of them; else the one whose gap it is.
+          nodes: space ? picked.nodes : [picked.nodes[0]!],
           axis: gap.dataset.gap === "y" ? "y" : "x",
           property: gap.dataset.gapProperty ?? "gap",
           start,
@@ -1645,8 +1728,8 @@ export function useCanvasHands(
       // A drawing tool in hand makes its thing even on a handle: the press is the tool's.
       if (handle && picked && state.mayEdit && (tool() === "move" || tool() === "scale")) {
         const port = s().frame(picked.screen);
-        if (!port) return;
         const tree = treeOf(picked.screen);
+        if (!port || !tree) return;
         const parent = tree?.nodes.get(picked.nodes[0]!)?.parent ?? null;
         const siblings = (parent ? (tree?.nodes.get(parent)?.children ?? []) : []).filter(
           (node) => !picked.nodes.includes(node),
@@ -1686,6 +1769,8 @@ export function useCanvasHands(
             kind: "resize",
             from: local,
             screen: picked.screen,
+            // Named in the page the press was on: one changed meanwhile names them anew at once.
+            tree,
             nodes: picked.nodes,
             handle: handle as ResizeHandle,
             start,
@@ -2122,7 +2207,8 @@ export function useCanvasHands(
 
     /** The gesture under way follows the pointer; a waiting one keeps the newest place. */
     const moveTo = (local: Point, keys: Keys) => {
-      if (!gesture) return;
+      if (!gesture || stillHeld() === "ended") return;
+      lastHand = { local, keys };
       if (gesture.kind === "waiting") {
         gesture.last = { local, keys };
         return;
@@ -2163,7 +2249,6 @@ export function useCanvasHands(
           return;
         }
         case "move": {
-          followHeld(gesture);
           // ⌥ held now makes it a copy, pressed before the press or on the way, as in Figma.
           gesture.duplicate = gesture.joined === null && keys.altKey;
           const by = { x: dx, y: dy };
@@ -2304,7 +2389,7 @@ export function useCanvasHands(
           s().setDrag({
             kind: "link",
             screen: gesture.screen,
-            node: gesture.node,
+            node: gesture.nodes[0]!,
             to,
             over: linkTarget(gesture.screen, to),
           });
@@ -2391,7 +2476,8 @@ export function useCanvasHands(
           return;
         case "gap": {
           gesture.value = Math.max(0, Math.round(gesture.start + (gesture.axis === "x" ? dx : dy)));
-          const { screen, node, value } = gesture;
+          const { screen, value } = gesture;
+          const node = gesture.nodes[0]!;
           // Shown as set alone: the write's cleared row and column gaps would show as unset over
           // the shorthand, every card together while the number grows (c1/1.41).
           if (gesture.property === "space") {
@@ -2466,6 +2552,7 @@ export function useCanvasHands(
 
     /** The gesture under way ends where the pointer let go. */
     const release = (local: Point, keys: Keys) => {
+      if (stillHeld() === "ended") return;
       const done = gesture;
       gesture = null;
       const drag = s().drag;
@@ -2648,7 +2735,7 @@ export function useCanvasHands(
           // As the Gap field writes it: one undo step.
           s().preview(done.screen, null);
           if (done.value !== done.start)
-            s().edit(done.screen, gapEdit(done.node, done.property, done.value));
+            s().edit(done.screen, gapEdit(done.nodes[0]!, done.property, done.value));
           return;
         case "height":
           // The screen's own height, as its Height field writes it: one undo step.
