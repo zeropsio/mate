@@ -18,6 +18,39 @@ import type { Settlement } from "./kind.ts";
 
 const FAILED_STATUSES: ReadonlySet<ProcessStatus> = new Set(["FAILED", "CANCELED"]);
 
+declare const read: unique symbol;
+type ProcessReceipt = OperationReceipt & {
+  readonly [read]: "pending";
+  readonly executor: "zerops";
+  readonly acceptance: { readonly kind: "accepted" };
+  readonly outcome: { readonly kind: "pending" };
+};
+
+/** A Mate restart can be pending even when Zerops names no process. */
+export function pendingProcessReceipt(
+  requestId: string,
+  processId: string | undefined,
+): ProcessReceipt {
+  const handles = processId === undefined ? [] : [processId];
+  const receipt: Omit<ProcessReceipt, typeof read> = {
+    requestId,
+    operationId: processId ?? requestId,
+    executor: "zerops",
+    affected: handles.map((id) => ({ family: "process", id })),
+    handles,
+    acceptance: { kind: "accepted" },
+    outcome: { kind: "pending" },
+  };
+  return receipt as ProcessReceipt;
+}
+
+/** Restarts and deletions adopt a process. Vault and address writes adopt evidence of the change itself. */
+export function adoptedProcessReceipt(requestId: string, intent: OperationIntent, handle: string) {
+  return intent.kind === "delete-service" || effectProcessOf(intent) !== null
+    ? pendingProcessReceipt(requestId, handle)
+    : undefined;
+}
+
 /** The processes an accepted write follows: its receipt's handles, one for most writes. */
 const processesOf = (receipt: OperationReceipt) =>
   receipt.handles.length === 0 ? [""] : receipt.handles;

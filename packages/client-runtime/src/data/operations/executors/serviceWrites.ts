@@ -7,6 +7,7 @@ import * as Effect from "effect/Effect";
 
 import type { OperationReceipt } from "../../model.ts";
 import type { IntentOf } from "../kind.ts";
+import { pendingProcessReceipt } from "../processEnd.ts";
 import { answeredReceipt } from "./answered.ts";
 import { verb } from "./write.ts";
 
@@ -44,12 +45,4 @@ export const processReceipt = (
 ): OperationReceipt =>
   processId === undefined
     ? answeredReceipt(requestId, target)
-    : {
-        requestId,
-        operationId: processId,
-        executor: "zerops",
-        affected: [{ family: "process", id: processId }],
-        handles: [processId],
-        acceptance: { kind: "accepted" },
-        outcome: { kind: "pending" },
-      };
+    : pendingProcessReceipt(requestId, processId);

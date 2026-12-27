@@ -10,6 +10,7 @@ import type { OperationReceipt } from "../../model.ts";
 import type { StreamFault } from "../../streamMachine.ts";
 import type { UncertainAcceptance } from "../coordinator.ts";
 import type { IntentOf } from "../kind.ts";
+import { pendingProcessReceipt } from "../processEnd.ts";
 import { verb } from "./write.ts";
 
 /** Zerops as the owner of a Mate's restart. */
@@ -25,15 +26,7 @@ export function mateRestartOwner(platform: {
     ): Effect.Effect<OperationReceipt, StreamFault | UncertainAcceptance> =>
       Effect.map(
         verb(() => platform.restartService(intent.serviceId)),
-        ({ processId }) => ({
-          requestId,
-          operationId: processId ?? requestId,
-          executor: "zerops",
-          affected: processId === undefined ? [] : [{ family: "process", id: processId }],
-          handles: processId === undefined ? [] : [processId],
-          acceptance: { kind: "accepted" },
-          outcome: { kind: "pending" },
-        }),
+        ({ processId }) => pendingProcessReceipt(requestId, processId),
       ),
   };
 }

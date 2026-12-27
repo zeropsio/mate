@@ -26,6 +26,7 @@ import { sameValue } from "../projections/equal.ts";
 import { lostAnswerEffect } from "../projections/lostAnswer.ts";
 import type { RegisteredOperationKind } from "./kind.ts";
 import { OPERATION_KINDS, operationKind } from "./kinds.ts";
+import { adoptedProcessReceipt } from "./processEnd.ts";
 
 /**
  * The owner can no longer observe the operation — who must act, the named next action, the handles
@@ -267,6 +268,8 @@ export function makeOperations(options: {
     owner: Authority,
     adopted: string,
   ): OperationReceipt => {
+    const process = adoptedProcessReceipt(requestId, intent, adopted);
+    if (process !== undefined) return process;
     const resultOf = kindOf(intent).adoptedResult;
     return {
       requestId,
