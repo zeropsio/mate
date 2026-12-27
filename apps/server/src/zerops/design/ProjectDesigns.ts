@@ -844,6 +844,12 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
     return known?.seen != null && stillAsSeen(known.seen, now) ? known.id : null;
   };
 
+  /** A file as a canvas is shown it: its ids, and what its text holds where that is known. */
+  interface Shown {
+    readonly ids: ReadonlyArray<string>;
+    readonly holds?: NonNullable<Held["holds"]>;
+  }
+
   interface FolderRead {
     readonly files: DesignFiles;
     readonly folders: ReadonlyArray<string>;
@@ -1924,7 +1930,10 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         within: OTHERS_SAVE_WITHIN_MS,
       });
       const shown: Record<string, Held> = {};
-      for (const [file, it] of put.see) shown[file] = yield* heldOf(file, it);
+      for (const [file, it] of put.see) {
+        const holds = put.holds.get(file);
+        shown[file] = { ...(yield* heldOf(file, it)), ...(holds === undefined ? {} : { holds }) };
+      }
       /**
        * What the folder holds of a file now, as the record knows it, with its ids; null for bytes
        * nobody took (written since the take read the folder): no entry is ever made of those.
@@ -4534,9 +4543,9 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
     shownFiles: <F extends { readonly file: string; readonly text: string }>(
       name: string,
       files: ReadonlyArray<F>,
-    ): ReadonlyArray<F & { readonly ids: ReadonlyArray<string> }> => {
+    ): ReadonlyArray<F & Shown> => {
       const record = settledHere(name);
-      return files.flatMap((file) => {
+      return files.flatMap((file): ReadonlyArray<F & Shown> => {
         if (!["screen", "part"].includes(designFileKind(file.file))) return [{ ...file, ids: [] }];
         if (record === undefined) return [];
         const id = contentId(encoder.encode(file.text));
@@ -4545,7 +4554,16 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           record.before[file.file],
           record.project[file.file],
         ].find((one) => one !== undefined && one.id === id);
-        return held === undefined ? [] : [{ ...file, ids: held.ids }];
+        // What the text holds goes with it only where this Mate's fold put that very text down.
+        return held === undefined
+          ? []
+          : [
+              {
+                ...file,
+                ids: held.ids,
+                ...(held.holds === undefined ? {} : { holds: held.holds }),
+              },
+            ];
       });
     },
     /**

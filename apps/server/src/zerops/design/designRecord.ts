@@ -28,10 +28,14 @@ const OpStepSchema = Schema.Struct({
   ops: Schema.Array(DesignOp),
 });
 
-/** A file as a text known here held it: its contents by git's name (null: none), its ids. */
+/**
+ * A file as a text known here held it: its contents by git's name (null: none), its ids, and where
+ * this Mate's fold put it down, the steps that text holds (`DesignFile.holds`).
+ */
 const Held = Schema.Struct({
   id: Schema.NullOr(Schema.String),
   ids: Schema.Array(Schema.String),
+  holds: Schema.optionalKey(Schema.Array(Schema.Tuple([Schema.String, Schema.String]))),
 });
 export type Held = typeof Held.Type;
 

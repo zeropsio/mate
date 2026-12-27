@@ -6,6 +6,7 @@
  */
 import type { DesignBy, DesignClash } from "@t3tools/contracts";
 import type { WordRun } from "@t3tools/shared/design/model";
+import { holdsSaid } from "@t3tools/shared/design/holds";
 import { readScreen } from "@t3tools/shared/design/tree";
 import { designFileKind, freeName, MANIFEST_FILE } from "@t3tools/shared/design/format";
 import {
@@ -1534,6 +1535,8 @@ export function putTogether(input: {
 }): {
   readonly save: ReadonlyMap<string, IdText>;
   readonly see: ReadonlyMap<string, IdText>;
+  /** Per file of `see`, the steps its text holds (`holdsSaid`). */
+  readonly holds: ReadonlyMap<string, ReadonlyArray<readonly [string, string]>>;
   /** The steps the save holds. */
   readonly ready: ReadonlyArray<Mine>;
   /** What stays of this Mate's own: every step, whole, until a save holds it. */
@@ -1582,7 +1585,23 @@ export function putTogether(input: {
     mine.push(one);
     if (readyKeys.has(key) && !waitingKeys.has(key)) ready.push(one);
   }
-  return { save: put.save, see: put.see, ready, mine, theirs, dropped, lost };
+  // What each text of `see` holds: what the project's saves hold of that file, and the steps of
+  // this Mate's and the others' live ones on it that it folded (those let go are not).
+  const seeHolds = new Map(
+    [...put.see.keys()].map((file) => {
+      const upTo = new Map(
+        [...holds].flatMap(([seat, files]) => {
+          const to = files.get(file);
+          return to === undefined ? [] : [[seat, to] as const];
+        }),
+      );
+      const live = [...input.mine, ...theirs].flatMap(({ step }) =>
+        step.file === file ? [step] : [],
+      );
+      return [file, holdsSaid(live, upTo)] as const;
+    }),
+  );
+  return { save: put.save, see: put.see, holds: seeHolds, ready, mine, theirs, dropped, lost };
 }
 
 /** `file` with a Mate's tail before its end, `rect-7f3k.html`, free among `taken`. */

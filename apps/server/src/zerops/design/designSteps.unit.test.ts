@@ -44,6 +44,109 @@ const K1 = "1".repeat(40);
 const K2 = "2".repeat(40);
 
 describe("a design's steps and saves, as ops on element ids", () => {
+  /** A page folded at Juno's Mate: Mira's saves, Juno's own steps (one waiting, one an undo), Ben's live insert, Ann's let go. */
+  const heldPage = () => {
+    const text = page("one");
+    const ids = idsOf(text, K1);
+    const [, card] = [...ids.values()];
+    const shade = (seat: string, clock: number, file = HOME) => ({
+      seat,
+      clock,
+      file,
+      ops: [{ op: "class" as const, id: card!, name: `s${String(clock)}`, to: true, from: false }],
+    });
+    const ben = `s:ben.b:7:0`;
+    const put = putTogether({
+      seat: "juno.j",
+      project: new Map([[HOME, { text, ids }]]),
+      mine: [
+        { step: shade("juno.j", 5) },
+        {
+          step: {
+            seat: "juno.j",
+            clock: 6,
+            file: HOME,
+            ops: [{ op: "undo" as const, of: { seat: "juno.j", clock: 5 } }],
+          },
+        },
+        { step: shade("juno.j", 8) },
+        // Waits on Ben's unsaved insert.
+        {
+          step: {
+            seat: "juno.j",
+            clock: 9,
+            file: HOME,
+            ops: [{ op: "class" as const, id: ben, name: "s9", to: true, from: false }],
+          },
+        },
+      ],
+      theirs: [
+        {
+          step: {
+            seat: "ben.b",
+            clock: 7,
+            file: HOME,
+            ops: [
+              { op: "insert" as const, id: ben, parent: card!, after: null, html: "<b>Ben</b>" },
+            ],
+          },
+          at: 90_000,
+          from: "ben\nrun\nshop",
+          by: { kind: "person" as const, id: "u-ben", name: "Ben" },
+        },
+        {
+          step: shade("ann.a", 4),
+          at: 1_000,
+          from: "ann\nrun\nshop",
+          by: { kind: "person" as const, id: "u-ann", name: "Ann" },
+        },
+      ],
+      log: [
+        shade("mira.m", 1),
+        shade("mira.m", 2),
+        shade("mira.m", 3),
+        shade("mira.m", 4, "plans.html"),
+      ],
+      now: 100_000,
+      within: 45_000,
+    });
+    return put;
+  };
+
+  // witness: apps/server/src/zerops/design/designSteps.ts |       const live = [...input.mine, ...theirs].flatMap(({ step }) => → const live = [...input.mine, ...input.theirs].flatMap(({ step }) =>
+  it("DG-HOLDSFOLDED: A page's text says it holds what the project's saves hold of it up to their counter and every live step folded into it, a waiting one and an undo too, and never another Mate's step let go past its while; breaks: a canvas folds a let-go step again over a text that never held it", () => {
+    const put = heldPage();
+    assert.strictEqual(put.dropped.length, 1);
+    assert.deepStrictEqual(put.holds.get(HOME), [
+      ["ben.b", "7"],
+      ["juno.j", "5-6,8-9"],
+      ["mira.m", "1-3"],
+    ]);
+  });
+
+  // witness: packages/shared/src/design/holds.ts |         if (last !== undefined && clock <= last[1] + 1) last[1] = Math.max(last[1], clock); → if (last !== undefined && clock <= last[1]) last[1] = Math.max(last[1], clock);
+  it("DG-HOLDSRANGES: What a text holds is said per seat in ranges, a step right after the saves' counter or the step before joining its range; breaks: a canvas reads a held step as one apart and folds it again", () => {
+    const text = page("one");
+    const ids = idsOf(text, K1);
+    const [, card] = [...ids.values()];
+    const shade = (clock: number) => ({
+      seat: "juno.j",
+      clock,
+      file: HOME,
+      ops: [{ op: "class" as const, id: card!, name: `s${String(clock)}`, to: true, from: false }],
+    });
+    const put = putTogether({
+      seat: "juno.j",
+      project: new Map([[HOME, { text, ids }]]),
+      mine: [6, 7, 9].map((clock) => ({ step: shade(clock) })),
+      theirs: [],
+      log: [1, 2, 3, 4, 5].map(shade),
+      now: 0,
+      within: 45_000,
+    });
+    assert.deepStrictEqual(put.holds.get(HOME), [["juno.j", "1-7,9"]]);
+  });
+
   // witness: apps/server/src/zerops/design/designSteps.ts | const late = (one: Theirs) => lastAt.get(key(one.step))! + input.within <= input.now; → const late = (one: Theirs) => one.at + input.within <= input.now;
   it("DG-OPSLATE: Another Mate's live steps in a file go back here together once its own save has not followed the last of them in time, and not before; breaks: a colleague's first shapes vanish while they still draw", () => {
     const text = page("one");

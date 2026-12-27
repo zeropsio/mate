@@ -7,24 +7,32 @@
 /** Per seat, its clocks as ranges: `[["id-Juno.k2", "1-14,16"]]`. */
 export type HoldsSaid = ReadonlyArray<readonly [seat: string, clocks: string]>;
 
-/** The stamps of `steps`, said as a text's holds: seats in order, each one's clocks as ranges. */
+/**
+ * The stamps a text holds, said as its holds: seats in order, each one's clocks as ranges. `upTo`:
+ * per seat, a counter every one of whose steps up to it the text holds (what the project's saves
+ * hold of the file); `steps`: each step it holds besides.
+ */
 export function holdsSaid(
   steps: Iterable<{ readonly seat: string; readonly clock: number }>,
+  upTo: ReadonlyMap<string, number> = new Map(),
 ): HoldsSaid {
   const bySeat = new Map<string, Set<number>>();
   for (const { seat, clock } of steps) bySeat.set(seat, (bySeat.get(seat) ?? new Set()).add(clock));
-  return [...bySeat]
-    .toSorted(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-    .map(([seat, clocks]) => {
-      const sorted = [...clocks].toSorted((a, b) => a - b);
-      const runs: string[] = [];
-      for (let at = 0; at < sorted.length;) {
-        let end = at;
-        while (end + 1 < sorted.length && sorted[end + 1] === sorted[end]! + 1) end += 1;
-        runs.push(end === at ? String(sorted[at]) : `${String(sorted[at])}-${String(sorted[end])}`);
-        at = end + 1;
+  return [...new Set([...upTo.keys(), ...bySeat.keys()])]
+    .toSorted((a, b) => (a < b ? -1 : a > b ? 1 : 0))
+    .map((seat) => {
+      const runs: Array<[number, number]> = [];
+      const to = upTo.get(seat);
+      if (to !== undefined && to >= 1) runs.push([1, to]);
+      for (const clock of [...(bySeat.get(seat) ?? [])].toSorted((a, b) => a - b)) {
+        const last = runs.at(-1);
+        if (last !== undefined && clock <= last[1] + 1) last[1] = Math.max(last[1], clock);
+        else runs.push([clock, clock]);
       }
-      return [seat, runs.join(",")] as const;
+      const said = runs.map(([from, end]) =>
+        from === end ? String(from) : `${String(from)}-${String(end)}`,
+      );
+      return [seat, said.join(",")] as const;
     });
 }
 
