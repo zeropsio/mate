@@ -93,22 +93,32 @@ const sites = (input: {
 
 const lapsed = { step: "grants", code: "token_expired", at: AT, origin: "zerops" };
 
-// witness: packages/client-runtime/src/data/projections/project/projectSites.ts | standing === "going" || standing === "waiting" → standing === "going"
-it("PJ296: A project's menu row says Setting up while HQ's frame shows its application adding a stage or a production or setting up a deploy key, open or waiting on its maker, and says nothing of it once it failed, or of none; breaks: a second device's menu shows no stage being added", () => {
-  const cases: ReadonlyArray<readonly [HqOperation | null, string | undefined]> = [
-    [operation("environment"), "An environment is being set up"],
+// witness: packages/client-runtime/src/data/projections/project/projectSites.ts | hqOperationOf(setup, setup.kind).kind === "waiting" → hqOperationOf(setup, setup.kind).kind === "none"
+it("PJ296: A project's menu row says Setting up while HQ adds a stage or a production or sets up a deploy key, says it stopped while it waits on its maker, and says nothing of it once it failed, or of none; breaks: the menu shows a setup nobody runs as running", () => {
+  const cases: ReadonlyArray<readonly [HqOperation | null, string | undefined, string?]> = [
+    [operation("environment"), "An environment is being set up", "Setting up"],
     [
       operation("environment", { failure: lapsed, continueBy: "u-1" }),
-      "An environment is being set up",
+      "Setting up an environment stopped",
+      "Setting up stopped",
     ],
-    [operation("deploy_key", { phase: "key_requested" }), "Its deploy key is being set up"],
+    [
+      operation("deploy_key", { failure: lapsed, continueBy: "u-1" }),
+      "Setting up its deploy key stopped",
+      "Setting up stopped",
+    ],
+    [
+      operation("deploy_key", { phase: "key_requested" }),
+      "Its deploy key is being set up",
+      "Setting up",
+    ],
     [operation("environment", { failure: { ...lapsed, code: "projectLimitReached" } }), undefined],
     [null, undefined],
   ];
-  for (const [setup, sentence] of cases) {
+  for (const [setup, sentence, word] of cases) {
     const { tag } = sites({ setup });
     expect(tag?.sentence, JSON.stringify(setup)).toBe(sentence);
-    if (sentence !== undefined) expect(tag?.word).toBe("Setting up");
+    expect(tag?.word).toBe(word);
   }
 });
 

@@ -2,6 +2,7 @@
  * The chosen state patterns, each in every state it has: what the app draws when a place is on its
  * way, holds nothing, failed or waits on a long operation.
  */
+import { waitingWords } from "@t3tools/client-runtime/data";
 import { BoxIcon, InboxIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
@@ -11,6 +12,7 @@ import { Failure } from "~/components/ui/failure";
 import { Loading, type LoadingShape } from "~/components/ui/loading";
 import { Progress, type ProgressView } from "~/components/ui/progress";
 import { StatusPage } from "~/components/ui/status-page";
+import { ZeropsEnvironmentCreation } from "~/components/zerops/ZeropsEnvironmentCreation";
 import { useSecondsNowMs } from "~/zerops/useNowMs";
 
 import { Specimen, SpecimenGrid } from "../Specimen";
@@ -193,6 +195,29 @@ function LiveProgress({ ending }: { readonly ending: "done" | "failed" }) {
   );
 }
 
+/** A Stage's setup whose maker's sign-in ran out three minutes in. */
+function WaitingSetup() {
+  const [nowMs] = useState(() => Date.now());
+  return (
+    <ZeropsEnvironmentCreation
+      kind="environment"
+      name="Cookbook - stage"
+      nowMs={nowMs}
+      onContinue={() => {}}
+      onDismiss={() => {}}
+      phase="key_requested"
+      standing={{
+        kind: "waiting",
+        id: "op-1",
+        continueBy: "ada",
+        yours: true,
+        ...waitingWords("token_expired"),
+      }}
+      startedAtMs={nowMs - 3 * MIN}
+    />
+  );
+}
+
 function FixedProgress({
   at,
   seconds,
@@ -250,6 +275,14 @@ export function ChosenProgress() {
       <Specimen label="<Progress /> · no measured estimate">
         <div className="w-[480px]">
           <FixedProgress at={0} estimateMs={null} seconds={5} />
+        </div>
+      </Specimen>
+      <Specimen
+        label='<Progress view={{ state: "waiting" }} /> · a setup waits for its maker'
+        source="apps/web/src/components/zerops/ZeropsEnvironmentCreation.tsx"
+      >
+        <div className="w-[440px]">
+          <WaitingSetup />
         </div>
       </Specimen>
       <Specimen label='<Progress view={{ state: "done" }} />'>

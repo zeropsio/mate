@@ -104,7 +104,11 @@ export function ZeropsEnvironmentCreation({
       size="md"
     >
       <h2 className="text-body font-semibold text-foreground">
-        {standing.kind === "failed" ? `${name} didn’t come up` : `Setting up ${name}`}
+        {standing.kind === "failed"
+          ? `${name} didn’t come up`
+          : standing.kind === "waiting"
+            ? `Setting up ${name} stopped`
+            : `Setting up ${name}`}
       </h2>
       <Progress
         at={at}
@@ -121,7 +125,9 @@ export function ZeropsEnvironmentCreation({
                 cause: operationFailureWords(standing.failure, "environment"),
                 details: operationFailureDetails(standing.failure),
               }
-            : undefined
+            : standing.kind === "waiting"
+              ? { state: "waiting" }
+              : undefined
         }
       />
       {standing.kind === "failed" && standing.unplacedProjectId !== undefined ? (

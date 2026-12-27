@@ -12,6 +12,8 @@ import { useForwardOnly } from "./useForwardOnly";
 
 export type ProgressView =
   | { readonly state: "running" }
+  /** Stopped until a person acts, and it goes on from the same step: no clock, no estimate. */
+  | { readonly state: "waiting" }
   | {
       readonly state: "done";
       /** What it made, as the line it becomes: "HQ is ready". */
@@ -31,11 +33,19 @@ export type ProgressView =
 
 const RUNNING: ProgressView = { state: "running" };
 
+const METER_TONE = {
+  running: "primary",
+  waiting: "warning",
+  done: "success",
+  failed: "danger",
+} as const satisfies Record<ProgressState, string>;
+
 /**
  * A long operation, as one row: the step it is on in words that replace themselves in place (never
  * a growing list), its clock beside an honest estimate that says when it overruns, and a bar that
  * only moves forward. Done, the row becomes its result; stopped, it says why and offers the one
- * action that fixes it — the clock and the bar (a `Meter`) stay where they stopped.
+ * action that fixes it — the clock and the bar (a `Meter`) stay where they stopped. Waiting for a
+ * person, it keeps its step's words and the bar, in amber, and says no time.
  */
 function Progress({
   steps,
@@ -109,7 +119,8 @@ function Progress({
   const ended = state === "running" ? null : (endedAtMs ?? now);
   // An ended row whose end is unknown says no time rather than one it would make up.
   const clock = progressClock({
-    startedAtMs: state !== "running" && endedAtMs === null ? null : startedAtMs,
+    startedAtMs:
+      state === "waiting" || (state !== "running" && endedAtMs === null) ? null : startedAtMs,
     nowMs: now,
     endedAtMs: ended,
     estimateMs,
@@ -130,7 +141,8 @@ function Progress({
   );
   const step = steps[Math.min(Math.max(0, reached), steps.length - 1)] ?? "";
   const words = view.state === "done" ? view.result : view.state === "failed" ? view.cause : step;
-  const action = view.state === "running" ? null : (view.action ?? null);
+  const action =
+    view.state === "running" || view.state === "waiting" ? null : (view.action ?? null);
   const time = [clock.elapsed, clock.note].filter((part) => part !== null).join(" · ");
   const attached = renderSurface !== undefined;
   const inline = size === "inline";
@@ -148,7 +160,7 @@ function Progress({
       color={(attached || page) && state === "running" ? "var(--foreground)" : undefined}
       label={label}
       role="progressbar"
-      tone={state === "failed" ? "danger" : state === "done" ? "success" : "primary"}
+      tone={METER_TONE[state]}
       value={fraction}
     />
   );
@@ -178,11 +190,12 @@ function Progress({
             state === "running" && (page ? "text-foreground" : "text-primary"),
             state === "done" && "text-success",
             state === "failed" && "text-status-failed-text",
+            state === "waiting" && "text-status-attention-text",
           )}
         >
           {state === "done" ? (
             <CheckIcon />
-          ) : state === "failed" ? (
+          ) : state === "failed" || state === "waiting" ? (
             <CircleAlertIcon />
           ) : page ? (
             <Spinner />

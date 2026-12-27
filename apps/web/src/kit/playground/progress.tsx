@@ -14,7 +14,7 @@ const STEPS = [
   "Deploying it",
   "Giving it an address",
 ] as const;
-const STATES = ["running", "done", "failed"] as const;
+const STATES = ["running", "waiting", "done", "failed"] as const;
 const AT = ["0", "1", "2", "3"] as const;
 // Each estimate with a clock that reads as it says: well inside, past it, none measured yet.
 const ESTIMATES = {
@@ -58,7 +58,7 @@ function viewOf(
           code: `{ state: "failed", cause: "${CAUSE}", details: "${DETAILS}" }`,
         };
   }
-  return { view: { state }, code: undefined };
+  return { view: { state }, code: state === "waiting" ? '{ state: "waiting" }' : undefined };
 }
 
 /** A row on a clock of its own: started `seconds` before it mounted, ended there once it is over. */
@@ -108,7 +108,7 @@ export default definePlayground({
   imports:
     'import { Progress } from "~/components/ui/progress";\nimport { Card, CardPanel } from "~/components/ui/card";',
   controls: {
-    state: { kind: "enum", options: STATES, note: "done becomes its result, failed says why" },
+    state: { kind: "enum", options: STATES, note: "waiting stands until a person acts" },
     at: { kind: "enum", options: AT, note: "the step it is on, from 0" },
     estimate: {
       kind: "enum",
@@ -141,7 +141,7 @@ export default definePlayground({
       steps: jsxCode(`[${STEPS.map((step) => `"${step}"`).join(", ")}]`),
       at: Number(at),
       startedAtMs: jsxCode("startedAtMs"),
-      endedAtMs: state === "running" ? undefined : jsxCode("endedAtMs"),
+      endedAtMs: state === "running" || state === "waiting" ? undefined : jsxCode("endedAtMs"),
       estimateMs: jsxCode(ESTIMATES[estimate].code),
       renderSurface: attached
         ? jsxCode(

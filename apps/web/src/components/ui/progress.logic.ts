@@ -53,7 +53,7 @@ export function progressClock(input: {
   return { elapsed: elapsedMs === null ? null : formatElapsed(elapsedMs), note, overrun };
 }
 
-export type ProgressState = "running" | "done" | "failed";
+export type ProgressState = "running" | "waiting" | "done" | "failed";
 
 /** How far a bar paced by time gets: toward this share of the track, never all of it. */
 const PACED_REACH = 0.9;
@@ -84,7 +84,7 @@ export function progressFraction(input: {
   const count = Math.max(1, input.count);
   const at = Math.min(Math.max(0, input.at), count - 1);
   const floor = at / count;
-  if (input.state === "failed") return floor;
+  if (input.state === "failed" || input.state === "waiting") return floor;
   const ceiling = (at + 1) / count;
   const byTime =
     input.elapsedMs === null || input.estimateMs === null || input.estimateMs <= 0

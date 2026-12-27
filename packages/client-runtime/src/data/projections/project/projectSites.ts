@@ -1,11 +1,12 @@
 /**
  * `project.sites`: a project's places on its menu row, the one tag that speaks only when a place is
  * not calm. It says one thing, the highest of: Production down; a place that did not come up; a
- * Stage missing a value; a Stage deploy or release that failed; a push that needs attention or runs; a release going out or
- * Production deploying; a place coming up; a Stage deploy after a merge; a setup HQ runs. What this
- * tab watched land is the tab's own (`headingLanding`) and speaks only where the tag is calm. A
- * row whose own Work is a merged change leaves that change's Stage deploys to the Work's line, and
- * Production's failed release where HQ says that release carries the Work (`sitesBesideWork`).
+ * Stage missing a value; a Stage deploy or release that failed; a setup waiting for its maker; a
+ * push that needs attention or runs; a release going out or Production deploying; a place coming
+ * up; a Stage deploy after a merge; a setup HQ runs. What this tab watched land is the tab's own
+ * (`headingLanding`) and speaks only where the tag is calm. A row whose own Work is a merged
+ * change leaves that change's Stage deploys to the Work's line, and Production's failed release
+ * where HQ says that release carries the Work (`sitesBesideWork`).
  *
  * @module data/projections/project/projectSites
  */
@@ -155,10 +156,18 @@ const tagOf = (tone: SitesTone, word: string, sentence: string, section: string)
 const sentenceOf = (fact: string, rest: string | undefined) =>
   rest === undefined || rest.length === 0 ? fact : `${fact} · ${rest}`;
 
-/** What the tag says of each setup `projectSetup` answers. */
-const SETUP_WORDS: Readonly<Partial<Record<string, string>>> = {
-  environment: "An environment is being set up",
-  deploy_key: "Its deploy key is being set up",
+/** What the tag says of each setup `projectSetup` answers: running, and waiting for its maker. */
+const SETUP_WORDS: Readonly<
+  Partial<Record<string, { readonly going: string; readonly waiting: string }>>
+> = {
+  environment: {
+    going: "An environment is being set up",
+    waiting: "Setting up an environment stopped",
+  },
+  deploy_key: {
+    going: "Its deploy key is being set up",
+    waiting: "Setting up its deploy key stopped",
+  },
 };
 
 /** The Stage jobs a merged change speaks through, with each Stage's word. */
@@ -256,6 +265,10 @@ function placesTag(input: {
       failedRelease: true,
     };
   }
+  const stopped = input.setup.find((setup) => hqOperationOf(setup, setup.kind).kind === "waiting");
+  const stoppedWords = stopped === undefined ? undefined : SETUP_WORDS[stopped.kind];
+  if (stoppedWords !== undefined)
+    return tagOf("amber", "Setting up stopped", stoppedWords.waiting, stageKey("Stage"));
   if (git !== undefined) {
     const section = prodChip?.git !== undefined ? PRODUCTION : stageKey("Stage");
     // A push under way holds the next release (`blocked`), yet nobody has anything to do about it.
@@ -302,18 +315,16 @@ function placesTag(input: {
     };
   }
   // Each place's own setup, side by side: one says what it sets up, several how many.
-  const open = input.setup.filter((setup) => {
-    const standing = hqOperationOf(setup, setup.kind).kind;
-    return (
-      SETUP_WORDS[setup.kind] !== undefined && (standing === "going" || standing === "waiting")
-    );
-  });
+  const open = input.setup.filter(
+    (setup) =>
+      SETUP_WORDS[setup.kind] !== undefined && hqOperationOf(setup, setup.kind).kind === "going",
+  );
   const [first] = open;
   if (first === undefined) return undefined;
   const setupWords =
     open.length > 1
       ? `${open.length} places are being set up`
-      : (SETUP_WORDS[first.kind] ?? "An environment is being set up");
+      : (SETUP_WORDS[first.kind]?.going ?? "An environment is being set up");
   // Said in the same quiet dot as the Stage being made it belongs to, so the menu's mark does
   // not flip between a word and a dot as HQ's setup and the Stage's steps take turns (#1340).
   return { ...tagOf("busy", "Setting up", setupWords, stageKey("Stage")), quiet: true };
