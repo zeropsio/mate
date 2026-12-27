@@ -5191,6 +5191,27 @@ it("DSG-OPS-SLASHCLOSED: A whole write whose elements are closed with a slash (`
   expect(ops.map((op) => op.op)).toEqual(["runs", "insert"]);
 });
 
+// witness: packages/shared/src/design/ops.ts |   rsquo: 0x2019, →   rsquo: 0x2018,
+it("DSG-OPS-SAMESPELLING: Spellings HTML itself reads alike mean the same to the guard (an entity and its sign, a value with or without quotes, a style's declarations in any order and spacing, space between an svg's tags), while space between two inline elements is a change; breaks: a helper's page with a nonbreaking space as an entity is said anew whole, and what a person changed meanwhile goes", () => {
+  const alike: ReadonlyArray<readonly [string, string]> = [
+    ["<p>8&nbsp;AM</p>", "<p>8\u00a0AM</p>"],
+    ["<p>She&rsquo;s</p>", "<p>She\u2019s</p>"],
+    ["<p>She&#8217;s</p>", "<p>She\u2019s</p>"],
+    ['<x-hour state=taken sky="h9"></x-hour>', '<x-hour sky="h9" state="taken"></x-hour>'],
+    ["<div class='box'></div>", '<div class="box"></div>'],
+    ['<div style="top: 1px; --a:mix(a, b)"></div>', '<div style="--a: mix(a, b);top:1px"></div>'],
+    [
+      '<svg><path d="a"></path> <path d="b"></path></svg>',
+      '<svg><path d="a"></path><path d="b"></path></svg>',
+    ],
+  ];
+  for (const [a, b] of alike) expect(meaningOf(page(a))).toBe(meaningOf(page(b)));
+  expect(meaningOf(page("<p><b>a</b> <b>c</b></p>"))).not.toBe(
+    meaningOf(page("<p><b>a</b><b>c</b></p>")),
+  );
+  expect(meaningOf(page("<p>a &lt;b&gt;</p>"))).not.toBe(meaningOf(page("<p>a <b></p>")));
+});
+
 // witness: packages/shared/src/design/ops.ts |   let anew = innermost(missed); →   let anew = new Set([now.body]);
 it("DSG-OPS-SMALLANEW: A whole write the ops miss in two places says only the smallest element around each anew, every other thing keeping its id; breaks: two small changes in two sections say the whole page anew, and what a person changed anywhere on it goes", () => {
   const section = (name: string, gap: string) =>

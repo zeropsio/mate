@@ -4968,6 +4968,47 @@ export type FileOps = ReadonlyArray<Op> & { readonly unsaid?: string };
  */
 export const meaningOf = (text: string) =>
   text
+    // A character as an entity is that character (`&nbsp;`, `&rsquo;`, `&#8217;`); those that
+    // would make markup stay as written.
+    .replace(/&(#x[\da-f]+|#\d+|[a-z]+\d*);/giu, (whole, name: string) => {
+      const code = name.startsWith("#")
+        ? Number.parseInt(
+            name.slice(name[1] === "x" || name[1] === "X" ? 2 : 1),
+            name[1] === "x" || name[1] === "X" ? 16 : 10,
+          )
+        : NAMED_SIGNS[name];
+      return code === undefined || Number.isNaN(code) || MARKUP_SIGNS.has(code)
+        ? whole
+        : String.fromCodePoint(code);
+    })
+    // Inside a tag: a value in single quotes or none is the same value in double quotes; a style's
+    // declarations in any order and spacing are the same style.
+    .replace(/<[a-z][^>]*>/giu, (tag) =>
+      tag
+        .replace(/(\s[^\s=>/"']+)='([^']*)'/gu, '$1="$2"')
+        .replace(/(\s[^\s=>/"']+)=([^\s"'=<>`]+?)(?=\s|\/?>)/gu, '$1="$2"')
+        .replace(/ style="([^"]*)"/gu, (_, list: string) => {
+          const sorted = list
+            .split(";")
+            .map((one) =>
+              one
+                .trim()
+                .replace(/\s*:\s*/u, ":")
+                .replace(/\s+/gu, " "),
+            )
+            .filter(Boolean)
+            .toSorted()
+            .join(";");
+          return sorted === "" ? "" : ` style="${sorted}"`;
+        }),
+    )
+    // Inside an svg, outside its words, the space between tags is nothing.
+    .replace(/<svg\b[\s\S]*?<\/svg>/giu, (svg) =>
+      svg
+        .split(/(<text\b[\s\S]*?<\/text>)/iu)
+        .map((part, at) => (at % 2 === 1 ? part : part.replace(/>\s+</gu, "><")))
+        .join(""),
+    )
     // An element closed with a slash (`<br />`, an svg `<path … />`, as generators write them) is
     // the same element: a void one has no end, another an empty one.
     .replace(VOID_CLOSED, "<$1$2>")
@@ -4987,6 +5028,25 @@ export const meaningOf = (text: string) =>
     .replace(/\s+/gu, " ")
     .replace(BLOCK_TAG, "$1")
     .trim();
+/** Named entities writers use for signs, by code point; the markup's own stay as written. */
+const NAMED_SIGNS: Readonly<Record<string, number>> = {
+  nbsp: 0xa0,
+  rsquo: 0x2019,
+  lsquo: 0x2018,
+  rdquo: 0x201d,
+  ldquo: 0x201c,
+  ndash: 0x2013,
+  mdash: 0x2014,
+  hellip: 0x2026,
+  middot: 0xb7,
+  times: 0xd7,
+  copy: 0xa9,
+  reg: 0xae,
+  euro: 0x20ac,
+  deg: 0xb0,
+  thinsp: 0x2009,
+};
+const MARKUP_SIGNS = new Set([0x22, 0x26, 0x27, 0x3c, 0x3e]);
 const VOID_CLOSED =
   /<(area|base|br|col|embed|hr|img|input|link|meta|source|track|wbr)\b([^>]*?)\s*\/>/giu;
 const BLOCK_TAG =
