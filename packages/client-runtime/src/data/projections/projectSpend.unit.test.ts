@@ -97,7 +97,7 @@ it("PJ22: A project whose billing answer came only in part has unknown spend, ne
 });
 
 // witness: packages/client-runtime/src/data/projections/projectSpend.ts | const devUsd = computersUsd + state.series.tokensUsd; → const devUsd = computersUsd;
-it("PJ245: Each place's 30 days, each Stage and Production its project's compute and Dev its Mates' compute with every model token, add up to the Cost door's figure, and no place has one while the door's figure is unknown; breaks: the bands on Places add up to more or less than the Cost door, or show $0.00 to a viewer billing refuses", () => {
+it("PJ245: Each place's 30 days, each Stage and Production its project's compute and Dev its Mates' compute with every model token, add up to the Spend panel's figure, and no place has one while the panel's figure is unknown; breaks: the bands on Places add up to more or less than the Spend panel, or show $0.00 to a viewer billing refuses", () => {
   const parts = { production: ["prod"], stages: ["s1", "s2"], mates: ["m1", "m2"] };
   const compute = derive(
     spend({
@@ -112,23 +112,22 @@ it("PJ245: Each place's 30 days, each Stage and Production its project's compute
   if (compute.kind !== "read") throw new Error("every project is read");
   const series = joinSpend(compute, new Map([["2026-10-18", 2.25]]), "2026-10-18");
   const places = placeTotals(parts, compute, { kind: "loaded", series });
-  const placesUsd =
-    places === undefined
-      ? undefined
-      : Object.values(places.byProject).reduce((sum, usd) => sum + usd, places.devUsd);
   expect({
     places,
-    door: [placesUsd?.toFixed(6), series.totalUsd.toFixed(6)],
+    total: series.amount,
+    projects: compute.byProjectUsd,
     refused: placeTotals(parts, compute, { kind: "unknown" }),
   }).toEqual({
     places: {
-      devUsd: 3.75,
-      byProject: { s1: 3, s2: 3.2, prod: 14.1 },
       devCents: { total: 375, computers: 150, tokens: 225 },
-      productionUsd: 14.1,
-      stagesUsd: 6.2,
+      split: [
+        { label: "Production", amount: "$14.10" },
+        { label: "Stages", amount: "$6.20" },
+        { label: "Mates", amount: "$3.75" },
+      ],
     },
-    door: ["24.050000", "24.050000"],
+    total: "$24.05",
+    projects: { prod: 14.1, s1: 3, s2: 3.2, m1: 1.5, m2: 0 },
     refused: undefined,
   });
 });
@@ -219,6 +218,74 @@ const placeRead = (value: unknown): AccountInput =>
   committed(projectSpendScope("org", PLACE), { family: "projectSpend", id: PLACE, value });
 const readsOf = (inputs: ReadonlyArray<AccountInput>) =>
   readsOfState(inputs.reduce((state, input) => reduceAccount(state, input).state, emptyAccount));
+
+// witness: packages/client-runtime/src/data/projections/projectSpend.ts | const amount = totalUsd < 0.01 || cents === 0 ? formatUsd(usd) : formatCents(cents); → const amount = formatUsd(usd);
+it("PJ-OVERVIEW-CENTS: The amounts under Spend on Overview add up to the displayed total to the cent", () => {
+  const day = "2026-11-30";
+  const charge = (name: `zerops/${string}`, id: string) =>
+    projectSpendFamily.sampled!.decode(recordedValue(SEARCH, name))!.byProject[id]![day]!;
+  const reads = spend(
+    {
+      prod: { [day]: charge("zerops/project-spend.one-project", "project-a") },
+      stage: { [day]: charge("zerops/place-spend.by-service", PLACE) },
+    },
+    { lastDay: day },
+  );
+  const parts = { production: ["prod"], stages: ["stage"], mates: [] };
+  for (const inputs of [reads, reads.toReversed()]) {
+    const compute = derive(inputs, spendProjectIdsOf(parts));
+    if (compute.kind !== "read") throw new Error("Both projects need a billing read");
+    const series = joinSpend(compute, new Map(), day);
+    const places = placeTotals(parts, compute, { kind: "loaded", series })!;
+    expect([series.amount, ...places.split!.map((part) => part.amount)]).toEqual([
+      "$0.64",
+      "$0.03",
+      "$0.61",
+      "$0.00",
+    ]);
+  }
+});
+
+// witness: packages/client-runtime/src/data/projections/projectSpend.ts | const dev = shareCents([computersUsd, state.series.tokensUsd], cents.at(-1)); → const dev = shareCents([computersUsd, state.series.tokensUsd]);
+it("PJ-MATES-CENTS: Places divides the Mates amount from Overview between computers and tokens", () => {
+  const day = "2026-11-30";
+  const parts = { production: [], stages: ["stage"], mates: ["mate"] };
+  const compute = derive(
+    spend({ stage: { [day]: 0.036 }, mate: { [day]: 0.0358758541 } }, { lastDay: day }),
+    spendProjectIdsOf(parts),
+  );
+  if (compute.kind !== "read") throw new Error("Both projects need a billing read");
+  const series = joinSpend(compute, new Map(), day, new Set([day]));
+  const places = placeTotals(parts, compute, { kind: "loaded", series });
+  expect(places).toEqual({
+    split: [
+      { label: "Stages", amount: "$0.04" },
+      { label: "Mates", amount: "at least $0.03" },
+    ],
+    devCents: { total: 3, computers: 3, tokens: 0 },
+  });
+});
+
+// witness: packages/client-runtime/src/data/projections/projectSpend.ts | tokensAmount: sharedFigure(tokensUsd, parts[1] ?? 0, totalUsd, tokensUnpriced), → tokensAmount: formatUsd(tokensUsd),
+it("PJ-CHART-CENTS: The chart announces compute and model tokens that add up to the Spend figure", () => {
+  const day = "2026-11-30";
+  const amounts = (usd: number, tokens: number) => {
+    const series = joinSpend({ days: [day], usd: [usd] }, new Map([[day, tokens]]), day);
+    return [series.amount, series.computeAmount, series.tokensAmount];
+  };
+  expect(amounts(0.0358758541, 0.036)).toEqual(["$0.07", "$0.03", "$0.04"]);
+  expect(amounts(0.036, 0.035875854)).toEqual(["$0.07", "$0.04", "$0.03"]);
+  expect(amounts(1, 0.002)).toEqual(["$1.00", "$1.00", "<$0.01"]);
+  expect(amounts(0.194, 0.194)).toEqual(["$0.39", "$0.20", "$0.19"]);
+  expect(amounts(0.006, 0)).toEqual(["<$0.01", "<$0.01", "$0.00"]);
+  const floor = joinSpend(
+    { days: [day], usd: [0.036] },
+    new Map([[day, 0.0358]]),
+    day,
+    new Set([day]),
+  );
+  expect([floor.amount, floor.tokensAmount]).toEqual(["$0.07", "at least $0.03"]);
+});
 
 // witness: packages/client-runtime/src/data/families/projectSpend.ts | else byService[item.stackId] = (byService[item.stackId] ?? 0) + item.sumTotalPrice; → else byService[item.stackId] = item.sumTotalPrice;
 it("PJ242: A place's service costs are billing's 30 days grouped by service, named by the service owner, and add up to what billing says the place cost; breaks: a service in Places shows one day's cost, or the services of a place add up to less than its total", () => {

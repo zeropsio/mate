@@ -22,10 +22,13 @@ function shareOut(exact: ReadonlyArray<number>, total: number): Array<number> {
   return parts;
 }
 
-/** Dollars as whole cents that add up to their sum's cents, the sum rounded once. */
-export function shareCents(usd: ReadonlyArray<number>): { total: number; parts: Array<number> } {
+/** Share the displayed total, or round the sum once when this is the first split. */
+export function shareCents(
+  usd: ReadonlyArray<number>,
+  totalCents?: number,
+): { total: number; parts: Array<number> } {
   const exact = usd.map((value) => value * 100);
-  const total = Math.round(exact.reduce((sum, value) => sum + value, 0));
+  const total = totalCents ?? Math.round(exact.reduce((sum, value) => sum + value, 0));
   return { total, parts: shareOut(exact, total) };
 }
 

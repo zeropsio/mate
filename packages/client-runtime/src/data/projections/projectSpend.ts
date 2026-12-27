@@ -20,7 +20,7 @@ import {
   type UsageReportQuery,
 } from "@t3tools/contracts";
 import type { HqTaskLimitsView } from "@t3tools/shared/hqIntake";
-import { formatUsd } from "@t3tools/shared/usageFormat";
+import { formatCents, formatUsd } from "@t3tools/shared/usageFormat";
 import { isMateKind, type RoleProjectKind } from "@t3tools/shared/zeropsRoles";
 
 import {
@@ -278,6 +278,8 @@ interface SpendDayRow {
   readonly totalUsd: number;
 }
 
+const displayedCents = Symbol("displayedCents");
+
 export interface SpendSeries {
   /** Oldest first, 30 of them; missing days cost nothing. */
   readonly days: ReadonlyArray<SpendDayRow>;
@@ -288,6 +290,13 @@ export interface SpendSeries {
   /** Some tokens read have no price in HQ: the totals are a floor, said "at least". */
   readonly tokensUnpriced: boolean;
   readonly totalUsd: number;
+  /** The total's whole cents, which the places' split shares out. */
+  readonly [displayedCents]: number;
+  /** The total and its two halves in money words; the halves add up to the total to the cent. */
+  readonly amount: string;
+  readonly computeAmount: string;
+  /** Said "at least" where some tokens have no price. */
+  readonly tokensAmount: string;
   /** Every cost was read and priced, and it came to zero. */
   readonly nothingSpent: boolean;
   /** The total over the window's days. */
@@ -401,6 +410,12 @@ export function automatedSpendByMate(
   );
 }
 
+/** A figure of a shared total in words; a part under a cent, or a total under one, says "<$0.01". */
+function sharedFigure(usd: number, cents: number, totalUsd: number, atLeast = false): string {
+  const amount = totalUsd < 0.01 || cents === 0 ? formatUsd(usd) : formatCents(cents);
+  return `${atLeast ? "at least " : ""}${amount}`;
+}
+
 /** The two halves joined on the compute read's days; `null` tokens are compute alone, tokens unread. */
 export function joinSpend(
   compute: { readonly days: ReadonlyArray<SpendDay>; readonly usd: ReadonlyArray<number> },
@@ -424,10 +439,18 @@ export function joinSpend(
   const sum = (pick: (row: SpendDayRow) => number) =>
     days.reduce((total, row) => total + pick(row), 0);
   const totalUsd = sum((row) => row.totalUsd);
+  const computeUsd = sum((row) => row.computeUsd);
+  const tokensUsd = sum((row) => row.tokensUsd);
+  const { total, parts } = shareCents([computeUsd, tokensUsd]);
+  const amount = sharedFigure(totalUsd, total, totalUsd);
   return {
     days,
-    computeUsd: sum((row) => row.computeUsd),
-    tokensUsd: sum((row) => row.tokensUsd),
+    computeUsd,
+    tokensUsd,
+    [displayedCents]: total,
+    amount,
+    computeAmount: sharedFigure(computeUsd, parts[0] ?? 0, totalUsd),
+    tokensAmount: sharedFigure(tokensUsd, parts[1] ?? 0, totalUsd, tokensUnpriced),
     tokensRead: tokens !== null,
     tokensUnpriced,
     totalUsd,
@@ -499,12 +522,8 @@ export function spendProjectIdsOf({
   return [...mates, ...stages, ...production];
 }
 
-/** What each place of a project cost over the last 30 days, in dollars. */
+/** What each place cost over the last 30 days. */
 export interface PlaceTotals {
-  /** Dev: its Mates' Zerops projects with every model token, since only Mates spend tokens. */
-  readonly devUsd: number;
-  /** Each Stage's and Production's Zerops project, by its id. */
-  readonly byProject: Readonly<Record<string, number>>;
   /**
    * Dev's figure as Places says it, in whole cents: its Mates' computers and the model tokens,
    * shared once from the total by largest remainder, so the parts shown add up to the total shown,
@@ -515,17 +534,16 @@ export interface PlaceTotals {
     readonly computers: number;
     readonly tokens: number;
   };
-  /** Production's projects together, and the Stages' together: the Overview's Spend parts. */
-  readonly productionUsd: number;
-  readonly stagesUsd: number;
+  /** Where the spend went, as the Spend panel names it; none where only the Mates spent. */
+  readonly split: ReadonlyArray<{ readonly label: string; readonly amount: string }> | undefined;
 }
 
 /**
  * What each place of a project cost over the 30 days its Spend panel says (`spendState`), from the
- * same compute read and tokens: each Stage and Production its project's compute, Dev its Mates'
- * compute with every model token, so the places add up to the panel's figure, and each Mate its own
- * project's compute. Nothing until the panel's figure is known: a viewer billing or HQ refuses sees
- * no place's cost, never a zero.
+ * same compute read and tokens: Production's projects, the Stages', and the Mates' compute with
+ * every model token. The panel's total is shared among them once, and Places splits the Mates'
+ * share between computers and tokens, so every figure adds up to the one above it. Nothing until
+ * the panel's figure is known: a viewer billing or HQ refuses sees no place's cost, never a zero.
  */
 export function placeTotals(
   parts: SpendParts,
@@ -534,17 +552,34 @@ export function placeTotals(
 ): PlaceTotals | undefined {
   if (compute.kind !== "read" || state.kind !== "loaded") return undefined;
   const usdOf = (id: string) => compute.byProjectUsd[id] ?? 0;
-  const computersUsd = parts.mates.reduce((sum, id) => sum + usdOf(id), 0);
+  const sumUsd = (ids: ReadonlyArray<string>) => ids.reduce((sum, id) => sum + usdOf(id), 0);
+  const computersUsd = sumUsd(parts.mates);
   const devUsd = computersUsd + state.series.tokensUsd;
-  const dev = shareCents([computersUsd, state.series.tokensUsd]);
+  const named = [
+    { label: "Production", usd: sumUsd(parts.production) },
+    { label: "Stages", usd: sumUsd(parts.stages) },
+  ].filter((part) => part.usd > 0);
+  const mates = { label: "Mates", usd: devUsd };
+  const all = [...named, mates];
+  const { parts: cents } = shareCents(
+    all.map((part) => part.usd),
+    state.series[displayedCents],
+  );
+  const dev = shareCents([computersUsd, state.series.tokensUsd], cents.at(-1));
   return {
-    devUsd,
+    split:
+      named.length === 0
+        ? undefined
+        : all.map((part, at) => ({
+            label: part.label,
+            amount: sharedFigure(
+              part.usd,
+              cents[at] ?? 0,
+              state.series.totalUsd,
+              part === mates && state.series.tokensUnpriced,
+            ),
+          })),
     devCents: { total: dev.total, computers: dev.parts[0] ?? 0, tokens: dev.parts[1] ?? 0 },
-    byProject: Object.fromEntries(
-      [...parts.stages, ...parts.production].map((id) => [id, usdOf(id)]),
-    ),
-    productionUsd: parts.production.reduce((sum, id) => sum + usdOf(id), 0),
-    stagesUsd: parts.stages.reduce((sum, id) => sum + usdOf(id), 0),
   };
 }
 

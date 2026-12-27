@@ -260,7 +260,7 @@ export function SpendBars({
       </Popover>
       <div
         role="group"
-        aria-label={`Daily spend, last ${String(series.days.length)} days: compute ${formatUsd(series.computeUsd)}${series.tokensRead ? `, model tokens ${spendFigure(series.tokensUsd, series.tokensUnpriced)}` : ""}`}
+        aria-label={`Daily spend, last ${String(series.days.length)} days: compute ${series.computeAmount}${series.tokensRead ? `, model tokens ${series.tokensAmount}` : ""}`}
         className={cn(
           "relative flex items-end",
           geometry.slot === null ? "w-full" : "shrink-0",
@@ -360,8 +360,7 @@ export function useAutomatedSpend(
 }
 
 /** "$64" at the figure's size, ".30" smaller and quiet. */
-function Money({ usd }: { readonly usd: number }) {
-  const text = formatUsd(usd);
+function Money({ text }: { readonly text: string }) {
   const point = text.lastIndexOf(".");
   const whole = point === -1 ? text : text.slice(0, point);
   const cents = point === -1 ? "" : text.slice(point);
@@ -392,31 +391,6 @@ function SpendLegend({ series }: { readonly series: SpendSeries }) {
   );
 }
 
-/** One part of where the spend went, as the Spend panel names it under its bars. */
-interface SpendPart {
-  readonly label: string;
-  readonly usd: number;
-  /** It holds tokens HQ has no price for: a floor, said "at least". */
-  readonly atLeast?: boolean;
-}
-
-/**
- * Where the 30 days' spend went: production's compute, the stages', and the Mates' compute with
- * every model token, so the parts add up to the figure; none where only the Mates spent.
- */
-function spendSplit(
-  places: PlaceTotals | undefined,
-  /** The Mates' tokens hold some HQ has no price for. */
-  atLeast: boolean,
-): ReadonlyArray<SpendPart> | undefined {
-  if (places === undefined) return undefined;
-  const named: Array<SpendPart> = [];
-  if (places.productionUsd > 0) named.push({ label: "Production", usd: places.productionUsd });
-  if (places.stagesUsd > 0) named.push({ label: "Stages", usd: places.stagesUsd });
-  if (named.length === 0) return undefined;
-  return [...named, { label: "Mates", usd: places.devUsd, atLeast }];
-}
-
 /**
  * The project page's Spend panel: the 30-day figure and what it is a day, a bar a day as tall as
  * the panel leaves — each bar's tooltip the day's split, its two fills named at the label's end —
@@ -428,7 +402,7 @@ function ProjectSpendRowView({
 }: {
   readonly state: SpendState;
   /** Where it went: production, the stages, the Mates — the same projects the figure sums. */
-  readonly split?: ReadonlyArray<SpendPart> | undefined;
+  readonly split: PlaceTotals["split"];
 }) {
   if (state.kind === "unknown") return null;
   if (state.kind === "loading")
@@ -449,7 +423,7 @@ function ProjectSpendRowView({
         <>
           <p className="flex h-7 min-w-0 flex-wrap items-baseline gap-x-2">
             {series.tokensUnpriced ? <Text variant="meta">at least</Text> : null}
-            <Money usd={series.totalUsd} />
+            <Money text={series.amount} />
             <Text variant="meta">
               {spendDaily(series.averageUsd, series.days.length, series.tokensUnpriced)}
             </Text>
@@ -464,7 +438,7 @@ function ProjectSpendRowView({
                     {part.label}
                   </Text>
                   <dd className="m-0 text-body leading-5 tabular-nums text-foreground">
-                    {spendFigure(part.usd, part.atLeast === true)}
+                    {part.amount}
                   </dd>
                 </div>
               ))}
@@ -479,6 +453,5 @@ function ProjectSpendRowView({
 /** The project page's Spend panel, on the project's own read (`useProjectSpend`). */
 export function ProjectSpendRow(input: ProjectSpendInput) {
   const { state, places } = useProjectSpend(input);
-  const atLeast = state.kind === "loaded" && state.series.tokensUnpriced;
-  return <ProjectSpendRowView split={spendSplit(places, atLeast)} state={state} />;
+  return <ProjectSpendRowView split={places?.split} state={state} />;
 }
