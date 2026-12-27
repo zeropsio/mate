@@ -57,6 +57,7 @@ import {
   clashReviewer,
   clashTurn,
   copyStanding,
+  draftClashes,
   publicationRefusalOf,
 } from "./workStep.ts";
 
@@ -378,8 +379,8 @@ export function changeSheetVerdict(
   const missed = missedMergeOf(change, changeSide, reader);
   const missedNotes =
     missed === undefined ? [] : [[missed.pressed, missed.why].filter(Boolean).join(" ")];
-  // Several repositories: in which it clashes.
-  const { clashes } = copyStanding(change);
+  // Several repositories: in which it clashes. At any other moment than its accepted version's clash, its Draft's alone.
+  const clashes = cell === "C8" ? copyStanding(change).clashes : draftClashes(change);
   const clashIn = reposToldApart(clashes ?? [], change.repos);
   const clashWords = `It clashes with the merged code${clashIn === undefined ? "" : ` in ${clashIn}`}.`;
   // Whose turn the clash is, as HQ's next move says it: its Mate's, or the people asked to review.

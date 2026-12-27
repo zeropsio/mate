@@ -224,37 +224,38 @@ it("MN-SHEETCLASH: A Draft that clashes with the merged code says so in its shee
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/work/changeSheetWords.ts | clashes === undefined || cell === "C8" → clashes === undefined || changeSide?.kind === "conflict"
-it("MN-SHEETBOTH: A newer Draft that clashes over an accepted version that clashes too says so in its sheet, and that its Mate has yet to pick it up; breaks: a person opens it and reads only Ready to accept", () => {
-  const change = Schema.decodeUnknownSync(HqChange)({
-    ...changeNoticeLiterals.accepted,
-    revision: { heads: { web: "a".repeat(40) }, text: "draft-text", state: "ready" },
-    next: { who: "mate", move: "merge-main" },
-    standing: {
-      change: { kind: "conflict", repo: "web", repos: ["web"], notice: "taken", mateAsked: true },
-      draft: {
-        kind: "ready",
-        notice: "waiting",
-        note: CLASHES_WITH_MAIN,
-        repo: "web",
-        repos: ["web"],
+// witness: packages/client-runtime/src/zerops/work/changeSheetWords.ts | cell === "C8" ? copyStanding(change).clashes : draftClashes(change); → copyStanding(change).clashes;
+it("MN-SHEETBOTH: A newer Draft over an accepted version that clashes says its own clash alone in its sheet, where it clashes and that its Mate has yet to pick it up, and nothing of a clash it settled; breaks: a person opens it and reads only Ready to accept, or that a Draft ready to land clashes", () => {
+  const notesOf = (draft: object) => {
+    const change = Schema.decodeUnknownSync(HqChange)({
+      ...changeNoticeLiterals.accepted,
+      repos: ["api", "web"].map((repo) => ({ ...changeNoticeLiterals.accepted.repos[0], repo })),
+      revision: { heads: { web: "a".repeat(40) }, text: "draft-text", state: "ready" },
+      next: { who: "mate", move: "merge-main" },
+      standing: {
+        change: { kind: "conflict", repo: "api", repos: ["api"], notice: "taken", mateAsked: true },
+        draft: { kind: "ready", ...draft },
       },
-    },
-  });
-  const { body, notes } = changeSheetVerdict(change, changeReviewLook(change, undefined, true), {
-    canViewBase: true,
-    conflictCount: 0,
-    mateName: "Wren",
-    nameOf: (id: string) => id,
-    now: Date.parse("2026-01-15T08:30:00Z"),
-    clock: TEST_CLOCK,
-    parts: [],
-    viewerId: "dana",
-  });
-  expect([body, notes]).toEqual([
+    });
+    const { body, notes } = changeSheetVerdict(change, changeReviewLook(change, undefined, true), {
+      canViewBase: true,
+      conflictCount: 0,
+      mateName: "Wren",
+      nameOf: (id: string) => id,
+      now: Date.parse("2026-01-15T08:30:00Z"),
+      clock: TEST_CLOCK,
+      parts: [],
+      viewerId: "dana",
+    });
+    return [body, ...notes];
+  };
+  expect(
+    notesOf({ notice: "waiting", note: CLASHES_WITH_MAIN, repo: "web", repos: ["web"] }),
+  ).toEqual([
     "",
-    ["It clashes with the merged code. Wren brings in the merged code once it picks this up."],
+    "It clashes with the merged code in web. Wren brings in the merged code once it picks this up.",
   ]);
+  expect(notesOf({})).toEqual([""]);
 });
 
 // witness: packages/client-runtime/src/zerops/work/changeSheetWords.ts | change.work?.ask?.kind === "fix" → false

@@ -926,20 +926,18 @@ export const makeMessageWork = Effect.gen(function* () {
       // A comment's end waits until HQ took the reply, or refused it for good: once it is settled nothing posts it.
       const comment = commentOf(record.message);
       // Its person's answer that carried the work on made it theirs.
-      const said =
-        comment === undefined || run.principal.kind !== "mate"
-          ? undefined
-          : yield* engine.replyRun({ conversationId, messageId: id });
-      const reply =
-        comment === undefined || said === undefined
-          ? undefined
-          : replyWords(comment.commentId, said);
-      if (comment !== undefined && reply !== undefined) {
+      if (comment !== undefined && run.principal.kind === "mate") {
+        const said = yield* engine.replyRun({ conversationId, messageId: id });
         // From the answer's own end: a usage limit may have held the work for days.
         const answeredAt = said?.endedAt ?? record.takenAt;
         const late = (yield* Clock.currentTimeMillis) - answeredAt > TAKEN_BACK_WAIT_MS;
-        if (!(yield* linkUp) && !late) return;
-        if ((yield* postCommentReply(comment, reply)) === "open" && !late) return;
+        // Unread for now: read again at the next look.
+        if (said === undefined && !late) return;
+        const reply = said === undefined ? undefined : replyWords(comment.commentId, said);
+        if (reply !== undefined) {
+          if (!(yield* linkUp) && !late) return;
+          if ((yield* postCommentReply(comment, reply)) === "open" && !late) return;
+        }
       }
       // An ask's end carries what its agent last said, its note marked as gone to the asking Mate
       // first; an answer's carries nothing.

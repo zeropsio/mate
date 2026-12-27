@@ -44,6 +44,7 @@ import type { DraftWork } from "./turnSubject.ts";
 import {
   clashTurn,
   copyStanding,
+  draftClashes,
   previewFailedRepo,
   previewFailureReason,
   type WorkStep,
@@ -238,7 +239,9 @@ export function changeWorkProcess(
   local: ChangeWorkLocal = {},
 ): ChangeWorkMoment {
   const mergeAsking = mergeAskOf(change, presses, reader);
-  const { clashes: clashing, behind } = copyStanding(change);
+  const { clashes, behind } = copyStanding(change);
+  // A Draft ready to accept: its own clash, never the accepted version's, which it may settle.
+  const clashing = step.readyDraft === true ? draftClashes(change) : clashes;
   const clashIn = reposToldApart(clashing ?? [], change.repos);
   const movedIn = reposToldApart(behind ?? [], change.repos);
   const asked = workHold(step, change.work?.ask, {

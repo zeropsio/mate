@@ -5,6 +5,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 
 import type { Command } from "../domain/command.ts";
 import { initialState } from "../domain/state.ts";
+import type { TurnHandle } from "../bridge/spi3.ts";
 import { makeEngineStore } from "../store/EngineStore.ts";
 import {
   conversation,
@@ -56,6 +57,33 @@ const run = (n: number, trigger: string, words: string | null, ended = true) =>
           ${JSON.stringify({ text: words })}, ${n * 10 + 1}, 1, ${n})
       `;
   });
+
+/** HQ's notice of a comment, told to the Mate with `mark` on it. */
+const told = (id: string, mark: { readonly replyTo?: string }) =>
+  envelope(
+    {
+      _tag: "Send",
+      text: "A comment.",
+      told: "A comment.\n\nYour last message is posted as your reply.",
+      from: {
+        kind: "mate",
+        message: {
+          id,
+          kind: "notice",
+          about: {
+            appId: "app",
+            repo: "web",
+            number: 5,
+            branch: "lending",
+            head: "a".repeat(40),
+            commentId: "c-1",
+          },
+        },
+        ...mark,
+      },
+    },
+    { by: { kind: "mate", messageId: id, ownerUserId: "u-1" } },
+  );
 
 /** What the reads say: the message's run, its answer's words, and each follow-up run with its words. */
 const read = Effect.gen(function* () {
@@ -198,31 +226,6 @@ it.effect(
   () =>
     Effect.gen(function* () {
       const store = yield* makeEngineStore();
-      const told = (id: string, mark: { readonly replyTo?: string }) =>
-        envelope(
-          {
-            _tag: "Send",
-            text: "A comment.",
-            told: "A comment.\n\nYour last message is posted as your reply.",
-            from: {
-              kind: "mate",
-              message: {
-                id,
-                kind: "notice",
-                about: {
-                  appId: "app",
-                  repo: "web",
-                  number: 5,
-                  branch: "lending",
-                  head: "a".repeat(40),
-                  commentId: "c-1",
-                },
-              },
-              ...mark,
-            },
-          },
-          { by: { kind: "mate", messageId: id, ownerUserId: "u-1" } },
-        );
       const asked = (messageId: string) =>
         Effect.map(
           replyRun({ conversationId: conversation, messageId }),
@@ -265,6 +268,92 @@ it.effect(
       assert.isFalse(yield* alone);
       yield* item("step", "call", "mate", 13, {});
       assert.isTrue(yield* alone);
+    }).pipe(Effect.provide(engineDatabase())),
+);
+
+// witness: apps/server/src/engine/read/messageRuns.ts | WHERE filed.run_id = run.run_id → WHERE filed.run_id IS NULL
+it.effect(
+  "RS-REPLY-FILED: A turn the agent opens itself on a comment's finished work while another message is on its way, filed under the comment's run, takes that run's words out of what may stand on the change; breaks: what a background job found for the Mate's person is posted under the comment",
+  () =>
+    Effect.gen(function* () {
+      const store = yield* makeEngineStore();
+      const job = (status: "running" | "completed") =>
+        signal({
+          kind: "work-upserted",
+          work: "job",
+          origin: turn(1),
+          workKind: "shell",
+          status,
+          title: "job",
+          ...(status === "completed" ? { betweenTurns: true as const } : {}),
+        });
+      const says = (from: string, text: string) =>
+        signal({
+          kind: "item-closed",
+          turn: from as TurnHandle,
+          key: text,
+          by: { kind: "mate" },
+          body: { kind: "note", text, streaming: false, answer: false },
+        });
+      const open = opened(1) as Extract<Command, { _tag: "EffectSettled" }>;
+      const { state } = yield* drive(store, initialState(conversation), [
+        told("m-1", { replyTo: "c-1" }),
+        prepared(1),
+        {
+          ...open,
+          outcome: {
+            kind: "ok",
+            value: {
+              ...(open.outcome as { value: object }).value,
+              capabilities: { steer: false, selfTurns: true },
+            },
+          },
+        } as Command,
+        sent(1),
+        job("running"),
+        says(turn(1), "It saves the draft."),
+        ended(1),
+      ]);
+      const reply = Effect.map(
+        replyRun({ conversationId: conversation, messageId: "m-1" }),
+        (one) => [one?.lastWords, one?.alone],
+      );
+      assert.deepStrictEqual(yield* reply, ["It saves the draft.", true]);
+      yield* drive(store, state, [
+        job("completed"),
+        { _tag: "Send", text: "next" },
+        prepared(2),
+        signal({
+          kind: "turn-started",
+          turn: "x1" as TurnHandle,
+          origin: "self",
+          providerTurnId: "x1",
+          wokenBy: ["job"],
+        }),
+        says("x1", "The nightly job found two errors."),
+      ]);
+      assert.deepStrictEqual(yield* reply, ["The nightly job found two errors.", false]);
+    }).pipe(Effect.provide(engineDatabase())),
+);
+
+// witness: apps/server/src/engine/read/messageRuns.ts | '$.text'), ${" \t\n\r"}) <> '' → '$.text'), ${" \t\n\r"}) IS NOT NULL
+it.effect(
+  "RS-MESSAGE-CUTBLANK: A restart that cut a run before the first word of its answer leaves what the run after it says whole; breaks: a full answer never stands under its comment",
+  () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      yield* run(1, person(1), " \n");
+      yield* sql`
+        INSERT INTO engine_item (item_id, conversation_id, run_id, kind, state, by_json, body_json,
+          opened_seq, rev, at)
+        VALUES ('own', 'c', 'r-1', 'person', 'closed', '{"kind":"person"}',
+          ${JSON.stringify({ kind: "person", text: "…", from: { kind: "mate", message: { id: "m-1", kind: "notice" } } })},
+          9, 1, 1)
+      `;
+      yield* run(2, wake("restart-continuation"), "It saves the draft.");
+      yield* sql`UPDATE engine_run SET joins = 'r-1' WHERE run_id = 'r-2'`;
+      yield* sql`UPDATE engine_run SET end_json = '{"kind":"cut-by-restart"}' WHERE run_id = 'r-1'`;
+      assert.isTrue((yield* replyRun(find))?.alone);
     }).pipe(Effect.provide(engineDatabase())),
 );
 

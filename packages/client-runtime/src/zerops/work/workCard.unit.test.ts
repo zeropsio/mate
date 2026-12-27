@@ -3073,6 +3073,36 @@ it("WSA-BEHIND-NEWER: A change behind main whose Mate holds newer work not hande
   ).toEqual(["sam", true, ["update-merge", "update-preview"]]);
 });
 
+// witness: packages/client-runtime/src/zerops/work/changeWork.ts | step.readyDraft === true ? draftClashes(change) : clashes; → clashes;
+it("WSA-CLASHSETTLED: The card of a Draft ready to accept, over an accepted version that clashes with main, says no clash; breaks: its person reads that work which settles the clash clashes, and its sheet says it is ready", () => {
+  const listed = navigationStandingLiteral(8, "Health", {
+    standing: {
+      draft: { kind: "ready" },
+      change: { kind: "conflict", repo: "web", repos: ["web"] },
+    },
+    may: ["review", "accept"],
+    next: { who: ["dana"], move: "accept" },
+    asks: true,
+  });
+  const change = { ...listed, authorUserId: "dana" };
+  const standingReader = { mateName: "Lark", userId: "dana", person: () => "Dana" };
+  const step = changeWorkStep(change, standingReader);
+  const people = changeWorkPeople(
+    change,
+    { accept: true, merge: false, waits: step.waits },
+    standingReader,
+  );
+  const { process } = changeWorkProcess(
+    change,
+    { step, people, presses: ["accept"] },
+    { ...standingReader, mate: lark },
+  );
+  expect([step.readyDraft, process?.process === "work" ? process.clashes : process]).toEqual([
+    true,
+    undefined,
+  ]);
+});
+
 // witness: packages/client-runtime/src/zerops/work/workCard.ts |     change.step.readyDraft === true && →     (change.step.readyDraft === true || newerWork) &&
 it("WSA-NEWERBUILDING: A change HQ calls checked whose Mate repairs it under its kept Accept stays at Pull request, accepted, its fix and its check still ahead, with no Merge; breaks: the card falls back to Draft and returns once the repair is handed over, or Checked stands ticked above Merge while the repair is made", () => {
   const may = ["review", "send-back", "drop"] as const;

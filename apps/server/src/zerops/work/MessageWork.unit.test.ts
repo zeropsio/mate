@@ -200,8 +200,14 @@ it.live(
         replyTo: "c-1",
         lastWords: "One saves, one sends.",
       };
-      const walk = (run: object, statuses: ReadonlyArray<number>, reply: object = answered) =>
+      const walk = (
+        run: object,
+        statuses: ReadonlyArray<number>,
+        reply: object = answered,
+        unread = 0,
+      ) =>
         Effect.gen(function* () {
+          let reads = 0;
           const steps: Array<string> = [];
           const ended = yield* Deferred.make<void>();
           const due = yield* Queue.unbounded<unknown>();
@@ -211,7 +217,7 @@ it.live(
               message: comment,
               ownerUserId: OWNER,
               // A weekly usage limit held it.
-              takenAt: (yield* Clock.currentTimeMillis) - 3 * 24 * 60 * 60_000,
+              takenAt: (yield* Clock.currentTimeMillis) - (unread > 0 ? 0 : 3 * 24 * 60 * 60_000),
               place: {},
               attempt: 0,
               sentTo: "chat",
@@ -234,7 +240,13 @@ it.live(
               Effect.succeed({ queued: [], lastEnded: null, background: null, activeRun: null }),
             conversations: Effect.succeed({ views: [], unread: [], complete: true }),
             runOf: () => Effect.succeed(run),
-            replyRun: () => Effect.succeed(reply),
+            replyRun: () =>
+              Effect.gen(function* () {
+                reads += 1;
+                if (reads > unread) return reply;
+                yield* Queue.offer(due, { _tag: "MessagesDue", messageIds: [comment.id] });
+                return undefined;
+              }),
           };
           const answers = [...statuses];
           const http = HttpClient.make((request) =>
@@ -261,6 +273,11 @@ it.live(
         'POST https://hq.test/api/mate/changes/5/comments/c-1/reply {"body":"One saves, one sends."}';
       expect(yield* walk(completed, [503, 204])).toEqual([
         `${post} 503`,
+        `${post} 204`,
+        "EndMessage answered",
+      ]);
+      // Its answer could not be read once: the reply stays owed.
+      expect(yield* walk(completed, [204], answered, 1)).toEqual([
         `${post} 204`,
         "EndMessage answered",
       ]);

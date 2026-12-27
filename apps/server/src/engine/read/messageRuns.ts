@@ -86,19 +86,22 @@ export const messageLastWords = (find: MessageFind, carriers: ReadonlyArray<stri
  */
 const cutInAnswer = (sql: SqlClient.SqlClient) => sql`
   json_extract(run.end_json, '$.kind') IS 'cut-by-restart' AND (
-    SELECT last.kind FROM engine_item AS last
+    SELECT last.kind = 'note'
+        AND trim(json_extract(last.body_json, '$.text'), ${" \t\n\r"}) <> ''
+      FROM engine_item AS last
     WHERE last.run_id = run.run_id AND last.kind IN ('note', 'thought', 'call', 'work')
       AND json_extract(last.by_json, '$.kind') = 'mate'
     ORDER BY last.opened_seq DESC LIMIT 1
-  ) IS 'note'
+  ) IS 1
 `;
 
 /**
  * The run a comment went into, by its message's id: a follow-up on a task, or HQ's notice. It is read with those a
  * restart or a usage limit went on with by itself, and no other run made for the message, whose words may be private.
  * It says whether the last of them ended and completed, whether the words answer the comment alone and whole (nobody
- * else wrote into the runs or answered a question there, and no restart cut the answer), the comment whose reply the
- * agent was asked for, and its last words. None while no run holds it.
+ * else wrote into the runs or answered a question there, no turn the agent opened itself is filed under them, and no
+ * restart cut the answer), the comment whose reply the agent was asked for, and its last words. None while no run
+ * holds it.
  */
 export const replyRun = (find: MessageFind) =>
   Effect.gen(function* () {
@@ -141,6 +144,8 @@ export const replyRun = (find: MessageFind) =>
           SELECT 1 FROM engine_request AS request
           WHERE request.run_id = run.run_id AND request.answer_json IS NOT NULL
             AND request.kind <> 'approval'
+        ) OR EXISTS (
+          SELECT 1 FROM engine_filed_turn AS filed WHERE filed.run_id = run.run_id
         ) OR (${cutInAnswer(sql)}) AS others
       FROM engine_run AS run JOIN work ON work.run_id = run.run_id
       ORDER BY run.ordinal

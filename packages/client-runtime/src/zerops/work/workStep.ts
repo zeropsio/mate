@@ -83,6 +83,16 @@ export function previewFailureKept(change: {
   return change.previewBuild?.state === "failed" && (draft === null || draft?.kind === "failed");
 }
 
+/** The repositories in which its Draft clashes with main, by HQ's note; empty where HQ names none, none without a clash. */
+export function draftClashes(change: {
+  readonly standing?: HqChange["standing"] | undefined;
+}): ReadonlyArray<string> | undefined {
+  const draft = change.standing?.draft;
+  return draft != null && "note" in draft && draft.note === CLASHES_WITH_MAIN
+    ? sideRepos(draft)
+    : undefined;
+}
+
 /**
  * How an accepted change's Preview and Draft stand, as the address menu, the Browser and its card's
  * links say them: its Draft is newer than the accepted version where HQ stands it again, its Accept
@@ -104,15 +114,9 @@ export function copyStanding(change: {
   readonly clashes?: ReadonlyArray<string> | undefined;
 } {
   const moved = change.standing?.change;
-  const draft = change.standing?.draft;
-  const clashing =
-    moved?.kind === "conflict"
-      ? moved
-      : draft != null && "note" in draft && draft.note === CLASHES_WITH_MAIN
-        ? draft
-        : undefined;
+  const clashes = moved?.kind === "conflict" ? sideRepos(moved) : draftClashes(change);
   return {
-    ...(clashing === undefined ? {} : { clashes: sideRepos(clashing) }),
+    ...(clashes === undefined ? {} : { clashes }),
     ahead: change.standing?.draft != null,
     accepting: change.standing?.draft?.kind === "accepting",
     settled: change.state !== undefined && change.state !== "open",
