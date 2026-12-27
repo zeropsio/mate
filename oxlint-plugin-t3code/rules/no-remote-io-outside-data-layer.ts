@@ -241,6 +241,7 @@ const HQ_CLIENT_VERBS = [
   "proposalDecisions",
   "decideProposal",
   "recordReveal",
+  "recordVaultChange",
 ] as const;
 
 /** The Zerops API's resource modules whose exports are calls over the client's `door`. */

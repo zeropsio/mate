@@ -9,6 +9,7 @@ import * as Effect from "effect/Effect";
 
 import type { ZeropsVariableWrite } from "../../../zerops/api/variables.ts";
 import { ZeropsWriteNotSent } from "../../../zerops/errors.ts";
+import { HqError } from "../../../zerops/hq/client.ts";
 import type { StreamFault } from "../../streamMachine.ts";
 import type { UncertainAcceptance } from "../coordinator.ts";
 import type { IntentOf } from "../kind.ts";
@@ -33,6 +34,9 @@ export interface VaultPlatform {
   /** The vault this write goes to changed unseen: what shows it reads it again. */
   readonly vaultOvertaken: () => void;
 }
+
+/** Has HQ record that the person changes the project's Vault; resolves once HQ kept the record. */
+export type VaultReceipt = (orgId: string, projectId: string) => Promise<void>;
 
 /**
  * Refuses, before anything is sent, a write over a value somebody wrote or removed since the
@@ -61,6 +65,23 @@ async function stillAsShown(platform: VaultPlatform, intent: IntentOf<"vault-wri
         ? `Somebody removed ${write.key} meanwhile, so nothing was saved.`
         : `Somebody changed ${write.key} meanwhile, so nothing was saved. Check it and change it again.`,
   });
+}
+
+/**
+ * HQ's record of the change, kept before Zerops is asked for it: a browser closed after the save
+ * would leave a change nobody can find. Nothing recorded, nothing sent.
+ */
+async function recorded(receipt: VaultReceipt, intent: IntentOf<"vault-write">) {
+  try {
+    await receipt(intent.orgId, intent.projectId);
+  } catch (cause) {
+    throw new ZeropsWriteNotSent({
+      message:
+        cause instanceof HqError && cause.status === 403
+          ? "HQ does not let you change this Vault, so nothing was saved."
+          : "Couldn't record this change in Activity, so nothing was saved. Try again.",
+    });
+  }
 }
 
 /** The send a vault write is. */
@@ -119,10 +140,11 @@ function withoutValue(
     : fault;
 }
 
-export function vaultWriteExecutor(platform: VaultPlatform) {
+export function vaultWriteExecutor(platform: VaultPlatform, receipt: VaultReceipt) {
   return (requestId: string, intent: IntentOf<"vault-write">) =>
     verb(async () => {
       await stillAsShown(platform, intent);
+      await recorded(receipt, intent);
       return sendOf(platform, intent)();
     }).pipe(
       Effect.mapError((fault) => withoutValue(fault, intent)),

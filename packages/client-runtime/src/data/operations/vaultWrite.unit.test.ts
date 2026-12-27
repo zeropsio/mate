@@ -10,9 +10,14 @@ import type { AccountInput, Row } from "../reducer.ts";
 import type { AccountStore } from "../store.ts";
 import { holdStandingDemands } from "./standing.ts";
 import { ZeropsApiError } from "../../zerops/errors.ts";
+import { HqError } from "../../zerops/hq/client.ts";
 import type { IntentOf } from "./kind.ts";
 import { hidesValue } from "./vaultWrite.ts";
-import { vaultWriteExecutor, type VaultPlatform } from "./executors/vaultWrites.ts";
+import {
+  vaultWriteExecutor,
+  type VaultPlatform,
+  type VaultReceipt,
+} from "./executors/vaultWrites.ts";
 
 const SHARED = { kind: "shared" } as const;
 const APP = { kind: "service", serviceId: "s1" } as const;
@@ -38,6 +43,7 @@ function operationsOf(
   store: AccountStore,
   answer: () => Promise<{ processId: string | undefined }>,
   standing: () => Promise<string | null | undefined> = async () => null,
+  receipt: VaultReceipt = async () => undefined,
 ) {
   const calls: Array<readonly [string, ...unknown[]]> = [];
   const again: Array<unknown> = [];
@@ -57,7 +63,11 @@ function operationsOf(
     variableWrittenAt: standing,
     vaultOvertaken: () => void again.push("read again"),
   };
-  return { operations: zeropsOperations(store, vaultWriteExecutor(platform)), calls, again };
+  return {
+    operations: zeropsOperations(store, vaultWriteExecutor(platform, receipt)),
+    calls,
+    again,
+  };
 }
 
 // witness: packages/client-runtime/src/data/operations/executors/vaultWrites.ts | platform.updateServiceVariable(write.id, body) → platform.updateProjectVariable(write.id, body)
@@ -208,6 +218,57 @@ it.effect(
         [0, 0, unread],
       ];
       expect(table).toEqual([...told, ...told]);
+    }),
+);
+
+// witness: packages/client-runtime/src/data/operations/executors/vaultWrites.ts | await recorded(receipt, intent); → void recorded(receipt, intent).catch(() => undefined);
+it.effect(
+  "OP-VAULTRECEIPT: HQ records whose change it is, naming the project alone, before Zerops is asked for it, and a change HQ did not record is not sent; breaks: a browser closed after the save leaves a changed value nobody can trace",
+  () =>
+    Effect.gen(function* () {
+      const saved = Effect.fnUntraced(function* (refusal?: Error) {
+        const store = account();
+        const kept: unknown[] = [];
+        const { operations, calls } = operationsOf(
+          store,
+          async () => {
+            kept.push("sent");
+            return { processId: "proc" };
+          },
+          undefined,
+          async (...of) => {
+            await Promise.resolve();
+            if (refusal !== undefined) throw refusal;
+            kept.push(of);
+          },
+        );
+        yield* operations.submit(ADD_SHARED);
+        const progress = progressOf(store);
+        return {
+          kept,
+          sent: calls.length,
+          said: progress !== undefined && "reason" in progress ? progress.reason : undefined,
+        };
+      });
+      expect([
+        yield* saved(),
+        yield* saved(new Error("offline")),
+        yield* saved(
+          new HqError({ kind: "refused", code: "forbidden", status: 403, message: "No." }),
+        ),
+      ]).toEqual([
+        { kept: [[ORG, "p1"], "sent"], sent: 1, said: undefined },
+        {
+          kept: [],
+          sent: 0,
+          said: "Couldn't record this change in Activity, so nothing was saved. Try again.",
+        },
+        {
+          kept: [],
+          sent: 0,
+          said: "HQ does not let you change this Vault, so nothing was saved.",
+        },
+      ]);
     }),
 );
 

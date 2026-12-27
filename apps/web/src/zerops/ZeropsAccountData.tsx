@@ -226,6 +226,11 @@ export function ZeropsAccountData({ children }: { readonly children: ReactNode }
         revalidate: (orgId, demand) => {
           if (registry.get(accountReadsAtom)?.orgId === orgId) observation.revalidate(demand);
         },
+        vaultReceipt: async (orgId, projectId) => {
+          const hq = hqWritesOf(orgId);
+          if (hq === null) throw new Error("No HQ of this organization is open to record it.");
+          await hq.recordVaultChange(projectId);
+        },
       }),
     });
     byClient.set(client, wired);

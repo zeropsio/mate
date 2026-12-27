@@ -17,6 +17,7 @@ function executorFor(client: ZeropsApiClient, store: AccountStore, active: () =>
     readDetail: async () => false,
     demandDetail: () => () => undefined,
     revalidate: () => undefined,
+    vaultReceipt: async () => undefined,
   });
 }
 

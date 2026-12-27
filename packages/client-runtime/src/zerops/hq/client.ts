@@ -939,6 +939,8 @@ export interface HqApi {
   readonly decideProposal: HqChiefCalls["decideProposal"];
   /** Records that the person was shown a hidden value (`chief.ts`). */
   readonly recordReveal: HqChiefCalls["recordReveal"];
+  /** Records that the person changes a project's Vault (`chief.ts`). */
+  readonly recordVaultChange: HqChiefCalls["recordVaultChange"];
   /** What HQ offers the viewer on each Vault id named (`chief.ts`). */
   readonly vaultOffers: HqChiefCalls["vaultOffers"];
   readonly setAutoUpdatePolicy: (enabled: boolean) => Promise<HqAutoUpdatePolicy>;

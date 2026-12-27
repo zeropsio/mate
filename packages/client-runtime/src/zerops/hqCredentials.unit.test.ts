@@ -55,6 +55,7 @@ const SESSION_ONLY: ReadonlyArray<(api: HqApi) => Promise<unknown> | undefined> 
   (api) => api.revokeGitCredential("app-1", "c1"),
   (api) => api.deleteAccessChange("op-1"),
   (api) => api.recordReveal({ projectId: "p1", service: "db", key: "PASSWORD" }),
+  (api) => api.recordVaultChange("p1"),
 ];
 
 // witness: packages/client-runtime/src/zerops/hq/chief.ts | if (status !== 204) → if (false)
@@ -103,7 +104,7 @@ it("ZV99: HQ's door, creating or deleting a birth, a Mate's hand-over, a Continu
       if (path === "/api/door")
         return answer(200, { session: "session-1", expiresAt: "2099-01-01T00:00:00.000Z" });
       if (path === "/api/structure") return answer(200, { apps: [], ungrouped: [] });
-      if (path === "/api/reveals") return answer(204, null);
+      if (path === "/api/reveals" || path === "/api/vault/changes") return answer(204, null);
       return answer(201, {});
     },
   });

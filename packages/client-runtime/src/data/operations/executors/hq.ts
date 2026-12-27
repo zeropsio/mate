@@ -124,6 +124,7 @@ export type HqWrites = Pick<
   | "setDropDeletesBranch"
   | "setOutsideProduction"
   | "recordReveal"
+  | "recordVaultChange"
   | "startConnect"
   | "startFollows"
   | "unfollowRepoUpstream"

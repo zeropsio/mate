@@ -49,7 +49,12 @@ import { startProjectExecutor } from "./projectWrites.ts";
 import { deleteServiceExecutor, enableSubdomainAccessExecutor } from "./serviceWrites.ts";
 import { cancelBuildExecutor } from "./pipelineWrites.ts";
 import { addressWritesExecutor, type AddressPlatform } from "./addressWrites.ts";
-import { serviceRestartExecutor, vaultWriteExecutor, type VaultPlatform } from "./vaultWrites.ts";
+import {
+  serviceRestartExecutor,
+  vaultWriteExecutor,
+  type VaultPlatform,
+  type VaultReceipt,
+} from "./vaultWrites.ts";
 
 /** A service's and a project's lifecycle calls as the admitted client takes them. */
 type ServiceLifecycle = {
@@ -73,6 +78,7 @@ export function makeZeropsExecutor(input: {
   readonly demandDetail: (demand: DetailDemand) => () => void;
   /** Our successful write invalidates its organization's sampled detail. */
   readonly revalidate: (orgId: string, demand: DetailDemand) => void;
+  readonly vaultReceipt: VaultReceipt;
 }): OperationExecutor & {
   /**
    * Asks Zerops for the project's newest processes again and holds them until the returned
@@ -100,7 +106,7 @@ export function makeZeropsExecutor(input: {
     const startAll = startProjectExecutor({
       startProject: (projectId) => client.startProject(projectId),
     });
-    const vault = vaultWriteExecutor(client);
+    const vault = vaultWriteExecutor(client, input.vaultReceipt);
     const restartOne = serviceRestartExecutor({
       restartService: (serviceId) => client.restartService(serviceId),
     });

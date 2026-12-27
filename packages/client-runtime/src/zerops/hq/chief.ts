@@ -89,6 +89,8 @@ export interface HqChiefCalls {
   ) => Promise<HqProposalDecision>;
   /** Records that the person was shown a hidden value; resolves once HQ kept the record. */
   readonly recordReveal: (reveal: HqRevealRecord) => Promise<void>;
+  /** Records that the person changes the project's Vault, naming no value; resolves once HQ kept it. */
+  readonly recordVaultChange: (projectId: string) => Promise<void>;
   /** HQ's offers for each id of `editable`, which maps a Vault id to its editability. */
   readonly vaultOffers: (
     projectId: string,
@@ -111,6 +113,12 @@ export function makeChiefCalls({ authorized, decoded }: HqChiefTransport): HqChi
   const readDecisions = decoded(DecisionsAnswer, "Chief's decisions");
   const readDecision = decoded(HqProposalDecision, "a decision on a proposal");
   const readOffers = decoded(VaultOffersAnswer, "the Vault's offers");
+  /** Only HQ's `204` is a receipt: a page some proxy answers in its place is `200` too. */
+  const receipt = async (path: string, body: object) => {
+    const { status } = await authorized(path, { method: "POST", body: JSON.stringify(body) }, true);
+    if (status !== 204)
+      throw new Error(`POST ${path} answered ${status} instead of 204: nothing recorded`);
+  };
   return {
     setChief: async (projectId) =>
       readRegistration(
@@ -145,16 +153,8 @@ export function makeChiefCalls({ authorized, decoded }: HqChiefTransport): HqChi
           true,
         ),
       ),
-    recordReveal: async (reveal) => {
-      const { status } = await authorized(
-        "/api/reveals",
-        { method: "POST", body: JSON.stringify(reveal) },
-        true,
-      );
-      // Only HQ's `204` is the receipt: a page some proxy answers in its place is `200` too.
-      if (status !== 204)
-        throw new Error(`POST /api/reveals answered ${status} instead of 204: nothing recorded`);
-    },
+    recordReveal: (reveal) => receipt("/api/reveals", reveal),
+    recordVaultChange: (projectId) => receipt("/api/vault/changes", { projectId }),
     vaultOffers: async (projectId, editable, signal) => {
       const entries = Object.entries(editable);
       const batches: Array<Record<string, boolean>> = [];
