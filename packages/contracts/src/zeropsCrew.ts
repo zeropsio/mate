@@ -463,6 +463,11 @@ export const CrewTask = Schema.Struct({
    */
   reviewing: Schema.optionalKey(Schema.Array(CrewHandle)),
   /**
+   * A built piece its lead judges, also early beside its reviewers: whether the lead's turn running
+   * now is about it. Absent for any other piece, and from an older server.
+   */
+  leadAtIt: Schema.optionalKey(Schema.Boolean),
+  /**
    * A review piece: the piece it reviews. It is done (`reviewed`) once its reviewer reports, and
    * nobody lands it: its `verdict` moves that piece. Absent for any other piece.
    */

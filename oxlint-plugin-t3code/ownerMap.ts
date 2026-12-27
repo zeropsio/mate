@@ -2625,9 +2625,16 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
   {
     concept: "a built piece's Accept that waits",
     owner: [`${RUNTIME}/crew/builderWork.ts`],
-    answer: ["crewAcceptWaits", "CrewAcceptWaits"],
+    answer: ["crewAcceptWaits"],
     derive: [],
     read: "`crewAcceptWaits` from `@t3tools/client-runtime/zerops/crew/builderWork`: the piece's sheet and its builder's card hold Accept by it",
+  },
+  {
+    concept: "who judges a crew's built piece, and whether they are at it now",
+    owner: [`${RUNTIME}/crew/crewReview.ts`],
+    answer: ["crewPieceReview", "CrewPieceReview"],
+    derive: [],
+    read: "`crewPieceReview` from `@t3tools/client-runtime/zerops/crew/crewReview`: every row, card, sheet and menu line that says a piece is under review reads its words and its ring there",
   },
   {
     concept: "work that goes with a removed crewmate",

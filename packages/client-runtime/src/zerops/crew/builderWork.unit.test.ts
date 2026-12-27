@@ -29,9 +29,10 @@ const piece = (id: string, state: CrewTask["state"], direct = true): CrewTask =>
 
 /** The crew of a handed piece, its run at `state`, whose pieces the person or the lead lets in. */
 const crewAt = (state: CrewRun["state"], landing: "lead" | "person" = "person") => ({
-  run: { state, options: { stopAtUsagePercent: null, landing, devGrant: false } },
+  run: { ...fixture.run!, state, options: { stopAtUsagePercent: null, landing, devGrant: false } },
   crewmates: fixture.crewmates,
   attention: [],
+  board: { ...fixture.board, tasks: [] },
 });
 
 // witness: packages/client-runtime/src/zerops/crew/builderWork.ts | if (carried === undefined && CREW_FINISHED_TASK_STATES.has(task.state)) return []; → if (carried === undefined && task.state === "discarded") return [];
@@ -235,21 +236,24 @@ it("CA54: The Draft that carries a builder's own piece is the Mate's one open Dr
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/crew/builderWork.ts |   if (reviewing.length > 0) return { kind: "reviewing", names: reviewing.map(nameOf) }; →   if (reviewing.length > 1) return { kind: "reviewing", names: reviewing.map(nameOf) };
+// witness: packages/client-runtime/src/zerops/crew/builderWork.ts | if ((task.reviewing ?? []).length > 0) → if ((task.reviewing ?? []).length > 1)
 it("CA-ACCEPTWAITS: A built piece's Accept waits while its reviewers judge it, naming them, and while its builder's turn runs, naming the builder, and is free otherwise, as the Mate refuses it in both; breaks: the sheet offers Accept that the Mate refuses with a bare handle, and the person's press only fails", () => {
-  const crewmates = [
-    { handle: "backend", name: "Backend", working: false },
-    { handle: "theo", name: "Theo", working: false },
-  ];
-  const working = crewmates.map((row) => ({ ...row, working: row.handle === "backend" }));
-  expect([
-    crewAcceptWaits({ owner: "backend", reviewing: ["theo"] }, crewmates),
-    crewAcceptWaits({ owner: "backend" }, working),
-    crewAcceptWaits({ owner: "backend", reviewing: [] }, crewmates),
-  ]).toEqual([{ kind: "reviewing", names: ["Theo"] }, { kind: "working", name: "Backend" }, null]);
+  const built = piece("task-1", "review", false);
+  const waits = (reviewing: ReadonlyArray<string>, working: ReadonlyArray<string>) =>
+    crewAcceptWaits(
+      { ...built, reviewing: [...reviewing] },
+      crewAt("running"),
+      new Set(working),
+      "Wren",
+    );
+  expect([waits(["frontend"], []), waits([], [builder.handle]), waits([], [])]).toEqual([
+    "Frontend is reviewing it",
+    "Backend is working on it",
+    null,
+  ]);
 });
 
-// witness: packages/client-runtime/src/zerops/crew/builderWork.ts |     run.options.landing === "lead" && →     run.options.landing !== "lead" &&
+// witness: packages/client-runtime/src/zerops/crew/crewPieceStands.ts |     run.options.landing === "lead" && →     run.options.landing !== "lead" &&
 it("CA-LEADJUDGES: A built piece is its lead's to judge, said by name, while its run is on and gives its reviews to the lead, until the Mate passes it on to the person; a reviewer who has it comes first; it is the person's where the person lands pieces, once its run stands, and once it is ready or waits on their edits; breaks: a builder's card asks the owner to accept a piece the lead is looking at, or a piece the lead left unattended is offered to nobody", () => {
   const lead = fixture.crewmates.find((crewmate) => crewmate.kind === "lead")!;
   const built = piece("task-1", "review", false);
@@ -267,7 +271,11 @@ it("CA-LEADJUDGES: A built piece is its lead's to judge, said by name, while its
   const leads = crewAt("running", "lead");
   const passedOn = (taskId: string) => ({
     ...leads,
-    attention: [{ kind: "review-wait" as const, taskId }],
+    attention: fixture.attention.slice(0, 1).map((need) => ({
+      ...need,
+      kind: "review-wait" as const,
+      taskId,
+    })),
   });
   expect([judge(built, leads), judge(built, passedOn("task-2"))]).toEqual([
     lead.displayName,
@@ -278,10 +286,15 @@ it("CA-LEADJUDGES: A built piece is its lead's to judge, said by name, while its
     judge(built, passedOn("task-1")),
     judge(built, crewAt("running")),
     judge(built, crewAt("paused", "lead")),
+    judge({ ...built, standing: "lead-reviews", leadAtIt: false }, crewAt("paused", "lead")),
     judge(built, null),
     judge(piece("task-1", "ready", false), leads),
     judge(piece("task-1", "waiting-on-you", false), leads),
-  ]).toEqual([undefined, undefined, undefined, undefined, undefined, undefined]);
+  ]).toEqual([undefined, undefined, undefined, undefined, undefined, undefined, undefined]);
+  // Its turn on the piece still ends in a paused run.
+  expect(
+    judge({ ...built, standing: "lead-reviews", leadAtIt: true }, crewAt("paused", "lead")),
+  ).toBe(lead.displayName);
 });
 
 // witness: packages/client-runtime/src/zerops/crew/builderWork.ts |   return moment === "building" && input.working === false ? "next-turn" : moment; →   return moment;

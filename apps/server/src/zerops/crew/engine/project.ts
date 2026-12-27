@@ -70,7 +70,9 @@ import {
   leadOf,
   loginHold,
   membersInOrder,
+  earlyReviewKey,
   questionKey,
+  reviewKey,
   runLands,
   runningRun,
   reviewUnderWay,
@@ -192,6 +194,15 @@ const laneState = (
   return { state: "ready", detail: null };
 };
 
+/** The lead's turn running now is the one it was woken into for `task`. */
+const leadServes = (state: CrewState, task: TaskRecord): boolean =>
+  state.lead.serving?.taskId === task.id && leadOf(state)?.active != null;
+
+/** That turn is for its review of the version built now, early or not; not to hear of its progress. */
+const leadJudgesNow = (state: CrewState, task: TaskRecord): boolean =>
+  leadServes(state, task) &&
+  [reviewKey(task), earlyReviewKey(task)].includes(state.lead.serving?.key ?? "");
+
 const toTask = (
   state: CrewState,
   task: TaskRecord,
@@ -199,13 +210,14 @@ const toTask = (
   held?: ReadonlyArray<string>,
 ): CrewTask => {
   const stats = state.members[task.owner]?.lane?.stats ?? null;
+  const standing = pieceStands(state, task, needs, held);
   return {
     id: task.id,
     number: task.number,
     title: task.title,
     owner: task.owner,
     state: shownStateOf(task),
-    standing: pieceStands(state, task, needs, held),
+    standing,
     source: task.source,
     createdBy: task.createdBy,
     createdAt: iso(task.createdAt),
@@ -269,6 +281,9 @@ const toTask = (
         }),
     ...(task.state === "review" && builtReviewOf(state, task) === "readers"
       ? { reviewing: [...new Set(reviewsUnderWay(state, task).map((review) => review.owner))] }
+      : {}),
+    ...(task.state === "review" && (standing === "lead-reviews" || leadJudgesNow(state, task))
+      ? { leadAtIt: leadJudgesNow(state, task) }
       : {}),
   };
 };
@@ -405,13 +420,10 @@ const taskAttention = (
         : row("stalled", { text: stopped.why, at: iso(stopped.since) });
     }
     case "review": {
-      const lead = leadOf(state);
-      const reviewing =
-        state.lead.serving?.taskId === task.id && lead !== undefined && lead.active !== null;
       // The lead waits for a review it planned (`reviewUnderWay`): that review's own row says what
       // holds it (its question to you, its plan to start), never a second need here.
       // In a run its lead judges it in its turn, however long that takes (`reviewWithLead`).
-      return reviewing ||
+      return leadServes(state, task) ||
         reviewWithLead(state, task) ||
         reviewUnderWay(state, task) ||
         nowMs - task.updatedAt < UNATTENDED_MS

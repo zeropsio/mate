@@ -4,17 +4,17 @@
  * neither: only here is a standing told from its piece's state, and its count, where it sends none,
  * is not known.
  */
-import type {
-  CrewAttention,
-  CrewPieceStands,
-  CrewRun,
-  CrewSnapshot,
-  CrewTask,
+import {
+  CREW_NO_CODE_TASK_STATES,
+  type CrewAttention,
+  type CrewPieceStands,
+  type CrewRun,
+  type CrewSnapshot,
+  type CrewTask,
 } from "@t3tools/contracts";
 
 import { crewOffPlan } from "@t3tools/shared/crewPieces";
 
-import { crewAcceptWaits, crewLeadJudges } from "./builderWork.ts";
 import { CREW_BROKE_WORDS } from "./phrases.ts";
 
 /** What an older Mate's frame leaves to tell a piece's standing by. */
@@ -58,8 +58,7 @@ function standsOfOlder(task: CrewTask, { needs, run, working }: CrewStandsBy): C
     case "waiting-on-you":
     case "review":
     case "ready": {
-      const builder = { handle: task.owner, name: task.owner, working: works };
-      if (crewAcceptWaits(task, [builder]) !== null) return "checking";
+      if ((task.reviewing ?? []).length > 0 || works) return "checking";
       if (crewLeadJudges(task, run, needs)) return "lead-reviews";
       if (at === "waiting-on-you") return "review";
       const itself =
@@ -73,6 +72,25 @@ function standsOfOlder(task: CrewTask, { needs, run, working }: CrewStandsBy): C
     default:
       return "checking";
   }
+}
+
+/**
+ * Whether a built piece is its lead's to judge, so its Accept is not asked of the person: its run is
+ * on and gives its reviews to the lead (`landing`), and the Mate has not passed it on to the person,
+ * which it does once the lead leaves it unattended (its `review-wait` row). The person may still
+ * accept it from its sheet.
+ */
+export function crewLeadJudges(
+  task: Pick<CrewTask, "id" | "state">,
+  run: Pick<CrewRun, "state" | "options"> | null,
+  attention: ReadonlyArray<Pick<CrewAttention, "kind" | "taskId">>,
+): boolean {
+  return (
+    task.state === "review" &&
+    run?.state === "running" &&
+    run.options.landing === "lead" &&
+    !attention.some((need) => need.kind === "review-wait" && need.taskId === task.id)
+  );
 }
 
 /** A run's pieces as the Mate says them. */
@@ -125,3 +143,40 @@ export function crewPieceOrdinal(
   const at = counted.indexOf(taskId);
   return at < 0 ? null : { at: at + 1, of: counted.length };
 }
+
+/** The first of the pieces `ids` names that is not in yet: what a piece waits for. */
+export const crewPieceAfter = (
+  ids: ReadonlyArray<string>,
+  tasksById: ReadonlyMap<string, CrewTask>,
+): CrewTask | undefined =>
+  ids
+    .map((id) => tasksById.get(id))
+    .find(
+      (task) =>
+        task !== undefined && task.state !== "landed" && !CREW_NO_CODE_TASK_STATES.has(task.state),
+    );
+
+/** Whose word a begun piece waits for: its crew's lead's, where its builder named no piece. */
+export const crewWordFrom = (
+  task: Pick<CrewTask, "waitsForWord">,
+  crewmates: CrewSnapshot["crewmates"],
+): CrewSnapshot["crewmates"][number] | undefined =>
+  task.waitsForWord === true ? crewmates.find((mate) => mate.kind === "lead") : undefined;
+
+/**
+ * Whom a begun piece whose crewmate has no turn waits for: who builds the piece it named, else its
+ * lead's word; `undefined` for nobody. A review never waits for the piece it reviews.
+ */
+export const crewWaitsFor = (
+  task: Pick<CrewTask, "dependsOn" | "reviews" | "waitsForWord">,
+  tasks: ReadonlyArray<CrewTask>,
+  crewmates: CrewSnapshot["crewmates"],
+): CrewSnapshot["crewmates"][number] | undefined => {
+  const after = crewPieceAfter(
+    task.dependsOn.filter((id) => id !== task.reviews),
+    new Map(tasks.map((each) => [each.id, each])),
+  );
+  return after === undefined
+    ? crewWordFrom(task, crewmates)
+    : crewmates.find((mate) => mate.handle === after.owner);
+};

@@ -637,8 +637,16 @@ export interface PieceProcess {
     | "done";
   /** Whose answer it `waits` for, or whose update it is `held` for: its Mate's, by name; absent: the person's answer. */
   readonly waitsFor?: string | undefined;
-  /** The crewmate who judges it at `review`, its Accept asked of nobody meanwhile; absent: the person's. */
-  readonly reviewer?: Pick<ProcessMate, "id" | "name" | "tint"> | undefined;
+  /**
+   * The crewmate who judges it at `review`, its Accept asked of nobody meanwhile; absent: the
+   * person's. `now`: they have a turn on it; `words`: what they are at (`crewPieceReview`).
+   */
+  readonly reviewer?:
+    | (Pick<ProcessMate, "id" | "name" | "tint"> & {
+        readonly now: boolean;
+        readonly words: string;
+      })
+    | undefined;
   readonly tookMs?: number | undefined;
 }
 

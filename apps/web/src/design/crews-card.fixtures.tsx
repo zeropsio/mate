@@ -23,7 +23,7 @@ import { Text } from "~/components/ui/text";
 import { TaskSlot } from "~/components/zerops/crew/TaskSlot";
 
 import { crewsOf } from "./app-bar.fixtures";
-import { ALL_IN, AT_WORK, CrewAtTaskStill, SMALL } from "./crew-at-task.fixtures";
+import { ALL_IN, AT_WORK, CrewAtTaskStill, REVIEW_WAITS, SMALL } from "./crew-at-task.fixtures";
 import { FRAME, run } from "./crew-task.fixtures";
 
 const nothing = () => {};
@@ -191,6 +191,7 @@ export const crewsCardScenes = {
   "crews-at-work": { card: { run: AT_WORK } },
   "crews-asks": { card: { run: run("choice") } },
   "crews-review": { card: { run: run("review") } },
+  "crews-review-waits": { card: { run: REVIEW_WAITS } },
   "crews-stopped": { card: { run: run("failed") } },
   "crews-paused": { card: { run: run("paused") } },
   "crews-planning": { card: { run: run("planning") } },

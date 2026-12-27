@@ -26,7 +26,6 @@ import { crewRunTell } from "./crewRunAsk.logic.ts";
 import {
   CREW_ROW_VERBS,
   CREW_YOUR_ROW,
-  crewAcceptWaitsWords,
   crewShowFailedWords,
 } from "@t3tools/client-runtime/zerops/crew/phrases";
 
@@ -557,7 +556,7 @@ it("AK-ENDEDROW: A crew run that ended is one row where it happened once nothing
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/crew/crewPieceStands.ts | if (crewAcceptWaits(task, [builder]) !== null) return "checking"; → if (crewAcceptWaits(task, [builder]) === undefined) return "checking";
+// witness: packages/client-runtime/src/zerops/crew/crewPieceStands.ts | if ((task.reviewing ?? []).length > 0 || works) return "checking"; → if (works) return "checking";
 it("AK-REVIEWWAITS: A crew run card offers no Accept for a built piece its reviewers still judge, as the piece's sheet holds it, and so a builder's ask for the shared dev site is what waits on the reader; breaks: the card reads 1 to review and Accept while the piece is in review, its Accept refused, and the dev-site ask has no press anywhere", () => {
   const reviewed = FIXTURE.board.tasks
     .filter((task) => task.id === "task-12" || task.id === "task-13")
@@ -654,7 +653,7 @@ it("AK-LAPSED: A crew run card says once a builder's ask to show its work on the
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts |         if (waits !== null) return crewAcceptWaitsWords(waits); →         if (waits !== null) return null;
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | return review?.words ?? null; → return null;
 it("AK-REVIEWROW: A crew run card lists and counts only the pieces of work, never a review of one, and a piece's row says who reviews it while they do and nothing once they did, the verdict being the piece's sheet's; breaks: the card lists two rows under a count of one, or its rows read Checking while the sheet names the reviewer", () => {
   const built: CrewTask = {
     ...taskOf("task-12"),
@@ -687,12 +686,50 @@ it("AK-REVIEWROW: A crew run card lists and counts only the pieces of work, neve
   ]).toEqual([
     {
       total: 1,
-      rows: [["task-built", crewAcceptWaitsWords({ kind: "reviewing", names: ["Erik"] })]],
+      rows: [["task-built", "Erik is reviewing it"]],
     },
     {
       total: 1,
       rows: [["task-built", null]],
     },
+  ]);
+});
+
+// witness: apps/web/src/components/ask/crewRunCard.logic.ts | judge: review, → judge: review === null ? null : { ...review, now: true },
+it("AK-REVIEWRING: Of the pieces one reviewer has, only the one the reviewer is at turns the ring on its face; the review that waits and those not begun show the face still; breaks: the crew's panel turns the reviewer's ring on three rows while the line above says the reviewer waits", () => {
+  const pieces = ["one", "two", "three"].map((id, index): CrewTask => ({
+    ...taskOf("task-12"),
+    id,
+    number: index + 1,
+    state: "review",
+    standing: "checking",
+    reviewing: ["erik"],
+  }));
+  const reviews = (first: CrewTask["standing"]) =>
+    pieces.map((piece, index): CrewTask => ({
+      ...taskOf("task-12"),
+      id: `review-${piece.id}`,
+      number: index + 10,
+      owner: "erik",
+      state: index === 0 ? "working" : "queued",
+      ...(index > 0
+        ? { standing: "next" as const }
+        : first === undefined
+          ? {}
+          : { standing: first }),
+      reviews: piece.id,
+    }));
+  const rows = (first: CrewTask["standing"]) =>
+    crewRunCard(
+      input(crewOn({ board: { tasks: [...pieces, ...reviews(first)] }, attention: [] })),
+    )?.pieces.map((row) => [row.judge?.handle, row.judge?.now, row.place]);
+  const rest = [
+    ["erik", false, "Waits for Erik to start"],
+    ["erik", false, "Waits for Erik to start"],
+  ];
+  expect([rows("building"), rows("asks-lead")]).toEqual([
+    [["erik", true, "Erik reviews"], ...rest],
+    [["erik", false, "Erik waits for Lead"], ...rest],
   ]);
 });
 

@@ -201,8 +201,11 @@ export interface CrewRunPiece {
   readonly who: string;
   /** Its builder is at it now: the face works. */
   readonly busy: boolean;
-  /** Who judges it while it is checked, by handle: its reviewer, or the lead; `null` where nobody does. */
-  readonly judge: string | null;
+  /**
+   * Who judges it while it is checked: its reviewer, or the lead, and whether they are at it now
+   * (`crewPieceReview`); `null` where nobody does.
+   */
+  readonly judge: { readonly handle: string; readonly now: boolean } | null;
   /** Where it stands, in a word: "Planned", "Building", "Your review", "Done". */
   readonly place: string;
   /** What it waits for, or why it stopped, past its place; `null` where the place says it all. */
@@ -1055,7 +1058,7 @@ function crewRunStandingCard(input: CrewRunCardInput): StandingCard | null {
             ? piece
             : (inPlan.find((each) => each.task.reviews === piece.task.id && needsReader(each)) ??
               piece);
-        const { place, words, waits } = pieceWords(drawn, stopped);
+        const { place, words, waits, review } = pieceWords(drawn, stopped);
         const time = crewPieceTime(piece.task, !stopped && crew?.run?.state === "running", {
           attention: crew?.attention ?? [],
           works: drawn.kind === "builds",
@@ -1073,13 +1076,7 @@ function crewRunStandingCard(input: CrewRunCardInput): StandingCard | null {
           title,
           who: drawn.task.owner,
           busy: drawn.kind === "builds",
-          judge:
-            drawn.kind !== "checking"
-              ? null
-              : (drawn.task.reviewing?.[0] ??
-                (drawn.byLead === true
-                  ? (crew?.crewmates.find((mate) => mate.kind === "lead")?.handle ?? null)
-                  : null)),
+          judge: review,
           place,
           words,
           tone:

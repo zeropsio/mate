@@ -22,11 +22,7 @@ import {
   handedPieceProcess,
   pieceDraft,
 } from "@t3tools/client-runtime/zerops/crew/builderWork";
-import {
-  CREW_PROCESS_WORDS,
-  crewAcceptWaitsWords,
-  crewTaskName,
-} from "@t3tools/client-runtime/zerops/crew/phrases";
+import { CREW_PROCESS_WORDS, crewTaskName } from "@t3tools/client-runtime/zerops/crew/phrases";
 import { STOPPED_WORD, WORK_PRESS_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import type {
   PieceProcess,
@@ -199,18 +195,18 @@ export function BuilderPieceRow({
     const card = (stopped: CrewPieceStopped | null) => (
       <HandedPieceCard
         acts={acts}
-        acceptWaits={(() => {
-          if (view === null) return null;
-          const waits = crewAcceptWaits(
-            task,
-            view.crewmates.map((row) => ({
-              handle: row.crewmate.handle,
-              name: row.crewmate.displayName,
-              working: row.working,
-            })),
-          );
-          return waits === null ? null : crewAcceptWaitsWords(waits);
-        })()}
+        acceptWaits={
+          view === null || snapshot === null
+            ? null
+            : crewAcceptWaits(
+                task,
+                snapshot,
+                new Set(
+                  view.crewmates.flatMap((row) => (row.working ? [row.crewmate.handle] : [])),
+                ),
+                mate?.name ?? MATE_FALLBACK,
+              )
+        }
         onAccept={() => void commands.send(land)}
         // The piece's builder is this conversation's: the ask is written into its composer.
         onChange={() => {
@@ -340,9 +336,9 @@ export function HandedPieceCard({
             // Whose it is, as its row on the crew's list leads; the red dot where it broke.
             <span className="relative flex">
               <MateFace
-                ring={reviewer !== undefined}
+                ring={reviewer?.now === true}
                 size={16}
-                state={reviewer === undefined ? "idle" : "working"}
+                state={reviewer?.now === true ? "working" : "idle"}
                 tint={(reviewer ?? builder).tint}
               />
               {at === "stopped" ? <Dot corner="top-end" size="sm" tone="danger" /> : null}
@@ -470,7 +466,7 @@ function pieceStands({
         ? CREW_PROCESS_WORDS.pieceGoesIn(mateName)
         : `${CREW_PROCESS_WORDS.pieceWentIn(mateName)} · ${doneAt}`;
     case "review":
-      if (reviewer !== undefined) return CREW_PROCESS_WORDS.pieceReviewing(reviewer.name);
+      if (reviewer !== undefined) return reviewer.words;
       return acceptWaits ?? CREW_PROCESS_WORDS.pieceBuilt(acts ? "you" : (owner ?? "its owner"));
   }
 }

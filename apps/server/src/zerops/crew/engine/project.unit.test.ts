@@ -14,7 +14,7 @@ import type {
   RunRecord,
   TaskRecord,
 } from "./state.ts";
-import { reviewKey } from "./state.ts";
+import { earlyReviewKey, reviewKey } from "./state.ts";
 
 const AT = Date.parse("2026-09-27T10:00:00.000Z");
 /** How long a task stands unattended before it waits on you (`UNATTENDED_MS`). */
@@ -192,6 +192,41 @@ it("CD29: A working task whose turn stopped waits on you once it has stood unatt
   expect(waits(inReview, UNATTENDED - 1)).toEqual([]);
   expect(waits(inReview, UNATTENDED)).toEqual([["review-wait:t-1", "review-wait"]]);
   expect(waits(reviewedByLead, UNATTENDED * 3)).toEqual([]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/project.ts |   [reviewKey(task), earlyReviewKey(task)].includes(state.lead.serving?.key ?? ""); →   true;
+it("CD-LEADATIT: Of two built pieces a lead judges, only the one its running turn is to judge says the lead is at it, early or not; with that turn over, or one that only hears of the piece's progress or judged its earlier version, neither does; breaks: every built piece shows the lead reviewing it at once", () => {
+  const board = {
+    ...withTasks(applied(), [
+      task("t-1", 1, { state: "review", started: true }),
+      task("t-2", 2, { state: "review", started: true }),
+    ]),
+    run: run("running"),
+  };
+  const serving = (key: string, kind: "review" | "told" = "review"): CrewState => ({
+    ...board,
+    lead: { ...board.lead, serving: { key, kind, taskId: "t-1" } },
+  });
+  const atIt = (state: CrewState) =>
+    crewSnapshotOf(state, view()).board.tasks.map((each) => each.leadAtIt);
+  const inTurn = (state: CrewState) =>
+    withMember(state, "lead", {
+      active: { runId: "lead-run", taskId: "t-1", since: AT } as never,
+    });
+  const review = reviewKey(board.tasks["t-1"]!);
+  expect([
+    atIt(inTurn(serving(review))),
+    atIt(inTurn(serving(earlyReviewKey(board.tasks["t-1"]!)))),
+    atIt(serving(review)),
+    atIt(inTurn(serving("told:t-1", "told"))),
+    atIt(inTurn(serving("review:t-1:v9"))),
+  ]).toEqual([
+    [true, false],
+    [true, false],
+    [false, false],
+    [false, false],
+    [false, false],
+  ]);
 });
 
 // witness: apps/server/src/zerops/crew/engine/project.ts | if (runningRun(state) !== undefined || heldOwner(state, task)) return undefined; → if ((wait?.on === "review" && runningRun(state) !== undefined) || heldOwner(state, task)) return undefined;

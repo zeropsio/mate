@@ -2,6 +2,7 @@
  * A crew at its task from its own side, for every page that opens the crews' card: five who build,
  * a lead and a reviewer, on a plan with pieces in every state; and a small crew of two.
  */
+import { withCrewWork } from "@t3tools/client-runtime/zerops/crew/testing/fixtures";
 import type { CrewTask, Crewmate } from "@t3tools/contracts";
 
 import { type CrewTaskCardState, stillCrew } from "~/components/ask/__fixtures__/crewTask";
@@ -23,7 +24,7 @@ const runWith = (
   rest: Partial<CrewRunCardInput> = {},
 ): CrewRunCardInput => {
   const input = run(id);
-  return { ...input, crew: { ...input.crew!, ...crew(input.crew!) }, ...rest };
+  return { ...input, crew: withCrewWork({ ...input.crew!, ...crew(input.crew!) }), ...rest };
 };
 
 const BUILDING = run("working").crew!;
@@ -102,6 +103,40 @@ export const AT_WORK = runWith(
     },
   }),
   { working: new Set(["kit", "mira", "edda", "pax", "vale"]) },
+);
+/** One reviewer has three built pieces: its first review waits for the lead, two are not begun. */
+export const REVIEW_WAITS = runWith(
+  "working",
+  () => ({
+    crewmates: SEVEN,
+    board: {
+      tasks: [
+        ...["theo", "kit", "mira"].map((owner, index) =>
+          made(
+            index + 1,
+            [
+              "Product page: every picture opens and closes again",
+              "Filters: size, colour and price in one row",
+              "Phone: the grid under a thumb",
+            ][index]!,
+            owner,
+            "review",
+            { reviewing: ["vale"], standing: "checking" },
+          ),
+        ),
+        made(4, "Stock: nobody buys what is already gone", "edda", "queued"),
+        made(5, "Prices: in the shopper's currency", "kit", "queued", { dependsOn: ["made-1"] }),
+        made(6, "Sort: by price and by what is new", "mira", "queued", { dependsOn: ["made-2"] }),
+        ...[1, 2, 3].map((n) =>
+          made(10 + n, `Review piece ${String(n)}`, "vale", n === 1 ? "blocked" : "queued", {
+            reviews: `made-${String(n)}`,
+            standing: n === 1 ? "asks-lead" : "next",
+          }),
+        ),
+      ],
+    },
+  }),
+  { working: new Set(["lead"]) },
 );
 /** Every piece in, two taken off the plan on the way: its lead brings the task to an end. */
 export const ALL_IN = runWith(

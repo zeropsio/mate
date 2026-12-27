@@ -16,10 +16,7 @@ import { crewPieceStory } from "@t3tools/client-runtime/zerops/crew/crewRunStand
 import { pieceAt } from "@t3tools/client-runtime/zerops/work/pieceProcess";
 import { crewPieceFiles } from "@t3tools/client-runtime/zerops/crew/crewPieceDiff";
 import type { GitCommitFile } from "@t3tools/shared/hqGitBrowse/commit";
-import {
-  crewAcceptWaits,
-  type CrewAcceptWaits,
-} from "@t3tools/client-runtime/zerops/crew/builderWork";
+import { crewAcceptWaits } from "@t3tools/client-runtime/zerops/crew/builderWork";
 import type { ProcessReader } from "@t3tools/client-runtime/zerops/work/processSteps";
 import {
   CREW_FINISHED_TASK_STATES,
@@ -32,7 +29,6 @@ import {
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
   CREW_PROCESS_WORDS,
-  crewAcceptWaitsWords,
   crewPossessive,
   crewReviewVerdict,
   crewShowFailedWords,
@@ -79,7 +75,7 @@ export interface CrewTaskSheet {
   /** What happened to it, oldest first. */
   readonly history: ReadonlyArray<{ readonly words: string; readonly at: string }>;
   /** Why its Accept waits (`crewAcceptWaits`): its reviewers, or its builder's turn. */
-  readonly acceptWaits: CrewAcceptWaits | null;
+  readonly acceptWaits: string | null;
   /**
    * Its reviewer's verdict, where one judged it (`crewReviewVerdict`), and the reviewer's notes: the
    * report of the review piece that judged it, folded under the verdict as "Wren's notes".
@@ -153,11 +149,9 @@ export function useCrewTaskSheet(
     })(),
     acceptWaits: crewAcceptWaits(
       task,
-      view.crewmates.map((row) => ({
-        handle: row.crewmate.handle,
-        name: row.crewmate.displayName,
-        working: row.working,
-      })),
+      snapshot,
+      new Set(view.crewmates.flatMap((row) => (row.working ? [row.crewmate.handle] : []))),
+      mateName,
     ),
     review: (() => {
       if (task.review === null) return null;
@@ -271,7 +265,7 @@ export function crewTaskSheetVerdict({
   readonly press: ReviewPress;
   readonly pressedAt: CrewTaskReviewInput["pressedAt"];
   readonly lock: CrewLock | null;
-  readonly acceptWaits: CrewAcceptWaits | null;
+  readonly acceptWaits: string | null;
   /** The name of the piece a review piece reviews (`task.reviews`); `null` for none or unknown. */
   readonly reviewsName?: string | null;
 }) {
@@ -321,7 +315,7 @@ export function crewTaskSheetVerdict({
       offered: lock === null && model.primary?.enabled === true,
     }),
     discard,
-    waits: acceptWaits === null || primary === undefined ? null : crewAcceptWaitsWords(acceptWaits),
+    waits: primary === undefined ? null : acceptWaits,
   };
 }
 

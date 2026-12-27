@@ -444,11 +444,6 @@ export const CREW_PROCESS_WORDS = {
   /** Built: it waits for its owner's Accept, the reader's ("you") or another's by name. */
   pieceBuilt: (owner: string) =>
     `Built, waits for ${owner === "you" ? "your" : `${owner}'s`} Accept`,
-  /** A reviewer of the crew has a built piece: its Accept waits on them. */
-  pieceReviewing: (reviewer: string) => `${reviewer} is reviewing it`,
-  /** The same on the piece's row, beside its title: who reviews it now. */
-  pieceReviewers: (names: ReadonlyArray<string>) =>
-    `${listWords(names)} ${oneOrMany(names.length, "reviews", "review")}`,
   /** A piece in the task's work, said on its line before when it went in, and one on its way in. */
   pieceWentIn: (mate: string) => `Went into ${crewPossessive(mate)} code`,
   pieceGoesIn: (mate: string) => `Goes into ${crewPossessive(mate)} code`,
@@ -704,16 +699,25 @@ export function crewReviewVerdict(
   };
 }
 
-/** Why a built piece's Accept waits, beside it: "Theo is reviewing it", "Pax is working on it". */
-export function crewAcceptWaitsWords(
-  waits:
-    | { readonly kind: "reviewing"; readonly names: ReadonlyArray<string> }
-    | { readonly kind: "working"; readonly name: string },
-): string {
-  return waits.kind === "reviewing"
-    ? `${listWords(waits.names)} ${oneOrMany(waits.names.length, "is", "are")} reviewing it`
-    : `${waits.name} is working on it`;
-}
+/** Who judges a built piece and what they are at (`crewPieceReview`), by the names it says. */
+export const CREW_REVIEW_WORDS = {
+  reviews: (names: ReadonlyArray<string>) =>
+    `${listWords(names)} ${oneOrMany(names.length, "reviews", "review")}`,
+  reviewing: (names: ReadonlyArray<string>) =>
+    `${listWords(names)} ${oneOrMany(names.length, "is", "are")} reviewing it`,
+  waits: (names: ReadonlyArray<string>, on: string | null) =>
+    `${listWords(names)} ${oneOrMany(names.length, "waits", "wait")} for ${on ?? "an answer"}`,
+  held: (names: ReadonlyArray<string>, mate: string) =>
+    `${listWords(names)} ${oneOrMany(names.length, "waits", "wait")} for ${crewPossessive(mate)} update`,
+  broke: (names: ReadonlyArray<string>) => `${crewPossessive(listWords(names))} review stopped`,
+  nextTurn: (names: ReadonlyArray<string>) => `Waits for ${listWords(names)}`,
+  unbegun: (names: ReadonlyArray<string>) => `Waits for ${listWords(names)} to start`,
+  notStarted: (names: ReadonlyArray<string>) =>
+    `${listWords(names)} ${oneOrMany(names.length, "hasn't", "haven't")} started reviewing it yet`,
+} as const;
+
+/** Why a built piece's Accept waits while its builder's turn runs. */
+export const crewWorkingOnWords = (name: string): string => `${name} is working on it`;
 
 /**
  * A builder's ask to show its work on the shared dev site that lapsed unanswered, and what it goes

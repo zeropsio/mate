@@ -242,7 +242,7 @@ function Crew({
 }) {
   return (
     <CrewTaskReviewView
-      acceptWaits={works ? { kind: "working", name: "Juno" } : null}
+      acceptWaits={works ? "Juno is working on it" : null}
       conflicts={conflicts}
       review={review}
       tryIt={

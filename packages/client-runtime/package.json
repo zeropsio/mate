@@ -701,6 +701,10 @@
       "types": "./src/zerops/crew/crewPieceStands.ts",
       "default": "./src/zerops/crew/crewPieceStands.ts"
     },
+    "./zerops/crew/crewReview": {
+      "types": "./src/zerops/crew/crewReview.ts",
+      "default": "./src/zerops/crew/crewReview.ts"
+    },
     "./zerops/crew/crewWork": {
       "types": "./src/zerops/crew/crewWork.ts",
       "default": "./src/zerops/crew/crewWork.ts"

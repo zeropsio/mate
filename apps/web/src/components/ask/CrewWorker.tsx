@@ -528,7 +528,7 @@ function PieceLine({
   readonly by: PiecesBy;
   readonly piece: CrewRunPiece;
   readonly builder: CrewOnCard["roster"][number] | undefined;
-  /** Who judges it now. */
+  /** Who judges it, at it now or not yet (`piece.judge`). */
   readonly judge: CrewOnCard["roster"][number] | undefined;
   readonly rests: boolean;
   readonly press: ((from: HTMLElement) => void) | null;
@@ -555,7 +555,7 @@ function PieceLine({
     builder === undefined ? null : (
       <PieceFace
         builder={(leads ? judge : undefined) ?? builder}
-        judges={leads && judge !== undefined}
+        judges={leads && judge !== undefined && piece.judge?.now === true}
         leads={leads}
         piece={piece}
         rests={rests}
@@ -756,7 +756,7 @@ export function CrewPieceList({
       <PieceLine
         by={by}
         builder={crew.roster.find((face) => face.handle === piece.who)}
-        judge={crew.roster.find((face) => face.handle === piece.judge)}
+        judge={crew.roster.find((face) => face.handle === piece.judge?.handle)}
         key={piece.id}
         onPress={onPress}
         piece={piece}

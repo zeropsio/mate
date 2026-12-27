@@ -279,7 +279,7 @@ it("CA-LEADREVIEWS: In a run its lead lands, a built piece is the lead's to judg
   const piece = task(12, "review");
   const leads = run("running", { options: { ...baseRun.options, landing: "lead" } });
   const seen = (needs: ReadonlyArray<CrewAttention>) => {
-    const snapshot = crew([piece], needs);
+    const snapshot = { ...crew([piece], needs), run: leads };
     const standing = crewRunStanding(detail(snapshot, { boardAction: () => "review" }), leads);
     const placed = standing.pieces.find((each) => each.task.id === piece.id)!;
     const { place, words } = crewRunPieceWords(
@@ -449,7 +449,7 @@ it("CA-WAITSFORBUILDER: A piece held by another builder's piece names that build
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | task.waitsForWord === true ? crewmates.find((mate) => mate.kind === "lead") : undefined; → undefined;
+// witness: packages/client-runtime/src/zerops/crew/crewPieceStands.ts | task.waitsForWord === true ? crewmates.find((mate) => mate.kind === "lead") : undefined; → undefined;
 it("CA-WAITSFORLEAD: A begun piece whose builder waits for its lead's word says it waits for the lead, by name; one whose builder is only between two turns says it started; breaks: a finished piece the lead holds back reads as started, and the crew looks stuck", () => {
   const place = (fields: Partial<CrewTask>) => {
     const piece = task(12, "working", { owner: "nobody", ...fields });

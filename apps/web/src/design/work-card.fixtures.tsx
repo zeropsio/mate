@@ -331,7 +331,13 @@ export const workCardStates = {
         wrapSlip,
         {
           ...handedPiece("review", 410_000),
-          reviewer: { id: "ines", name: "Ines", tint: "coral" },
+          reviewer: {
+            id: "ines",
+            name: "Ines",
+            tint: "coral",
+            now: true,
+            words: "Ines is reviewing it",
+          },
         },
         true,
       ),

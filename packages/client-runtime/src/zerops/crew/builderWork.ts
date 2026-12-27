@@ -13,14 +13,14 @@
 import {
   CREW_FINISHED_TASK_STATES,
   CREW_NO_CODE_TASK_STATES,
-  type CrewAttention,
-  type CrewRun,
   type CrewSnapshot,
   type CrewTask,
   type Crewmate,
 } from "@t3tools/contracts";
 import type { HqChange } from "@t3tools/shared/hqChanges";
 
+import { crewPieceReview, type CrewReviewSnapshot } from "./crewReview.ts";
+import { crewWorkingOnWords } from "./phrases.ts";
 import type {
   PieceProcess,
   ProcessMate,
@@ -266,13 +266,9 @@ export function handedPieceProcess(input: {
   readonly nowMs: number;
   /**
    * Its crew: the run, whose stop ends a piece not built yet (the Mate settles its needs too), and
-   * who judges a built one, a reviewer or the lead (`crewLeadJudges`). `null` while unread.
+   * who judges a built one, a reviewer or the lead (`crewPieceReview`). `null` while unread.
    */
-  readonly crew: {
-    readonly run: Pick<CrewRun, "state" | "options"> | null;
-    readonly crewmates: ReadonlyArray<Pick<Crewmate, "handle" | "displayName" | "tint" | "kind">>;
-    readonly attention: ReadonlyArray<Pick<CrewAttention, "kind" | "taskId">>;
-  } | null;
+  readonly crew: CrewReviewSnapshot | null;
   /** Its Mate's name, whose answer a piece asking for its copy waits for, and whose update a held one. */
   readonly mate: string;
   /** Its builder's next turn waits for the Mate's update (`Crewmate.heldForUpdate`). */
@@ -297,22 +293,30 @@ export function handedPieceProcess(input: {
         ? Date.parse(task.landedAt)
         : Number.NaN;
   const tookMs = until - started;
-  const reviewer =
-    crew === null || moment !== "review"
-      ? undefined
-      : (crew.crewmates.find((crewmate) => task.reviewing?.includes(crewmate.handle)) ??
-        (crewLeadJudges(task, crew.run, crew.attention)
-          ? crew.crewmates.find((crewmate) => crewmate.kind === "lead")
-          : undefined));
+  const review =
+    crew === null || moment !== "review" ? null : crewPieceReview(task, crew, input.mate);
+  const judge = crew?.crewmates.find((crewmate) => crewmate.handle === review?.handle);
+  // A lead is woken only while its run is on: a piece it is not at then is the owner's to accept.
+  const leftToOwner =
+    judge?.kind === "lead" && review?.now === false && crew?.run?.state !== "running";
+  const reviewer = leftToOwner ? undefined : judge;
   return {
     process: "piece",
     id: task.id,
     builder: input.builder,
     owner: input.owner,
     at: moment,
-    ...(reviewer === undefined
+    ...(review === null || reviewer === undefined
       ? {}
-      : { reviewer: { id: reviewer.handle, name: reviewer.displayName, tint: reviewer.tint } }),
+      : {
+          reviewer: {
+            id: reviewer.handle,
+            name: reviewer.displayName,
+            tint: reviewer.tint,
+            now: review.now,
+            words: review.words,
+          },
+        }),
     ...((moment === "waits" && task.waitsFor === "mate") || moment === "held"
       ? { waitsFor: input.mate }
       : {}),
@@ -321,46 +325,21 @@ export function handedPieceProcess(input: {
 }
 
 /**
- * Whether a built piece is its lead's to judge, so its Accept is not asked of the person: its run is
- * on and gives its reviews to the lead (`landing`), and the Mate has not passed it on to the person,
- * which it does once the lead leaves it unattended (its `review-wait` row). The person may still
- * accept it from its sheet.
- */
-export function crewLeadJudges(
-  task: Pick<CrewTask, "id" | "state">,
-  run: Pick<CrewRun, "state" | "options"> | null,
-  attention: ReadonlyArray<Pick<CrewAttention, "kind" | "taskId">>,
-): boolean {
-  return (
-    task.state === "review" &&
-    run?.state === "running" &&
-    run.options.landing === "lead" &&
-    !attention.some((need) => need.kind === "review-wait" && need.taskId === task.id)
-  );
-}
-
-/** Why a built piece's Accept waits: its crewmates review it, or its builder's turn runs. */
-export type CrewAcceptWaits =
-  | { readonly kind: "reviewing"; readonly names: ReadonlyArray<string> }
-  | { readonly kind: "working"; readonly name: string };
-
-/**
- * Why a built piece's Accept waits, where it does; `null` where Accept may be pressed. The Mate
- * refuses an Accept while the piece's reviewers have not judged it (`task.reviewing`) and while its
- * builder's turn runs, so nothing half-changed goes in: every Accept reads this before the press.
+ * Why a built piece's Accept waits, beside it; `null` where Accept may be pressed. The Mate refuses
+ * an Accept while the piece's reviewers have not judged it (`task.reviewing`), and while its
+ * builder's turn runs, so nothing half-changed goes in.
  */
 export function crewAcceptWaits(
-  task: Pick<CrewTask, "owner" | "reviewing">,
-  crewmates: ReadonlyArray<{
-    readonly handle: string;
-    readonly name: string;
-    readonly working: boolean;
-  }>,
-): CrewAcceptWaits | null {
-  const nameOf = (handle: string) =>
-    crewmates.find((crewmate) => crewmate.handle === handle)?.name ?? handle;
-  const reviewing = task.reviewing ?? [];
-  if (reviewing.length > 0) return { kind: "reviewing", names: reviewing.map(nameOf) };
-  const builder = crewmates.find((crewmate) => crewmate.handle === task.owner);
-  return builder?.working === true ? { kind: "working", name: builder.name } : null;
+  task: CrewTask,
+  snapshot: CrewReviewSnapshot,
+  /** Who of the crew has a turn running. */
+  working: ReadonlySet<string>,
+  mateName: string,
+): string | null {
+  if ((task.reviewing ?? []).length > 0)
+    return crewPieceReview(task, snapshot, mateName)?.words ?? null;
+  const builder = snapshot.crewmates.find((mate) => mate.handle === task.owner);
+  return builder !== undefined && working.has(builder.handle)
+    ? crewWorkingOnWords(builder.displayName)
+    : null;
 }

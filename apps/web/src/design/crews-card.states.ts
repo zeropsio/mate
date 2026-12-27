@@ -13,6 +13,11 @@ export default {
     },
     { id: "crews-asks", group: "At its task", label: "A builder asks you, its choices as presses" },
     { id: "crews-review", group: "At its task", label: "Pieces wait for your review" },
+    {
+      id: "crews-review-waits",
+      group: "At its task",
+      label: "Its reviewer has three: one waits for the lead, two not begun",
+    },
     { id: "crews-stopped", group: "At its task", label: "A piece broke: why, and its way on" },
     { id: "crews-paused", group: "At its task", label: "Paused, with Resume" },
     { id: "crews-planning", group: "At its task", label: "Its lead plans, no piece yet" },
