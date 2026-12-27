@@ -284,7 +284,7 @@ export function useAppAddresses(
     const { mateProjectId, conversationId } = source;
     const lines = inventory[mateProjectId]?.work.lines;
     const own = addresses.filter((row) => row.mate?.projectId === mateProjectId && row.open);
-    const draftHost = own.find(
+    const draftKey = own.find(
       ({ kind, change }) =>
         kind === "draft" &&
         change !== undefined &&
@@ -295,11 +295,11 @@ export function useAppAddresses(
             line.holder?.conversationId === conversationId &&
             line.change === change.number,
         ),
-    )?.host;
+    )?.key;
     return {
       kind: "conversation",
       mateProjectId,
-      ...(draftHost === undefined ? {} : { draftHost }),
+      ...(draftKey === undefined ? {} : { draftKey }),
     };
   }, [addresses, inventory, source]);
   return {

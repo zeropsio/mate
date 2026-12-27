@@ -211,6 +211,30 @@ it("ZV-DEVSITE: A conversation's browser lists its Mate's own dev copy at an add
   });
 });
 
+// witness: packages/client-runtime/src/data/projections/place/appAddresses.ts | keys.has(address.key) → keys.has(address.host)
+it("ZV-COPY-ROUTES: The browser offers the crew and dev ports once each when a domain routes to both.", () => {
+  const site = "https://shop.example";
+  for (const [own, tree] of [
+    [site, site + "/api"],
+    [site + "/api", site],
+  ] as const) {
+    const crewCopies = crewCopyAddresses(
+      identity,
+      { ...crew, routes: [{ service: "webdev", port: 3001, url: own }] },
+      undefined,
+    );
+    const devs = [own, tree].map((url) => ({ key: url, service: "webdev", url }));
+    const { browserAddresses } = placeAddressLines({
+      ...app,
+      mates: [{ ...mate, crewCopies, devs }],
+    });
+    expect(browserAddresses.map(({ kind, url }) => [kind, url])).toEqual([
+      ["crew", own],
+      ["dev", tree],
+    ]);
+  }
+});
+
 // witness: packages/client-runtime/src/zerops/addressCopies.ts | crew.routes.filter(({ service }) => service === crewmate.host) → crew.routes
 it("ZV439: A running crewmate address names its attached Draft and uses its own service's crew port. Matching another service's port opens the wrong app.", () => {
   const work = { at, lines: [{ ...joined, branch: "crew/other", change: 2 }, joined] };

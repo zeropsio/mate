@@ -18,6 +18,7 @@ import {
   type AppPlaceAddressRead,
 } from "../data/projections/place/appAddresses.ts";
 import { addressAt, addressAtUrl } from "./addressFirst.ts";
+import { draftAddress } from "./draftAddress.ts";
 import { groupFlow } from "./groupFlow.ts";
 import { deployedVersion } from "./groupRows.ts";
 import { PHASE_WORDS, PLACE_STOP } from "./phaseWords.ts";
@@ -302,8 +303,48 @@ const wren: AppAddressesInput["mates"][number] = {
   deployments: new Map([[part, appVersionId!]]),
 };
 
-// witness: packages/client-runtime/src/zerops/addressFirst.ts | return addressAt(list, new URL(url).hostname); → return addressAt(list, new URL(url).host);
-it("ZV41: A web link resolves to the listed application address with its host, whatever its path, port or scheme", () => {
+const site = "https://shop.example";
+const routed = (service: string, path: string) =>
+  appAddresses({
+    places: [{ ...stage, addresses: servedDoors([{ service, url: site + path }]) }],
+    mates: [],
+    ...unreadServices,
+  })[0]!;
+
+// witness: packages/client-runtime/src/zerops/addressFirst.ts | address.key.length > match.key.length → address.key.length < match.key.length
+it("ZV-ROUTED-LINK: A link on a shared domain names the service with the longest matching public path.", () => {
+  const web = routed("web", "/");
+  const api = routed("api", "/api");
+  for (const list of [
+    [api, web],
+    [web, api],
+  ]) {
+    expect(addressAtUrl(list, site)).toBe(web);
+    expect(addressAtUrl(list, site + "/api")).toBe(api);
+    expect(addressAtUrl(list, site + "/api/orders?limit=1#top")).toBe(api);
+    expect(addressAtUrl(list, site + "/shop?next=/api")).toBe(web);
+    expect(addressAt(list, "shop.example")).toBe(web);
+  }
+  expect(addressAtUrl([api], site)).toBeUndefined();
+  expect(addressAt([api], "shop.example")).toBeUndefined();
+});
+
+// witness: packages/client-runtime/src/zerops/draftAddress.ts | addressAtUrl(input.addresses, input.url) → addressAtUrl(input.addresses, new URL(input.url).origin)
+it("ZV-CHAT-ROUTE: A conversation link to a stopped API stays unavailable while the site on the same host runs.", () => {
+  const web = routed("web", "/");
+  const api = { ...routed("api", "/api"), answers: "stopped" as const, open: false, listed: false };
+  for (const addresses of [
+    [web, api],
+    [api, web],
+  ]) {
+    expect(
+      draftAddress({ url: site + "/api/orders", groupId: "shop", addresses, handovers: new Map() }),
+    ).toEqual({ kind: "unavailable", address: api });
+  }
+});
+
+// witness: packages/client-runtime/src/zerops/addressFirst.ts | hostname: host, pathname → host, pathname
+it("ZV41: A root route serves pages on its host regardless of the link’s port or scheme.", () => {
   const outside = {
     role: "production",
     projectId: undefined,
@@ -694,7 +735,7 @@ it("ZV556: A Stage or Production address whose routing does not serve yet answer
   expect(addressGroups(addresses).map(({ title }) => title)).toEqual([PHASE_WORDS.production]);
 });
 
-// witness: packages/client-runtime/src/zerops/addressFirst.ts | address.host === host → host.startsWith(address.host)
+// witness: packages/client-runtime/src/zerops/addressFirst.ts | address.key === key → key.startsWith(address.key)
 it("ZV420: An explicit hostname resolves only to the exact known application address.", () => {
   const addresses = appAddresses({ places: [production], mates: [], ...unreadServices });
   expect(addressAt(addresses, productionRoute.host)?.url).toBe(productionRoute.url);
@@ -703,7 +744,7 @@ it("ZV420: An explicit hostname resolves only to the exact known application add
   }
 });
 
-// witness: packages/client-runtime/src/data/projections/place/appAddresses.ts | isBrowsableUrl(url) ? new URL(url).hostname : undefined → URL.parse(url)?.hostname
+// witness: packages/client-runtime/src/zerops/addressFirst.ts | if (!isBrowsableUrl(url)) return undefined; → if (URL.parse(url) === null) return undefined;
 it("ZV421: Stage contributes an application address only when it has a public web address.", () => {
   for (const addresses of [[], servedDoors([{ ...stageRoute, url: `ftp://${stageRoute.host}` }])]) {
     const listed = appAddresses({

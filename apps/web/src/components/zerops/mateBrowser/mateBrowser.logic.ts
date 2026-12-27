@@ -5,7 +5,6 @@ import type {
   VersionsFrom,
 } from "@t3tools/client-runtime/data/projections/place";
 import {
-  addressAt,
   addressAtUrl,
   addressCopy,
   firstAddress,
@@ -37,9 +36,9 @@ const versionKey = (address: AppAddress) =>
     address.change?.number ?? null,
   ]);
 
-/** `appAddresses` names a tab by its host after its version where several share the version's name. */
-const versionLabel = ({ tab, host }: AppAddress) => {
-  const suffix = ` · ${host}`;
+/** `appAddresses` names a tab by its route after its version where several share the version's name. */
+const versionLabel = ({ tab, key }: AppAddress) => {
+  const suffix = ` · ${key}`;
   return tab.endsWith(suffix) ? tab.slice(0, -suffix.length) : tab;
 };
 
@@ -154,13 +153,13 @@ function closedAddressMessage(address: AppAddress): string {
   // Its Mate stopped, nothing of it serves or wakes until the Mate starts: said of the Mate.
   if (address.mate?.stopped === true) return `${mateStoppedWords(address.mate.name)}.`;
   if (address.answers === "stopped") return `${address.tab} is stopped.`;
-  if (address.state !== "live") return `${address.host} isn’t answering yet.`;
+  if (address.state !== "live") return `${address.key} isn’t answering yet.`;
   if (address.kind === "preview" && address.mate !== undefined) {
     const detail = address.line.slice(1).join(" · ");
     const subject = `Nothing runs on ${address.mate.name}'s Preview yet`;
     return detail === "" ? `${subject}.` : `${subject}: ${detail}.`;
   }
-  return `Nothing runs at ${address.host} yet.`;
+  return `Nothing runs at ${address.key} yet.`;
 }
 
 /**
@@ -209,7 +208,7 @@ function followedView(
 }
 
 /**
- * What the browser shows for the host it was opened on: that address, why it shows nothing (also
+ * What the browser shows for the URL it was opened on: that address, why it shows nothing (also
  * where nothing it lists runs there any more), that Production opens only in its own tab
  * (`framedPlace`), or, opened on none, the first address for where it was opened from (`firstAddress`); with none first,
  * the person picks one of the addresses its bar lists (`browserVersions`). Opened on a Draft's copy
@@ -217,16 +216,16 @@ function followedView(
  */
 export function browserView(
   addresses: ReadonlyArray<AppAddress>,
-  host: string | undefined,
+  url: string | undefined,
   read: AppAddressesRead,
   from: VersionsFrom,
   copy?: BrowserCopy,
   follow?: CopyFollow,
 ): BrowserView {
   if (read === "unavailable") return { kind: "unavailable" };
-  const explicit = host === undefined ? undefined : addressAt(addresses, host);
+  const explicit = url === undefined ? undefined : addressAtUrl(addresses, url);
   if (
-    host !== undefined &&
+    url !== undefined &&
     copy !== undefined &&
     (explicit === undefined || !servesCopy(explicit, copy))
   )
@@ -236,15 +235,30 @@ export function browserView(
       ? addressView(explicit)
       : { kind: "own-tab", target: explicit };
   const framed = addresses.filter(({ place }) => framedPlace(place));
-  const target = host === undefined ? firstAddress(framed, from) : undefined;
+  const target = url === undefined ? firstAddress(framed, from) : undefined;
   if (target !== undefined) return { kind: "target", target };
   if (read === "reading") return { kind: "reading" };
   // Every press opens beside the chat only what the browser shows (`browserShows`): a host it was
   // opened on and no longer lists, once all are read, ran something that ended (a merged change's
   // Preview), never an address of elsewhere.
-  if (host !== undefined)
-    return { kind: "closed-address", message: `Nothing runs at ${host} now.` };
+  if (url !== undefined)
+    return { kind: "closed-address", message: `Nothing runs at ${new URL(url).hostname} now.` };
   return { kind: addresses.some(({ listed }) => listed) ? "pick" : "empty" };
+}
+
+/**
+ * The page the browser shows at its address: the one it was opened on, a followed Draft's at where
+ * it runs now, else the address's own.
+ */
+export function shownPage(view: BrowserView, url: string | undefined): string | undefined {
+  if (view.kind !== "target" && view.kind !== "asleep") return undefined;
+  const { target } = view;
+  if (url === undefined) return target.url;
+  if (view.kind === "target" && view.followed === true) {
+    const page = new URL(url);
+    return new URL(`${page.pathname}${page.search}${page.hash}`, target.url).href;
+  }
+  return addressAtUrl([target], url) === undefined ? target.url : url;
 }
 
 /**

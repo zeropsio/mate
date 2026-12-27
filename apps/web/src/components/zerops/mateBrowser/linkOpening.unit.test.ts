@@ -63,7 +63,7 @@ it("MB-PRODTAB: A chat link to a page of Production opens a new tab at that page
 it("MB-COPYFOLLOW: The browser opened on a Draft's copy shows it while its host serves that copy; once the host serves another change, the same change anew, or nothing, it follows the Draft to where its part runs now, or, with nothing of it to show, keeps the Draft and says where it went; breaks: a tab opened on #8 shows #9's Draft or the pool's dev copy after the host is leased again", () => {
   const copy = { number: 8, acquiredAt, part: "appstage" };
   const application = { kind: "application" } as const;
-  expect(browserView([draft], draft.host, "ready", application, copy)).toEqual({
+  expect(browserView([draft], draft.url, "ready", application, copy)).toEqual({
     kind: "target",
     target: draft,
   });
@@ -81,14 +81,16 @@ it("MB-COPYFOLLOW: The browser opened on a Draft's copy shows it while its host 
   const nine = { ...draft, change: { number: 9, acquiredAt: "2026-12-17T11:00:00Z" } };
   const anew = { ...draft, change: { number: 8, acquiredAt: "2026-12-17T11:00:00Z" } };
   for (const now of [[nine, preview], [anew, preview], [preview]])
-    expect(browserView(now, draft.host, "ready", application, copy, follow)).toEqual({
+    expect(browserView(now, draft.url, "ready", application, copy, follow)).toEqual({
       kind: "target",
       target: preview,
       followed: true,
     });
-  expect(browserView([nine], draft.host, "ready", application, copy, { kind: "checking" })).toEqual(
-    { kind: "draft-away", number: 8, where: "checking" },
-  );
+  expect(browserView([nine], draft.url, "ready", application, copy, { kind: "checking" })).toEqual({
+    kind: "draft-away",
+    number: 8,
+    where: "checking",
+  });
 });
 
 // witness: packages/client-runtime/src/zerops/addressFirst.ts | if ((address.kind !== "draft" && address.kind !== "preview") || address.change === undefined) → if (address.kind !== "draft" || address.change === undefined)
@@ -121,7 +123,9 @@ it("MB-PREVIEWCOPY: A tile or chat link to a Draft's Preview opens the browser o
   expect(opening).toMatchObject({ kind: "browser", copy: { number: 8, part: "appstage" } });
   const copy = opening?.kind === "browser" ? opening.copy : undefined;
   const merged = { kind: "runs", url: main.url } as const;
-  expect(browserView([main], preview.host, "ready", { kind: "application" }, copy, merged)).toEqual(
-    { kind: "target", target: main, followed: true },
-  );
+  expect(browserView([main], preview.url, "ready", { kind: "application" }, copy, merged)).toEqual({
+    kind: "target",
+    target: main,
+    followed: true,
+  });
 });

@@ -26,6 +26,7 @@ import {
   placeDoors,
 } from "./place/applicationPlaces.ts";
 import { placeKind, placeAnswers, productionPlace } from "./place/index.ts";
+import { placeAddressLines } from "./place/appAddresses.ts";
 import { isOpen } from "./place/addressAnswers.ts";
 import { dnsAdvice, type PlaceIps, type PublicAddress } from "../../zerops/placeAddresses.ts";
 
@@ -116,6 +117,50 @@ const serving = (
 
 const addressesOf = (inputs: ReadonlyArray<AccountInput>, projectId: string) =>
   placeAddressesOf(readsOfState(apply(emptyAccount, inputs)), { orgId: ORG, projectId }).addresses;
+
+// witness: packages/client-runtime/src/data/projections/place/appAddresses.ts | byRoute.set(route.key, { → byRoute.set(route.host, {
+it("PJ-SHARED-DOMAIN: Stage lists both services when one domain routes the site and its API to different ports.", () => {
+  const domain = serving("p1", "s1", 3000, "shop.example");
+  const activeAppVersion = { id: "v1", source: "GIT" };
+  const doors = placeDoors(
+    addressesOf(
+      [
+        ...liveZerops({
+          running: [],
+          projects: [{ id: "p1" }],
+          services: [
+            { id: "s1", projectId: "p1", name: "web", activeAppVersion },
+            { id: "s2", projectId: "p1", name: "api", activeAppVersion },
+          ],
+        }),
+        ...routings({
+          r1: {
+            ...domain,
+            locations: [...domain.locations, { path: "/api", port: 8080, serviceStackId: "s2" }],
+          },
+        }),
+      ],
+      "p1",
+    ),
+  );
+  expect(doors.map(({ service }) => service)).toEqual(["api", "web"]);
+  for (const addresses of [doors, doors.toReversed()]) {
+    const lines = placeAddressLines({
+      places: [
+        { role: "stage", projectId: "p1", name: undefined, addresses, versionKey: undefined },
+      ],
+      mates: [],
+      services: {},
+      formatMoment: () => undefined,
+    });
+    expect(
+      lines.browserAddresses
+        .filter(({ listed }) => listed)
+        .map(({ part }) => part)
+        .sort(),
+    ).toEqual(["api", "web"]);
+  }
+});
 
 // witness: packages/client-runtime/src/data/projections/place/applicationPlaces.ts | rows: rowsOf(read.members(ahead).ids), → rows: [],
 it("PJ-ROUTINGS-AHEAD: A place's addresses stand from its project's own routings until the organization's search answers, then from that search; breaks: a place says nothing of where it answers for as long as Zerops' search is slow", () => {

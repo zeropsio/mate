@@ -108,7 +108,7 @@ it("RP-OPENERCOPY: A browser tab an opener opened on a Draft's Preview without n
   const merged = { kind: "runs", url: main.url } as const;
   const application = { kind: "application" } as const;
   expect(
-    browserView([main], preview.host, "ready", application, tabCopy(shown(), [main]), merged),
+    browserView([main], preview.url, "ready", application, tabCopy(shown(), [main]), merged),
   ).toEqual({ kind: "target", target: main, followed: true });
 });
 

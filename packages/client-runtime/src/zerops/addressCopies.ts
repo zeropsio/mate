@@ -3,7 +3,7 @@ import type { HqMateWork } from "@t3tools/shared/hqStream";
 
 import type { Answers, AppAddress } from "./placeAddresses.ts";
 import { crewTryOf, crewTryWait } from "./crew/crewTry.ts";
-import { isBrowsableUrl } from "./mateParts.ts";
+import { addressRoute } from "./addressFirst.ts";
 import { PHASE_WORDS } from "./phaseWords.ts";
 import { copyServiceDown } from "./platformStatus.ts";
 import type { ZeropsPublicRoute } from "./publicRoutes.ts";
@@ -25,9 +25,8 @@ function draftCopyAddress(
   url: string | undefined,
   copy: Omit<AppAddress, "key" | "host" | "url" | "place">,
 ): AppAddress | undefined {
-  if (url === undefined || !isBrowsableUrl(url)) return undefined;
-  const host = new URL(url).hostname;
-  return { ...copy, key: host, host, url, place: "draft" };
+  const route = url === undefined ? undefined : addressRoute(url);
+  return route === undefined ? undefined : { ...copy, ...route, place: "draft" };
 }
 
 /** A crew port serves the writer's app, or dev serves the copy it actually switched to. */

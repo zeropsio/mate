@@ -20,7 +20,6 @@ import type { AppAddress, VersionsFrom } from "@t3tools/client-runtime/data/proj
 import type { CopyFollow } from "@t3tools/client-runtime/zerops/changeSites";
 import { framedPlace } from "@t3tools/client-runtime/zerops/addressFirst";
 import { PLACE_STOP } from "@t3tools/client-runtime/zerops/phaseWords";
-import { isBrowsableUrl } from "@t3tools/client-runtime/zerops/mateParts";
 import {
   ArrowUpRightIcon,
   CheckIcon,
@@ -62,6 +61,7 @@ import {
   DEVICE_WIDTHS,
   DRAFT_AWAY_WORDS,
   deviceWidthsFor,
+  shownPage,
   versionOf,
   type BrowserCopy,
   type BrowserVersion,
@@ -85,15 +85,6 @@ const DEVICE_ICONS = {
 
 const DEVICE_WORDS = { phone: "Phone", tablet: "Tablet", desktop: "Desktop" } as const;
 
-const hostOf = (url: string | undefined) =>
-  url !== undefined && isBrowsableUrl(url) ? new URL(url).hostname : undefined;
-
-/** A page's path, query and fragment at another address's origin. */
-const pageAt = (url: string, address: string) => {
-  const page = new URL(url);
-  return new URL(`${page.pathname}${page.search}${page.hash}`, address).href;
-};
-
 /** An element's laid-out width, read before the first paint and whenever it is resized. */
 function useWidth(): readonly [number, (element: HTMLElement | null) => () => void] {
   const [width, setWidth] = useState(0);
@@ -114,7 +105,7 @@ export interface MateBrowserProps {
   readonly read: AppAddressesRead;
   /** Where it was opened from, which picks the version shown when none is asked for. */
   readonly from: VersionsFrom;
-  /** The page it shows; its host names the address. */
+  /** The URL of the page it shows. */
   readonly url: string | undefined;
   /** The Draft copy it was opened on (`linkOpening`), whose part it follows once that is gone. */
   readonly copy?: BrowserCopy | undefined;
@@ -154,19 +145,10 @@ export function MateBrowser({
   const [revision, setRevision] = useState(0);
   const [browserWidth, browserRef] = useWidth();
   const [room, roomRef] = useWidth();
-  const view = browserView(addresses, hostOf(url), read, from, copy, follow);
+  const view = browserView(addresses, url, read, from, copy, follow);
   // An asleep preview stands in the bar as an open one does; only its page waits for it to wake.
   const target = view.kind === "target" || view.kind === "asleep" ? view.target : undefined;
-  // A link to a page of the address keeps its page, as a followed Draft keeps it where it runs
-  // now; a switch opens the address itself.
-  const shownUrl =
-    target === undefined || url === undefined
-      ? target?.url
-      : hostOf(url) === target.host
-        ? url
-        : view.kind === "target" && view.followed === true
-          ? pageAt(url, target.url)
-          : target.url;
+  const shownUrl = shownPage(view, url);
   const away =
     view.kind === "draft-away" && groupId !== undefined
       ? { groupId, number: view.number }
@@ -319,7 +301,7 @@ export function MateBrowser({
               width={width}
             />
           ) : view.kind === "asleep" ? (
-            <PreviewWake address={view.target} appId={groupId} key={view.target.host} />
+            <PreviewWake address={view.target} appId={groupId} key={view.target.key} />
           ) : !overApp && view.kind === "closed-address" && view.target !== undefined ? (
             <AppClosed address={view.target} groupId={groupId} message={view.message} />
           ) : (
@@ -399,7 +381,7 @@ function AddressMenu({
           render={
             <span
               className="flex min-w-0 items-center gap-1.5 px-2 text-body"
-              data-mate-bar-address={shown.host}
+              data-mate-bar-address={shown.key}
               tabIndex={0}
             />
           }
@@ -415,7 +397,7 @@ function AddressMenu({
         render={
           <Button
             className="min-w-0 max-w-full justify-start"
-            data-mate-bar-address={shown?.host}
+            data-mate-bar-address={shown?.key}
             size="sm"
             title={shown?.line.join(" · ")}
             variant="ghost"
@@ -442,16 +424,16 @@ function AddressMenu({
               data-mate-bar-version={each.place}
               key={address.key}
               onClick={() => {
-                if (address.host !== shown?.host) onShow(address.url);
+                if (address.key !== shown?.key) onShow(address.url);
               }}
               title={address.line.join(" · ")}
             >
               {name}
-              {address.host === shown?.host ? <CheckIcon className="ms-auto" /> : null}
+              {address.key === shown?.key ? <CheckIcon className="ms-auto" /> : null}
             </MenuItem>
           ) : (
             <MenuItem
-              aria-label={`${OWN_TAB_WORDS.open}: ${address.host}`}
+              aria-label={`${OWN_TAB_WORDS.open}: ${address.key}`}
               data-mate-bar-version={each.place}
               key={address.key}
               render={<a href={address.url} rel="noopener noreferrer" target="_blank" />}
@@ -510,7 +492,7 @@ function AddressName({
     return (
       <>
         <DraftName change={drafted} />
-        {several ? <span className="truncate text-muted-foreground">{address.host}</span> : null}
+        {several ? <span className="truncate text-muted-foreground">{address.key}</span> : null}
       </>
     );
   return (
@@ -518,7 +500,7 @@ function AddressName({
       <StopGlyph label={address.place} stop={PLACE_STOP[address.place]} />
       {label === undefined ? null : <span className="shrink-0 text-foreground">{label}</span>}
       <span className={cn("truncate", quiet ? "text-muted-foreground" : "text-foreground")}>
-        {address.host}
+        {address.key}
       </span>
     </>
   );
@@ -569,7 +551,7 @@ function BrowserEmpty({
         <InlineButton
           render={<a href={view.target.url} rel="noopener noreferrer" target="_blank" />}
         >
-          {view.target.host}
+          {view.target.key}
           <ArrowUpRightIcon aria-hidden="true" />
         </InlineButton>
       </EmptyState>

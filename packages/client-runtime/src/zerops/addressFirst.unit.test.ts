@@ -46,7 +46,7 @@ it("ZV450: Opening Versions in a conversation prefers its Draft, then its Mate's
   const otherDraft = { ...address("other-draft.sprig.example", "draft"), mate };
   const draft = { ...address("draft.sprig.example", "draft"), mate };
   const conversation = { kind: "conversation", mateProjectId: mate.projectId } as const;
-  const work = { ...conversation, draftHost: draft.host };
+  const work = { ...conversation, draftKey: draft.key };
   const shared = [production, otherPreview];
 
   expect(firstAddress([...shared, preview, otherDraft, draft], work)?.host).toBe(draft.host);
@@ -59,7 +59,7 @@ it("ZV450: Opening Versions in a conversation prefers its Draft, then its Mate's
   expect(
     firstAddress([...shared, preview, otherDraft], {
       ...conversation,
-      draftHost: otherPreview.host,
+      draftKey: otherPreview.key,
     })?.host,
   ).toBe(preview.host);
   expect(

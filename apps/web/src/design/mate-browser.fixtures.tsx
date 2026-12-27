@@ -185,7 +185,7 @@ function browserProps(
   return {
     addresses,
     read,
-    from: { kind: "conversation", mateProjectId: wren.projectId, draftHost: draft.host },
+    from: { kind: "conversation", mateProjectId: wren.projectId, draftKey: draft.key },
     url,
     onShow: ignore,
     groupId: "nextstore",

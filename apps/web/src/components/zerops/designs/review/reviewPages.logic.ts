@@ -6,6 +6,7 @@
  * a part nothing runs merged has no "now", and the canvas says so.
  */
 import type { AppAddress } from "@t3tools/client-runtime/data/projections/place";
+import { addressAtUrl } from "@t3tools/client-runtime/zerops/addressFirst";
 import type { ChangeCardLinks } from "@t3tools/client-runtime/zerops/changeSites";
 
 import { liveAt, liveCopyWords, serviceOf, type LiveSize } from "../app/livePage.logic";
@@ -81,7 +82,7 @@ export function reviewPages(input: {
       : ({ kind: "conversation", mateProjectId: input.mateProjectId } as const);
   return (touched.length > 0 ? touched : opened.slice(0, 1)).map((part): ReviewPage => {
     const path = pathOf(part.address.url);
-    const listed = addresses.find((address) => address.host === part.address.host);
+    const listed = addressAtUrl(addresses, part.address.url);
     const service = listed?.change?.part ?? listed?.part;
     const now = service === undefined ? null : liveAt(merged, from, serviceOf(service), path);
     return {

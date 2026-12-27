@@ -25,7 +25,7 @@ const servesService = (address: AppAddress, service: string): boolean => {
  */
 function preference(address: AppAddress, from: VersionsFrom): number {
   const own = from.kind === "conversation" && address.mate?.projectId === from.mateProjectId;
-  if (from.kind === "conversation" && address.host === from.draftHost) return 0;
+  if (from.kind === "conversation" && address.key === from.draftKey) return 0;
   if (own && address.kind === "draft") return 1;
   if (own && address.kind === "preview") return 2;
   if (own && address.kind === "dev") return 3;

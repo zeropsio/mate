@@ -104,7 +104,7 @@ export type VersionsFrom =
   | {
       readonly kind: "conversation";
       readonly mateProjectId: string;
-      readonly draftHost?: string;
+      readonly draftKey?: string;
     };
 
 /**

@@ -265,7 +265,8 @@ a cold load the menu shows no project rows and says so.
   certificate still needs a passing DNS check. The address
   sheet and the places read the domain face from
   `packages/client-runtime/src/data/projections/place/placeDomains.ts`.
-- The full-page preview's `at` search parameter selects by hostname in the address projection.
+- The address projection matches a page to the longest public path prefix on its hostname.
+  A domain can route different paths to different services.
   The selected width belongs to the link's `w` search parameter.
   A conversation site link can carry its full URL, which the preview uses when the matching
   address is offered. Work links carry the change number. The page reads the same

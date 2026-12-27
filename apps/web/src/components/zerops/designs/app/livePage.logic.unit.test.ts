@@ -51,13 +51,13 @@ const colleaguesDraft = address("apppool-9.example", {
   change: { number: 9, part: "appstage" },
 });
 
-const shown = (addresses: ReadonlyArray<AppAddress>, draftHost?: string) => {
+const shown = (addresses: ReadonlyArray<AppAddress>, draftKey?: string) => {
   const at = liveAt(
     addresses,
     {
       kind: "conversation",
       mateProjectId: JUNO.projectId,
-      ...(draftHost === undefined ? {} : { draftHost }),
+      ...(draftKey === undefined ? {} : { draftKey }),
     },
     "app",
     "/menu",

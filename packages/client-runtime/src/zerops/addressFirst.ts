@@ -13,8 +13,15 @@ export type OpeningPlace = AddressPlace | ChangePlace | "dev";
  */
 export const framedPlace = (place: OpeningPlace): boolean => place !== "production";
 
-export function addressAt(list: ReadonlyArray<AppAddress>, host: string): AppAddress | undefined {
-  return list.find((address) => address.host === host);
+/** Zerops routes each public path on a domain. A root route keeps the domain as its key. */
+export function addressRoute(url: string) {
+  if (!isBrowsableUrl(url)) return undefined;
+  const { hostname: host, pathname } = new URL(url);
+  return { host, key: pathname === "/" ? host : host + pathname, url } as const;
+}
+
+export function addressAt(list: ReadonlyArray<AppAddress>, key: string): AppAddress | undefined {
+  return list.find((address) => address.key === key);
 }
 
 /**
@@ -56,10 +63,16 @@ export function servesCopy(address: AppAddress, copy: AddressCopy): boolean {
   );
 }
 
-/** A site link names an address by host and keeps its own path, scheme and port. */
+/** A page belongs to the longest public path prefix on its exact hostname. */
 export function addressAtUrl(list: ReadonlyArray<AppAddress>, url: string): AppAddress | undefined {
-  if (!isBrowsableUrl(url)) return undefined;
-  return addressAt(list, new URL(url).hostname);
+  const page = addressRoute(url);
+  if (page === undefined) return undefined;
+  let match: AppAddress | undefined;
+  for (const address of list) {
+    if (address.host !== page.host || !page.key.startsWith(address.key)) continue;
+    if (match === undefined || address.key.length > match.key.length) match = address;
+  }
+  return match;
 }
 
 export function firstAddress(
@@ -70,8 +83,8 @@ export function firstAddress(
   if (from.kind === "panel") return addressAt(openAddresses, from.host);
 
   if (from.kind === "conversation") {
-    const { draftHost, mateProjectId } = from;
-    const draft = draftHost === undefined ? undefined : addressAt(openAddresses, draftHost);
+    const { draftKey, mateProjectId } = from;
+    const draft = draftKey === undefined ? undefined : addressAt(openAddresses, draftKey);
     if (draft?.kind === "draft") return draft;
     const preview = openAddresses.find(
       (address) => address.kind === "preview" && address.mate?.projectId === mateProjectId,

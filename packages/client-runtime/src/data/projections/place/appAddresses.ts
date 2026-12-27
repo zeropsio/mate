@@ -13,6 +13,7 @@ import type { ZeropsLease, ZeropsMateCopies } from "@t3tools/contracts";
 import type { HqChange, HqRun, RepoListEntry } from "@t3tools/shared/hqChanges";
 import type { HqEnvironmentIdentity } from "@t3tools/shared/hqEnvironment";
 
+import { addressRoute } from "../../../zerops/addressFirst.ts";
 import type { ZeropsService } from "../../../zerops/api/service.ts";
 import { standsOnRun } from "../../../zerops/changeSites.ts";
 import type { GroupFlow, GroupFlowAddress, GroupFlowStop } from "../../../zerops/groupFlow.ts";
@@ -23,12 +24,7 @@ import {
   type DraftAddressVersion,
 } from "../../../zerops/draftAddress.ts";
 import { draftAtAddress, isMateDraft } from "../../../zerops/mateAddresses.ts";
-import {
-  isBrowsableUrl,
-  mateParts,
-  poolWorkspaceServers,
-  type MatePartEntry,
-} from "../../../zerops/mateParts.ts";
+import { mateParts, poolWorkspaceServers, type MatePartEntry } from "../../../zerops/mateParts.ts";
 import { PHASE_WORDS as addressRoleTitle, PLACE_WORDS } from "../../../zerops/phaseWords.ts";
 import { isListed, type AddressPlace, type AppAddress } from "../../../zerops/placeAddresses.ts";
 import type { FlowPullRequest } from "../../../zerops/projectFlow.ts";
@@ -486,9 +482,9 @@ export function addressGroups(addresses: ReadonlyArray<AppAddress>) {
   });
 }
 
-/** One entry per host, in ladder order with the reader's Mates first within each place. */
+/** One entry per route, in ladder order with the reader's Mates first within each place. */
 export function appAddresses(input: AppAddressesInput): ReadonlyArray<AppAddress> {
-  const byHost = new Map<string, AppAddress>();
+  const byRoute = new Map<string, AppAddress>();
   const add = (
     {
       url,
@@ -509,21 +505,19 @@ export function appAddresses(input: AppAddressesInput): ReadonlyArray<AppAddress
     >,
     version: AddressVersion,
   ) => {
-    const host = isBrowsableUrl(url) ? new URL(url).hostname : undefined;
-    if (host === undefined || byHost.has(host)) return;
+    const route = addressRoute(url);
+    if (route === undefined || byRoute.has(route.key)) return;
     const { place } = address;
-    const stands = standsAt(host);
+    const stands = standsAt(route.host);
     if (place === "draft" && !isListed(stands)) return;
     const line = answerLine(version, stands, versionLine(version, input.formatMoment));
     const serviceType =
       projectId === undefined
         ? undefined
         : input.services[projectId]?.find(({ name }) => name === service)?.base;
-    byHost.set(host, {
+    byRoute.set(route.key, {
       ...address,
-      key: host,
-      host,
-      url,
+      ...route,
       ...stands,
       listed: isListed(stands),
       line,
@@ -623,30 +617,30 @@ export function appAddresses(input: AppAddressesInput): ReadonlyArray<AppAddress
   }
   for (const { projectId, crewCopies, drafts } of input.mates) {
     for (const address of crewCopies ?? []) {
-      const listed = byHost.get(address.host);
+      const listed = byRoute.get(address.key);
       if (listed !== undefined && (listed.mate?.projectId !== projectId || listed.kind !== "draft"))
         continue;
       const { change } = address;
       if (change !== undefined && drafts?.some(({ number }) => number === change.number)) {
-        byHost.set(address.host, address);
+        byRoute.set(address.key, address);
       } else {
-        byHost.delete(address.host);
+        byRoute.delete(address.key);
       }
     }
   }
   const tabCounts = new Map<string, number>();
-  for (const { tab } of byHost.values()) tabCounts.set(tab, (tabCounts.get(tab) ?? 0) + 1);
+  for (const { tab } of byRoute.values()) tabCounts.set(tab, (tabCounts.get(tab) ?? 0) + 1);
   const mateOrder = new Map(
     addressMatesInOrder(input.mates).map(({ projectId }, index) => [projectId, index]),
   );
   const placeRank = (address: AppAddress) => addressPlaces.indexOf(address.place);
   const mateRank = (address: AppAddress) => mateOrder.get(address.mate?.projectId ?? "") ?? 0;
-  const ordered = [...byHost.values()].sort(
+  const ordered = [...byRoute.values()].sort(
     (left, right) => placeRank(left) - placeRank(right) || mateRank(left) - mateRank(right),
   );
   return ordered.map((address) =>
     (tabCounts.get(address.tab) ?? 0) > 1
-      ? { ...address, tab: `${address.tab} · ${address.host}` }
+      ? { ...address, tab: `${address.tab} · ${address.key}` }
       : address,
   );
 }
@@ -660,16 +654,17 @@ function mateDevAddress(
   { service, url, routePort }: MateDevSite,
   input: AppAddressesInput,
 ): AppAddress | undefined {
-  if (!isBrowsableUrl(url)) return undefined;
-  const host = new URL(url).hostname;
+  const route = addressRoute(url);
+  if (route === undefined) return undefined;
   const { projectId, name } = mate;
-  const answers = answersOf({ place: "draft", projectId, service, host, routePort }, input);
+  const answers = answersOf(
+    { place: "draft", projectId, service, host: route.host, routePort },
+    input,
+  );
   const open = isOpen({ place: "draft", state: "live", answers });
   const tab = `${PLACE_WORDS.dev} · ${service}`;
   return {
-    key: host,
-    host,
-    url,
+    ...route,
     place: "draft",
     kind: "dev",
     mate: { projectId, name },
@@ -686,7 +681,7 @@ function mateDevAddress(
 
 /**
  * What a conversation's browser shows, and its panel tab names: the application's addresses, then
- * its crew's copies, then its Mate's own dev copies (`MateDevSite`), each at a host not already
+ * its crew's copies, then its Mate's own dev copies (`MateDevSite`), each at a route not already
  * among them. A Mate's dev site is where a person tries what it just built, Draft or not: every
  * part a turn or a change offers to open beside the chat stands here.
  */
@@ -695,10 +690,10 @@ export function browserAddressList(
   input: AppAddressesInput,
 ): ReadonlyArray<AppAddress> {
   const list = [...addresses];
-  const hosts = new Set(addresses.map(({ host }) => host));
+  const keys = new Set(addresses.map(({ key }) => key));
   const add = (address: AppAddress | undefined) => {
-    if (address === undefined || hosts.has(address.host)) return;
-    hosts.add(address.host);
+    if (address === undefined || keys.has(address.key)) return;
+    keys.add(address.key);
     list.push(address);
   };
   for (const { crewCopies } of input.mates) for (const copy of crewCopies ?? []) add(copy);

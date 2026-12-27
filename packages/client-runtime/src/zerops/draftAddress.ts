@@ -1,9 +1,8 @@
 import { changeOfZcpAnswer, type ChangeLink } from "@t3tools/shared/hqChanges";
 
-import { addressAt, servesCopy } from "./addressFirst.ts";
+import { addressAtUrl, addressRoute, servesCopy } from "./addressFirst.ts";
 import type { AppAddress } from "./placeAddresses.ts";
 import { readRecord, readString, readZeropsCardSource } from "./cards/decode.ts";
-import { isBrowsableUrl } from "./mateParts.ts";
 import { COPY_WORDS, PHASE_WORDS } from "./phaseWords.ts";
 import type { ZeropsCall } from "./model/types.ts";
 
@@ -18,8 +17,6 @@ export type DraftAddress =
       /** The change a handover named for it, where its copy no longer serves there. */
       readonly change?: ChangeLink;
     };
-
-const hostOf = (url: string) => (isBrowsableUrl(url) ? new URL(url).hostname : undefined);
 
 function sameChange(left: ChangeLink, right: ChangeLink): boolean {
   return left.appId === right.appId && left.number === right.number;
@@ -69,7 +66,7 @@ export function handedDraftAddresses(
     const change = copies.length === 0 ? null : changeOfZcpAnswer(answer);
     if (change === null) continue;
     for (const { url, acquiredAt } of copies) {
-      const host = hostOf(url);
+      const host = addressRoute(url)?.host;
       if (host === undefined) continue;
       const entries = addresses.get(host) ?? [];
       entries.push({ change, ...(acquiredAt === undefined ? {} : { acquiredAt }) });
@@ -86,9 +83,9 @@ export function draftAddress(input: {
   readonly addresses: ReadonlyArray<AppAddress>;
   readonly handovers: ReadonlyMap<string, ReadonlyArray<HandedCopy>>;
 }): DraftAddress | undefined {
-  const host = hostOf(input.url);
+  const address = addressAtUrl(input.addresses, input.url);
+  const host = address?.host ?? addressRoute(input.url)?.host;
   if (host === undefined) return undefined;
-  const address = addressAt(input.addresses, host);
   const handed = (input.handovers.get(host) ?? []).filter(
     ({ change }) => change.appId === input.groupId,
   );

@@ -26,6 +26,7 @@ import {
   browserShows,
   browserVersions,
   browserView,
+  shownPage,
   deviceWidthsFor,
   previewWakeView,
   wakeElapsed,
@@ -75,9 +76,29 @@ const stageApi: AppAddress = {
 const addresses = [production, stage, stageApi];
 const application = { kind: "application" } satisfies VersionsFrom;
 
-// witness: apps/web/src/components/zerops/mateBrowser/mateBrowser.logic.ts | const target = host === undefined ? firstAddress(framed, from) : undefined; → const target = firstAddress(framed, from);
+// witness: apps/web/src/components/zerops/mateBrowser/mateBrowser.logic.ts | : addressAtUrl(addresses, url); → : addressAtUrl(addresses, new URL(url).origin);
+it("MB-ROUTED-PAGE: The browser selects the API for a page under its public path even when the site shares its domain.", () => {
+  const api = {
+    ...stageApi,
+    host: stage.host,
+    key: stage.host + "/api",
+    url: stage.url + "/api",
+    tab: "Merged · stage.sprig.example/api",
+  };
+  for (const list of [
+    [stage, api],
+    [api, stage],
+  ]) {
+    expect(browserView(list, api.url + "/orders", "ready", application)).toEqual({
+      kind: "target",
+      target: api,
+    });
+  }
+});
+
+// witness: apps/web/src/components/zerops/mateBrowser/mateBrowser.logic.ts | const target = url === undefined ? firstAddress(framed, from) : undefined; → const target = firstAddress(framed, from);
 it("MB1: The browser opened on a host its known addresses no longer list says nothing runs there instead of showing another address; breaks: a merged change's Preview kept across a reload shows the Stage the person never asked for", () => {
-  expect(browserView(addresses, "elsewhere.example", "ready", application)).toEqual({
+  expect(browserView(addresses, "https://elsewhere.example", "ready", application)).toEqual({
     kind: "closed-address",
     message: "Nothing runs at elsewhere.example now.",
   });
@@ -116,7 +137,7 @@ it("MB2: An explicit address of a known empty Preview shows why nothing runs the
     versionKey: undefined,
   };
   for (const read of ["ready", "reading"] as const) {
-    expect(browserView([...addresses, preview], preview.host, read, application)).toEqual({
+    expect(browserView([...addresses, preview], preview.url, read, application)).toEqual({
       kind: "closed-address",
       message: "Nothing runs on Mika's Preview yet: nothing accepted yet.",
       target: preview,
@@ -143,7 +164,7 @@ it("MB-UNSAID: A dev address whose Mate can't say whether it serves shows its pa
     versionKey: undefined,
   };
   const shown = (address: AppAddress) =>
-    browserView([...addresses, address], dev.host, "ready", application).kind;
+    browserView([...addresses, address], dev.url, "ready", application).kind;
   expect(shown(dev)).toBe("target");
   expect(browserShows([dev], dev.url)).toBe(true);
   expect(shown({ ...dev, answers: "empty" })).toBe("closed-address");
@@ -167,7 +188,7 @@ it("MB-MATESTOPPED: A stopped Mate's Preview, opened in the browser, says its Ma
     line: ["In review", "stopped"],
     versionKey: undefined,
   };
-  expect(browserView([...addresses, preview], preview.host, "ready", application)).toEqual({
+  expect(browserView([...addresses, preview], preview.url, "ready", application)).toEqual({
     kind: "closed-address",
     message: "Lark is stopped.",
     target: preview,
@@ -218,7 +239,7 @@ it("MB-PROD: Mate's browser frames Draft, Preview and Stage beside the chat and 
   expect(
     (["draft", "preview", "main", "stage", "dev", "production"] as const).map(framedPlace),
   ).toEqual([true, true, true, true, true, false]);
-  expect(browserView(addresses, production.host, "ready", application)).toEqual({
+  expect(browserView(addresses, production.url, "ready", application)).toEqual({
     kind: "own-tab",
     target: production,
   });
@@ -247,8 +268,20 @@ it("MB8: An asleep Preview its Mate wakes stays among the Mate bar's versions, a
   const listed = [...addresses, asleep];
   expect({
     versions: browserVersions(listed).map(({ place }) => place),
-    view: browserView(listed, asleep.host, "ready", application).kind,
+    view: browserView(listed, asleep.url, "ready", application).kind,
   }).toEqual({ versions: ["production", "stage", "preview"], view: "asleep" });
+});
+
+// witness: apps/web/src/components/zerops/mateBrowser/mateBrowser.logic.ts | return addressAtUrl([target], url) === undefined ? target.url : url; → return url;
+it("MB-SHOWNPAGE: The browser links the page it was opened on at its own address, and a Draft followed to an asleep Preview links the Preview, never the address the Draft left; breaks: the bar copies a link to a copy that runs another change", () => {
+  const asleep = { ...stageApi, sleep: "asleep" } as const;
+  const left = "https://draft.sprig.example/menu?table=4";
+  expect([
+    shownPage({ kind: "target", target: stage }, stage.url + "/menu"),
+    shownPage({ kind: "target", target: stageApi, followed: true }, left),
+    shownPage({ kind: "asleep", target: asleep }, left),
+    shownPage({ kind: "target", target: stage }, undefined),
+  ]).toEqual([stage.url + "/menu", stageApi.url + "/menu?table=4", stageApi.url, stage.url]);
 });
 
 // witness: apps/web/src/components/zerops/mateBrowser/mateBrowser.logic.ts | return press.late ? { kind: "late" } : waking; → return waking;
@@ -417,7 +450,7 @@ it("MB-START: A stopped part's tile reads Stopped with Start, Starting with no p
 // witness: apps/web/src/components/zerops/mateBrowser/mateBrowser.logic.ts |   return view.kind === "target" && view.target.building === true →   return view.kind === "target"
 it("MB-BUILDING: The browser says over a page whose place builds a newer version that it shows the version before until the build ends, and nothing over one that serves its latest; breaks: Karel reads DocMate's Stage placeholder while main's docs build, with nothing anywhere saying it is rebuilding", () => {
   const shown = (address: AppAddress) =>
-    browserBuilding(browserView([address], address.host, "ready", application));
+    browserBuilding(browserView([address], address.url, "ready", application));
   expect([shown({ ...stage, building: true }), shown(stage)]).toEqual([
     BROWSER_BUILDING_WORDS,
     undefined,
