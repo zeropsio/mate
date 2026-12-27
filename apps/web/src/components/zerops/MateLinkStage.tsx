@@ -138,7 +138,7 @@ function MateLinkStageOf({
       voice={{ ...voice, text: null }}
     />
   );
-  const panel = useConversationPanelStandIn(
+  const standIn = useConversationPanelStandIn(
     threadKey,
     at.kind === "mate" && at.mate.chief === true,
     reach,
@@ -154,6 +154,7 @@ function MateLinkStageOf({
               : { words: words.replace(/(?<!\.)\.$/u, ""), line: presses(true) },
         },
   );
+  const panel = standIn?.panel ?? null;
   if (at.kind === "nobody" && failure === null) return <MateLinkWords voice={voice} />;
   // Before the directory names who lives here, the stage is the named one's with the face, the
   // name and the header's place held: its verbs, its processes and its words need
@@ -175,12 +176,24 @@ function MateLinkStageOf({
   );
   if (failure !== null)
     return (
-      <MateComingFrame bar={bar} composer={composer} header={header} panel={panel}>
+      <MateComingFrame
+        bar={bar}
+        composer={composer}
+        header={header}
+        panel={panel}
+        panelTakesRow={standIn?.takesRow === true}
+      >
         <MateDetailFailure mate={mate} message={failure.message} again={again} />
       </MateComingFrame>
     );
   return (
-    <MateComingFrame bar={bar} composer={composer} header={header} panel={panel}>
+    <MateComingFrame
+      bar={bar}
+      composer={composer}
+      header={header}
+      panel={panel}
+      panelTakesRow={standIn?.takesRow === true}
+    >
       {stageOpens(voice) ? (
         <ConversationOpeningStage
           ready={false}

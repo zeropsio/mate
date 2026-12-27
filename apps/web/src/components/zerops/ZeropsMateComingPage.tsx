@@ -1428,6 +1428,7 @@ export function MateComingFrame({
   bar = null,
   composer = null,
   panel = null,
+  panelTakesRow = false,
   children,
 }: {
   readonly header: ReactNode;
@@ -1444,6 +1445,8 @@ export function MateComingFrame({
    * splits as the conversation will, from its first frame.
    */
   readonly panel?: ReactNode;
+  /** The panel has the whole row, as the person left it: the column is there, no wider than nothing. */
+  readonly panelTakesRow?: boolean;
   readonly children: ReactNode;
 }) {
   return (
@@ -1451,7 +1454,10 @@ export function MateComingFrame({
       <div className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden">
         {/* Clipped across as the conversation's column is: a design taking the row leaves it none. */}
         <div
-          className="flex min-h-0 min-w-0 flex-1 flex-col overflow-x-hidden bg-background text-foreground"
+          className={cn(
+            "flex min-h-0 min-w-0 flex-col overflow-x-hidden bg-background text-foreground",
+            panelTakesRow ? "w-0 flex-none" : "flex-1",
+          )}
           data-zerops-surface="mate-coming-page"
         >
           <WorkspacePageHeader
