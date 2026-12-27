@@ -1690,6 +1690,8 @@ export const lostNotes = (
         ...(one.after === undefined ? {} : { after: true as const }),
         who: who === undefined ? [] : [who],
         lost: [mine.by ?? mate],
+        // The step that took it: what a canvas tells one write by, once.
+        ...(by === undefined ? {} : { step: { seat: by.seat, clock: by.clock } }),
       };
     });
 

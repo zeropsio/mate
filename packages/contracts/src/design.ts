@@ -428,6 +428,11 @@ export const DesignClash = Schema.Struct({
   /** Whose stands, and whose does not. */
   who: Schema.Array(DesignBy),
   lost: Schema.Array(DesignBy),
+  /**
+   * The step that took it, where one did: a canvas tells one write once, whoever knows it first.
+   * An older Mate sends none; an older canvas reads past it.
+   */
+  step: Schema.optionalKey(DesignStamp),
 });
 export type DesignClash = typeof DesignClash.Type;
 
