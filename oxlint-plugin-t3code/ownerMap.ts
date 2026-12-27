@@ -59,7 +59,7 @@ export const OBJECTS: ReadonlyArray<ObjectRow> = [
   {
     object: "project",
     directory: `${PROJECTIONS}/project`,
-    families: ["hqAppDetail/repos", "hqAppDetail/recipe:", "hqRepositories"],
+    families: ["hqAppDetail/repos", "hqAppDetail/recipe:", "hqRepositories", "hqAppDesigns"],
   },
   {
     object: "Mate",
@@ -3393,6 +3393,22 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     concept: "the Mate a fix is asked of",
     owner: [`${WEB}/zerops/fixMates.ts`],
     answer: ["useFixMates", "useFixMatesSettled", "runFixMate"],
+    derive: [],
+  },
+  {
+    // The person's own Mates of a project, each with when they last opened it, for the rule that
+    // picks the one a press opens on (`fixMateChoice`): a project's design opens on it.
+    concept: "the person's Mates of a project, as the Mate a press opens on is picked from",
+    owner: [`${WEB}/zerops/fixMates.ts`],
+    answer: ["useGroupMates"],
+    derive: [],
+  },
+  {
+    // A project's design as HQ's Git browser holds it at a commit: the design panel's while its
+    // Mate is away, a design's first page on the project's page.
+    concept: "a project's design as HQ holds it",
+    owner: [`${WEB}/zerops/designs/useSavedDesigns.ts`],
+    answer: ["useSavedDesign"],
     derive: [],
   },
   {

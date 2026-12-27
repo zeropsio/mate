@@ -44,6 +44,8 @@ interface Ask {
   readonly path: string;
   /** `settled`: drawn with every face and picture of the page in, and so kept. */
   readonly done: (picture: Blob | null, settled: boolean) => void;
+  /** Also kept under this name, where the asker finds it again before reading the page. */
+  readonly keptAs: string | undefined;
   gone: boolean;
 }
 
@@ -130,14 +132,17 @@ async function draw(worker: ReturnType<typeof makeWorker>, ask: Ask): Promise<vo
     picture = await encodedPicture(drawn.bitmap, width);
     settled = drawn.settled === true;
     // Kept only as drawn with every face and picture in, its height the one measured with it.
-    if (picture !== null && drawn.whole && settled && drawn.holds !== undefined)
-      holdPagePicture(ask.content, {
+    if (picture !== null && drawn.whole && settled && drawn.holds !== undefined) {
+      const kept = {
         picture,
         width: drawn.bitmap.width,
         page: drawn.page,
         height: drawn.holds,
         design: ask.path,
-      });
+      };
+      holdPagePicture(ask.content, kept);
+      if (ask.keptAs !== undefined) holdPagePicture(ask.keptAs, kept);
+    }
     drawn.bitmap.close();
   } catch {
     picture = null;
@@ -149,7 +154,8 @@ async function draw(worker: ReturnType<typeof makeWorker>, ask: Ask): Promise<vo
 
 /**
  * The page's picture for a card: held or kept, else drawn when a frame is free. Null while it is
- * on its way, or where it could not be drawn (the sheet keeps waiting).
+ * on its way, or where it could not be drawn; `failed` once its first drawing gave none (it is
+ * tried again later all the same).
  */
 export function useCardPicture(
   page: {
@@ -159,8 +165,12 @@ export function useCardPicture(
     readonly path: string;
   } | null,
   tailwind: ComposeTailwind | null,
-): string | null {
+  /** A name the page's picture is kept under besides its content key (`Ask.keptAs`). */
+  keptAs?: string,
+): { readonly url: string | null; readonly failed: boolean } {
   const [url, setUrl] = useState<{ readonly of: string; readonly url: string } | null>(null);
+  // The page whose first drawing gave no picture: its card stands on its quiet ground, not waiting.
+  const [failed, setFailed] = useState<string | null>(null);
   const text = page?.text;
   const design = page?.design;
   const pageWidth = page?.pageWidth;
@@ -182,6 +192,7 @@ export function useCardPicture(
         if (left) return;
         if (known !== null) {
           show(content, known.picture);
+          if (keptAs !== undefined) holdPagePicture(keptAs, known);
           return;
         }
         // Drawn before its faces or pictures came: shown for now, drawn again later each time
@@ -194,9 +205,11 @@ export function useCardPicture(
             tailwind,
             pageWidth,
             path,
+            keptAs,
             gone: false,
             done: (picture, settled) => {
               if (picture !== null) show(content, picture);
+              else if (times === 0 && !left) setFailed(text);
               if (settled || left) return;
               again = setTimeout(
                 () => askFor(times + 1),
@@ -217,7 +230,7 @@ export function useCardPicture(
       clearTimeout(again);
       if (ask !== null) ask.gone = true;
     };
-  }, [design, pageWidth, path, tailwind, text]);
+  }, [design, keptAs, pageWidth, path, tailwind, text]);
   // The picture shown stays until the next one has come and faded in over it: let go after that.
   useEffect(() => {
     if (url === null) return;
@@ -225,5 +238,5 @@ export function useCardPicture(
       setTimeout(() => URL.revokeObjectURL(url.url), GONE_AFTER_MS);
     };
   }, [url]);
-  return url?.url ?? null;
+  return { url: url?.url ?? null, failed: failed !== null && failed === text };
 }

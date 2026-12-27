@@ -10,11 +10,13 @@ import type { HqAppRepositories } from "@t3tools/shared/hqStream";
 import { HQ_REMOTE_WRITE_VERB, hqOffer } from "@t3tools/shared/hqOffers";
 import type { HqSourceHealth } from "@t3tools/shared/hqIntake";
 import type { HqBoardCard } from "@t3tools/shared/hqStream";
+import type { DesignSummary } from "@t3tools/contracts";
 
 import type { HqOperation } from "../../../zerops/hq/client.ts";
 import { repoRelationship } from "../../../zerops/repoState.ts";
 import type { HqAppDetailValue } from "../../families/hqAppDetail.ts";
 import { hqAppBoardScope, knownAppBoard } from "../../families/hqNavigation.ts";
+import { designsOfProject } from "./projectDesigns.ts";
 import type { Projection, ProjectionReads } from "../../store.ts";
 import { sameValue } from "../equal.ts";
 import type { DetailDemand } from "../../demand.ts";
@@ -364,6 +366,37 @@ export const projectTasksMoved: Projection<
     return read.coverage(scope) === "complete" || read.phase(scope) === "refused" ? true : null;
   },
   equals: Object.is,
+};
+
+/**
+ * One design touched last: as the list of designs shows it (`summary`), and the commit its first
+ * page is read at when no picture of it is kept (`sha`).
+ */
+export interface ProjectDesign {
+  readonly summary: DesignSummary;
+  /** The commit HQ read it at: its folder is read there, and its kept picture named by it. */
+  readonly sha: string;
+}
+
+/** A project's designs: how many it holds, and at most five touched last, HQ's order. */
+export interface ProjectDesignsRead {
+  readonly count: number;
+  readonly recent: ReadonlyArray<ProjectDesign>;
+}
+
+/**
+ * Facts: the project's designs as HQ keeps them from their saves (`designs:<appId>`). Question:
+ * which of its designs were touched last, at most five in HQ's order, and how many it holds?
+ * `undefined` while HQ has not said; `{ count: 0 }` is none. Demand: navigation.
+ */
+export const projectDesigns: Projection<
+  { readonly orgId: string; readonly appId: string },
+  ProjectDesignsRead | undefined
+> = {
+  name: "projectDesigns",
+  keyOf: ({ orgId, appId }) => `${orgId}/${appId}`,
+  derive: (read, { appId }) => designsOfProject(read, appId),
+  equals: sameValue,
 };
 
 /** What a project's card shows of its Board. */

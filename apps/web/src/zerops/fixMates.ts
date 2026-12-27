@@ -107,13 +107,7 @@ export function useFixMates(
   const groupId = mate?.groupId;
   return useMemo(() => {
     if (projectId === undefined) return [];
-    const visitedAt = (environmentId: string) =>
-      shells
-        .filter((shell) => String(shell.environmentId) === environmentId)
-        .map((shell) => visits[scopedThreadKey(scopeThreadRef(shell.environmentId, shell.id))])
-        .filter((at): at is string => at !== undefined)
-        .toSorted()
-        .at(-1);
+    const visitedAt = visitedAtOf(shells, visits);
     return fixMatesOf({
       projectId,
       groupId,
@@ -122,6 +116,56 @@ export function useFixMates(
       visitedAt,
     });
   }, [candidates, groupId, mine, projectId, shells, signIns, visits]);
+}
+
+/** When the person last opened a conversation of the Mate at an environment, ISO; undefined: never. */
+const visitedAtOf =
+  (
+    shells: ReadonlyArray<
+      Parameters<typeof scopeThreadRef>[0] extends infer E
+        ? { readonly environmentId: E; readonly id: Parameters<typeof scopeThreadRef>[1] }
+        : never
+    >,
+    visits: Readonly<Record<string, string>>,
+  ) =>
+  (environmentId: string): string | undefined =>
+    shells
+      .filter((shell) => String(shell.environmentId) === environmentId)
+      .map((shell) => visits[scopedThreadKey(scopeThreadRef(shell.environmentId, shell.id))])
+      .filter((at): at is string => at !== undefined)
+      .toSorted()
+      .at(-1);
+
+/**
+ * The Mates of project `groupId` the person may open as theirs (`fixMateChoice` takes them): each
+ * with whether it is theirs (a Mate nobody can say is someone else's counts as theirs, as the
+ * menu's *Mine* keeps it) and when they last opened it. Asleep or not: opening wakes it. Null until
+ * the listing has told what it will and which Mates are theirs is read (`useFixMatesSettled`).
+ */
+export function useGroupMates(groupId: string): ReadonlyArray<FixMate> | null {
+  const { listing } = useZeropsCandidates();
+  const candidates = heldCandidates(listing).rows;
+  const mine = useMineMates();
+  const shells = useThreadShells();
+  const visits = useUiStateStore((state) => state.threadLastVisitedAtById);
+  const settled = useFixMatesSettled();
+  return useMemo(() => {
+    if (!settled) return null;
+    const visitedAt = visitedAtOf(shells, visits);
+    return candidates.flatMap((candidate): ReadonlyArray<FixMate> => {
+      if (candidate.missingContainer === true || candidate.creationFailed !== undefined) return [];
+      if (readZeropsMembership(candidate.project).groupId !== groupId) return [];
+      const at =
+        candidate.environmentId === undefined ? undefined : visitedAt(candidate.environmentId);
+      return [
+        {
+          mateProjectId: candidate.project.id,
+          mine: mine?.includes(candidate.project.id) ?? true,
+          ...(at === undefined ? {} : { lastVisitedAt: at }),
+        },
+      ];
+    });
+  }, [candidates, groupId, mine, settled, shells, visits]);
 }
 
 /**

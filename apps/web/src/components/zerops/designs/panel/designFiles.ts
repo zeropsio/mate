@@ -75,3 +75,36 @@ export function designScreens(files: ReadonlyMap<string, DesignText>): DesignScr
     name: manifest.name,
   };
 }
+
+/**
+ * A design's first page in `designScreens`' order, from what is read of it so far: the names of
+ * its files, the texts read, and what still has to be read before it can say (`read`). The
+ * manifest says the slides and the places; where it places every page their places alone order
+ * them, and no page is read but the first; where it leaves one to flow, every page is read for the
+ * size its head names, as the canvas lays them. `page`: undefined while it cannot say yet, null
+ * for a design with no page.
+ */
+export function firstScreenOf(
+  names: ReadonlyArray<string>,
+  read: ReadonlyMap<string, DesignText>,
+): { readonly read: ReadonlyArray<string>; readonly page: string | null | undefined } {
+  const screens = names.filter((file) => designFileKind(file) === "screen");
+  if (screens.length === 0) return { read: [], page: null };
+  if (names.includes(MANIFEST_FILE) && !read.has(MANIFEST_FILE))
+    return { read: [], page: undefined };
+  const manifest = readManifest(read.get(MANIFEST_FILE)?.text ?? null);
+  const flowing = screens.some((file) => manifest.places[file] === undefined);
+  const heads = flowing ? screens : [];
+  const unread = heads.filter((file) => !read.has(file));
+  if (unread.length > 0) return { read: heads, page: undefined };
+  // A placed page's head does not move it: it stands as an empty page of its own name.
+  const files = new Map(read);
+  for (const file of screens)
+    if (!files.has(file)) files.set(file, { file, revision: "", text: "" });
+  const page = designScreens(files).screens[0] ?? null;
+  // Known once its own text is read too.
+  return {
+    read: page === null ? heads : [...new Set([...heads, page])],
+    page: page === null || read.has(page) ? page : undefined,
+  };
+}

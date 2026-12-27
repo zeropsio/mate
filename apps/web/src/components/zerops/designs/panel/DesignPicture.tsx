@@ -133,7 +133,7 @@ function SheetPicture(props: {
     () => ({ text, pageWidth: width, design, path }),
     [design, path, text, width],
   );
-  const url = useCardPicture(page, tailwind);
+  const { url } = useCardPicture(page, tailwind);
   // The picture standing, and the one coming over it until it has faded in.
   const [standing, setStanding] = useState<string | null>(null);
   const [loaded, setLoaded] = useState<string | null>(null);

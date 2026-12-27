@@ -10,6 +10,7 @@ import {
   DESIGNS_FOLDER,
   MANIFEST_FILE,
   PROJECT_HOME,
+  projectDesignPath,
   designFileKind,
   folderInWords,
   readManifest,
@@ -33,9 +34,6 @@ export const savedDesignName = (path: string): string | null => {
   const name = path.slice(PROJECT_DESIGNS.length);
   return name === "" || name.includes("/") ? null : name;
 };
-
-/** Where a design stands on every Mate of the project. */
-export const savedDesignPath = (name: string): string => `${PROJECT_DESIGNS}${name}`;
 
 /** One design the project holds: the commit it is read at, and when that was made. */
 interface SavedPlace {
@@ -116,7 +114,7 @@ export const savedSummaryOf = (design: GitDesign): DesignSummary | null => {
   if (screens === 0 && !design.files.includes(MANIFEST_FILE)) return null;
   const read = readManifest(design.manifest);
   return {
-    path: savedDesignPath(design.name),
+    path: projectDesignPath(design.name),
     name: read.name ?? folderInWords(design.name),
     screens,
     changedAt: design.at,
@@ -142,12 +140,15 @@ export type SavedDesign =
       readonly state: "known";
       readonly files: ReadonlyMap<string, DesignText>;
       readonly assets: ReadonlyMap<string, DesignAssetEntry>;
+      /** Read for one page (`one`): the page it chose, null for a design with none. */
+      readonly page?: string | null;
     }
   | { readonly state: "none" }
   | { readonly state: "failed"; readonly words: string };
 
 const READING: SavedDesign = { state: "reading" };
 const NO_VIEWS: ReadonlyArray<never> = [];
+const NO_PAGES: ReadonlyArray<string> = [];
 const NONE: SavedDesign = { state: "none" };
 
 /** What one folder read found: its files and the folders under it, by their paths in the design. */
@@ -176,18 +177,31 @@ const dataUrlOf = (blob: Blob, type: string) =>
 
 /**
  * The design at a Mate's `path` as the project holds it, read while `wanted`: its texts with the
- * revisions its Mate gives them, its pictures and fonts inline.
+ * revisions its Mate gives them, its pictures and fonts inline. `one`: one page of it, read at
+ * `commit` where HQ already said it (`projectDesigns`), so the project's list is not read: its
+ * theme, manifest and parts, the pages `choose` asks for from the names and texts read so far,
+ * and the pictures and fonts named by the page it chooses and by what is not a page. Known once it
+ * has chosen and read that page (`page`, null for a design with none).
  */
 export function useSavedDesign(
   appId: string | null,
   path: string | null,
   wanted: boolean,
+  one?: {
+    readonly commit: string;
+    readonly choose: (
+      names: ReadonlyArray<string>,
+      read: ReadonlyMap<string, DesignText>,
+    ) => { readonly read: ReadonlyArray<string>; readonly page: string | null | undefined };
+  },
 ): SavedDesign {
+  const commit = one?.commit;
+  const choose = one?.choose;
   const name = path === null ? null : savedDesignName(path);
-  const places = useSavedPlaces(appId, wanted && name !== null);
+  const places = useSavedPlaces(appId, wanted && name !== null && commit === undefined);
   const place = places.state === "known" && name !== null ? places.places.get(name) : undefined;
   const root = name === null ? "" : `${DESIGNS_FOLDER}/${name}`;
-  const sha = place?.sha ?? null;
+  const sha = !wanted ? null : (commit ?? place?.sha ?? null);
   // Its folders, read one level at a time down to the Mate's depth.
   const [walk, setWalk] = useState<{
     readonly at: string;
@@ -229,13 +243,20 @@ export function useSavedDesign(
     if (grows)
       setWalk({ at, folders: [...folders, ...allFolders.filter((f) => !folders.includes(f))] });
   }, [allFolders, at, folders, grows]);
+  // One page's: the pages it asked for so far, by what was read before.
+  const [asked, setAsked] = useState<{
+    readonly at: string;
+    readonly pages: ReadonlyArray<string>;
+  }>({ at: "", pages: [] });
+  const askedPages = asked.at === at ? asked.pages : NO_PAGES;
   const texts = useMemo(
-    () => found.files.filter(({ file }) => TEXT_EXTENSIONS.has(extensionOf(file))),
-    [found.files],
-  );
-  const pictures = useMemo(
-    () => found.files.filter(({ file }) => ASSET_TYPES[extensionOf(file)] !== undefined),
-    [found.files],
+    () =>
+      found.files.filter(
+        ({ file }) =>
+          TEXT_EXTENSIONS.has(extensionOf(file)) &&
+          (choose === undefined || designFileKind(file) !== "screen" || askedPages.includes(file)),
+      ),
+    [askedPages, choose, found.files],
   );
   const textViews = useGitBrowseReads(
     appId === null || sha === null
@@ -268,6 +289,47 @@ export function useSavedDesign(
         })),
     true,
   ).views;
+  // One page's: what is read so far chooses the page, and asks for what it still needs.
+  const chosen = useMemo(() => {
+    if (choose === undefined) return null;
+    const textsIn =
+      !grows &&
+      trees.length === folders.length &&
+      trees.every((view) => view.state !== "unread") &&
+      textViews.length === texts.length &&
+      textViews.every((view) => view.state !== "unread");
+    if (!textsIn) return { read: [], page: undefined, texts: [] };
+    const read = new Map<string, DesignText>();
+    texts.forEach(({ file }, index) => {
+      const view = textViews[index];
+      if (view?.state === "known" && view.answer.content !== null)
+        read.set(file, { file, revision: "", text: view.answer.content });
+    });
+    const choice = choose(
+      found.files.map(({ file }) => file),
+      read,
+    );
+    // The pictures and fonts its page and what is not a page name.
+    const naming = [...read.values()].flatMap(({ file, text }) =>
+      file === choice.page || designFileKind(file) !== "screen" ? [text] : [],
+    );
+    return { ...choice, texts: naming };
+  }, [choose, folders.length, found.files, grows, textViews, texts, trees]);
+  const more = chosen?.read.filter((file) => !askedPages.includes(file)) ?? NO_PAGES;
+  useEffect(() => {
+    if (more.length > 0) setAsked({ at, pages: [...askedPages, ...more] });
+  }, [askedPages, at, more]);
+  const chosenPage = chosen?.page;
+  const named = chosen === null ? null : chosenPage === undefined ? [] : chosen.texts;
+  const pictures = useMemo(
+    () =>
+      found.files.filter(
+        ({ file }) =>
+          ASSET_TYPES[extensionOf(file)] !== undefined &&
+          (named === null || named.some((text) => text.includes(file))),
+      ),
+    [found.files, named],
+  );
   const pictureViews = useGitBrowseReads(
     appId === null || sha === null
       ? []
@@ -298,7 +360,8 @@ export function useSavedDesign(
     null,
   );
   useEffect(() => {
-    if (!settled) return;
+    // One page is drawn once, chosen and with its pictures: a picture of it is kept by its commit.
+    if (!settled || (choose !== undefined && (chosenPage === undefined || !picturesIn))) return;
     let current = true;
     const read = async () => {
       const files = new Map<string, DesignText>();
@@ -331,17 +394,40 @@ export function useSavedDesign(
           });
         }),
       );
-      if (current) setMade({ at, design: { state: "known", files, assets } });
+      if (current)
+        setMade({
+          at,
+          design: {
+            state: "known",
+            files,
+            assets,
+            ...(chosenPage === undefined ? {} : { page: chosenPage }),
+          },
+        });
     };
     void read();
     return () => {
       current = false;
     };
-  }, [settled, at, texts, pictures, textViews, pictureAnswers, long, longViews]);
+  }, [
+    settled,
+    choose,
+    chosenPage,
+    picturesIn,
+    at,
+    texts,
+    pictures,
+    textViews,
+    pictureAnswers,
+    long,
+    longViews,
+  ]);
   if (name === null) return NONE;
-  if (places.state === "failed") return { state: "failed", words: places.words };
-  if (places.state === "reading") return READING;
-  if (place === undefined) return NONE;
+  if (commit === undefined) {
+    if (places.state === "failed") return { state: "failed", words: places.words };
+    if (places.state === "reading") return READING;
+    if (place === undefined) return NONE;
+  }
   if (trees[0]?.state === "refused") return NONE;
   if (trees[0]?.state === "failed") return { state: "failed", words: trees[0].words };
   return made?.at === at ? made.design : READING;

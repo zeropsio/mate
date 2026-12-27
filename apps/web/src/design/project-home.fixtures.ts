@@ -28,6 +28,9 @@ import {
   zeropsProject,
 } from "./project-page.fixtures";
 import { minutesAgo, NOW } from "./time.fixtures";
+import type { DesignText } from "@t3tools/shared/design/model";
+import { designReadsIn } from "./designs-away.fixtures";
+import { PANEL_DESIGN_FILES } from "./designs.screens.fixtures";
 
 const appId = "kettle";
 const name = "Kettle";
@@ -1020,6 +1023,9 @@ function readOf(commit: Commit): PageRead | "session" {
       "hq-placements",
       "hq-births",
       "hq-organization",
+      // The project's designs come with its navigation; their pages through HQ too.
+      "hq-app-designs",
+      "git-browse",
     ].includes(kind)
   )
     return "head";
@@ -1690,4 +1696,156 @@ export const projectLoadFixtures = {
   cold: arriving(kettleReleasing(), COLD),
   slow: arriving(kettleReleasing(), SLOW),
   "access-cold": arriving(kettleReleasing({ tab: "access" }), COLD),
+};
+
+/**
+ * Kettle's designs as HQ's navigation tells them (`designs:<appId>`): `count` in all, the five
+ * touched last first. Each its own branch's commit, one merged into main by a squash with no
+ * hands; a long name. Booking places its pages: Home on top, Book and its phone page, whose name
+ * sorts first, under it; the others leave theirs to flow. HQ's Git browser answers their files.
+ */
+const KETTLE_DESIGNS = (() => {
+  const files = (path: string) => PANEL_DESIGN_FILES[path]!;
+  const text = (file: string, body: string): [string, DesignText] => [
+    file,
+    { file, revision: `${file}@1`, text: body },
+  ];
+  const named = (from: string, title: string) =>
+    new Map([...files(from), text("design.json", JSON.stringify({ name: title }))]);
+  const checkout = files("app/design/checkout");
+  const booking = new Map([
+    text(
+      "design.json",
+      JSON.stringify({
+        name: "Booking",
+        places: {
+          "home.html": { x: 0, y: 0 },
+          "book.html": { x: 0, y: 1100 },
+          "book-phone.html": { x: 1560, y: 1100 },
+        },
+      }),
+    ),
+    text("theme.css", checkout.get("theme.css")!.text),
+    text("parts/button.html", checkout.get("parts/button.html")!.text),
+    text("home.html", checkout.get("home.html")!.text),
+    text("book.html", checkout.get("cart.html")!.text),
+    text("book-phone.html", checkout.get("pay-phone.html")!.text),
+  ]);
+  const ana = { kind: "person", id: "ana", name: "Ana" } as const;
+  const ben = { kind: "person", id: "ben", name: "Ben" } as const;
+  const juno = { kind: "mate", id: amos, name: "Juno" } as const;
+  return [
+    { name: "checkout", at: 12, by: [ana, juno], files: checkout },
+    { name: "booking", at: 55, by: [ben], files: booking },
+    { name: "onboarding", at: 60 * 3, by: [juno], files: files("app/design/onboarding") },
+    {
+      name: "journal",
+      at: 60 * 26,
+      by: [ana],
+      files: named(
+        "app/design/onboarding",
+        "Journal: the winter brewing guide for every café we sell to",
+      ),
+    },
+    {
+      name: "pricing",
+      at: 60 * 24 * 9,
+      // Merged by a squash on GitHub: no hands, only when.
+      by: [],
+      files: files("app/design/pricing"),
+      merged: true,
+    },
+  ].map((design, index) => ({
+    ...design,
+    sha: String(index + 1).repeat(40),
+    merged: design.merged ?? false,
+  }));
+})();
+
+/** Navigation's `designs:<appId>` of Kettle: `count` designs, the first `shown` of them its newest. */
+function kettleDesigns(count: number, shown: number): ReadonlyArray<Commit> {
+  const recent = KETTLE_DESIGNS.slice(0, shown);
+  return [
+    projectFixtureBaseline(`hq:${projectFixtureOrg}:hq-app-designs`, [
+      {
+        family: "hqAppDesigns",
+        id: appId,
+        revision: { kind: "hq", incarnation: "fixture", revision: 1 },
+        value: {
+          id: appId,
+          count,
+          recent: recent.map(({ name, files, at, by, merged, sha }) => ({
+            name,
+            title: JSON.parse(files.get("design.json")!.text).name as string,
+            at: minutesAgo(at),
+            by,
+            merged,
+            sha,
+          })),
+        },
+      },
+    ]),
+    ...recent.flatMap(({ name, sha, files }) =>
+      designReadsIn(projectFixtureOrg, appId, name, sha, files),
+    ),
+  ];
+}
+
+/** Kettle's page with what HQ says of its designs added to what it holds. */
+function withCommits(
+  fixture: EvidenceFixture<HomeProps>,
+  commits: ReadonlyArray<Commit>,
+): EvidenceFixture<HomeProps> {
+  const { account } = fixture.evidence;
+  if (account === undefined) return fixture;
+  return {
+    ...fixture,
+    evidence: {
+      ...fixture.evidence,
+      account: { ...account, commits: [...account.commits, ...commits] },
+    },
+  };
+}
+
+/** HQ away: nothing of HQ's ever comes, the rest of the page's reads do. */
+function hqAway(fixture: EvidenceFixture<HomeProps>): EvidenceFixture<HomeProps> {
+  const { account } = fixture.evidence;
+  if (account === undefined) return fixture;
+  return {
+    ...fixture,
+    evidence: {
+      ...fixture.evidence,
+      account: {
+        ...account,
+        commits: account.commits.filter(
+          (commit) => !("scope" in commit && commit.scope.startsWith("hq:")),
+        ),
+      },
+    },
+  };
+}
+
+/** Kettle's page with its designs: how many, how they come, and when HQ has not read them yet. */
+export const projectDesignsFixtures = {
+  one: withCommits(kettle({}), kettleDesigns(1, 1)),
+  three: withCommits(kettle({}), kettleDesigns(3, 3)),
+  five: withCommits(kettle({}), kettleDesigns(5, 5)),
+  many: withCommits(kettle({}), kettleDesigns(200, 5)),
+  none: withCommits(kettle({}), kettleDesigns(0, 0)),
+  // HQ has not read the project's designs yet: its key is absent, the page stands without them.
+  unread: kettle({}),
+  // ...until its first read ends, 4 s after the page opened: they come in alone.
+  "unread-then": (() => {
+    const fixture = kettle({});
+    return {
+      ...fixture,
+      evidence: { ...fixture.evidence, arrivals: [{ atMs: 4000, commits: kettleDesigns(5, 5) }] },
+    };
+  })(),
+  slow: arriving(withCommits(kettle({}), kettleDesigns(5, 5)), {
+    ...SLOW,
+    head: 5000,
+    mates: 5000,
+  }),
+  away: hqAway(withCommits(kettle({}), kettleDesigns(5, 5))),
 };

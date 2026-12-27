@@ -46,6 +46,7 @@ import { threadEnvironment } from "../../state/threads";
 import { workspaceHostAtom } from "../../state/workspace";
 import { useProjection } from "../accountData";
 import { useMateCommand, useMateOfEnvironment } from "../accountEnvironments";
+import { useAccountOrgId } from "../accountData";
 import { useStopConversation } from "../conversationStop";
 import { useZeropsSessionOptional } from "../ZeropsSessionProvider";
 import { useHqPersonNames, usePersonNames } from "../useZeropsMateOwners";
@@ -341,9 +342,11 @@ export function useDrawnBy(
  * them no more. Nobody for a design the project does not hold, or not saved yet.
  */
 export function useDesignDrawers(
+  /** The Mate the designs are listed on; null: the open organization's (a project's page). */
   environmentId: EnvironmentId | null,
 ): (design: Pick<DesignSummary, "saved">) => ReadonlyArray<DesignDrawer> {
-  const orgId = useMateOfEnvironment(environmentId)?.orgId ?? undefined;
+  const accountOrgId = useAccountOrgId();
+  const orgId = useMateOfEnvironment(environmentId)?.orgId ?? accountOrgId ?? undefined;
   const mates = useAtomValue(shownHqMateIdentitiesAtom);
   const people = useHqPersonNames(orgId);
   return useCallback(

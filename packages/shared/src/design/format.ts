@@ -17,6 +17,9 @@ export const DESIGNS_FOLDER = "design";
 
 /** The folder holding the project's designs: a name no service (no dash) and no lease (no number) has. */
 export const PROJECT_HOME = "app-designs";
+/** Where the project's design `name` stands on every Mate of the project: `app-designs/design/<name>`. */
+export const projectDesignPath = (name: string): string =>
+  `${PROJECT_HOME}/${DESIGNS_FOLDER}/${name}`;
 
 /**
  * Where every agent of a Mate draws the project's designs, from the Mate's root, and the guide it

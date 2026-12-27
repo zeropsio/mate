@@ -68,12 +68,8 @@ import {
 import { DesignDrawers } from "./DesignDrawers";
 import { heldSession, holdSession } from "../canvas/heldSessions";
 import { DesignInTime } from "./DesignInTime";
-import {
-  DesignPanelView,
-  type DesignCardShown,
-  type DesignStart,
-  type DesignWayIn,
-} from "./DesignPanelView";
+import { DesignPanelView, type DesignStart, type DesignWayIn } from "./DesignPanelView";
+import type { DesignCardShown } from "./DesignRow";
 import { CardPicture, type DesignCardRead } from "./CardPicture";
 import { DesignSign } from "./DesignSign";
 import { useRoomKeys } from "./useRoomKeys";
