@@ -103,9 +103,11 @@ export const STEPS_MOST = { steps: 64, bytes: 49_152 } as const;
 /** Steps said within `STEPS_MOST`, in their order: one past the bound alone is never sent. */
 export function stepsSaid(steps: ReadonlyArray<OpStep>): ReadonlyArray<ReadonlyArray<OpStep>> {
   const words: Array<Array<OpStep>> = [];
+  const utf8 = new TextEncoder();
   let bytes = 0;
   for (const step of steps) {
-    const size = JSON.stringify(step).length + 1;
+    // HQ bounds the bytes it reads, UTF-8: a word in Czech or an emoji is more than its letters.
+    const size = utf8.encode(JSON.stringify(step)).length + 1;
     if (size + 2 > STEPS_MOST.bytes) continue;
     const word = words.at(-1);
     if (word && word.length < STEPS_MOST.steps && bytes + size + 2 <= STEPS_MOST.bytes) {

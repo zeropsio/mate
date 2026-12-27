@@ -1337,6 +1337,8 @@ const SEND_AGAIN_MS = 4000;
  * the while every Mate lets another Mate's live change stand without that Mate's save.
  */
 const HEARD_MS = 45_000;
+/** How far past every counter seen a heard step's may be: one further is somebody's mistake. */
+const HEARD_CLOCK_MOST = 1_000_000;
 /** Pages a dragged value of a variable makes live, at most. */
 const PREVIEW_LIVE_MOST = 8;
 /** A page seen too small to go live: by its longer side, as a phone's page is narrow and tall. */
@@ -1598,6 +1600,8 @@ export function createDesignSession(
   const heard = new Map<string, { step: OpStep; at: number }>();
   /** Whoever hears this canvas's steps as they are made (`tellSteps`). */
   const stepEars = new Set<(steps: ReadonlyArray<OpStep>) => void>();
+  /** When the oldest heard step goes (`letHeardGo`). */
+  let heardGoes: ReturnType<typeof setTimeout> | undefined;
   /** Pages others hold now, by who and which hold (`pull`). */
   const pulls = new Map<string, { pages: ReadonlyArray<string>; held: PageHeld }>();
   /** By file, the newest state of the Mate a write's answer gave it in. */
@@ -2184,6 +2188,23 @@ export function createDesignSession(
       gliding = requestAnimationFrame(step);
     };
 
+    /** Heard steps past their while go, the page shown without them; one timer, for the oldest. */
+    const letHeardGo = () => {
+      if (heardGoes !== undefined) return;
+      const oldest = Math.min(...[...heard.values()].map(({ at }) => at));
+      if (!Number.isFinite(oldest)) return;
+      heardGoes = setTimeout(
+        () => {
+          heardGoes = undefined;
+          const before = heard.size;
+          for (const [key, one] of heard)
+            if (performance.now() - one.at >= HEARD_MS) heard.delete(key);
+          if (heard.size !== before) show(fold().files);
+          letHeardGo();
+        },
+        oldest + HEARD_MS - performance.now(),
+      );
+    };
     /**
      * The person's steps that go on a text of the Mate's: the ones it does not hold. A text that says
      * the steps it holds (`holds`) is taken at its word, a step it holds staying at hand for an undo
@@ -2199,6 +2220,12 @@ export function createDesignSession(
       /** Others' steps heard over the room: only on a text that says what it holds. */
       others: ReadonlyArray<OpStep> = [],
     ): ReadonlyArray<OpStep> => {
+      // No text yet (a page, a loose thing just made): what is heard of it is made from nothing.
+      if (on === undefined && others.length > 0) {
+        const atHand = new Map(kept);
+        for (const step of others) atHand.set(stampKey(step), step);
+        return stepsToFold(file, [...all, ...others], atHand);
+      }
       const said = on?.holds;
       if (said === undefined)
         return stepsToFold(
@@ -4049,17 +4076,17 @@ export function createDesignSession(
       glideScreens: () => glide(),
       hearSteps: (steps, seat) => {
         const at = performance.now();
+        const own = mark === null || !latest.order ? null : `${latest.order.seat}.${mark.mark}`;
         for (const step of steps) {
+          // Somebody else's word: never one of this canvas's own, never a counter far past every
+          // one seen (the person's own next steps are stamped past it).
+          const fits = Number.isSafeInteger(step.clock) && step.clock > 0;
+          if (step.seat === own || !fits || step.clock > clockSeen + HEARD_CLOCK_MOST) continue;
           heard.set(stampKey(step), { step, at });
           // The person's next step is later than every step they saw.
           clockSeen = Math.max(clockSeen, step.clock);
         }
-        setTimeout(() => {
-          const before = heard.size;
-          for (const [key, one] of heard)
-            if (performance.now() - one.at >= HEARD_MS) heard.delete(key);
-          if (heard.size !== before) show(fold().files);
-        }, HEARD_MS);
+        letHeardGo();
         show(fold().files, { heardFrom: { seat } });
       },
       tellSteps: (listener) => {
