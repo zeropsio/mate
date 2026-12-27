@@ -536,7 +536,11 @@ export type DesignWriteInput = typeof DesignWriteInput.Type;
 export const DesignWriteResult = Schema.Union([
   Schema.TaggedStruct("written", {
     version: DesignVersion,
-    files: Schema.Array(DesignShownFile),
+    /**
+     * The files as they stand after the write. Absent where the Mate answers once the steps are
+     * kept, before it folds them: the pages then come as `changed`, saying which steps they hold.
+     */
+    files: Schema.optionalKey(Schema.Array(DesignShownFile)),
     /**
      * Every step of the write the Mate holds now, kept on its disk before it answered, also one
      * it had already; a step whose seat is not its own is left out. Empty for a write of texts

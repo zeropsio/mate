@@ -80,6 +80,7 @@ it.effect(
           null,
         );
         assert.strictEqual(result._tag, "conflict");
+        if (result._tag !== "conflict") return;
         assert.deepStrictEqual(
           result.files.map((file) => [file.file, file.text]),
           [

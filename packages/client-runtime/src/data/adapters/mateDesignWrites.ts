@@ -265,9 +265,12 @@ export function makeDesignWrites(options: {
         result._tag === "conflict"
           ? result.removed
           : edits.flatMap((edit) => (edit.text === null ? [edit.file] : []));
+      // A Mate that answers once the steps are kept, before it folds them, sends no files: the
+      // pages come as `changed`, saying which steps they hold.
+      const answered = result.files ?? [];
       commitDesignAnswer(store, key, {
         _tag: "changed",
-        files: result.files,
+        files: answered,
         assets: [],
         removed,
         version: result.version,
@@ -278,7 +281,7 @@ export function makeDesignWrites(options: {
       const design = held?.kind === "files" ? held : undefined;
       const files =
         design === undefined
-          ? result.files
+          ? answered
           : edits.flatMap((edit) => design.files.get(edit.file) ?? []);
       const gone =
         design === undefined
