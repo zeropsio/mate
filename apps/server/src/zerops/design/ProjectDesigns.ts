@@ -1435,9 +1435,11 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
                 said: written,
               })
             : written;
-        // A write put aside, wholly or in part, was taken: the folder is put down from the record
-        // at the next pass, at once, never left showing the agent's bytes over hers until another.
-        if (ops !== written) owe({ look: true });
+        // A write of an agent's conversation put aside, wholly or in part, was taken: the folder is
+        // put down from the record at the next pass, at once, never left showing the agent's bytes
+        // over hers until another. Bytes of no known writer (a page the settle moved apart) wait
+        // for their pass as ever.
+        if (ops !== written && writers !== null && writers.size > 0) owe({ look: true });
         if (person === undefined && ops.length > 0)
           for (const call of calls.values()) call.wrote.add(name);
         // Written, yet the same as a version it may have been made on: nothing of it is a step, and
