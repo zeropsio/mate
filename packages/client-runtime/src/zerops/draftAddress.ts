@@ -76,18 +76,33 @@ export function handedDraftAddresses(
   return addresses;
 }
 
-/** Undefined leaves an unrelated link alone. An exact owned address or handover answers here. */
+/** Whether a link's words were written once `change` was merged or closed: its host is its no more. */
+const writtenAfter = (
+  writtenAt: string | null | undefined,
+  overAt: string | null | undefined,
+): boolean => writtenAt != null && overAt != null && Date.parse(writtenAt) > Date.parse(overAt);
+
+/**
+ * Undefined leaves an unrelated link alone. An exact owned address or handover answers here. A
+ * handover speaks for the links written until its change was over: a Mate goes on using the copy,
+ * and what it links there later is not that change's Draft.
+ */
 export function draftAddress(input: {
   readonly url: string;
   readonly groupId: string;
   readonly addresses: ReadonlyArray<AppAddress>;
   readonly handovers: ReadonlyMap<string, ReadonlyArray<HandedCopy>>;
+  /** When the link's words were written, where its surface knows. */
+  readonly writtenAt?: string | null | undefined;
+  /** When a change was merged or closed; nothing while it is open or not read. */
+  readonly overAt?: ((change: ChangeLink) => string | null | undefined) | undefined;
 }): DraftAddress | undefined {
   const address = addressAtUrl(input.addresses, input.url);
   const host = address?.host ?? addressRoute(input.url)?.host;
   if (host === undefined) return undefined;
   const handed = (input.handovers.get(host) ?? []).filter(
-    ({ change }) => change.appId === input.groupId,
+    ({ change }) =>
+      change.appId === input.groupId && !writtenAfter(input.writtenAt, input.overAt?.(change)),
   );
   // Every handover of the host names one change, and the address serves the latest one's copy: a
   // pooled host's earlier acquisitions by that change are its past, never a reason to refuse now.

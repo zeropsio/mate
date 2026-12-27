@@ -27,11 +27,12 @@ import type { ChangeFold } from "@t3tools/client-runtime/data/projections/work";
 import { Atom } from "effect/reactivity";
 import { parseChangeUrl } from "@t3tools/shared/hqChanges";
 import type { ServiceStatusToneId } from "@t3tools/shared/brand";
-import { createContext, useContext, useMemo, type ReactNode } from "react";
+import { useContext, useMemo, type ReactNode } from "react";
 
 import { cn } from "~/lib/utils";
 import { AppLinkContext } from "../ServiceBrowserLink";
 import { ChangeGlyph } from "./board/ChangeGlyph";
+import { ChangeChipMomentContext } from "./changeChipMoment";
 import { Button, InlineButton } from "../ui/button";
 import { Dot } from "../ui/dot";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
@@ -41,13 +42,6 @@ import { useMarkedLine } from "../../zerops/useMarkedLine";
 import { useOpenReview } from "../../zerops/review";
 import { useAccountOrgId, useProjection } from "../../zerops/accountData";
 import { Text } from "~/components/ui/text";
-
-/**
- * When the message a chip stands in was written: a change that landed after
- * it wears a dot, so the sentence's "waiting for review" and the chip's
- * landed glyph read as history, not a contradiction.
- */
-export const ChangeChipMomentContext = createContext<string | null>(null);
 
 const NO_FOLDS = Atom.make<Readonly<Record<number, ChangeFold>>>({});
 

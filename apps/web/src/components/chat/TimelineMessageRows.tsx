@@ -50,7 +50,7 @@ import {
   StoppedMessageLine,
   UnconfirmedMessageLine,
 } from "./ConversationRows";
-import { ChangeChipMomentContext } from "../zerops/ZeropsChangeLinkChip";
+import { ChangeChipMomentContext } from "../zerops/changeChipMoment";
 import { TurnChangeContext } from "../zerops/BareChangeNumber";
 import { ChapterTaskContext, WordsItemContext } from "./chapterTask";
 import type { CrewTaskOutcome, MessagesTimelineRow as TimelineRow } from "./timelineRows/row";

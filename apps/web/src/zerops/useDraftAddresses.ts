@@ -6,6 +6,7 @@ import { useCallback, useMemo } from "react";
 
 import { useRightPanelStore } from "../rightPanelStore";
 import { useOpenReview } from "./review";
+import { useHeldHqAppDetail } from "./useHqAppDetail";
 
 /** Whether the conversation's panel draws its browser for the person in it. */
 export type DrawsBrowser = (surface: { readonly kind: "browser"; readonly url: string }) => boolean;
@@ -44,7 +45,11 @@ export type DraftAddressLink =
       readonly open: (from: HTMLElement) => void;
     };
 
-export type DraftAddressResolver = (url: string) => DraftAddressLink | null;
+/** `writtenAt`: when the words that hold the link were written, where their surface knows. */
+export type DraftAddressResolver = (
+  url: string,
+  writtenAt?: string | null,
+) => DraftAddressLink | null;
 
 export function useDraftAddresses(
   threadRef: ScopedThreadRef | null,
@@ -55,10 +60,21 @@ export function useDraftAddresses(
 ): DraftAddressResolver {
   const openReview = useOpenReview();
   const handovers = useMemo(() => handedDraftAddresses(calls), [calls]);
+  const { changes } = useHeldHqAppDetail(groupId ?? null);
   return useCallback<DraftAddressResolver>(
-    (url) => {
+    (url, writtenAt) => {
       if (threadRef === null || groupId === undefined) return null;
-      const link = draftAddress({ url, groupId, addresses, handovers });
+      const link = draftAddress({
+        url,
+        groupId,
+        addresses,
+        handovers,
+        writtenAt,
+        overAt: ({ number }) => {
+          const over = changes?.find((change) => change.number === number);
+          return over?.mergedAt ?? over?.closedAt;
+        },
+      });
       if (link === undefined) return null;
       const { address } = link;
       const served =
@@ -96,6 +112,6 @@ export function useDraftAddresses(
           return unavailable;
       }
     },
-    [addresses, draws, groupId, handovers, openReview, threadRef],
+    [addresses, changes, draws, groupId, handovers, openReview, threadRef],
   );
 }

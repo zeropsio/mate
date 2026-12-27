@@ -5,6 +5,7 @@ import type { AddressPlace, AppAddress } from "@t3tools/client-runtime/data/proj
 import { isBrowsableUrl } from "@t3tools/client-runtime/zerops/mateParts";
 import { useRightPanelStore } from "../rightPanelStore";
 import { linkOpening } from "./zerops/mateBrowser/linkOpening";
+import { ChangeChipMomentContext } from "./zerops/changeChipMoment";
 import type { DraftAddressLink, DraftAddressResolver } from "../zerops/useDraftAddresses";
 
 export type ServicePreviewResolver = (url: string) => (() => void) | null;
@@ -91,9 +92,10 @@ export function useLinkDestination(
   const contextResolve = useContext(ServiceBrowserLinkContext);
   const resolveApp = useContext(AppLinkContext);
   const resolveDraft = useContext(ConversationAddressContext);
+  const writtenAt = useContext(ChangeChipMomentContext);
   if (href === undefined || !isBrowsableUrl(href))
     return { destination: undefined, open: null, href };
-  const known = addressLink ?? resolveDraft?.(href);
+  const known = addressLink ?? resolveDraft?.(href, writtenAt);
   if (known?.kind === "new-tab")
     return {
       destination: "external",

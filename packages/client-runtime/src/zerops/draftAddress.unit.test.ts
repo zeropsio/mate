@@ -171,3 +171,18 @@ it("ZV-RELEASED: A Draft that lost its pool lease and got the same host anew ope
     kind: "live",
   });
 });
+
+// witness: packages/client-runtime/src/zerops/draftAddress.ts | Date.parse(writtenAt) > Date.parse(overAt); → Date.parse(writtenAt) < 0;
+it("ZV-AFTERMERGE: A link to a Draft's host written once its change was merged is that address alone, and one written before still names the change; breaks: a Mate puts newer work on the copy, sends its address, and the chat shows the merged change's token in place of the link", () => {
+  const read = (writtenAt: string) =>
+    draftAddress({
+      ...input,
+      addresses: [],
+      writtenAt,
+      overAt: ({ number }) => (number === change.number ? "2026-12-01T12:00:00Z" : null),
+    });
+  expect([read("2026-12-01T11:00:00Z"), read("2026-12-01T15:00:00Z")]).toEqual([
+    { kind: "unavailable", change },
+    undefined,
+  ]);
+});

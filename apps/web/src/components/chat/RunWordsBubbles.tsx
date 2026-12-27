@@ -7,7 +7,7 @@ import { TypingDots } from "./RunTypingDots";
 import { DisclosureButton, OpensMark, OpensWhole, useDisclosure } from "./RunDisclosure";
 import type { ChatMessage } from "../../types";
 import ChatMarkdown, { MarkdownPictureSizesContext, MESSAGE_HEADING_LEVEL } from "../ChatMarkdown";
-import { ChangeChipMomentContext } from "../zerops/ZeropsChangeLinkChip";
+import { ChangeChipMomentContext } from "../zerops/changeChipMoment";
 import { MateAnswerFrame } from "../zerops/MateMessageRow";
 import { shouldPreserveAssistantLineBreaks } from "./timelineRows/words.logic";
 import { thoughtParagraphs } from "./timelineRows/record.logic";
