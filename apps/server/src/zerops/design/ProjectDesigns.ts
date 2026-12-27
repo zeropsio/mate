@@ -4602,7 +4602,8 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           record.before[file.file],
           record.project[file.file],
         ].find((one) => one !== undefined && one.id === id);
-        // What the text holds goes with it only where this Mate's fold put that very text down.
+        // What the text holds goes with it where this Mate knows it of that very text: put down by a
+        // fold, taken as a step on a version that said it, or a save brought in.
         return held === undefined
           ? []
           : [
