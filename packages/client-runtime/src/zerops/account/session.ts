@@ -22,7 +22,8 @@
  *   `host-silent`, ends no kept session, and asks again until the host answers.
  * - Every wait has an exit: an unreachable platform leaves `unavailable` and
  *   `adopting` on the retry ladder, on `online`, on a visible wake and on the
- *   person's Verify again. Only a refusal (401/403) asks them to sign in.
+ *   person's Verify again. Only Zerops' own `notAuthorized` or a spent refresh token asks them to
+ *   sign in.
  *
  * UI-free and platform-free: storage, locks, timers and the network are ports.
  */
@@ -142,7 +143,7 @@ type ZeropsSessionEvent =
   | { readonly type: "USER_UPDATED"; readonly user: ZeropsUser }
   /**
    * This tab's client dropped its session: the person signed out, or the
-   * platform refused it (a 401, or a refresh that failed).
+   * platform refused it by its own code (`notAuthorized`, or a refused renewal).
    */
   | { readonly type: "SESSION_ENDED"; readonly cause: "signed-out" | "refused" }
   | { readonly type: "WAKE"; readonly trigger: ZeropsSessionWake }

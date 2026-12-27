@@ -91,10 +91,11 @@ const RETRY_AFTER_CAP_MS = 10 * 60_000;
 
 /**
  * How long Zerops has to answer a request whose caller sets no bound of its own (the pattern "a
- * call to Zerops"): a person waits on it. A read gets the person's whole read, about 8 s, in one
- * attempt, since this door sends nothing twice: the stream machine retries the data reads, and the
- * person's own press retries the rest. A write gets a clear request's 10 s (the slowest measured,
- * a mint, took 5.1 s). The person's screen says the wait is slow long before (`SLOW_AFTER_MS`).
+ * call to Zerops"): a person waits on it. A read gets the person's whole read, about 8 s, for
+ * all its tries: one refused unreadably is asked once more within them, the stream machine retries
+ * the data reads, and the person's own press retries the rest. A write gets a clear request's 10 s
+ * (the slowest measured, a mint, took 5.1 s). The person's screen says the wait is slow long before
+ * (`SLOW_AFTER_MS`).
  */
 const READ_BOUND_MS = 8_000;
 const WRITE_BOUND_MS = 10_000;
@@ -876,6 +877,8 @@ export class ZeropsApiClient {
     let refusedBeforeSending = false;
     /** The access token the last attempt carried. */
     let sentToken: string | undefined;
+    /** The door's own bound, from the first send: a read asked once more gets what is left of it. */
+    let bound: AbortSignal | undefined;
     const run = async () => {
       if (mutatesProject || options.beforeProjectWrite !== undefined) {
         try {
@@ -902,7 +905,7 @@ export class ZeropsApiClient {
       sentToken = session?.accessToken;
       const answer = await this.#fetch(`${this.#baseUrl}${PUBLIC_API_PREFIX}${path}`, {
         ...init,
-        signal: init.signal ?? AbortSignal.timeout(boundMs),
+        signal: init.signal ?? (bound ??= AbortSignal.timeout(boundMs)),
         headers: {
           Accept: "application/json",
           ...(init.body ? { "Content-Type": "application/json" } : {}),
@@ -932,6 +935,7 @@ export class ZeropsApiClient {
           // repeats with the renewed one, and renewing again would revoke that under others.
           if (session.accessToken === sentToken)
             await waitForPromiseOrAbort(this.#refreshSession(), init.signal);
+          bound = undefined;
           ({ answer: response, refusal } = await run());
           this.#assertGeneration(generation);
         }

@@ -789,6 +789,10 @@ export const makeZeropsHqLink = (
     // this process's links. Once Zerops refused its key, `refused` names it until a welcome names another.
     let admitted: { readonly admission: string; readonly key: string } | undefined;
     let refused: string | undefined;
+    // HQ closed on the refused key: until its next welcome the dial loop alone asks about it, and a
+    // further refusal, also that loop's own, says nothing new.
+    let closedOnKey = false;
+    let stopAsking: Effect.Effect<void> = Effect.void;
     // The relink spread the latest welcome named (`relinkSpreadMs`), bounded: 0 while none did.
     let relinkSpreadMs = 0;
     /**
@@ -823,6 +827,7 @@ export const makeZeropsHqLink = (
       // under that admission: one from before HQ's first welcome, of an older admission or of a
       // key rotated meanwhile accuses nobody.
       const accused = (notice: KeyRefusal) =>
+        !closedOnKey &&
         admitted !== undefined &&
         notice.admission === admitted.admission &&
         notice.refusedKey === admitted.key &&
@@ -831,6 +836,11 @@ export const makeZeropsHqLink = (
       // Mate asks Zerops itself until it takes the key, and each refusal is told to HQ above.
       let askingFor: string | undefined;
       const asking = yield* FiberHandle.make<void>();
+      stopAsking = Effect.suspend(() => {
+        closedOnKey = true;
+        refused = askingFor = undefined;
+        return FiberHandle.clear(asking);
+      });
       const askWhileRefused = Effect.suspend(() => {
         if (refused === askingFor) return Effect.void;
         askingFor = refused;
@@ -1301,6 +1311,7 @@ export const makeZeropsHqLink = (
         Effect.sync(() => {
           admitted = { admission: frame.admission, key };
           relinkSpreadMs = Math.min(frame.relinkSpreadMs, RELINK_SPREAD_BOUND_MS);
+          closedOnKey = false;
           reportTo = send;
           if (refused !== frame.admission) refused = undefined;
           return refused !== undefined;
@@ -1742,7 +1753,10 @@ export const makeZeropsHqLink = (
           const heard = verdictOf(close);
           yield* SubscriptionRef.set(up, false);
           yield* options.linked?.(false) ?? Effect.void;
-          if (keyRefused(close)) yield* options.end?.({ everyone: true }) ?? Effect.void;
+          if (keyRefused(close)) {
+            yield* options.end?.({ everyone: true }) ?? Effect.void;
+            yield* stopAsking;
+          }
           const ended = "ended" in ran ? ran.ended : undefined;
           // A try that failed before HQ heard it leaves HQ nothing to log and the standing only
           // "closed": the container's log says why, once per cause.

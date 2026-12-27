@@ -684,7 +684,7 @@ const keyRig = Effect.gen(function* () {
   const connected = yield* Queue.unbounded<FakeSocket>();
   const ended: Array<unknown> = [];
   /** What Zerops answers the Mate's own read with its key. */
-  const zerops = { status: 200 };
+  const zerops = { status: 200, asked: 0 };
   yield* makeZeropsHqLink({
     hqOrigin: "https://hq.test",
     serviceId: "zcp",
@@ -693,7 +693,12 @@ const keyRig = Effect.gen(function* () {
     readKey: Effect.andThen(reader.invalidate, reader.read),
     ...(reader.refusal === undefined ? {} : { keyRefusal: reader.refusal }),
     zeropsTakesKey: Effect.suspend(() =>
-      requestWithMateKey(reader, () => Effect.succeed({ status: zerops.status })),
+      requestWithMateKey(reader, () =>
+        Effect.sync(() => {
+          zerops.asked += 1;
+          return { status: zerops.status };
+        }),
+      ),
     ).pipe(Effect.map(({ response }) => response?.status === 200)),
     connect: (url) => {
       const socket = new FakeSocket(url);
@@ -2003,6 +2008,28 @@ it.effect(
         yield* TestClock.adjust(Duration.minutes(30));
         assert.equal(told(), 3);
       }),
+    ),
+);
+
+// witness: apps/server/src/zerops/ZeropsHqLink.ts | !closedOnKey && → true &&
+it.effect(
+  "HL-REFUSED-ONE-ASKER: Once HQ closed on a refused key the Mate asks Zerops about it on one schedule, at most twelve times in the first hour; breaks: every Mate with a dead key asks Zerops twice as often for good",
+  () =>
+    Effect.forEach([true, false], (heardItself) =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const { reader, sockets, zerops } = yield* keyRig;
+          hearWelcome(sockets[0]!, ADMISSION_A);
+          yield* TestClock.adjust(Duration.zero);
+          zerops.status = 401;
+          if (heardItself) yield* requestWithMateKey(reader, () => Effect.succeed({ status: 401 }));
+          yield* TestClock.adjust(Duration.zero);
+          sockets[0]!.closeWith(4401, "key_refused");
+          yield* TestClock.adjust(Duration.hours(1));
+          assert.isAtLeast(zerops.asked, 6);
+          assert.isAtMost(zerops.asked, 12);
+        }),
+      ),
     ),
 );
 

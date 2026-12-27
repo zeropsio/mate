@@ -470,14 +470,20 @@ it("ZV-PROBE-NAMED: The start's question whose session it is hears signed out on
 });
 
 // witness: packages/client-runtime/src/zerops/api.ts | if (refusal !== null && unreadableRefusal(refusal) && operationKind === "read") { → if (false) {
-it("ZV-REFUSAL-REPEAT: A read refused without a reason is asked once more under the same token, and a project write so refused is uncertain and never resent; breaks: one bad answer stands as the answer, or a restart runs twice", async () => {
+it("ZV-REFUSAL-REPEAT: A read refused without a reason is asked once more under the same token within the read's one bound, and a project write so refused is uncertain and never resent; breaks: one bad answer stands as the answer, or a restart runs twice", async () => {
   let bad = 1;
   const once = zeropsPlatform(() => (bad-- > 0 ? page(401) : reply(200, { id: "p1" })));
-  expect(await failureOf(signedIn(once.respond).fetchProject("p1"))).toMatchObject({ id: "p1" });
+  const bounds = new Set<unknown>();
+  const watched: FetchImplementation = (url, init) => {
+    bounds.add(init?.signal);
+    return once.respond(url, init);
+  };
+  expect(await failureOf(signedIn(watched).fetchProject("p1"))).toMatchObject({ id: "p1" });
   expect(once.received.map(({ authorization }) => authorization)).toEqual([
     "Bearer access-1",
     "Bearer access-1",
   ]);
+  expect(bounds.size).toBe(1);
   for (const status of [401, 403, 404]) {
     const refused = zeropsPlatform(() => page(status));
     expect(
