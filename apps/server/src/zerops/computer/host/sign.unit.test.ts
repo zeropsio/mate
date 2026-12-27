@@ -29,7 +29,7 @@ it("YC-SIGNWORDS: The sign says what the Mate may do here, what it runs, and tha
   const stopped = { ...facts, stopped: 5 };
   expect(signPart({ ...stopped, runs: ["npm test"] }).line).toContain("still ending");
   expect(signPart(stopped)).toMatchObject({
-    line: "Nothing Juno started here is running. What it changed or sent stays.",
+    line: "Nothing new starts here. What it changed or sent stays. What it left in the background may still run.",
     presses: [{ pressed: { act: "go-on", stopped: 5 } }],
   });
 });

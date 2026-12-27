@@ -45,6 +45,12 @@ export interface SignFacts {
 }
 
 const HERE = { mac: "this Mac", windows: "this PC", linux: "this computer" } as const;
+/** What a Stop leaves going, as the page says it. */
+const STAYS = {
+  mac: " Apps it opened stay open.",
+  windows: " What it left in the background may still run.",
+  linux: "",
+} as const;
 const LONGEST = 60;
 const short = (words: string): string => {
   const one = words.replace(/\s+/g, " ").trim();
@@ -68,7 +74,7 @@ export const signPart = ({ who, system, level, apps, stopped, runs, app }: SignF
       line:
         runs.length > 0
           ? "What it started here is still ending."
-          : `Nothing ${name} started here is running. What it changed or sent stays.`,
+          : `Nothing new starts here. What it changed or sent stays.${STAYS[system]}`,
       presses: [{ label: `Let ${name} go on`, pressed: { act: "go-on", stopped } }],
     };
   }

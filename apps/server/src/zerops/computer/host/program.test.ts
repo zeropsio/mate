@@ -340,7 +340,7 @@ it("YC-HERE: Stop pressed on the computer itself ends what runs and holds, and o
   expect(command("stop").status).toBe(0);
   expect((await output(session, id)).end).toMatchObject({ code: 130 });
   expect(await refusal(runs(session, "true"))).toMatchObject({ message: STOPPED_WORDS });
-  await shown("is running. What it changed or sent stays.");
+  await shown("Nothing new starts here. What it changed or sent stays.");
   expect(command("go-on").stdout).toContain("can use");
   expect((await output(session, (await runs(session, "echo again")).id)).said).toBe("again");
 });

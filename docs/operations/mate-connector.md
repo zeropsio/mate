@@ -29,10 +29,26 @@ because a Mate's container cannot build it.
   the screen and other apps. macOS shows that name when it asks for the person's Documents, Desktop or Downloads.
 - **Node.js with the permission takes no debugger.** Whatever starts one passes `NO_DEBUGGER` (`host/confine.ts`), and on
   a Mac the sandbox lets a command signal only what it started itself.
-- **The Mate's folder is where it works, not a lock.** What it runs starts in `~/ZeropsMate/<project>` and uses the
-  person's programs and graphics card. Linux keeps it there with bubblewrap where that works; on a Mac the
-  sandbox is no wall to promise, and Windows has none. The page, the setup and the Mate's own instructions therefore
-  say one sentence on every system, and ask the person to connect a computer only to a Mate they trust.
+- **The person chooses what the Mate may do, and their computer keeps the choice** (`host/level.ts`): exchange files,
+  use programs, files and accounts, and on a Mac see and use apps. The choice lies beside the settings, outside the
+  Mate's folder, and the program reads it before each run, open and press. A garbled or missing yes is a no.
+- **More is allowed only with Return in that computer's own terminal** (`host/connect.ts`), and the yes is kept with who and
+  when. Less, and Stop, come from anywhere: the page, the sign, the terminal. Lowering ends what runs first.
+- **Files only is a border**: nothing of the Mate's runs there, so nothing has to be held in. The program takes and gives
+  plain files of one folder and refuses everything else with 409, which the Mate's `computer` turns into exit 77.
+- **Programs, files and accounts is no sandbox**, and the page, the question and the Mate's instructions say so. What the
+  Mate runs starts in `~/ZeropsMate/<project>` as the person, on every system. What a run left behind may go on after a
+  lowering, and a computer where a Mate ran programs before is told so.
+- **Seeing and using apps stands on macOS's own two permissions** for our signed app, given in System Settings.
+- **A computer connected before the choice stays as it was** (level `before`, held in its folder by bubblewrap or
+  the Mac's sandbox where that works) until its person pastes a line with a choice.
+- **The program comes from the web, never from the Mate** (`/computer/program.mjs` with its digest, built by the web's
+  release). The setup scripts fetch it, and it fetches its next version itself, hourly and when a Mate offers another;
+  bytes a Mate hands over are thrown away. An update waits until nothing runs, is open or is being copied. Only a
+  connector from before the choice still takes a program from its Mate, once.
+- **The sign** (`host/sign.ts`) stands in the Mac's menu bar and beside the clock on Windows, one for all projects: what each Mate
+  may do, what runs, Stop and "Let … go on". Windows may keep it under the arrow. Linux has no such place, so
+  `mate-connector` in a terminal says and does the same.
 - **An opened app is the person's own**, with their files and accounts. The Mate's clicks wait while the person uses the
   Mac; a run without a window goes on beside their work.
 - **Only the Mate's owner writes to it**, but others who work in the project reach the computer through the Mate's
