@@ -168,7 +168,7 @@ const ordinalOf = (item: ItemId): number => Number(item.slice(item.lastIndexOf("
  * its items carry a driver's key, beside the driver's own word on an error or a limit.
  */
 const shownAfter = (state: ConversationState, run: RunRecord, ordinal: number): boolean =>
-  run.nextRequestOrdinal > 1 ||
+  run.lastAskedBeforeItem > ordinal ||
   Object.values(state.closedItems[run.id] ?? {}).some(
     ({ itemId, notAgents }) => notAgents !== true && ordinalOf(itemId) > ordinal,
   ) ||

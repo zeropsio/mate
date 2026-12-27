@@ -128,6 +128,8 @@ export interface RunRecord {
   readonly drew?: ReadonlyArray<RunDrawn>;
   readonly nextItemOrdinal: number;
   readonly nextRequestOrdinal: number;
+  /** Where its last request sits among its items: the ordinal its next one had then, 0 before any. */
+  readonly lastAskedBeforeItem: number;
   readonly sessionOpenAttempts: number;
   /** Sends asked for this run: a run requeued before its send started sends again. */
   readonly sendAttempts: number;

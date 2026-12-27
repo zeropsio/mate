@@ -223,6 +223,7 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
         unresponsiveSince: null,
         nextItemOrdinal: 1,
         nextRequestOrdinal: 1,
+        lastAskedBeforeItem: 0,
         sessionOpenAttempts: 0,
         sendAttempts: 0,
         prepare: "none",
@@ -688,6 +689,7 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
       const counted = withRun(state, event.runId, (run) => ({
         ...run,
         nextRequestOrdinal: run.nextRequestOrdinal + 1,
+        lastAskedBeforeItem: run.nextItemOrdinal,
         lastActivityAt: event.at,
       }));
       return {

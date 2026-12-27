@@ -3,6 +3,7 @@
  * having read, whatever happens to that agent meanwhile (a login changed, a restart, a limit).
  */
 import { expect, it } from "vite-plus/test";
+import { requestId } from "@t3tools/contracts";
 import type {
   ChatImageAttachment,
   ItemId,
@@ -23,6 +24,7 @@ import {
   play,
   prepared,
   r,
+  requestOpened,
   running,
   send,
   sent,
@@ -361,6 +363,32 @@ it("ED-UNREAD-SESSION: A message sent into a turn whose session ends before the 
   expect(told).toEqual(
     rows.map(([name, , moved]) => [name, moved, moved, moved ? "person" : undefined]),
   );
+});
+
+// witness: apps/server/src/engine/domain/decide.queue.ts | run.lastAskedBeforeItem > ordinal || → run.nextRequestOrdinal > 1 ||
+it("ED-UNREAD-ASKED: A message sent into a turn after the agent's last request is answered in a turn of its own when the session ends before the agent showed more, and one it asked something after is left as it is", () => {
+  const ask = requestOpened();
+  const approve = [
+    {
+      _tag: "Answer",
+      requestId: requestId(r(1), 1),
+      answer: { kind: "approval", decision: "accept" },
+      summary: "Approved",
+    },
+    settled(requestId(r(1), 1), "provider.respond", { kind: "ok" }),
+  ] as const;
+  const rows = [
+    ["approved before it", [...codex, ask, ...approve, steer, steered, recovered], "queued"],
+    [
+      "asked before, answered after",
+      [...codex, ask, steer, steered, ...approve, recovered],
+      "queued",
+    ],
+    ["asked after it", [...codex, steer, steered, ask, ...approve, recovered], undefined],
+  ] as const;
+  expect(
+    rows.map(([name, steps]) => [name, steps, reads(play(steps).log)["2: and the docs"]]),
+  ).toEqual(rows);
 });
 
 // witness: apps/server/src/engine/domain/decide.queue.ts |         .filter(openSteer) →         .filter(unreadSteer)
