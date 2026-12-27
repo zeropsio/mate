@@ -204,6 +204,14 @@ function exportRuntime(
         return data ? `url("${data}")` : url[0];
       });
     });
+    // A drawing is drawn again inside its own picture, whose width (an element's, for one element)
+    // is what its media queries would read: each is answered here, at the page's width, as the
+    // page drew (a `lg:` look stays the page's own in a picture narrower than the page).
+    css = css.replace(/@media([^{;]+)\{/gu, (rule, condition: string) =>
+      condition.trim() === ""
+        ? rule
+        : `@media ${matchMedia(condition).matches ? "all" : "not all"} {`,
+    );
     // Pictures the CSS names (`bg-[url(…)]`).
     return replaceAsync(css, URL_IN_CSS, async (match) => {
       const url = cssAddress(match[2]!);

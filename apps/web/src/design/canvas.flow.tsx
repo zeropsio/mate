@@ -31,6 +31,7 @@ export default defineFlow(states, {
     "sixty-long": canvasScene("sixty-long"),
     "twelve-long": canvasScene("twelve-long"),
     "held-free": canvasScene("held-free"),
+    bench: canvasScene("bench"),
     rows: canvasScene("rows"),
     opening: canvasScene("opening"),
     grain: canvasScene("grain"),

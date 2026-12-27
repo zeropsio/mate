@@ -667,6 +667,7 @@ export type CanvasSceneKind =
   | "sixty-long"
   | "twelve-long"
   | "held-free"
+  | "bench"
   | "rows"
   | "words"
   | "use-words"
@@ -788,6 +789,20 @@ function ledgerFiles(count: number): Record<string, string> {
   }
   files["design.json"] = `${JSON.stringify({ name: "Hearth Mutual", places }, null, 2)}\n`;
   return files;
+}
+
+/**
+ * An empty bench to play the everyday acts on: Home, 1440 × 900, three grey boxes standing free
+ * at 122, 504 and 886 px, 345 px down, 316 × 270 each.
+ */
+function benchFiles(): Record<string, string> {
+  const box = (left: number, at: number) =>
+    `  <div data-name="Box ${String(at)}" class="absolute top-[345px] left-[${String(left)}px] h-[270px] w-[316px] bg-line"></div>\n`;
+  return {
+    "theme.css": LEDGER_THEME,
+    "home.html": `<title>Home</title>\n<meta name="viewport" content="width=1440, height=900" />\n<body class="relative bg-paper">\n${box(122, 1)}${box(504, 2)}${box(886, 3)}</body>\n`,
+    "design.json": `${JSON.stringify({ name: "Bench", places: { "home.html": { x: 0, y: 0 } } }, null, 2)}\n`,
+  };
 }
 
 /**
@@ -1062,6 +1077,8 @@ function initialFiles(kind: CanvasSceneKind): Record<string, string> {
       return ledgerFiles(12);
     case "held-free":
       return heldFreeFiles();
+    case "bench":
+      return benchFiles();
     case "grain":
       // A style's grain over the whole page, as Riso lays it: it lets every press through.
       return {

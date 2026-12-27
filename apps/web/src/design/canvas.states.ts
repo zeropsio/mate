@@ -61,6 +61,7 @@ export default {
       group: real,
       label: "A free group in a hero, a list of rows round links, sections under them",
     },
+    { id: "bench", group: real, label: "An empty bench: three grey boxes for the everyday acts" },
     { id: "rows", group: real, label: "Screens that stand in rows, as a Mate drew them" },
     {
       id: "opening",
