@@ -196,6 +196,8 @@ const DOUBLE_PRESS_MS = 400;
 let arrowHolds = 0;
 let arrowLast = -Infinity;
 const ARROWS_RUN_MS = 1000;
+/** The longest a press waits behind a let-go still being written: then it goes as things stand. */
+const LET_GO_TURN_MS = 5000;
 const MODIFIER_KEYS: ReadonlySet<string> = new Set(["Shift", "Alt", "Meta", "Control"]);
 /** The tools whose thing Enter puts in where the keys are (`enterSpot`). */
 const MADE_BY_ENTER: ReadonlySet<CanvasTool> = new Set([
@@ -1085,9 +1087,11 @@ export function useCanvasHands(
     const resume = (waiting: Extract<Gesture, { kind: "waiting" }>, built: Gesture | null) => {
       if (gesture !== waiting) return;
       gesture = built;
-      if (!built) return;
-      if (waiting.last) moveTo(waiting.last.local, waiting.last.keys);
-      if (waiting.released) release(waiting.released.local, waiting.released.keys);
+      if (built) {
+        if (waiting.last) moveTo(waiting.last.local, waiting.last.keys);
+        if (waiting.released) release(waiting.released.local, waiting.released.keys);
+      }
+      endLetGo();
     };
 
     /** What a drag from a press becomes, once it is known. */
@@ -1281,6 +1285,37 @@ export function useCanvasHands(
     };
     /** The pointer's last place and keys in a gesture: a held thing named anew is shown there again. */
     let lastHand: { local: Point; keys: Keys } | null = null;
+    /**
+     * A let-go still being done (a drag waiting on its frame, a drop being written) is an act of
+     * its own: a press after it goes in its turn (`inTurn`), on what the let-go did. Its end.
+     */
+    let letGoEnds: (() => void) | null = null;
+    const handFree = () =>
+      gesture?.kind !== "waiting" && (s().drag === null || s().drag?.kind === "pen");
+    const endLetGo = () => {
+      if (letGoEnds === null || !handFree()) return;
+      const ends = letGoEnds;
+      letGoEnds = null;
+      ends();
+    };
+    const letGoInTurn = () => {
+      if (handFree() || letGoEnds !== null) return;
+      s().inTurn(
+        () =>
+          new Promise<void>((done) => {
+            const timer = setTimeout(() => {
+              letGoEnds = null;
+              done();
+            }, LET_GO_TURN_MS);
+            letGoEnds = () => {
+              clearTimeout(timer);
+              done();
+            };
+            endLetGo();
+          }),
+      );
+    };
+    const unLetGo = store.subscribe(endLetGo);
     const shownFor = new Map<string, string>();
     const unshowPlaces = store.subscribe((state, previous) => {
       // The view moved under a gesture (a pinch, the wheel, Space held): its start stays on the
@@ -2580,11 +2615,9 @@ export function useCanvasHands(
           last: null,
           released: null,
         };
-      if (gesture?.kind === "waiting") {
-        gesture.released = { local, keys };
-        return;
-      }
-      release(local, keys);
+      if (gesture?.kind === "waiting") gesture.released = { local, keys };
+      else release(local, keys);
+      letGoInTurn();
     };
 
     /** The gesture under way ends where the pointer let go. */
@@ -4990,6 +5023,7 @@ export function useCanvasHands(
     stage.addEventListener("pointerleave", onLeave);
     return () => {
       unshowPlaces();
+      unLetGo();
       clearTimeout(holdTimer);
       if (edging) cancelAnimationFrame(edging.frame);
       stage.removeEventListener("contextmenu", onContextMenu);
