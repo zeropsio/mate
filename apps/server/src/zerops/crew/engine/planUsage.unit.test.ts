@@ -3,10 +3,12 @@ import {
   type ServerProviderUsageLimits,
   type ServerProviderUsageWindow,
 } from "@t3tools/contracts";
-import { expect, it } from "vite-plus/test";
+import * as Effect from "effect/Effect";
+import * as Stream from "effect/Stream";
+import { expect, it } from "@effect/vitest";
 
 import { CrewWorld, OPTIONS, OTHER, home, newTask, reader } from "./crewDecideFixture.ts";
-import { movedPlanUsage } from "./planUsage.ts";
+import { movedPlanUsage, planUsageReadings } from "./planUsage.ts";
 import { loginHold } from "./state.ts";
 
 const NOW = Date.parse("2026-10-11T08:20:00.000Z");
@@ -111,3 +113,30 @@ it("CD27: A login holds its crewmates at the run's usage stop only when the full
     );
   }
 });
+
+// witness: apps/server/src/zerops/crew/engine/planUsage.ts | const told = new Map<string, string>(); → const told = ((globalThis as any).told ??= new Map<string, string>());
+it.effect(
+  "CD-TWOCREWS: Two crews on one login both hear the reading that reaches the usage stop, and both hold their crewmates; breaks: the crew that started second spends past the stop its person set",
+  () =>
+    Effect.gen(function* () {
+      const readings = planUsageReadings(
+        Effect.succeed([
+          {
+            instanceId: ProviderInstanceId.make("claudeAgent"),
+            usageLimits: usage([window("seven_day", 85, "2999-01-01T00:00:00.000Z")]),
+          },
+        ]),
+        Stream.empty,
+      );
+      for (const crew of ["first", "second"]) {
+        const w = new CrewWorld();
+        w.apply(home(reader("reviewer")));
+        for (const reading of yield* Stream.runCollect(readings))
+          w.tell({ _tag: "Gauge", ...reading });
+        w.press({ _tag: "start", ...OPTIONS, stopAtUsagePercent: 80 }, OTHER);
+        w.quiet();
+        newTask(w, "reviewer", "Read it");
+        expect(loginHold(w.state, "claudeAgent")?.kind, crew).toBe("stop");
+      }
+    }),
+);

@@ -4,7 +4,7 @@
  * @module crew/engine/decide.effects
  */
 import * as Schema from "effect/Schema";
-import { ConversationId, type EffectId } from "@t3tools/contracts";
+import { ConversationId, crewIdOfOwner, type EffectId } from "@t3tools/contracts";
 import {
   BUILT_STATES,
   CHECKED_STATES,
@@ -12,6 +12,7 @@ import {
   MOVED_AFTER_CHECK,
 } from "../crewMachines.ts";
 import { crewDeliveryFailed } from "../crewCards.ts";
+import { laneBranch } from "../crewLanes.ts";
 import { takenLandedWords, taskCard } from "./cards.ts";
 import {
   CHANGED_OUTSIDE_WORDS,
@@ -637,7 +638,7 @@ const sweptCopy = (
       if (copy.paths.length > 0) {
         seam(b, member, {
           seam: "swept",
-          branch: `crew/${member.handle}`,
+          branch: laneBranch({ crew: crewIdOfOwner(b.state.ownerId), handle: member.handle }),
           commit: copy.commit,
           paths: copy.paths,
         });

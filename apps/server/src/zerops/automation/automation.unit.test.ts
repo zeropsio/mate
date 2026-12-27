@@ -690,7 +690,22 @@ it.effect(
     }),
 );
 
-// witness: apps/server/src/zerops/ZeropsWorkingCopy.ts | if (origin.code === NO_SUCH_REMOTE) return "nothing" as const; → if (origin.code === 1) return "nothing" as const;
+// witness: apps/server/src/zerops/ZeropsWorkingCopy.ts | if (origin === undefined) return; → if (origin === undefined) return yield* Effect.fail("no origin");
+it.effect(
+  "AM-NOREPOSITORY: A dev service with no repository on HQ's git is left alone and not named as missed; breaks: every follow-up on such a Mate reads as started on the wrong work",
+  () =>
+    Effect.gen(function* () {
+      const { workingCopy, ran } = yield* rig([
+        copy("scratchdev", { dirty: true, noOrigin: true }),
+        copy("emptydev", { failing: "symbolic-ref", noRepository: true }),
+      ]);
+      const held = yield* workingCopy.hold("task-2", { kind: "main" });
+      assert.deepStrictEqual(held, { missed: [], unlisted: false });
+      assert.deepStrictEqual(changing(ran), []);
+    }),
+);
+
+// witness: apps/server/src/zerops/ZeropsWorkingCopy.ts | return code === NO_SUCH_REMOTE ? undefined : → return code === 1 ? undefined :
 it.effect(
   "AM18: The working copies holding undelivered work (uncommitted files, or commits on no remote branch) are named by a read that changes nothing, one git can't read apart, never one of no repository on HQ's git, and new files count only where the task's work started clean",
   () =>

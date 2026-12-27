@@ -28,7 +28,7 @@ const crew = {
   kind: "worktree",
   repo: "app",
   host: "webdev",
-  branch: "crew/builder",
+  branch: "crew/tea-builder",
   head: "2222222222222222222222222222222222222222",
   path: "/workspace/.crew/builder",
   unsaved: 3,

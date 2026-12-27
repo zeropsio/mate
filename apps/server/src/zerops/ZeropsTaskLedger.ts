@@ -41,6 +41,8 @@ const TaskEntry = Schema.Struct({
    * hold is the one put there last.
    */
   workingCopyAt: Schema.optionalKey(Schema.Number),
+  /** Whether a working copy was left as it was then: they hold the task, but not all its own work. */
+  workingCopyMissed: Schema.optionalKey(Schema.Boolean),
   /** The brief it was taken with: told again with a follow-up the agent's session no longer holds. */
   brief: Schema.optionalKey(Schema.String),
   /**
@@ -93,6 +95,12 @@ export interface ReplyOwed {
   readonly at: number;
 }
 
+/** The task the working copies were put on last, and whether every one of them moved. */
+export interface WorkingCopyHeld {
+  readonly taskId: string;
+  readonly whole: boolean;
+}
+
 export const emptyTaskEntry: TaskEntry = { runMs: {}, costNano: "0", turns: [] };
 
 const encodeEntry = Schema.encodeSync(Schema.fromJsonString(TaskEntry));
@@ -107,7 +115,7 @@ export class ZeropsTaskLedger extends Context.Service<
     /** Every kept task's comments still without a reply. */
     readonly repliesOwed: Effect.Effect<ReadonlyArray<ReplyOwed>>;
     /** The task the Mate's working copies were put on last; none before the first. */
-    readonly workingCopyHolds: Effect.Effect<string | undefined>;
+    readonly workingCopyHolds: Effect.Effect<WorkingCopyHeld | undefined>;
     /** Changes the task's entry (an empty one when it has none) and keeps it; the entry after. */
     readonly update: (
       taskId: string,
@@ -149,12 +157,13 @@ const ledgerOver = (
         ),
       ),
       workingCopyHolds: Effect.sync(() => {
-        let holds: { readonly taskId: string; readonly at: number } | undefined;
+        let holds: (WorkingCopyHeld & { readonly at: number }) | undefined;
         for (const [taskId, entry] of entries) {
           const at = entry.workingCopyAt;
-          if (at !== undefined && (holds === undefined || at >= holds.at)) holds = { taskId, at };
+          if (at !== undefined && (holds === undefined || at >= holds.at))
+            holds = { taskId, whole: entry.workingCopyMissed !== true, at };
         }
-        return holds?.taskId;
+        return holds;
       }),
       update,
     });

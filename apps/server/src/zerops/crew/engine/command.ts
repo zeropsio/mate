@@ -463,7 +463,6 @@ export type CrewEffectPayload =
       readonly kind: "crew.lane.create";
       readonly handle: string;
       readonly host: string;
-      readonly branch: string;
       readonly setup: string | null;
     } & LaneEnvironment)
   | {

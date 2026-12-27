@@ -1,6 +1,6 @@
 import * as Effect from "effect/Effect";
 import * as PubSub from "effect/PubSub";
-import type { EffectId } from "@t3tools/contracts";
+import type { CommandResult, EffectId, Rejection } from "@t3tools/contracts";
 import { makeAdmissionFence } from "../update/AdmissionFence.ts";
 import type { CrewHold } from "../update/MateUpdateDrain.ts";
 import { isUpdateCandidate } from "../update/UpdateCandidate.ts";
@@ -67,6 +67,16 @@ export const makeUpdateAdmission = makeAdmissionFence(allowedDuringUpdate, seale
 /** What the person reads when the fence refuses a command: the seal's reason, or the drain's. */
 export const updateRefusal = (tag: CommandTag): string =>
   allowedDuringUpdate(tag) ? UPDATE_SEALED_MESSAGE : UPDATE_DRAIN_MESSAGE;
+
+/**
+ * The refusal of a command the engine turned away before writing a receipt, as the fence does:
+ * nothing of it is kept, so its sender still owes it. None for an accepted one, and none for every
+ * other refusal, which is the conversation's own kept answer.
+ */
+export const unkeptRefusal = (result: CommandResult): Rejection | undefined =>
+  result._tag === "Rejected" && result.rejection.reason === "unknown"
+    ? result.rejection
+    : undefined;
 
 export type UpdateAdmission = Effect.Success<typeof makeUpdateAdmission>;
 

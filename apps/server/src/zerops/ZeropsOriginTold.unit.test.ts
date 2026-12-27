@@ -1,7 +1,8 @@
 import { assert, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import { ConversationId } from "@t3tools/contracts";
+import { ConversationId, type RejectionReason } from "@t3tools/contracts";
 
+import { unkeptRefusal } from "../engine/MateEngine.ts";
 import { makeOriginTold, type OriginToldDeps } from "./ZeropsOriginTold.ts";
 
 const a = ConversationId.make("a");
@@ -11,6 +12,7 @@ const origin = { url: "https://github.com/acme/kiln", mode: "github", main: "cop
 const tell = (
   listed: { conversationIds: ReadonlyArray<ConversationId>; complete: boolean },
   refuses?: ConversationId,
+  refusal?: RejectionReason,
 ) => {
   const told: Array<string> = [];
   const deps: OriginToldDeps = {
@@ -18,10 +20,16 @@ const tell = (
       Effect.succeed(
         repo === "app" && url === origin.url ? listed : { conversationIds: [], complete: true },
       ),
+    unkept: unkeptRefusal,
     deliver: (conversationId, command, commandId) =>
       conversationId === refuses
-        ? Effect.fail({ message: "unrecorded" })
-        : Effect.sync(() => void told.push(`${commandId} ${command.repo} ${command.origin?.main}`)),
+        ? refusal === undefined
+          ? Effect.fail({ message: "unrecorded" })
+          : Effect.succeed({ _tag: "Rejected", rejection: { reason: refusal } })
+        : Effect.sync(() => {
+            told.push(`${commandId} ${command.repo} ${command.origin?.main}`);
+            return { _tag: "Accepted", seq: 1 };
+          }),
   };
   return Effect.map(
     makeOriginTold(deps)({ repo: "app", origin, delivery: "d1" as never }),
@@ -45,5 +53,16 @@ it.effect(
       assert.strictEqual((yield* tell({ conversationIds: [a], complete: false })).ack, false);
       const missed = yield* tell({ conversationIds: [a, b], complete: true }, a);
       assert.deepStrictEqual(missed, { ack: false, told: ["origin:d1:b app copied"] });
+    }),
+);
+
+// witness: apps/server/src/zerops/ZeropsOriginTold.ts | return unkept === undefined → return true
+it.effect(
+  "RH-ORIGINUPDATE: An origin told while the Mate drains for an update is not acked, and one a conversation refuses for good is; breaks: the answer is lost to the update, or told again on every link",
+  () =>
+    Effect.gen(function* () {
+      const both = { conversationIds: [a, b], complete: true };
+      assert.strictEqual((yield* tell(both, a, "unknown")).ack, false);
+      assert.strictEqual((yield* tell(both, a, "archived")).ack, true);
     }),
 );

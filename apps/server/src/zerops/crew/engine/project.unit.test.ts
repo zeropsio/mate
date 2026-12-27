@@ -1,5 +1,6 @@
 import { expect, it } from "vite-plus/test";
 
+import { laneBranch } from "../crewLanes.ts";
 import { CrewWorld, OPTIONS, home, lead, reader, writer } from "./crewDecideFixture.ts";
 import type { CrewEvent } from "./events.ts";
 import { evolveCrew } from "./evolve.ts";
@@ -363,6 +364,15 @@ it("CD90: A landed task counts as shipped, or as not shipped yet, only by what t
     ],
     1,
   ]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/project.ts | branch: laneBranch({ crew: crewIdOfOwner(state.ownerId), handle: member.handle }), → branch: `crew/${member.handle}`,
+it("CD-LANEBRANCH: A crewmate's copy is told by the branch its worktree stands on, its crew's name in it; breaks: HQ counts the copy as nobody's, since no crewmate claims that branch", () => {
+  const { lane } = crewSnapshotOf(applied(), view()).crewmates.find(
+    (mate) => mate.handle === "backend",
+  )!;
+  expect(lane!.branch).toBe(laneBranch({ crew: "main", handle: "backend" }));
+  expect(lane!.branch).toBe("crew/main-backend");
 });
 
 // witness: apps/server/src/zerops/crew/engine/project.ts | if (hostFrozen(state, member.host)) return { state: "frozen", detail: null }; → if (hostFrozen(state, member.handle)) return { state: "frozen", detail: null };

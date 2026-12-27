@@ -302,6 +302,20 @@ export const foreignCommits = (lines: ReadonlyArray<string>): ReadonlyArray<stri
     return sha === "" || committer === CREW_GIT_IDENTITY.email ? [] : [sha];
   });
 
+/**
+ * The other crewmates' copies on the host, by the ref each stands on: two crews may name their
+ * crewmate alike, so a copy is another's by its crew and handle both.
+ */
+export const otherLanesByRef = (
+  own: Pick<CrewLaneRow, "crew" | "lane">,
+  onHost: ReadonlyArray<CrewLaneRow>,
+): ReadonlyMap<string, CrewLaneRow> =>
+  new Map(
+    onHost
+      .filter((lane) => lane.crew !== own.crew || lane.lane !== own.lane)
+      .map((lane) => [`refs/heads/${lane.branch}`, lane]),
+  );
+
 /** The refs a lane's turn has no business moving (CONCEPT §3.2 *Ref policing*). */
 const POLICED_PREFIXES = ["refs/heads/", "refs/t3/crew/", "refs/t3/crew-state/", "refs/tags/"];
 
@@ -543,11 +557,7 @@ export const make = Effect.gen(function* () {
       const row = yield* store.requireLane(key.crew, key.handle);
       const before = row.refSnapshot ?? {};
       const after = yield* readPoliced(row);
-      const otherLanes = new Map<string, CrewLaneRow>(
-        (yield* store.lanesOnHost(row.host))
-          .filter((lane) => lane.lane !== row.lane)
-          .map((lane) => [`refs/heads/${lane.branch}`, lane] as const),
-      );
+      const otherLanes = otherLanesByRef(row, yield* store.lanesOnHost(row.host));
       const explainedByRecord = (ref: string, sha: string | null) => {
         const lane = otherLanes.get(ref);
         return (

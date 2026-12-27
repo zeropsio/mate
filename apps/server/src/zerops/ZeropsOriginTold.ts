@@ -15,13 +15,19 @@
  *
  * @module ZeropsOriginTold
  */
-import { CommandId, type ConversationId, type Principal } from "@t3tools/contracts";
+import {
+  CommandId,
+  type CommandResult,
+  type ConversationId,
+  type Principal,
+  type Rejection,
+} from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import type { KeyLinkDown } from "@t3tools/shared/mateLink";
 
 type OriginDelivery = Omit<Extract<KeyLinkDown, { type: "origin" }>, "type">;
 
-/** What the answer reads and does: the Mate engine's `originAsks` and `deliver`. */
+/** What the answer reads and does: the Mate engine's `originAsks`, `deliver` and `unkeptRefusal`. */
 export interface OriginToldDeps {
   /** The conversations whose open asks an origin of `repo` at `url` may answer; whether all were read. */
   readonly asks: (
@@ -41,7 +47,9 @@ export interface OriginToldDeps {
     },
     commandId: CommandId,
     principal: Principal,
-  ) => Effect.Effect<unknown, { readonly message: string }>;
+  ) => Effect.Effect<CommandResult, { readonly message: string }>;
+  /** The refusal of a command the engine kept nothing of (an update draining the Mate). */
+  readonly unkept: (result: CommandResult) => Rejection | undefined;
 }
 
 /** Tells HQ's origin delivery to every conversation it may answer; true once it may be acked. */
@@ -60,7 +68,12 @@ export const makeOriginTold =
             { kind: "engine" },
           )
           .pipe(
-            Effect.as(true),
+            Effect.flatMap((result) => {
+              const unkept = deps.unkept(result);
+              return unkept === undefined
+                ? Effect.succeed(true)
+                : Effect.fail({ message: unkept.detail ?? unkept.reason });
+            }),
             Effect.catch((error) =>
               Effect.logWarning("zerops origin: a conversation did not record HQ's origin", {
                 conversationId,

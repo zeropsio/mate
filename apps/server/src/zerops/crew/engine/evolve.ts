@@ -215,7 +215,7 @@ const fold = (state: CrewState, event: CrewEvent): CrewState => {
           crewPort: null,
           app: "stopped",
           appFailure: null,
-          lane: { branch: `crew/${held.handle}`, state: "unheld", detail: null, stats: null },
+          lane: { state: "unheld", detail: null, stats: null },
         })),
       );
       return alias === null

@@ -117,8 +117,10 @@ import { isAgentWithoutSignInReady } from "@t3tools/shared/zeropsAgentAuth";
 import { MessagePictures, TakenTasks } from "../engine/ports.ts";
 import {
   conversationOfThread,
+  DeliveryUnrecorded,
   MateEngine,
   reaskedOf,
+  unkeptRefusal,
   type ConversationView,
   type ViewRun,
 } from "../engine/MateEngine.ts";
@@ -909,7 +911,8 @@ export const make = Effect.gen(function* () {
         desk.views.some((other) => other.conversationId !== view.conversationId && atWork(other))
       )
         return view;
-      const work = yield* workingCopy.undelivered((yield* ledger.workingCopyHolds) === taskId);
+      const holds = yield* ledger.workingCopyHolds;
+      const work = yield* workingCopy.undelivered(holds?.taskId === taskId && holds.whole);
       if (work.where.length === 0 && work.unread.length === 0) return view;
       const left = () =>
         ledger.update(taskId, (kept) => ({ ...kept, undelivered: { run: ended.id, ...work } }));
@@ -1100,20 +1103,26 @@ export const make = Effect.gen(function* () {
   );
 
   /**
-   * The working copies put on the task's base, unless they hold it already: why its work started
-   * where it was, where a working copy could not be moved; nothing when all were.
+   * The working copies put on the task's base, unless they were put there already (again, they
+   * would lay its own work aside): whether all of them hold it, and why its work started where it
+   * was, where one could not be moved now.
    */
   const holdFor = (taskId: string, base: WorkingCopyBase, view: ConversationView | undefined) =>
     Effect.gen(function* () {
       // What they hold: the task they were put on last; on a Mate that has put them on none yet
       // (it took its task before it kept that), the task the conversation worked last.
-      const holds =
-        (yield* ledger.workingCopyHolds) ?? (view === undefined ? undefined : newestTaskIn(view));
-      if (holds === taskId) return undefined;
+      const put = yield* ledger.workingCopyHolds;
+      const holds = put?.taskId ?? (view === undefined ? undefined : newestTaskIn(view));
+      if (holds === taskId) return { whole: put?.whole ?? true };
       const held = yield* workingCopy.hold(taskId, base, holds);
       const at = yield* Clock.currentTimeMillis;
-      yield* ledger.update(taskId, (kept) => ({ ...kept, workingCopyAt: at }));
-      return held.unlisted || held.missed.length > 0 ? asItWasDetail(held) : undefined;
+      const whole = !held.unlisted && held.missed.length === 0;
+      yield* ledger.update(taskId, (kept) => ({
+        ...kept,
+        workingCopyAt: at,
+        workingCopyMissed: !whole,
+      }));
+      return whole ? { whole } : { whole, asItWas: asItWasDetail(held) };
     });
 
   /**
@@ -1233,7 +1242,7 @@ export const make = Effect.gen(function* () {
       // earlier task's change waiting for review) kept, never carried into this task's change.
       const asItWas =
         conversationId === TASKS_CONVERSATION_ID
-          ? yield* holdFor(task.id, { kind: "main" }, held)
+          ? (yield* holdFor(task.id, { kind: "main" }, held)).asItWas
           : undefined;
       const detail = [authorUnset, asItWas].filter((words) => words !== undefined).join(" ");
       const ask = task.body.trim();
@@ -1386,13 +1395,14 @@ export const make = Effect.gen(function* () {
                 conversationId,
               });
             } else if (desk.complete && !desk.views.some(atWork)) {
-              asItWas = yield* holdFor(
+              const put = yield* holdFor(
                 taskId,
                 { kind: "change", repos, branch: change.branch },
                 held,
               );
-              onItsChange = asItWas === undefined;
-            } else if ((yield* ledger.workingCopyHolds) !== taskId) {
+              asItWas = put.asItWas;
+              onItsChange = put.whole;
+            } else if ((yield* ledger.workingCopyHolds)?.taskId !== taskId) {
               yield* Effect.logWarning("zerops tasks: a follow-up's working copy left as it was", {
                 conversationId,
               });
@@ -1418,6 +1428,13 @@ export const make = Effect.gen(function* () {
             CommandId.make(`task-message:${message.id}`),
             principalOf(taskId),
           );
+          // An update draining the Mate kept nothing of it: HQ still owes it and tells it again.
+          const unkept = unkeptRefusal(result);
+          if (unkept !== undefined)
+            return yield* new DeliveryUnrecorded({
+              conversationId,
+              message: unkept.detail ?? unkept.reason,
+            });
           if (result._tag === "Rejected") {
             yield* Effect.logWarning("zerops tasks: a follow-up was refused", {
               conversationId,

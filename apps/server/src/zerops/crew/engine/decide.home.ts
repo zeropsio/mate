@@ -160,9 +160,8 @@ const memberFromSpec = (
       ? (existing?.lane ??
         // A pool writer holds a copy only while its crew works: it comes with its first work.
         (spec.pool !== undefined && spec.host === undefined
-          ? { branch: `crew/${spec.handle}`, state: "unheld", detail: null, stats: null }
+          ? { state: "unheld", detail: null, stats: null }
           : {
-              branch: `crew/${spec.handle}`,
               state: "creating",
               detail: null,
               stats: null,
@@ -192,7 +191,6 @@ export const copyAcquired = (
       handle: member.handle,
       set: {
         lane: {
-          branch: `crew/${member.handle}`,
           state: "failed",
           detail: answer.detail,
           stats: null,

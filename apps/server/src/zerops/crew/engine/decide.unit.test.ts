@@ -38,6 +38,7 @@ import {
   type PlaceDraftAnswer,
   type PoolTreeRead,
 } from "../crewDraft.ts";
+import { laneBranch } from "../crewLanes.ts";
 import type { CrewProposedTask } from "../crewSeams.ts";
 import { CrewShell } from "../CrewShell.ts";
 import { CrewStore } from "../CrewStore.ts";
@@ -3255,7 +3256,7 @@ it.effect(
               crew,
               lane,
               host: "appdev",
-              branch: `crew/${lane}`,
+              branch: laneBranch({ crew, handle: lane }),
               dispatchCommit: null,
               recordedTip: "b".repeat(40),
               lastLanding: null,

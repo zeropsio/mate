@@ -470,9 +470,12 @@ const inventoryRig = (capabilities: ReadonlyArray<string> = ["inventory"]) =>
     const changes = yield* PubSub.unbounded<"refresh" | "writers" | "settled">();
     /** How often an older zcp was asked for inventory. */
     const unknownAsks = yield* Ref.make(0);
+    const status = yield* Ref.make<{ readonly capabilities: ReadonlyArray<string> } | undefined>({
+      capabilities,
+    });
     const { sockets } = yield* rig({
       inventory: {
-        status: Effect.succeed({ capabilities }),
+        status: Ref.get(status),
         read: capabilities.includes("inventory")
           ? Ref.get(observations)
           : Ref.update(unknownAsks, (count) => count + 1).pipe(Effect.as(undefined)),
@@ -480,8 +483,26 @@ const inventoryRig = (capabilities: ReadonlyArray<string> = ["inventory"]) =>
         changes: Stream.fromPubSub(changes),
       },
     });
-    return { sockets, observations, writers, changes, unknownAsks };
+    return { sockets, observations, writers, changes, unknownAsks, status };
   });
+
+// witness: apps/server/src/zerops/ZeropsHqLink.ts | const known = reports !== undefined; → const known = true;
+it.effect(
+  "HL-INVENTORYLATE: A zcp whose status was not read as the Mate started is asked again at the next change, any kind, and its copies go up then; breaks: one missed answer hides a Mate's copies until its next restart",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const { sockets, changes, status } = yield* inventoryRig();
+        yield* Ref.set(status, undefined);
+        const socket = yield* linked(sockets, 0);
+        expect(inventories(socket)).toEqual([]);
+        yield* Ref.set(status, { capabilities: ["inventory"] });
+        yield* PubSub.publish(changes, "writers");
+        yield* TestClock.adjust(Duration.zero);
+        expect(inventories(socket)).toEqual([inventoryFrame(REPORT_AT, true)]);
+      }),
+    ),
+);
 
 // witness: apps/server/src/zerops/ZeropsHqLink.ts | : Deferred.await(overviewSent).pipe( → : Deferred.await(answered).pipe(
 it.effect(
@@ -584,7 +605,7 @@ it.effect(
     ),
 );
 
-// witness: apps/server/src/zerops/ZeropsHqLink.ts | .capabilities?.includes("inventory")) return; → .capabilities?.includes("previews")) return;
+// witness: apps/server/src/zerops/ZeropsHqLink.ts | status.capabilities?.includes("inventory") === true; → status.capabilities?.includes("previews") === true;
 it.effect(
   "HL25: An older zcp is never asked for inventory and sends no frame; breaks: every run asks an older zcp for an unknown verb",
   () =>

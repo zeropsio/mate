@@ -37,6 +37,7 @@ import { crewTints } from "@t3tools/shared/crewHome";
 import * as DateTime from "effect/DateTime";
 
 import { CREW_OFF_SNAPSHOT } from "../crewSnapshot.ts";
+import { laneBranch } from "../crewLanes.ts";
 import { UNATTENDED_MS } from "./decide.land.ts";
 import {
   dependencyWait,
@@ -706,7 +707,7 @@ const toCrewmate = (
       readOnly || member.lane === null
         ? null
         : {
-            branch: member.lane.branch,
+            branch: laneBranch({ crew: crewIdOfOwner(state.ownerId), handle: member.handle }),
             ahead: member.lane.stats?.ahead ?? 0,
             insertions: member.lane.stats?.insertions ?? 0,
             deletions: member.lane.stats?.deletions ?? 0,

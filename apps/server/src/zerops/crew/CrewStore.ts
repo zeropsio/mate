@@ -58,7 +58,7 @@ export interface CrewMemoryRow {
 /** The git handlers' record of their writes to a copy. Its board state belongs to LaneRecord in engine/state.ts. */
 export interface CrewLaneRow {
   readonly crew: string;
-  /** The crewmate's handle; the lane lives at `.crew/<lane>` on branch `crew/<lane>`. */
+  /** The crewmate's handle; the lane lives at `.crew/<lane>` on branch `crew/<crew>-<lane>`. */
   readonly lane: string;
   readonly host: string;
   readonly branch: string;

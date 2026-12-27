@@ -28,7 +28,6 @@ export const createLane = (b: Builder, member: MemberRecord): void => {
     handle: member.handle,
     set: {
       lane: {
-        branch: `crew/${member.handle}`,
         state: "creating",
         detail: null,
         stats: null,
@@ -41,7 +40,6 @@ export const createLane = (b: Builder, member: MemberRecord): void => {
       kind: "crew.lane.create",
       handle: member.handle,
       host: member.host,
-      branch: `crew/${member.handle}`,
       setup: member.setup,
       ...laneEnvironmentOf(b.state, member),
     },
@@ -95,7 +93,6 @@ export const acquireCopy = (b: Builder, member: MemberRecord): void => {
     handle: member.handle,
     set: {
       lane: {
-        branch: `crew/${member.handle}`,
         state: "creating",
         detail: null,
         stats: null,

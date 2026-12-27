@@ -159,7 +159,7 @@ import {
   type LandsRead,
 } from "./decide.run.ts";
 import { makeCrewEngineEffectHandlers } from "./CrewEffectBridge.ts";
-import { movedPlanUsage } from "./planUsage.ts";
+import { planUsageReadings } from "./planUsage.ts";
 import { placedFrom } from "./placedFrom.ts";
 import {
   crewFrameContent,
@@ -473,7 +473,6 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
     const policies = yield* ThreadToolPolicyRegistry;
     const platform = yield* CrewPlatformProcesses;
     const extensions = yield* ClaudeThreadExtensionRegistry;
-    const toldUsage = new Map<string, string>();
     const scope = yield* Effect.scope;
 
     /* ------------------------------------------------------- the Mate's crews */
@@ -2003,16 +2002,7 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
           conversations: Effect.map(engine.conversations, (list) =>
             list.views.map((view) => view.conversationId),
           ),
-          // The plan's usage as the person sees it, from each instance's snapshot: read at start and
-          // again whenever a snapshot moves, each login told only when its reading moved (planUsage).
-          gauges: Stream.concat(Stream.fromEffect(instances.providers), instances.changes).pipe(
-            Stream.mapEffect((providers) =>
-              Effect.map(Clock.currentTimeMillis, (now) =>
-                movedPlanUsage(providers, now, toldUsage),
-              ),
-            ),
-            Stream.flatMap((readings) => Stream.fromIterable(readings)),
-          ),
+          gauges: planUsageReadings(instances.providers, instances.changes),
           signIns: Stream.merge(
             logins.changes,
             Stream.map(agentAuth.changes, (snapshot) => withLogins(snapshot, []).logins ?? []),

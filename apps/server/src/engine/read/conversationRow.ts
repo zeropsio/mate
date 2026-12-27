@@ -165,6 +165,16 @@ export const reaskedOf = (view: ConversationView): ViewRequest | undefined =>
     (request) => request.runId === view.lastEnded?.id && request.reasked && request.answerable,
   );
 
+/**
+ * The word a row says a request's wait by. Older readers know no word of their own for a secret
+ * (it waits on a key, as a vault ask does) or for a plan for the Board.
+ */
+const waitWordOf = (request: ViewRequest | undefined): string | undefined => {
+  const kind = request?.ask.kind;
+  if (kind === "secret") return "vault";
+  return kind === "board-plan" ? "board" : kind;
+};
+
 /** The open request the conversation waits on its person for, and what its row says it waits on. */
 export const waitedOn = (
   view: ConversationView,
@@ -175,14 +185,12 @@ export const waitedOn = (
       (waitsOn(request.ask.kind) || request.ask.kind === "secret") &&
       (request.runId === active?.id || helperWaitsOn(request)),
   );
-  // A secret for stage or production waits on a key, as a value for the Mate's own vault does.
-  const on = asked?.ask.kind === "secret" ? "vault" : asked?.ask.kind;
+  const on = waitWordOf(asked);
   if (asked !== undefined && on !== undefined && waitsOn(on)) return { request: asked, on };
   if (active !== null && (active.state === "running" || active.state === "waiting"))
     return undefined;
   const card = cardAsk(view);
-  // A plan for the Board waits on the person as a board ask does: older readers know that word.
-  const cardOn = card?.ask.kind === "board-plan" ? "board" : card?.ask.kind;
+  const cardOn = waitWordOf(card);
   if (card !== undefined && cardOn !== undefined && waitsOn(cardOn))
     return { request: card, on: cardOn };
   if (active !== null) return undefined;

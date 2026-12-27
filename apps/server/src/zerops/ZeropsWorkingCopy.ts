@@ -119,6 +119,31 @@ export const make = Effect.gen(function* () {
   const vcs = yield* VcsProcess;
   const fileSystem = yield* FileSystem.FileSystem;
 
+  /**
+   * The working copy's `origin`, as git read it; none for a working copy of no repository on HQ's
+   * git, which nothing is put on and which delivers nowhere: a dev service with no repository yet,
+   * or one with no `origin` (git's own exit for a remote it does not have).
+   */
+  const originOf = (repository: ZeropsRepository, operation: string) =>
+    Effect.gen(function* () {
+      const stands = yield* fileSystem.exists(`${repository.mountPath}/.git`).pipe(
+        // A mount that doesn't answer says nothing: the git below is bounded too, and says so.
+        Effect.timeout(STEP_TIMEOUT_MS),
+        Effect.match({ onFailure: () => true, onSuccess: (there) => there }),
+      );
+      if (!stands) return undefined;
+      const origin = yield* vcs.run({
+        operation,
+        command: "git",
+        args: ["remote", "get-url", "origin"],
+        cwd: repository.mountPath,
+        timeoutMs: STEP_TIMEOUT_MS,
+        allowNonZeroExit: true,
+      });
+      const code = Number(origin.exitCode);
+      return code === NO_SUCH_REMOTE ? undefined : { code, url: origin.stdout };
+    });
+
   const hostOf = (
     repository: ZeropsRepository,
     taskId: string,
@@ -163,20 +188,14 @@ export const make = Effect.gen(function* () {
         timeoutMs: FETCH_TIMEOUT_MS,
       });
     return Effect.gen(function* () {
+      const origin = yield* originOf(repository, "ZeropsWorkingCopy.hold");
+      if (origin === undefined) return;
       const branch = (yield* git(["symbolic-ref", "-q", "--short", "HEAD"])).stdout.trim();
       if (branch === "") return yield* Effect.fail("detached");
       yield* fetched(MAIN_BRANCH);
       // A change's branch lives in the git of each repository it touches: a working copy of
       // another starts from `main` (a branch of the same name there is no part of the change).
-      const origin = yield* vcs.run({
-        operation: "ZeropsWorkingCopy.hold",
-        command: "git",
-        args: ["remote", "get-url", "origin"],
-        cwd: repository.mountPath,
-        timeoutMs: STEP_TIMEOUT_MS,
-        allowNonZeroExit: true,
-      });
-      const originRepo = origin.exitCode === 0 ? repoOfOrigin(origin.stdout) : undefined;
+      const originRepo = origin.code === 0 ? repoOfOrigin(origin.url) : undefined;
       const onChange =
         base.kind === "change" && originRepo !== undefined && base.repos.includes(originRepo);
       if (onChange) yield* fetched(base.branch);
@@ -266,16 +285,8 @@ export const make = Effect.gen(function* () {
         code === 0 ? Effect.succeed(out) : Effect.fail({ message: `git ${args[0]}: exit ${code}` }),
       );
     return Effect.gen(function* () {
-      // A working copy of no repository on HQ's git delivers nowhere: a dev service with no
-      // repository yet, or one with no `origin` (git's own exit for a remote it does not have).
-      const stands = yield* fileSystem.exists(`${repository.mountPath}/.git`).pipe(
-        // A mount that doesn't answer says nothing: the git below is bounded too, and says so.
-        Effect.timeout(STEP_TIMEOUT_MS),
-        Effect.match({ onFailure: () => true, onSuccess: (there) => there }),
-      );
-      if (!stands) return "nothing" as const;
-      const origin = yield* git(["remote", "get-url", "origin"]);
-      if (origin.code === NO_SUCH_REMOTE) return "nothing" as const;
+      const origin = yield* originOf(repository, "ZeropsWorkingCopy.undelivered");
+      if (origin === undefined) return "nothing" as const;
       if (origin.code !== 0)
         return yield* Effect.fail({ message: `git remote: exit ${origin.code}` });
       const status = withNew

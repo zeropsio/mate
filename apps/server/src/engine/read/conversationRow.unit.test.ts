@@ -103,6 +103,14 @@ const stripeAsk: ViewRequest["ask"] = {
   reason: "Stripe charges cards.",
 };
 
+const stageSecret: ViewRequest["ask"] = {
+  kind: "secret",
+  key: "STRIPE_SECRET_KEY",
+  scope: { kind: "service", hostname: "app" },
+  reason: null,
+  environment: { kind: "stage", projectId: "p-stage", name: "Stage" },
+};
+
 const helperWork = { title: "Review the diff", of: "helper", since: 450 } as const;
 
 function job(title: string, since: number) {
@@ -322,6 +330,11 @@ it("RS8: A value asked of the person makes the row wait on them in the ask's wor
       "its run ended",
       { lastEnded: ended(1, { kind: "completed" }), openRequests: [request(stripeAsk)] },
       { kind: "waiting", on: "vault", words: "Can you add STRIPE_SECRET_KEY to the vault?" },
+    ],
+    [
+      "a secret for stage, after its run ended",
+      { lastEnded: ended(1, { kind: "completed" }), openRequests: [request(stageSecret)] },
+      { kind: "waiting", on: "vault", words: "Can you add STRIPE_SECRET_KEY to Stage?" },
     ],
     [
       "the agent works on",

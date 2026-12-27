@@ -122,7 +122,6 @@ type LaneState =
 
 /** A writer's copy of the code: its lane, `.crew/<crew>-<handle>` on its dev service or lease. */
 export interface LaneRecord {
-  readonly branch: string;
   readonly state: LaneState;
   /** The setup command while `setting-up`; the reason while `failed`. */
   readonly detail: string | null;

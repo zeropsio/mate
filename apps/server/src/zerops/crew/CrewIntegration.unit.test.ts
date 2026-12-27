@@ -1,6 +1,6 @@
 import { expect, it } from "vite-plus/test";
 
-import { foreignCommits } from "./CrewIntegration.ts";
+import { foreignCommits, otherLanesByRef } from "./CrewIntegration.ts";
 
 // witness: apps/server/src/zerops/crew/CrewIntegration.ts | return sha === "" || committer === CREW_GIT_IDENTITY.email ? [] : [sha]; → return [];
 it("CM-FOREIGN: A landing finds the commits a copy holds that the crew did not make, another branch's work that would go in with the piece, and only those; breaks: a piece lands a Draft's code nobody accepted onto the tree", () => {
@@ -12,4 +12,15 @@ it("CM-FOREIGN: A landing finds the commits a copy holds that the crew did not m
       "",
     ]),
   ).toEqual(["b".repeat(40)]);
+});
+
+// witness: apps/server/src/zerops/crew/CrewIntegration.ts | lane.crew !== own.crew || lane.lane !== own.lane → lane.lane !== own.lane
+it("CM-POLICECREWS: Another crew's copy whose crewmate has the same handle is another's; breaks: a turn that moves it is not reported", () => {
+  const lane = (crew: string, handle: string) =>
+    ({ crew, lane: handle, branch: `crew/${crew}-${handle}` }) as never;
+  const onHost = [lane("tea", "builder"), lane("ops", "builder"), lane("tea", "reviewer")];
+  expect([...otherLanesByRef({ crew: "tea", lane: "builder" }, onHost).keys()]).toEqual([
+    "refs/heads/crew/ops-builder",
+    "refs/heads/crew/tea-reviewer",
+  ]);
 });

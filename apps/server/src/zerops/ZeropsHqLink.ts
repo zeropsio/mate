@@ -169,7 +169,7 @@ import {
 } from "./hqOverview/mateOverviewFeed.ts";
 import { emptySummaryOutbox, summaryFrameOf } from "./hqOverview/summaryOutbox.ts";
 import { hasSetupMarker, readServiceVariableKeys } from "./zeropsSetupMarker.ts";
-import { MateEngine } from "../engine/MateEngine.ts";
+import { MateEngine, unkeptRefusal } from "../engine/MateEngine.ts";
 import { chatsSource, inventoryWritersOf } from "./engineOverview.ts";
 import { composeInventory, type InventoryWriters } from "./hqInventory/composeInventory.ts";
 import { ZeropsCli, type ZcpInventory } from "./ZeropsCli.ts";
@@ -688,13 +688,27 @@ const makeInventoryReporter = (source: InventorySource) =>
         Effect.uninterruptible,
       );
     }, publishing.withPermits(1));
+    /** Whether zcp reports copies; not known until its status answered once. */
+    let reports: boolean | undefined;
     const follow = Effect.gen(function* () {
-      if (!(yield* source.status)?.capabilities?.includes("inventory")) return;
       yield* Stream.merge(source.changes, Stream.make("refresh" as const)).pipe(
         Stream.runForEach(
           Effect.fnUntraced(function* (change) {
+            const known = reports !== undefined;
+            if (reports === undefined) {
+              const status = yield* source.status;
+              if (status === undefined) {
+                yield* Effect.logWarning(
+                  "Mate inventory: zcp's status was not read; asked again at the next change",
+                );
+                return;
+              }
+              reports = status.capabilities?.includes("inventory") === true;
+            }
+            if (!reports) return;
             if (change !== "refresh") yield* publish();
-            if (change === "writers") return;
+            // The change zcp's first answer came at reads the copies, whatever changed.
+            if (change === "writers" && known) return;
             const read = yield* source.read;
             if (read === undefined) return;
             observed = read;
@@ -2112,7 +2126,11 @@ export const layer = (
         ...(engine.originAsks === undefined
           ? {}
           : {
-              originTold: makeOriginTold({ asks: engine.originAsks, deliver: engine.deliver }),
+              originTold: makeOriginTold({
+                asks: engine.originAsks,
+                deliver: engine.deliver,
+                unkept: unkeptRefusal,
+              }),
             }),
         boardPut: makeBoardPut({ owner: owner.owner, deliver: engine.deliver }),
         vaultRestarted: makeVaultRestarted({
