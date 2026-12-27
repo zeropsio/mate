@@ -6,6 +6,7 @@
  */
 import {
   crewCopiesLetGo,
+  crewCopiesNamed,
   crewCopyShown,
   crewDropsLetGo,
   type CrewDroppedWork,
@@ -16,7 +17,7 @@ import {
 } from "@t3tools/client-runtime/zerops/crew/phrases";
 import type { CrewCopyHolds, CrewSnapshot } from "@t3tools/contracts";
 
-import { askConfirm } from "../../confirmDialog";
+import { askConfirm, type ConfirmAsk } from "../../confirmDialog";
 import type { UseCrewCommand } from "./useCrewCommand";
 
 type Crewmate = CrewSnapshot["crewmates"][number];
@@ -32,10 +33,10 @@ interface Leaving {
   readonly nameOf: (handle: string) => string;
 }
 
-const askDrop = ({ commands }: Leaving, title: string) => {
+const askDrop = ({ commands }: Leaving, question: Pick<ConfirmAsk, "title" | "description">) => {
   // The question says what the refusal did.
   commands.clearError();
-  return askConfirm({ title, confirm: "Drop and remove", tone: "destructive" });
+  return askConfirm({ ...question, confirm: "Drop and remove", tone: "destructive" });
 };
 
 /** What only the copies hold, as the Mate read it, named before it goes with `leaves`. */
@@ -67,7 +68,7 @@ export async function removeCrewAsking(
     )) === null
   ) {
     const held = commands.lastFailure()?.copies;
-    if (held === undefined) return "failed";
+    if (held === undefined || crewCopiesNamed(drops, held)) return "failed";
     if (!(await askHeld(leaving, held, "this crew"))) return "kept";
     drops = crewCopiesLetGo(drops, held, crewmates);
   }
@@ -105,12 +106,14 @@ export async function removeCrewmateAsking(
     const held =
       failure.copies ?? (unread && copy === undefined ? [{ handle, files: null }] : undefined);
     if (held !== undefined) {
+      if (copy !== undefined && crewCopiesNamed([copy], held)) return false;
       if (!(await askHeld(leaving, held, name))) return false;
       copy = crewCopiesLetGo(copy === undefined ? [] : [copy], held, [crewmate])[0];
     } else {
       // Its unlanded work was let go already, and it is refused all the same.
       if (copy !== undefined && copy.filesOnly !== true) return false;
-      if (!(await askDrop(leaving, crewRemoveUnlandedConfirm(name, mateName)))) return false;
+      if (!(await askDrop(leaving, { title: crewRemoveUnlandedConfirm(name, mateName) })))
+        return false;
       const { filesOnly: _filesOnly, ...whole } = copy ?? crewCopyShown(crewmate);
       copy = whole;
     }

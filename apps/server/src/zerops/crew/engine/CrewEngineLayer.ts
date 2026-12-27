@@ -1637,6 +1637,8 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
                     { crew: crewId, handle: member.handle },
                     { leased: member.pool !== null },
                   ).pipe(
+                    // It holds the crews' homes: a host its checks keep busy counts as unread.
+                    Effect.timeout("30 seconds"),
                     Effect.catch((error) =>
                       Effect.logWarning("a crew copy could not be read before its removal", {
                         handle: member.handle,

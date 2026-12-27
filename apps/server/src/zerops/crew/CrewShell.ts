@@ -107,6 +107,21 @@ export const statusOf = (at: GitAt, untracked: Untracked = "normal"): CrewScript
   git(at, ["status", "--porcelain", `--untracked-files=${untracked}`]);
 
 /**
+ * Reads into `name` what a tree holds beside `letGo` (files, and folders ending in a slash), each
+ * file on its own; a deletion holds nothing. Ends the script where git cannot tell.
+ */
+export const readStatusBeside = (name: string, at: GitAt, letGo: ReadonlyArray<string>): string =>
+  `${name}=$(${git(at, [
+    "status",
+    "--porcelain",
+    "--untracked-files=all",
+    "--no-renames",
+    "--",
+    ".",
+    ...letGo.map((file) => `:(exclude,top,literal)${file}`),
+  ])}) || exit 1\n` + `${name}=$(printf '%s\\n' "$${name}" | sed '/^D  /d;/^ D /d')\n`;
+
+/**
  * Reads a tree's status into the script's variable `name` and ends the script where git cannot
  * tell: what a tree holds is never taken from a read that failed.
  */

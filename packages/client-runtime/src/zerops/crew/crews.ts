@@ -507,6 +507,22 @@ export function crewCopiesLetGo(
   return [...named.filter((copy) => !asked.some(({ handle }) => handle === copy.handle)), ...asked];
 }
 
+/**
+ * Whether a refusal names only what the press already let go: the copy it named stands no more
+ * (rebuilt, or its crewmate seated again), and asking the same again would change nothing.
+ */
+export const crewCopiesNamed = (
+  named: ReadonlyArray<CrewCopyShown>,
+  refused: ReadonlyArray<CrewCopyHolds>,
+): boolean =>
+  refused.every(({ handle, files, unlanded }) => {
+    const copy = named.find((each) => each.handle === handle);
+    if (copy === undefined || (unlanded === true && copy.filesOnly === true)) return false;
+    return files === null
+      ? copy.files === null
+      : files.every((file) => copy.files?.includes(file) === true);
+  });
+
 /** Each copy Remove crew's question named, once: what an unread one holds goes unknown. */
 export const crewDropsLetGo = (
   drops: ReadonlyArray<CrewDroppedWork>,

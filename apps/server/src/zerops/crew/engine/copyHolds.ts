@@ -7,7 +7,7 @@
  */
 import type { CrewCommand, CrewCopyHolds, CrewCopyShown } from "@t3tools/contracts";
 import { CrewCommandError } from "@t3tools/contracts";
-import { listSome } from "@t3tools/shared/listWords";
+import { listWords } from "@t3tools/shared/listWords";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 
@@ -27,13 +27,15 @@ import {
 /** The files only a copy's folder holds; `null`: they couldn't be read, so nobody knows. */
 export type HeldFiles = ReadonlyArray<string> | null;
 
-/** What a person let go: `null`, whatever it holds, told that nobody can read it; absent, nothing. */
+/** What a person let go: `null`, a copy they were told nobody can read; absent, nothing. */
 export type AgreedFiles = HeldFiles | undefined;
 
-/** Whether everything the copy holds was let go. A folder let go covers what is in it. */
+/**
+ * Whether everything the copy holds was let go. A folder let go covers what is in it; a yes to a
+ * copy nobody could read covers no file a later read names.
+ */
 export const isLetGo = (held: HeldFiles, agreed: AgreedFiles): boolean => {
-  if (agreed === null) return true;
-  if (held === null) return false;
+  if (held === null) return agreed === null;
   return held.every((file) =>
     agreed?.some((named) => named === file || (named.endsWith("/") && file.startsWith(named))),
   );
@@ -64,10 +66,11 @@ type Removal = Extract<CrewCommand, { readonly _tag: "removeCrewmate" | "removeC
 export const isRemoval = (press: CrewCommand): press is Removal =>
   press._tag === "removeCrewmate" || press._tag === "removeCrew";
 
-const holdsWords = ({ files }: CrewCopyHolds, member: MemberRecord): string =>
-  files === null
+const holdsWords = ({ files, unlanded }: CrewCopyHolds, member: MemberRecord): string =>
+  (files === null
     ? `${member.displayName}'s copy couldn't be read, so what only it holds isn't known`
-    : `${member.displayName}'s copy holds ${listSome(files)}, saved nowhere else`;
+    : `${member.displayName}'s copy holds ${listWords(files)}, saved nowhere else`) +
+  (unlanded === true ? ", and it has work not landed yet" : "");
 
 /**
  * The refusal of a removal whose question left out what a copy holds, naming it: before anything
@@ -110,7 +113,9 @@ export const removalAsk = <E, R>(input: {
       (member) =>
         Effect.gen(function* () {
           const copy = shown.find((each) => isCopyShown(member, each));
-          const files = isCopyUnread(state, member.handle) ? null : yield* input.read(member);
+          const read = yield* input.read(member);
+          // Its need says nobody can read it: a read that names nothing doesn't answer that.
+          const files = isCopyUnread(state, member.handle) && read?.length === 0 ? null : read;
           if (isLetGo(files, copy?.files)) return [];
           const letGo = press.discardUnlanded === true && copy !== undefined;
           if (
@@ -134,9 +139,8 @@ export const removalAsk = <E, R>(input: {
     const words = copies.map((copy) => copy.words).join(". ");
     return new CrewCommandError({
       reason: "unlanded-commits",
-      // A page that can't ask with these names shows them, and how to be asked.
-      detail:
-        press.discardUnlanded === true ? `${words}. Reload this page to be asked about it` : words,
+      // A page from before the files were named, or the Mate's tool, shows them and who asks.
+      detail: `${words}. The Crew tab asks before dropping it; reload the page if it doesn't`,
       copies: copies.map((copy) => copy.holds),
     });
   });

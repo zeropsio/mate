@@ -69,8 +69,13 @@ export const makeCopyGiveBack = Effect.gen(function* () {
         }
         if (needsCleanup) {
           const goesWithLease = leased && !asked.discardUnlanded && asked.letGo === undefined;
-          if (!goesWithLease && asked.letGo !== null) {
-            const held = yield* copyHolds(seat, { leased, stop: true });
+          let filesLetGo: ReadonlyArray<string> | null | undefined;
+          if (!goesWithLease) {
+            // Nothing asks again once the crewmate is gone, so a read that fails is tried again.
+            const held = yield* copyHolds(seat, { leased, stop: true }).pipe(
+              Effect.repeat({ until: (files) => files !== null, times: 2 }),
+            );
+            filesLetGo = held === null ? null : (asked.letGo ?? []);
             if (!isLetGo(held, asked.letGo))
               return done({
                 _tag: "lease-kept",
@@ -84,9 +89,14 @@ export const makeCopyGiveBack = Effect.gen(function* () {
           const cleaned = yield* workspace.cleanup(seat, {
             discard: asked.discardUnlanded,
             goesWithLease,
-            filesLetGo: asked.letGo !== undefined,
+            filesLetGo,
           });
-          if (cleaned._tag === "kept") return done({ _tag: "unlanded-commits" });
+          if (cleaned._tag === "kept") {
+            // A file written since that read: the next try reads it and names it.
+            if (filesLetGo !== undefined && cleaned.unlanded === 0)
+              return { _tag: "Retry", reason: "The copy changed as it was removed." } as const;
+            return done({ _tag: "unlanded-commits" });
+          }
           needsCleanup = cleaned._tag === "clear";
           removedHere = !needsCleanup;
         }

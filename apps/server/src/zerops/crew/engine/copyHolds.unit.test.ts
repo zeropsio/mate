@@ -59,7 +59,10 @@ it.effect(
       const held = { uno: ["uploads/", "dev.db"] };
       const first = yield* asking(state, remove(), held);
       expect(first.copies).toEqual([{ handle: "uno", files: ["uploads/", "dev.db"] }]);
-      expect(first.detail).toBe("Uno's copy holds uploads/ and dev.db, saved nowhere else");
+      // A page from before the files were named, and the Mate's tool, read here who asks.
+      expect(first.detail).toBe(
+        "Uno's copy holds uploads/ and dev.db, saved nowhere else. The Crew tab asks before dropping it; reload the page if it doesn't",
+      );
       expect((yield* asking(state, remove(shown("uno", { files: held.uno })), held)).copies).toBe(
         undefined,
       );
@@ -67,14 +70,18 @@ it.effect(
       expect(since.copies).toEqual([{ handle: "uno", files: ["uploads/", "dev.db"] }]);
       // A page from before the files were named lets go of none.
       const older = yield* asking(state, remove(shown("uno")), held);
-      expect(older.detail).toContain("Reload this page");
+      expect(older.detail).toBe(first.detail);
+      const four = ["dev.db", "dev.db-shm", "dev.db-wal", "uploads/"];
+      expect((yield* asking(state, remove(), { uno: four })).detail).toContain(
+        "holds dev.db, dev.db-shm, dev.db-wal and uploads/, saved",
+      );
       const whole = yield* asking(state, { _tag: "removeCrew" }, held);
       expect([whole.copies?.length, whole.read]).toEqual([1, ["uno"]]);
       expect((yield* asking(state, remove(), { uno: [] })).copies).toBe(undefined);
     }),
 );
 
-// witness: apps/server/src/zerops/crew/engine/copyHolds.ts | const files = isCopyUnread(state, member.handle) ? null : yield* input.read(member); → const files = yield* input.read(member);
+// witness: apps/server/src/zerops/crew/engine/copyHolds.ts | const files = isCopyUnread(state, member.handle) && read?.length === 0 ? null : read; → const files = read;
 it.effect(
   "CD-HOLDSUNREAD: A copy nobody could read is said to be unread, never empty; one on a lease nobody lets go of is left to zcp's own read; breaks: an older zcp's silence is taken for an empty copy",
   () =>
@@ -82,9 +89,13 @@ it.effect(
       const remove = { _tag: "removeCrewmate", handle: "uno", discardUnlanded: false };
       const onService = yield* asking(crew(writer("uno", "Uno")), remove, { uno: null });
       expect(onService.copies).toEqual([{ handle: "uno", files: null }]);
-      expect(onService.detail).toBe(
-        "Uno's copy couldn't be read, so what only it holds isn't known",
+      expect(onService.detail).toContain(
+        "Uno's copy couldn't be read, so what only it holds isn't known.",
       );
+      const ahead = writer("uno", "Uno", { lane: { state: "ready", stats: { ahead: 2 } } });
+      const withWork = yield* asking(crew(ahead), remove, { uno: null });
+      expect(withWork.copies).toEqual([{ handle: "uno", files: null, unlanded: true }]);
+      expect(withWork.detail).toContain("isn't known, and it has work not landed yet.");
       const leased = crew(writer("uno", "Uno", { pool: "apppool" }));
       expect((yield* asking(leased, remove, { uno: null })).copies).toBe(undefined);
       const standing = {
@@ -96,13 +107,18 @@ it.effect(
       ]);
       const told = { ...remove, discardUnlanded: true, copy: shown("uno", { files: null }) };
       expect((yield* asking(standing, told, { uno: null })).copies).toBe(undefined);
+      // Read after all: the yes was to files nobody could name.
+      expect((yield* asking(standing, told, { uno: ["dev.db"] })).copies).toEqual([
+        { handle: "uno", files: ["dev.db"] },
+      ]);
     }),
 );
 
 // witness: apps/server/src/zerops/crew/engine/copyHolds.ts | (named.endsWith("/") && file.startsWith(named)) → file.startsWith(named)
-it("CD-LETGO: A folder let go covers what is in it, a file only itself, and a copy that couldn't be read is covered only by a yes that was told so", () => {
+it("CD-LETGO: A folder let go covers what is in it, a file only itself, and a copy that couldn't be read is covered only by a yes that was told so, which covers no file read since", () => {
   expect(isLetGo(["uploads/a.png"], ["uploads/"])).toBe(true);
   expect(isLetGo(["dev.db-wal"], ["dev.db"])).toBe(false);
   expect(isLetGo(null, ["uploads/"])).toBe(false);
-  expect(isLetGo(["dev.db"], null)).toBe(true);
+  expect(isLetGo(["dev.db"], null)).toBe(false);
+  expect([isLetGo(null, null), isLetGo([], null)]).toEqual([true, true]);
 });

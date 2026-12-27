@@ -16,6 +16,7 @@ import {
   type CrewAskChoice,
   type CrewAskSeatOf,
   crewCopiesLetGo,
+  crewCopiesNamed,
   crewDropsLetGo,
 } from "./crews.ts";
 import { crewNeedAct, crewRemoveHeldConfirm, crewRemoveQuestion } from "./phrases.ts";
@@ -257,23 +258,53 @@ it("CA-LETGO: A removal's press lets go of what its questions named: the files o
   expect(again.at(-1)).toEqual({ ...shown("theo"), files: ["dev.db", "a"], filesOnly: true });
 });
 
-// witness: packages/client-runtime/src/zerops/crew/phrases.ts | copy holds ${listSome(files)}, saved → copy holds files, saved
-it("CA-HELDCOPIES: The question of a removal names each copy's files, says which nobody could read, and names the work not in the Mate's code beside them; breaks: Drop is pressed without the uploads it deletes", () => {
+// witness: packages/client-runtime/src/zerops/crew/crews.ts | if (copy === undefined || (unlanded === true && copy.filesOnly === true)) return false; → if (copy === undefined || copy !== null) return false;
+it("CA-ASKEDALREADY: A refusal that names only what the press let go is not asked again, while a new file, new work or a file read since is; breaks: a copy rebuilt while its question stood brings the same question back after every yes", () => {
+  const copy = { handle: "bram", conversationId: "bram-1" };
+  const refused = (files: ReadonlyArray<string> | null, unlanded?: true) => [
+    { handle: "bram", files, ...(unlanded === undefined ? {} : { unlanded }) },
+  ];
+  const named = [{ ...copy, files: ["dev.db"], filesOnly: true as const }];
+  expect([
+    crewCopiesNamed(named, refused(["dev.db"])),
+    crewCopiesNamed([{ ...copy, files: null }], refused(null, true)),
+    crewCopiesNamed(named, refused(["dev.db", "a"])),
+    crewCopiesNamed(named, refused(["dev.db"], true)),
+    crewCopiesNamed(named, refused(null)),
+    crewCopiesNamed([{ ...copy, files: null }], refused(["dev.db"])),
+    crewCopiesNamed([], refused(["dev.db"])),
+  ]).toEqual([true, true, false, false, false, false, false]);
+});
+
+// witness: packages/client-runtime/src/zerops/crew/phrases.ts | ...(lists.length === 0 ? {} : { description: lists.join("\n\n") }), → ...{},
+it("CA-HELDCOPIES: The question of a removal names each copy's files, every one where they are many, says which nobody could read, and names the work not in the Mate's code beside them; breaks: Drop is pressed without the uploads it deletes", () => {
   expect(
     crewRemoveHeldConfirm([{ name: "Uno", files: ["uploads/", "dev.db"] }], "Uno", "Opal"),
-  ).toBe("Uno's copy holds uploads/ and dev.db, saved nowhere else. Drop them and remove Uno?");
+  ).toEqual({
+    title: "Uno's copy holds uploads/ and dev.db, saved nowhere else. Drop them and remove Uno?",
+  });
+  const many = { name: "Uno", files: ["dev.db", "dev.db-shm", "dev.db-wal", "uploads/"] };
+  expect(crewRemoveHeldConfirm([many], "Uno", "Opal")).toEqual({
+    title:
+      "Uno's copy holds dev.db, dev.db-shm and 2 others, saved nowhere else. Drop them and remove Uno?",
+    description: "dev.db\ndev.db-shm\ndev.db-wal\nuploads/",
+  });
+  expect(
+    crewRemoveHeldConfirm([many, { name: "Lea", files: ["a"] }], "this crew", "Opal").description,
+  ).toBe("Uno's copy:\ndev.db\ndev.db-shm\ndev.db-wal\nuploads/");
   expect(
     crewRemoveHeldConfirm(
       [
         { name: "Uno", files: ["uploads/"], unlanded: true },
-        { name: "Lea", files: null },
+        { name: "Lea", files: null, unlanded: true },
       ],
       "this crew",
       "Opal",
     ),
-  ).toBe(
-    "Uno's copy holds uploads/, saved nowhere else, and work that isn't in Opal's code. Lea's copy of the code can't be read, so what it holds isn't known. Drop them and remove this crew?",
-  );
+  ).toEqual({
+    title:
+      "Uno's copy holds uploads/, saved nowhere else, and work that isn't in Opal's code. Lea's copy of the code can't be read, so what it holds isn't known, and it has work that isn't in Opal's code. Drop them and remove this crew?",
+  });
 });
 
 // witness: packages/client-runtime/src/zerops/crew/crews.ts |   if (shown === null) return null; →   if (shown === null) return false;

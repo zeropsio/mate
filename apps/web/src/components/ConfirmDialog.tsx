@@ -50,7 +50,7 @@ export function ConfirmDialog(props: {
         <AlertDialogHeader>
           <AlertDialogTitle>{props.title}</AlertDialogTitle>
           {props.description === undefined ? null : (
-            <AlertDialogDescription className="whitespace-pre-line">
+            <AlertDialogDescription className="max-h-60 overflow-y-auto whitespace-pre-line wrap-anywhere">
               {props.description}
             </AlertDialogDescription>
           )}

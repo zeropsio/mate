@@ -18,10 +18,15 @@ const givingBack = (
   discardUnlanded = false,
   mounted = true,
   holds: ReadonlyArray<string> | null = [],
-  asked: { readonly letGo?: ReadonlyArray<string> | null; readonly onService?: true } = {},
+  asked: {
+    readonly letGo?: ReadonlyArray<string> | null;
+    readonly onService?: true;
+    readonly writtenSince?: true;
+  } = {},
 ) =>
   Effect.gen(function* () {
     const steps: Array<string> = [];
+    const letGo: Array<unknown> = [];
     const giveBack = yield* makeCopyGiveBack.pipe(
       Effect.provideService(CrewStore, {
         getLane: () => Effect.succeed(Option.some({})),
@@ -33,9 +38,11 @@ const givingBack = (
             if (options.stop) steps.push("stop");
             return Option.some("tinypool-1");
           }),
-        cleanup: (_key: unknown, options: { goesWithLease?: boolean }) =>
+        cleanup: (_key: unknown, options: { goesWithLease?: boolean; filesLetGo?: unknown }) =>
           Effect.sync(() => {
             if (options.goesWithLease) return { _tag: "clear" };
+            letGo.push(options.filesLetGo);
+            if (asked.writtenSince) return { _tag: "kept", unlanded: 0, dirty: true };
             steps.push("files", "row");
             return { _tag: "removed" };
           }),
@@ -67,7 +74,7 @@ const givingBack = (
       ...(asked.onService ? {} : { lease: { id: "lease-1" }, host: "tinypool-1" }),
     });
     const outcome = result._tag === "Done" && result.outcome.kind === "ok" && result.outcome.value;
-    return { steps, outcome };
+    return { steps, outcome, letGo, tag: result._tag };
   });
 
 // witness: apps/server/src/zerops/crew/engine/effects/copyGiveBack.ts | const goesWithLease = leased && !asked.discardUnlanded && asked.letGo === undefined; → const goesWithLease = false;
@@ -136,6 +143,17 @@ it.effect(
           letGo: ["uploads/"],
         });
         expect(named.steps.slice(0, 3)).toEqual(["stop", "files", "row"]);
+        // Written between that read and the removal: the next try reads it and names it.
+        const written = yield* givingBack(released, true, true, uploads, {
+          ...onService,
+          letGo: ["uploads/"],
+          writtenSince: true,
+        });
+        expect([written.steps, written.letGo, written.tag]).toEqual([
+          ["stop"],
+          [["uploads/"]],
+          "Retry",
+        ]);
         const unnamed = yield* givingBack(released, true, true, [...uploads, "dev.db"], {
           ...onService,
           letGo: ["uploads/"],
@@ -147,13 +165,18 @@ it.effect(
           unsaved: { files: 2, names: ["uploads/a.png", "dev.db"] },
         });
         const unread = yield* givingBack(released, true, true, null, onService);
-        expect(unread.steps).toEqual(["stop"]);
+        expect(unread.steps).toEqual(["stop", "stop", "stop"]);
         expect(unread.outcome).toMatchObject({ _tag: "lease-kept", unread: true });
         const toldUnread = yield* givingBack(released, true, true, null, {
           ...onService,
           letGo: null,
         });
-        expect(toldUnread.steps.slice(0, 2)).toEqual(["files", "row"]);
+        expect(toldUnread.steps.slice(2, 5)).toEqual(["stop", "files", "row"]);
+        const readSince = yield* givingBack(released, true, true, uploads, {
+          ...onService,
+          letGo: null,
+        });
+        expect(readSince.steps).toEqual(["stop"]);
       }
       // Nobody was asked and nobody discards: on a dev service there is no zcp release to refuse it.
       const quiet = yield* givingBack(released, false, true, uploads, { onService: true });

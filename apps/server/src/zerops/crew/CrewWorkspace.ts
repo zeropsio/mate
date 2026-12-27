@@ -81,6 +81,7 @@ import {
   git,
   laneStands,
   readStatus,
+  readStatusBeside,
   script,
   shellVariable,
   statusOf,
@@ -401,14 +402,15 @@ export interface CrewWorkspaceService {
   /**
    * Finish or *Remove from crew*: a clean lane goes ({@link removeCopy},
    * `branch -D`), or with `goesWithLease` only reads clear; one with unlanded work stays unless
-   * `discard` is set. `filesLetGo`: its person let its files go by name, so only commits keep it.
+   * `discard` is set. `filesLetGo`: the files its person let go by name, so any other file keeps
+   * it, `discard` or not; `null`: told nobody can read them, so no file does.
    */
   readonly cleanup: (
     key: LaneKey,
     options?: {
       readonly discard?: boolean | undefined;
       readonly goesWithLease?: boolean;
-      readonly filesLetGo?: boolean;
+      readonly filesLetGo?: ReadonlyArray<string> | null | undefined;
     },
   ) => Effect.Effect<CleanupOutcome, CrewWorkspaceError>;
   /** The explicit *Look for lost crew work* action; never run on its own. */
@@ -1125,21 +1127,31 @@ export const make = Effect.gen(function* () {
     Effect.gen(function* () {
       const row = yield* store.requireLane(key.crew, key.handle);
       const branch = `refs/heads/${laneBranch(seatOfLane(row))}`;
+      const letGo = options?.filesLetGo;
+      const lane = { lane: seatOfLane(row) };
+      const readChanges =
+        letGo === undefined
+          ? options?.discard === true
+            ? ""
+            : readStatus("changes", lane)
+          : letGo === null
+            ? ""
+            : readStatusBeside("changes", lane, letGo);
       const out = yield* runLane(
         row.host,
         "cleanup",
         `tip=$(${git("integration", ["rev-parse", "-q", "--verify", branch])}) || tip=\n` +
+          `changes=; unlanded=0\n` +
+          (readChanges === ""
+            ? ""
+            : `if ${laneStands(seatOfLane(row))}; then\n${readChanges}fi\n`) +
+          `dirty=0; [ -z "$changes" ] || dirty=1\n` +
           (options?.discard === true
             ? ""
-            : `changes=\n` +
-              `if ${laneStands(seatOfLane(row))}; then\n` +
-              readStatus("changes", { lane: seatOfLane(row) }) +
-              `fi\n` +
-              // No tip while the branch still has a ref: git can't read what it holds.
+            : // No tip while the branch still has a ref: git can't read what it holds.
               `[ -n "$tip" ] || [ -z "$(${git("integration", ["for-each-ref", branch])} 2>&1)" ] || exit 1\n` +
-              `dirty=0; ${options?.filesLetGo === true ? "" : `[ -z "$changes" ] || dirty=1`}\n` +
-              `unlanded=0; [ -z "$tip" ] || unlanded=$(${git("integration", unlandedCount(seatOfLane(row)))}) || exit 1\n` +
-              `if [ "$dirty" = 1 ] || [ "$unlanded" -gt 0 ]; then printf 'status\\tkept\\nunlanded\\t%s\\ndirty\\t%s\\n' "$unlanded" "$dirty"; exit 0; fi\n`) +
+              `[ -z "$tip" ] || unlanded=$(${git("integration", unlandedCount(seatOfLane(row)))}) || exit 1\n`) +
+          `if [ "$dirty" = 1 ] || [ "$unlanded" -gt 0 ]; then printf 'status\\tkept\\nunlanded\\t%s\\ndirty\\t%s\\n' "$unlanded" "$dirty"; exit 0; fi\n` +
           (options?.goesWithLease === true
             ? `printf 'status\\tclear\\n'\n`
             : removeCopy(seatOfLane(row)) +

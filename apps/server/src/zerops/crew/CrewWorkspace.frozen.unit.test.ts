@@ -80,17 +80,31 @@ it.effect(
     }),
 );
 
-// witness: apps/server/src/zerops/crew/CrewWorkspace.ts | ${options?.filesLetGo === true ? → ${options?.discard === true ?
+// witness: apps/server/src/zerops/crew/CrewWorkspace.ts | : readStatusBeside("changes", lane, letGo); → : "";
 it.effect(
-  "CM-FILESLETGO: A copy whose files were let go by name still stays for commits that landed nowhere, and one nobody let go stays for its edits too; breaks: a yes to dropping uploads deletes a crewmate's saved work",
+  "CM-FILESLETGO: A copy whose files were let go by name stays for any other file, also where its commits go, and for commits that landed nowhere; one told unread goes without a look at its files; breaks: an edit saved while uploads are dropped goes with them",
   () =>
     Effect.gen(function* () {
       const key = { crew: "one", handle: "backend" } as never;
       const { workspace, scripts } = yield* overOneCopy("status\tremoved\n");
-      yield* workspace.cleanup(key, { filesLetGo: true });
+      yield* workspace.cleanup(key, { filesLetGo: ["uploads/"] });
+      yield* workspace.cleanup(key, { filesLetGo: ["uploads/"], discard: true });
+      yield* workspace.cleanup(key, { filesLetGo: null });
       yield* workspace.cleanup(key);
-      expect(scripts.map((script) => script.includes("|| dirty=1"))).toEqual([false, true]);
-      for (const script of scripts) expect(script).toContain('[ "$unlanded" -gt 0 ]');
+      const beside = "':(exclude,top,literal)uploads/'";
+      expect(scripts.map((script) => script.includes(beside))).toEqual([true, true, false, false]);
+      expect(scripts.map((script) => script.includes("status --porcelain"))).toEqual([
+        true,
+        true,
+        false,
+        true,
+      ]);
+      expect(scripts.map((script) => script.includes("unlanded=$("))).toEqual([
+        true,
+        false,
+        true,
+        true,
+      ]);
     }),
 );
 
