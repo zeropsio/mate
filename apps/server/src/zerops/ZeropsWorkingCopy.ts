@@ -88,10 +88,12 @@ export class ZeropsWorkingCopy extends Context.Service<
     ) => Effect.Effect<WorkingCopiesHeld>;
     /**
      * The dev services (by host) whose working copy of a repository on HQ's git holds work never
-     * delivered: changes to tracked files — new files too, `withNew` — or commits on no remote
+     * delivered: changes to tracked files — new files too, on a host `startedClean` — or commits on no remote
      * branch; and apart, the ones git cannot read. None where none is reached.
      */
-    readonly undelivered: (withNew: boolean) => Effect.Effect<UndeliveredWork>;
+    readonly undelivered: (
+      startedClean: (host: string) => boolean,
+    ) => Effect.Effect<UndeliveredWork>;
   }
 >()("t3/zerops/ZeropsWorkingCopy") {}
 
@@ -308,14 +310,14 @@ export const make = Effect.gen(function* () {
     );
   };
 
-  const undelivered = (withNew: boolean) =>
+  const undelivered = (startedClean: (host: string) => boolean) =>
     Effect.gen(function* () {
       const listed = yield* source.list;
       if (listed._tag !== "available") return { where: [], unread: [] };
       const held = yield* Effect.forEach(
         devServices(listed.repositories),
         (repository) =>
-          Effect.map(holdsUndelivered(repository, withNew), (holds) => ({
+          Effect.map(holdsUndelivered(repository, startedClean(repository.host)), (holds) => ({
             host: repository.host,
             holds,
           })),

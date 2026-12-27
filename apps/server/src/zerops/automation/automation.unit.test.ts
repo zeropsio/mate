@@ -657,7 +657,7 @@ it.effect(
         copy("appdev", { dirty: true }),
         copy("webpool-3", { kind: "lease", dirty: true, unpushed: 2 }),
       ]);
-      assert.deepStrictEqual(yield* leased.workingCopy.undelivered(true), {
+      assert.deepStrictEqual(yield* leased.workingCopy.undelivered(() => true), {
         where: ["appdev"],
         unread: [],
       });
@@ -721,7 +721,7 @@ it.effect(
         copy("scratchdev", { dirty: true, noOrigin: true }),
         copy("emptydev", { failing: "remote", noRepository: true }),
       ]);
-      assert.deepStrictEqual(yield* workingCopy.undelivered(true), {
+      assert.deepStrictEqual(yield* workingCopy.undelivered(() => true), {
         where: ["appdev", "apidev"],
         unread: ["docsdev", "jobsdev", "logsdev"],
       });
@@ -731,7 +731,10 @@ it.effect(
 
       const untracked = yield* rig([copy("appdev", { untracked: true })]);
       const heldWith = (withNew: boolean) =>
-        Effect.map(untracked.workingCopy.undelivered(withNew), ({ where }) => where);
+        Effect.map(
+          untracked.workingCopy.undelivered(() => withNew),
+          ({ where }) => where,
+        );
       assert.deepStrictEqual(yield* heldWith(true), ["appdev"]);
       assert.deepStrictEqual(yield* heldWith(false), []);
     }),

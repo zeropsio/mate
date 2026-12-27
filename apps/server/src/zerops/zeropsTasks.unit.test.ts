@@ -145,7 +145,7 @@ it.effect(
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
-// witness: apps/server/src/zerops/ZeropsTaskLedger.ts | whole: entry.workingCopyMissed !== true, → whole: true,
+// witness: apps/server/src/zerops/ZeropsTaskLedger.ts | left: entry.workingCopiesLeft, at → left: undefined, at
 it.effect(
   "RH-PARTIALCOPY: A comment whose change a working copy could not be put on still reaches the agent, and neither it nor the next one says the copy is on that change, nor moves the copies again; breaks: the agent delivers a follow-up from another task's work, or its own work is laid aside",
   () =>
@@ -157,3 +157,13 @@ it.effect(
       assert.strictEqual(rig.moved, 1);
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
+
+// witness: apps/server/src/zerops/ZeropsTaskLedger.ts | holds.left?.missed.includes(host) !== true; → holds.left?.missed.length === 0;
+it("RH-NEWFILES: New files count as a task's own on every dev service its work started clean on, not on the one left as it was, nor on any where none was listed or another task was put last; breaks: one copy that did not move hides new files left undelivered on the others", () => {
+  const on = (holds: ZeropsTaskLedger.WorkingCopyHeld) =>
+    ["appdev", "apidev"].filter(ZeropsTaskLedger.startedClean(holds, "task-1"));
+  const left = { missed: ["apidev"], unlisted: false };
+  assert.deepStrictEqual(on({ taskId: "task-1", left }), ["appdev"]);
+  assert.deepStrictEqual(on({ taskId: "task-1", left: { missed: [], unlisted: true } }), []);
+  assert.deepStrictEqual(on({ taskId: "task-2", left }), []);
+});

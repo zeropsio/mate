@@ -41,8 +41,10 @@ const TaskEntry = Schema.Struct({
    * hold is the one put there last.
    */
   workingCopyAt: Schema.optionalKey(Schema.Number),
-  /** Whether a working copy was left as it was then: they hold the task, but not all its own work. */
-  workingCopyMissed: Schema.optionalKey(Schema.Boolean),
+  /** The working copies left as they were then (`WorkingCopiesHeld`). */
+  workingCopiesLeft: Schema.optionalKey(
+    Schema.Struct({ missed: Schema.Array(Schema.String), unlisted: Schema.Boolean }),
+  ),
   /** The brief it was taken with: told again with a follow-up the agent's session no longer holds. */
   brief: Schema.optionalKey(Schema.String),
   /**
@@ -95,11 +97,23 @@ export interface ReplyOwed {
   readonly at: number;
 }
 
-/** The task the working copies were put on last, and whether every one of them moved. */
+/** The task the working copies were put on last, and the ones left as they were. */
 export interface WorkingCopyHeld {
   readonly taskId: string;
-  readonly whole: boolean;
+  readonly left: TaskEntry["workingCopiesLeft"];
 }
+
+/** Whether every working copy was put on the task. */
+export const allMoved = (left: WorkingCopyHeld["left"]): boolean =>
+  left === undefined || (!left.unlisted && left.missed.length === 0);
+
+/** Whether the task's work started clean on a dev service: the new files there are its own. */
+export const startedClean =
+  (holds: WorkingCopyHeld | undefined, taskId: string) =>
+  (host: string): boolean =>
+    holds?.taskId === taskId &&
+    holds.left?.unlisted !== true &&
+    holds.left?.missed.includes(host) !== true;
 
 export const emptyTaskEntry: TaskEntry = { runMs: {}, costNano: "0", turns: [] };
 
@@ -161,7 +175,7 @@ const ledgerOver = (
         for (const [taskId, entry] of entries) {
           const at = entry.workingCopyAt;
           if (at !== undefined && (holds === undefined || at >= holds.at))
-            holds = { taskId, whole: entry.workingCopyMissed !== true, at };
+            holds = { taskId, left: entry.workingCopiesLeft, at };
         }
         return holds;
       }),

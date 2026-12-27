@@ -15,7 +15,7 @@ it("CM-FOREIGN: A landing finds the commits a copy holds that the crew did not m
 });
 
 // witness: apps/server/src/zerops/crew/CrewIntegration.ts | lane.crew !== own.crew || lane.lane !== own.lane → lane.lane !== own.lane
-it("CM-POLICECREWS: Another crew's copy whose crewmate has the same handle is another's; breaks: a turn that moves it is not reported", () => {
+it("CM-POLICECREWS: Another crew's copy whose crewmate has the same handle is another's; breaks: its crewmate's own commit is reported as this turn's", () => {
   const lane = (crew: string, handle: string) =>
     ({ crew, lane: handle, branch: `crew/${crew}-${handle}` }) as never;
   const onHost = [lane("tea", "builder"), lane("ops", "builder"), lane("tea", "reviewer")];

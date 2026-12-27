@@ -134,7 +134,7 @@ import { ZeropsCommitAuthor } from "./ZeropsCommitAuthor.ts";
 import { ZeropsProjectSigners } from "./ZeropsProjectSigners.ts";
 import { ZeropsMateState } from "./ZeropsMateState.ts";
 import { ZeropsStandUpReceipt } from "./ZeropsStandUpReceipt.ts";
-import { ZeropsTaskLedger, type TaskEntry } from "./ZeropsTaskLedger.ts";
+import { allMoved, startedClean, ZeropsTaskLedger, type TaskEntry } from "./ZeropsTaskLedger.ts";
 import { claimTaskBrief, makeTakenTaskDelivery, readTaskBrief } from "./ZeropsTakenTasks.ts";
 import { standUpAgents } from "./zeropsSetupSteps.ts";
 import { askForReply, commentIdOf } from "./work/commentReply.ts";
@@ -912,7 +912,7 @@ export const make = Effect.gen(function* () {
       )
         return view;
       const holds = yield* ledger.workingCopyHolds;
-      const work = yield* workingCopy.undelivered(holds?.taskId === taskId && holds.whole);
+      const work = yield* workingCopy.undelivered(startedClean(holds, taskId));
       if (work.where.length === 0 && work.unread.length === 0) return view;
       const left = () =>
         ledger.update(taskId, (kept) => ({ ...kept, undelivered: { run: ended.id, ...work } }));
@@ -1113,14 +1113,14 @@ export const make = Effect.gen(function* () {
       // (it took its task before it kept that), the task the conversation worked last.
       const put = yield* ledger.workingCopyHolds;
       const holds = put?.taskId ?? (view === undefined ? undefined : newestTaskIn(view));
-      if (holds === taskId) return { whole: put?.whole ?? true };
+      if (holds === taskId) return { whole: allMoved(put?.left) };
       const held = yield* workingCopy.hold(taskId, base, holds);
       const at = yield* Clock.currentTimeMillis;
-      const whole = !held.unlisted && held.missed.length === 0;
+      const whole = allMoved(held);
       yield* ledger.update(taskId, (kept) => ({
         ...kept,
         workingCopyAt: at,
-        workingCopyMissed: !whole,
+        workingCopiesLeft: held,
       }));
       return whole ? { whole } : { whole, asItWas: asItWasDetail(held) };
     });
@@ -1428,7 +1428,7 @@ export const make = Effect.gen(function* () {
             CommandId.make(`task-message:${message.id}`),
             principalOf(taskId),
           );
-          // An update draining the Mate kept nothing of it: HQ still owes it and tells it again.
+          // An update draining the Mate kept nothing of it: HQ still owes it, told on the next link.
           const unkept = unkeptRefusal(result);
           if (unkept !== undefined)
             return yield* new DeliveryUnrecorded({
