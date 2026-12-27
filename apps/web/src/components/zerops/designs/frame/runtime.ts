@@ -981,6 +981,26 @@ function frameRuntime(
         before.set(log.added[index]!, one.rect);
         log.added.splice(index, 1);
       }
+      // A thing that went under another parent in the same change (a group made or dissolved) is
+      // dropped and drawn anew by the morph, which pairs siblings only: the same thing, it moves
+      // from where it stood and never enters as something new.
+      // Its place is said relative to its parent, so where it stands is left out of what it is.
+      const itself = (element: Element) =>
+        signature(element).replace(
+          /(?<=^|[\s|])(?:[\w-]+:)*-?(?:left|top|right|bottom|inset(?:-[xy])?|translate-[xy])-[^\s|]+/gu,
+          "",
+        );
+      const dropped = log.gone.filter((element) => before.has(element));
+      for (let at = log.added.length - 1; at >= 0; at -= 1) {
+        const element = log.added[at]!;
+        const key = itself(element);
+        const twin = dropped.findIndex((one) => itself(one) === key);
+        if (twin < 0) continue;
+        before.set(element, before.get(dropped[twin]!)!);
+        log.gone.splice(log.gone.indexOf(dropped[twin]!), 1);
+        dropped.splice(twin, 1);
+        log.added.splice(at, 1);
+      }
     }
     // What a hand holds stays where it was shown.
     if (heldWas) holdAgain(heldWas, log, before);
