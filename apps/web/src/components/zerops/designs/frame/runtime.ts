@@ -1952,10 +1952,23 @@ function frameRuntime(
     text.replace(/&/gu, "&amp;").replace(/</gu, "&lt;").replace(/>/gu, "&gt;");
   const nameOf = (element: Element) =>
     element.getAttribute("data-part-node") ?? element.getAttribute("data-node");
-  /** Tags and words only: never the page's own attributes. */
-  const serialize = (parent: Node): string =>
+  /**
+   * The break a browser puts in a field emptied of its words, so that it still stands a line high:
+   * no letter of the words, never written out, so the element is as if none had been written. A
+   * break a person typed stays: words before or after it, or another break beside it.
+   */
+  const fillerOf = (element: Element): Node | null => {
+    if ((element.textContent ?? "") !== "") return null;
+    const breaks = element.querySelectorAll("br");
+    if (breaks.length !== 1) return null;
+    for (const one of Array.from(element.querySelectorAll("*"))) if (isThing(one)) return null;
+    return breaks[0]!;
+  };
+  /** Tags and words only: never the page's own attributes; `filler` left out (`fillerOf`). */
+  const serialize = (parent: Node, filler: Node | null = null): string =>
     Array.from(parent.childNodes)
       .map((child) => {
+        if (child === filler) return "";
         if (child.nodeType === Node.TEXT_NODE) return escapeText(child.nodeValue ?? "");
         if (!(child instanceof Element)) return "";
         const tag = child.tagName.toLowerCase();
@@ -1965,7 +1978,7 @@ function frameRuntime(
         if (tag === "br") return `<br${named}>`;
         if (isThing(child)) return name === null ? "" : `<span${named} data-kept></span>`;
         const kept = name !== null && INLINE.has(tag) ? tag : "span";
-        return `<${kept}${named}>${serialize(child)}</${kept}>`;
+        return `<${kept}${named}>${serialize(child, filler)}</${kept}>`;
       })
       .join("");
   /** Letters (a line break one, a thing none) before a place in the element written in. */
@@ -2031,7 +2044,8 @@ function frameRuntime(
     post({
       kind: "typed",
       laid: editing.version,
-      html: serialize(editing.element),
+      // The words as a person wrote them: the browser's own break at their end is none of them.
+      html: serialize(editing.element, fillerOf(editing.element)),
       seq: typedSeq,
       ...(focus !== null && editing.element.contains(focus)
         ? { caret: lettersBefore(editing.element, focus, selection!.focusOffset) }
