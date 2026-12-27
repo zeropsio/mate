@@ -1221,7 +1221,10 @@ const putAway = (input: AgentWrite, seen: IdText): ReadonlyMap<string, Overwritt
 /** An agent's whole write as its take said it, and when its writer last saw the page. */
 type JudgedWrite = AgentWrite & {
   readonly said: ReadonlyArray<Op>;
+  /** When its writer was last shown the page at all: what it may set otherwise. */
   readonly saw: number;
+  /** When it was last shown the page whole: what it may take away; absent, `saw`. */
+  readonly sawWhole?: number;
 };
 
 /**
@@ -1236,7 +1239,8 @@ const meetable = (input: JudgedWrite) => {
     ({ step, by }) =>
       by?.kind === "person" &&
       step.file === input.file &&
-      (step.clock > input.saw || step.ops.some((op) => thingsOf(op).some((id) => named.has(id)))),
+      (step.clock > (input.sawWhole ?? input.saw) ||
+        step.ops.some((op) => thingsOf(op).some((id) => named.has(id)))),
   );
   if (theirs.length === 0) return null;
   const undone = { seat: "saw", clock: Math.max(...theirs.map(({ step }) => step.clock)) + 1 };
@@ -1283,7 +1287,9 @@ export const theirsStand = (input: JudgedWrite): ReadonlyArray<Op> => {
   // op on those things left out, deletions and settings alike; the rest goes through.
   if (without === null) {
     const hers = new Set(
-      theirs.flatMap(({ step }) => (step.clock > input.saw ? step.ops.flatMap(thingsOf) : [])),
+      theirs.flatMap(({ step }) =>
+        step.clock > (input.sawWhole ?? input.saw) ? step.ops.flatMap(thingsOf) : [],
+      ),
     );
     return input.said.filter((op) => !thingsOf(op).some((id) => hers.has(id)));
   }
@@ -1314,7 +1320,9 @@ export const theirsStand = (input: JudgedWrite): ReadonlyArray<Op> => {
     );
     return new Map(
       met.filter(
-        ([, one]) => one.mine.step.clock > input.saw || (!only && old.some(([, x]) => x === one)),
+        ([, one]) =>
+          one.mine.step.clock > (one.gone ? (input.sawWhole ?? input.saw) : input.saw) ||
+          (!only && old.some(([, x]) => x === one)),
       ),
     );
   };

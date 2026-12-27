@@ -11,6 +11,7 @@ import {
   firstSight,
   folderFiles,
   lastSaw,
+  withLooks,
   makeDesignRecords,
   prunedLog,
   readFrom,
@@ -312,39 +313,25 @@ describe("a design's record beside its folder", () => {
       [],
     );
   });
-  // witness: apps/server/src/zerops/design/designRecord.ts |               Object.entries(reads.from).filter(([key]) => key.startsWith(`${writer}\n`)), →               Object.entries(reads.from).filter(([key]) => key.includes("\n")),
-  it("DG-LASTSAW: What a writer saw of a page is what its own conversation read of it; of several that may have written, the least any read; nobody: nothing; breaks: a helper that read Home before Ana's box writes it whole while the lead conversation, which read it after, works, and her box is gone", () => {
-    const reads = {
-      ...readsOf(EMPTY_RECORD),
-      at: 9,
-      files: {
-        "home.html": [
-          { at: 1, id: "read", ids: [], clock: 10 },
-          { at: 5, id: "boxed", ids: [], clock: 40 },
-          { at: 8, id: "again", ids: [], clock: 47 },
-        ],
-      },
-      // The helper read Home at 1 and began writing at 9; the lead read every page at 8.
-      from: { "helper\nhome.html\n1": 1, "lead\n\n8": 8, helper: 9, lead: 9 },
-    };
-    assert.strictEqual(lastSaw(reads, new Set(["helper"]), "home.html"), 10);
-    assert.strictEqual(lastSaw(reads, new Set(["lead"]), "home.html"), 47);
-    // Either may have written it: the helper had read less. Asked of both, both had read it.
-    assert.strictEqual(lastSaw(reads, new Set(["helper", "lead"]), "home.html"), 10);
-    assert.strictEqual(
-      lastSaw(
-        { ...reads, from: { ...reads.from, "helper\nhome.html\n8": 8 } },
-        new Set(["helper", "lead"]),
-        "home.html",
-      ),
-      47,
-    );
-    // A bare key says it began writing, not that it read; nobody to name saw nothing.
-    assert.strictEqual(
-      lastSaw({ ...reads, from: { helper: 9 } }, new Set(["helper"]), "home.html"),
-      -1,
-    );
-    assert.strictEqual(lastSaw(reads, new Set(), "home.html"), -1);
+  // witness: apps/server/src/zerops/design/designRecord.ts |     writers.size === 0 ? -1 : Math.min(...[...writers].map((writer) => of(writer, strength))); →     writers.size === 0 ? -1 : Math.max(...[...writers].map((writer) => of(writer, strength)));
+  it("DG-LASTSAW: What a writer was shown of a page is what its own conversation was shown, in part or whole, at the counter its look began at; of several that may have written, the least any was; a name in a script that writes, or nobody to name, shows nothing; breaks: a helper shown Home before Ana's box writes it whole while the lead conversation, shown it after, works, and her box is gone", () => {
+    let reads = readsOf(EMPTY_RECORD);
+    // The helper was shown Home whole at 10; the lead a part of it at 40 and every page whole at 47.
+    reads = withLooks(reads, "helper", 10, { whole: ["home.html"], part: ["home.html"] });
+    reads = withLooks(reads, "lead", 40, { whole: [], part: ["home.html"] });
+    reads = withLooks(reads, "lead", 47, { whole: [""], part: [""] });
+    const saw = (...writers: ReadonlyArray<string>) =>
+      lastSaw(reads, new Set(writers), "home.html");
+    assert.deepStrictEqual(saw("helper"), { part: 10, whole: 10 });
+    assert.deepStrictEqual(saw("lead"), { part: 47, whole: 47 });
+    // Either may have written it: the least either was shown.
+    assert.deepStrictEqual(saw("helper", "lead"), { part: 10, whole: 10 });
+    // A part alone is no whole look.
+    const part = withLooks(readsOf(EMPTY_RECORD), "lead", 40, { whole: [], part: ["home.html"] });
+    assert.deepStrictEqual(lastSaw(part, new Set(["lead"]), "home.html"), { part: 40, whole: -1 });
+    // Shown nothing, or nobody to name: nothing.
+    assert.deepStrictEqual(saw("writer"), { part: -1, whole: -1 });
+    assert.deepStrictEqual(saw(), { part: -1, whole: -1 });
   });
   // witness: apps/server/src/zerops/design/designRecord.ts | return until === Infinity || place === left || readings.some(during) → return until === Infinity || readings.some(during)
   it("DG-OWNBASE: A write by an agent after its own write on a page may be made on the page its own write left, though it read nothing of it; breaks: a helper writes the page whole, Ana marks the heading, the helper writes it whole again from its script and her mark is gone", () => {

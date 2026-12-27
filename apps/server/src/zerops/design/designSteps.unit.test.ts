@@ -2637,7 +2637,7 @@ it("DG-STALEWRITE: A helper's whole write of a page a person changed since it, o
   );
 });
 
-// witness: apps/server/src/zerops/design/designSteps.ts | one.mine.step.clock > input.saw || → one.mine.step.clock < input.saw ||
+// witness: apps/server/src/zerops/design/designSteps.ts | one.mine.step.clock > (one.gone ? (input.sawWhole ?? input.saw) : input.saw) || → one.mine.step.clock < (one.gone ? (input.sawWhole ?? input.saw) : input.saw) ||
 it("DG-WORDSSTAND: What a person changed after an agent last saw the page (its own last write there, or its reading) stands against that agent's next whole write of the same thing, words included, also where it breaks them anew; its other changes are taken; an agent that saw her words may change them; breaks: a helper's script writes the page again from its generator and Ana's headline, typed since, is gone", () => {
   const FILE = "home.html";
   const ana = { kind: "person" as const, id: "u-ana", name: "Ana", mate: "juno" };
@@ -2659,21 +2659,25 @@ it("DG-WORDSSTAND: What a person changed after an agent last saw the page (its o
   const page = fileNow(FILE, wrote, [typed.step]).file!;
   // Its next write, from its generator: other words, broken in two, and restyled.
   const after = pageOf("Warm water<br />all year", "hero big");
-  const left = (saw: number) => {
+  const left = (saw: number, written = after) => {
     // A write is made on the page its writer last saw.
     const on = saw < typed.step.clock ? wrote : page;
-    const said = fewestChanges(FILE, [on], after, { seat: "juno", clock: 18 }).ops;
-    const ops = theirsStand({ file: FILE, page, steps: [typed], after, said, saw });
+    const said = fewestChanges(FILE, [on], written, { seat: "juno", clock: 18 }).ops;
+    const ops = theirsStand({ file: FILE, page, steps: [typed], after: written, said, saw });
     return /<h1[\s\S]*?<\/h1>/.exec(
       fileNow(FILE, page, [{ seat: "juno", clock: 18, file: FILE, ops }]).file!.text,
     )?.[0];
   };
   assert.strictEqual(left(14), '<h1 class="hero big">Six seats</h1>');
+  assert.strictEqual(
+    left(14, pageOf("Warm water", "hero big")),
+    '<h1 class="hero big">Six seats</h1>',
+  );
   // It read the page after her words: its own stand.
   assert.strictEqual(left(17), '<h1 class="hero big">Warm water<br />all year</h1>');
 });
 
-// witness: apps/server/src/zerops/design/designSteps.ts | ([, one]) => one.mine.step.clock > input.saw || (!only && old.some(([, x]) => x === one)), → ([, one]) => one.mine.step.clock > input.saw || old.some(([, x]) => x === one),
+// witness: apps/server/src/zerops/design/designSteps.ts | (!only && old.some(([, x]) => x === one)), → (old.some(([, x]) => x === one)),
 it("DG-OLDCOPY: A change of a person's that an agent read still stands against its whole write where that write sets it back to what stood before it among changes of its own (an old copy from its generator); a write that does nothing but set it back, or sets another value, stands; breaks: Ana colours the helper's card, the helper reads the page, writes it anew from its generator and her colour is gone; or asked to put the old colour back it can never do so", () => {
   const FILE = "home.html";
   const ana = { kind: "person" as const, id: "u-ana", name: "Ana", mate: "juno" };

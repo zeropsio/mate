@@ -122,6 +122,14 @@ const Reads = Schema.Struct({
       Schema.Array(Schema.Struct({ to: Schema.String, told: Schema.Number })),
     ),
   ),
+  /**
+   * What each conversation's agent was last shown of a page (`designLooks`), by the conversation and
+   * the file (`""`: every page): the record's counter its newest look at it in part, and whole, began
+   * at; a page it took and wrote back in one call is a look in part.
+   */
+  looks: Schema.optionalKey(
+    Schema.Record(Schema.String, Schema.Struct({ part: Schema.Number, whole: Schema.Number })),
+  ),
 });
 export type Reads = typeof Reads.Type;
 
@@ -334,6 +342,7 @@ const sinceStart = (all: Reads, open: ReadonlyArray<number>): Reads => {
     from,
     files: all.files,
     ...(Object.keys(moved).length === 0 ? {} : { moved }),
+    ...(all.looks === undefined ? {} : { looks: all.looks }),
   };
   if (Object.keys(reads.from).length === 0 && open.length === 0) return { ...reads, files: {} };
   const files: Record<string, ReadonlyArray<typeof Version.Type>> = {};
@@ -407,7 +416,10 @@ export const readsAfter = (input: {
     ...reads.moved,
   };
   for (const [was, to] of renamed) moved[was] = [...(moved[was] ?? []), { to, told: at }];
-  return sinceStart({ at, from, files, moved }, input.open);
+  return sinceStart(
+    { at, from, files, moved, ...(reads.looks === undefined ? {} : { looks: reads.looks }) },
+    input.open,
+  );
 };
 
 /** What a call named of one design: the files by their paths in it, and whether it named the design but no file of it. */
@@ -456,30 +468,56 @@ export const readsFor = (reads: Reads, writers: ReadonlySet<string> | null): Rea
       };
 
 /**
- * The counter of the latest version of `file` a writer had read when it wrote: what a reading of
- * its own conversation that ended held, by name or of any file (its bare key says it began writing
- * then, not that it read; its own writes show only what it wrote). Several conversations that may
- * have written it: the least any of them had read. Nobody to name: nothing, -1.
+ * The record's counter when a writer was last shown `file`, in part and whole (`Reads.looks`): its
+ * own conversation's looks only; a name in a script that writes, or its own earlier write, shows
+ * nothing. Of several conversations that may have written it, the least any was shown. Nobody to
+ * name: nothing, -1.
  */
-export const lastSaw = (reads: Reads, writers: ReadonlySet<string>, file: string): number =>
-  Math.min(
-    ...[...writers].map((writer) =>
-      Math.max(
-        -1,
-        ...readVersions(
-          {
-            ...reads,
-            from: Object.fromEntries(
-              Object.entries(reads.from).filter(([key]) => key.startsWith(`${writer}\n`)),
-            ),
-          },
-          file,
-          [],
-        ).flatMap(({ read, clock }) => (read && clock !== undefined ? [clock] : [])),
-      ),
-    ),
-    ...(writers.size === 0 ? [-1] : []),
-  );
+export const lastSaw = (
+  reads: Reads,
+  writers: ReadonlySet<string>,
+  file: string,
+): { readonly part: number; readonly whole: number } => {
+  const of = (writer: string, strength: "part" | "whole") =>
+    Math.max(
+      -1,
+      reads.looks?.[`${writer}\n${file}`]?.[strength] ?? -1,
+      reads.looks?.[`${writer}\n`]?.[strength] ?? -1,
+    );
+  const least = (strength: "part" | "whole") =>
+    writers.size === 0 ? -1 : Math.min(...[...writers].map((writer) => of(writer, strength)));
+  return { part: least("part"), whole: least("whole") };
+};
+
+/** How many conversations' looks at pages a record keeps: the newest. */
+const LOOKS_KEPT = 64;
+
+/**
+ * Reads with a call's looks kept (`designLooks`): each at `clock`, the record's counter when the
+ * call began, never lowered; the newest `LOOKS_KEPT` kept, an older one forgotten as never shown.
+ */
+export const withLooks = (
+  reads: Reads,
+  conversation: string,
+  clock: number,
+  shown: { readonly whole: ReadonlyArray<string>; readonly part: ReadonlyArray<string> },
+): Reads => {
+  const looks: Record<string, { readonly part: number; readonly whole: number }> = {
+    ...reads.looks,
+  };
+  for (const file of new Set([...shown.part, ...shown.whole])) {
+    const key = `${conversation}\n${file}`;
+    const was = looks[key] ?? { part: -1, whole: -1 };
+    looks[key] = {
+      part: Math.max(was.part, clock),
+      whole: shown.whole.includes(file) ? Math.max(was.whole, clock) : was.whole,
+    };
+  }
+  const newest = Object.entries(looks)
+    .toSorted(([, a], [, b]) => b.part - a.part)
+    .slice(0, LOOKS_KEPT);
+  return { ...reads, looks: Object.fromEntries(newest) };
+};
 
 /**
  * The page an agent's whole write of `file` belongs to: where the page it read went when it was

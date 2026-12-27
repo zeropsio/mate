@@ -86,6 +86,7 @@ import {
 } from "./openFonts.ts";
 import * as ProcessRunner from "../../processRunner.ts";
 import * as DesignBrowserModule from "./designBrowser.ts";
+import { type DesignLooks, designLooksIn } from "./designLooks.ts";
 import { pageAddress, pageName, pageScreenText, type DesignBrowserShape } from "./designBrowser.ts";
 import { AssetSigningKey } from "../../assets/AssetSigningKey.ts";
 import { resolveListeningPort } from "../../startupAccess.ts";
@@ -2139,7 +2140,13 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
                 ),
                 one.call === undefined
                   ? Effect.void
-                  : project.designs.callEnded(one.conversation, one.call, one.names, one.wrote),
+                  : project.designs.callEnded(
+                      one.conversation,
+                      one.call,
+                      one.names,
+                      one.wrote,
+                      one.looks,
+                    ),
               ),
       ),
       Effect.forkScoped,
@@ -2580,6 +2587,8 @@ export type AgentCall =
       /** The designs, with the paths of each it named (`any`: the design, a folder or a glob). */
       readonly names: ReadonlyArray<{ readonly name: string } & NamedFiles>;
       readonly wrote: boolean;
+      /** What it showed its agent of each design, whole or in part (`designLooksIn`). */
+      readonly looks: ReadonlyMap<string, DesignLooks>;
     }
   | { readonly _tag: "turned"; readonly conversation: string };
 
@@ -2616,6 +2625,7 @@ export const agentCall =
         call,
         names: designsNamedIn(event.payload),
         wrote: itemType === "file_change",
+        looks: designLooksIn(event.toolCall?.name, event.toolCall?.arguments ?? event.payload),
       },
     ];
   };
