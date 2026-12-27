@@ -1,6 +1,6 @@
 import { expect, it } from "vite-plus/test";
 
-import { type Heard, sayOnce, type ToldLine, toldAfter } from "./toldOnce";
+import { type Heard, sayOnce, type ToldLine, toldLinesAfter } from "./toldOnce";
 
 /** What each teller's hearing comes to, in turn: `line`, `more`, `press` or `nothing`. */
 const said = (hearings: ReadonlyArray<Heard & { readonly closed?: true }>) => {
@@ -9,7 +9,7 @@ const said = (hearings: ReadonlyArray<Heard & { readonly closed?: true }>) => {
     // She closed the lines on screen before this one came.
     if (closed) told = told.map((one) => ({ ...one, away: true }));
     const say = sayOnce(told, heard);
-    told = toldAfter(
+    told = toldLinesAfter(
       told,
       heard,
       say,

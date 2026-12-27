@@ -110,7 +110,7 @@ export function sayOnce(told: ReadonlyArray<ToldLine>, heard: Heard): Say {
 const TOLD_KEPT = 64;
 
 /** What this person was told, after `heard` was said as `say`. */
-export function toldAfter(
+export function toldLinesAfter(
   told: ReadonlyArray<ToldLine>,
   heard: Heard,
   say: Say,
