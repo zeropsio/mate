@@ -169,28 +169,55 @@ function readersToRestart(
 
 const serviceRef = (serviceId: string): VaultScopeRef => ({ kind: "service", serviceId });
 
-/**
- * What a removal leaves each reader starting on, what its confirm warns of: `literal`, the text
- * `${KEY}` — they reference the value through an entry; `absent`, nothing — they have it by its
- * name alone; `shared`, Shared's value of that key — a service's own value gives way to it.
- */
-export interface VaultRemoval {
+const removal = Symbol();
+const ASK = { confirmation: "ask", [removal]: "ask" } as const;
+const DIRECT = { confirmation: "direct", [removal]: "direct" } as const;
+
+/** Only an empty value that no app reads can go without confirmation. */
+export type VaultRemoval = (typeof ASK | typeof DIRECT) & {
+  readonly saved: boolean;
+  readonly usage: "mate" | "apps" | "none" | "not-known";
   readonly literal: ReadonlyArray<ServiceName>;
   readonly absent: ReadonlyArray<ServiceName>;
   readonly shared: ReadonlyArray<ServiceName>;
-}
+};
+
+const CONFIRM = {
+  saved: { mate: ASK, apps: ASK, none: ASK, "not-known": ASK },
+  empty: { mate: DIRECT, apps: ASK, none: DIRECT, "not-known": ASK },
+} as const;
 
 export function vaultRemoval(view: VaultView, ref: VaultScopeRef, valueId: string): VaultRemoval {
-  const held = scopeIn(view, ref)?.values.find((each) => each.id === valueId);
-  if (held === undefined) return { literal: [], absent: [], shared: [] };
+  const scope = scopeIn(view, ref);
+  const held = scope?.values.find((each) => each.id === valueId);
+  const saved = held !== undefined && (held.sensitive || (held.value ?? "") !== "");
+  const usage =
+    held === undefined
+      ? "not-known"
+      : scope?.kind === "mate"
+        ? "mate"
+        : held.readers.length > 0
+          ? "apps"
+          : view.complete
+            ? "none"
+            : "not-known";
+  const answer: VaultRemoval = {
+    ...CONFIRM[saved ? "saved" : "empty"][usage],
+    usage,
+    saved,
+    literal: [],
+    absent: [],
+    shared: [],
+  };
+  if (held === undefined || usage !== "apps") return answer;
   const fallsBack =
     ref.kind === "service" &&
     (scopeIn(view, { kind: "shared" })?.values.some((each) => each.key === held.key) ?? false);
-  if (fallsBack) return { literal: [], absent: [], shared: servicesOf(held.readers) };
+  if (fallsBack) return { ...answer, shared: servicesOf(held.readers) };
   return {
+    ...answer,
     literal: servicesOf(held.readers.filter((reader) => throughEntry(view, reader))),
     absent: servicesOf(held.readers.filter((reader) => !throughEntry(view, reader))),
-    shared: [],
   };
 }
 
@@ -305,6 +332,8 @@ function impactText(change: VaultChange): string {
   return left.length === 0 ? done : `${done}; ${reads(left)} — restart ${names(left)}`;
 }
 
+export const VAULT_READERS_UNKNOWN = "who reads it is not known yet — the vault was not read whole";
+
 /** What a change means before anything restarted. */
 function impactBefore(change: VaultChange): string {
   const { impact, key } = change;
@@ -317,8 +346,7 @@ function impactBefore(change: VaultChange): string {
       ? "who read it is not known — the vault was not read whole"
       : "nothing read it";
   }
-  if (impact.restart.length === 0 && impact.partial === true)
-    return "who reads it is not known yet — the vault was not read whole";
+  if (impact.restart.length === 0 && impact.partial === true) return VAULT_READERS_UNKNOWN;
   if (impact.unread)
     return "nothing reads it yet — reference it in zerops.yml where the app needs it, then deploy";
   if (impact.restart.length > 0)

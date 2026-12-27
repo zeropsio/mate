@@ -11,6 +11,7 @@
  * (`VaultPanelContainer.tsx`) feeds it from the account's `vault` projection and operations; the
  * harness (`/design-vault.html`) draws it over the fixture.
  */
+import { vaultRemoval } from "@t3tools/client-runtime/data";
 import type {
   Underway,
   VaultImpact,
@@ -663,7 +664,7 @@ export function VaultPanelBody(props: VaultPanelBodyProps) {
         activity={activityOf(entry.scope, entry.value.key)}
         actor={props.actor}
         flash={flash === rowKey}
-        impactOf={(change) => props.impactOf(entry.scope.ref, change)}
+        removalOf={(id) => vaultRemoval(view, entry.scope.ref, id)}
         key={rowKey}
         label={entry.label}
         mateName={mateName}
@@ -681,7 +682,6 @@ export function VaultPanelBody(props: VaultPanelBodyProps) {
         scope={entry.scope}
         summary={props.renderValueSummary?.(entry.scope, entry.value)}
         value={entry.value}
-        view={view}
       />
     );
   };
@@ -723,6 +723,7 @@ export function VaultPanelBody(props: VaultPanelBodyProps) {
           <VaultReview
             applying={applying}
             impactOf={(change) => props.impactOf(editScope.ref, change)}
+            removalOf={(id) => vaultRemoval(view, editScope.ref, id)}
             mateName={mateName}
             onApply={(writes) => {
               const applied = { ...mode, writes: review.writes };

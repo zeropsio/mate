@@ -2687,6 +2687,13 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     read: "`vaultWrittenAt` from `@t3tools/client-runtime/data`",
   },
   {
+    concept: "whether removing a vault value needs confirmation and which apps lose it",
+    owner: ["packages/client-runtime/src/data/projections/vaultChanges.ts"],
+    answer: ["vaultRemoval", "VaultRemoval", "VAULT_READERS_UNKNOWN"],
+    derive: [],
+    read: "`vaultRemoval` from `@t3tools/client-runtime/data` for the row and text review",
+  },
+  {
     // Saving a vault edited as text writes only what the person changed since they opened it.
     concept: "what a person changed in a vault edited as text",
     owner: [

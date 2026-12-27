@@ -6,8 +6,10 @@
  */
 import {
   isVaultHidden,
+  VAULT_READERS_UNKNOWN,
   type VaultImpact,
   type VaultNotLive,
+  type VaultRemoval,
   type VaultScope,
   type VaultScopeRef,
   type VaultView,
@@ -320,69 +322,80 @@ interface VaultReviewLine {
   readonly mark: "+" | "~" | "−";
   readonly key: string;
   readonly consequence: string;
-  /** A removal that services still read: it needs the person's explicit yes. */
-  readonly guarded: boolean;
+  readonly state: "held" | "confirmed" | "ready";
+}
+
+const hostnames = (services: VaultRemoval["literal"]) =>
+  services.map((service) => service.hostname);
+
+function removalLine(removal: VaultRemoval, impact: VaultImpact, mateName: string | null): string {
+  switch (removal.usage) {
+    case "mate":
+      return `only ${mateName ?? "this Mate"} reads it`;
+    case "not-known":
+      return VAULT_READERS_UNKNOWN;
+    case "none":
+      return "nothing reads it";
+    case "apps": {
+      const hosts = hostnames(impact.literal);
+      return hosts.length > 0
+        ? `${reads(hosts)} — ${oneOrMany(hosts.length, "it", "they")} would get its name instead of its value`
+        : reads(hostnames([...removal.absent, ...removal.shared]));
+    }
+  }
 }
 
 /** One change of an edit as text, with what it means once applied. */
 export function reviewLine(
   write: VaultWrite,
-  impact: VaultImpact,
-  mateName: string | null,
+  review: {
+    readonly impactOf: (write: VaultWrite) => VaultImpact;
+    readonly removalOf: (id: string) => VaultRemoval;
+    readonly mateName: string | null;
+  },
+  confirmed: ReadonlyMap<string, string | null>,
 ): VaultReviewLine {
-  if (impact.mateOnly === true) {
-    return {
-      mark: write.kind === "remove" ? "−" : write.kind === "add" ? "+" : "~",
-      key: write.key,
-      consequence: `only ${mateName ?? "this Mate"} reads it`,
-      guarded: false,
-    };
-  }
   if (write.kind === "remove") {
-    const hosts = impact.literal.map((service) => service.hostname);
+    const removal = review.removalOf(write.id);
     return {
       mark: "−",
       key: write.key,
-      consequence:
-        hosts.length === 0
-          ? "nothing reads it"
-          : `${reads(hosts)} — ${oneOrMany(hosts.length, "it", "they")} would get its name instead of its value`,
-      guarded: hosts.length > 0,
+      consequence: removalLine(removal, review.impactOf(write), review.mateName),
+      state:
+        removal.confirmation === "direct"
+          ? "ready"
+          : confirmed.get(write.id) === write.from
+            ? "confirmed"
+            : "held",
     };
   }
-  const hosts = impact.restart.map((service) => service.hostname);
+  const impact = review.impactOf(write);
+  const hosts = hostnames(impact.restart);
   return {
     mark: write.kind === "add" ? "+" : "~",
     key: write.key,
     consequence:
-      hosts.length > 0
-        ? `${reads(hosts)} — restart ${listWords(hosts)}`
-        : impact.unread
-          ? NOTHING_READS_YET
-          : "nothing reads it",
-    guarded: false,
+      impact.mateOnly === true
+        ? `only ${review.mateName ?? "this Mate"} reads it`
+        : hosts.length > 0
+          ? `${reads(hosts)} — restart ${listWords(hosts)}`
+          : impact.unread
+            ? NOTHING_READS_YET
+            : VAULT_READERS_UNKNOWN,
+    state: "ready",
   };
 }
 
-/**
- * What removing a value asks first, on every value that holds something: the value by its key, who
- * loses it and how (left on the literal `${KEY}`, without it, or on the shared vault's), and that
- * it can't be brought back. `null` where nothing is lost: an empty value no app reads.
- */
-export function removeAsk(
-  key: string,
-  held: { readonly unset: boolean; readonly usedBy: string },
-  removal: {
-    readonly literal: ReadonlyArray<string>;
-    readonly absent: ReadonlyArray<string>;
-    readonly shared: ReadonlyArray<string>;
-  },
-): ConfirmAsk | null {
-  const { literal, absent, shared } = removal;
-  const unread = literal.length + absent.length + shared.length === 0;
-  if (held.unset && unread) return null;
+export const removalUsage = (removal: VaultRemoval, usedBy: string) =>
+  removal.usage === "not-known" ? VAULT_READERS_UNKNOWN : usedBy;
+
+export function removeAsk(key: string, removal: VaultRemoval, usedBy: string): ConfirmAsk | null {
+  if (removal.confirmation === "direct") return null;
+  const literal = hostnames(removal.literal);
+  const absent = hostnames(removal.absent);
+  const shared = hostnames(removal.shared);
   const lines = [
-    unread ? held.usedBy : null,
+    removal.usage === "apps" ? null : usedBy,
     literal.length === 0
       ? null
       : `${reads(literal)}. After the next restart ${oneOrMany(literal.length, "it gets", "they get")} only the text ${ref(key)}, so what needs the value stops working.`,
@@ -392,7 +405,7 @@ export function removeAsk(
     shared.length === 0
       ? null
       : `${listWords(shared)} ${oneOrMany(shared.length, "gets", "get")} the shared vault's ${key} after the next restart.`,
-    held.unset ? null : "The saved value can't be brought back.",
+    removal.saved ? "The saved value can't be brought back." : null,
   ];
   return {
     title: `Remove ${key} for good?`,

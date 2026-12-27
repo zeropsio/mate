@@ -2,13 +2,14 @@
  * The vault's two editors, each a card at the rows' own inset: the add card on top of the list
  * (where the value goes, a key, a value, the Hidden switch that turns itself on for a
  * secret-sounding name, inline validation; a pasted `.env` jumps to the text), and one part as
- * `.env` text with its review: one line per change and what it means, a removal that services
- * read held until the person says remove anyway. Their headings are their page's.
+ * `.env` text with its review: one line per change and what it means, with confirmation for removals.
+ * Their headings are their page's.
  */
 import { oneOrMany } from "@t3tools/shared/listWords";
 import {
   hidesValue,
   type VaultImpact,
+  type VaultRemoval,
   type VaultScope,
   type VaultWrite,
 } from "@t3tools/client-runtime/data";
@@ -332,6 +333,7 @@ export function VaultTextEditor(props: VaultTextEditorProps) {
 interface VaultReviewProps {
   readonly writes: ReadonlyArray<VaultWrite>;
   readonly impactOf: (write: VaultWrite) => VaultImpact;
+  readonly removalOf: (id: string) => VaultRemoval;
   readonly mateName: string | null;
   readonly applying: boolean;
   /** Why the last apply did not save a value; none for one not tried. */
@@ -365,15 +367,14 @@ function ReviewReason({ reason }: { readonly reason: string | undefined }) {
   );
 }
 
-/** One line per change with what it means; a removal that services read waits for a yes. */
 export function VaultReview(props: VaultReviewProps) {
-  const [forced, setForced] = useState<ReadonlySet<string>>(() => new Set());
+  const [confirmed, setConfirmed] = useState<ReadonlyMap<string, string | null>>(() => new Map());
   const lines = props.writes.map((write) => ({
     write,
-    line: reviewLine(write, props.impactOf(write), props.mateName),
+    line: reviewLine(write, props, confirmed),
     overtaken: props.overtakenLineOf(write.key, write.kind === "remove"),
   }));
-  const applied = lines.filter(({ write, line }) => !line.guarded || forced.has(write.key));
+  const applied = lines.filter(({ line }) => line.state !== "held");
   return (
     <Card data-vault-review variant="flat">
       <div className="grid grid-cols-[minmax(0,1fr)] px-4 pt-1 pb-3">
@@ -383,7 +384,7 @@ export function VaultReview(props: VaultReviewProps) {
               // A line held back until it is forced stands on the warning's ground, out to the
               // card's text edge; the others are parted by the list's rule.
               className="grid grid-cols-[20px_minmax(0,1fr)] gap-x-1.5 pt-2.25 pb-2.5 data-held:-mx-2 data-held:rounded-control data-held:bg-warning-surface data-held:px-2"
-              data-held={line.guarded && !forced.has(write.key) ? "" : undefined}
+              data-held={line.state === "held" ? "" : undefined}
               data-vault-review-line={write.key}
               key={`${write.kind}:${write.key}`}
             >
@@ -408,7 +409,7 @@ export function VaultReview(props: VaultReviewProps) {
                   </span>
                 </div>
                 <Text render={<div />} variant="remark">
-                  {forced.has(write.key)
+                  {line.state === "confirmed"
                     ? `${line.consequence} · removing anyway`
                     : line.consequence}
                 </Text>
@@ -424,10 +425,12 @@ export function VaultReview(props: VaultReviewProps) {
                   </Text>
                 )}
                 <ReviewReason reason={props.reasonOf(write.key)} />
-                {line.guarded && !forced.has(write.key) ? (
+                {line.state === "held" && write.kind === "remove" ? (
                   <div className="mt-2 flex gap-1.5">
                     <Button
-                      onClick={() => setForced((current) => new Set(current).add(write.key))}
+                      onClick={() =>
+                        setConfirmed((current) => new Map(current).set(write.id, write.from))
+                      }
                       size="sm"
                       variant="destructive"
                     >

@@ -5,20 +5,14 @@
  */
 import { Failure } from "~/components/ui/failure";
 import type {
-  VaultImpact,
+  VaultRemoval,
   VaultRevealed,
   VaultScope,
   VaultScopeRef,
   VaultValue,
-  VaultView,
   VaultWrite,
 } from "@t3tools/client-runtime/data";
-import {
-  isUnderway,
-  vaultRemoval,
-  vaultWrittenAt,
-  type Underway,
-} from "@t3tools/client-runtime/data";
+import { isUnderway, vaultWrittenAt, type Underway } from "@t3tools/client-runtime/data";
 import { oneOrMany } from "@t3tools/shared/listWords";
 import {
   CheckIcon,
@@ -53,6 +47,7 @@ import {
   generateVaultValue,
   hiddenUnderneath,
   referenceFor,
+  removalUsage,
   removeAsk,
   savedUnderneath,
 } from "./vault.logic";
@@ -121,7 +116,6 @@ function CopyReference({
 }
 
 interface VaultRowProps {
-  readonly view: VaultView;
   readonly scope: VaultScope;
   readonly value: VaultValue;
   readonly summary?: ReactNode;
@@ -134,7 +128,7 @@ interface VaultRowProps {
   readonly mateName: string | null;
   readonly nowMs: number;
   readonly restarts: Readonly<Record<string, Underway>>;
-  readonly impactOf: (write: VaultWrite) => VaultImpact;
+  readonly removalOf: (id: string) => VaultRemoval;
   readonly onToggle: () => void;
   readonly onWrite: (write: VaultWrite) => void;
   readonly onRestart: (serviceId: string, hostname: string) => void;
@@ -428,7 +422,8 @@ function RowBody(props: VaultRowProps) {
   const restarts = value.readers.filter((reader) => reader.state === "restart");
   const { copyToClipboard, isCopied } = useCopyToClipboard();
 
-  const usedBy = usedByWords(value, scope, props.mateName);
+  const removal = props.removalOf(value.id);
+  const usedBy = removalUsage(removal, usedByWords(value, scope, props.mateName));
   // A value not set yet whose name says secret is saved hidden.
   const unset = !value.sensitive && (value.value ?? "") === "";
   const save = () => {
@@ -443,18 +438,8 @@ function RowBody(props: VaultRowProps) {
       from: vaultWrittenAt(value),
     });
   };
-  // A removed value is gone from Zerops too, so every press asks first; an empty one loses nothing.
   const remove = async () => {
-    const { literal, absent, shared } = vaultRemoval(props.view, scope.ref, value.id);
-    const ask = removeAsk(
-      value.key,
-      { unset, usedBy },
-      {
-        literal: literal.map((service) => service.hostname),
-        absent: absent.map((service) => service.hostname),
-        shared: shared.map((service) => service.hostname),
-      },
-    );
+    const ask = removeAsk(value.key, removal, usedBy);
     if (ask !== null && !(await askConfirm(ask))) return;
     props.onWrite({ kind: "remove", id: value.id, key: value.key, from: vaultWrittenAt(value) });
   };

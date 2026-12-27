@@ -250,6 +250,7 @@ export { vaultWrittenAt } from "./projections/vaultModel.ts";
 export { isMateOwned, isVaultHidden } from "./projections/vault.ts";
 export { hidesValue } from "./operations/vaultWrite.ts";
 export {
+  VAULT_READERS_UNKNOWN,
   vaultChangesSince,
   vaultImpact,
   vaultNote,

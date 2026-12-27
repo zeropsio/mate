@@ -567,7 +567,9 @@ it("PJ-REMOVALSTARTS: Removing a Shared value leaves an app whose deploy config 
       entry("s-app", "FLAG", "${OLD_FLAG}"),
     ]),
   );
-  expect(vaultRemoval(view, { kind: "shared" }, valueOf(view, "shared", "OLD_FLAG").id)).toEqual({
+  expect(
+    vaultRemoval(view, { kind: "shared" }, valueOf(view, "shared", "OLD_FLAG").id),
+  ).toMatchObject({
     literal: [{ serviceId: "s-app", hostname: "appdev" }],
     absent: [{ serviceId: "s-stage", hostname: "appstage" }],
     shared: [],
