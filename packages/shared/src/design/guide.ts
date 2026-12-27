@@ -87,7 +87,7 @@ A text in a style carries its one class (\`<h1 class="text-title">\`); a class b
 
 ## Start from a style
 
-\`GET /api/mate/design/styles\` lists the styles; \`/styles/<id>\` gives one whole. Take the style the person names ("in the Kiln style"), maybe a project design with \`"isStyle": true\` in \`design.json\` (copy its \`theme.css\`, \`parts/\` and \`shaders/\`); with none named, the app's look, else the fitting style. Copy its theme whole and put up the frame (below) before you read its guidance (Working pages covers forms, tables, dashboards) and sample.
+\`GET /api/mate/design/styles\` lists the styles; \`/styles/<id>\` gives one whole. Take the style the person names ("in the Kiln style"), maybe a project design with \`"isStyle": true\` in \`design.json\` (copy its \`theme.css\`, \`parts/\` and \`shaders/\`); with none named, the app's look, else the fitting style. Once the frames stand (below), copy its theme whole in one command: \`/styles/<id>/theme.css\` is the theme alone, \`curl -s\` it into \`theme.css\`. Read its guidance (Working pages covers forms, tables, dashboards) and sample only when the section you draw next needs them.
 
 ## Components
 
@@ -107,8 +107,8 @@ Its attributes are the props: \`a | b\` lists choices, the first the default; \`
 
 ## Draw in steps the person can watch
 
-1. Frame first, before reading a skill or making a picture: write the screen's head (\`<title>\`, viewport) and its whole frame, every big block with its \`data-name\` and rough size, and save. The person watches the canvas; until a screen is saved it shows them nothing.
-2. Then one section at a time, top to bottom: each write puts one section in finished where its block stood, the same section of its phone screen with it, and the next follows at once. A script may write a section: only that section, run now, never once the page is whole.
+1. Frame first, before reading anything else: in one short write put up each page you will draw, its \`<title>\`, viewport and every big block with its \`data-name\` and rough height (\`<section data-name="Hero" style="min-height:640px"></section>\`), nothing in them yet, its phone screen beside it. The person watches the canvas; until a page is written it shows them nothing.
+2. Then the theme in one command (above), then one section at a time, the front page's first, top to bottom: each write puts one section in finished where its block stood, the same section of its phone screen with it, and the next follows at once. A script may write a section: only that section, run now, never once the page is whole. A style's guidance and sample, a skill, other designs: read only what the section you draw next needs, never before the first section stands.
 3. Real words: the product's own names, numbers that add up, never lorem ipsum.
 4. Phone and desktop are two screens: \`home.html\` at 1440 and \`home-phone.html\` at 390, each composed for its width.
 5. Pictures: SVG you draw inline, coloured with the theme's variables; CSS; or files in \`assets/\`. With an image tool of your own, make it once its screen's frame stands, in the design's style at its element's size, into \`assets/\`. No pictures from the network.

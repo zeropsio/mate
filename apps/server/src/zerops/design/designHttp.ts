@@ -86,11 +86,13 @@ export const designRouteLayer = Layer.unwrap(
           });
         if (name === "styles") return HttpServerResponse.jsonUnsafe(DESIGN_STYLES);
         if (name.startsWith("styles/")) {
-          const style = yield* Effect.promise(() =>
-            loadDesignStyle(decodeURIComponent(name.slice("styles/".length))),
-          );
-          return style === null
-            ? HttpServerResponse.text("No such style\n", { status: 404 })
+          // `styles/<id>/theme.css`: its theme alone, for an agent to copy in one command.
+          const [id = "", part] = name.slice("styles/".length).split("/");
+          const style = yield* Effect.promise(() => loadDesignStyle(decodeURIComponent(id)));
+          if (style === null || (part !== undefined && part !== "theme.css"))
+            return HttpServerResponse.text("No such style\n", { status: 404 });
+          return part === "theme.css"
+            ? HttpServerResponse.text(style.theme, { contentType: "text/css; charset=utf-8" })
             : HttpServerResponse.jsonUnsafe(style);
         }
         if (name === "shaders")

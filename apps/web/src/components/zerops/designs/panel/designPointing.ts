@@ -141,6 +141,12 @@ export function newDesignOf(body: string): { readonly name: string | null } | nu
   return found === null ? null : { name: found[1] ?? null };
 }
 const GUIDE_LINE_START = "How to write a design, read once: ";
+/**
+ * What an agent does first with a new design, before it reads anything: the pages' frames, which
+ * need nothing the guide holds but their form. The guide's first step says the same.
+ */
+const FRAME_FIRST =
+  'Before anything else, in one short write, put up each page you will draw as <page>.html in its folder: `<!doctype html><title>Home</title><meta name="viewport" content="width=1440"><body><section data-name="Hero" style="min-height:640px"></section>…</body>`, its phone screen as <page>-phone.html at 390, nothing else in them. Then read the guide.';
 
 /**
  * The chip's contents for the composer. `guide` is the guide's address, as the design list gives it; without
@@ -155,6 +161,7 @@ export function pointingContext(
     ...(pointed.fresh === true
       ? [
           `A new design${pointed.name === undefined ? "" : `, ${pointed.name}`}: nothing is drawn yet.`,
+          FRAME_FIRST,
         ]
       : []),
     ...(pointed.note === undefined
