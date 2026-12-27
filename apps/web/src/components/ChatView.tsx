@@ -6251,7 +6251,11 @@ function ConversationView(props: ChatViewProps) {
                         asker:
                           admissionOwner?.isViewer === true ? undefined : mateAsker(admissionOwner),
                         onTryAgain:
-                          watching || isWorking || isSendBusy || !admission.canSend
+                          watching ||
+                          isWorking ||
+                          isSendBusy ||
+                          queueBlockedByPendingRequest ||
+                          !admission.canSend
                             ? null
                             : handed.tryAgain,
                         onAimMessage: watching || !admission.canSend ? null : handed.aimMessage,

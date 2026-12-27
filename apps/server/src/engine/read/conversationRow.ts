@@ -159,6 +159,12 @@ const workOf = (view: ConversationView): BackgroundWork => {
 /** What the runs at work are known to work on (`ConversationView.about`); none known, nothing said. */
 const aboutOf = (view: ConversationView) => (view.about.length === 0 ? {} : { about: view.about });
 
+/** The question a run's crash or restart cut off, asked again until its person answers it. */
+export const reaskedOf = (view: ConversationView): ViewRequest | undefined =>
+  view.openRequests.find(
+    (request) => request.runId === view.lastEnded?.id && request.reasked && request.answerable,
+  );
+
 /** The open request the conversation waits on its person for, and what its row says it waits on. */
 export const waitedOn = (
   view: ConversationView,
@@ -180,9 +186,7 @@ export const waitedOn = (
   if (card !== undefined && cardOn !== undefined && waitsOn(cardOn))
     return { request: card, on: cardOn };
   if (active !== null) return undefined;
-  const reasked = view.openRequests.find(
-    (request) => request.runId === view.lastEnded?.id && request.reasked && request.answerable,
-  );
+  const reasked = reaskedOf(view);
   return reasked === undefined ? undefined : { request: reasked, on: "question" };
 };
 

@@ -172,9 +172,12 @@ export const makeClaudeSessionPermissions = (
     );
 
     const resolution = yield* Deferred.make<UserInputResolution>();
-    const settleAsAborted = Effect.suspend(() => {
+    const told = yield* Deferred.make<void>();
+    const cancel = Effect.suspend(() => {
       if (!pendingUserInputs.delete(requestId)) return Effect.void;
-      return Deferred.succeed(resolution, userInputResolution("cancelled")).pipe(Effect.ignore);
+      return Deferred.succeed(resolution, userInputResolution("cancelled")).pipe(
+        Effect.andThen(Deferred.await(told)),
+      );
     });
     const asker =
       callbackOptions.toolUseID === undefined
@@ -183,7 +186,8 @@ export const makeClaudeSessionPermissions = (
     const pendingInput: PendingUserInput = {
       questions,
       resolution,
-      cancel: settleAsAborted,
+      cancel,
+      aborted: false,
       ...(asker === undefined && context.turnState ? { turnId: context.turnState.turnId } : {}),
     };
 
@@ -217,19 +221,17 @@ export const makeClaudeSessionPermissions = (
 
     pendingUserInputs.set(requestId, pendingInput);
 
-    // Handle abort (e.g. turn interrupted while waiting for user input).
+    // Handle abort (e.g. turn interrupted while waiting for user input): the
+    // stream cancels it at the CLI's next message.
     const onAbort = () => {
-      runFork(settleAsAborted);
+      pendingInput.aborted = true;
     };
     callbackOptions.signal.addEventListener("abort", onAbort, {
       once: true,
     });
     // The signal may have aborted during the awaited event emissions
-    // above, before the listener existed; settle now so the dialog
-    // cannot hang with a lingering pending question.
-    if (callbackOptions.signal.aborted) {
-      yield* settleAsAborted;
-    }
+    // above, before the listener existed.
+    if (callbackOptions.signal.aborted) onAbort();
 
     const resolved = yield* Deferred.await(resolution);
     callbackOptions.signal.removeEventListener("abort", onAbort);
@@ -256,7 +258,7 @@ export const makeClaudeSessionPermissions = (
         method: "canUseTool/AskUserQuestion/resolved",
         payload: resolved,
       },
-    });
+    }).pipe(Effect.ensuring(Deferred.succeed(told, undefined)));
 
     if (resolved.how === "cancelled") {
       return {
@@ -328,7 +330,7 @@ export const makeClaudeSessionPermissions = (
 
     const requestId = ApprovalRequestId.make(yield* randomUUIDv4);
     const requestType = classifyRequestType(toolName);
-    const detail = summarizeToolRequest(toolName, toolInput);
+    const detail = summarizeToolRequest(toolName, toolInput, "whole");
     const decisionDeferred = yield* Deferred.make<ProviderApprovalDecision>();
     // A helper's call asks too, often after the turn that started it ended: it names its
     // helper as its calls do, so the person is asked on that helper's card.

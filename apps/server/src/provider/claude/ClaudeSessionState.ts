@@ -132,8 +132,13 @@ export interface PendingUserInput {
   /** The turn whose own call asks, never a helper's: that turn waits on the answer. */
   readonly turnId?: TurnId;
   readonly resolution: Deferred.Deferred<UserInputResolution>;
-  /** Unparks the waiting handler as cancelled. Session teardown must run it. */
+  /** Unparks the waiting handler as cancelled, and is done once that is told. Teardown must run it. */
   readonly cancel: Effect.Effect<void>;
+  /**
+   * The SDK gave the call up. A dying CLI gives up every call the same way, so it is cancelled only
+   * by the CLI's next word: with none, its question outlives the crash.
+   */
+  aborted: boolean;
 }
 
 export interface ToolInFlight {

@@ -61,6 +61,10 @@ export const makeClaudeSessionStream = (
     message: SDKMessage,
   ) {
     yield* logNativeSdkMessage(context, message);
+    // The CLI still speaks: a question it gave up is really cancelled, told before what follows.
+    for (const pending of context.pendingUserInputs.values()) {
+      if (pending.aborted) yield* pending.cancel;
+    }
     yield* ensureThreadId(context, message);
     adoptHelperLaunch(context.taskAgents, message);
     const measured = yield* Effect.try({

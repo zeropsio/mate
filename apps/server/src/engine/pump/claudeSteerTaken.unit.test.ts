@@ -35,15 +35,24 @@ import { makeToCore } from "./toCore.ts";
 /** The SDK's messages, handed to the adapter one at a time as the case pushes them. */
 const sdkFeed = () => {
   const queued: SDKMessage[] = [];
+  let failure: Error | undefined;
   let wake: (() => void) | undefined;
   return {
     push: (message: SDKMessage) => {
       queued.push(message);
       wake?.();
     },
+    /** The CLI dies: its stream breaks off. */
+    fail: (error: Error) => {
+      failure = error;
+      wake?.();
+    },
     iterator: (): AsyncIterator<SDKMessage> => ({
       next: async () => {
-        while (queued.length === 0) await new Promise<void>((resolve) => (wake = resolve));
+        while (queued.length === 0) {
+          if (failure !== undefined) throw failure;
+          await new Promise<void>((resolve) => (wake = resolve));
+        }
         return { done: false, value: queued.shift()! };
       },
     }),
@@ -166,7 +175,8 @@ it.live(
   () =>
     Effect.gen(function* () {
       let ask: CanUseTool | undefined;
-      const query = fakeQuery(sdkFeed(), []);
+      const feed = sdkFeed();
+      const query = fakeQuery(feed, []);
       const adapter = yield* makeClaudeAdapter(yield* decodeClaudeSettings({}), {
         environment: { CLAUDE_CONFIG_DIR: "/nowhere/claude" },
         createQuery: (input) => {
@@ -215,6 +225,11 @@ it.live(
         if (first === "abort") controller.abort();
         const opened = yield* Queue.take(questions);
         step({ kind: "event", event: opened });
+        if (first === "abort") {
+          yield* settle;
+          // Any word of the CLI's says it lives, so it gave the question up itself.
+          feed.push(lifecycle("other", "queued"));
+        }
         if (first === "answer") {
           yield* adapter.respondToUserInput(threadId, ApprovalRequestId.make(opened.requestId!), {
             "Which branch?": "main",
@@ -230,6 +245,53 @@ it.live(
           { kind: "request-closed", state: first === "abort" ? "dismissed" : "answered" },
         ]);
       }
+    }).pipe(Effect.scoped, Effect.provide(adapterLayer)),
+);
+
+// witness: apps/server/src/provider/claude/ClaudePermissions.ts | pendingInput.aborted = true; → runFork(cancel);
+it.live(
+  "PU-CLAUDECRASH: A question Claude's death gave up is not told as cancelled before the turn ends, so the engine asks it again; breaks: the question a crash cut off reads as dismissed and is lost",
+  () =>
+    Effect.gen(function* () {
+      const feed = sdkFeed();
+      const query = fakeQuery(feed, []);
+      let ask: CanUseTool | undefined;
+      const adapter = yield* makeClaudeAdapter(yield* decodeClaudeSettings({}), {
+        environment: { CLAUDE_CONFIG_DIR: "/nowhere/claude" },
+        createQuery: (input) => {
+          ask = input.options.canUseTool;
+          return query(input);
+        },
+      });
+      const threadId = ThreadId.make("question-crash");
+      const told: string[] = [];
+      const exited = yield* Queue.unbounded<void>();
+      const opened = yield* Queue.unbounded<void>();
+      yield* Stream.runForEach(adapter.streamEvents, (event) => {
+        told.push(event.type);
+        if (event.type === "user-input.requested") return Queue.offer(opened, undefined);
+        return event.type === "session.exited" ? Queue.offer(exited, undefined) : Effect.void;
+      }).pipe(Effect.forkScoped);
+      yield* adapter.startSession({ threadId, runtimeMode: "full-access" });
+      yield* adapter.sendTurn({ threadId, input: "Ask me first", attachments: [] });
+      const controller = new AbortController();
+      const reply = ask!(
+        "AskUserQuestion",
+        { questions: [{ question: "Which branch?", header: "Branch", options: [] }] },
+        { signal: controller.signal, toolUseID: "tu1", requestId: "q1" },
+      );
+      yield* Queue.take(opened);
+      yield* settle;
+      // The SDK's cleanup gives every open call up, then the stream breaks off.
+      controller.abort();
+      yield* settle;
+      feed.fail(new Error("Claude Code process exited with code 137"));
+      yield* Queue.take(exited);
+      const order = told.filter((type) =>
+        ["user-input.requested", "user-input.resolved", "turn.completed"].includes(type),
+      );
+      expect(order).toEqual(["user-input.requested", "turn.completed", "user-input.resolved"]);
+      expect(yield* Effect.promise(() => reply)).toMatchObject({ behavior: "deny" });
     }).pipe(Effect.scoped, Effect.provide(adapterLayer)),
 );
 

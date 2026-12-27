@@ -60,6 +60,7 @@ export {
   lastEndedNotice,
   lastEndedSettled,
   pauseOf,
+  reaskedOf,
   rowStateOf,
   waitedOn,
 } from "./read/conversationRow.ts";

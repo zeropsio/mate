@@ -72,6 +72,16 @@ export const NOT_BEGUN: WorkNow = {
 /** The work now, or the last one there was. */
 export const lastRun = (work: WorkNow): WorkRun | null => work.runs.at(-1) ?? null;
 
+/** The last work broke off under a question that is asked again: its answer sets it going. */
+export const asksAgain = ({ waits, ...work }: WorkNow): boolean => {
+  const run = work.runs.at(-1);
+  return (
+    (waits?.kind === "question" || waits?.kind === "questions") &&
+    run?.on === false &&
+    (run.end?.kind === "crashed" || run.end?.kind === "cut-by-restart")
+  );
+};
+
 /** Fit for the voice: no credential, and no longer than it may be told. */
 export const toldText = (text: string): string =>
   maskSecrets(text).trim().slice(0, TOLD_CHARS).trim();
@@ -117,7 +127,7 @@ function waitOf(
   name: string,
   approvals: ReadonlyArray<PendingApproval>,
   userInputs: ReadonlyArray<PendingUserInput>,
-  holds: EngineWork["holds"],
+  { holds, runs }: EngineWork,
 ): WorkWait | null {
   const read = { name, read: true, approvals, userInputs, failure: undefined } as const;
   const approval = mateDecision({ ...read, kind: "approval" });
@@ -133,7 +143,7 @@ function waitOf(
     request === undefined
       ? undefined
       : mateDecision({ ...read, userInputs: [request], kind: "input" });
-  const optional = request?.dismissible === true;
+  const optional = request?.dismissible === true && runs.at(-1)?.on === true;
   if (asked?.kind === "question")
     return {
       kind: "question",
@@ -153,7 +163,7 @@ function waitOf(
 export function workNow({
   mateName,
   messages,
-  work: { holds, ...work },
+  work: engine,
   approvals,
   userInputs,
 }: {
@@ -183,7 +193,8 @@ export function workNow({
       },
     ];
   });
-  const waits = waitOf(mateName, approvals, userInputs, holds);
+  const { holds: _, ...work } = engine;
+  const waits = waitOf(mateName, approvals, userInputs, engine);
   const held = waits !== null && !(waits.kind === "question" && waits.optional);
   return { ...work, step: held ? null : work.step, messages: said, waits };
 }
@@ -247,13 +258,13 @@ export function hereOf(work: WorkNow, now: number, unseenSince: number | null = 
       ? paused.until === null
         ? "paused by the usage limit"
         : `paused by the usage limit until ${clock(paused.until, now)}`
-      : run?.on === true
+      : run?.on === true || asksAgain(work)
         ? waits !== null && !(waits.kind !== "press" && waits.optional)
           ? "waiting for them"
           : minutes === null
             ? "working"
             : minutes < 1
-              ? `working, began ${ago(run.since ?? now, now)}`
+              ? `working, began ${ago(run?.since ?? now, now)}`
               : `working since ${minutes} min`
         : run?.end?.kind === "failed" || run?.end?.kind === "crashed"
           ? // Its reason may quote what a tool gave: it stands on their screen.

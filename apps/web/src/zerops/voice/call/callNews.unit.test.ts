@@ -104,6 +104,28 @@ describe("what a call tells of the work", () => {
     expect(after).toEqual([]);
   });
 
+  // witness: apps/web/src/zerops/voice/call/callNews.ts | run.id === lastRun(now)?.id && asksAgain(now) → false
+  it("VCH-ASKSAGAIN: A work that broke off under its question is told by the question alone, never as failed", () => {
+    const broke: WorkRun = { ...RUN, on: false, end: { kind: "crashed", reason: "exit" } as never };
+    const waits = {
+      kind: "question",
+      id: "q2",
+      questionId: "0",
+      text: "Kterou databázi?",
+      choices: [],
+      allowText: true,
+      optional: false,
+    } as const;
+    const [, asked] = told([
+      [1, work([ORDER, FIRST])],
+      [30, work([ORDER, FIRST], { runs: [broke], waits })],
+    ]);
+    expect(asked).toEqual([
+      expect.stringMatching(/^know: Something broke/u),
+      expect.stringMatching(/^say: The work asks them and waits.*Kterou databázi/u),
+    ]);
+  });
+
   // witness: apps/web/src/zerops/voice/call/callNews.ts | (ran.get(id) ?? ordinal > latest) → (ran.get(id) ?? false)
   it("VCH-BOTHENDS: Two works that ended between two looks are both told, oldest first", () => {
     const result = said("result", "Nadpis je menší.");

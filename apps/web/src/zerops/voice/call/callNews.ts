@@ -7,6 +7,7 @@
  */
 import type { CallNews } from "./callEngine";
 import {
+  asksAgain,
   choicesOf,
   clock,
   DOES,
@@ -206,6 +207,17 @@ export function newsOf(
     if (run.end?.kind === "stopped") {
       // They know: it is not said aloud, and nothing it said on its way is any more.
       news.push({ kind: "know", over: true, text: stoppedWords(lastRun(now)?.on === true, czech) });
+      continue;
+    }
+    if (run.id === lastRun(now)?.id && asksAgain(now)) {
+      // Its question, told below, says what to do: the work waits for it and has not failed.
+      news.push({
+        kind: "know",
+        over: true,
+        text: czech
+          ? "Práci něco přerušilo; po odpovědi na otázku pokračuje."
+          : "Something broke the work off; it goes on once its question is answered.",
+      });
       continue;
     }
     const words = endWords(run, now, czech, at);

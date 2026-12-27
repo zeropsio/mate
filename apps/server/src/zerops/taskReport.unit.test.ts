@@ -25,6 +25,7 @@ const view = (patch: Partial<ConversationView>): ConversationView =>
     conversationId: c,
     activeRun: null,
     queued: [],
+    openRequests: [],
     lastEnded: limited,
     pausedUntil: 9,
     lastAgent: null,
@@ -42,4 +43,18 @@ it("RH-LIMITSTOP: A task a usage limit holds is at work until its person stops i
   expect(taskReportOf("task-1", view({ pausedUntil: null }))).toMatchObject({
     detail: "The organization's API key hit its usage limit.",
   });
+});
+
+// witness: apps/server/src/zerops/ZeropsTasks.ts | if (asked !== null) → if (false)
+it("RH-REASKEDTASK: A task whose run crashed under its question waits with that question; breaks: whoever gave the task reads it as failed while its answer would set it going", () => {
+  const crashed = { ...limited, end: { kind: "crashed", reason: "exit 137" } } as ViewRun;
+  const questions = [{ id: "q", header: "", question: "Which database?", options: [] }];
+  const asked = { runId: crashed.id, answerable: true, ask: { kind: "question", questions } };
+  const report = (openRequests: ReadonlyArray<object>) =>
+    taskReportOf("task-1", view({ lastEnded: crashed, openRequests: openRequests as never }));
+  expect(report([{ ...asked, reasked: true }])).toMatchObject({
+    state: "waiting",
+    question: "Which database?",
+  });
+  expect(report([])).toMatchObject({ state: "failed" });
 });

@@ -118,7 +118,12 @@ export function isTodoTool(toolName: string): boolean {
   return toolName.toLowerCase().includes("todowrite");
 }
 
-export function summarizeToolRequest(toolName: string, input: Record<string, unknown>): string {
+/** A step's row takes a command cut short; who approves one reads it `whole`. */
+export function summarizeToolRequest(
+  toolName: string,
+  input: Record<string, unknown>,
+  length: "cut" | "whole" = "cut",
+): string {
   const imagePath = readToolImagePath(toolName, input);
   if (imagePath) {
     return imagePath;
@@ -127,7 +132,7 @@ export function summarizeToolRequest(toolName: string, input: Record<string, unk
   const commandValue = input.command ?? input.cmd;
   const command = typeof commandValue === "string" ? commandValue : undefined;
   if (command && command.trim().length > 0) {
-    return `${toolName}: ${command.trim().slice(0, 400)}`;
+    return `${toolName}: ${length === "whole" ? command.trim() : command.trim().slice(0, 400)}`;
   }
 
   // For agent/subagent tools, prefer the human-readable description or prompt

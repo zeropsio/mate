@@ -109,6 +109,7 @@ import * as Queue from "effect/Queue";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 
+import { askQuestion } from "@t3tools/shared/askWords";
 import type { TaskStopAckUp, TaskStopDown } from "@t3tools/shared/mateLink";
 import { TASK_QUESTION_MARK, taskQuestionOf } from "@t3tools/shared/taskQuestion";
 import { isAgentWithoutSignInReady } from "@t3tools/shared/zeropsAgentAuth";
@@ -117,6 +118,7 @@ import { MessagePictures, TakenTasks } from "../engine/ports.ts";
 import {
   conversationOfThread,
   MateEngine,
+  reaskedOf,
   type ConversationView,
   type ViewRun,
 } from "../engine/MateEngine.ts";
@@ -428,7 +430,8 @@ const questionAfter = (view: ConversationView, ended: ViewRun): string | undefin
 /**
  * How a task stands in its conversation's record: `stopped` once people stopped it, `failed` once
  * a limit stopped it; else `working` from its run's start until nothing of it is on or due, then
- * how its last run ended — `waiting` when the agent's last words end on a question. A person's
+ * how its last run ended — `waiting` when the agent's last words end on a question, or a question
+ * the run's crash cut off is asked again. A person's
  * later run in the conversation changes nothing of the task's end; `steered`, while one is on or
  * queued after the task's own run completed, it is more work on the task: `working`. Nothing while
  * no run holds its brief: the conversation was given its agent, and the brief never recorded.
@@ -480,6 +483,10 @@ export const taskReportOf = (
     if (ended.end?.kind === "usage-limit" && view.usageResumes?.includes(ended.id) === true) {
       return { ...base, state: "working" };
     }
+    // Its answer sets the work going again, so the run cut off under the question is no failure.
+    const reasked = reaskedOf(view);
+    const asked = reasked === undefined ? null : askQuestion(reasked.ask);
+    if (asked !== null) return { ...base, state: "waiting", question: asked };
     const failure = failureOf(ended);
     if (failure !== undefined) return { ...base, state: "failed", detail: leaving(failure) };
     if (steered && personOn(view)) return { ...base, state: "working" };

@@ -159,6 +159,21 @@ describe("which work a call takes for the one that runs", () => {
     });
   });
 
+  // witness: apps/web/src/zerops/voice/call/callWork.ts | && runs.at(-1)?.on === true →
+  it("VCH-REASKED: Once the work broke off, the question asked again is what it waits for", () => {
+    const asks = {
+      requestId: "again",
+      turnId: null,
+      createdAt: "",
+      dismissible: true,
+      questions: [{ id: "0", header: "", question: "Kam?", options: [] }],
+    } as never as PendingUserInput;
+    const broke = run("a", 1, { state: "ended", end: { kind: "crashed", reason: "" } });
+    const work = stands({ "card-a": card([broke]) }, { userInputs: [asks] });
+    expect(work.waits).toMatchObject({ optional: false });
+    expect(hereOf(work, 0).work).toBe("waiting for them");
+  });
+
   // witness: apps/web/src/zerops/voice/call/callWork.ts | unseenSince === null → true
   it("VCH-UNSEEN: With no word from the work, it is told how it stood and since when nobody knows", () => {
     const { work } = hereOf(stands({ "card-a": card([A]) }), 200_000, 20_000);
