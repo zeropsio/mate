@@ -265,9 +265,19 @@ it("CS-SETUPCARD: A setup change a turn left keeps one card in its conversation 
       asks: false,
       next: { who: ["bo"], move: "review" },
     }),
-    // Its Mate won't repair it and HQ lets nobody merge it: no move, and Drop only where HQ offers it.
-    open("checked", { standing: mergeable, may: ["review", "drop"], asks: false, next: null }),
-    open("checked", { standing: mergeable, may: ["review"], asks: false, next: null }),
+    // Its Mate won't repair it and HQ lets nobody merge it: a review by nobody, and Drop only where HQ offers it.
+    open("checked", {
+      standing: mergeable,
+      may: ["review", "drop"],
+      asks: false,
+      next: { who: null, move: "review" },
+    }),
+    open("checked", {
+      standing: mergeable,
+      may: ["review"],
+      asks: false,
+      next: { who: null, move: "review" },
+    }),
     setupCard([], [merged]),
   ]).toEqual([
     {
