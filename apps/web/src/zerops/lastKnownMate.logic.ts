@@ -93,7 +93,7 @@ export function accessUncheckedWords(
     timestampFormat,
     nowMs,
     "within",
-  );
+  ).replaceAll(" ", "\u00a0");
   // The settings call HQ "Mate's servers"; no sentence a person reads names HQ.
   return `${by === "zerops" ? "Zerops hasn't" : "Mate's servers haven't"} answered since ${since}, so your access can't be checked.`;
 }
