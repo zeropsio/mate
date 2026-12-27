@@ -11,7 +11,7 @@ import { historyScope, runningScope } from "../families/process.ts";
 import { emptyAccount, type AccountState } from "../model.ts";
 import { reduceAccount, type AccountInput } from "../reducer.ts";
 import { readsOfState } from "../store.ts";
-import { projectProcesses, runningWork } from "./processes.ts";
+import { activeDeployments, projectProcesses, runningWork } from "./processes.ts";
 
 const KEY = { orgId: ORG, projectId: "p1" };
 const apply = (state: AccountState, inputs: ReadonlyArray<AccountInput>) =>
@@ -66,6 +66,7 @@ it("PJ18: A process that stopped running without its end ever being pushed is no
   expect(
     projectProcesses.derive(readsOfState(ended), KEY).processes?.map((process) => process.id),
   ).toEqual(["ended"]);
+  expect(runningWork.derive(readsOfState(ended), KEY).kind).toBe("idle");
 });
 
 // witness: packages/client-runtime/src/data/projections/processes.ts | return !stream.demanded && stream.fault === null && coverage !== "unknown" → return !stream.demanded && stream.fault === null && coverage === "unknown"
@@ -130,11 +131,13 @@ it("PJ111: A project's process history let go after its read stays read, so the 
   );
 });
 
-// witness: packages/client-runtime/src/data/projections/processes.ts | return fact.kind === "known" && BUILDS_AND_DEPLOYS.has(fact.value.actionName); → return fact.kind === "known";
+// witness: packages/client-runtime/src/data/projections/processes.ts | if (fact.kind !== "known" || !isBuildOrDeploy(fact.value)) continue; → if (fact.kind !== "known") continue;
 it("PJ19: The menu's build indicator is on only while a build or deploy runs, never for other running work, and is unknown before the first read", () => {
   const indicator = (state: AccountState) => runningWork.derive(readsOfState(state), KEY).kind;
   expect(indicator(emptyAccount)).toBe("unknown");
+  expect(activeDeployments(readsOfState(emptyAccount), KEY).service("s1").kind).toBe("unknown");
   expect(indicator(live())).toBe("running");
+  expect(activeDeployments(readsOfState(live()), KEY).service("s1").kind).toBe("idle");
   expect(
     indicator(
       apply(live(), [

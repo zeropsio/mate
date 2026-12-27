@@ -2,9 +2,15 @@ import { expect, it } from "vite-plus/test";
 
 import heldAnswers from "../__fixtures__/heldAnswers.json" with { type: "json" };
 import { membershipInputs } from "../__fixtures__/membership.ts";
-import { liveZerops, ORG, processValue } from "../__fixtures__/account.ts";
+import {
+  liveServices,
+  liveZerops,
+  ORG,
+  processValue,
+  zeropsVersion,
+} from "../__fixtures__/account.ts";
 import { placementsScope } from "../families/hqNavigation.ts";
-import { historyScope } from "../families/process.ts";
+import { historyScope, runningScope } from "../families/process.ts";
 import { projectVariablesFamily, projectVariablesScope } from "../families/projectVariables.ts";
 import { projectsServicesScope } from "../families/service.ts";
 import { serviceVariableFamily, serviceVariablesScope } from "../families/serviceVariables.ts";
@@ -522,6 +528,71 @@ it("PJ-HOLDERSRESTART: A save to a Shared value one app's deploy config referenc
     notRunning: [],
     deploying: [],
   });
+});
+
+// witness: packages/client-runtime/src/data/projections/vault.ts | deployments.service(ref.serviceId).kind → deployments.project.kind
+it("PJ-VAULTDEPLOY: A Vault save defers a running reader's restart only while its own build or deploy runs", () => {
+  const app = { serviceId: "s-app", hostname: "appdev" };
+  const stage = { serviceId: "s-stage", hostname: "appstage" };
+  const scope = runningScope(ORG);
+  for (const actionName of ["stack.deploy", "stack.build"]) {
+    const process = processValue({
+      id: "next",
+      projectId: PROJECT,
+      created: T(16),
+      actionName,
+      serviceStackIds: [app.serviceId],
+    });
+    const row = {
+      family: "process",
+      id: process.id,
+      value: process,
+      revision: zeropsVersion(1),
+    } as const;
+    const left: AccountInput = {
+      kind: "membership",
+      scope,
+      generation: 1,
+      delta: { add: [], remove: [process.id] },
+    };
+    const finished = processValue({ ...process, status: "FINISHED", finished: T(17) });
+    const ended: AccountInput = {
+      kind: "rows",
+      scope,
+      generation: 1,
+      method: "push",
+      via: "zerops-realtime",
+      rows: [{ ...row, value: finished, revision: zeropsVersion(2) }],
+    };
+    const plan = (...events: AccountInput[]) => {
+      const view = viewOf(
+        liveServices(ORG, SERVICES),
+        membershipInputs("ADMIN"),
+        committed(historyScope(ORG, PROJECT), [row]),
+        sharedAnswer,
+        servicesAnswer,
+        events,
+      );
+      const { id, key } = valueOf(view, "shared", "LOG_LEVEL");
+      return vaultRestarts(view, [
+        {
+          scope: { kind: "shared" },
+          write: { kind: "update", id, key, value: "debug", sensitive: false, from: null },
+        },
+      ]);
+    };
+    const running = committed(scope, [row]);
+    const deferred = { restart: [stage], deploying: [app], notRunning: [] };
+    expect(plan()).toEqual(deferred);
+    expect(plan(...running)).toEqual(deferred);
+    for (const events of [[left], [ended], [left, ended], [ended, left]]) {
+      expect(plan(...running, ...events)).toEqual({
+        restart: [app, stage],
+        deploying: [],
+        notRunning: [],
+      });
+    }
+  }
 });
 
 // witness: packages/client-runtime/src/data/projections/vault.ts | (process.started ?? process.finished) → process.finished

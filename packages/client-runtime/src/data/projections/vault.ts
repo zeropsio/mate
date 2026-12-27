@@ -8,7 +8,7 @@
  *
  * @module data/projections/vault
  */
-import { processRunning, serviceStands } from "../../zerops/platformStatus.ts";
+import { serviceStands } from "../../zerops/platformStatus.ts";
 import { isZcpService, mateContainerOf } from "../../zerops/containerAddress.ts";
 import { isManagedDataService, isRuntimeService } from "../../zerops/topology.ts";
 import { placementsScope } from "../families/hqNavigation.ts";
@@ -20,6 +20,7 @@ import { linkKeys, type LinkKey, type ScopeKey } from "../model.ts";
 import type { Projection, ProjectionReads } from "../store.ts";
 import { platformCapabilities, platformMembership } from "./platformCapabilities.ts";
 import { sameValue } from "./equal.ts";
+import { activeDeployments, isBuildOrDeploy } from "./processes.ts";
 import { projectServicesCoverage } from "./services.ts";
 import type {
   VaultNotLive,
@@ -43,15 +44,6 @@ export interface VaultKey {
   readonly orgId: string;
   readonly projectId: string;
 }
-
-/** The processes after which a service's containers run what its variables said then. */
-const START_ACTIONS: ReadonlySet<string> = new Set([
-  "stack.build",
-  "stack.deploy",
-  "stack.restart",
-  "stack.start",
-]);
-const DEPLOY_ACTIONS: ReadonlySet<string> = new Set(["stack.build", "stack.deploy"]);
 
 /** A managed service's platform rows that say who it is, not what an app connects with. */
 const isIdentityNoise = (key: string) =>
@@ -105,8 +97,6 @@ const newest = (left: string | null, right: string | undefined): string | null =
  */
 function startsOf(read: ProjectionReads, projectId: string, services: ReadonlyArray<ServiceValue>) {
   const startedAt = new Map<string, string>();
-  // A build or deploy under way: its containers start after it, with the values as they are then.
-  const deploying = new Set<string>();
   let deployedAt: string | null = null;
   for (const service of services) {
     const activated = service.activeAppVersion?.activationDate ?? undefined;
@@ -118,10 +108,10 @@ function startsOf(read: ProjectionReads, projectId: string, services: ReadonlyAr
     const fact = read.fact("process", id);
     if (fact.kind !== "known") continue;
     const process = fact.value;
-    if (processRunning(process.status) && DEPLOY_ACTIONS.has(process.actionName))
-      for (const serviceId of process.serviceStackIds) deploying.add(serviceId);
-    if (process.status !== "FINISHED" || !START_ACTIONS.has(process.actionName)) continue;
-    const deploys = DEPLOY_ACTIONS.has(process.actionName);
+    if (process.status !== "FINISHED") continue;
+    const deploys = isBuildOrDeploy(process);
+    if (!deploys && process.actionName !== "stack.restart" && process.actionName !== "stack.start")
+      continue;
     if (deploys) deployedAt = newest(deployedAt, process.finished);
     // A restart's containers boot while it runs: a value written meanwhile may have missed them, so
     // only one written before it began is live.
@@ -131,7 +121,7 @@ function startsOf(read: ProjectionReads, projectId: string, services: ReadonlyAr
       if (at !== null) startedAt.set(serviceId, at);
     }
   }
-  return { startedAt, deployedAt, deploying };
+  return { startedAt, deployedAt };
 }
 
 type ServiceKind = RefService["kind"];
@@ -306,7 +296,8 @@ export const vault: Projection<VaultKey, VaultView> = {
       projectId,
     });
     const readers = readersOf(world);
-    const { startedAt, deployedAt, deploying } = startsOf(
+    const deployments = activeDeployments(read, { orgId, projectId });
+    const { startedAt, deployedAt } = startsOf(
       read,
       projectId,
       services.map(({ service }) => service),
@@ -392,7 +383,7 @@ export const vault: Projection<VaultKey, VaultView> = {
         })),
         startedAt: ref.kind === "runtime" ? (startedAt.get(ref.serviceId) ?? null) : null,
         running: ref.kind === "runtime" && serviceStands(service.status) === "running",
-        deploying: ref.kind === "runtime" && deploying.has(ref.serviceId),
+        deploying: ref.kind === "runtime" && deployments.service(ref.serviceId).kind === "running",
       };
     };
     // The Mate's own vault: its container's values, which the Mate alone reads from its

@@ -32,26 +32,42 @@ const keyOf = ({ orgId, projectId }: ProjectKey) => `${orgId}/${projectId}`;
 const freshness = (read: ProjectionReads, orgId: string) =>
   scopeFreshness(read, runningScope(orgId));
 
-export type RunningWork =
-  | { readonly kind: "unknown"; readonly live: boolean }
-  | { readonly kind: "running" | "idle"; readonly live: boolean };
+const deployment = Symbol();
+const RUNNING = { kind: "running", [deployment]: "running" } as const;
+const IDLE = { kind: "idle", [deployment]: "idle" } as const;
+const UNKNOWN = { kind: "unknown", [deployment]: "unknown" } as const;
 
-/** The work the menu's indicator is for: a build, or a deploy. */
-const BUILDS_AND_DEPLOYS: ReadonlySet<string> = new Set(["stack.build", "stack.deploy"]);
+export type RunningWork = (typeof RUNNING | typeof IDLE | typeof UNKNOWN) & {
+  readonly live: boolean;
+};
+
+export const isBuildOrDeploy = (process: ProcessValue) =>
+  process.actionName === "stack.build" || process.actionName === "stack.deploy";
+
+/** Zerops can remove a build or deploy from running work before it reports the outcome. */
+export function activeDeployments(read: ProjectionReads, { orgId, projectId }: ProjectKey) {
+  const { complete, live } = freshness(read, orgId);
+  const services = new Set<string>();
+  let building = false;
+  for (const id of read.index("running", projectId)) {
+    const fact = read.fact("process", id);
+    if (fact.kind !== "known" || !isBuildOrDeploy(fact.value)) continue;
+    building = true;
+    for (const serviceId of fact.value.serviceStackIds) services.add(serviceId);
+  }
+  // History can already show a service's deploy while the menu awaits the first running list.
+  const absent = complete ? IDLE : UNKNOWN;
+  return {
+    project: { ...(complete && building ? RUNNING : absent), live },
+    service: (id: string) => (services.has(id) ? RUNNING : absent),
+  };
+}
 
 /** The menu's build/deploy indicator for one project: on while a build or deploy of it runs. */
 export const runningWork: Projection<ProjectKey, RunningWork> = {
   name: "runningWork",
   keyOf,
-  derive: (read, { orgId, projectId }) => {
-    const { complete, live } = freshness(read, orgId);
-    if (!complete) return { kind: "unknown", live };
-    const building = [...read.index("running", projectId)].some((id) => {
-      const fact = read.fact("process", id);
-      return fact.kind === "known" && BUILDS_AND_DEPLOYS.has(fact.value.actionName);
-    });
-    return { kind: building ? "running" : "idle", live };
-  },
+  derive: (read, key) => activeDeployments(read, key).project,
   equals: sameValue,
 };
 
