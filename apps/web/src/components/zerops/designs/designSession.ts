@@ -967,11 +967,7 @@ export interface DesignSessionActions {
   readonly bringsBackNow: (change: BringBackOffer["change"]) => boolean;
   /** Whether the page standing as `file` is the make whose elements `ids` named (`sameMake`). */
   readonly sameMakeNow: (file: string, ids: ReadonlyArray<string>) => boolean;
-  /**
-   * What a live frame measured of its page. Standing as tall as its box, a page at least a
-   * screen tall fills whatever box it stands in: so a frame grows its box, never shrinks it; how
-   * much less a page holds is measured at a screen's height (`setHeights`, from its pictures).
-   */
+  /** What a live frame measured of its page, laid out at its device's height (`frame/runtime.ts`). */
   readonly setHeight: (screen: string, height: number) => void;
   /**
    * What pages measured at a screen's height, laid out once: pictures of many pages come
@@ -4055,15 +4051,7 @@ export function createDesignSession(
           ],
         });
       },
-      setHeight: (screen, measured) => {
-        const now = get().heights.get(screen);
-        if (now === undefined || get().standingHeight(screen, measured) > now)
-          return get().setHeights(new Map([[screen, measured]]));
-        // It has drawn all the same.
-        const { painted } = get();
-        if (frames.has(screen) && !painted.has(screen))
-          set({ painted: new Set(painted).add(screen) });
-      },
+      setHeight: (screen, measured) => get().setHeights(new Map([[screen, measured]])),
       setHeights: (measured) => {
         const { heights, drag, painted } = get();
         let next: Map<string, number> | null = null;

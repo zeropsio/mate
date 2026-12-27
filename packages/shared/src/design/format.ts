@@ -1149,25 +1149,24 @@ const placeVersionRows = (
   }
 };
 
-/** The height of the device a width stands for, as its screen's least height. */
-const DEVICE_HEIGHTS: ReadonlyArray<readonly [width: number, height: number]> = [
-  [1440, 900],
-  [1280, 800],
-  [1024, 768],
-  [768, 1024],
-  [430, 932],
-  [390, 844],
-  [375, 812],
-  [360, 640],
-];
-
 /**
  * The least height a screen without a height of its own shows: its device's (1440 → 900,
  * 768 → 1024, 390 → 844), else a landscape page's for a wide width and a phone's for a narrow
- * one. A half-drawn screen is then a page with room, and does not jump at each write.
+ * one. A half-drawn screen is then a page with room, and does not jump at each write. Whole in
+ * itself: a page's frame runs it as its own, for what the page's `vh` is (`frame/runtime.ts`).
  */
 export const deviceHeight = (width: number): number => {
-  const known = DEVICE_HEIGHTS.find(([each]) => each === width);
+  const devices: ReadonlyArray<readonly [width: number, height: number]> = [
+    [1440, 900],
+    [1280, 800],
+    [1024, 768],
+    [768, 1024],
+    [430, 932],
+    [390, 844],
+    [375, 812],
+    [360, 640],
+  ];
+  const known = devices.find(([each]) => each === width);
   if (known) return known[1];
   if (width >= 1024) return Math.round(width * 0.625);
   if (width >= 600) return Math.round(width * (4 / 3));
