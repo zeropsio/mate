@@ -70,6 +70,12 @@ const projectWith = (
   state: ConversationState,
 ) => {
   const c = event.conversationId;
+  const projectMessageRun = (
+    item: Extract<KnownEngineEvent, { _tag: "ItemOpened" | "ItemUpdated" | "ItemClosed" }>,
+  ) =>
+    item.body.kind === "person" && messageAbout(item.body) !== undefined
+      ? upsertRun(sql, state, item.runId, item.seq)
+      : Effect.void;
   switch (event._tag) {
     case "RunQueued":
       return Effect.andThen(
@@ -127,12 +133,7 @@ const projectWith = (
         body_json: JSON.stringify(event.body),
         opened_seq: event.seq,
       })).pipe(
-        // A person's message that names a Draft: its run is known to work on it from now on.
-        Effect.andThen(
-          event.body.kind === "person" && messageAbout(event.body) !== undefined
-            ? upsertRun(sql, state, event.runId, event.seq)
-            : Effect.void,
-        ),
+        Effect.andThen(projectMessageRun(event)),
         Effect.andThen(
           sql`
         INSERT INTO engine_item (
@@ -172,16 +173,7 @@ const projectWith = (
                 WHERE item_id = ${event.itemId}
               `,
         ),
-        // A steer naming a Draft the agent refused, or one taken back after a Stop left it unread:
-        // its run is not about that Draft after all.
-        Effect.andThen(
-          event.body.kind === "person" &&
-            ((event._tag === "ItemUpdated" && event.body.delivery.state === "refused") ||
-              (event._tag === "ItemClosed" && event.body.takenBack === true)) &&
-            messageAbout(event.body) !== undefined
-            ? upsertRun(sql, state, event.runId, event.seq)
-            : Effect.void,
-        ),
+        Effect.andThen(projectMessageRun(event)),
         Effect.asVoid,
       );
     case "RequestOpened":

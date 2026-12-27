@@ -8,6 +8,7 @@ import {
   ConversationAgent,
   ConversationId,
   effectId,
+  itemId,
   type MateMessage,
   type ThreadLease,
   mateMessageItemOf,
@@ -33,6 +34,8 @@ import {
   sqliteWithEngineTables,
   turn,
 } from "../testing/fixtures.ts";
+import { conversationRowOf } from "../read/conversationRow.ts";
+import { readConversationView } from "../read/conversationView.ts";
 import { makeRecords } from "../wire/records.ts";
 import { Conversations } from "../Conversations.ts";
 import { engineLayer } from "../testing/world.ts";
@@ -1075,7 +1078,7 @@ const aimedAt7: ReadonlyArray<Command> = [
   sent(1),
 ];
 
-// witness: apps/server/src/engine/store/conversationProjections.ts | event.body.kind === "person" && messageAbout(event.body) !== undefined → false
+// witness: apps/server/src/engine/store/conversationProjections.ts | item.body.kind === "person" && messageAbout(item.body) !== undefined → item._tag !== "ItemOpened" && item.body.kind === "person" && messageAbout(item.body) !== undefined
 it.effect(
   "ES-RUN-ABOUT: A run's record carries the Drafts it is known to work on to every client, its aimed opener's and each aimed message's steered into it, and a typed message's run carries none; breaks: a card says its Mate is changing it only on the device that sent the aimed message",
   () =>
@@ -1106,7 +1109,47 @@ it.effect(
     }).pipe(Effect.provide(sqliteWithEngineTables)),
 );
 
-// witness: apps/server/src/engine/store/conversationProjections.ts | ((event._tag === "ItemUpdated" && event.body.delivery.state === "refused") || → (false ||
+// witness: apps/server/src/engine/store/conversationProjections.ts | item.body.kind === "person" && messageAbout(item.body) !== undefined → item.body.kind === "person" && item.body.movedTo === undefined && messageAbout(item.body) !== undefined
+it.effect(
+  "ES-ABOUT-MOVED: When the agent moves a message behind its turn, the queued run takes its Draft and the turn keeps its own; breaks: the working row still says the Mate is changing the queued Draft",
+  () =>
+    Effect.forEach([true, false], (receiptFirst) =>
+      Effect.gen(function* () {
+        const store = yield* EngineStore;
+        const id = itemId(r(1), 2);
+        const move = envelope({ _tag: "Requeue", itemId: id }, { by: { kind: "engine" } });
+        const receipt: Command = {
+          _tag: "EffectSettled",
+          effectId: effectId(id, "provider.steer", 1),
+          outcome: { kind: "ok" },
+        };
+        const before = yield* drive(store, initialState(conversation), [
+          ...aimedAt7,
+          {
+            _tag: "Steer",
+            runId: r(1),
+            text: "and #9",
+            about: { kind: "change", appId: "app-a", number: 9 },
+          },
+        ]);
+        yield* drive(store, before.state, receiptFirst ? [receipt, move] : [move, receipt]);
+        const view = yield* readConversationView(conversation);
+        const row = conversationRowOf(view!, { environmentId: "env-1", epoch: 1 });
+        expect(row.state).toMatchObject({
+          kind: "working",
+          about: [{ appId: "app-a", number: 7 }],
+        });
+        const records = yield* makeRecords;
+        const { runs } = yield* records.changedSince(conversation, before.state.headSeq);
+        expect(runs.map((run) => [run.id, run.about])).toEqual([
+          [r(1), [{ appId: "app-a", number: 7 }]],
+          [r(2), [{ appId: "app-a", number: 9 }]],
+        ]);
+      }).pipe(Effect.provide(engineLayer(":memory:", new Map()))),
+    ).pipe(Effect.asVoid),
+);
+
+// witness: apps/server/src/engine/store/conversationProjections.ts | item.body.kind === "person" && messageAbout(item.body) !== undefined → item.body.kind === "person" && item.body.delivery.state !== "refused" && messageAbout(item.body) !== undefined
 it.effect(
   "ES-ABOUT-REFUSED: A steer naming a Draft that the agent refused leaves the run's record about what its delivered messages name; breaks: every client holds that Draft's Accept until the run ends",
   () =>
