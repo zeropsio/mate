@@ -15,9 +15,10 @@ const parts = new Map([
   ["parts/loop.html", `<template><div><x-loop></x-loop></div></template>`],
 ]);
 
-const compose = (text: string, theme: string | null = null) =>
+const compose = (text: string, theme: string | null = null, paper = false) =>
   composeScreen({
     text,
+    paper,
     design: { theme, parts, code: new Map() },
     assetUrl: (file) => `/files/${file}`,
     tailwind: { url: "/tailwind.js" },
@@ -290,4 +291,13 @@ it("DSG-LOOSE-BARE: A thing lying loose on the canvas is drawn on no ground of i
   const framed = compose(page("absolute left-0 top-0 h-[40px] w-[60px]")).document;
   expect(framed).not.toMatch(/data-loose/u);
   expect(framed).not.toMatch(/background:transparent/u);
+});
+
+// witness: packages/shared/src/design/compose.ts | if (bare) htmlAttributes.push({ name: LOOSE_ATTRIBUTE, value: "" }); → if (loose) htmlAttributes.push({ name: LOOSE_ATTRIBUTE, value: "" });
+it("DSG-LOOSE-PAPER: Loose words shown on their page's paper stand on a ground even where the design names no colour of its own; breaks: words written on the open canvas in a design with no theme are black on a dark app's canvas", () => {
+  const words = `<!doctype html>\n<title>Words</title>\n<meta name="viewport" content="width=120, height=24" />\n<body>\n  <p class="absolute left-0 top-0">Loose words</p>\n</body>\n`;
+  const onPaper = compose(words, null, true).document;
+  expect(onPaper).not.toMatch(/<html[^>]* data-loose/u);
+  expect(onPaper).not.toMatch(/background:transparent/u);
+  expect(compose(words).document).toMatch(/<html[^>]* data-loose/u);
 });

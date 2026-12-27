@@ -597,7 +597,7 @@ export const composeScreen = (input: ComposeInput): ComposedScreen => {
     (attribute) => !(attribute.name.startsWith("data-") && shownAxes.has(attribute.name.slice(5))),
   );
   if (input.showTheme) htmlAttributes.push({ name: "data-theme", value: input.showTheme });
-  if (loose) htmlAttributes.push({ name: LOOSE_ATTRIBUTE, value: "" });
+  if (bare) htmlAttributes.push({ name: LOOSE_ATTRIBUTE, value: "" });
   for (const [axis, value] of Object.entries(input.showAxes ?? {})) {
     if (value) htmlAttributes.push({ name: `data-${axis}`, value });
   }
