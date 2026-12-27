@@ -1626,12 +1626,14 @@ function LookingLine({ look }: { readonly look: DesignCanvasProps["look"] }) {
   const reading = useDesignSession((s) => s.sourceState === "reading");
   const editAsked = useDesignSession((s) => s.editAsked);
   const press = useRef<HTMLButtonElement>(null);
-  // A double press to change what one may only look at: the way to edit lights up, no words.
+  const line = useRef<HTMLSpanElement>(null);
+  // A double press to change what one may only look at: the way to edit lights up, no words; with
+  // none (its Mate's read on its way, editing begins with it), the line that says why.
   const seen = useRef(editAsked);
   useEffect(() => {
     if (editAsked === seen.current) return;
     seen.current = editAsked;
-    press.current?.animate(
+    (press.current ?? line.current)?.animate(
       [
         {
           boxShadow: "0 0 0 0 var(--color-info)",
@@ -1649,7 +1651,7 @@ function LookingLine({ look }: { readonly look: DesignCanvasProps["look"] }) {
   return (
     <>
       <Separator className="mx-1 h-4" orientation="vertical" />
-      <span className="flex h-7 min-w-0 items-center px-2">
+      <span className="flex h-7 min-w-0 items-center rounded-control px-2" ref={line}>
         <Text truncate variant="remark">
           {looking.words}
         </Text>

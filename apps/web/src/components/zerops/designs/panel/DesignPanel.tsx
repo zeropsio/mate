@@ -3,6 +3,7 @@
  * them from the Mate, turns what the canvas points at into the composer's one design chip, and
  * takes the room while a design is open, the conversation kept beside it.
  */
+import { Spinner } from "~/components/ui/spinner";
 import { designFileKind, folderInWords } from "@t3tools/shared/design/format";
 import { loadDesignStyle } from "@t3tools/shared/design/styles";
 import {
@@ -340,7 +341,14 @@ export function DesignPanel(props: DesignPanelProps) {
                     ...(away.press.busy === undefined ? {} : { busy: away.press.busy }),
                   },
           }
-        : { words: savedWords(lastSaved), press: null };
+        : {
+            words: savedWords(lastSaved),
+            press: null,
+            // Its Mate is up and reading it: the wait is shown in the line's own place.
+            ...(source.comes
+              ? { control: <Spinner aria-label={`${mate} is reading it`} size="xs" /> }
+              : {}),
+          };
     if (door.kind !== "look") return undefined;
     const line = lookLine(door);
     const edit = door.edit;
@@ -378,7 +386,7 @@ export function DesignPanel(props: DesignPanelProps) {
               },
             },
     };
-  }, [away, door, lastSaved, openMate, path, read, source?.state]);
+  }, [away, door, lastSaved, mate, openMate, path, read, source?.comes, source?.state]);
   const screenFile = useScreenFileActs(threadRef, source?.path ?? null);
   const write = useWriteDesign(environmentId, threadRef.threadId);
   const moveDesign = useMoveDesign(environmentId);

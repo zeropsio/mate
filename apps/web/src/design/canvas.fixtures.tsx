@@ -1162,6 +1162,10 @@ export function canvasScene(kind: CanvasSceneKind): DesignCanvasProps {
   let files: ReadonlyMap<string, DesignText> = memoryFiles(initialFiles(kind));
   // `opening`: the Mate answers `?answer=` ms after the canvas comes (900 by default, as one did live).
   let answered = kind !== "opening";
+  // `opening&mate=late`: the project's save stands first, its Mate up at `?connect=` ms and
+  // answering at `?answer=` ms (5500) with one page changed; `&lost=1` hands the canvas what a
+  // panel mounted anew handed it before: nothing read between the two.
+  let saved = false;
   let hands: ReadonlyArray<DesignHand> = [];
   let removedBy: NonNullable<DesignSource["removedBy"]> = new Map();
   const appCode =
@@ -1183,7 +1187,15 @@ export function canvasScene(kind: CanvasSceneKind): DesignCanvasProps {
   const assets = memoryAssets(() => session?.getState().sync(sourceNow()));
   const sourceNow = (): DesignSource => ({
     path: DESIGN_PATH,
-    state: !answered ? "reading" : kind === "away" ? "away" : kind === "gone" ? "gone" : "live",
+    state: saved
+      ? "saved"
+      : !answered
+        ? "reading"
+        : kind === "away"
+          ? "away"
+          : kind === "gone"
+            ? "gone"
+            : "live",
     files,
     assets: assets.now(),
     mayEdit: kind !== "look-only",
@@ -1651,6 +1663,37 @@ export function canvasScene(kind: CanvasSceneKind): DesignCanvasProps {
       if (kind === "slow-colleague") slow(store, true, true);
       if (kind === "opening" && !answered) {
         const asked = new URLSearchParams(globalThis.location?.search ?? "");
+        if (asked.get("mate") === "late") {
+          const save: Record<string, string> = { ...fontsFiles(), "design.json": ROWS_MANIFEST };
+          files = memoryFiles(save);
+          saved = true;
+          session?.getState().sync(sourceNow());
+          setTimeout(
+            () => {
+              if (asked.get("lost") !== "1") return;
+              files = memoryFiles({});
+              saved = false;
+              session?.getState().sync(sourceNow());
+            },
+            Number(asked.get("connect") ?? "1500"),
+          );
+          setTimeout(
+            () => {
+              files = memoryFiles({
+                ...save,
+                "home.html": save["home.html"]!.replace(
+                  "</body>",
+                  '  <p class="p-8 text-2xl">Drawn since the save</p>\n</body>',
+                ),
+              });
+              saved = false;
+              answered = true;
+              session?.getState().sync(sourceNow());
+            },
+            Number(asked.get("answer") ?? "5500"),
+          );
+          return;
+        }
         const after = Number(asked.get("answer") ?? "900");
         // `?photo=`: a photo from another site at the top of every page, as real designs have.
         const photo = asked.get("photo");

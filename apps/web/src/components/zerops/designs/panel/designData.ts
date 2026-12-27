@@ -83,21 +83,14 @@ export function useDesignList(environmentId: EnvironmentId): StandingDesignList 
 type KnownSave = Extract<ReturnType<typeof useSavedDesign>, { readonly state: "known" }>;
 
 /**
- * The last save of HQ's that was read whole for `key`, while `waiting` for the Mate's own read. It
- * stands until that read takes over: the link coming up, HQ answering anew or a newer save that is
- * still being read never takes the pages off the canvas.
+ * The last save of HQ's that was read whole for a design (by its Mate and path), while the Mate's
+ * own read is waited for. It stands until that read takes over: the link coming up, HQ answering
+ * anew or a newer save that is still being read never takes the pages off the canvas, and neither
+ * does the panel mounted anew as the conversation takes over from its stand-in: the save is the
+ * account's, not one panel's (it was a panel's state, and the canvas stood empty there until the
+ * Mate answered). Let go once that read has answered.
  */
-function useStandingSave(
-  key: string,
-  waiting: boolean,
-): { readonly save: KnownSave | null; readonly hold: (save: KnownSave) => void } {
-  const [held, setHeld] = useState<{ readonly key: string; readonly save: KnownSave } | null>(null);
-  if (!waiting && held?.key === key) setHeld(null);
-  return {
-    save: waiting && held?.key === key ? held.save : null,
-    hold: (save) => (held?.key === key && held.save === save ? undefined : setHeld({ key, save })),
-  };
-}
+const standingSaves = accountMemory<string, KnownSave>(8);
 
 /** A design's files as they stand, read where a person sees its names; empty while they are read. */
 export function useDesignFiles(
@@ -198,7 +191,7 @@ export function useDesignSource(
   codeFolder: string | null = null,
 ): DesignSource | null {
   const mate = useMateAwayRead(environmentId);
-  const { read, saved } = useStandingDesign(environmentId, path, mate, thread, codeFolder);
+  const { read, saved, comes } = useStandingDesign(environmentId, path, mate, thread, codeFolder);
   const hands = useDesignHands(environmentId, path);
   const appWrites = useDesignAppWrites(environmentId, thread);
   // Only the person using the Mate changes its designs; anyone who reads it looks (`designDoor`).
@@ -242,8 +235,9 @@ export function useDesignSource(
             appWrites,
             ...(lastSave === undefined ? {} : { lastSave }),
             ...(saved === null ? {} : { saved }),
+            ...(comes ? { comes: true as const } : {}),
           },
-    [appWrites, hands, lastSave, library, mayEdit, path, read, saved],
+    [appWrites, comes, hands, lastSave, library, mayEdit, path, read, saved],
   );
 }
 
@@ -259,29 +253,42 @@ function useStandingDesign(
   mate: MateAwayRead,
   thread?: ThreadId,
   codeFolder: string | null = null,
-): { readonly read: DesignRead; readonly saved: NonNullable<DesignSource["saved"]> | null } {
+): {
+  readonly read: DesignRead;
+  readonly saved: NonNullable<DesignSource["saved"]> | null;
+  /** What stands is the save while the Mate, up, reads the design (`DesignSource.comes`). */
+  readonly comes: boolean;
+} {
   const read = useDesign(environmentId, path, thread, codeFolder);
-  const held = useStandingSave(`${environmentId}\n${path ?? ""}`, read.state === "reading");
+  const key = `${environmentId}\n${path ?? ""}`;
+  const waiting = read.state === "reading";
+  const held = waiting ? (standingSaves.get(key) ?? null) : null;
   // A design the Mate has not brought in yet is brought in first; what HQ holds of it shows meanwhile.
   const bringing = designStillComing(useDesigns(environmentId), path);
   const wanted =
     path !== null &&
     read.state === "reading" &&
     mate.readable &&
-    (mate.away || held.save !== null || bringing);
+    (mate.away || held !== null || bringing);
   const fromHq = useSavedDesign(mate.appId, path, wanted);
   const known = wanted && fromHq.state === "known" ? fromHq : null;
-  if (known !== null) held.hold(known);
-  const stands = known ?? held.save;
+  useEffect(() => {
+    if (!waiting) standingSaves.delete(key);
+    else if (known !== null) standingSaves.set(key, known);
+  }, [key, known, waiting]);
+  const stands = known ?? held;
+  // The Mate is up and reading it: its own read takes over from the save in one step.
+  const comes = stands !== null && !mate.away;
   return useMemo(() => {
     if (stands !== null)
       return {
         read: { ...read, state: "saved", files: stands.files, assets: stands.assets },
         saved: "read",
+        comes,
       };
-    if (!wanted) return { read, saved: null };
-    return { read, saved: fromHq.state === "reading" ? "reading" : "none" };
-  }, [fromHq.state, read, stands, wanted]);
+    if (!wanted) return { read, saved: null, comes: false };
+    return { read, saved: fromHq.state === "reading" ? "reading" : "none", comes: false };
+  }, [comes, fromHq.state, read, stands, wanted]);
 }
 
 /**

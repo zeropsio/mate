@@ -52,6 +52,11 @@ export interface DesignSource extends DesignRead {
    * HQ, is what stands (`state` is `saved`), or the project holds none to show. Absent otherwise.
    */
   readonly saved?: "reading" | "read" | "none";
+  /**
+   * What stands is the project's save while its Mate, up now, reads the design: its own read takes
+   * over in one step, and editing begins with it. Absent otherwise.
+   */
+  readonly comes?: true;
 }
 
 export interface DesignLastSave {
