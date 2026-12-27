@@ -301,14 +301,28 @@ function frameRuntime(
   // `min-h-screen`, `h-screen`, a root's `h-full`) takes the device's height, or the one the page
   // names, never the height of the box it stands in on the canvas. Else a page at least a screen
   // tall fills whatever box it stands in and says that box is what it holds: it could never
-  // stand shorter, and a section a screen tall would grow with its box. Each such rule is said
-  // again in a style of the runtime's own, the viewport's height read as the device's.
+  // stand shorter, and a section a screen tall would grow with its box. Each such rule, and each
+  // element's own style, is said again in a style of the runtime's own, the viewport's height
+  // read as the device's. A media query on the viewport's height still reads the box's.
   const VIEWPORT_HEIGHT = /(-?(?:\d+\.?\d*|\.\d+))(?:d|s|l)?vh\b/giu;
   /** The root's percentages of height are of the viewport's. */
   const ROOT_PERCENT = /(-?(?:\d+\.?\d*|\.\d+))%/gu;
   const ROOT_SIZES = new Set(["height", "min-height", "max-height"]);
   const ofDevice = (_: string, amount: string) => `calc(${amount} * var(--mate-device-vh))`;
-  const deviceDeclarations = (style: CSSStyleDeclaration, root: boolean) => {
+  /** Read first, whole: a sheet's rules are thousands, and few size by the viewport. */
+  const SIZED_BY_VIEWPORT = /\d(?:d|s|l)?vh\b/iu;
+  const SIZED_BY_PERCENT = /(?:^|[\s;])(?:min-|max-)?height:[^;]*%/u;
+  /** A rule's declarations said at the device's height; `selector`, a top rule's, may be the root's. */
+  const deviceDeclarations = (style: CSSStyleDeclaration, selector?: string) => {
+    const all = style.cssText;
+    let root = false;
+    if (selector !== undefined && SIZED_BY_PERCENT.test(all))
+      try {
+        root = document.documentElement.matches(selector);
+      } catch {
+        // A selector only its nesting reads.
+      }
+    if (!root && !SIZED_BY_VIEWPORT.test(all)) return "";
     let text = "";
     for (let at = 0; at < style.length; at += 1) {
       const name = style.item(at);
@@ -321,19 +335,16 @@ function frameRuntime(
   };
   const deviceRuleOf = (rule: CSSRule, top: boolean): string => {
     if (rule instanceof CSSStyleRule) {
-      let root = false;
-      try {
-        root = top && document.documentElement.matches(rule.selectorText);
-      } catch {
-        // A selector only its nesting reads.
-      }
-      const own = deviceDeclarations(rule.style, root);
-      const inner = Array.from(rule.cssRules, (child) => deviceRuleOf(child, false)).join("");
+      const own = deviceDeclarations(rule.style, top ? rule.selectorText : undefined);
+      const inner =
+        rule.cssRules.length === 0
+          ? ""
+          : Array.from(rule.cssRules, (child) => deviceRuleOf(child, false)).join("");
       return own === "" && inner === "" ? "" : `${rule.selectorText}{${own}${inner}}`;
     }
     // Declarations nested in a rule's condition (`md:min-h-screen`).
     if (rule.constructor.name === "CSSNestedDeclarations")
-      return deviceDeclarations((rule as CSSRule & { style: CSSStyleDeclaration }).style, false);
+      return deviceDeclarations((rule as CSSRule & { style: CSSStyleDeclaration }).style);
     if (
       !(rule instanceof CSSMediaRule) &&
       !(rule instanceof CSSSupportsRule) &&
@@ -374,13 +385,25 @@ function frameRuntime(
       }
       let said = deviceRules.get(sheet);
       if (said?.count !== list.length) {
+        // A sheet whose text sizes nothing by the viewport's height is not walked at all.
+        const source =
+          sheet.ownerNode instanceof HTMLStyleElement ? sheet.ownerNode.textContent : null;
+        const sizes =
+          source === null || SIZED_BY_VIEWPORT.test(source) || /height\s*:[^;}]*%/u.test(source);
         said = {
           count: list.length,
-          text: Array.from(list, (rule) => deviceRuleOf(rule, true)).join(""),
+          text: sizes ? Array.from(list, (rule) => deviceRuleOf(rule, true)).join("") : "",
         };
         deviceRules.set(sheet, said);
       }
       rules += said.text;
+    }
+    // An element's own style, by its whole text: the page's elements are left as they are.
+    for (const element of Array.from(document.body?.querySelectorAll('[style*="vh" i]') ?? [])) {
+      if (!(element instanceof HTMLElement)) continue;
+      const own = deviceDeclarations(element.style);
+      if (own !== "")
+        rules += `[style="${CSS.escape(element.getAttribute("style") ?? "")}"]{${own}}`;
     }
     const height = named ? Number(named[1]) : deviceHeightOf(innerWidth);
     const text = rules === "" ? "" : `:root{--mate-device-vh:${height / 100}px}${rules}`;
