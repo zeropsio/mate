@@ -223,10 +223,10 @@ export const make = (options: ZeropsComputersOptions) =>
           // Only one that waited goes again: a computer that did not take it would be asked without end.
           let waited = false;
           let due = false;
-          const states = Stream.takeWhile(link.states, (state) => {
+          const states = Stream.takeUntil(link.states, (state) => {
             due = waited && updateDue(state, packedDigest());
             waited ||= updateWaits(state, packedDigest());
-            return !due;
+            return due;
           });
           yield* Stream.runForEach(states, (state) =>
             Effect.gen(function* () {
@@ -272,9 +272,9 @@ export const make = (options: ZeropsComputersOptions) =>
               return link !== undefined && (yield* follow(id, link));
             }),
           );
+          windowless.delete(id);
           // Opened anew, the link brings it the newest program.
           if (due) continue;
-          windowless.delete(id);
           yield* hear(id, quiet(heard.get(id)?.computer ?? computer, "away"));
           yield* Queue.take(changed);
         }
@@ -534,7 +534,11 @@ export const layer = Layer.effect(
             if (link === undefined) return undefined;
             const { session } = link;
             return {
-              states: untilGone(() => readStates(session)),
+              // From the one it was opened with: its work may end before the first one it tells.
+              states: Stream.concat(
+                Stream.make(link.state),
+                untilGone(() => readStates(session)),
+              ),
               window: untilGone(() => readWindow(session)),
               preview: (item) =>
                 Effect.promise(async () => {

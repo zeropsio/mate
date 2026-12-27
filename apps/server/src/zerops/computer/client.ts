@@ -42,9 +42,12 @@ export const updateWaits = (state: HostState, newest: string | undefined): boole
   state.appWaits === true ||
   (newest !== undefined && state.program !== newest && state.runs.length > 0);
 
-/** Whether what kept it waiting has ended, so it goes there now. */
+/** Whether what kept it waiting has ended, so it goes there now; not into the Mate's work in an app. */
 export const updateDue = (state: HostState, newest: string | undefined): boolean =>
-  newest !== undefined && state.program !== newest && state.runs.length === 0;
+  newest !== undefined &&
+  state.program !== newest &&
+  state.runs.length === 0 &&
+  state.app === undefined;
 
 export type Session = NodeHttp2.ClientHttp2Session;
 

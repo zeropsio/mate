@@ -22,3 +22,5 @@
 ["/design-your-computer.html?state=stop-lost&bare=1",".logs/look/your-computer-stop-lost-390.png","--width","390","--wait","[data-kit-state=\"stop-lost\"]","--within","60s","--click","[data-zerops-computer-stop]","--wait","[data-zerops-computer-unsure]","--reload"]
 ["/design-your-computer.html?state=update-waits&bare=1",".logs/look/your-computer-update-waits-1440.png","--width","1440","--wait","[data-kit-state=\"update-waits\"]","--within","60s","--reload"]
 ["/design-your-computer.html?state=update-waits&bare=1",".logs/look/your-computer-update-waits-390.png","--width","390","--wait","[data-kit-state=\"update-waits\"]","--within","60s","--reload"]
+["/design-your-computer.html?state=update-asks-again&bare=1",".logs/look/your-computer-update-asks-again-1440.png","--width","1440","--wait","[data-kit-state=\"update-asks-again\"]","--within","60s","--reload"]
+["/design-your-computer.html?state=update-asks-again&bare=1",".logs/look/your-computer-update-asks-again-390.png","--width","390","--wait","[data-kit-state=\"update-asks-again\"]","--within","60s","--reload"]

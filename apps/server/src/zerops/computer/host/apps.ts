@@ -516,9 +516,13 @@ export const makeApps = (options: AppsOptions) => {
     const mine = turn;
     if (!allowed) {
       offs += 1;
-      options.keep(false);
-      say("off");
-      halt();
+      try {
+        options.keep(false);
+      } finally {
+        // Also when the disk would not keep the answer.
+        say("off");
+        halt();
+      }
       return;
     }
     // Allowed already, macOS withholds something or it still gets ready: the press asks nothing.

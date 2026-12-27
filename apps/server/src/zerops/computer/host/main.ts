@@ -316,6 +316,7 @@ const run = async (root: string): Promise<void> => {
         ...(seen?.settingUp ? { settingUp: true } : {}),
         missing: seen?.missing ?? [],
         ...(settings.apps && macAsksAgain(root) ? { asksAgain: true } : {}),
+        ...(apps === undefined ? {} : { stopSharing: true }),
         ...(listedAs === undefined ? {} : { listedAs }),
       },
       runs: runs.running(),

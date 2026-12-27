@@ -31,6 +31,7 @@ const macBook: PersonsComputer = {
   confined: true,
   apps: "off",
   missing: [],
+  stopSharing: true,
 };
 
 const studioPc: PersonsComputer = {
@@ -261,6 +262,18 @@ export const yourComputerFixtures: Record<
           updateWaits: true,
         },
         "on",
+      ),
+    ),
+  ),
+  "update-asks-again": page(
+    view(
+      one(
+        "mac",
+        { ...macBook, apps: "on", asksAgain: true },
+        {
+          runs: [{ id: "run-3", label: "npm run dev", startedAt: NOW - 187_200_000 }],
+          updateWaits: true,
+        },
       ),
     ),
   ),

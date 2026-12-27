@@ -786,7 +786,15 @@ function AppsRow({ one, onAct }: { readonly one: ComputerView; readonly onAct: C
     setTurning(true);
     void onAct({ kind: "apps", on }).finally(() => setTurning(false));
   };
-  const { apps, asksAgain, settingUp = false, missing, system, listedAs } = one.computer;
+  const {
+    apps,
+    asksAgain,
+    settingUp = false,
+    missing,
+    stopSharing,
+    system,
+    listedAs,
+  } = one.computer;
   const yours = YOURS[system];
   const here = one.presence === "here";
   const line =
@@ -801,7 +809,7 @@ function AppsRow({ one, onAct }: { readonly one: ComputerView; readonly onAct: C
           : apps === "blocked"
             ? // The app is in none of the lists before the press has macOS ask for it.
               `${asksAgain === true ? `${ASKS_AGAIN} ` : ""}${turning ? "In" : "Press Check again, then in"} System Settings on ${yours}, ${allowWords(listedName(listedAs), missing)}`
-            : `It can open apps, look at their windows, click and type. ${YOUR_APPS}${system === "mac" ? " Stop Sharing in its menu bar turns this off too." : ""}`;
+            : `It can open apps, look at their windows, click and type. ${YOUR_APPS}${stopSharing === true ? " Stop Sharing in its menu bar turns this off too." : ""}`;
   // What the system still wants from the person wears the mark of what waits on them.
   const asks = here && ((apps === "asking" && !settingUp) || apps === "blocked");
   const waiting = turning || (here && apps === "asking");

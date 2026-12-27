@@ -33,6 +33,11 @@ export default {
     },
     { id: "running-made", label: "A render running, pictures made", group: "At work" },
     { id: "update-waits", label: "A newer connector waits for what runs", group: "At work" },
+    {
+      id: "update-asks-again",
+      label: "A newer connector waits, and the Mac will ask once more",
+      group: "At work",
+    },
     { id: "two-runs", label: "Two things running at once", group: "At work" },
     { id: "stopped", label: "The person stopped the Mate there", group: "At work" },
     { id: "stop-unsure", label: "A Stop the computer did not answer: press it", group: "At work" },
