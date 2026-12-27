@@ -1593,6 +1593,7 @@ function DesignName() {
  */
 function LookingLine({ look }: { readonly look: DesignCanvasProps["look"] }) {
   const mayEdit = useDesignSession((s) => s.mayEdit);
+  const reading = useDesignSession((s) => s.sourceState === "reading");
   const editAsked = useDesignSession((s) => s.editAsked);
   const press = useRef<HTMLButtonElement>(null);
   // A double press to change what one may only look at: the way to edit lights up, no words.
@@ -1611,7 +1612,9 @@ function LookingLine({ look }: { readonly look: DesignCanvasProps["look"] }) {
       { duration: 700, easing: "ease-out" },
     );
   }, [editAsked]);
-  if (mayEdit) return null;
+  // Nothing is said before the design is read: who may change it is not known yet, and a word
+  // said then would give way to another a moment later.
+  if (mayEdit || (look === undefined && reading)) return null;
   const looking = look ?? { words: "View only", press: null };
   return (
     <>
