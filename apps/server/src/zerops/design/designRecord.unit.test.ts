@@ -277,13 +277,6 @@ describe("a design's record beside its folder", () => {
     for (let n = 2; n < 22; n++) reads = change(reads, n);
     assert.deepStrictEqual(versions(reads), ["h0", "h1", "h2", "h22"]);
     assert.deepStrictEqual(versions(reads, [reads.at - 1]), ["h0", "h1", "h2", "h21", "h22"]);
-    // Only what an ended call read is known to be read, never what a running one may have.
-    assert.deepStrictEqual(
-      readVersions(reads, "home.html", [reads.at - 1]).flatMap(({ id, read }) =>
-        read ? [id] : [],
-      ),
-      ["h0", "h1", "h2"],
-    );
     // Mira's agent reads it too: hers stands beside Juno's.
     assert.deepStrictEqual(versions(readFrom(reads, "mira", reads.at, HOME, [])), [
       "h0",

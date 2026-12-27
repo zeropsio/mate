@@ -631,14 +631,10 @@ export const readSeen = (
   );
 };
 
-/**
- * A version an agent's write may have been made on, held from version `at` of the design on;
- * `read`: a call that ended read it.
- */
+/** A version an agent's write may have been made on, held from version `at` of the design on. */
 export interface ReadVersion extends Held {
   readonly at: number;
   readonly clock: number | undefined;
-  readonly read: boolean;
 }
 
 /**
@@ -656,7 +652,6 @@ export const readVersions = (
 ): ReadonlyArray<ReadVersion> => {
   const versions = reads.files[file] ?? [];
   const readings = allReadings(reads, file, open);
-  const ended = readingsOf(reads, file);
   const left =
     wrote === undefined
       ? -1
@@ -673,7 +668,6 @@ export const readVersions = (
             ids,
             at,
             clock,
-            read: ended.some(during),
             ...(holds === undefined ? {} : { holds }),
           },
         ]
