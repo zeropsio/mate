@@ -134,9 +134,9 @@ function SizingPress({ hands, axis }: { readonly hands: InspectorHands; readonly
           />
         }
       >
-        {/* Several that differ say Mixed in the number already: the press says no more. */}
-        {sizing === "fixed" || sizing === null ? null : word}
-        <ChevronDownIcon />
+        {/* The word alone where there is one: a number of four digits needs the arrow's room.
+            Several that differ say Mixed in the number already: the press says no more. */}
+        {sizing === "fixed" || sizing === null ? <ChevronDownIcon /> : word}
       </MenuTrigger>
       <MenuPopup align="end">
         <MenuRadioGroup
