@@ -130,6 +130,20 @@ it("MN-MENU-PLATFORM: A Platform project that the viewer asked to see replaces l
   registry.dispose();
 });
 
+// witness: apps/web/src/zerops/menuRows.ts | word === "rows" ? whole : complete → complete
+it("MN-MENU-KEPT: Rows kept from HQ stay whole when it refuses a later read, though it can't say there are none; breaks: the menu loses its headline over rows that still stand", () => {
+  const menu: MenuTree = { ...MENU_LOADING, state: "known" };
+  const kept = row("ada");
+  const hq = { appId: "bakery", appName: "Bakery", kind: "mate", mate: {} } as const;
+  const drawn = (candidates: ReadonlyArray<CandidateRow>) =>
+    menuDraw(menu, { candidates, complete: true, reading: true });
+  expect(drawn([{ ...kept, project: { ...kept.project, hq } }])).toMatchObject({
+    word: "rows",
+    complete: true,
+  });
+  expect(drawn([])).toMatchObject({ word: "not-known", complete: false });
+});
+
 // witness: apps/web/src/zerops/menuRows.ts | reading && notice === null → reading
 it("MN-MENU-UNREAD: With no rows yet, the menu shows a listing notice in place of loading rows", () => {
   const reading = { candidates: [], complete: false, reading: true };

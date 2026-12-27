@@ -89,6 +89,88 @@ it("MN-MCPIDLE: Only the proposing login's session can open its sign-in. A runni
   }
 });
 
+/** The card in a Codex conversation whose server only Claude Code took. */
+function otherCard(
+  logins: ReadonlyArray<{ readonly instanceId: ProviderInstanceId; readonly running: boolean }>,
+  signedIn: boolean,
+) {
+  const proposal = proposalFor("search");
+  const held = logins.at(-1)!.instanceId;
+  return mcpProposalStatus({
+    proposal,
+    stage: "done",
+    failure: undefined,
+    driver,
+    instanceId: primary,
+    list: {
+      agents: [CLAUDE, driver],
+      servers: [
+        {
+          name: "search",
+          transport: proposal.params.server.transport,
+          managed: false,
+          agents: [
+            {
+              driver: CLAUDE,
+              state: "configured",
+              reportsState: true,
+              logins,
+              ...(signedIn
+                ? { signIns: [{ instanceId: held, signIn: "signed-in" as const }] }
+                : {}),
+            },
+          ],
+        },
+      ],
+    },
+  });
+}
+
+// witness: apps/web/src/components/zerops/proposal/mcpProposal.logic.ts | instanceId: login?.instanceId ?? null → instanceId: null
+it("MN-MCPOTHER: Where the conversation's agent can't take the server, the card finishes by the sign-in of the agent that has it and says when none of its sessions runs; breaks: the card says Checking for good after the person signed in", () => {
+  const personal = { instanceId: ProviderInstanceId.make("claudeAgent"), running: false };
+  const work = { instanceId: ProviderInstanceId.make("claude-work"), running: true };
+  expect(otherCard([personal, work], true)).toMatchObject({
+    kind: "set-up",
+    agents: ["Claude"],
+  });
+  expect(otherCard([personal], false)).toEqual({ kind: "no-session", agent: "Claude" });
+  expect(otherCard([personal, work], false).kind).toBe("checking");
+});
+
+// witness: apps/web/src/components/mcp/mcpSignIns.ts | signer.instanceId === instanceId ? 2 → signer.instanceId === instanceId ? 1
+it("MN-MCPOWNFIRST: With two logins of one agent waiting, the card's Sign in opens the proposing login's; breaks: the person signs in the other login and the card still waits", () => {
+  const proposal = proposalFor("search");
+  const status = mcpProposalStatus({
+    proposal,
+    stage: "done",
+    failure: undefined,
+    driver,
+    instanceId: second,
+    list: {
+      agents: [driver],
+      servers: [
+        {
+          name: "search",
+          transport: proposal.params.server.transport,
+          managed: false,
+          agents: [
+            {
+              driver,
+              state: "needs-auth",
+              signIns: [
+                { instanceId: primary, signIn: "needed" },
+                { instanceId: second, signIn: "needed" },
+              ],
+            },
+          ],
+        },
+      ],
+    },
+  });
+  expect(status).toMatchObject({ kind: "needs-sign-in", signer: { instanceId: second } });
+});
+
 /** The card for `name` in a conversation on Claude Code, as the Mate's list stands. */
 const card = (
   name: string,

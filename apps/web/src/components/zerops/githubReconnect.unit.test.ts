@@ -179,7 +179,7 @@ function picker(entry: RepoListEntry | undefined, inUse = false) {
   );
 }
 
-// witness: apps/web/src/components/zerops/github/githubConnect.logic.ts | current: relationship.kind === "unknown" ? mine : connected === key, → current: mine || key === held,
+// witness: apps/web/src/components/zerops/github/githubConnect.logic.ts | connected === key || → mine || key === held ||
 it("MN-IMPORTSOURCE: Connect suggests the source of a one-time import and marks it connected only while HQ records the remote", () => {
   const first = picker(imported);
   expect(first).toContain("Connect shop");
@@ -187,6 +187,12 @@ it("MN-IMPORTSOURCE: Connect suggests the source of a one-time import and marks 
   expect(picker(connected)).toContain("connected now");
   expect(picker(undefined, true)).toContain("connected now");
   expect(picker(imported, true)).not.toContain("connected now");
+});
+
+// witness: apps/web/src/components/zerops/github/githubConnect.logic.ts | (mine && (relationship.kind === "connected" || relationship.kind === "unknown")) → (mine && relationship.kind === "unknown")
+it("MN-RENAMEDREPO: Reconnect marks a repository renamed on GitHub as connected now, since HQ knows it by its id; breaks: the picker says Mate cannot reach the old name and marks nothing", () => {
+  const renamed = { ...connected, remote: { ...remote, url: "https://github.com/tea-co/old.git" } };
+  expect(picker(renamed, true)).toContain("connected now");
 });
 
 // witness: apps/web/src/components/zerops/github/GithubConnectPicker.tsx | row.suggested && row.nameMatches && !row.current → row.suggested && !row.current

@@ -24,7 +24,7 @@ import { LogoTile } from "../../ui/logo-tile";
 import { Row } from "../../ui/row";
 import { Spinner } from "../../ui/spinner";
 import { Text } from "../../ui/text";
-import { notRestartedWords } from "./readerRestarts";
+import { restartFailureWords } from "./readerRestarts";
 import { RESTART_CONFIRM, type notLiveLine } from "./vault.logic";
 import { unsetTitle, type VaultEntry, type vaultNeeds } from "./vaultGroups.logic";
 import { VAULT_UNDER_NAME } from "./VaultRow";
@@ -161,7 +161,7 @@ function RestartLine(props: {
 }) {
   const [asking, setAsking] = useState(false);
   const restarting = isUnderway(props.restart);
-  const failure = restarting ? undefined : props.restart?.failure;
+  const failure = restarting ? null : restartFailureWords(props.hostname, props.restart);
   return (
     <div className="grid w-full gap-1.5" data-vault-restart={props.hostname}>
       <div>
@@ -175,12 +175,7 @@ function RestartLine(props: {
           {restarting ? `Restarting ${props.hostname}…` : `Restart ${props.hostname}`}
         </Button>
       </div>
-      {failure === undefined ? null : (
-        <Failure
-          cause={notRestartedWords({ hostname: props.hostname, reason: failure })}
-          size="line"
-        />
-      )}
+      {failure === null ? null : <Failure cause={failure} size="line" />}
       {asking && !restarting ? (
         <div
           aria-label={`Restart ${props.hostname}`}

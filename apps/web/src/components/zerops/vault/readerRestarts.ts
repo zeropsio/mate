@@ -7,7 +7,7 @@
  * when it next starts. A failed restart stops there, so the card can try the rest again or finish
  * without it.
  */
-import type { VaultRestarts } from "@t3tools/client-runtime/data";
+import type { Underway, VaultRestarts } from "@t3tools/client-runtime/data";
 import { listWords, oneOrMany } from "@t3tools/shared/listWords";
 
 import type { VaultWriteOutcome } from "./VaultPanel";
@@ -139,3 +139,14 @@ export const restartingWords = (services: ReadonlyArray<Service | string>): stri
 /** A restart that failed: "app didn't restart: <Zerops' words>". */
 export const notRestartedWords = (failed: NotRestarted): string =>
   `${failed.hostname} didn't restart: ${failed.reason.replace(/\.$/u, "")}`;
+
+/** Why a service's restart is not done; one nobody can say the end of is never called failed. */
+export function restartFailureWords(
+  hostname: string,
+  restart: Pick<Underway, "state" | "failure"> | undefined,
+): string | null {
+  if (restart?.failure === undefined) return null;
+  return restart.state === "unknown"
+    ? `${hostname}'s restart: ${restart.failure.replace(/\.$/u, "")}`
+    : notRestartedWords({ hostname, reason: restart.failure });
+}

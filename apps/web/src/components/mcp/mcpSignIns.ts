@@ -41,12 +41,18 @@ function signerName(driver: ProviderDriverKind, instanceId: string, logins: McpL
   return own.length > 1 && label !== "" ? `${agent} · ${label}` : agent;
 }
 
-/** Each login the Mate says the sign-in of, the conversation's agent's (`driver`) first. */
+/**
+ * Each login the Mate says the sign-in of: the conversation's own (`instanceId`) first, then its
+ * agent's others (`driver`).
+ */
 export function mcpAgentSignIns(
   entry: McpServerEntry | undefined,
   driver: ProviderDriverKind | null,
   logins: McpLogins,
+  instanceId: ProviderInstanceId | null = null,
 ): ReadonlyArray<McpAgentSignIn> {
+  const near = ({ signer }: McpAgentSignIn) =>
+    signer.instanceId === instanceId ? 2 : signer.driver === driver ? 1 : 0;
   return (entry?.agents ?? [])
     .flatMap((found) =>
       (found.signIns ?? []).map((each): McpAgentSignIn => ({
@@ -58,7 +64,7 @@ export function mcpAgentSignIns(
         signIn: each.signIn,
       })),
     )
-    .toSorted((a, b) => Number(b.signer.driver === driver) - Number(a.signer.driver === driver));
+    .toSorted((a, b) => near(b) - near(a));
 }
 
 /** Each login's sign-in to the server of `name` in a Mate's list (`mcpAgentSignIns`). */
@@ -67,11 +73,13 @@ export function mcpServerSignIns(
   name: string,
   driver: ProviderDriverKind | null,
   logins: McpLogins,
+  instanceId: ProviderInstanceId | null = null,
 ): ReadonlyArray<McpAgentSignIn> {
   return mcpAgentSignIns(
     list?.servers.find((server) => server.name === name),
     driver,
     logins,
+    instanceId,
   );
 }
 

@@ -203,7 +203,10 @@ export function pickerRepositories(input: {
       inactive,
       suggested: inactive === null && (anyHeld ? key === held : nameMatches),
       nameMatches,
-      current: relationship.kind === "unknown" ? mine : connected === key,
+      // HQ tells the repository by its id, so a renamed one stays the connected one.
+      current:
+        connected === key ||
+        (mine && (relationship.kind === "connected" || relationship.kind === "unknown")),
       fresh: fresh.has(key),
     };
   });

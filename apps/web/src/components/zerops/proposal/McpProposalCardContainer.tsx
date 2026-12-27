@@ -189,7 +189,7 @@ function LiveMcpProposal(
     instanceId: mcp.instanceId,
     logins: mcp.logins,
   });
-  const signIns = mcpServerSignIns(list, name, driver, mcp.logins);
+  const signIns = mcpServerSignIns(list, name, driver, mcp.logins, mcp.instanceId);
   const [refusal, setRefusal] = useState<string | undefined>(undefined);
   /** The agent whose sign-in runs in this card's dialog. */
   const [signing, setSigning] = useState<McpSigner | null>(null);

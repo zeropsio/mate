@@ -94,6 +94,8 @@ export function menuDraw<T extends CandidateRow>(
   const { candidates, reading, notice = null, showPlatformProjects = false } = input;
   const known = menu.contents !== "not-known";
   const complete = input.complete && known;
+  // HQ's refusal of a later read leaves the rows it kept whole: only "none" needs its word.
+  const whole = input.complete && (menu.state === "known" || menu.state === "refused");
   const platform = new Set(menu.platform.map((project) => project.id));
   const platformOnly = (candidate: T) =>
     platform.has(candidate.project.id) &&
@@ -106,7 +108,7 @@ export function menuDraw<T extends CandidateRow>(
       word,
       menu,
       candidates,
-      complete,
+      complete: word === "rows" ? whole : complete,
       notice,
       platformOnly,
       showPlatformProjects,

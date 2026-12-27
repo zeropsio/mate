@@ -13,7 +13,7 @@ import { useServiceRestarts } from "~/zerops/useServiceRestarts";
 import { useZeropsEnvironmentProject } from "~/zerops/useZeropsEnvironmentProject";
 import { Failure } from "../ui/failure";
 import { Spinner } from "../ui/spinner";
-import { notRestartedWords } from "../zerops/vault/readerRestarts";
+import { restartFailureWords } from "../zerops/vault/readerRestarts";
 import type { VaultAskRestart } from "../zerops/vault/vaultRequest.logic";
 import { TimelineRowCtx, type TimelineRowSharedState } from "./timelineContext";
 import { Button } from "~/components/ui/button";
@@ -27,15 +27,12 @@ export function RestartAction({ services }: { readonly services: ReadonlyArray<V
   );
   if (restart === null || services.length === 0) return null;
   const restarting = services.some((service) => isUnderway(restarts[service.serviceId]));
-  const failed = services.flatMap(({ serviceId, hostname }) => {
-    const reason = restarts[serviceId]?.failure;
-    return reason === undefined ? [] : [{ hostname, reason }];
-  })[0];
+  const failed = services
+    .map(({ serviceId, hostname }) => restartFailureWords(hostname, restarts[serviceId]))
+    .find((words) => words !== null);
   return (
     <>
-      {failed === undefined || restarting ? null : (
-        <Failure size="line" cause={notRestartedWords(failed)} />
-      )}
+      {failed === undefined || restarting ? null : <Failure size="line" cause={failed} />}
       <Button
         aria-label={`Restart ${listWords(services.map((service) => service.hostname))}`}
         aria-busy={restarting}

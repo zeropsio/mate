@@ -145,7 +145,7 @@ function listedStatus(
   instanceId: ProviderInstanceId | null,
   logins: McpLogins,
 ): McpProposalStatus {
-  const signIns = mcpAgentSignIns(entry, driver, logins);
+  const signIns = mcpAgentSignIns(entry, driver, logins, instanceId);
   const waiting = signIns.find((item) => item.signIn === "needed");
   if (waiting !== undefined) {
     return { kind: "needs-sign-in", agent: waiting.signer.agent, signer: waiting.signer };
@@ -156,10 +156,13 @@ function listedStatus(
       (each) => each !== undefined,
     );
     if (other !== undefined) {
+      // No login of it waits for a sign-in here, so one that holds it speaks before one that runs.
+      const login =
+        other.signIns?.[0] ?? other.logins?.find((each) => each.running) ?? other.logins?.[0];
       standing = mcpServerFinished({
         entry,
         auth,
-        agent: { driver: other.driver, instanceId: null },
+        agent: { driver: other.driver, instanceId: login?.instanceId ?? null },
       });
     }
   }
