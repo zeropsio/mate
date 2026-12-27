@@ -125,16 +125,13 @@ export interface MenuTree {
   /** HQ's open or listed verdict by project it places; any other project is absent. */
   readonly projectVisibilities: Readonly<Record<string, MateVisibility>>;
   /**
-   * HQ's applications the tree draws no group for, once HQ said its whole list of them, so a page
-   * opened on one says why instead of waiting; none while that list is partial.
+   * Applications that HQ's complete list and membership records confirm have no group to draw.
+   * A page that opens one can say why instead of waiting.
    */
   readonly undrawn: ReadonlyArray<string>;
   /**
-   * HQ's whole list of applications is read, the tree draws a group for none of them, and HQ lists
-   * no placement (the person's own Chief's included) and no birth, in an application or in none: so
-   * nothing of Mate's is theirs there yet, whatever empty applications HQ keeps, and it is the
-   * account's first run. A partial list never says it, and neither does the roster, as it never
-   * removes a member; only a `known` tree does.
+   * HQ confirms that every application is empty for this person and lists no placements or births.
+   * An environment that this build cannot read still counts.
    */
   readonly listsNothing: boolean;
 }
@@ -268,15 +265,19 @@ export const menuTree: Projection<string, MenuTree> = {
     // The projects of the Mates HQ lists in no application's list, its marked Chief among them
     // wherever it is placed: each is drawn there (or by the header), never as a plain member.
     const listedUngrouped = new Set(ungroupedMates.flatMap(({ projectId }) => projectId ?? []));
-    const groups = apps.flatMap(({ id, value: app }): ReadonlyArray<MenuGroup> => {
+    type Membership =
+      | { readonly word: "drawn"; readonly group: MenuGroup }
+      | { readonly word: "empty" | "birth" | "not-known"; readonly id: string };
+    const membership = apps.map(({ id, value: app }): Membership => {
       // Each environment's jobs in brief (navigation's), whole while a screen holds the application.
       const deploys = environmentsWithJobs(read, id);
       // Its structure from its own `structure:<appId>`, absent until that is read.
-      const structure = knownStructure(read, id) ?? {};
+      const structure = knownStructure(read, id);
       const inApp = placements.filter(({ value }) => value.appId === id);
-      for (const birth of structure.births ?? [])
+      for (const birth of structure?.births ?? [])
         if (birth.projectId != null) named.add(birth.projectId);
-      for (const hidden of structure.hiddenEnvironments ?? []) named.add(hidden.id);
+      const hiddenEnvironments = structure?.hiddenEnvironments ?? [];
+      for (const hidden of hiddenEnvironments) named.add(hidden.id);
       const environments = (deploys?.environments ?? [])
         .map((environment, index) => ({ environment, index }))
         .sort(
@@ -298,8 +299,8 @@ export const menuTree: Projection<string, MenuTree> = {
         });
       const targets = new Set(environments.flatMap(({ projectId }) => projectId ?? []));
       const mates = matesListed(
-        structure.mates ?? [],
-        structure.births ?? [],
+        structure?.mates ?? [],
+        structure?.births ?? [],
         inApp,
         visibilityOf,
         app.name,
@@ -318,23 +319,32 @@ export const menuTree: Projection<string, MenuTree> = {
           placement: value,
         }));
       const members: ReadonlyArray<MenuMember> = [...environments, ...others, ...mates];
-      const hiddenEnvironments = structure.hiddenEnvironments ?? [];
       if (
-        members.length === 0 &&
-        hiddenEnvironments.length === 0 &&
-        structure.operation?.kind !== "app_deletion"
+        members.length > 0 ||
+        deploys?.unreadEnvironments?.length ||
+        hiddenEnvironments.length > 0 ||
+        structure?.operation?.kind === "app_deletion"
       )
-        return [];
-      return [
-        {
-          id,
-          name: app.name,
-          createdAt: structure.createdAt,
-          hiddenEnvironments,
-          members,
-        },
-      ];
+        return {
+          word: "drawn",
+          group: {
+            id,
+            name: app.name,
+            createdAt: structure?.createdAt,
+            hiddenEnvironments,
+            members,
+          },
+        };
+      if (
+        deploys?.environments === undefined ||
+        structure?.mates === undefined ||
+        structure.births === undefined
+      )
+        return { word: "not-known", id };
+      // The reader's own Chief can have an open birth without a row in the group.
+      return { word: structure.births.length === 0 ? "empty" : "birth", id };
     });
+    const groups = membership.flatMap((app) => (app.word === "drawn" ? [app.group] : []));
     groups.sort(
       (left, right) =>
         (right.createdAt ?? "").localeCompare(left.createdAt ?? "") ||
@@ -368,20 +378,22 @@ export const menuTree: Projection<string, MenuTree> = {
       (left, right) =>
         (right.created ?? "").localeCompare(left.created ?? "") || left.id.localeCompare(right.id),
     );
-    const drawn = new Set(groups.map((group) => group.id));
     const appsComplete = read.coverage(appsScope) === "complete";
     return withVisibilities({
       state: "known",
       groups,
       ungrouped,
       platform,
-      undrawn: appsComplete ? apps.flatMap(({ id }) => (drawn.has(id) ? [] : [id])) : [],
+      undrawn: appsComplete
+        ? membership.flatMap((app) =>
+            app.word === "empty" || app.word === "birth" ? [app.id] : [],
+          )
+        : [],
       listsNothing:
         appsComplete &&
-        groups.length === 0 &&
         placements.length === 0 &&
         births.length === 0 &&
-        apps.every(({ id }) => (knownStructure(read, id)?.births ?? []).length === 0),
+        membership.every((app) => app.word === "empty"),
     });
   },
   equals: sameValue,

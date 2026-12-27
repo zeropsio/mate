@@ -2,6 +2,7 @@ import { HqEnvironmentId, ProjectId } from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
 
 import {
+  hqAppDeploysFamily,
   hqAppsScope,
   hqBirthsScope,
   hqOrganizationScope,
@@ -20,8 +21,11 @@ import { readsOfState } from "../store.ts";
 import type { StreamEvent } from "../streamMachine.ts";
 import { projectsScope } from "../families/project.ts";
 import { liveProjects } from "../__fixtures__/account.ts";
+import { gitEnvironment } from "../__fixtures__/hqWire.ts";
 import { recorded } from "../__fixtures__/recorded.ts";
 import { membershipInputs } from "../__fixtures__/membership.ts";
+import { appEnvironments } from "./appEnvironments.ts";
+import { projectMatesOf } from "./mate/projectMates.ts";
 import {
   accessAsksOf,
   MENU_LOADING,
@@ -54,7 +58,7 @@ const apply = (state: AccountState, inputs: ReadonlyArray<AccountInput>) =>
 const generations = NAV.map((scope) => ({ scope, generation: 1 }));
 
 /** HQ's navigation said these records, and the roster of `user` lists these projects. */
-function treeOf(
+function readOf(
   records: ReadonlyArray<Row>,
   roster: ReadonlyArray<{ readonly id: string }> = [],
   then: ReadonlyArray<AccountInput> = [],
@@ -91,8 +95,10 @@ function treeOf(
     ...membershipInputs("BASIC_USER"),
     ...then,
   ]);
-  return menuTree.derive(readsOfState(state), ORG);
+  return readsOfState(state);
 }
+
+const treeOf = (...args: Parameters<typeof readOf>) => menuTree.derive(readOf(...args), ORG);
 
 /** One Mate as HQ lists it, an application's (`mates`) or one in none (`ungroupedMates`). */
 const listing = (
@@ -382,8 +388,8 @@ it("PJ280: The reader's own Chief that an application places is no member of tha
   expect(tree.ungrouped).toEqual([]);
 });
 
-// witness: packages/client-runtime/src/data/projections/menuTree.ts | ? apps.flatMap(({ id }) => (drawn.has(id) ? [] : [id])) → ? apps.flatMap(({ id }) => (drawn.has(id) ? [id] : []))
-it("PJ118: An application HQ lists that the tree draws no group for is named undrawn, and a drawn one never is; breaks: a project page opened on it waits forever, or a drawn project's page says it is left out", () => {
+// witness: packages/client-runtime/src/data/projections/menuTree.ts | app.word === "empty" || app.word === "birth" → app.word === "birth"
+it("PJ118: The tree lists a confirmed empty application as undrawn and leaves a drawn one out of that list; breaks: an empty project's page waits forever", () => {
   const tree = treeOf([
     ...app("seen", "2026-10-02T00:00:00.000Z"),
     ...app("nothing", "2026-10-01T00:00:00.000Z"),
@@ -393,8 +399,83 @@ it("PJ118: An application HQ lists that the tree draws no group for is named und
   expect(tree.undrawn).toEqual(["nothing"]);
 });
 
-// witness: packages/client-runtime/src/data/projections/menuTree.ts | structure.operation?.kind !== "app_deletion" → true
-it("PJ155: An application is a group of the menu only when it has a member the person sees, an environment hidden from them, or a deletion of it that HQ still shows, whatever HQ says it holds; breaks: a project whose Mates were deleted stays in the menu as No Mate yet, or a project whose deletion stopped leaves the menu with its failure.", () => {
+// witness: packages/client-runtime/src/data/projections/menuTree.ts | deploys?.unreadEnvironments?.length || → false ||
+it("PJ-UNREADSTAGE: A Git Stage keeps its application in the menu after HQ clears the push evidence; breaks: the first run replaces the person's only project", () => {
+  const stage = {
+    ...gitEnvironment,
+    id: "git-stage",
+    name: "stage",
+    tier: "stage",
+    sources: ["main"],
+    jobs: gitEnvironment.jobs.map((job) => ({
+      ...job,
+      cause: "merge",
+      ref: "refs/heads/main",
+      evidence: null,
+      steps: [],
+    })),
+  };
+  const deploys = (environments: readonly unknown[], at: number): Row => ({
+    family: "hqAppDeploys",
+    id: "app",
+    revision: { ...revision, revision: at },
+    value: hqAppDeploysFamily.hq!.decode({ id: "app", environments }, "deploys:app")!,
+  });
+  const records = app("app", "2026-10-01T00:00:00Z").filter((row) => row.family !== "hqAppDeploys");
+  for (const present of [true, false]) {
+    const read = readOf(
+      [...records, deploys(present ? [] : [stage], 1)],
+      [],
+      [
+        {
+          kind: "delivery",
+          via: "hq-stream",
+          scopes: generations,
+          reset: false,
+          rows: [deploys(present ? [stage] : [], 2)],
+          removals: [],
+        },
+      ],
+    );
+    const places = appEnvironments.derive(read, { orgId: ORG, appId: "app" });
+    expect(places.unread.map((place) => place.id)).toEqual(present ? ["git-stage"] : []);
+    const tree = menuTree.derive(read, ORG);
+    expect(tree.listsNothing).toBe(!present);
+    expect(tree.undrawn).toEqual(present ? [] : ["app"]);
+    expect(tree.groups.map((group) => group.members)).toEqual(present ? [[]] : []);
+  }
+});
+
+// witness: packages/client-runtime/src/data/projections/menuTree.ts | deploys?.environments === undefined || → false ||
+it("PJ-MEMBERSHIP: Only a complete read can leave an application out of the menu for good; breaks: an unread list starts the first run or tells the project page that the application is empty", () => {
+  const empty = app("app", "2026-10-01T00:00:00Z");
+  for (const missing of ["hqAppDeploys", "hqStructure"] as const) {
+    const pending = empty.filter((row) => row.family !== missing);
+    const tree = treeOf(pending);
+    expect(tree.listsNothing).toBe(false);
+    expect(tree.undrawn).toEqual([]);
+    expect(projectMatesOf(tree, "app")).toBeUndefined();
+    const complete = treeOf(
+      pending,
+      [],
+      [
+        {
+          kind: "delivery",
+          via: "hq-stream",
+          scopes: generations,
+          reset: false,
+          rows: empty.filter((row) => row.family === missing),
+          removals: [],
+        },
+      ],
+    );
+    expect(complete.listsNothing).toBe(true);
+    expect(projectMatesOf(complete, "app")).toEqual([]);
+  }
+});
+
+// witness: packages/client-runtime/src/data/projections/menuTree.ts | structure?.operation?.kind === "app_deletion" → false
+it("PJ155: The menu keeps a group for a visible member, a hidden environment or a deletion that HQ still shows; breaks: a project whose Mates were deleted stays in the menu as No Mate yet, or a project whose deletion stopped leaves the menu with its failure.", () => {
   const setupOnly = (structure: object) => app("A", "2026-10-04T00:00:00.000Z", [], [], structure);
   const stage = placed("stage", "C", "2026-10-02T00:00:00.000Z");
   const tree = treeOf([
@@ -525,8 +606,8 @@ it("PJ122: HQ listing nothing for the person is their first run, and it moves on
   expect(MENU_LOADING.listsNothing).toBe(false);
 });
 
-// witness: packages/client-runtime/src/data/projections/menuTree.ts | groups.length === 0 && → apps.length === 0 &&
-it("PJ174: An organization whose applications the tree draws none of is the person's first run, Platform projects or none, and a placement, an open birth, a hidden environment, a deletion HQ still shows or a list of applications not read whole makes it none; breaks: a person whose only project holds nothing finds an empty Overview with nothing to create, or the first run hides the menu of a person who has a Chief or a Mate on its way", () => {
+// witness: packages/client-runtime/src/data/projections/menuTree.ts | membership.every((app) => app.word === "empty") → membership.length === 0
+it("PJ174: An organization with only empty applications starts at first run even with Platform projects. A placement, birth, hidden environment, deletion or partial list rules it out; breaks: a person whose only project holds nothing finds an empty Overview with nothing to create, or the first run hides the menu of a person who has a Chief or a Mate on its way", () => {
   const empty = app("kept", "2026-10-01T00:00:00.000Z");
   const holding = (structure: object) => app("kept", "2026-10-01T00:00:00.000Z", [], [], structure);
   const platform = [{ id: "platform-project" }];
