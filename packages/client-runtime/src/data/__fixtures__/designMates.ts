@@ -88,8 +88,9 @@ export function designMates(
       const done = fileNow(file, project.get(file) ?? null, own).file;
       if (done === null) continue;
       const was = before.get(file);
-      // The steps the text folds, said beside it as a Mate says them.
-      const holds = holdsSaid(own);
+      // The steps the text folds, and those of the file it let go, said beside it as a Mate says them.
+      const gone = [...(letGo.get(seat)?.values() ?? [])].filter((step) => step.file === file);
+      const holds = holdsSaid(own, new Map(), [], gone);
       next.set(
         file,
         was?.text === done.text && JSON.stringify(was.holds) === JSON.stringify(holds)
