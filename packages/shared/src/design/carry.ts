@@ -62,8 +62,11 @@ export interface CarriedLook {
   readonly utilities: ReadonlyArray<{ readonly name: string; readonly text: string }>;
   /** Its components, with those they use. */
   readonly parts: ReadonlyArray<{ readonly file: string; readonly text: string }>;
-  /** Per property, the class it inherited where it was copied; null: the page's own. */
-  readonly inherited: Readonly<Record<InheritedProperty, string | null>>;
+  /**
+   * Per property, the class it inherited where it was copied; null: the page's own; absent: it
+   * sets it itself.
+   */
+  readonly inherited: Readonly<Partial<Record<InheritedProperty, string | null>>>;
 }
 
 const classesIn = (text: string): ReadonlyArray<string> =>
@@ -95,11 +98,47 @@ const partsUsed = (text: string): ReadonlyArray<string> =>
  * Per inherited property, the class the nearest element around sets it by (`around`: their class
  * lists, the nearest first), unless the piece's own `own` classes set it; null where none does.
  */
+/**
+ * What a theme's page rules (`body`, `html`, `:root`, also in `@layer base`) give every element,
+ * as the class that says the same where one does: `font-family: var(--font-body)` is `font-body`.
+ */
+export const pageRulesOf = (theme: string | null): Partial<Record<InheritedProperty, string>> => {
+  const rules = [
+    ...(theme ?? "").matchAll(/(?:^|[\s,}])(?:body|html|:root)\s*(?:,[^{]*)?\{([^{}]*)\}/gu),
+  ].map(([, body]) => body!);
+  const found: Partial<Record<InheritedProperty, string>> = {};
+  const token = (value: string) => /^var\(\s*--([\w-]+)\s*\)$/u.exec(value)?.[1] ?? null;
+  const arbitrary = (value: string) => value.trim().replace(/\s+/gu, "_");
+  for (const body of rules)
+    for (const [, property, raw] of body.matchAll(/([\w-]+)\s*:\s*([^;]+)/gu)) {
+      const value = raw!.trim();
+      const named = token(value);
+      const of = (prefix: string, typed: string) =>
+        named?.startsWith(prefix) === true
+          ? named.slice(prefix.length)
+          : `[${typed}${arbitrary(value)}]`;
+      if (property === "font-family") found.family = `font-${of("font-", "family-name:")}`;
+      else if (property === "color") found.color = `text-${of("color-", "color:")}`;
+      else if (property === "font-size") found.size = `text-${of("text-", "length:")}`;
+      else if (property === "line-height") found.leading = `leading-${of("leading-", "")}`;
+      else if (property === "letter-spacing") found.tracking = `tracking-${of("tracking-", "")}`;
+      else if (property === "font-weight") found.weight = `font-${of("font-weight-", "")}`;
+      else if (property === "text-align") found.align = `text-${value}`;
+    }
+  return found;
+};
+
+/**
+ * Per inherited property, the class the nearest element around sets it by (`around`: their class
+ * lists, the nearest first), else what the theme's page rules give (`pageRulesOf`); null for the
+ * page's own. A property the piece's own classes (`own`) set is left out: it keeps its own.
+ */
 export const inheritedOf = (
   around: ReadonlyArray<ReadonlyArray<string>>,
   own: ReadonlyArray<string>,
   theme: string | null,
-): Record<InheritedProperty, string | null> => {
+): Partial<Record<InheritedProperty, string | null>> => {
+  const page = pageRulesOf(theme);
   const classes = tailwindClasses(theme);
   const sets = (token: string, property: InheritedProperty) =>
     splitVariants(token).variants === "" &&
@@ -107,15 +146,15 @@ export const inheritedOf = (
     // A text style says the size, and with it its own line, spacing and weight.
     (property !== "color" || !classes.textStyles.has(utilityOf(token)));
   return Object.fromEntries(
-    INHERITED.map((property) => {
-      if (own.some((token) => sets(token, property))) return [property, null];
+    INHERITED.flatMap((property) => {
+      if (own.some((token) => sets(token, property))) return [];
       for (const list of around) {
         const found = list.findLast((token) => sets(token, property));
-        if (found !== undefined) return [property, found];
+        if (found !== undefined) return [[property, found]];
       }
-      return [property, null];
+      return [[property, page[property] ?? null]];
     }),
-  ) as Record<InheritedProperty, string | null>;
+  );
 };
 
 /** A theme's variable by name, with Tailwind's own (`defaults`) where the theme says none. */
@@ -161,7 +200,9 @@ export const carryLook = (input: {
   const named = [
     input.markup,
     ...parts.map((part) => part.text),
-    ...Object.values(inherited).flatMap((one) => (one === null ? [] : [` class="${one}"`])),
+    ...Object.values(inherited).flatMap((one) =>
+      typeof one === "string" ? [` class="${one}"`] : [],
+    ),
   ];
   const utilities = [...new Set(named.flatMap((text) => classesIn(text).map(utilityOf)))].flatMap(
     (name) => {
@@ -283,7 +324,7 @@ export const landLook = (
     readonly theme: string | null;
     readonly parts: ReadonlyMap<string, string>;
     readonly defaults: string;
-    readonly inherited: Readonly<Record<InheritedProperty, string | null>>;
+    readonly inherited: Readonly<Partial<Record<InheritedProperty, string | null>>>;
   },
 ): LandedLook => {
   const known = tokensOf(target.theme, target.defaults);
@@ -383,7 +424,8 @@ export const landLook = (
   }
   // What it inherited there and would inherit otherwise here goes onto its roots.
   const inherited = INHERITED.flatMap((property) => {
-    const was = look.inherited[property];
+    if (!(property in look.inherited)) return [];
+    const was = look.inherited[property] ?? null;
     const as = was === null ? PAGE_DEFAULT[property] : written(` class="${was}"`).slice(8, -1);
     const here = target.inherited[property] ?? PAGE_DEFAULT[property];
     return as === here ? [] : [as];

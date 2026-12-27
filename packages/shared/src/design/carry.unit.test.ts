@@ -99,4 +99,27 @@ it("DSG-CARRYINHERITED: What a piece inherited where it was copied (its face, co
   );
   const alike = landed(SOURCE_THEME, SOURCE_PARTS, look, [["text-ink", "font-body"]]);
   expect(alike.markup(PIECE)).toBe(PIECE);
+  // What the piece sets itself (its own text-lg) it keeps, whatever it lands in.
+  const small = landed(SOURCE_THEME, SOURCE_PARTS, look, [["font-body", "text-ink", "text-sm"]]);
+  expect(small.markup(PIECE)).toBe(PIECE);
+});
+
+// witness: packages/shared/src/design/carry.ts |       return [[property, page[property] ?? null]]; →       return [[property, null]];
+it("DSG-CARRYPAGERULE: What a theme's page rule gives every element (body { font-family: var(--font-body) }, html, :root, @layer base) is inherited as the class that says the same, and a piece pasted where the page says otherwise takes it onto its root; breaks: a heading from a design whose theme sets the body's face lands in another in that design's face", () => {
+  const theme = `${SOURCE_THEME}\nbody {\n  font-family: var(--font-body);\n  color: var(--color-ink);\n}\n`;
+  const look = carryLook({
+    markup: PIECE,
+    theme,
+    parts: SOURCE_PARTS,
+    defaults: DEFAULTS,
+    around: [],
+    own: ["rounded-lg", "bg-brand", "text-lg"],
+  });
+  expect([look.inherited.family, look.inherited.color]).toEqual(["font-body", "text-ink"]);
+  const there = landed(SOURCE_THEME, SOURCE_PARTS, look);
+  expect(there.markup(PIECE)).toBe(
+    PIECE.replace('class="rounded-lg', 'class="font-body text-ink rounded-lg'),
+  );
+  const same = landed(theme, SOURCE_PARTS, look);
+  expect(same.markup(PIECE)).toBe(PIECE);
 });
