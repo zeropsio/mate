@@ -1,7 +1,6 @@
 /**
- * An import opened under its bar: a plain line per service it creates — its
- * state's mark, its name, its state or, failed, why — never a tile, and never
- * "Failed." alone (`operationBar.logic`). A failed service the tool's result
+ * An import opened under its bar: a row per service it creates — its state's
+ * mark, its name, its state and, failed, why under it — never "Failed." alone (`operationBar.logic`). A failed service the tool's result
  * gave no reason for takes the platform's, off the project's processes, read
  * only while one is wanted.
  */
@@ -11,8 +10,11 @@ import { useMemo } from "react";
 
 import { useProjectActivity } from "../../zerops/activity/useProjectActivity";
 import { useZeropsTopology } from "../../zerops/useZeropsFeeds";
-import { DetailRow } from "./DetailRow";
-import { importLines, operationLineWord, processReasons } from "./operationBar.logic";
+import { BatchServiceRows, type BatchServiceRow } from "../zerops/operation/BatchServiceRows";
+import { importLines, operationLineRow, processReasons } from "./operationBar.logic";
+
+/** An import says no steps of a service it creates. */
+const NO_STEPS: BatchServiceRow["steps"] = [];
 
 export function ImportDetail({
   operation,
@@ -33,20 +35,9 @@ export function ImportDetail({
     return importLines(operation, processReasons(processes, serviceIds, operation.processIds));
   }, [operation, processes, told, topology, wanting]);
   return (
-    <ul className="grid gap-px" data-operation-lines>
-      {lines.map((line) => {
-        const { tone, word } = operationLineWord(line);
-        return (
-          <DetailRow
-            key={line.host}
-            long="word"
-            time={null}
-            title={line.host}
-            tone={tone}
-            word={word}
-          />
-        );
-      })}
-    </ul>
+    <BatchServiceRows
+      aria-label="Each service"
+      services={lines.map((line) => ({ ...operationLineRow(line), steps: NO_STEPS }))}
+    />
   );
 }

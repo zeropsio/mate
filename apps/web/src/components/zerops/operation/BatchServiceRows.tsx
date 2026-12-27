@@ -1,5 +1,5 @@
 /**
- * A batch deploy's services: one row each, in the order its call named them, every row the same
+ * A batch deploy's services, an import's, a stand-up's: one row each, in the order its call named them, every row the same
  * anatomy and its columns aligned down the list, so it reads the same with two services or ten —
  * the service's mark (`StepGlyph`), its name in a column as wide as the batch's longest name, what
  * it does now in plain words ("Waiting", the step under way, "Deployed", "Failed at Build"), the
@@ -45,6 +45,8 @@ export interface BatchServiceRow {
   readonly reason?: string;
   /** The way to this service's own build log, on its row. */
   readonly log?: ReactNode;
+  /** How long it took or takes, where no step of it says. */
+  readonly time?: ReactNode;
 }
 
 const GLYPH: Readonly<Record<BatchServiceRow["state"], StepGlyphState>> = {
@@ -152,7 +154,7 @@ function ServiceRow({ service }: { readonly service: BatchServiceRow }) {
   const glyph: StepGlyphState = service.calculating === true ? "running" : GLYPH[service.state];
   const words = wordsOf(service);
   const progress = progressOf(service);
-  const time = timeOf(service);
+  const time = service.time ?? timeOf(service);
   const broke = service.steps.find((step) => step.state === "failed");
   const reason =
     service.reason === undefined ? undefined : <FailedBecause reason={service.reason} />;
@@ -186,7 +188,7 @@ function ServiceRow({ service }: { readonly service: BatchServiceRow }) {
         >
           {words}
           {/* A step's name alone does not say it runs: this, for a reader without the mark. */}
-          {service.state === "running" ? (
+          {service.state === "running" && words !== service.stateLabel ? (
             <span className="sr-only"> · {service.stateLabel}</span>
           ) : null}
         </Swap>
@@ -201,7 +203,7 @@ function ServiceRow({ service }: { readonly service: BatchServiceRow }) {
         {service.log}
       </span>
       <span
-        className="text-line text-muted-foreground leading-5 tabular-nums in-data-run-line-detail:pe-5"
+        className="text-line text-muted-foreground leading-5 tabular-nums"
         data-zerops-batch-service-time
       >
         {time}

@@ -18,8 +18,8 @@ import {
   type ZeropsOperationPhase,
   type ZeropsOperationStep,
 } from "@t3tools/client-runtime/zerops/model";
-import type { ServiceStatusToneId } from "@t3tools/shared/brand";
 
+import type { BatchServiceRow } from "../zerops/operation/BatchServiceRows";
 import { drawnSteps } from "../zerops/operation/drawnSteps";
 
 /**
@@ -109,23 +109,22 @@ export function settledOperationWords(
   return failed === lines.length ? "Failed" : `${failed} of ${lines.length} failed`;
 }
 
-const LINE_WORD: Record<
-  OperationLineState,
-  { readonly tone: ServiceStatusToneId; readonly word: string }
-> = {
-  waits: { tone: "off", word: "Queued" },
-  building: { tone: "busy", word: "Creating" },
-  up: { tone: "ok", word: "Created" },
-  failed: { tone: "failed", word: "Failed" },
+const LINE_ROW: Record<OperationLineState, Pick<BatchServiceRow, "state" | "stateLabel">> = {
+  waits: { state: "waiting", stateLabel: "Queued" },
+  building: { state: "running", stateLabel: "Creating" },
+  up: { state: "done", stateLabel: "Created" },
+  failed: { state: "failed", stateLabel: "Failed" },
 };
 
-/** A service's line, opened: its state's mark and word — failed, the reason when known. */
-export function operationLineWord(line: OperationLine): {
-  readonly tone: ServiceStatusToneId;
-  readonly word: string;
-} {
-  const { tone, word } = LINE_WORD[line.state];
-  return { tone, word: line.state === "failed" ? (line.reason ?? word) : word };
+/** An import's service as its row says it, as a batch deploy's (`BatchServiceRows`). */
+export function operationLineRow(
+  line: OperationLine,
+): Pick<BatchServiceRow, "name" | "state" | "stateLabel" | "reason"> {
+  return {
+    ...LINE_ROW[line.state],
+    name: line.host,
+    ...(line.reason === undefined ? {} : { reason: line.reason }),
+  };
 }
 
 /**

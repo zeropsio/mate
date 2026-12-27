@@ -7,27 +7,25 @@ import type { ZeropsOperation } from "@t3tools/client-runtime/zerops/model";
 import type { EnvironmentId } from "@t3tools/contracts";
 
 import { useStandupReading } from "../../zerops/activity/useStandupReading";
-import { DetailRow, spanOf } from "./DetailRow";
+import { BatchServiceRows, type BatchServiceRow } from "../zerops/operation/BatchServiceRows";
+import { spanOf } from "./DetailRow";
 import { standupRow } from "./standupBar.logic";
+
+/** Its report says no steps of a service's build. */
+const NO_STEPS: BatchServiceRow["steps"] = [];
 
 function StandupRows({ reading }: { readonly reading: StandupReading | null }) {
   if (reading === null) return null;
   return (
-    <ul className="grid gap-px">
-      {reading.rows.map((row) => {
-        const { tone, word } = standupRow(row);
-        return (
-          <DetailRow
-            key={row.hostname}
-            long={row.state === "failed" ? "word" : "title"}
-            time={row.startedAt === undefined ? null : spanOf(row.startedAt, row.endedAt ?? null)}
-            title={row.hostname}
-            tone={tone}
-            word={word}
-          />
-        );
-      })}
-    </ul>
+    <BatchServiceRows
+      aria-label="Each service"
+      services={reading.rows.map((row) => ({
+        ...standupRow(row),
+        name: row.hostname,
+        steps: NO_STEPS,
+        time: row.startedAt === undefined ? null : spanOf(row.startedAt, row.endedAt ?? null),
+      }))}
+    />
   );
 }
 

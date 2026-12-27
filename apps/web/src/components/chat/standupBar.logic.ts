@@ -10,8 +10,7 @@ import type {
   StandupReading,
   StandupServiceRow,
 } from "@t3tools/client-runtime/zerops/activity/standupReading";
-import type { ServiceStatusToneId } from "@t3tools/shared/brand";
-
+import type { BatchServiceRow } from "../zerops/operation/BatchServiceRows";
 import type { RowMark } from "./operationBar.logic";
 
 export interface StandupLineModel {
@@ -59,31 +58,30 @@ export function standupLine(reading: StandupReading | null): StandupLineModel {
   };
 }
 
-const ROW: Record<
-  StandupServiceRow["state"],
-  { readonly tone: ServiceStatusToneId; readonly word: string }
-> = {
-  waits: { tone: "off", word: "Queued" },
-  building: { tone: "busy", word: "Building" },
-  up: { tone: "ok", word: "Up" },
-  failed: { tone: "failed", word: "Failed" },
-  unchecked: { tone: "off", word: "Not checked" },
+const ROW: Record<StandupServiceRow["state"], Pick<BatchServiceRow, "state" | "stateLabel">> = {
+  waits: { state: "waiting", stateLabel: "Queued" },
+  building: { state: "running", stateLabel: "Building" },
+  up: { state: "done", stateLabel: "Up" },
+  failed: { state: "failed", stateLabel: "Failed" },
+  unchecked: { state: "waiting", stateLabel: "Not checked" },
 };
 
 /**
- * A service under the opened bar: its state's dot and word — a build that
- * runs, its step; one held back, what it waits on; one that failed, why —
- * the platform's reason — else that its build failed.
+ * A service of a stand-up as its row says it, as a batch deploy's (`BatchServiceRows`): a build
+ * that runs, its step; one held back, what it waits on; one that failed, the platform's reason
+ * under it.
  */
-export function standupRow(row: StandupServiceRow): {
-  readonly tone: ServiceStatusToneId;
-  readonly word: string;
-} {
-  const { tone, word } = ROW[row.state];
-  if (row.state === "building") return { tone, word: row.sentence ?? word };
-  if (row.state === "waits" && row.note !== undefined) return { tone, word: `Waits: ${row.note}` };
-  if (row.state === "failed") {
-    return { tone, word: row.reason ?? (row.startedAt === undefined ? word : "Build failed") };
-  }
-  return { tone, word };
+export function standupRow(
+  row: StandupServiceRow,
+): Pick<BatchServiceRow, "state" | "stateLabel" | "reason"> {
+  const { state, stateLabel } = ROW[row.state];
+  if (row.state === "building") return { state, stateLabel: row.sentence ?? stateLabel };
+  if (row.state === "waits" && row.note !== undefined)
+    return { state, stateLabel: `Waits: ${row.note}` };
+  if (row.state !== "failed") return { state, stateLabel };
+  return {
+    state,
+    stateLabel: row.startedAt === undefined ? stateLabel : "Build failed",
+    ...(row.reason === undefined ? {} : { reason: row.reason }),
+  };
 }
