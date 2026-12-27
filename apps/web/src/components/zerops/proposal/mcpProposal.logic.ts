@@ -19,6 +19,7 @@ import {
 } from "@t3tools/contracts";
 import { listWords, oneOrMany } from "@t3tools/shared/listWords";
 import {
+  connectedAgents,
   type McpServerFinishedInput,
   mcpServerFinished,
 } from "@t3tools/client-runtime/zerops/mcpFinished";
@@ -51,7 +52,11 @@ export type McpProposalStatus =
   | { readonly kind: "connecting" }
   /** `signer`: the login the Mate says waits; `null` where it says no login's own. */
   | { readonly kind: "needs-sign-in"; readonly agent: string; readonly signer: McpSigner | null }
-  | { readonly kind: "connected"; readonly tools: number; readonly agents: ReadonlyArray<string> }
+  | {
+      readonly kind: "connected";
+      readonly tools: number | undefined;
+      readonly agents: ReadonlyArray<string>;
+    }
   /**
    * Added and finished for the agents that have it, none of them saying it is connected yet;
    * `unreported`: the agent, where it signs in but reports no state, so nobody can say it did.
@@ -139,10 +144,6 @@ function entryOf(proposal: McpProposal, list: McpServersList): McpServerEntry | 
   return list.servers.find((server) => server.name === proposal.params.server.name);
 }
 
-function toolCount(agents: ReadonlyArray<McpServerAgent>, agent: McpServerAgent): number {
-  return agent.tools?.length ?? Math.max(0, ...agents.map((each) => each.tools?.length ?? 0));
-}
-
 /**
  * How the server stands: an agent the Mate says waits for a sign-in first, the conversation's
  * before the others; else for the conversation's agent, or the most telling agent's state.
@@ -163,7 +164,6 @@ function listedStatus(
     TELLING.map((state) => entry.agents.find((each) => each.state === state)).find(
       (each) => each !== undefined,
     );
-  const agents = entry.agents.map((each) => agentName(each.driver));
   const who = agent === undefined ? null : agentName(agent.driver);
   // Added with no state that says it connected: finished; else a sign-in no session of the agent
   // can open yet, where the Mate says none runs; else it runs and hasn't said, or the Mate can't
@@ -179,7 +179,7 @@ function listedStatus(
     if (finished) {
       return {
         kind: "set-up",
-        agents,
+        agents: entry.agents.map((each) => agentName(each.driver)),
         unreported: agent?.reportsState === false && signsInAuth(auth) ? who : null,
       };
     }
@@ -188,8 +188,14 @@ function listedStatus(
   };
   if (agent === undefined) return added();
   switch (agent.state) {
-    case "connected":
-      return { kind: "connected", tools: toolCount(entry.agents, agent), agents };
+    case "connected": {
+      const connected = connectedAgents(entry);
+      return {
+        kind: "connected",
+        tools: connected.toolCount,
+        agents: connected.drivers.map(agentName),
+      };
+    }
     case "connecting":
       return { kind: "connecting" };
     case "needs-auth":
@@ -427,7 +433,11 @@ function outcomeOf(
     case "connected":
       return {
         tone: "done",
-        words: `${title} is connected for ${listWords(status.agents)} · ${String(status.tools)} ${oneOrMany(status.tools, "tool", "tools")}`,
+        words:
+          `${title} is connected for ${listWords(status.agents)}` +
+          (status.tools === undefined
+            ? ""
+            : ` · ${String(status.tools)} ${oneOrMany(status.tools, "tool", "tools")}`),
       };
     case "set-up":
       return {

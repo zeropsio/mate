@@ -14,6 +14,7 @@
  * to sign in whichever login needs it; a Mate that doesn't say gets the
  * conversation's agent's sign-in alone.
  */
+import { connectedAgents } from "@t3tools/client-runtime/zerops/mcpFinished";
 import { oneOrMany } from "@t3tools/shared/listWords";
 import { mcpCredentialRefused } from "@t3tools/shared/mcpCredential";
 import {
@@ -449,7 +450,7 @@ export function mcpTileInitials(name: string): string {
 
 function rowRight(input: {
   readonly state: McpRowState;
-  readonly toolCount: number;
+  readonly toolCount: number | undefined;
   readonly error: string | undefined;
   readonly byHeaders: boolean;
   readonly signIn: McpServerRow["actions"]["signIn"];
@@ -467,7 +468,7 @@ function rowRight(input: {
       return {
         kind: "state",
         words:
-          input.toolCount === 0
+          input.toolCount === undefined || input.toolCount === 0
             ? "Ready"
             : `${String(input.toolCount)} ${oneOrMany(input.toolCount, "tool", "tools")}`,
         tone: "ok",
@@ -553,10 +554,7 @@ function buildRow(
               state === "configured"
               ? { kind: "quiet", text: unreportedNote(entry, driver) }
               : null;
-  const toolSource =
-    agent?.tools !== undefined && agent.tools.length > 0
-      ? agent.tools
-      : (entry.agents.find((candidate) => (candidate.tools?.length ?? 0) > 0)?.tools ?? []);
+  const toolSource = entry.agents.find((candidate) => candidate.tools !== undefined)?.tools ?? [];
   const enabled =
     state === "absent"
       ? entry.agents.some((candidate) => candidate.state !== "disabled")
@@ -611,7 +609,7 @@ function buildRow(
         : null;
   const right = rowRight({
     state,
-    toolCount: toolSource.length,
+    toolCount: connectedAgents(entry).toolCount,
     error: agent?.error?.trim() || undefined,
     byHeaders: writable && byHeaders,
     signIn,

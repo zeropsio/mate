@@ -22,7 +22,7 @@
  * @module mcpReady
  */
 import { fitContextLine } from "@t3tools/client-runtime/data/agentContext";
-import { mcpServerFinished } from "@t3tools/client-runtime/zerops/mcpFinished";
+import { connectedAgents, mcpServerFinished } from "@t3tools/client-runtime/zerops/mcpFinished";
 import { readZeropsProposal } from "@t3tools/client-runtime/zerops/model";
 import {
   CommandId,
@@ -123,13 +123,11 @@ function mcpReadyNote(entry: McpServerEntry, title: string): string {
     if (group) group.who.push(agentName(each.driver));
     else groups.push({ key, state: each.state, error, who: [agentName(each.driver)] });
   }
-  const connected = entry.agents.find((each) => each.state === "connected");
-  const tools =
-    connected === undefined
-      ? 0
-      : (connected.tools?.length ??
-        Math.max(0, ...entry.agents.map((each) => each.tools?.length ?? 0)));
-  const toolsWords = tools > 0 ? `, ${String(tools)} ${oneOrMany(tools, "tool", "tools")}` : "";
+  const tools = connectedAgents(entry).toolCount;
+  const toolsWords =
+    tools !== undefined && tools > 0
+      ? `, ${String(tools)} ${oneOrMany(tools, "tool", "tools")}`
+      : "";
   const phrases = groups.map(
     (group) =>
       NOTE_PHRASE[group.state](listWords(group.who)) +

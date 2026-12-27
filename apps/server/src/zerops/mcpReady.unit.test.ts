@@ -236,6 +236,37 @@ it.effect(
     }),
 );
 
+// witness: apps/server/src/zerops/mcp/mcpReady.ts | const tools = connectedAgents(entry).toolCount; → const tools = entry.agents[0]?.tools?.length;
+it.effect(
+  "RH-MCPCOUNT: The conversation hears the connected agent's tool count even when another agent comes first; breaks: the note loses the count",
+  () =>
+    Effect.gen(function* () {
+      const { engine, wakes } = engineOf({
+        calls: [{ conversationId: mine, resultText: proposed(CARD, "linear") }],
+        agents: { [mine]: agentOf("codex") },
+      });
+      const agents: McpServerAgent[] = [
+        { driver: ProviderDriverKind.make("claudeAgent"), state: "configured" },
+        {
+          driver: ProviderDriverKind.make("codex"),
+          state: "connected",
+          tools: [{ name: "search" }],
+        },
+      ];
+      const ready = yield* makeMcpReady({
+        engine,
+        adds: yield* waitingFor(CARD, "linear"),
+        list: () => Effect.succeed(listed("linear", agents)),
+        started: () => Effect.void,
+      });
+      yield* ready.added(CARD);
+      assert.deepStrictEqual(
+        wakes.map((wake) => wake.text),
+        ["Linear (MCP server `linear`, 1 tool): added for Claude; connected for Codex."],
+      );
+    }),
+);
+
 type LinearAuth = "oauth" | "header";
 
 /** A Mate whose agent is to use Linear, over a disk that outlives each of its runs. */

@@ -1,7 +1,7 @@
 import { type McpServersList, ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
 
-import { mcpProposalStands } from "../mcp/McpServers.logic";
+import { buildMcpRows, mcpProposalStands } from "../mcp/McpServers.logic";
 import {
   mcpAddedInPart,
   mcpAskFace,
@@ -321,4 +321,58 @@ it("MN-MCPADDTOOLS: The Tools view shows a proposal as the Mate's own record of 
     mcpProposalStands(LINEAR.id, "failed", LIST, true),
     mcpProposalStands(LINEAR.id, "declined", list("failed"), true),
   ]).toEqual(["ended", "failed", "adding", "failed", "adding", "proposed", "failed", "ended"]);
+});
+
+// witness: packages/client-runtime/src/zerops/mcpFinished.ts | agents.map((agent) => agent.driver) → entry.agents.map((agent) => agent.driver)
+it("MN-MCPCONNECTED: The MCP card names only the connected agent in either order; breaks: a configured agent appears connected too", () => {
+  const driver = ProviderDriverKind.make("codex");
+  const connected = { driver, state: "connected" as const, tools: [{ name: "search" }] };
+  const configured = { driver: CLAUDE, state: "configured" as const };
+  for (const agents of [
+    [connected, configured],
+    [configured, connected],
+  ]) {
+    const list = {
+      agents: agents.map((agent) => agent.driver),
+      servers: LIST.servers.map((server) => ({ ...server, agents })),
+    };
+    for (const stage of ["running", "unseen", "done"] as const) {
+      expect(card(FLORA, stage, list, driver).state).toMatchObject({
+        words: "FLORA is connected for Codex · 1 tool",
+      });
+    }
+  }
+});
+
+// witness: apps/web/src/components/zerops/proposal/mcpProposal.logic.ts | tools: connected.toolCount, → tools: connected.toolCount ?? 0,
+it("MN-MCPTOOLCOUNT: The MCP card distinguishes an unreported tool list from an empty one; breaks: OpenCode appears to have zero tools", () => {
+  for (const [driver, report, words] of [
+    ["opencode", {}, "FLORA is connected for OpenCode"],
+    ["codex", { tools: [] }, "FLORA is connected for Codex · 0 tools"],
+  ] as const) {
+    const kind = ProviderDriverKind.make(driver);
+    const agents = [{ driver: kind, state: "connected" as const, ...report }];
+    const list = {
+      agents: [kind],
+      servers: LIST.servers.map((server) => ({ ...server, agents })),
+    };
+    expect(card(FLORA, "done", list, kind).state).toMatchObject({ words });
+  }
+});
+
+// witness: apps/web/src/components/mcp/McpServers.logic.ts | toolCount: connectedAgents(entry).toolCount, → toolCount: entry.agents[0]?.tools?.length,
+it("MN-MCPMARKS: Tools shows the connected agent's count even when another agent comes first; breaks: the row loses the tool count", () => {
+  const driver = ProviderDriverKind.make("codex");
+  const agents = [
+    { driver: CLAUDE, state: "configured" as const },
+    { driver, state: "connected" as const, tools: [{ name: "search" }] },
+  ];
+  const list = {
+    agents: [CLAUDE, driver],
+    servers: LIST.servers.map((server) => ({ ...server, agents })),
+  };
+  expect(buildMcpRows(list, driver, true)[0]).toMatchObject({
+    right: { words: "1 tool" },
+    marks: [{ label: "Codex: connected" }, { label: "Claude: set up" }],
+  });
 });

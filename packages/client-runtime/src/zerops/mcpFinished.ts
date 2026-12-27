@@ -3,7 +3,12 @@
  * before that agent can use the server. The card's sign-in step and the Mate's note to the
  * conversation that proposed it read this one answer.
  */
-import type { McpLoginSignIn, McpServerState } from "@t3tools/contracts";
+import type {
+  McpLoginSignIn,
+  McpServerEntry,
+  McpServerState,
+  ProviderDriverKind,
+} from "@t3tools/contracts";
 
 import type { ZeropsMcpAuthKind } from "./model/proposal.ts";
 
@@ -34,4 +39,22 @@ export function mcpServerFinished(input: McpServerFinishedInput): boolean {
   return (
     input.state === "connected" || input.state === "connecting" || input.state === "configured"
   );
+}
+
+const read = Symbol();
+
+interface McpConnections {
+  readonly [read]: true;
+  readonly drivers: ReadonlyArray<ProviderDriverKind>;
+  readonly toolCount: number | undefined;
+}
+
+export function connectedAgents(entry: McpServerEntry): McpConnections {
+  const agents = entry.agents.filter((agent) => agent.state === "connected");
+  // Only the conversation's session reports live state and tools.
+  return {
+    [read]: true,
+    drivers: agents.map((agent) => agent.driver),
+    toolCount: agents[0]?.tools?.length,
+  };
 }
