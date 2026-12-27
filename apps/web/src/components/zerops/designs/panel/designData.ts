@@ -80,17 +80,23 @@ export function useDesignList(environmentId: EnvironmentId): StandingDesignList 
   );
 }
 
+type KnownSave = Extract<ReturnType<typeof useSavedDesign>, { readonly state: "known" }>;
+
 /**
- * What HQ's save showed stands until the Mate's own read takes over: once shown for `key`, held
- * while `waiting`, so the link coming up before the Mate's read answers never drops it to a spinner.
+ * The last save of HQ's that was read whole for `key`, while `waiting` for the Mate's own read. It
+ * stands until that read takes over: the link coming up, HQ answering anew or a newer save that is
+ * still being read never takes the pages off the canvas.
  */
-function useHeldWhile(
+function useStandingSave(
   key: string,
   waiting: boolean,
-): { readonly holds: boolean; readonly hold: () => void } {
-  const [held, setHeld] = useState<string | null>(null);
-  if (!waiting && held === key) setHeld(null);
-  return { holds: waiting && held === key, hold: () => (held === key ? undefined : setHeld(key)) };
+): { readonly save: KnownSave | null; readonly hold: (save: KnownSave) => void } {
+  const [held, setHeld] = useState<{ readonly key: string; readonly save: KnownSave } | null>(null);
+  if (!waiting && held?.key === key) setHeld(null);
+  return {
+    save: waiting && held?.key === key ? held.save : null,
+    hold: (save) => (held?.key === key && held.save === save ? undefined : setHeld({ key, save })),
+  };
 }
 
 /** A design's files as they stand, read where a person sees its names; empty while they are read. */
@@ -255,25 +261,27 @@ function useStandingDesign(
   codeFolder: string | null = null,
 ): { readonly read: DesignRead; readonly saved: NonNullable<DesignSource["saved"]> | null } {
   const read = useDesign(environmentId, path, thread, codeFolder);
-  const held = useHeldWhile(`${environmentId}\n${path ?? ""}`, read.state === "reading");
+  const held = useStandingSave(`${environmentId}\n${path ?? ""}`, read.state === "reading");
   // A design the Mate has not brought in yet is brought in first; what HQ holds of it shows meanwhile.
   const bringing = designStillComing(useDesigns(environmentId), path);
   const wanted =
     path !== null &&
     read.state === "reading" &&
     mate.readable &&
-    (mate.away || held.holds || bringing);
+    (mate.away || held.save !== null || bringing);
   const fromHq = useSavedDesign(mate.appId, path, wanted);
-  if (wanted && fromHq.state === "known") held.hold();
+  const known = wanted && fromHq.state === "known" ? fromHq : null;
+  if (known !== null) held.hold(known);
+  const stands = known ?? held.save;
   return useMemo(() => {
+    if (stands !== null)
+      return {
+        read: { ...read, state: "saved", files: stands.files, assets: stands.assets },
+        saved: "read",
+      };
     if (!wanted) return { read, saved: null };
-    if (fromHq.state !== "known")
-      return { read, saved: fromHq.state === "reading" ? "reading" : "none" };
-    return {
-      read: { ...read, state: "saved", files: fromHq.files, assets: fromHq.assets },
-      saved: "read",
-    };
-  }, [fromHq, read, wanted]);
+    return { read, saved: fromHq.state === "reading" ? "reading" : "none" };
+  }, [fromHq.state, read, stands, wanted]);
 }
 
 /**
