@@ -145,9 +145,6 @@ export function rowGap(
   if (row.kind === "crew-card" && !isPersonRow(previous))
     return endsInCopyLine(previous) ? "run-after-words" : "part";
   if (opensRun(row)) return isPersonRow(previous) ? "part" : turnAfter(previous);
-  // Where a handed piece stands ends its chapter: a line in the copy line's room under the answer.
-  if (row.kind === "builder-piece" && row.handed === true && endsInCopyLine(previous))
-    return "none";
   // The work a turn began stands under it, as a change's card stands under its answer.
   if (row.kind === "draftless-work" || row.kind === "builder-piece") return "part";
   // A page the Mate published is a part of its turn, as its answer under it is.
