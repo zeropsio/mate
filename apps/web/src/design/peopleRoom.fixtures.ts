@@ -2,7 +2,9 @@
  * The test page's design room: a loop in memory that answers `DesignRoom` as HQ's structure socket
  * does for a web that reads seats (spec/live.md, "Design rooms"): what each seat says is merged
  * member by member and passed to the others at most once a tick, only when someone moved; to each
- * seat every seat but its own; leaving takes it away.
+ * seat every seat but its own; leaving takes it away. A rough room (`rough`) is a bad link: each
+ * word reaches each seat 0 to 80 ms late, one in twenty never, and every three seconds nothing
+ * for 400 ms, then all that waited at once, in order.
  */
 import type { ToldHand } from "@t3tools/shared/design/toldHands";
 
@@ -25,8 +27,19 @@ function mergeHere(was: RoomHere, said: RoomHere): RoomHere {
   return next as RoomHere;
 }
 
-/** HQ passes a room's moves on at most once in this long. */
+/** HQ passes a room's moves on at most once in this long, on its own clock's ticks. */
 const TICK_MS = 50;
+/** A rough room: the most a word is late, how many are lost, how often and how long it stalls. */
+const ROUGH = { lateMs: 80, lost: 1 / 20, stallEveryMs: 3000, stallMs: 400 } as const;
+
+/** A repeatable chance, so every run of the page goes the same way. */
+function chances(seed: number) {
+  let state = seed;
+  return () => {
+    state = (state * 1_103_515_245 + 12_345) % 2_147_483_648;
+    return state / 2_147_483_648;
+  };
+}
 
 /** One person at one Mate: their end of the room, the same for every tab of theirs at it. */
 export interface LoopSeat {
@@ -43,25 +56,48 @@ export interface LoopRoom {
   readonly tellHands: (mate: string, hands: ReadonlyArray<ToldHand>) => void;
 }
 
-export function loopRoom(): LoopRoom {
+/** A seat's ear for the others. */
+interface Ear {
+  readonly seat: LoopSeat;
+  readonly id: string;
+  readonly listener: (seats: ReadonlyArray<RoomSeat>) => void;
+}
+
+export function loopRoom(rough = false): LoopRoom {
   const seats = new Map<string, RoomSeat>();
   const mates = new Map<string, RoomMate>();
-  const ears = new Set<{
-    readonly seat: LoopSeat;
-    readonly id: string;
-    readonly listener: (seats: ReadonlyArray<RoomSeat>) => void;
-  }>();
+  const ears = new Set<Ear>();
   const drawing = new Map<string, RoomMateHands>();
   const handEars = new Set<(mates: ReadonlyArray<RoomMateHands>) => void>();
   let queued: ReturnType<typeof setTimeout> | null = null;
   const others = (id: string) => [...seats.values()].filter((one) => one.id !== id);
+  const chance = chances(11);
+  /** When each seat's ear was last told, in a rough room: a later word never overtakes it. */
+  const toldAt = new Map<Ear, number>();
+  const tellEar = (ear: Ear, seats: ReadonlyArray<RoomSeat>) => {
+    if (!rough) {
+      ear.listener(seats);
+      return;
+    }
+    if (chance() < ROUGH.lost) return;
+    const now = performance.now();
+    const stalled = now % ROUGH.stallEveryMs < ROUGH.stallMs;
+    const at = Math.max(
+      toldAt.get(ear) ?? 0,
+      stalled ? now - (now % ROUGH.stallEveryMs) + ROUGH.stallMs : now + chance() * ROUGH.lateMs,
+    );
+    toldAt.set(ear, at);
+    setTimeout(() => {
+      if (ears.has(ear)) ear.listener(seats);
+    }, at - now);
+  };
   const tell = () => {
     queued = null;
-    for (const ear of ears) ear.listener(others(ear.id));
+    for (const ear of ears) tellEar(ear, others(ear.id));
     for (const ear of handEars) ear([...drawing.values()]);
   };
   const moved = () => {
-    queued ??= setTimeout(tell, TICK_MS);
+    queued ??= setTimeout(tell, TICK_MS - (performance.now() % TICK_MS));
   };
   const mateOf = (mateId: string) => mates.get(mateId) ?? null;
   return {

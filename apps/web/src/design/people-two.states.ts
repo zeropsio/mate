@@ -21,5 +21,10 @@ export default {
       label: "Mira is told a change of hers went, and an undo not taken",
     },
     { id: "rewrite", group: together, label: "Juno's agent writes Home whole every 0.3 s" },
+    {
+      id: "rough",
+      group: together,
+      label: "A bad link: words late, some lost, a stall every 3 s",
+    },
   ],
 } as const;
