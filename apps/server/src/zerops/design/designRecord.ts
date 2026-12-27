@@ -489,6 +489,42 @@ export const lastSaw = (
   return { part: least("part"), whole: least("whole") };
 };
 
+/**
+ * The page `file` this Mate's agent took away during the work that began at `began` (a clearing
+ * generator's rm), where that is the last removal of it: its step and the page as it stood before.
+ * None where she took it away herself, another Mate did, or the removal came before the ask.
+ */
+export const clearedInWork = (
+  record: Pick<DesignRecord, "log" | "mine">,
+  file: string,
+  me: string,
+  began: number,
+):
+  | {
+      readonly step: { readonly seat: string; readonly clock: number };
+      readonly was: string;
+      readonly ids: ReadonlyArray<string>;
+    }
+  | undefined => {
+  const [last] = [
+    ...record.log,
+    // Not saved yet: made since the last save, so within the work where its ask is known.
+    ...record.mine.map((one) => ({ ...one, at: Number.POSITIVE_INFINITY })),
+  ]
+    .filter(({ step }) => step.file === file && step.ops.some((op) => op.op === "drop"))
+    .toSorted((a, b) => b.step.clock - a.step.clock);
+  if (last === undefined || last.by?.kind === "person" || last.step.seat !== me || last.at < began)
+    return undefined;
+  const drop = last.step.ops.find((op) => op.op === "drop");
+  return drop?.op === "drop"
+    ? {
+        step: { seat: last.step.seat, clock: last.step.clock },
+        was: drop.was,
+        ids: drop.ids ?? [],
+      }
+    : undefined;
+};
+
 /** How many conversations' looks at pages a record keeps: the newest. */
 const LOOKS_KEPT = 64;
 
