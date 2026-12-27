@@ -73,6 +73,82 @@ export interface RoomBox extends RoomPoint {
   readonly k: "m" | "d" | "o";
 }
 
+/** CSS values of one element, as a hand changes them (`padding-left`: `"12px"`; null: unset). */
+export type RoomValues = Readonly<Record<string, string | null>>;
+
+/**
+ * What a person changes by hand while they do it (a size, a rotation, a radius, a value or a
+ * colour dragged, arrows pressed): the values of each element of `n` in `v`, in its order, as
+ * they stand at `t` on the hand's clock (the pointer's `t`). `q`: the values just before, from
+ * the newest back, each as ms earlier and its values. `e`: dragged, so the values between two
+ * are passed through; absent: pressed, one step each. `l`: let go into a change, which the
+ * others' pages take over; taken away without it, it was broken off. A picture, never a change.
+ */
+export interface RoomLook extends RoomElements {
+  /** The elements' ids, in `n`'s order, where the text has them: named by them on any text. */
+  readonly i?: ReadonlyArray<string>;
+  readonly t: number;
+  readonly v: ReadonlyArray<RoomValues>;
+  readonly q?: ReadonlyArray<readonly [number, ReadonlyArray<RoomValues>]>;
+  readonly e?: 1;
+  readonly l?: 1;
+}
+
+/** The most a look says: elements, values of one, and the values before. */
+export const LOOK_MOST = { nodes: 8, values: 8, before: 3, value: 64 } as const;
+
+/** The most bytes a look says: the person's whole `here` is at most 2 KiB at HQ. */
+const LOOK_BYTES = 700;
+
+/**
+ * A look said from the values the hand set, oldest first, the newest last (whole ms): only values
+ * short enough to say; the values before left out, oldest first, past `LOOK_BYTES`.
+ */
+export function lookSaid(
+  s: string,
+  n: ReadonlyArray<NodeId>,
+  said: ReadonlyArray<{ readonly t: number; readonly values: ReadonlyArray<RoomValues> }>,
+  eased: boolean,
+  kept: boolean,
+  mark: { readonly h?: string },
+  ids: ReadonlyArray<string | null>,
+): RoomLook | null {
+  const newest = said.at(-1);
+  if (newest === undefined || n.length === 0) return null;
+  const nodes = n.slice(0, LOOK_MOST.nodes);
+  const short = (values: ReadonlyArray<RoomValues>) =>
+    nodes.map((_, index) =>
+      Object.fromEntries(
+        Object.entries(values[index] ?? {})
+          .filter(([, value]) => value === null || value.length <= LOOK_MOST.value)
+          .slice(0, LOOK_MOST.values),
+      ),
+    );
+  const q = said
+    .slice(0, -1)
+    .slice(-LOOK_MOST.before)
+    .toReversed()
+    .map((one) => [newest.t - one.t, short(one.values)] as const);
+  const look = (before: typeof q): RoomLook => ({
+    s,
+    n: nodes,
+    ...mark,
+    ...(ids.length >= nodes.length && ids.slice(0, nodes.length).every((id) => id !== null)
+      ? { i: ids.slice(0, nodes.length) as ReadonlyArray<string> }
+      : {}),
+    t: newest.t,
+    v: short(newest.values),
+    ...(before.length === 0 ? {} : { q: before }),
+    ...(eased ? { e: 1 as const } : {}),
+    ...(kept ? { l: 1 as const } : {}),
+  });
+  let before = q;
+  while (before.length > 0 && JSON.stringify(look(before)).length > LOOK_BYTES)
+    before = before.slice(0, -1);
+  const whole = look(before);
+  return JSON.stringify(whole).length > LOOK_BYTES ? null : whole;
+}
+
 /** What a person looks at: the middle of their canvas's free room, on a screen, and their zoom. */
 export interface RoomView extends RoomPoint {
   readonly z: number;
@@ -137,6 +213,8 @@ export interface RoomHere {
   readonly drag?: RoomCarry | null;
   /** The box they draw out while they draw it. */
   readonly box?: RoomBox | null;
+  /** What they change by hand while they do it. */
+  readonly look?: RoomLook | null;
 }
 
 /** The Mate a seat is at, as its face shows it. */
@@ -329,6 +407,56 @@ function readBox(value: unknown): RoomBox | null {
   return point === null || (k !== "m" && k !== "d" && k !== "o") ? null : { ...point, k };
 }
 
+function readValues(value: unknown): RoomValues | null {
+  if (!isRecord(value)) return null;
+  const entries = Object.entries(value);
+  return entries.length <= LOOK_MOST.values &&
+    entries.every(
+      ([name, one]) =>
+        /^[a-z-]{1,40}$/u.test(name) &&
+        (one === null || (typeof one === "string" && one.length <= LOOK_MOST.value)),
+    )
+    ? (value as RoomValues)
+    : null;
+}
+
+function readAllValues(value: unknown, count: number): ReadonlyArray<RoomValues> | null {
+  if (!Array.isArray(value) || value.length !== count) return null;
+  const all = value.map(readValues);
+  return all.every((one) => one !== null) ? (all as ReadonlyArray<RoomValues>) : null;
+}
+
+function readLook(value: unknown): RoomLook | null {
+  const elements = readElements(value);
+  if (elements === null || !isRecord(value) || elements.n.length > LOOK_MOST.nodes) return null;
+  const t = number(value.t);
+  const v = readAllValues(value.v, elements.n.length);
+  if (t === null || v === null) return null;
+  const ids =
+    Array.isArray(value.i) && value.i.length === elements.n.length
+      ? value.i.map((id) => short(id, 128))
+      : null;
+  const q = Array.isArray(value.q)
+    ? value.q
+        .slice(0, LOOK_MOST.before)
+        .flatMap((one): Array<readonly [number, ReadonlyArray<RoomValues>]> => {
+          if (!Array.isArray(one) || one.length !== 2) return [];
+          const earlier = number(one[0]);
+          const values = readAllValues(one[1], elements.n.length);
+          return earlier === null || earlier < 0 || values === null ? [] : [[earlier, values]];
+        })
+    : [];
+  return {
+    ...elements,
+    ...(ids?.every((id) => id !== null) ? { i: ids as ReadonlyArray<string> } : {}),
+    t,
+    v,
+    ...(q.length === 0 ? {} : { q }),
+    ...(value.e === 1 ? { e: 1 as const } : {}),
+    ...(value.l === 1 ? { l: 1 as const } : {}),
+  };
+}
+
 function readView(value: unknown): RoomView | null {
   const point = readPoint(value);
   const z = isRecord(value) ? number(value.z) : null;
@@ -390,5 +518,7 @@ export function readHere(value: Readonly<Record<string, unknown>>): RoomHere {
   if (drag) here.drag = drag;
   const box = readBox(value.box);
   if (box) here.box = box;
+  const look = readLook(value.look);
+  if (look) here.look = look;
   return here;
 }

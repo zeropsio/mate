@@ -58,6 +58,8 @@ import type { ToFrame } from "../frame/protocol";
 import type { PlatePlace } from "./placePlates";
 import { Pointer, type PointerMotion } from "./Pointer";
 import { personHand, type PersonHand } from "./personHand";
+import { hearPath, playedOut, playNewest, stepPlayback, type HandPlayback } from "./handPlayback";
+import { valuesAt } from "./handLooks";
 import { textMark, textsSeen, type TextsSeen } from "./roomNames";
 import { lineNow, type Typing, type Typist } from "./heardLine";
 import { changedBy } from "./whoWrote";
@@ -72,8 +74,10 @@ import {
   type RoomElements,
   type RoomHere,
   type RoomPerson,
+  lookSaid,
   pointerSaid,
   type RoomPoint,
+  type RoomValues,
   type RoomView,
 } from "~/zerops/designs/designRoom";
 import { formatMateFace } from "@t3tools/shared/mateFaces";
@@ -87,6 +91,8 @@ const SAY_EVERY_MS = 50;
 const PATH_MS = 120;
 /** The least time between two points of the path said: about one a frame. */
 const PATH_STEP_MS = 15;
+/** The least time between two values of a drag said: the others pass through those between. */
+const LOOK_STEP_MS = 40;
 /** How far apart a server's clash and the files it is about may come: one line for both. */
 const CLASH_WINDOW_MS = 1_500;
 /** When a change's moved elements stand where they go (the frame eases them 240 ms). */
@@ -103,7 +109,7 @@ function namedHere(
   /** Each person's elements as last found, by the mark of this canvas's text they were found in. */
   found: Map<string, { readonly mark: string; readonly n: ReadonlyArray<NodeId> }>,
 ): RoomPerson {
-  const { sel, typing, drag, ...rest } = person.here;
+  const { sel, typing, drag, look, ...rest } = person.here;
   const here: { -readonly [K in keyof RoomHere]: RoomHere[K] } = rest;
   // The mark stays: it says whether their text is this canvas's own (a change of theirs is not here
   // yet). Until it is, the same elements of theirs stand as last found, while this text stands.
@@ -130,6 +136,29 @@ function namedHere(
   if (nowTyping) here.typing = nowTyping;
   const nowDrag = name("drag", drag);
   if (nowDrag) here.drag = nowDrag;
+  // Each element of a look by itself, its values going with it; one not named here is left out.
+  if (look) {
+    // By their ids where said: the text they were named in may not be here yet (an arrow's
+    // press changes it), its elements are.
+    const kept = look.n.flatMap((node, index) => {
+      const id = look.i?.[index];
+      const named =
+        id === undefined
+          ? seen.now(store, look.s, look.h, [node])?.[0]
+          : (nodeOfId(store, look.s, id) ?? undefined);
+      return named === undefined ? [] : [{ node: named, index }];
+    });
+    const pick = (values: ReadonlyArray<RoomValues>) => kept.map(({ index }) => values[index]!);
+    if (kept.length > 0)
+      here.look = {
+        ...look,
+        n: kept.map(({ node }) => node),
+        v: pick(look.v),
+        ...(look.q
+          ? { q: look.q.map(([earlier, values]) => [earlier, pick(values)] as const) }
+          : {}),
+      };
+  }
   return { ...person, here };
 }
 
@@ -440,6 +469,49 @@ export function useSayHere(room: DesignRoom | undefined, stage: HTMLElement | nu
       });
     });
   }, [tell, store]);
+
+  // What the hand changes, value by value as it goes (a size, a radius, a colour dragged, arrows
+  // pressed), with the values just before: a picture for the others, never a change.
+  useEffect(() => {
+    if (!tell) return;
+    let was = store.getState().handLook;
+    let said: Array<{ t: number; values: ReadonlyArray<RoomValues> }> = [];
+    let gesture = "";
+    return store.subscribe((state) => {
+      const look = state.handLook;
+      if (look === was) return;
+      was = look;
+      if (!look || look.ended === "dropped") {
+        said = [];
+        gesture = "";
+        tell.want({ look: null });
+        return;
+      }
+      const key = `${look.screen}\n${look.nodes.join(" ")}\n${String(look.eased)}`;
+      if (key !== gesture) said = [];
+      gesture = key;
+      if (look.ended === null) {
+        const point = { t: Math.round(look.at), values: look.values };
+        // A drag's values one a frame or so; every press its own.
+        const before = said.at(-2);
+        if (look.eased && before !== undefined && point.t - before.t < LOOK_STEP_MS)
+          said[said.length - 1] = point;
+        else said.push(point);
+        said = said.filter((one) => one.t >= point.t - PATH_MS);
+      }
+      tell.want({
+        look: lookSaid(
+          look.screen,
+          look.nodes,
+          said,
+          look.eased,
+          look.ended === "kept",
+          markOf(store, look.screen),
+          look.nodes.map((node) => idOfNode(store, look.screen, node)),
+        ),
+      });
+    });
+  }, [tell, store]);
 }
 
 /** The mark of the screen's text its elements are named in now. */
@@ -633,6 +705,12 @@ function useBoxes(
 
 const NO_BOXES: ReadonlyArray<Box> = [];
 
+/** A gap this long between two values a hand said is the hand holding still. */
+const LOOK_STILL_MS = 100;
+/** Room a press's step keeps past the quickest a word came: a word waits up to a tick at HQ. */
+const PRESS_ROOM_MS = 50;
+/** The most a press's lateness shrinks from one word to the next: a step never comes visibly early. */
+const PRESS_EASE_MS = 4;
 /** A drag let go stands where it was dropped until its change comes, at most this long. */
 const LANDING_MS = 5_000;
 /** Words typed stand as typed until their change comes, at most this long. */
@@ -800,6 +878,182 @@ function useCarried(
   }, [landed]);
   // oxlint-disable-next-line react-hooks/exhaustive-deps -- once, as the person goes
   useEffect(() => () => end(), []);
+}
+
+/**
+ * What a person changes by hand, shown on this canvas's page while they do it (`RoomLook`): the
+ * values they said, played on their hand's clock as their pointer is (a drag's passing through
+ * those between, each press at its moment), never written. Let go into a change, the last values
+ * stand until this page holds it (the frame lets them go at its next change), or a while; broken
+ * off, they go back calmly. Nothing where this person's own hand is on the element, nor on a page
+ * that is a picture now.
+ */
+function useLooked(person: RoomPerson) {
+  const store = useDesignSessionStore();
+  const look = person.here.look ?? null;
+  type Shown = {
+    /** Each gesture its own: one let go stands until its change is in while the next goes. */
+    who: string;
+    s: string;
+    n: ReadonlyArray<NodeId>;
+    eased: boolean;
+    said: Array<ReadonlyArray<RoomValues>>;
+    /** When each was said, on the hand's clock. */
+    times: Array<number>;
+    newest: number;
+    /** A drag's values: played as the pointer is. */
+    playback: HandPlayback | null;
+    /** Presses: each stands this long after it was pressed (with `PRESS_ROOM_MS`). */
+    late: number;
+    kept: boolean;
+    frame: number;
+    landing: ReturnType<typeof setTimeout> | null;
+  };
+  const shown = useRef<Shown | null>(null);
+  const all = useRef(new Set<Shown>());
+  const gestures = useRef(0);
+  const tell = (one: Shown, message: Omit<Extract<ToFrame, { kind: "carried" }>, "kind" | "who">) =>
+    store
+      .getState()
+      .frame(one.s)
+      ?.post({ kind: "carried", who: one.who, ...message });
+  const stop = (one: Shown, ease: boolean) => {
+    cancelAnimationFrame(one.frame);
+    if (one.landing) clearTimeout(one.landing);
+    tell(one, { moves: {}, ...(ease ? { ease: true } : {}) });
+    all.current.delete(one);
+    if (shown.current === one) shown.current = null;
+  };
+  /** The values at the playback's place, but none on what this person's own hand is on. */
+  const show = (one: Shown, at: number, landing = false) => {
+    const own = store.getState().handLook;
+    const mine = new Set(own?.screen === one.s ? own.nodes : []);
+    const values = valuesAt(one.said, at, one.eased);
+    const looks = Object.fromEntries(
+      one.n.flatMap((node, index) => (mine.has(node) ? [] : [[node, values[index]!] as const])),
+    );
+    tell(one, { moves: {}, looks, ...(landing ? { landing } : {}) });
+  };
+  /** Let go: its last values stand until this page holds the change (the frame's next), or a while. */
+  const land = (one: Shown) => {
+    cancelAnimationFrame(one.frame);
+    one.frame = 0;
+    if (one.landing) return;
+    show(one, one.said.length - 1, true);
+    one.landing = setTimeout(() => stop(one, false), LANDING_MS);
+    if (shown.current === one) shown.current = null;
+  };
+  useEffect(() => {
+    let one = shown.current;
+    if (!look) {
+      // Let go into a change: it plays to its end and stands there. Broken off: back, calmly.
+      if (one && !one.kept) stop(one, true);
+      return;
+    }
+    const gesture = `${look.s}\n${look.n.join(" ")}\n${String(look.e === 1)}`;
+    if (one && `${one.s}\n${one.n.join(" ")}\n${String(one.eased)}` !== gesture) {
+      if (one.kept) land(one);
+      else stop(one, true);
+      one = null;
+    }
+    if (!one) {
+      gestures.current += 1;
+      one = {
+        who: `${person.id}\u0000look\u0000${String(gestures.current)}`,
+        s: look.s,
+        n: look.n,
+        eased: look.e === 1,
+        said: [],
+        times: [],
+        newest: -Infinity,
+        playback: null,
+        late: Infinity,
+        kept: false,
+        frame: 0,
+        landing: null,
+      };
+      shown.current = one;
+      all.current.add(one);
+    }
+    // Its values by the hand's clock, each new one a step of a path the playback walks.
+    const now = performance.now();
+    const current = one;
+    const path = [
+      ...(look.q ?? []).toReversed().map(([earlier, values]) => ({ t: look.t - earlier, values })),
+      { t: look.t, values: look.v },
+    ].flatMap((point) => {
+      if (point.t <= current.newest) return [];
+      current.said.push(point.values);
+      current.times.push(point.t);
+      current.newest = point.t;
+      return [{ t: point.t, x: current.said.length - 1, y: 0 }];
+    });
+    current.kept = look.l === 1;
+    // The quickest a word came, reached a little at a time, so the steps keep the pace they were
+    // pressed at; a word later than its room shows its step as it comes, the next on pace again.
+    current.late =
+      current.late === Infinity
+        ? now - look.t
+        : Math.max(Math.min(current.late, now - look.t), current.late - PRESS_EASE_MS);
+    if (current.eased) current.playback = hearPath(current.playback, path, now, LOOK_STILL_MS);
+    // Presses step at the pace they were pressed: each its time after the first, never sooner
+    // than the quickest word came; a value between two presses stands, nothing to play.
+    const pressedAt = (time: number) => {
+      const due = time - current.late - PRESS_ROOM_MS;
+      let index = -1;
+      while (index + 1 < current.times.length && current.times[index + 1]! <= due) index += 1;
+      return index;
+    };
+    if (!current.eased) {
+      const step = (time: number) => {
+        current.frame = 0;
+        const at = pressedAt(time);
+        const last = at === current.said.length - 1;
+        if (last && current.kept) {
+          land(current);
+          return;
+        }
+        // Before the first press is due the page stands as it is.
+        if (at >= 0) show(current, at);
+        if (!last) current.frame = requestAnimationFrame(step);
+      };
+      if (prefersReducedMotion() || store.getState().frame(current.s) === undefined) {
+        if (current.kept) land(current);
+        else show(current, current.said.length - 1);
+      } else if (!current.frame) step(performance.now());
+      return;
+    }
+    if (!current.playback) return;
+    // Less motion, or a page that is a picture now: the newest values at once, no frames.
+    if (prefersReducedMotion() || store.getState().frame(current.s) === undefined) {
+      playNewest(current.playback);
+      if (current.kept) land(current);
+      else show(current, current.said.length - 1);
+      return;
+    }
+    if (current.frame) return;
+    const tick = (time: number) => {
+      current.frame = 0;
+      const playback = current.playback;
+      if (!playback) return;
+      const at = stepPlayback(playback, time).x;
+      if (playedOut(playback) && current.kept) {
+        land(current);
+        return;
+      }
+      show(current, at);
+      if (!playedOut(playback)) current.frame = requestAnimationFrame(tick);
+    };
+    current.frame = requestAnimationFrame(tick);
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- a look is read whole as it is said
+  }, [look]);
+  useEffect(
+    () => () => {
+      for (const one of [...all.current]) stop(one, !one.landing);
+    },
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- once, as the person goes
+    [],
+  );
 }
 
 /** An element's id in the screen's text as this canvas holds it now; null where it has none. */
@@ -1028,6 +1282,7 @@ const PersonElements = memo(function PersonElements({
   const first = selected[0];
   const held = useRef<HTMLDivElement>(null);
   useCarried(person, held, setCarried, first ? `${first.x},${first.y}` : "");
+  useLooked(person);
   return (
     <div className="pointer-events-none absolute inset-0" ref={held}>
       {selPlace

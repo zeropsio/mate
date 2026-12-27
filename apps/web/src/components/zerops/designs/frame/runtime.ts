@@ -1702,8 +1702,15 @@ function frameRuntime(
   // here until their change arrives, never written. What this person's own hand holds wins.
   const carried = new Map<
     string,
-    { moves: Record<string, readonly [number, number]>; landing: boolean }
+    {
+      moves: Record<string, readonly [number, number]>;
+      /** Values they are changing by hand (a size, a radius, a colour dragged), by element. */
+      looks: Record<string, Record<string, string | null>>;
+      landing: boolean;
+    }
   >();
+  /** How long what somebody's hand showed, broken off, takes to go back. */
+  const LOOK_BACK_MS = 300;
   /** Elements carried, with their own style and how far they stand off it. */
   const carriedStyle = new Map<
     Element,
@@ -1735,8 +1742,22 @@ function frameRuntime(
     // A drag let go stood where it was dropped until the page that holds the change came.
     if (landed) for (const [who, one] of carried) if (one.landing) carried.delete(who);
   };
+  /** Whether this person's own hand is on it: what she drags or scrubs, or writes in. */
+  const ownHandOn = (element: Element) =>
+    previewed.has(element) ||
+    (editing !== null && (editing.element === element || editing.element.contains(element)));
   const applyCarried = () => {
     clearCarried(false);
+    for (const { looks, landing } of carried.values()) {
+      for (const [node, set] of Object.entries(looks)) {
+        for (const element of outermostOf(node)) {
+          if (ownHandOn(element) || carriedStyle.has(element)) continue;
+          carriedStyle.set(element, { style: element.getAttribute("style"), by: [0, 0], landing });
+          for (const [name, value] of Object.entries(set))
+            element.style.setProperty(name, value ?? "unset", "important");
+        }
+      }
+    }
     for (const { moves, landing } of carried.values()) {
       for (const [node, [x, y]] of Object.entries(moves)) {
         for (const element of outermostOf(node)) {
@@ -3132,9 +3153,41 @@ function frameRuntime(
       case "carried": {
         const who = String(message.who);
         const moves = message.moves as Record<string, readonly [number, number]>;
-        if (Object.keys(moves).length === 0) carried.delete(who);
-        else carried.set(who, { moves, landing: message.landing === true });
+        const looks = (message.looks ?? {}) as Record<string, Record<string, string | null>>;
+        const was = carried.get(who);
+        if (Object.keys(moves).length === 0 && Object.keys(looks).length === 0) carried.delete(who);
+        else carried.set(who, { moves, looks, landing: message.landing === true });
+        // Broken off: what their hand showed goes back calmly to what the page says.
+        const easing =
+          message.ease === true && was
+            ? Object.entries(was.looks).flatMap(([node, set]) =>
+                outermostOf(node)
+                  .filter((element) => carriedStyle.has(element))
+                  .map((element) => {
+                    const shown = getComputedStyle(element);
+                    return {
+                      element,
+                      from: Object.fromEntries(
+                        Object.keys(set).map((name) => [name, shown.getPropertyValue(name)]),
+                      ),
+                    };
+                  }),
+              )
+            : [];
         applyCarried();
+        for (const { element, from } of easing) {
+          if (carriedStyle.has(element)) continue;
+          const now = getComputedStyle(element);
+          element.animate(
+            Object.fromEntries(
+              Object.entries(from).map(([name, value]) => [
+                name.replace(/-([a-z])/gu, (_, letter: string) => letter.toUpperCase()),
+                [value, now.getPropertyValue(name)],
+              ]),
+            ),
+            { duration: LOOK_BACK_MS, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" },
+          );
+        }
         break;
       }
       case "heard": {

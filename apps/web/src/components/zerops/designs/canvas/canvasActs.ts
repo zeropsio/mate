@@ -577,19 +577,22 @@ export async function nudge(store: DesignSessionStore, dx: number, dy: number, h
    * Writes only the way it moved: what another person moves the other way meanwhile stands, here
    * and wherever the write is made again on their change. `pin`: it stands nowhere yet, so both.
    */
-  const write = (from: ReadonlyMap<NodeId, Point>, byX: number, byY: number, pin = false) =>
-    store.getState().edit(
+  const write = (from: ReadonlyMap<NodeId, Point>, byX: number, byY: number, pin = false) => {
+    const placeOf = (at: Point) => ({
+      ...(pin || byX !== 0 ? { left: px(at.x + byX) } : {}),
+      ...(pin || byY !== 0 ? { top: px(at.y + byY) } : {}),
+    });
+    // The others see each press as it is pressed, before the change reaches their page.
+    store
+      .getState()
+      .pressed(nodes.screen, new Map([...from].map(([node, at]) => [node, placeOf(at)])));
+    return store.getState().edit(
       nodes.screen,
-      [...from].map(([node, at]) => ({
-        kind: "style" as const,
-        nodes: [node],
-        set: {
-          ...(pin || byX !== 0 ? { left: px(at.x + byX) } : {}),
-          ...(pin || byY !== 0 ? { top: px(at.y + byY) } : {}),
-        },
-      })),
+      [...from].map(([node, at]) => ({ kind: "style" as const, nodes: [node], set: placeOf(at) })),
       hold,
     );
+  };
+
   const asked = `${hold}:${nodes.screen}:${nodes.nodes.join()}`;
   const waiting = asking.get(store);
   if (waiting?.asked === asked) {

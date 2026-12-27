@@ -253,6 +253,21 @@ export interface CanvasHover {
   readonly box: Box | null;
 }
 
+/**
+ * What this person's hand changes now (`preview`'s values dragged or scrubbed, an arrow's
+ * presses), each element's values in `nodes`' order, at `at` on this page's clock; `ended`: let go
+ * into a change (`kept`) or broken off (`dropped`), said a moment before it goes.
+ */
+export interface HandLook {
+  readonly screen: string;
+  readonly nodes: ReadonlyArray<NodeId>;
+  readonly values: ReadonlyArray<Readonly<Record<string, string | null>>>;
+  readonly at: number;
+  /** Dragged or scrubbed: the others pass through the values between; pressed: one step each. */
+  readonly eased: boolean;
+  readonly ended: "kept" | "dropped" | null;
+}
+
 /** What a hand is doing right now; world coordinates. */
 export type CanvasDrag =
   | { readonly kind: "pan" }
@@ -622,6 +637,8 @@ export interface DesignSessionState {
   readonly woken: ReadonlyArray<string>;
   /** Pages in sight a dragged value of a variable shows on (`previewToken`): live while it is. */
   readonly previewing: ReadonlyArray<string>;
+  /** What this person's hand changes now, for the others in the room to see while it goes. */
+  readonly handLook: HandLook | null;
   /**
    * The canvas stands, seen: from the moment what is in its view has drawn (`showCanvas`) until
    * it goes (a tab left). Before, nothing on it moves by itself and nothing glides.
@@ -1008,6 +1025,11 @@ export interface DesignSessionActions {
   }) => AppliedEdit | null;
   /** A value shown while it is dragged or scrubbed, never written; null takes it away. */
   readonly preview: (screen: string, edit: ScreenEdit | null) => void;
+  /** Values the person's hand just set by a press (an arrow), each element's: said as it goes. */
+  readonly pressed: (
+    screen: string,
+    values: ReadonlyMap<NodeId, Readonly<Record<string, string | null>>>,
+  ) => void;
   /**
    * Shows a variable's value while it is dragged on every page that uses it (`pagesUsing`) and
    * stands in `theme` (its own, else the canvas's): set on each such page's body, everything under
@@ -1175,6 +1197,10 @@ const WHOLE_ZOOM = 0.06;
 export const SCREENS_GLIDE_MS = 260;
 /** A view that follows arriving screens moves quicker than one the person asked for. */
 const REFIT_GLIDE_MS = 250;
+/** Presses this far apart are one run of the hand: after it, what they set is let go. */
+const PRESSES_RUN_MS = 600;
+/** How long a hand's look, ended, is said so before it is said no more. */
+const HAND_ENDED_MS = 1000;
 /** How soon edits the Mate could not take are sent again while it reads as live. */
 const SEND_AGAIN_MS = 4000;
 /** Pages a dragged value of a variable makes live, at most. */
@@ -2116,6 +2142,41 @@ export function createDesignSession(
         still === null ? laid.screens : standingStill(laid.screens, still.places, heights);
       // Versions without a place follow their screen: the canvas never holds them.
       return { places, livePlaces: laid.live, rows: versionRows(screens, manifest) };
+    };
+
+    /** Edits this canvas made, counted: a value let go into one was kept, else broken off. */
+    let editsMade = 0;
+    let editsAtLook = 0;
+    let handEnds: ReturnType<typeof setTimeout> | undefined;
+    /** The hand's look ends: kept or broken off, said so a while, then nothing. */
+    const endHand = (ended: "kept" | "dropped") => {
+      clearTimeout(handEnds);
+      const look = get().handLook;
+      if (!look || look.ended !== null) return;
+      set({ handLook: { ...look, ended } });
+      handEnds = setTimeout(() => set({ handLook: null }), HAND_ENDED_MS);
+    };
+    /** What a value dragged or scrubbed shows, for the room: let go, kept if an edit came with it. */
+    const handShows = (screen: string, edit: ScreenEdit | null) => {
+      if (edit?.kind === "style" && edit.nodes.length > 0) {
+        clearTimeout(handEnds);
+        editsAtLook = editsMade;
+        set({
+          handLook: {
+            screen,
+            nodes: edit.nodes,
+            values: edit.nodes.map(() => edit.set),
+            at: performance.now(),
+            eased: true,
+            ended: null,
+          },
+        });
+        return;
+      }
+      const look = get().handLook;
+      if (edit !== null || !look?.eased || look.ended !== null || look.screen !== screen) return;
+      // The change it is let go into is written in the same moment, before or just after.
+      queueMicrotask(() => endHand(editsMade > editsAtLook ? "kept" : "dropped"));
     };
 
     /** A value shown on a page's frame while it is dragged, never written; null takes it away. */
@@ -3150,6 +3211,7 @@ export function createDesignSession(
       standing: new Set(),
       woken: [],
       previewing: [],
+      handLook: null,
       shown: false,
       openAt: null,
       openLook: null,
@@ -4021,7 +4083,23 @@ export function createDesignSession(
         set({ selection: NOTHING_SELECTED });
       },
 
+      pressed: (screen, values) => {
+        if (values.size === 0) return;
+        clearTimeout(handEnds);
+        set({
+          handLook: {
+            screen,
+            nodes: [...values.keys()],
+            values: [...values.values()],
+            at: performance.now(),
+            eased: false,
+            ended: null,
+          },
+        });
+        handEnds = setTimeout(() => endHand("kept"), PRESSES_RUN_MS);
+      },
       edit: (screen, given, run) => {
+        editsMade += 1;
         // An element inside an instance changes in that instance's x-set (`instanceSets.ts`).
         const edits: ReadonlyArray<ScreenEdit> = Array.isArray(given)
           ? given
@@ -4306,6 +4384,7 @@ export function createDesignSession(
       },
       preview: (screen, edit) => {
         showOn(screen, edit);
+        handShows(screen, edit);
         // A page shown as its picture comes live while a value of its element is dragged, as the
         // pages of a dragged variable do (`previewToken`): a picture cannot follow it.
         const state = get();
