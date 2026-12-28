@@ -232,8 +232,8 @@ export const standUpRecord = (sql: SqlClient.SqlClient, projectId: string) => ({
 });
 
 /**
- * A record's source. `server:claimed`: a send on its way, resumed after a restart (its ids make
- * it go out once). `server`: it went out. `none` (nobody asked), `skipped` (the conversation was
+ * A record's source. `server:claimed`: a send on its way, resumed after a restart unless its wake
+ * was armed. `server`: it went out. `none` (nobody asked), `skipped` (the conversation was
  * under way): settled without one. `browser`, `browser:claimed`: a stand-up a browser sent before
  * the server stood every Mate up itself — one that ran, whatever came of it.
  */
@@ -302,6 +302,15 @@ const makeZeropsSetup = Effect.gen(function* () {
           AND source = 'server:claimed'`.pipe(
       Effect.asVoid,
       Effect.catch(() => Effect.void),
+    );
+
+  /** Records whom a claim that names nobody is sent for; whether it was written. */
+  const nameAsker = (commandId: string, userId: ZeropsUserId) =>
+    sql`UPDATE zerops_stand_ups SET user_id = ${userId}
+        WHERE project_id = ${projectId} AND command_id = ${commandId}
+          AND source = 'server:claimed' AND user_id = ''`.pipe(
+      Effect.result,
+      Effect.map((written) => written._tag === "Success"),
     );
 
   /** A claim on its way went out: its record stands for good. */
@@ -383,6 +392,8 @@ const makeZeropsSetup = Effect.gen(function* () {
     const unread =
       read._tag === "Failure" || (record === undefined && (yield* Ref.get(claimUnwritten)));
     const ran = record !== undefined && RAN.has(record.source);
+    // A claim not sent yet may still wait for its asker's sign-in.
+    const sent = ran && record.source !== "server:claimed";
     const signedInAt = yield* Ref.get(signinAt);
     // Only a marked Mate whose stand-up is still pending says why it waits: a Mate made before
     // has no stand-up of the server's, and a settled one has its record.
@@ -392,7 +403,7 @@ const makeZeropsSetup = Effect.gen(function* () {
     // or — settled as never due — a sign-in not seen yet. One that ran has its sign-in in its
     // record.
     const mate =
-      marked && (pending || (!ran && signedInAt === undefined)) && standing.kind === "linked"
+      marked && (pending || (!sent && signedInAt === undefined)) && standing.kind === "linked"
         ? Option.fromNullishOr(yield* reads.mate)
         : Option.none<HqMateState>();
     const requestedBy = Option.getOrUndefined(mate)?.standupRequestedBy ?? undefined;
@@ -401,7 +412,7 @@ const makeZeropsSetup = Effect.gen(function* () {
       marked &&
       pickReadyAgentWithoutSignIn(yield* reads.providers, yield* reads.defaultModel) !== undefined;
     const signedIn =
-      ran ||
+      sent ||
       readyWithoutSignIn ||
       (Option.isSome(mate) &&
         (requestedBy === undefined
@@ -492,18 +503,18 @@ const makeZeropsSetup = Effect.gen(function* () {
   /**
    * The record as a reader takes it: a stand-up the engine ended before it provably reached the
    * agent (its admission refused, its session never opened, its send refused) is a failed send,
-   * as V1 records one.
+   * as V1 records one. A claim whose run stands went out, whether or not `confirm` was written.
    */
   const seenOnEngine = (record: StandUpRow | undefined) =>
     Effect.gen(function* () {
-      if (record?.source !== "server") return record;
+      if (record?.source !== "server" && record?.source !== "server:claimed") return record;
       const run = yield* recordedRun(record);
       if (run === undefined) return record;
       // Only a stand-up that provably never reached the agent is a failed send: one whose
       // delivery is unknown may be in the agent already, and V1 never sends one twice.
       return run.end?.kind === "failed" && run.reachedAgent === false
         ? { ...record, source: "server:failed" }
-        : record;
+        : { ...record, source: "server" };
     });
 
   /**
@@ -513,7 +524,7 @@ const makeZeropsSetup = Effect.gen(function* () {
    * its agent first. The wake's run is admitted like any run, by the engine (D6); a refusal
    * reads as V1's failed send (`seenOnEngine`), so its asker may retry.
    */
-  const tickOnEngine = () =>
+  const tickOnEngine = (pressed: boolean) =>
     Effect.gen(function* () {
       const held = yield* recordOf;
       if (held !== undefined && TERMINAL.has(held.source)) return true;
@@ -537,28 +548,33 @@ const makeZeropsSetup = Effect.gen(function* () {
         : allProviders;
       // An automated Mate's OpenCode is its organization's choice, made for it.
       const defaultModel = automated ? AUTOMATED_MODEL_SELECTION : yield* reads.defaultModel;
-      const ready = pickReadyAgentWithoutSignIn(providers, defaultModel);
       const signers = automated ? {} : yield* reads.signers;
       const agents = automated ? [] : yield* reads.agents;
       const requestedBy =
-        resuming === undefined
-          ? asker
-          : [resuming.userId, asker].find(
-              (userId): userId is ZeropsUserId =>
-                userId !== undefined &&
-                userId !== "" &&
-                (standUpAgents(agents, signers, userId).length > 0 || ready !== undefined),
-            );
+        resuming === undefined || resuming.userId === NOBODY ? asker : resuming.userId;
+      // Written before anything is armed or confirmed: only the person recorded may retry.
+      if (resuming?.userId === NOBODY && requestedBy !== undefined) {
+        if (!(yield* nameAsker(resuming.commandId, requestedBy))) return false;
+      }
       const read = yield* engineConversation(
         resuming === undefined ? undefined : ConversationId.make(resuming.threadId),
       );
       // A conversation the engine cannot read now may be the Mate's: look again when it moves.
       if (read === "unknown") return false;
       const main = read;
-      // Resumed, and its wake is in the engine already: it went out before.
-      if (resuming !== undefined && (yield* recordedRun(resuming)) !== undefined) {
-        yield* confirm(resuming.commandId);
-        return true;
+      if (resuming !== undefined) {
+        const armed = yield* Effect.result(engine.wakeHeld("standup", resuming.commandId));
+        // Unread, the wake may be armed: failing the claim would let a retry arm a second one.
+        if (armed._tag === "Failure") return false;
+        if (armed.success) {
+          yield* confirm(resuming.commandId);
+          return true;
+        }
+        // The person started without it: sent now, it would cut into their work.
+        if (!pressed && requestedBy !== undefined && spokenIn(main)) {
+          yield* fail(resuming.commandId);
+          return true;
+        }
       }
       if (requestedBy === undefined && resuming !== undefined) {
         yield* spokenIn(main) ? confirm(resuming.commandId) : settleTaken(resuming.commandId);
@@ -651,8 +667,10 @@ const makeZeropsSetup = Effect.gen(function* () {
           // Unread now, the claim is looked at again at the next change.
           const read = yield* Effect.result(recordOf);
           if (read._tag === "Failure" || read.success?.source !== "server:claimed") return false;
-          yield* fail(read.success.commandId);
-          return true;
+          // Failed with nobody recorded, nobody could try it again.
+          if (read.success.userId === NOBODY) return false;
+          // Unwritten, the claim still stands and is looked at again.
+          return (yield* Effect.result(fail(read.success.commandId)))._tag === "Success";
         }),
       ),
     );
@@ -678,7 +696,7 @@ const makeZeropsSetup = Effect.gen(function* () {
       return;
     }
     while (true) {
-      if (yield* attempts.withPermit(step()).pipe(Effect.ensuring(looked.complete))) {
+      if (yield* attempts.withPermit(step(false)).pipe(Effect.ensuring(looked.complete))) {
         yield* receipt.settle;
         return;
       }
@@ -796,20 +814,29 @@ const makeZeropsSetup = Effect.gen(function* () {
             return standUpVerdictHandsOver(verdict)
               ? yield* sendVerdict(userId, standup.startedAt, verdict)
               : false;
-          const stored = yield* recordOf;
-          const held = yield* seenOnEngine(stored);
-          if (stored === undefined || held?.source !== "server:failed" || held.userId !== userId)
-            return false;
-          const id = `mate-standup-${held.threadId}-${yield* crypto.uuidV4()}`;
-          const changed = yield* sql`UPDATE zerops_stand_ups
-        SET source = 'server:claimed', command_id = ${id}, started_at = ${yield* nowIso}
-        WHERE project_id = ${projectId} AND command_id = ${held.commandId}
-          AND source = ${stored.source}
-        RETURNING project_id`;
-          if (changed.length === 0) return false;
-          // One attempt now. If prerequisites have disappeared, end visibly rather than leave a claim.
-          if (!(yield* step())) yield* fail(id);
-          return true;
+          // A closed connection interrupts this call; a claim left half way has nobody to send it.
+          return yield* Effect.uninterruptible(
+            Effect.gen(function* () {
+              const stored = yield* recordOf;
+              const held = yield* seenOnEngine(stored);
+              if (
+                stored === undefined ||
+                held?.source !== "server:failed" ||
+                held.userId !== userId
+              )
+                return false;
+              const id = `mate-standup-${held.threadId}-${yield* crypto.uuidV4()}`;
+              const changed = yield* sql`UPDATE zerops_stand_ups
+            SET source = 'server:claimed', command_id = ${id}, started_at = ${yield* nowIso}
+            WHERE project_id = ${projectId} AND command_id = ${held.commandId}
+              AND source = ${stored.source}
+            RETURNING project_id`;
+              if (changed.length === 0) return false;
+              // One attempt now. If prerequisites have disappeared, end visibly rather than leave a claim.
+              if (!(yield* step(true))) yield* fail(id);
+              return true;
+            }),
+          );
         }),
       )
       .pipe(

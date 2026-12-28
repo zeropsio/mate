@@ -38,8 +38,8 @@ import type { RuntimesState, StandUpState, ZcpProcess, ZcpStatus } from "./Zerop
 const STAND_UP_ID_PREFIX = "mate-standup-";
 
 /**
- * The stand-up's command and message ids: the same for a send resumed after a restart, which the
- * engine takes once (its receipts), and the prefix the client draws the ask as a quiet line by.
+ * The stand-up's command and message ids: the same for a send resumed after a restart, so its
+ * wake is found again (`wakeHeld`), and the prefix the client draws the ask as a quiet line by.
  */
 export const standUpCommandIds = (threadId: string, attempt = 1) => {
   const id = `${STAND_UP_ID_PREFIX}${threadId}-${attempt}`;

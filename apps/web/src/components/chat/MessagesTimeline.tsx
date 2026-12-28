@@ -1236,6 +1236,9 @@ export const MessagesTimeline = memo(function MessagesTimeline({
   // run made up from its status alone: the conversation replaced it a moment
   // later, 1,480 px away.
   const onItsWay = loading && timelineEntries.length === 0;
+  // A setup that never started has a turn and never a message: once read, nothing more is coming,
+  // and its opening is where the person starts it again.
+  const waitsForContent = hideEmptyPlaceholder && (loading || standUpStopped === null);
   const showsList = !onItsWay && (!empty || (isWorking && standUpStopped === null));
   const lastDraftMessage =
     keepsDraftMessage && !listPlaced
@@ -1258,7 +1261,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
   // the list's own placing at the end cannot hold them behind an elapsed-time guess.
   // The keeper hears when the open list stands where it stays, a conversation
   // on its way included: nothing warms while the pane is still switching.
-  const standing = showsList ? listPlaced : !(hideEmptyPlaceholder && loading);
+  const standing = showsList ? listPlaced : !(waitsForContent && loading);
   const onStanding = kept?.onStanding;
   useLayoutEffect(() => {
     onStanding?.(routeThreadKey, standing);
@@ -1293,7 +1296,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
   }, [filled, keptShown, rows]);
   const paintedThread = useRef<string | null>(null);
   // An empty conversation's open is drawn by its empty state once its history synchronized.
-  const drawn = showsList ? standing : !hideEmptyPlaceholder && !syncing;
+  const drawn = showsList ? standing : !waitsForContent && !syncing;
   useEffect(() => {
     if (!drawn || kept?.shown === false || paintedThread.current === routeThreadKey) return;
     // A frame after placed, visible history (or the empty state) gives the browser a paint
@@ -1346,7 +1349,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
     rowReads,
   });
   const content = !showsList ? (
-    hideEmptyPlaceholder ? (
+    waitsForContent ? (
       <div
         className="relative h-full min-h-0"
         data-timeline-loading="true"
