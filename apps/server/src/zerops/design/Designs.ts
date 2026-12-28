@@ -1703,15 +1703,11 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
           project === undefined || name === null
             ? null
             : seatTail(project.designs.orderOf(name).seat);
-        const dot = input.name.lastIndexOf(".");
-        const called =
-          tail === null
-            ? input.name
-            : dot > 0
-              ? `${input.name.slice(0, dot)}-${tail}${input.name.slice(dot)}`
-              : `${input.name}-${tail}`;
-        const file = freeAssetName(called, extension, (one) =>
-          taken.has(one.slice("assets/".length)),
+        const file = freeAssetName(
+          input.name,
+          extension,
+          (one) => taken.has(one.slice("assets/".length)),
+          tail,
         );
         const wrote = yield* disk.write(folder, [{ file, base: null, bytes }], "person");
         if (wrote._tag === "conflict")

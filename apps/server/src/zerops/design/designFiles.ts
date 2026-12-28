@@ -153,21 +153,25 @@ export const sniffAsset = (bytes: Uint8Array): string | null =>
 
 /**
  * A safe, free name under `assets/` for a picture put in: the name it came with in lower case,
- * plain letters, digits and dashes, the extension its bytes say, and `-2`, `-3`… when taken.
+ * plain letters, digits and dashes, shortened, then the putting Mate's `tail` (null for none), the
+ * extension its bytes say, and `-2`, `-3`… when taken. The tail comes after the shortening, so two
+ * Mates putting in one long name at once never write one file.
  */
 export const freeAssetName = (
   name: string,
   extension: string,
   taken: (file: string) => boolean,
+  tail: string | null,
 ): string => {
   const dot = name.lastIndexOf(".");
-  const stem =
+  const clean =
     (dot > 0 ? name.slice(0, dot) : name)
       .normalize("NFKD")
       .toLowerCase()
       .replace(/[^a-z0-9]+/gu, "-")
       .replace(/^-+|-+$/gu, "")
       .slice(0, 60) || "picture";
+  const stem = tail === null ? clean : `${clean}-${tail}`;
   for (let index = 1; ; index++) {
     const file = `assets/${index === 1 ? stem : `${stem}-${index}`}${extension}`;
     if (!taken(file)) return file;
