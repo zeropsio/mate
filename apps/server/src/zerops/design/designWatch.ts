@@ -55,6 +55,16 @@ export const makeWatches = (changed: (folder: string) => void) => {
       for (const folder of folders) if (!open.has(folder) && arm(folder)) armed = true;
       return armed;
     },
+    /** Watches no folder in or under `folder` any more. */
+    drop: (folder: string) => {
+      for (const [one, watcher] of open)
+        if (one === folder || one.startsWith(`${folder}/`)) {
+          watcher.close();
+          open.delete(one);
+        }
+      for (const one of blind)
+        if (one === folder || one.startsWith(`${folder}/`)) blind.delete(one);
+    },
     /** Whether a folder's watch stands. */
     watching: (folder: string): boolean => open.has(folder),
     /** The folders that are there and that no watch tells of. */

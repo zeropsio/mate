@@ -208,6 +208,8 @@ export interface DesignsOptions {
   readonly settled: Stream.Stream<unknown>;
   /** Each start and end of a conversation's agent's calls: what it may have read and drawn. */
   readonly drawing?: Stream.Stream<AgentCall>;
+  /** Each conversation archived, as its record moves: its copies of the designs go. */
+  readonly archived?: Stream.Stream<string>;
   /** The guide's address inside the container, on the port the server really listens on. */
   readonly guide: Effect.Effect<string>;
   /** The container's own browser, to bring a page of the web in; none outside a container. */
@@ -2146,6 +2148,12 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
       Effect.forkScoped,
     );
 
+  if (project !== undefined && options.archived !== undefined)
+    yield* options.archived.pipe(
+      Stream.runForEach((conversation) => project.designs.conversationGone(conversation)),
+      Effect.forkScoped,
+    );
+
   // An agent's write that would put away a person's change since it read the page is refused
   // before it is made (a driver asks: Claude's PreToolUse), saying what she changed.
   const guard = yield* Effect.serviceOption(DesignWriteGuard);
@@ -2714,6 +2722,8 @@ export interface DesignConversations {
   readonly of: (providerThread: string) => string | undefined;
   /** The branch a conversation works on now, by the copy of the code it holds; null for none. */
   readonly branchOf: (conversation: string) => Effect.Effect<string | null>;
+  /** Each conversation archived, as its record moves. */
+  readonly archived: Stream.Stream<string>;
 }
 
 /** The project's designs of a Mate in a project's container: its key, project and name, as HQ says. */
@@ -2855,6 +2865,17 @@ export const layer = (conversations: DesignConversations) =>
         ? yield* DesignBrowserModule.make().pipe(Effect.provide(ProcessRunner.layer))
         : undefined;
       const fonts = yield* makeOpenFontSource;
-      return yield* make({ root, disk, copies, project, settled, drawing, guide, browser, fonts });
+      return yield* make({
+        root,
+        disk,
+        copies,
+        project,
+        settled,
+        drawing,
+        archived: conversations.archived,
+        guide,
+        browser,
+        fonts,
+      });
     }),
   );

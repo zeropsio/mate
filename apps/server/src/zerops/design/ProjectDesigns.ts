@@ -216,6 +216,13 @@ const MERGE_TRIES = 4;
 const PUT_IN_TRIES = 3;
 /** Between a conversation and a design in a take owed by a copy's watch. */
 const COPY_KEY = "\u0000";
+/** Whether a conversation's copy goes, by when it was last put in (undefined: no record holds it). */
+type CopyGoes = (conversation: string, named: number | undefined) => boolean;
+/**
+ * How long a conversation's copy of a design stands unused (not put in: no words of it, no turn's
+ * end) before it goes: its conversation, if it comes back, is given a new one with its next words.
+ */
+const COPY_KEPT_MS = 3 * 24 * 60 * 60_000;
 /**
  * How many of the branches that moved a look brings in at once after those somebody waits for: one
  * waited for meanwhile waits for one such group, not for all of them.
@@ -865,6 +872,82 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           }),
         ),
       );
+  /**
+   * A conversation's copy of a design gone where `goes` says so of it, asked under the design's
+   * lock by when it was last put in (undefined: no record holds it): what it wrote there is taken
+   * first, then the copy and its record go, and its conversation's folder once it holds no copy. A
+   * design whose record this start could not read keeps its copies.
+   */
+  const dropCopy = (conversation: string, name: string, goes: CopyGoes) =>
+    disk
+      .lockOf(folderOf(name))
+      .withPermits(1)(
+        Effect.gen(function* () {
+          const folder = copyFolderOf(conversation, name);
+          const record = settledHere(name) ?? (yield* recordOf(name));
+          if (unknown.has(name) || !goes(conversation, record.copies?.[conversation]?.named))
+            return;
+          if (record.copies?.[conversation] !== undefined) {
+            if (yield* fs.exists(folder)) yield* takeCopy(conversation, name, true);
+            const now = settledHere(name) ?? (yield* recordOf(name));
+            yield* keepRecord(name, {
+              ...now,
+              copies: Object.fromEntries(
+                Object.entries(now.copies ?? {}).filter(([one]) => one !== conversation),
+              ),
+            });
+          }
+          copyWatches.drop(folder);
+          yield* fs.remove(folder, { recursive: true }).pipe(Effect.ignore);
+          for (const above of [path.dirname(folder), path.dirname(path.dirname(folder))]) {
+            const left = yield* fs.readDirectory(above).pipe(Effect.option);
+            if (Option.isSome(left) && left.value.length === 0)
+              yield* fs.remove(above, { recursive: true }).pipe(Effect.ignore);
+          }
+        }),
+      )
+      .pipe(
+        Effect.catchCause((cause) =>
+          Effect.logWarning("A conversation's copy of a design could not go", {
+            design: name,
+            conversation,
+            cause,
+          }),
+        ),
+      );
+  /** Every copy that `goes` says of, whether its folder stands or only a record says of it. */
+  const copiesGo = (goes: CopyGoes) =>
+    Effect.gen(function* () {
+      const copies = path.join(options.home, COPIES_FOLDER);
+      const pairs = new Map<string, { readonly conversation: string; readonly name: string }>();
+      for (const [name, record] of recorded)
+        for (const conversation of Object.keys(record.copies ?? {}))
+          pairs.set(`${conversation}${COPY_KEY}${name}`, { conversation, name });
+      // A folder that is not there holds no copy.
+      const listed = (folder: string) =>
+        fs.readDirectory(folder).pipe(
+          Effect.catchTags({
+            PlatformError: (error) =>
+              isNotFound(error) ? Effect.succeed<ReadonlyArray<string>>([]) : Effect.fail(error),
+          }),
+        );
+      for (const folder of yield* listed(copies)) {
+        const found = designPathOf(path.join(copies, folder, DESIGNS_FOLDER, "-"));
+        if (found?.conversation === undefined) continue;
+        const names = yield* listed(path.join(copies, folder, DESIGNS_FOLDER));
+        for (const name of names.filter(isDesignName))
+          pairs.set(`${found.conversation}${COPY_KEY}${name}`, {
+            conversation: found.conversation,
+            name,
+          });
+      }
+      for (const { conversation, name } of pairs.values())
+        yield* dropCopy(conversation, name, goes);
+    }).pipe(
+      Effect.catchCause((cause) =>
+        Effect.logWarning("The conversations' copies could not be looked over", { cause }),
+      ),
+    );
   /**
    * Designs whose take left a write untaken (a file being written, a write no known call has
    * business with yet): owed again at the next start or end of a call, and taken by the save.
@@ -1648,7 +1731,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           : {
               copies: {
                 ...record.copies,
-                [copy]: { files: inCopy, read: known, at: was.at },
+                [copy]: { files: inCopy, read: known, at: was.at, named: was.named },
               },
             }),
       };
@@ -1939,10 +2022,12 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       const edits = yield* editsTo(folder, ours, filesOf(texts));
       if (edits === null) return false;
       // A new copy's conversation was shown none of it whole yet.
+      const named = yield* Clock.currentTimeMillis;
       const copy = (files: Record<string, Held>, coming?: Record<string, Held>) => ({
         files,
         read: was?.read ?? {},
         at: record.clock,
+        named,
         ...(coming === undefined ? {} : { coming }),
       });
       const noted = {
@@ -4532,6 +4617,13 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
      */
     copyFor: (conversation: string, names: ReadonlyArray<string>, steer: boolean) =>
       Effect.gen(function* () {
+        // Copies unused too long, and folders no record holds, go as words come.
+        const now = yield* Clock.currentTimeMillis;
+        if (!steer)
+          yield* copiesGo(
+            (one, named) =>
+              one !== conversation && (named === undefined || now - named > COPY_KEPT_MS),
+          );
         const held = [...recorded].flatMap(([name, record]) =>
           record.copies?.[conversation] === undefined ? [] : [name],
         );
@@ -4634,6 +4726,8 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           Effect.logWarning("What an agent's call was shown was not kept", { cause }),
         ),
       ),
+    /** A conversation was archived: its copies go, what it wrote there taken first. */
+    conversationGone: (conversation: string) => copiesGo((one) => one === conversation),
     /**
      * A conversation's turn ended: what it wrote in each of its copies is taken, and each is given
      * the design as it stands, so its next turn begins on what people did meanwhile.

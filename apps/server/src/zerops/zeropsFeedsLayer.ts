@@ -561,6 +561,15 @@ const liveLayer = Layer.mergeAll(
             ({ leases }) =>
               leases.find((held) => held.conversationId === conversation)?.lease.branch ?? null,
           ),
+        archived: engine.changes.pipe(
+          Stream.filterEffect((id) =>
+            engine.conversation(id).pipe(
+              Effect.map((view) => view?.archived === true),
+              // Unreadable now: its next move asks again.
+              Effect.catchTags({ ViewUnreadable: () => Effect.succeed(false) }),
+            ),
+          ),
+        ),
       });
     }),
   ).pipe(
