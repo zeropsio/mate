@@ -468,3 +468,16 @@ it("PJ-ENDEDHERE: The designs a run sent from this window drew stay its conversa
     sentHere: false,
   });
 });
+
+// witness: packages/client-runtime/src/zerops/designHands.ts |   const changed = asDesignItself(written); →   const changed = written;
+it("PJ-DESIGNOWNCOPY: A call writing a design in its conversation's own copy (.drawing/<conversation>/design/<name>) is a hand on that page of the design itself, writing, never one in another copy of the code; breaks: Opal draws three rooms on a page that stands and no pointer of hers is seen", () => {
+  const lodge = { ...key, path: "app-designs/design/lodge" };
+  const state = held([
+    rowOf("mine", "mine/r/1"),
+    callOf("mine/r/1", 1, "running", "/var/www/app-designs/.drawing/mine/design/lodge/home.html"),
+  ]);
+  const hands = mateDesignHands.derive(readsOfState(state), lodge);
+  expect(hands.map(({ screen, copy, writing }) => ({ screen, copy, writing }))).toEqual([
+    { screen: "home.html", copy: false, writing: true },
+  ]);
+});

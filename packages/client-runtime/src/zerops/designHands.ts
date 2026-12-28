@@ -5,6 +5,7 @@
  * (`mateDesignHands`) and the Mate's own server, which tells the design's room (`ToldHand`).
  */
 import type { ConversationRow, Item } from "@t3tools/contracts";
+import { COPIES_FOLDER, DESIGNS_FOLDER, PROJECT_HOME } from "@t3tools/shared/design/format";
 
 import { extractChangedFiles } from "../work-log/activityNormalization.ts";
 import { readPlaceOf, type ReadPlace } from "./designReadPlace.ts";
@@ -14,7 +15,8 @@ import { subagentName } from "./subagentName.ts";
  * The file of the design a call's path names, or `null` for a path outside it. An absolute path
  * is read against the workspace; a relative one is the workspace's already.
  */
-export function designScreenOf(changed: string, path: string, root: string | null): string | null {
+export function designScreenOf(written: string, path: string, root: string | null): string | null {
+  const changed = asDesignItself(written);
   let inWorkspace: string;
   if (changed.startsWith("/")) {
     const base = root?.replace(/\/+$/u, "") ?? null;
@@ -26,6 +28,20 @@ export function designScreenOf(changed: string, path: string, root: string | nul
   const screen = inWorkspace.slice(folder.length);
   return screen.length === 0 || screen.split("/").includes("..") ? null : screen;
 }
+
+/** The project's designs' home, and a conversation's own copies beside them (`COPIES_FOLDER`). */
+const CONVERSATION_COPY = new RegExp(
+  `(^|/)${PROJECT_HOME}/\\${COPIES_FOLDER}/[^/]+/${DESIGNS_FOLDER}/`,
+  "u",
+);
+
+/**
+ * A path as the design's own: a conversation's copy of a design (`.drawing/<conversation>/design/
+ * <name>`) is where that conversation's agent draws the design itself, taken into it as it writes,
+ * never another copy of the code.
+ */
+const asDesignItself = (path: string): string =>
+  path.replace(CONVERSATION_COPY, `$1${PROJECT_HOME}/${DESIGNS_FOLDER}/`);
 
 /**
  * The file of the design a path names in another copy of the code, by the design's own
@@ -158,7 +174,7 @@ export function designScreensNamed(
   for (const match of words.matchAll(paths)) {
     const screen = match[2]!;
     if (!/\.(?:html?|css|json)$/iu.test(screen) || screen.split("/").includes("..")) continue;
-    const before = `${match[1]!}${folder}`.replace(/^\.\//u, "");
+    const before = asDesignItself(`${match[1]!}${folder}`.replace(/^\.\//u, ""));
     const own = before.startsWith("/") ? before === whole : whole.endsWith(`/${before}`);
     named.push({ at: match.index, screen, look: false, own });
   }
@@ -166,7 +182,7 @@ export function designScreensNamed(
   // (`cd …/design/ember && cat > home.html`, a script's `D + 'home.html'`): its pages too.
   const into = new RegExp(`([^\\s"'\`=]*?)${escaped}(?=/?(?:[\\s"'\`;&|)]|$))`, "u").exec(words);
   if (into !== null) {
-    const before = `${into[1]!}${folder}`.replace(/^\.\//u, "");
+    const before = asDesignItself(`${into[1]!}${folder}`.replace(/^\.\//u, ""));
     const own = before.startsWith("/") ? before === whole : whole.endsWith(`/${before}`);
     const from = into.index + into[0].length;
     for (const match of words.slice(from).matchAll(/(?<![\w./-])([\w-]+\.html?)\b/giu))
