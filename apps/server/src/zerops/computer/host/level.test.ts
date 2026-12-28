@@ -395,11 +395,23 @@ it("YC-LINEREAD: Only a line as the page writes it is taken, and the question na
     expect(readConnecting(words)).toBeUndefined();
   }
   expect(readConnecting(["P1", "zcp", "files", "\u001b[2Jhi"])?.who).toBe("This project's Mate");
-  const question = questionFor({ who, system: "mac", account: "eva", apps: true, works: true });
+  const asked = { who, system: "mac", account: "eva" } as const;
+  const question = questionFor({ ...asked, apps: true, more: true, ends: true });
   expect(question).toContain(`${who} will be able to use this Mac's programs, files and accounts`);
   expect(question).toContain("Press Return to allow it");
-  const onPc = questionFor({ who, system: "windows", account: "eva", apps: false, works: false });
+  const onPc = questionFor({
+    who,
+    system: "windows",
+    account: "eva",
+    apps: false,
+    more: true,
+    ends: false,
+  });
   expect(onPc).toContain("Press Enter to allow it");
+  const less = questionFor({ ...asked, apps: false, more: false, ends: true });
+  expect(less).toBe(
+    `\nWhat ${who} runs here now ends.\nPress Return to go on, or Ctrl+C to leave everything as it is.`,
+  );
 });
 
 // witness: apps/server/src/zerops/computer/host/confine.ts | : ["--asks"]; → : [];

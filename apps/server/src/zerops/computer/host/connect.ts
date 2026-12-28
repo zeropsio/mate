@@ -6,7 +6,9 @@
  *
  * @module computer/host/connect
  */
+import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
+import * as NodePath from "node:path";
 import * as NodeTty from "node:tty";
 
 import type { ZeropsComputerLevel, ZeropsComputerSystem } from "@t3tools/contracts";
@@ -75,6 +77,27 @@ export const chosenBy = (
   };
 };
 
+const lastWordFile = (root: string) => NodePath.join(root, "last-word");
+
+/**
+ * What the person said last about this computer holds: a line once they answered it, Files only and Forget.
+ * Whoever says something new leaves a mark of its own here and learns whether it is still the last one. A
+ * mark that is missing or cannot be read is another's.
+ */
+export const lastWord = (root: string): (() => boolean) => {
+  const mark = NodeCrypto.randomUUID();
+  NodeFS.writeFileSync(lastWordFile(root), mark, { mode: 0o600 });
+  return () => {
+    let there: string | undefined;
+    try {
+      there = NodeFS.readFileSync(lastWordFile(root), "utf8");
+    } catch {
+      // Another's, whoever that is.
+    }
+    return there === mark;
+  };
+};
+
 /** What the key is called on that computer's own keyboard. */
 export const keyOf = (system: ZeropsComputerSystem): string =>
   system === "mac" ? "Return" : "Enter";
@@ -87,14 +110,20 @@ export const questionFor = (input: {
   readonly system: ZeropsComputerSystem;
   readonly account: string;
   readonly apps: boolean;
-  /** Something of the Mate's runs there now. */
-  readonly works: boolean;
+  /** Whether the line allows more than before. */
+  readonly more: boolean;
+  /** Something of the Mate's runs there now, and the line ends it. */
+  readonly ends: boolean;
 }): string =>
   [
-    `\n${input.who} will be able to use this ${CALLED[input.system]}'s programs, files and accounts as ${input.account}, also while you're away.`,
-    ...(input.apps ? ["It will also see and use apps: macOS asks you for that itself."] : []),
-    ...(input.works ? ["What it runs here now ends."] : []),
-    `Press ${keyOf(input.system)} to allow it, or Ctrl+C to leave everything as it is.`,
+    ...(input.more
+      ? [
+          `\n${input.who} will be able to use this ${CALLED[input.system]}'s programs, files and accounts as ${input.account}, also while you're away.`,
+          ...(input.apps ? ["It will also see and use apps: macOS asks you for that itself."] : []),
+          ...(input.ends ? ["What it runs here now ends."] : []),
+        ]
+      : [`\nWhat ${input.who} runs here now ends.`]),
+    `Press ${keyOf(input.system)} to ${input.more ? "allow it" : "go on"}, or Ctrl+C to leave everything as it is.`,
   ].join("\n");
 
 /** Whether the person at this terminal pressed Return and nothing else; a script or a pipe never did. */

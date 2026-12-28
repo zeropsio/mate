@@ -51,6 +51,10 @@ because a Mate's container cannot build it.
 - **A computer connected over the computer's VPN stays on it** until its person presses Switch in the page or pastes a
   line there. It takes the new way only once that reached the Mate, so a failed one leaves the connection and what the
   Mate may do as they were.
+- **The last word about a computer holds** (`lastWord` in `host/connect.ts`). A line may wait half an hour to be let in.
+  Its Return, Files only and Forget each leave a mark on the computer, and the line reads it right before each write of
+  the way, the level and the program: with another's mark there, or none, it writes no more and says so. What a Mate
+  runs there ends by a line only after its question said that and the person pressed Return.
 - **The way is one file** (`way/way.json`) with one writer (`take` in `host/way.ts`): what Zerops says to this key, and
   the Mate's address outside the project, which the computer asks when the project no longer lets it in. That is how one
   forgotten while it was off learns it and removes itself.
@@ -70,7 +74,7 @@ because a Mate's container cannot build it.
   use programs, files and accounts, and on a Mac see and use apps. The choice lies beside the settings, outside the
   Mate's folder, and the program reads it before each run, open and press. A garbled or missing yes is a no.
 - **More is allowed only with Return in that computer's own terminal** (`host/connect.ts`), and the yes is kept with who and
-  when. Less, and Stop, come from anywhere: the page, the sign, the terminal. Lowering ends what runs first.
+  when. Less, and Stop, come from anywhere: the page, the sign, the terminal, where a line asks only if it ends something. Lowering ends what runs first.
 - **Files only is a border**: nothing of the Mate's runs there, so nothing has to be held in. The program takes and gives
   plain files of one folder and refuses everything else with 409, which the Mate's `computer` turns into exit 77.
 - **Programs, files and accounts is no sandbox**, and the page, the question and the Mate's instructions say so. What the

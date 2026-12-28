@@ -62,6 +62,9 @@ export interface NoWay {
 
 export const wayFolder = (root: string) => NodePath.join(root, "way");
 const wayFile = (root: string) => NodePath.join(wayFolder(root), "way.json");
+export const hasWay = (root: string): boolean => NodeFS.existsSync(wayFile(root));
+/** What stands in a program that dials by its own way; one from before it does not read the file. */
+export const KNOWS_WAY = "way.json";
 /** A way that is only tried yet: nothing dials by it but the try (`mate-tunnel try`). */
 const nextFile = (root: string) => NodePath.join(wayFolder(root), "next.json");
 const tunnelsFolder = (root: string) => NodePath.join(root, "tunnel");
@@ -159,7 +162,7 @@ export const makeWay = ({ root, system, from, tunnel = ownTunnel() }: WayOptions
     return public_;
   };
 
-  const known = (): boolean => NodeFS.existsSync(wayFile(root));
+  const known = (): boolean => hasWay(root);
   const write = (way: Way, mate: string | undefined) => {
     // The line and the program that runs may both write it.
     const next = `${wayFile(root)}.${NodeProcess.pid}`;
@@ -204,18 +207,29 @@ export const makeWay = ({ root, system, from, tunnel = ownTunnel() }: WayOptions
     },
     /**
      * Takes the way, whoever brings it. In place of the VPN a computer was connected by (`over`: its Mate's
-     * host there) only one that reaches the Mate; else nothing changed.
+     * host there) only one that reaches the Mate; else nothing changed. `still` ends whoever may no
+     * longer write it, right before each write.
      */
     take: async (
       way: Way,
-      { mate, over }: { readonly mate: string | undefined; readonly over?: string | undefined },
+      {
+        mate,
+        over,
+        still = () => {},
+      }: {
+        readonly mate: string | undefined;
+        readonly over?: string | undefined;
+        readonly still?: () => void;
+      },
     ): Promise<boolean> => {
+      still();
       if (over !== undefined && !known()) {
         NodeFS.writeFileSync(nextFile(root), JSON.stringify(way), { mode: 0o600 });
         const reached = await reaches(over);
         NodeFS.rmSync(nextFile(root), { force: true });
         // Another taker of the same way may have been faster.
         if (!reached && !known()) return false;
+        still();
       }
       write(way, mate);
       return true;
