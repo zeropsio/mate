@@ -1505,6 +1505,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       const was = copy === undefined ? undefined : record.copies?.[copy];
       const inCopy: Record<string, Held> = { ...was?.files, ...was?.coming };
       const known: Record<string, Held> = { ...was?.read };
+      const knownAt: Record<string, number> = { ...was?.readAt };
       const made: Array<OpStep> = [];
       /** What its conversation drew in a copy, for its run to say (`agentDrew`). */
       const draws: Array<AgentDraw> = [];
@@ -1582,18 +1583,18 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
                   fewestChanges(file, [yield* idTextOf(file, reading)], now.text, stamp).ops,
                   new Set(reading.ids),
                 );
-        // A person's step after the copy was last put in never reached it: nothing of the write
-        // takes or sets it.
+        // A person's step after the page its conversation last knew whole (put in, then shown it
+        // whole or written by it), or any where it never knew the page, it never saw: setting
+        // words on her thing goes through only after a look since her change, and a put-in is
+        // no look. Nothing of the write takes or sets that step.
+        const saw = was === undefined ? -1 : (knownAt[file] ?? -1);
         const during = new Map(
           steps.flatMap(({ step, by: hers }): ReadonlyArray<[string, boolean]> =>
-            hers?.kind === "person" &&
-            step.file === file &&
-            (was === undefined || step.clock > was.at)
+            hers?.kind === "person" && step.file === file && (was === undefined || step.clock > saw)
               ? [[stepFileKey(step), true]]
               : [],
           ),
         );
-        const saw = was?.at ?? -1;
         // The law judges a conversation's write in its copy. A write in the design's folder is an
         // outside one (a hand in the shell, an agent that wrote there all the same): taken whole as it
         // stands, nothing of it refused, unless it changed nothing of what it was made on.
@@ -1694,9 +1695,11 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         } else if (held === null) {
           delete inCopy[file];
           delete known[file];
+          delete knownAt[file];
         } else {
           inCopy[file] = held;
           known[file] = held;
+          knownAt[file] = was.at;
         }
       }
       if (made.length > 0) untold.set(name, [...(untold.get(name) ?? []), ...made]);
@@ -1731,7 +1734,13 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           : {
               copies: {
                 ...record.copies,
-                [copy]: { files: inCopy, read: known, at: was.at, named: was.named },
+                [copy]: {
+                  files: inCopy,
+                  read: known,
+                  readAt: knownAt,
+                  at: was.at,
+                  named: was.named,
+                },
               },
             }),
       };
@@ -2026,6 +2035,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       const copy = (files: Record<string, Held>, coming?: Record<string, Held>) => ({
         files,
         read: was?.read ?? {},
+        readAt: was?.readAt ?? {},
         at: record.clock,
         named,
         ...(coming === undefined ? {} : { coming }),
@@ -4710,13 +4720,16 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
               if (record === undefined || copy === undefined) return;
               const shown = one.wholeAny ? Object.keys(copy.files) : one.whole;
               const read = { ...copy.read };
+              const readAt = { ...copy.readAt };
               for (const file of shown) {
                 const held = copy.files[file];
-                if (held !== undefined) read[file] = held;
+                if (held === undefined) continue;
+                read[file] = held;
+                readAt[file] = copy.at;
               }
               yield* keepRecord(name, {
                 ...record,
-                copies: { ...record.copies, [conversation]: { ...copy, read } },
+                copies: { ...record.copies, [conversation]: { ...copy, read, readAt } },
               });
             }),
           ),

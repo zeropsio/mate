@@ -93,7 +93,9 @@ export const withLogged = (
 /**
  * A conversation's own copy of the design, where its agent draws (`<home>/.drawing/<conversation>/design/<name>`):
  * `files`, its text files as this Mate last put them in or took them from it; `read`, each page as
- * the conversation last knew it whole (it wrote it, or was shown it whole); `at`, the record's
+ * the conversation last knew it whole (it wrote it, or was shown it whole); `readAt`, for each, the
+ * record's counter at the put-in that page came with: a person's step after it is one the
+ * conversation never saw, whatever was put in since (a put-in is no look); `at`, the record's
  * counter at the last put-in, after which nothing of anybody else's is in it; `named`, when it was
  * last put in (its conversation's words named it, or its turn ended), what a copy long unused goes
  * by; `coming`, during a put-in, what goes in: a stop between the record and the files finds one or
@@ -102,6 +104,7 @@ export const withLogged = (
 const DesignCopy = Schema.Struct({
   files: Schema.Record(Schema.String, Held),
   read: Schema.Record(Schema.String, Held),
+  readAt: Schema.Record(Schema.String, Schema.Number),
   at: Schema.Number,
   named: Schema.Number,
   coming: Schema.optionalKey(Schema.Record(Schema.String, Held)),
