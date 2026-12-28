@@ -7,7 +7,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { CommandId, ConversationId } from "@t3tools/contracts";
 
 import { runMigrations } from "../../persistence/Migrations.ts";
-import * as NodeSqliteClient from "../../persistence/NodeSqliteClient.ts";
+import { sqliteWithProjectReads } from "../../testing/sqliteWithProjectReads.ts";
 import * as EngineStores from "../stores.ts";
 import { EngineStore } from "../store/EngineStore.ts";
 import { runEngineMigrations } from "../store/migrations.ts";
@@ -30,7 +30,7 @@ const mateStore = EngineStores.onMigrated.pipe(
       }),
     ),
   ),
-  Layer.provideMerge(NodeSqliteClient.layer({ filename: ":memory:" })),
+  Layer.provideMerge(sqliteWithProjectReads(":memory:")),
 );
 
 const BEGAN = Date.parse("2026-03-01T10:00:00.000Z");

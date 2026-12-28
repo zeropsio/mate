@@ -10,8 +10,11 @@ import { IsoDateTime, ModelSelection, ProjectId, ProjectScript } from "@t3tools/
 import * as Schema from "effect/Schema";
 import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
+import type * as Option from "effect/Option";
+import type { SqlError } from "effect/sql/SqlError";
 
 import type { ProjectionRepositoryError } from "../Errors.ts";
+import type { ProjectionState } from "./ProjectionState.ts";
 
 export const ProjectionProject = Schema.Struct({
   projectId: ProjectId,
@@ -25,6 +28,31 @@ export const ProjectionProject = Schema.Struct({
   deletedAt: Schema.NullOr(IsoDateTime),
 });
 export type ProjectionProject = typeof ProjectionProject.Type;
+
+export class ProjectionProjectReads extends Context.Service<
+  ProjectionProjectReads,
+  {
+    readonly allByCreation: () => Effect.Effect<
+      ReadonlyArray<ProjectionProject>,
+      SqlError | Schema.SchemaError
+    >;
+    readonly projectorPositions: () => Effect.Effect<
+      ReadonlyArray<ProjectionState>,
+      SqlError | Schema.SchemaError
+    >;
+    readonly activeByCreation: () => Effect.Effect<
+      ReadonlyArray<ProjectionProject>,
+      SqlError | Schema.SchemaError
+    >;
+    readonly activeById: (
+      projectId: ProjectId,
+    ) => Effect.Effect<Option.Option<ProjectionProject>, SqlError | Schema.SchemaError>;
+    /** A V1 thread can still refer to a deleted project. */
+    readonly workspaceRoot: (
+      projectId: string,
+    ) => Effect.Effect<ReadonlyArray<{ readonly root: string }>, SqlError>;
+  }
+>()("t3/persistence/Services/ProjectionProjects/ProjectionProjectReads") {}
 
 /**
  * ProjectionProjectRepositoryShape - Service API for projected project records.

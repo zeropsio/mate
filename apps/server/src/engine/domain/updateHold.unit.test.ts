@@ -13,6 +13,7 @@ import * as Latch from "effect/Latch";
 import * as Layer from "effect/Layer";
 import * as SqlClient from "effect/sql/SqlClient";
 
+import * as ProviderSessionRuntime from "../../persistence/ProviderSessionRuntime.ts";
 import * as Conversations from "../Conversations.ts";
 import * as EngineSignals from "../EngineSignals.ts";
 import * as LiveBus from "../LiveBus.ts";
@@ -356,6 +357,7 @@ it.effect(
       `;
       const provider = yield* makeScriptedProvider({ driver: "codex" });
       const runtime = TurnPump.layer.pipe(
+        Layer.provideMerge(ProviderSessionRuntime.layer),
         Layer.provideMerge(
           Layer.mergeAll(Conversations.layer(), LiveBus.layer, scriptedProviderLayer(provider)),
         ),
@@ -397,6 +399,7 @@ it.effect(
       `;
       const provider = yield* makeScriptedProvider({ driver: "codex" });
       const runtime = TurnPump.layer.pipe(
+        Layer.provideMerge(ProviderSessionRuntime.layer),
         Layer.provideMerge(
           Layer.mergeAll(Conversations.layer(), LiveBus.layer, scriptedProviderLayer(provider)),
         ),

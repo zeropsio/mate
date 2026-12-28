@@ -7,6 +7,7 @@ import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as Struct from "effect/Struct";
 import * as SqlClient from "effect/sql/SqlClient";
+import type { SqlError } from "effect/sql/SqlError";
 import * as SqlSchema from "effect/sql/SqlSchema";
 
 import {
@@ -17,6 +18,7 @@ import {
   ThreadId,
 } from "@t3tools/contracts";
 
+import type { ResumeBinding } from "../update/NativeResume.ts";
 import {
   PersistenceDecodeError,
   type PersistenceErrorCorrelation,
@@ -82,6 +84,10 @@ export class ProviderSessionRuntimeRepository extends Context.Service<
       Option.Option<ProviderSessionRuntime>,
       ProviderSessionRuntimeRepositoryError
     >;
+
+    readonly resumeBinding: (
+      thread: ThreadId,
+    ) => Effect.Effect<ReadonlyArray<ResumeBinding>, SqlError>;
 
     /**
      * List provider runtime rows.
@@ -278,6 +284,11 @@ export const make = Effect.gen(function* () {
       ),
     );
 
+  const resumeBinding: ProviderSessionRuntimeRepository["Service"]["resumeBinding"] = (thread) =>
+    sql<ResumeBinding>`
+        SELECT provider_name, provider_instance_id, resume_cursor_json FROM provider_session_runtime WHERE thread_id = ${thread}
+      `;
+
   const list: ProviderSessionRuntimeRepository["Service"]["list"] = (options) =>
     listRuntimeRows({ excludeStopped: options?.excludeStopped === true }).pipe(
       Effect.mapError(
@@ -330,6 +341,7 @@ export const make = Effect.gen(function* () {
   return {
     upsert,
     getByThreadId,
+    resumeBinding,
     list,
     deleteByThreadId,
   } satisfies ProviderSessionRuntimeRepository["Service"];

@@ -3,16 +3,12 @@ import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";
-import * as SqlClient from "effect/sql/SqlClient";
 import { ConversationId } from "@t3tools/contracts";
 import { errorTag } from "@t3tools/shared/observability";
 
+import { ProviderSessionRuntimeRepository } from "../persistence/ProviderSessionRuntime.ts";
 import { ProviderService } from "../provider/Services/ProviderService.ts";
-import {
-  forcedUpdateFacts,
-  nativeResumeBlocker,
-  type ResumeBinding,
-} from "../update/NativeResume.ts";
+import { forcedUpdateFacts, nativeResumeBlocker } from "../update/NativeResume.ts";
 import type {
   EngineIdleFacts,
   MateUpdateDrain,
@@ -38,7 +34,7 @@ export const makeEngineUpdateDrain = Effect.gen(function* () {
   const signals = yield* EngineSignals;
   const conversationStore = yield* ConversationRows;
   const outbox = yield* EffectOutbox;
-  const sql = yield* SqlClient.SqlClient;
+  const runtimes = yield* ProviderSessionRuntimeRepository;
   const admission = conversations.updateAdmission;
   const hold = conversations.updateHold;
   if (admission === undefined || hold === undefined) return undefined;
@@ -64,9 +60,7 @@ export const makeEngineUpdateDrain = Effect.gen(function* () {
       if (!restartClosesSession(state, thread, live !== undefined && live.status !== "closed"))
         continue;
       const driver = state.session?.driver ?? state.agent?.driver;
-      const [binding] = yield* sql<ResumeBinding>`
-        SELECT provider_name, provider_instance_id, resume_cursor_json FROM provider_session_runtime WHERE thread_id = ${thread}
-      `;
+      const [binding] = yield* runtimes.resumeBinding(thread);
       // A turn left to the restart keeps its session open, so its live cursor runs ahead of the
       // binding. The restart's stop writes it there (ProviderService's stopAll finalizer); the
       // stored binding is what the next session resumes from without it, so it alone must hold.

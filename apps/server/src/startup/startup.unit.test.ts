@@ -27,12 +27,16 @@ import * as ServerConfig from "../config.ts";
 import { inertMateEngine } from "../engine/testing/inertEngine.ts";
 import { OrchestrationProjectionSnapshotQueryLive } from "../orchestration/Layers/ProjectionSnapshotQuery.ts";
 import * as ProjectionSnapshotQuery from "../orchestration/Services/ProjectionSnapshotQuery.ts";
-import { ProjectionProjectRepositoryLive } from "../persistence/Layers/ProjectionProjects.ts";
+import {
+  ProjectionProjectReadsLive,
+  ProjectionProjectRepositoryLive,
+} from "../persistence/Layers/ProjectionProjects.ts";
 import { SqlitePersistenceMemory } from "../persistence/Layers/Sqlite.ts";
 import {
   type ProjectionProject,
   ProjectionProjectRepository,
 } from "../persistence/Services/ProjectionProjects.ts";
+import * as Transaction from "../persistence/Transaction.ts";
 import { RepositoryIdentityResolver } from "../project/RepositoryIdentityResolver.ts";
 import { makeAntigravityProvider } from "../provider/Layers/AntigravityProvider.ts";
 import { makeManagedServerProvider } from "../provider/makeManagedServerProvider.ts";
@@ -224,6 +228,7 @@ it.effect(
           OrchestrationProjectionSnapshotQueryLive,
           ProjectionProjectRepositoryLive,
         ).pipe(
+          Layer.provide(Layer.merge(ProjectionProjectReadsLive, Transaction.layer)),
           Layer.provide(
             Layer.succeed(RepositoryIdentityResolver, {
               resolve: () => Effect.succeed(null),

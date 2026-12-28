@@ -36,7 +36,8 @@ import {
 } from "@t3tools/contracts";
 
 import * as ServerConfigModule from "../../../config.ts";
-import * as NodeSqliteClient from "../../../persistence/NodeSqliteClient.ts";
+import * as ProviderSessionRuntime from "../../../persistence/ProviderSessionRuntime.ts";
+import { sqliteWithProjectReads } from "../../../testing/sqliteWithProjectReads.ts";
 import type { BridgeDriver } from "../../bridge/spi3.ts";
 import { Conversations } from "../../Conversations.ts";
 import type { Command } from "../../domain/command.ts";
@@ -201,13 +202,13 @@ export const makeEngineWorld = (options: WorldOptions) =>
       : Layer.empty;
     const lifeLayer = (scripted: ScriptedProvider) =>
       liveEngineLayer().pipe(
-        Layer.provideMerge(EngineStores.layer),
+        Layer.provideMerge(Layer.merge(EngineStores.layer, ProviderSessionRuntime.layer)),
         Layer.provideMerge(
           Layer.mergeAll(
             scriptedProviderLayer(scripted),
             ports,
             config,
-            NodeSqliteClient.layer({ filename }),
+            sqliteWithProjectReads(filename),
           ),
         ),
       );

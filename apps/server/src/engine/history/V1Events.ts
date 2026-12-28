@@ -12,6 +12,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import type { SqlError } from "effect/sql/SqlError";
 import { isCompactCommandMessage } from "@t3tools/shared/userAsk";
 
+import { ProjectionProjectReads } from "../../persistence/Services/ProjectionProjects.ts";
 import type { Entry, V1ActivityHead, V1Bodies, V1Skeleton, V1Turn } from "./v1.ts";
 
 const TOOL_KINDS = new Set(["tool.started", "tool.updated", "tool.completed"]);
@@ -520,9 +521,7 @@ export const workspaceRootOf = (meta: V1ThreadMeta) =>
   Effect.gen(function* () {
     if (meta.worktreePath !== null) return meta.worktreePath;
     if (meta.projectId === null) return null;
-    const sql = yield* SqlClient.SqlClient;
-    const rows = yield* sql<{ readonly root: string }>`
-      SELECT workspace_root AS root FROM projection_projects WHERE project_id = ${meta.projectId}
-    `;
+    const projects = yield* ProjectionProjectReads;
+    const rows = yield* projects.workspaceRoot(meta.projectId);
     return rows[0]?.root ?? null;
   });
