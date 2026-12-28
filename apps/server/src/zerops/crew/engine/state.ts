@@ -108,10 +108,13 @@ export interface SessionRecord {
  * holds its copy only while its crew works (`copyNeeded`): `unheld` it has none, the next run's
  * start or a piece of its own asks for one (`creating`); once nothing needs it, it is given back
  * (`releasing`) through the path removal takes, and stands `unheld` again, or `kept` where its
- * work may not be dropped, until it works again or the Mate restarts.
+ * work may not be dropped, until it works again or the Mate restarts. One whose pool has no free
+ * copy is `waiting`: it holds none, its pieces stay queued, and it asks again once a copy may be
+ * free (`RoomMade`), at a restart, a run's start or *Try again*.
  */
 type LaneState =
   | "unheld"
+  | "waiting"
   | "creating"
   | "setting-up"
   | "ready"
@@ -123,7 +126,7 @@ type LaneState =
 /** A writer's copy of the code: its lane, `.crew/<crew>-<handle>` on its dev service or lease. */
 export interface LaneRecord {
   readonly state: LaneState;
-  /** The setup command while `setting-up`; the reason while `failed`. */
+  /** The setup command while `setting-up`; the reason while `failed`; who has the copies while `waiting`. */
   readonly detail: string | null;
   /** When making it started: Apply, or *Rebuild copy*; a pool copy from asking for its lease. */
   readonly startedAt?: number;
@@ -1626,6 +1629,10 @@ export const mateConversations = (state: CrewState): ReadonlyArray<ConversationI
     .filter((id) => !crewmates.has(id))
     .map((id) => ConversationId.make(id));
 };
+
+/** A pool writer whose pool had no free copy: it waits for one to be given back. */
+export const copyWaits = (member: Pick<MemberRecord, "lane">): boolean =>
+  member.lane?.state === "waiting";
 
 /** The hosts a redeploy holds frozen. */
 export const frozenHosts = (state: CrewState): ReadonlyArray<string> =>

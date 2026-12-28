@@ -1108,8 +1108,9 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
         /**
          * A pool writer's own copy, after Apply answered: zcp's lease on the writer's branch, then the
          * fresh kernel table (zcp can hold a reservation whose mount failed) and the copy's service read
-         * as Apply reads a dev service. A refusal is the copy's, in zcp's or the crew's words; a
-         * failure has none (its row says the copy isn't set up), its own words kept for diagnosis.
+         * as Apply reads a dev service. A full pool is the copy's wait, in zcp's words of who has the
+         * copies; another refusal is the copy's, in zcp's or the crew's words; a failure has none (its
+         * row says the copy isn't set up), its own words kept for diagnosis.
          */
         const acquireCopy: CrewFront["acquireCopy"] = ({ handle, pool }) =>
           Effect.gen(function* (): Effect.fn.Return<CrewEffectValues["crew.copy.acquire"]> {
@@ -1118,9 +1119,11 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
               branch: leaseBranch({ crew: crewId, handle }),
             });
             if (lease.outcome !== "acquired") {
-              return lease.outcome === "refused"
-                ? ({ _tag: "failed", detail: lease.detail } as const)
-                : ({ _tag: "failed", detail: "", reason: lease.detail } as const);
+              return lease.outcome === "failed"
+                ? ({ _tag: "failed", detail: "", reason: lease.detail } as const)
+                : lease.full === true
+                  ? ({ _tag: "full", detail: lease.detail } as const)
+                  : ({ _tag: "failed", detail: lease.detail } as const);
             }
             const placedCopy = Effect.gen(function* () {
               const current = yield* state;
@@ -2008,6 +2011,7 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
             Stream.map(agentAuth.changes, (snapshot) => withLogins(snapshot, []).logins ?? []),
           ).pipe(Stream.map(moved)),
           processes: platform.moved,
+          room: cli.roomMayBeMade,
         }).pipe(Scope.provide(scope));
         yield* lookAtUnreadCopies({
           crewState: state,
@@ -2392,6 +2396,8 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
      * seated pool writer its crew records with no copy while no run is on (a lease whose release
      * failed as it was acquired). A copy the crew records is its crew's to give back: each crew's
      * boot (`Recovered`) gives back those nothing needs, never dropping work (`giveBackIdleCopies`).
+     * A writer waiting for a free copy stays seated: its boot asks again, and gets back any lease
+     * of its branch zcp still holds.
      */
     yield* Effect.gen(function* () {
       const read = yield* cli.inventory;

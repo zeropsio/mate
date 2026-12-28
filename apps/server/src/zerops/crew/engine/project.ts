@@ -186,7 +186,12 @@ const laneState = (
   const lane = member.lane!;
   // A copy being given back, or kept for its work, still stands where it is until it goes.
   if (lane.state === "unheld") return { state: "unheld", detail: null };
-  if (lane.state === "creating" || lane.state === "setting-up" || lane.state === "failed") {
+  if (
+    lane.state === "creating" ||
+    lane.state === "setting-up" ||
+    lane.state === "failed" ||
+    lane.state === "waiting"
+  ) {
     return { state: lane.state, detail: lane.detail };
   }
   if (hostFrozen(state, member.host)) return { state: "frozen", detail: null };

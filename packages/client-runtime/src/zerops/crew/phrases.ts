@@ -438,6 +438,11 @@ export const CREW_PROCESS_WORDS = {
   /** Handed and not started: it waits its turn, or goes again after a turn that broke off. */
   pieceQueued: (builder: string) => `Waits for ${builder} to start it`,
   /**
+   * Not started, its builder's pool full: it starts by itself once a copy is given back. Never
+   * broken; who has the copies is the run's line, said once.
+   */
+  pieceCopyWaits: "Waits for a free copy",
+  /**
    * Handed and broken, as its row on the crew's card says it: where it stands ("Stopped"), then
    * why, where a reason is known.
    */
@@ -603,6 +608,7 @@ export function crewBrokenCopyWord(
         ? `${copy} failed`
         : `${copy} failed: ${lane.detail.trim()}`;
     case "unheld":
+    case "waiting":
     case "creating":
     case "setting-up":
     case "ready":

@@ -29,6 +29,7 @@ import { observed } from "./decide.observed.ts";
 import { readCopyAgain, readDeploy, loginsChanged, recovered } from "./decide.host.ts";
 import { pressed, upNextGoes } from "./decide.presses.ts";
 import { settled } from "./decide.effects.ts";
+import { askAgainForCopies } from "./decide.copies.ts";
 import { boardTaskStopped, releaseOnceStarted, tellTaskProgress, usageRead } from "./decide.run.ts";
 import { wakeFired } from "./decide.wakes.ts";
 import { crewNeedsYou } from "./project.ts";
@@ -116,6 +117,8 @@ const handle = (b: Builder, input: CrewInput): void => {
     case "ProcessesMoved":
       for (const host of frozenHosts(b.state)) readDeploy(b, host);
       return;
+    case "RoomMade":
+      return askAgainForCopies(b);
     case "CopyReads":
       readCopyAgain(b, input.handle);
       return;

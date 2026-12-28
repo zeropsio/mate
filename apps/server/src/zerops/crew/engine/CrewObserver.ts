@@ -19,6 +19,8 @@
  * - **A process Zerops pushed** (or its socket's (re)connect) while a host is frozen is told as
  *   `ProcessesMoved`, and once when the observer subscribes, for what came before: the crew
  *   reads the frozen host's redeploy then, never on a timer.
+ * - **A copy that may be free** in a pool (`ZeropsCli.roomMayBeMade`, which every crew of the Mate
+ *   hears) is told as `RoomMade` while a writer of the crew waits for one, never on a timer.
  *
  * @module crew/engine/CrewObserver
  */
@@ -33,7 +35,13 @@ import type { ConversationId, EngineEvent, KnownEngineEvent } from "@t3tools/con
 import type { EventsUnreadable } from "../../../engine/MateEngine.ts";
 import type { CrewInput } from "./command.ts";
 import { crewReads } from "./decide.observed.ts";
-import { frozenHosts, membersInOrder, type CrewState, type UsageWindow } from "./state.ts";
+import {
+  copyWaits,
+  frozenHosts,
+  membersInOrder,
+  type CrewState,
+  type UsageWindow,
+} from "./state.ts";
 
 /** An input the crew did not take in: its step refused it or never committed. */
 export class CrewInputUnrecorded extends Data.TaggedError("CrewInputUnrecorded")<{
@@ -83,6 +91,8 @@ export interface CrewObserverInputs {
   readonly signIns: Stream.Stream<ReadonlyArray<string>>;
   /** The project's processes moved (`CrewPlatformProcesses.moved`), subscribed when it runs. */
   readonly processes: Effect.Effect<Stream.Stream<void>, never, Scope.Scope>;
+  /** A pool may have a free copy (`ZeropsCli.roomMayBeMade`). */
+  readonly room: Stream.Stream<void>;
 }
 
 /**
@@ -220,6 +230,24 @@ export const observeCrew = (inputs: CrewObserverInputs): Effect.Effect<void, nev
     yield* moved;
     yield* processes.pipe(
       Stream.runForEach(() => moved),
+      Effect.forkScoped,
+    );
+    // A crew's boot asks again for each copy it waits for (`Recovered`): only later room is told.
+    let rooms = 0;
+    yield* inputs.room.pipe(
+      Stream.runForEach(() =>
+        Effect.gen(function* () {
+          if (!membersInOrder(yield* inputs.crewState).some(copyWaits)) return;
+          const now = yield* Clock.currentTimeMillis;
+          yield* inputs
+            .tell({ _tag: "RoomMade" }, `room:${(rooms += 1)}:${now}`)
+            .pipe(
+              Effect.catchCause((cause) =>
+                Effect.logWarning("crew: a pool's free copy was not taken in", cause),
+              ),
+            );
+        }),
+      ),
       Effect.forkScoped,
     );
   });

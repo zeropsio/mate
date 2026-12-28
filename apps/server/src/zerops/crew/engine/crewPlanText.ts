@@ -8,6 +8,7 @@
 import { CREW_FINISHED_TASK_STATES } from "@t3tools/contracts";
 
 import {
+  copyWaits,
   isOpenTask,
   membersInOrder,
   openTaskOf,
@@ -47,6 +48,7 @@ export const crewPlanText = (
     return (
       `- @${member.handle} (${member.displayName}), ${member.kind}` +
       `${member.host === null ? "" : ` on ${member.host}`}` +
+      `${copyWaits(member) ? ` — waits for a free copy of the code on ${member.pool ?? "its pool"}` : ""}` +
       `${member.jobFirstLine === "" ? "" : ` — ${member.jobFirstLine}`}` +
       `${open === undefined ? "" : ` — on piece ${open.number} “${open.title}”`}`
     );

@@ -7,6 +7,7 @@
  */
 import { MAIN_BRANCH } from "../../ZeropsRepositorySource.ts";
 import {
+  copyWaits,
   hostFrozen,
   isAtWork,
   isFree,
@@ -72,9 +73,10 @@ export const setupFailedWords = (
 export const copyFailed = (member: MemberRecord): boolean => member.lane?.state === "failed";
 
 /**
- * A builder's copy whose setup failed, or whose lease was refused, made again: the copy is set up
- * once more where it stands, a lease is asked for again. *Rebuild copy*, *Try again* on a piece
- * that waits on it and a run's start each do it.
+ * A builder's copy whose setup failed, or whose lease was refused or waits for a free copy, made
+ * again: the copy is set up once more where it stands, a lease is asked for again. *Rebuild copy*,
+ * *Try again* on a piece that waits on it and a run's start each do it: the way on when the pool
+ * was made larger, which no event tells.
  */
 export const setUpCopyAgain = (b: Builder, member: MemberRecord): void => {
   if (member.host === null) acquireCopy(b, member);
@@ -132,27 +134,42 @@ export const copyAtHand = (b: Builder, member: MemberRecord): boolean => {
 };
 
 /**
- * A run's start gets each pool writer a copy: one with none asks for it, one kept for its work goes
- * to work again. The start waits for those coming (`copyComing`).
+ * A run's start gets each pool writer a copy: one with none asks for it, one that waits for a free
+ * copy asks again, one kept for its work goes to work again. The start waits for those coming
+ * (`copyComing`), never for one that waits.
  */
 export const copiesForRun = (b: Builder): void => {
   for (const member of membersInOrder(b.state)) {
     if (member.kind !== "writer" || member.pool === null) continue;
-    if (member.lane?.state === "unheld" || member.lane?.state === "kept") copyAtHand(b, member);
+    if (copyWaits(member)) acquireCopy(b, member);
+    else if (member.lane?.state === "unheld" || member.lane?.state === "kept")
+      copyAtHand(b, member);
+  }
+};
+
+/**
+ * Each pool writer that waits for a free copy asks for it again while its crew needs it: a copy
+ * may have been given back (`RoomMade`), or the Mate restarted. A refusal leaves it waiting.
+ */
+export const askAgainForCopies = (b: Builder): void => {
+  for (const member of membersInOrder(b.state)) {
+    if (copyWaits(member) && copyNeeded(b.state, member)) acquireCopy(b, member);
   }
 };
 
 /**
  * Each pool writer's copy nothing needs any more given back, once nothing runs in its copy or its
  * conversation: through removal's path, which never drops work not landed (`crew.copy.release`).
- * A lease refused while the crew worked leaves no copy to give back.
+ * A lease refused, or waited for, while the crew worked leaves no copy to give back.
  */
 export const giveBackIdleCopies = (b: Builder): void => {
   for (const member of membersInOrder(b.state)) {
     if (member.kind !== "writer" || member.pool === null || copyNeeded(b.state, member)) continue;
     const state = member.lane?.state;
     if (member.host === null) {
-      if (state === "failed") b.emit({ _tag: "CopyGivenBack", handle: member.handle });
+      if (state === "failed" || state === "waiting") {
+        b.emit({ _tag: "CopyGivenBack", handle: member.handle });
+      }
       continue;
     }
     if (state !== "ready" && state !== "failed" && state !== "missing") continue;

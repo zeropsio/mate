@@ -38,7 +38,7 @@ import {
   step,
   park,
 } from "./decide.step.ts";
-import { copyBaseWords, setupFailedWords } from "./decide.copies.ts";
+import { askAgainForCopies, copyBaseWords, setupFailedWords } from "./decide.copies.ts";
 import { STOPPED_MIDWAY, continueTask, deliver } from "./decide.turns.ts";
 import { mergeIn } from "./decide.land.ts";
 import { renewLeadWakes } from "./decide.run.ts";
@@ -364,6 +364,8 @@ export const recovered = (b: Builder): void => {
   for (const host of frozenHosts(b.state)) {
     readDeploy(b, host);
   }
+  // A copy given back while the Mate was down told no crew: each one waiting asks again.
+  askAgainForCopies(b);
   // A copy kept for its work is given back again once swept, should nothing need it now.
   for (const member of membersInOrder(b.state)) {
     if (member.lane?.state === "kept") {

@@ -29,6 +29,7 @@ import {
 import {
   copyBeingRemoved,
   copyBusy,
+  copyWaits,
   copyKeptRowId,
   copyWriting,
   hostFrozen,
@@ -531,10 +532,10 @@ export const pressed = (
       if (member.kind !== "writer" || (member.host === null && member.pool === null)) {
         throw wrongState(`${member.displayName} has no copy of the code`);
       }
-      // Only a copy still failed or gone is made again: a second tab's press after the first one's
-      // copy came up would set a working copy up once more under the crewmate's work.
+      // Only a copy still failed, gone or waiting is made again: a second tab's press after the
+      // first one's copy came up would set a working copy up once more under the crewmate's work.
       const lane = member.lane?.state;
-      if (lane !== "failed" && lane !== "missing") {
+      if (lane !== "failed" && lane !== "missing" && lane !== "waiting") {
         throw wrongState(`${member.displayName}'s copy is no longer failed`);
       }
       requireFreeCopy(b, member.handle);
@@ -967,9 +968,9 @@ const keepAside = (
 export const retryPiece = (b: Builder, task: TaskRecord, as: Principal): void => {
   requireFreeCopy(b, task.owner);
   const owner = b.state.members[task.owner];
-  // A piece that waits on a copy whose setup failed: its copy is set up again, and the piece
-  // starts once it stands (`pump`).
-  if (task.state === "queued" && owner !== undefined && copyFailed(owner)) {
+  // A piece that waits on a copy whose setup failed, or that waits for a free one: its copy is set
+  // up or asked for again, and the piece starts once it stands (`pump`).
+  if (task.state === "queued" && owner !== undefined && (copyFailed(owner) || copyWaits(owner))) {
     setUpCopyAgain(b, owner);
   } else if (task.state === "queued" && task.cantStart !== null) {
     b.emit({ _tag: "TaskUpdated", taskId: task.id, set: { cantStart: null } });

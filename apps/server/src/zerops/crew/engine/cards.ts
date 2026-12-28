@@ -11,6 +11,7 @@ import type { CrewCard, CrewTaskSource } from "@t3tools/contracts";
 import type { CrewSeat } from "../crewLanes.ts";
 import { backToTreeCommand, type DevServerShape, showOnDevCommand } from "../crewShowOnDev.ts";
 import {
+  copyWaits,
   noVerdictKey,
   opensApp,
   personStopped,
@@ -427,6 +428,16 @@ export const nothingPlannedCard = (): SentCard => {
   };
 };
 
+/**
+ * What the lead hears of a builder that waits for a free copy of the code: it starts by itself
+ * once one is given back, so the lead gives the piece to another builder or says so. Its plan
+ * (`crew_plan`) names the builder as waiting too.
+ */
+const copyWaitsWords = (detail: string | null): string =>
+  "not started: its builder waits for a free copy of the code and starts it once one is given " +
+  `back${detail === null || detail.trim() === "" ? "" : ` (${detail.trim()})`}. If it should not ` +
+  "wait, withdraw it with crew_withdraw and plan it for another builder with crew_propose";
+
 /** Where a piece nothing moves stands, in the words the lead's other cards use. */
 const standsAt = (state: CrewState, task: TaskRecord): string => {
   const reason = task.wait?.reason?.trim() ?? "";
@@ -434,8 +445,12 @@ const standsAt = (state: CrewState, task: TaskRecord): string => {
     const before = state.tasks[id];
     return before === undefined || before.state === "landed" ? [] : [`piece ${before.number}`];
   });
+  const owner = state.members[task.owner];
   switch (task.state) {
     case "queued":
+      // Its builder's pool had no free copy: it starts by itself once one is given back.
+      if (owner !== undefined && copyWaits(owner))
+        return copyWaitsWords(owner.lane?.detail ?? null);
       return waitsFor.length === 0 ? "not started" : `not started, after ${waitsFor.join(", ")}`;
     case "working":
       return personStopped(task)

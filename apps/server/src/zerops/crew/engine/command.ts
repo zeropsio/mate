@@ -201,6 +201,11 @@ export type CrewInput =
   /** Zerops pushed a process of the project, or its socket (re)connected: frozen hosts read again. */
   | { readonly _tag: "ProcessesMoved" }
   /**
+   * A pool of the Mate's may have a free copy: one was given back, or the Mate's lease list moved
+   * (`ZeropsCli.roomMayBeMade`). Each writer waiting for a copy asks for it again.
+   */
+  | { readonly _tag: "RoomMade" }
+  /**
    * A copy the crew couldn't read (`copyUnreadRowId`) reads again, or can't be read for another
    * reason than its row says (`copyLook`): it is swept now.
    */
@@ -660,7 +665,9 @@ export interface CrewEffectValues {
         readonly read: HostRead;
       }
     /** `detail`, why in the person's words; `reason`, a failure's own words, for diagnosis only. */
-    | { readonly _tag: "failed"; readonly detail: string; readonly reason?: string };
+    | { readonly _tag: "failed"; readonly detail: string; readonly reason?: string }
+    /** The pool has no free copy: `detail`, who has its copies and what frees one, in zcp's words. */
+    | { readonly _tag: "full"; readonly detail: string };
   readonly "crew.lane.create":
     | { readonly _tag: "ready" }
     | {

@@ -816,6 +816,15 @@ function crewRunStandingCard(input: CrewRunCardInput): StandingCard | null {
                 kind: "command",
                 command: { _tag: "rebuildCopy", handle: waits.face },
               });
+        // Its copy comes by itself once one is given back; Try again asks now, as after the pool
+        // was made larger.
+        case "room":
+          return waits.face === null
+            ? null
+            : press(CREW_ROW_VERBS.tryAgain, CREW_RUN_PRESS.copyLine, {
+                kind: "command",
+                command: { _tag: "rebuildCopy", handle: waits.face },
+              });
         case "paused":
           return press(CREW_RUN_PRESS.resume, CREW_RUN_PRESS.resumeLine, {
             kind: "command",

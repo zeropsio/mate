@@ -177,21 +177,22 @@ const memberFromSpec = (
 
 /**
  * A pool writer's copy answered: held, the writer works on it — its crew port from the copy's
- * service, its tree brought to a starting run's Draft — and its lane is cut there; refused, its row
- * says why and *Rebuild copy* asks again. Returns a run that began on it.
+ * service, its tree brought to a starting run's Draft — and its lane is cut there; its pool full,
+ * it waits for a copy to be given back, its pieces queued, and a starting run begins without it;
+ * refused, its row says why and *Rebuild copy* asks again. Returns a run that began on it.
  */
 export const copyAcquired = (
   b: Builder,
   member: MemberRecord,
   answer: CrewEffectValues["crew.copy.acquire"],
 ): StartingRun | undefined => {
-  if (answer._tag === "failed") {
+  if (answer._tag !== "acquired") {
     b.emit({
       _tag: "CrewmateUpdated",
       handle: member.handle,
       set: {
         lane: {
-          state: "failed",
+          state: answer._tag === "full" ? "waiting" : "failed",
           detail: answer.detail,
           stats: null,
         },

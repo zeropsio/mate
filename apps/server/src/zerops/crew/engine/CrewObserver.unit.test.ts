@@ -92,6 +92,7 @@ const scene = (
       gauges: Stream.empty,
       signIns: Stream.empty,
       processes: Effect.succeed(Stream.empty),
+      room: Stream.empty,
     });
     const settled = PubSub.publish(changes, LAST).pipe(Effect.andThen(Queue.take(lastReads)));
     // The initial backend and Mate catch-ups.

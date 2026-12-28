@@ -166,7 +166,8 @@ type PlacedPiece = CrewPiece & {
 };
 
 type WaitAbout =
-  | { readonly kind: "plan" | "copy" | "paused" | "late" }
+  /** `room`: a builder waits for a free copy, which comes by itself; Try again asks for it now. */
+  | { readonly kind: "plan" | "copy" | "room" | "paused" | "late" }
   /**
    * A piece that broke, its checks failing or otherwise: on whom it stands, and its row's kind
    * (`crewNeedKind`) where a row says what broke it; `null` for none.
@@ -520,6 +521,8 @@ function waitWords(wait: WaitAbout): string {
           : "A piece is stuck";
     case "copy":
       return "A copy failed";
+    case "room":
+      return CREW_PROCESS_WORDS.pieceCopyWaits;
     case "paused":
       return CREW_PULSE_WORDS.paused;
     case "late":
@@ -567,7 +570,7 @@ function waitMove(about: WaitAbout, who: string | null): string | null {
 }
 
 /** The waits on the run itself, which no row of the crew's stands for: counted on their own. */
-const OF_THE_RUN: ReadonlySet<WaitAbout["kind"]> = new Set(["paused", "finish"]);
+const OF_THE_RUN: ReadonlySet<WaitAbout["kind"]> = new Set(["paused", "finish", "room"]);
 
 /**
  * The waits in which the crewmate a wait is about itself asks the reader something (its plan's
@@ -710,6 +713,8 @@ function copyStanding(mate: Pick<Crewmate, "lane">, mateName: string) {
           : null,
     broken: lane === null ? null : crewBrokenCopyWord(lane, mateName),
     retry: lane?.state === "failed",
+    /** Its pool had no free copy: who has the copies, in zcp's words ("" for none); `null` otherwise. */
+    waits: lane?.state === "waiting" ? (lane.detail?.trim() ?? "") : null,
   };
 }
 
@@ -829,6 +834,8 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
     row.copy.broken === null ? [] : [{ handle: row.handle, words: row.copy.broken }],
   );
   const brokenCopy = copies[0];
+  // Builders whose pool had no free copy: said once for the run, never per piece.
+  const roomWaits = rows.filter((row) => row.copy.waits !== null);
   const ownWork =
     snapshot === null || ownStart !== undefined || (ownRun === null && card !== undefined)
       ? { tasks: [], count: null }
@@ -1100,6 +1107,7 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
       );
     }
     if (brokenCopy !== undefined) return wait({ kind: "copy" }, { face: brokenCopy.handle });
+    if (roomWaits[0] !== undefined) return wait({ kind: "room" }, { face: roomWaits[0].handle });
     // Every piece in and no lead to finish: the finish is the reader's.
     return finishIsReaders ? wait({ kind: "finish" }) : null;
   }
@@ -1138,6 +1146,12 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
       say = `${nameOf(waitsForMate.task.owner)} ${lowered(CREW_PROCESS_WORDS.pieceWaits(mateName))}`;
     } else if (brokenCopy !== undefined) {
       say = `${nameOf(brokenCopy.handle)}: ${lowered(brokenCopy.words)}`;
+    } else if (roomWaits.length > 0) {
+      const who = roomWaits.find((row) => row.copy.waits !== "")?.copy.waits;
+      say =
+        `${listWords(roomWaits.map((row) => row.name))} ` +
+        `${oneOrMany(roomWaits.length, "waits", "wait")} for a free copy.` +
+        (who === undefined ? "" : ` ${who}`);
     } else if (lapsed !== undefined && devAsk === undefined) {
       // An ask nobody answered lapsed: said while the Mate keeps it, until the builder asks again
       // or reports its piece.
@@ -1276,6 +1290,7 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
       words: `${mate.displayName} · ${words}`,
     });
     if (row.copy.broken !== null) return at("broke", row.copy.broken);
+    if (row.copy.waits !== null) return at("idle", CREW_PROCESS_WORDS.pieceCopyWaits);
     const hold = holds.find(({ handles }) => handles.includes(handle));
     // Whoever works all the same shows that their plan gives again, whatever its last refusal said.
     if (hold !== undefined && !working.has(handle)) return at(acts ? "asks" : "idle", hold.words);
@@ -1465,6 +1480,13 @@ export function crewRunPieceWords(
           ? crewAskedLeadWord(piece.task.question)
           : null;
       case "next":
+        // Its builder's pool had no free copy: it starts by itself once one is given back.
+        if (
+          snapshot.crewmates.some(
+            (mate) => mate.handle === piece.task.owner && mate.lane?.state === "waiting",
+          )
+        )
+          return CREW_PROCESS_WORDS.pieceCopyWaits;
         return piece.after === undefined ? null : waitsForBuilder(piece.after);
       case "checking":
         return review?.words ?? null;

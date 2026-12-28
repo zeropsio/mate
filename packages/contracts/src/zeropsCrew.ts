@@ -168,7 +168,8 @@ export type CrewCheck = typeof CrewCheck.Type;
  * `conflicts` is a merge-in stopped on unmerged paths; `frozen` is its dev
  * service redeploying (landings, WIP and setup wait); `missing` is a copy whose
  * directory is gone until recovery puts it back; `failed` is a copy Apply,
- * a run's start or recovery could not make.
+ * a run's start or recovery could not make; `waiting` is a pool builder whose
+ * pool has no free copy, which asks again by itself once one may be free.
  */
 export const CrewLaneState = Schema.Literals([
   "unheld",
@@ -179,6 +180,7 @@ export const CrewLaneState = Schema.Literals([
   "frozen",
   "missing",
   "failed",
+  "waiting",
 ]);
 export type CrewLaneState = typeof CrewLaneState.Type;
 
@@ -194,7 +196,10 @@ export const CrewLaneSummary = Schema.Struct({
   /** The copy's latest check; `null` before its first. */
   check: Schema.NullOr(CrewCheck),
   state: CrewLaneState,
-  /** The setup command while `setting-up`; the reason while `failed`; otherwise `null`. */
+  /**
+   * The setup command while `setting-up`; the reason while `failed`; who has the pool's copies
+   * while `waiting`; otherwise `null`.
+   */
   detail: Schema.NullOr(Schema.String),
   /** When making the copy started; absent where its server did not record it. */
   startedAt: Schema.optionalKey(IsoDateTime),

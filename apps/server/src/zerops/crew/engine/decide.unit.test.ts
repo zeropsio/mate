@@ -4551,6 +4551,31 @@ it("CD-COPYIDLE: A pool builder holds a copy only while its crew works: Apply as
   ]);
 });
 
+// witness: apps/server/src/zerops/crew/engine/decide.copies.ts |     if (copyWaits(member) && copyNeeded(b.state, member)) acquireCopy(b, member); →     if (copyWaits(member) && !copyNeeded(b.state, member)) acquireCopy(b, member);
+it("CD-COPYROOM: A pool builder whose pool has no free copy waits for one: its run begins, its piece stays queued with no row for the person, and once a copy may be free it asks again and the piece starts on the copy it gets; breaks: every piece of a full pool says in red that it couldn't start, and nothing goes on after a copy is given back", () => {
+  const w = new CrewWorld().apply(home(comingWriter("backend")));
+  const acquires = () => w.effects.filter((effect) => effect.kind === "crew.copy.acquire").length;
+  const taken = "All 3 copies are taken: Draft #29 “Menu” has one, this Mate's crew two.";
+  w.press({ _tag: "start", ...OPTIONS });
+  w.settle("crew.copy.acquire", "backend", { _tag: "full", detail: taken });
+  newTask(w, "backend", "Catalogue shell");
+  const needs = () =>
+    crewSnapshotOf(w.state, VIEW).attention.filter((row) => row.taskId === w.task(1).id);
+  expect([w.state.run?.state, copyOf(w, "backend"), w.task(1).state, needs(), acquires()]).toEqual([
+    "running",
+    [null, "waiting", taken],
+    "queued",
+    [],
+    0,
+  ]);
+  w.tell({ _tag: "RoomMade" });
+  expect(acquires()).toBe(1);
+  w.settle("crew.copy.acquire", "backend", acquired("apppool-1"));
+  w.settle("crew.lane.create", "backend", { _tag: "ready" });
+  w.start("backend");
+  expect([copyOf(w, "backend")[1], w.turns("backend")]).toEqual(["ready", ["task"]]);
+});
+
 // witness: apps/server/src/zerops/crew/engine/evolve.ts | pool: member.pool ?? null, → pool: member.pool,
 it("CD-COPYNOPOOL: A builder applied before crews had pools, its record naming none, keeps its dev service's copy as its crew moves on, idle; breaks: every restart gives that copy back without a lease, fails for minutes and holds the Mate's update meanwhile", () => {
   const w = new CrewWorld().apply(home(writer("frontend")));
@@ -4615,7 +4640,7 @@ it("CD-OLDNOTE: A note recorded before notes named what they are about still rep
   expect(() => w.apply(home(bobOnPool))).not.toThrow();
 });
 
-// witness: apps/server/src/zerops/crew/engine/decide.presses.ts | if (lane !== "failed" && lane !== "missing") { → if (false) {
+// witness: apps/server/src/zerops/crew/engine/decide.presses.ts | if (lane !== "failed" && lane !== "missing" && lane !== "waiting") { → if (false) {
 it("CD-REBUILD-STALE: Rebuild copy pressed again from a second tab after the first press brought the copy up is refused as wrong state and sets nothing up again; breaks: the copy under the crewmate's work is cut once more on a stale press", () => {
   const w = new CrewWorld().apply(home(comingWriter("frontend")));
   w.press({ _tag: "start", ...OPTIONS });
