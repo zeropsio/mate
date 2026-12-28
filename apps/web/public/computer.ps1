@@ -1,11 +1,16 @@
 # Installs the Zerops Mate Connector, which lets your Mate use this Windows PC. Your Mate shows the whole
 # line to paste in PowerShell:
-#   & ([scriptblock]::Create((irm https://mate.zerops.io/computer.ps1))) '<project>'
+#   $MateLine = '<project>'; irm https://mate.zerops.io/computer.ps1 | iex
+# A Mate that is not updated yet shows a line that passes the same words as arguments.
 #
 # It gets what is missing (zcli and WireGuard), signs you in to Zerops in your browser, connects this
 # PC to your project's VPN, and starts the connector, which works in a folder of its own.
 # That folder is where it works, not a lock on your other files: connect a PC only to a Mate you trust.
-param([string]$Project, [string]$Mate = 'zcp')
+if ($args) { $MateLine = $args }
+# A block of its own keeps these variables and functions out of the person's PowerShell window.
+& {
+[string]$Project, [string]$Mate = $MateLine
+if (-not $Mate) { $Mate = 'zcp' }
 $ErrorActionPreference = 'Stop'
 # Since this version signing in and a new VPN key are approved in the browser.
 $zcliOldest = [version]'1.1.4'
@@ -80,4 +85,5 @@ if ($answered -ne $Project) {
 $setup = (Invoke-Mate 'computer setup windows') -join "`n"
 if ($LASTEXITCODE -in 64, 127) { throw 'Your Mate is too old for this. Update it in its settings, then paste the line again.' }
 if ($LASTEXITCODE -ne 0 -or -not $setup.Contains('program.mjs')) { throw 'Your Mate did not send the Zerops Mate Connector. Paste the line again.' }
-& ([scriptblock]::Create($setup))
+Invoke-Expression $setup
+}
