@@ -2285,8 +2285,13 @@ function foldPage(
   const placed = wentBefore === null ? all : all.filter((one) => !wentBefore.has(placeKey(one)));
   const doc = docOf(base.text, base.ids);
   const lost: Array<LostOp> = [];
-  const shapes = placed.filter((one): one is Placed & { op: Structural } =>
-    STRUCTURE.has(one.op.op),
+  // A page's body is never put in, taken away, brought back or moved (SAVES-OPS §1): an op that
+  // would is lost, laid nowhere. No maker writes one; one on the wire must not empty the page.
+  const onBody = (one: Placed) =>
+    STRUCTURE.has(one.op.op) && "id" in one.op && one.op.id === "body";
+  for (const one of placed) if (one.live && onBody(one)) lost.push({ step: one.step, op: one.op });
+  const shapes = placed.filter(
+    (one): one is Placed & { op: Structural } => STRUCTURE.has(one.op.op) && !onBody(one),
   );
   const moving = new Set(shapes.map(({ op }) => op.id));
   // A deletion that names only the thing itself (an ungroup, an empty frame) dissolves it: what
