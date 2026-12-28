@@ -19,6 +19,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import type { SqlError } from "effect/sql/SqlError";
 import {
   EffectOutcome,
   type BootId,
@@ -78,7 +79,23 @@ export interface RetryPolicy {
   readonly delayMs: (attempt: number) => number;
 }
 
+interface SessionOpenOrdinalRow {
+  readonly n: number;
+}
+
+interface SendOutcomeRow {
+  readonly state: string;
+  readonly outcome_json: string | null;
+}
+
 export interface EffectOutboxShape {
+  readonly sessionOpenOrdinal: (
+    conversation: ConversationId,
+    effectId: string,
+  ) => Effect.Effect<ReadonlyArray<SessionOpenOrdinalRow>, SqlError>;
+  readonly providerSends: (row: {
+    readonly run_id: string;
+  }) => Effect.Effect<ReadonlyArray<SendOutcomeRow>, SqlError>;
   /** Claims the oldest due lane head of the pool, never one of `held` (an update holds them). */
   readonly claim: (
     boot: BootId,
@@ -272,6 +289,15 @@ export const makeEffectOutbox = Effect.fn("makeEffectOutbox")(function* () {
     );
 
   return EffectOutbox.of({
+    sessionOpenOrdinal: (conversation, effectId) => sql<SessionOpenOrdinalRow>`
+      SELECT count(*) AS n FROM engine_effect
+      WHERE conversation_id = ${conversation} AND kind = 'session.open'
+        AND rowid <= (SELECT rowid FROM engine_effect WHERE effect_id = ${effectId})
+    `,
+    providerSends: (row) => sql<SendOutcomeRow>`
+            SELECT state, outcome_json FROM engine_effect
+            WHERE run_id = ${row.run_id} AND kind = 'provider.send'
+          `,
     claim,
     row,
     putBack: (effect) =>

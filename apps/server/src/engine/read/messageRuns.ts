@@ -12,7 +12,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 
-import type { RunEndRow } from "../store/Runs.ts";
+import { Runs } from "../store/Runs.ts";
 
 /** Where a message ran, by its id. */
 export interface MessageFind {
@@ -37,16 +37,8 @@ const wordsOf = (row: { readonly item_id: string; readonly body_json: string } |
 /** The latest run a Mate's message started in its conversation, never the agent's own turn on it. */
 export const latestMessageRun = (find: MessageFind) =>
   Effect.gen(function* () {
-    const sql = yield* SqlClient.SqlClient;
-    const [row] = yield* sql<RunEndRow>`
-      SELECT run_id, end_json, end_source, started_at, principal_json, stop_asked_json FROM engine_run
-      WHERE conversation_id = ${find.conversationId}
-        AND json_extract(principal_json, '$.kind') = 'mate'
-        AND json_extract(principal_json, '$.messageId') = ${find.messageId}
-        AND NOT (json_extract(trigger_json, '$.kind') = 'wake'
-          AND json_extract(trigger_json, '$.cause') = 'self')
-      ORDER BY ordinal DESC LIMIT 1
-    `;
+    const runStore = yield* Runs;
+    const [row] = yield* runStore.latestMessageRun(find);
     return row;
   });
 
@@ -73,21 +65,6 @@ export const messageLastWords = (find: MessageFind, carriers: ReadonlyArray<stri
   });
 
 /**
- * Whether a restart cut the run after words of its agent's own (`lastSaidOf`): the run that goes on says only the rest
- * of an answer, as the agent is told not to repeat what stood. Words that were whole look the same.
- */
-const cutInAnswer = (sql: SqlClient.SqlClient) => sql`
-  json_extract(run.end_json, '$.kind') IS 'cut-by-restart' AND (
-    SELECT last.kind = 'note'
-        AND trim(json_extract(last.body_json, '$.text'), ${" \t\n\r"}) <> ''
-      FROM engine_item AS last
-    WHERE last.run_id = run.run_id AND last.kind IN ('note', 'thought', 'call', 'work')
-      AND json_extract(last.by_json, '$.kind') = 'mate'
-    ORDER BY last.opened_seq DESC LIMIT 1
-  ) IS 1
-`;
-
-/**
  * The run a comment went into, by its message's id: a follow-up on a task, or HQ's notice. It is read with those a
  * restart or a usage limit went on with by itself, and no other run made for the message, whose words may be private.
  * It says whether the last of them ended and completed, whether the words answer the comment alone and whole (nobody
@@ -112,36 +89,8 @@ export const replyRun = (find: MessageFind) =>
       ORDER BY run.ordinal DESC LIMIT 1
     `;
     if (asked === undefined) return undefined;
-    const runs = yield* sql<{
-      readonly run_id: string;
-      readonly end_kind: string | null;
-      readonly ended_at: number | null;
-      readonly others: number;
-    }>`
-      WITH RECURSIVE work (run_id) AS (
-        SELECT ${asked.run_id}
-        UNION
-        SELECT next.run_id FROM engine_run AS next JOIN work ON next.joins = work.run_id
-        WHERE next.conversation_id = ${find.conversationId}
-          AND json_extract(next.trigger_json, '$.kind') = 'wake'
-          AND json_extract(next.trigger_json, '$.cause')
-            IN ('usage-resume', 'usage-probe', 'restart-continuation')
-      )
-      SELECT run.run_id, json_extract(run.end_json, '$.kind') AS end_kind, run.ended_at,
-        EXISTS (
-          SELECT 1 FROM engine_item AS other
-          WHERE other.run_id = run.run_id AND other.kind = 'person'
-            AND other.item_id <> ${asked.item_id}
-        ) OR EXISTS (
-          SELECT 1 FROM engine_request AS request
-          WHERE request.run_id = run.run_id AND request.answer_json IS NOT NULL
-            AND request.kind <> 'approval'
-        ) OR EXISTS (
-          SELECT 1 FROM engine_filed_turn AS filed WHERE filed.run_id = run.run_id
-        ) OR (${cutInAnswer(sql)}) AS others
-      FROM engine_run AS run JOIN work ON work.run_id = run.run_id
-      ORDER BY run.ordinal
-    `;
+    const runStore = yield* Runs;
+    const runs = yield* runStore.replyWork(find, asked);
     const run = runs.at(-1);
     if (run === undefined) return undefined;
     const [note] = yield* sql<{ readonly item_id: string; readonly body_json: string }>`
@@ -172,15 +121,8 @@ export const replyRun = (find: MessageFind) =>
 export const followUpRunsOf = (find: MessageFind) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
-    const runs = yield* sql<{ readonly run_id: string }>`
-      SELECT run_id FROM engine_run
-      WHERE conversation_id = ${find.conversationId} AND end_json IS NOT NULL
-        AND json_extract(principal_json, '$.kind') = 'mate'
-        AND json_extract(principal_json, '$.messageId') = ${find.messageId}
-        AND json_extract(trigger_json, '$.kind') = 'wake'
-        AND json_extract(trigger_json, '$.cause') = 'self'
-      ORDER BY ordinal
-    `;
+    const runStore = yield* Runs;
+    const runs = yield* runStore.endedSelfRuns(find);
     return yield* Effect.forEach(runs, ({ run_id }) =>
       Effect.map(
         sql<{ readonly item_id: string; readonly body_json: string }>`

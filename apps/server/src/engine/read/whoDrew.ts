@@ -8,8 +8,8 @@ import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
 import { ConversationId } from "@t3tools/contracts";
 
-/** How long after its run ended a helper's writes are still looked for. */
-const HELPER_OUTLIVES_MS = 24 * 60 * 60_000;
+import { Runs } from "../store/Runs.ts";
+
 /** How many of a conversation's latest calls are searched for the one that wrote a file. */
 const CALLS_SEARCHED = 400;
 /** How much later than the file was written its call may stand in the record. */
@@ -56,18 +56,9 @@ const helperOf = (conversationId: string, { design, file, at }: Written) =>
 
 export const whoDrew = (written: Written) =>
   Effect.gen(function* () {
-    const sql = yield* SqlClient.SqlClient;
+    const runStore = yield* Runs;
     const { at } = written;
-    const working = yield* sql<{ readonly conversation_id: string }>`
-      SELECT DISTINCT conversation_id FROM engine_run
-      WHERE started_at IS NOT NULL AND started_at <= ${at} AND (ended_at IS NULL OR ended_at >= ${at})
-      UNION
-      SELECT DISTINCT run.conversation_id FROM engine_run AS run
-      JOIN engine_item AS work ON work.run_id = run.run_id AND work.kind = 'work'
-      WHERE run.ended_at BETWEEN ${at - HELPER_OUTLIVES_MS} AND ${at} AND work.at <= ${at}
-        AND json_extract(work.body_json, '$.workKind') = 'helper'
-        AND COALESCE(json_extract(work.body_json, '$.endedAt'), ${at}) >= ${at}
-    `;
+    const working = yield* runStore.conversationsWorkingAt(at);
     return yield* Effect.forEach(working, ({ conversation_id }) =>
       Effect.map(helperOf(conversation_id, written), (helper) => ({
         conversationId: ConversationId.make(conversation_id),

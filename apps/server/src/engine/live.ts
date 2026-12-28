@@ -43,7 +43,7 @@ import {
 import { engineRows, type EngineRows } from "./store/rows.ts";
 import { ConversationRows } from "./store/ConversationRows.ts";
 import { Requests } from "./store/Requests.ts";
-import type { RunEndRow } from "./store/Runs.ts";
+import { Runs, type RunEndRow } from "./store/Runs.ts";
 import { Wakes } from "./store/Wakes.ts";
 import { turnRun } from "./read/turnRun.ts";
 import { makeEngineUpdateDrain } from "./updateDrain.ts";
@@ -142,6 +142,8 @@ const makeLiveMateEngine = (options: LiveEngineOptions = {}) =>
     const stores = yield* engineRows;
     const conversationStore = yield* ConversationRows;
     const requestStore = yield* Requests;
+    const runStore = yield* Runs;
+    const outbox = yield* EffectOutboxModule.EffectOutbox;
     const wakeStore = yield* Wakes;
     const pump = yield* TurnPumpModule.TurnPump;
     const context = yield* Effect.context<
@@ -349,11 +351,7 @@ const makeLiveMateEngine = (options: LiveEngineOptions = {}) =>
       );
 
     const runOutcome: MateEngineService["runOutcome"] = (wakeId) =>
-      sql<{ readonly run_id: string; readonly end_json: string; readonly end_source: string }>`
-        SELECT run_id, end_json, end_source FROM engine_run
-        WHERE json_extract(trigger_json, '$.wakeId') = ${wakeId} AND end_json IS NOT NULL
-        ORDER BY ordinal DESC LIMIT 1
-      `.pipe(
+      runStore.latestEndedForWake(wakeId).pipe(
         Effect.flatMap((rows) => {
           const row = rows[0];
           if (row === undefined) return Effect.succeed(undefined);
@@ -475,10 +473,7 @@ const makeLiveMateEngine = (options: LiveEngineOptions = {}) =>
     const reachedAgent = (row: RunEndRow) =>
       row.started_at !== null
         ? Effect.succeed<boolean | "unknown">(true)
-        : sql<{ readonly state: string; readonly outcome_json: string | null }>`
-            SELECT state, outcome_json FROM engine_effect
-            WHERE run_id = ${row.run_id} AND kind = 'provider.send'
-          `.pipe(
+        : outbox.providerSends(row).pipe(
             Effect.map((sends): boolean | "unknown" =>
               sends.every((send) => {
                 // A send not settled, cut by a restart or closed mid-way may have arrived.
@@ -550,20 +545,7 @@ const makeLiveMateEngine = (options: LiveEngineOptions = {}) =>
       find: { readonly conversationId: ConversationId; readonly messageId: string },
       runId: string,
     ) =>
-      sql<{ readonly trigger_kind: string | null; readonly reached: number }>`
-        SELECT
-          (SELECT json_extract(trigger_json, '$.kind') FROM engine_run
-            WHERE run_id = ${runId} AND json_extract(principal_json, '$.kind') = 'mate'
-              AND json_extract(principal_json, '$.messageId') = ${find.messageId})
-            AS trigger_kind,
-          EXISTS (
-            SELECT 1 FROM engine_run
-            WHERE conversation_id = ${find.conversationId}
-              AND json_extract(principal_json, '$.kind') = 'mate'
-              AND json_extract(principal_json, '$.messageId') = ${find.messageId}
-              AND started_at IS NOT NULL
-          ) AS reached
-      `.pipe(
+      runStore.messageReach(find, runId).pipe(
         Effect.map(([row]) => ({
           opened: row?.trigger_kind === "person",
           reached: row?.reached === 1,
@@ -593,10 +575,7 @@ const makeLiveMateEngine = (options: LiveEngineOptions = {}) =>
           );
           if (on === undefined) break;
           if (on.kind === "asked") return { row, carriers, awaitsAnswer: true } satisfies FoundRun;
-          const [next] = yield* sql<RunEndRow>`
-            SELECT run_id, end_json, end_source, started_at, principal_json, stop_asked_json FROM engine_run
-            WHERE run_id = ${on.runId}
-          `;
+          const [next] = yield* runStore.byId(on);
           if (next === undefined) break;
           carriers.push(next.run_id);
           row = next;
@@ -628,22 +607,12 @@ const makeLiveMateEngine = (options: LiveEngineOptions = {}) =>
           ? messageRun(find)
           : Effect.map(
               "wakeId" in find
-                ? sql<RunEndRow>`
-            SELECT run_id, end_json, end_source, started_at, principal_json, stop_asked_json FROM engine_run
-            WHERE json_extract(trigger_json, '$.wakeId') = ${find.wakeId}
-            ORDER BY ordinal DESC LIMIT 1
-          `
+                ? runStore.latestForWake(find)
                 : "providerTurnId" in find
                   ? Effect.map(Effect.provide(turnRun(find.providerTurnId), stores), (row) =>
                       row === undefined ? [] : [row],
                     )
-                  : sql<RunEndRow>`
-            SELECT run_id, end_json, end_source, started_at, principal_json, stop_asked_json FROM engine_run
-            WHERE conversation_id = ${find.conversationId}
-              AND json_extract(principal_json, '$.kind') = 'task'
-              AND json_extract(principal_json, '$.taskId') = ${find.taskId}
-            ORDER BY ordinal DESC LIMIT 1
-          `,
+                  : runStore.latestForTask(find),
               (rows) =>
                 rows[0] === undefined
                   ? undefined

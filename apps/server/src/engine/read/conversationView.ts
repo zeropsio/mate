@@ -40,7 +40,7 @@ import { Conversations } from "../Conversations.ts";
 import { ConversationRows } from "../store/ConversationRows.ts";
 import { Events } from "../store/Events.ts";
 import { Requests } from "../store/Requests.ts";
-import type { ViewRunRow } from "../store/Runs.ts";
+import { Runs, WORKING_STATES, type ViewRunRow } from "../store/Runs.ts";
 import { openValueAsks, originMayAnswer, type OpenValueAsk } from "../domain/decide.asks.ts";
 import { wasCut } from "../domain/decide.carried.ts";
 import { isUsageWake } from "../domain/evolve.ts";
@@ -48,7 +48,6 @@ import { usageWakeResumes } from "../domain/decide.queue.ts";
 import { isAutoCompaction } from "../domain/decide.runs.ts";
 import type { RunRecord } from "../domain/state.ts";
 import type { AwaitedAnswer } from "../domain/mateAsks.ts";
-import { ENGINE_MIGRATIONS_TABLE } from "../store/migrations.ts";
 import { taskTitleOf } from "./conversationRow.ts";
 
 /** How many of the person's newest messages the last ask looks through: past this many commands
@@ -253,20 +252,10 @@ const runOf = (row: ViewRunRow) =>
     return run;
   });
 
-/**
- * The engine's own compaction once a turn ended (`/compact` as a maintenance run joining it),
- * which its agent has not taken up (`RunTakenUp` clears `maintenance`): housekeeping, never a turn
- * of the Mate's. The client's rule for it is the same (`hidden` in client-runtime's mateEngine).
- */
-const HOUSEKEEPING =
-  "maintenance = 1 AND joins IS NOT NULL AND json_extract(trigger_json, '$.cause') = 'compaction' AND json_extract(trigger_json, '$.kind') = 'wake'";
-
 /** `HOUSEKEEPING`, of a run as the state holds it. */
 const isHousekeeping = (run: RunRecord | undefined): boolean =>
   run !== undefined && run.maintenance && run.joins !== null && isAutoCompaction(run);
 
-/** The states of a run that works: admitted, not yet ended, not waiting on its person. */
-const WORKING_STATES = ["admitted", "sending", "running"] as const;
 /** The states of a conversation's active run: admitted and not yet ended. */
 const ON_STATES = [...WORKING_STATES, "waiting"] as const;
 const ON: ReadonlySet<string> = new Set(ON_STATES);
@@ -280,9 +269,6 @@ export interface MateTurn {
   readonly at: number;
 }
 
-/** The states of an effect asked and its outcome not yet recorded by its owner. */
-const IN_FLIGHT_EFFECT_STATES = ["pending", "running", "settling"] as const;
-
 /**
  * Whether any conversation, a crewmate's among them, has a run that works now, never one only
  * waiting on its person (the engine's `waiting`), or a crew's own work on a copy is in flight (an
@@ -295,38 +281,8 @@ const IN_FLIGHT_EFFECT_STATES = ["pending", "running", "settling"] as const;
  * read from its queueing on; an effect is asked in the step that wrote its `created_seq`.
  */
 export const readMateTurn = Effect.gen(function* () {
-  const sql = yield* SqlClient.SqlClient;
-  const runEvent = (type: "RunResumed" | "RunWaiting") => sql`
-    SELECT MAX(e.at) FROM engine_event e
-    WHERE e.conversation_id = r.conversation_id AND e.seq > r.seq AND e.run_id = r.run_id
-      AND e.type = ${type}
-  `;
-  const [row] = yield* sql<{
-    readonly working_since: number | null;
-    readonly waiting_since: number | null;
-    readonly ended_at: number | null;
-    readonly crew_asked_at: number | null;
-    readonly crew_recorded_at: number | null;
-    readonly created_at: number;
-  }>`
-    SELECT
-      (SELECT MAX(MAX(r.admitted_at, COALESCE((${runEvent("RunResumed")}), r.admitted_at)))
-        FROM engine_run r JOIN engine_conversation c ON c.conversation_id = r.conversation_id
-        WHERE c.owner_kind = 'conversation' AND ${sql.in("r.state", WORKING_STATES)}) AS working_since,
-      (SELECT MAX((${runEvent("RunWaiting")}))
-        FROM engine_run r JOIN engine_conversation c ON c.conversation_id = r.conversation_id
-        WHERE c.owner_kind = 'conversation' AND r.state = 'waiting') AS waiting_since,
-      (SELECT MAX(r.ended_at) FROM engine_run r JOIN engine_conversation c ON c.conversation_id = r.conversation_id
-        WHERE c.owner_kind = 'conversation' AND r.state = 'ended') AS ended_at,
-      (SELECT MAX(e.at) FROM engine_effect f
-        JOIN engine_event e ON e.conversation_id = f.conversation_id AND e.seq = f.created_seq
-        WHERE f.owner_kind = 'crew' AND ${sql.in("f.state", IN_FLIGHT_EFFECT_STATES)}) AS crew_asked_at,
-      (SELECT MAX((SELECT e.at FROM engine_event e
-          WHERE e.conversation_id = c.conversation_id AND e.type = 'EffectOutcomeRecorded'
-          ORDER BY e.seq DESC LIMIT 1))
-        FROM engine_conversation c WHERE c.owner_kind = 'crew') AS crew_recorded_at,
-      (SELECT CAST(strftime('%s', MIN(created_at)) AS INTEGER) * 1000 FROM ${sql(ENGINE_MIGRATIONS_TABLE)}) AS created_at
-  `;
+  const runStore = yield* Runs;
+  const [row] = yield* runStore.mateTurnActivity();
   if (row === undefined) return yield* Effect.die("the turn lookup returned no row");
   if (row.working_since !== null || row.crew_asked_at !== null) {
     return {
@@ -349,23 +305,16 @@ export const readConversationView = (conversationId: ConversationId) =>
     const conversationStore = yield* ConversationRows;
     const eventStore = yield* Events;
     const requestStore = yield* Requests;
+    const runStore = yield* Runs;
     const conversations = yield* Conversations;
     const [head] = yield* conversationStore.viewHead(conversationId);
     if (head === undefined) return undefined;
     const state = yield* conversations.state(conversationId);
     const [first] = yield* eventStore.firstAt(conversationId);
-    const notEnded = yield* sql<ViewRunRow>`
-      SELECT * FROM engine_run WHERE conversation_id = ${conversationId}
-        AND state != 'ended' AND NOT (${sql.literal(HOUSEKEEPING)})
-      ORDER BY ordinal
-    `;
+    const notEnded = yield* runStore.unfinishedForView(conversationId);
     // Runs brought in from before the engine stand in the rows alone: the newest of those is the last.
     const endedLast = state.endedRuns.findLast((id) => !isHousekeeping(state.runs[id]));
-    const [ended] = yield* sql<ViewRunRow>`
-      SELECT * FROM engine_run WHERE conversation_id = ${conversationId} AND state = 'ended'
-        AND ${endedLast === undefined ? sql`NOT (${sql.literal(HOUSEKEEPING)})` : sql`run_id = ${endedLast}`}
-      ORDER BY ordinal DESC LIMIT 1
-    `;
+    const [ended] = yield* runStore.lastEndedForView(conversationId, endedLast);
     const runs = yield* Effect.forEach(notEnded, runOf);
     const on = runs.find((run) => ON.has(run.state));
     const waitedMs = on === undefined ? undefined : state.runs[on.id]?.waitedMs;
@@ -542,10 +491,7 @@ export const readConversationView = (conversationId: ConversationId) =>
     const aboutOf = (ids: ReadonlySet<string>) =>
       Effect.gen(function* () {
         if (ids.size === 0) return [];
-        const rows = yield* sql<{ readonly about_json: string }>`
-          SELECT about_json FROM engine_run
-          WHERE ${sql.in("run_id", [...ids])} AND about_json IS NOT NULL ORDER BY ordinal
-        `;
+        const rows = yield* runStore.aboutOf(ids);
         const about: RunDraft[] = [];
         for (const row of rows)
           for (const draft of yield* decodeAbout(row.about_json))

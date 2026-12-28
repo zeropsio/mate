@@ -84,7 +84,7 @@ const endedWith = (run: number, usedTokens: number) =>
     },
   });
 
-// witness: apps/server/src/engine/read/conversationView.ts | json_extract(trigger_json, '$.cause') = 'compaction' → json_extract(trigger_json, '$.cause') = 'compacted'
+// witness: apps/server/src/engine/read/conversationView.ts | !isHousekeeping(state.runs[id]) → state.runs[id] !== undefined
 it.effect(
   "RS33: A conversation's last ended run is its latest turn, never the compaction the engine ran itself after that turn; breaks: every compaction leaves a result nobody can see, so its Mate reads unread for good",
   () =>
@@ -159,7 +159,7 @@ it.effect(
     }).pipe(Effect.provide(engine)),
 );
 
-// witness: apps/server/src/engine/read/conversationView.ts | WHERE c.owner_kind = 'conversation' AND ${sql.in("r.state", WORKING_STATES)}) AS working_since, → WHERE c.owner_kind = 'conversation') AS working_since,
+// witness: apps/server/src/engine/store/Runs.ts | WHERE c.owner_kind = 'conversation' AND ${sql.in("r.state", WORKING_STATES)}) AS working_since, → WHERE c.owner_kind = 'conversation') AS working_since,
 it.effect(
   "RS34: The Mate reads a run working from a conversation's run admission until its turn ended, except while it waits on its person, and none before any run or after the last ended; breaks: zcp puts a dev pool to sleep under a working turn, or never lets a pool sleep once one turn ran",
   () =>
@@ -179,7 +179,7 @@ it.effect(
     }).pipe(Effect.provide(engine)),
 );
 
-// witness: apps/server/src/engine/read/conversationView.ts | (SELECT MAX(r.ended_at) FROM engine_run r → (SELECT MAX(r.admitted_at) FROM engine_run r
+// witness: apps/server/src/engine/store/Runs.ts | (SELECT MAX(r.ended_at) FROM engine_run r → (SELECT MAX(r.admitted_at) FROM engine_run r
 it.effect(
   "RS35: The Mate's turn is dated by its record alone: while a run works, by the newest working run's admission, and with none working or waiting, by the newest run's end, so a restarted server dates it as the last one did; breaks: every Mate restart starts each dev pool's quiet hour again",
   () =>
@@ -264,7 +264,7 @@ const approvalAsked = signal({
   ask: { kind: "approval", requestKind: "command", detail: "rm -rf dist" },
 });
 
-// witness: apps/server/src/engine/read/conversationView.ts | const WORKING_STATES = ["admitted", "sending", "running"] as const; → const WORKING_STATES = ["admitted", "sending", "running", "waiting"] as const;
+// witness: apps/server/src/engine/store/Runs.ts | const WORKING_STATES = ["admitted", "sending", "running"] as const; → const WORKING_STATES = ["admitted", "sending", "running", "waiting"] as const;
 it.effect(
   "RS36: A run waiting on its person's answer leaves no turn working, dated from when it began waiting, and the answer that resumes it starts one, dated from its resumption; breaks: a question nobody answers holds every dev pool of the Mate awake for days",
   () =>
@@ -387,7 +387,7 @@ const crewWorkDone = Effect.gen(function* () {
   ]);
 });
 
-// witness: apps/server/src/engine/read/conversationView.ts | WHERE f.owner_kind = 'crew' AND → WHERE f.owner_kind = 'conversation' AND
+// witness: apps/server/src/engine/store/Runs.ts | WHERE f.owner_kind = 'crew' AND → WHERE f.owner_kind = 'conversation' AND
 it.effect(
   "RS-CREW-WORK: A crew's own work on a copy reads as a turn working from when the crew asks for it until it records its outcome, with no crewmate's turn running; breaks: a landing pressed after the dev pools slept meets a stopped pool, and only starting the pools by hand gets it through",
   () =>
@@ -406,7 +406,7 @@ it.effect(
     }).pipe(Effect.provide(engine)),
 );
 
-// witness: apps/server/src/engine/read/conversationView.ts | AND e.type = 'EffectOutcomeRecorded' → AND e.type = 'EffectAsked'
+// witness: apps/server/src/engine/store/Runs.ts | AND e.type = 'EffectOutcomeRecorded' → AND e.type = 'EffectAsked'
 it.effect(
   "RS-CREW-DATED: A crew's work dates the Mate's turn by its record: while in flight by the crew's newest ask, and once every outcome is recorded by the newest of them; breaks: a dev pool sleeps within the hour after a crew worked on it, or each restart starts its quiet hour again",
   () =>
@@ -516,7 +516,7 @@ it.effect(
     }),
 );
 
-// witness: apps/server/src/engine/read/conversationView.ts | AND state != 'ended' AND NOT (${sql.literal(HOUSEKEEPING)}) → AND state != 'ended'
+// witness: apps/server/src/engine/store/Runs.ts | AND state != 'ended' AND NOT (${sql.literal(HOUSEKEEPING)}) → AND state != 'ended'
 it.effect(
   "RS-HOUSEKEEPING: While the engine compacts a long context itself after a turn, the conversation has no run on and is about nothing: its row reads at rest and its Draft's Accept waits on nothing; breaks: a minute of compaction that showed nothing held Draft #110's Accept and read as its Mate working on it",
   () =>

@@ -34,6 +34,7 @@ import { Conversations } from "../Conversations.ts";
 import { readBrief } from "../read/brief.ts";
 import type { SessionOpenedValue } from "../domain/decide.effects.ts";
 import { effectSettledCommandId } from "../domain/ids.ts";
+import { EffectOutbox } from "../outbox/EffectOutbox.ts";
 import type { EffectHandler } from "../outbox/EffectWorker.ts";
 import { AgentWorkspace, ProviderUsageFeed, ThreadResume } from "../ports.ts";
 import { TurnPump } from "../pump/TurnPump.ts";
@@ -69,6 +70,7 @@ export const makeSessionOpen = Effect.gen(function* () {
   const usage = yield* Effect.serviceOption(ProviderUsageFeed);
   const pump = yield* TurnPump;
   const conversations = yield* Conversations;
+  const outbox = yield* EffectOutbox;
   const workspace = yield* AgentWorkspace;
   const sql = yield* SqlClient.SqlClient;
   const threadResume = yield* ThreadResume;
@@ -88,11 +90,9 @@ export const makeSessionOpen = Effect.gen(function* () {
 
   /** `<thread>.<n>`: the conversation's n-th open, the same id for the same effect after a crash. */
   const sessionIdOf = (thread: string, conversation: ConversationId, effectId: string) =>
-    sql<{ readonly n: number }>`
-      SELECT count(*) AS n FROM engine_effect
-      WHERE conversation_id = ${conversation} AND kind = 'session.open'
-        AND rowid <= (SELECT rowid FROM engine_effect WHERE effect_id = ${effectId})
-    `.pipe(Effect.map((rows) => SessionId.make(`${thread}.${rows[0]?.n ?? 1}`)));
+    outbox
+      .sessionOpenOrdinal(conversation, effectId)
+      .pipe(Effect.map((rows) => SessionId.make(`${thread}.${rows[0]?.n ?? 1}`)));
 
   return {
     kind: "session.open",

@@ -97,7 +97,7 @@ const read = Effect.gen(function* () {
   };
 });
 
-// witness: apps/server/src/engine/read/messageRuns.ts | AND NOT (json_extract(trigger_json, '$.kind') = 'wake' → AND (json_extract(trigger_json, '$.kind') = 'wake'
+// witness: apps/server/src/engine/store/Runs.ts | AND NOT (json_extract(trigger_json, '$.kind') = 'wake' → AND (json_extract(trigger_json, '$.kind') = 'wake'
 it.effect(
   "RS-MESSAGE-SELF: A Mate message's run and answer never come from the agent's own turns on its work; those turns, once ended, are its follow-ups, oldest first, each with its own last words; a usage resume stays the message's run; breaks: an own turn after the answer becomes the message's run, so its end waits on background work",
   () =>
@@ -126,7 +126,7 @@ it.effect(
     }).pipe(Effect.provide(engineDatabase())),
 );
 
-// witness: apps/server/src/engine/read/messageRuns.ts | WHERE other.run_id = run.run_id AND other.kind = 'person' → WHERE other.run_id = run.run_id AND other.kind = 'none'
+// witness: apps/server/src/engine/store/Runs.ts | WHERE other.run_id = run.run_id AND other.kind = 'person' → WHERE other.run_id = run.run_id AND other.kind = 'none'
 it.effect(
   "RS-TASKWORD: A follow-up on a task finds the run it went into, that run's last words, and whether anybody else wrote into it; breaks: an automated Mate's reply to a comment is taken from another run, or answers somebody else",
   () =>
@@ -159,7 +159,7 @@ it.effect(
     }).pipe(Effect.provide(engineDatabase())),
 );
 
-// witness: apps/server/src/engine/read/messageRuns.ts | WHERE request.run_id = run.run_id AND request.answer_json IS NOT NULL → WHERE request.run_id = run.run_id AND request.answer_json IS NULL
+// witness: apps/server/src/engine/store/Runs.ts | WHERE request.run_id = run.run_id AND request.answer_json IS NOT NULL → WHERE request.run_id = run.run_id AND request.answer_json IS NULL
 it.effect(
   "RS-MESSAGE-ANSWERED: A run in which a person answered a question is not the comment's alone, while an approval leaves it alone; breaks: what the Mate's person answered it in private is posted on the change",
   () =>
@@ -182,7 +182,7 @@ it.effect(
     }).pipe(Effect.provide(engineDatabase())),
 );
 
-// witness: apps/server/src/engine/read/messageRuns.ts | IN ('usage-resume', 'usage-probe', 'restart-continuation') → IN ('none')
+// witness: apps/server/src/engine/store/Runs.ts | IN ('usage-resume', 'usage-probe', 'restart-continuation') → IN ('none')
 it.effect(
   "RS-TASKWORD-ON: A follow-up's work a usage limit or a restart cut is not over until the run that goes on with it ended, and that run's last words are its own; breaks: an automated Mate paused by a limit never replies to the comment",
   () =>
@@ -241,7 +241,7 @@ it.effect(
     }).pipe(Effect.provide(engineDatabase())),
 );
 
-// witness: apps/server/src/engine/read/messageRuns.ts | AND json_extract(last.by_json, '$.kind') = 'mate' → AND json_extract(last.by_json, '$.kind') <> 'none'
+// witness: apps/server/src/engine/store/Runs.ts | AND json_extract(last.by_json, '$.kind') = 'mate' → AND json_extract(last.by_json, '$.kind') <> 'none'
 it.effect(
   "RS-MESSAGE-CUT: The words after a restart cut an answer in the middle are not the whole answer, whatever a helper did beside it, while a restart after a step of the Mate's own leaves them whole; breaks: an ending without its beginning stands as the reply on the change",
   () =>
@@ -271,7 +271,7 @@ it.effect(
     }).pipe(Effect.provide(engineDatabase())),
 );
 
-// witness: apps/server/src/engine/read/messageRuns.ts | WHERE filed.run_id = run.run_id → WHERE filed.run_id IS NULL
+// witness: apps/server/src/engine/store/Runs.ts | WHERE filed.run_id = run.run_id → WHERE filed.run_id IS NULL
 it.effect(
   "RS-REPLY-FILED: A turn the agent opens itself on a comment's finished work while another message is on its way, filed under the comment's run, takes that run's words out of what may stand on the change; breaks: what a background job found for the Mate's person is posted under the comment",
   () =>
@@ -336,7 +336,7 @@ it.effect(
     }).pipe(Effect.provide(engineDatabase())),
 );
 
-// witness: apps/server/src/engine/read/messageRuns.ts | '$.text'), ${" \t\n\r"}) <> '' → '$.text'), ${" \t\n\r"}) IS NOT NULL
+// witness: apps/server/src/engine/store/Runs.ts | '$.text'), ${" \t\n\r"}) <> '' → '$.text'), ${" \t\n\r"}) IS NOT NULL
 it.effect(
   "RS-MESSAGE-CUTBLANK: A restart that cut a run before the first word of its answer leaves what the run after it says whole; breaks: a full answer never stands under its comment",
   () =>
@@ -357,7 +357,7 @@ it.effect(
     }).pipe(Effect.provide(engineDatabase())),
 );
 
-// witness: apps/server/src/engine/read/messageRuns.ts | IN ('usage-resume', 'usage-probe', 'restart-continuation') → IN ('compaction', 'usage-resume', 'usage-probe', 'restart-continuation')
+// witness: apps/server/src/engine/store/Runs.ts | IN ('usage-resume', 'usage-probe', 'restart-continuation') → IN ('compaction', 'usage-resume', 'usage-probe', 'restart-continuation')
 it.effect(
   "RS-REPLY-OWN: A comment's reply is what the agent said in the comment's own run, never in the compaction that follows it for the same message; breaks: what a background job found for the Mate's person is posted on the change",
   () =>
@@ -384,7 +384,7 @@ it.effect(
     }).pipe(Effect.provide(engineDatabase())),
 );
 
-// witness: apps/server/src/engine/read/messageRuns.ts | WHERE other.run_id = run.run_id AND other.kind = 'person' → WHERE other.conversation_id = run.conversation_id AND other.kind = 'person'
+// witness: apps/server/src/engine/store/Runs.ts | WHERE other.run_id = run.run_id AND other.kind = 'person' → WHERE other.conversation_id = run.conversation_id AND other.kind = 'person'
 it.effect(
   "RS-TASKWORD-QUEUED: A second follow-up told while the first still runs gets a run of its own, alone; breaks: a second comment to a working automated Mate never gets its reply",
   () =>

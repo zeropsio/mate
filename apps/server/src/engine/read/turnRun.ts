@@ -5,9 +5,8 @@
  * @module engine/read/turnRun
  */
 import * as Effect from "effect/Effect";
-import * as SqlClient from "effect/sql/SqlClient";
 
-import type { RunEndRow } from "../store/Runs.ts";
+import { Runs } from "../store/Runs.ts";
 
 /**
  * One run holds a turn: a message that went into a filed turn takes its row from the run it was
@@ -16,12 +15,7 @@ import type { RunEndRow } from "../store/Runs.ts";
  */
 export const turnRun = (providerTurnId: string) =>
   Effect.gen(function* () {
-    const sql = yield* SqlClient.SqlClient;
-    const [row] = yield* sql<RunEndRow>`
-      SELECT run_id, end_json, end_source, started_at, principal_json, stop_asked_json FROM engine_run
-      WHERE provider_turn_id = ${providerTurnId}
-        OR run_id IN (SELECT run_id FROM engine_filed_turn WHERE provider_turn_id = ${providerTurnId})
-      ORDER BY ordinal DESC LIMIT 1
-    `;
+    const runStore = yield* Runs;
+    const [row] = yield* runStore.forProviderTurn(providerTurnId);
     return row;
   });

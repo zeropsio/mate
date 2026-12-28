@@ -30,7 +30,7 @@ import { ConversationRows } from "../store/ConversationRows.ts";
 import { Events } from "../store/Events.ts";
 import type { ItemRow } from "../store/Items.ts";
 import { Requests, type RequestRow } from "../store/Requests.ts";
-import type { WireRunRow } from "../store/Runs.ts";
+import { Runs, type WireRunRow } from "../store/Runs.ts";
 import { EMPTY_TALLY, tallyOf, type RunTally } from "../store/runTally.ts";
 
 const decodeRun = Schema.decodeUnknownEffect(RunRecord);
@@ -205,18 +205,13 @@ export const makeRecords = Effect.gen(function* () {
   const conversationStore = yield* ConversationRows;
   const eventStore = yield* Events;
   const requestStore = yield* Requests;
+  const runStore = yield* Runs;
 
   /** The runs with what they hold counted, as their tallies were folded at commit. */
   const withSummaries = (rows: ReadonlyArray<WireRunRow>) =>
     Effect.gen(function* () {
       if (rows.length === 0) return [];
-      const stored = yield* sql<{ readonly run_id: string; readonly tally_json: string }>`
-        SELECT run_id, tally_json FROM engine_run_tally
-        WHERE ${sql.in(
-          "run_id",
-          rows.map((row) => row.run_id),
-        )}
-      `;
+      const stored = yield* runStore.tallies(rows);
       const tallies = new Map(stored.map((row) => [row.run_id, tallyOf(row.tally_json)]));
       const sorted = (counts: Readonly<Record<string, number>>) =>
         Object.fromEntries(Object.entries(counts).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
@@ -267,16 +262,10 @@ export const makeRecords = Effect.gen(function* () {
       ).pipe(Effect.map((runs) => runs.map((run) => ({ ...run, turnState: turnStateOf(run) }))));
     });
 
-  // `+conversation_id` keeps SQLite off the conversation's own indexes: it reads the runs named,
-  // never every record an old conversation holds to find them.
   const runsById = (conversation: ConversationId, ids: ReadonlyArray<string>) =>
     ids.length === 0
       ? Effect.succeed([])
-      : sql<WireRunRow>`
-          SELECT * FROM engine_run WHERE +conversation_id = ${conversation}
-            AND ${sql.in("run_id", ids)}
-          ORDER BY ordinal
-        `.pipe(Effect.flatMap(withSummaries));
+      : runStore.runsById(conversation, ids).pipe(Effect.flatMap(withSummaries));
 
   /**
    * Each published page with the heights clients laid it out at (`engine_page_height`), by
@@ -349,20 +338,7 @@ export const makeRecords = Effect.gen(function* () {
    */
   const groups = (conversation: ConversationId) =>
     Effect.gen(function* () {
-      const rows = yield* sql<{
-        readonly run_id: string;
-        readonly ordinal: number;
-        readonly joins: string | null;
-        readonly trigger_json: string;
-        readonly queued_at: number;
-        readonly started_at: number | null;
-        readonly ended_at: number | null;
-        readonly end_json: string | null;
-      }>`
-        SELECT run_id, ordinal, joins, trigger_json, queued_at, started_at, ended_at, end_json
-        FROM engine_run WHERE conversation_id = ${conversation}
-        ORDER BY ordinal
-      `;
+      const rows = yield* runStore.groupingRows(conversation);
       const timed = rows.map((row) => ({
         id: row.run_id,
         ordinal: row.ordinal,
@@ -726,9 +702,7 @@ export const makeRecords = Effect.gen(function* () {
     endedOf: (runIds: ReadonlyArray<string>) =>
       runIds.length === 0
         ? Effect.succeed([])
-        : sql<{ readonly run_id: string }>`
-            SELECT run_id FROM engine_run WHERE ${sql.in("run_id", runIds)} AND state = 'ended'
-          `.pipe(Effect.map((rows) => rows.map((row) => row.run_id))),
+        : runStore.endedIds(runIds).pipe(Effect.map((rows) => rows.map((row) => row.run_id))),
     /**
      * These runs with what a window shows of each whatever else it holds: their messages, crew
      * cards, asks, published pages and answers.
@@ -760,9 +734,7 @@ export const makeRecords = Effect.gen(function* () {
           ORDER BY rev, opened_seq
         `;
         const requestRows = yield* requestStore.changedSince(conversation, after);
-        const runIds = yield* sql<{ readonly run_id: string }>`
-          SELECT run_id FROM engine_run WHERE conversation_id = ${conversation} AND rev > ${after}
-        `;
+        const runIds = yield* runStore.changedIds(conversation, after);
         const touched = new Set([
           ...runIds.map((row) => row.run_id),
           ...itemRows.flatMap((row) => (row.run_id === null ? [] : [row.run_id])),
