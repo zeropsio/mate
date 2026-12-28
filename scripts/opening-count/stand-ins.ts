@@ -107,7 +107,20 @@ function withOrigins(
   };
 }
 
-export function standIns(recording: Recording, size: number) {
+/** The version the recorded Mate says here: newer than any floor of the web. */
+const NEWEST = "99.0.0";
+/**
+ * The recording with its Mate on the newest server. The web refuses a Mate below its floor
+ * (`MINIMUM_MATE_SERVER_VERSION`), and no opening would stand; a floor raised since the recording
+ * says nothing of what an opening asks.
+ */
+const onNewest = (recording: Recording) =>
+  JSON.parse(
+    JSON.stringify(recording).replace(/("serverVersion":)"[^"]*"/gu, `$1"${NEWEST}"`),
+  ) as Recording;
+
+export function standIns(recorded: Recording, size: number) {
+  const recording = onNewest(recorded);
   const copies = Array.from({ length: size }, (_, index) => String(index).padStart(2, "0"));
   const answers = new Map(recording.answers.map((one) => [sameQuestion(one), one]));
   /**

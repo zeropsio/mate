@@ -88,6 +88,23 @@ it("GA-OPENINGS-COPIES: Ten times as large an organisation answers with every co
   ]);
 });
 
+// witness: scripts/opening-count/stand-ins.ts | const recording = onNewest(recorded); → const recording = recorded;
+it("GA-OPENINGS-FLOOR: The Mate that stands in runs a server newer than any floor of the web, whatever its recording says; breaks: a raised floor refuses the recorded Mate, no opening that waits for its words ever stands, and landing the floor asks for a new recording from production", () => {
+  const recording: Recording = {
+    $provenance: { recordedAt: "2026-12-23T10:00:00Z" },
+    person: "p",
+    organisation: "Openingsff000000000001",
+    app: "",
+    mate: "",
+    answers: [],
+    scopes: [],
+    calls: { "mate.hello": [{ _tag: "Exit", value: { serverVersion: "0.16.933" } }] },
+  };
+  expect(standIns(recording, 1).call("mate.hello")).toEqual([
+    { _tag: "Exit", value: { serverVersion: "99.0.0" } },
+  ]);
+});
+
 // witness: scripts/opening-count/order.ts | one.rest - other.rest || → 0 ||
 it("GA-OPENINGS-ORDER: Answers go out in the order of the questions, however the machine brings them, HQ's menu late in one order and Zerops last in the other; breaks: one commit is red in CI and green on a laptop", () => {
   const held = [
