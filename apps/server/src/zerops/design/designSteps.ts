@@ -1665,6 +1665,8 @@ export type KeptWord = {
   readonly who: ReadonlyArray<string>;
   readonly cut: boolean;
   readonly removal: boolean;
+  /** It left the page empty in its copy; the design kept its page, which its copy holds again. */
+  readonly emptied?: boolean;
 };
 
 /** A page's kept-out word joined with another on it: the names joined, a cut write and a removal each kept. */
@@ -1676,6 +1678,7 @@ export const keptJoin = (
   who: [...new Set([...(was?.who ?? []), ...who])],
   cut: !removal || was?.cut === true,
   removal: removal || was?.removal === true,
+  ...(was?.emptied === true ? { emptied: true } : {}),
 });
 
 /**
@@ -1687,12 +1690,16 @@ export const keptLines = (
   kept: Readonly<Record<string, KeptWord>>,
   nameOf: (page: string) => string | null,
 ): ReadonlyArray<string> =>
-  Object.entries(kept).flatMap(([key, { who, cut, removal }]) => {
+  Object.entries(kept).flatMap(([key, { who, cut, removal, emptied }]) => {
     const page = nameOf(key);
     if (page === null) return [];
     const names = who.join(" and ");
     const read = "Read the page again before you say what it holds.";
     const lines: Array<string> = [];
+    if (emptied === true)
+      lines.push(
+        `${page} was left empty in your copy, so the design kept its page; your copy holds it again.`,
+      );
     // A change nobody can be named for (no person's, from a Mate not known here) is said as such.
     const changed = who.length === 0 ? "it was changed" : `${names} changed it`;
     if (removal)

@@ -4243,6 +4243,19 @@ it('DG-KEPTUNNAMED: Juno\'s removal kept by a change nobody can be named for (a 
   );
 });
 
+// witness: apps/server/src/zerops/design/designSteps.ts |     if (emptied === true) →     if (false)
+it("DG-KEPTEMPTIED: Juno, whose script left home.html empty in his copy, is told once at his next words that the design kept its page and his copy holds it again; breaks: he goes on believing the page is empty, or that the design lost it", () => {
+  assert.deepStrictEqual(
+    keptLines(
+      { "opal:3": { who: [], cut: false, removal: false, emptied: true } },
+      () => "home.html",
+    ),
+    [
+      "home.html was left empty in your copy, so the design kept its page; your copy holds it again.",
+    ],
+  );
+});
+
 // witness: apps/server/src/zerops/design/designSteps.ts |     if (cut) →     if (cut && !removal)
 it("DG-KEPTLINES: Juno is told at his next words, once a page, in the past tense, what he wrote that did not go in, by the page's name now: two writes cut on Home are one line with both names; a removal kept and a write cut on one page are two lines; Mira's conversation at his own Mate is another conversation of his, never his Mate's name; a write that only set back what he read names nobody; a page gone since says nothing; breaks: Juno says the heading is green while Ana's red stands, reads \"'s changes there stand\", takes his own Mate's name for somebody else, or is never told to read a page whose removal was kept", () => {
   const read = "Read the page again before you say what it holds.";

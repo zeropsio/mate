@@ -129,6 +129,8 @@ const DesignCopy = Schema.Struct({
         who: Schema.Array(Schema.String),
         cut: Schema.Boolean,
         removal: Schema.Boolean,
+        /** It left the page empty; a put-in brought the design's page into its copy again. */
+        emptied: Schema.optionalKey(Schema.Boolean),
       }),
     ),
   ),

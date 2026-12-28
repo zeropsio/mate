@@ -2379,12 +2379,17 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         was === undefined
           ? Object.fromEntries(Object.entries(texts).map(([file, { ids }]) => [file, ids]))
           : was.madeWith;
-      const copy = (files: Record<string, Held>, at: number, coming?: Record<string, Held>) => ({
+      const copy = (
+        files: Record<string, Held>,
+        at: number,
+        coming?: Record<string, Held>,
+        kept = was?.kept,
+      ) => ({
         files,
         read: was?.read ?? {},
         readAt: was?.readAt ?? {},
         ...(was?.pages === undefined ? {} : { pages: was.pages }),
-        ...(was?.kept === undefined ? {} : { kept: was.kept }),
+        ...(kept === undefined ? {} : { kept }),
         ...(madeWith === undefined ? {} : { madeWith }),
         at,
         named,
@@ -2423,9 +2428,21 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         if (now === undefined) delete placed[file];
         else placed[file] = now;
       }
+      // A page its conversation left empty, put in over: said once at its next words.
+      const keys = emptied.size === 0 ? undefined : yield* keysOf(record);
+      const kept = [...emptied].reduce<Record<string, KeptWord> | undefined>((all, file) => {
+        const key = keys?.get(file);
+        return key == null
+          ? all
+          : {
+              ...all,
+              // Nothing else said of it yet: no names, no cut, no removal kept.
+              [key]: { ...(all?.[key] ?? { who: [], cut: false, removal: false }), emptied: true },
+            };
+      }, was?.kept);
       yield* keepRecord(name, {
         ...noted,
-        copies: { ...noted.copies, [conversation]: copy(texts, record.clock) },
+        copies: { ...noted.copies, [conversation]: copy(texts, record.clock, undefined, kept) },
       });
       return true;
     });
