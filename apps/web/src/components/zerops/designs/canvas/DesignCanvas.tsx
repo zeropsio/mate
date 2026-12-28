@@ -60,13 +60,13 @@ import {
   type DesignSession,
   createDesignSession,
   DesignSessionContext,
+  SheetReading,
   NOTHING_SELECTED,
   lookedFor,
   screenBox,
   screenInView,
   useDesignSession,
   useDesignSessionStore,
-  useSheetSession,
   type DesignSessionStore,
   heldPageBox,
 } from "../designSession";
@@ -507,7 +507,6 @@ function CanvasStage({
   readonly onBuild: DesignCanvasProps["onBuild"];
 }) {
   const store = useDesignSessionStore();
-  const sheetStore = useSheetSession(store);
   const hand = use(CanvasHandContext);
   const assets = useDesignSession((s) => s.assets);
   const [stage, setStage] = useState<HTMLDivElement | null>(null);
@@ -1233,7 +1232,7 @@ function CanvasStage({
         {open && !handed ? <hand.LayersFloat folded={!listShown} /> : null}
         {!past && open ? <StandingLine /> : null}
         {inspector ? (
-          <DesignSessionContext value={sheetStore}>
+          <SheetReading>
             <PropertiesColumn
               acts={<hand.HeadActs />}
               // A picture's one press is a sign: it stands on the name's line, so an element's head
@@ -1251,7 +1250,7 @@ function CanvasStage({
             >
               {inspector}
             </PropertiesColumn>
-          </DesignSessionContext>
+          </SheetReading>
         ) : null}
         {sheet === "list" ? (
           <hand.CanvasSheet
@@ -1279,7 +1278,7 @@ function CanvasStage({
             key="inspector"
             label="Inspector"
             line={
-              <DesignSessionContext value={sheetStore}>
+              <SheetReading>
                 {/* The same head as the column's: where the thing stands, over its name. */}
                 <span className="flex min-w-0 flex-1 flex-col justify-center">
                   {/* Folded, the line is one press that opens the sheet: its parts are words. */}
@@ -1300,19 +1299,19 @@ function CanvasStage({
                   </>
                 )}
                 <hand.PhoneSign phone={phone} />
-              </DesignSessionContext>
+              </SheetReading>
             }
             onClose={() => store.getState().select(NOTHING_SELECTED)}
             onUp={pullInspector}
             up={sheetUp}
           >
-            <DesignSessionContext value={sheetStore}>
+            <SheetReading>
               {/* What can be done with it, as under the column's name; nothing where there is none. */}
               <div className="flex shrink-0 border-b border-rule px-3 pb-2 has-[>:empty]:hidden">
                 <hand.HeadActs picture={picture} />
               </div>
               <hand.InspectorInSheet value>{inspector}</hand.InspectorInSheet>
-            </DesignSessionContext>
+            </SheetReading>
           </hand.CanvasSheet>
         ) : null}
         <div

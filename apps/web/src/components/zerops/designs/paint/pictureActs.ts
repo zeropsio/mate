@@ -5,7 +5,7 @@
 import type { NodeId } from "@t3tools/shared/design/model";
 import { useSyncExternalStore } from "react";
 
-import { sessionOf, type DesignSessionStore } from "../designSession";
+import type { DesignSessionStore } from "../designSession";
 
 // ── Cropping ─────────────────────────────────────────────────────────────────────────────────
 
@@ -16,16 +16,13 @@ const tell = (store: DesignSessionStore) => {
   for (const listener of heard.get(store) ?? []) listener();
 };
 
-// Kept by the canvas's own session: the sheet starts a crop, the canvas's Escape ends it.
-export function startCrop(asked: DesignSessionStore, screen: string, node: NodeId) {
-  const store = sessionOf(asked);
+export function startCrop(store: DesignSessionStore, screen: string, node: NodeId) {
   cropping.set(store, { screen, node });
   tell(store);
 }
 
 /** Ends the crop on this canvas; false when nothing was being cropped. */
-export function endCrop(asked: DesignSessionStore): boolean {
-  const store = sessionOf(asked);
+export function endCrop(store: DesignSessionStore): boolean {
   if ((cropping.get(store) ?? null) === null) return false;
   cropping.set(store, null);
   tell(store);
@@ -33,8 +30,7 @@ export function endCrop(asked: DesignSessionStore): boolean {
 }
 
 /** Whether `node` of `screen` is being cropped on this canvas. */
-export function useCropping(asked: DesignSessionStore, screen: string | null, node: NodeId | null) {
-  const store = sessionOf(asked);
+export function useCropping(store: DesignSessionStore, screen: string | null, node: NodeId | null) {
   const current = useSyncExternalStore(
     (listener) => {
       const set = heard.get(store) ?? new Set<() => void>();

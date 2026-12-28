@@ -10,7 +10,7 @@
  * the notice says so. Undo takes back everybody's changes, newest first, and only the change: when
  * what it changed was changed since, it refuses rather than overwrite the newer words.
  */
-import { createContext, useContext, useMemo } from "react";
+import { createContext, createElement, useContext, useMemo, type ReactNode } from "react";
 import { createStore, useStore, type StoreApi } from "zustand";
 
 import { twinsOf, withTwinWords } from "./canvas/twins";
@@ -5210,6 +5210,25 @@ export function useDesignSessionStore(): DesignSessionStore {
   return store;
 }
 
+/**
+ * How the side sheet reads the session (`useSheetSession`): what it draws comes from this reading,
+ * while the session itself, the one everything is kept by and acted on, stays the canvas's own.
+ * Nothing outside this module holds the reading, so nothing can keep a thing by it.
+ */
+const SheetReadingContext = createContext<DesignSessionStore | null>(null);
+
+/** Its children draw the session as the side sheet reads it; they act on the session itself. */
+export function SheetReading({ children }: { readonly children: ReactNode }) {
+  const reading = useSheetSession(useDesignSessionStore());
+  return createElement(SheetReadingContext, { value: reading }, children);
+}
+
+/** The session as this part draws it: the sheet's reading inside the sheet, else the session. */
+function useSessionReading(): DesignSessionStore {
+  const session = useDesignSessionStore();
+  return useContext(SheetReadingContext) ?? session;
+}
+
 /** The elements whose looks the side sheet shows for a selection: its nodes, or one page's body. */
 export function lookedFor(
   state: DesignSession,
@@ -5238,7 +5257,7 @@ function lookedAt(state: DesignSession): boolean {
  * 250 ms later). Nothing the sheet shows changes under a move or ahead of its values, so it renders
  * nothing in the drag's frames, and it changes once, whole: its head with its values.
  */
-export function useSheetSession(store: DesignSessionStore): DesignSessionStore {
+function useSheetSession(store: DesignSessionStore): DesignSessionStore {
   return useMemo(() => {
     let shown = store.getState();
     const held = (state: DesignSession) =>
@@ -5246,7 +5265,7 @@ export function useSheetSession(store: DesignSessionStore): DesignSessionStore {
     let pinned = false;
     const listeners = new Set<(state: DesignSession, previous: DesignSession) => void>();
     let stop: (() => void) | null = null;
-    const sheet: DesignSessionStore = {
+    return {
       getState: () => (stop === null ? store.getState() : shown),
       getInitialState: store.getInitialState,
       setState: store.setState,
@@ -5281,32 +5300,19 @@ export function useSheetSession(store: DesignSessionStore): DesignSessionStore {
         };
       },
     };
-    sheets.set(sheet, store);
-    return sheet;
   }, [store]);
-}
-
-/** Each side sheet's session to the canvas's own. */
-const sheets = new WeakMap<DesignSessionStore, DesignSessionStore>();
-
-/**
- * The canvas's own session, from it or from its side sheet's reading of it: what is kept by a
- * session (the canvas's overlay, a crop) is kept by this one, whichever of the two asks.
- */
-export function sessionOf(store: DesignSessionStore): DesignSessionStore {
-  return sheets.get(store) ?? store;
 }
 
 /** Reads one narrow slice; a component re-renders only when its slice changes. */
 export function useDesignSession<T>(selector: (session: DesignSession) => T): T {
-  return useStore(useDesignSessionStore(), selector);
+  return useStore(useSessionReading(), selector);
 }
 
 /** A screen's box with its measured height: compared by its figures, so it renders only on a move. */
 /** Where a page is shown now (`shownBox`): what is drawn on it stands by this. */
 export function useScreenBox(screen: string | null): Box | null {
   return useStore(
-    useDesignSessionStore(),
+    useSessionReading(),
     useShallow((s: DesignSession) => (screen === null ? null : shownBox(s, screen))),
   );
 }

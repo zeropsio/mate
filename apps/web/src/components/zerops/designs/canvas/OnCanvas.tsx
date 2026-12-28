@@ -15,7 +15,6 @@ import type { Box, NodeId, Point } from "@t3tools/shared/design/model";
 
 import {
   screenBox,
-  sessionOf,
   useDesignSession,
   useDesignSessionStore,
   useScreenBox,
@@ -28,13 +27,11 @@ const slots = new WeakMap<
   { element: HTMLElement | null; heard: Set<() => void> }
 >();
 
-/** The canvas's slot, asked from the canvas or from its side sheet (a crop's handles). */
 const slotOf = (store: DesignSessionStore) => {
-  const own = sessionOf(store);
-  let slot = slots.get(own);
+  let slot = slots.get(store);
   if (!slot) {
     slot = { element: null, heard: new Set() };
-    slots.set(own, slot);
+    slots.set(store, slot);
   }
   return slot;
 };
