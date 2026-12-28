@@ -86,9 +86,12 @@ it("VC-CLICKS: Told by voice that it may click while the person uses their compu
       sound: "marin",
       persona: undefined,
     });
-    const line = delegation.responses.instructions
+    const [line, asked] = delegation.responses.instructions
       .split("\n")
-      .find((one) => one.includes("Let it click now"));
+      .filter((one) => one.includes("Let it click now"));
+    expect(asked).toMatch(
+      /send a hned po něm show s computers|send, and right after it show with/u,
+    );
     expect(line).toMatch(/i když u něj sedí|while they are at it, or ask/u);
     expect(line).toMatch(/dívat se tam můžeš hned|you can look there right away/u);
     expect(line).toMatch(/show s computers|show with computers/u);

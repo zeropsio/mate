@@ -931,6 +931,12 @@ it("YC-SAMENAME: Of two computers with one name each is named by the start of it
   expect("refused" in chooseComputer(records, "aa")).toBe(true);
 });
 
+// witness: apps/server/src/zerops/computer/record.ts | .replaceAll(/[‘’]/gu, "'") →
+it("YC-APOSTROPHE: A computer macOS named with a curved apostrophe is meant by its name with a straight one; breaks: the Mate is told there is no such computer, with that very name beside it", () => {
+  const record = { id: "aaaa1111", computer: { ...computer, name: "Ada’s Mac" } };
+  expect(chooseComputer([record], "Ada's Mac")).toBe(record);
+});
+
 // witness: packages/shared/src/computerNames.ts | !names.includes(start.toLowerCase()) && → true &&
 it("YC-NAMEDALIKE: What the Mate is told to name a computer by means that very one, and status shows it; breaks: a computer named like the start of another's id is forgotten instead of it", () => {
   const records = [

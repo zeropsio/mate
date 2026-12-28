@@ -122,8 +122,10 @@ export const NONE_EXIT = 69;
 const NONE_TEXT =
   "No computer is connected to this Mate. The person connects theirs in Your computers, in the side panel: they choose there what you may do on it, only exchange files or also use its programs, and paste the line it shows on that computer.";
 
+/** macOS writes a curved apostrophe into its name ("Ada’s Mac"), and an agent repeats a straight one. */
+const spelt = (name: string) => name.normalize("NFC").replaceAll(/[‘’]/gu, "'").toLowerCase();
 const named = (name: string) => (record: ComputerRecord) =>
-  record.computer.name.toLowerCase() === name.toLowerCase();
+  spelt(record.computer.name) === spelt(name);
 /** How a command names one of them: by its name, or by the start of its id where another has that name. */
 const nameOf = ({ id, computer: { name } }: ComputerRecord, kept: ReadonlyArray<ComputerRecord>) =>
   idWhereNamedAlike(
