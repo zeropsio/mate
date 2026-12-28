@@ -3577,9 +3577,21 @@ export function createDesignSession(
         const first = confirmed.size === 0 || settles;
         const back = get().sourceState !== "live" && next.state === "live";
         const told = confirmed.size === 0 ? NOTHING_TOLD : latest.files;
+        // A file read at an older state than one of our writes was answered with, by the same
+        // Mate: the answer's text is the newer (the read can come after the answer of a later
+        // write), and it stays until the read reaches that state. A Mate started again numbers
+        // its states anew: by another Mate, the read is taken as it comes.
+        const sameMate =
+          latest.order != null && next.order != null && latest.order.seat === next.order.seat;
+        const behind = new Map<string, number>();
+        for (const [file, at] of answered) {
+          const read = next.versions?.get(file);
+          if (sameMate && read !== undefined && read < at) behind.set(file, at);
+        }
         latest = next;
-        // What the answers said is in the read now: a Mate started again numbers its states anew.
+        // What the answers said is in the read now, but where it is behind them.
         answered.clear();
+        for (const [file, at] of behind) answered.set(file, at);
         followNames(next.files.values());
         if (assetsKey(next.assets) !== assetsKey(get().assets)) {
           const coming = [...get().assetsComing].filter((file) => !next.assets.has(file));
@@ -3612,6 +3624,8 @@ export function createDesignSession(
           // What the source has not told anew says nothing: an answered write of ours may stand
           // that it tells in a moment.
           if (toldAlready(told.get(file), text)) continue;
+          // Nor does a read behind an answer of ours for the file.
+          if (behind.has(file)) continue;
           const now = text?.text ?? null;
           // What the source tells is the Mate's newest (the read takes each file by its number,
           // never an older over a newer): what the person's steps stand on, whatever its bytes.

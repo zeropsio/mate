@@ -1320,3 +1320,59 @@ it("PPL-UNDOSAID: Ana deletes a line, takes it back and deletes it again with â‡
   store.getState().redoChange();
   expect(said()).toEqual({ made: [], gone });
 });
+
+// witness: apps/web/src/components/zerops/designs/designSession.ts |           if (sameMate && read !== undefined && read < at) behind.set(file, at); â†’           void at;
+it("PPL-READBEHIND: Ana recolours the heading, takes it back and at once makes the next line bold; her Mate answers each, and only then her canvas reads the page as it stood after the recolour: it keeps showing what her Mate's answers gave, the heading plain and the line bold, never the colour again; and a newer page of her Mate's (its agent's) still stands at once; breaks: the colour comes back on her canvas while her Mate has it taken back, and the next move names what is not there", async () => {
+  const juno = designMates({ [HOME]: PAGE }, ["juno"], {
+    later: (then) => void Promise.resolve().then(then),
+    lateMs: () => 1,
+    twice: () => false,
+  }).get("juno")!;
+  /** What the canvas reads, and the Mate's state each file was taken in, as a read says it. */
+  let read: { files: ReadonlyMap<string, DesignText>; at: number } | null = null;
+  const source = (): DesignSource => ({
+    path: "app/design/shop",
+    state: "live",
+    files: read?.files ?? juno.files(),
+    assets: new Map(),
+    mayEdit: true,
+    hands: [],
+    order: { seat: juno.seat, clock: juno.clock() },
+    ...(read === null ? {} : { versions: new Map([[HOME, read.at]]) }),
+    unsent: accountUnsentSteps,
+    write: (edits) => juno.write(edits),
+    putAsset: () => Promise.reject(new Error("no pictures here")),
+  });
+  const ana = createDesignSession(source());
+  ana.getState().sync(source());
+  juno.listen(() => ana.getState().sync(source()));
+  ana.getState().changeDesign({
+    screen: {
+      file: HOME,
+      edits: [{ kind: "style", nodes: [nodeOf(ana, "Hello")], set: { color: "#e11d48" } }],
+    },
+  });
+  await until(juno, (text) => text.includes("e11d48"));
+  await answered(ana);
+  const recoloured = new Map(juno.files());
+  ana.getState().undoChange();
+  ana.getState().changeDesign({
+    screen: {
+      file: HOME,
+      edits: [{ kind: "style", nodes: [nodeOf(ana, "Spring")], set: { "font-weight": "700" } }],
+    },
+  });
+  await until(juno, (text) => !text.includes("e11d48") && text.includes("font-bold"));
+  await answered(ana);
+  // The read of the page as it stood after the recolour, at the first state, comes only now.
+  read = { files: recoloured, at: 1 };
+  ana.getState().sync(source());
+  expect(textOf(ana)).not.toContain("e11d48");
+  expect(textOf(ana)).toContain("font-bold");
+  // The Mate's agent writes the page anew: a newer state, which stands at once.
+  const agent = new Map(recoloured).set(HOME, { ...recoloured.get(HOME)!, revision: "agent" });
+  read = { files: agent, at: 1000 };
+  ana.getState().sync(source());
+  expect(textOf(ana)).toBe(agent.get(HOME)?.text);
+  ana.getState().leave();
+});
