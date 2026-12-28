@@ -5014,9 +5014,10 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         return { took, changed, put: put !== null };
       }),
     /**
-     * The files as a canvas is shown them: each page and part with its ids as this Mate holds its
-     * text, every other file with none. A page whose text the record does not hold (taken by no
-     * step yet) is left out: it is shown once a step takes it.
+     * The files as a canvas is shown them: a canvas is only ever told the fold of the steps. A
+     * text the record does not hold as it is (taken by no step yet, being written, or bytes a
+     * refusal puts right) is left out: it is shown once a step takes it. Each page and part goes
+     * with its ids as this Mate holds its text, every other file with none.
      */
     shownFiles: <F extends { readonly file: string; readonly text: string }>(
       name: string,
@@ -5030,19 +5031,20 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       const saved = new Set(record === undefined ? [] : laidOf(record.log).map(stepFileKey));
       return files.flatMap((file): ReadonlyArray<F & Shown & { readonly made?: DesignMade }> => {
         const page = ["screen", "part"].includes(designFileKind(file.file));
-        if (record === undefined) return page ? [] : [{ ...file, ids: [] }];
+        if (!isDesignTextFile(file.file)) return [{ ...file, ids: [] }];
+        if (record === undefined) return [];
         const id = contentId(encoder.encode(file.text));
         const held = [
           record.folder[file.file],
           record.before[file.file],
           record.project[file.file],
         ].find((one) => one !== undefined && one.id === id);
-        // What the text holds goes with every file whose text this Mate knows it of (a page, its
-        // design.json, its theme): put down by a fold, taken as a step on a version that said it,
-        // or a save brought in. Only pages and parts have ids.
-        const holds = held?.holds === undefined ? {} : toldHolds(held.holds);
-        if (!page) return [{ ...file, ids: [], ...holds }];
+        // What the text holds goes with it (a page, its design.json, its theme): put down by a
+        // fold, taken as a step on a version that said it, or a save brought in. Only pages and
+        // parts have ids.
         if (held === undefined) return [];
+        const holds = held.holds === undefined ? {} : toldHolds(held.holds);
+        if (!page) return [{ ...file, ids: [], ...holds }];
         // Which make the page is, as the record folds it: told, decided nowhere by it.
         const made = pageMade(
           file.file,

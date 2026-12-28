@@ -793,8 +793,8 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
       });
 
       /**
-       * A state as a whole design is shown (a snapshot): every page and part that is there is in
-       * it, never one left out as if gone. A text this Mate has not taken yet (an agent's write a
+       * A state as a whole design is shown (a snapshot): every text that is there is in it, never
+       * one left out as if gone. A text this Mate has not taken yet (an agent's write a
        * stop came between) is taken first, as a write read here is; one that did not read, or
        * changed again meanwhile, shows what this Mate's record holds of it. Under the lock.
        */
@@ -805,7 +805,7 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
           const unheld = () =>
             [...read.files.values()].filter(
               (file) =>
-                ["screen", "part"].includes(designFileKind(file.file)) &&
+                isDesignTextFile(file.file) &&
                 project.designs.shownFiles(name, [file]).length === 0,
             );
           /** Each file as the record holds it, where it does. */
