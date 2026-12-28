@@ -87,6 +87,7 @@ import {
 import {
   type DesignCommit,
   type DesignGitError,
+  type DesignPush,
   type DesignRemote,
   type DesignTip,
   makeDesignGit,
@@ -254,6 +255,17 @@ const RETRY_FIRST_MS = 30_000;
 const RETRY_LONGEST_MS = 5 * 60_000;
 /** A save another Mate got in first for is made again on theirs, this often before it waits. */
 const MERGE_TRIES = 4;
+
+/**
+ * What "Bring it in" does once HQ answered the save that brings main in, on its `tries`th go: done
+ * only where HQ took it; where another Mate's save of the same moment got there first, made again
+ * on theirs, `MERGE_TRIES` goes in all, then `busy`; refused, it says why.
+ */
+export const afterBringIn = (
+  pushed: DesignPush,
+  tries: number,
+): DesignPush | { readonly _tag: "again" } | { readonly _tag: "busy" } =>
+  pushed._tag !== "behind" ? pushed : tries < MERGE_TRIES ? { _tag: "again" } : { _tag: "busy" };
 /**
  * How long a copy is taken and put in again while its conversation writes in between. Before words
  * the person's message waits: about a second in all, then the words go with the copy as it is (they
@@ -4593,38 +4605,47 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
   const bringIn = (name: string): Effect.Effect<DesignCarried, DesignError> =>
     pressed(
       Effect.gen(function* () {
-        const { remote, tip, main, place: at } = yield* ready(name);
-        if (at?.main !== "behind" && at?.main !== "apart") return { _tag: "brought-in" } as const;
-        const { common, theirs } = yield* commonWithMain(tip, main, name);
-        // The saved design and main's, put together; what is drawn here and not saved yet stays
-        // this Mate's steps, which go on top of it with the next save.
-        const ours = yield* git.filesAt(tip, name);
-        const folded = yield* fold({ name, ours, base: common, theirs, older: NO_CONTENTS });
-        yield* keepBeside({ name, ...folded, ours, from: tip, stands: main });
-        const mate = yield* options.mate;
-        const kept = besides.get(name) ?? [];
-        // Main is in this design's history from here on, so what it holds now is no news again.
-        const sha = yield* git.commit({
-          name,
-          files: folded.files,
-          parents: [tip, main, ...kept],
-          over: main,
-          message: saveMessage({
-            design: name,
+        for (let tries = 1; ; tries++) {
+          const { remote, tip, main, place: at } = yield* ready(name);
+          if (at?.main !== "behind" && at?.main !== "apart") return { _tag: "brought-in" } as const;
+          const { common, theirs } = yield* commonWithMain(tip, main, name);
+          // The saved design and main's, put together; what is drawn here and not saved yet stays
+          // this Mate's steps, which go on top of it with the next save.
+          const ours = yield* git.filesAt(tip, name);
+          const folded = yield* fold({ name, ours, base: common, theirs, older: NO_CONTENTS });
+          yield* keepBeside({ name, ...folded, ours, from: tip, stands: main });
+          const mate = yield* options.mate;
+          const kept = besides.get(name) ?? [];
+          // Main is in this design's history from here on, so what it holds now is no news again.
+          const sha = yield* git.commit({
             name,
-            screens: "all",
-            record: { by: [], files: [] },
-          }),
-          author: yield* authorFor(mate),
-        });
-        const pushed = yield* git.push(remote, sha, designBranch(name));
-        if (pushed._tag === "refused") return yield* notNow(refusedWords(pushed.reason));
-        if (pushed._tag === "pushed") besides.delete(name);
-        // Another Mate saved in the same moment: what came in stands in the folder and is saved on top.
-        touchedNames.add(name);
-        hurried.add(name);
-        yield* pass(true, false, true);
-        return { _tag: "brought-in" } as const;
+            files: folded.files,
+            parents: [tip, main, ...kept],
+            over: main,
+            message: saveMessage({
+              design: name,
+              name,
+              screens: "all",
+              record: { by: [], files: [] },
+            }),
+            author: yield* authorFor(mate),
+          });
+          const branch = designBranch(name);
+          const next = afterBringIn(yield* git.push(remote, sha, branch), tries);
+          if (next._tag === "refused") return yield* notNow(refusedWords(next.reason));
+          if (next._tag === "busy")
+            return yield* notNow("Another Mate is saving this design: try again in a moment");
+          // Another Mate saved in the same moment: their save is taken in, and main brought in on it.
+          if (next._tag === "again") {
+            yield* git.fetch(remote, [branch]);
+            continue;
+          }
+          besides.delete(name);
+          touchedNames.add(name);
+          hurried.add(name);
+          yield* pass(true, false, true);
+          return { _tag: "brought-in" } as const;
+        }
       }),
     );
 
