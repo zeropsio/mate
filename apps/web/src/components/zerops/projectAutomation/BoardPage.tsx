@@ -424,7 +424,8 @@ function useLeaveSheet(
     if (ground?.contains(target) !== true) return;
     if (target.closest(`[data-board-sheet], ${OVER}`) !== null) return;
     const acts = target.closest(ACTS);
-    if (acts !== null && ground !== acts && ground.contains(acts)) return;
+    // What holds the whole page (its scroll area takes focus too) is ground, no control on it.
+    if (acts !== null && !acts.contains(page.current)) return;
     // Words selected on the page are read beside the sheet.
     if (window.getSelection()?.isCollapsed === false) return;
     onBeside();

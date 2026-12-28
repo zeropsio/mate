@@ -3281,23 +3281,26 @@ function BoardPageAt({
       </div>
       {/* The page beside the menu, as the app's sidebar inset: where a wide sheet starts. */}
       <div className="min-w-0" data-slot="sidebar-inset">
-        <Page width="full">
-          <BoardPageView
-            board={board}
-            wide={wide}
-            list={
-              <ProjectAutomationView
-                board={board}
-                changes={changes}
-                head={() => <BoardHead board={board} pool={BUSY_POOL} />}
-                newTask={NEW_TASK}
-              />
-            }
-            onClose={() => {
-              setSelected(null);
-            }}
-          />
-        </Page>
+        {/* The app's ScrollArea takes focus to scroll by the keyboard, and it holds the whole page. */}
+        <div data-slot="scroll-area-viewport" tabIndex={0}>
+          <Page width="full">
+            <BoardPageView
+              board={board}
+              wide={wide}
+              list={
+                <ProjectAutomationView
+                  board={board}
+                  changes={changes}
+                  head={() => <BoardHead board={board} pool={BUSY_POOL} />}
+                  newTask={NEW_TASK}
+                />
+              }
+              onClose={() => {
+                setSelected(null);
+              }}
+            />
+          </Page>
+        </div>
       </div>
     </div>
   );
