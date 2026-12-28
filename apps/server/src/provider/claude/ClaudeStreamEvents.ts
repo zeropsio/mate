@@ -1,4 +1,5 @@
 import type { SDKMessage } from "@anthropic-ai/claude-agent-sdk";
+import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import {
   PROVIDER,
@@ -28,6 +29,11 @@ import { normalizeClaudeActiveTokenUsage } from "./ClaudeTokenUsage.ts";
 import type { ClaudeRuntimeEmit } from "./ClaudeRuntimeEmit.ts";
 import type { ClaudeAssistantText } from "./ClaudeAssistantText.ts";
 import type { ClaudeTurns } from "./ClaudeTurns.ts";
+import { filesSoFar } from "./ClaudeFilesWriting.ts";
+import type { FilesBeingWritten } from "../../spi/filesBeingWritten.ts";
+
+/** How often a call's streamed input is read for the files it writes, at most: a few times a second. */
+const FILES_READ_EVERY_MS = 300;
 
 /** The SDK's partial stream: text, thinking and tool input as they arrive. */
 export const makeClaudeStreamEvents = (
@@ -36,9 +42,36 @@ export const makeClaudeStreamEvents = (
     readonly runtimeEmit: ClaudeRuntimeEmit;
     readonly assistantText: ClaudeAssistantText;
     readonly turns: ClaudeTurns;
+    /** Where the files a call writes are told as its input streams; none where nobody reads them. */
+    readonly filesBeingWritten?: FilesBeingWritten["Service"];
   },
 ) => {
   const { makeEventStamp, offerRuntimeEvent } = kit;
+  /** By call: when its input was last read for files, and the files told of it. */
+  const filesRead = new Map<string, { at: number; readonly told: Set<string> }>();
+  /**
+   * Tells each file a call begins to write, once, from the first letters of its name; `whole`: its
+   * input is complete, read now, and the call forgotten here.
+   */
+  const tellFiles = (context: ClaudeSessionContext, tool: ToolInFlight, whole: boolean) =>
+    Effect.gen(function* () {
+      const files = parts.filesBeingWritten;
+      if (files === undefined || (tool.toolName !== "Write" && tool.toolName !== "Bash")) return;
+      const now = yield* Clock.currentTimeMillis;
+      const read = filesRead.get(tool.itemId) ?? { at: -Infinity, told: new Set<string>() };
+      if (whole) filesRead.delete(tool.itemId);
+      else if (now - read.at < FILES_READ_EVERY_MS) return;
+      else filesRead.set(tool.itemId, { ...read, at: now });
+      const root = context.session.cwd ?? null;
+      for (const file of filesSoFar(tool.toolName, tool.partialInputJson)) {
+        const base =
+          file.cwd === null || file.cwd.startsWith("/") ? file.cwd : join(root, file.cwd);
+        const path = file.path.startsWith("/") ? file.path : join(base ?? root, file.path);
+        if (path === null || read.told.has(path)) continue;
+        read.told.add(path);
+        yield* files.offer({ thread: context.session.threadId, call: tool.itemId, path });
+      }
+    });
   const { emitThreadTokenUsage } = parts.runtimeEmit;
   const { ensureAssistantTextBlock, completeAssistantTextBlock, emitReasoningSummaryDelta } =
     parts.assistantText;
@@ -200,6 +233,7 @@ export const makeClaudeStreamEvents = (
             ? toolInputFingerprint(parsedInput)
             : undefined;
         context.inFlightTools.set(inFlightToolKey(streamParentToolUseId, event.index), nextTool);
+        yield* tellFiles(context, nextTool, false);
 
         if (
           !parsedInput ||
@@ -386,6 +420,7 @@ export const makeClaudeStreamEvents = (
         ...tool,
         inputComplete: true,
       });
+      yield* tellFiles(context, tool, true);
       const stamp = yield* makeEventStamp();
       yield* offerRuntimeEvent({
         type: "item.updated",
@@ -416,5 +451,17 @@ export const makeClaudeStreamEvents = (
 
   return { handleStreamEvent };
 };
+
+/** `folder/path`, or null without a folder; `path` relative, `..` read as it stands. */
+function join(folder: string | null, path: string): string | null {
+  if (folder === null) return null;
+  const parts: string[] = [];
+  for (const part of `${folder}/${path}`.split("/")) {
+    if (part === "" || part === ".") continue;
+    if (part === "..") parts.pop();
+    else parts.push(part);
+  }
+  return `/${parts.join("/")}`;
+}
 
 export type ClaudeStreamEvents = ReturnType<typeof makeClaudeStreamEvents>;

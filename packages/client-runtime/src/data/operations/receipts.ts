@@ -147,6 +147,10 @@ export function reduceOperation(
 export const projectOperationsKey = (kind: string, orgId: string, projectId: string) =>
   `${kind}:${orgId}/${projectId}`;
 
+/** One conversation's words sent from this account's window, sent or steered, by their requests. */
+export const sentWordsKey = (environmentId: string, conversationId: string) =>
+  `sent-words:${environmentId}/${conversationId}`;
+
 export const requestIdOf = (input: OperationInput) =>
   input.kind === "operation-receipt" ? input.receipt.requestId : input.requestId;
 

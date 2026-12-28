@@ -104,6 +104,12 @@ export const DesignSummary = Schema.Struct({
   isLibrary: Schema.optionalKey(Schema.Literal(true)),
   /** Its look is a style the project's new designs may start from (its design.json). */
   isStyle: Schema.optionalKey(Schema.Literal(true)),
+  /**
+   * The conversations whose agent's call writes in it now, from the call's first letters to its
+   * end, told at those two moments only and never kept. A design being made by one is listed
+   * before its folder is there: no screens yet. Absent: none, or a Mate before.
+   */
+  writing: Schema.optionalKey(Schema.Array(TrimmedNonEmptyString)),
 });
 export type DesignSummary = typeof DesignSummary.Type;
 

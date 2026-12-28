@@ -5,10 +5,12 @@
  * whatever it reads beside it; the open one stays only where the turn writes in it (then nothing it
  * reads, a library or an example, takes the canvas). A design only read opens only where it is the
  * one the turn was asked about: it reads no other and writes nowhere yet; it gives way the moment
- * the turn writes in another. It opens as a tab of its own, at once, unless the person is in the
- * middle of an edit by hand on the open design, or the panel is closed: then the chat's row is the
- * way in. Each design is decided once while its turn works in it: a person who goes to another
- * meanwhile stays there.
+ * the turn writes in another. A design counts as written from the first letters its turn's call
+ * writes in it, before its file lands (the list's `writing`), a new one too. It opens as a tab of its
+ * own, at once, unless the person is in the middle of an edit by hand on the open design, or the
+ * panel is closed: then the chat's row is the way in. It comes to the front only in the window whose
+ * words the turn answers; another window of the person gets its tab behind the one open. Each design
+ * is decided once while its turn works in it: a person who goes to another meanwhile stays there.
  */
 export interface MadeHereInput {
   /**
@@ -16,13 +18,22 @@ export interface MadeHereInput {
    * worked in as the panel first read the list among them.
    */
   readonly decided: ReadonlySet<string>;
-  readonly listed: ReadonlyArray<{ readonly path: string; readonly isLibrary?: true }>;
+  readonly listed: ReadonlyArray<{
+    readonly path: string;
+    readonly isLibrary?: true;
+    /** The conversations whose call writes in it now (`DesignSummary.writing`). */
+    readonly writing?: ReadonlyArray<string>;
+  }>;
+  /** This conversation. */
+  readonly conversation: string;
   /** The `design/<name>` folders this conversation's turn works in now (`turnDesignFolders`). */
   readonly turn: {
     /** Those it writes in. */
     readonly wrote: ReadonlyArray<string>;
     /** Every one it names, read or written. */
     readonly named: ReadonlyArray<string>;
+    /** The turn answers words sent from this window. */
+    readonly sentHere: boolean;
   };
   /** The design open on the canvas; null for none. */
   readonly open: string | null;
@@ -34,16 +45,22 @@ export interface MadeHereInput {
 
 export function designMadeHere(input: MadeHereInput): {
   readonly open: string | null;
+  /** It comes to the front; else its tab stands behind the one open. */
+  readonly front: boolean;
   /** Every design decided now: those the turn still works in. */
   readonly decided: ReadonlyArray<string>;
 } {
   const among = (folders: ReadonlyArray<string>) => (path: string) =>
     folders.some((folder) => path === folder || path.endsWith(`/${folder}`));
-  const named = among(input.turn.named);
-  const written = input.listed.filter(({ path }) => among(input.turn.wrote)(path));
+  const writes = (design: MadeHereInput["listed"][number]) =>
+    among(input.turn.wrote)(design.path) || design.writing?.includes(input.conversation) === true;
+  const named = (path: string) =>
+    among(input.turn.named)(path) ||
+    input.listed.some((design) => design.path === path && writes(design));
+  const written = input.listed.filter(writes);
   // Read alone: the one design the turn was asked about, while it writes nowhere.
   const asked =
-    input.turn.wrote.length === 0 && input.turn.named.length === 1
+    input.turn.wrote.length === 0 && written.length === 0 && input.turn.named.length === 1
       ? input.listed.filter(({ path }) => named(path))
       : [];
   const kept = [...input.decided].filter(named);
@@ -56,6 +73,7 @@ export function designMadeHere(input: MadeHereInput): {
   );
   return {
     open: input.shown && !input.handsOn ? (goes[0]?.path ?? null) : null,
+    front: input.turn.sentHere,
     decided: [...kept, ...fresh.map(({ path }) => path)],
   };
 }

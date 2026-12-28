@@ -1323,3 +1323,31 @@ it.effect(
       }),
     ),
 );
+
+// witness: apps/server/src/zerops/design/Designs.ts | if (found === undefined || found.home !== home || !isDesignName(found.name)) return calls; → if (found === undefined || found.home !== home || found.conversation !== undefined || !isDesignName(found.name)) return calls;
+it("DG-WRITINGNOW: A file a conversation's call begins to write counts for its design from that moment, in the design's own folder or in the conversation's copy of it, and nothing outside the project's designs does; the call's end lets go of it, and its turn's end of every call of its thread; breaks: an agent drawing in its own copy never opens the new design, or a design stays marked as being written after its turn", () => {
+  const home = "/var/www/app-designs/";
+  const file = (call: string, path: string): Designs.WritingNow => ({
+    _tag: "file",
+    thread: "t-juno",
+    conversation: "c-juno",
+    call,
+    path,
+  });
+  const names = (calls: Designs.WritingCalls) =>
+    Object.fromEntries([...calls].map(([call, { names }]) => [call, [...names].toSorted()]));
+  let calls: Designs.WritingCalls = new Map();
+  calls = Designs.writingNow(calls, file("w1", `${home}design/old-pier/home.html`), home);
+  calls = Designs.writingNow(
+    calls,
+    file("w2", `${home}.drawing/c-juno/design/kiln-days/theme.css`),
+    home,
+  );
+  const outside = Designs.writingNow(calls, file("w3", "/var/www/api/src/home.html"), home);
+  assert.strictEqual(outside, calls);
+  assert.deepStrictEqual(names(calls), { w1: ["old-pier"], w2: ["kiln-days"] });
+  calls = Designs.writingNow(calls, { _tag: "ended", thread: "t-juno", call: "w1" }, home);
+  assert.deepStrictEqual(names(calls), { w2: ["kiln-days"] });
+  calls = Designs.writingNow(calls, { _tag: "ended", thread: "t-juno", call: null }, home);
+  assert.deepStrictEqual(names(calls), {});
+});

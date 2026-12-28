@@ -25,6 +25,8 @@ import { recordedMateFace } from "../../zerops/mateTints.ts";
 import { extractChangedFiles } from "../../work-log/activityNormalization.ts";
 import { engineFactId, engineRowsKey } from "../families/mateEngine.ts";
 import type { Projection } from "../store.ts";
+import { operationResult } from "../model.ts";
+import { sentWordsKey } from "../operations/receipts.ts";
 import { sameValue } from "./equal.ts";
 import { hqMateIdentities } from "./hqMateIdentity.ts";
 import { hqMateOverview } from "./hqMates.ts";
@@ -183,9 +185,11 @@ export interface TurnDesignFolders {
   readonly wrote: ReadonlyArray<string>;
   /** Every design its calls name, read or written. */
   readonly named: ReadonlyArray<string>;
+  /** Words sent from this window began a run at work, or went into one: the turn is this window's. */
+  readonly sentHere: boolean;
 }
 
-const NO_FOLDERS: TurnDesignFolders = { wrote: [], named: [] };
+const NO_FOLDERS: TurnDesignFolders = { wrote: [], named: [], sentHere: false };
 
 /**
  * The designs the conversation's own turn works in now, by their `design/<name>` folders: what the
@@ -208,11 +212,26 @@ export const turnDesignFolders: Projection<TurnDesignFoldersKey, TurnDesignFolde
     const runs = runsAtWork(row.value.activeRunId, all);
     const named = new Set<string>();
     const wrote = new Set<string>();
+    /** The person's words each run at work answers. */
+    const asked = new Set<string>();
     for (const runId of runs) {
       const run = read.fact("mateEngineRun", engineFactId(environmentId, runId));
       if (run.kind !== "known") continue;
+      if (run.value.trigger.kind === "person") asked.add(run.value.trigger.itemId);
       for (const drawn of run.value.summary.drew ?? []) wrote.add(`design/${drawn.design}`);
     }
+    const sentHere = [
+      ...read.index("operations", sentWordsKey(environmentId, conversationId)),
+    ].some((requestId) => {
+      const record = read.operation(requestId);
+      const sent =
+        operationResult(record, "mate-engine-send") ?? operationResult(record, "mate-engine-steer");
+      return (
+        sent !== undefined &&
+        ((sent.runId !== undefined && runs.has(sent.runId)) ||
+          (sent.itemId !== undefined && asked.has(sent.itemId)))
+      );
+    });
     for (const item of all) {
       if (item.kind !== "call" || item.runId === null || !runs.has(item.runId)) continue;
       for (const changed of extractChangedFiles({ data: item.shows ?? null }))
@@ -223,8 +242,8 @@ export const turnDesignFolders: Projection<TurnDesignFoldersKey, TurnDesignFolde
       for (const folder of designFoldersNamed(callWords(item))) named.add(folder);
     }
     for (const folder of wrote) named.add(folder);
-    return named.size === 0
+    return named.size === 0 && !sentHere
       ? NO_FOLDERS
-      : { wrote: [...wrote].toSorted(), named: [...named].toSorted() };
+      : { wrote: [...wrote].toSorted(), named: [...named].toSorted(), sentHere };
   },
 };

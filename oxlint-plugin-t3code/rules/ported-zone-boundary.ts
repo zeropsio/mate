@@ -21,6 +21,7 @@ const SPI_INBOUND_FILES: ReadonlySet<string> = new Set([
   `${SPI_DIR}/mcpToolTitle.ts`,
   `${SPI_DIR}/responseUsage.ts`,
   `${SPI_DIR}/designWriteGuard.ts`,
+  `${SPI_DIR}/filesBeingWritten.ts`,
 ]);
 
 // Usage reads the live provider instances through this service tag.

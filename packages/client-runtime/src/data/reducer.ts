@@ -48,6 +48,7 @@ import {
 import {
   isOperationInput,
   projectOperationsKey,
+  sentWordsKey,
   reduceOperation,
   requestIdOf,
   type OperationInput,
@@ -924,6 +925,15 @@ export function reduceAccount(state: AccountState, input: AccountInput): Reducti
         indexes = new Map(indexes).set(key, new Set([...(indexes.get(key) ?? []), requestId]));
         changed.add(`index:${key}`);
       }
+    }
+    // A conversation's words sent from here, so its turns are known as this window's own.
+    if (
+      current === undefined &&
+      (next.intent.kind === "mate-engine-send" || next.intent.kind === "mate-engine-steer")
+    ) {
+      const key = `operations:${sentWordsKey(next.intent.environmentId, next.intent.conversationId)}`;
+      indexes = new Map(indexes).set(key, new Set([...(indexes.get(key) ?? []), requestId]));
+      changed.add(`index:${key}`);
     }
     return {
       state: { ...state, operations: new Map(state.operations).set(requestId, next), indexes },

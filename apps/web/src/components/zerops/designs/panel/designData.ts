@@ -696,6 +696,7 @@ export function useOpenMadeHere(
     const answer = designMadeHere({
       decided: decided.current ?? new Set(),
       listed: [...list.designs, ...list.elsewhere],
+      conversation: threadRef.threadId,
       turn,
       open,
       shown,
@@ -708,6 +709,7 @@ export function useOpenMadeHere(
     const first = decided.current === null;
     decided.current = new Set(answer.decided);
     if (!first && answer.open !== null)
-      useRightPanelStore.getState().openDesign(threadRef, answer.open);
+      if (answer.front) useRightPanelStore.getState().openDesign(threadRef, answer.open);
+      else useRightPanelStore.getState().openDesignBehind(threadRef, answer.open);
   }, [list, open, session, shown, threadRef, turn]);
 }

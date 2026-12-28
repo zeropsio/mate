@@ -123,6 +123,7 @@ import { makeClaudeTurns } from "../claude/ClaudeTurns.ts";
 import { makeClaudeToolCalls } from "../claude/ClaudeToolCalls.ts";
 import { makeClaudeDesignWrites } from "../claude/ClaudeDesignWrites.ts";
 import { DesignWriteGuard } from "../../spi/designWriteGuard.ts";
+import { FilesBeingWritten } from "../../spi/filesBeingWritten.ts";
 import { makeClaudeAssistantText } from "../claude/ClaudeAssistantText.ts";
 import { makeClaudeRuntimeEmit } from "../claude/ClaudeRuntimeEmit.ts";
 import { makeClaudeMessages } from "../claude/ClaudeMessages.ts";
@@ -209,6 +210,8 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
   const threadRegistries = yield* readClaudeThreadRegistries;
   // Where designs run, a helper's write over a person's change since it read the page is refused.
   const designWrites = yield* Effect.serviceOption(DesignWriteGuard);
+  // Where designs run, the files a call writes are told from their first letters.
+  const filesBeingWritten = yield* Effect.serviceOption(FilesBeingWritten);
   /**
    * The instructions a session should hold now: a crewmate's are its whole prompt from start,
    * with no persona. Undefined when no persona was ever read, and the session keeps what it heard.
@@ -280,7 +283,12 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
   const toolCalls = makeClaudeToolCalls(kit);
   const turns = makeClaudeTurns(kit, { resumeCursor, runtimeEmit, assistantText, toolCalls });
   const { completeTurn } = turns;
-  const streamEvents = makeClaudeStreamEvents(kit, { runtimeEmit, assistantText, turns });
+  const streamEvents = makeClaudeStreamEvents(kit, {
+    runtimeEmit,
+    assistantText,
+    turns,
+    ...(Option.isSome(filesBeingWritten) ? { filesBeingWritten: filesBeingWritten.value } : {}),
+  });
   const messages = yield* makeClaudeMessages(
     kit,
     { resumeCursor, runtimeEmit, assistantText, toolCalls, turns },

@@ -10,7 +10,8 @@ import {
   type MateDesignKey,
 } from "../families/mateDesign.ts";
 import { liveOrHeld } from "../streamMachine.ts";
-import type { Projection } from "../store.ts";
+import type { Projection, ProjectionReads } from "../store.ts";
+import { mateFeed } from "./mateFeeds.ts";
 
 export interface MateDesignRead {
   /**
@@ -56,6 +57,22 @@ const nothing = (
   versions: NO_VERSIONS,
 });
 
+/** The Mate lists the design as one an agent's call is making now, nothing in it yet (`writing`). */
+const beingMade = (read: ProjectionReads, key: MateDesignKey): boolean => {
+  const listed = read.derived(mateFeed("mateDesigns"), {
+    family: "mateDesigns",
+    environmentId: key.environmentId,
+    input: {},
+  });
+  return (
+    listed.state === "known" &&
+    listed.value.designs.some(
+      (design) =>
+        design.path === key.path && design.screens === 0 && (design.writing?.length ?? 0) > 0,
+    )
+  );
+};
+
 /** Its maps are the fact's own, so a screen whose file did not change keeps its entry object. */
 export const mateDesign: Projection<MateDesignKey, MateDesignRead> = {
   name: "mateDesign",
@@ -73,8 +90,16 @@ export const mateDesign: Projection<MateDesignKey, MateDesignRead> = {
     const stream = read.stream(mateDesignScope(key));
     const fact = read.fact("mateDesign", mateDesignId(key));
     if (stream.phase === "refused" || fact.kind === "withheld") return nothing("refused");
-    if (fact.kind !== "known") return nothing(stream.fault?.defect === true ? "behind" : "reading");
-    if (fact.value.kind === "gone") return nothing("gone", fact.value);
+    // One an agent's call is making, whose folder is not there yet, stands empty while it is read,
+    // its Mate's order still unknown, so nobody draws on it before its folder comes.
+    if (fact.kind !== "known")
+      return stream.fault?.defect === true
+        ? nothing("behind")
+        : beingMade(read, key)
+          ? nothing("live")
+          : nothing("reading");
+    if (fact.value.kind === "gone")
+      return beingMade(read, key) ? nothing("live") : nothing("gone", fact.value);
     return {
       state: liveOrHeld(stream) ? "live" : "away",
       files: fact.value.files,

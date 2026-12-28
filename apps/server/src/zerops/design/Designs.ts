@@ -78,6 +78,7 @@ import type { NamedFiles } from "./designRecord.ts";
 import { type PageMoved, seatTail, type StaleChange } from "./designSteps.ts";
 import { DesignCopies } from "../../spi/designCopies.ts";
 import { DesignWriteGuard } from "../../spi/designWriteGuard.ts";
+import { FilesBeingWritten } from "../../spi/filesBeingWritten.ts";
 import {
   findOpenFonts,
   makeOpenFontSource,
@@ -97,6 +98,7 @@ import {
   MANIFEST_FILE,
   PROJECT_HOME,
   designFileKind,
+  designPathOf,
   projectDesignsIn,
   folderInWords,
   readManifest,
@@ -167,6 +169,8 @@ const LIST_AGAIN = Duration.seconds(1);
  * each its own standing) is told once, with the rest, as it then stands.
  */
 const LIST_REST = Duration.millis(500);
+/** How long a design an agent's call made stays listed after the call, while its folder has not come. */
+const MADE_COMES_WITHIN = Duration.seconds(5);
 /**
  * A design's signed address is good for one to two of these: the same within one, so a page's
  * pictures keep their address, and sent again fresh at its end to every viewer.
@@ -208,6 +212,8 @@ export interface DesignsOptions {
   readonly settled: Stream.Stream<unknown>;
   /** Each start and end of a conversation's agent's calls: what it may have read and drawn. */
   readonly drawing?: Stream.Stream<AgentCall>;
+  /** Each file a conversation's call begins to write, and each end of a call or a turn. */
+  readonly writing?: Stream.Stream<WritingNow>;
   /** Each conversation archived, as its record moves: its copies of the designs go. */
   readonly archived?: Stream.Stream<string>;
   /** The guide's address inside the container, on the port the server really listens on. */
@@ -634,6 +640,29 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
     });
   /** The open list reads `folder` again, or every folder (null); undefined while none is open. */
   let listChanged: ((folder: string | null) => void) | undefined;
+  /** The open list is told again as it stands, its folders unread; undefined while none is open. */
+  let listTold: (() => void) | undefined;
+  /**
+   * The calls writing in the project's designs now, by call, from the first letters of a file's
+   * name to the call's end (`writingNow`): what the list says each design's writers are. Kept
+   * here only, never in a record.
+   */
+  let writingCalls: WritingCalls = new Map();
+  /**
+   * Designs whose last writing call ended, by name, with who wrote and until when they stay listed
+   * while their folder has not come: the list lets go of each once its folder is listed.
+   */
+  const madeLately = new Map<
+    string,
+    { readonly writing: ReadonlyArray<string>; readonly until: number }
+  >();
+  /** By the project's design's folder name, the conversations writing in it now. */
+  const writersNow = (): ReadonlyMap<string, ReadonlyArray<string>> => {
+    const by = new Map<string, Set<string>>();
+    for (const { conversation, names } of writingCalls.values())
+      for (const name of names) by.set(name, (by.get(name) ?? new Set()).add(conversation));
+    return new Map([...by].map(([name, writers]) => [name, [...writers].toSorted()]));
+  };
   const poke = (folder: string) =>
     Effect.sync(() => {
       const design = watched.get(folder);
@@ -1336,21 +1365,53 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
         const fresh = folders.filter((folder) => !watching.has(folder));
         watching = new Set(folders);
         if (watches.set(folders)) for (const folder of fresh) readAgain(folder);
+        const writers = writersNow();
+        const listed = [...byCopy.values()]
+          .flatMap((copy) => copy.summaries)
+          .map((design): DesignSummary => {
+            if (project === undefined) return design;
+            const name = projectName(design.path);
+            if (name === null) return { ...design, movable: true as const };
+            const saved = project.designs.standing(name) ?? unlooked(name);
+            const writing = writers.get(name);
+            const marked = writing === undefined ? design : { ...design, writing };
+            // Held as it stands by the project: its last change is its last save, never when
+            // this Mate's copy of the files was written (a new Mate's would all read "just now").
+            return saved._tag === "saved" && saved.at !== null
+              ? { ...marked, saved, changedAt: saved.at }
+              : { ...marked, saved };
+          });
+        // A design an agent's call is making, whose folder is not there yet, stands as one with
+        // nothing in it: it opens for its conversation from the first letters written, and stays
+        // so a moment after its call, until its folder is listed.
+        const making: Array<DesignSummary> = [];
+        if (project !== undefined) {
+          const now = yield* Clock.currentTimeMillis;
+          const listedAt = (name: string) => path.join(project.home, DESIGNS_FOLDER, name);
+          const here = (name: string) => listed.some((design) => design.path === listedAt(name));
+          for (const [name, lately] of madeLately) {
+            if (writers.has(name) || here(name)) madeLately.delete(name);
+            else if (now >= lately.until) {
+              madeLately.delete(name);
+              yield* Effect.logWarning("A design an agent's call made did not come", {
+                design: name,
+                withinMs: Duration.toMillis(MADE_COMES_WITHIN),
+              });
+            }
+          }
+          const lately = [...madeLately].map(([name, { writing }]) => [name, writing] as const);
+          for (const [name, writing] of [...writers, ...lately])
+            if (!here(name))
+              making.push({
+                path: listedAt(name),
+                name: folderInWords(name),
+                screens: 0,
+                changedAt: null,
+                writing,
+              });
+        }
         const next: DesignList = {
-          designs: [...byCopy.values()]
-            .flatMap((copy) => copy.summaries)
-            .map((design) => {
-              if (project === undefined) return design;
-              const name = projectName(design.path);
-              if (name === null) return { ...design, movable: true as const };
-              const saved = project.designs.standing(name) ?? unlooked(name);
-              // Held as it stands by the project: its last change is its last save, never when
-              // this Mate's copy of the files was written (a new Mate's would all read "just now").
-              return saved._tag === "saved" && saved.at !== null
-                ? { ...design, saved, changedAt: saved.at }
-                : { ...design, saved };
-            })
-            .toSorted((a, b) => a.path.localeCompare(b.path)),
+          designs: [...listed, ...making].toSorted((a, b) => a.path.localeCompare(b.path)),
           ...(into === undefined ? {} : { home: into }),
           guide: current.guide,
           ...(pages ? { pages: true } : {}),
@@ -1372,9 +1433,11 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
         Effect.forkScoped,
       );
       listChanged = readAgain;
+      listTold = () => Queue.offerUnsafe(changes, undefined);
       yield* Effect.addFinalizer(() =>
         Effect.sync(() => {
           listChanged = undefined;
+          listTold = undefined;
         }),
       );
       return {
@@ -2125,6 +2188,34 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
     );
   });
 
+  // A file a conversation's call begins to write in one of the project's designs: the list says
+  // that conversation writes there until the call ends, or its turn does. A design it was making
+  // stays listed after, until its folder is (a copy's take may come a moment later), at most
+  // `MADE_COMES_WITHIN`.
+  if (project !== undefined && options.writing !== undefined) {
+    const home = `${path.join(root, project.home)}/`;
+    yield* options.writing.pipe(
+      Stream.runForEach((one) =>
+        Effect.gen(function* () {
+          const next = writingNow(writingCalls, one, home);
+          if (next === writingCalls) return;
+          const before = writersNow();
+          writingCalls = next;
+          const after = writersNow();
+          const until = (yield* Clock.currentTimeMillis) + Duration.toMillis(MADE_COMES_WITHIN);
+          for (const [name, writing] of before)
+            if (!after.has(name)) madeLately.set(name, { writing, until });
+          if (before.size > after.size)
+            yield* Effect.forkScoped(
+              Effect.sleep(MADE_COMES_WITHIN).pipe(Effect.andThen(Effect.sync(() => listTold?.()))),
+            );
+          listTold?.();
+        }),
+      ),
+      Effect.forkScoped,
+    );
+  }
+
   if (project !== undefined && options.drawing !== undefined)
     // A call's end says what it showed its agent and which designs it drew in; a turn's end takes
     // what it wrote in its copies and brings them to the designs as they stand.
@@ -2725,6 +2816,70 @@ export const agentCall = (of: (thread: string) => string | undefined) => {
   };
 };
 
+/** The end a provider's event is of a call, or of every call of its thread's turn. */
+export const writingEnded = (event: SpiEvent): ReadonlyArray<WritingNow> =>
+  event.type === "item.completed" && event.itemId !== undefined
+    ? [{ _tag: "ended", thread: event.threadId, call: event.itemId }]
+    : THREAD_ENDS.has(event.type)
+      ? [{ _tag: "ended", thread: event.threadId, call: null }]
+      : [];
+
+/** The events after which no call of the thread's turn writes any more. */
+const THREAD_ENDS: ReadonlySet<SpiEvent["type"]> = new Set([
+  "turn.completed",
+  "turn.aborted",
+  "session.exited",
+]);
+
+/** A file a conversation's call begins to write, or the end of a call or of a thread's turn. */
+export type WritingNow =
+  | {
+      readonly _tag: "file";
+      readonly thread: string;
+      readonly conversation: string;
+      readonly call: string;
+      /** Absolute. */
+      readonly path: string;
+    }
+  /** `call` null: the thread's turn ended, or its session, with every call in it. */
+  | { readonly _tag: "ended"; readonly thread: string; readonly call: string | null };
+
+/** The calls writing in the project's designs now, by call: whose they are and which designs. */
+export type WritingCalls = ReadonlyMap<
+  string,
+  {
+    readonly thread: string;
+    readonly conversation: string;
+    readonly names: ReadonlySet<string>;
+  }
+>;
+
+/**
+ * The calls writing after `one`: a file under the project's designs' `home` (`…/app-designs/`)
+ * counts for its design, in its own folder or in a conversation's copy of it; a call's end, or its
+ * thread's, lets go of what it wrote in. The same map where nothing changed.
+ */
+export const writingNow = (calls: WritingCalls, one: WritingNow, home: string): WritingCalls => {
+  if (one._tag === "ended") {
+    const gone = [...calls].filter(([call, { thread }]) =>
+      one.call === null ? thread === one.thread : call === one.call,
+    );
+    if (gone.length === 0) return calls;
+    const next = new Map(calls);
+    for (const [call] of gone) next.delete(call);
+    return next;
+  }
+  const found = designPathOf(one.path);
+  if (found === undefined || found.home !== home || !isDesignName(found.name)) return calls;
+  const held = calls.get(one.call);
+  if (held?.names.has(found.name) === true) return calls;
+  return new Map(calls).set(one.call, {
+    thread: one.thread,
+    conversation: one.conversation,
+    names: new Set([...(held?.names ?? []), found.name]),
+  });
+};
+
 /**
  * A refusal of an agent's write, in Claude Code's own words for a file changed since it was read,
  * then what the person changed, so the agent keeps it without guessing.
@@ -2899,6 +3054,23 @@ export const layer = (conversations: DesignConversations) =>
       const drawing = bus.events.pipe(
         Stream.flatMap((event) => Stream.fromIterable(callOf(event))),
       );
+      // What a call writes, from the first letters of each file's name to the call's end.
+      const filesBeingWritten = yield* Effect.serviceOption(FilesBeingWritten);
+      const writing = Option.isNone(filesBeingWritten)
+        ? undefined
+        : Stream.merge(
+            filesBeingWritten.value.changes.pipe(
+              Stream.flatMap((file) => {
+                const conversation = conversations.of(file.thread);
+                return Stream.fromIterable(
+                  conversation === undefined
+                    ? []
+                    : [{ _tag: "file" as const, ...file, conversation }],
+                );
+              }),
+            ),
+            bus.events.pipe(Stream.flatMap((event) => Stream.fromIterable(writingEnded(event)))),
+          );
       // The container's own browser reads pages of the web; outside a container there is none.
       const browser = zerops
         ? yield* DesignBrowserModule.make().pipe(Effect.provide(ProcessRunner.layer))
@@ -2911,6 +3083,7 @@ export const layer = (conversations: DesignConversations) =>
         project,
         settled,
         drawing,
+        ...(writing === undefined ? {} : { writing }),
         archived: conversations.archived,
         guide,
         browser,

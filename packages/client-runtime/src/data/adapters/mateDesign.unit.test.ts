@@ -165,7 +165,7 @@ it("AD-DESIGNOWN: The person's own edit shows as soon as the Mate answers it, a 
   }
 });
 
-// witness: packages/client-runtime/src/data/projections/mateDesign.ts | if (fact.value.kind === "gone") return nothing("gone", fact.value); → if (fact.value.kind === "gone") return nothing("live", fact.value);
+// witness: packages/client-runtime/src/data/projections/mateDesign.ts | return beingMade(read, key) ? nothing("live") : nothing("gone", fact.value); → return beingMade(read, key) ? nothing("live") : nothing("live", fact.value);
 it("AD-DESIGNGONE: A design whose folder is gone reads as gone with no screens, and shows its screens again when the folder returns", () => {
   const r = rig();
   try {

@@ -672,7 +672,7 @@ export function useDesign(
 
 const NO_HANDS = Atom.make<ReadonlyArray<MateDesignHand>>([]);
 const NO_APP_WRITES = Atom.make<DesignAppWrites | null>(null);
-const NO_TURN_FOLDERS = Atom.make<TurnDesignFolders>({ wrote: [], named: [] });
+const NO_TURN_FOLDERS = Atom.make<TurnDesignFolders>({ wrote: [], named: [], sentHere: false });
 
 /** What a stop press of the canvas stops: a conversation's turn, or the one subagent it names. */
 export type DesignHandStop = Pick<MateDesignHand, "conversation" | "alone">;
