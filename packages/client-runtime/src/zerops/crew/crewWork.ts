@@ -31,38 +31,44 @@ export function crewOf(snapshot: Pick<CrewSnapshot, "crew" | "crewmates">): Proc
  * it names what it built there (`ProcessCrew.built`), the Draft's history. A start under way in a
  * Draft (`CrewSnapshot.starting`: its copies still being made or brought to the Draft's code), or
  * one waiting up next behind another crew's turn (`CrewSnapshot.upNext`), names its run there too,
- * from the press on: its run lands into that Draft once it begins. A Draft no run named has none:
- * its Mate's alone. The Mate's own digest reads the same fact (`runsInDrafts`).
+ * from the press on: its run lands into that Draft once it begins. Several crews may have worked in
+ * one Draft: the one at work there names it, then one still to start, else the one whose run began
+ * last. A Draft no run named has none: its Mate's alone. The Mate's own digest reads the same fact
+ * (`runsInDrafts`).
  */
 export function crewsInDrafts(
   crews: ReadonlyArray<CrewSnapshot>,
   environmentId: string,
 ): ReadonlyMap<number, ProcessCrew> {
   const drafts = new Map<number, ProcessCrew>();
-  for (const snapshot of crews) {
-    if (snapshot.crew === null) continue;
+  const named = crews
+    .filter((snapshot) => snapshot.crew !== null)
+    .toSorted((one, other) => (one.run?.startedAt ?? "").localeCompare(other.run?.startedAt ?? ""));
+  // Each says over the ones before it: the runs that ended, the starts to come, the runs at work.
+  for (const snapshot of named) {
     const { run, crewId } = snapshot;
-    const number = run?.draft?.number;
-    if (run !== null && number !== undefined) {
-      drafts.set(
-        number,
-        crewRunActive(run)
-          ? { ...crewOf(snapshot), run: { environmentId, crewId } }
-          : {
-              ...crewOf(snapshot),
-              built: {
-                pieces: crewRunWorkOf(snapshot, run).count?.inCode ?? null,
-                environmentId,
-                crewId,
-              },
-            },
-      );
-    }
-    // Its next run, still starting or up next, outranks the last one's history in the same Draft.
-    const starting = snapshot.starting?.draft?.number ?? snapshot.upNext?.draft?.number;
-    if (starting !== undefined) {
-      drafts.set(starting, { ...crewOf(snapshot), run: { environmentId, crewId } });
-    }
+    if (run?.draft == null || crewRunActive(run)) continue;
+    drafts.set(run.draft.number, {
+      ...crewOf(snapshot),
+      built: {
+        pieces: crewRunWorkOf(snapshot, run).count?.inCode ?? null,
+        environmentId,
+        crewId,
+      },
+    });
+  }
+  const worksIn = (snapshot: CrewSnapshot, number: number | undefined) => {
+    if (number === undefined) return;
+    drafts.set(number, {
+      ...crewOf(snapshot),
+      run: { environmentId, crewId: snapshot.crewId },
+    });
+  };
+  for (const snapshot of named) {
+    worksIn(snapshot, snapshot.starting?.draft?.number ?? snapshot.upNext?.draft?.number);
+  }
+  for (const snapshot of named) {
+    if (crewRunActive(snapshot.run)) worksIn(snapshot, snapshot.run?.draft?.number);
   }
   return drafts;
 }

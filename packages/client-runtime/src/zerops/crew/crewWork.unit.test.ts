@@ -15,7 +15,7 @@ const run = (state: CrewRun["state"], patch: Partial<CrewRun> = {}): CrewRun => 
   ...patch,
 });
 
-// witness: packages/client-runtime/src/zerops/crew/crewWork.ts |     const number = run?.draft?.number; →     const number = run?.draft?.number ?? 12;
+// witness: packages/client-runtime/src/zerops/crew/crewWork.ts | drafts.set(run.draft.number, { → drafts.set(13, {
 it("CA41: A Draft the crew's last run worked in is built by that crew, its lead and builders, and any other Draft, or one no run named, by its Mate alone; breaks: a Draft the Mate built alone is credited to the crew, or the crew's own Draft names only the Mate", () => {
   const worked = run("finished", { draft: { number: 12, branch: "gift-wrap" } });
   const crewOf = (crewRun: CrewRun, draft: number) =>
@@ -29,7 +29,7 @@ it("CA41: A Draft the crew's last run worked in is built by that crew, its lead 
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/crew/crewWork.ts |   for (const snapshot of crews) { →   for (const snapshot of crews.slice(0, 1)) {
+// witness: packages/client-runtime/src/zerops/crew/crewWork.ts | .filter((snapshot) => snapshot.crew !== null) → .filter((snapshot) => snapshot.crewId === "crew4")
 it("CA-DRAFTCREWS: A Draft is built by whichever of the Mate's crews last ran in it, not only its first crew or the one at work; breaks: the Draft's card names the Mate alone, or another crew, for a Draft a second crew built", () => {
   const other = { ...builder, handle: "otto", displayName: "Otto" };
   const first = crewSnapshotFixture({
@@ -49,7 +49,26 @@ it("CA-DRAFTCREWS: A Draft is built by whichever of the Mate's crews last ran in
   ).toEqual(["otto"]);
 });
 
-// witness: packages/client-runtime/src/zerops/crew/crewWork.ts |       crewRunActive(run) →       run.state !== "stopped"
+// witness: packages/client-runtime/src/zerops/crew/crewWork.ts | (one.run?.startedAt ?? "").localeCompare(other.run?.startedAt ?? "") → (other.run?.startedAt ?? "").localeCompare(one.run?.startedAt ?? "")
+it("CA-CREWATWORK: Where several crews worked in one Draft, the one at work there names it, else the one whose run began last, in whatever order the Mate lists them; breaks: a Draft a crew works in says it waits for its reader, as a crew stopped before is listed after it", () => {
+  const draft = { number: 29, branch: "home" };
+  const crew = (crewId: string, state: CrewRun["state"], hour: string) =>
+    crewSnapshotFixture({
+      crewId,
+      run: run(state, { draft, startedAt: `2026-01-08T${hour}:00:00.000Z` }),
+    });
+  const early = crew("crew2", "stopped", "10");
+  const late = crew("crew4", "finished", "20");
+  const named = (...crews: ReadonlyArray<ReturnType<typeof crew>>) => {
+    const inDraft = crewsInDrafts(crews, "wren").get(29);
+    return inDraft?.run?.crewId ?? `built by ${String(inDraft?.built?.crewId)}`;
+  };
+  const working = crew("crew3", "running", "18");
+  expect([named(working, early, late), named(early, late, working)]).toEqual(["crew3", "crew3"]);
+  expect([named(late, early), named(early, late)]).toEqual(["built by crew4", "built by crew4"]);
+});
+
+// witness: packages/client-runtime/src/zerops/crew/crewWork.ts | if (run?.draft == null || crewRunActive(run)) continue; → if (run?.draft == null || run.state === "stopped") continue;
 it("CA-CREWHISTORY: A crew's run names the Draft it works in while it is on, and once it is finished or stopped it is the Draft's history, with the pieces it put in the Mate's code; breaks: a Draft the crew is done with keeps the crew as who works on it, after its Mate took it over", () => {
   const inDraft = (state: CrewRun["state"]) => {
     const crew = crewsInDrafts(
@@ -69,7 +88,7 @@ it("CA-CREWHISTORY: A crew's run names the Draft it works in while it is on, and
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/crew/crewWork.ts |     const starting = snapshot.starting?.draft?.number ?? snapshot.upNext?.draft?.number; →     const starting = snapshot.upNext?.draft?.number;
+// witness: packages/client-runtime/src/zerops/crew/crewWork.ts | worksIn(snapshot, snapshot.starting?.draft?.number ?? snapshot.upNext?.draft?.number); → worksIn(snapshot, snapshot.upNext?.draft?.number);
 it("CA-STARTINDRAFT: A crew whose start is under way in a Draft works in it from the press, before its run begins, while its last run's Draft stays its history; breaks: the Draft's card offers Accept while the crew is still being set up to land into it", () => {
   const crews = crewsInDrafts(
     [
@@ -86,7 +105,7 @@ it("CA-STARTINDRAFT: A crew whose start is under way in a Draft works in it from
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/crew/crewWork.ts |     const starting = snapshot.starting?.draft?.number ?? snapshot.upNext?.draft?.number; →     const starting = snapshot.starting?.draft?.number;
+// witness: packages/client-runtime/src/zerops/crew/crewWork.ts | worksIn(snapshot, snapshot.starting?.draft?.number ?? snapshot.upNext?.draft?.number); → worksIn(snapshot, snapshot.starting?.draft?.number);
 it("CA-UPNEXTINDRAFT: A crew whose start waits up next behind another crew's turn works in its Draft from the press, as a start under way does; breaks: the Draft's card offers Accept while a crew waits its turn to land into it", () => {
   const crews = crewsInDrafts(
     [
