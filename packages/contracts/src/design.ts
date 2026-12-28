@@ -129,6 +129,25 @@ export const DesignList = Schema.Struct({
 export type DesignList = typeof DesignList.Type;
 
 /**
+ * The design list as `subscribeDesignList` tells it: the whole list once, as the subscription
+ * begins, then only what changed (`listChanges`): the summaries that differ, by path, the paths
+ * gone, and the list's own fields that changed (`home`, `guide`, `pages`, `whole`; one absent
+ * there is unchanged, `null` for one that went).
+ */
+export const DesignListEvent = Schema.Union([
+  Schema.TaggedStruct("list", { list: DesignList }),
+  Schema.TaggedStruct("changed", {
+    designs: Schema.Array(DesignSummary),
+    gone: Schema.Array(DesignPath),
+    home: Schema.optionalKey(Schema.NullOr(Schema.String)),
+    guide: Schema.optionalKey(Schema.String),
+    pages: Schema.optionalKey(Schema.NullOr(Schema.Boolean)),
+    whole: Schema.optionalKey(Schema.NullOr(Schema.Boolean)),
+  }),
+]);
+export type DesignListEvent = typeof DesignListEvent.Type;
+
+/**
  * Who wrote contents through the server: a person's hand on this Mate's canvas, the project (another
  * Mate's, taken in), or the server itself, which places new screens.
  */

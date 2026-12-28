@@ -170,6 +170,7 @@ it.effect(
       const operator = yield* admitted(connections, "operator");
       const look = [
         WS_METHODS.subscribeDesigns,
+        WS_METHODS.subscribeDesignList,
         WS_METHODS.subscribeDesign,
         WS_METHODS.designsHistory,
         WS_METHODS.designsPast,

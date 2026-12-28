@@ -556,6 +556,10 @@
       "types": "./src/design/toldHands.ts",
       "import": "./src/design/toldHands.ts"
     },
+    "./design/list": {
+      "types": "./src/design/list.ts",
+      "import": "./src/design/list.ts"
+    },
     "./design/format": {
       "types": "./src/design/format.ts",
       "import": "./src/design/format.ts"

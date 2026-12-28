@@ -36,6 +36,7 @@ import {
   type DesignHistory,
   type DesignPast,
   type DesignList,
+  type DesignListEvent,
   type DesignAssetPut,
   type DesignFindFontsInput,
   type DesignFontsFound,
@@ -99,6 +100,7 @@ import {
   rowArrivals,
   writeManifest,
 } from "@t3tools/shared/design/format";
+import { listChanges } from "@t3tools/shared/design/list";
 import { DESIGN_GUIDE } from "@t3tools/shared/design/guide";
 import { BOXES_KEYWORD } from "@t3tools/shared/design/io/elementBoxes";
 import { pngSize, withPngText } from "@t3tools/shared/design/io/pngText";
@@ -136,7 +138,7 @@ import { AgentDraws } from "./agentDraws.ts";
 import { DesignLink } from "./designLink.ts";
 import { isLiveName, LIST_OPEN, type LiveWrite, OPEN_AT_MOST } from "./designLive.ts";
 import { type DesignDisk, makeDesignDisk } from "./designDisk.ts";
-import { isDesignName, refusedWords, sameSaved } from "./designSave.ts";
+import { isDesignName, refusedWords } from "./designSave.ts";
 import { vectorise as traceToSvg } from "./designVectorise.ts";
 import { makeWatches } from "./designWatch.ts";
 import { makeDesignHq } from "./designHq.ts";
@@ -220,8 +222,10 @@ export interface DesignRead {
 }
 
 export interface DesignsShape {
-  /** Every design in the working copies, whole at each change. */
+  /** Every design in the working copies, whole at each change: an older web's (`subscribeDesigns`). */
   readonly list: Stream.Stream<DesignList>;
+  /** Every design in the working copies, whole once, then only what changed. */
+  readonly listEvents: Stream.Stream<DesignListEvent>;
   /** One design: first whole, then only what changed. */
   readonly subscribe: (path: string) => Stream.Stream<DesignEvent, DesignError>;
   /** `by`: whose hand wrote it. */
@@ -388,22 +392,6 @@ const snapshotOf = (path: string, state: DesignState, prefix: string): Unversion
 /** A design of the project not looked at yet: its first look is under way, or git takes no such name. */
 const unlooked = (name: string): DesignSaved =>
   isDesignName(name) ? { _tag: "saving" } : { _tag: "waiting", why: "name" };
-
-const sameList = (a: DesignList, b: DesignList): boolean =>
-  a.guide === b.guide &&
-  a.home === b.home &&
-  a.whole === b.whole &&
-  a.designs.length === b.designs.length &&
-  a.designs.every((design, index) => {
-    const other = b.designs[index]!;
-    return (
-      design.path === other.path &&
-      design.name === other.name &&
-      design.screens === other.screens &&
-      design.changedAt === other.changedAt &&
-      sameSaved(design.saved, other.saved)
-    );
-  });
 
 export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions) {
   const fs = yield* FileSystem.FileSystem;
@@ -1363,7 +1351,7 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
           ...(pages ? { pages: true } : {}),
           ...(project === undefined ? {} : { whole: project.designs.whole() }),
         };
-        if (sameList(next, current)) return false;
+        if (listChanges(current, next) === null) return false;
         current = next;
         yield* PubSub.publish(events, next);
         return true;
@@ -1389,6 +1377,25 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
           Effect.gen(function* () {
             const subscription = yield* PubSub.subscribe(events);
             return Stream.concat(Stream.make(current), Stream.fromSubscription(subscription));
+          }),
+        ),
+        /** The whole list once, then only what changed from the list told before (`listChanges`). */
+        changes: lock.withPermits(1)(
+          Effect.gen(function* () {
+            const subscription = yield* PubSub.subscribe(events);
+            const first: DesignListEvent = { _tag: "list", list: current };
+            return Stream.concat(
+              Stream.make(first),
+              Stream.fromSubscription(subscription).pipe(
+                Stream.mapAccum(
+                  () => current,
+                  (told, next): readonly [DesignList, ReadonlyArray<DesignListEvent>] => {
+                    const changed = listChanges(told, next);
+                    return [next, changed === null ? [] : [changed]];
+                  },
+                ),
+              ),
+            );
           }),
         ),
       };
@@ -1915,6 +1922,9 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
 
   const list: Stream.Stream<DesignList> = Stream.unwrap(
     Effect.flatMap(RcMap.get(lists, "all"), (hub) => hub.join),
+  );
+  const listEvents: Stream.Stream<DesignListEvent> = Stream.unwrap(
+    Effect.flatMap(RcMap.get(lists, "all"), (hub) => hub.changes),
   );
 
   const read = Effect.fn("Designs.read")(function* (designPath: string) {
@@ -2482,6 +2492,7 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
         ? Stream.fromPubSub(stepTold)
         : Stream.merge(Stream.fromPubSub(stepTold), project.designs.saving.changes),
     list,
+    listEvents,
     subscribe,
     write,
     putAsset,

@@ -41,6 +41,7 @@ const RPC_AGGREGATES = {
   [WS_METHODS.projectsSearchEntries]: "workspace",
   [WS_METHODS.projectsWriteFile]: "workspace",
   [WS_METHODS.subscribeDesigns]: "workspace",
+  [WS_METHODS.subscribeDesignList]: "workspace",
   [WS_METHODS.subscribeDesign]: "workspace",
   [WS_METHODS.designsWrite]: "workspace",
   [WS_METHODS.designsPutAsset]: "workspace",

@@ -222,6 +222,7 @@ import {
   DesignEvent,
   DesignHistory,
   DesignList,
+  DesignListEvent,
   DesignMoveInput,
   DesignPath,
   DesignAssetPut,
@@ -265,6 +266,7 @@ export const WS_METHODS = {
 
   // Designs: folders of screens in the Mate's code
   subscribeDesigns: "subscribeDesigns",
+  subscribeDesignList: "subscribeDesignList",
   subscribeDesign: "subscribeDesign",
   designsWrite: "designs.write",
   designsPutAsset: "designs.putAsset",
@@ -1114,6 +1116,17 @@ const WsSubscribeDesignsRpc = Rpc.make(WS_METHODS.subscribeDesigns, {
   stream: true,
 });
 
+/**
+ * The designs in the Mate's working copies: the whole list once, then only what changed
+ * (`DesignListEvent`). Replaces `subscribeDesigns`, which an older web still calls.
+ */
+const WsSubscribeDesignListRpc = Rpc.make(WS_METHODS.subscribeDesignList, {
+  payload: Schema.Struct({}),
+  success: DesignListEvent,
+  error: EnvironmentAuthorizationError,
+  stream: true,
+});
+
 /** One design's files, then each file as it changes on disk, whoever wrote it. */
 const WsSubscribeDesignRpc = Rpc.make(WS_METHODS.subscribeDesign, {
   payload: DesignSubscribeInput,
@@ -1476,6 +1489,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsProjectsSearchEntriesRpc,
   WsProjectsWriteFileRpc,
   WsSubscribeDesignsRpc,
+  WsSubscribeDesignListRpc,
   WsSubscribeDesignRpc,
   WsDesignsWriteRpc,
   WsDesignsPutAssetRpc,

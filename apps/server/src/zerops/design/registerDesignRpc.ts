@@ -13,6 +13,7 @@ import type { Designs } from "./Designs.ts";
 
 type DesignRpcTag =
   | typeof WS_METHODS.subscribeDesigns
+  | typeof WS_METHODS.subscribeDesignList
   | typeof WS_METHODS.subscribeDesign
   | typeof WS_METHODS.designsWrite
   | typeof WS_METHODS.designsPutAsset
@@ -52,6 +53,7 @@ export const registerDesignRpc = (deps: {
       : ({ kind: "person", id: userId, name: writer ?? "Someone" } as const);
   return {
     [WS_METHODS.subscribeDesigns]: () => deps.designs.list,
+    [WS_METHODS.subscribeDesignList]: () => deps.designs.listEvents,
     [WS_METHODS.subscribeDesign]: (input) => deps.designs.subscribe(input.path),
     [WS_METHODS.designsWrite]: (input) =>
       deps.admit(WS_METHODS.designsWrite, deps.designs.write(input, by(input.writer))),

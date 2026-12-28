@@ -81,6 +81,7 @@ const RPC_ACCESS = {
   [WS_METHODS.projectsSearchEntries]: { scope: AuthOrchestrationReadScope, door: "work" },
   [WS_METHODS.projectsWriteFile]: { scope: AuthOrchestrationOperateScope, door: "operate" },
   [WS_METHODS.subscribeDesigns]: { scope: AuthOrchestrationReadScope, door: "work" },
+  [WS_METHODS.subscribeDesignList]: { scope: AuthOrchestrationReadScope, door: "work" },
   [WS_METHODS.subscribeDesign]: { scope: AuthOrchestrationReadScope, door: "work" },
   [WS_METHODS.designsWrite]: { scope: AuthOrchestrationOperateScope, door: "operate" },
   [WS_METHODS.designsPutAsset]: { scope: AuthOrchestrationOperateScope, door: "operate" },
