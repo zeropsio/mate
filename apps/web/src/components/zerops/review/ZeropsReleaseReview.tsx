@@ -572,7 +572,13 @@ function ReleaseChangeRow({
       )}
       <ReleaseRowMaker row={row} />
       <Text
-        className={cn(RELEASE_TITLE, "truncate", card && "font-normal", !opens && "sm:col-span-2")}
+        className={cn(
+          RELEASE_TITLE,
+          // No tooltip under a finger: what it cannot hold on one line stands on the next.
+          "truncate phone:line-clamp-2 phone:whitespace-normal",
+          card && "font-normal",
+          !opens && "sm:col-span-2",
+        )}
         render={<span />}
         variant="heading"
       >

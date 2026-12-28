@@ -167,6 +167,7 @@ export function LevelRows(shown: LevelsShown) {
           line={`${mateName} can't run anything on ${YOURS[system]} or open your other files. ${closing}`.trim()}
           lineWraps
           title="Everything else stays closed"
+          titleWraps
         />
       ) : null}
       {still === undefined ? null : (

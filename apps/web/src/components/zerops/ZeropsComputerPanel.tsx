@@ -515,6 +515,7 @@ function Computers({
                 line={`${mateName} can't read all it keeps about your computers. If one is missing, connect it again.`}
                 lineWraps
                 title={none ? "There may be computers connected" : "There may be more"}
+                titleWraps
               />
             ) : null}
             <Fold show={invites}>{steps}</Fold>

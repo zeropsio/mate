@@ -75,6 +75,7 @@ function LinkRow({
         }
         lead={<MakerFace maker={row.maker} />}
         line={`${linkMakerWords(row.maker)} · ${row.until}`}
+        lineWraps
         title={row.title}
       />
       {row.alert === null ? null : (

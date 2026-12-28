@@ -14,13 +14,17 @@ import { useSecondsNowMs } from "~/zerops/useNowMs";
 
 import { MateFace } from "../primitives";
 
-/** How long it has stood so, in minutes. */
-function LineClock({ since }: { readonly since: string }) {
+/** How long it has stood so, in minutes; beside a progress it leaves a narrow line to the words. */
+function LineClock({ since, beside }: { readonly since: string; readonly beside: boolean }) {
   const nowMs = useSecondsNowMs(false);
   const ms = nowMs - Date.parse(since);
   if (Number.isNaN(ms)) return null;
   return (
-    <Text className="shrink-0" render={<span />} variant="meta">
+    <Text
+      className={beside ? "shrink-0 @max-xs:hidden" : "shrink-0"}
+      render={<span />}
+      variant="meta"
+    >
       {formatRunClock(Math.max(0, ms))}
     </Text>
   );
@@ -79,7 +83,9 @@ export function CrewPulseRow({
       </Text>
       {line.progress === null ? null : <LineProgress far={line.progress} />}
       {/* While it moves, its Mate's row above it counts the time. */}
-      {line.upNext || line.state === "works" ? null : <LineClock since={line.since} />}
+      {line.upNext || line.state === "works" ? null : (
+        <LineClock beside={line.progress !== null} since={line.since} />
+      )}
     </span>
   );
 }

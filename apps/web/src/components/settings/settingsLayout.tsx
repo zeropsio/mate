@@ -194,8 +194,11 @@ export function SettingsRow({
   control,
   children,
   className,
+  titleWraps,
   ...rowProps
 }: Omit<ComponentPropsWithoutRef<"div">, "title"> & {
+  /** A long title stands whole on a phone, over its control (`Row`'s `titleWraps`). */
+  titleWraps?: boolean;
   /** Whose or what it is, before its words: a Mate's face, a person, a logo tile, 32 px. */
   lead?: ReactNode;
   title: ReactNode;
@@ -245,6 +248,7 @@ export function SettingsRow({
         lineWraps
         size={onCard ? "md" : "sm"}
         title={title}
+        {...(titleWraps === undefined ? {} : { titleWraps })}
       />
       {children}
     </div>

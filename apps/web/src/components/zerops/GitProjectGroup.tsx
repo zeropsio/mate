@@ -259,7 +259,9 @@ function GitRepositoryRow({
               )
             }
           >
-            <Text variant="code">{repository.name}</Text>
+            <Text className="block" truncate variant="code">
+              {repository.name}
+            </Text>
           </InlineButton>
         }
       />

@@ -97,8 +97,8 @@ const HEAD_CLASS: Record<RowSize, string> = {
   sm: "text-body leading-5",
   touch: "text-body leading-5",
   md: "text-body leading-5",
-  lg: "text-[15px] leading-5.25",
-  "lg-line": "text-[15px] leading-5.25",
+  lg: "text-prose leading-5.25",
+  "lg-line": "text-prose leading-5.25",
   bar: "text-body leading-5",
 };
 
@@ -124,8 +124,8 @@ const LINE_CLASS: Record<RowSize, string> = {
   sm: "text-caption",
   touch: "text-caption",
   md: "text-line",
-  lg: "text-body",
-  "lg-line": "text-body",
+  lg: "text-body phone:text-line",
+  "lg-line": "text-body phone:text-line",
   bar: "text-caption",
 };
 

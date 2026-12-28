@@ -245,7 +245,7 @@ function TaskRow({
             <WorkLead row={row} />
           )}
           <Text
-            className="min-w-0 flex-1 font-normal max-sm:line-clamp-2 max-sm:py-1 sm:truncate"
+            className="min-w-0 flex-1 font-normal max-sm:my-1 max-sm:line-clamp-3 sm:truncate"
             render={<span />}
             variant="heading"
           >

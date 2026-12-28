@@ -24,11 +24,17 @@
   color: var(--contrast-muted-foreground);
 }
 
-/* What a Mate says it changed, under a work sheet's What changed: the line size, full ink. */
+/* What a Mate says it changed, under a work sheet's What changed: the line size, full ink; on a
+   phone, whose sheet is a page of its own, the size a conversation is read at. */
 .chat-markdown[data-variant="remark"] {
   font-size: var(--text-line);
   line-height: var(--text-line--line-height);
   color: var(--contrast-foreground);
+
+  @variant phone {
+    font-size: var(--text-prose);
+    line-height: var(--text-prose--line-height);
+  }
 }
 
 /* A word breaks only when it cannot fit a line by itself. Unlike `anywhere`,

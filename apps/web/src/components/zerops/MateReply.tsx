@@ -81,7 +81,7 @@ export function MateAskLine({
   if (line.kind === "nothing-asked") {
     return (
       <span
-        className="truncate block text-body leading-5.5 text-muted-foreground/91"
+        className="truncate block text-body leading-5.5 phone:text-line text-muted-foreground/91"
         data-zerops-surface="sidebar-mate-nothing-asked"
       >
         {NOTHING_ASKED_YET}
@@ -91,7 +91,7 @@ export function MateAskLine({
   const ask = line.kind === "ask" ? line.text : line.ask;
   const drafting = line.kind === "draft";
   return (
-    <span className="grid min-w-0 text-body leading-5.5">
+    <span className="grid min-w-0 text-body leading-5.5 phone:text-line">
       {ask === undefined ? null : (
         <AskWords
           key={ask}
@@ -196,7 +196,7 @@ export function MateReply({
     return (
       <span
         aria-hidden="true"
-        className="block text-body leading-5.5 h-5.5"
+        className="block text-body leading-5.5 phone:text-line h-5.5"
         data-zerops-surface="sidebar-mate-held"
       />
     );
@@ -210,7 +210,7 @@ export function MateReply({
       // read as a smear ("Thinki…" under the sweep). The step stands whole after the title.
       <span
         className={cn(
-          "flex min-w-0 overflow-hidden text-body leading-5.5 whitespace-pre text-muted-foreground/91",
+          "flex min-w-0 overflow-hidden text-body leading-5.5 phone:text-line whitespace-pre text-muted-foreground/91",
           wordsChanged && "animate-words-in motion-reduce:animate-none",
         )}
         data-zerops-surface="sidebar-mate-live-step"
@@ -237,7 +237,7 @@ export function MateReply({
     return (
       <span
         className={cn(
-          "flex min-w-0 text-body leading-5.5",
+          "flex min-w-0 text-body leading-5.5 phone:text-line",
           wordsChanged && "animate-words-in motion-reduce:animate-none",
         )}
         data-zerops-surface="sidebar-mate-snippet"
@@ -251,7 +251,7 @@ export function MateReply({
   return (
     <span
       className={cn(
-        "truncate block text-body leading-5.5",
+        "truncate block text-body leading-5.5 phone:text-line",
         REPLY_TONE_CLASS[reply.tone],
         wordsChanged && "animate-words-in motion-reduce:animate-none",
       )}

@@ -364,6 +364,7 @@ function IpSection({
           }
           controlStays
           line={getOne}
+          lineWraps
           size="sm"
           title="Your own IPv4"
         />

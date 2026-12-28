@@ -116,6 +116,7 @@ function TakeOverRow({
       data-token={item.tokenId}
       description={line}
       title={`${kindWords[item.kind]} · ${item.label}`}
+      titleWraps
     />
   );
 }

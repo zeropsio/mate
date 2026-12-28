@@ -195,7 +195,7 @@ export function ReleaseCardLineText({ line }: { readonly line: ReleaseCardLine }
   const everyone = line.everyone;
   return (
     <>
-      <Text render={<p />} variant="description">
+      <Text className="phone:text-line" render={<p />} variant="description">
         <span className="font-medium text-foreground">{line.who}</span>
         {/* A no-break space before each dot: a wrapped line never starts with one. */}
         {line.then === null ? null : `\u00a0· ${line.then}`}

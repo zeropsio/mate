@@ -357,6 +357,7 @@ function CreditCard({
               addCredit ? undefined : "Owners and members who manage billing top up. Ask an owner."
             }
             title="Invoices, cards and automatic top-up"
+            titleWraps
           />
         </div>
       </List>
@@ -701,7 +702,7 @@ function SpendRow({
       {/* A project the person no longer sees, or one deleted since, still cost what it cost. */}
       <span
         className={cn(
-          "min-w-0 flex-1 truncate font-medium text-body sm:w-56 sm:flex-none",
+          "min-w-0 flex-1 truncate font-medium text-body sm:w-56 sm:flex-none phone:line-clamp-2 phone:whitespace-normal",
           listed ? "text-foreground" : "text-muted-foreground",
         )}
       >

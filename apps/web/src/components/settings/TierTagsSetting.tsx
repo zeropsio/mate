@@ -105,6 +105,7 @@ export function TierTagsSetting({ row, save, again, wordsRequest }: TierTags) {
       }
       description={line}
       title={TITLE}
+      titleWraps
     />
   );
 }

@@ -187,7 +187,7 @@ const NAME =
 /** What was asked, over the answer: the menu row's second ink, cut at the card's edge. */
 function lineTwo(tone: CardMateReading["tone"] | "attention" | undefined): string {
   return cn(
-    "mt-px block min-h-5 min-w-0 truncate text-body leading-5",
+    "mt-px block min-h-5 min-w-0 truncate text-body leading-5 phone:text-line",
     tone === "ink"
       ? "text-foreground"
       : tone === "failed"

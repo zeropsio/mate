@@ -1,11 +1,24 @@
 /* The document's own elements, the platform's scroll bars and the code the highlighters draw:
    no component renders them, so no class can reach them. */
 
-/* On a phone a conversation is read at the size its words are typed at (`--text-typed`). */
+/* On a phone everything is read at a phone's own sizes, in a conversation, a drawer and the menu
+   alike: words at the size they are typed at (`--text-typed`), what stands quieter beside them two
+   px under it, never a computer's 14, 13 and 12. Their lines keep close to a computer's height, so
+   a row or a bar grows with its press, never with its words. */
 :root {
-  @media (pointer: coarse) and ((width < 48rem) or (height < 31rem)) {
+  @variant phone {
+    --text-2xs: 0.75rem;
+    --text-2xs--line-height: calc(16 / 12);
+    --text-caption: 0.8125rem;
+    --text-caption--line-height: calc(18 / 13);
+    --text-line: 0.875rem;
+    --text-line--line-height: calc(20 / 14);
+    --text-body: 1rem;
+    --text-body--line-height: calc(22 / 16);
     --text-prose: 1rem;
     --text-prose--line-height: 1.5;
+    --text-emphasis: 1.0625rem;
+    --text-emphasis--line-height: calc(24 / 17);
   }
 }
 

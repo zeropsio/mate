@@ -2141,11 +2141,14 @@ function GroupRowWords<T extends RosterCandidate>({
           // holds it (`mateRowHeldLines`), so the rows under a project never move when it is read
           // (a row with no line is 63 px, with one 66).
           state.heldLines === 0 ? undefined : (
-            <span aria-hidden="true" className="block text-body leading-5.5 h-5.5" />
+            <span
+              aria-hidden="true"
+              className="block text-body leading-5.5 phone:text-line h-5.5"
+            />
           )
         ) : (
           <span
-            className="text-body leading-5.5 block min-w-0"
+            className="text-body leading-5.5 phone:text-line block min-w-0"
             data-zerops-surface="sidebar-project-line"
           >
             <MateSecondLine
@@ -2508,7 +2511,7 @@ function MateRowRead<T extends RosterCandidate>({
 
 /** A row not yet seen (`SeenRow`): its name in its place, as tall as the built one (`Row`, `lg`). */
 const UNSEEN_ROW =
-  "block h-16.5 truncate ps-14.5 pe-2.5 pb-8.5 text-start text-emphasis leading-5.25 font-medium text-foreground";
+  "block h-16.5 truncate ps-14.5 pe-2.5 pb-8.5 text-start text-prose leading-5.25 font-medium text-foreground";
 
 const ROW_PRESS_MARKS = { "data-zerops-row": "" };
 
@@ -3164,7 +3167,7 @@ function MateSecondLine({
       {held ? (
         // As tall as the line it holds the place of (14/22): two pixels short, every row
         // below grew by them when its Mate's words were read, a moment after the menu filled.
-        <span aria-hidden="true" className="block text-body leading-5.5 h-5.5" />
+        <span aria-hidden="true" className="block text-body leading-5.5 phone:text-line h-5.5" />
       ) : null}
       <LineOf lead={whose === undefined ? undefined : leadOf(whose, last)}>
         <MateLastLine {...last} />
@@ -3182,7 +3185,7 @@ function MateSecondLine({
         <LineOf lead={whose === undefined ? undefined : `${whose} · `}>
           <span
             className={cn(
-              "block text-body leading-5.5 truncate",
+              "block text-body leading-5.5 phone:text-line truncate",
               line.mark?.tone === "danger" ? "text-status-failed-text" : "text-muted-foreground",
             )}
             data-zerops-surface="sidebar-mate-state"
@@ -3269,7 +3272,7 @@ function MateLastLine({
     case "stop":
       return (
         <span
-          className="block text-body leading-5.5 truncate text-muted-foreground"
+          className="block text-body leading-5.5 phone:text-line truncate text-muted-foreground"
           data-zerops-surface="sidebar-mate-moving"
         >
           {second.text}
@@ -3281,7 +3284,7 @@ function MateLastLine({
     case "handover-failed":
       return (
         <span
-          className="block text-body leading-5.5 truncate text-status-failed-text"
+          className="block text-body leading-5.5 phone:text-line truncate text-status-failed-text"
           data-zerops-surface="sidebar-mate-move-failed"
         >
           {second.text}
@@ -3289,14 +3292,14 @@ function MateLastLine({
       );
     case "outside":
       return (
-        <span className="block text-body leading-5.5 truncate text-muted-foreground">
+        <span className="block text-body leading-5.5 phone:text-line truncate text-muted-foreground">
           {NOT_IN_HQ_LINE}
         </span>
       );
     case "no-container":
       return (
         <span
-          className="block text-body leading-5.5 truncate text-muted-foreground"
+          className="block text-body leading-5.5 phone:text-line truncate text-muted-foreground"
           data-zerops-surface="sidebar-mate-no-container"
         >
           {NO_CONTAINER_LINE}
@@ -3305,7 +3308,7 @@ function MateLastLine({
     case "zerops-key-refused":
       return (
         <span
-          className="block text-body leading-5.5 truncate text-status-failed-text"
+          className="block text-body leading-5.5 phone:text-line truncate text-status-failed-text"
           data-zerops-surface="sidebar-mate-key-refused"
         >
           {mateKeyRefusedLine()}
@@ -3340,7 +3343,7 @@ function MateLastLine({
     case "paused":
       return (
         <span
-          className="block text-body leading-5.5 truncate text-muted-foreground"
+          className="block text-body leading-5.5 phone:text-line truncate text-muted-foreground"
           data-zerops-surface="sidebar-mate-paused-line"
         >
           {/* the time slot says when it picks up; this line says why, once */}
@@ -3351,7 +3354,7 @@ function MateLastLine({
       return (
         <span
           className={cn(
-            "block text-body leading-5.5 truncate",
+            "block text-body leading-5.5 phone:text-line truncate",
             second.on ? "text-sidebar-foreground" : "text-muted-foreground",
           )}
           data-zerops-surface="sidebar-mate-task"

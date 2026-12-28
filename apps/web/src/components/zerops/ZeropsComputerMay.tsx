@@ -115,6 +115,7 @@ export function MayDo({
             line="This page is older than the program on that computer. Reload the page. Stop and Forget work all the same."
             lineWraps
             title="What is allowed there can't be read"
+            titleWraps
           />
         ) : null}
         {may === "before" ? (

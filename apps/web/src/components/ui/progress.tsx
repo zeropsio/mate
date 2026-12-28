@@ -178,7 +178,10 @@ function Progress({
         className={cn(
           "flex min-w-0 items-center gap-2",
           attached ? "min-h-5 justify-center px-5" : line ? "min-h-5" : "min-h-7",
-          inline && "gap-3 @max-md:flex-wrap @max-md:gap-y-1.5",
+          inline
+            ? "gap-3 @max-md:flex-wrap @max-md:gap-y-1.5"
+            : // Longer than usual, its time says so: under its words where both do not fit.
+              clock.overrun && "flex-wrap",
         )}
       >
         <span
@@ -208,7 +211,9 @@ function Progress({
           className={cn(
             "min-w-0 text-foreground",
             line ? "text-line" : page ? "text-emphasis" : "text-body",
-            inline ? "truncate @max-md:flex-1 @max-md:basis-0" : !attached && "flex-1",
+            inline
+              ? "truncate @max-md:flex-1 @max-md:basis-0"
+              : !attached && (clock.overrun ? "flex-auto" : "flex-1"),
           )}
           data-slot="progress-words"
           role={state === "failed" ? "alert" : "status"}

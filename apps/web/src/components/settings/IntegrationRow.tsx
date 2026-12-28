@@ -126,6 +126,7 @@ export function IntegrationProblem({
       // The words stand at the edge of the row's above, under its name.
       lead={<span className="size-8" />}
       title={title}
+      titleWraps
     />
   );
 }

@@ -19,7 +19,7 @@ export function MateDeletingLine({
   return (
     <span
       className={cn(
-        "truncate block text-body leading-5.5",
+        "truncate block text-body leading-5.5 phone:text-line",
         failed ? "text-status-failed-text" : "text-muted-foreground",
       )}
       data-zerops-surface={failed ? "sidebar-mate-deletion-failed" : "sidebar-mate-deleting"}

@@ -60,7 +60,11 @@ export function ReleaseCount({
   readonly faces: ReadonlyArray<ZeropsReviewMate>;
 }) {
   return (
-    <span className="flex min-w-0 items-center gap-1.5" data-zerops-release-count="">
+    // One line tall: on a line too narrow for both the count stays whole and the faces fall out of sight.
+    <span
+      className="flex max-h-[1lh] min-w-0 flex-wrap items-center gap-x-1.5 overflow-hidden"
+      data-zerops-release-count=""
+    >
       {count === undefined ? null : (
         <span className="min-w-0 truncate text-muted-foreground">{changesWords(count)}</span>
       )}

@@ -136,7 +136,7 @@ function SectionHeader({
           ? "text-emphasis font-semibold"
           : panel
             ? "text-body font-medium"
-            : "text-[15px] font-semibold leading-5",
+            : "text-emphasis font-semibold leading-5",
       )}
       id={id}
     >
@@ -156,7 +156,7 @@ function SectionHeader({
           ? "m-0 min-w-0 truncate text-emphasis font-semibold text-foreground"
           : panel
             ? "m-0 min-w-0 truncate text-body font-medium text-muted-foreground"
-            : "m-0 flex min-w-0 items-center gap-2 truncate font-semibold text-[15px] text-foreground leading-5",
+            : "m-0 flex min-w-0 items-center gap-2 truncate font-semibold text-emphasis text-foreground leading-5",
         panel && leading !== null && "flex items-center gap-1.5",
         wrapTitle,
       )}

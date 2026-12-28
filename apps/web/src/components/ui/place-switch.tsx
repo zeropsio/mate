@@ -121,7 +121,7 @@ export function PlaceSwitchItem({
   return (
     <span
       className={cn(
-        "tap-room relative inline-flex h-7 min-w-0 items-center rounded-full px-2.5 text-body font-medium pointer-coarse:h-8.5 pointer-coarse:px-3 pointer-coarse:text-emphasis whitespace-nowrap transition-colors duration-150 ease-out-strong",
+        "tap-room relative inline-flex h-7 min-w-0 items-center rounded-full px-2.5 text-body font-medium pointer-coarse:h-8.5 pointer-coarse:px-3 pointer-coarse:text-prose whitespace-nowrap transition-colors duration-150 ease-out-strong",
         raised
           ? "text-foreground"
           : "text-muted-foreground pointer-fine:group-hover/place:bg-sidebar-foreground/6 pointer-fine:group-hover/place:text-foreground",

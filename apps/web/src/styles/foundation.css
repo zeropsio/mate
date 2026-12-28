@@ -3,6 +3,9 @@
 /* Window Controls Overlay: active when Electron exposes native titlebar control geometry. */
 @custom-variant wco (&:is(.wco, .wco *));
 
+/* A phone, upright or on its side: read at its own sizes (`document.css`). */
+@custom-variant phone (@media (pointer: coarse) and ((width < 48rem) or (height < 31rem)));
+
 /* Secondary hovering pointers reveal sidebar actions on touch-primary devices. */
 @custom-variant any-hover {
   @media (any-hover: hover) {
@@ -469,6 +472,10 @@ html[data-mobile-composer-route-transition]::view-transition-old(t3-mobile-draft
      rounded-none stay). */
   --text-*: initial;
   --radius-*: initial;
+}
+
+/* The scale's steps by name, never their values: a phone reads at its own sizes (`document.css`). */
+@theme {
   /* generated:scale-tokens start */
   --text-5xs: 0.4375rem;
   --text-5xs--line-height: calc(7 / 7);
@@ -503,6 +510,9 @@ html[data-mobile-composer-route-transition]::view-transition-old(t3-mobile-draft
   --ease-out-strong: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-in-out-strong: cubic-bezier(0.65, 0, 0.35, 1);
   /* generated:scale-tokens end */
+}
+
+@theme inline {
   --color-zinc-25: oklch(99.2% 0 0);
   --animate-skeleton: skeleton 2s infinite linear;
   /* Duty-cycled indicator animations: long holds with stepped ramps, so the

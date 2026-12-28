@@ -75,7 +75,7 @@ export function SidebarProjectsRow({
         render={<Link activeOptions={{ exact: true }} search={overviewDoor(0)} to="/zerops" />}
         variant="bare"
       >
-        <span className="truncate text-emphasis leading-5.5 font-medium text-sidebar-foreground">
+        <span className="truncate text-prose leading-5.5 font-medium text-sidebar-foreground">
           {PROJECTS_PAGE_NAME}
         </span>
       </Button>
@@ -137,7 +137,7 @@ export function SidebarNewProjectRow({
           <RowIcon>
             <CirclePlusIcon aria-hidden="true" />
           </RowIcon>
-          <span className="truncate text-emphasis leading-5.5 font-medium">New project</span>
+          <span className="truncate text-prose leading-5.5 font-medium">New project</span>
         </span>
       </Button>
       {ends}

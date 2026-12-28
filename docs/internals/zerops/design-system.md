@@ -63,9 +63,11 @@ A UI change that departs from a line of this guide edits that line in the same c
   - **On a phone:** every menu, select and popover rises from the window's foot, as wide as it, under one bar
     that pulls it shut (`FOOT_SURFACE`); its rows are 44 px tall and a menu's second level opens in the first's
     place with _Back_ over it. What only says something more (a tooltip, a hover's popover) stays beside what it
-    explains. What is read keeps a computer's size, a conversation the 16 px its words are typed at; what is pressed is
+    explains. What is read takes a phone's own steps, the same in a conversation, a drawer and the menu (`phone`,
+    `document.css`): words 16 px, as they are typed, what stands quieter 14, a count or a time 13, on lines close to a
+    computer's height, so a row or a bar never grows with its words. What is pressed is
     a finger's: the kit's presses, fields and choices grow by themselves (`pointer-coarse:`), so a surface sets none,
-    and a row that is a press already grows no more. Every bar (the menu's, a page's, Settings') is 56 px and all that
+    and a row that is a press already grows no more. A name no tooltip gives whole wraps instead of being cut. Every bar (the menu's, a page's, Settings') is 56 px and all that
     stands in it 40 px tall, on one line. A press drawn smaller than 44 px takes the room around it (`tap-room`), and keys (`Kbd`, Shortcuts)
     are not shown. An open release takes the lanes' place under the drawing, its slide at the foot.
 - A change's card is one card at every width and keeps one height from its first Draft until it is live: no state

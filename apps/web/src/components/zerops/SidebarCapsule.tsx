@@ -202,7 +202,7 @@ function ChiefHalf({
         >
           <ChiefFace chief={chief} />
           {upright ? null : (
-            <span className="flex min-w-0 text-body font-medium text-sidebar-foreground pointer-coarse:text-emphasis">
+            <span className="flex min-w-0 text-body font-medium text-sidebar-foreground pointer-coarse:text-prose">
               {/* A narrow menu keeps the name alone, and so does its copy in the panel, no wider
                   than the capsule it stands over. */}
               {offered ? (

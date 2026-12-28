@@ -582,7 +582,7 @@ function PieceLine({
       <span className="min-w-0 py-1.5">
         <span
           className={cn(
-            "line-clamp-2 text-body leading-5 text-pretty",
+            "line-clamp-2 text-body leading-5 text-pretty phone:line-clamp-3",
             rests || over ? "text-muted-foreground" : "text-foreground",
             piece.dropped && "line-through",
           )}
