@@ -584,7 +584,6 @@ const ZEROPS_WORDS: Readonly<Record<string, readonly [running: string, done: str
   zerops_observe: ["Looking at Stage and Production", "Looked at Stage and Production"],
   zerops_verify: ["Checking that it runs", "Checked that it runs"],
   zerops_process: ["Checking on Zerops", "Checked on Zerops"],
-  zerops_lease: ["Preparing its working copy", "Prepared its working copy"],
   zerops_export: ["Reading the project's setup", "Read the project's setup"],
   zerops_board_list: ["Reading the board", "Read the board"],
   zerops_org_overview: ["Looking at your projects", "Looked at your projects"],
@@ -592,6 +591,16 @@ const ZEROPS_WORDS: Readonly<Record<string, readonly [running: string, done: str
   // Before its result names whom (a sent one says "Asked Fen"), or refused.
   zerops_message_mate: ["Writing to another Mate", "Wrote to another Mate"],
   zerops_list_mates: ["Looking at your other Mates", "Looked at your other Mates"],
+};
+
+/** What a Mate does with its working copies (`zerops_lease`), by the call's action. */
+const LEASE_WORDS: Readonly<Record<string, readonly [running: string, done: string]>> = {
+  status: ["Checking its working copies", "Checked its working copies"],
+  release: ["Giving back its working copy", "Gave back its working copy"],
+  sync: ["Bringing its working copies up to date", "Brought its working copies up to date"],
+  rollout: ["Updating its working copies", "Updated its working copies"],
+  park: ["Putting its working copy to sleep", "Put its working copy to sleep"],
+  unpark: ["Waking its working copy", "Woke its working copy"],
 };
 
 /** A page as a line names it: its host and its path. */
@@ -795,6 +804,13 @@ function ownCallWords(entry: WorkLogEntry, running: boolean): string | undefined
       return running ? `Looking at ${words}` : `Looked at ${words}`;
     }
     return running ? "Checking in the browser" : "Checked in the browser";
+  }
+  if ([named, entry.label, entry.toolTitle].includes("zerops_lease")) {
+    const [now, then] = LEASE_WORDS[String(entry.toolInput?.action)] ?? [
+      "Preparing its working copy",
+      "Prepared its working copy",
+    ];
+    return running ? now : then;
   }
   const zerops =
     ZEROPS_WORDS[named ?? ""] ?? ZEROPS_WORDS[entry.label] ?? ZEROPS_WORDS[entry.toolTitle ?? ""];
