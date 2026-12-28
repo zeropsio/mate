@@ -107,7 +107,8 @@ const TIMELINE_JUMP_PX = 40;
 /**
  * Whether the list jumped up since the last read by something other than its
  * content shrinking or its viewport growing taller: either clamps a list at
- * its end up by what it lost or gained, give or take a pixel. The end-motion
+ * its end up by what it lost or gained, together where both came in one move
+ * (a phone's keyboard and message box folding), give or take a pixel. The end-motion
  * owner attributes observed browser clamps before this verdict; concurrent
  * growth alone cannot disprove navigation.
  */
@@ -119,10 +120,9 @@ export function jumpedAway(input: {
   if (previous === null) return false;
   const moved = current.scrollTop - previous.scrollTop;
   if (moved > -TIMELINE_JUMP_PX) return false;
-  const grew = current.contentHeight - previous.contentHeight;
-  if (grew < 0 && Math.abs(grew) >= Math.abs(moved) - 1) return false;
-  const viewportGrew = current.clientHeight - previous.clientHeight;
-  return !(viewportGrew > 0 && viewportGrew >= Math.abs(moved) - 1);
+  const shrank = Math.max(0, previous.contentHeight - current.contentHeight);
+  const viewportGrew = Math.max(0, current.clientHeight - previous.clientHeight);
+  return moved < -(shrank + viewportGrew + 1);
 }
 
 /**

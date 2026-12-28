@@ -54,8 +54,26 @@ final class WebViewController: UIViewController {
       stack.topAnchor.constraint(equalTo: view.topAnchor),
       stack.leadingAnchor.constraint(equalTo: view.leadingAnchor),
       stack.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-      stack.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor),
     ])
+    let whole = stack.bottomAnchor.constraint(equalTo: view.bottomAnchor)
+    let aboveKeyboard = stack.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor)
+    whole.isActive = true
+    // iOS 26 leaves the guide at the height of the bar over the keyboard once the keyboard is gone,
+    // so the page stands on it only while there is one.
+    for (event, up) in [
+      (UIResponder.keyboardWillShowNotification, true),
+      (UIResponder.keyboardWillHideNotification, false),
+    ] {
+      NotificationCenter.default.addObserver(forName: event, object: nil, queue: .main) {
+        [weak self] note in
+        let time = note.userInfo?[UIResponder.keyboardAnimationDurationUserInfoKey] as? Double
+        MainActor.assumeIsolated {
+          NSLayoutConstraint.deactivate([whole, aboveKeyboard])
+          (up ? aboveKeyboard : whole).isActive = true
+          UIView.animate(withDuration: time ?? 0) { self?.view.layoutIfNeeded() }
+        }
+      }
+    }
 
     watched = [
       web.observe(\.url) { [weak self] _, _ in MainActor.assumeIsolated { self?.moved() } },
@@ -71,6 +89,13 @@ final class WebViewController: UIViewController {
       Task { @MainActor in self?.retryIfFailed() }
     }
     network.start(queue: .global(qos: .utility))
+  }
+
+  /// A page counts as looked at only once it has the focus, and iOS gives it that at the first tap:
+  /// until then a question another Mate asks would show no note.
+  override func viewDidAppear(_ animated: Bool) {
+    super.viewDidAppear(animated)
+    web.becomeFirstResponder()
   }
 
   /// Dark letters on a light page, whatever theme a person chose in Mate.
