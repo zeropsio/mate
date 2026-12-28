@@ -53,8 +53,10 @@ class FakeSender {
     if (this.track !== null && leaves) this.sent += 1;
     return new Map([
       ["a", { type: "outbound-rtp", framesSent: this.sent, frameWidth: 800, frameHeight: 600 }],
-      ["b", { type: "media-source", frames: 9, width: 1920, height: 992 }],
-    ]);
+      ...(this.track === null
+        ? []
+        : [["b", { type: "media-source", frames: 9, width: 1920, height: 992 }] as const]),
+    ] as ReadonlyArray<readonly [string, object]>);
   }
   getParameters() {
     return { codecs: [{ mimeType: "video/H264", sdpFmtpLine: "profile-level-id=42e01f" }] };
@@ -282,7 +284,7 @@ describe("a call over OpenAI's line", () => {
     });
   });
 
-  // witness: apps/web/src/zerops/voice/call/liveCall.ts | if (of.picture.frames > before && !track.muted) { → if (true) {
+  // witness: apps/web/src/zerops/voice/call/liveCall.ts | else if (of.picture.frames > before) { → else if (true) {
   it("VCH-NOFRAME: A window no frame of which leaves is never called shared: it is let go, they are told, and the trace says so", async () => {
     const call = await calls(true);
     leaves = false;
@@ -305,10 +307,15 @@ describe("a call over OpenAI's line", () => {
     await pass(11_000);
     expect(call.sights().at(-1)).toBe("unseen");
     await Promise.all([call.engine.end("pressed"), pass(20_000)]);
-    expect(call.traces.at(-1)!.sight).toMatchObject({ presses: 2, outcome: "unseen" });
+    expect(call.traces.at(-1)!.sight).toMatchObject({
+      presses: 2,
+      outcome: "unseen",
+      sourceWidth: 1920,
+      sourceFrames: 9,
+    });
   });
 
-  // witness: apps/web/src/zerops/voice/call/liveCall.ts | && !track.muted) { → ) {
+  // witness: apps/web/src/zerops/voice/call/liveCall.ts | if (track.muted || isBlack) [ → if (track.muted) [
   it("VCH-BLACK: A window whose picture stops is not called shared until it comes again", async () => {
     const call = await calls(true);
     call.engine.share(true);
@@ -317,7 +324,13 @@ describe("a call over OpenAI's line", () => {
     windows[0]!.dispatchEvent(new Event("mute"));
     await pass(3000);
     expect(call.sights().at(-1)).toBe("opening");
+    // The black frames of the pause are no sight of it.
+    leaves = false;
+    peers[0]!.eyes[0]!.sender.sent += 5;
     windows[0]!.muted = false;
+    await pass(2000);
+    expect(call.sights().at(-1)).toBe("opening");
+    leaves = true;
     await pass(1000);
     expect(call.sights().at(-1)).toBe("on");
     await Promise.all([call.engine.end("pressed"), pass(20_000)]);

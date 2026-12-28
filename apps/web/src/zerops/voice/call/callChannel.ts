@@ -118,6 +118,15 @@ const SHARES_NO_MORE = {
   cs: "Přestal sdílet okno. Nevidíš ho a poslední obraz už nemusí platit.",
   en: "They have stopped sharing the window. You do not see it, and the last picture may be out of date.",
 };
+const SHARES_LOST = {
+  cs: "Okno, které vybral, k tobě nedorazilo. Nevidíš ho a už se nesdílí. Sám nic nezastavil.",
+  en: "The window they picked did not reach you. You do not see it and it is shared no more. They stopped nothing.",
+};
+/** They look at that window, not at the lane that says it too. */
+const SAYS_LOST = {
+  cs: "Okno, které vybral, k tobě nedorazilo. Řekni mu to jednou krátkou větou, ať v okně s Matem stiskne znovu Share. Chtěl-li mezitím něco změnit a ještě to neodešlo, zeptej se, jestli to máš poslat i tak.",
+  en: "The window they picked did not reach you. Tell them in one short sentence, and to press Share again in the window with the Mate. If they wanted something changed meanwhile and it has not left yet, ask whether to send it anyway.",
+};
 const ASK_TO_SEND = {
   cs: 'Přestal sdílet okno. Chtěl-li při tom něco změnit a ještě to neodešlo, zeptej se jednou: "Mám to poslat?" Jinak nic neříkej.',
   en: 'They have stopped sharing the window. If they wanted something changed meanwhile and it has not left yet, ask once: "Shall I send it?" Otherwise say nothing.',
@@ -301,8 +310,8 @@ export interface CallChannel {
   readonly close: () => Promise<boolean>;
   /** What waits to be told, for the line after this one. */
   readonly untold: () => ReadonlyArray<ToldNews>;
-  /** They share a window, or share it no more. */
-  readonly shares: (on: boolean) => void;
+  /** They share a window, share it no more, or its picture never came. */
+  readonly shares: (to: boolean | "lost") => void;
   /** Whether a frame of the shared window has left on this line. */
   readonly sees: (on: boolean) => void;
   /** They asked to hang up: it only says goodbye. */
@@ -1151,8 +1160,14 @@ export function callChannel({
   const sharedNow = () => sharedMs + (sharing ? (goneAt ?? clock.now()) - sharedFrom : 0);
 
   /** Told to both the voice and the head, at once. */
-  const tellsShares = () => {
-    const words = !sharing ? SHARES_NO_MORE : seeing ? SHARES : SHARES_UNSEEN;
+  const tellsShares = (isLost = false) => {
+    const words = isLost
+      ? SHARES_LOST
+      : !sharing
+        ? SHARES_NO_MORE
+        : seeing
+          ? SHARES
+          : SHARES_UNSEEN;
     const text = words[czech ? "cs" : "en"];
     give("know", sharing ? "shares" : "shares-no-more", { text });
     headReads(`[${text}]`);
@@ -1166,7 +1181,8 @@ export function callChannel({
 
   const hasRemarks = () => walk?.some(({ by }) => by === "person") === true;
 
-  const shares = (to: boolean) => {
+  const shares = (now: boolean | "lost") => {
+    const to = now === true;
     if (connectedMs === null || over || closing !== null) return;
     if (to === sharing && !sharedBefore) return;
     const isBack = to && sharedBefore;
@@ -1178,18 +1194,19 @@ export function callChannel({
     } else sharedMs = sharedNow();
     sharing = to;
     seeing = false;
-    tellsShares();
+    tellsShares(now === "lost");
     if (isBack && hasRemarks()) {
       news.push({ kind: "say", text: HEARD_LAST[czech ? "cs" : "en"], at: clock.now() });
       return flush();
     }
-    if (sharing) return letBe(({ text }) => text === ASK_TO_SEND[czech ? "cs" : "en"]);
+    const [asks, lost] = [ASK_TO_SEND, SAYS_LOST].map((words) => words[czech ? "cs" : "en"]);
+    if (sharing) return letBe(({ text }) => text === asks || text === lost);
     if (!hasRemarks()) {
       walk = null;
-      return lookAgain();
+      if (now !== "lost") return lookAgain();
     }
     // It asks, so the head is not asked to look again beside it.
-    news.push({ kind: "say", text: ASK_TO_SEND[czech ? "cs" : "en"], at: clock.now() });
+    news.push({ kind: "say", text: (now === "lost" ? lost : asks)!, at: clock.now() });
     flush();
   };
 

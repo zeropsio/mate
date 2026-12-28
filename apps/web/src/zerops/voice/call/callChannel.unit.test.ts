@@ -1236,6 +1236,20 @@ describe("a call's line", () => {
     expect(line.told()).toEqual([expect.stringContaining("Mám to poslat?")]);
   });
 
+  // witness: apps/web/src/zerops/voice/call/callChannel.ts | (now === "lost" ? lost : asks) → asks
+  it("VCH-LOST: A window that never arrived is said aloud once, never as stopped by them, until they share again", async () => {
+    const line = onTheLine();
+    await line.begins();
+    line.channel.shares(true);
+    line.channel.shares("lost");
+    await line.pass(60_000);
+    expect(known(line).join("\n")).not.toContain("Přestal sdílet");
+    expect(line.told()).toEqual([expect.stringContaining("stiskne znovu Share")]);
+    line.channel.shares("lost");
+    await line.pass(5000);
+    expect(line.told()).toHaveLength(1);
+  });
+
   // witness: apps/web/src/zerops/voice/call/callChannel.ts | before?.walk?.turns ?? null → null
   it("VCH-WALKED: What was said while a window was shared stands on the next line, for the voice and for the head, until an order leaves", async () => {
     const line = onTheLine();

@@ -168,9 +168,14 @@ export async function pictureSent(sender: Pick<RTCRtpSender, "getStats" | "getPa
     limit: word(sent.qualityLimitationReason),
     encoder: word(sent.encoderImplementation),
     codec: word([codec?.mimeType.replace("video/", ""), profile].filter(Boolean).join(" ")),
-    sourceFrames: count(source?.frames),
-    sourceWidth: count(source?.width),
-    sourceHeight: count(source?.height),
+    // Shown nothing, a sender has no source.
+    ...(source === undefined
+      ? {}
+      : {
+          sourceFrames: count(source.frames),
+          sourceWidth: count(source.width),
+          sourceHeight: count(source.height),
+        }),
   };
 }
 export type PictureSent = NonNullable<Awaited<ReturnType<typeof pictureSent>>>;

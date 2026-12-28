@@ -120,14 +120,13 @@ function afterEvent(call: Call, event: CallEvent): Call {
       if (call.muted) return { ...call, mutedTalk: true };
       return {
         ...speaks(call),
+        // Read by now, why no window was shared gives the lane back to the Mate's words.
+        sight: missedOf(call.sight) === null ? call.sight : "ready",
         turn: "you",
         said: call.said === null || call.said.quiet ? null : { ...call.said, passed: true },
       };
-    case "you-spoke": {
-      // Read by now, why no window was shared gives the lane back to the Mate's words.
-      const read: Call = missedOf(call.sight) === null ? call : { ...call, sight: "ready" };
-      return read.turn === "you" ? { ...read, turn: null } : read;
-    }
+    case "you-spoke":
+      return call.turn === "you" ? { ...call, turn: null } : call;
     case "thinks":
       return { ...call, thinking: event.on };
     case "mate-says":

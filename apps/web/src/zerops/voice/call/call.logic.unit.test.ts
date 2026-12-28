@@ -3,12 +3,14 @@ import { describe, expect, it } from "vite-plus/test";
 import { callAfter, lineAtBox, NEW_CALL, voiceCallLine } from "./call.logic";
 
 describe("The line over the box", () => {
-  // witness: apps/web/src/zerops/voice/call/call.logic.ts | { ...call, sight: "ready" } → call
+  // witness: apps/web/src/zerops/voice/call/call.logic.ts | === null ? call.sight : "ready" → === null ? call.sight : call.sight
   it("VCH-REFUSEDREAD: How to allow a screen stands until the person has spoken again, then the Mate's words do", () => {
     const refused = callAfter({ ...NEW_CALL, link: "live" }, { kind: "sight", now: "refused" });
     expect(JSON.stringify(voiceCallLine(refused, { mateName: "Mate" }))).toContain(
       "Allow screen recording",
     );
+    // They spoke as it came: only what they say after it lets it go.
+    expect(callAfter(refused, { kind: "you-spoke" }).sight).toBe("refused");
     const spoken = [
       { kind: "you-speak" },
       { kind: "you-spoke" },

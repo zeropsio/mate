@@ -362,7 +362,7 @@ export const liveCall =
       try {
         const sent = await pictureSent(sender);
         if (sent !== null && sent.frames >= of.picture.frames)
-          // Shown nothing, a sender has no size: the last one stands.
+          // Shown nothing, a sender has no size and no source: the last ones stand.
           of.picture = {
             ...of.picture,
             ...sent,
@@ -387,7 +387,7 @@ export const liveCall =
       on({ kind: "sight", now: "opening" });
       await counts(of);
       if (!isNow()) return;
-      const before = of.picture.frames;
+      let [before, isBlack] = [of.picture.frames, track.muted];
       try {
         await sender.replaceTrack(track);
       } catch (cause) {
@@ -398,8 +398,9 @@ export const liveCall =
       while (isNow()) {
         await counts(of);
         if (!isNow()) return;
-        // A muted track sends black frames.
-        if (of.picture.frames > before && !track.muted) {
+        // A muted track sends black frames: only those after it count.
+        if (track.muted || isBlack) [before, isBlack] = [of.picture.frames, track.muted];
+        else if (of.picture.frames > before) {
           pressed = { ...pressed, outcome: "shown" };
           of.channel.sees(true);
           return on({ kind: "sight", now: "on" });
@@ -421,7 +422,7 @@ export const liveCall =
       void takenPicture(session.eye)
         ?.replaceTrack(null)
         .catch(() => undefined);
-      session.channel.shares(false);
+      session.channel.shares(now === "unseen" ? "lost" : false);
       on({ kind: "sight", now });
     };
     /** A line has begun: only now may it be shown anything. */

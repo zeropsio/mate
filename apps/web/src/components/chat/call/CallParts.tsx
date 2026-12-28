@@ -4,6 +4,7 @@ import { type PointerEvent, type ReactNode, useEffect, useRef, useState } from "
 
 import { Button, InlineButton } from "~/components/ui/button";
 import { Failure } from "~/components/ui/failure";
+import { Spinner } from "~/components/ui/spinner";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { mateTintStyle } from "~/components/zerops/mateTint";
 import { VoiceSentence } from "~/components/zerops/VoiceSentence";
@@ -186,14 +187,20 @@ function CallSharePress({
             onPointerDown={keepCaret}
             onClick={() => onShare(!shared)}
           >
-            <ScreenShareIcon aria-hidden="true" />
+            {narrow && sight === "opening" ? (
+              <Spinner aria-hidden="true" />
+            ) : (
+              <ScreenShareIcon aria-hidden="true" />
+            )}
             {narrow ? null : sight === "on" ? "Sharing" : shared ? "Starting" : "Share"}
           </Button>
         }
       />
       <TooltipPopup side="top">
         {shared
-          ? "Stop sharing"
+          ? sight === "on"
+            ? "Stop sharing"
+            : "Starting. Press to stop"
           : "Share a window. The call sees it until you stop, and its picture goes to OpenAI."}
       </TooltipPopup>
     </Tooltip>
