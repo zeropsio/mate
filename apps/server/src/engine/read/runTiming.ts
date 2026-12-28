@@ -1,52 +1,8 @@
 /** The timing of an ended run, derived once from its own event record. */
-import type { CommandClass, ConversationId, RunId } from "@t3tools/contracts";
-import type * as SqlClient from "effect/sql/SqlClient";
-
 import { TOOL_CLASSES, toolClass, type ToolClass } from "../domain/toolTiming.ts";
+import type { RunTraceRow } from "../store/Events.ts";
 
 export const RUN_SPAN = "engine.run";
-
-/** Only columns needed for timing; message text and non-call updates are not decoded. */
-export interface RunTraceRow {
-  readonly type: string;
-  readonly at: number;
-  readonly item: string | null;
-  readonly kind: string | null;
-  readonly step: string | null;
-  readonly tool: string | null;
-  readonly input: string | null;
-  readonly action: string | null;
-  readonly inputComplete: number | null;
-  readonly command: CommandClass | null;
-  readonly marker: string | null;
-  readonly trigger: string | null;
-  readonly cause: string | null;
-}
-
-export const RUN_TRACE_SQL = `
-  SELECT type, at,
-    json_extract(payload_json, '$.itemId') AS item, json_extract(payload_json, '$.body.kind') AS kind,
-    json_extract(payload_json, '$.body.step') AS step, json_extract(payload_json, '$.body.tool.name') AS tool,
-    json_extract(payload_json, '$.body.input') AS input,
-    COALESCE(json_extract(payload_json, '$.body.shows.input.action'),
-      json_extract(payload_json, '$.body.shows.item.arguments.action')) AS action,
-    json_extract(payload_json, '$.body.timing.inputComplete') AS inputComplete,
-    json_extract(payload_json, '$.body.timing.commandClass') AS command,
-    json_extract(payload_json, '$.body.marker.kind') AS marker,
-    json_extract(payload_json, '$.trigger.kind') AS trigger, json_extract(payload_json, '$.trigger.cause') AS cause
-  FROM engine_event
-  WHERE conversation_id = ? AND seq >= (SELECT seq FROM engine_run WHERE run_id = ?) AND run_id = ?
-    AND type IN ('RunQueued', 'RunStarted', 'RunWaiting', 'RunResumed', 'RunEnded', 'ItemOpened', 'ItemUpdated', 'ItemClosed')
-    AND (type <> 'ItemUpdated' OR json_extract(payload_json, '$.body.kind') = 'call')
-  ORDER BY seq
-`;
-
-/** The run's events from its queueing onwards, in record order. */
-export const readRunTrace = (
-  sql: SqlClient.SqlClient,
-  conversation: ConversationId,
-  runId: RunId,
-) => sql.unsafe<RunTraceRow>(RUN_TRACE_SQL, [conversation, runId, runId]);
 
 type Interval = { readonly start: number; readonly end: number };
 type Call = Interval & { readonly class: ToolClass };

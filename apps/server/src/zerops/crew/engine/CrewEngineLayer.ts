@@ -72,6 +72,7 @@ import {
 } from "../../../orchestration/Services/MessageAttachments.ts";
 import type { Conversations } from "../../../engine/Conversations.ts";
 import { ConversationRows } from "../../../engine/store/ConversationRows.ts";
+import { Events } from "../../../engine/store/Events.ts";
 import { EngineEffectExtensions } from "../../../engine/effects/index.ts";
 import { conversationOfThread, MateEngine } from "../../../engine/MateEngine.ts";
 import {
@@ -204,25 +205,23 @@ const startAsk = (press: CrewCommand): string | undefined =>
  * A crew's epoch: when its log's first event was written. Clients order revisions by it first, so
  * a failed read fails: a stand-in 0 would rank every newer revision below one a client holds.
  */
-export const crewEpochOf = (sql: SqlClient.SqlClient, ownerId: string) =>
-  sql<{ readonly at: number }>`
-    SELECT at FROM engine_event WHERE conversation_id = ${ownerId} AND seq = 1
-  `.pipe(Effect.map((rows) => rows[0]?.at ?? 0));
+export const crewEpochOf = (eventStore: Events["Service"], ownerId: string) =>
+  eventStore.crewEpoch(ownerId).pipe(Effect.map((rows) => rows[0]?.at ?? 0));
 
 /**
  * The epoch a crew's frames carry at its log's head: none (0) while the log is empty, else its
  * first event's time, read again until it is written. A crew born while the Mate runs has its
  * front made before its first event, and keeps no stand-in 0 once it has one.
  */
-export const crewEpochReader = (sql: SqlClient.SqlClient, ownerId: string) =>
+export const crewEpochReader = (eventStore: Events["Service"], ownerId: string) =>
   Effect.map(
-    Effect.flatMap(crewEpochOf(sql, ownerId), (first) => Ref.make(first)),
+    Effect.flatMap(crewEpochOf(eventStore, ownerId), (first) => Ref.make(first)),
     (known) => (headSeq: number) =>
       Effect.gen(function* () {
         if (headSeq === 0) return 0;
         const epoch = yield* Ref.get(known);
         if (epoch !== 0) return epoch;
-        const read = yield* crewEpochOf(sql, ownerId);
+        const read = yield* crewEpochOf(eventStore, ownerId);
         yield* Ref.set(known, read);
         return read;
       }),
@@ -455,6 +454,7 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
     const sql = yield* SqlClient.SqlClient;
     const config = yield* ServerConfig;
     const conversationStore = yield* ConversationRows;
+    const eventStore = yield* Events;
     const fileSystem = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const home = yield* CrewHome;
@@ -491,10 +491,7 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
       Effect.orDie,
     );
     /** The crews whose record names a kept copy (`copyKeptCrewIds`). */
-    const keptIds = copyKeptCrewIds.pipe(
-      Effect.provideService(SqlClient.SqlClient, sql),
-      Effect.orDie,
-    );
+    const keptIds = copyKeptCrewIds.pipe(Effect.provideService(Events, eventStore), Effect.orDie);
     /** Every crew id the Mate has used, by the same rule (`takenCrewIds`). */
     const usedCrewIds = Effect.flatMap(home.list, (homes) =>
       takenCrewIds(homes).pipe(
@@ -831,7 +828,7 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
 
         const landsRead = yield* SubscriptionRef.make(Option.none<LandsRead>());
         // Unread, refused as the crew's state is: never a stand-in epoch.
-        const epochOf = yield* crewEpochReader(sql, ownerId).pipe(Effect.orDie);
+        const epochOf = yield* crewEpochReader(eventStore, ownerId).pipe(Effect.orDie);
 
         /**
          * The trees the writers' dev services hold and the Mate's changes, read now
@@ -2096,10 +2093,7 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
      */
     const listCrews: Effect.Effect<void> = Effect.gen(function* () {
       const listed = yield* home.list;
-      const born = yield* sql<{ readonly conversation_id: string; readonly at: number }>`
-        SELECT conversation_id, at FROM engine_event
-        WHERE conversation_id LIKE ${"crew/%"} AND seq = 1
-      `;
+      const born = yield* eventStore.crewBirths();
       const at = new Map(born.map((row) => [crewIdOfOwner(row.conversation_id), row.at]));
       const ordered = listed.toSorted(
         (a, b) =>

@@ -23,6 +23,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import type { SqlError } from "effect/sql/SqlError";
 import {
   CommandResult,
   ENGINE_EVENT_VERSION,
@@ -108,6 +109,12 @@ export interface Committed extends Omit<
 }
 
 export interface EngineStoreShape {
+  readonly foldsToRun: (
+    domainOf: (owner: ConversationId) => Parameters<typeof snapshotKey>[0] | undefined,
+  ) => Effect.Effect<ReadonlyArray<OwnerFold>, SqlError>;
+  readonly dropOtherSnapshots: (
+    domains: ReadonlyArray<Parameters<typeof snapshotKey>[0]>,
+  ) => Effect.Effect<void, SqlError>;
   readonly load: (
     conversation: ConversationId,
   ) => Effect.Effect<ConversationState, EngineStoreError>;
@@ -150,10 +157,10 @@ const DEFAULT_EVENTS_PAGE = 1000;
  * Deletes every snapshot of a key other than these domains' own, for the owners of their kinds: the
  * boot's, once it has read its own. Another kind's owners are left alone.
  */
-export const dropOtherSnapshots = Effect.fn("dropOtherSnapshots")(function* (
+const dropOtherSnapshots = Effect.fn("dropOtherSnapshots")(function* (
+  sql: SqlClient.SqlClient,
   domains: ReadonlyArray<Parameters<typeof snapshotKey>[0]>,
 ) {
-  const sql = yield* SqlClient.SqlClient;
   for (const domain of domains) {
     yield* sql`
       DELETE FROM engine_snapshot WHERE key != ${snapshotKey(domain)} AND owner_id IN (
@@ -173,10 +180,10 @@ export interface OwnerFold {
  * The owners whose load writes: its fold from its own key's snapshot (or from nothing) crosses the
  * cadence. Owners no domain takes are left out.
  */
-export const foldsToRun = Effect.fn("foldsToRun")(function* (
+const foldsToRun = Effect.fn("foldsToRun")(function* (
+  sql: SqlClient.SqlClient,
   domainOf: (owner: ConversationId) => Parameters<typeof snapshotKey>[0] | undefined,
 ) {
-  const sql = yield* SqlClient.SqlClient;
   const [rows, snapshots] = yield* Effect.all([
     sql<{ readonly conversation_id: string; readonly head_seq: number }>`
       SELECT conversation_id, head_seq FROM engine_conversation ORDER BY conversation_id
@@ -194,10 +201,7 @@ export const foldsToRun = Effect.fn("foldsToRun")(function* (
     return crossesSnapshot(from, row.head_seq) ? [{ owner, from, head: row.head_seq }] : [];
   });
 });
-/** The owners of {@link foldsToRun}. */
-export const ownersToFold = (
-  domainOf: (owner: ConversationId) => Parameters<typeof snapshotKey>[0] | undefined,
-) => Effect.map(foldsToRun(domainOf), (folds) => folds.map((fold) => fold.owner));
+
 /**
  * A load that folds a long history writes its snapshot every this many events, and once more at
  * the head. Each write stringifies the whole state, so commit's cadence would write a large
@@ -553,6 +557,8 @@ export const makeEngineStore = Effect.fn("makeEngineStore")(function* () {
   const conversations = ownerStore(conversationDomain);
 
   return EngineStore.of({
+    foldsToRun: (domainOf) => foldsToRun(sql, domainOf),
+    dropOtherSnapshots: (domains) => dropOtherSnapshots(sql, domains),
     load: conversations.load,
     commit: (input) => conversations.commit(input) as Effect.Effect<Committed, EngineStoreError>,
     taskTake: (taskId) => readTaskTake(sql, taskId).pipe(Effect.mapError(storeError("task take"))),

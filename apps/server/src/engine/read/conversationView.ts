@@ -38,6 +38,7 @@ import { userAskOf } from "@t3tools/shared/userAsk";
 
 import { Conversations } from "../Conversations.ts";
 import { ConversationRows } from "../store/ConversationRows.ts";
+import { Events } from "../store/Events.ts";
 import { Requests } from "../store/Requests.ts";
 import type { ViewRunRow } from "../store/Runs.ts";
 import { openValueAsks, originMayAnswer, type OpenValueAsk } from "../domain/decide.asks.ts";
@@ -346,14 +347,13 @@ export const readConversationView = (conversationId: ConversationId) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
     const conversationStore = yield* ConversationRows;
+    const eventStore = yield* Events;
     const requestStore = yield* Requests;
     const conversations = yield* Conversations;
     const [head] = yield* conversationStore.viewHead(conversationId);
     if (head === undefined) return undefined;
     const state = yield* conversations.state(conversationId);
-    const [first] = yield* sql<{ readonly at: number }>`
-      SELECT at FROM engine_event WHERE conversation_id = ${conversationId} ORDER BY seq LIMIT 1
-    `;
+    const [first] = yield* eventStore.firstAt(conversationId);
     const notEnded = yield* sql<ViewRunRow>`
       SELECT * FROM engine_run WHERE conversation_id = ${conversationId}
         AND state != 'ended' AND NOT (${sql.literal(HOUSEKEEPING)})

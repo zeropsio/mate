@@ -10,13 +10,16 @@ import { markLoaderReady, whileWatchdogExtends } from "../update/UpdateCandidate
 import * as EffectOutbox from "./outbox/EffectOutbox.ts";
 import * as ConversationRows from "./store/ConversationRows.ts";
 import * as EngineStore from "./store/EngineStore.ts";
+import * as Events from "./store/Events.ts";
 import * as Requests from "./store/Requests.ts";
 import * as Wakes from "./store/Wakes.ts";
 import { runEngineMigrations } from "./store/migrations.ts";
 
 /** Over a file whose engine tables stand. */
 export const onMigrated = Layer.mergeAll(EngineStore.layer, EffectOutbox.layer).pipe(
-  Layer.provideMerge(Layer.mergeAll(ConversationRows.layer, Requests.layer, Wakes.layer)),
+  Layer.provideMerge(
+    Layer.mergeAll(ConversationRows.layer, Events.layer, Requests.layer, Wakes.layer),
+  ),
 );
 
 /** The engine cannot run on tables it could not migrate: the server stops there. */

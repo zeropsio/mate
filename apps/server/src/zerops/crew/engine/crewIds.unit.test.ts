@@ -38,7 +38,7 @@ it.effect(
     }).pipe(Effect.provide(sqliteWithEngineTables)),
 );
 
-// witness: apps/server/src/zerops/crew/engine/crewIds.ts | WHERE owner_id LIKE ${"crew/%"} AND state_json LIKE ${"%copy-kept:%"} → WHERE owner_id LIKE ${"crew/%"} AND state_json LIKE ${"%nothing%"}
+// witness: apps/server/src/engine/store/Events.ts | WHERE owner_id LIKE ${"crew/%"} AND state_json LIKE ${"%copy-kept:%"} → WHERE owner_id LIKE ${"crew/%"} AND state_json LIKE ${"%nothing%"}
 it.effect(
   "CD-KEPTIDS: Every crew whose record names a kept copy is found at boot, in its events or only in the snapshot that replaced them, and no other crew; breaks: after a restart a removed crew's kept copy is shown to nobody",
   () =>

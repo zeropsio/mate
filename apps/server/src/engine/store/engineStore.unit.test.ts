@@ -40,14 +40,7 @@ import { makeRecords } from "../wire/records.ts";
 import { Conversations } from "../Conversations.ts";
 import { engineLayer } from "../testing/world.ts";
 import { conversationDomain } from "../conversationDomain.ts";
-import {
-  EngineStore,
-  REFOLD_SNAPSHOT_EVERY,
-  dropOtherSnapshots,
-  makeEngineStore,
-  ownersToFold,
-  snapshotKey,
-} from "./EngineStore.ts";
+import { EngineStore, REFOLD_SNAPSHOT_EVERY, makeEngineStore, snapshotKey } from "./EngineStore.ts";
 import { prefold } from "./prefold.ts";
 import Migration0018 from "./Migrations/0018_EngineSnapshot.ts";
 import * as NodeSqliteClient from "../../persistence/NodeSqliteClient.ts";
@@ -937,7 +930,7 @@ it.effect(
 /** The next build's conversation kind: the same history, another snapshot key. */
 const staged = { ...conversationDomain, stateEpoch: "staged" };
 
-// witness: apps/server/src/engine/store/prefold.ts | for (const owner of yield* ownersToFold(domainOf)) { → for (const owner of yield* ownersToFold(() => undefined)) {
+// witness: apps/server/src/engine/store/prefold.ts | for (const { owner } of yield* store.foldsToRun(domainOf)) { → for (const { owner } of yield* store.foldsToRun(() => undefined)) {
 it.effect(
   "ES-PREFOLD: A staged build folds each owner into snapshots of its own key while the running build keeps committing, and its boot folds only what came since; breaks: a shape change costs a Mate's boot its whole history, or the staged fold clobbers the running build's snapshots",
   () =>
@@ -961,7 +954,7 @@ it.effect(
       const runningAfter = yield* sql<{ readonly seq: number; readonly state_json: string }>`
         SELECT seq, state_json FROM engine_snapshot WHERE key = ${snapshotKey(conversationDomain)}
       `;
-      const toFold = yield* ownersToFold(() => staged);
+      const toFold = (yield* store.foldsToRun(() => staged)).map((fold) => fold.owner);
       const loaded = yield* store.owner(staged).load(conversation);
       expect({
         report: report.owners.map(({ owner, kind, headSeq }) => ({ owner, kind, headSeq })),
@@ -1018,7 +1011,8 @@ it.effect(
         VALUES ('mate', ${snapshotKey(conversationDomain)}, 300, '{}'), ('mate', 'old/hash-keyed', 200, '{}'),
           ('mate', ${snapshotKey(staged)}, 250, '{}'), ('crew/x', 'crew-shape/hash-keyed', 300, '{}')
       `;
-      yield* dropOtherSnapshots([conversationDomain]);
+      const store = yield* EngineStore;
+      yield* store.dropOtherSnapshots([conversationDomain]);
       const rows = yield* sql<{ readonly owner_id: string; readonly key: string }>`
         SELECT owner_id, key FROM engine_snapshot ORDER BY owner_id, key
       `;

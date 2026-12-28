@@ -20,7 +20,6 @@ import * as Option from "effect/Option";
 import * as PubSub from "effect/PubSub";
 import * as RcMap from "effect/RcMap";
 import * as Stream from "effect/Stream";
-import * as SqlClient from "effect/sql/SqlClient";
 import {
   type CommandResult,
   ConversationId,
@@ -59,12 +58,12 @@ import {
   type OwnerEvent,
 } from "./owners.ts";
 import {
-  foldsToRun,
   EngineStore,
   EngineStoreError,
   type OwnerFold,
   type OwnerStore,
 } from "./store/EngineStore.ts";
+import { Events } from "./store/Events.ts";
 
 /** One owner kind's typed door into the registry. */
 export interface OwnerHandle<S, C, E> {
@@ -155,7 +154,7 @@ const makeConversations = Effect.fn("makeConversations")(function* (
   options: ConversationsOptions = {},
 ) {
   const store = yield* EngineStore;
-  const sql = yield* SqlClient.SqlClient;
+  const eventStore = yield* Events;
   const signals = yield* EngineSignals;
   const registered = Option.getOrElse(yield* Effect.serviceOption(OwnerDomains), () => []);
 
@@ -182,7 +181,7 @@ const makeConversations = Effect.fn("makeConversations")(function* (
   const turnMoved = Effect.asVoid(PubSub.publish(turnChanges, undefined));
   const watchConversation = (owner: ConversationId, events: ReadonlyArray<KnownEngineEvent>) =>
     Effect.gen(function* () {
-      yield* watchCommit(sql, owner, events);
+      yield* watchCommit(eventStore, owner, events);
       for (const event of events) {
         if (event._tag === "RunEnded") yield* PubSub.publish(runEnds, owner);
         if (
@@ -361,10 +360,9 @@ const makeConversations = Effect.fn("makeConversations")(function* (
       const domain = domainOf(owner);
       return domain === undefined ? Effect.void : Effect.asVoid(storeOf(domain).load(owner));
     },
-    refolds: foldsToRun(domainOf).pipe(
-      Effect.provideService(SqlClient.SqlClient, sql),
-      Effect.mapError((cause) => new EngineStoreError({ operation: "refolds", cause })),
-    ),
+    refolds: store
+      .foldsToRun(domainOf)
+      .pipe(Effect.mapError((cause) => new EngineStoreError({ operation: "refolds", cause }))),
     kindOf: (owner) => domainOf(owner)?.kind,
     owner: (domain) => handleFor(domain as AnyDomain),
   });

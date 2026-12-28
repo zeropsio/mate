@@ -27,6 +27,7 @@ import { ITEM_TEXT_LIMIT } from "../pump/toCore.ts";
 import { turnStateOf } from "../read/runState.ts";
 import { dropSentRunOfItem } from "../store/SentRuns.ts";
 import { ConversationRows } from "../store/ConversationRows.ts";
+import { Events } from "../store/Events.ts";
 import type { ItemRow } from "../store/Items.ts";
 import { Requests, type RequestRow } from "../store/Requests.ts";
 import type { WireRunRow } from "../store/Runs.ts";
@@ -202,6 +203,7 @@ const designLooksOf = (tally: RunTally) => {
 export const makeRecords = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
   const conversationStore = yield* ConversationRows;
+  const eventStore = yield* Events;
   const requestStore = yield* Requests;
 
   /** The runs with what they hold counted, as their tallies were folded at commit. */
@@ -908,10 +910,9 @@ export const makeRecords = Effect.gen(function* () {
       `,
     /** The stored receipt of a command; none while it is unsettled or was never taken. */
     receipt: (conversation: ConversationId, commandId: string) =>
-      sql<{ readonly result_json: string | null }>`
-        SELECT result_json FROM engine_receipt
-        WHERE conversation_id = ${conversation} AND command_id = ${commandId}
-      `.pipe(Effect.map((rows) => rows[0]?.result_json ?? null)),
+      eventStore
+        .commandReceipt(conversation, commandId)
+        .pipe(Effect.map((rows) => rows[0]?.result_json ?? null)),
   };
 });
 

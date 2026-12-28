@@ -14,7 +14,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import type { ConversationId } from "@t3tools/contracts";
 
 import type { AnyDomain } from "../owners.ts";
-import { makeEngineStore, ownersToFold } from "./EngineStore.ts";
+import { makeEngineStore } from "./EngineStore.ts";
 import { ENGINE_MIGRATIONS_TABLE, KNOWN_ENGINE_MIGRATION_ID } from "./migrations.ts";
 
 interface PrefoldReport {
@@ -50,7 +50,7 @@ export const prefold = Effect.fn("prefold")(function* (domains: ReadonlyArray<An
   const domainOf = (owner: ConversationId) => domains.find((domain) => domain.owns(owner));
   const store = yield* makeEngineStore();
   const owners: Array<PrefoldReport["owners"][number]> = [];
-  for (const owner of yield* ownersToFold(domainOf)) {
+  for (const { owner } of yield* store.foldsToRun(domainOf)) {
     const domain = domainOf(owner)!;
     const started = yield* Clock.currentTimeMillis;
     const state = yield* store.owner(domain).load(owner);

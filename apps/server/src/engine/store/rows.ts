@@ -11,10 +11,18 @@ import * as SqlClient from "effect/sql/SqlClient";
 
 import { EffectOutbox } from "../outbox/EffectOutbox.ts";
 import { ConversationRows } from "./ConversationRows.ts";
+import { Events } from "./Events.ts";
 import { Requests } from "./Requests.ts";
 import { Wakes } from "./Wakes.ts";
 
-const services = [ConversationRows, EffectOutbox, Requests, SqlClient.SqlClient, Wakes] as const;
+const services = [
+  ConversationRows,
+  EffectOutbox,
+  Events,
+  Requests,
+  SqlClient.SqlClient,
+  Wakes,
+] as const;
 
 export type EngineRows = (typeof services)[number]["Identifier"];
 

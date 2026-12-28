@@ -53,7 +53,8 @@ import { OwnerDomains } from "./owners.ts";
 import { RestartEvidence } from "./ports.ts";
 import { bootFolds, type BootFolds, type FoldRead } from "./bootFolds.ts";
 import { ConversationRows } from "./store/ConversationRows.ts";
-import { EngineStoreError, dropOtherSnapshots } from "./store/EngineStore.ts";
+import { Events } from "./store/Events.ts";
+import { EngineStore, EngineStoreError } from "./store/EngineStore.ts";
 import { TurnPump } from "./pump/TurnPump.ts";
 import { closeUnnamedStarts } from "./unnamedStarts.ts";
 import { makeWakeScheduler } from "./wakes/WakeScheduler.ts";
@@ -92,9 +93,11 @@ export const bootEngine = (bootId: BootId) =>
     const startedAt = yield* Clock.currentTimeMillis;
     const pump = yield* TurnPump;
     const conversations = yield* Conversations;
+    const store = yield* EngineStore;
     const restart = yield* RestartEvidence;
     const sql = yield* SqlClient.SqlClient;
     const conversationStore = yield* ConversationRows;
+    const eventStore = yield* Events;
     const facts = yield* restart.read;
     const bootAt = yield* Clock.currentTimeMillis;
     const worker = yield* makeEffectWorker(bootId);
@@ -130,13 +133,11 @@ export const bootEngine = (bootId: BootId) =>
     const processPrefixes = [
       RECOVERED_COMMAND_PREFIX,
       ...[conversationDomain, ...registered].flatMap((domain) => domain.processCommandPrefixes),
-    ];
+    ] as const;
     const receiptsAt = yield* Clock.currentTimeMillis;
-    yield* sql`
-      DELETE FROM engine_receipt WHERE ${sql.or(
-        processPrefixes.map((prefix) => sql`substr(command_id, 1, ${prefix.length}) = ${prefix}`),
-      )}
-    `.pipe(Effect.mapError((cause) => new EngineStoreError({ operation: "boot", cause })));
+    yield* eventStore
+      .dropProcessReceipts(processPrefixes)
+      .pipe(Effect.mapError((cause) => new EngineStoreError({ operation: "boot", cause })));
     const planAt = yield* Clock.currentTimeMillis;
     const folds = yield* conversations.refolds;
     const readsAt = yield* Clock.currentTimeMillis;
@@ -153,9 +154,9 @@ export const bootEngine = (bootId: BootId) =>
       }
     }
     const dropAt = yield* Clock.currentTimeMillis;
-    yield* dropOtherSnapshots([conversationDomain, ...registered]).pipe(
-      Effect.mapError((cause) => new EngineStoreError({ operation: "boot", cause })),
-    );
+    yield* store
+      .dropOtherSnapshots([conversationDomain, ...registered])
+      .pipe(Effect.mapError((cause) => new EngineStoreError({ operation: "boot", cause })));
     const reconcileAt = yield* Clock.currentTimeMillis;
     const { deferred, ...reconciled } = yield* worker.reconcileAtBoot(restartFor, lastWordsFor);
     yield* closeUnnamedStarts;

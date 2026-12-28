@@ -147,6 +147,7 @@ const makeLiveMateEngine = (options: LiveEngineOptions = {}) =>
     const context = yield* Effect.context<
       | TurnPumpModule.TurnPump
       | Conversations
+      | EngineStoreModule.EngineStore
       | EffectOutboxModule.EffectOutbox
       | import("./outbox/EffectWorker.ts").EffectHandlers
       | EngineSignalsModule.EngineSignals

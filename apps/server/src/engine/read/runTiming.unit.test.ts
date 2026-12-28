@@ -24,6 +24,7 @@ import type { ItemKey } from "../bridge/spi3.ts";
 import { hostEvent } from "../testing/pump/hostHarness.ts";
 import * as EngineSignals from "../EngineSignals.ts";
 import { EngineStore, makeEngineStore } from "../store/EngineStore.ts";
+import { Events, RUN_TRACE_SQL, type RunTraceRow } from "../store/Events.ts";
 import { testTempDir } from "../../testing/testTempDir.ts";
 import {
   conversation,
@@ -41,7 +42,7 @@ import {
   T0,
   turn,
 } from "../testing/fixtures.ts";
-import { readRunTrace, RUN_TRACE_SQL, runTiming, type RunTraceRow } from "./runTiming.ts";
+import { runTiming } from "./runTiming.ts";
 
 const row = (type: string, at: number, fields: Partial<RunTraceRow> = {}): RunTraceRow => ({
   type,
@@ -119,7 +120,7 @@ it.effect(
   "RS26: A command is timed by its whole text even when the displayed line is cut; breaks: a zcp run on a later line is counted as another tool",
   () =>
     Effect.gen(function* () {
-      const sql = yield* SqlClient.SqlClient;
+      const eventStore = yield* Events;
       const store = yield* makeEngineStore();
       let { state } = yield* drive(store, initialState(conversation), [
         send(),
@@ -173,7 +174,7 @@ it.effect(
         T0 + 11000,
       ));
       yield* drive(store, state, [ended(1)], T0 + 11000);
-      const trace = yield* readRunTrace(sql, conversation, r(1));
+      const trace = yield* eventStore.runTrace(conversation, r(1));
       expect(
         trace.find((entry) => entry.type === "ItemUpdated" && entry.kind === "call")?.command,
       ).toBe("zcp_run");
@@ -444,12 +445,13 @@ const closedCall = (n: number, key: string, shows?: Readonly<Record<string, unkn
     },
   });
 
-// witness: apps/server/src/engine/read/runTiming.ts | AND run_id = ? → AND run_id IS NOT NULL AND ? IS NOT NULL
+// witness: apps/server/src/engine/store/Events.ts | AND run_id = ? → AND run_id IS NOT NULL AND ? IS NOT NULL
 it.effect(
   "RS21: A run's trace is its own events only, oldest first, read from its queueing on; breaks: another run's calls are counted into this run's time, or one line reads the whole conversation",
   () =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
+      const eventStore = yield* Events;
       const store = yield* makeEngineStore();
       yield* drive(store, initialState(conversation), [
         send("first"),
@@ -466,7 +468,7 @@ it.effect(
         closedCall(2, "second-call", { input: { action: "acquire" } }),
         ended(2),
       ]);
-      const trace = yield* readRunTrace(sql, conversation, r(2));
+      const trace = yield* eventStore.runTrace(conversation, r(2));
       expect(trace[0]?.type).toBe("RunQueued");
       expect(trace.filter((event) => event.kind === "call").map((event) => event.type)).toEqual([
         "ItemOpened",
@@ -486,7 +488,7 @@ it.effect(
     }).pipe(Effect.provide(sqliteWithEngineTables)),
 );
 
-// witness: apps/server/src/engine/watch.ts | if (event._tag === "RunEnded") yield* traceRun(sql, conversation, event); → if (event._tag === "RunEnded") yield* Effect.void;
+// witness: apps/server/src/engine/watch.ts | if (event._tag === "RunEnded") yield* traceRun(eventStore, conversation, event); → if (event._tag === "RunEnded") yield* Effect.void;
 it.effect(
   "RS22: A run's end writes one line to the trace, named for its conversation and run, whose start and end are the run's and whose attributes are the timing's and nothing else, and the same end told again writes none; breaks: a speed change cannot be seen, is counted twice, or a person's command line lands in the trace",
   () =>

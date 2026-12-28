@@ -10,10 +10,10 @@
  */
 import { crewIdOfOwner, FIRST_CREW_ID } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
-import * as SqlClient from "effect/sql/SqlClient";
 
 import { ConversationRows } from "../../../engine/store/ConversationRows.ts";
 import type { CrewMateVerb } from "../crewSeams.ts";
+import { Events } from "../../../engine/store/Events.ts";
 
 /** The crew ids the engine holds a record of. */
 export const recordedCrewIds = Effect.gen(function* () {
@@ -27,15 +27,8 @@ export const recordedCrewIds = Effect.gen(function* () {
  * snapshot that took their place: the few removed crews worth reading at boot.
  */
 export const copyKeptCrewIds = Effect.gen(function* () {
-  const sql = yield* SqlClient.SqlClient;
-  const rows = yield* sql<{ readonly conversation_id: string }>`
-    SELECT owner_id AS conversation_id FROM engine_snapshot
-    WHERE owner_id LIKE ${"crew/%"} AND state_json LIKE ${"%copy-kept:%"}
-    UNION
-    SELECT conversation_id FROM engine_event
-    WHERE conversation_id LIKE ${"crew/%"} AND type = 'AttentionRaised'
-      AND payload_json LIKE ${"%copy-kept:%"}
-  `;
+  const eventStore = yield* Events;
+  const rows = yield* eventStore.crewOwnersWithKeptCopies();
   return rows.map((row) => crewIdOfOwner(row.conversation_id));
 });
 

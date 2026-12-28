@@ -15,10 +15,10 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Option from "effect/Option";
-import type * as SqlClient from "effect/sql/SqlClient";
 import type { ConversationId, KnownEngineEvent, RunEnd } from "@t3tools/contracts";
 
-import { readRunTrace, RUN_SPAN, runTiming, timingAttributes } from "./read/runTiming.ts";
+import { RUN_SPAN, runTiming, timingAttributes } from "./read/runTiming.ts";
+import type { Events } from "./store/Events.ts";
 
 const REASON_CHARS = 300;
 
@@ -76,11 +76,11 @@ const lineOf = (conversation: ConversationId, event: KnownEngineEvent): Effect.E
 };
 
 const traceRun = Effect.fnUntraced(function* (
-  sql: SqlClient.SqlClient,
+  eventStore: Events["Service"],
   conversation: ConversationId,
   event: Extract<KnownEngineEvent, { readonly _tag: "RunEnded" }>,
 ) {
-  const rows = yield* readRunTrace(sql, conversation, event.runId);
+  const rows = yield* eventStore.runTrace(conversation, event.runId);
   const timing = runTiming(rows);
   if (timing === undefined) return;
   const tracer = yield* Effect.tracer;
@@ -109,7 +109,7 @@ const traceRun = Effect.fnUntraced(function* (
 
 /** The watch lines a commit's events call for; a line that cannot be written is let go. */
 export const watchCommit = (
-  sql: SqlClient.SqlClient,
+  eventStore: Events["Service"],
   conversation: ConversationId,
   events: ReadonlyArray<KnownEngineEvent>,
 ): Effect.Effect<void> =>
@@ -118,7 +118,7 @@ export const watchCommit = (
     (event) =>
       Effect.gen(function* () {
         yield* lineOf(conversation, event);
-        if (event._tag === "RunEnded") yield* traceRun(sql, conversation, event);
+        if (event._tag === "RunEnded") yield* traceRun(eventStore, conversation, event);
       }),
     {
       discard: true,
