@@ -775,6 +775,28 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
   /** A look at HQ answered since the start (or the Mate is in no project). */
   let lookedOnce = false;
   /**
+   * The repository was made again (a start that found it missing or unreadable where records were
+   * kept, any local git command that failed): the texts the records name may be in no repository.
+   * Nothing is decided until a look at HQ answers (`hqSinceRemade`); each design known here is then
+   * read as it was put down, once, before anything of its record is read (`refoldAt`).
+   */
+  let remade = false;
+  let hqSinceRemade = false;
+  let saidRemade = false;
+  const refolded = new Set<string>();
+  /** A design not known again since the repository was made again (`refoldAt`). */
+  const waitsForHq = (name: string) => remade && !refolded.has(name);
+  /** The copies said to wait for it, once each. */
+  const saidWaits = new Set<string>();
+  const repositoryAnew = Effect.sync(() => {
+    remade = true;
+    hqSinceRemade = false;
+    saidRemade = false;
+    refolded.clear();
+    saidWaits.clear();
+    lookAll = true;
+  });
+  /**
    * Every design the project holds is in the folder since the start: a pass after a look that
    * answered ended with none left to take and no branch left to bring in.
    */
@@ -818,6 +840,19 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
    */
   const takeCopy = (conversation: string, name: string, final = false) =>
     Effect.gen(function* () {
+      // Its record is known again once a look at HQ answers, which takes it then.
+      if (waitsForHq(name)) {
+        if (!saidWaits.has(`${conversation}${COPY_KEY}${name}`))
+          yield* Effect.logInfo(
+            "A conversation's copy waits for HQ: the repository was made again",
+            {
+              design: name,
+              conversation,
+            },
+          );
+        saidWaits.add(`${conversation}${COPY_KEY}${name}`);
+        return;
+      }
       // What a writer that held a file open wrote into it after a put-in moved it aside: a write on
       // the page the copy held then, and each next one on what was taken of it. It is kept until a
       // message or the turn's end: the writer may write again, or be halfway.
@@ -901,6 +936,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
   const givenNow = (conversation: string, name: string, until: number) =>
     Effect.gen(function* () {
       for (;;) {
+        if (waitsForHq(name)) return yield* takeCopy(conversation, name, true);
         const given = yield* disk.lockOf(folderOf(name)).withPermits(1)(
           Effect.gen(function* () {
             yield* takeCopy(conversation, name, true);
@@ -2248,6 +2284,84 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
     });
 
   /**
+   * A design's record where the repository was made again, before anything of it is read: the
+   * texts it names may be in no repository. The folder was put down from the project at `brought`
+   * and the steps then: folded so again and kept, what the record names that comes back the same
+   * is known again; a page that does not is that fold (`unsure`), on which the take keeps only what
+   * the folder adds. Where `brought` is not in HQ's history, every page is, on what HQ holds now. A
+   * copy keeps what comes back; its other pages are the fold, and what its conversation read of
+   * them is let go of: people's changes stand against its writes as unread.
+   */
+  const refoldAt = (name: string, record: DesignRecord, source: string | null) =>
+    Effect.gen(function* () {
+      const files = Object.keys(record.folder);
+      const copies = Object.entries(record.copies ?? {});
+      const known = record.brought === null || (yield* git.holds(record.brought));
+      const { record: folded, shown } = yield* foldOf(
+        known ? record : yield* bringUp(name, record, source),
+        files,
+      );
+      const ids = [
+        record.folder,
+        ...copies.flatMap(([, c]) => [c.files, c.read, c.coming ?? {}]),
+      ].flatMap((held) => Object.values(held).flatMap(({ id }) => (id === null ? [] : [id])));
+      const readable = yield* pastContents([...new Set(ids)]);
+      const back = (held: Record<string, Held>) =>
+        Object.fromEntries(
+          Object.entries(held).filter(([, { id }]) => known && (id === null || readable.has(id))),
+        );
+      const fold = (held: Record<string, Held>) => ({
+        ...Object.fromEntries(
+          Object.keys(held).flatMap((file) => (file in shown ? [[file, shown[file]!]] : [])),
+        ),
+        ...back(held),
+      });
+      const unsure = new Set(files.filter((file) => !(file in back(record.folder))));
+      const next: DesignRecord = {
+        ...folded,
+        folder: fold(record.folder),
+        before: {},
+        ...(copies.length === 0
+          ? {}
+          : {
+              copies: Object.fromEntries(
+                copies.map(([conversation, { coming, ...copy }]) => {
+                  const read = back(copy.read);
+                  const kept = back(coming ?? {});
+                  return [
+                    conversation,
+                    {
+                      ...copy,
+                      files: fold(copy.files),
+                      read,
+                      readAt: Object.fromEntries(
+                        Object.entries(copy.readAt).filter(([file]) => file in read),
+                      ),
+                      ...(Object.keys(kept).length === 0 ? {} : { coming: kept }),
+                    },
+                  ];
+                }),
+              ),
+            }),
+      };
+      yield* keepRecord(name, next);
+      refolded.add(name);
+      yield* Effect.logWarning(
+        "The repository was made again: the design is read as it was put down",
+        {
+          design: name,
+          brought: record.brought,
+          inHistory: known,
+          unsure: [...unsure],
+          copies: copies.map(([conversation]) => conversation),
+        },
+      );
+      // What a copy's conversation wrote meanwhile is read against it now.
+      for (const [conversation] of copies) takeAgain(`${conversation}${COPY_KEY}${name}`);
+      return { record: next, unsure };
+    });
+
+  /**
    * A canvas's undo step made again on all this Mate knows of its file (`undoOf`): the canvas knows
    * only its own steps, so only here is it seen that somebody changed inside what the undone step
    * added, which then stays and is told. Its stamp stays the canvas's.
@@ -2854,6 +2968,10 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       const settled = yield* disk.lockOf(folder).withPermits(1)(
         Effect.gen(function* () {
           let record = yield* recordOf(name);
+          // Where the repository was made again, nothing of the record is read before it is known
+          // again (`refoldAt`).
+          let unsure: ReadonlySet<string> = NO_NAMES;
+          if (waitsForHq(name)) ({ record, unsure } = yield* refoldAt(name, record, source));
           const held = yield* readFolder(folder);
           if ([...(held?.unread ?? NO_NAMES)].some((file) => !since.has(file)))
             return "unread" as const;
@@ -2886,6 +3004,43 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
             }))
               ? "deleted"
               : null;
+          /**
+           * Of a take's own steps past `was` on the pages `on` says, only what adds is taken; what
+           * would take away or set back is kept aside and said once.
+           */
+          const onlyAdds = (taken: DesignRecord, was: number, on: (file: string) => boolean) =>
+            Effect.gen(function* () {
+              const aside = new Set<string>();
+              const mine = taken.mine.flatMap((one, at) => {
+                if (at < was || !on(one.step.file)) return [one];
+                const ops = one.step.ops.filter((op) => op.op === "insert" || op.op === "make");
+                if (ops.length < one.step.ops.length) aside.add(one.step.file);
+                return ops.length === 0 ? [] : [{ ...one, step: { ...one.step, ops } }];
+              });
+              const kept = { ...taken, mine };
+              if (aside.size > 0)
+                yield* PubSub.publish(clashed, {
+                  name,
+                  clashes: [...aside].map((file) => ({
+                    file,
+                    of: "all" as const,
+                    label: "",
+                    kind: "both" as const,
+                    who: [],
+                    lost: [mate],
+                  })),
+                  asides: yield* Effect.forEach([...aside], (file) =>
+                    Effect.gen(function* () {
+                      return {
+                        file,
+                        theirs: (yield* contentOf(file, theirs.get(file) ?? null)) ?? "",
+                        mine: (yield* readNow(folder, file))?.text ?? "",
+                      };
+                    }),
+                  ),
+                });
+              return kept;
+            });
           const stoodOn = unknown.has(name) && source !== null ? yield* oldShared(name) : null;
           if (stoodOn !== null) {
             unknown.delete(name);
@@ -2960,37 +3115,14 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
               record = (yield* takeOwn(name, record, namedIn(record, ours))).record;
               // With no record of it, nothing says the folder is newer than the project: only
               // what it adds is taken; what it would take away or set back is kept aside.
-              const aside = new Set<string>();
-              const mine = record.mine.flatMap((one, at) => {
-                if (at < was) return [one];
-                const ops = one.step.ops.filter((op) => op.op === "insert" || op.op === "make");
-                if (ops.length < one.step.ops.length) aside.add(one.step.file);
-                return ops.length === 0 ? [] : [{ ...one, step: { ...one.step, ops } }];
-              });
-              record = { ...record, mine };
-              if (aside.size > 0)
-                yield* PubSub.publish(clashed, {
-                  name,
-                  clashes: [...aside].map((file) => ({
-                    file,
-                    of: "all" as const,
-                    label: "",
-                    kind: "both" as const,
-                    who: [],
-                    lost: [mate],
-                  })),
-                  asides: yield* Effect.forEach([...aside], (file) =>
-                    Effect.gen(function* () {
-                      return {
-                        file,
-                        theirs: (yield* contentOf(file, theirs.get(file) ?? null)) ?? "",
-                        mine: (yield* readNow(folder, file))?.text ?? "",
-                      };
-                    }),
-                  ),
-                });
+              record = yield* onlyAdds(record, was, () => true);
             }
-          } else if (!refill) record = (yield* takeOwn(name, record, namedIn(record, ours))).record;
+          } else if (!refill) {
+            const was = record.mine.length;
+            record = (yield* takeOwn(name, record, namedIn(record, ours))).record;
+            // A page the record knew is in no repository: the folder is newer than nothing known.
+            if (unsure.size > 0) record = yield* onlyAdds(record, was, (file) => unsure.has(file));
+          }
           record = yield* bringUp(name, record, source);
           // A page that has not read for UNREAD_WAITED_MS (a writer that died, leaving it empty) is
           // no write: put down as the steps hold it, where it still does not read now; a person's
@@ -3632,7 +3764,8 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
   const pass = (looking: boolean, midway = false, asked = false) =>
     Effect.gen(function* () {
       if (!opened) {
-        yield* git.open;
+        // Made where records were kept before: it was lost, and their texts with it.
+        if ((yield* git.open) && records.keptBefore) yield* repositoryAnew;
         opened = true;
       }
       yield* fs.makeDirectory(designs, { recursive: true });
@@ -3691,6 +3824,20 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         remote = answer === "denied" ? { _tag: "none", why: "no-answer" } : answer;
         unanswered = remote._tag === "none" && remote.why === "no-answer";
         lookedOnce ||= !unanswered;
+      }
+      // A repository made again holds nothing of HQ: nothing is made up of it while HQ is silent.
+      // The folders keep what is drawn meanwhile.
+      if (remade && !hqSinceRemade) {
+        if (looking && !unanswered) hqSinceRemade = true;
+        else {
+          if (!saidRemade)
+            yield* Effect.logWarning(
+              "The repository was made again and HQ does not answer: nothing is decided until it does",
+            );
+          saidRemade = true;
+          if (!looking) owe({ look: true });
+          return;
+        }
       }
 
       const names = Effect.gen(function* () {
@@ -3824,8 +3971,11 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
             remote = { _tag: "none", why: "no-answer" };
             unanswered = true;
             fetching.rest = null;
-            // HQ did not answer: each stands as it is known here, waiting for HQ.
-            for (const name of heldBack) left.add(name);
+            // HQ did not answer: each stands as it is known here, waiting for HQ; one not read
+            // since the repository was made again waits whole.
+            for (const name of heldBack)
+              if (!waitsForHq(name)) left.add(name);
+              else touchedNames.add(name);
             heldBack.clear();
           }
           for (const name of unbrought(group)) heldBack.delete(name);
@@ -4088,6 +4238,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
               cause: error,
             }).pipe(
               Effect.andThen(git.remake),
+              Effect.andThen(repositoryAnew),
               // What the repository held alone went with it: the folder has what stands.
               Effect.andThen(Effect.sync(() => besides.clear())),
               Effect.andThen(pass(true, false, asked)),

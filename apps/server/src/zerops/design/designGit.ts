@@ -156,7 +156,10 @@ export const makeDesignGit = Effect.fn("designGit.make")(function* (options: {
     yield* fs.makeDirectory(scratch, { recursive: true });
   });
 
-  /** The repository, made where it is missing and made again where git no longer reads it. */
+  /**
+   * The repository, made where it is missing and made again where git no longer reads it: true
+   * then, as it holds nothing.
+   */
   const open = Effect.gen(function* () {
     const reads = yield* fs
       .exists(path.join(gitDir, "HEAD"))
@@ -171,6 +174,7 @@ export const makeDesignGit = Effect.fn("designGit.make")(function* (options: {
         ),
       );
     if (!reads) yield* remake;
+    return !reads;
   });
   /**
    * Contents this repository is known to hold: what was kept, and what a commit read holds. A

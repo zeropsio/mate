@@ -410,6 +410,7 @@ export const makeDesignRecords = Effect.fn("makeDesignRecords")(function* (state
   const folder = path.join(state, "design-records");
   /** Kept before this start: absent, every record of an earlier version or a lost one is unknown. */
   let kept = yield* fs.exists(folder);
+  const keptBefore = kept;
   const fileOf = (name: string) => path.join(folder, `${encodeURIComponent(name)}.json`);
   /**
    * The saved steps of the day, apart: they change only at a save or as one ages out. An encoded
@@ -449,6 +450,8 @@ export const makeDesignRecords = Effect.fn("makeDesignRecords")(function* (state
     );
   }
   return {
+    /** Whether records were kept before this start: a repository missing then was lost, not new. */
+    keptBefore,
     read: (name: string): Effect.Effect<ReadRecord> =>
       Effect.gen(function* () {
         const text = yield* fs.readFileString(fileOf(name)).pipe(Effect.option);
