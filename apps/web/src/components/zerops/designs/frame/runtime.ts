@@ -254,13 +254,33 @@ function frameRuntime(
     return elementsOf(node).filter((element) => !element.parentElement?.closest(selector));
   };
 
+  // A picture cropped in place is scaled round a point and clipped back to its own box: it is
+  // seen in that box, so it is measured as laid out, never at its scaled extent.
+  const seenRect = (element: Element) => {
+    const rect = element.getBoundingClientRect();
+    const style = getComputedStyle(element);
+    const scale = Number.parseFloat(style.scale);
+    if (!(scale > 0) || scale === 1 || !style.clipPath.startsWith("inset(")) return rect;
+    const [x = 0, y = 0] = style.transformOrigin.split(" ").map(Number.parseFloat);
+    const left = rect.left - x * (1 - scale);
+    const top = rect.top - y * (1 - scale);
+    return {
+      left,
+      top,
+      right: left + rect.width / scale,
+      bottom: top + rect.height / scale,
+      width: rect.width / scale,
+      height: rect.height / scale,
+    };
+  };
+
   const boxOf = (elements: Element[]) => {
     let left = Infinity;
     let top = Infinity;
     let right = -Infinity;
     let bottom = -Infinity;
     for (const element of elements) {
-      const rect = element.getBoundingClientRect();
+      const rect = seenRect(element);
       if (rect.width === 0 && rect.height === 0 && element.getClientRects().length === 0) continue;
       left = Math.min(left, rect.left);
       top = Math.min(top, rect.top);

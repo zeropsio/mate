@@ -42,11 +42,10 @@ export function CropHandles({
     box: { x: number; y: number; width: number; height: number };
   } | null>(null);
   if (world === null || measured === null) return null;
-  // A cropped picture is measured at its scaled extent: its laid-out box stands that far inside.
-  const applied = cropExtent(crop, size);
+  // A cropped picture is measured in its own box, as laid out.
   const laidOut = dragging.current?.box ?? {
-    x: measured.x - applied.x,
-    y: measured.y - applied.y,
+    x: measured.x,
+    y: measured.y,
     width: size.width,
     height: size.height,
   };

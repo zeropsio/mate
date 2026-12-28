@@ -5246,7 +5246,7 @@ export function useSheetSession(store: DesignSessionStore): DesignSessionStore {
     let pinned = false;
     const listeners = new Set<(state: DesignSession, previous: DesignSession) => void>();
     let stop: (() => void) | null = null;
-    return {
+    const sheet: DesignSessionStore = {
       getState: () => (stop === null ? store.getState() : shown),
       getInitialState: store.getInitialState,
       setState: store.setState,
@@ -5281,7 +5281,20 @@ export function useSheetSession(store: DesignSessionStore): DesignSessionStore {
         };
       },
     };
+    sheets.set(sheet, store);
+    return sheet;
   }, [store]);
+}
+
+/** Each side sheet's session to the canvas's own. */
+const sheets = new WeakMap<DesignSessionStore, DesignSessionStore>();
+
+/**
+ * The canvas's own session, from it or from its side sheet's reading of it: what is kept by a
+ * session (the canvas's overlay, a crop) is kept by this one, whichever of the two asks.
+ */
+export function sessionOf(store: DesignSessionStore): DesignSessionStore {
+  return sheets.get(store) ?? store;
 }
 
 /** Reads one narrow slice; a component re-renders only when its slice changes. */
