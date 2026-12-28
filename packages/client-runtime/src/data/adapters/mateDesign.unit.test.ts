@@ -37,7 +37,7 @@ function rig() {
   };
 }
 
-// witness: packages/client-runtime/src/data/adapters/mateDesign.ts | held !== undefined && toldAlready(held, next) ? held : next; → next;
+// witness: packages/client-runtime/src/data/adapters/mateDesign.ts |   return held !== undefined && toldAlready(held, text) ? held : text; →   return text;
 it("AD-DESIGNKEEPS: A change to one screen of a design keeps every other screen's file as the same object, so only that screen is drawn again", () => {
   const r = rig();
   try {
@@ -74,7 +74,7 @@ it("AD-DESIGNKEEPS: A change to one screen of a design keeps every other screen'
   }
 });
 
-// witness: packages/client-runtime/src/data/adapters/mateDesign.ts | held !== undefined && toldAlready(held, next) ? held : next; → held !== undefined && held.revision === next.revision ? held : next;
+// witness: packages/client-runtime/src/data/adapters/mateDesign.ts | held !== undefined && toldAlready(held, text) ? held : text; → held !== undefined && held.revision === text.revision ? held : text;;
 it("AD-DESIGNREMADE: A page made again as it was, told while this browser was away, comes with its new elements, though its text stands; breaks: Ana comes back, types on Home, and her words go back to what stood, each word she types naming an element that is gone", () => {
   const r = rig();
   try {
@@ -90,6 +90,37 @@ it("AD-DESIGNREMADE: A page made again as it was, told while this browser was aw
       skipped: [],
     });
     expect(r.read().files.get("home.html")?.ids).toEqual(made.ids);
+  } finally {
+    r.dispose();
+  }
+});
+
+// witness: packages/client-runtime/src/data/adapters/mateDesign.ts |         : ([seat, held.get(seat) ?? "", clocks] as const); →         : ([seat, held.get(seat) ?? ""] as const);
+it("AD-DESIGNLETGO: A file whose Mate says beside what it holds the steps it let go is read with both in its holds, per seat, so a canvas drops what was let go; a seat with only let-go steps is named too; breaks: Ana's canvas never hears that Juno let Ben's colour go, and shows it over Juno's page for good", () => {
+  const r = rig();
+  try {
+    r.sink.event({
+      _tag: "changed",
+      version: 2,
+      seat: "juno",
+      clock: 4,
+      files: [
+        {
+          ...file("theme.css", "t2"),
+          holds: [["juno.a", "1-3"]],
+          letGo: [
+            ["juno.a", "4"],
+            ["mira.b", "7-8"],
+          ],
+        },
+      ],
+      assets: [],
+      removed: [],
+    });
+    expect(r.read().files.get("theme.css")?.holds).toEqual([
+      ["juno.a", "1-3", "4"],
+      ["mira.b", "", "7-8"],
+    ]);
   } finally {
     r.dispose();
   }

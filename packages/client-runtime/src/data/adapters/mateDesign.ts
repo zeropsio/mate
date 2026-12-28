@@ -36,8 +36,26 @@ const NO_ASSETS: ReadonlyMap<string, DesignAsset> = new Map();
 const NO_REMOVALS: ReadonlyMap<string, Omit<DesignRemoval, "file">> = new Map();
 
 /** A file the fold already holds as told keeps its object, so its screen is not redrawn. */
-const sameText = (held: DesignText | undefined, next: DesignFile): DesignText =>
-  held !== undefined && toldAlready(held, next) ? held : next;
+const sameText = (held: DesignText | undefined, next: DesignFile): DesignText => {
+  const text = textOf(next);
+  return held !== undefined && toldAlready(held, text) ? held : text;
+};
+/** A file as told, read as a canvas folds over it: what its Mate let go said with what it holds. */
+const textOf = ({ letGo, ...file }: DesignFile): DesignText => {
+  if (letGo === undefined) return file;
+  const gone = new Map(letGo);
+  const held = new Map(file.holds ?? []);
+  const seats = [...new Set([...held.keys(), ...gone.keys()])];
+  return {
+    ...file,
+    holds: seats.map((seat) => {
+      const clocks = gone.get(seat);
+      return clocks === undefined
+        ? ([seat, held.get(seat) ?? ""] as const)
+        : ([seat, held.get(seat) ?? "", clocks] as const);
+    }),
+  };
+};
 /** A renewed address is news though its revision is not. */
 const sameAsset = (held: DesignAsset | undefined, next: DesignAsset): DesignAsset =>
   held !== undefined && held.revision === next.revision && held.url === next.url ? held : next;
