@@ -47,7 +47,10 @@ function canvas() {
   const h1 = [...readScreen(store.getState().files.get(HOME)!.text).nodes.values()].find(
     (node) => node.tag === "h1",
   )!.id;
-  /** Her pull of the heading let go: its step made, the drag kept until its page is drawn. */
+  /**
+   * Her pull of the heading let go, as the hands let go: the let-go recorded (the drag kept until
+   * its page is drawn), then its step made. The text that holds it.
+   */
   const letGo = () => {
     store.getState().setDrag({
       kind: "move",
@@ -57,35 +60,27 @@ function canvas() {
       drop: null,
       guides: [],
     });
+    store.getState().preview(HOME, null, true);
     store.getState().edit(HOME, [{ kind: "style", nodes: [h1], set: { left: "80px" } }]);
     return store.getState().files.get(HOME)!.text;
   };
-  return { store, letGo, keep: () => store.getState().preview(HOME, null, true) };
+  return { store, letGo };
 }
 
-// witness: apps/web/src/components/zerops/designs/designSession.ts |       if (frames.has(screen) && drawnText.get(screen) !== get().files.get(screen)?.text) return; →       if (frames.has(screen)) return;
-it("CNV-LETGOENDS: A heading Ana pulled and let go stops being held once its page's frame has drawn the text that holds the move, whether the frame drew it before or after the let-go was recorded, or once that frame goes; then ⌘Z takes the move back; breaks: the frame drew the page before the let-go was recorded and never says it landed, the drag stays held for good and every ⌘Z is swallowed without a word", () => {
-  // The frame draws the moved page before the let-go is recorded (its morph went unflagged).
-  const early = canvas();
-  const moved = early.letGo();
-  early.store.getState().drew(HOME, moved);
-  early.keep();
-  expect(early.store.getState().drag).toBeNull();
-  early.store.getState().undoChange();
-  expect(early.store.getState().files.get(HOME)?.text).toBe(PAGE);
-
-  // The let-go recorded first: held until the frame draws the page that holds the move.
-  const late = canvas();
-  const shown = late.letGo();
-  late.keep();
-  expect(late.store.getState().drag).not.toBeNull();
-  late.store.getState().drew(HOME, shown);
-  expect(late.store.getState().drag).toBeNull();
+// witness: apps/web/src/components/zerops/designs/designSession.ts |         (stamped === letGo.stamped || drawnText.get(screen) !== get().files.get(screen)?.text) →         (drawnText.get(screen) !== get().files.get(screen)?.text)
+it("CNV-LETGOENDS: A heading Ana pulled and let go stays held, so it never shows at its old place, until its page's frame has drawn the text that holds the move, however early the frame draws it, or until that frame goes; then ⌘Z takes the move back; breaks: the hold ends at the let-go, before its step is made, and the heading stands at its old place a frame or two; or the frame never says it landed and the drag stays held for good, every ⌘Z swallowed", () => {
+  // Held from the let-go until the frame draws the page that holds the move.
+  const one = canvas();
+  const moved = one.letGo();
+  expect(one.store.getState().drag).not.toBeNull();
+  one.store.getState().drew(HOME, moved);
+  expect(one.store.getState().drag).toBeNull();
+  one.store.getState().undoChange();
+  expect(one.store.getState().files.get(HOME)?.text).toBe(PAGE);
 
   // Its frame goes (replaced) before it drew anything: nothing is left to wait for.
   const gone = canvas();
   gone.letGo();
-  gone.keep();
   gone.store.getState().registerFrame(HOME, null);
   expect(gone.store.getState().drag).toBeNull();
 });

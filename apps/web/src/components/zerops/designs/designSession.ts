@@ -1846,7 +1846,12 @@ export function createDesignSession(
    * line, its outline, the page live, never its older picture) until the page that holds the
    * change stands in its frame (`landed`), so it all goes in the frame's next picture.
    */
-  const letGoOn = new Map<string, DesignSession["drag"]>();
+  const letGoOn = new Map<
+    string,
+    { readonly drag: DesignSession["drag"]; readonly stamped: number }
+  >();
+  /** How many steps of the person's this page has stamped (`stampNow`): a let-go's own come after. */
+  let stamped = 0;
   /** The text each page's frame drew last, as it said (`drew`). */
   const drawnText = new Map<string, string>();
   /** The variable's value dragged now: a page whose frame comes meanwhile shows it too. */
@@ -2323,6 +2328,7 @@ export function createDesignSession(
       if (order === undefined || order === null)
         throw new Error("A step is stamped only once its Mate's order is read.");
       clockSeen = Math.max(clockSeen, order.clock) + 1;
+      stamped += 1;
       return { seat: `${order.seat}.${markNow()}`, clock: clockSeen };
     };
 
@@ -2387,8 +2393,15 @@ export function createDesignSession(
      * no frame shows that page. Nothing else ends it, and it waits for no word that may never come.
      */
     const settleLetGo = (screen: string) => {
-      if (!letGoOn.has(screen)) return;
-      if (frames.has(screen) && drawnText.get(screen) !== get().files.get(screen)?.text) return;
+      const letGo = letGoOn.get(screen);
+      if (letGo === undefined) return;
+      // Recorded before its step is made (the hands let go, then write): the page that holds the
+      // step is not shown yet, whatever the frame drew.
+      if (
+        frames.has(screen) &&
+        (stamped === letGo.stamped || drawnText.get(screen) !== get().files.get(screen)?.text)
+      )
+        return;
       get().landed(screen);
     };
     const keepNamed = () => {
@@ -4239,7 +4252,7 @@ export function createDesignSession(
       },
       landed: (screen) => {
         if (!letGoOn.has(screen)) return;
-        const kept = letGoOn.get(screen);
+        const kept = letGoOn.get(screen)?.drag;
         letGoOn.delete(screen);
         const { previewing, drag } = get();
         // The drag let go, renamed or not (its last step is its own); a hand that took something
@@ -4900,7 +4913,7 @@ export function createDesignSession(
         showOn(screen, edit, letGo);
         handShows(screen, edit);
         if (letGo) {
-          letGoOn.set(screen, get().drag);
+          letGoOn.set(screen, { drag: get().drag, stamped });
           settleLetGo(screen);
           return;
         }
