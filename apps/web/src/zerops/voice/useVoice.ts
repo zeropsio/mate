@@ -178,8 +178,15 @@ export function useVoicePresses() {
         saves(() =>
           api?.keepSharedVoiceKey({ key, ...(language === undefined ? {} : { language }) }),
         ),
-      removeOwn: press("Your key wasn’t removed", () => api?.removeVoiceKey()),
-      removeShared: press("The key wasn’t removed", () => api?.removeSharedVoiceKey()),
+      /** Removes the key the person saw as they pressed: one given meanwhile stays. */
+      removeOwn: (key: HqVoiceKey | null) =>
+        press("Your key wasn’t removed", () =>
+          key === null ? undefined : api?.removeVoiceKey(key.setAt),
+        )(),
+      removeShared: (key: HqVoiceKey | null) =>
+        press("The key wasn’t removed", () =>
+          key === null ? undefined : api?.removeSharedVoiceKey(key.setAt),
+        )(),
       speak: (language: SpokenLanguage) =>
         press("The language wasn’t saved", () => api?.setVoiceLanguage(language))(),
       ask: press("Your ask wasn’t sent", () => api?.askForVoice(true)),

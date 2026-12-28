@@ -53,7 +53,7 @@ function ChiefVoice({ chief }: { readonly chief: Chief }) {
 export function YourVoicePage() {
   const { at, presses, elsewhere, several, chief } = useYourVoice();
   if (at === null) return <ReadingPage />;
-  const { standing, ask, language } = at;
+  const { voice, standing, ask, language } = at;
   return (
     <YourVoice
       ask={ask}
@@ -62,7 +62,7 @@ export function YourVoicePage() {
       language={language}
       onAsk={presses.ask}
       onLanguage={presses.speak}
-      onRemove={presses.removeOwn}
+      onRemove={() => presses.removeOwn(voice.own)}
       onSave={(key) => presses.saveOwn(key, language)}
       onTakeBack={presses.takeBack}
       organizationPage={standing.admin ? organizationVoiceLink : undefined}
@@ -95,12 +95,12 @@ export function OrganizationVoicePage() {
 }
 
 function EveryonesVoice() {
-  const { standing, presses, month, waiting } = useOrganizationVoice();
+  const { standing, shared, presses, month, waiting } = useOrganizationVoice();
   if (standing === null) return <ReadingPage />;
   return (
     <OrganizationVoice
       month={month}
-      onRemove={presses.removeShared}
+      onRemove={() => presses.removeShared(shared)}
       onSave={(key) => presses.saveShared(key)}
       standing={standing}
       usagePage={voiceUsagePage}

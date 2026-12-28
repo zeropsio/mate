@@ -76,7 +76,7 @@ export function VoiceAtBox({
     };
   }, [open, place]);
   if (at === null) return null;
-  const { standing } = at;
+  const { voice, standing } = at;
   const onSave: VoiceCardProps["onSave"] = (key, who) => {
     const typedIn = card.current;
     return keptThenCall(
@@ -130,7 +130,7 @@ export function VoiceAtBox({
             onUseShared={() => {
               onOpenChange(false);
               void askForShared(standing.organization).then((yes) => {
-                if (yes) removeOwn();
+                if (yes) removeOwn(voice.own);
               });
             }}
             standing={standing}

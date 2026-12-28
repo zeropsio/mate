@@ -5,6 +5,7 @@
  * - `PUT`, `DELETE /api/voice/key` (`HqVoiceKeyRequest`) keeps or forgets the person's own key,
  *   `GET` says whether there is one (`HqVoiceOwnKey`), for their page in another organization;
  *   `/api/org/voice-key` (`HqVoiceSharedKeyRequest`) the organization's, for its Owners and Admins.
+ *   `DELETE` names the key by its `setAt`, so one that comes again removes no newer key.
  * - `POST /api/voice/calls` (`HqVoiceCallRequest` → `HqVoiceCallOpened`) opens a call with the
  *   session the Mate built; `POST /api/voice/calls/:id/report` (`HqVoiceCallReport`) says it goes on
  *   and, with a trace, how it ended.

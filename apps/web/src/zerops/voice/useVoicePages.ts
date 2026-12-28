@@ -103,6 +103,7 @@ export function useOrganizationVoice() {
   const { read } = useMonthRead(at !== null && at.standing.shared !== null);
   return {
     standing: at?.standing ?? null,
+    shared: at?.voice.shared ?? null,
     presses,
     month: monthLine(read),
     waiting: items.flatMap((item) =>

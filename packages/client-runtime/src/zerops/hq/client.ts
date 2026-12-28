@@ -1388,10 +1388,12 @@ export interface HqApi {
   readonly setBellMate: (projectId: string, rings: boolean) => Promise<void>;
   /** Keeps the person's own OpenAI key and what they speak, once OpenAI took it (`PUT /api/voice/key`). */
   readonly keepVoiceKey: (request: HqVoiceKeyRequest) => Promise<void>;
-  readonly removeVoiceKey: () => Promise<void>;
+  /** Removes the own key set at `setAt`, as `HqVoice` says it; a newer one stays. */
+  readonly removeVoiceKey: (setAt: string) => Promise<void>;
   /** The organization's key, for its Owners and Admins (`PUT /api/org/voice-key`). */
   readonly keepSharedVoiceKey: (request: HqVoiceSharedKeyRequest) => Promise<void>;
-  readonly removeSharedVoiceKey: () => Promise<void>;
+  /** The same of the organization's key. */
+  readonly removeSharedVoiceKey: (setAt: string) => Promise<void>;
   /** Asks OpenAI again about the key the person calls on (`POST /api/voice/check`). */
   readonly checkVoiceKey: () => Promise<void>;
   /** The same about the organization's key, for its Owners and Admins (`POST /api/org/voice-key/check`). */
@@ -3626,8 +3628,12 @@ export function makeHqApi(input: {
         true,
       );
     },
-    removeVoiceKey: async () => {
-      await authorized("/api/voice/key", { method: "DELETE" }, true);
+    removeVoiceKey: async (setAt) => {
+      await authorized(
+        `/api/voice/key?setAt=${encodeURIComponent(setAt)}`,
+        { method: "DELETE" },
+        true,
+      );
     },
     keepSharedVoiceKey: async (request) => {
       await authorized(
@@ -3636,8 +3642,12 @@ export function makeHqApi(input: {
         true,
       );
     },
-    removeSharedVoiceKey: async () => {
-      await authorized("/api/org/voice-key", { method: "DELETE" }, true);
+    removeSharedVoiceKey: async (setAt) => {
+      await authorized(
+        `/api/org/voice-key?setAt=${encodeURIComponent(setAt)}`,
+        { method: "DELETE" },
+        true,
+      );
     },
     checkVoiceKey: async () => {
       await authorized("/api/voice/check", { method: "POST" }, true);
