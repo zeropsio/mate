@@ -230,7 +230,7 @@ export interface TurnDesignFolders {
   readonly wrote: ReadonlyArray<string>;
   /** Every design its calls name, read or written. */
   readonly named: ReadonlyArray<string>;
-  /** Words sent from this window began a run at work, or went into one: the turn is this window's. */
+  /** Words sent from this window began its turn, or went into it: the turn is this window's. */
   readonly sentHere: boolean;
 }
 
@@ -240,7 +240,8 @@ const NO_FOLDERS: TurnDesignFolders = { wrote: [], named: [], sentHere: false };
  * The designs the conversation's own turn works in now, by their `design/<name>` folders: what the
  * calls of its running turn and of the subagents still at work name, and of those what they write
  * (an edit's files, or what the Mate saw its runs at work draw, `RunSummary.drew`: a command's
- * write too). A crewmate or another conversation is not this turn: their designs are not here.
+ * write too); the last run sent from this window counts after it ended, until the next run. A
+ * crewmate or another conversation is not this turn: their designs are not here.
  */
 export const turnDesignFolders: Projection<TurnDesignFoldersKey, TurnDesignFolders> = {
   name: "turnDesignFolders",
@@ -254,29 +255,39 @@ export const turnDesignFolders: Projection<TurnDesignFoldersKey, TurnDesignFolde
       const item = read.fact("mateEngineItem", itemId);
       if (item.kind === "known") all.push(item.value);
     }
-    const runs = runsAtWork(row.value.activeRunId, all);
-    const named = new Set<string>();
-    const wrote = new Set<string>();
-    /** The person's words each run at work answers. */
-    const asked = new Set<string>();
-    for (const runId of runs) {
-      const run = read.fact("mateEngineRun", engineFactId(environmentId, runId));
-      if (run.kind !== "known") continue;
-      if (run.value.trigger.kind === "person") asked.add(run.value.trigger.itemId);
-      for (const drawn of run.value.summary.drew ?? []) wrote.add(`design/${drawn.design}`);
-    }
-    const sentHere = [
-      ...read.index("operations", sentWordsKey(environmentId, conversationId)),
-    ].some((requestId) => {
+    /** The runs and the person's words this window's sends were answered with. */
+    const sentRuns = new Set<string>();
+    const sentWords = new Set<string>();
+    for (const requestId of read.index("operations", sentWordsKey(environmentId, conversationId))) {
       const record = read.operation(requestId);
       const sent =
         operationResult(record, "mate-engine-send") ?? operationResult(record, "mate-engine-steer");
+      if (sent?.runId !== undefined) sentRuns.add(sent.runId);
+      if (sent?.itemId !== undefined) sentWords.add(sent.itemId);
+    }
+    const sentFrom = (runId: string) => {
+      if (sentRuns.has(runId)) return true;
+      const run = read.fact("mateEngineRun", engineFactId(environmentId, runId));
       return (
-        sent !== undefined &&
-        ((sent.runId !== undefined && runs.has(sent.runId)) ||
-          (sent.itemId !== undefined && asked.has(sent.itemId)))
+        run.kind === "known" &&
+        run.value.trigger.kind === "person" &&
+        sentWords.has(run.value.trigger.itemId)
       );
-    });
+    };
+    const working = runsAtWork(row.value.activeRunId, all);
+    // The last run sent from here is its turn after it ended too, until the next one: a quick
+    // turn ends before its window lists what it made.
+    const runs = new Set(working);
+    const latest = row.value.latestRun?.id ?? null;
+    if (latest !== null && !working.has(latest) && sentFrom(latest)) runs.add(latest);
+    const sentHere = [...runs].some(sentFrom);
+    const named = new Set<string>();
+    const wrote = new Set<string>();
+    for (const runId of runs) {
+      const run = read.fact("mateEngineRun", engineFactId(environmentId, runId));
+      if (run.kind !== "known") continue;
+      for (const drawn of run.value.summary.drew ?? []) wrote.add(`design/${drawn.design}`);
+    }
     for (const item of all) {
       if (item.kind !== "call" || item.runId === null || !runs.has(item.runId)) continue;
       for (const changed of extractChangedFiles({ data: item.shows ?? null }))

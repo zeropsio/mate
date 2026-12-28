@@ -1,13 +1,19 @@
 import { expect, it } from "vite-plus/test";
 import { RunId } from "@t3tools/contracts";
-import { callItem, engineRow, personItem, workItem } from "../__fixtures__/mateEngine.ts";
+import {
+  callItem,
+  engineRow,
+  engineRun,
+  personItem,
+  workItem,
+} from "../__fixtures__/mateEngine.ts";
 import { engineConversationScopes, engineFactId, engineRowsScope } from "../families/mateEngine.ts";
 import { emptyAccount, type AccountState } from "../model.ts";
 import { reduceAccount, type AccountInput, type Row } from "../reducer.ts";
 import { readsOfState } from "../store.ts";
 import { recordedMateFace } from "../../zerops/mateTints.ts";
 import { designScreenInCopy, designScreenOf, designWriters } from "../../zerops/designHands.ts";
-import { mateDesignHands } from "./mateDesignHands.ts";
+import { mateDesignHands, turnDesignFolders } from "./mateDesignHands.ts";
 
 const ENV = "env-ada";
 const revision = { kind: "mate-conversation", environmentId: ENV, epoch: 1, seq: 1 } as const;
@@ -387,4 +393,78 @@ it("PJ-DESIGNWRITESNOW: A running turn whose call the Mate says writes in the de
       ({ writer, screen, writing }) => ({ writer, screen, writing }),
     ),
   ).toEqual([{ writer: "", screen: null, writing: true }]);
+});
+
+// witness: packages/client-runtime/src/data/projections/mateDesignHands.ts | if (latest !== null && !working.has(latest) && sentFrom(latest)) runs.add(latest); → if (false) runs.add(latest);
+it("PJ-ENDEDHERE: The designs a run sent from this window drew stay its conversation's turn's after that run ended, until its next run; a run another window sent counts only while it works; breaks: a quick turn writes a new design and ends before its window lists it, and the design never opens", () => {
+  const ended = (sentHere: boolean) => {
+    const state = held([
+      {
+        family: "mateEngineRow",
+        id: engineFactId(ENV, "mine"),
+        value: {
+          ...engineRow(ENV, "mine", {
+            latestRun: { id: RunId.make("mine/r/1"), end: { kind: "completed" }, endedAt: 2 },
+          }),
+          environmentId: ENV,
+        },
+        revision,
+      },
+      {
+        family: "mateEngineRun",
+        id: engineFactId(ENV, "mine/r/1"),
+        value: {
+          ...engineRun("mine", 1, {
+            summary: {
+              items: 1,
+              calls: {},
+              answerItemId: null,
+              lastItemSeq: null,
+              drew: [{ design: "cloud-lodge", file: "home.html", how: "added" }],
+            },
+          }),
+          environmentId: ENV,
+        },
+        revision,
+      },
+    ]);
+    if (!sentHere) return state;
+    const inputs: ReadonlyArray<AccountInput> = [
+      {
+        kind: "operation-recorded",
+        requestId: "send-1",
+        intent: {
+          kind: "mate-engine-send",
+          environmentId: ENV,
+          conversationId: "mine",
+          text: "Make a new design called Cloud Lodge",
+          pictures: 0,
+        },
+      },
+      {
+        kind: "operation-receipt",
+        receipt: {
+          requestId: "send-1",
+          operationId: "send-1",
+          executor: "mate",
+          affected: [],
+          handles: ["mine/r/1"],
+          acceptance: { kind: "accepted", result: { seq: 1, runId: "mine/r/1" } },
+          outcome: { kind: "succeeded", evidence: "The Mate's engine accepted it." },
+        },
+      },
+    ];
+    return inputs.reduce((now, input) => reduceAccount(now, input).state, state);
+  };
+  const key = { environmentId: ENV, conversationId: "mine" };
+  expect(turnDesignFolders.derive(readsOfState(ended(true)), key)).toEqual({
+    wrote: ["design/cloud-lodge"],
+    named: ["design/cloud-lodge"],
+    sentHere: true,
+  });
+  expect(turnDesignFolders.derive(readsOfState(ended(false)), key)).toEqual({
+    wrote: [],
+    named: [],
+    sentHere: false,
+  });
 });
