@@ -1987,7 +1987,8 @@ export function madeOn(
  * step of its file taken in after `cut`, every step not saved yet (`open`), and every step an
  * undo among those names, is later in the order; one taken in late but early in the order holds the
  * file's later steps until it goes itself, an unsaved one until it is saved. Its makes and drops,
- * and the undos naming them, always stay.
+ * and the undos naming them, always stay, and with a kept making whatever keeps it taken back
+ * (`takingBackOf`) and every undo of a step kept.
  */
 export function keptAfter<T extends { readonly step: OpStep; readonly at: number }>(
   log: ReadonlyArray<T>,
@@ -2030,10 +2031,31 @@ export function keptAfter<T extends { readonly step: OpStep; readonly at: number
         grew = true;
       }
   }
-  return log.filter(({ step }) => {
-    const first = from.get(step.file);
-    return lives.has(stepKey(step)) || (first !== undefined && !later(first, step));
-  });
+  const keys = new Set(
+    log.flatMap(({ step }) => {
+      const first = from.get(step.file);
+      return lives.has(stepKey(step)) || (first !== undefined && !later(first, step))
+        ? [stepKey(step)]
+        : [];
+    }),
+  );
+  // A taking back is decided by its whole story (`takingBackOf`): what keeps a kept making stays
+  // with it, and so does every undo of a step kept, until nothing more comes.
+  const holding = takingBackOf([...log.map(({ step }) => step), ...open]);
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const { step } of log) {
+      const key = stepKey(step);
+      if (keys.has(key)) continue;
+      const holds = [...(holding.get(key) ?? [])].some((making) => keys.has(making));
+      const undoes = step.ops.some((op) => op.op === "undo" && keys.has(stepKey(op.of)));
+      if (holds || undoes) {
+        keys.add(key);
+        grew = true;
+      }
+    }
+  }
+  return log.filter(({ step }) => keys.has(stepKey(step)));
 }
 
 /**
@@ -3577,6 +3599,98 @@ export type OpHolds = ReadonlyMap<string, ReadonlyMap<string, number>>;
 
 /** The ids an op needs standing: its element, and where it puts a piece. */
 /** Every id an op names: what it changes, where it puts it and what it takes along. */
+/**
+ * The steps a taking back is decided by (SAVES-OPS §3, `heldOf`): of every step an undo names, by
+ * its key, every later step that works on what it made or in it, at any depth, or, where it made a
+ * page, any later step on that page. Whether the thing stands, and whose work keeps it, is read
+ * from these: whatever keeps a step taken back keeps them whole with it (a save's fold, `knownFor`;
+ * a shortened log, `keptAfter`). The one rule; nobody works it out again.
+ */
+export function takingBackOf(
+  steps: ReadonlyArray<OpStep>,
+): ReadonlyMap<string, ReadonlySet<string>> {
+  const holds = new Map<string, Set<string>>();
+  const named = new Set<string>();
+  for (const step of steps)
+    for (const op of step.ops) if (op.op === "undo") named.add(stepKey(op.of));
+  if (named.size === 0) return holds;
+  const taken = new Map<string, Array<OpStep>>();
+  const pages = new Map<string, Array<OpStep>>();
+  // Where each thing was last put in or moved to; a thing inside a piece put in stands in that
+  // piece (its id counts on from the piece's, `nextOf`), whose insert is the step's of the same key.
+  const parentOf = new Map<Id, { readonly parent: Id; readonly stamp: Stamp }>();
+  const pieces = new Map<string, Array<readonly [number, Id]>>();
+  const place = (id: Id, parent: Id, stamp: Stamp) => {
+    if (!later(parentOf.get(id)?.stamp ?? NEVER, stamp)) parentOf.set(id, { parent, stamp });
+  };
+  for (const step of steps) {
+    const key = stepKey(step);
+    if (named.has(key)) {
+      const made = taken.get(key) ?? [];
+      made.push(step);
+      taken.set(key, made);
+      if (step.ops.some((op) => op.op === "make")) {
+        const on = pages.get(step.file) ?? [];
+        on.push(step);
+        pages.set(step.file, on);
+      }
+    }
+    for (const op of step.ops)
+      if (op.op === "insert") {
+        place(op.id, op.parent, step);
+        const at = /:(\d+)$/u.exec(op.id);
+        if (at !== null) pieces.set(key, [...(pieces.get(key) ?? []), [Number(at[1]), op.id]]);
+      } else if (op.op === "move" || op.op === "restore") place(op.id, op.parent, step);
+  }
+  const holderOf = (id: Id): Id | undefined => {
+    const placed = parentOf.get(id)?.parent;
+    if (placed !== undefined || !id.startsWith("s:")) return placed;
+    const at = /:(\d+)$/u.exec(id);
+    if (at === null) return undefined;
+    const n = Number(at[1]);
+    let piece: Id | undefined;
+    let from = -1;
+    for (const [start, root] of pieces.get(stepKey(stampOf(id))) ?? [])
+      if (start < n && start > from) [piece, from] = [root, start];
+    return piece;
+  };
+  // By each thing, the taken-back makings of it and of what it stands in, up to the page.
+  const makings = new Map<Id, ReadonlyArray<OpStep>>();
+  const makingsOf = (id: Id, seen: Set<Id> = new Set()): ReadonlyArray<OpStep> => {
+    const known = makings.get(id);
+    if (known !== undefined) return known;
+    if (seen.has(id)) return [];
+    seen.add(id);
+    const above = holderOf(id);
+    const own = id.startsWith("s:") ? (taken.get(stepKey(stampOf(id))) ?? []) : [];
+    const up = above === undefined ? [] : makingsOf(above, seen);
+    const all = up.length === 0 ? own : own.length === 0 ? up : [...own, ...up];
+    makings.set(id, all);
+    return all;
+  };
+  const hold = (work: OpStep, making: OpStep) => {
+    if (!later(work, making)) return;
+    const key = stepKey(work);
+    const set = holds.get(key) ?? new Set<string>();
+    set.add(stepKey(making));
+    holds.set(key, set);
+  };
+  for (const step of steps)
+    for (const op of step.ops) {
+      if (op.op === "undo") continue;
+      // Work on a page made: any step on it but its makes and drops.
+      const onPage = op.op !== "drop" && op.op !== "make";
+      if (onPage) for (const making of pages.get(step.file) ?? []) hold(step, making);
+      for (const first of [
+        "id" in op && typeof op.id === "string" ? op.id : null,
+        "parent" in op && typeof op.parent === "string" ? op.parent : null,
+      ])
+        if (first !== null)
+          for (const making of makingsOf(first)) if (making.file === step.file) hold(step, making);
+    }
+  return holds;
+}
+
 const namedBy = (op: Op): ReadonlyArray<Id> => [
   ...("id" in op ? [op.id] : []),
   ...("parent" in op && typeof op.parent === "string" ? [op.parent] : []),
@@ -3594,8 +3708,9 @@ const VALUES = new Set(["style", "class", "attr"]);
  * fold starts from it; any other element's bytes come from an op (a draw's or a copy's html, what a
  * deletion kept, an earlier fold's piece, a make's text) as they were when it was made, so every
  * saved look on it is read. A look is also work: where an undo names the step that made a thing or
- * one it stands in, whether that step stands asks for it (`heldOf`), so it is read. A saved step a
- * fresh undo names, and what it names in turn, stays whole, with every look on what it names.
+ * one it stands in, or the make of its page, whether that step stands asks for it (`takingBackOf`),
+ * so it is read whole. A saved step a fresh undo names, and what it names in turn, stays whole, with
+ * every look on what it names.
  */
 export function knownFor(
   known: ReadonlyArray<OpStep>,
@@ -3611,21 +3726,14 @@ export function knownFor(
   // hold that make.
   const elsewhere = new Set<string>();
   const made = new Set<string>();
-  // A look is also work on a thing: whether a step some undo, known or fresh, names stands for
-  // somebody's later work on what it made or in it (`heldOf`). Every look on such a thing, or on one
-  // standing inside it at any depth, is read. (A page whose make an undo names is kept by any later
-  // step on it, and the fold of a file always has a fresh one there.)
-  const takenBack = byStamp<true>();
-  const parentOf = new Map<Id, Id>();
   for (const steps of [known, fresh])
     for (const step of steps)
       for (const op of step.ops)
-        if (op.op === "undo") takenBack.set(op.of, true);
-        else if (op.op === "insert" || op.op === "move" || op.op === "restore")
-          parentOf.set(op.id, op.parent);
-        else if (op.op === "drop" || (op.op === "make" && made.has(step.file)))
-          elsewhere.add(step.file);
+        if (op.op === "drop" || (op.op === "make" && made.has(step.file))) elsewhere.add(step.file);
         else if (op.op === "make") made.add(step.file);
+  // A look is also work: what keeps a thing or a page taken back by its maker (`takingBackOf`) is
+  // read whole.
+  const holding = takingBackOf([...known, ...fresh]);
   const reach = (step: OpStep) => {
     for (const op of step.ops) {
       if (op.op !== "undo") {
@@ -3645,19 +3753,6 @@ export function knownFor(
     for (const op of step.ops)
       if (op.op === "undo")
         for (const one of byKey.get(op.of)?.ops ?? []) for (const id of namedBy(one)) named.add(id);
-  const workedOn = new Map<Id, boolean>();
-  const worked = (id: Id): boolean => {
-    let is = workedOn.get(id);
-    if (is === undefined) {
-      is = takenBack.has(stampOf(id));
-      const parent = parentOf.get(id);
-      // Asked again inside a placing loop (a move into what it holds): not yet.
-      workedOn.set(id, is);
-      if (!is && parent !== undefined) is = worked(parent);
-      workedOn.set(id, is);
-    }
-    return is;
-  };
   // Per file, the ids of the project's page where the fold starts from it, else none.
   const pageIds = new Map<string, ReadonlySet<Id>>();
   const fromProject = (file: string, id: Id) => {
@@ -3669,11 +3764,10 @@ export function knownFor(
     return ids.has(id);
   };
   return known.flatMap((step) => {
-    if (whole.has(step)) return [step];
+    if (whole.has(step) || holding.has(stepKey(step))) return [step];
     const ops = step.ops.filter(
       (op) =>
-        !VALUES.has(op.op) ||
-        ("id" in op && (!fromProject(step.file, op.id) || named.has(op.id) || worked(op.id))),
+        !VALUES.has(op.op) || ("id" in op && (!fromProject(step.file, op.id) || named.has(op.id))),
     );
     return ops.length === step.ops.length ? [step] : ops.length === 0 ? [] : [{ ...step, ops }];
   });
