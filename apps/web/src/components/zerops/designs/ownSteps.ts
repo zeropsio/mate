@@ -160,6 +160,36 @@ export function stepsToFold(
     .toSorted((a, b) => a.clock - b.clock || (a.seat < b.seat ? -1 : 1));
 }
 
+/**
+ * Of others' steps heard, those drawn over a Mate's text, by stamp: one the text holds is in it
+ * already; a waiting step of a seat whose later step on the same value the text holds stays
+ * waiting, undrawn (drawn, it would stand over the newer value every Mate folds after it: a frame
+ * that carried it lost, the text holds the next). Its end (held, let go) is said as before.
+ */
+export function heardToDraw(
+  heard: ReadonlyArray<OpStep>,
+  holds: (step: OpStep) => boolean,
+): ReadonlyArray<OpStep> {
+  const valuesOf = (step: OpStep) =>
+    new Set(
+      step.ops.flatMap((op) => {
+        const key = valueKeyOf(op);
+        return key === null ? [] : [key];
+      }),
+    );
+  const heldLater = heard.filter(holds);
+  return heard.filter((step) => {
+    if (holds(step)) return false;
+    const values = valuesOf(step);
+    return !heldLater.some(
+      (one) =>
+        one.seat === step.seat &&
+        later(one, step) &&
+        [...valuesOf(one)].some((key) => values.has(key)),
+    );
+  });
+}
+
 /** A file as shown here: the Mate's (null: none) with `steps` put on it by every Mate's rules. */
 export function foldFile(
   file: string,

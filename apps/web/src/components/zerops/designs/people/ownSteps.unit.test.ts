@@ -18,7 +18,15 @@ import { closeAccountLifetime, openAccountLifetime } from "~/zerops/accountLifet
 import { accountUnsentSteps } from "~/zerops/designs/unsentSteps";
 
 import { createDesignSession, type DesignSessionStore } from "../designSession";
-import { followAcross, foldFile, joinedStep, runOn, stampKey, stepsToFold } from "../ownSteps";
+import {
+  followAcross,
+  foldFile,
+  heardToDraw,
+  joinedStep,
+  runOn,
+  stampKey,
+  stepsToFold,
+} from "../ownSteps";
 import type { DesignSource } from "../source";
 
 const HOME = "home.html";
@@ -1621,4 +1629,40 @@ it("PPL-READBEHINDTOLD: Ana recolours the heading and takes it back, her Mate an
   ana.getState().sync(source());
   expect(textOf(ana)).toBe(coloured.text);
   ana.getState().leave();
+});
+
+// witness: apps/web/src/components/zerops/designs/ownSteps.ts |     return !heldLater.some( →     return !heldLater.filter(() => false).some(
+it("PPL-HEARDBYSTAMP: A heard step of a seat waits undrawn where the Mate's text holds a later step of that seat on the same value, words or a colour; on another thing, or with the later step waiting too, it is drawn in order; breaks: Fern's canvas shows Ana's first keystroke over her second, which a frame lost at Fern's Mate left behind, and what Fern types on it drops Ana's last letter", () => {
+  const S = "id-Juno.a";
+  const words = (clock: number, id: string, to: string) => ({
+    seat: S,
+    clock,
+    file: HOME,
+    ops: [{ op: "runs" as const, id, to: [to], from: ["Hello"] }],
+  });
+  const colour = (clock: number, id: string, to: string) => ({
+    seat: S,
+    clock,
+    file: HOME,
+    ops: [
+      {
+        op: "style" as const,
+        id,
+        prop: "background-color",
+        to,
+        from: null,
+        add: [`bg-[${to}]`],
+        drop: [],
+      },
+    ],
+  });
+  const held = (clock: number) => (step: { readonly clock: number }) => step.clock === clock;
+  const clocks = (steps: ReadonlyArray<{ readonly clock: number }>) =>
+    steps.map((step) => step.clock);
+  expect([
+    clocks(heardToDraw([words(26, "c:1", "t29x"), words(27, "c:1", "t29xx")], held(27))),
+    clocks(heardToDraw([colour(26, "c:1", "#111111"), colour(27, "c:1", "#222222")], held(27))),
+    clocks(heardToDraw([words(26, "c:1", "t29x"), words(27, "c:2", "t29xx")], held(27))),
+    clocks(heardToDraw([words(26, "c:1", "t29x"), words(27, "c:1", "t29xx")], () => false)),
+  ]).toEqual([[], [], [26], [26, 27]]);
 });

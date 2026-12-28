@@ -130,6 +130,7 @@ import {
   stepsToFold,
   type PendingStep,
   type StepStamp,
+  heardToDraw,
 } from "./ownSteps";
 
 // ── Shape ──────────────────────────────────────────────────────────────────────────────────────
@@ -2322,9 +2323,13 @@ export function createDesignSession(
       }
       // What the Mate knows of a heard step it no longer shows (the file it was on went, and a
       // file now stands under that name) is only at hand: the Mate's file stands.
+      const drawn = new Set(heardToDraw(others, holds));
       return stepsToFold(
         file,
-        [...all, ...others.filter((step) => !knownToMate(step))].filter((step) => !holds(step)),
+        [
+          ...all.filter((step) => !holds(step)),
+          ...others.filter((step) => drawn.has(step) && !knownToMate(step)),
+        ],
         atHand,
       );
     };
