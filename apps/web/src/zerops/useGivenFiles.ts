@@ -6,7 +6,7 @@
  */
 import { RegistryContext } from "@effect/atom-react";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
-import { useContext, useEffect } from "react";
+import { useCallback, useContext, useEffect, useEffectEvent, useRef } from "react";
 
 import { takeGivenFiles, useSharedFiles } from "../sharedFiles";
 import { readThreadShells } from "../state/entities";
@@ -30,7 +30,30 @@ export function useGivenFiles(
       registry.get(hqMainChatsAtom)[projectId]?.chat,
     );
     if (main !== null && main.threadId !== threadId) return;
-    // A panel over the conversation stays: what is being written in it is kept nowhere else.
     land(takeGivenFiles(projectId));
   });
+}
+
+/**
+ * What stands open over a message folds as shared files land in it, so they are seen; written in
+ * since it opened, it stays, as its words are kept nowhere else. It takes the returned `onInput`.
+ */
+export function useFoldsForFiles(open: boolean, fold: () => void): () => void {
+  const written = useRef(false);
+  const landed = useEffectEvent(() => {
+    if (open && !written.current) fold();
+  });
+  useEffect(() => {
+    written.current = false;
+  }, [open]);
+  useEffect(
+    () =>
+      useSharedFiles.subscribe((now, before) => {
+        if (now.landed > before.landed) landed();
+      }),
+    [],
+  );
+  return useCallback(() => {
+    written.current = true;
+  }, []);
 }

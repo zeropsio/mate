@@ -68,6 +68,7 @@ import { MateFace, type MateFaceProps } from "~/components/zerops/primitives";
 import type { MateFaceCue } from "~/zerops/mateMoments.logic";
 import { useMediaQuery } from "~/hooks/useMediaQuery";
 import { cn } from "~/lib/utils";
+import { useFoldsForFiles } from "~/zerops/useGivenFiles";
 
 import { RELEASE_MARK } from "./releaseMark";
 import { tasksPanelView } from "./tasksPanel.logic";
@@ -239,6 +240,7 @@ function PlaceMenu({
   const phone = useMediaQuery("max-sm");
   const [shown, setShown] = useState(open);
   const close = () => setShown(false);
+  useFoldsForFiles(shown, close);
   if (menu === null && panelMenu === null)
     return (
       <span aria-current="page" aria-label={label} className="flex min-w-0">
@@ -553,6 +555,11 @@ export function AppBarView({
   const [tasksFrom, setTasksFrom] = useState<HTMLElement | null>(null);
   const [crewsOpen, setCrewsOpen] = useState(open === "crew");
   const closeCrews = useCallback(() => setCrewsOpen(false), []);
+  // Its tasks' New task dialog is written in too: a portal's input reaches the bar all the same.
+  const onInput = useFoldsForFiles(tasksOpen || crewsOpen, () => {
+    setTasksOpen(false);
+    setCrewsOpen(false);
+  });
   const crews = bar.crew;
   const onProjectPlace = here === "project";
   // Only a bar that draws the Mate's tasks takes the ask: off its conversation it waits for that bar.
@@ -696,6 +703,7 @@ export function AppBarView({
       <div
         className="@container/app-bar flex min-w-0 flex-1 items-center justify-between gap-3"
         data-app-bar=""
+        onInput={onInput}
       >
         <PlaceSwitch label={mate === null ? "Project" : "Project and Mate"} name="app-bar">
           {project === null ? null : (

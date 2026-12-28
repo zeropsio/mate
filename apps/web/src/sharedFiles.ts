@@ -24,9 +24,11 @@ interface SharedFilesState {
     readonly projectId: string;
     readonly files: ReadonlyArray<File>;
   }>;
+  /** How many times a composer took them: what stands open over it folds (`useFoldsForFiles`). */
+  readonly landed: number;
 }
 
-const NONE: SharedFilesState = { waiting: null, given: [] };
+const NONE: SharedFilesState = { waiting: null, given: [], landed: 0 };
 
 export const useSharedFiles = create<SharedFilesState>(() => NONE);
 
@@ -113,8 +115,11 @@ export function giveWaitingFiles(projectId: string): void {
 
 /** What waits for this Mate's composer, handed over once. */
 export function takeGivenFiles(projectId: string): ReadonlyArray<File> {
-  const { given } = useSharedFiles.getState();
-  useSharedFiles.setState({ given: given.filter((one) => one.projectId !== projectId) });
+  const { given, landed } = useSharedFiles.getState();
+  useSharedFiles.setState({
+    given: given.filter((one) => one.projectId !== projectId),
+    landed: landed + 1,
+  });
   return given.flatMap((one) => (one.projectId === projectId ? one.files : []));
 }
 
