@@ -117,7 +117,7 @@ const writerRules = (
     "",
     `- Your copy is branch ${lane.branch}, checked out at ${lane.mountDir}/.`,
     `- Where the project guidance says ${lane.mountRoot}/, use ${lane.mountDir}/. Write and edit code only there.`,
-    `- A design of the project is drawn in ${drawing.designs}/<name>/, never in your copy: read ${drawing.guide} before you draw, and write its files with your file tools. It saves by itself.`,
+    `- A design of the project is drawn in your own copy of it, the folder your message names, or in ${drawing.designs}/<name>/ for one nobody named yet; never in your copy of the code. Read ${drawing.guide} before you draw, and write its files with your file tools. It saves by itself.`,
     `- Run commands as zcp run ${lane.host} <command>, a shell line as zcp run ${lane.host} sh -c '<line>'; never with plain ssh. They already run in your copy: name its files by their path inside it (src/index.ts), never by an absolute path, and leave out any cd.`,
     `- A command stops after ${CREW_PAYLOAD_TIMEOUT_SECONDS / 60} minutes. Run a server or anything longer in the background, its output in a file under /tmp, and note its PID: zcp run ${lane.host} sh -c 'nohup <command> > /tmp/<name>.log 2>&1 < /dev/null & echo $!'. Look in on it in later commands, waiting at most five minutes in each: zcp run ${lane.host} sh -c 'timeout 300 sh -c "while kill -0 <pid> 2>/dev/null; do sleep 5; done"; tail -n 40 /tmp/<name>.log'.`,
     "- Stop a process only by the PID you noted (kill <pid>), never by a pattern with pkill, killall or kill $(pgrep …): a pattern also matches the shell your command runs in, and other people's processes on a shared service.",

@@ -195,6 +195,7 @@ export const makeEngineCrewDirectory = (inputs: EngineCrewDirectoryInputs) => {
             handle: member.handle,
             kind: "writer",
             lane,
+            conversation: member.conversationId,
             ...(member.crewPort === null ? {} : { crewPort: member.crewPort }),
             ...(member.pool === null ? {} : { container: member.container || null }),
             env: spec.env,
