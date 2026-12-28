@@ -27,8 +27,9 @@ export function ComposerAddMenu({
           <Button
             aria-label="Add files or a secret"
             data-chat-composer-add=""
-            // The caret stays where it was in the text.
-            onPointerDown={(event) => event.preventDefault()}
+            // The caret stays where it was in the text. Never on `pointerdown`, as the plain presses
+            // beside it do: that takes the `mousedown` with it, which is what opens a menu.
+            onMouseDown={(event) => event.preventDefault()}
             ref={ref}
             size="icon-sm"
             type="button"
