@@ -19,6 +19,7 @@ import {
   levelIn,
   makeLevel,
   ranIn,
+  saidYes,
   takeChosen,
 } from "./level.ts";
 import { writeSettings } from "./settings.ts";
@@ -304,19 +305,21 @@ it("YC-FILESREACH: A file from elsewhere on the computer comes only with the per
   expect(await reached(folder, file, "full")).toBe(file);
 });
 
-// witness: apps/server/src/zerops/computer/host/level.ts | level.now() !== "files" && (chosen?.apps ?? before); → (chosen?.apps ?? before);
-it("YC-CHOICETAKEN: What the person chose at the computer is there after the start that takes it, from whatever was allowed before, and apps never without programs; breaks: a Mate that may only exchange files still sees the screen, or an old yes to apps comes back unasked", () => {
+// witness: apps/server/src/zerops/computer/host/level.ts | chosen.level === "programs" ? { ...chosen, yes } : chosen; → ({ ...chosen, yes });
+it("YC-CHOICETAKEN: What the person chose at the computer is there after the start that takes it, from whatever was allowed before, and apps never without programs; breaks: a Mate that may only exchange files still sees the screen, an old yes to apps comes back unasked, or a person who allowed only files is told that the disk is full", () => {
   const starts = (["before", "files", "programs"] as const).flatMap((was) =>
     [false, true].map((apps) => ({ was, apps })),
   );
   const chosen = [
     [{ level: "files", apps: false }, "files", false],
-    [{ level: "programs", apps: false, yes }, "programs", false],
-    [{ level: "programs", apps: true, yes }, "programs", true],
+    [{ level: "programs", apps: false }, "programs", false],
+    [{ level: "programs", apps: true }, "programs", true],
   ] as const;
   for (const { was, apps } of starts) {
-    for (const [choice, level, sees] of chosen) {
+    for (const [asked, level, sees] of chosen) {
       const root = newFolder();
+      // Return is pressed for each of them.
+      const choice = saidYes(asked, yes);
       if (was === "before") writeSettings(root, settings);
       else asks(root);
       if (was === "programs") keepYes(root, { by: "eva", at: 0 });

@@ -134,6 +134,9 @@ export interface Chosen {
   /** Said with Return just now; absent where nothing more was chosen than before. */
   readonly yes?: Yes;
 }
+/** What was chosen, with the yes just said in the terminal: only programs take one, less needs none. */
+export const saidYes = (chosen: Chosen, yes: Yes): Chosen =>
+  chosen.level === "programs" ? { ...chosen, yes } : chosen;
 const chosenFile = (root: string) => NodePath.join(root, "chosen.json");
 
 export const leaveChosen = (root: string, chosen: Chosen): void => {

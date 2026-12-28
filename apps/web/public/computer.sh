@@ -6,7 +6,7 @@
 # It starts the connector, which asks your Mate to let this computer in: Mate shows it with the same code
 # as here, and you press Connect there. The connector carries its own way into your project, so nothing
 # else is installed and this computer's network stays as it is. With "files" your Mate can only exchange
-# files with this computer, in one folder. Anything more asks you here first and waits for Return; it is no
+# files with this computer, in one folder. What you allow is said here last, before Return connects it; it is no
 # lock on your files or accounts, so allow it only to a Mate you trust.
 set -eu
 

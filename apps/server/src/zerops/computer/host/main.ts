@@ -71,6 +71,7 @@ import {
   makeLevel,
   noteRan,
   ranIn,
+  saidYes,
   takeChosen,
 } from "./level.ts";
 import { keepLink } from "./link.ts";
@@ -1143,7 +1144,7 @@ const connect = async (given: Connecting): Promise<void> => {
         stays,
         chosen:
           chosen &&
-          (answered === undefined ? chosen : { ...chosen, yes: { by: account, at: Date.now() } }),
+          (answered === undefined ? chosen : saidYes(chosen, { by: account, at: Date.now() })),
       },
     );
   }
