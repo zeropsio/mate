@@ -61,3 +61,12 @@ it("MN184: Chat can open a Draft HQ answers to this reader, while a named write 
   expect(turnChangeTarget(app, colleague, turn, "accept")).toBeUndefined();
   expect(turnChangeTarget(app, colleague, { ...turn, number: 8 }, "merge")).toEqual(target(8));
 });
+
+// witness: apps/web/src/components/zerops/BareChangeNumber.logic.ts | change.appId !== groupId → change.appId === groupId
+it("MN-OTHER-PROJECT: A bold action stays text when the turn names another application; breaks: after a Mate moves, Accept opens the new project's change with the same number.", () => {
+  const changes = indexChangeNumbers([navigationStandingLiteral(7, "Colours", L.newerWorkAuthor)]);
+  const turn = { number: 7, appId: "other" };
+  expect(turnChangeTarget(app, changes, turn, "accept")).toBeUndefined();
+  expect(turnChangeTarget(app, changes, { ...turn, appId: app }, "accept")).toEqual(target(7));
+  expect(turnChangeTarget(app, changes, { number: 7 }, "accept")).toEqual(target(7));
+});

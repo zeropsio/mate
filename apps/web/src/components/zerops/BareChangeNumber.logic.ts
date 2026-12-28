@@ -38,9 +38,10 @@ export const changeActionOf = (label: string): ChangeVerb | undefined =>
 export function turnChangeTarget(
   groupId: string,
   changes: ChangeNumbers,
-  change: { readonly number: number },
+  change: { readonly number: number; readonly appId?: string },
   verb: ChangeVerb,
 ): ChangeTarget | undefined {
+  if (change.appId !== undefined && change.appId !== groupId) return undefined;
   return changeReviewTarget(groupId, changes.get(String(change.number)), verb);
 }
 
