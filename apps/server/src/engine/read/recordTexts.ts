@@ -1,6 +1,7 @@
 import type { ConversationId } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
-import * as SqlClient from "effect/sql/SqlClient";
+
+import { ItemContents } from "../store/ItemContents.ts";
 
 /** One stored text of a conversation's record, and whether the chat draws it as words. */
 export interface RecordText {
@@ -26,32 +27,13 @@ export const readRecordTexts = Effect.fn("readRecordTexts")(function* (
   conversationId: ConversationId,
   needles: ReadonlyArray<string>,
 ) {
-  const sql = yield* SqlClient.SqlClient;
+  const itemContents = yield* ItemContents;
   const inner = [...new Set(needles)]
     .filter((needle) => needle !== "")
     .map((needle) => JSON.stringify(needle).slice(1, -1));
   if (inner.length === 0) return [] as ReadonlyArray<RecordText>;
   const raw = [...new Set(needles)].filter((needle) => needle !== "");
-  const rows = yield* sql<{
-    readonly text: string;
-    readonly words: number;
-    readonly plain: number;
-  }>`
-    SELECT body_json AS text, kind IN ('person', 'note') AS words, 0 AS plain FROM engine_item
-    WHERE engine_item.conversation_id = ${conversationId}
-      AND ${sql.or(inner.map((needle) => sql`instr(body_json, ${needle}) > 0`))}
-    UNION ALL
-    SELECT data_json AS text, 0 AS words, 0 AS plain FROM engine_item_data
-    WHERE conversation_id = ${conversationId} AND substr(data_json, 1, 11) <> '{"printed":'
-      AND ${sql.or(inner.map((needle) => sql`instr(data_json, ${needle}) > 0`))}
-    UNION ALL
-    SELECT engine_item_detail.body AS text, engine_item.kind IN ('person', 'note') AS words,
-      1 AS plain
-    FROM engine_item_detail JOIN engine_item
-      ON engine_item.item_id = engine_item_detail.item_id
-      AND engine_item.conversation_id = ${conversationId}
-    WHERE ${sql.or(raw.map((needle) => sql`instr(engine_item_detail.body, ${needle}) > 0`))}
-  `;
+  const rows = yield* itemContents.recordTexts(conversationId, inner, raw);
   return rows.map((row) => ({
     text: row.text,
     words: Number(row.words) === 1,

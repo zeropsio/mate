@@ -8,7 +8,7 @@ import { readRecordTexts } from "./recordTexts.ts";
 
 const mate = ConversationId.make("mate");
 
-// witness: apps/server/src/engine/read/recordTexts.ts | WHERE engine_item.conversation_id = ${conversationId} → WHERE 1 = 1
+// witness: apps/server/src/engine/store/ItemContents.ts | WHERE engine_item.conversation_id = ${conversationId} → WHERE 1 = 1
 it.effect(
   "RS-RECORD-TEXTS: What a reader asks to open is looked up in the texts of this conversation's record that hold its name as JSON stores it, its words (a person's message, a note, a long answer kept whole beside its preview) told from its rows (a call, its data), never in another conversation's; breaks: a Read-only watcher opens a picture only another conversation shows, or a file a call merely read counts as shown (Jan's re-audit L-1)",
   () =>
@@ -53,7 +53,7 @@ it.effect(
     }).pipe(Effect.provide(sqliteWithEngineTables)),
 );
 
-// witness: apps/server/src/engine/read/recordTexts.ts | substr(data_json, 1, 11) <> '{"printed":' → substr(data_json, 1, 11) <> '{"printed"'
+// witness: apps/server/src/engine/store/ItemContents.ts | substr(data_json, 1, 11) <> '{"printed":' → substr(data_json, 1, 11) <> '{"printed"'
 it.effect(
   "RS-RECORD-PRINTS: What a command printed is no text a reader of the conversation was shown; breaks: a Read-only watcher opens a picture of the container's files because a command listed or printed its path",
   () =>

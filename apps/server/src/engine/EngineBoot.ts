@@ -41,7 +41,6 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import type * as Scope from "effect/Scope";
-import * as SqlClient from "effect/sql/SqlClient";
 import { ConversationId, RunId, type BootId } from "@t3tools/contracts";
 
 import { Conversations } from "./Conversations.ts";
@@ -54,6 +53,7 @@ import { RestartEvidence } from "./ports.ts";
 import { bootFolds, type BootFolds, type FoldRead } from "./bootFolds.ts";
 import { ConversationRows } from "./store/ConversationRows.ts";
 import { Events } from "./store/Events.ts";
+import { ItemContents } from "./store/ItemContents.ts";
 import { EngineStore, EngineStoreError } from "./store/EngineStore.ts";
 import { TurnPump } from "./pump/TurnPump.ts";
 import { closeUnnamedStarts } from "./unnamedStarts.ts";
@@ -95,9 +95,9 @@ export const bootEngine = (bootId: BootId) =>
     const conversations = yield* Conversations;
     const store = yield* EngineStore;
     const restart = yield* RestartEvidence;
-    const sql = yield* SqlClient.SqlClient;
     const conversationStore = yield* ConversationRows;
     const eventStore = yield* Events;
+    const itemContents = yield* ItemContents;
     const facts = yield* restart.read;
     const bootAt = yield* Clock.currentTimeMillis;
     const worker = yield* makeEffectWorker(bootId);
@@ -112,13 +112,7 @@ export const bootEngine = (bootId: BootId) =>
       );
     // The end of a long answer the restart cut, from its whole text: its body holds 16 KiB.
     const lastWordsFor = (conversation: ConversationId) =>
-      sql<{ readonly run_id: string | null; readonly detail: string | null }>`
-        SELECT i.run_id, d.body AS detail FROM engine_item i
-        LEFT JOIN engine_item_detail d ON d.item_id = i.item_id
-        WHERE i.conversation_id = ${conversation} AND i.kind = 'note'
-          AND json_extract(i.by_json, '$.kind') = 'mate'
-        ORDER BY i.opened_seq DESC LIMIT 1
-      `.pipe(
+      itemContents.lastMateNote(conversation).pipe(
         Effect.map((rows) => {
           const row = rows[0];
           return row?.run_id == null || row.detail === null

@@ -44,6 +44,7 @@ const sentRunRecords = [
 ] as const;
 const sentRunCode = [
   "apps/server/src/engine/read/runState.ts",
+  "apps/server/src/engine/store/ItemContents.ts",
   "apps/server/src/engine/store/Requests.ts",
   "apps/server/src/engine/store/Runs.ts",
   "apps/server/src/engine/store/SentRuns.ts",

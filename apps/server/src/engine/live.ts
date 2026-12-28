@@ -19,7 +19,6 @@ import * as PubSub from "effect/PubSub";
 import * as Random from "effect/Random";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
-import * as SqlClient from "effect/sql/SqlClient";
 import {
   BootId,
   type CallRecord,
@@ -42,6 +41,7 @@ import {
 } from "./read/messageRuns.ts";
 import { engineRows, type EngineRows } from "./store/rows.ts";
 import { ConversationRows } from "./store/ConversationRows.ts";
+import { ItemContents, type CallDataRow } from "./store/ItemContents.ts";
 import { Requests } from "./store/Requests.ts";
 import { Runs, type RunEndRow } from "./store/Runs.ts";
 import { Wakes } from "./store/Wakes.ts";
@@ -112,13 +112,6 @@ const decodeFinishedCall = Schema.decodeUnknownEffect(
   ),
 );
 
-interface CallDataRow {
-  readonly item_id: string;
-  readonly data_json: string;
-  readonly at: number;
-  readonly body_json: string;
-}
-
 /** The run `runOf` found, the runs carrying a message's work on to it, and whether it awaits an answer. */
 interface FoundRun {
   readonly row: RunEndRow;
@@ -138,9 +131,9 @@ const makeLiveMateEngine = (options: LiveEngineOptions = {}) =>
     const live = yield* LiveBusModule.LiveBus;
     const usageFeed = yield* Effect.serviceOption(ProviderUsageFeed);
     const designWrites = yield* Effect.serviceOption(AgentDesignWrites);
-    const sql = yield* SqlClient.SqlClient;
     const stores = yield* engineRows;
     const conversationStore = yield* ConversationRows;
+    const itemContents = yield* ItemContents;
     const requestStore = yield* Requests;
     const runStore = yield* Runs;
     const outbox = yield* EffectOutboxModule.EffectOutbox;
@@ -305,18 +298,7 @@ const makeLiveMateEngine = (options: LiveEngineOptions = {}) =>
       );
 
     const finishedCalls: MateEngineService["finishedCalls"] = (naming) =>
-      // Only the records whose stored text holds the text, as JSON writes it: a scan of the bytes,
-      // never a parse of every record.
-      sql<{
-        readonly conversation_id: string;
-        readonly body_json: string;
-        readonly principal_json: string | null;
-      }>`
-        SELECT i.conversation_id, i.body_json, r.principal_json FROM engine_item i
-        LEFT JOIN engine_run r ON r.run_id = i.run_id
-        WHERE i.kind = 'call' AND instr(i.body_json, ${JSON.stringify(naming).slice(1, -1)}) > 0
-        ORDER BY i.at DESC, i.opened_seq DESC
-      `.pipe(
+      itemContents.callsNaming(naming).pipe(
         Effect.flatMap((rows) =>
           Effect.forEach(rows, (row) =>
             Effect.gen(function* () {
@@ -396,15 +378,7 @@ const makeLiveMateEngine = (options: LiveEngineOptions = {}) =>
         }
         const conversation = TurnPumpModule.conversationOfThread(call.providerThread);
         if (conversation === undefined) return undefined;
-        // Progress first goes onto the call while it runs; it is cleared (`null`) from the latest
-        // such call whatever its state, since the record may have closed it first.
-        const [open] = yield* sql<{ readonly item_id: string }>`
-          SELECT item_id FROM engine_item
-          WHERE conversation_id = ${conversation} AND kind = 'call'
-            ${progress === null ? sql`` : sql`AND state = 'open'`}
-            AND json_extract(body_json, '$.tool.name') = ${call.toolName}
-          ORDER BY opened_seq DESC LIMIT 1
-        `;
+        const [open] = yield* itemContents.latestToolCall(conversation, call, progress);
         if (open === undefined) return undefined;
         yield* live.progress(conversation, open.item_id, progress);
         return { conversationId: conversation, itemId: open.item_id };
@@ -433,24 +407,9 @@ const makeLiveMateEngine = (options: LiveEngineOptions = {}) =>
       }).pipe(Effect.orElseSucceed(() => undefined));
 
     const callData: MateEngineService["callData"] = (conversationId, find) =>
-      ("itemIds" in find
-        ? find.itemIds.length === 0
-          ? Effect.succeed<ReadonlyArray<CallDataRow>>([])
-          : sql<CallDataRow>`
-              SELECT d.item_id, d.data_json, d.at, i.body_json FROM engine_item_data d
-              JOIN engine_item i ON i.item_id = d.item_id
-              WHERE d.conversation_id = ${conversationId} AND ${sql.in("d.item_id", find.itemIds)}
-              ORDER BY i.opened_seq
-            `
-        : // Only the records whose stored text holds the text, as JSON writes it: a scan of
-          // the bytes, never a parse of every record.
-          sql<CallDataRow>`
-            SELECT d.item_id, d.data_json, d.at, i.body_json FROM engine_item_data d
-            JOIN engine_item i ON i.item_id = d.item_id
-            WHERE d.conversation_id = ${conversationId}
-              AND instr(d.data_json, ${JSON.stringify(find.naming).slice(1, -1)}) > 0
-            ORDER BY i.opened_seq
-          `
+      ("itemIds" in find && find.itemIds.length === 0
+        ? Effect.succeed<ReadonlyArray<CallDataRow>>([])
+        : itemContents.callData(conversationId, find)
       ).pipe(
         Effect.map((rows) =>
           rows.map((row) => {

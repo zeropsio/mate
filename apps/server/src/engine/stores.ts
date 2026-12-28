@@ -12,6 +12,7 @@ import * as EffectOutbox from "./outbox/EffectOutbox.ts";
 import * as ConversationRows from "./store/ConversationRows.ts";
 import * as EngineStore from "./store/EngineStore.ts";
 import * as Events from "./store/Events.ts";
+import * as ItemContents from "./store/ItemContents.ts";
 import * as Items from "./store/Items.ts";
 import * as Requests from "./store/Requests.ts";
 import * as Runs from "./store/Runs.ts";
@@ -25,6 +26,7 @@ export const onMigrated = Layer.mergeAll(EngineStore.layer, EffectOutbox.layer).
     Layer.mergeAll(
       ConversationRows.layer,
       Events.layer,
+      ItemContents.layer,
       Items.layer,
       Requests.layer,
       Runs.layer,

@@ -11,7 +11,6 @@ import * as SqlClient from "effect/sql/SqlClient";
 import {
   ENGINE_WIRE_BUDGETS,
   Item,
-  PAGE_HEIGHTS_KEPT,
   PAGE_WIDTH_MAX,
   PAGE_WIDTH_MIN,
   queuedBehind,
@@ -23,11 +22,13 @@ import {
   type RunId,
 } from "@t3tools/contracts";
 
+import { Transaction } from "../../persistence/Transaction.ts";
 import { ITEM_TEXT_LIMIT } from "../pump/toCore.ts";
 import { turnStateOf } from "../read/runState.ts";
-import { dropSentRunOfItem } from "../store/SentRuns.ts";
+import { SentRuns } from "../store/SentRuns.ts";
 import { ConversationRows } from "../store/ConversationRows.ts";
 import { Events } from "../store/Events.ts";
+import { ItemContents } from "../store/ItemContents.ts";
 import type { ItemRow } from "../store/Items.ts";
 import { Requests, type RequestRow } from "../store/Requests.ts";
 import { Runs, type WireRunRow } from "../store/Runs.ts";
@@ -204,8 +205,11 @@ export const makeRecords = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
   const conversationStore = yield* ConversationRows;
   const eventStore = yield* Events;
+  const itemContents = yield* ItemContents;
   const requestStore = yield* Requests;
   const runStore = yield* Runs;
+  const sentRuns = yield* SentRuns;
+  const transaction = yield* Transaction;
 
   /** The runs with what they hold counted, as their tallies were folded at commit. */
   const withSummaries = (rows: ReadonlyArray<WireRunRow>) =>
@@ -277,14 +281,7 @@ export const makeRecords = Effect.gen(function* () {
         item.kind === "call" && item.result?.page !== undefined ? [item.id as string] : [],
       );
       if (pages.length === 0) return decoded;
-      const rows = yield* sql<{
-        readonly item_id: string;
-        readonly width: number;
-        readonly height: number;
-      }>`
-        SELECT item_id, width, height FROM engine_page_height
-        WHERE ${sql.in("item_id", pages)} ORDER BY width
-      `;
+      const rows = yield* itemContents.pageHeights(pages);
       if (rows.length === 0) return decoded;
       return decoded.map((item): Item => {
         if (item.kind !== "call" || item.result?.page === undefined) return item;
@@ -308,9 +305,7 @@ export const makeRecords = Effect.gen(function* () {
         item.kind === "note" && item.text.length >= ITEM_TEXT_LIMIT ? [item.id as string] : [],
       );
       if (long.length === 0) return decoded;
-      const rows = yield* sql<{ readonly item_id: string; readonly body: string }>`
-        SELECT item_id, body FROM engine_item_detail WHERE ${sql.in("item_id", long)}
-      `;
+      const rows = yield* itemContents.noteDetails(long);
       if (rows.length === 0) return decoded;
       const whole = new Map(rows.map((row) => [row.item_id, row.body]));
       return decoded.map((item): Item => {
@@ -668,34 +663,17 @@ export const makeRecords = Effect.gen(function* () {
       height: number,
     ) =>
       Effect.gen(function* () {
-        const found = yield* sql<ItemRow>`
-          SELECT * FROM engine_item WHERE conversation_id = ${conversation} AND item_id = ${itemId}
-        `;
+        const found = yield* itemContents.itemForPageHeight(conversation, itemId);
         if (found[0] === undefined) return false;
         const item = yield* itemOfRow(found[0]);
         if (item.kind !== "call" || item.result?.page === undefined) return false;
         const at = Math.min(PAGE_WIDTH_MAX, Math.max(PAGE_WIDTH_MIN, Math.round(width)));
         const tall = Math.max(1, Math.round(height));
-        yield* sql`
-          INSERT INTO engine_page_height (conversation_id, item_id, width, height, at)
-          VALUES (${conversation}, ${itemId}, ${at}, ${tall}, (
-            SELECT COALESCE(MAX(at), 0) + 1 FROM engine_page_height
-            WHERE conversation_id = ${conversation} AND item_id = ${itemId}
-          ))
-          ON CONFLICT (conversation_id, item_id, width)
-          DO UPDATE SET height = excluded.height, at = excluded.at
-        `;
-        yield* sql`
-          DELETE FROM engine_page_height
-          WHERE conversation_id = ${conversation} AND item_id = ${itemId} AND width NOT IN (
-            SELECT width FROM engine_page_height
-            WHERE conversation_id = ${conversation} AND item_id = ${itemId}
-            ORDER BY at DESC LIMIT ${PAGE_HEIGHTS_KEPT}
-          )
-        `;
-        yield* dropSentRunOfItem(sql, itemId);
+        yield* itemContents.keepPageHeight(conversation, itemId, at, tall);
+        yield* itemContents.trimPageHeights(conversation, itemId);
+        yield* sentRuns.dropOfItem(itemId);
         return true;
-      }).pipe(sql.withTransaction),
+      }).pipe(transaction.run),
     pickGroups,
     windowsOf,
     /** Of these runs, the ones that ended. */
@@ -810,25 +788,14 @@ export const makeRecords = Effect.gen(function* () {
         switch (part) {
           case "text": {
             // A long message's whole is its detail (`withWholeNotes`).
-            const [row] = yield* sql<{
-              readonly kind: string;
-              readonly body_json: string;
-              readonly detail: string | null;
-            }>`
-              SELECT i.kind, i.body_json, d.body AS detail FROM engine_item i
-              LEFT JOIN engine_item_detail d ON d.item_id = i.item_id
-              WHERE i.conversation_id = ${conversation} AND i.item_id = ${itemId}
-            `;
+            const [row] = yield* itemContents.textPart(conversation, itemId);
             if (row?.kind === "note" && row.detail !== null) return row.detail;
             const body =
               row === undefined ? undefined : (parse(row.body_json) as { text?: unknown });
             return typeof body?.text === "string" ? body.text : undefined;
           }
           case "result": {
-            const [row] = yield* sql<{ readonly body_json: string }>`
-              SELECT body_json FROM engine_item
-              WHERE conversation_id = ${conversation} AND item_id = ${itemId}
-            `;
+            const [row] = yield* itemContents.resultBody(conversation, itemId);
             const body =
               row === undefined
                 ? undefined
@@ -838,10 +805,7 @@ export const makeRecords = Effect.gen(function* () {
               : undefined;
           }
           case "detail": {
-            const [row] = yield* sql<{ readonly body: string }>`
-              SELECT d.body FROM engine_item_detail d JOIN engine_item i ON i.item_id = d.item_id
-              WHERE i.conversation_id = ${conversation} AND d.item_id = ${itemId}
-            `;
+            const [row] = yield* itemContents.detail(conversation, itemId);
             return row?.body;
           }
           default:
