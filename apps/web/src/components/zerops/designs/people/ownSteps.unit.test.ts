@@ -1153,7 +1153,7 @@ it("PPL-UNDODRAG: ⌘Z and ⇧⌘Z while Ana holds a drag do nothing until she l
   expect(textOf(ana)).toContain("e11d48");
 });
 
-// witness: apps/web/src/components/zerops/designs/designSession.ts | ...chosenIdsOf(state.selection, takenFiles), → ...{},
+// witness: apps/web/src/components/zerops/designs/designSession.ts | ...chosenOnOf(state.selection), → ...{},
 it("PPL-CHOSENBYIDS: Ana picks two boxes, recolours them and takes it back; Ben deletes one and draws a new box where it stood; her redo picks the box of hers that stands, never his new one; breaks: the redo's choice lands on Ben's box, and her next press changes it", async () => {
   const box = (left: number) =>
     `<div class="absolute left-[${String(left)}px] top-6 size-10"></div>`;

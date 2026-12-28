@@ -1,6 +1,8 @@
 import { expect, it } from "vite-plus/test";
 
-import { listScreens, placesAfterMove, rowsAfterMove } from "./outline";
+import { readScreen } from "@t3tools/shared/design/tree";
+
+import { followIdentity, listScreens, placesAfterMove, rowsAfterMove } from "./outline";
 
 // witness: apps/web/src/components/zerops/designs/layers/outline.ts | files: placed.slice(from, to).toSorted((a, b) => places.get(a)!.x - places.get(b)!.x), → files: placed.slice(from, to),
 it("LYR-SCREEN-ORDER: The layers list a design's screens as the canvas is read, its rows from the top and each from the left by where the screens stand, a screen's versions under it and a phone's screen after its desktop's, a screen with no place last; breaks: the list runs by file name, so Cart stands before Home and nobody finds a screen where it is on the canvas", () => {
@@ -89,4 +91,23 @@ it("LYR-SCREEN-ROW: A screen that stands in a row and is dragged in the layers t
     "home.html": { at: 200, n: 4 },
   });
   expect(rowsAfterMove({ rows, flowing, moved: "home.html", before: "placed.html" })).toBeNull();
+});
+
+// witness: apps/web/src/components/zerops/designs/layers/outline.ts |   if (before !== null && byIds !== null) →   if (before !== null && byIds !== null && false)
+it("LYR-ROWBYID: Of three alike lines, Ana's row is the second, and Ben deletes the first: her row stays on her line; with her own line deleted, her row is on none; breaks: her row and the name she writes in it go to another alike line", () => {
+  const text = `<title>Home</title>\n<body>\n  <p>Same</p>\n  <p>Same</p>\n  <p>Same</p>\n</body>\n`;
+  const after = `<title>Home</title>\n<body>\n  <p>Same</p>\n  <p>Same</p>\n</body>\n`;
+  let counter = 0;
+  const next = () => (counter += 1);
+  const lines = (tree: ReturnType<typeof readScreen>) =>
+    [...tree.nodes.values()].filter((node) => node.tag === "p").map((node) => node.id);
+  const tree = readScreen(text);
+  const first = followIdentity(null, tree, text, ["a", "b", "c"], next);
+  const hers = first.uidOf.get(lines(tree)[1]!)!;
+  const wasFirstGone = followIdentity(first, readScreen(after), after, ["b", "c"], next);
+  const wasHersGone = followIdentity(first, readScreen(after), after, ["a", "c"], next);
+  expect([
+    lines(wasFirstGone.tree).indexOf(wasFirstGone.nodeOf.get(hers)!),
+    wasHersGone.nodeOf.get(hers) ?? "gone",
+  ]).toEqual([0, "gone"]);
 });

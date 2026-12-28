@@ -20,6 +20,8 @@ import { layerChildren, layerParent, type LayerListing } from "@t3tools/shared/d
 import { SET_TAG } from "@t3tools/shared/design/parts";
 import { followNodes } from "@t3tools/shared/design/tree";
 
+import { followByIds } from "../ownSteps";
+
 export const SCREEN_ROW = 44;
 export const ELEMENT_ROW = 28;
 /** An element's row under a finger: a whole target tall, so no row's press reaches into the next. */
@@ -72,25 +74,40 @@ export interface RowIdentity {
   readonly tree: ScreenTree;
   /** The file's text the tree was read from: a moved element is known again by its own source. */
   readonly text: string;
+  /** The file's element ids, where it has them: an element is known again by its id alone. */
+  readonly ids: ReadonlyArray<string> | undefined;
   readonly uidOf: ReadonlyMap<NodeId, number>;
   readonly nodeOf: ReadonlyMap<number, NodeId>;
 }
 
 /**
  * The identities in a screen's new text: an element found again keeps its number, a new one takes
- * the next. Found again means where it stood (`followNodes`, which reads the file in order), or,
- * for what that leaves over, the same source standing elsewhere: an element that was moved, with
- * all it holds. `next` hands out numbers, one counter for the whole list.
+ * the next. Found again means by its id where both texts have ids (`followByIds`): a row deleted is
+ * gone, never the next one alike. Without ids, where it stood (`followNodes`, which reads the file
+ * in order), or, for what that leaves over, the same source standing elsewhere: an element that
+ * was moved, with all it holds. `next` hands out numbers, one counter for the whole list.
  */
 export function followIdentity(
   before: RowIdentity | null,
   tree: ScreenTree,
   text: string,
+  ids: ReadonlyArray<string> | undefined,
   next: () => number,
 ): RowIdentity {
   if (before?.tree === tree) return before;
   const kept = new Map<NodeId, number>();
-  if (before !== null) {
+  const byIds =
+    before === null
+      ? null
+      : followByIds({ tree: before.tree, ids: before.ids }, { tree, ids }, [
+          ...before.uidOf.keys(),
+        ]);
+  if (before !== null && byIds !== null)
+    for (const [was, now] of byIds) {
+      const uid = before.uidOf.get(was);
+      if (uid !== undefined && !kept.has(now)) kept.set(now, uid);
+    }
+  else if (before !== null) {
     const followed = followNodes(before.tree, tree, [...before.uidOf.keys()]);
     const taken = new Set<number>();
     for (const [was, now] of followed) {
@@ -122,7 +139,7 @@ export function followIdentity(
     uidOf.set(id, uid);
     nodeOf.set(uid, id);
   }
-  return { tree, text, uidOf, nodeOf };
+  return { tree, text, ids, uidOf, nodeOf };
 }
 
 /**

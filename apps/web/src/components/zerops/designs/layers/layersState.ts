@@ -120,9 +120,9 @@ export function layersOf(session: DesignSessionStore): LayersStore {
     giveKeys: (keysTo) => set({ keysTo }),
     identity: (screen) => {
       const tree = session.getState().tree(screen);
-      const text = session.getState().files.get(screen)?.text;
-      if (tree === null || text === undefined) return null;
-      const now = followIdentity(identities.get(screen) ?? null, tree, text, next);
+      const file = session.getState().files.get(screen);
+      if (tree === null || file === undefined) return null;
+      const now = followIdentity(identities.get(screen) ?? null, tree, file.text, file.ids, next);
       identities.set(screen, now);
       return now;
     },

@@ -405,10 +405,10 @@ export interface DesignChange {
    */
   readonly chosen?: CanvasSelection;
   /**
-   * Those chosen elements by their ids (`chosen.nodes` in order; "body", or null where the page
-   * held no ids): taken back after others drew on the page, what is chosen follows them by id.
+   * The pages `chosen` was named in, as the canvas showed them: taken back after others drew on
+   * them, what is chosen follows its elements by their ids (`followChoice`).
    */
-  readonly chosenIds?: ReadonlyArray<string | null>;
+  readonly chosenOn?: ReadonlyMap<string, DesignText>;
   /**
    * The change it takes back or makes again, as it was first made: whose it was and when. The
    * history names a step by this on both sides of the present.
@@ -804,6 +804,8 @@ export interface DesignSessionState {
     string,
     {
       readonly selection: CanvasSelection;
+      /** The pages it was named in: closing chooses the same elements, whatever others drew. */
+      readonly files: ReadonlyMap<string, DesignText>;
       readonly view: CanvasView;
       readonly viewOwner: ViewOwner;
       /** The width the use gone from stands at: the card draws the component that wide. */
@@ -1589,6 +1591,19 @@ const standingHeight = (head: ScreenTree["head"], screen: string, measured: numb
   head.height ?? Math.max(measured, leastHeight(head, screen));
 
 /**
+ * Whether two texts of a page are one page: the same bytes with the same element ids. A line taken
+ * out and one alike put where it stood leaves the bytes as they were, never its ids.
+ */
+const samePage = (a: DesignText, b: DesignText): boolean =>
+  a === b ||
+  (a.text === b.text &&
+    (a.ids === b.ids ||
+      (a.ids !== undefined &&
+        b.ids !== undefined &&
+        a.ids.length === b.ids.length &&
+        a.ids.every((id, at) => b.ids![at] === id))));
+
+/**
  * `whole`: its first view, and the view that follows it, hold every screen however small.
  * `heights`: what its screens were last seen to measure, until each measures itself.
  */
@@ -1999,6 +2014,53 @@ export function createDesignSession(
     }
     const [first, ...also] = things;
     return { kind: "nodes", ...first!, ...(also.length > 0 ? { also } : {}) };
+  };
+
+  /**
+   * A choice named in the pages `was` held, in the pages `now` holds: each element followed by its
+   * id where both pages have ids (`followAcross`), on the page in hand and on every page chosen
+   * with it, what went left out; the page in hand gone, the next page chosen is in hand. The one
+   * way a held choice comes to the page as it stands: what others put in or took out before it
+   * moves nothing. Unchanged, the same choice.
+   */
+  const followChoice = (
+    selection: CanvasSelection,
+    was: ReadonlyMap<string, DesignText>,
+    now: ReadonlyMap<string, DesignText>,
+  ): CanvasSelection => {
+    if (selection.kind !== "nodes") return selection;
+    let moved = false;
+    const pages = [
+      { screen: selection.screen, nodes: selection.nodes },
+      ...(selection.also ?? []),
+    ].flatMap((page): ReadonlyArray<ChosenOnPage> => {
+      const [before, after] = [was.get(page.screen), now.get(page.screen)];
+      if (after === undefined) {
+        moved = true;
+        return [];
+      }
+      if (before !== undefined && samePage(before, after)) return [page];
+      if (before === undefined) {
+        const tree = treeOf(after.text);
+        const nodes = page.nodes.filter((node) => tree.nodes.has(node.split("/")[0]!));
+        if (nodes.length !== page.nodes.length) moved = true;
+        return nodes.length > 0 ? [{ screen: page.screen, nodes }] : [];
+      }
+      const followed = followAcross(
+        { tree: treeOf(before.text), ids: before.ids },
+        { tree: treeOf(after.text), ids: after.ids },
+        page.nodes,
+      );
+      const nodes = page.nodes.flatMap((node) => followed.get(node) ?? []);
+      if (nodes.length !== page.nodes.length || nodes.some((node, at) => node !== page.nodes[at]))
+        moved = true;
+      return nodes.length > 0 ? [{ screen: page.screen, nodes }] : [];
+    });
+    if (!moved) return selection;
+    const [first, ...also] = pages;
+    return first === undefined
+      ? NOTHING_SELECTED
+      : { kind: "nodes", ...first, ...(also.length > 0 ? { also } : {}) };
   };
 
   /**
@@ -2869,9 +2931,11 @@ export function createDesignSession(
       const { editingText, boxes, files: before } = get();
       const stays = { editingText, boxes };
       if (editingText === null || editingText.gone === "mine") return stays;
-      const was = before.get(editingText.screen)?.text;
-      const now = files.get(editingText.screen)?.text;
-      if (was === now || was === undefined) return stays;
+      const [wasFile, nowFile] = [before.get(editingText.screen), files.get(editingText.screen)];
+      if (wasFile === undefined || (nowFile !== undefined && samePage(wasFile, nowFile)))
+        return stays;
+      const was = wasFile.text;
+      const now = nowFile?.text;
       const [own, inner] = editingText.node.split("/");
       const named = (node: NodeId) => (inner === undefined ? node : `${node}/${inner}`);
       if (editingText.gone === "theirs") {
@@ -2998,28 +3062,19 @@ export function createDesignSession(
       // measured as it was until its frame measures it again (the side sheet never waits on it).
       let looks = extra.looks ?? before.looks;
       if (extra.selection === undefined && selection.kind === "nodes") {
-        const was = before.files.get(selection.screen)?.text;
-        const now = files.get(selection.screen)?.text;
-        if (now === undefined) selection = NOTHING_SELECTED;
-        else if (was !== undefined && was !== now) {
-          const chosen = selection.nodes;
+        const held = selection;
+        selection = followChoice(held, before.files, files);
+        const [was, now] = [before.files.get(held.screen), files.get(held.screen)];
+        if (selection !== held && was !== undefined && now !== undefined && !samePage(was, now)) {
           const followed = followAcross(
-            { tree: treeOf(was), ids: before.files.get(selection.screen)?.ids },
-            { tree: treeOf(now), ids: files.get(selection.screen)?.ids },
-            chosen,
+            { tree: treeOf(was.text), ids: was.ids },
+            { tree: treeOf(now.text), ids: now.ids },
+            looks.map((look) => look.node),
           );
-          const nodes = chosen.flatMap((node) => {
-            const next = followed.get(node);
-            return next ? [next] : [];
+          looks = looks.flatMap((look) => {
+            const node = followed.get(look.node);
+            return node === undefined ? [] : [{ ...look, node }];
           });
-          const same =
-            nodes.length === chosen.length && nodes.every((node, at) => node === chosen[at]);
-          if (!same) selection = nodes.length > 0 ? { ...selection, nodes } : NOTHING_SELECTED;
-          if (!same)
-            looks = looks.flatMap((look) => {
-              const node = followed.get(look.node);
-              return node === undefined ? [] : [{ ...look, node }];
-            });
         }
       } else if (extra.selection === undefined && selection.kind === "screens") {
         // The same choice stays the same object: a new one reads as a new pick, and brings the
@@ -3072,25 +3127,18 @@ export function createDesignSession(
     };
 
     /** Records a change for undo; answers its id. */
-    /** The chosen elements' ids in the page as it stood before the change (`chosenIds`). */
-    const chosenIdsOf = (
-      selection: CanvasSelection,
-      files: DesignChange["files"],
-    ): Pick<DesignChange, "chosenIds"> => {
+    /** The pages a choice is named in, as the canvas shows them now (`chosenOn`). */
+    const chosenOnOf = (selection: CanvasSelection): Pick<DesignChange, "chosenOn"> => {
       if (selection.kind !== "nodes") return {};
-      const shown = get().files.get(selection.screen);
-      const before = files.find((one) => one.file === selection.screen)?.before;
-      if (shown?.ids === undefined || before !== shown.text) return {};
-      const tree = treeOf(shown.text);
-      const order = elementOrder(tree);
-      if (order.length !== shown.ids.length) return {};
+      const { files } = get();
+      const screens = [selection.screen, ...(selection.also ?? []).map((one) => one.screen)];
       return {
-        chosenIds: selection.nodes.map((node) => {
-          const own = node.split("/")[0]!;
-          if (own === tree.body) return "body";
-          const at = order.indexOf(own);
-          return at < 0 ? null : shown.ids![at]!;
-        }),
+        chosenOn: new Map(
+          screens.flatMap((screen) => {
+            const file = files.get(screen);
+            return file === undefined ? [] : [[screen, file] as const];
+          }),
+        ),
       };
     };
     /** The person's own last change on the stack, while nothing of theirs came after it. */
@@ -3166,7 +3214,7 @@ export function createDesignSession(
       }
       const id = ++changeId;
       if (mine) lastOwn = id;
-      const chosen = mine ? { chosen: selection, ...chosenIdsOf(selection, change.files) } : {};
+      const chosen = mine ? { chosen: selection, ...chosenOnOf(selection) } : {};
       // A step of the person's own ends what they took back; somebody else's drawing does not.
       set({
         undo: [...undo, { ...change, ...chosen, id, at: now }].slice(-HISTORY_HELD),
@@ -3476,34 +3524,16 @@ export function createDesignSession(
         const screens = chosen.screens.filter((file) => files.has(file));
         return screens.length > 0 ? { kind: "screens", screens } : NOTHING_SELECTED;
       }
-      if (chosen.kind !== "nodes") return chosen;
-      const now = files.get(chosen.screen)?.text;
-      if (now === undefined) return NOTHING_SELECTED;
-      // By the elements' ids where both sides have them: what others drew meanwhile moves nothing.
-      const nowIds = files.get(chosen.screen)?.ids;
-      if (change.chosenIds !== undefined && nowIds !== undefined) {
-        const tree = treeOf(now);
-        const order = elementOrder(tree);
-        if (order.length === nowIds.length) {
-          const nodes = chosen.nodes.flatMap((node, at) => {
-            const id = change.chosenIds![at];
-            const inside = node.split("/").slice(1);
-            const there =
-              id === "body" ? tree.body : id == null ? undefined : order[nowIds.indexOf(id)];
-            return there === undefined ? [] : [[there, ...inside].join("/")];
-          });
-          return nodes.length > 0 ? { ...chosen, nodes } : NOTHING_SELECTED;
-        }
-      }
-      const named = change.files.find(({ file }) => file === chosen.screen)?.before ?? null;
-      const nodes =
-        named === null || named === now
-          ? chosen.nodes.filter((node) => treeOf(now).nodes.has(node.split("/")[0]!))
-          : (() => {
-              const followed = followNodes(treeOf(named), treeOf(now), chosen.nodes);
-              return chosen.nodes.flatMap((node) => followed.get(node) ?? []);
-            })();
-      return nodes.length > 0 ? { ...chosen, nodes } : NOTHING_SELECTED;
+      // Named in the pages as the canvas showed them then; a change of somebody else's names
+      // its pages only as they stood before it.
+      const on =
+        change.chosenOn ??
+        new Map(
+          change.files.flatMap(({ file, before }) =>
+            before === null ? [] : [[file, { file, revision: "", text: before }] as const],
+          ),
+        );
+      return followChoice(chosen, on, files);
     };
 
     /** A step of the person's by its stamp: unsent, or taken and kept for an undo. */
@@ -3632,7 +3662,7 @@ export function createDesignSession(
         by: "You",
         // What was chosen, by its elements' ids too: a redo chooses it again whatever others drew.
         chosen: state.selection,
-        ...chosenIdsOf(state.selection, takenFiles),
+        ...chosenOnOf(state.selection),
         was: change.was ?? {
           by: change.by,
           at: change.at,
@@ -4601,6 +4631,7 @@ export function createDesignSession(
           set({
             cameFrom: new Map(state.cameFrom).set(file, {
               selection,
+              files: state.files,
               view: state.view,
               viewOwner: state.viewOwner,
               width:
@@ -4673,7 +4704,7 @@ export function createDesignSession(
         // with it: nothing speaks of a card that is gone.
         const selection =
           from !== undefined && !own(from.selection)
-            ? from.selection
+            ? followChoice(from.selection, from.files, state.files)
             : own(state.selection)
               ? NOTHING_SELECTED
               : state.selection;
