@@ -310,6 +310,27 @@ export const makeDesignGit = Effect.fn("designGit.make")(function* (options: {
           });
     });
 
+  /**
+   * Bytes kept as they are, by the id they are read as: a text that would not decode back to itself
+   * (a byte-order mark, a broken byte) is kept whole, never as its decoded text.
+   */
+  let keeps = 0;
+  const keepBytes = (bytes: Uint8Array) =>
+    Effect.suspend(() => {
+      const id = contentId(bytes);
+      if (known.has(id)) return Effect.succeed(id);
+      // Its own name each time: two takes keeping the same bytes at once never remove each other's.
+      const at = path.join(scratch, `keep-${id}-${String(++keeps)}`);
+      return fs
+        .makeDirectory(scratch, { recursive: true })
+        .pipe(
+          Effect.andThen(fs.writeFile(at, bytes)),
+          Effect.andThen(keepFiles([[at, id]])),
+          Effect.ensuring(fs.remove(at).pipe(Effect.ignore)),
+          Effect.as(id),
+        );
+    });
+
   /** Contents as they are, a picture's too. */
   const contents = (id: string) =>
     Effect.suspend(() => {
@@ -765,6 +786,7 @@ export const makeDesignGit = Effect.fn("designGit.make")(function* (options: {
     holdsFiles,
     namesAt,
     namesChanged,
+    keepBytes,
     keepFiles,
     keepText,
     contents,

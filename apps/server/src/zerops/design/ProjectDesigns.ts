@@ -1528,9 +1528,9 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
     Effect.gen(function* () {
       const bytes = yield* settledBytes(at);
       if (bytes === "unread") return null;
-      if (bytes === null) return { id: null, text: null };
+      if (bytes === null) return { id: null, text: null, bytes: null };
       const id = contentId(bytes);
-      return { id, text: isDesignTextFile(file) ? decoder.decode(bytes) : id };
+      return { id, text: isDesignTextFile(file) ? decoder.decode(bytes) : id, bytes };
     });
 
   /** A page or a part: what has a make and a name that means it. */
@@ -1959,7 +1959,11 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         }
         // Nothing changed in the place: nothing is recorded of it.
         if (end.held === undefined) continue;
+        // A copy's text is kept in git as its record names it, its bytes as read: after a restart its
+        // write is asked against it (the folder's texts are kept by the pass).
         if (now.text !== null && isDesignTextFile(file)) remember(now.text);
+        if (was !== undefined && now.bytes !== null && isDesignTextFile(file))
+          yield* git.keepBytes(now.bytes);
         const held = end.held;
         if (was === undefined) {
           delete before[file];
