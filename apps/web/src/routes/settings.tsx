@@ -16,7 +16,7 @@ function RestoreDefaultsButton({ onRestored }: { onRestored: () => void }) {
   return (
     <Button
       aria-label="Restore defaults"
-      size="sm"
+      size="bar-sm"
       variant="ghost"
       disabled={changedSettingLabels.length === 0}
       onClick={() => void restoreDefaults()}

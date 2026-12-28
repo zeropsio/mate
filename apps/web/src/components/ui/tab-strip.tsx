@@ -306,9 +306,9 @@ const tabVariants = cva(
        */
       stands: {
         place:
-          "h-7 max-w-[min(--spacing(52),var(--tab-room,--spacing(52)))] gap-1.5 rounded-mark px-2 text-body font-medium pointer-coarse:h-8 [&_svg:not([class*='size-'])]:size-4",
+          "h-7 max-w-[min(--spacing(52),var(--tab-room,--spacing(52)))] gap-1.5 rounded-mark px-2 text-body font-medium pointer-coarse:h-9 [&_svg:not([class*='size-'])]:size-4",
         stacked:
-          "h-6 w-full gap-1 rounded-control px-1.5 text-caption pointer-coarse:h-8 [&_svg:not([class*='size-'])]:size-3",
+          "h-6 w-full gap-1 rounded-control px-1.5 text-caption pointer-coarse:h-9 [&_svg:not([class*='size-'])]:size-3",
       },
     },
   },

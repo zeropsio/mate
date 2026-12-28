@@ -833,7 +833,7 @@ const AT_1280 = 845;
 const WITH_TAB = 485;
 /**
  * On a phone the pill's column is the window less the corner the menu's opener keeps
- * (`AppBarSeat`'s `--workspace-titlebar-content-left`: 12 + 32 + 12).
+ * (`AppBarSeat`'s `--workspace-titlebar-content-left`: 8 + 40 + 8).
  */
 const onPhone = (window: number) => window - 56;
 const PHONE = onPhone(360);

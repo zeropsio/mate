@@ -409,7 +409,7 @@ export function UsagePage({
         <Button
           onClick={refreshWindow}
           aria-label={showingLimits ? "Refresh limits" : "Refresh usage"}
-          size="sm"
+          size="bar-sm"
           variant="ghost"
         >
           {/* A read under way spins here, never a line that comes and goes on the page. */}

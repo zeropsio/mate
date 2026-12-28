@@ -116,7 +116,7 @@ function birthTransition(update: () => void): void {
 const menuOf = (born: Born | null) => (
   <Sidebar aria-label="Mates" role="navigation">
     <SidebarChromeHeader
-      actions={<SidebarJumpButton onJump={() => {}} shortcut="⌘K" />}
+      find={<SidebarJumpButton onJump={() => {}} shortcut="⌘K" />}
       capsule={
         <AccountFixture
           chief={null}

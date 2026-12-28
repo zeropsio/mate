@@ -146,7 +146,7 @@ export function SettingsFind({
   }, [open]);
   if (!shown)
     return (
-      <Button aria-label={label} onClick={() => setOpen(true)} size="sm" variant="ghost">
+      <Button aria-label={label} onClick={() => setOpen(true)} size="bar-sm" variant="ghost">
         <SearchIcon />
         <span className="max-sm:hidden">Find</span>
       </Button>

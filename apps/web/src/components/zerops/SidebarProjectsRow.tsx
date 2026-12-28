@@ -31,6 +31,17 @@ function RowIcon({ children }: { readonly children: ReactNode }) {
   return <span className="grid w-9 flex-none place-items-center *:size-5">{children}</span>;
 }
 
+/** The same words, their figure alone where the row has no room for them beside its whole name. */
+function NeedYou({ waiting }: { readonly waiting: number }) {
+  const [figure, ...words] = needYouWords(waiting).split(" ");
+  return (
+    <span className="whitespace-pre">
+      {figure}
+      <span className="@max-[18rem]/projects-row:hidden">{` ${words.join(" ")}`}</span>
+    </span>
+  );
+}
+
 /** Projects & Mates: its name opens all of it, its count what waits on the person. */
 export function SidebarProjectsRow({
   at,
@@ -44,7 +55,11 @@ export function SidebarProjectsRow({
 }) {
   return (
     <div
-      className={cn(LOOK, LIGHTS, "relative data-current:bg-sidebar-row-active")}
+      className={cn(
+        LOOK,
+        LIGHTS,
+        "@container/projects-row relative data-current:bg-sidebar-row-active",
+      )}
       data-current={at === null ? undefined : ""}
       data-zerops-surface="sidebar-overview"
     >
@@ -67,6 +82,7 @@ export function SidebarProjectsRow({
       {waiting === null || waiting === 0 ? null : (
         <Button
           aria-current={at === "waiting" ? "page" : undefined}
+          aria-label={needYouWords(waiting)}
           className="relative z-1 flex-none motion-safe:transition-opacity motion-safe:duration-200 motion-safe:starting:opacity-0"
           data-zerops-surface="sidebar-overview-waiting"
           onClick={onGo}
@@ -75,7 +91,7 @@ export function SidebarProjectsRow({
           size="sm"
           variant="warning"
         >
-          {needYouWords(waiting)}
+          <NeedYou waiting={waiting} />
         </Button>
       )}
     </div>

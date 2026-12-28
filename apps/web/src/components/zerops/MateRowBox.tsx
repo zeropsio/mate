@@ -21,7 +21,7 @@ import {
  *
  * The end of its title line is one room, sized from the row's controls (`rowBoxStyle`):
  * `--menu-verbs-room` is what they cover — 24 px each and the fade before them under a mouse, 36 px
- * each on touch, less the 11 px that the last one reaches past its glyph and the line's end — and
+ * each on touch, less the 10 px that the last one reaches past its glyph and the line's end — and
  * `--menu-end-w` what the time and they take together, as `rowTagsBefore` says per pointer
  * (`rowBoxStyle`). The places' tag stands before that room and the title's meta holds it, so neither
  * the time nor the tag lies under a control.
@@ -35,7 +35,7 @@ import {
  * menu it ends before the controls too, so the first line is the name's.
  */
 export const ROW_BOX =
-  "group/sidebar-row relative grid grid-cols-[3.625rem_minmax(0,1fr)_auto] [&_[data-slot=row-meta]]:relative [--menu-verbs-room:calc((var(--menu-verbs-n,0)_+_var(--menu-off-n,0))*1.5rem_+_min(var(--menu-verbs-n,0),1)*1rem)] pointer-coarse:[--menu-verbs-room:max(var(--menu-verbs-n,0)*2.25rem_-_0.6875rem,0px)] [--menu-end-w:var(--menu-end-rest)] pointer-fine:hover:[--menu-end-w:var(--menu-end-hover)] pointer-fine:has-focus-visible:[--menu-end-w:var(--menu-end-focus)] pointer-fine:has-data-popup-open:[--menu-end-w:var(--menu-end-focus)] pointer-coarse:[--menu-end-w:var(--menu-end-touch)] data-tags:[&_[data-slot=row-meta]]:min-w-[calc(var(--menu-end-w)+var(--menu-tags-fold-w,0px))] data-tags:[&_[data-slot=row-meta]]:basis-[calc(var(--menu-end-w)+var(--menu-tags-w,0px))] data-tags:[&_[data-slot=row-meta]]:shrink data-tags:[&_[data-slot=row-meta]]:justify-end data-tags:[&_[data-slot=row-heading]]:shrink-0 data-tags:[&_[data-slot=row-heading]]:basis-auto data-tags:[&_[data-slot=row-heading]]:max-w-[calc(100%-var(--menu-end-w)-var(--menu-tags-fold-w,0px)-0.5rem)] pointer-coarse:has-data-[zerops-surface=sidebar-project-release-press]:[--menu-release-room:3.25rem] pointer-coarse:[&_[data-slot=row-line]]:pe-(--menu-release-room,0px) pointer-coarse:@max-[15rem]/menu:[--menu-verbs-room:0px] pointer-coarse:@max-[15rem]/menu:[&_[data-slot=row-line]]:pe-[calc(var(--menu-release-room,0px)+var(--menu-verbs-n,0)*2.25rem)]";
+  "group/sidebar-row relative grid grid-cols-[3.625rem_minmax(0,1fr)_auto] [&_[data-slot=row-meta]]:relative [--menu-verbs-room:calc((var(--menu-verbs-n,0)_+_var(--menu-off-n,0))*1.5rem_+_min(var(--menu-verbs-n,0),1)*1rem)] pointer-coarse:[--menu-verbs-room:max(var(--menu-verbs-n,0)*2.25rem_-_0.625rem,0px)] [--menu-end-w:var(--menu-end-rest)] pointer-fine:hover:[--menu-end-w:var(--menu-end-hover)] pointer-fine:has-focus-visible:[--menu-end-w:var(--menu-end-focus)] pointer-fine:has-data-popup-open:[--menu-end-w:var(--menu-end-focus)] pointer-coarse:[--menu-end-w:var(--menu-end-touch)] data-tags:[&_[data-slot=row-meta]]:min-w-[calc(var(--menu-end-w)+var(--menu-tags-fold-w,0px))] data-tags:[&_[data-slot=row-meta]]:basis-[calc(var(--menu-end-w)+var(--menu-tags-w,0px))] data-tags:[&_[data-slot=row-meta]]:shrink data-tags:[&_[data-slot=row-meta]]:justify-end data-tags:[&_[data-slot=row-heading]]:shrink-0 data-tags:[&_[data-slot=row-heading]]:basis-auto data-tags:[&_[data-slot=row-heading]]:max-w-[calc(100%-var(--menu-end-w)-var(--menu-tags-fold-w,0px)-0.5rem)] pointer-coarse:has-data-[zerops-surface=sidebar-project-release-press]:[--menu-release-room:3.25rem] pointer-coarse:[&_[data-slot=row-line]]:pe-(--menu-release-room,0px) pointer-coarse:@max-[15rem]/menu:[--menu-verbs-room:0px] pointer-coarse:@max-[15rem]/menu:[&_[data-slot=row-line]]:pe-[calc(var(--menu-release-room,0px)+var(--menu-verbs-n,0)*2.25rem)]";
 
 /**
  * Where a press at the second line's end stands. On touch it clears the release mark's press with its
@@ -121,7 +121,7 @@ export const ROW_TAGS =
  * kit's 44 px width would reach over the control beside it.
  */
 const ROW_VERBS =
-  "absolute top-2 end-1 z-2 h-7 items-center bg-(--menu-ground,var(--color-sidebar)) before:pointer-events-none before:absolute before:inset-y-0 before:end-full before:w-4 before:bg-linear-to-l before:from-(--menu-ground,var(--color-sidebar)) before:to-transparent rtl:before:bg-linear-to-r pointer-coarse:-end-px pointer-coarse:bg-transparent pointer-coarse:[&>*]:min-w-9 pointer-coarse:[&>*]:after:min-w-0! pointer-coarse:before:hidden pointer-coarse:@max-[15rem]/menu:top-7.5";
+  "absolute top-2 end-1 z-2 h-7 items-center bg-(--menu-ground,var(--color-sidebar)) before:pointer-events-none before:absolute before:inset-y-0 before:end-full before:w-4 before:bg-linear-to-l before:from-(--menu-ground,var(--color-sidebar)) before:to-transparent rtl:before:bg-linear-to-r pointer-coarse:end-0 pointer-coarse:bg-transparent pointer-coarse:[&>*]:min-w-9 pointer-coarse:[&>*]:after:min-w-0! pointer-coarse:before:hidden pointer-coarse:@max-[15rem]/menu:top-7.5";
 
 /**
  * The end of a row's title line as `rowTitleEnd` says for each device and gesture (`rowPointer`),
@@ -185,7 +185,7 @@ export function ProjectPageMark({
           />
         }
       >
-        <LayoutDashboardIcon aria-hidden="true" className="size-3.5" />
+        <LayoutDashboardIcon aria-hidden="true" />
       </TooltipTrigger>
       <TooltipPopup side="bottom">{`${name}'s settings and addresses`}</TooltipPopup>
     </Tooltip>
@@ -220,7 +220,7 @@ export function MateSettingsMark({
           />
         }
       >
-        <SettingsIcon aria-hidden="true" className="size-3.5" />
+        <SettingsIcon aria-hidden="true" />
       </TooltipTrigger>
       <TooltipPopup side="bottom">{label}</TooltipPopup>
     </Tooltip>

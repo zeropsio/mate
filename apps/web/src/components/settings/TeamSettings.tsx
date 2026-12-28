@@ -170,7 +170,7 @@ export function TeamList({
                 invite.current = node;
               }}
               render={<Link to="/settings/team/invite" />}
-              size="sm"
+              size="bar-sm"
             >
               <PlusIcon aria-hidden="true" />
               Invite

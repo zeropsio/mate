@@ -82,7 +82,7 @@ export function SidebarHqStatus({
           line={line}
           onAgain={onAgain}
           press={
-            <Button data-zerops-surface="sidebar-hq-outage" size="icon-md" variant="sidebar" />
+            <Button data-zerops-surface="sidebar-hq-outage" size="icon-md-key" variant="sidebar" />
           }
         >
           {kind === "slow" ? spinner : <CloudOffIcon aria-hidden="true" className="size-4" />}
@@ -93,7 +93,15 @@ export function SidebarHqStatus({
   // Words give way to the header's other members and wrap; the spinner keeps its size.
   const fit = kind === "syncing" ? "shrink-0" : "min-w-0";
   return (
-    <span className="flex min-w-0 flex-col items-start gap-1" role="status">
+    <span
+      className={cn(
+        "flex min-w-0 flex-col items-start gap-1",
+        // On a phone it stands in Search's seat (`SidebarChromeHeader`), its mark in the middle.
+        compact &&
+          "pointer-coarse:size-10 pointer-coarse:items-center pointer-coarse:justify-center",
+      )}
+      role="status"
+    >
       <HqWords
         line={line}
         onAgain={onAgain}

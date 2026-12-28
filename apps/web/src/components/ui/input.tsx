@@ -67,21 +67,24 @@ function Input({
   const inputClassName = cn(
     TOUCH_FIELD_TEXT,
     secret && "[-webkit-text-security:disc]",
-    "h-8.5 w-full min-w-0 rounded-[inherit] px-[calc(--spacing(3)-1px)] leading-8.5 outline-none placeholder:text-placeholder sm:h-7.5 sm:leading-7.5 [transition:background-color_5000000s_ease-in-out_0s]",
+    "h-8.5 w-full min-w-0 rounded-[inherit] px-[calc(--spacing(3)-1px)] leading-8.5 outline-none placeholder:text-placeholder sm:h-7.5 sm:leading-7.5 pointer-coarse:h-10.5 pointer-coarse:leading-10.5 [transition:background-color_5000000s_ease-in-out_0s]",
     size === "compact" &&
-      "h-8.5 px-[calc(--spacing(2.5)-1px)] text-typed leading-8.5 sm:h-7 sm:text-caption sm:leading-7",
-    size === "sm" && "h-8.5 px-[calc(--spacing(2.5)-1px)] leading-8.5 sm:h-6.5 sm:leading-6.5",
-    size === "lg" && "h-9.5 leading-9.5 sm:h-8.5 sm:leading-8.5",
+      "h-8.5 px-[calc(--spacing(2.5)-1px)] text-typed leading-8.5 sm:h-7 sm:text-caption sm:leading-7 pointer-coarse:h-8.5 pointer-coarse:leading-8.5",
+    size === "sm" &&
+      "h-8.5 px-[calc(--spacing(2.5)-1px)] leading-8.5 sm:h-6.5 sm:leading-6.5 pointer-coarse:h-8.5 pointer-coarse:leading-8.5",
+    size === "lg" &&
+      "h-9.5 leading-9.5 sm:h-8.5 sm:leading-8.5 pointer-coarse:h-11.5 pointer-coarse:leading-11.5",
     // A form that is the page's hero: a large button's height, typed at prose size.
-    size === "xl" && "h-10 leading-10 sm:h-10 sm:text-body sm:leading-10",
+    size === "xl" &&
+      "h-10 leading-10 sm:h-10 sm:text-body sm:leading-10 pointer-coarse:h-11.5 pointer-coarse:leading-11.5",
     // A page that is this one field: 46 px tall, typed at the emphasis step.
     size === "hero" &&
-      "h-11.5 px-[calc(--spacing(4)-1px)] text-emphasis leading-11.5 sm:h-11.5 sm:text-emphasis sm:leading-11.5",
+      "h-11.5 px-[calc(--spacing(4)-1px)] text-emphasis leading-11.5 sm:h-11.5 sm:text-emphasis sm:leading-11.5 pointer-coarse:h-11.5 pointer-coarse:leading-11.5",
     size === "title" && "h-9 leading-9 sm:h-9 sm:leading-9",
     size === "field" &&
       "h-7 px-2 text-caption leading-7 sm:h-7 sm:text-caption sm:leading-7 pointer-coarse:h-11 pointer-coarse:leading-11",
     size === "inline" &&
-      "field-sizing-content h-auto min-w-[1ch] px-0 leading-[inherit] [text-align:inherit] sm:h-auto sm:leading-[inherit]",
+      "field-sizing-content h-auto min-w-[1ch] px-0 leading-[inherit] [text-align:inherit] sm:h-auto sm:leading-[inherit] pointer-coarse:h-auto pointer-coarse:leading-[inherit]",
     props.type === "search" &&
       "[&::-webkit-search-cancel-button]:appearance-none [&::-webkit-search-decoration]:appearance-none [&::-webkit-search-results-button]:appearance-none [&::-webkit-search-results-decoration]:appearance-none",
     // Number fields are typed into; browser spin buttons crowd narrow fields and step by 1.

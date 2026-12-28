@@ -3,6 +3,8 @@ import type { ReactNode } from "react";
 import { memo } from "react";
 import { Link } from "@tanstack/react-router";
 
+import { cn } from "~/lib/utils";
+
 import { APP_BASE_NAME } from "../../branding";
 import { MateMark } from "../MateMark";
 import { Button } from "../ui/button";
@@ -12,7 +14,9 @@ import { SidebarProviderUpdatePill } from "./SidebarProviderUpdatePill";
 export const SidebarChromeHeader = memo(function SidebarChromeHeader({
   isElectron,
   status,
-  actions,
+  find,
+  order,
+  scope,
   capsule,
 }: {
   isElectron: boolean;
@@ -20,14 +24,18 @@ export const SidebarChromeHeader = memo(function SidebarChromeHeader({
   capsule?: ReactNode;
   /**
    * How current the menu is, while it is not (`SidebarHqStatus`): between the capsule and the
-   * presses, so saying it moves neither.
+   * presses, so saying it moves neither. A phone's bar has no room beside them, and it stands in
+   * Search's seat.
    */
   status?: ReactNode;
   /**
    * Search, the order the list goes by and whose Mates it shows, on the row's end edge 22 px in: the line the counts and
-   * times under it end on. Absent where the menu does not offer them.
+   * times under it end on. Absent where the menu does not offer them. A bar too narrow for the order (every phone's)
+   * leaves it to Settings.
    */
-  actions?: ReactNode;
+  find?: ReactNode;
+  order?: ReactNode;
+  scope?: ReactNode;
 }) {
   return (
     // The row is the top bar's (`--workspace-topbar-height`), so a page's header beside it shares
@@ -42,13 +50,36 @@ export const SidebarChromeHeader = memo(function SidebarChromeHeader({
           {capsule}
         </span>
       )}
-      {status === undefined && actions === undefined ? null : (
+      {status === undefined && find === undefined && scope === undefined ? null : (
         <div
           className="flex min-w-0 flex-1 items-center justify-end gap-2 pe-5.5"
           data-zerops-surface="sidebar-top-actions"
         >
           {status}
-          {actions}
+          {find === undefined ? null : (
+            <span
+              className={cn(
+                status === undefined
+                  ? "flex"
+                  : "hidden pointer-fine:flex @min-[24.5rem]/sidebar-header:flex",
+              )}
+            >
+              {find}
+            </span>
+          )}
+          {order === undefined ? null : (
+            <span
+              className={cn(
+                "hidden pointer-fine:@min-[22.5rem]/sidebar-header:flex",
+                status === undefined
+                  ? "@min-[24.5rem]/sidebar-header:flex"
+                  : "@min-[27.125rem]/sidebar-header:flex",
+              )}
+            >
+              {order}
+            </span>
+          )}
+          {scope}
         </div>
       )}
     </SidebarHeader>

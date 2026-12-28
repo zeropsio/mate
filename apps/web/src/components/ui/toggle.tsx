@@ -30,9 +30,9 @@ const toggleVariants = cva(
         lg: "h-10 min-w-10 px-[calc(--spacing(2.5)-1px)] sm:h-9 sm:min-w-9",
         /** A filter's pill: a face, then its words. */
         pill: "h-7.5 min-w-0 gap-1.5 px-2.5 text-line has-data-[zerops-primitive=mate-face]:ps-1.5 sm:text-line",
-        /** A choice on a track: caption words at every width; a finger gets 40 px of track, here as on the two below. */
+        /** A choice on a track: caption words, a step larger under a finger, which gets 40 px of track, here as on the two below. */
         segmented:
-          "h-6 min-w-0 rounded-control px-2.5 text-caption pointer-coarse:h-9 sm:text-caption",
+          "h-6 min-w-0 rounded-control px-2.5 text-caption pointer-coarse:h-9 sm:text-caption pointer-coarse:text-line",
         /** A lone segment beside a head's small presses: their words and, on its track, their height. */
         "segmented-body":
           "h-7 min-w-0 rounded-control px-2 pointer-coarse:h-9 sm:h-6 sm:pointer-coarse:h-9",

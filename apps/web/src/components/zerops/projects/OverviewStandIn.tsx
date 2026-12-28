@@ -150,7 +150,7 @@ export function OverviewFiltersStandIn({
     <div aria-hidden="true" className={cn(FILTERS, "flex w-fit items-center gap-0.75 p-0.75")}>
       {filters.map((filter) => (
         <span
-          className="relative flex h-7 items-center gap-1.5 px-2 font-medium text-body pointer-coarse:h-8"
+          className="relative flex h-7 items-center gap-1.5 px-2 font-medium text-body pointer-coarse:h-9"
           key={filter.label}
         >
           <span className="invisible">{filter.label}</span>

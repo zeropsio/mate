@@ -202,7 +202,7 @@ function ChiefHalf({
         >
           <ChiefFace chief={chief} />
           {upright ? null : (
-            <span className="flex min-w-0 text-body font-medium text-sidebar-foreground">
+            <span className="flex min-w-0 text-body font-medium text-sidebar-foreground pointer-coarse:text-emphasis">
               {/* A narrow menu keeps the name alone, and so does its copy in the panel, no wider
                   than the capsule it stands over. */}
               {offered ? (
@@ -252,6 +252,9 @@ export function CapsulePersonFace({
         aria-hidden="true"
         className={cn(
           "size-4 text-sidebar-muted-foreground",
+          // A narrow phone's head, and the menu beside a tablet's page, have room for the photo alone,
+          // which is the press. By the window: the panel's capsule stands outside the head.
+          "pointer-coarse:max-[24.0625rem]:hidden pointer-coarse:md:hidden",
           open &&
             "rotate-180 transition-[rotate] duration-260 ease-out-strong in-data-ending-style:rotate-0 in-data-starting-style:rotate-0 motion-reduce:transition-none",
         )}

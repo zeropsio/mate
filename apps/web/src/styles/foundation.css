@@ -362,8 +362,9 @@ html[data-mobile-composer-route-transition]::view-transition-old(t3-mobile-draft
      on one line. Where the menu stands beside the page (md up) it is 65 px,
      the menu's 40 px mark centred in it on the Mates' faces' column (the
      owner, 2026-10-11: "cant you really see the logo is off?"). On a phone
-     the menu is a sheet over the page, and the bar keeps 52. */
-  --workspace-topbar-height: 52px;
+     the menu is a sheet over the page: either bar is 56 px, and all that
+     stands in one is 40 px tall, 8 px from its edges. */
+  --workspace-topbar-height: 3.5rem;
   /* What stands over the page's top edge and is not the page's: a phone's status bar, or the strip
      with the Mac app's window buttons, whose height the app's shell gives as `--window-bar` (0 in
      full screen, none in a browser). `#root` stands below it; what is fixed to the screen steps
@@ -373,11 +374,11 @@ html[data-mobile-composer-route-transition]::view-transition-old(t3-mobile-draft
      page (`--keyboard-inset`, `lib/phoneKeyboard.ts`). */
   --app-height: calc(100dvh - var(--keyboard-inset, 0px));
   --workspace-controls-top: 0px;
-  --workspace-controls-left: calc(env(safe-area-inset-left) + 0.75rem);
+  --workspace-controls-left: calc(env(safe-area-inset-left) + 0.5rem);
   --workspace-controls-right: calc(env(safe-area-inset-right) + 0.75rem);
   --workspace-native-controls-inset: 0px;
-  --workspace-titlebar-control-size: 1.75rem;
-  --workspace-titlebar-control-gap: 0.75rem;
+  --workspace-titlebar-control-size: 2.5rem;
+  --workspace-titlebar-control-gap: 0.5rem;
   /* Horizontal gutter shared by the page header and the chat column, clear of
      the device's safe area. */
   --workspace-gutter: 0.75rem;
@@ -398,6 +399,19 @@ html[data-mobile-composer-route-transition]::view-transition-old(t3-mobile-draft
 
   @variant md {
     --workspace-topbar-height: 4.0625rem;
+    --workspace-controls-left: calc(env(safe-area-inset-left) + 0.75rem);
+    --workspace-titlebar-control-size: 1.75rem;
+    --workspace-titlebar-control-gap: 0.75rem;
+  }
+
+  /* Under a finger both are the bar's 40 px. */
+  @variant pointer-coarse {
+    --workspace-bar-start: calc(
+      env(safe-area-inset-left) + (var(--workspace-topbar-height) - 2.5rem) / 2
+    );
+    --workspace-bar-end: calc(
+      env(safe-area-inset-right) + (var(--workspace-topbar-height) - 2.5rem) / 2
+    );
   }
 
   @variant dark {

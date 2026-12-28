@@ -401,7 +401,7 @@ function RowSlots({
                     ? "self-start translate-y-[calc((var(--row-head-height)+var(--row-line-height)+var(--row-line-gap)-100%)/2)]"
                     : "self-start translate-y-[calc((var(--row-head-height)-100%)/2)]",
               fieldUnder &&
-                "max-sm:self-start max-sm:has-[[data-slot=select-trigger],[data-slot=input-control],[data-slot=number-field],input[type=range]]:basis-full max-sm:has-[[data-slot=select-trigger],[data-slot=input-control],[data-slot=number-field],input[type=range]]:translate-y-0 max-sm:**:data-[slot=select-trigger]:min-h-9",
+                "max-sm:self-start max-sm:has-[[data-slot=select-trigger],[data-slot=input-control],[data-slot=number-field],input[type=range]]:basis-full max-sm:has-[[data-slot=select-trigger],[data-slot=input-control],[data-slot=number-field],input[type=range]]:translate-y-0 max-sm:**:data-[slot=select-trigger]:min-h-9 pointer-coarse:max-sm:**:data-[slot=select-trigger]:min-h-11",
               // A choice of three or more is a field too: it takes the row's width.
               fieldUnder &&
                 "max-sm:has-[[data-slot=toggle-group]>:nth-child(3)]:min-w-0 max-sm:has-[[data-slot=toggle-group]>:nth-child(3)]:basis-full max-sm:has-[[data-slot=toggle-group]>:nth-child(3)]:translate-y-0",

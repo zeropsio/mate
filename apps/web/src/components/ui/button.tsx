@@ -51,25 +51,32 @@ const controlVariants = cva(
         /** A count on a tile's corner (the rail's Waiting count): 20 px, the Badge pill's height. */
         "2xs":
           "h-5 min-w-5 gap-1 px-[calc(--spacing(1.5)-1px)] py-0 text-2xs [&_svg:not([class*='size-'])]:size-3",
-        xs: "h-fit min-h-7 gap-1 px-[calc(--spacing(2)-1px)] py-0 text-line sm:min-h-6 pointer-coarse:min-h-7.5 pointer-coarse:text-body [&_svg:not([class*='size-'])]:size-3",
-        sm: "h-fit min-h-7 gap-1.5 px-[calc(--spacing(2.5)-1px)] py-[calc(--spacing(1)-1px)] text-body pointer-coarse:min-h-8.5 pointer-coarse:px-3 [&_svg:not([class*='size-'])]:size-3.5",
-        md: "h-fit min-h-8 gap-1.5 px-[calc(--spacing(3)-1px)] py-[calc(--spacing(1)-1px)] text-body pointer-coarse:min-h-10 pointer-coarse:px-3.5 pointer-coarse:text-emphasis",
+        xs: "h-fit min-h-7 gap-1 px-[calc(--spacing(2)-1px)] py-0 text-line sm:min-h-6 pointer-coarse:min-h-8 pointer-coarse:text-body [&_svg:not([class*='size-'])]:size-3",
+        sm: "h-fit min-h-7 gap-1.5 px-[calc(--spacing(2.5)-1px)] py-[calc(--spacing(1)-1px)] text-body pointer-coarse:min-h-9 pointer-coarse:px-3.5 [&_svg:not([class*='size-'])]:size-3.5",
+        md: "h-fit min-h-8 gap-1.5 px-[calc(--spacing(3)-1px)] py-[calc(--spacing(1)-1px)] text-body pointer-coarse:min-h-11 pointer-coarse:px-4 pointer-coarse:text-emphasis",
         /**
          * A press that keeps one seat while what it says changes (the change card's): `md` with its
          * words nearer its edges, so a clock fits beside them, and what runs along its foot is cut at
          * its corners. Held, its words say what happens: they keep their ink.
          */
-        seat: "h-fit min-h-8 gap-2 overflow-hidden px-[calc(--spacing(2.5)-1px)] py-[calc(--spacing(1)-1px)] text-body duration-200 disabled:opacity-100 pointer-coarse:min-h-10 pointer-coarse:text-emphasis",
-        /** The app bar's presses: as tall as the place switch they stand beside, 36 px. */
-        bar: "h-9 gap-1.5 px-[calc(--spacing(3.5)-1px)] text-body",
-        lg: "h-fit min-h-10 gap-2 px-[calc(--spacing(4)-1px)] py-[calc(--spacing(1)-1px)] text-body pointer-coarse:min-h-11.5 pointer-coarse:text-emphasis",
+        seat: "h-fit min-h-8 gap-2 overflow-hidden px-[calc(--spacing(2.5)-1px)] py-[calc(--spacing(1)-1px)] text-body duration-200 disabled:opacity-100 pointer-coarse:min-h-11 pointer-coarse:px-3 pointer-coarse:text-emphasis",
+        /** A page's own press in its bar (Settings' Find, Invite): `sm`, and under a finger the bar's 40 px. */
+        "bar-sm":
+          "h-fit min-h-7 gap-1.5 px-[calc(--spacing(2.5)-1px)] py-[calc(--spacing(1)-1px)] text-body pointer-coarse:min-h-10 pointer-coarse:px-3 [&_svg:not([class*='size-'])]:size-3.5 pointer-coarse:[&_svg:not([class*='size-'])]:size-5",
+        /** The app bar's presses, 36 px; under a finger 40, as is all that stands in a bar. */
+        bar: "h-9 gap-1.5 px-[calc(--spacing(3.5)-1px)] text-body pointer-coarse:h-10 pointer-coarse:text-emphasis pointer-coarse:[&_svg:not([class*='size-'])]:size-5",
+        lg: "h-fit min-h-10 gap-2 px-[calc(--spacing(4)-1px)] py-[calc(--spacing(1)-1px)] text-body pointer-coarse:min-h-12 pointer-coarse:text-emphasis",
         /** A glyph press in dense chrome (a tab's close, a table's toggle); a coarse pointer still gets 44 px. */
         "icon-2xs": "size-5 [&_svg:not([class*='size-'])]:size-3",
-        "icon-xs": "size-6 pointer-coarse:size-7.5 [&_svg:not([class*='size-'])]:size-3.5",
-        "icon-sm": "size-7 pointer-coarse:size-8.5 [&_svg:not([class*='size-'])]:size-3.5",
-        "icon-md": "size-8 pointer-coarse:size-10",
-        /** `icon-md` that may show its key beside the glyph: the glyph alone makes the square. */
-        "icon-md-key": "h-8 min-w-8 gap-1 px-[calc(--spacing(1.5)-1px)]",
+        "icon-xs":
+          "size-6 pointer-coarse:size-8 [&_svg:not([class*='size-'])]:size-3.5 pointer-coarse:[&_svg:not([class*='size-'])]:size-4",
+        "icon-sm":
+          "size-7 pointer-coarse:size-9 [&_svg:not([class*='size-'])]:size-3.5 pointer-coarse:[&_svg:not([class*='size-'])]:size-4.5",
+        "icon-md":
+          "size-8 pointer-coarse:size-11 pointer-coarse:[&_svg:not([class*='size-'])]:size-5",
+        /** `icon-md` in the menu's bar, its key beside the glyph where it has one; under a finger the bar's 40 px. */
+        "icon-md-key":
+          "h-8 min-w-8 gap-1 px-[calc(--spacing(1.5)-1px)] pointer-coarse:h-10 pointer-coarse:min-w-10",
       },
       variant: {
         /** Black on a light page, white on a dark one: the page's own ink. */
@@ -172,6 +179,8 @@ const controlVariants = cva(
         // A disabled tooltip trigger keeps its hover target and shares the disabled button's ink.
         class: "disabled:opacity-48 aria-disabled:opacity-48",
       },
+      // As tall as the toggle whose ground it wears, under a finger too.
+      { variant: "track", size: "icon-sm", class: "pointer-coarse:size-10" },
     ],
   },
 );

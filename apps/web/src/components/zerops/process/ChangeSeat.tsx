@@ -224,7 +224,7 @@ export function ChangeSeat({
             </span>
           </Button>
         </PressTip>
-        <SeatEnd open={caret} width="w-8 pointer-coarse:w-10">
+        <SeatEnd open={caret} width="w-8 pointer-coarse:w-11">
           <Menu
             modal={false}
             onOpenChange={(opened) => {
@@ -256,12 +256,12 @@ export function ChangeSeat({
           </Menu>
         </SeatEnd>
       </span>
-      <SeatEnd open={open && model.reply !== undefined} width="w-28">
+      <SeatEnd open={open && model.reply !== undefined} width="w-28 pointer-coarse:w-32">
         <PressTip does={ask?.does}>
           <Button
             aria-disabled={(ask !== undefined && heldPress(ask)) || undefined}
             aria-label={PROCESS_PRESS_WORDS.askToChangeDraft(mate).label}
-            className="w-26 shrink-0"
+            className="w-26 shrink-0 pointer-coarse:w-30"
             disabled={!asks || (ask !== undefined && waitsPress(ask))}
             onClick={() => {
               if (ask !== undefined) onPress(ask);

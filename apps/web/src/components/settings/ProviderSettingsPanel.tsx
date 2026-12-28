@@ -712,7 +712,7 @@ function EnvironmentProviderSettingsBody({
           <Button
             aria-label="Add coding agent"
             onClick={() => setIsAddInstanceDialogOpen(true)}
-            size="sm"
+            size="bar-sm"
             variant="secondary"
           >
             <PlusIcon />

@@ -190,10 +190,7 @@ function SidebarProvider({
     <SidebarContext value={contextValue}>
       <div
         // Inset layouts opt into bg-sidebar through className.
-        className={cn(
-          "group/sidebar-wrapper flex min-h-svh w-full max-sm:[--workspace-titlebar-control-size:--spacing(8)]",
-          className,
-        )}
+        className={cn("group/sidebar-wrapper flex min-h-svh w-full", className)}
         data-sidebar-state={state}
         data-slot="sidebar-wrapper"
         style={
@@ -432,12 +429,9 @@ function Sidebar({
         <Sheet onOpenChange={setOpenMobile} open={openMobile}>
           <SheetPopup
             className={cn(
-              // The sheet is portalled out of the wrapper, so it restates the
-              // phone's control size: its toggle stands where the closed
-              // one did, the same size.
               // Up-and-down pans stay the browser's (the list scrolls); a sideways push is the
               // sheet's own (`useSheetSwipeClose`).
-              "w-(--sidebar-width) max-w-none touch-pan-y border-sidebar-border bg-sidebar surface-grain p-0 text-sidebar-foreground max-sm:[--workspace-titlebar-control-size:--spacing(8)]",
+              "w-(--sidebar-width) max-w-none touch-pan-y border-sidebar-border bg-sidebar surface-grain p-0 text-sidebar-foreground",
               className,
             )}
             data-mobile="true"
@@ -556,7 +550,7 @@ function SidebarTrigger({ className, onClick, ...props }: React.ComponentProps<t
       variant="ghost"
       {...props}
     >
-      {isOpen ? <PanelLeftCloseIcon className="size-4" /> : <PanelLeftIcon className="size-4" />}
+      {isOpen ? <PanelLeftCloseIcon /> : <PanelLeftIcon />}
       <span className="sr-only">Toggle Sidebar</span>
     </Button>
   );

@@ -1,19 +1,12 @@
 /* The document's own elements, the platform's scroll bars and the code the highlighters draw:
    no component renders them, so no class can reach them. */
 
-/* What every rem is counted from: the words' size and the controls' with it. A phone, held upright
-   or turned on its side, is read closer and pressed with a finger, and has 18 px; a size the
-   person chose stands over it (`applyAppearanceFontVariables`). */
+/* On a phone a conversation is read at the size its words are typed at (`--text-typed`). */
 :root {
-  --font-size-interface: 16px;
-
   @media (pointer: coarse) and ((width < 48rem) or (height < 31rem)) {
-    --font-size-interface: 18px;
+    --text-prose: 1rem;
+    --text-prose--line-height: 1.5;
   }
-}
-
-html {
-  font-size: var(--font-size-interface);
 }
 
 body {

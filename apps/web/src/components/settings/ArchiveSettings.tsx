@@ -72,7 +72,7 @@ function ArchivedChatRow({
       lead={<MateLead mate={chat.mate} />}
       title={
         <Link
-          className="hover:underline"
+          className="tap-room hover:underline"
           params={buildThreadRouteParams(chat.thread)}
           to="/$environmentId/$threadId"
         >
@@ -129,7 +129,7 @@ function AwayArchiveRow({ archive }: { readonly archive: AwayArchive }) {
       }
       title={
         <Link
-          className="hover:underline"
+          className="tap-room hover:underline"
           params={{ projectId: archive.projectId }}
           to="/mate/$projectId"
         >

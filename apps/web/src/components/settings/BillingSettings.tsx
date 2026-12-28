@@ -152,7 +152,7 @@ export function BillingPageView({
     >
       {addCredit ? (
         <SettingsBarEnd>
-          <Button render={<a href={hq} rel="noreferrer" target="_blank" />} size="sm">
+          <Button render={<a href={hq} rel="noreferrer" target="_blank" />} size="bar-sm">
             Top up
             <ArrowUpRightIcon aria-hidden="true" />
           </Button>

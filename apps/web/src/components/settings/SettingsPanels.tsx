@@ -94,7 +94,6 @@ import { searchableSetting } from "./settingsSearch";
 import { Text } from "~/components/ui/text";
 import { Card } from "~/components/ui/card";
 import { List } from "~/components/ui/list";
-import { deviceFontSize } from "~/lib/deviceFontSize";
 import { noticeDoor } from "~/lib/notices";
 import { Version } from "~/components/ui/version";
 import { DEFAULT_PROJECT_ORDER, useMatesBy } from "~/zerops/projectOrderPreference";
@@ -730,29 +729,27 @@ function InterfaceFontRow() {
   const settings = usePrimarySettings();
   const updateSettings = useUpdatePrimarySettings();
   const defaults = useFontDefaultFamilies();
-  // A phone's own size is larger: it is the row's default there, and going back to it keeps none.
-  const deviceSize = deviceFontSize();
+  const { fontFamilySans: ownFamily, fontSizeInterface: ownSize } = DEFAULT_UNIFIED_SETTINGS;
   return (
     <FontFamilySettingsRow
       {...searchableSetting("interface-font")}
       defaultFamily={defaults.sans}
-      defaultValue={DEFAULT_UNIFIED_SETTINGS.fontFamilySans}
+      defaultValue={ownFamily}
       value={settings.fontFamilySans}
       onValueChange={(fontFamilySans) => updateSettings({ fontFamilySans })}
       onReset={() =>
         updateSettings({
-          fontFamilySans: DEFAULT_UNIFIED_SETTINGS.fontFamilySans,
-          fontSizeInterface: DEFAULT_UNIFIED_SETTINGS.fontSizeInterface,
+          fontFamilySans: ownFamily,
+          fontSizeInterface: ownSize,
         })
       }
       size={{
         label: "Size of words",
         min: MIN_INTERFACE_FONT_SIZE,
         max: MAX_INTERFACE_FONT_SIZE,
-        value: settings.fontSizeInterface ?? deviceSize,
-        defaultValue: deviceSize,
-        onChange: (size) =>
-          updateSettings({ fontSizeInterface: size === deviceSize ? null : size }),
+        value: settings.fontSizeInterface,
+        defaultValue: ownSize,
+        onChange: (fontSizeInterface) => updateSettings({ fontSizeInterface }),
       }}
     />
   );

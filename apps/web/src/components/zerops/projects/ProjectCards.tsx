@@ -1151,7 +1151,7 @@ function ProjectCardView<T>({
                 cross-fades like every later one. */}
                 <Link
                   // A quiet underline on hover, the ring on focus.
-                  className="inline-flex max-w-full rounded-control underline decoration-transparent decoration-1 underline-offset-4 outline-none transition-[text-decoration-color] duration-150 ease-out-strong hover:decoration-current/45 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card"
+                  className="tap-room inline-flex max-w-full rounded-control underline decoration-transparent decoration-1 underline-offset-4 outline-none transition-[text-decoration-color] duration-150 ease-out-strong hover:decoration-current/45 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card"
                   params={{ groupId: group.groupId }}
                   preload="intent"
                   to="/group/$groupId/settings"

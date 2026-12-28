@@ -767,7 +767,7 @@ export function KeybindingsSettingsPanel() {
             <Button
               disabled={!keybindingsConfigPath}
               onClick={openKeybindingsFile}
-              size="sm"
+              size="bar-sm"
               variant="ghost"
             >
               <FileCode2Icon />
@@ -776,7 +776,7 @@ export function KeybindingsSettingsPanel() {
             <Button
               aria-label="Add a shortcut"
               onClick={() => setIsAddingBinding(true)}
-              size="sm"
+              size="bar-sm"
               variant="secondary"
             >
               <PlusIcon />

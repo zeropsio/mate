@@ -2508,7 +2508,7 @@ function MateRowRead<T extends RosterCandidate>({
 
 /** A row not yet seen (`SeenRow`): its name in its place, as tall as the built one (`Row`, `lg`). */
 const UNSEEN_ROW =
-  "block h-16.5 truncate ps-14.5 pe-2.5 pb-8.5 text-start text-prose leading-5.25 font-medium text-foreground";
+  "block h-16.5 truncate ps-14.5 pe-2.5 pb-8.5 text-start text-emphasis leading-5.25 font-medium text-foreground";
 
 const ROW_PRESS_MARKS = { "data-zerops-row": "" };
 
@@ -3079,7 +3079,10 @@ function MateRowView<T extends RosterCandidate>({
                   // "Stop?" crossfades in where the ■ stood.
                   <span className="motion-safe:animate-arrive">Stop?</span>
                 ) : (
-                  <SquareIcon aria-hidden="true" className="size-2.5 fill-current" />
+                  <SquareIcon
+                    aria-hidden="true"
+                    className="size-2.5 fill-current pointer-coarse:size-3"
+                  />
                 )}
               </TooltipTrigger>
               <TooltipPopup side="right">

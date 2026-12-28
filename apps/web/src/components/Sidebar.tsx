@@ -554,21 +554,12 @@ export default function Sidebar() {
             />
           )
         }
-        actions={
-          zeropsSignedIn ? (
-            <>
-              {zeropsJump}
-              {/* At the account's first run there is no list to order and nobody to narrow to. */}
-              {zeropsFirstRun ? null : (
-                <>
-                  {/* A head too narrow for it (most phones) leaves the order to Settings. */}
-                  <span className="hidden @min-[22.5rem]/sidebar-header:flex">
-                    <SidebarOrderButton />
-                  </span>
-                  <SidebarScopeToggle onScope={setZeropsMateScope} scope={zeropsMateScope} />
-                </>
-              )}
-            </>
+        find={zeropsSignedIn ? zeropsJump : undefined}
+        // At the account's first run there is no list to order and nobody to narrow to.
+        order={zeropsSignedIn && !zeropsFirstRun ? <SidebarOrderButton /> : undefined}
+        scope={
+          zeropsSignedIn && !zeropsFirstRun ? (
+            <SidebarScopeToggle onScope={setZeropsMateScope} scope={zeropsMateScope} />
           ) : undefined
         }
       />

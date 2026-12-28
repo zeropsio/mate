@@ -139,13 +139,9 @@ function Harness() {
               }
             />
           }
-          actions={
-            <>
-              <SidebarJumpButton onJump={() => {}} shortcut="⌘K" />
-              <SidebarOrderButton />
-              <SidebarScopeToggle onScope={() => {}} scope="everyone" />
-            </>
-          }
+          find={<SidebarJumpButton onJump={() => {}} shortcut="⌘K" />}
+          order={<SidebarOrderButton />}
+          scope={<SidebarScopeToggle onScope={() => {}} scope="everyone" />}
         />
         <div className="ps-3.25 pe-3">
           <SidebarProjectsRow at={null} waiting={WAITING ? ITEMS.length : 0} />

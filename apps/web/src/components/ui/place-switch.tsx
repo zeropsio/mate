@@ -15,7 +15,7 @@ import {
 import { prefersReducedMotion } from "~/lib/reducedMotion";
 import { cn } from "~/lib/utils";
 
-/** The one ground places stand on, side by side, 3 px (`p-0.75`) around them: 34 px tall. */
+/** The one ground places stand on, side by side, 3 px (`p-0.75`) around them: 34 px tall, 40 under a finger. */
 export const PLACE_GROUND =
   "rounded-control bg-(--place-switch-ground) ring-1 ring-sidebar-border [--place-switch-ground:var(--color-sidebar)]";
 /** The ground's colour on the switch itself, for what its places cut out of it. */
@@ -88,7 +88,7 @@ export function PlaceSwitch({
     <nav
       aria-label={label}
       className={cn(
-        "relative isolate flex h-8.5 min-w-0 items-center gap-0.75 p-0.75 [-webkit-app-region:no-drag]",
+        "relative isolate flex h-8.5 min-w-0 items-center gap-0.75 p-0.75 pointer-coarse:h-10 [-webkit-app-region:no-drag]",
         PLACE_GROUND_COLOR,
       )}
       data-slot="place-switch"
@@ -121,7 +121,7 @@ export function PlaceSwitchItem({
   return (
     <span
       className={cn(
-        "tap-room relative inline-flex h-7 min-w-0 items-center rounded-full px-2.5 text-body font-medium whitespace-nowrap transition-colors duration-150 ease-out-strong",
+        "tap-room relative inline-flex h-7 min-w-0 items-center rounded-full px-2.5 text-body font-medium pointer-coarse:h-8.5 pointer-coarse:px-3 pointer-coarse:text-emphasis whitespace-nowrap transition-colors duration-150 ease-out-strong",
         raised
           ? "text-foreground"
           : "text-muted-foreground pointer-fine:group-hover/place:bg-sidebar-foreground/6 pointer-fine:group-hover/place:text-foreground",

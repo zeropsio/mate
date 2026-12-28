@@ -123,9 +123,15 @@ import { SidebarJumpButton } from "~/components/zerops/SidebarJumpButton";
 import { useWaitingNext } from "~/components/zerops/useSidebarWaiting";
 import type { MateDecision } from "~/zerops/mateDecision.logic";
 import type { SidebarCrewRead } from "~/components/zerops/crew/SidebarCrewMinis.logic";
-import { SidebarAccountLine } from "~/components/zerops/SidebarHqStatus";
+import { SidebarAccountLine, SidebarHqStatus } from "~/components/zerops/SidebarHqStatus";
 import { SidebarZeropsTree } from "~/components/zerops/SidebarZeropsTree";
-import { Sidebar, SidebarContent, SidebarProvider, useSidebar } from "~/components/ui/sidebar";
+import {
+  Sidebar,
+  SidebarContent,
+  SidebarProvider,
+  SidebarTrigger,
+  useSidebar,
+} from "~/components/ui/sidebar";
 import { SidebarStage } from "~/components/zerops/SidebarStage";
 import { useComposerDraftStore } from "~/composerDraftStore";
 import { DraftId } from "~/composerDraftId";
@@ -133,7 +139,7 @@ import { setLocalStorageItem } from "~/hooks/useLocalStorage";
 import { useMenuFolds } from "~/zerops/menuFolds";
 import { openAccountLifetime } from "~/zerops/accountLifetime";
 import { shownInScope, useMateScope } from "~/zerops/mateScope";
-import { isMacPlatform } from "~/lib/utils";
+import { cn, isMacPlatform } from "~/lib/utils";
 import { resolveInitialThreadSidebarWidth } from "~/lib/threadSidebarWidth";
 import { spokenUpcomingTimestamp } from "~/timestampFormat";
 import { slashKeyOpensJumpBox } from "~/components/zerops/jumpSlash";
@@ -2151,14 +2157,13 @@ function SidebarFrame({
             }
           />
         }
-        actions={
-          <>
-            <SidebarJumpButton onJump={onJump} shortcut={JUMP_KEY} />
-            <span className="hidden @min-[22.5rem]/sidebar-header:flex">
-              <SidebarOrderButton />
-            </span>
-            <SidebarScopeToggle onScope={setScope} scope={scope} />
-          </>
+        find={<SidebarJumpButton onJump={onJump} shortcut={JUMP_KEY} />}
+        order={<SidebarOrderButton />}
+        scope={<SidebarScopeToggle onScope={setScope} scope={scope} />}
+        status={
+          HQ_AWAY === null ? undefined : (
+            <SidebarHqStatus compact kind={HQ_AWAY} line="Mate's servers are slow to answer." />
+          )
         }
       />
       <div className="relative z-1 mt-2 ps-3.25 pe-3 pb-3">
@@ -2608,6 +2613,14 @@ function HarnessJumpBox({
 const NO_CHIEF = new URLSearchParams(location.search).get("chief") === "none";
 
 const MENU_CLOSED = new URLSearchParams(location.search).get("menu") === "closed";
+/** `?menu=sheet`: on a phone the conversation, its bar's opener and the menu in its sheet, as the app has them. */
+const MENU_SHEET = new URLSearchParams(location.search).get("menu") === "sheet";
+
+/** `?hq=syncing` or `?hq=slow`: what the menu's bar says while HQ is not answering it. */
+const HQ_AWAY =
+  (["syncing", "slow"] as const).find(
+    (kind) => kind === new URLSearchParams(location.search).get("hq"),
+  ) ?? null;
 
 /** `?w=` px, else the width the app opens the menu at in this window. */
 const MENU_WIDTH = Number(
@@ -2730,23 +2743,31 @@ function ConversationPane({ open }: { readonly open: string }) {
     candidate === undefined ? undefined : readZeropsMembership(candidate.project).groupId;
   return (
     <main className="flex min-w-0 flex-1 flex-col">
-      <WorkspacePageHeader className="relative bg-toolbar text-toolbar-foreground" data-chat-header>
-        <div
-          className="absolute top-[var(--workspace-controls-top)] right-[var(--workspace-controls-right)] z-50 mr-px flex h-[var(--workspace-topbar-height)] items-center gap-1"
-          data-workspace-titlebar-controls
-        >
-          <PanelLayoutControls
-            liveAgentCount={0}
-            onToggleRightPanel={() => {}}
-            onToggleTerminal={() => {}}
-            rightPanelAvailable
-            rightPanelOpen={false}
-            rightPanelShortcutLabel={null}
-            terminalAvailable
-            terminalOpen={false}
-            terminalShortcutLabel={null}
-          />
-        </div>
+      <WorkspacePageHeader
+        className={cn(
+          "relative bg-toolbar text-toolbar-foreground",
+          MENU_SHEET && "pr-(--workspace-bar-end) pl-(--workspace-bar-start)",
+        )}
+        data-chat-header
+      >
+        {MENU_SHEET ? null : (
+          <div
+            className="absolute top-[var(--workspace-controls-top)] right-[var(--workspace-controls-right)] z-50 mr-px flex h-[var(--workspace-topbar-height)] items-center gap-1"
+            data-workspace-titlebar-controls
+          >
+            <PanelLayoutControls
+              liveAgentCount={0}
+              onToggleRightPanel={() => {}}
+              onToggleTerminal={() => {}}
+              rightPanelAvailable
+              rightPanelOpen={false}
+              rightPanelShortcutLabel={null}
+              terminalAvailable
+              terminalOpen={false}
+              terminalShortcutLabel={null}
+            />
+          </div>
+        )}
         <div className="@container/header-actions flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
           <AppBarView
             {...harnessAppBar({
@@ -2758,15 +2779,19 @@ function ConversationPane({ open }: { readonly open: string }) {
               },
             })}
           />
-          <span className="flex size-4 shrink-0 items-center justify-center" />
-          <div
-            className="flex shrink-0 items-center justify-end gap-1 pr-9.25 sm:pr-14.25"
-            data-chat-header-actions
-          >
-            {groupId === undefined ? (
-              <ZeropsProjectLink projectUrl={`https://app.zerops.io/project/${open}`} />
-            ) : null}
-          </div>
+          {MENU_SHEET ? null : (
+            <>
+              <span className="flex size-4 shrink-0 items-center justify-center" />
+              <div
+                className="flex shrink-0 items-center justify-end gap-1 pr-9.25 sm:pr-14.25"
+                data-chat-header-actions
+              >
+                {groupId === undefined ? (
+                  <ZeropsProjectLink projectUrl={`https://app.zerops.io/project/${open}`} />
+                ) : null}
+              </div>
+            </>
+          )}
         </div>
       </WorkspacePageHeader>
       <div className="flex justify-center p-10">
@@ -2830,7 +2855,21 @@ function Harness() {
             </CommandDialogPopup>
           )}
         </CommandDialog>
-        {MENU_CLOSED && !phone ? (
+        {MENU_SHEET && phone ? (
+          <Sidebar side="left">
+            <SidebarFrame
+              coming={coming}
+              comingRegistry={comingRegistry}
+              reloaded={reloaded}
+              onJump={() => {
+                setJumping(true);
+              }}
+              open={open}
+              setOpen={setOpen}
+              width={Math.min(window.innerWidth - 48, 416)}
+            />
+          </Sidebar>
+        ) : MENU_CLOSED && !phone ? (
           <Sidebar collapsible="icon" layered side="left">
             <SidebarStage
               rail={
@@ -2873,7 +2912,15 @@ function Harness() {
             width={phone ? window.innerWidth : MENU_WIDTH}
           />
         )}
-        {phone ? null : <ConversationPane open={open} />}
+        {phone && !MENU_SHEET ? null : <ConversationPane open={open} />}
+        {phone && MENU_SHEET ? (
+          <div
+            className="fixed top-0 left-(--workspace-controls-left) flex h-(--workspace-topbar-height) items-center"
+            data-sidebar-open-control=""
+          >
+            <SidebarTrigger aria-label="Open main sidebar" />
+          </div>
+        ) : null}
       </div>
     </AccountDataContext>
   );
