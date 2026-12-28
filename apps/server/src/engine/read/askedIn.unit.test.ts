@@ -21,7 +21,7 @@ const asked = (conversation: string, resultText: string) =>
     `;
   });
 
-// witness: apps/server/src/engine/read/askedIn.ts | '$.proposal.id' → '$.proposal.none'
+// witness: apps/server/src/engine/store/Items.ts | '$.proposal.id' → '$.proposal.none'
 it.effect(
   "RS-ASKEDIN: The answer to an ask goes to the conversation that asked, whether its call sent the message or put it on a card a person sent; breaks: a branch conversation's ask is approved and its answer opens in the main conversation",
   () =>

@@ -53,7 +53,7 @@ const helper = (runId: string, status: "running" | "finished") =>
     title: "Draw Fernwood home",
   });
 
-// witness: apps/server/src/engine/read/drawingItems.ts | WHERE conversation_id = ${conversationId} AND state != 'ended' → WHERE conversation_id = ${conversationId}
+// witness: apps/server/src/engine/store/Items.ts | WHERE conversation_id = ${conversationId} AND state != 'ended' → WHERE conversation_id = ${conversationId}
 it.effect(
   "RS-DRAWINGITEMS: What a conversation's hands are read from is the items of its runs at work alone, its running run's and those of a run whose helper still works, however long its record; breaks: a Mate with a long conversation spends more on every change of its hands the longer it gets",
   () =>

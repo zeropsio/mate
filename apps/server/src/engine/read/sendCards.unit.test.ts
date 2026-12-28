@@ -35,7 +35,7 @@ const card = (id: string, projectId: string) => ({
   },
 });
 
-// witness: apps/server/src/engine/read/sendCards.ts | rev > ${after} AND → rev >= 0 AND
+// witness: apps/server/src/engine/store/Items.ts | rev > ${after} AND → rev >= 0 AND
 it.effect(
   "RS-SENDCARDS: A conversation's questions to other Mates on cards are read by their proposal, whom they ask and when, a message that went is none, and a reader that names its place reads only what came after it; breaks: every event of a long conversation reads all its calls again",
   () =>

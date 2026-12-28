@@ -9,9 +9,8 @@
  */
 import type { ConversationId, Item, RunId } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
-import * as SqlClient from "effect/sql/SqlClient";
 
-import type { ItemRow } from "../store/Items.ts";
+import { Items } from "../store/Items.ts";
 import { itemsOfRows } from "../wire/records.ts";
 import { Requests, type AnsweredRow } from "../store/Requests.ts";
 
@@ -56,21 +55,9 @@ const answersIn = ({ ask_json, answer_json }: AnsweredRow): ReadonlyArray<SaidIn
 /** In the order they said it. */
 export const saidInRun = (conversationId: ConversationId, run: RunId) =>
   Effect.gen(function* () {
-    const sql = yield* SqlClient.SqlClient;
-    const items = yield* sql<ItemRow>`
-      SELECT * FROM engine_item WHERE run_id = ${run} AND kind = 'person' ORDER BY opened_seq
-    `;
-    // A message moved behind the turn it came into is a copy: they said it when its first one came.
-    const moved = yield* sql<{ readonly copy: string; readonly at: number }>`
-      WITH RECURSIVE before(copy, item_id, at) AS (
-        SELECT item_id, item_id, at FROM engine_item WHERE run_id = ${run} AND kind = 'person'
-        UNION
-        SELECT before.copy, item.item_id, item.at FROM engine_item item
-        JOIN before ON json_extract(item.body_json, '$.movedTo') = before.item_id
-        WHERE item.conversation_id = ${conversationId} AND item.kind = 'person'
-      )
-      SELECT copy, min(at) AS at FROM before GROUP BY copy
-    `;
+    const itemStore = yield* Items;
+    const items = yield* itemStore.personMessages(run);
+    const moved = yield* itemStore.firstMessageTimes(conversationId, run);
     const firstAt = new Map(moved.map(({ copy, at }) => [copy, at]));
     const requestStore = yield* Requests;
     const answered = yield* requestStore.personAnswers(conversationId, run);

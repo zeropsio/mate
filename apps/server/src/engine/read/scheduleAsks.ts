@@ -6,7 +6,6 @@
  */
 import type { ConversationId, MateAttentionSchedule } from "@t3tools/contracts";
 import {
-  SCHEDULE_NOT_NOW,
   scheduleAsksIn,
   type ScheduleAsksRead,
   withPersonsWords,
@@ -14,7 +13,8 @@ import {
 } from "@t3tools/shared/scheduleAsks";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
-import * as SqlClient from "effect/sql/SqlClient";
+
+import { Items } from "../store/Items.ts";
 
 import { ConversationRows } from "../store/ConversationRows.ts";
 
@@ -47,39 +47,10 @@ export const NO_PROPOSALS: ScheduleProposals = { open: [], said: new Map(), upTo
 export const readScheduleAsks = (conversation: ConversationId, held: ScheduleProposals) =>
   Effect.gen(function* () {
     const conversationStore = yield* ConversationRows;
-    const sql = yield* SqlClient.SqlClient;
+    const itemStore = yield* Items;
     // The place first: a message committed between the two reads is read again, never missed.
     const [head] = yield* conversationStore.head(conversation);
-    // A long message's body holds its beginning alone, its detail the whole.
-    const rows = yield* sql<{
-      readonly item_id: string;
-      readonly seq: number;
-      readonly at: number;
-      readonly kind: "person" | "note";
-      readonly text: string | null;
-      readonly gone: number | null;
-    }>`
-      SELECT i.item_id, i.opened_seq AS seq, i.at, i.kind,
-        COALESCE(d.body, json_extract(i.body_json, '$.text')) AS text,
-        i.kind = 'person' AND (
-          json_extract(i.body_json, '$.takenBack') IS NOT NULL
-          OR (json_extract(i.body_json, '$.movedTo') IS NOT NULL
-            AND json_extract(i.body_json, '$.delivery.state') <> 'steered')
-          OR (json_extract(i.body_json, '$.delivery.state') = 'refused' AND EXISTS (
-            SELECT 1 FROM engine_run own JOIN engine_run turn ON turn.run_id =
-              CASE json_extract(own.end_json, '$.kind')
-                WHEN 'folded' THEN json_extract(own.end_json, '$.into') ELSE own.run_id END
-            WHERE own.run_id = i.run_id AND turn.state = 'ended' AND turn.started_at IS NULL
-              AND json_extract(turn.end_json, '$.kind') IN ('failed', 'stopped')))
-        ) AS gone
-      FROM engine_item i INDEXED BY engine_item_by_rev
-      LEFT JOIN engine_item_detail d ON d.item_id = i.item_id
-      WHERE i.conversation_id = ${conversation} AND i.rev > ${held.upTo}
-        AND i.kind IN ('note', 'person')
-        AND ((i.kind = 'note' AND i.state = 'closed' AND json_extract(i.by_json, '$.kind') = 'mate'
-            AND instr(COALESCE(d.body, i.body_json), 'schedule-ask') > 0)
-          OR (i.kind = 'person' AND instr(i.body_json, ${SCHEDULE_NOT_NOW}) > 0))
-    `;
+    const rows = yield* itemStore.scheduleChanges(conversation, held);
     const upTo = head?.head_seq ?? held.upTo;
     if (rows.length === 0) return { ...held, upTo } satisfies ScheduleProposals;
     const said = new Map(held.said);

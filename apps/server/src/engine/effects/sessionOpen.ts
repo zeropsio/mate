@@ -15,7 +15,6 @@
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
-import * as SqlClient from "effect/sql/SqlClient";
 import {
   ItemId,
   SessionId,
@@ -32,6 +31,7 @@ import { DRIVER_CAPABILITIES } from "../bridge/capabilities.ts";
 import type { BridgeDriver } from "../bridge/spi3.ts";
 import { Conversations } from "../Conversations.ts";
 import { readBrief } from "../read/brief.ts";
+import { Items } from "../store/Items.ts";
 import type { SessionOpenedValue } from "../domain/decide.effects.ts";
 import { effectSettledCommandId } from "../domain/ids.ts";
 import { EffectOutbox } from "../outbox/EffectOutbox.ts";
@@ -72,8 +72,8 @@ export const makeSessionOpen = Effect.gen(function* () {
   const conversations = yield* Conversations;
   const outbox = yield* EffectOutbox;
   const workspace = yield* AgentWorkspace;
-  const sql = yield* SqlClient.SqlClient;
   const threadResume = yield* ThreadResume;
+  const itemStore = yield* Items;
   const admit = yield* makeAdmit;
 
   /** The model options a session of this driver takes on its next send, as V1 decides it. */
@@ -128,7 +128,7 @@ export const makeSessionOpen = Effect.gen(function* () {
           return { _tag: "Retry", reason: setup.message, patient: true } as const;
         // Read before the session starts: a read that fails leaves no session open behind it.
         const brief =
-          payload.brief === true ? yield* readBrief(sql, row.conversationId) : undefined;
+          payload.brief === true ? yield* readBrief(itemStore, row.conversationId) : undefined;
         yield* host.begin(
           session,
           Option.isSome(usage) ? usage.value.credentialOf(payload.instanceId) : undefined,

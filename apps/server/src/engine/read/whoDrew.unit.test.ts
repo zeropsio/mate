@@ -35,7 +35,7 @@ const item = (conversation: string, seconds: number, by: object, kind: string, b
     `;
   });
 
-// witness: apps/server/src/engine/read/whoDrew.ts | AND json_extract(work.body_json, '$.work') = wrote.helper → AND json_extract(work.body_json, '$.work') = 'none'
+// witness: apps/server/src/engine/store/Items.ts | AND json_extract(work.body_json, '$.work') = wrote.helper → AND json_extract(work.body_json, '$.work') = 'none'
 it.effect(
   "RS-WHODREW: A design's file written after its run ended is of the conversation whose helper was at work then, by the helper whose call last named it, and a helper's own helper draws for the one that started it; breaks: a page Claude's helper drew in the background is nobody's",
   () =>

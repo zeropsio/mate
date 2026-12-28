@@ -7,10 +7,9 @@ import { readZeropsProposal } from "@t3tools/client-runtime/zerops/model";
 import type { ConversationId, MateAttentionSend } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
-import * as SqlClient from "effect/sql/SqlClient";
 
 import { ConversationRows } from "../store/ConversationRows.ts";
-import { MATE_MESSAGE_TOOL } from "./askedIn.ts";
+import { Items, MATE_MESSAGE_TOOL } from "../store/Items.ts";
 
 /** A card of one conversation: its proposal, the asked Mate's project and when it was put. */
 export type SendCard = Omit<MateAttentionSend, "threadId">;
@@ -29,17 +28,10 @@ export interface SendCards {
 export const readSendCards = (conversation: ConversationId, after: number) =>
   Effect.gen(function* () {
     const conversationStore = yield* ConversationRows;
-    const sql = yield* SqlClient.SqlClient;
+    const itemStore = yield* Items;
     // The place first: a card committed between the two reads is read again, never missed.
     const [held] = yield* conversationStore.head(conversation);
-    const rows = yield* sql<{ readonly at: number; readonly result: string | null }>`
-      SELECT at, json_extract(body_json, '$.result.resultText') AS result
-      FROM engine_item INDEXED BY engine_item_by_rev
-      WHERE conversation_id = ${conversation} AND rev > ${after} AND kind = 'call'
-        AND instr(body_json, ${MATE_MESSAGE_TOOL}) > 0
-        AND json_extract(body_json, '$.result.toolName') = ${MATE_MESSAGE_TOOL}
-      ORDER BY opened_seq
-    `;
+    const rows = yield* itemStore.sendCardResults(conversation, after);
     return {
       cards: rows.flatMap(({ at, result }): ReadonlyArray<SendCard> => {
         const proposal = readZeropsProposal(MATE_MESSAGE_TOOL, result ?? undefined);

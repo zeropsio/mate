@@ -9,7 +9,6 @@
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import * as SqlClient from "effect/sql/SqlClient";
 import {
   ConversationId,
   ItemBody,
@@ -39,6 +38,7 @@ import { userAskOf } from "@t3tools/shared/userAsk";
 import { Conversations } from "../Conversations.ts";
 import { ConversationRows } from "../store/ConversationRows.ts";
 import { Events } from "../store/Events.ts";
+import { Items, type MessageRow, type ViewItemFilter } from "../store/Items.ts";
 import { Requests } from "../store/Requests.ts";
 import { Runs, WORKING_STATES, type ViewRunRow } from "../store/Runs.ts";
 import { openValueAsks, originMayAnswer, type OpenValueAsk } from "../domain/decide.asks.ts";
@@ -301,9 +301,9 @@ export const readMateTurn = Effect.gen(function* () {
 /** The view of one conversation; none when the engine has no record of it. */
 export const readConversationView = (conversationId: ConversationId) =>
   Effect.gen(function* () {
-    const sql = yield* SqlClient.SqlClient;
     const conversationStore = yield* ConversationRows;
     const eventStore = yield* Events;
+    const itemStore = yield* Items;
     const requestStore = yield* Requests;
     const runStore = yield* Runs;
     const conversations = yield* Conversations;
@@ -320,48 +320,9 @@ export const readConversationView = (conversationId: ConversationId) =>
     const waitedMs = on === undefined ? undefined : state.runs[on.id]?.waitedMs;
     const activeRun = on === undefined ? null : waitedMs === undefined ? on : { ...on, waitedMs };
     const requests = yield* requestStore.openForView(conversationId);
-    const items = (
-      where: {
-        readonly kind: string;
-        readonly open?: boolean;
-        readonly by?: string;
-        /** Leave out a person's message steered into a running run. */
-        readonly opening?: true;
-        /** Leave out a message a page sent for the person. */
-        readonly typed?: true;
-        /** Leave out another Mate's message: never the person's words. */
-        readonly fromPerson?: true;
-        /**
-         * Leave out a message its person took back while it waited: its run ended stopped before
-         * any agent had it, which leaves its delivery refused, and its words went back to them.
-         */
-        readonly kept?: true;
-      },
-      limit = 1,
-    ) =>
-      sql<{
-        readonly body_json: string;
-        readonly at: number;
-        readonly run_id: string | null;
-        /** Its place in the conversation: a message sent again keeps its first one (`first`). */
-        readonly place: number;
-        readonly opened_seq: number;
-      }>`
-        SELECT body_json, run_id, opened_seq, coalesce(json_extract(body_json, '$.first.at'), at) AS at,
-          coalesce(json_extract(body_json, '$.first.seq'), opened_seq) AS place
-        FROM engine_item
-        WHERE conversation_id = ${conversationId} AND kind = ${where.kind}
-          ${where.open === undefined ? sql`` : sql`AND state = ${where.open ? "open" : "closed"}`}
-          ${where.by === undefined ? sql`` : sql`AND json_extract(by_json, '$.kind') = ${where.by}`}
-          ${where.opening === undefined ? sql`` : sql`AND json_extract(body_json, '$.delivery.state') IS NOT 'steered'`}
-          ${where.typed === undefined ? sql`` : sql`AND json_extract(body_json, '$.from.panel') IS NULL AND json_extract(body_json, '$.from.kind') IS NOT 'task-message'`}
-          ${where.fromPerson === undefined ? sql`` : sql`AND json_extract(body_json, '$.from.kind') IS NOT 'mate'`}
-          ${where.kept === undefined ? sql`` : sql`AND NOT (json_extract(body_json, '$.delivery.state') = 'refused' AND EXISTS (SELECT 1 FROM engine_run r WHERE r.run_id = engine_item.run_id AND json_extract(r.end_json, '$.kind') = 'stopped'))`}
-        ORDER BY opened_seq DESC LIMIT ${limit}
-      `;
-    const item = (where: Parameters<typeof items>[0]) =>
-      Effect.map(items(where), (rows) => rows[0]);
-    const textOf = (row: { readonly body_json: string; readonly at: number } | undefined) =>
+    const item = (where: ViewItemFilter) =>
+      Effect.map(itemStore.recentForView(conversationId, where, 1), (rows) => rows[0]);
+    const textOf = (row: MessageRow | undefined) =>
       row === undefined
         ? Effect.succeed(null)
         : Effect.map(decodeBody(row.body_json), (body) => {
@@ -382,7 +343,8 @@ export const readConversationView = (conversationId: ConversationId) =>
     const lastAskOf = (where: { readonly typed?: true }) =>
       Effect.gen(function* () {
         for (let limit = ASK_WINDOW; ; limit *= 2) {
-          const rows = yield* items(
+          const rows = yield* itemStore.recentForView(
+            conversationId,
             { kind: "person", opening: true, fromPerson: true, kept: true, ...where },
             limit,
           );
@@ -408,9 +370,7 @@ export const readConversationView = (conversationId: ConversationId) =>
       const [mate] =
         state.lastMateItem === null
           ? []
-          : yield* sql<{ readonly body_json: string; readonly at: number }>`
-              SELECT body_json, at FROM engine_item WHERE item_id = ${state.lastMateItem}
-            `;
+          : yield* itemStore.mateMessage({ lastMateItem: state.lastMateItem });
       const fromMate = yield* textOf(mate);
       const said: ConversationView["latestAsk"] =
         fromMate !== null && (asked === null || fromMate.at > asked.at) ? fromMate : asked;
@@ -421,18 +381,7 @@ export const readConversationView = (conversationId: ConversationId) =>
       call === undefined || call.run_id !== activeRun?.id
         ? undefined
         : yield* decodeBody(call.body_json);
-    const work = yield* sql<{
-      readonly body_json: string;
-      readonly run_id: string | null;
-      readonly by_kind: string | null;
-      readonly helper_id: string | null;
-      readonly at: number;
-    }>`
-      SELECT body_json, run_id, json_extract(by_json, '$.kind') AS by_kind,
-        json_extract(by_json, '$.helperId') AS helper_id, at FROM engine_item
-      WHERE conversation_id = ${conversationId} AND kind = 'work' AND state = 'open'
-      ORDER BY opened_seq
-    `;
+    const work = yield* itemStore.openWork(conversationId);
     const alive = (yield* Effect.forEach(work, (row) =>
       Effect.map(decodeBody(row.body_json), (body) => ({ body, row })),
     )).flatMap(({ body, row }) =>
@@ -595,15 +544,8 @@ export interface ConversationLeases {
  */
 const takenTaskTitle = (conversationId: ConversationId, taskId: string) =>
   Effect.gen(function* () {
-    const sql = yield* SqlClient.SqlClient;
-    const [row] = yield* sql<{ readonly body_json: string }>`
-      SELECT body_json FROM engine_item
-      WHERE conversation_id = ${conversationId} AND kind = 'person'
-        AND json_extract(body_json, '$.from.kind') = 'task'
-        AND json_extract(body_json, '$.from.taskId') = ${taskId}
-        AND json_extract(body_json, '$.from.source') IS NOT NULL
-      ORDER BY opened_seq DESC LIMIT 1
-    `;
+    const itemStore = yield* Items;
+    const [row] = yield* itemStore.latestTaskBrief(conversationId, taskId);
     if (row === undefined) return null;
     const body = yield* decodeBody(row.body_json);
     return body.kind === "person" && body.from.kind === "task"

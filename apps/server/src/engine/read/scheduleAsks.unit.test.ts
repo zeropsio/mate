@@ -37,7 +37,7 @@ const names = ({ open }: ScheduleProposals) => open.map(({ name }) => name);
 const asks = (name: string) =>
   `Here it is.\n\n\`\`\`schedule-ask\n${JSON.stringify({ title: name, name, brief: "Do it.", every: "week", day: "monday", at: "9:00" })}\n\`\`\`\n`;
 
-// witness: apps/server/src/engine/read/scheduleAsks.ts | AND i.rev > ${held.upTo} → AND i.rev > 0
+// witness: apps/server/src/engine/store/Items.ts | AND i.rev > ${held.upTo} → AND i.rev > 0
 it.effect(
   "RS-SCHEDULEASKS: A conversation's proposed schedules are read by name, rule and time, one stays open while the person writes of anything else and goes at their Not now, and a reader that names its place reads only what came after it; breaks: Needs you keeps a schedule the person refused, or loses one at the next message",
   () =>
@@ -99,7 +99,7 @@ it.effect(
     }).pipe(Effect.provide(engineDatabase())),
 );
 
-// witness: apps/server/src/engine/read/scheduleAsks.ts | COALESCE(d.body, json_extract(i.body_json, '$.text')) AS text → json_extract(i.body_json, '$.text') AS text
+// witness: apps/server/src/engine/store/Items.ts | COALESCE(d.body, json_extract(i.body_json, '$.text')) AS text → json_extract(i.body_json, '$.text') AS text
 it.effect(
   "RS-SCHEDULEWHOLE: A schedule at the end of a message longer than its record's body is read, and one shown inside a longer fence is none; breaks: a card waits in the conversation and no row says so, or a row leads to no card",
   () =>

@@ -12,6 +12,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { EffectOutbox } from "../outbox/EffectOutbox.ts";
 import { ConversationRows } from "./ConversationRows.ts";
 import { Events } from "./Events.ts";
+import { Items } from "./Items.ts";
 import { Requests } from "./Requests.ts";
 import { Runs } from "./Runs.ts";
 import { SentRuns } from "./SentRuns.ts";
@@ -21,6 +22,7 @@ const services = [
   ConversationRows,
   EffectOutbox,
   Events,
+  Items,
   Requests,
   Runs,
   SentRuns,

@@ -8,8 +8,9 @@
  */
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import * as SqlClient from "effect/sql/SqlClient";
 import { ItemBody, type ConversationId } from "@t3tools/contracts";
+
+import type { Items } from "../store/Items.ts";
 
 /** The brief's whole size, in characters: about six thousand tokens. */
 export const BRIEF_MAX = 24_000;
@@ -17,8 +18,6 @@ export const BRIEF_MAX = 24_000;
 const MESSAGE_MAX = 4_000;
 /** One call's line. */
 const CALL_MAX = 200;
-/** The newest items read: more than any brief that fits holds. */
-const ITEMS_READ = 800;
 
 const HEAD =
   "You are taking this conversation over from another agent; nothing of its session carries over. Below are the person's messages, the previous agent's words and the names of tools it called, oldest first. The person's new message follows it.";
@@ -80,13 +79,9 @@ const decodeBody = Schema.decodeUnknownOption(Schema.fromJsonString(ItemBody));
  * The brief of the conversation's record: all of it, the previous agent's last turn too, even when
  * it ran on after the person picked the new agent.
  */
-export const readBrief = (sql: SqlClient.SqlClient, conversation: ConversationId) =>
+export const readBrief = (itemStore: Items["Service"], conversation: ConversationId) =>
   Effect.gen(function* () {
-    const rows = yield* sql<{ readonly body_json: string }>`
-      SELECT body_json FROM engine_item
-      WHERE conversation_id = ${conversation} AND kind IN ('person', 'note', 'call')
-      ORDER BY opened_seq DESC LIMIT ${ITEMS_READ}
-    `;
+    const rows = yield* itemStore.briefBodies(conversation);
     const lines: string[] = [];
     for (const row of rows.toReversed()) {
       const body = decodeBody(row.body_json);

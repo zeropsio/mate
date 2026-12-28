@@ -10,8 +10,8 @@ import { ItemId, RunId } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import * as SqlClient from "effect/sql/SqlClient";
 
+import { Items, type NoteRow } from "../store/Items.ts";
 import { Runs } from "../store/Runs.ts";
 
 /** Where a message ran, by its id. */
@@ -26,7 +26,7 @@ const decodeNoteText = Schema.decodeUnknownOption(
 );
 
 /** A note's item and words; none for words that are only blank. */
-const wordsOf = (row: { readonly item_id: string; readonly body_json: string } | undefined) => {
+const wordsOf = (row: NoteRow | undefined) => {
   if (row === undefined) return undefined;
   const body = Option.getOrUndefined(decodeNoteText(row.body_json));
   return body === undefined || body.text.trim() === ""
@@ -48,19 +48,8 @@ export const latestMessageRun = (find: MessageFind) =>
  */
 export const messageLastWords = (find: MessageFind, carriers: ReadonlyArray<string>) =>
   Effect.gen(function* () {
-    const sql = yield* SqlClient.SqlClient;
-    const [row] = yield* sql<{ readonly item_id: string; readonly body_json: string }>`
-      SELECT item.item_id, item.body_json FROM engine_item AS item
-      JOIN engine_run AS run ON run.run_id = item.run_id
-      WHERE item.conversation_id = ${find.conversationId} AND item.kind = 'note'
-        AND item.state = 'closed' AND json_extract(item.by_json, '$.kind') = 'mate'
-        AND ((json_extract(run.principal_json, '$.kind') = 'mate'
-          AND json_extract(run.principal_json, '$.messageId') = ${find.messageId}
-          AND NOT (json_extract(run.trigger_json, '$.kind') = 'wake'
-            AND json_extract(run.trigger_json, '$.cause') = 'self'))
-          ${carriers.length === 0 ? sql`` : sql`OR ${sql.in("run.run_id", carriers)}`})
-      ORDER BY item.opened_seq DESC LIMIT 1
-    `;
+    const itemStore = yield* Items;
+    const [row] = yield* itemStore.lastMessageNote(find, carriers);
     return wordsOf(row);
   });
 
@@ -74,31 +63,14 @@ export const messageLastWords = (find: MessageFind, carriers: ReadonlyArray<stri
  */
 export const replyRun = (find: MessageFind) =>
   Effect.gen(function* () {
-    const sql = yield* SqlClient.SqlClient;
-    const [asked] = yield* sql<{
-      readonly item_id: string;
-      readonly run_id: string;
-      readonly reply_to: string | null;
-    }>`
-      SELECT item.item_id, item.run_id, json_extract(item.body_json, '$.from.replyTo') AS reply_to
-      FROM engine_item AS item
-      JOIN engine_run AS run ON run.run_id = item.run_id
-      WHERE item.conversation_id = ${find.conversationId} AND item.kind = 'person'
-        AND json_extract(item.body_json, '$.from.kind') IN ('task-message', 'mate')
-        AND json_extract(item.body_json, '$.from.message.id') = ${find.messageId}
-      ORDER BY run.ordinal DESC LIMIT 1
-    `;
+    const itemStore = yield* Items;
+    const [asked] = yield* itemStore.commentMessage(find);
     if (asked === undefined) return undefined;
     const runStore = yield* Runs;
     const runs = yield* runStore.replyWork(find, asked);
     const run = runs.at(-1);
     if (run === undefined) return undefined;
-    const [note] = yield* sql<{ readonly item_id: string; readonly body_json: string }>`
-      SELECT item_id, body_json FROM engine_item
-      WHERE run_id = ${run.run_id} AND kind = 'note' AND state = 'closed'
-        AND json_extract(by_json, '$.kind') = 'mate'
-      ORDER BY opened_seq DESC LIMIT 1
-    `;
+    const [note] = yield* itemStore.lastReplyNote(run);
     const lastWords = wordsOf(note)?.text;
     return {
       // A limit that lifts, or a restart, goes on with the work in a run still to come.
@@ -120,21 +92,13 @@ export const replyRun = (find: MessageFind) =>
  */
 export const followUpRunsOf = (find: MessageFind) =>
   Effect.gen(function* () {
-    const sql = yield* SqlClient.SqlClient;
+    const itemStore = yield* Items;
     const runStore = yield* Runs;
     const runs = yield* runStore.endedSelfRuns(find);
     return yield* Effect.forEach(runs, ({ run_id }) =>
-      Effect.map(
-        sql<{ readonly item_id: string; readonly body_json: string }>`
-          SELECT item_id, body_json FROM engine_item
-          WHERE conversation_id = ${find.conversationId} AND run_id = ${run_id}
-            AND kind = 'note' AND state = 'closed' AND json_extract(by_json, '$.kind') = 'mate'
-          ORDER BY opened_seq DESC LIMIT 1
-        `,
-        ([row]) => {
-          const lastWords = wordsOf(row);
-          return { runId: RunId.make(run_id), ...(lastWords === undefined ? {} : { lastWords }) };
-        },
-      ),
+      Effect.map(itemStore.lastFollowUpNote(find, run_id), ([row]) => {
+        const lastWords = wordsOf(row);
+        return { runId: RunId.make(run_id), ...(lastWords === undefined ? {} : { lastWords }) };
+      }),
     );
   });
