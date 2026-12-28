@@ -71,6 +71,8 @@ export function makeMateDesigns(options: {
 }) {
   const { store, registry } = options;
   const held = new Map<string, { count: number; readonly stop: () => void }>();
+  /** The streams of the pages being written, by design, while a canvas holds them. */
+  const writingHeld = new Map<string, { count: number; readonly stop: () => void }>();
   /** The streams nobody holds, left open, the one let go longest ago first. */
   const lingering = new Map<string, { readonly timer: unknown; readonly unwatch: () => void }>();
   const unlinger = (id: string) => {
@@ -122,15 +124,9 @@ export function makeMateDesigns(options: {
       unlinger(id);
       let entry = held.get(id);
       if (entry === undefined) {
-        // The pages agents are writing in it are told while it is held, and stop with it.
-        const design = startMateDesign({ key, store, wire: makeMateDesignWire({ registry, key }) });
-        const writing = startMateDesignWriting({ key, store, registry });
         entry = {
           count: 0,
-          stop: () => {
-            writing.stop();
-            design.stop();
-          },
+          ...startMateDesign({ key, store, wire: makeMateDesignWire({ registry, key }) }),
         };
         held.set(id, entry);
       }
@@ -141,6 +137,29 @@ export function makeMateDesigns(options: {
         if (released || closed) return;
         released = true;
         if (--holding.count === 0) linger(id, key);
+      };
+    },
+    /**
+     * Holds the stream of the pages agents are writing in one design until the returned release:
+     * only a canvas that shows the design asks, of a Mate that tells them (`designWriting`).
+     */
+    holdWriting(key: MateDesignKey): () => void {
+      if (closed) return () => {};
+      const id = mateDesignId(key);
+      let entry = writingHeld.get(id);
+      if (entry === undefined) {
+        entry = { count: 0, ...startMateDesignWriting({ key, store, registry }) };
+        writingHeld.set(id, entry);
+      }
+      entry.count++;
+      const holding = entry;
+      let released = false;
+      return () => {
+        if (released || closed) return;
+        released = true;
+        if (--holding.count > 0) return;
+        holding.stop();
+        writingHeld.delete(id);
       };
     },
     write: writes.write,
@@ -245,6 +264,8 @@ export function makeMateDesigns(options: {
       for (const id of lingering.keys()) unlinger(id);
       for (const entry of held.values()) entry.stop();
       held.clear();
+      for (const entry of writingHeld.values()) entry.stop();
+      writingHeld.clear();
     },
   };
 }

@@ -108,6 +108,9 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
   /** Server takes `wordsOnly` for the person's computers. Absent on older servers, which would send
       the open app's window to every call, so no call asks them. */
   computersInWords: Schema.optionalKey(Schema.Boolean),
+  /** Server tells `subscribeDesignWriting`: the pages agents' calls are writing in a design, as
+      they grow. Absent on older servers, so a client never asks them. */
+  designWriting: Schema.optionalKey(Schema.Boolean),
 });
 export type ExecutionEnvironmentCapabilities = typeof ExecutionEnvironmentCapabilities.Type;
 

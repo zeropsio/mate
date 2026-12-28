@@ -41,8 +41,9 @@ import {
 import type { MateTintId } from "@t3tools/shared/brand";
 import type { DesignAppWrites, DesignText } from "@t3tools/shared/design/model";
 import { Atom } from "effect/reactivity";
-import { useCallback, useMemo } from "react";
+import { useCallback, useEffect, useMemo } from "react";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
+import { useEnvironment } from "../../state/environments";
 import { usePreparedConnection } from "../../state/session";
 import { serverEnvironment } from "../../state/server";
 import { threadEnvironment } from "../../state/threads";
@@ -759,8 +760,9 @@ export type DesignWritingRead = MateDesignWritingRead;
 
 /**
  * The pages of a design agents' calls are writing now, read and heard without a render of their
- * own: the canvas draws each as a picture of the work under way (`DesignSession`). Undefined
- * outside an account.
+ * own, held while the canvas that calls this shows: it draws each as a picture of the work under
+ * way (`DesignSession`). Undefined outside an account, and for a Mate that does not tell them
+ * (`designWriting`), which is never asked: its next version is, as its descriptor says so.
  */
 export function useDesignWriting(
   environmentId: EnvironmentId | null,
@@ -772,12 +774,20 @@ export function useDesignWriting(
     }
   | undefined {
   const data = useAccountDataOptional()?.data;
+  const host = useAtomValue(mateDesignsAtom);
+  const tells =
+    useEnvironment(environmentId)?.serverConfig?.environment.capabilities.designWriting === true;
+  const asked = tells && environmentId !== null && path !== null;
+  useEffect(() => {
+    if (!asked || host === null) return;
+    return host.holdWriting({ environmentId, path });
+  }, [asked, environmentId, host, path]);
   return useMemo(() => {
-    if (data === undefined || environmentId === null || path === null) return undefined;
+    if (data === undefined || !asked) return undefined;
     const atom = data.project(mateDesignWriting, { environmentId, path });
     return {
       now: () => appAtomRegistry.get(atom),
       hear: (listener) => appAtomRegistry.subscribe(atom, listener),
     };
-  }, [data, environmentId, path]);
+  }, [asked, data, environmentId, path]);
 }
