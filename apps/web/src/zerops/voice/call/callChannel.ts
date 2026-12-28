@@ -24,6 +24,7 @@ import {
   type SendAnswer,
 } from "./callEngine";
 import { FITS, FITS_SHORTER, type Fitting, fitted } from "./callFits";
+import { clock as timeOf } from "./callWork";
 
 /** Quiet this long, they have finished. */
 const FINISHED_MS = 1200;
@@ -44,6 +45,14 @@ const PASSING_FRESH_MS = 8000;
 const TELLS_WITHIN_MS = 2500;
 /** Between two steps of the work made known: a run changes them by the second. */
 const STEPS_APART_MS = 15_000;
+/** Between two pictures of what stands around the call. */
+const PICTURES_APART_MS = 5000;
+/** An unchanged picture is given again: a long call leaves it far behind. */
+const PICTURE_AGAIN_MS = 600_000;
+const IT_IS = {
+  cs: (time: string) => `Teď je ${time}.`,
+  en: (time: string) => `It is ${time} now.`,
+};
 /** An order in the head's hand may still finish after the call's end. */
 const FINISHES_MS = 8000;
 /** OpenAI has the voice say by itself that it takes the order up, this long after a hand-over. */
@@ -443,6 +452,10 @@ export function callChannel({
   let stepKnown: string | null = null;
   let stepAt = -Infinity;
   let tellTimer: (() => void) | undefined;
+  /** What stands around the call, the newest alone: told or not, the line after this one needs it. */
+  let picture: ToldNews | null = null;
+  let pictured: { readonly text: string; readonly at: number } | null = null;
+  let pictureTimer: (() => void) | undefined;
   let toldAt = -Infinity;
 
   // The window they share.
@@ -546,7 +559,15 @@ export function callChannel({
   };
 
   const stopTimers = () => {
-    for (const cancel of [quietTimer, doneTimer, tellTimer, lostTimer, netTimer, leaves])
+    for (const cancel of [
+      quietTimer,
+      doneTimer,
+      tellTimer,
+      pictureTimer,
+      lostTimer,
+      netTimer,
+      leaves,
+    ])
       cancel?.();
   };
 
@@ -593,7 +614,12 @@ export function callChannel({
     refused = [...refused, { kind: what, length, ...(again ? { again } : {}) }].slice(
       -REFUSED_KEPT,
     );
-    if (item === null || again || over || closing !== null) return;
+    if (what === "picture" && !again && item !== null && item.text === picture?.text) {
+      picture = { ...picture, shorter: true };
+      pictured = null;
+      return flush();
+    }
+    if (item === null || again || over || closing !== null || what === "picture") return;
     const newer = item.passing === true && news.some(({ kind }) => kind === "say");
     news.unshift({ ...item, kind: newer ? "know" : item.kind, shorter: true, at: clock.now() });
     flush();
@@ -612,9 +638,38 @@ export function callChannel({
               ? "told"
               : "known";
 
+  /** What the voice says would be cut or crossed by a text now. */
+  const isTalking = () => !arrives() || line !== null || audible;
+  const isBusy = () => isTalking() || thinks() || speaking;
+
+  /**
+   * The picture that stands, where the voice does not know it or has long had it. It says nothing
+   * aloud, so a person who speaks does not hold it up: they may be asking about it.
+   */
+  const paints = () => {
+    pictureTimer?.();
+    if (picture === null || connectedMs === null || over || closing !== null) return;
+    const now = clock.now();
+    const known = pictured?.text === picture.text;
+    const due =
+      pictured === null || (speaking && !known)
+        ? now
+        : pictured.at + (known ? PICTURE_AGAIN_MS : PICTURES_APART_MS);
+    if (due > now || isTalking()) {
+      pictureTimer = clock.after(known ? Math.max(due - now, 250) : 250, paints);
+      return;
+    }
+    if (!known) counted.known += 1;
+    const text = `${IT_IS[czech ? "cs" : "en"](timeOf(now, now))} ${picture.text}`;
+    give("know", "picture", { text }, picture);
+    pictured = { text: picture.text, at: now };
+    paints();
+  };
+
   /** Tells what waits, once nobody speaks and the head is through. */
   const flush = () => {
     tellTimer?.();
+    paints();
     if (step?.text === stepKnown) step = null;
     // What comes before the session has begun is told after it.
     if (connectedMs === null) return;
@@ -628,7 +683,7 @@ export function callChannel({
     const again = (ms: number) => {
       tellTimer = clock.after(ms, flush);
     };
-    if (!arrives() || thinks() || speaking || line !== null || audible) return again(250);
+    if (isBusy()) return again(250);
     for (const item of news.filter(({ kind }) => kind === "know")) {
       if (item.shorter !== true) counted.known += 1;
       give("know", whatOf(item), item, item);
@@ -1339,6 +1394,10 @@ export function callChannel({
         flush();
         return;
       }
+      if (item.picture) {
+        picture = item;
+        return paints();
+      }
       if (item.over) {
         step = null;
         stepKnown = null;
@@ -1363,10 +1422,11 @@ export function callChannel({
     untold: () => [
       // Sent into a line that was going, it was not said: a finished work would stay untold.
       ...[...given.values()].flatMap(({ what, item, lines: by }) =>
-        item !== null && what !== "taken-over" && by === lines ? [item] : [],
+        item !== null && what !== "taken-over" && what !== "picture" && by === lines ? [item] : [],
       ),
       ...news,
       ...(step === null ? [] : [step]),
+      ...(picture === null ? [] : [picture]),
     ],
     leaving: () => leaving,
     shares,

@@ -201,6 +201,8 @@ export interface CallNews {
   readonly over?: true;
   /** What the work does now: it takes the place of the one before it. */
   readonly step?: true;
+  /** All that stands around the call now: it takes the place of the one before, and never ages. */
+  readonly picture?: true;
   /** The question it tells. */
   readonly asks?: string;
   /** What the work waits on that it tells of. */

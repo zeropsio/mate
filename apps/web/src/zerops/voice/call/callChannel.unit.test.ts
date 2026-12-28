@@ -284,7 +284,7 @@ describe("a call's line", () => {
     expect(line.posted.filter(({ type }) => type === "response.create")).toHaveLength(1);
   });
 
-  // witness: apps/web/src/zerops/voice/call/callChannel.ts | if (!arrives() || thinks() || speaking || line !== null || audible) return again(250); →
+  // witness: apps/web/src/zerops/voice/call/callChannel.ts | if (isBusy()) return again(250); →
   it("VCH-WAITS: What happened in the work is told once nobody speaks", async () => {
     const line = onTheLine();
     await line.begins();
@@ -986,7 +986,7 @@ describe("a call's line", () => {
   const lastSaid = (line: ReturnType<typeof onTheLine>) =>
     line.posted.findLast(({ type }) => type === "session.commentary.append")?.event_id;
 
-  // witness: apps/web/src/zerops/voice/call/callChannel.ts | if (item === null || again || over || closing !== null) return; → return;
+  // witness: apps/web/src/zerops/voice/call/callChannel.ts | if (item === null || again || over || closing !== null || what === "picture") return; → return;
   it("VCH-TOLDSHORTER: The end of a work OpenAI refuses is told once more, shorter, and never a third time; breaks: a finished work stays unsaid", async () => {
     const line = onTheLine();
     await line.begins();
@@ -1340,5 +1340,61 @@ describe("a call's line", () => {
       answers: [{ ms: 700, head: false }],
       heads: [],
     });
+  });
+
+  const stands = (text: string) => ({ kind: "know", picture: true, text }) as const;
+
+  // witness: apps/web/src/zerops/voice/call/callChannel.ts | due > now || isTalking() → due > now
+  it("VCH-PICTURE: What stands around the call is known once the voice is silent, the newest alone, at most once in five seconds, not again unchanged, and once more after ten minutes; breaks: the voice speaks of a state three states old, or is given every step of a check", async () => {
+    const line = onTheLine();
+    await line.begins();
+    line.mate("Podívám se.");
+    line.channel.tell(stands("Košík: staví se."));
+    line.channel.tell(stands("Košík: 1 ze 3."));
+    expect(known(line)).toEqual([]);
+    await line.pass(3000);
+    expect(known(line)).toEqual([expect.stringMatching(/^Teď je \d+:\d\d\. Košík: 1 ze 3\.$/u)]);
+    line.channel.tell(stands("Košík: 2 ze 3."));
+    line.channel.tell(stands("Košík: 1 ze 3."));
+    await line.pass(60_000);
+    expect(known(line)).toHaveLength(1);
+    line.channel.tell(stands("Košík: 3 ze 3."));
+    line.channel.tell(stands("Košík: čeká na něj."));
+    await line.pass(100);
+    line.channel.tell(stands("Košík: sloučený."));
+    await line.pass(5000);
+    expect(known(line).slice(1)).toEqual([
+      expect.stringContaining("3 ze 3"),
+      expect.stringContaining("sloučený"),
+    ]);
+    await line.pass(600_000);
+    expect(known(line).slice(3)).toEqual([expect.stringContaining("sloučený")]);
+  });
+
+  // witness: apps/web/src/zerops/voice/call/callChannel.ts | pictured === null || (speaking && !known) → pictured === null || false
+  it("VCH-PICTUREASKED: What moved around the call is known while the person still speaks, five seconds passed or not; breaks: asked how it stands, the voice answers from the picture before", async () => {
+    const line = onTheLine();
+    await line.begins();
+    line.channel.tell(stands("Košík: kontrola běží."));
+    await line.pass(100);
+    line.you("a jak to ");
+    line.channel.tell(stands("Košík: kontrola neprošla."));
+    await line.pass(300);
+    expect(known(line).slice(1)).toEqual([expect.stringContaining("neprošla")]);
+  });
+
+  // witness: apps/web/src/zerops/voice/call/callChannel.ts | ...(picture === null ? [] : [picture]), →
+  it("VCH-PICTUREKEPT: A line that takes a dropped one over is given what stands around the call, told before or not, and the end of a work takes none of it; breaks: after a tunnel the voice no longer knows what is on the person's screen", async () => {
+    const line = onTheLine();
+    await line.begins();
+    line.channel.tell(stands("Na obrazovce má návrh Menu."));
+    line.channel.tell({ kind: "say", over: true, text: "Práce skončila." });
+    expect(known(line)).toHaveLength(1);
+    expect(line.channel.untold().filter(({ picture }) => picture)).toHaveLength(1);
+    const next = onTheLine({}, line.channel.left());
+    next.says({ type: "session.started" });
+    for (const news of line.channel.untold()) next.channel.tell(news);
+    await next.pass(5000);
+    expect(known(next).filter((text) => String(text).includes("návrh Menu"))).toHaveLength(1);
   });
 });

@@ -160,12 +160,14 @@ export function screenNews(screen: CallScreen | null, czech: boolean): CallNews 
   if (screen === null)
     return {
       kind: "know",
+      picture: true,
       text: czech ? "Žádný návrh teď na obrazovce nemá." : "No design is on their screen now.",
     };
   const design = toldText(screen.design);
   const page = screen.page === null ? null : toldText(screen.page);
   return {
     kind: "know",
+    picture: true,
     text: czech
       ? `Na obrazovce má teď návrh "${design}"${page === null ? "" : `, stránku "${page}"`}.`
       : `On their screen now: the design "${design}"${page === null ? "" : `, its page "${page}"`}.`,
