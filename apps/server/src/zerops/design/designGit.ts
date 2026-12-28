@@ -283,22 +283,6 @@ export const makeDesignGit = Effect.fn("designGit.make")(function* (options: {
         ) as ReadonlySet<string>,
     );
 
-  /** Keeps the contents of files on disk, each by the path and the id it was read as. */
-  const keepFiles = (files: ReadonlyArray<readonly [absolute: string, id: string]>) =>
-    Effect.suspend(() => {
-      const unkept = files.flatMap(([absolute, id]) => (known.has(id) ? [] : [absolute]));
-      return unkept.length === 0
-        ? Effect.void
-        : Effect.map(
-            git("keep", ["hash-object", "-w", "--no-filters", "--stdin-paths"], {
-              stdin: `${unkept.join("\n")}\n`,
-            }),
-            ({ stdout }) => {
-              for (const id of stdout.split("\n")) if (id !== "") known.add(id);
-            },
-          );
-    });
-
   const keepText = (text: string) =>
     Effect.suspend(() => {
       const id = contentId(encoder.encode(text));
@@ -325,7 +309,8 @@ export const makeDesignGit = Effect.fn("designGit.make")(function* (options: {
         .makeDirectory(scratch, { recursive: true })
         .pipe(
           Effect.andThen(fs.writeFile(at, bytes)),
-          Effect.andThen(keepFiles([[at, id]])),
+          Effect.andThen(git("keep", ["hash-object", "-w", "--no-filters", at])),
+          Effect.andThen(Effect.sync(() => known.add(id))),
           Effect.ensuring(fs.remove(at).pipe(Effect.ignore)),
           Effect.as(id),
         );
@@ -787,7 +772,6 @@ export const makeDesignGit = Effect.fn("designGit.make")(function* (options: {
     namesAt,
     namesChanged,
     keepBytes,
-    keepFiles,
     keepText,
     contents,
     mergeBase,

@@ -2000,11 +2000,10 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         }
         // Nothing changed in the place: nothing is recorded of it.
         if (end.held === undefined) continue;
-        // A copy's text is kept in git as its record names it, its bytes as read: after a restart its
-        // write is asked against it (the folder's texts are kept by the pass).
+        // What the record names now is kept in git by the bytes that were read: after a restart, or
+        // a memory let go, its next write is asked against it there.
         if (now.text !== null && isDesignTextFile(file)) remember(now.text);
-        if (was !== undefined && now.bytes !== null && isDesignTextFile(file))
-          yield* git.keepBytes(now.bytes);
+        if (now.bytes !== null && isDesignTextFile(file)) yield* git.keepBytes(now.bytes);
         const held = end.held;
         if (was === undefined) {
           delete before[file];
@@ -2821,11 +2820,18 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
 
       const lastFiles = filesOf((yield* recordOf(name)).project);
       // What this folder holds that no save does is kept before anything is decided on it.
+      // Kept by the bytes it was read as: one changed since the read is no longer there to keep, and
+      // the next read of it (a take, a look) reads and keeps it anew.
       const keep = (files: DesignFiles) =>
-        git.keepFiles(
-          [...files]
-            .filter(([file, id]) => lastFiles.get(file) !== id && theirs.get(file) !== id)
-            .map(([file, id]) => [path.join(folder, file), id] as const),
+        Effect.forEach(
+          [...files].filter(([file, id]) => lastFiles.get(file) !== id && theirs.get(file) !== id),
+          ([file, id]) =>
+            Effect.gen(function* () {
+              const bytes = yield* settledBytes(path.join(folder, file));
+              if (bytes !== null && bytes !== "unread" && contentId(bytes) === id)
+                yield* git.keepBytes(bytes);
+            }),
+          { discard: true },
         );
       const found = yield* readFolder(folder);
       // A file that is there but did not read is being written: nothing is decided on the folder
