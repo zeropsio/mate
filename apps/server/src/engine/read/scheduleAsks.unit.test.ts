@@ -2,6 +2,7 @@ import { assert, it } from "@effect/vitest";
 import { ConversationId } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
+import * as Statement from "effect/sql/Statement";
 
 import { engineDatabase } from "../testing/fixtures.ts";
 import { NO_PROPOSALS, readScheduleAsks, type ScheduleProposals } from "./scheduleAsks.ts";
@@ -109,5 +110,28 @@ it.effect(
       assert.deepStrictEqual(names(yield* readScheduleAsks(conversation, NO_PROPOSALS)), [
         "Back up",
       ]);
+    }).pipe(Effect.provide(engineDatabase())),
+);
+
+// witness: apps/server/src/engine/read/scheduleAsks.ts | const upTo = head?.head_seq ?? held.upTo; → const upTo = (yield* conversationStore.head(conversation))[0]?.head_seq ?? head?.head_seq ?? held.upTo;
+it.effect(
+  "RS-SCHEDULERACE: A schedule proposed during a read stays within reach of the next read from the same cursor",
+  () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      yield* said(1, "person", "Check the orders");
+      const arrived = sql
+        .withTransaction(said(2, "note", asks("Orders")))
+        .pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.orDie);
+      const beforeItems: Statement.Transformer = (query) =>
+        query.compile()[0].includes("FROM engine_item ")
+          ? Effect.as(arrived, query)
+          : Effect.succeed(query);
+      const during = yield* readScheduleAsks(conversation, { ...NO_PROPOSALS, upTo: 1 }).pipe(
+        Effect.provideService(Statement.CurrentTransformer, beforeItems),
+      );
+      assert.deepStrictEqual(names(during), ["Orders"]);
+      const next = yield* readScheduleAsks(conversation, { ...NO_PROPOSALS, upTo: during.upTo });
+      assert.deepStrictEqual(names(next), ["Orders"]);
     }).pipe(Effect.provide(engineDatabase())),
 );

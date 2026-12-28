@@ -13,7 +13,7 @@ import { EngineStore } from "../store/EngineStore.ts";
 import { RECOVERED } from "../store/V1History.ts";
 import { runEngineMigrations } from "../store/migrations.ts";
 import { planOfChain } from "./v1.ts";
-import { readV1Thread } from "./V1Events.ts";
+import { readV1Thread, workspaceRootOf } from "./V1Events.ts";
 import { historyCopyOf, recoverV1History, recoverV1HistoryAtStart } from "./v1Recover.ts";
 
 /** A Mate's store as a release finds it: V1's migrated tables beside the engine's. */
@@ -368,6 +368,103 @@ it.effect(
       const [mark] = yield* sql<{ readonly n: number }>`
         SELECT count(*) AS n FROM projection_state WHERE projector = ${RECOVERED}`;
       expect(mark!.n).toBe(0);
+    }).pipe(Effect.provide(mateStore)),
+);
+
+// witness: apps/server/src/engine/history/v1Recover.ts | return yield* transaction.run(importSteps(thread, plan, target, pictures)); → if (plan.entries.length > BATCH_RECORDS) return yield* importSteps(thread, plan, target, pictures); return yield* transaction.run(importSteps(thread, plan, target, pictures));
+it.effect(
+  "VR-BATCHES: If the final count rejects a long thread, the next import finds no rows from any batch or snapshot",
+  () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      yield* seedProject;
+      yield* created("long");
+      yield* turn("long", 1);
+      yield* append(
+        "long",
+        "thread.activity-appended",
+        {
+          activity: {
+            id: "approval",
+            kind: "approval.requested",
+            summary: "Deploy",
+            turnId: "long-turn-1",
+            payload: { requestId: "deploy" },
+            createdAt: iso(1),
+          },
+        },
+        1,
+      );
+      yield* turns("long", 2, 70);
+      yield* sql`
+        CREATE TRIGGER lose_answer AFTER INSERT ON engine_event
+        WHEN NEW.type = 'HistoryImportEnded'
+          AND (SELECT count(*) FROM engine_event WHERE type = 'HistoryBatchImported') > 1
+          AND EXISTS (SELECT 1 FROM engine_snapshot WHERE owner_id = 'long')
+          AND EXISTS (SELECT 1 FROM engine_request)
+        BEGIN
+          DELETE FROM engine_item
+          WHERE opened_seq = (SELECT max(opened_seq) FROM engine_item WHERE kind = 'note');
+        END
+      `;
+
+      const outcome = yield* recoverV1History();
+
+      expect(Option.map(outcome, (o) => o.refused)).toEqual(Option.some(["long"]));
+      expect(
+        yield* sql`
+        SELECT 'run' AS leftover FROM engine_run UNION SELECT 'item' FROM engine_item
+        UNION SELECT 'tally' FROM engine_run_tally UNION SELECT 'request' FROM engine_request
+        UNION SELECT 'receipt' FROM engine_receipt UNION SELECT 'event' FROM engine_event
+        UNION SELECT 'snapshot' FROM engine_snapshot UNION SELECT 'conversation' FROM engine_conversation
+      `,
+      ).toEqual([]);
+      yield* sql`DROP TRIGGER lose_answer`;
+      expect(Option.map(yield* recoverV1History(), (o) => o.messages)).toEqual(Option.some(140));
+    }).pipe(Effect.provide(mateStore)),
+);
+
+// witness: apps/server/src/persistence/Layers/ProjectionProjects.ts | SELECT workspace_root AS root FROM projection_projects WHERE project_id = ${projectId} → SELECT workspace_root AS root FROM projection_projects WHERE project_id = ${projectId} AND deleted_at IS NULL
+it.effect(
+  "VR-ROOT: After project deletion, imported threads still resolve relative paths from their worktree or the stored project root",
+  () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      yield* seedProject;
+      yield* created("main");
+      yield* turn("main", 1);
+      yield* created("branch");
+      yield* append("branch", "thread.meta-updated", { worktreePath: "/work/branch" }, 1);
+      yield* turn("branch", 2);
+      yield* sql`UPDATE projection_projects SET deleted_at = ${iso(3)} WHERE project_id = 'project'`;
+
+      const outcome = yield* recoverV1History();
+
+      expect(Option.map(outcome, (o) => o.imported)).toEqual(Option.some(2));
+      expect(yield* workspaceRootOf((yield* readV1Thread("main")).meta)).toBe("/var/www");
+      expect(yield* workspaceRootOf((yield* readV1Thread("branch")).meta)).toBe("/work/branch");
+    }).pipe(Effect.provide(mateStore)),
+);
+
+// witness: apps/server/src/engine/history/v1Recover.ts | yield* transaction.run(v1History.dropThreadTables); → void transaction; yield* v1History.dropThreadTables;
+it.effect(
+  "VR-DROPS: If a late table drop fails, the next start finds every V1 table and no completion mark",
+  () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      yield* seedProject;
+      yield* created("ready");
+      yield* turn("ready", 1);
+      const before = yield* tableNames;
+      // A view shadows the last table so SQLite refuses DROP TABLE.
+      yield* sql`CREATE TEMP VIEW projection_pending_approvals AS SELECT 1 AS blocked`;
+
+      const exit = yield* Effect.exit(recoverV1History());
+
+      expect(exit._tag).toBe("Failure");
+      expect(yield* runsOf("ready")).toBe(1);
+      expect(yield* tableNames).toEqual(before);
+      expect(yield* sql`SELECT 1 FROM projection_state WHERE projector = ${RECOVERED}`).toEqual([]);
     }).pipe(Effect.provide(mateStore)),
 );
 

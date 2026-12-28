@@ -1,6 +1,8 @@
 import { expect, it } from "@effect/vitest";
 import {
+  type CallResult,
   type ConversationAgent,
+  ConversationId,
   EngineConversationFrame,
   type EngineSubscribeInput,
   ENGINE_WIRE_BUDGETS,
@@ -10,6 +12,8 @@ import {
   ProviderInstanceId,
   RequestId,
   RunId,
+  SessionId,
+  ThreadId,
   ZeropsUserId,
   zeropsSubjectOf,
 } from "@t3tools/contracts";
@@ -20,7 +24,9 @@ import * as Stream from "effect/Stream";
 import * as SqlClient from "effect/sql/SqlClient";
 
 import { mapToRuntimeEvents } from "../../provider/Layers/CodexAdapter.ts";
-import { makeEngineWorld, mate } from "../testing/pump/engineWorld.ts";
+import { r, turn } from "../testing/fixtures.ts";
+import { ana, makeEngineWorld, mate } from "../testing/pump/engineWorld.ts";
+import { makeRecords } from "./records.ts";
 import { ServedConversationFrame } from "./sentWindow.ts";
 
 const agent: ConversationAgent = {
@@ -74,7 +80,48 @@ const inWorld = Effect.gen(function* () {
       (sql) => sql<{ readonly run_id: string }>`SELECT run_id FROM engine_run_sent ORDER BY 1`,
     ),
   );
-  return { world, subscribe, opens, forget, kept };
+  const call = (run: number, result: CallResult, state: "done" | "failed" = "done") =>
+    Effect.gen(function* () {
+      const session = (yield* world.sessionsOpen).find((row) => row.state === "open");
+      yield* world.tell({
+        _tag: "ProviderSignals",
+        sessionId: SessionId.make(session!.session_id),
+        signals: [
+          {
+            kind: "item-closed",
+            turn: turn(run),
+            key: `${turn(run)}.${result.toolName}`,
+            body: {
+              kind: "call",
+              step: "mcp",
+              tool: { name: result.toolName },
+              words: null,
+              state,
+              endedAt: 1,
+              result,
+            },
+          },
+        ],
+      });
+    });
+  return { world, subscribe, opens, forget, kept, call };
+});
+
+const continuing = Effect.gen(function* () {
+  const scene = yield* inWorld;
+  const { world, call } = scene;
+  yield* world.tell({ _tag: "Send", text: "Check the build." });
+  yield* call(1, { toolName: "zerops_logs", resultText: "Building" });
+  yield* call(1, { toolName: "zerops_events", resultText: "Started" });
+  yield* world.agent((provider, thread) =>
+    provider.end(thread, { state: "failed", errorMessage: "Connection lost" }),
+  );
+  yield* world.tell({ _tag: "Send", text: "Try again.", continues: r(1) });
+  const failLogs = Effect.gen(function* () {
+    yield* call(2, { toolName: "zerops_logs", resultText: "Unavailable" }, "failed");
+    yield* world.agent((provider, thread) => provider.finish(thread));
+  });
+  return { ...scene, failLogs };
 });
 
 // witness: apps/server/src/engine/wire/budget.ts | requests: records.requests, → requests: records.requests.map((r) => r.ask.kind === "approval" ? { ...r, ask: { ...r.ask, detail: cutUtf8(r.ask.detail, ENGINE_WIRE_BUDGETS.itemBytes) } } : r),
@@ -212,6 +259,172 @@ it.effect(
       );
       const unkept = yield* opens;
       expect(unkept.items, "nothing can be kept").toEqual(before.items);
+    }),
+);
+
+// witness: apps/server/src/engine/wire/records.ts | const transaction = yield* Transaction; → const transaction = Transaction.of({ run: (effect) => effect });
+it.effect(
+  "EW-HEIGHT: A reopened page uses its new height, and a failed cache invalidation leaves both the measurement and the kept run intact",
+  () =>
+    Effect.gen(function* () {
+      const { world, call, opens, kept, forget } = yield* inWorld;
+      const { wire } = yield* world.engine;
+      yield* world.tell({ _tag: "Send", text: "Publish the plan." });
+      yield* call(1, {
+        toolName: "zerops_publish_page",
+        page: {
+          title: "Plan",
+          bytes: 13,
+          publishedAt: 1,
+          asset: {
+            id: "asset-3",
+            threadId: ThreadId.make("mate/s/1"),
+            ownerId: "call-1",
+            name: "plan.html",
+            provenance: "capture",
+            original: {
+              status: "ready",
+              digest: "b".repeat(64),
+              mimeType: "text/html",
+              sizeBytes: 13,
+            },
+          },
+        },
+      });
+      yield* world.agent((provider, thread) => provider.finish(thread));
+      const [first] = yield* reads([yield* opens]);
+      if (first.type !== "snapshot") throw new Error(first.type);
+      const itemId = first.items.find((item) => item.kind === "call")!.id;
+      const record = (height: number) =>
+        wire.recordPageHeight({
+          protocol: MATE_ENGINE_PROTOCOLS.at(-1)!,
+          conversationId: mate,
+          itemId,
+          width: 640,
+          height,
+        });
+      expect(yield* kept).toHaveLength(1);
+      expect(yield* record(320)).toEqual({ _tag: "Recorded" });
+      const measured = yield* opens;
+      expect(measured.items).toMatchObject([
+        { kind: "person" },
+        { id: itemId, result: { page: { heights: [[640, 320]] } } },
+      ]);
+      expect(yield* opens).toEqual(measured);
+      yield* forget;
+      expect(yield* opens).toEqual(measured);
+      const sql = yield* world.within(SqlClient.SqlClient);
+      yield* sql`CREATE TRIGGER keep_height AFTER DELETE ON engine_run_sent
+        BEGIN SELECT RAISE(ABORT, 'cannot invalidate'); END`;
+      expect((yield* Effect.exit(record(480)))._tag).toBe("Failure");
+      expect(yield* kept).toEqual([{ run_id: r(1) }]);
+      expect(yield* sql`SELECT width, height FROM engine_page_height`).toEqual([
+        { width: 640, height: 320 },
+      ]);
+    }),
+);
+
+// witness: apps/server/src/engine/wire/sentRuns.ts | const transaction = yield* Transaction; → const transaction = Transaction.of({ run: (effect) => effect });
+it.effect(
+  "EW-KEEPBATCH: If keeping the second run fails, the conversation opens with both runs and caches neither",
+  () =>
+    Effect.gen(function* () {
+      const { world, opens, kept } = yield* inWorld;
+      for (const text of ["Build the menu.", "Add the footer."]) {
+        yield* world.tell({ _tag: "Send", text });
+        yield* world.agent((provider, thread) => provider.finish(thread));
+      }
+      const sql = yield* world.within(SqlClient.SqlClient);
+      yield* sql`CREATE TRIGGER full_after_one BEFORE INSERT ON engine_run_sent
+        WHEN EXISTS (SELECT 1 FROM engine_run_sent)
+        BEGIN SELECT RAISE(ABORT, 'disk full'); END`;
+      expect((yield* opens).runs).toMatchObject([
+        { id: r(1), state: "ended" },
+        { id: r(2), state: "ended" },
+      ]);
+      expect(yield* kept).toEqual([]);
+    }),
+);
+
+// witness: apps/server/src/engine/wire/sentRuns.ts | !sameTools(cards.failed, failed) → sameTools(cards.failed, failed)
+it.effect(
+  "EW-RECARDS: If a tool fails in a continuation, the conversation opens through a failed card update and shows the earlier result on retry",
+  () =>
+    Effect.gen(function* () {
+      const { world, opens, failLogs } = yield* continuing;
+      const sql = yield* world.within(SqlClient.SqlClient);
+      const card = Effect.gen(function* () {
+        const [frame] = yield* reads([yield* opens]);
+        if (frame.type !== "snapshot") throw new Error(frame.type);
+        return frame.runs.find((run) => run.id === r(1))!.summary.cards;
+      });
+      expect(yield* card).toEqual({ items: [], more: false });
+      yield* failLogs;
+      expect(yield* sql`SELECT run_id FROM engine_run_sent WHERE cards_json IS NOT NULL`).toEqual([
+        { run_id: r(1) },
+      ]);
+      yield* sql`CREATE TRIGGER no_cards BEFORE UPDATE OF cards_json ON engine_run_sent
+        WHEN OLD.run_id = 'mate/r/1' BEGIN SELECT RAISE(ABORT, 'disk full'); END`;
+      expect(yield* card).toBeUndefined();
+      yield* sql`DROP TRIGGER no_cards`;
+      expect(yield* card).toMatchObject({
+        items: [{ result: { toolName: "zerops_logs", resultText: "Building" } }],
+        more: false,
+      });
+    }),
+);
+
+// witness: apps/server/src/engine/store/WindowItems.ts | options.tools === undefined → !options.tools?.length
+it.effect(
+  "EW-RUNPAGE: Run pages start at either end and an empty tool list keeps only results for tools that failed across the card",
+  () =>
+    Effect.gen(function* () {
+      const { world, failLogs } = yield* continuing;
+      yield* failLogs;
+      const { wire } = yield* world.engine;
+      const input = { protocol: MATE_ENGINE_PROTOCOLS.at(-1)!, conversationId: mate, runId: r(1) };
+      const logs = { result: { toolName: "zerops_logs" } };
+      const events = { result: { toolName: "zerops_events" } };
+      expect(yield* wire.readRun({ ...input, afterSeq: 0, limit: 2 })).toMatchObject({
+        items: [{ kind: "person" }, logs],
+        more: true,
+      });
+      const outcome = { ...input, only: "outcome" } as const;
+      const all = yield* wire.readRun(outcome);
+      expect(all).toMatchObject({ items: [logs, events], more: false });
+      if (all._tag !== "Page") throw new Error(all._tag);
+      const beforeSeq = all.items[1]!.seq;
+      expect(yield* wire.readRun({ ...input, beforeSeq, limit: 1 })).toMatchObject({
+        items: [logs],
+        more: true,
+      });
+      expect(yield* wire.readRun({ ...outcome, tools: [] })).toMatchObject({
+        items: [logs],
+        more: false,
+      });
+    }),
+);
+
+// witness: apps/server/src/engine/store/WindowItems.ts | AND rev > ${head} AND opened_seq <= ${head} → AND rev > ${head} AND opened_seq > ${head}
+it.effect(
+  "EW-OPENKEY: An answer that closes after the opening snapshot keeps its stream key for the delayed live subscription",
+  () =>
+    Effect.gen(function* () {
+      const { world, opens } = yield* inWorld;
+      const records = yield* world.within(makeRecords);
+      yield* world.tell({ _tag: "Send", text: "Tell me a story." });
+      yield* world.agent((provider, thread) => provider.stream(thread, "a1", "Once upon "));
+      const [frame] = yield* reads([yield* opens]);
+      if (frame.type !== "snapshot") throw new Error(frame.type);
+      const note = frame.items.find((item) => item.kind === "note")!;
+      yield* world.agent((provider, thread) => provider.finish(thread));
+      expect(yield* world.items(r(1))).toContainEqual(
+        expect.objectContaining({ item_id: note.id, state: "closed" }),
+      );
+      expect(yield* records.openItemKeys(mate, frame.head)).toContainEqual({
+        item_id: note.id,
+        live_key: `${turn(1)}.i1`,
+      });
     }),
 );
 
@@ -435,5 +648,27 @@ it.effect(
         }),
       );
       expect(yield* cardsOf).toEqual([undefined, expect.objectContaining({ more: false })]);
+    }),
+);
+
+// witness: apps/server/src/engine/store/ConversationRows.ts | AND type = 'ConversationArchived' ORDER BY seq DESC LIMIT 1 → AND type = 'ConversationArchived' ORDER BY seq ASC LIMIT 1
+it.effect(
+  "EW-REARCHIVE: The archive lists only conversations still archived and dates each by its latest archive",
+  () =>
+    Effect.gen(function* () {
+      const { world } = yield* inWorld;
+      const engine = yield* world.engine;
+      const other = ConversationId.make("other");
+      yield* engine.assignAgent(other, agent);
+      for (const id of [mate, other]) {
+        yield* world.tell({ _tag: "Archive" }, ana, id);
+        yield* world.tell({ _tag: "Unarchive" }, ana, id);
+      }
+      yield* world.advance(1_000);
+      yield* world.tell({ _tag: "Archive" });
+      const listed = yield* engine.wire.readArchived(MATE_ENGINE_PROTOCOLS.at(-1)!);
+      expect(listed.map(({ view, archivedAt }) => [view.conversationId, archivedAt])).toEqual([
+        [mate, "1970-01-01T00:00:01.000Z"],
+      ]);
     }),
 );

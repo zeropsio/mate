@@ -2,6 +2,7 @@ import { assert, it } from "@effect/vitest";
 import { ConversationId } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
+import * as Statement from "effect/sql/Statement";
 
 import { engineDatabase } from "../testing/fixtures.ts";
 import { readSendCards } from "./sendCards.ts";
@@ -50,5 +51,34 @@ it.effect(
       yield* call(3, card("p-2", "vera"));
       const later = yield* readSendCards(conversation, whole.upTo);
       assert.deepStrictEqual([later.cards.map(({ id }) => id), later.upTo], [["p-2"], 3]);
+    }).pipe(Effect.provide(engineDatabase())),
+);
+
+// witness: apps/server/src/engine/read/sendCards.ts | upTo: held?.head_seq ?? after, → upTo: (yield* conversationStore.head(conversation))[0]?.head_seq ?? held?.head_seq ?? after,
+it.effect(
+  "RS-SENDRACE: The next read still finds a question that arrived while its reader was collecting cards",
+  () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      yield* call(1, card("first", "dispo"));
+      const arrived = sql
+        .withTransaction(call(2, card("next", "vera")))
+        .pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.orDie);
+      const beforeItems: Statement.Transformer = (query) =>
+        query.compile()[0].includes("FROM engine_item ")
+          ? Effect.as(arrived, query)
+          : Effect.succeed(query);
+      const during = yield* readSendCards(conversation, 1).pipe(
+        Effect.provideService(Statement.CurrentTransformer, beforeItems),
+      );
+      const next = yield* readSendCards(conversation, during.upTo);
+      assert.deepStrictEqual(
+        during.cards.map(({ id }) => id),
+        ["next"],
+      );
+      assert.deepStrictEqual(
+        next.cards.map(({ id }) => id),
+        ["next"],
+      );
     }).pipe(Effect.provide(engineDatabase())),
 );

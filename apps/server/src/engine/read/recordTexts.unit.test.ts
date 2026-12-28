@@ -83,3 +83,29 @@ it.effect(
       expect((yield* readRecordTexts(mate, ["home.png"])).length).toBe(1);
     }).pipe(Effect.provide(sqliteWithEngineTables)),
 );
+
+// witness: apps/server/src/engine/read/recordTexts.ts | const raw = [...new Set(needles)].filter((needle) => needle !== ""); → const raw = [...new Set(needles)];
+it.effect(
+  "RS-EMPTYNEEDLE: An empty alternative beside a quoted file name grants no access to unrelated long answers",
+  () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const name = 'docs/“a”\\b"c.png';
+      const body = JSON.stringify({ kind: "note", text: name });
+      yield* sql`
+        INSERT INTO engine_item (item_id, conversation_id, kind, state, by_json, body_json,
+          opened_seq, rev, at)
+        VALUES ('short', ${mate}, 'note', 'closed', '{"kind":"mate"}', ${body}, 1, 1, 1),
+          ('long', ${mate}, 'note', 'closed', '{"kind":"mate"}', '{}', 2, 2, 2),
+          ('private', ${mate}, 'note', 'closed', '{"kind":"mate"}', '{}', 3, 3, 3)
+      `;
+      yield* sql`
+        INSERT INTO engine_item_detail (item_id, body)
+        VALUES ('long', ${name}), ('private', 'private.png')
+      `;
+      expect(yield* readRecordTexts(mate, ["", name])).toEqual([
+        { text: body, words: true },
+        { text: name, words: true, plain: true },
+      ]);
+    }).pipe(Effect.provide(sqliteWithEngineTables)),
+);

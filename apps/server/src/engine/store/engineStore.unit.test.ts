@@ -193,6 +193,45 @@ it.effect(
     }),
 );
 
+// witness: apps/server/src/engine/store/takenTaskHolds.ts | WHERE engine_task_take.run_id IS NULL AND → WHERE engine_task_take.conversation_id != excluded.conversation_id OR engine_task_take.run_id IS NULL AND
+it.effect(
+  "ES-CLAIM: If a brief fails to save, another conversation can claim it and the first retry respects that claim",
+  () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const store = yield* makeEngineStore();
+      const taskId = "board-7";
+      const claim = (id: ConversationId) => {
+        const state = initialState(id);
+        const env = envelope(
+          { _tag: "Send", text: "Fit the menu", from: { kind: "task", taskId }, takenFromHq: true },
+          { conversation: id, by: { kind: "task", taskId } },
+        );
+        return store.commit({ state, envelope: env, decision: decide(state, env, T0), now: T0 });
+      };
+      const first = claim(conversation);
+      yield* sql`
+        CREATE TRIGGER fail_brief BEFORE INSERT ON engine_run
+        WHEN EXISTS (SELECT 1 FROM engine_task_take WHERE task_id = 'board-7')
+        BEGIN SELECT RAISE(ABORT, 'brief'); END
+      `;
+      const failed = yield* Effect.exit(first);
+      expect(Option.getOrUndefined(Exit.findErrorOption(failed))).toMatchObject({
+        _tag: "EngineStoreError",
+        operation: "commit",
+      });
+      yield* sql`DROP TRIGGER fail_brief`;
+      expect(yield* sql`SELECT * FROM engine_receipt`).toEqual([]);
+      const other = ConversationId.make("other");
+      expect((yield* claim(other)).result._tag).toBe("Accepted");
+      expect(yield* first).toMatchObject({
+        duplicate: false,
+        result: { _tag: "Rejected", rejection: { reason: "task-brief-unavailable" } },
+      });
+      expect(yield* store.taskTake(taskId)).toMatchObject({ conversationId: other });
+    }).pipe(Effect.provide(sqliteWithEngineTables)),
+);
+
 // witness: apps/server/src/persistence/NodeSqliteClient.ts | isTransaction: () => connection.isTransaction(), → isTransaction: undefined,
 it.effect(
   "ES-ROLLBACK: A step that SQLite rolls back by itself, as on a full disk, fails as a store error and leaves no row of it, and the same command then commits whole; breaks: the failure reaches the conversation as a defect its callers never handle, and the conversation is not reloaded",
@@ -993,6 +1032,42 @@ it.effect(
         owners: [],
         staged: false,
       });
+    }).pipe(Effect.provide(sqliteWithEngineTables)),
+);
+
+// witness: apps/server/src/engine/store/prefold.ts | if (applied !== KNOWN_ENGINE_MIGRATION_ID) { → if ((applied ?? KNOWN_ENGINE_MIGRATION_ID) < KNOWN_ENGINE_MIGRATION_ID) {
+it.effect(
+  "ES-PREFOLD-GUARD: A staged build leaves migrations and snapshots untouched when the engine chain is newer or missing",
+  () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const store = yield* makeEngineStore();
+      let state = initialState(conversation);
+      for (let n = 1; state.headSeq < 100; n++)
+        ({ state } = yield* drive(store, state, runCycle(n)));
+      yield* sql`CREATE TABLE effect_sql_migrations AS SELECT * FROM engine_migrations`;
+      yield* sql`
+        UPDATE engine_migrations SET migration_id = migration_id + 1
+        WHERE migration_id = (SELECT MAX(migration_id) FROM engine_migrations)
+      `;
+      const rows = Effect.gen(function* () {
+        const engine = yield* sql`SELECT name FROM sqlite_master WHERE name = 'engine_migrations'`;
+        return {
+          engine:
+            engine.length === 0
+              ? null
+              : yield* sql`SELECT * FROM engine_migrations ORDER BY migration_id`,
+          server: yield* sql`SELECT * FROM effect_sql_migrations ORDER BY migration_id`,
+          snapshots: yield* sql`SELECT * FROM engine_snapshot ORDER BY owner_id, key`,
+        };
+      });
+      for (const chain of ["newer", "missing"]) {
+        if (chain === "missing") yield* sql`DROP TABLE engine_migrations`;
+        const before = yield* rows;
+        const report = yield* prefold([staged]);
+        expect(report).toMatchObject({ skipped: expect.any(String), owners: [] });
+        expect(yield* rows).toEqual(before);
+      }
     }).pipe(Effect.provide(sqliteWithEngineTables)),
 );
 

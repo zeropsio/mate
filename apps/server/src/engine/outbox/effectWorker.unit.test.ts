@@ -960,3 +960,35 @@ it("EO19: A session open resumes whenever its thread's binding holds a saved con
   });
   expect(threadResumeOf(undefined, "cursor")).toEqual({ resumes: false, handedOver: undefined });
 });
+
+// witness: apps/server/src/engine/store/Wakes.ts |         WHERE wake_id = ${wake.wakeId} AND state = 'armed' AND armed_seq = ${wake.armedSeq} →         WHERE wake_id = ${wake.wakeId} AND state = 'armed'
+it.effect(
+  "EO-REPLACED: When an old fire fails or its owner refuses it, the replacement wake stays armed without a retry delay",
+  () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const conversations = yield* Conversations;
+      yield* sql`CREATE TRIGGER fail_fire BEFORE INSERT ON engine_receipt
+        WHEN NEW.command_id LIKE 'wake:%/failed#%'
+        BEGIN SELECT RAISE(ABORT, 'fire failed'); END`;
+      for (const key of ["failed", "refused"]) {
+        const arm = (dueAt: number) =>
+          conversations.tell(envelope({ _tag: "ArmWake", kind: "self", key, dueAt }));
+        yield* arm(0);
+        // Commit the replacement after the scheduler read the old arming, before its tell.
+        yield* fireDue(0).pipe(
+          Effect.provideService(Conversations, {
+            ...conversations,
+            tell: (fire) => Effect.andThen(arm(500), conversations.tell(fire)),
+          }),
+        );
+      }
+      expect(yield* sql`SELECT status FROM engine_receipt WHERE command_id LIKE 'wake:%'`).toEqual([
+        { status: "rejected" },
+      ]);
+      expect(yield* sql`SELECT state, due_at, fire_failures, retry_at FROM engine_wake`).toEqual([
+        { state: "armed", due_at: 500, fire_failures: 0, retry_at: null },
+        { state: "armed", due_at: 500, fire_failures: 0, retry_at: null },
+      ]);
+    }).pipe(Effect.provide(engineLayer(":memory:", handlersOf()))),
+);

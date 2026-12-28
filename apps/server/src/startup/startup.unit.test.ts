@@ -21,6 +21,7 @@ import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import * as SqlClient from "effect/sql/SqlClient";
+import * as Statement from "effect/sql/Statement";
 
 import * as BackgroundPolicy from "../background/BackgroundPolicy.ts";
 import * as ServerConfig from "../config.ts";
@@ -31,7 +32,8 @@ import {
   ProjectionProjectReadsLive,
   ProjectionProjectRepositoryLive,
 } from "../persistence/Layers/ProjectionProjects.ts";
-import { SqlitePersistenceMemory } from "../persistence/Layers/Sqlite.ts";
+import { layerConfig, SqlitePersistenceMemory } from "../persistence/Layers/Sqlite.ts";
+import * as NodeSqliteClient from "../persistence/NodeSqliteClient.ts";
 import {
   type ProjectionProject,
   ProjectionProjectRepository,
@@ -236,6 +238,61 @@ it.effect(
           ),
           Layer.provideMerge(SqlitePersistenceMemory),
           Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
+        ),
+      ),
+    ),
+);
+
+// witness: apps/server/src/persistence/Transaction.ts | (sql) => Transaction.of({ run: sql.withTransaction }) → (_sql) => Transaction.of({ run: (effect) => effect })
+it.effect(
+  "BT-SHELLSNAPSHOT: The shell never advances its cursor past a project that committed while the snapshot was being read",
+  () =>
+    Effect.gen(function* () {
+      const writer = yield* SqlClient.SqlClient;
+      const { dbPath } = yield* ServerConfig.ServerConfig;
+      const at = "2026-01-01T00:00:00.000Z";
+      const commit = writer.withTransaction(
+        Effect.gen(function* () {
+          yield* writer`
+          INSERT INTO projection_projects (project_id, title, workspace_root, scripts_json,
+            created_at, updated_at) VALUES ('orders', 'Orders', '/orders', '[]', ${at}, ${at})
+        `;
+          yield* writer`
+          INSERT INTO projection_state (projector, last_applied_sequence, updated_at) VALUES
+            ('projection.projects', 1, ${at}), ('projection.threads', 1, ${at}),
+            ('projection.thread-messages', 1, ${at}), ('projection.thread-proposed-plans', 1, ${at}),
+            ('projection.thread-activities', 1, ${at}), ('projection.thread-sessions', 1, ${at})
+        `;
+        }),
+      );
+      const beforePositions: Statement.Transformer = (query) =>
+        query.compile()[0].includes("FROM projection_state")
+          ? Effect.as(Effect.orDie(commit), query)
+          : Effect.succeed(query);
+      // A read-only connection takes a snapshot without reserving the writer's lock.
+      const reader = OrchestrationProjectionSnapshotQueryLive.pipe(
+        Layer.provide(Layer.merge(ProjectionProjectReadsLive, Transaction.layer)),
+        Layer.provide(NodeSqliteClient.layer({ filename: dbPath, readonly: true })),
+        Layer.provide(
+          Layer.succeed(RepositoryIdentityResolver, { resolve: () => Effect.succeed(null) }),
+        ),
+      );
+      yield* Effect.gen(function* () {
+        const query = yield* ProjectionSnapshotQuery.ProjectionSnapshotQuery;
+        const during = yield* query
+          .getShellSnapshot()
+          .pipe(Effect.provideService(Statement.CurrentTransformer, beforePositions));
+        expect(during).toMatchObject({ projects: [], snapshotSequence: 0 });
+        expect(yield* query.getShellSnapshot()).toMatchObject({
+          projects: [{ id: "orders" }],
+          snapshotSequence: 1,
+        });
+      }).pipe(Effect.provide(reader));
+    }).pipe(
+      Effect.provide(
+        layerConfig.pipe(
+          Layer.provideMerge(ServerConfig.layerTest("/orders", { prefix: "shell-snapshot-" })),
+          Layer.provide(Layer.merge(NodeServices.layer, NodeCrypto.layer)),
         ),
       ),
     ),

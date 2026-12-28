@@ -1,6 +1,13 @@
 import { assert, it } from "@effect/vitest";
-import { ItemId, ProviderInstanceId, runId, type ConversationAgent } from "@t3tools/contracts";
+import {
+  ItemId,
+  ProviderInstanceId,
+  runId,
+  WakeId,
+  type ConversationAgent,
+} from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
+import * as SqlClient from "effect/sql/SqlClient";
 
 import { makeEngineWorld, mate } from "../testing/pump/engineWorld.ts";
 
@@ -118,6 +125,46 @@ it.effect(
           runs: ["running"],
           sessions: ["open"],
         },
+      );
+    }),
+);
+
+// witness: apps/server/src/engine/outbox/EffectOutbox.ts | WHERE run_id = ${row.run_id} AND kind = 'provider.send' → WHERE run_id = ${row.run_id} AND kind = 'provider.send' AND outcome_json IS NOT NULL
+it.effect(
+  "PSE-REACHED: A handover can retry a run with no send or a proved refusal, but an unsettled send leaves delivery unknown and a start proves it",
+  () =>
+    Effect.gen(function* () {
+      const world = yield* makeEngineWorld({ driver: "codex" });
+      yield* world.boot;
+      const engine = yield* world.engine;
+      const sql = yield* world.within(SqlClient.SqlClient);
+      const cases = ["unsent", "undelivered", "unsettled", "started"];
+      for (const [index, evidence] of cases.entries()) {
+        const id = runId(mate, index + 1);
+        const started = evidence === "started";
+        yield* sql`
+          INSERT INTO engine_run (run_id, conversation_id, ordinal, seq, rev, trigger_json,
+            principal_json, state, maintenance, queued_at, started_at)
+          VALUES (${id}, ${mate}, ${index + 1}, 1, 1, ${JSON.stringify({ wakeId: evidence })},
+            '{"kind":"engine"}', ${started ? "running" : "sending"}, 0, 1, ${started ? 2 : null})
+        `;
+        if (evidence === "undelivered" || evidence === "unsettled") {
+          const refused = evidence === "undelivered";
+          yield* sql`
+            INSERT INTO engine_effect (effect_id, conversation_id, run_id, lane, kind, class,
+              payload_json, state, outcome_json, available_at, cause_id, created_seq)
+            VALUES (${id}, ${mate}, ${id}, 'turn', 'provider.send', 'process-bound', '{}',
+              ${refused ? "failed" : "running"},
+              ${refused ? '{"kind":"failed","undelivered":true}' : null}, 1, 'cause', 1)
+          `;
+        }
+      }
+      const runs = yield* Effect.forEach(cases, (name) =>
+        engine.runOf({ wakeId: WakeId.make(name) }),
+      );
+      assert.deepStrictEqual(
+        runs.map((run) => run?.reachedAgent),
+        [false, false, "unknown", true],
       );
     }),
 );

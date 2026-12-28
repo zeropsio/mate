@@ -11,6 +11,7 @@ import {
   wakeId,
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -19,10 +20,11 @@ import * as Stream from "effect/Stream";
 import { TestClock } from "effect/testing";
 
 import * as Conversations from "../Conversations.ts";
+import { conversationDomain } from "../conversationDomain.ts";
 import type { Command } from "../domain/command.ts";
 import { initialState } from "../domain/state.ts";
 import * as EngineSignals from "../EngineSignals.ts";
-import { bindProjection, OwnerDomains, ownerProjections } from "../owners.ts";
+import { bindProjection, ownerProjections } from "../owners.ts";
 import {
   crewDomain,
   crewProjection,
@@ -31,6 +33,13 @@ import {
 import * as CrewRecords from "../../zerops/crew/engine/CrewRecords.ts";
 import { home, writer } from "../../zerops/crew/engine/crewDecideFixture.ts";
 import type { CrewState } from "../../zerops/crew/engine/state.ts";
+import * as WorkMessages from "../../zerops/work/WorkMessages.ts";
+import {
+  MATE_MESSAGES_OWNER,
+  ownerDomainsLayer,
+  workDomain,
+  workProjection,
+} from "../../zerops/work/WorkOwner.ts";
 import { EngineStore, makeEngineStore } from "../store/EngineStore.ts";
 import {
   T0,
@@ -39,6 +48,7 @@ import {
   drive,
   ended,
   engineDatabase,
+  envelope,
   opened,
   prepared,
   r,
@@ -343,10 +353,15 @@ const crew = crewOwnerId("main");
 const crewDatabase = engineDatabase(
   ":memory:",
   Layer.unwrap(
-    Effect.map(CrewRecords.CrewRecords, (records) =>
-      ownerProjections([bindProjection(crewDomain)(crewProjection(records))]),
-    ),
-  ).pipe(Layer.provide(CrewRecords.layer)),
+    Effect.gen(function* () {
+      const records = yield* CrewRecords.CrewRecords;
+      const messages = yield* WorkMessages.WorkMessages;
+      return ownerProjections([
+        bindProjection(crewDomain)(crewProjection(records)),
+        bindProjection(workDomain)(workProjection(messages)),
+      ]);
+    }),
+  ).pipe(Layer.provide(Layer.merge(CrewRecords.layer, WorkMessages.layer))),
 );
 const ENGINE: Principal = { kind: "engine" };
 let crewCommands = 0;
@@ -441,10 +456,167 @@ const crewEngine = Conversations.layer().pipe(
     Layer.mergeAll(
       Layer.effect(EngineStore, makeEngineStore()),
       EngineSignals.layer,
-      Layer.succeed(OwnerDomains, [crewDomain]),
+      ownerDomainsLayer([crewDomain]),
     ),
   ),
   Layer.provideMerge(crewDatabase),
+);
+
+const takeMessage = {
+  conversationId: MATE_MESSAGES_OWNER,
+  commandId: CommandId.make("take-1"),
+  principal: ENGINE,
+  command: {
+    _tag: "TakeMessage",
+    ownerUserId: null,
+    message: {
+      id: "m-1",
+      chainId: "m-1",
+      kind: "ask",
+      hop: 1,
+      from: { projectId: "p-b", projectName: "Notes", mateName: "Bee" },
+      words: "Is the login ready?",
+      sentAt: "2026-12-21T10:00:00.000Z",
+    },
+  },
+} as const;
+
+const commitMessage = Effect.gen(function* () {
+  const store = (yield* EngineStore).owner(workDomain);
+  const state = workDomain.initial(MATE_MESSAGES_OWNER);
+  const decision = workDomain.decide(state, takeMessage, T0);
+  return yield* store.commit({ state, envelope: takeMessage, decision, now: T0 });
+});
+
+// witness: apps/server/src/engine/store/EngineStore.ts | sql.withTransaction(commitStep(input)) → (domain.kind === "conversation" ? sql.withTransaction(commitStep(input)) : commitStep(input))
+it.effect(
+  "RS-MESSAGE: If the work head cannot be saved, the message stays out of admission until the same command succeeds",
+  () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      yield* sql`
+        CREATE TRIGGER fail_head BEFORE INSERT ON engine_conversation
+        WHEN EXISTS (SELECT 1 FROM engine_work_message WHERE message_id = 'm-1')
+        BEGIN SELECT RAISE(ABORT, 'head'); END
+      `;
+      const failed = yield* Effect.exit(commitMessage);
+      expect(Option.getOrUndefined(Exit.findErrorOption(failed))).toMatchObject({
+        _tag: "EngineStoreError",
+        operation: "commit",
+      });
+      expect(yield* sql`SELECT * FROM engine_work_message`).toEqual([]);
+      expect(yield* sql`SELECT * FROM engine_event`).toEqual([]);
+      expect(yield* sql`SELECT * FROM engine_receipt`).toEqual([]);
+      expect(yield* sql`SELECT * FROM engine_conversation`).toEqual([]);
+      yield* sql`DROP TRIGGER fail_head`;
+      expect(yield* commitMessage).toMatchObject({
+        duplicate: false,
+        result: { _tag: "Accepted" },
+        events: [{ _tag: "MessageTaken", seq: 1 }],
+      });
+      expect(yield* sql`SELECT message_id FROM engine_work_message`).toEqual([
+        { message_id: "m-1" },
+      ]);
+      expect(yield* sql`SELECT head_seq FROM engine_conversation`).toEqual([{ head_seq: 1 }]);
+    }).pipe(Effect.provide(crewDatabase)),
+);
+
+// witness: apps/server/src/zerops/crew/engine/CrewOwner.ts | event.to === "parked" && event.from !== "parked" → event.to === "parked" && event.from === "parked"
+it.effect(
+  "RS-PARK: If the crew cannot log a parked task, its board, history and command receipts keep their previous values",
+  () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const asked = yield* driveCrew(crewDomain.initial(crew), [[applied, ana]], T0);
+      const create: CrewOwnerCommand = {
+        _tag: "Press",
+        door: { refusal: null },
+        press: {
+          _tag: "taskCreate",
+          owner: "ana",
+          title: "Menu",
+          brief: "Fit the menu.",
+          doneWhen: "",
+          dependsOn: [],
+        },
+      };
+      const state = yield* driveCrew(asked, [...(yield* crewWorkDone), [create, ana]], T0 + 1);
+      const [reset] = Object.entries(state.effects).find(([, e]) => e.kind === "crew.lane.reset")!;
+      const moved: CrewOwnerCommand = {
+        _tag: "EffectSettled",
+        effectId: EffectId.make(reset),
+        outcome: { kind: "ok", value: { _tag: "moved" } },
+      };
+      const rows = Effect.gen(function* () {
+        return {
+          tasks: yield* sql`SELECT * FROM engine_crew_task`,
+          events: yield* sql`SELECT * FROM engine_event ORDER BY seq`,
+          receipts: yield* sql`SELECT * FROM engine_receipt ORDER BY command_id`,
+        };
+      });
+      const before = yield* rows;
+      expect(before.tasks).toMatchObject([{ state: "queued" }]);
+      yield* sql`
+        CREATE TRIGGER fail_log BEFORE INSERT ON engine_crew_log
+        WHEN NEW.kind = 'parked' AND EXISTS (SELECT 1 FROM engine_crew_task WHERE state = 'parked')
+        BEGIN SELECT RAISE(ABORT, 'log'); END
+      `;
+      const failed = yield* Effect.exit(driveCrew(state, [[moved, ENGINE]], T0 + 2));
+      expect(Option.getOrUndefined(Exit.findErrorOption(failed))).toMatchObject({
+        _tag: "EngineStoreError",
+        operation: "commit",
+      });
+      expect(yield* rows).toEqual(before);
+    }).pipe(Effect.provide(crewDatabase)),
+);
+
+// witness: apps/server/src/engine/Conversations.ts | domainOf(owner) === domain; → domainOf(owner)?.kind === domain.kind;
+it.effect(
+  "RS-OWNERS: Each registered owner reads and streams its commits while another domain cannot ask, tell, read or subscribe",
+  () =>
+    Effect.gen(function* () {
+      const conversations = yield* Conversations.Conversations;
+      const store = yield* EngineStore;
+      const work = yield* commitMessage;
+      const team = yield* driveCrew(crewDomain.initial(crew), [[applied, ana]], T0);
+      const chat = conversationDomain.initial(conversation);
+      const env = envelope(send());
+      const sent = yield* store.owner(conversationDomain).commit({
+        state: chat,
+        envelope: env,
+        decision: conversationDomain.decide(chat, env, T0),
+        now: T0,
+      });
+      const messages = conversations.owner(workDomain);
+      const crews = conversations.owner(crewDomain);
+      const chats = conversations.owner(conversationDomain);
+      expect(yield* messages.state(MATE_MESSAGES_OWNER)).toEqual(work.state);
+      expect(yield* crews.state(crew)).toEqual(team);
+      expect(yield* chats.state(conversation)).toEqual(sent.state);
+      expect(yield* Stream.runHead(messages.subscribe(MATE_MESSAGES_OWNER, 0))).toEqual(
+        Option.some(work.events[0]!),
+      );
+      const first = yield* Stream.runHead(crews.subscribe(crew, 0));
+      expect(Option.getOrUndefined(first)).toMatchObject({ conversationId: crew, seq: 1 });
+      expect(yield* Stream.runHead(chats.subscribe(conversation, 0))).toEqual(
+        Option.some(sent.events[0]!),
+      );
+      for (const [door, id] of [
+        [messages, crew],
+        [conversations.owner({ ...workDomain }), MATE_MESSAGES_OWNER],
+      ] as const) {
+        const wrong = { ...takeMessage, conversationId: id };
+        const rejection = { reason: "not-a-conversation" };
+        const refused = { _tag: "EngineStoreError", operation: "owner" };
+        expect(yield* door.tell(wrong)).toMatchObject({ _tag: "Rejected", rejection });
+        expect(yield* Effect.flip(door.ask(wrong))).toMatchObject({
+          _tag: "CommandRejected",
+          rejection,
+        });
+        expect(yield* Effect.flip(door.state(id))).toMatchObject(refused);
+        expect(yield* Effect.flip(Stream.runHead(door.subscribe(id, 0)))).toMatchObject(refused);
+      }
+    }).pipe(Effect.provide(crewEngine)),
 );
 
 // witness: apps/server/src/engine/Conversations.ts | (outboxChanged ? turnMoved : Effect.void) → (outboxChanged ? Effect.void : turnMoved)

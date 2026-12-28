@@ -2,6 +2,7 @@ import { assert, expect, it } from "@effect/vitest";
 import {
   ConversationId,
   EffectId,
+  ProviderInstanceId,
   RequestId,
   requestId,
   RunId,
@@ -13,6 +14,8 @@ import * as Latch from "effect/Latch";
 import * as Layer from "effect/Layer";
 import * as SqlClient from "effect/sql/SqlClient";
 
+import providerRuntime from "../../persistence/Migrations/004_ProviderSessionRuntime.ts";
+import runtimeInstance from "../../persistence/Migrations/027_ProviderSessionRuntimeInstanceId.ts";
 import * as ProviderSessionRuntime from "../../persistence/ProviderSessionRuntime.ts";
 import * as Conversations from "../Conversations.ts";
 import * as EngineSignals from "../EngineSignals.ts";
@@ -26,6 +29,7 @@ import {
   legacyCheckNoticePayload,
   sqliteWithEngineTables,
 } from "../testing/fixtures.ts";
+import { makeEngineWorld } from "../testing/pump/engineWorld.ts";
 import { makeScriptedProvider, scriptedProviderLayer } from "../testing/pump/scriptedProvider.ts";
 import { play, r, waiting } from "../testing/scene.ts";
 import { makeUpdateAdmission } from "../updateAdmission.ts";
@@ -424,4 +428,38 @@ it.effect(
         });
       }).pipe(Effect.provide(runtime));
     }).pipe(Effect.provide(sqliteWithEngineTables)),
+);
+
+// witness: apps/server/src/persistence/ProviderSessionRuntime.ts | FROM provider_session_runtime WHERE thread_id = ${thread} → FROM provider_session_runtime WHERE thread_id = ${thread} AND json_valid(runtime_payload_json)
+it.effect(
+  "ED-RAWRESUME: An unreadable runtime payload cannot hold a restart when the stored binding resumes the live session",
+  () =>
+    Effect.gen(function* () {
+      const world = yield* makeEngineWorld({ driver: "codex" });
+      yield* world.boot;
+      const engine = yield* world.engine;
+      yield* engine.assignAgent(conversation, {
+        instanceId: ProviderInstanceId.make("codex"),
+        driver: "codex",
+        model: "test-model",
+        profile: { kind: "mate" },
+      });
+      yield* world.tell({ _tag: "Send", text: "Check the orders." });
+      yield* world.agent((provider, thread) => provider.finish(thread));
+      yield* world.within(providerRuntime);
+      yield* world.within(runtimeInstance);
+      const sql = yield* world.within(SqlClient.SqlClient);
+      const cursor = JSON.stringify({ threadId: `native-${world.thread}` });
+      yield* sql`
+        INSERT INTO provider_session_runtime (thread_id, provider_name, provider_instance_id,
+          adapter_key, status, last_seen_at, resume_cursor_json, runtime_payload_json)
+        VALUES (${world.thread}, 'codex', 'codex', 'codex', 'running',
+          '2026-01-01T00:00:00.000Z', ${cursor}, '{')
+      `;
+      const drain = engine.updateDrain;
+      assert.isDefined(drain);
+      expect(yield* drain.facts).toMatchObject({ idle: true, blockers: [] });
+      yield* sql`UPDATE provider_session_runtime SET resume_cursor_json = NULL`;
+      expect((yield* drain.facts).idle).toBe(false);
+    }),
 );
