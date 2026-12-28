@@ -9,6 +9,7 @@ import { CopyButton } from "~/components/ui/copy-button";
 import { RealName } from "~/components/ui/real-name";
 import { Separator } from "~/components/ui/separator";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
+import { cn } from "~/lib/utils";
 import { useOpenAddress, type AddressToOpen } from "~/zerops/openInMatePanel";
 
 import { LeaveDialogContext } from "../gitBrowser/GitBrowserLink";
@@ -194,6 +195,7 @@ export function AddressTile({
   held,
   more,
   onPress,
+  comes = false,
   children,
   ...data
 }: {
@@ -206,6 +208,8 @@ export function AddressTile({
    * opens; with nothing to open, how the part stands, or what its press does.
    */
   readonly opens: string;
+  /** Its address is on its way: the ↗'s place stands already, so nothing beside it moves then. */
+  readonly comes?: boolean;
   /** With nothing to open, its one press where it has one: a stopped part's start. */
   readonly onPress?: (() => void) | undefined;
   /** What its tooltip says while it opens: how the part stands and its host, never what a press does. */
@@ -242,7 +246,10 @@ export function AddressTile({
         />
       )}
       <span
-        className={`pointer-events-none relative flex min-w-0 flex-1 items-center gap-2 ps-2.5 ${address === undefined ? "pe-2.5" : ""}`}
+        className={cn(
+          "pointer-events-none relative flex min-w-0 flex-1 items-center gap-2 ps-2.5",
+          address === undefined && (comes ? "pe-7 pointer-coarse:pe-8.5" : "pe-2.5"),
+        )}
       >
         {children}
       </span>

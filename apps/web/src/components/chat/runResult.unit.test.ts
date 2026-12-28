@@ -544,7 +544,7 @@ it("CS32: A Draft whose rule stopped its automatic Accept is no failed check: it
   if (process === null) throw new Error("no moment");
   const card = changeCard(process, { person: work.reader, now: 0, clock: () => "15:19" });
   expect({ status: card.status, presses: offersOf(card).map(({ act }) => act) }).toEqual({
-    status: { says: "Its rule stopped the automatic Accept" },
+    status: { says: "Its rule didn’t accept it" },
     presses: ["accept-draft", "try-again"],
   });
 });

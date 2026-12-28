@@ -202,7 +202,7 @@ export const LINK_WORDS = {
    */
   inRelease: (tag: string | undefined, others: number | undefined) =>
     [
-      tag === undefined ? "Not live yet" : `Goes live in ${tag}`,
+      tag === undefined ? "Not live yet" : `In ${tag}`,
       ...(tag === undefined || others === undefined || others === 0
         ? []
         : [`with ${String(others)} ${oneOrMany(others, "other", "others")}`]),
@@ -464,7 +464,7 @@ export const PROCESS_STEP_WORDS = {
       : `Lands once #${String(number)} is merged`,
   /** A setup change HQ lets nobody merge. */
   noMerger: "Nobody here may merge it",
-  nothingToMerge: "Nothing to merge: main already has it",
+  nothingToMerge: "Nothing new to merge",
   release: "Release",
   /** The pressed Release, done: it started the release, whose deploys may still run under it. */
   released: "Release started",
@@ -946,11 +946,13 @@ const uncarriedWhere = ({ service, to, why }: MergedSetup["uncarried"][number]):
  * Production yet to come; a merge HQ did not judge still goes out with the next release. Where HQ's reach says no release carries it to Production
  * (a Git production), it says nothing of Production. What a stage does with it depends on how the
  * change merged, which the web is not told, so no surface says it. Nothing while the environments
- * are untold, or for a production outside Mate, which no release here deploys.
+ * are untold, or for a production outside Mate, which no release here deploys. `besidePath`: beside
+ * the work's path, which names Production already.
  */
 export function setupMergedWhere(
   production: AppProduction | undefined,
   merged?: SetupMerged | undefined,
+  besidePath = false,
 ): string | undefined {
   const setup = merged?.setup;
   if (setup?.untouched === true)
@@ -963,7 +965,9 @@ export function setupMergedWhere(
   return [
     adds.length > 0
       ? `Production gets ${listWords(adds)} with its next release`
-      : "Production takes it with its next release",
+      : besidePath
+        ? "In the next release"
+        : "Production takes it with its next release",
     ...(setup?.uncarried ?? []).map(uncarriedWhere),
   ].join("; ");
 }

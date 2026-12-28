@@ -63,14 +63,11 @@ import {
 } from "../zerops/gitMirror.logic";
 import { projectRepositories } from "@t3tools/client-runtime/data/projections/project";
 import { UNREAD_REPOSITORIES } from "~/zerops/projectDoor";
-import {
-  ChangeCard,
-  ChangeCardActing,
-  EndedChangeCard,
-  type PressStanding,
-} from "../zerops/process/ChangeCard";
+import { ChangeCard, ChangeCardActing, EndedChangeCard } from "../zerops/process/ChangeCard";
+import type { PressStanding } from "../zerops/process/PathPresses";
 import { useChangeReviewRead } from "~/zerops/useChangeSheet";
 import type { ResultRow } from "./runResult.logic";
+import { useComposerAimedAt } from "~/composerDraftStore";
 import { TimelineRowCtx, type TimelineRowSharedState } from "./timelineContext";
 import { ChangeOnCanvas } from "../zerops/designs/review/ChangeOnCanvas";
 import { matesWaitingForSignIn } from "@t3tools/client-runtime/data/projections/mate";
@@ -338,6 +335,8 @@ function useChangePresses({
   };
   return {
     pressing,
+    // The reader's next message is about it.
+    aimed: useComposerAimedAt(timeline?.threadRef ?? null, link),
     busy: operation.busy || checkGithub.busy,
     standingOf,
     said:
@@ -570,7 +569,7 @@ function PressingChatChangeCard({
   const openReview = useOpenReview();
   const hqAddress = useHqAddress();
   const { copyToClipboard } = useCopyToClipboard({ target: "link" });
-  const { pressing, busy, standingOf, said, lastMerger, mayDrop, onAct, askNotes } =
+  const { pressing, busy, standingOf, said, aimed, lastMerger, mayDrop, onAct, askNotes } =
     useChangePresses({ card, change, mateProjectId });
   const cardFacts = useMemo(
     () => (lastMerger === undefined ? facts : { ...facts, lastMerger }),
@@ -615,6 +614,7 @@ function PressingChatChangeCard({
         }
         title={card.title}
         waits={waits}
+        aimed={aimed}
         picked={picked}
       />
     </ChangeOnCanvas>

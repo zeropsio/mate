@@ -578,6 +578,16 @@ export function releaserLine(gate: MergedGateState, reads?: GateClock): ReleaseC
   }
 }
 
+/** `releaserLine` on a merged change's card: who can, never first that the reader cannot. */
+export function releaserSaid(gate: MergedGateState): string | null {
+  const line = releaserLine(gate);
+  if (line === null) return null;
+  const { who, then } = line;
+  if (then === null) return who;
+  if (who === CANNOT) return `${then} release`;
+  return who === CANNOT_FIRST ? `${then} put it live` : `${who} · ${then}`;
+}
+
 /** Where the reader may ask, the list they pick from names everyone: the line opens no second one. */
 const listedByPicker = (
   request: GateRequest | undefined,

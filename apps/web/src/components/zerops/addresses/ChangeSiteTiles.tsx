@@ -22,6 +22,7 @@ import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { useForwardOnly } from "~/components/ui/useForwardOnly";
 import { placeLocation } from "~/components/settingsNext/settingsNext.logic";
 import { useIsMobile } from "~/hooks/useMediaQuery";
+import { cn } from "~/lib/utils";
 import { useSecondsNowMs } from "~/zerops/useNowMs";
 
 import { useRunsPast } from "../../chat/useRunsPast";
@@ -153,6 +154,8 @@ function SiteTile({
   const tile = (
     <AddressTile
       address={address}
+      // On a card, whose own press says what it waits for, the tile keeps one size from its build on.
+      comes={said && saying === undefined && part.mark === "busy"}
       data-change-site={part.name}
       data-mark={part.mark}
       held={address === undefined || room === undefined ? undefined : <TileWords saying={room} />}
@@ -527,6 +530,7 @@ export function ChangeSiteTiles({
   said,
   open,
   narrow = false,
+  oneLine = false,
 }: {
   readonly place: ChangePlace;
   readonly parts: ReadonlyArray<TilePart>;
@@ -543,6 +547,8 @@ export function ChangeSiteTiles({
   readonly open?: "more" | "addresses" | undefined;
   /** The row stands in a pop, as narrow as a phone's whatever the window: two tiles before `+N`. */
   readonly narrow?: boolean;
+  /** The row stays one line, long names cut in their tiles: a card's, which never changes its height. */
+  readonly oneLine?: boolean;
 }) {
   const phone = useIsMobile();
   const { shown, also, beside } = foldTiles(
@@ -562,11 +568,14 @@ export function ChangeSiteTiles({
   );
   const main = shown.filter((part) => part.main === true);
   return (
-    <div className="flex min-w-0 flex-wrap items-center gap-2" data-change-sites={parts.length}>
+    <div
+      className={cn("flex min-w-0 items-center gap-2", !oneLine && "flex-wrap")}
+      data-change-sites={parts.length}
+    >
       {lead}
       {shown.filter((part) => part.main !== true).map(tile)}
       {main.length === 0 ? null : (
-        <span className="flex min-w-0 flex-wrap items-center gap-2">
+        <span className={cn("flex min-w-0 items-center gap-2", !oneLine && "flex-wrap")}>
           <Text render={<span />} variant="meta">
             {CHANGE_CARD_WORDS.onMain}
           </Text>

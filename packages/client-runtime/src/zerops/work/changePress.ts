@@ -99,7 +99,7 @@ export function changePressResolved(read: ChangePressRead, offered: boolean): bo
 export const CHANGE_PRESS_WORDS = {
   connecting: "Connecting to your account…",
   reading: "Reading it…",
-  reconnecting: "Reconnecting. Try again in a moment.",
+  reconnecting: "Reconnecting…",
   notAnswering: "No answer. Try again in a moment.",
   gone: "This change is gone.",
   unreadable: (reason: string) => `Couldn't read it: ${reason}`,

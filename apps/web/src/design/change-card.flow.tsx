@@ -307,7 +307,7 @@ function cardProps({
   title = TITLE,
 }: Omit<CardState, "opens">): ChangeCardProps {
   return {
-    standingOf: held ? () => ({ held: "Reconnecting. Try again in a moment." }) : undefined,
+    standingOf: held ? () => ({ held: "Reconnecting…" }) : undefined,
     facts: given,
     knownBy: making?.knownBy,
     pictures: making?.pictures,
@@ -505,7 +505,7 @@ export default defineFlow(states, {
         changing: true,
       },
     },
-    "changed-after-accept": { process: { ...ready, changedSinceAccept: { by: dana } } },
+    "changed-after-accept": { process: { ...ready, changedSinceAccept: true } },
     includes: { process: { ...ready, includes: [OTHER] } },
     // Lark retries the refused hand-over: its turn names this Draft, HQ has heard of no push.
     "at-work": { process: atWork },

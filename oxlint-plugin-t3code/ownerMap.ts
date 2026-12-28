@@ -642,6 +642,13 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     derive: [],
   },
   {
+    // A change's card says what sending does while the next message is about it.
+    concept: "whether a conversation's next message is about a Draft",
+    owner: [`${WEB}/composerDraftStore.ts`],
+    answer: ["useComposerAimedAt"],
+    derive: [],
+  },
+  {
     // The conversation a run card's row of a turn's screens, and its design names, belong to.
     concept: "the conversation a turn's designs are shown in",
     owner: [`${WEB}/components/zerops/designs/app/turnThread.ts`],

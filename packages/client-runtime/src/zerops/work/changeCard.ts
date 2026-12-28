@@ -3,13 +3,13 @@
  * (`changeNow`); a situation without a row does not compile. The view draws the answer, the folded
  * row says the same status short.
  */
+import { listWords } from "@t3tools/shared/listWords";
 import { DateTime } from "effect";
 import { changePressWords } from "../applicationLadder.ts";
 import { reasonLead } from "../changeNotices.ts";
 import type { ChangeCardLinks } from "../changeSites.ts";
 import { CREW_PROCESS_WORDS } from "../crew/phrases.ts";
 import {
-  BUILDING_AGAIN_WORD,
   CHECKING_WORD,
   LINK_WORDS,
   PLACE_STATE_WORDS,
@@ -22,7 +22,6 @@ import {
   type WorkStop,
   PROCESS_STEP_WORDS as PROCESS_STEP,
 } from "../phaseWords.ts";
-import { WAIT_FOR_GITHUB } from "../standingTable.ts";
 import {
   changeNow,
   mainMovedWords,
@@ -32,7 +31,7 @@ import {
   type ChangeTrouble,
 } from "./changeNow.ts";
 import { MERGE_ASK_WORDS, mergeAskOrder, type ProcessMergeAsk } from "./mergeAsk.ts";
-import { FIRST_PRESS, releaserLine, type MergedGateState } from "./mergedGate.ts";
+import { FIRST_PRESS, releaserSaid, type MergedGateState } from "./mergedGate.ts";
 import {
   draftAcceptor,
   holdPresses,
@@ -67,6 +66,16 @@ export const CHANGE_CARD_WORDS = {
     main: ["Stays", "This address stays", "On main, at an address that stays."],
   },
   more: "More",
+  /** The quiet ask beside the press; its accessible name says whom it asks. */
+  askToChange: "Ask to change",
+  /** Once pressed, before the reader's message goes: what it says, or what sending it takes back. */
+  sayWhat: "Say below what to change",
+  takesBack: "Sending takes its Accept back",
+  /** Beside the marks of a narrow card, which name no stop, while the step is the reader's. */
+  toAccept: "Ready to accept",
+  toMerge: "Ready to merge",
+  /** Who can merge it, where the reader cannot and one person can. */
+  canMerge: (name: string) => `${name} can merge`,
   /** In the ···, while its check runs and HQ lets the reader stop it. */
   stopCheck: "Stop the check",
   minimise: "Minimise",
@@ -107,6 +116,11 @@ export interface CardPress {
 /** The one status: what is wrong, who is on it or whom it waits for, how far it got. */
 export interface CardStatus {
   readonly wrong?: string | undefined;
+  /**
+   * Somebody else's words for what is wrong (GitHub's, a check's), too long for the card's one line:
+   * whole under it, never cut, and `wrong` says it short.
+   */
+  readonly reason?: string | undefined;
   readonly who?:
     | { readonly face: ProcessMate | ProcessPerson; readonly at: "work" | "rest" | "asleep" }
     | undefined;
@@ -138,19 +152,24 @@ export interface ChangeCardModel {
   readonly status?: CardStatus | undefined;
   /**
    * What stands in the press's one seat: the reader's presses, the first the main one; the one just
-   * pressed, running; or, while an open change waits on something else, its stop's own press
+   * pressed, running; what a machine does now (`runs`), said on the press it holds, a release's
+   * still opening it; or, while an open change waits on something else, its stop's own press
    * (`held`), dimmed. The seat is never empty from the first request to the merge, so nothing on the
    * card moves when a Draft opens or a check passes.
    */
   readonly press?:
     | { readonly running: string }
+    | { readonly runs: string; readonly offers?: ReadonlyArray<CardPress> }
     | { readonly offers: ReadonlyArray<CardPress> }
     | { readonly held: string }
     | undefined;
   /** Whom the reader may ask to merge it, and who is asked: its presses beside the held Merge. */
   readonly mergeAsking?: ProcessMergeAsk | undefined;
-  /** Its Mate can be asked to change it: the reader's next message says what. */
-  readonly reply: boolean;
+  /**
+   * Its Mate can be asked to change it: the reader's next message says what. `held`, the ask keeps
+   * its place from the first request to the merge while it cannot be pressed.
+   */
+  readonly reply: "free" | "held" | undefined;
   /** HQ offers the reader Stop on its open build: a row of its ···. */
   readonly mayStop: boolean;
   /** Where its own code runs, from its first copy until it is live: once merged, its Mate's main (`mergedCardLinks`). */
@@ -257,50 +276,56 @@ const ROWS: {
   asks: ({ trouble }, at) => ({
     status: wrong(trouble, at, {
       who: { face: at.mate, at: "rest" },
-      says: `${at.mate.name} ${WAITS_FOR_ANSWER}`,
+      says: `${at.mate.name} ${saysWrong(trouble, at) ? "is asking" : WAITS_FOR_ANSWER}`,
     }),
   }),
   told: ({ taken, trouble }, at) => ({
     status: wrong(trouble, at, {
       who: { face: at.mate, at: "rest" },
-      says: `${at.mate.name} ${taken ? "has been told" : "hasn’t picked it up yet"}`,
+      says: `${at.mate.name} ${
+        saysWrong(trouble, at)
+          ? taken
+            ? "knows"
+            : "hasn’t seen it"
+          : taken
+            ? "has been told"
+            : "hasn’t seen it yet"
+      }`,
     }),
   }),
   // Behind the last merge's build where one runs (zcp takes a build after a merge only then).
   queued: ({ since, merges }, { facts }) => ({
     moves: true,
+    press: { runs: merges ? `${WAITS_ITS_TURN}, ${THEN_MERGES}` : WAITS_ITS_TURN },
     status: {
-      says: `Waits its turn${facts.mainBuilding === true ? ": the last merge builds first" : ""}${merges ? THEN_MERGES : ""}`,
-      short: { says: "Waits its turn" },
+      ...(facts.mainBuilding === true ? { says: "The last merge builds first" } : {}),
+      short: { says: WAITS_ITS_TURN },
       meter: { since },
     },
   }),
   retries: ({ at, merges }, { mate, reader }) => ({
     status: {
-      says: `A preview didn’t answer${at === undefined ? "" : ` · ${mate.name} tries again at ${reader.clock(at)}`}${merges ? THEN_MERGES : ""}`,
+      says: `A preview didn’t answer${at === undefined ? "" : ` · ${mate.name} tries again at ${reader.clock(at)}`}${merges ? `, ${THEN_MERGES}` : ""}`,
       short: { says: "A preview didn’t answer" },
     },
   }),
   checking: ({ parts, index, since, again, merges }, { facts }) => {
     const lead = again ? "Checking again" : CHECKING_WORD;
     const several = parts.length > 1;
-    const count = several ? ` · ${String(index + 1)} of ${String(parts.length)}` : "";
+    const runs =
+      several && !again ? `${lead} ${String(index + 1)} of ${String(parts.length)}` : lead;
     // The parts by name only where no tile stands for them.
     const named = parts.every(
       (name) =>
         facts.links?.kind !== "none" &&
         facts.links?.parts.some((part) => part.name === name) === true,
     );
-    const what = again
-      ? BUILDING_AGAIN_WORD
-      : several && !named
-        ? `${lead}: ${parts.join(", ")}`
-        : lead;
     return {
       moves: true,
+      press: { runs: merges ? `${lead}, ${THEN_MERGES}` : runs },
       status: {
-        says: `${what}${count}${merges ? THEN_MERGES : ""}`,
-        short: { says: `${lead}${count}` },
+        ...(several && !named ? { says: listWords(parts) } : {}),
+        short: { says: runs },
         meter: { since, usualMs: facts.checkUsualMs },
       },
     };
@@ -338,30 +363,34 @@ const ROWS: {
           },
     ),
   }),
+  // What is to be done on GitHub is its sheet's to say (`WAIT_FOR_GITHUB`).
   github: ({ hold }) => ({
     status: {
       says:
         hold.github === undefined || hold.who.kind === "mate"
-          ? "Merge needs GitHub"
-          : WAIT_FOR_GITHUB[hold.github],
-      short: { says: "Merge needs GitHub" },
+          ? NEEDS_GITHUB
+          : `${NEEDS_GITHUB} · ask an Owner`,
+      short: { says: NEEDS_GITHUB },
     },
   }),
   said: ({ words, trouble, runs }, at) => ({
     ...(runs === true ? { moves: true as const } : {}),
     status: wrong(trouble, at, { says: words }),
   }),
-  releasing: ({ tag, done, total }) => ({
-    moves: true,
-    toward: 3,
-    status: {
-      says:
-        tag === undefined ? PLACE_STATE_WORDS.releasing : `${PLACE_STATE_WORDS.releasing} ${tag}`,
-      meter: total === undefined || total === 0 ? {} : { done: done ?? 0, total },
-    },
-    // Anyone may watch it: its sheet follows the release.
-    press: { offers: [{ act: "open-release", label: "Open release" }] },
-  }),
+  releasing: ({ tag, done, total }) => {
+    const runs =
+      tag === undefined ? PLACE_STATE_WORDS.releasing : `${PLACE_STATE_WORDS.releasing} ${tag}`;
+    return {
+      moves: true,
+      toward: 3,
+      status: {
+        short: { says: runs },
+        meter: total === undefined || total === 0 ? {} : { done: done ?? 0, total },
+      },
+      // Anyone may watch it: its sheet follows the release.
+      press: { runs, offers: [{ act: "open-release", label: "Open release" }] },
+    };
+  },
   "release-failed": ({ tag }, at) => ({
     status: { wrong: `${tag ?? "Its release"} didn’t go live` },
     ...releasePress(at),
@@ -373,12 +402,12 @@ const ROWS: {
         says:
           at.work.design === true
             ? "Merged"
-            : (setupMergedWhere(at.facts.appProduction, at.work.setupVerdict) ?? "Merged"),
+            : (setupMergedWhere(at.facts.appProduction, at.work.setupVerdict, true) ?? "Merged"),
       },
     },
   "goes-live": ({ tag, others }, at) => {
     const goes = LINK_WORDS.inRelease(tag, others);
-    const who = at.facts.releaseGate === undefined ? null : releaserLine(at.facts.releaseGate);
+    const who = at.facts.releaseGate === undefined ? null : releaserSaid(at.facts.releaseGate);
     const press = releasePress(at);
     const main = mainSays(at);
     if (main !== undefined) return { ...main, ...press };
@@ -387,7 +416,7 @@ const ROWS: {
         press.press !== undefined || who === null
           ? { says: goes }
           : {
-              says: [goes, who.who, who.then].filter((part) => part !== null).join(" · "),
+              says: `${tag === undefined ? goes : LINK_WORDS.inRelease(tag, undefined)} · ${who}`,
               short: { says: goes },
             },
       ...press,
@@ -436,7 +465,7 @@ export function changeCard(
           mergeAsking: { ...now.ask, choices: mergeAskOrder(now.ask.choices, facts.lastMerger) },
         }
       : {}),
-    reply: asksToChange(now, work, reader, row.press),
+    reply: replyOf(now, work, reader, row.press),
     mayStop: work.at === "checking" && work.mayStop === true,
     ...(work.at === "live" || facts.links?.kind === "none"
       ? {}
@@ -452,28 +481,31 @@ export function changeCard(
  * Whether the card asks its Mate to change it, beside the press in the seat: only where HQ offers its
  * Send back, the reader can write to the Mate and no crew's run works in it (its owner tells the
  * crew). On a Draft, beside an Accept that is theirs or where a clash
- * leaves them none; once accepted, all the way to its merge. Never beside the press that asks the
- * Mate to fix it, nor while the Mate repairs its clash by itself.
+ * leaves them none; once accepted, all the way to its merge. Held before the first Draft, while the
+ * Mate is at it and while it repairs its clash by itself, so no press beside it moves. Never beside
+ * the press that asks the Mate to fix it.
  */
-function asksToChange(
+function replyOf(
   now: ChangeNow,
   work: WorkProcess,
   reader: ProcessReader,
   press: Row["press"],
-): boolean {
-  if (work.maySendBack !== true || reader.asks === false || work.crew?.run !== undefined)
-    return false;
-  if (work.at === "draft")
-    return (
-      now.is === "yours" &&
-      now.hold === undefined &&
-      (press !== undefined || now.trouble?.is === "clash")
-    );
+): ChangeCardModel["reply"] {
+  if (reader.asks === false || work.crew?.run !== undefined) return undefined;
+  if (work.at === "planning" || work.at === "building" || work.at === "opening") return "held";
+  if (work.maySendBack !== true) return undefined;
+  if (work.at !== "draft" && work.at !== "checking" && work.at !== "checked") return undefined;
   const asks =
     press !== undefined &&
     "offers" in press &&
-    press.offers.some(({ act }) => act === "ask-to-fix" || act === "ask-to-change");
-  return (work.at === "checking" || work.at === "checked") && !asks && !repairsClash(now);
+    press.offers?.some(({ act }) => act === "ask-to-fix" || act === "ask-to-change") === true;
+  if (asks) return undefined;
+  if (work.at !== "draft") return repairsClash(now) ? "held" : "free";
+  return now.is === "yours" &&
+    now.hold === undefined &&
+    (press !== undefined || now.trouble?.is === "clash")
+    ? "free"
+    : "held";
 }
 
 /** Its Mate repairs its clash with main by itself: sent back now, it would lose its Accept under the repair. */
@@ -497,7 +529,7 @@ function heldPress(work: WorkProcess, stop: PathStop): ChangeCardModel["press"] 
   return { held: stop === 0 ? WORK_PRESS_WORDS.accept : MERGE };
 }
 
-/** A status a machine moves, as the progress row that draws it: a check or a release. */
+/** What a machine moves, as the press or the progress row that draws it: a check or a release. */
 export interface ChangeCardRun {
   readonly label: string;
   readonly steps: ReadonlyArray<string>;
@@ -511,8 +543,12 @@ export interface ChangeCardRun {
 }
 
 /** The card's status as a progress row: what a machine moves, and a check that waits to be tried again. */
-export function cardRun({ now, status }: ChangeCardModel): ChangeCardRun | undefined {
-  const { says, meter } = status ?? {};
+export function cardRun({ now, status, press }: ChangeCardModel): ChangeCardRun | undefined {
+  const { meter } = status ?? {};
+  const says =
+    press !== undefined && "runs" in press
+      ? [press.runs, status?.says].filter((part) => part !== undefined).join(" · ")
+      : status?.says;
   if (says === undefined || (meter === undefined && now.is !== "retries")) return undefined;
   const [at, total] =
     now.is === "checking"
@@ -735,7 +771,9 @@ export function sheetSendsBack(process: WorkProcess, reader: ProcessReader): boo
   if (process.maySendBack !== true || process.crew?.run !== undefined) return false;
   const { now, reply } = changeCard(process, reader);
   if (repairsClash(now)) return false;
-  return !(reply && processSteps(process, reader, { sheet: true }).steps.some(holdsCardPresses));
+  return !(
+    reply === "free" && processSteps(process, reader, { sheet: true }).steps.some(holdsCardPresses)
+  );
 }
 
 const stopOf = (work: WorkProcess): PathStop =>
@@ -746,7 +784,12 @@ const atWork = (face: ProcessMate, does: string): CardStatus => ({
   says: `${face.name} ${does}`,
 });
 
-const THEN_MERGES = " · merges if it passes";
+const THEN_MERGES = "then merges";
+const WAITS_ITS_TURN = "Waits its turn";
+const NEEDS_GITHUB = "Needs GitHub";
+const CHECK_FAILED = "Check failed";
+/** How many letters the card's one line holds: a longer reason stands whole under it. */
+export const LINE_HOLDS = 44;
 
 /** Merged, and its Mate's main does not run it yet, or did not build it: said before how it goes out. */
 function mainSays({ facts: { links } }: Reading): Row | undefined {
@@ -756,17 +799,40 @@ function mainSays({ facts: { links } }: Reading): Row | undefined {
     : { moves: true, status: { says: "Main is building", meter: {} } };
 }
 
-/** The one status: what is wrong after its cross, then who is on it or what is said beside it. */
+/**
+ * The one status: what is wrong after its cross, then who is on it or what is said beside it. A clash
+ * with words beside it is named by its word alone: both stand on one line.
+ */
 function wrong(trouble: ChangeTrouble | undefined, at: Reading, said: CardStatus): CardStatus {
   if (trouble === undefined) return said;
   const { whole, lead } = wrongWords(trouble, at.facts.links);
+  const beside = said.says !== undefined && said.who?.at !== "work";
+  const reason =
+    whole === undefined || whole.length <= LINE_HOLDS
+      ? undefined
+      : trouble.is === "not-merged"
+        ? (trouble.why ?? whole)
+        : whole;
+  const line =
+    reason !== undefined
+      ? trouble.is === "failed"
+        ? (trouble.word ?? CHECK_FAILED)
+        : lead
+      : beside && trouble.is === "clash"
+        ? lead
+        : whole;
   const short = { ...(lead === undefined ? {} : { wrong: lead }), ...said.short };
   return {
     ...said,
-    ...(whole === undefined ? {} : { wrong: whole }),
+    ...(line === undefined ? {} : { wrong: line }),
+    ...(reason === undefined ? {} : { reason }),
     ...(Object.keys(short).length === 0 ? {} : { short }),
   };
 }
+
+/** Whether the line names what is wrong itself, and what is said beside it can be shorter. */
+const saysWrong = (trouble: ChangeTrouble | undefined, at: Reading): boolean =>
+  trouble !== undefined && wrongWords(trouble, at.facts.links).whole !== undefined;
 
 /**
  * The reason whole, and its lead where the whole is too long for a folded row. A part that did not
@@ -779,8 +845,9 @@ function wrongWords(
   switch (trouble.is) {
     case "clash":
       return {
-        whole: `Clashes with the merged code${trouble.repo === undefined ? "" : ` in ${trouble.repo}`}`,
-        ...(trouble.repo === undefined ? {} : { lead: `Clashes in ${trouble.repo}` }),
+        whole:
+          trouble.repo === undefined ? "Clashes with merged code" : `Clashes in ${trouble.repo}`,
+        lead: trouble.repo === undefined ? "Clashes" : `Clashes in ${trouble.repo}`,
       };
     case "not-merged":
       return trouble.repo === undefined
@@ -803,7 +870,7 @@ function wrongWords(
       const where = place === undefined ? "" : ` in ${place}`;
       const lead = reasonLead(trouble.why);
       return {
-        whole: `${trouble.why ?? "Check failed"}${where}`,
+        whole: `${trouble.why ?? CHECK_FAILED}${where}`,
         lead: lead === undefined || lead === "" ? undefined : `${lead}${where}`,
       };
     }
@@ -825,20 +892,15 @@ function noteOf(note: ChangeNote, { mate, reader }: Reading): CardStatus {
       };
     }
     case "changed-since":
-      return {
-        says: `${mate.name} changed it after ${named(note.by) ?? "it was"} accepted`,
-        short: {
-          says: named(note.by) === "you" ? "Changed after your Accept" : "Changed after its Accept",
-        },
-      };
+      return { says: "Changed after Accept" };
     case "rule-stopped":
-      return { says: "Its rule stopped the automatic Accept" };
+      return { says: "Its rule didn’t accept it" };
     case "update-mate":
       return { says: `Update ${mate.name} first` };
     case "main-moved":
       return { says: mainMovedWords(note.repo) };
     case "nothing-to-merge":
-      return { says: PROCESS_STEP.nothingToMerge, short: { says: "Nothing to merge" } };
+      return { says: PROCESS_STEP.nothingToMerge };
     case "waits-for":
       return { says: "Waits for", drafts: [note.draft] };
     case "turn":
@@ -846,7 +908,7 @@ function noteOf(note: ChangeNote, { mate, reader }: Reading): CardStatus {
         ? { says: `Waits for ${note.who}` }
         : { who: { face: note.who, at: "rest" }, says: `Waits for ${note.who.name}` };
     case "github":
-      return { says: "Merge needs GitHub" };
+      return { says: NEEDS_GITHUB };
   }
 }
 

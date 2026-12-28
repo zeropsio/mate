@@ -762,7 +762,6 @@ export function workMoment(frame: WorkFrame, change: WorkChangeFacts): WorkProce
       : {}),
   } as const;
   const accepted = acceptedOf(record, change, repairing);
-  const reaccepted = changedSinceAccept(record, change);
   const stopped = checkStopped(record, change);
   const checkRuns = previewCheckRuns(record);
   const stage = workStage(record.work);
@@ -843,7 +842,7 @@ export function workMoment(frame: WorkFrame, change: WorkChangeFacts): WorkProce
             ...(change.changing === true && change.mateWait !== undefined
               ? { mateWait: change.mateWait }
               : {}),
-            ...(reaccepted === undefined ? {} : { changedSinceAccept: reaccepted }),
+            ...(changedSinceAccept(record) ? { changedSinceAccept: true as const } : {}),
             ...(stopped === undefined ? {} : { checkStopped: stopped }),
             ...(change.includes === undefined || change.includes.length === 0
               ? {}
@@ -1078,24 +1077,11 @@ function acceptedOf(
 }
 
 /**
- * Whom an earlier Accept is put on, where its Draft waits for its Accept again: the person whose
- * Accept of this Draft a void ended, as HQ names them (`voidedAccept`); else, where HQ says new work
- * stands since the accepted version (`newer-work`), whoever accepted that version, no one for a
- * rule's. The Draft's own Accept outranks the version's: it is the later one, pressed on what the
- * reader sees.
+ * Whether its Draft waits for its Accept again: a void ended the Accept of this Draft
+ * (`voidedAccept`), or new work stands since the accepted version (`newer-work`).
  */
-function changedSinceAccept(
-  change: WorkChangeRecord,
-  names: Pick<WorkChangeFacts, "person" | "picture">,
-): { readonly by?: ProcessPerson | undefined } | undefined {
-  const voided = change.standing?.draft?.voidedAccept;
-  if (voided !== undefined) return { by: namedPerson(voided.by, names) };
-  if (change.standing?.change?.kind !== "newer-work") return undefined;
-  const version = change.acceptedVersion;
-  return version?.acceptedBy === undefined || version.byRule === true
-    ? {}
-    : { by: namedPerson(version.acceptedBy, names) };
-}
+const changedSinceAccept = ({ standing }: WorkChangeRecord): boolean =>
+  standing?.draft?.voidedAccept !== undefined || standing?.change?.kind === "newer-work";
 
 /**
  * Its Accept's check stopped by a press, as HQ's ready Draft says it (`note: stopped`) until its

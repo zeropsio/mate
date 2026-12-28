@@ -65,10 +65,14 @@ A UI change that departs from a line of this guide edits that line in the same c
     place with _Back_ over it. What only says something more (a tooltip, a hover's popover) stays beside what it
     explains. A press drawn smaller than 44 px takes the room around it (`tap-room`), and keys (`Kbd`, Shortcuts)
     are not shown. An open release takes the lanes' place under the drawing, its slide at the foot.
-- A change's card keeps one height from the first request to its merge: its press never leaves its seat (dimmed
-  while it is nobody's to press, turning once pressed), and its tiles keep their row in every state, through the
-  merge. Live folds the tiles away, its one change of height. After the tiles one quiet sentence says how long their
-  address lasts, only in the room the row leaves: it shortens, then goes, and never takes a row of its own.
+- A change's card is one card at every width and keeps one height from its first Draft until it is live: no state
+  adds a row. One press keeps one seat and says on itself what happens: dimmed while it is nobody's to press, turning
+  once pressed, then its check or its release with the steps, the clock and the line on it, never on a row beside it.
+  What only runs stands flat, with no edge to press. **Ask to change** keeps its place beside it, quiet, held while it
+  cannot be pressed. What else there is to know is one line: after the presses, or on a narrow card after its path's
+  marks, which stand there without their names. It is cut before it wraps; only somebody else's words for what is
+  wrong (GitHub's, a check's) and a title take a line more. A narrow card's fold and canvas are in its ···. After the
+  tiles of a wide one a quiet sentence says how long their address lasts, in the room the row leaves.
 - Drawn means literal and compact: a count is one meter, never a mark per item, and no area is
   spent on structure one line can say.
 - An optional next step is offered in one quiet line, visible and never taking half a screen: the
@@ -173,7 +177,7 @@ One word for each thing:
   tasks. A release is said by its count of changes, its makers' faces (all of them or
   none) and when it went live ("Today 10:19", "Dec 17", "Dec 17, 2025"); its changes' titles stand only where it
   is released, its sheet and the app bar's **Release**.
-  It is named by the version its slide makes (**Release v0.1.27**; a merged change's card **Goes live in v0.1.27
+  It is named by the version its slide makes (**Release v0.1.27**; a merged change's card **In v0.1.27
   with N others**), as HQ suggests it until the person names another as they release it; plain words (**Release**,
   **Not live yet**) only while that version is unread, never **Next release**. Production's page says its
   live release once, on its Releases row; a roll back says **Rolled back to** the version, and who. Once live, a
@@ -214,7 +218,8 @@ One word for each thing:
   in place. What waits in the organization itself stands on a card with its name, before the projects. An offer
   (a ready release, a merge another merger may do) is never in it: a release that is only possible is a press on
   Merged and a quiet tag in the menu, never counted as waiting, and a failed release asks whoever pressed it.
-- **Accept** is the one yes, for a plan, a piece and a Draft; **Ask {maker} to change it** the one not-yet;
+- **Accept** is the one yes, for a plan, a piece and a Draft; **Ask {maker} to change it** the one not-yet
+  (**Ask to change** beside a change's Accept or Merge, whose card names the maker);
   **Open its site** the one look. **Open the Draft's site** shows the Draft's address in the side panel's
   browser. **Drop** lives in the work's ··· menu.
 - A need is said by its act, in the attention ink: Accept, Merge, Answer, Fix, Enter value, Open a Draft, Release

@@ -14,6 +14,7 @@ const VARIANTS = variantsOf<ButtonVariant>({
   primary: true,
   secondary: true,
   outline: true,
+  soft: true,
   ghost: true,
   "ghost-muted": true,
   "ghost-aside": true,
@@ -41,12 +42,18 @@ const SIZES = variantsOf<ButtonSize>({
   "icon-2xs": true,
   "icon-xs": true,
   "icon-sm": true,
+  seat: true,
   bar: true,
   "icon-md": true,
   "icon-md-key": true,
 });
 
-const SHAPES = variantsOf<ButtonShape>({ rectangle: true, round: true });
+const SHAPES = variantsOf<ButtonShape>({
+  rectangle: true,
+  round: true,
+  "joined-start": true,
+  "joined-end": true,
+});
 const ICONS = ["none", "leading", "trailing"] as const;
 
 export default definePlayground({

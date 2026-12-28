@@ -37,23 +37,22 @@ const layout = (card: Element): string[] =>
     ].join("|"),
   );
 
-/** Each stop's name and whether it is lit, and each arrow piece as the stops it joins. */
-const move = (card: Element) => {
-  const path = card.querySelector('[data-slot="path"]');
-  const pieces = [...(path?.children ?? [])];
-  const name = (piece: Element | undefined) => piece?.textContent.trim() ?? "";
-  return {
-    lit: pieces.filter((piece) => piece.querySelector("[data-lit]") !== null).map(name),
-    arrow: pieces.flatMap((piece, index) =>
-      piece.querySelector("[data-arrow]") === null
-        ? []
-        : [`${name(pieces[index - 1])} → ${name(pieces[index + 1])}`],
-    ),
-  };
+/** Each stretch of the path's line that is filled, as the stops it joins. */
+const filled = (card: Element) => {
+  const stops = [...(card.querySelector('[data-slot="path"]')?.children ?? [])].filter(
+    (piece) => piece.querySelector("[aria-label]") !== null,
+  );
+  const name = (stop: Element | undefined) =>
+    stop?.querySelector("[aria-label]")?.getAttribute("aria-label") ?? "";
+  return stops.flatMap((stop, index) =>
+    stop.querySelector("[data-walked]") === null
+      ? []
+      : [`${name(stop)} → ${name(stops[index + 1])}`],
+  );
 };
 
-// witness: apps/web/src/components/zerops/process/ChangeCard.tsx | walked={stop <= at} → walked={stop <= (to ?? at)}
-it("MN545: A pointer on a ready Draft's Accept moves nothing on its card: the card keeps every element, class and word it had without the pointer, while an arrow draws from In progress to In review and lights In review; breaks: the hover lays the path out anew, so the presses under it can move from under the pointer and the hover ends and starts again", async () => {
+// witness: apps/web/src/components/zerops/process/WorkTrack.tsx | stop < here || (toward !== undefined && stop < toward) ? "" : undefined → stop < here ? "" : undefined
+it("MN545: A pointer on a ready Draft's Accept moves nothing on its card: the card keeps every element, class and word it had without the pointer, while the path's line fills from Draft to Pull request; breaks: the hover lays the path out anew, so the presses under it can move from under the pointer and the hover ends and starts again", async () => {
   const container = document.body.appendChild(document.createElement("div"));
   const root = createRoot(container);
   try {
@@ -63,17 +62,17 @@ it("MN545: A pointer on a ready Draft's Accept moves nothing on its card: the ca
     const accept = [...card.querySelectorAll("button")].find(
       (press) => press.textContent.trim() === "Accept",
     );
-    const resting = { layout: layout(card), move: move(card) };
+    const resting = { layout: layout(card), filled: filled(card) };
     await act(() => accept?.focus());
-    const hovered = { layout: layout(card), move: move(card) };
+    const hovered = { layout: layout(card), filled: filled(card) };
     expect({
-      resting: resting.move,
-      hovered: hovered.move,
+      resting: resting.filled,
+      hovered: hovered.filled,
       moved: hovered.layout.filter((line, index) => line !== resting.layout[index]),
       elements: hovered.layout.length - resting.layout.length,
     }).toEqual({
-      resting: { lit: [], arrow: [] },
-      hovered: { lit: ["Pull request"], arrow: ["Draft → Pull request"] },
+      resting: [],
+      hovered: ["Draft → Pull request"],
       moved: [],
       elements: 0,
     });
@@ -83,7 +82,7 @@ it("MN545: A pointer on a ready Draft's Accept moves nothing on its card: the ca
   }
 });
 
-// witness: apps/web/src/components/zerops/process/ChangeCard.tsx |   const note = why === undefined ? null : <HeldNote why={why} />; →   const note = null;
+// witness: apps/web/src/components/zerops/process/ChangeCard.tsx |   const held = leads ? undefined : heldWhy(presses, standingOf); →   const held = undefined;
 it("MN-HELDWHY: A card whose presses are held says why beside them, its ▾ held with its Accept, while its folded row keeps every element, class and word it has when they can be sent, its press only drawn held; breaks: a held Accept reads as a press that does nothing until pressed, or the folded row grows a line", async () => {
   const container = document.body.appendChild(document.createElement("div"));
   const root = createRoot(container);
@@ -104,7 +103,7 @@ it("MN-HELDWHY: A card whose presses are held says why beside them, its ▾ held
     const folded = { sent: await drawn("minimised-ready"), held: await drawn("minimised-held") };
     expect({
       open: [
-        open.seat.includes("Reconnecting. Try again"),
+        open.seat.includes("Reconnecting…"),
         open.held.some((label) => label.endsWith("options")),
       ],
       folded: [folded.held.layout, folded.sent.held, folded.held.held],
@@ -132,7 +131,7 @@ it("MN-ROWSAID: A row of the tasks list whose held press is pressed says why on 
     const said = () =>
       [...document.querySelectorAll("li")]
         .filter((row) => row.querySelector('button[aria-disabled="true"]') !== null)
-        .map((row) => row.textContent.includes("Reconnecting. Try again"));
+        .map((row) => row.textContent.includes("Reconnecting…"));
     const before = said();
     const merge = [...document.querySelectorAll("button")].find(
       (press) => press.textContent.trim() === "Merge",

@@ -3716,6 +3716,17 @@ export function useComposerThreadDraft(threadRef: ComposerThreadTarget): Compose
   });
 }
 
+/** Whether a conversation's next message is about this Draft: its composer is aimed at it. */
+export function useComposerAimedAt(
+  threadRef: ComposerThreadTarget | null,
+  draft: { readonly appId: string; readonly number: number },
+): boolean {
+  return useComposerDraftStore((state) => {
+    const about = threadRef === null ? undefined : state.getComposerAim(threadRef);
+    return about !== undefined && about.appId === draft.appId && about.number === draft.number;
+  });
+}
+
 /**
  * A draft beside its words: what stands around a composer's text. A key typed changes the words
  * and none of this, so whoever reads it is not drawn again for the key.

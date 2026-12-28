@@ -1,0 +1,450 @@
+/**
+ * The change card's one seat: a single press, the same element from the first request until the work
+ * is live, which says what happens on itself. It waits dimmed, turns once pressed, runs a check
+ * with its steps, its clock and its line, becomes Merge, then the release, and nothing beside it
+ * moves. After it the quiet ask to change it keeps its own place, and what else there is to know
+ * stands beside them (`CardWords`), or on a narrow card beside the path's marks.
+ */
+import { PROCESS_PRESS_WORDS, STOP_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
+import {
+  CHANGE_CARD_WORDS,
+  cardRun,
+  type CardPress,
+  type ChangeCardModel,
+  type ChangeCardRun,
+  type PathStop,
+} from "@t3tools/client-runtime/zerops/work/changeCard";
+import type { ProcessAct } from "@t3tools/client-runtime/zerops/work/processSteps";
+import { ChevronDownIcon, ChevronRightIcon, XIcon } from "lucide-react";
+import { useState, type ReactNode } from "react";
+
+import { Button } from "~/components/ui/button";
+import { Chip } from "~/components/ui/chip";
+import { Dot } from "~/components/ui/dot";
+import { Menu, MenuTrigger } from "~/components/ui/menu";
+import { Meter } from "~/components/ui/meter";
+import { formatElapsed, progressFraction } from "~/components/ui/progress.logic";
+import { Spinner } from "~/components/ui/spinner";
+import { Swap } from "~/components/Swap";
+import { Text } from "~/components/ui/text";
+import { TooltipWhole } from "~/components/ui/tooltip";
+import { useForwardOnly } from "~/components/ui/useForwardOnly";
+import { cn } from "~/lib/utils";
+import { useSecondsNowMs } from "~/zerops/useNowMs";
+
+import { MateFace, PersonAvatar } from "../primitives";
+import {
+  Destinations,
+  type DrawnPress,
+  type PressStanding,
+  PressTip,
+  usePathPress,
+} from "./PathPresses";
+
+/** What a surface says of the reader's press: why it cannot be sent, or what came of it. */
+export type PressSaid = { readonly line: string; readonly failed: boolean };
+
+/** What ends the row when it has room: the ▾, the ask. Its room opens and closes beside the press. */
+function SeatEnd({
+  open,
+  width,
+  children,
+}: {
+  readonly open: boolean;
+  readonly width: string;
+  readonly children: ReactNode;
+}) {
+  return (
+    <span
+      className={cn(
+        "flex shrink-0 justify-end overflow-hidden transition-[width,opacity] duration-260 ease-out-strong motion-reduce:transition-none",
+        open ? width : "w-0 opacity-0",
+      )}
+      inert={!open}
+    >
+      {children}
+    </span>
+  );
+}
+
+/** How far what runs has got, along the foot of the press; run out, it leaves. */
+function RunLine({
+  at,
+  runs,
+  label,
+}: {
+  readonly at: number;
+  readonly runs: boolean;
+  readonly label: string;
+}) {
+  return (
+    <span
+      className={cn(
+        "absolute inset-x-0 bottom-0 transition-opacity duration-200 motion-reduce:transition-none",
+        !runs && "opacity-0 delay-260",
+      )}
+    >
+      <Meter label={runs ? label : undefined} tone="primary" value={at} />
+    </span>
+  );
+}
+
+/** How far the run has got, where its steps or its usual time say, never a step back. */
+function useRunAt(run: ChangeCardRun | undefined, nowMs: number, passed: boolean): number {
+  const elapsedMs = run?.startedAt === undefined ? null : nowMs - Date.parse(run.startedAt);
+  const at = useForwardOnly(
+    run === undefined
+      ? 0
+      : progressFraction({
+          at: run.at,
+          count: run.steps.length,
+          state: "running",
+          estimateMs: null,
+          paceMs: run.usualMs ?? null,
+          elapsedMs,
+        }),
+    run === undefined ? "none" : `${run.label}:${run.startedAt ?? ""}`,
+  );
+  // A run that ends leaves its line where it stood; one that passed runs it out first.
+  const [last, setLast] = useState(at);
+  if (run !== undefined && at !== last) setLast(at);
+  return run !== undefined ? at : passed ? 1 : last;
+}
+
+/** The first ask for its merge stands in Merge's place, and as loud; asked once, another is quieter. */
+const lookOf = (press: DrawnPress, { mergeAsking }: ChangeCardModel): "primary" | "secondary" =>
+  press.look === "primary" || (press.act === "ask-merge" && mergeAsking?.asked.length === 0)
+    ? "primary"
+    : "secondary";
+
+export function ChangeSeat({
+  model,
+  open,
+  mate,
+  presses,
+  ask,
+  pressing,
+  standingOf,
+  nowMs,
+  onPress,
+  onHover,
+  children,
+}: {
+  readonly model: ChangeCardModel;
+  /** The card holds a press: gone with the last step, the seat keeps its words as its room folds. */
+  readonly open: boolean;
+  /** Who is asked to change it. */
+  readonly mate: string;
+  /** The reader's presses at this stop, the one the seat takes first. */
+  readonly presses: ReadonlyArray<DrawnPress>;
+  /** The ask to change it; its place stands while `model.reply` holds it. */
+  readonly ask: DrawnPress | undefined;
+  readonly pressing: boolean;
+  readonly standingOf: ((act: ProcessAct) => PressStanding) | undefined;
+  readonly nowMs: number | undefined;
+  readonly onPress: (press: CardPress) => void;
+  readonly onHover: (press: CardPress | undefined) => void;
+  /** What stands beside the presses on a wide card (`CardWords`). */
+  readonly children: ReactNode;
+}) {
+  const { press } = model;
+  const turning = press !== undefined && "running" in press ? press.running : undefined;
+  const run = press !== undefined && "runs" in press ? cardRun(model) : undefined;
+  const clock = useSecondsNowMs(run?.startedAt !== undefined && nowMs === undefined);
+  const now = nowMs ?? clock;
+  const [lead, ...others] = presses;
+  const waitsPress = (one: CardPress) => pressing || standingOf?.(one.act) === "waits";
+  const heldPress = (one: CardPress) => typeof standingOf?.(one.act) === "object";
+  const passed = model.stop === 1 && lead?.act === "merge";
+  const at = useRunAt(run, now, passed);
+
+  const says =
+    turning ??
+    (press !== undefined && "runs" in press ? press.runs : undefined) ??
+    lead?.label ??
+    (press !== undefined && "held" in press ? press.held : undefined);
+  const [said, setSaid] = useState(says ?? "");
+  if (says !== undefined && says !== said) setSaid(says);
+  const total = model.status?.meter?.total;
+  const beside =
+    run === undefined
+      ? undefined
+      : total !== undefined
+        ? `${String(model.status?.meter?.done ?? 0)} of ${String(total)}`
+        : run.startedAt === undefined
+          ? undefined
+          : formatElapsed(now - Date.parse(run.startedAt));
+
+  const caret = turning === undefined && run === undefined && others.length > 0;
+  const pointer = usePathPress(turning === undefined ? lead : undefined, onHover, onPress);
+  const asks = ask !== undefined && model.reply === "free" && turning === undefined && !pressing;
+  return (
+    <div className="flex min-w-0 items-center" data-change-seat="">
+      <span className="flex min-w-0 flex-1 items-center @2xl:w-52 @2xl:flex-none">
+        <PressTip does={turning === undefined && run === undefined ? lead?.does : undefined}>
+          <Button
+            aria-disabled={(lead !== undefined && heldPress(lead)) || undefined}
+            className="min-w-0 flex-1"
+            data-change-lead=""
+            disabled={lead === undefined || turning !== undefined || waitsPress(lead)}
+            shape={caret ? "joined-start" : "rectangle"}
+            size="seat"
+            // What only runs is no press: it stands on a flat ground, with no edge to press.
+            variant={
+              turning !== undefined
+                ? "primary"
+                : lead === undefined
+                  ? run === undefined
+                    ? "secondary"
+                    : "soft"
+                  : lookOf(lead, model)
+            }
+            {...pointer}
+          >
+            <RunLine at={at} label={said} runs={run?.meter === true} />
+            {turning === undefined ? null : <Spinner />}
+            <span
+              className={cn(
+                "flex min-w-0 items-center gap-2",
+                run !== undefined && "flex-1 text-line text-foreground tabular-nums",
+              )}
+            >
+              {/* A count that moves on is the same words still: only its figure changes. */}
+              <Swap className="flex min-w-0" value={said.replace(/\d+ of/u, "of")}>
+                <span className="block truncate">{said}</span>
+              </Swap>
+              {beside === undefined ? null : (
+                <span className="ms-auto flex shrink-0 items-center gap-1 font-normal text-muted-foreground">
+                  {beside}
+                  {lead === undefined ? null : (
+                    <ChevronRightIcon aria-hidden="true" className="-me-1 size-3.5" />
+                  )}
+                </span>
+              )}
+            </span>
+          </Button>
+        </PressTip>
+        <SeatEnd open={caret} width="w-8 pointer-coarse:w-10">
+          <Menu
+            modal={false}
+            onOpenChange={(opened) => {
+              if (!opened) onHover(undefined);
+            }}
+          >
+            <MenuTrigger
+              render={
+                <Button
+                  aria-disabled={(lead !== undefined && heldPress(lead)) || undefined}
+                  aria-label={CHANGE_CARD_WORDS.howFar(said)}
+                  disabled={!caret || presses.every(waitsPress)}
+                  shape="joined-end"
+                  size="icon-md"
+                  variant={lead === undefined ? "secondary" : lookOf(lead, model)}
+                />
+              }
+            >
+              <ChevronDownIcon />
+            </MenuTrigger>
+            <Destinations
+              at={model.stop}
+              heldPress={heldPress}
+              onHover={onHover}
+              onPress={onPress}
+              presses={presses}
+              waitsPress={waitsPress}
+            />
+          </Menu>
+        </SeatEnd>
+      </span>
+      <SeatEnd open={open && model.reply !== undefined} width="w-28">
+        <PressTip does={ask?.does}>
+          <Button
+            aria-disabled={(ask !== undefined && heldPress(ask)) || undefined}
+            aria-label={PROCESS_PRESS_WORDS.askToChangeDraft(mate).label}
+            className="w-26 shrink-0"
+            disabled={!asks || (ask !== undefined && waitsPress(ask))}
+            onClick={() => {
+              if (ask !== undefined) onPress(ask);
+            }}
+            size="seat"
+            variant="soft"
+          >
+            {CHANGE_CARD_WORDS.askToChange}
+          </Button>
+        </PressTip>
+      </SeatEnd>
+      <span className="hidden min-w-0 flex-1 ps-4 @2xl:flex">{open ? children : null}</span>
+    </div>
+  );
+}
+
+/** The name of where it stands, or on a move the way it goes, beside the marks of a narrow card. */
+function restWords(model: ChangeCardModel): { readonly words: string; readonly ready: boolean } {
+  const { press, stop, toward } = model;
+  if (toward !== undefined)
+    return { words: `${STOP_WORDS[stop]} → ${STOP_WORDS[toward]}`, ready: false };
+  if (press !== undefined && "offers" in press && stop < 2)
+    return {
+      words: stop === 0 ? CHANGE_CARD_WORDS.toAccept : CHANGE_CARD_WORDS.toMerge,
+      ready: true,
+    };
+  return { words: STOP_WORDS[stop], ready: false };
+}
+
+/**
+ * What the card says beside its press and its path, one line at every width: why its presses are
+ * held, what came of the last one, what is wrong, who is on it or whom it waits for. A name past
+ * its room is cut, and whole in its tooltip. `beside` its presses on a wide card, whose path names
+ * the stops, it says nothing where the path and the press said it all.
+ */
+export function CardWords({
+  model,
+  held,
+  said,
+  aimed,
+  beside,
+  onRelated,
+}: {
+  readonly model: ChangeCardModel;
+  /** Why its presses cannot be sent. */
+  readonly held: string | undefined;
+  /** What came of the reader's last press. */
+  readonly said: PressSaid | undefined;
+  /** The reader's next message is about it: their ask to change it is in the composer. */
+  readonly aimed: boolean;
+  readonly beside: boolean;
+  readonly onRelated: ((number: number) => void) | undefined;
+}) {
+  const { status, stop } = model;
+  if (held !== undefined)
+    return (
+      <Line id={held} live>
+        {held}
+      </Line>
+    );
+  if (said !== undefined)
+    return (
+      <Line id={said.line} lead={said.failed ? <Dot tone="danger" /> : undefined} live>
+        {said.line}
+      </Line>
+    );
+  if (aimed && model.reply === "free") {
+    const does = stop === 0 ? CHANGE_CARD_WORDS.sayWhat : CHANGE_CARD_WORDS.takesBack;
+    return <Line id={does}>{does}</Line>;
+  }
+  // Nobody asked for its merge yet, and one person can: the press asks them, the line names them.
+  const alone =
+    model.mergeAsking?.asked.length === 0 && model.mergeAsking.choices.length === 1
+      ? model.mergeAsking.choices[0]
+      : undefined;
+  if (alone !== undefined && status?.wrong === undefined) {
+    const can = CHANGE_CARD_WORDS.canMerge(alone.name);
+    return (
+      <Line id={can} lead={<PersonAvatar name={alone.name} picture={alone.picture} size={16} />}>
+        {can}
+      </Line>
+    );
+  }
+  const { wrong, says, who, drafts } = status ?? {};
+  if (wrong === undefined && says === undefined) {
+    if (beside) return null;
+    const { words, ready } = restWords(model);
+    return (
+      <Line id={words} strong={ready}>
+        {words}
+      </Line>
+    );
+  }
+  // Who works stands at the stop, in person: beside what is wrong it is said to a reader only.
+  const works = who?.at === "work";
+  const words = [wrong, wrong !== undefined && works ? undefined : says]
+    .filter((part) => part !== undefined)
+    .join(" · ");
+  return (
+    <Line
+      id={`${words}${drafts?.map(({ number }) => `#${String(number)}`).join("") ?? ""}`}
+      lead={
+        wrong !== undefined ? (
+          <XIcon aria-hidden="true" className="size-3.5 text-status-failed" />
+        ) : who === undefined || works ? undefined : "tint" in who.face ? (
+          <MateFace
+            shape={who.face.shape}
+            size={16}
+            state={who.at === "asleep" ? "sleep" : "idle"}
+            tint={who.face.tint}
+          />
+        ) : (
+          <PersonAvatar name={who.face.name} picture={who.face.picture} size={16} />
+        )
+      }
+      tail={drafts?.map(({ number, title }) => (
+        // Each opens its own Draft.
+        <Button className="min-w-0" key={number} onClick={() => onRelated?.(number)} variant="bare">
+          <span className="flex min-w-0 items-center gap-1.5">
+            <Chip form="change">{`#${String(number)}`}</Chip>
+            {title === undefined ? null : (
+              <span className="min-w-0 truncate text-foreground">{title}</span>
+            )}
+          </span>
+        </Button>
+      ))}
+    >
+      {words}
+      {wrong !== undefined && works && says !== undefined ? (
+        <span className="sr-only">{`. ${says}`}</span>
+      ) : null}
+    </Line>
+  );
+}
+
+/** The stop the work stands at, beside the marks of a narrow path that names none. */
+export function StopName({ stop }: { readonly stop: PathStop }) {
+  return <Line id={STOP_WORDS[stop]}>{STOP_WORDS[stop]}</Line>;
+}
+
+/** The line itself: its words take the place of the last ones once the mark has moved. */
+function Line({
+  id,
+  lead,
+  tail,
+  strong = false,
+  live = false,
+  children,
+}: {
+  readonly id: string;
+  readonly lead?: ReactNode;
+  readonly tail?: ReactNode;
+  readonly strong?: boolean;
+  /** Read out as it comes. */
+  readonly live?: boolean;
+  readonly children: ReactNode;
+}) {
+  return (
+    <Text
+      className="flex min-w-0 flex-1"
+      render={<div role={live ? "status" : undefined} />}
+      variant="remark"
+    >
+      <Swap className="flex min-w-0" value={id}>
+        <span className="flex min-w-0 items-center gap-1.5">
+          {lead === undefined ? null : <span className="flex shrink-0">{lead}</span>}
+          <TooltipWhole
+            render={
+              <span
+                className={cn(
+                  "truncate",
+                  // Before a Draft it names, whose title gives way instead.
+                  tail === undefined ? "min-w-0" : "shrink-0",
+                  strong && "font-medium text-foreground",
+                )}
+              />
+            }
+          >
+            {children}
+          </TooltipWhole>
+          {tail}
+        </span>
+      </Swap>
+    </Text>
+  );
+}

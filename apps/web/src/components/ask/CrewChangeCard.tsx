@@ -21,7 +21,8 @@ import type {
 import { useMemo, useRef, useState } from "react";
 
 import { RowHeightStepsCtx, useRowHeightSteps } from "../chat/useRowHeightSteps";
-import { CHANGE_CARD_STEP_MS, ChangeCard, type PressSaid } from "../zerops/process/ChangeCard";
+import { CHANGE_CARD_STEP_MS, ChangeCard } from "../zerops/process/ChangeCard";
+import type { PressSaid } from "../zerops/process/ChangeSeat";
 import type { CrewCardAct, CrewCardActions, CrewCardReply, CrewOnCard } from "./crewOnCard.logic";
 import type { CrewRunPiece } from "./crewRunCard.logic";
 

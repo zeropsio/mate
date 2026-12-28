@@ -33,6 +33,8 @@ export type ChangeTrouble =
   /** Its check failed: why, and in which repository of several, where HQ says. */
   | {
       readonly is: "failed";
+      /** HQ's word for it, where it is no failed check (GitHub refused the push). */
+      readonly word?: string | undefined;
       readonly why?: string | undefined;
       readonly repo?: string | undefined;
     }
@@ -47,7 +49,7 @@ export type ChangeTrouble =
 export type ChangeNote =
   | { readonly is: "includes"; readonly drafts: ReadonlyArray<ProcessNamedDraft> }
   | { readonly is: "check-stopped"; readonly by?: ProcessPerson | undefined }
-  | { readonly is: "changed-since"; readonly by?: ProcessPerson | undefined }
+  | { readonly is: "changed-since" }
   | { readonly is: "rule-stopped" }
   | { readonly is: "update-mate" }
   | { readonly is: "main-moved"; readonly repo?: string | undefined }
@@ -269,7 +271,7 @@ function openNow(work: Open, reader: ProcessReader): ChangeNow {
 }
 
 export const mainMovedWords = (repo: string | undefined): string =>
-  `Other changes merged${repo === undefined ? "" : ` into ${repo}`} since its check`;
+  `Behind merged code${repo === undefined ? "" : ` in ${repo}`}`;
 
 /** A hold's presses HQ offers the reader whoever's step it is; an ask of its Mate is only theirs. */
 const OFFERED: ReadonlySet<ProcessAct> = new Set([
@@ -361,9 +363,11 @@ function troubleOf(work: Open): ChangeTrouble | undefined {
     return { is: "clash", ...(work.clashIn === undefined ? {} : { repo: work.clashIn }) };
   if (hold?.failed !== true) return undefined;
   if (hold.merge === true) return { is: "not-merged", why: hold.reason, repo: hold.repo };
+  const word = hold.word === CHECK_NOT_PASSED_WORD ? undefined : hold.word;
   return {
     is: "failed",
-    why: hold.reason ?? (hold.word === CHECK_NOT_PASSED_WORD ? undefined : hold.word),
+    ...(word === undefined ? {} : { word }),
+    why: hold.reason ?? word,
     repo: hold.repo,
   };
 }
@@ -371,8 +375,7 @@ function troubleOf(work: Open): ChangeTrouble | undefined {
 function draftNote(work: Extract<Open, { readonly at: "draft" }>): ChangeNote | undefined {
   if (work.step.cell === "D7") return { is: "rule-stopped" };
   if (work.checkStopped !== undefined) return { is: "check-stopped", by: work.checkStopped.by };
-  if (work.changedSinceAccept !== undefined)
-    return { is: "changed-since", by: work.changedSinceAccept.by };
+  if (work.changedSinceAccept === true) return { is: "changed-since" };
   return work.includes === undefined ? undefined : { is: "includes", drafts: work.includes };
 }
 

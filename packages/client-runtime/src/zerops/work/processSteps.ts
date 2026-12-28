@@ -246,8 +246,8 @@ type WorkMoment =
       readonly accepting?: true | undefined;
       /** What its Accept waits on where nothing says its Mate is changing it now. */
       readonly mateWait?: ProcessMateWait | undefined;
-      /** An earlier version was accepted, by `by` where HQ names a person, and it changed since. */
-      readonly changedSinceAccept?: { readonly by?: ProcessPerson | undefined } | undefined;
+      /** An earlier version was accepted, and it changed since. */
+      readonly changedSinceAccept?: true | undefined;
       /** Its last Accept's check was stopped, by `by` where HQ names them, until its next Accept. */
       readonly checkStopped?: { readonly by?: ProcessPerson | undefined } | undefined;
       /** The Drafts HQ combined into it (`baseNote`'s includes): accepting it accepts them too. */

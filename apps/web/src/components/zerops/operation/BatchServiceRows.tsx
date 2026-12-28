@@ -17,10 +17,11 @@
  * Presentational, props only (R2): the states and words are the caller's; a step's name is the one
  * every pipeline list uses (`STEP_NAME`).
  */
-import { useState, type JSX, type ReactNode } from "react";
+import type { JSX, ReactNode } from "react";
 
 import { elapsedWords } from "@t3tools/shared/timeWords";
 
+import { Swap } from "~/components/Swap";
 import { cn } from "~/lib/utils";
 import { StepGlyph, type StepGlyphState } from "../primitives";
 import {
@@ -89,53 +90,6 @@ function timeOf(service: BatchServiceRow): string | undefined {
   }
   const total = service.steps.reduce((sum, step) => sum + (step.durationMs ?? 0), 0);
   return elapsedWords(total, { style: "compact" });
-}
-
-/**
- * What it holds, changed in place: the new fades in over the old as the old fades out where it
- * stood. A first paint is simply there; under reduced motion a change is a cut.
- */
-function Swap({
-  value,
-  children,
-  className,
-}: {
-  /** What it says: a change of it is a change. */
-  readonly value: string;
-  readonly children: ReactNode;
-  readonly className?: string;
-}) {
-  const [held, setHeld] = useState<{
-    readonly value: string;
-    readonly node: ReactNode;
-    readonly left: { readonly value: string; readonly node: ReactNode } | null;
-  }>({ value, node: children, left: null });
-  if (held.value !== value) {
-    setHeld({ value, node: children, left: { value: held.value, node: held.node } });
-  }
-  return (
-    <span className={cn("relative", className)}>
-      {held.left === null ? null : (
-        <span
-          aria-hidden="true"
-          className="pointer-events-none absolute start-0 top-0 whitespace-nowrap opacity-0 animate-swap-out motion-reduce:hidden"
-          key={`left:${held.left.value}`}
-          // Gone once faded: nothing of it stays in the row.
-          onAnimationEnd={() =>
-            setHeld((now) => (now.left === null ? now : { ...now, left: null }))
-          }
-        >
-          {held.left.node}
-        </span>
-      )}
-      <span
-        className={held.left === null ? undefined : "animate-arrive motion-reduce:animate-none"}
-        key={value}
-      >
-        {children}
-      </span>
-    </span>
-  );
 }
 
 /** Why a service failed, under its row, as a single deploy says it under its step. */

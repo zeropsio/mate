@@ -75,7 +75,8 @@ import {
 import { TaskBrief } from "../TaskBrief";
 import { MateFace, PersonAvatar, ProcessSteps, type ProcessSubRow } from "../primitives";
 import { RunningClock } from "../system/RunningLine";
-import { ChangeCardExpanded, HeadSeat, type PressStanding, WorkPath } from "../process/ChangeCard";
+import { ChangeCardExpanded, HeadSeat, WorkPath } from "../process/ChangeCard";
+import type { PressStanding } from "../process/PathPresses";
 import { ChangeTokenView } from "../ChangeToken";
 import { useChangeTokenFace } from "~/zerops/useChangeTokenFace";
 import { ProcessLine } from "../process/ProcessLine";

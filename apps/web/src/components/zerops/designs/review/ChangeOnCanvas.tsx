@@ -142,20 +142,25 @@ export function ChangeCanvasHost(props: {
   );
 }
 
-/** The press beside a change's tiles; nothing where no canvas can stand or nothing runs. */
+export const ON_CANVAS_WORD = "On the canvas";
+
+/** Stands the change's pages on the canvas; nothing where no canvas can stand or nothing runs. */
+export const useOnCanvas = (): (() => void) | undefined => use(OnCanvasContext);
+
+/** The press beside a change's tiles; nothing where `useOnCanvas` offers nothing. */
 export function OnCanvasPress() {
-  const onCanvas = use(OnCanvasContext);
+  const onCanvas = useOnCanvas();
   if (onCanvas === undefined) return null;
   return (
     <Tooltip>
       <TooltipTrigger
         render={
-          <Button aria-label="On the canvas" onClick={onCanvas} size="icon-xs" variant="ghost" />
+          <Button aria-label={ON_CANVAS_WORD} onClick={onCanvas} size="icon-xs" variant="ghost" />
         }
       >
         <DesignIcon aria-hidden="true" />
       </TooltipTrigger>
-      <TooltipPopup>On the canvas</TooltipPopup>
+      <TooltipPopup>{ON_CANVAS_WORD}</TooltipPopup>
     </Tooltip>
   );
 }

@@ -240,6 +240,9 @@ function cardLine(card: ChangeCardRead, at: number, reads: PictureFor, whose: bo
   const parts = [
     STOP_WORDS[stop],
     status?.wrong,
+    status?.reason,
+    // What runs is said on the card's press.
+    press !== undefined && "runs" in press ? press.runs : undefined,
     [status?.says, ...names].filter(Boolean).join(" "),
     since === undefined || Number.isNaN(since)
       ? undefined

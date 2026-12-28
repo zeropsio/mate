@@ -13,14 +13,15 @@ import { SpinnerOver } from "./spinner";
 
 /**
  * The one action. `primary` is the single next step on a surface (blue acts), `secondary` sits
- * beside it, `ghost` is a quiet tool, `destructive` only deletes, stops or acts on Production,
+ * beside it, `soft` beside a louder one, `ghost` is a quiet tool, `destructive` only deletes, stops or acts on Production,
  * `link` reads as a word, `sidebar` is a ghost on the menu's own ground, `send` the composer's
  * message-action ink, `scrim` a ghost on a picture's dark stage, `warning` a count that opens what
  * waits, `news` the app's own news on the menu, `track` a lone press on a segmented choice's ground,
  * `bare` a press whose content is its look.
  * Sizes: `md` by default, `sm` in dense rows, `xs` for a row's verb within its line (a change's
- * Review, everywhere it stands; 24 px, a step taller on a phone like the kit's xs Select), `2xs` a count on a tile's corner, `lg` only for a page's one hero
- * action; `icon-sm` and `icon-md` are the square forms of `sm` and `md`, `icon-xs` a 24 px one in
+ * Review, everywhere it stands; 24 px), `2xs` a count on a tile's corner, `lg` only for a page's one hero
+ * action, `seat` for a press whose words change in place.
+ * `icon-sm` and `icon-md` are the square forms of `sm` and `md`, `icon-xs` a 24 px one in
  * a card's head. `aria-disabled` draws it held as `disabled` does, yet it still takes the press,
  * so a press that cannot go now can say why. A button is a rectangle on the control radius;
  * a label is a Badge pill, so an action never reads as a tag.
@@ -42,6 +43,9 @@ const controlVariants = cva(
       shape: {
         rectangle: "",
         round: "rounded-full",
+        /** A split press whose second half comes and goes; where both always stand, a `Group`. */
+        "joined-start": "rounded-e-none shadow-none!",
+        "joined-end": "rounded-s-none border-s-background/25! shadow-none!",
       },
       size: {
         /** A count on a tile's corner (the rail's Waiting count): 20 px, the Badge pill's height. */
@@ -50,6 +54,12 @@ const controlVariants = cva(
         xs: "h-fit min-h-7 gap-1 px-[calc(--spacing(2)-1px)] py-0 text-line sm:min-h-6 [&_svg:not([class*='size-'])]:size-3",
         sm: "h-fit min-h-7 gap-1.5 px-[calc(--spacing(2.5)-1px)] py-[calc(--spacing(1)-1px)] text-body [&_svg:not([class*='size-'])]:size-3.5",
         md: "h-fit min-h-8 gap-1.5 px-[calc(--spacing(3)-1px)] py-[calc(--spacing(1)-1px)] text-body",
+        /**
+         * A press that keeps one seat while what it says changes (the change card's): `md` with its
+         * words nearer its edges, so a clock fits beside them, and what runs along its foot is cut at
+         * its corners. Held, its words say what happens: they keep their ink.
+         */
+        seat: "h-fit min-h-8 gap-2 overflow-hidden px-[calc(--spacing(2.5)-1px)] py-[calc(--spacing(1)-1px)] text-body duration-200 disabled:opacity-100 pointer-coarse:min-h-10 pointer-coarse:text-emphasis",
         /** The app bar's presses: as tall as the place switch they stand beside, 36 px. */
         bar: "h-9 gap-1.5 px-[calc(--spacing(3.5)-1px)] text-body",
         lg: "h-fit min-h-10 gap-2 px-[calc(--spacing(4)-1px)] py-[calc(--spacing(1)-1px)] text-body",
@@ -92,6 +102,11 @@ const controlVariants = cva(
          */
         outline:
           "[--control-icon-color:var(--contrast-muted-foreground)] border-foreground/12 bg-transparent text-foreground [&:where(:not(:disabled,[aria-disabled=true])):is(:hover,[data-pressed])]:bg-item-hover",
+        /**
+         * `outline` with no edge at all, on a step of the ink: the second press beside a primary one,
+         * which it never competes with.
+         */
+        soft: "[--control-icon-color:currentColor] border-transparent bg-foreground/6 font-normal text-foreground/85 disabled:text-foreground/45 [&:where(:not(:disabled,[aria-disabled=true])):is(:hover,[data-pressed])]:bg-foreground/10",
         /**
          * A quiet tool: under the pointer it lights on the item's hover ground (`bg-item-hover`), a
          * step of the ink over whatever it stands on, so it shows alike on a page, a card, a well
