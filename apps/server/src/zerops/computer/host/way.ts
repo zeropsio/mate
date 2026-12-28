@@ -384,21 +384,3 @@ export const waitForWay = async (input: {
     await wait(ASK_EVERY_MS);
   }
 };
-
-/** Whether one let in still is, asked right after its person's Return: they may have taken it back since. */
-export const stillLetIn = async (
-  ask: () => Promise<Answer | "old" | undefined>,
-  wait: (ms: number) => Promise<unknown> = (ms) =>
-    new Promise((resolve) => setTimeout(resolve, ms)),
-): Promise<LetIn> => {
-  for (let times = 0; times < SILENT_TIMES; times += 1) {
-    if (times > 0) await wait(ASK_EVERY_MS);
-    const said = await ask();
-    if (said === undefined || said === "old" || said.answer === "waits") continue;
-    return said.answer === "way" ? said.way : TURNED_AWAY;
-  }
-  return {
-    words:
-      "Your Mate did not say that this computer is still let in, so nothing changed here. Paste the line again.",
-  };
-};

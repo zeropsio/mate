@@ -373,9 +373,13 @@ it("YC-LINEASKS: The line asks for whatever is more than the person allowed, and
     ["apps", at("programs"), at("programs", true), true],
     ["apps", at("before", true), at("programs", true), true],
     ["apps", at("programs", true), undefined, false],
+    // What an earlier line left waits for the next start: the same said again takes its place.
+    ["files", at("files"), at("files"), false, true],
+    ["programs", at("programs"), at("programs"), false, true],
+    [undefined, at("files"), undefined, false, true],
   ] as const;
-  for (const [choice, now, chosen, asked] of cases) {
-    const got = chosenBy(choice, now);
+  for (const [choice, now, chosen, asked, waits = false] of cases) {
+    const got = chosenBy(choice, now, waits);
     expect([got.chosen, got.asks]).toEqual([chosen, asked]);
   }
 });

@@ -12,15 +12,7 @@ import type { Answer, Way } from "../entry.ts";
 import { readConnecting } from "./connect.ts";
 import { sshArguments } from "./link.ts";
 import { digestOf } from "./update.ts";
-import {
-  type AskedAs,
-  heldBack,
-  makeWay,
-  notStarted,
-  stillLetIn,
-  tunnelPath,
-  waitForWay,
-} from "./way.ts";
+import { type AskedAs, heldBack, makeWay, notStarted, tunnelPath, waitForWay } from "./way.ts";
 
 const ends: Array<() => void> = [];
 afterEach(() => {
@@ -172,25 +164,6 @@ it("YC-COMPARES: While it waits the terminal shows once the code the page shows 
   // A Mate being updated answers so for a moment.
   expect((await letIn(["old", { answer: "way", way: way("a") }])).got).toEqual(way("a"));
   expect((await letIn(["old"])).got).toHaveProperty("words");
-});
-
-// witness: apps/server/src/zerops/computer/host/way.ts | return said.answer === "way" ? said.way : TURNED_AWAY; → return said.answer === "way" ? said.way : { words: said.answer };
-it("YC-STILLIN: After the person's Return the Mate is asked once more, and only its yes of that moment lets the computer in, by the way it says then; breaks: one turned away while the question stood comes in all the same", async () => {
-  const after = async (...answers: ReadonlyArray<Answer | "old" | undefined>) => {
-    let times = 0;
-    const got = await stillLetIn(
-      () => Promise.resolve(answers[Math.min((times += 1), answers.length) - 1]),
-      () => Promise.resolve(),
-    );
-    return "words" in got ? got.words : got;
-  };
-  expect(await after(undefined, "old", { answer: "way", way: way("newer") })).toEqual(way("newer"));
-  for (const answer of ["refused", "forgotten", "used", "unknown"] as const) {
-    expect(await after({ answer })).toContain("turned away, so nothing changed");
-  }
-  for (const answer of [undefined, { answer: "waits" }] as const) {
-    expect(await after(answer)).toContain("did not say that this computer is still let in");
-  }
 });
 
 // witness: apps/server/src/zerops/computer/host/connect.ts | if (asks === undefined && rest.some((one) => /^https?:/.test(one))) return undefined; →

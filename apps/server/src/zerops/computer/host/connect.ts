@@ -64,15 +64,16 @@ export interface Allows {
   readonly apps: boolean;
 }
 
-/** What the line chooses, and whether that is more than the person allowed here before. */
+/** What the line chooses, and whether that is more than the person allowed here before. One that still `waits` is replaced. */
 export const chosenBy = (
   choice: Connecting["choice"],
   now: Allows | undefined,
+  waits: boolean,
 ): { readonly chosen?: Omit<Chosen, "yes">; readonly asks: boolean } => {
   if (choice === undefined && now !== undefined) return { asks: false };
   const level = choice === "files" ? "files" : "programs";
   const apps = choice === "apps";
-  if (now?.level === level && now.apps === apps) return { asks: false };
+  if (!waits && now?.level === level && now.apps === apps) return { asks: false };
   return {
     chosen: { level, apps },
     asks: level === "programs" && (now?.level !== "programs" || (apps && !now.apps)),

@@ -497,39 +497,76 @@ it("YC-LINECUT: A line on a computer that is away changes neither the level nor 
   expect(levelIn(mac.root)).toBe("programs");
 });
 
-// witness: apps/server/src/zerops/computer/host/main.ts | if (way !== undefined) take = await way(); → if (way !== undefined) take = () => {};
+/** A line opened on such a computer while it is away, standing at its question; Return then writes and starts nothing here. */
+const atQuestion = async (there: Awaited<ReturnType<typeof overVpn>>, ...words: string[]) => {
+  NodeFS.mkdirSync(NodePath.join(there.mac.root, "program.mjs.new"), { recursive: true });
+  there.says.now = there.way;
+  const line = await there.mac.opens(...words, there.code);
+  await line.shows("Press ");
+  return line;
+};
+const chosenIn = (root: string) => {
+  const file = NodePath.join(root, "chosen.json");
+  return NodeFS.existsSync(file) ? JSON.parse(NodeFS.readFileSync(file, "utf8")) : undefined;
+};
+const APPS = { level: "programs", apps: true, yes: { by: "eva", at: 1 } };
+
 // witness: apps/server/src/zerops/computer/host/main.ts | if (known && now === undefined) return end(GONE_WORDS); →
-it.each(["Not mine", "Forget"])(
-  "YC-LATERNOHERE: %s pressed in Mate while the question stands holds after Return, and one pressed before the question is no answer; breaks: a computer the person took away comes in by a line they had already left",
-  async (press) => {
-    const there = await overVpn();
-    const { mac, says, way, kept, code } = there;
-    await goesAway(there);
-    // Were it to go on, it would still not touch this machine.
-    NodeFS.mkdirSync(NodePath.join(mac.root, "program.mjs.new"));
-    const line = await mac.opens("files", code);
-    await line.shows("this window open");
-    line.presses();
-    says.now = way;
-    await line.shows("Press ");
-    const { times } = says;
-    await new Promise((resolve) => setTimeout(resolve, 1_000));
-    // It stands there, and nothing is asked or written.
-    expect([says.times, NodeFS.existsSync(kept)]).toEqual([times, false]);
-    if (press === "Not mine") says.now = { answer: "refused" };
-    else NodeFS.rmSync(NodePath.join(mac.root, "settings.json"));
-    line.presses();
-    const { code: ended, said } = await line.ended;
-    expect(ended).toBe(1);
-    expect(said).toContain(
-      press === "Not mine" ? "was turned away, so nothing changed" : "was taken away meanwhile",
-    );
-    expect([
-      NodeFS.existsSync(kept),
-      NodeFS.existsSync(NodePath.join(mac.root, "chosen.json")),
-    ]).toEqual([false, false]);
-  },
-);
+it("YC-RETURNATONCE: A press before the question is no answer, Return writes all it said without asking the Mate, and after Forget it writes nothing; breaks: a slow Mate puts an earlier Return after a later one, or a computer the person took away comes in", async () => {
+  const there = await overVpn();
+  const { mac, says, way, kept, code } = there;
+  await goesAway(there);
+  NodeFS.mkdirSync(NodePath.join(mac.root, "program.mjs.new"));
+  const early = await mac.opens("files", code);
+  await early.shows("this window open");
+  early.presses();
+  says.now = way;
+  await early.shows("Press ");
+  const { times } = says;
+  await new Promise((resolve) => setTimeout(resolve, 1_000));
+  expect([NodeFS.existsSync(kept), chosenIn(mac.root)]).toEqual([false, undefined]);
+  // Turned away meanwhile: the program learns that from its Mate.
+  says.now = { answer: "refused" };
+  early.presses();
+  await early.ended;
+  expect([says.times, NodeFS.existsSync(kept), chosenIn(mac.root)]).toEqual([
+    times,
+    true,
+    { level: "files", apps: false },
+  ]);
+  NodeFS.rmSync(kept);
+  NodeFS.rmSync(NodePath.join(mac.root, "chosen.json"));
+  const late = await atQuestion(there, "files");
+  NodeFS.rmSync(NodePath.join(mac.root, "settings.json"));
+  late.presses();
+  expect((await late.ended).said).toContain("was taken away meanwhile");
+  expect([NodeFS.existsSync(kept), chosenIn(mac.root)]).toEqual([false, undefined]);
+});
+
+// witness: apps/server/src/zerops/computer/host/main.ts | if (answered !== undefined || said !== undefined) leaveChosen(root, said); → if (chosen !== undefined) leaveChosen(root, said);
+it("YC-LASTRETURN: Of two lines at their questions the later Return holds, and one that names no choice leaves what its question said, whatever a line cut before the first start left; breaks: the Mate gets apps or programs from a line its person answered otherwise since", async () => {
+  const there = await overVpn();
+  const { mac } = there;
+  await goesAway(there);
+  for (const [first, second] of [
+    ["files", "programs"],
+    ["programs", "files"],
+  ] as const) {
+    const lines = { [first]: await atQuestion(there, first) };
+    lines[second] = await atQuestion(there, second);
+    lines[first]?.presses();
+    await lines[first]?.ended;
+    expect(chosenIn(mac.root)).toMatchObject({ level: first });
+    lines[second]?.presses();
+    await lines[second]?.ended;
+    expect(chosenIn(mac.root)).toMatchObject({ level: second });
+  }
+  NodeFS.writeFileSync(NodePath.join(mac.root, "chosen.json"), JSON.stringify(APPS));
+  const again = await atQuestion(there);
+  again.presses();
+  await again.ended;
+  expect(chosenIn(mac.root)).toMatchObject({ level: "programs", apps: false });
+}, 60_000);
 
 // witness: apps/server/src/zerops/computer/host/main.ts | const stays = way === undefined && chosen === undefined → const stays = false
 it("YC-LINEHERE: On a computer that is connected a line waits for nobody: with nothing new chosen it leaves the Mate's work alone, and one that would end it asks first; breaks: an hour of work is lost to a line pasted for something else, or the terminal waits for a press the page does not show", async () => {

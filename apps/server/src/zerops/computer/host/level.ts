@@ -139,9 +139,11 @@ export const saidYes = (chosen: Chosen, yes: Yes): Chosen =>
   chosen.level === "programs" ? { ...chosen, yes } : chosen;
 const chosenFile = (root: string) => NodePath.join(root, "chosen.json");
 
-export const leaveChosen = (root: string, chosen: Chosen): void => {
+/** Leaves it, or nothing, in place of what a line before left. */
+export const leaveChosen = (root: string, chosen: Chosen | undefined): void => {
   // One left before never outlives this one, also where the disk has no room for it.
   NodeFS.rmSync(chosenFile(root), { force: true });
+  if (chosen === undefined) return;
   NodeFS.writeFileSync(`${chosenFile(root)}.new`, JSON.stringify(chosen), { mode: 0o600 });
   NodeFS.renameSync(`${chosenFile(root)}.new`, chosenFile(root));
 };
@@ -160,10 +162,12 @@ const readChosen = (root: string): Chosen | undefined => {
   }
 };
 
+/** Whether what a line chose still waits for the start that takes it. */
+export const choiceWaits = (root: string): boolean => NodeFS.existsSync(chosenFile(root));
+
 /** Whether what was chosen still waits, or its yes was not kept. */
 export const chosenLost = (root: string, chosen: Chosen | undefined): boolean =>
-  NodeFS.existsSync(chosenFile(root)) ||
-  (chosen?.yes !== undefined && yesOf(wordsIn(root))?.at !== chosen.yes.at);
+  choiceWaits(root) || (chosen?.yes !== undefined && yesOf(wordsIn(root))?.at !== chosen.yes.at);
 
 const waitingWords = (root: string): string | undefined => {
   try {

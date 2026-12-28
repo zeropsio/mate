@@ -64,6 +64,7 @@ import {
 import { inside, type Reach, serveFiles } from "./files.ts";
 import { keep } from "./keeper.ts";
 import {
+  choiceWaits,
   chosenLost,
   type Chosen,
   leaveChosen,
@@ -118,7 +119,6 @@ import {
   LET_IN_AGAIN,
   makeWay,
   mateAddress,
-  stillLetIn,
   waitForWay,
 } from "./way.ts";
 import { streamWindow } from "./window.ts";
@@ -917,6 +917,7 @@ const supervise = async (root: string): Promise<void> => {
 };
 
 const SETUP_WAIT_MS = 45_000;
+const SETTLED_MS = 1_500;
 const GONE_WORDS =
   "In Mate this computer was taken away meanwhile, so it is not connected. To connect it, copy a new line from Your computers in Mate.";
 const workspaceOf = (project: string): string =>
@@ -938,7 +939,7 @@ const hasPlace = (root: string, host: string): boolean =>
 
 /**
  * Puts the settings in place, starts the program and waits until the Mate has this computer. One at its
- * work that `stays` is left at it, and takes a new PATH once that ends.
+ * work that `stays` is left at it, and takes a new PATH once that ends. What was `chosen` is written already.
  */
 const setUp = async (
   root: string,
@@ -963,7 +964,6 @@ const setUp = async (
       NodeFS.copyFileSync(PROGRAM, `${program}.new`);
       NodeFS.renameSync(`${program}.new`, program);
     }
-    if (chosen !== undefined) leaveChosen(root, chosen);
     writeSettings(root, {
       ...set(),
       ...given,
@@ -975,11 +975,18 @@ const setUp = async (
     NodeFS.rmSync(linkFile(root), { force: true });
     kept = install(serviceOf(root, given.project, program));
   }
+  let heldSince: number | undefined;
   for (const since = Date.now(); Date.now() - since < SETUP_WAIT_MS;) {
     await new Promise((resolve) => setTimeout(resolve, 300));
     if (set() === undefined) return end(GONE_WORDS);
     const link = linkOf(root);
-    if (link?.state !== "connected") continue;
+    if (link?.state !== "connected") {
+      heldSince = undefined;
+      continue;
+    }
+    // Its Mate first takes the link, then says whether it still has this computer.
+    heldSince ??= Date.now();
+    if (Date.now() - heldSince < SETTLED_MS) continue;
     console.log(`\nConnected. The ${APP_NAME} is running.`);
     console.log(allowedNow(root, workspace, chosen));
     if (!kept) {
@@ -1033,7 +1040,7 @@ const end = (words: string, code = 1): never => {
 
 /**
  * Waits until the Mate has let this computer into the project's network, or ends with why not. Nothing is
- * taken yet: what comes back asks once more whether it still is, after its person's Return.
+ * taken yet: what comes back takes it, after its person's Return.
  */
 const letIn = async (
   root: string,
@@ -1041,7 +1048,7 @@ const letIn = async (
   asks: NonNullable<Connecting["asks"]>,
   /** The Mate's host, where this computer was connected before. */
   over: string | undefined,
-): Promise<() => Promise<() => void>> => {
+): Promise<() => void> => {
   trustSystem();
   NodeFS.mkdirSync(root, { recursive: true, mode: 0o700 });
   const way = makeWay({ root, system: SYSTEM, from });
@@ -1060,10 +1067,7 @@ const letIn = async (
       "This computer could not reach your Mate from this network, so nothing changed. Paste the line again, or try another network, such as a phone's hotspot.",
     );
   }
-  return async () => {
-    const still = await stillLetIn(() => askOnce(asks.mate, asked));
-    return "words" in still ? end(still.words) : () => way.take(still, asks.mate);
-  };
+  return () => way.take(got, asks.mate);
 };
 
 const allowsIn = (root: string): Allows | undefined =>
@@ -1073,8 +1077,8 @@ const allowsIn = (root: string): Allows | undefined =>
 
 /**
  * The line from the page. On a computer that is connected it changes only what its Mate may do, and waits
- * for nobody. Any other is let in first and asked last: what Return says is done at once, so nothing the
- * person pressed since stands behind it.
+ * for nobody. Any other is let in first and asked last: what Return says is written whole and at once, so
+ * the last Return holds. Whether the Mate still lets it in, the connector learns by itself (`forgotten`).
  */
 const connect = async (given: Connecting): Promise<void> => {
   const { project, host, asks: line, choice } = given;
@@ -1097,14 +1101,13 @@ const connect = async (given: Connecting): Promise<void> => {
       ? undefined
       : await letIn(root, addressOf(from) && from, line, known ? host : undefined);
   const account = NodeOS.userInfo().username;
-  let take = () => {};
   let answered: string | undefined;
   let ends = false;
   while (true) {
     const now = allowsIn(root);
     // Taken away in Mate while the question stood.
     if (known && now === undefined) return end(GONE_WORDS);
-    const { chosen, asks } = chosenBy(choice, now);
+    const { chosen, asks } = chosenBy(choice, now, choiceWaits(root));
     const may = chosen ?? now;
     if (may === undefined) throw new Error("A line on a new computer always chooses.");
     const stays = way === undefined && chosen === undefined && hasPlace(root, host);
@@ -1127,10 +1130,15 @@ const connect = async (given: Connecting): Promise<void> => {
         );
       }
       answered = question;
-      if (way !== undefined) take = await way();
       continue;
     }
-    take();
+    // Whole, as the question said it, and first: nothing an earlier line left may outlive it.
+    const said =
+      answered !== undefined && may.level !== "before"
+        ? saidYes({ level: may.level, apps: may.apps }, { by: account, at: Date.now() })
+        : chosen;
+    if (answered !== undefined || said !== undefined) leaveChosen(root, said);
+    way?.();
     return setUp(
       root,
       // One connected before levels stays as it was until its person chooses.
@@ -1141,12 +1149,7 @@ const connect = async (given: Connecting): Promise<void> => {
         from: addressOf(from) && from,
         ...(now === undefined ? { levels: true } : {}),
       },
-      {
-        stays,
-        chosen:
-          chosen &&
-          (answered === undefined ? chosen : saidYes(chosen, { by: account, at: Date.now() })),
-      },
+      { stays, chosen: said },
     );
   }
 };
