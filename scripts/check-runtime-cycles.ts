@@ -126,7 +126,8 @@ async function scanCommit(root: string, commit: string) {
         "--",
         ":(glob)apps/*/src/**",
         ":(glob)packages/*/src/**",
-        // A source file may import its package's scripts: without them the copy misses what the tree has.
+        // A source file may import its package's or the repository's scripts: without them the copy misses what the tree has.
+        ":(glob)scripts/**",
         ":(glob)apps/*/scripts/**",
         ":(glob)packages/*/scripts/**",
         ":(glob)apps/*/package.json",
