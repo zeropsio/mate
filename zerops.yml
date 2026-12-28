@@ -20,10 +20,10 @@ zerops:
         # The design harness's pass of a `beside` build, a process of its own after the app's
         # (`MATE_BUILD_WORKERS` below); it does nothing in a setup that builds no harness beside.
         - &web-harness 'pnpm_config_verify_deps_before_run=false "$HOME/.local/bin/pnpm" --filter @t3tools/web build:harness'
-        # The browser's packed copies of what both passes wrote, served by the setup's nginx file.
-        - &web-pack 'pnpm_config_verify_deps_before_run=false "$HOME/.local/bin/pnpm" --filter @t3tools/web build:pack'
         # The live connector where one from before get.zerops.io looks for it.
         - &web-computer "node scripts/connector-old-address.ts apps/web/dist"
+        # The browser's packed copies of what both passes wrote, served by the setup's nginx file.
+        - &web-pack 'pnpm_config_verify_deps_before_run=false "$HOME/.local/bin/pnpm" --filter @t3tools/web build:pack'
       # The pnpm store and the React Compiler's cache, never a node_modules: pnpm (11.10) installing
       # a patchedDependencies entry over a node_modules that already holds the package unpatched
       # makes the patched copy from it without applying the patch. A fresh node_modules applies
@@ -114,8 +114,8 @@ zerops:
         - *web-install
         - *web-build
         - *web-harness
-        - *web-pack
         - *web-computer
+        - *web-pack
       envVariables:
         VITE_HOSTED_APP_CHANNEL: latest
         # The web's own origin, its `web` service subdomain. The channel
