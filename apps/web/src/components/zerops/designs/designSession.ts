@@ -3051,7 +3051,16 @@ export function createDesignSession(
           (before.pageHeld === field.screen && told.get(field.screen) === kept))
           ? field.screen
           : null;
-      const files = pageHeld === null ? told : new Map(told).set(pageHeld, kept!);
+      // Held as it stood, named by the hand that took it away, as its Mate tells it; none known:
+      // nobody's name (`changedBy`).
+      const files =
+        pageHeld === null
+          ? told
+          : new Map(told).set(pageHeld, {
+              ...kept!,
+              by: "project",
+              who: latest.removedBy?.get(pageHeld)?.who ?? [],
+            });
       const offers = stillOffered(told);
       const manifestNow = heldIn(
         readManifest(files.get("design.json")?.text ?? null),

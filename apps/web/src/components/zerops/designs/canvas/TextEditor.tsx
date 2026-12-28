@@ -245,7 +245,9 @@ function keepWords(
   if (typedOf(element) === laid.words) return false;
   const change = changeOf(laid, element);
   const now = session.files.get(screen)?.text;
-  if (now === laid.text)
+  // Not into a line or a page somebody took away: a page held under the field still shows the
+  // text it was laid on (`pageHeld`).
+  if (now === laid.text && gone === undefined)
     return session.changeDesign({ screen: { file: screen, edits: [change] }, typing }) !== null;
   const away = now === undefined || gone !== undefined;
   // Somebody else's change of the page meanwhile and the person's typing both stand.

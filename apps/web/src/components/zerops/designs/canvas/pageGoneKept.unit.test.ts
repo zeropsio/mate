@@ -24,19 +24,26 @@ const turns = async () => {
   for (let turn = 0; turn < 80; turn += 1) await Promise.resolve();
 };
 
-/** One person's canvas at a Mate, following what the Mate tells. */
-function canvas(mate: DesignMate, person: string) {
-  const source = (): DesignSource => ({
-    path: "app/design/party",
-    state: "live",
-    files: mate.files(),
-    assets: new Map(),
-    mayEdit: true,
-    hands: [],
-    order: { seat: mate.seat, clock: mate.clock() },
-    write: mate.write,
-    putAsset: () => Promise.reject(new Error("no pictures here")),
-  });
+/**
+ * One person's canvas at a Mate, following what the Mate tells; `removedBy`: whose hand took a
+ * file away, as the Mate says it.
+ */
+function canvas(mate: DesignMate, person: string, removedBy?: () => DesignSource["removedBy"]) {
+  const source = (): DesignSource => {
+    const removed = removedBy?.();
+    return {
+      path: "app/design/party",
+      state: "live",
+      files: mate.files(),
+      ...(removed === undefined ? {} : { removedBy: removed }),
+      assets: new Map(),
+      mayEdit: true,
+      hands: [],
+      order: { seat: mate.seat, clock: mate.clock() },
+      write: mate.write,
+      putAsset: () => Promise.reject(new Error("no pictures here")),
+    };
+  };
   const store = createDesignSession(source());
   store.getState().sync(source());
   store.getState().setPerson(person, person);
@@ -107,8 +114,8 @@ it("CNV-PAGEGONEKEPT: Ana types in a line and Ben deletes her whole page before 
   expect([offers.length, words(ana)]).toEqual([1, true]);
 });
 
-// witness: apps/web/src/components/zerops/designs/designSession.ts |         (!told.has(field.screen) || →         (false ||
-it("CNV-PAGEHELDOPEN: Ana types in a line, Ben deletes her whole page, and she types on: the page stands in her window while she writes, and when she leaves the field all her words are offered back, those typed after the deletion too; breaks: the page and its field go at once, and what she types next is lost or taken by the canvas's keys", async () => {
+// witness: apps/web/src/components/zerops/designs/designSession.ts |               who: latest.removedBy?.get(pageHeld)?.who ?? [], →               who: kept!.who,
+it("CNV-PAGEHELDOPEN: Ana types in a line, Ben deletes her whole page, and she types on: the page stands in her window while she writes, the bar names Ben, and when she leaves the field all her words are offered back, those typed after the deletion too; breaks: the page and its field go at once and her words after the deletion are lost, or the bar names her for his deletion", async () => {
   const mates = designMates(
     { [HOME]: page("Home"), [PARTY]: page("Come", "Late") },
     ["juno", "mira"],
@@ -118,15 +125,18 @@ it("CNV-PAGEHELDOPEN: Ana types in a line, Ben deletes her whole page, and she t
       twice: () => false,
     },
   );
-  const ana = canvas(mates.get("juno")!, "Ana");
+  let removed: DesignSource["removedBy"];
+  const ana = canvas(mates.get("juno")!, "Ana", () => removed);
   const ben = canvas(mates.get("mira")!, "Ben");
   const field = await fieldOn(ana, PARTY, "Come");
   field.type("Come at seven", 1);
   await act(async () => {
+    removed = new Map([[PARTY, { who: [{ kind: "person", id: "ben", name: "Ben" }] }]]);
     ben.getState().removeFiles([PARTY]);
     await turns();
   });
   const held = ana.getState().files.has(PARTY);
+  const said = ana.getState().notice?.text ?? null;
   field.type("Come at seven, bring a coat", 2);
   await field.leave();
   await act(turns);
@@ -136,5 +146,10 @@ it("CNV-PAGEHELDOPEN: Ana types in a line, Ben deletes her whole page, and she t
   const words = [...ana.getState().files.values()].some((one) =>
     one.text.includes("Come at seven, bring a coat"),
   );
-  expect([held, gone, words]).toEqual([true, true, true]);
+  expect([held, said, gone, words]).toEqual([
+    true,
+    "Ben deleted this page. What you write is kept.",
+    true,
+    true,
+  ]);
 });
