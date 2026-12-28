@@ -255,6 +255,7 @@ export function pageLandings(store: DesignSessionStore) {
     if (!at || !port || !tree) return null;
     const point = inScreen(at.file, world);
     const chain = await port.hit(point);
+    if (chain === null) return null;
     const spot = chain.at(-1);
     // Over a component's empty place: the drop goes into its instance, in that place.
     if (carried === "component" && spot?.place !== undefined) {

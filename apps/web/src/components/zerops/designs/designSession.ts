@@ -564,7 +564,11 @@ const emptyPage = (text: string): string | null => {
 
 export interface FramePort {
   readonly post: (message: ToFrame) => void;
-  readonly hit: (point: Point) => Promise<ReadonlyArray<HitNode>>;
+  /**
+   * What lies under a point, asked of the page once it has laid the text the canvas shows; null
+   * where the frame went before it answered (no answer, which is not "nothing there").
+   */
+  readonly hit: (point: Point) => Promise<ReadonlyArray<HitNode> | null>;
   /** `laid`: boxes as the page lays them out, what only moves them to be seen left out. */
   readonly looks: (
     nodes: ReadonlyArray<NodeId>,
@@ -1293,6 +1297,13 @@ export interface DesignSessionActions {
    * look): a picture wakes for it. Null if it does not come within `WAKES_WITHIN_MS`.
    */
   readonly wake: (screen: string) => Promise<FramePort | null>;
+  /**
+   * What lies under a point of a page, for a hand (a press, a pull, a right press, a drop): asked
+   * of its frame once that has laid what the canvas shows; a frame that goes before it answers (a
+   * page put to rest as its picture) is asked again by the page's next. Null where the page is not
+   * there to ask (gone, or not woken): the hand does nothing, never as if nothing were there.
+   */
+  readonly hitAt: (screen: string, point: Point) => Promise<ReadonlyArray<HitNode> | null>;
   /**
    * Keeps the screen's page live while an act works on it past one question (an export drawing it):
    * held until the answer is called.
@@ -5117,6 +5128,15 @@ export function createDesignSession(
           });
           const timer = setTimeout(() => done(null), WAKES_WITHIN_MS);
         });
+      },
+      hitAt: async (screen, point) => {
+        // Each round waits on an event (a frame painted, its answer, its going): no clock.
+        for (;;) {
+          const port = await get().wake(screen);
+          if (!port) return null;
+          const chain = await port.hit(point);
+          if (chain !== null) return chain;
+        }
       },
       keepAwake: (screen) => {
         set({ woken: [...get().woken, screen] });

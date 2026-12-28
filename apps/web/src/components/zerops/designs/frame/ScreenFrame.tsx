@@ -116,6 +116,8 @@ export const ScreenFrame = memo(function ScreenFrame({
   const [document] = useState(() => composed.document);
   const ready = useRef(false);
   const sentBody = useRef<string | null>(null);
+  // Counts the times the frame's page began anew: today's text is sent to it again.
+  const [anew, setAnew] = useState(0);
   const queued = useRef<ToFrame[]>([]);
   // Which text the frame's page stands for: each change goes with a version, and the frame says
   // the version it had when it answers. An agent's write between a question and its answer would
@@ -201,8 +203,11 @@ export const ScreenFrame = memo(function ScreenFrame({
       );
     };
     const nowText = () => store.getState().files.get(screen)?.text;
-    /** Runs at once when the frame has today's text, else after its morph, at most an answer's wait later. */
-    const whenCurrent = (run: () => void) => {
+    /**
+     * Runs at once when the frame has today's text, else after its morph: a look at most an
+     * answer's wait later; what a hand asks (`clock` false) only once the frame has it.
+     */
+    const whenCurrent = (run: () => void, clock = true) => {
       if (questions.ended() || nowText() === versions.current.get(posted.current)) {
         run();
         return;
@@ -214,7 +219,7 @@ export const ScreenFrame = memo(function ScreenFrame({
         run();
       };
       behind.current.push(once);
-      setTimeout(once, ANSWER_WAIT_MS);
+      if (clock) setTimeout(once, ANSWER_WAIT_MS);
     };
     /** Names the canvas uses today, as the frame's last page names them. */
     const toFrame = (nodes: ReadonlyArray<NodeId>) => {
@@ -272,19 +277,20 @@ export const ScreenFrame = memo(function ScreenFrame({
           return message;
       }
     };
-    const hit = async (point: Point) => {
-      const answer = await ask<{ chain: ReadonlyArray<HitNode>; version: number }>(
-        (id) => ({ kind: "hit", id, x: point.x, y: point.y }),
-        { chain: [], version: posted.current },
-      );
-      const map = toNow(
-        answer.version,
-        answer.chain.map((entry) => entry.node),
-      );
-      return answer.chain.flatMap((entry) => {
-        const node = map.get(entry.node);
-        return node ? [{ ...entry, node }] : [];
-      });
+    // Asked of the page that has laid the text the canvas shows, and answered by it: a press right
+    // after an undo never finds what the undo brought back missing, nor loses its answer to names of
+    // a text the canvas left meanwhile (it is asked again of the page that came). Null where the
+    // frame went before it answered.
+    const hit = async (point: Point): Promise<ReadonlyArray<HitNode> | null> => {
+      for (;;) {
+        await new Promise<void>((resolve) => whenCurrent(resolve, false));
+        const answer = await ask<{ chain: ReadonlyArray<HitNode>; version: number } | null>(
+          (id) => ({ kind: "hit", id, x: point.x, y: point.y }),
+          null,
+        );
+        if (answer === null) return null;
+        if (versions.current.get(answer.version) === nowText()) return answer.chain;
+      }
     };
     const looks = async (nodes: ReadonlyArray<NodeId>, options?: { readonly laid?: boolean }) => {
       await new Promise<void>((resolve) => whenCurrent(resolve));
@@ -475,8 +481,14 @@ export const ScreenFrame = memo(function ScreenFrame({
       if (!message) return;
       switch (message.kind) {
         case "ready": {
-          // Its page began anew under an open question (sent to the page before): asked again.
-          if (ready.current) questions.again();
+          // Its page began anew (the frame loaded again): it holds the page it first loaded, so
+          // today's text goes to it first, and what was open is asked again once it stands there.
+          if (ready.current) {
+            sentBody.current = "";
+            versions.current.set(posted.current, "");
+            behind.current.push(() => questions.again());
+            setAnew((count) => count + 1);
+          }
           ready.current = true;
           const backlog = queued.current;
           queued.current = [];
@@ -593,7 +605,7 @@ export const ScreenFrame = memo(function ScreenFrame({
     behind.current = [];
     for (const run of waiting) run();
     rewatch.current();
-  }, [composed, animate, marked, screen, store, text]);
+  }, [composed, animate, marked, screen, store, text, anew]);
 
   // A loose thing's page is see-through: its frame takes the scheme its page is shown in, so the
   // browser paints no ground of its own behind a page whose scheme differs from the app's.

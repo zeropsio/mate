@@ -639,7 +639,7 @@ export function useCanvasHands(
       }
       hoverAsking = true;
       const asked = hoverPoint;
-      const chain = await port.hit(inScreen(at.file, world));
+      const chain = (await port.hit(inScreen(at.file, world))) ?? [];
       hoverAsking = false;
       // The pointer went on while the page answered: asked again where it rests now, never left on
       // an older place. Off the canvas, nothing is under it.
@@ -772,7 +772,8 @@ export function useCanvasHands(
         const port = await s().wake(screen);
         const tree = treeOf(screen);
         if (!port || !tree) return;
-        const chain = (await port.hit(point)).map((entry) => entry);
+        const chain = await port.hit(point);
+        if (chain === null) return;
         const parent = dropParent(chain, tree, screen, move, point);
         if (move.free) {
           // A free thing joins a layout it is held over, never its own (it floats there by
@@ -1957,10 +1958,11 @@ export function useCanvasHands(
       // A press on a picture wakes its page and is answered by it, the same pixels under it.
       const point = inScreen(at.file, aimed);
       void s()
-        .wake(at.file)
-        .then((port) => port?.hit(point) ?? [])
+        .hitAt(at.file, point)
         .then((chain) => {
-          if (token !== pressToken) {
+          // No answer (the page is not there to ask) is no press: it chooses nothing, never the
+          // page as if nothing stood under it.
+          if (chain === null || token !== pressToken) {
             settlePress(press, "none", false);
             return;
           }
@@ -3787,7 +3789,10 @@ export function useCanvasHands(
       const at = screenAt(world);
       const port = at ? await s().wake(at.file) : null;
       const tree = at ? treeOf(at.file) : null;
-      const chain = at && port ? await port.hit(inScreen(at.file, world)) : [];
+      const asked = at && port ? await port.hit(inScreen(at.file, world)) : [];
+      // The page went before it answered: the press makes nothing.
+      if (asked === null) return;
+      const chain = asked;
       const words = chain
         .toReversed()
         .find((entry) => tree && holdsWords(tree, entry.node) && entry.inner === undefined);
@@ -4879,9 +4884,9 @@ export function useCanvasHands(
       }
       const point = inScreen(at.file, world);
       void s()
-        .wake(at.file)
-        .then((port) => port?.hit(point) ?? [])
+        .hitAt(at.file, point)
         .then((chain) => {
+          if (chain === null) return;
           const selection = s().selection;
           // The words under the press, for "Edit the words": a line inside a use of a component,
           // else the outermost element that holds nothing but words.

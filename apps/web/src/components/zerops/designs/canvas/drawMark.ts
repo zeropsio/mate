@@ -68,7 +68,9 @@ export async function elementsUnder(
   const frame = await store.getState().wake(screen);
   if (frame === null) return [];
   const found = await Promise.all(
-    placesUnder(lines).map((place) => frame.hit({ x: at.x + place.x, y: at.y + place.y })),
+    placesUnder(lines).map(
+      async (place) => (await frame.hit({ x: at.x + place.x, y: at.y + place.y })) ?? [],
+    ),
   );
   const body = store.getState().tree(screen)?.body;
   const times = new Map<NodeId, number>();
