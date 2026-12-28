@@ -45,7 +45,9 @@ export function codeStandingSentence(name: string, standing: CodeStanding): stri
     case "asked":
       return `${name} has no Mate any more.`;
     case "deleting":
-      return `${name} is being deleted.`;
+      return standing.phase === "going"
+        ? `${name} is being deleted.`
+        : codeStandingLine(standing)?.words;
     case "in-use":
     case "unread":
       return undefined;

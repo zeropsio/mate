@@ -7,8 +7,8 @@ import {
   type CodeStanding,
 } from "./codeStanding.ts";
 
-// witness: packages/client-runtime/src/zerops/codeStanding.ts | return standing.holds === "code" → return standing.holds !== "code"
-it("ZV187: A kept, asked or deleting project's code is said in one sentence that names the project and what is kept, and a project in use has none; breaks: the banner of a project that holds only its setup says its code is billed", () => {
+// witness: packages/client-runtime/src/zerops/codeStanding.ts | : codeStandingLine(standing)?.words → : `${name} is being deleted.`
+it("ZV187: The code page and Git list describe kept code, an open question or the current deletion phase and show no sentence for a project in use; breaks: a failed deletion still reads as running", () => {
   const rows: ReadonlyArray<readonly [CodeStanding, string | undefined]> = [
     [
       { kind: "kept", holds: "code" },
@@ -17,6 +17,9 @@ it("ZV187: A kept, asked or deleting project's code is said in one sentence that
     [{ kind: "kept", holds: "setup" }, "Archive has no Mate. Only its setup is kept."],
     [{ kind: "asked" }, "Archive has no Mate any more."],
     [{ kind: "deleting", placed: false, phase: "going" }, "Archive is being deleted."],
+    [{ kind: "deleting", placed: false, phase: "failed" }, "It was not deleted"],
+    [{ kind: "deleting", placed: false, phase: "waiting" }, "Deletion waits for a person"],
+    [{ kind: "deleting", placed: false, phase: "needs" }, "Deletion waits for a person"],
     [{ kind: "in-use", mate: true, leaving: false }, undefined],
     [{ kind: "unread" }, undefined],
   ];
