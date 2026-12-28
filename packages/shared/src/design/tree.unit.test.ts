@@ -1,7 +1,9 @@
 import { expect, it } from "vite-plus/test";
 
 import { applyEdit } from "./edit.ts";
+import { editOps } from "./editOps.ts";
 import { copyName, layerChildren, titledCard } from "./naming.ts";
+import { fileNow, idsOf } from "./ops.ts";
 import type { ScreenEdit } from "./model.ts";
 import {
   carriedSource,
@@ -9,6 +11,7 @@ import {
   readScreen,
   readScreenSource,
   type ScreenSource,
+  writesWords,
 } from "./tree.ts";
 
 // witness: packages/shared/src/design/tree.ts | startsTag(text, location.startTag.startOffset, child.tagName) && → true &&
@@ -312,4 +315,29 @@ it("DSG-CARRY: A page whose look changed on one element is read from its last re
     null,
   )!;
   expect(carriedSource(source, text, linked.text)).toBeNull();
+});
+
+// witness: packages/shared/src/design/tree.ts |   "cite", →   "x-cite",
+it("DSG-QUOTEWORDS: A quote with its own words and a cite, as agents write it, is one text a person writes in: her word changed, its cite stands with its class and words; breaks: double-pressing the quote or pressing Enter on it opens nothing", () => {
+  const PAGE = `<title>Home</title>\n<body>\n  <blockquote>The best crust in the street.<cite class="block">A neighbour</cite></blockquote>\n</body>\n`;
+  const tree = readScreen(PAGE);
+  const quote = [...tree.nodes.values()].find((node) => node.tag === "blockquote")!.id;
+  const cite = [...tree.nodes.values()].find((node) => node.tag === "cite")!.id;
+  const ids = idsOf(PAGE, "c0");
+  const edit = {
+    kind: "words" as const,
+    node: quote,
+    runs: ["The best pizza in the street.", { node: cite, runs: ["A neighbour"] }],
+  };
+  const ops = editOps({ text: PAGE, ids }, edit, { seat: "juno.a", clock: 5 }, () => null);
+  const folded =
+    "apart" in ops
+      ? null
+      : fileNow("home.html", { text: PAGE, ids }, [
+          { seat: "juno.a", clock: 5, file: "home.html", ops },
+        ]).file?.text;
+  expect([writesWords(tree, quote), folded]).toEqual([
+    true,
+    `<title>Home</title>\n<body>\n  <blockquote>The best pizza in the street.<cite class="block">A neighbour</cite></blockquote>\n</body>\n`,
+  ]);
 });

@@ -761,7 +761,10 @@ export const wordsOf = (element: Element): string | null => {
   return joined === "" ? null : joined;
 };
 
-/** The elements words are written in: a typable element holds only these, words and `<br>`. */
+/**
+ * The elements words are written in: a typable element holds only these, words and `<br>`. Every
+ * element HTML makes of words among words (phrasing): a quote's `<cite>`, an `<abbr>`, a `<time>`.
+ */
 export const INLINE_ELEMENTS = new Set([
   "em",
   "strong",
@@ -776,6 +779,19 @@ export const INLINE_ELEMENTS = new Set([
   "mark",
   "sub",
   "sup",
+  "cite",
+  "q",
+  "abbr",
+  "time",
+  "kbd",
+  "var",
+  "samp",
+  "dfn",
+  "del",
+  "ins",
+  "data",
+  "bdi",
+  "bdo",
 ]);
 
 /** Things that stand among words as one thing each: a drawing, a picture, a component in use. */
