@@ -8,9 +8,8 @@
  * as any file there, outside it as the thread's newest write of it left it
  * (`threads.writtenFile`).
  */
-import { scopedThreadKey } from "@t3tools/client-runtime/environment";
-import type { FileWrite, ScopedThreadRef } from "@t3tools/contracts";
-import { Fragment, type ReactNode, use, useEffect, useEffectEvent, useState } from "react";
+import type { FileWrite } from "@t3tools/contracts";
+import { Fragment, type ReactNode, use } from "react";
 
 import { InlineButton } from "~/components/ui/button";
 import { cn } from "~/lib/utils";
@@ -21,77 +20,34 @@ import { useAtomCommand } from "../../state/use-atom-command";
 import { filesTarget, removedWords } from "./fileWrites.logic";
 import { usePanelDraws } from "./conversationWatch";
 import { TimelineRowCtx } from "./timelineContext";
+import { useCallRecords, type CallRecordMemory } from "./useCallRecords";
 
 const META = "text-line";
 
-/** What each call wrote, by thread and call: a row opened again draws at once. */
+/** What each call wrote, by thread and call. */
 const WRITTEN_KEPT = 200;
-const written = accountMemory<string, ReadonlyArray<FileWrite>>(WRITTEN_KEPT);
+const written: CallRecordMemory<ReadonlyArray<FileWrite>> = accountMemory(WRITTEN_KEPT);
 
-function keyOf(threadRef: ScopedThreadRef, callId: string): string {
-  return `${scopedThreadKey(threadRef)}|${callId}`;
-}
-
-function remembered(
-  threadRef: ScopedThreadRef | null,
-  callIds: ReadonlyArray<string>,
-): ReadonlyArray<FileWrite> | null {
-  if (threadRef === null) return null;
-  const known = callIds.map((callId) => written.get(keyOf(threadRef, callId)));
-  return known.every((writes) => writes !== undefined) ? known.flat() : null;
-}
-
-function remember(threadRef: ScopedThreadRef, callId: string, writes: ReadonlyArray<FileWrite>) {
-  written.set(keyOf(threadRef, callId), writes);
-}
-
-type Asked =
-  | { readonly state: "reading" }
-  | { readonly state: "read"; readonly writes: ReadonlyArray<FileWrite> }
-  | { readonly state: "failed" };
-
-/** The writes of these calls, from memory or asked once. */
-function useFileWrites(threadRef: ScopedThreadRef | null, callIds: ReadonlyArray<string>): Asked {
-  const [asked, setAsked] = useState<Asked>(() => {
-    const known = remembered(threadRef, callIds);
-    return known === null ? { state: "reading" } : { state: "read", writes: known };
-  });
+/** The writes of these calls, asked once their row opens. */
+function useFileWrites(callIds: ReadonlyArray<string>) {
   const ask = useAtomCommand(threadFileWritesCommands.fileWrites, {
     label: "thread file writes",
     reportFailure: false,
   });
-  // The calls by their ids, the thread by its key: the same ones asked again ask nothing.
-  const callKey = callIds.join("|");
-  const threadKey = threadRef === null ? null : scopedThreadKey(threadRef);
-  const read = useEffectEvent((done: () => boolean) => {
-    if (threadRef === null) return;
-    const known = remembered(threadRef, callIds);
-    if (known !== null) {
-      setAsked({ state: "read", writes: known });
-      return;
-    }
-    void ask({
-      environmentId: threadRef.environmentId,
-      input: { threadId: threadRef.threadId, toolCallIds: [...callIds] },
-    }).then((result) => {
-      if (done()) return;
-      if (result._tag !== "Success") {
-        setAsked({ state: "failed" });
-        return;
-      }
-      const byCall = new Map(result.value.calls.map((call) => [call.toolCallId, call.writes]));
-      for (const callId of callIds) remember(threadRef, callId, byCall.get(callId) ?? []);
-      setAsked({ state: "read", writes: callIds.flatMap((callId) => byCall.get(callId) ?? []) });
-    });
+  return useCallRecords({
+    memory: written,
+    callIds,
+    wanted: true,
+    ask: async (ref, toolCallIds) => {
+      const result = await ask({
+        environmentId: ref.environmentId,
+        input: { threadId: ref.threadId, toolCallIds: [...toolCallIds] },
+      });
+      return result._tag === "Success"
+        ? new Map(result.value.calls.map((call) => [call.toolCallId, call.writes]))
+        : null;
+    },
   });
-  useEffect(() => {
-    let cancelled = false;
-    read(() => cancelled);
-    return () => {
-      cancelled = true;
-    };
-  }, [threadKey, callKey]);
-  return asked;
 }
 
 /**
@@ -147,44 +103,64 @@ export function FileWriteDetail({
    */
   readonly box: (part: string, children: ReactNode) => ReactNode;
 }) {
-  const { threadRef, workspaceRoot, markdownCwd } = use(TimelineRowCtx);
-  const asked = useFileWrites(threadRef, callIds);
-  const opensInFiles = usePanelDraws({ kind: "file" });
+  const asked = useFileWrites(callIds);
   if (asked.state === "reading") return null;
   if (asked.state === "failed") {
     return <p className={cn(META, "text-muted-foreground")}>What it wrote could not be read.</p>;
   }
-  const cwd = workspaceRoot ?? markdownCwd ?? null;
+  const writes = callIds.flatMap((callId) => asked.byCall.get(callId) ?? []);
   return (
     <div className="grid min-w-0 gap-2" data-file-writes>
-      {asked.writes.map((write, index) => {
-        const target = filesTarget(write.path, cwd);
-        const shown = target?.kind === "workspace" ? target.path : write.path;
-        return (
-          // A call may write one file twice (a patch's two parts): by place, too.
-          // eslint-disable-next-line react/no-array-index-key
-          <section key={`${write.path}:${index}`} aria-label={shown} className="grid min-w-0 gap-1">
-            <div className={cn("flex min-w-0 items-baseline gap-3", META)}>
-              <span className="min-w-0 flex-1 truncate font-mono text-muted-foreground">
-                {shown}
-              </span>
-              {opensInFiles && target !== null && threadRef !== null ? (
-                <InlineButton
-                  data-open-in-files={target.kind}
-                  onClick={() => useRightPanelStore.getState().openFile(threadRef, target.path)}
-                  tone="muted"
-                >
-                  Open in Files
-                </InlineButton>
-              ) : null}
-            </div>
-            {box(`write:${index}`, <WrittenChanges write={write} />)}
-            {write.truncated ? (
-              <p className={cn(META, "text-muted-foreground")}>Cut here: it wrote more.</p>
-            ) : null}
-          </section>
-        );
-      })}
+      {writes.map((write, index) => (
+        // A call may write one file twice (a patch's two parts): by place, too.
+        // eslint-disable-next-line react/no-array-index-key
+        <section
+          key={`${write.path}:${index}`}
+          aria-label={write.path}
+          className="grid min-w-0 gap-1"
+        >
+          <FileLine path={write.path} wrote />
+          {box(`write:${index}`, <WrittenChanges write={write} />)}
+          {write.truncated ? (
+            <p className={cn(META, "text-muted-foreground")}>Cut here: it wrote more.</p>
+          ) : null}
+        </section>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * Where a file is, and the press that opens it in the Files tab. Outside the workspace the tab
+ * holds only what the thread itself wrote (`wrote`): any other file there is its path alone.
+ */
+export function FileLine({
+  path,
+  wrote = false,
+}: {
+  readonly path: string;
+  readonly wrote?: boolean;
+}) {
+  const { threadRef, workspaceRoot, markdownCwd } = use(TimelineRowCtx);
+  const opensInFiles = usePanelDraws({ kind: "file" });
+  const target = filesTarget(path, workspaceRoot ?? markdownCwd ?? null);
+  return (
+    <div className={cn("flex min-w-0 items-baseline gap-3", META)}>
+      <span className="min-w-0 flex-1 truncate font-mono text-muted-foreground">
+        {target?.kind === "workspace" ? target.path : path}
+      </span>
+      {opensInFiles &&
+      target !== null &&
+      threadRef !== null &&
+      (wrote || target.kind === "workspace") ? (
+        <InlineButton
+          data-open-in-files={target.kind}
+          onClick={() => useRightPanelStore.getState().openFile(threadRef, target.path)}
+          tone="muted"
+        >
+          Open in Files
+        </InlineButton>
+      ) : null}
     </div>
   );
 }

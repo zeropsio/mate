@@ -293,6 +293,19 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     derive: [],
   },
   {
+    // What a call wrote and what it printed, as the Mate keeps it beside the call: asked once its
+    // row wants it, and of a running command what it prints meanwhile. The rows draw these answers.
+    concept: "what a call wrote or printed",
+    owner: [
+      `${WEB}/components/chat/stepPrints.ts`,
+      `${WEB}/components/chat/callOutput.logic.ts`,
+      `${WEB}/components/chat/useCallRecords.ts`,
+    ],
+    answer: ["useStepPrints", "StepPrints", "useCallPrint", "useCallRecords"],
+    derive: [],
+    read: "`useStepPrints` from `components/chat/stepPrints.ts`: what a step opens onto; `useCallPrint` for one of them as it stands",
+  },
+  {
     // How a conversation's subagents stand: which work and which ended, and of each its mark, word,
     // line, time and tokens. The Subagents page and an opened subagent draw these answers.
     concept: "how a subagent stands",

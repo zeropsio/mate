@@ -15,18 +15,26 @@ import { webTarget, type WorkStep } from "~/zerops/runSteps/steps";
 const CALL_ARGUMENTS = /^[A-Za-z][\w-]*:\s*[{[]/;
 
 /** A block a step opens onto, under its line. */
-interface StepOutput {
+export interface StepOutput {
   readonly key: string;
   readonly label: string | null;
+  /** The files its line names, where they are: drawn as files, never as text. */
+  readonly files?: ReadonlyArray<string>;
+  /** Its text; of one its server holds more of (`lines`), the first line. */
   readonly text: string;
+  /** The call that printed it. */
+  readonly callId?: string | undefined;
+  /** How many lines it printed, where its server holds them (`threads.callOutput`). */
+  readonly lines?: number | undefined;
 }
 
 /**
  * What a step holds besides what its line says: what it printed or returned,
  * where the files its line names are, what a search or a read of the web was
- * asked past what its line names. Nothing for a call whose line is the whole
- * of it — a search for a pattern alone — and never the text of a file a read
- * handed back.
+ * asked past what its line names.
+ * Nothing for a call whose line is the whole of it — a search for a pattern
+ * alone, a Zerops tool, whose answer is the Mate's to read — and never the
+ * text of a file a read handed back.
  */
 export function stepOutput(step: WorkStep): ReadonlyArray<StepOutput> {
   // A command sent to the background returned only that it went there: what
@@ -41,7 +49,7 @@ export function stepOutput(step: WorkStep): ReadonlyArray<StepOutput> {
   if (NAMES_FILES.has(step.kind) && !wrote(step)) {
     const files = [...new Set(step.entries.flatMap(namedFiles))];
     if (files.length > 1 || files.some((file) => /[\\/]/u.test(file)))
-      blocks.push({ key: "files", label: null, text: files.join("\n") });
+      blocks.push({ key: "files", label: null, files, text: "" });
   }
   step.entries.forEach((entry, index) => {
     const command = (entry.rawCommand ?? entry.command)?.trim();
@@ -49,23 +57,42 @@ export function stepOutput(step: WorkStep): ReadonlyArray<StepOutput> {
     if (asked.length > 0) {
       blocks.push({ key: `${index}:asked`, label: "Asked", text: asked.join("\n") });
     }
-    const detail = entry.detail?.trim();
-    if (
-      detail &&
-      step.kind !== "read" &&
-      detail !== command &&
-      !CALL_ARGUMENTS.test(detail) &&
-      !namedByTheCall(entry, detail) &&
-      !(step.kind === "look" && step.images.includes(detail))
-    ) {
-      blocks.push({
-        key: `${index}:output`,
-        label: step.kind === "command" && blocks.length === 0 ? null : "Returned",
-        text: detail,
-      });
-    }
+    if (step.kind === "read" || answersTheMate(entry)) return;
+    const detail = entry.detail?.trim() ?? "";
+    const text =
+      detail === command ||
+      CALL_ARGUMENTS.test(detail) ||
+      namedByTheCall(entry, detail) ||
+      (step.kind === "look" && step.images.includes(detail))
+        ? ""
+        : detail;
+    // Its server keeps what it printed once it returned, never before.
+    const lines = step.state === "running" ? undefined : entry.printedLines;
+    if (text === "" && lines === undefined) return;
+    blocks.push({
+      key: outputKey(index),
+      label: step.kind === "command" && blocks.length === 0 ? null : "Returned",
+      text,
+      callId: entry.toolCallId,
+      lines,
+    });
   });
   return blocks;
+}
+
+const outputKey = (index: number) => `${index}:output`;
+
+/** The block a running command prints into, the one its output stands in once it returned. */
+export function runningOutput(callId: string): StepOutput {
+  return { key: outputKey(0), label: null, text: "", callId };
+}
+
+/**
+ * A Zerops tool's answer is written for the Mate: guidance, JSON, names of its own. Its line says
+ * what it did, and what the person acts on has a card. What a failed check said is anyone's to read.
+ */
+function answersTheMate({ label }: { readonly label: string }): boolean {
+  return label.startsWith("zerops_") && label !== "zerops_check_log";
 }
 
 /**
@@ -117,6 +144,8 @@ interface StepOpener {
   readonly control: "step";
   readonly step: WorkStep;
   readonly codeCut: boolean;
+  /** It runs, and has printed something. */
+  readonly prints: boolean;
 }
 
 /** A control that opens, by what it would open and what its line already shows. */
@@ -160,7 +189,9 @@ export function opensOnto(opener: Opener): boolean {
     case "checks":
       return opener.checks > 1 || opener.shown > 0;
     case "step":
-      return opener.codeCut || stepOutput(opener.step).length > 0 || wrote(opener.step);
+      return (
+        opener.codeCut || opener.prints || stepOutput(opener.step).length > 0 || wrote(opener.step)
+      );
     case "thought":
       return opener.pastCap;
     case "work":

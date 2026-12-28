@@ -247,6 +247,11 @@ export interface WorkLogEntry {
    * it, asked of the server (`threads.fileWrites`), which keeps the text.
    */
   wroteFile?: boolean;
+  /**
+   * How many lines the call printed, where that is more than the one its row
+   * holds (`data.printed`): its server keeps them (`threads.callOutput`).
+   */
+  printedLines?: number;
   /** A task's: the tool call it tracks — Claude Code tracks a long command as a task. */
   taskToolUseId?: string;
   /**
@@ -1204,6 +1209,9 @@ function toDerivedWorkLogEntry(activity: OrchestrationThreadActivity): DerivedWo
   const data = asRecord(payload?.data);
   if (!isTaskActivity && data?.wrote === true) {
     entry.wroteFile = true;
+  }
+  if (!isTaskActivity && typeof data?.printed === "number") {
+    entry.printedLines = data.printed;
   }
   const toolName = isTaskActivity ? null : asTrimmedString(data?.toolName);
   if (toolName) {

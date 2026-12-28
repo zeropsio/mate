@@ -21,6 +21,13 @@ export const RunScrollHoldContext = createContext<
 >(null);
 
 /**
+ * The run's scroll, to a row in it the person opened: it brings what the row opened into view, by
+ * the least it takes and never past the row itself. Without it a row pressed at the scroll's foot
+ * opened under it, and looked as if nothing had happened.
+ */
+export const RunScrollShowContext = createContext<((row: Element) => void) | null>(null);
+
+/**
  * Whether a bubble stands in the live slot (pass 35): drawn as the row it
  * becomes in the history, its Mate's face for its mark while it runs, and what
  * it opens capped, so the slot keeps its room.

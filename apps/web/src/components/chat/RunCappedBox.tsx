@@ -48,7 +48,9 @@ function capClassName(box: {
           // where the box counts lines as tall as the thought's own.
           cn("text-body [&_.grid]:gap-0 [&_p]:my-0!", box.log ? "max-h-[1lh]" : "max-h-[2lh]")
         : box.detail
-          ? "max-h-60"
+          ? // A long print folded (`callOutput.logic`) and its padding, whole: as it ends in the
+            // working row it stands as tall as it lands.
+            "max-h-69"
           : box.words
             ? "max-h-[calc(var(--run-card-cap)-2.5rem)]"
             : "max-h-20",

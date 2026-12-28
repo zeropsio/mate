@@ -544,6 +544,32 @@ export function footTop(scroll: RunScrollPosition): number {
   return Math.max(0, scroll.scrollHeight - scroll.clientHeight);
 }
 
+/** The air a row brought into view keeps from the edges: past their fade. */
+const SHOWN_AIR_PX = 20;
+
+/**
+ * Where a scroll stands to show a row the person opened: where it is while the row is in view, else
+ * the least move that brings its end in, and never so far that its first line leaves.
+ */
+export function shownTop({
+  top,
+  bottom,
+  scrollTop,
+  viewHeight,
+  foot,
+}: {
+  readonly top: number;
+  readonly bottom: number;
+  readonly scrollTop: number;
+  /** The height it shows, or eases to. */
+  readonly viewHeight: number;
+  /** The furthest it goes. */
+  readonly foot: number;
+}): number {
+  const ends = Math.max(scrollTop, bottom + SHOWN_AIR_PX - viewHeight);
+  return Math.max(0, Math.min(ends, top - SHOWN_AIR_PX, Math.max(foot, scrollTop)));
+}
+
 /** The edges lines are cut past: a fade says so there, and only there. */
 export function cutEdges(scroll: RunScrollPosition): {
   readonly above: boolean;
