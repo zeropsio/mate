@@ -1140,6 +1140,8 @@ export interface DesignSessionActions {
     edits: ScreenEdit | ReadonlyArray<ScreenEdit>,
     /** The act it is one of, named where its press began (`DesignChange.run`): one change. */
     run?: string,
+    /** The theme its values are written by, where not the design's own now (a held arrow's first). */
+    theme?: string | null,
   ) => AppliedEdit | null;
   /**
    * Several files changed as one: one write and one undo step (a component made from a selection,
@@ -1153,6 +1155,8 @@ export interface DesignSessionActions {
     readonly typing?: number;
     /** The act it is one of, named where its press began (`DesignChange.run`): one change. */
     readonly run?: string;
+    /** The theme the screen's edits are written by, where not the design's own now (`edit`). */
+    readonly theme?: string | null;
     /**
      * False for what the canvas itself derives from the person's change (a page drawn from the
      * theme, drawn again): no step of its own, so one undo takes the change back and the canvas
@@ -4559,7 +4563,7 @@ export function createDesignSession(
         });
         handEnds = setTimeout(() => endHand("kept"), PRESSES_RUN_MS);
       },
-      edit: (screen, given, run) => {
+      edit: (screen, given, run, theme) => {
         editsMade += 1;
         // An element inside an instance changes in that instance's x-set (`instanceSets.ts`).
         const edits: ReadonlyArray<ScreenEdit> = Array.isArray(given)
@@ -4578,6 +4582,7 @@ export function createDesignSession(
           screen: { file: screen, edits: [...inner.edits, ...(loose?.edits ?? [])] },
           files: [...inner.files, ...alsoChanges(get(), screen, edits), ...(loose?.files ?? [])],
           ...(run === undefined ? {} : { run }),
+          ...(theme === undefined ? {} : { theme }),
         });
         if (applied && loose?.chosen) get().select(loose.chosen);
         // An element inside an instance stays selected: its set is no element of the screen's.
@@ -4587,7 +4592,7 @@ export function createDesignSession(
         if (applied && named.length > 0) get().select({ kind: "nodes", screen, nodes: named });
         return applied;
       },
-      changeDesign: ({ screen, files = [], typing, run, history }) => {
+      changeDesign: ({ screen, files = [], typing, run, theme: written, history }) => {
         const state = get();
         if (!state.mayEdit) return null;
         /** A person's press the page cannot take: nothing changes, and it is said, never dropped. */
@@ -4608,8 +4613,10 @@ export function createDesignSession(
           if (!current) return null;
           let text = current.text;
           let selection: ReadonlyArray<NodeId> = [];
-          // The design's own names (`rounded-card`) read as Tailwind's.
-          const theme = state.files.get(THEME_FILE)?.text ?? null;
+          // The design's own names (`rounded-card`) read as Tailwind's: by the theme it stands on,
+          // or the one its act began on.
+          const theme =
+            written !== undefined ? written : (state.files.get(THEME_FILE)?.text ?? null);
           // Words typed into a component's card where a use may set them are what a use shows.
           const own =
             designFileKind(screen.file) === "part" ? cardEdits(text, screen.edits) : screen.edits;

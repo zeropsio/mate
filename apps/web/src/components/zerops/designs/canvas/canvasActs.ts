@@ -574,10 +574,10 @@ function writtenPlaces(
   nodes: ReadonlyArray<NodeId>,
   dx: number,
   dy: number,
+  theme: string | null,
 ): Map<NodeId, Point> | null {
   const tree = session.tree(screen);
   if (!tree) return null;
-  const theme = session.files.get(THEME_FILE)?.text ?? null;
   const places = new Map<NodeId, Point>();
   for (const node of nodes) {
     const element = tree.nodes.get(node);
@@ -605,8 +605,20 @@ function writtenPlaces(
  * the page, which may not show the last presses yet. The frame is asked only where the page does
  * not say it, and once: the presses meanwhile go with its answer.
  */
+/** The theme each canvas's held arrow reads and writes its places by: the one at its first press. */
+const holdThemes = new WeakMap<
+  DesignSessionStore,
+  { readonly hold: string; readonly theme: string | null }
+>();
+
 export async function nudge(store: DesignSessionStore, dx: number, dy: number, hold: string) {
   const state = store.getState();
+  // A hold is one act of one hand: it reads one theme, the one it began on. A spacing changed by
+  // somebody meanwhile would turn the place it wrote at one step into another at the next.
+  const now = state.files.get(THEME_FILE)?.text ?? null;
+  const known = holdThemes.get(store);
+  const theme = known?.hold === hold ? known.theme : now;
+  if (known?.hold !== hold) holdThemes.set(store, { hold, theme });
   // Selected screens are nudged on the canvas, as their elements are inside them; a loose thing
   // with its page.
   const screens =
@@ -644,6 +656,7 @@ export async function nudge(store: DesignSessionStore, dx: number, dy: number, h
       nodes.screen,
       [...from].map(([node, at]) => ({ kind: "style" as const, nodes: [node], set: placeOf(at) })),
       hold,
+      theme,
     );
     // Not taken: the look shown at once goes, the page stands as it is.
     if (done === null)
@@ -671,7 +684,7 @@ export async function nudge(store: DesignSessionStore, dx: number, dy: number, h
     waiting.down += Math.sign(dy);
     return;
   }
-  const written = writtenPlaces(state, nodes.screen, nodes.nodes, dx, dy);
+  const written = writtenPlaces(state, nodes.screen, nodes.nodes, dx, dy, theme);
   if (written !== null) {
     write(written, dx, dy);
     return;

@@ -419,3 +419,40 @@ it("CNV-TOOLATONCE: R pressed while Ana's copy still waits on a busy page picks 
   expect(textOf(ana).match(/<div /gu)).toHaveLength(2);
   expect(ana.getState().tool).toBe("rectangle");
 });
+
+// witness: apps/web/src/components/zerops/designs/canvas/canvasActs.ts |   const theme = known?.hold === hold ? known.theme : now; →   const theme = now;
+it("CNV-HELDARROWTHEME: Ana holds ⇧→ five times on a box at left-113 (452 px on a 4 px spacing) while Ben sets the theme's spacing to 5 px after her first press: her hold reads and writes the one theme it began on, and the box ends 50 px on, at 502 px by that theme; breaks: each press reads the last one's place through the new spacing and the box ends more than 100 px off", async () => {
+  const theme = `@import "tailwindcss";\n@theme {\n  --spacing: 4px;\n}\n`;
+  const page = PAGE.replace(
+    "absolute top-[24px] left-[59px] size-10",
+    "absolute top-10 left-113 size-10",
+  );
+  const time = clock();
+  const mates = designMates({ [HOME]: page, "theme.css": theme }, ["juno", "mira"], {
+    later: time.later,
+    lateMs: () => 1,
+    twice: () => false,
+  });
+  const ana = canvas(mates.get("juno")!);
+  const ben = canvas(mates.get("mira")!);
+  holdBox(ana);
+  for (let press = 1; press <= 5; press += 1) {
+    await nudge(ana, 10, 0, "hold:1");
+    if (press === 1) {
+      await time.settle();
+      ben.getState().changeDesign({
+        files: [
+          {
+            file: "theme.css",
+            apply: (now) => now?.replace("--spacing: 4px", "--spacing: 5px"),
+            refused: "The theme changed meanwhile.",
+          },
+        ],
+      });
+      await time.settle();
+    }
+  }
+  await time.settle();
+  const box = /<div class="([^"]*)"/u.exec(textOf(ana))?.[1] ?? "";
+  expect(box.split(" ").filter((each) => each.startsWith("left-"))).toEqual(["left-125.5"]);
+});
