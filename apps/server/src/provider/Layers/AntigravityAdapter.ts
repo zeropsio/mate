@@ -182,7 +182,7 @@ interface PendingApproval {
 }
 
 interface QuestionReply<Result> {
-  readonly resolution: UserInputResolution;
+  readonly resolution: UserInputResolution | undefined;
   readonly result: Result;
 }
 
@@ -478,7 +478,7 @@ export const makeAntigravityAdapter = Effect.fn("makeAntigravityAdapter")(functi
       });
     }
     for (const pending of context.questions.values()) {
-      const resolution = userInputResolution("cancelled");
+      const resolution = context.disconnected ? undefined : userInputResolution("cancelled");
       if (pending._tag === "ask")
         yield* Deferred.succeed(pending.response, { resolution, result: undefined });
       else
@@ -608,6 +608,7 @@ export const makeAntigravityAdapter = Effect.fn("makeAntigravityAdapter")(functi
           raw: { source: "acp.jsonrpc", method: "session/request_permission", payload: rawPayload },
         });
         const answer = yield* Deferred.await(response);
+        if (answer.resolution === undefined) return answer.result;
         yield* emit({
           type: "user-input.resolved",
           ...(yield* stamp),
@@ -1458,6 +1459,7 @@ export const makeAntigravityAdapter = Effect.fn("makeAntigravityAdapter")(functi
           payload: { questions },
         });
         const answer = yield* Deferred.await(response);
+        if (answer.resolution === undefined) return answer.result;
         yield* emit({
           type: "user-input.resolved",
           ...(yield* stamp),

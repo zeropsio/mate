@@ -130,7 +130,7 @@ interface PendingApproval {
 }
 
 interface PendingUserInput {
-  readonly resolution: Deferred.Deferred<UserInputResolution>;
+  readonly resolution: Deferred.Deferred<UserInputResolution | undefined>;
 }
 
 interface GrokSessionContext {
@@ -188,10 +188,15 @@ function settlePendingApprovalsAsCancelled(
 
 function settlePendingUserInputsAsCancelled(
   pendingUserInputs: ReadonlyMap<ApprovalRequestId, PendingUserInput>,
+  terminated = false,
 ): Effect.Effect<void> {
   return Effect.forEach(
     Array.from(pendingUserInputs.values()),
-    (pending) => Deferred.succeed(pending.resolution, userInputResolution("cancelled")),
+    (pending) =>
+      Deferred.succeed(
+        pending.resolution,
+        terminated ? undefined : userInputResolution("cancelled"),
+      ),
     { discard: true },
   );
 }
@@ -696,7 +701,7 @@ export function makeGrokAdapter(grokSettings: GrokSettings, options?: GrokAdapte
         if (ctx.stopped) return;
         ctx.stopped = true;
         yield* settlePendingApprovalsAsCancelled(ctx.pendingApprovals);
-        yield* settlePendingUserInputsAsCancelled(ctx.pendingUserInputs);
+        yield* settlePendingUserInputsAsCancelled(ctx.pendingUserInputs, ctx.terminated);
         if (ctx.notificationFiber) {
           yield* Fiber.interrupt(ctx.notificationFiber);
         }
@@ -827,7 +832,7 @@ export function makeGrokAdapter(grokSettings: GrokSettings, options?: GrokAdapte
                       yield* logNative(input.threadId, method, params);
                       const requestId = ApprovalRequestId.make(yield* randomUUIDv4);
                       const runtimeRequestId = RuntimeRequestId.make(requestId);
-                      const resolution = yield* Deferred.make<UserInputResolution>();
+                      const resolution = yield* Deferred.make<UserInputResolution | undefined>();
                       const turnId = resolveSessionCallbackTurnId(sessions, input.threadId);
                       pendingUserInputs.set(requestId, { resolution });
                       yield* offerRuntimeEvent({
@@ -846,6 +851,7 @@ export function makeGrokAdapter(grokSettings: GrokSettings, options?: GrokAdapte
                       });
                       const resolved = yield* Deferred.await(resolution);
                       pendingUserInputs.delete(requestId);
+                      if (resolved === undefined) return { outcome: "cancelled" as const };
                       yield* offerRuntimeEvent({
                         type: "user-input.resolved",
                         ...(yield* makeEventStamp()),
