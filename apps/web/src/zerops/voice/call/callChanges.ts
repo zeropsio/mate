@@ -10,14 +10,15 @@ const WHY_CHARS = 200;
 /** What is true of a change and worth a sentence as it begins to be. */
 export type ChangeTruth =
   | { readonly is: "live"; readonly tag?: string | undefined }
-  | { readonly is: "release-failed"; readonly tag?: string | undefined }
-  | { readonly is: "merged" }
+  | { readonly is: "release-failed" | "merged" }
   | { readonly is: "not-merged"; readonly why?: string | undefined }
   | {
       readonly is: "check";
       /** The build that was checked: the next one is told anew. */
       readonly build: string;
       readonly passed: boolean;
+      /** Its Preview is there to open. */
+      readonly runs: boolean;
       readonly why?: string | undefined;
       /** Asked for already: once it passes it merges by itself. */
       readonly mergesAlone: boolean;
@@ -44,10 +45,10 @@ export interface CallAround {
 const keyOf = (truth: ChangeTruth): string => {
   switch (truth.is) {
     case "live":
+      return `live:${truth.tag ?? ""}`;
     case "release-failed":
-      return `${truth.is}:${truth.tag ?? ""}`;
     case "merged":
-      return "merged";
+      return truth.is;
     case "not-merged":
       return `not-merged:${truth.why ?? ""}`;
     case "check":
@@ -71,8 +72,8 @@ function words(title: string, truth: ChangeTruth, czech: boolean): string {
         : `The change ${it} is live${truth.tag === undefined ? "" : `, released as ${truth.tag}`}.`;
     case "release-failed":
       return czech
-        ? `Vydání${truth.tag === undefined ? "" : ` ${truth.tag}`} se změnou ${it} se nepovedlo.`
-        : `The release${truth.tag === undefined ? "" : ` ${truth.tag}`} with the change ${it} failed.`;
+        ? `Vydání se změnou ${it} se nepovedlo.`
+        : `The release with the change ${it} failed.`;
     case "merged":
       return czech ? `Změna ${it} je sloučená.` : `The change ${it} is merged.`;
     case "not-merged":
@@ -91,8 +92,8 @@ function words(title: string, truth: ChangeTruth, czech: boolean): string {
             : " Once repaired it merges by itself.";
       if (truth.passed)
         return czech
-          ? `Změna ${it} prošla kontrolou a její Preview běží.${alone}`
-          : `The change ${it} passed its check and its Preview runs.${alone}`;
+          ? `Změna ${it} prošla kontrolou${truth.runs ? " a její Preview běží" : ""}.${alone}`
+          : `The change ${it} passed its check${truth.runs ? " and its Preview runs" : ""}.${alone}`;
       return czech
         ? `Změna ${it} neprošla kontrolou${why}.${alone}`
         : `The change ${it} did not pass its check${why}.${alone}`;
@@ -118,8 +119,10 @@ export function changesTold(czech: boolean) {
       const [furthest] = truths;
       const fresh =
         furthest !== undefined && before?.has(keyOf(furthest)) === false ? furthest : undefined;
-      // One that failed to merge may fail once more: only that is ever forgotten.
-      const kept = [...(before ?? [])].filter((key) => !key.startsWith("not-merged"));
+      // A merge or a release that failed may fail once more: only those are ever forgotten.
+      const kept = [...(before ?? [])].filter(
+        (key) => !/^(?:not-merged|release-failed)/u.test(key),
+      );
       seen.set(number, new Set([...kept, ...now]));
       if (fresh === undefined) return [];
       return [

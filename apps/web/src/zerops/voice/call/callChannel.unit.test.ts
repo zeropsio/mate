@@ -1387,7 +1387,23 @@ describe("a call's line", () => {
     ({ kind: "say", change: { of, is }, text: `Změna ${of}: ${is}.` }) as const;
   const still = (text: string, ...are: ReadonlyArray<string>) => ({
     ...stands(text),
-    still: [{ of: "shop#7", are }],
+    still: [
+      { of: "shop#7", are },
+      { of: "shop#8", are: ["merged"] },
+    ],
+  });
+
+  // witness: apps/web/src/zerops/voice/call/callChannel.ts | return now?.are.includes(change.is) !== true; → return now?.are.includes(change.is) === false;
+  it("VCH-BECAMEGONE: What became of a change that stands around the call no more is not said, and where it is not known how the changes stand it waits on; breaks: the voice announces a change that was dropped while it spoke", async () => {
+    const line = onTheLine();
+    await line.begins();
+    line.mate("Podívám se.");
+    line.channel.tell(became("passed"));
+    const waiting = () => line.channel.untold().flatMap(({ change }) => change?.is ?? []);
+    line.channel.tell(stands("Změny nejsou načtené."));
+    expect(waiting()).toEqual(["passed"]);
+    line.channel.tell({ ...stands("Nic se nedělá."), still: [] });
+    expect(waiting()).toEqual([]);
   });
 
   // witness: apps/web/src/zerops/voice/call/callChannel.ts | if (item.change !== undefined) letBe(({ change }) => change?.of === item.change?.of); →

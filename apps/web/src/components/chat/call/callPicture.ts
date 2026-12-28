@@ -9,16 +9,18 @@ import type {
 } from "@t3tools/client-runtime/data/projections/changeCardOf";
 import type { PlaceLineRead, ProductionChip } from "@t3tools/client-runtime/data/projections/place";
 import { STOP_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
+import { RELEASE_STATUS_UNKNOWN } from "@t3tools/client-runtime/zerops";
 import { changeCard, type ChangeCardModel } from "@t3tools/client-runtime/zerops/work/changeCard";
 
 import { placeStateWord } from "~/components/zerops/SidebarProductionChip.logic";
 import { browserView, DRAFT_AWAY_WORDS } from "~/components/zerops/mateBrowser/mateBrowser.logic";
 import type { RightPanelSurface } from "~/rightPanelStore";
+import type { ReviewTarget } from "~/zerops/review";
 import type { ChangeStands, ChangeTruth } from "~/zerops/voice/call/callChanges";
 import { FITS, tokensAtMost } from "~/zerops/voice/call/callFits";
 import { ago, clock, toldText } from "~/zerops/voice/call/callWork";
 
-import { type InWork, type ShowNow, WHERE } from "./callShow";
+import { type InWork, NOTHING_THERE, type ShowNow, WHERE } from "./callShow";
 
 /** The clock the call puts before each picture takes its part of what one text may hold. */
 const MOST_TOKENS = FITS - 30;
@@ -31,7 +33,20 @@ export type InSight =
   | { readonly is: "design"; readonly name: string; readonly page: string | null }
   | { readonly is: "app"; readonly change?: string; readonly where: string }
   | { readonly is: "page"; readonly label: string }
-  | { readonly is: "review"; readonly of?: string };
+  | { readonly is: "review"; readonly what: Reviewed; readonly of?: string };
+
+/** What an open review may be of, by the word its key begins with. */
+const REVIEWED = {
+  change: "change",
+  release: "release",
+  rollback: "rollback",
+  task: "task",
+  "crew-task": "task",
+  "crew-card": "task",
+  "crew-run": "task",
+  making: "making",
+} as const satisfies Record<ReviewTarget["kind"], string>;
+type Reviewed = (typeof REVIEWED)[ReviewTarget["kind"]];
 
 export interface PictureNow {
   readonly at: number;
@@ -61,7 +76,13 @@ const WORDS = {
       `návrh ${name}${page === null ? "" : `, stránku ${page}`}`,
     app: (what: string) => `prohlížeč, ${what}`,
     page: (label: string) => `stránku panelu ${label}`,
-    review: (of: string) => `kontrolu před přijetím nebo vydáním${of}`,
+    review: {
+      change: "kontrolu změny",
+      release: "kontrolu vydání",
+      rollback: "kontrolu návratu produkce ke starší verzi",
+      task: "otevřený úkol",
+      making: "otevřenou kartu práce, která ještě nemá verzi",
+    },
     made: "Tady se dělá",
     more: "Odsud taky",
     elsewhere: "Jinde",
@@ -85,7 +106,13 @@ const WORDS = {
       `the design ${name}${page === null ? "" : `, its page ${page}`}`,
     app: (what: string) => `the browser, ${what}`,
     page: (label: string) => `the panel's page ${label}`,
-    review: (of: string) => `the review before an accept or a release${of}`,
+    review: {
+      change: "the review of a change",
+      release: "the review of a release",
+      rollback: "the review of taking Production back to an older version",
+      task: "an open task",
+      making: "the open card of work that has no version yet",
+    },
     made: "Made here",
     more: "Also from here",
     elsewhere: "Elsewhere",
@@ -124,7 +151,8 @@ export function inSightOf(
   if (review !== null) {
     const change = /^change:.*#(\d+)$/u.exec(review)?.[1];
     const of = change === undefined ? undefined : titleOf(Number(change));
-    return { is: "review", ...(of === undefined ? {} : { of }) };
+    const what = REVIEWED[review.slice(0, review.indexOf(":")) as ReviewTarget["kind"]];
+    return { is: "review", what, ...(of === undefined ? {} : { of }) };
   }
   if (design !== null) return { is: "design", ...design };
   if (surface === null) return { is: "nothing" };
@@ -147,7 +175,7 @@ export function inSightOf(
     case "draft-away":
       return on(view.number, `it ${DRAFT_AWAY_WORDS[view.where]}`);
     case "closed-address":
-      return on(undefined, view.message);
+      return on(undefined, NOTHING_THERE);
     default:
       return on(undefined, "nothing of the app opened yet");
   }
@@ -162,9 +190,7 @@ function truthsOf(card: ChangeCardRead, { now }: ChangeCardModel): ReadonlyArray
   const merged = { is: "merged" } as const;
   if (process.at === "live") return [{ is: "live", tag: process.live?.tag }, merged];
   if (process.at === "merged")
-    return process.release?.state === "failed"
-      ? [{ is: "release-failed", tag: process.release.tag }, merged]
-      : [merged];
+    return process.release?.state === "failed" ? [{ is: "release-failed" }, merged] : [merged];
   const trouble = "trouble" in now ? now.trouble : undefined;
   return [
     ...(trouble?.is === "not-merged" ? [{ is: "not-merged", why: trouble.why } as const] : []),
@@ -175,6 +201,7 @@ function truthsOf(card: ChangeCardRead, { now }: ChangeCardModel): ReadonlyArray
             is: "check",
             build: check.id,
             passed: check.passed,
+            runs: check.runs === true,
             why: trouble?.is === "failed" ? trouble.why : undefined,
             mergesAlone: mergesAlone === true,
           } as const,
@@ -244,9 +271,13 @@ function placesLine(
       ? []
       : [
           [
-            `Production: ${placeWord(production.label, production.state, production.work)}`,
+            `Production: ${production.releaseUnknown === true ? RELEASE_STATUS_UNKNOWN : placeWord(production.label, production.state, production.work)}`,
             production.next,
-            production.version === undefined ? undefined : `${production.version} serves`,
+            production.version === undefined
+              ? undefined
+              : production.state === "stopped" || production.state === "down"
+                ? production.version
+                : `${production.version} serves`,
             production.waiting === undefined ? undefined : words.waiting(production.waiting),
           ]
             .filter((part) => part !== undefined)
@@ -278,7 +309,9 @@ function sightWords(inSight: InSight, words: (typeof WORDS)["cs" | "en"]): strin
     case "page":
       return words.sees(words.page(inSight.label));
     case "review":
-      return words.sees(words.review(inSight.of === undefined ? "" : `, ${named(inSight.of)}`));
+      return words.sees(
+        `${words.review[inSight.what]}${inSight.of === undefined ? "" : ` ${named(inSight.of)}`}`,
+      );
   }
 }
 

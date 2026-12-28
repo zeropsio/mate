@@ -9,6 +9,7 @@ const check = (build: string, passed: boolean, over: object = {}): ChangeTruth =
   is: "check",
   build,
   passed,
+  runs: true,
   mergesAlone: false,
   ...over,
 });
@@ -36,7 +37,25 @@ it("VCH-BECAME: Of a change made here the call says once that its check ended an
   ]);
   // Rolled back it is merged still, which is no news.
   expect(said({ is: "merged" })).toEqual([]);
-  expect(said({ is: "release-failed", tag: "v14" }, { is: "merged" })).toHaveLength(1);
+  expect(said({ is: "release-failed" }, { is: "merged" })).toHaveLength(1);
+});
+
+// witness: apps/web/src/zerops/voice/call/callChanges.ts | !/^(?:not-merged|release-failed)/u.test(key) → !/^not-merged/u.test(key)
+it("VCH-FAILSAGAIN: A release that fails once more after another try is told once more, and one that still stands failed is not; breaks: the second release fails and the voice says nothing", () => {
+  const told = changesTold(true);
+  const said = (...truths: ReadonlyArray<ChangeTruth>) => told("shop", stands(...truths)).length;
+  const failed = [{ is: "release-failed" }, { is: "merged" }] as const;
+  expect([said({ is: "merged" }), said(...failed), said(...failed)]).toEqual([0, 1, 0]);
+  expect([said({ is: "merged" }), said(...failed)]).toEqual([0, 1]);
+});
+
+// witness: apps/web/src/zerops/voice/call/callChanges.ts | truth.runs ? " a její Preview běží" : "" → " a její Preview běží"
+it("VCH-NOPREVIEW: A check that passed with nothing of the change to open is told as passed alone; breaks: the voice sends them to a Preview that does not exist", () => {
+  const told = changesTold(true);
+  told("shop", stands());
+  const [news] = told("shop", stands(check("b1", true, { runs: false })));
+  expect(news?.text).toContain("prošla kontrolou. ");
+  expect(news?.text).not.toContain("Preview");
 });
 
 // witness: apps/web/src/zerops/voice/call/callChanges.ts | if (app !== of) { → if (of === undefined) {

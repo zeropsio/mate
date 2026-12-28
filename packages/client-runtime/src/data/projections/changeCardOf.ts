@@ -99,8 +99,13 @@ export interface ChangeCardRead {
   readonly person: ReaderPerson;
   readonly facts: CardFacts;
   /** Its latest check once it has ended, by HQ's build. */
-  readonly check?: { readonly id: string; readonly passed: boolean };
-  /** Asked for already: it merges by itself once its check passes. */
+  readonly check?: {
+    readonly id: string;
+    readonly passed: boolean;
+    /** It passed with a Preview to open. */
+    readonly runs?: true;
+  };
+  /** Asked to merge already, not only to be accepted: it merges by itself once its check passes. */
   readonly mergesAlone?: true;
 }
 
@@ -112,7 +117,9 @@ function endedCheck(change: WorkChange, process: WorkProcess): ChangeCardRead["c
   if (build === undefined) return undefined;
   if (previewFailureKept(change)) return { id: build.id, passed: false };
   const judged = !(process.at === "checked" && process.checkNotPassed !== undefined);
-  return build.state === "passed" && judged ? { id: build.id, passed: true } : undefined;
+  if (build.state !== "passed" || !judged) return undefined;
+  const runs = build.parts?.some(({ outcome }) => outcome === "ok") === true;
+  return { id: build.id, passed: true, ...(runs ? { runs } : {}) };
 }
 
 /**
@@ -132,7 +139,9 @@ export const changeCardOf: Projection<ChangeCardKey, ChangeCardRead | undefined>
     return {
       number: change.number,
       ...(check === undefined ? {} : { check }),
-      ...(change.acceptWish === undefined ? {} : { mergesAlone: true as const }),
+      ...(change.acceptWish === "merge" || change.acceptWish === "live"
+        ? { mergesAlone: true as const }
+        : {}),
       title: line.title,
       mate: reading.mate,
       process,
@@ -164,6 +173,7 @@ export const changeCardOf: Projection<ChangeCardKey, ChangeCardRead | undefined>
     ];
   },
 };
+
 export interface CardsAroundKey {
   readonly orgId: string;
   readonly appId: string;

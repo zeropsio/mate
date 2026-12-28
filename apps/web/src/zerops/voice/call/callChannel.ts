@@ -1397,8 +1397,9 @@ export function callChannel({
       if (item.picture) {
         picture = item;
         letBe(({ change }) => {
-          const now = item.still?.find(({ of }) => of === change?.of);
-          return change !== undefined && now?.are.includes(change.is) === false;
+          if (change === undefined || item.still === undefined) return false;
+          const now = item.still.find(({ of }) => of === change.of);
+          return now?.are.includes(change.is) !== true;
         });
         return paints();
       }

@@ -97,6 +97,8 @@ const refused = (why: string, others: ReadonlyArray<ShownOther> = []): ShowPlan 
 });
 
 const COVERS = "it covers the conversation, and closing it brings the conversation back";
+/** Said without the address: a voice reads none, and it names a host. */
+export const NOTHING_THERE = "nothing runs there now";
 const WAKING = "it slept and is asked to wake, and opens there once it runs";
 export const WHERE = {
   draft: "its Draft",
@@ -183,7 +185,7 @@ function standing(now: ShowNow, change: ShowChange): Standing {
       return { where: away, name: change.title, notes: [away] };
     }
     case "closed-address":
-      return { where: view.message, name: change.title, notes: [view.message] };
+      return { where: NOTHING_THERE, name: change.title, notes: [NOTHING_THERE] };
     default: {
       const unread = "where it runs is still being read";
       return { where: unread, name: change.title, notes: [unread] };

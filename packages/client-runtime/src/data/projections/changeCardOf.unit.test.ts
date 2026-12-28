@@ -2,7 +2,11 @@ import { AtomRegistry } from "effect/reactivity";
 import { expect, it } from "vite-plus/test";
 
 import { automaticChangeRecords } from "../../zerops/__fixtures__/changeNotices.ts";
-import { navigationStandingLiteral, standingLiterals } from "../../zerops/standingLiterals.ts";
+import {
+  cutoverPreviewBuild,
+  navigationStandingLiteral,
+  standingLiterals,
+} from "../../zerops/standingLiterals.ts";
 import { changeCard } from "../../zerops/work/changeCard.ts";
 import { ORG } from "../__fixtures__/account.ts";
 import { seedHqNavigation } from "../__fixtures__/hqNavigation.ts";
@@ -99,6 +103,46 @@ it("PJ-CARDOF: By its number alone a change reads as its card says it, an open D
   expect([draft?.status?.wrong, draft?.status?.says].join(" ")).toContain(mark?.word);
   expect(said(9)?.at).toBe("merged");
   expect(said(40)).toBeUndefined();
+  registry.dispose();
+});
+
+// witness: packages/client-runtime/src/data/projections/changeCardOf.ts | change.acceptWish === "merge" || change.acceptWish === "live" → change.acceptWish !== undefined
+it("PJ-MERGESALONE: Only a change asked to merge or to go live merges by itself, never one that was accepted alone, and a passed check has a Preview only where a part of it runs; breaks: a call tells its person a repaired change merges by itself, and nobody presses its Merge", () => {
+  const registry = AtomRegistry.make();
+  const store = makeAccountStore(registry);
+  const row = (number: number, acceptWish: string, previewBuild: object) => ({
+    ...navigationStandingLiteral(number, `Change ${number}`, standingLiterals.failed),
+    mateProjectId: WREN,
+    acceptWish,
+    previewBuild: { ...cutoverPreviewBuild, ...previewBuild },
+  });
+  const part = { repo: "web", part: "web", setup: "web", role: "changed", outcome: "ok" };
+  seedHqNavigation(store, ORG, {
+    structure: {
+      apps: [
+        {
+          id: appId,
+          name: "Shop",
+          projects: [{ projectId: WREN, name: "Wren", kind: "mate", mate: { face: "" } }],
+        },
+      ],
+      ungrouped: [],
+    },
+    changes: {
+      [appId]: [
+        row(3, "change", { state: "failed" }),
+        row(4, "merge", { state: "passed", parts: [] }),
+        row(5, "live", { state: "passed", parts: [part] }),
+      ] as never,
+    },
+  });
+  const read = (number: number) =>
+    registry.get(
+      store.data.project(changeCardOf, { orgId: ORG, appId, number, viewer: undefined }),
+    );
+  expect([3, 4, 5].map((number) => read(number)?.mergesAlone)).toEqual([undefined, true, true]);
+  expect([3, 4, 5].map((number) => read(number)?.check?.passed)).toEqual([false, true, true]);
+  expect([4, 5].map((number) => read(number)?.check?.runs)).toEqual([undefined, true]);
   registry.dispose();
 });
 

@@ -86,6 +86,19 @@ describe("what stands around a call", () => {
     expect(told.join(" ")).not.toContain("#");
   });
 
+  // witness: apps/web/src/components/chat/call/callPicture.ts | production.state === "stopped" || production.state === "down" → production.state === "down"
+  it("VSH-PLACESTANDS: A stopped Production serves nothing, and a release nobody knows the end of is not told as failed; breaks: the voice says the app runs while it is stopped", () => {
+    const production = (over: object) =>
+      lines({
+        places: { production: { label: "prod", version: "v12", ...over } } as PictureNow["places"],
+      })[3];
+    expect(production({ state: "stopped" })).toBe("Production: Stopped, v12.");
+    expect(production({ state: "failed" })).toContain("v12 serves");
+    expect(production({ state: "failed", releaseUnknown: true })).toBe(
+      "Production: Deploy status unknown, v12 serves.",
+    );
+  });
+
   // witness: apps/web/src/components/chat/call/callPicture.ts | made === "unread" || made === "change" ? words.unread : words[made] → made === "unread" ? words.unread : words[made as "none"]
   it("VSH-UNKNOWN: Changes not read yet, a work without a version, no version made and no application each say so, and a lost line says since when it is not known; breaks: the voice says nothing is being made where it only does not know", () => {
     const [unread, unreadCard, begun, none, alone] = [
@@ -153,8 +166,14 @@ describe("what stands around a call", () => {
     expect(inSightOf(now, stands)).toEqual({ is: "nothing" });
     expect(inSightOf(now, { ...stands, surface: browser, review: "change:shop#1" })).toEqual({
       is: "review",
+      what: "change",
       of: "Košík",
     });
+    const open = (review: string) => lines({ inSight: inSightOf(now, { ...stands, review }) })[1];
+    expect(open("change:shop#1")).toBe('Před sebou má: kontrolu změny "Košík".');
+    expect(open("release:shop:v3")).toBe("Před sebou má: kontrolu vydání.");
+    expect(open("task:shop:42")).toBe("Před sebou má: otevřený úkol.");
+    expect(open("crew-run:e:c")).toBe("Před sebou má: otevřený úkol.");
     expect(inSightOf(now, { ...stands, surface: { id: "v", kind: "vault" } as never })).toEqual({
       is: "page",
       label: "Vault",
@@ -163,6 +182,12 @@ describe("what stands around a call", () => {
       is: "app",
       change: "Košík",
       where: "its Draft",
+    });
+    const gone = { id: "b", kind: "browser", url: "https://old.example" } as never;
+    const nothing = { ...now, addresses: [] };
+    expect(inSightOf(nothing, { ...stands, surface: gone })).toEqual({
+      is: "app",
+      where: "nothing runs there now",
     });
     const design = { name: "Guestbook", page: "Home" };
     const told = lines({ inSight: inSightOf(now, { ...stands, design }) });
