@@ -2244,8 +2244,11 @@ export interface LostOp {
   readonly step: OpStep;
   readonly op: Op;
   readonly by?: { readonly seat: string; readonly clock: number };
-  /** An undo whose things `by`, later work of another seat, keeps standing (`heldOf`). */
-  readonly kept?: true;
+  /**
+   * An undo whose things `by`, later work of another seat, keeps standing (`heldOf`): "saved" where
+   * the project's saves hold `by`, else "unsaved" (it may still go with its own Mate's next word).
+   */
+  readonly kept?: "saved" | "unsaved";
 }
 
 const STRUCTURE = new Set(["insert", "delete", "restore", "move"]);
@@ -4005,12 +4008,13 @@ export function designOps(input: {
     const shown = fold(file, [...known, ...mine, ...theirs]);
     if (shown.file === null) see.delete(file);
     else see.set(file, shown.file);
-    // An undo is not taken back where another seat's later work keeps its thing (`kept`), or where
-    // what it brings back had no place as it was made (taken by a step before it); never where a
-    // step after it took its thing away again: that undo was taken back. Told of this Mate's own
-    // seats, saved or not (the work may come after the save that held it).
+    // An undo is not taken back where another seat's later work, held by the saves, keeps its thing
+    // (`kept`: work not saved yet may still go, and the line would be false), or where what it brings
+    // back had no place as it was made (taken by a step before it); never where a step after it took
+    // its thing away again: that undo was taken back. Told of this Mate's own seats, saved or not
+    // (the work may come after the save that held it).
     const notTaken = ({ step, by, kept }: LostOp) =>
-      kept === true || by === undefined || !later(by, step);
+      kept === undefined ? by === undefined || !later(by, step) : kept === "saved";
     lost.push(
       ...shown.lost.filter((one) =>
         one.op.op === "undo" ? own(one.step.seat) && notTaken(one) : ours.has(stepKey(one.step)),
@@ -4396,7 +4400,7 @@ export function fileNow(
         step: one.step,
         op: one.op,
         by: { seat: one.heldBy.seat, clock: one.heldBy.clock },
-        kept: true,
+        kept: options.holds?.({ ...one.heldBy, file, ops: [] }) === true ? "saved" : "unsaved",
       });
   let base: IdText | null = null;
   let from: Placed | undefined;

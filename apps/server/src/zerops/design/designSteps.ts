@@ -512,6 +512,8 @@ export interface LostHere {
   readonly mine: Mine;
   readonly op: Op;
   readonly by?: { readonly seat: string; readonly clock: number };
+  /** An undo whose thing `by` keeps standing, as the fold has it (`LostOp.kept`). */
+  readonly kept?: "saved" | "unsaved";
   /** Told because `by` changed (`both`) or deleted (`gone`) it after her, saved or not. */
   readonly after?: "both" | "gone";
   /**
@@ -697,6 +699,29 @@ const aspectOf = (op: Op): string | null => {
       return null;
   }
 };
+
+/**
+ * Of a fold's losses, those that may be told now: one whose step was taken in here within its while
+ * (`AFTER_MS`), or an undo whose holder a save took within it (`kept` "saved"): its while counts
+ * from the later of the two, so a holder saved long after the undo is still told when it comes.
+ * A holder's time in the log is its save's where it first came with a save, and where it was heard
+ * live its save follows within `OTHERS_SAVE_WITHIN_MS` or it is let go and comes with a later save.
+ * Older ones tell nobody any more, so a told loss, kept as told for that while, is told once.
+ */
+export const lossesToTellNow = (
+  lost: ReadonlyArray<LostHere>,
+  /** When each logged step was taken in here, by `stepFileKey`; a step not logged is now. */
+  takenAt: ReadonlyMap<string, number>,
+  now: number,
+): ReadonlyArray<LostHere> =>
+  lost.filter(({ mine, by, kept }) => {
+    const undoAt = takenAt.get(stepFileKey(mine.step)) ?? now;
+    const holderAt =
+      kept === "saved" && by !== undefined
+        ? (takenAt.get(stepFileKey({ ...by, file: mine.step.file })) ?? now)
+        : undoAt;
+    return Math.max(undoAt, holderAt) + AFTER_MS > now;
+  });
 
 /**
  * A loss of one op as it is told once: its step (`stepFileKey`), its place in it, and whether it is
@@ -1827,8 +1852,13 @@ export function putTogether(input: {
   const lost: Array<LostHere> = [];
   for (const one of input.mine) {
     const key = stepFileKey(one.step);
-    for (const { op, by } of lostBy.get(key) ?? [])
-      lost.push({ mine: one, op, ...(by === undefined ? {} : { by }) });
+    for (const { op, by, kept } of lostBy.get(key) ?? [])
+      lost.push({
+        mine: one,
+        op,
+        ...(by === undefined ? {} : { by }),
+        ...(kept === undefined ? {} : { kept }),
+      });
     // Lost is what the screen shows now, told; never a reason to forget a step: it leaves this
     // Mate's own only by a save that holds it (another's unsaved delete may still be taken back).
     mine.push(one);
@@ -1839,8 +1869,13 @@ export function putTogether(input: {
   const unsaved = new Set(input.mine.map(({ step }) => stepFileKey(step)));
   for (const step of input.log)
     if (!unsaved.has(stepFileKey(step)))
-      for (const { op, by } of lostBy.get(stepFileKey(step)) ?? [])
-        lost.push({ mine: { step }, op, ...(by === undefined ? {} : { by }) });
+      for (const { op, by, kept } of lostBy.get(stepFileKey(step)) ?? [])
+        lost.push({
+          mine: { step },
+          op,
+          ...(by === undefined ? {} : { by }),
+          ...(kept === undefined ? {} : { kept }),
+        });
   // What each text of `see` holds: what the project's saves hold of that file, and the steps of
   // this Mate's and the others' live ones on it that it folded (those let go are not). Steps of a
   // file that shows no text (made and taken back before any text of it) are named with

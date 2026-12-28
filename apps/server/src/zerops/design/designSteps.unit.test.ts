@@ -18,6 +18,8 @@ import { idsLineOf, readSave, saveMessage } from "./designSave.ts";
 import {
   type CameStep,
   changedAfter,
+  type LostHere,
+  lossesToTellNow,
   untoldLost,
   fewestChanges,
   idsAfter,
@@ -224,8 +226,8 @@ describe("a design's steps and saves, as ops on element ids", () => {
     assert.deepStrictEqual(put.holds.get(HOME), [["mira.m", "41-42"]]);
   });
 
-  // witness: packages/shared/src/design/ops.ts | one.op.op === "undo" ? own(one.step.seat) && notTaken(one) : ours.has(stepKey(one.step)), → ours.has(stepKey(one.step)),
-  it("DG-HELDUNDO: Her undo of a card she drew, saved here before another seat's earlier-stamped work in the card comes, is told to her as not taken back by that work, since the card stays for it; breaks: the undo's card stands again on every canvas and nobody says why", () => {
+  // witness: packages/shared/src/design/ops.ts | kept === undefined ? by === undefined || !later(by, step) : kept === "saved"; → kept === undefined ? by === undefined || !later(by, step) : true;
+  it("DG-HELDUNDO: Her undo of a card she drew, saved, is told not taken back only once the saves hold the other seat's earlier-stamped work that keeps the card; work not saved yet (a move made on a view that had not heard her undo, which its own Mate may still drop) tells nothing, and work its maker took back again tells nothing; breaks: the card stands again and nobody says why, or a line says the card was changed after her undo and at rest it is gone", () => {
     const text = page("one");
     const ids = idsOf(text, K1);
     const made = "s:mira.m:337:0";
@@ -265,30 +267,89 @@ describe("a design's steps and saves, as ops on element ids", () => {
         },
       ],
     };
-    const put = putTogether({
-      seat: "mira",
-      project: new Map([[HOME, { text, ids }]]),
-      mine: [],
-      theirs: [
+    const alignBack: OpStep = {
+      seat: "juno.j",
+      clock: 350,
+      file: HOME,
+      ops: [{ op: "undo", of: { seat: "juno.j", clock: 344 } }],
+    };
+    // Anything live on the page (a colleague's recolour of the old card): the page is folded again.
+    const card = [...ids.values()][1]!;
+    const recolour: OpStep = {
+      seat: "juno.k",
+      clock: 360,
+      file: HOME,
+      ops: [
         {
-          step: align,
+          op: "style",
+          id: card,
+          prop: "color",
+          to: "red",
+          from: null,
+          add: ["text-red"],
+          drop: [],
+        },
+      ],
+    };
+    const told = (log: ReadonlyArray<OpStep>, live: ReadonlyArray<OpStep>) =>
+      putTogether({
+        seat: "mira",
+        project: new Map([[HOME, { text, ids }]]),
+        mine: [],
+        theirs: [...live, recolour].map((step) => ({
+          step,
           at: 90_000,
           from: "juno\nrun\nshop",
           by: { kind: "person" as const, id: "u-ana", name: "Ana" },
-        },
-      ],
-      log: [draw, undo],
-      now: 100_000,
-      within: 45_000,
-    });
-    assert.ok(put.see.get(HOME)?.text.includes("k448"));
+        })),
+        log,
+        now: 100_000,
+        within: 45_000,
+      }).lost.map(({ mine, op, by, kept }) => [mine.step.clock, op.op, by?.clock, kept]);
     assert.deepStrictEqual(
-      put.lost.map(({ mine, op, by }) => [mine.step.clock, op.op, by?.seat, by?.clock]),
-      [[346, "undo", "juno.j", 344]],
+      [
+        // k448: the holder saved.
+        told([draw, align, undo], []),
+        // k42: the holder heard live, not saved yet.
+        told([draw, undo], [align]),
+        // The holder saved, then taken back by its maker.
+        told([draw, align, undo, alignBack], []),
+      ],
+      [[[346, "undo", 344, "saved"]], [], []],
     );
   });
 
-  // witness: packages/shared/src/design/ops.ts | kept === true || by === undefined || !later(by, step); → true;
+  // witness: apps/server/src/zerops/design/designSteps.ts |     return Math.max(undoAt, holderAt) + AFTER_MS > now; →     return undoAt + AFTER_MS > now;
+  it("DG-HELDLATE: An undo whose holder a save takes eleven minutes after the undo was taken in is told when that save comes; one whose undo and holder are both older than its while tells nothing (a told loss stays told only that long, so it is told once); breaks: her undo stays standing for good and is never said, because the holder's Mate saved late", () => {
+    const undo: OpStep = {
+      seat: "mira.m",
+      clock: 346,
+      file: HOME,
+      ops: [{ op: "undo", of: { seat: "mira.m", clock: 337 } }],
+    };
+    const lost: LostHere = {
+      mine: { step: undo },
+      op: undo.ops[0]!,
+      by: { seat: "juno.j", clock: 344 },
+      kept: "saved",
+    };
+    const now = 30 * 60_000;
+    const holder = stepFileKey({ seat: "juno.j", clock: 344, file: HOME });
+    const taken = (undoAgo: number, holderAgo: number) =>
+      new Map([
+        [stepFileKey(undo), now - undoAgo * 60_000],
+        [holder, now - holderAgo * 60_000],
+      ]);
+    assert.deepStrictEqual(
+      [
+        lossesToTellNow([lost], taken(11, 0), now).length,
+        lossesToTellNow([lost], taken(21, 11), now).length,
+      ],
+      [1, 0],
+    );
+  });
+
+  // witness: packages/shared/src/design/ops.ts | kept === undefined ? by === undefined || !later(by, step) : kept === "saved"; → true;
   it("DG-UNDOTAKEN: Her earlier tab's undo of a deletion, saved, that brought a box back is never told as not taken back when her later tab deletes the box again: it was taken back, and only what another's later work keeps is so told; breaks: one person alone reads that something was changed after her undo, which worked", () => {
     const text = page("one");
     const ids = idsOf(text, K1);
@@ -324,7 +385,7 @@ describe("a design's steps and saves, as ops on element ids", () => {
     );
   });
 
-  // witness: packages/shared/src/design/ops.ts | kept === true || by === undefined || !later(by, step); → true;
+  // witness: packages/shared/src/design/ops.ts | kept === undefined ? by === undefined || !later(by, step) : kept === "saved"; → true;
   it("DG-UNDOTAKENUNSAVED: Her tab's undo of a deletion that brought a box back, not saved yet, is never told as not taken back when her other tab deletes the box again: an undo is said not taken back only where another's later work keeps its thing, saved or not; breaks: one person alone reads that something was changed after her undo, which worked", () => {
     const text = page("one");
     const ids = idsOf(text, K1);
@@ -2695,7 +2756,7 @@ describe("a design's steps and saves, as ops on element ids", () => {
     assert.isNotNull(now.file);
     const lost = now.lost.filter(({ step }) => step === undo);
     assert.deepStrictEqual(lost, [
-      { step: undo, op: undo.ops[0]!, by: { seat: "juno.ana", clock: 335 }, kept: true },
+      { step: undo, op: undo.ops[0]!, by: { seat: "juno.ana", clock: 335 }, kept: "unsaved" },
     ]);
     const ana = { kind: "person" as const, id: "u-ana", name: "Ana" };
     const ben = { kind: "person" as const, id: "u-ben", name: "Ben" };
@@ -2762,7 +2823,7 @@ describe("a design's steps and saves, as ops on element ids", () => {
       assert.include(now.file?.text ?? "", "<p>Pot</p>");
       assert.deepStrictEqual(
         now.lost.filter(({ step }) => step === undo),
-        [{ step: undo, op: undo.ops[0]!, by: { seat: "juno.ana", clock: 325 }, kept: true }],
+        [{ step: undo, op: undo.ops[0]!, by: { seat: "juno.ana", clock: 325 }, kept: "unsaved" }],
       );
     }
     const gone = fileNow(file, project, [drew, words, undo, back]);
