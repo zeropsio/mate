@@ -100,12 +100,14 @@ export const UNREAD_CHANGE_SHEET: ChangeSheetSources = {
 };
 const UNREAD_SHEET = Atom.make<ChangeSheetSources>(UNREAD_CHANGE_SHEET);
 
-/** What a change's sheet stands in with while its record is read: its steps' rows and its tiles. */
+/** What a change's sheet stands in with while its record is read: its steps' rows, its tiles and its foot. */
 export interface ChangeReadingShape {
   /** Each step's row: a line, or the reader's step with its press. */
   readonly rows: ReadonlyArray<"line" | "press">;
   /** Its card holds a row of tiles (where it runs), or their room while they are read. */
   readonly tiles: boolean;
+  /** Its card's press stands at its foot. */
+  readonly foot: boolean;
   /** Who asked for it, beside its title, and its Mate (`AskedBy`). */
   readonly asker: ChangeSheetRead["asker"];
   readonly mate: ChangeSheetSources["mate"];
@@ -152,11 +154,13 @@ export function useChangeReadingShape(target: ChangeSheetTarget): ChangeReadingS
       builtMs: undefined,
     });
     if (verdict.process === undefined) return undefined;
-    const { links } = changeCard(verdict.process, verdict.reader, { links: sources.links });
+    const { links, press } = changeCard(verdict.process, verdict.reader, { links: sources.links });
     return {
-      // The reader's own step draws its presses in its row (`LineStep`); another's stands as a line.
+      // On its own page the reader's step draws its presses in its row (`LineStep`); another's
+      // stands as a line, as the reader's does over a foot.
       rows: verdict.steps.map((item) => (item.kind === "person" ? "press" : "line")),
       tiles: links === "reading" || (links !== undefined && links.parts.length > 0),
+      foot: press !== undefined && verdict.process.crew?.run === undefined,
       asker: verdict.asker,
       mate: sources.mate,
     };

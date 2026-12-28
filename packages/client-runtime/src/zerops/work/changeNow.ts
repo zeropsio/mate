@@ -218,8 +218,7 @@ export function changeNow(work: WorkProcess, reader: ProcessReader): ChangeNow {
 /** An open change. The order is the precedence: the first that holds is what is said, alone. */
 function openNow(work: Open, reader: ProcessReader): ChangeNow {
   if (work.at === "draft" && work.accepting === true) return { is: "pressed", press: "accept" };
-  if ((work.at === "checked" || work.at === "setup") && work.merging === true)
-    return { is: "pressed", press: "merge" };
+  if (work.at !== "checking" && work.merging === true) return { is: "pressed", press: "merge" };
   const hold = work.hold;
   const trouble = troubleOf(work);
 

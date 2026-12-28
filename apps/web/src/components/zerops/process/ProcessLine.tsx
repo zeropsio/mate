@@ -357,17 +357,38 @@ function LineStep({
       // like any other, under the failed mark.
       const named = item.tone === "failed" || item.title !== PROCESS_STEP_WORDS.you;
       const list = yours ?? undefined;
-      if (!named && list === undefined) return null;
-      // The sheet's dock holds their presses, and what they wait on, at its foot.
+      // The sheet's dock holds their presses, and what they wait on, at its foot; a change's own
+      // stand there already (`SheetSeat`), so its step adds only what it says of them.
+      const says = list !== undefined || item.remark !== undefined || under !== undefined;
+      if (!named && dock === null && list === undefined) return null;
       const docked =
-        dock === null || list === undefined ? null : (
+        dock === null || !says ? null : (
           <WorkSheetDocked dock={dock}>
             {list}
             <StepRemark remark={item.remark} />
             {under === undefined ? null : <div className="min-w-0 basis-full">{under}</div>}
           </WorkSheetDocked>
         );
-      if (docked !== null && !named && needs === undefined) return docked;
+      // Its row stands from before it was theirs until it is done, so nothing under the steps moves.
+      if (dock !== null && !named && needs === undefined)
+        return (
+          <li
+            aria-current={current ? "step" : undefined}
+            className={stepClass}
+            data-process-mark="yours"
+          >
+            <span className={markClass}>
+              <ReaderMark person={item.person} small={flat} />
+            </span>
+            <span className={LINE_WORDS}>
+              <span className="text-body font-medium">{item.act}</span>
+              <Text render={<span />} variant="remark">
+                {item.title}
+              </Text>
+            </span>
+            {docked}
+          </li>
+        );
       const theirs =
         needs === undefined && (list === undefined || docked !== null) ? null : (
           <>

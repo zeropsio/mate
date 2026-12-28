@@ -159,6 +159,7 @@ export function CrewChangeSheet({
           <ChangeCardExpanded
             facts={change.facts}
             note={who}
+            leads={crew.leads}
             number={change.number}
             onPress={change.onPress}
             process={change.process}

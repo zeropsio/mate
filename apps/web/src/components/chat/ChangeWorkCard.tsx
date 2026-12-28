@@ -37,7 +37,7 @@ import { workTitleOf } from "@t3tools/client-runtime/zerops/work/workTitle";
 import { changeUrl } from "@t3tools/shared/hqChanges";
 import { useNavigate } from "@tanstack/react-router";
 import { Atom } from "effect/reactivity";
-import { useContext, useMemo, useState } from "react";
+import { type ReactNode, use, useContext, useMemo, useRef, useState } from "react";
 
 import { useCopyToClipboard } from "../../hooks/useCopyToClipboard";
 import { formatDayAwareTimestamp } from "../../timestampFormat";
@@ -63,7 +63,14 @@ import {
 } from "../zerops/gitMirror.logic";
 import { projectRepositories } from "@t3tools/client-runtime/data/projections/project";
 import { UNREAD_REPOSITORIES } from "~/zerops/projectDoor";
-import { ChangeCard, ChangeCardActing, EndedChangeCard } from "../zerops/process/ChangeCard";
+import {
+  CHANGE_CARD_STEP_MS,
+  ChangeCard,
+  ChangeCardActing,
+  EndedChangeCard,
+} from "../zerops/process/ChangeCard";
+import { TimelineRowKeyCtx } from "./keptOpens";
+import { RowHeightStepsCtx, useRowHeightSteps } from "./useRowHeightSteps";
 import type { PressStanding } from "../zerops/process/PathPresses";
 import { useChangeReviewRead } from "~/zerops/useChangeSheet";
 import type { ResultRow } from "./runResult.logic";
@@ -142,9 +149,10 @@ export function ChangeWorkCard({
   // Dropped, or carried by another's landing, it keeps its place as the ended row: the
   // conversation says once where it went, and the row opens the change its work is in.
   const { ended } = change;
+  const cardId = changeCardId({ groupId: link.appId, number: link.number });
   if (ended !== undefined || card === null)
     return (
-      <SightedCard cardId={changeCardId({ groupId: link.appId, number: link.number })}>
+      <SteppedCard cardId={cardId}>
         <EndedChangeCard
           number={link.number}
           onOpen={(from) =>
@@ -158,12 +166,12 @@ export function ChangeWorkCard({
           title={title}
           word={ended?.word ?? change.status.word}
         />
-      </SightedCard>
+      </SteppedCard>
     );
   // Merged and live, the card folds to its chapter break (product.md, Work card).
   if (card.process.at === "live")
     return (
-      <SightedCard cardId={changeCardId({ groupId: link.appId, number: link.number })}>
+      <SteppedCard cardId={cardId}>
         <MergedLiveLine
           number={link.number}
           onOpen={() => openReview(targetOf(change))}
@@ -173,7 +181,7 @@ export function ChangeWorkCard({
           again={card.process.live?.again}
           tag={card.process.live?.tag}
         />
-      </SightedCard>
+      </SteppedCard>
     );
   const props = { card, change, mateProjectId, reader };
   // Its presses act through the Zerops session; outside one (a harness) they open its sheet.
@@ -184,12 +192,32 @@ export function ChangeWorkCard({
       session={session !== null}
     />
   );
-  if (folded) return drawn;
-  return (
-    <SightedCard cardId={changeCardId({ groupId: link.appId, number: link.number })}>
-      {drawn}
-    </SightedCard>
+  return <SteppedCard cardId={folded ? undefined : cardId}>{drawn}</SteppedCard>;
+}
+
+/**
+ * The one box its card, its ended row and its chapter break stand in: in a conversation's row one
+ * leaves for the other as a step of its height with the list, never cut in a frame.
+ */
+function SteppedCard({
+  cardId,
+  children,
+}: {
+  /** What a Needs you row finds it by; none in an older chapter. */
+  readonly cardId: string | undefined;
+  readonly children: ReactNode;
+}) {
+  const boxRef = useRef<HTMLDivElement>(null);
+  const steps = use(TimelineRowKeyCtx) !== null && !use(RowHeightStepsCtx);
+  useRowHeightSteps(boxRef, steps, CHANGE_CARD_STEP_MS);
+  const box = steps ? (
+    <div ref={boxRef}>
+      <RowHeightStepsCtx value={true}>{children}</RowHeightStepsCtx>
+    </div>
+  ) : (
+    children
   );
+  return cardId === undefined ? box : <SightedCard cardId={cardId}>{box}</SightedCard>;
 }
 
 interface CardProps {

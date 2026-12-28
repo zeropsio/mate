@@ -319,7 +319,7 @@ export function CardPresses({
 }
 
 /** Why its presses are held, beside them: its mark turns until they can be sent. */
-function HeldNote({ why }: { readonly why: string }) {
+export function HeldNote({ why }: { readonly why: string }) {
   return (
     <Text
       className="ms-2 flex min-w-0 items-center gap-1.5 @max-md:ms-0 @max-md:basis-full"

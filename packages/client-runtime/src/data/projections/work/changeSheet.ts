@@ -149,6 +149,8 @@ export interface ChangeSheetAsk {
   readonly moved: boolean;
   /** Its Merge is on its way to HQ. */
   readonly merging: boolean;
+  /** Its card's presses stand at its foot in every step; on its own page they stand on their step. */
+  readonly footed?: boolean | undefined;
   /** How long its Mate's run worked to build it, where the conversation that opened it knows. */
   readonly builtMs: number | undefined;
 }
@@ -307,7 +309,8 @@ export function changeSheetOf(
     // A sheet that moved says only that: the notes are of the standing it no longer names.
     notes: ask.moved ? [] : words.notes,
     stage: ask.moved ? undefined : words.stage,
-    speaks: unmapped || (!ask.moved && words.speaks),
+    // Its Merge's own step says that HQ still compares it with main.
+    speaks: unmapped || (!ask.moved && words.speaks && step.cell !== "C3-judging"),
     // A hold step says the standing's own word and whom it waits on ("No longer builds on main",
     // "Not on the Preview yet", a clash, GitHub's lost connection), so under the steps stands only
     // why.
@@ -320,7 +323,7 @@ export function changeSheetOf(
     footPresses: sheetFootPresses(writes, {
       unmapped,
       steps,
-      ...(process === undefined ? {} : { sendsBack: sheetSendsBack(process, reader) }),
+      ...(process === undefined ? {} : { sendsBack: sheetSendsBack(process, reader, ask.footed) }),
     }),
     /** What its path says of the changes it was built on or clashes with, each once. */
     // Held, it is part of the Draft that holds it: HQ's `heldBy` on this record, or the fold's for

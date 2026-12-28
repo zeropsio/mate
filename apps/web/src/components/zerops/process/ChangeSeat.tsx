@@ -128,6 +128,7 @@ export function ChangeSeat({
   nowMs,
   onPress,
   onHover,
+  docked = false,
   children,
 }: {
   readonly model: ChangeCardModel;
@@ -144,8 +145,10 @@ export function ChangeSeat({
   readonly nowMs: number | undefined;
   readonly onPress: (press: CardPress) => void;
   readonly onHover: (press: CardPress | undefined) => void;
+  /** At its sheet's foot: nothing stands beside it, so it takes its own width sooner. */
+  readonly docked?: boolean | undefined;
   /** What stands beside the presses on a wide card (`CardWords`). */
-  readonly children: ReactNode;
+  readonly children?: ReactNode;
 }) {
   const { press } = model;
   const turning = press !== undefined && "running" in press ? press.running : undefined;
@@ -180,7 +183,12 @@ export function ChangeSeat({
   const asks = ask !== undefined && model.reply === "free" && turning === undefined && !pressing;
   return (
     <div className="flex min-w-0 items-center" data-change-seat="">
-      <span className="flex min-w-0 flex-1 items-center @2xl:w-52 @2xl:flex-none">
+      <span
+        className={cn(
+          "flex min-w-0 flex-1 items-center",
+          docked ? "@md:w-52 @md:flex-none" : "@2xl:w-52 @2xl:flex-none",
+        )}
+      >
         <PressTip does={turning === undefined && run === undefined ? lead?.does : undefined}>
           <Button
             aria-disabled={(lead !== undefined && heldPress(lead)) || undefined}
@@ -256,12 +264,12 @@ export function ChangeSeat({
           </Menu>
         </SeatEnd>
       </span>
-      <SeatEnd open={open && model.reply !== undefined} width="w-28 pointer-coarse:w-32">
+      <SeatEnd open={open && model.reply !== undefined} width="w-28 pointer-coarse:w-32 phone:w-34">
         <PressTip does={ask?.does}>
           <Button
             aria-disabled={(ask !== undefined && heldPress(ask)) || undefined}
             aria-label={PROCESS_PRESS_WORDS.askToChangeDraft(mate).label}
-            className="w-26 shrink-0 pointer-coarse:w-30"
+            className="w-26 shrink-0 pointer-coarse:w-30 phone:w-32"
             disabled={!asks || (ask !== undefined && waitsPress(ask))}
             onClick={() => {
               if (ask !== undefined) onPress(ask);

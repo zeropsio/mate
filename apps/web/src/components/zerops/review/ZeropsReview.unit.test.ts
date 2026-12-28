@@ -905,6 +905,7 @@ it("RV49: Under a change sheet's steps stands each of HQ's offers no step draws:
     kind: "person",
     key: "accept",
     title: "Accept",
+    act: "Accept",
     person: { id: "dana", name: "Dana" },
     tone: "attention",
     presses: [],

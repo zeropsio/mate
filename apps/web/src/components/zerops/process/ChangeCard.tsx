@@ -32,6 +32,7 @@ import {
   CHANGE_CARD_WORDS,
   cardRun,
   changeCard,
+  footCard,
   LINE_HOLDS,
   type CardFacts,
   type CardPress,
@@ -89,7 +90,10 @@ import { Text } from "~/components/ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger, TooltipWhole } from "~/components/ui/tooltip";
 import { prefersReducedMotion } from "~/lib/reducedMotion";
 import { cn } from "~/lib/utils";
-import type { ChangeCardLinks } from "@t3tools/client-runtime/zerops/changeSites";
+import {
+  CHANGE_SITES_WORDS,
+  type ChangeCardLinks,
+} from "@t3tools/client-runtime/zerops/changeSites";
 import { ChangeSiteTiles } from "../addresses/ChangeSiteTiles";
 import { ON_CANVAS_WORD, OnCanvasPress, useOnCanvas } from "../designs/review/ChangeOnCanvas";
 import {
@@ -112,8 +116,16 @@ import {
 } from "../../ask/CrewWorker";
 import { AskPeople, type AskPeopleWords } from "../AskPeople";
 import { MateFace, PersonAvatar } from "../primitives";
+import { useWorkSheetDock, WorkSheetDocked } from "../review/workSheetDock";
 import { CardWords, ChangeSeat, type PressSaid, StopName } from "./ChangeSeat";
-import { CardPresses, type DrawnPress, heldWhy, type PressStanding, PressTip } from "./PathPresses";
+import {
+  CardPresses,
+  type DrawnPress,
+  HeldNote,
+  heldWhy,
+  type PressStanding,
+  PressTip,
+} from "./PathPresses";
 import { QuotedRequest, type QuotedRequestPictures } from "./QuotedRequest";
 import { StopAtWork, type StopWorker } from "./StopAtWork";
 import { namesGo, type TrackSize, WorkTrack } from "./WorkTrack";
@@ -1064,6 +1076,47 @@ const drawnLinks = ({ links }: ChangeCardModel): DrawnLinks | undefined =>
   links === undefined || links === "reading" || links.parts.length === 0 ? undefined : links;
 
 /**
+ * Merged, its copies answer no more and main does not run it yet: where it last ran, its parts in
+ * their places with nothing to open, until main runs them.
+ */
+const builtOnMain = (
+  { links }: ChangeCardModel,
+  last: DrawnLinks | undefined,
+): DrawnLinks | undefined =>
+  last === undefined ||
+  links === undefined ||
+  links === "reading" ||
+  links.main !== "building" ||
+  links.parts.length > 0
+    ? undefined
+    : {
+        ...links,
+        parts: last.parts.map(({ key, name, changed }) => ({
+          key,
+          name,
+          changed,
+          mark: "busy" as const,
+          words: CHANGE_SITES_WORDS.building,
+        })),
+      };
+
+/**
+ * Where its card and its sheet say it runs: `links`, what stands now, its last parts in their places
+ * while main builds them; `last`, what stood last, for a row that leaves.
+ */
+function useWhereItRuns(model: ChangeCardModel): {
+  readonly links: DrawnLinks | undefined;
+  readonly last: DrawnLinks | undefined;
+} {
+  const drawn = drawnLinks(model);
+  const [ran, setRan] = useState(drawn);
+  if (drawn !== undefined && drawn !== ran) setRan(drawn);
+  const builds = useMemo(() => builtOnMain(model, ran), [model, ran]);
+  const links = drawn ?? builds;
+  return { links, last: links ?? ran };
+}
+
+/**
  * Where a change runs, as its card and its sheet both draw it: its tiles, its front door first, then
  * the parts it changed, what it runs beside folded behind +N; at the row's end the one press that
  * stands the change's pages on the canvas (`OnCanvasPress`), where its host offers it.
@@ -1198,10 +1251,8 @@ function OpenCard({
     </CrewTurn>
   );
   // Where it last ran stands while its row leaves; while its tiles are read, their row's room.
-  const links = drawnLinks(model);
+  const { links, last: place } = useWhereItRuns(model);
   const reading = model.links === "reading";
-  const [place, setPlace] = useState(links);
-  if (links !== undefined && links !== place) setPlace(links);
   const seated = !leads && (model.press !== undefined || presses.length > 0);
   // Too long for the card's one line, an answer stands whole under its presses.
   const longAnswer = !leads && pressSaid !== undefined && pressSaid.line.length > LINE_HOLDS;
@@ -1609,6 +1660,7 @@ export function ChangeCardExpanded({
   note,
   onPress,
   asksMerge = false,
+  leads = false,
   steps,
 }: {
   readonly process: WorkProcess;
@@ -1623,20 +1675,24 @@ export function ChangeCardExpanded({
   readonly note?: ReactNode;
   /** It opens on the list of whom to ask for its merge. */
   readonly asksMerge?: boolean | undefined;
+  /** Its crew leads, as it does while its run is on: the crew's own presses stand in the sheet, never the change's. */
+  readonly leads?: boolean | undefined;
   readonly onPress: (press: CardPress) => void;
   readonly steps: (run: ChangeCardRun | undefined, presses: ReactNode | null) => ReactNode;
 }) {
   const model = useChangeCard(process, reader, facts);
   const tips = usePhaseTips(process, model, model.stop, facts, number);
-  const links = drawnLinks(model);
+  const { links } = useWhereItRuns(model);
   // The press hovered or focused: the arrow and the band say where it takes the card.
   const [hovered, setHovered] = useState<CardPress | undefined>(undefined);
   const list = useMergeAskList(model.mergeAsking, onPress, asksMerge);
   const listed = list.order !== null;
   const mate = (process.part?.builder ?? process.mate).name;
   const offered = seatPresses(model, mate, number, listed);
+  const dock = useWorkSheetDock();
+  const crewLeads = leads || process.crew?.run !== undefined;
   const presses =
-    offered.length === 0 && !listed ? null : (
+    dock !== null || (offered.length === 0 && !listed) ? null : (
       <>
         {offered.length === 0 ? null : (
           <CardPresses
@@ -1677,7 +1733,89 @@ export function ChangeCardExpanded({
         <TilePlaces />
       ) : null}
       {note}
+      {/* Before its steps, which add to the foot what their step says of its press. */}
+      {dock === null || crewLeads || model.press === undefined ? null : (
+        <WorkSheetDocked dock={dock}>
+          <SheetSeat
+            list={list}
+            mate={mate}
+            model={model}
+            number={number}
+            onHover={setHovered}
+            presses={offered}
+            pressing={pressing}
+            standingOf={standingOf}
+          />
+        </WorkSheetDocked>
+      )}
       <div className="min-w-0 pt-4">{steps(cardRun(model), presses)}</div>
     </>
+  );
+}
+
+/**
+ * The card's one seat (`ChangeSeat`) at its sheet's foot, from the first request until the work is
+ * live: what was just pressed runs on it and the next step's press takes its place, so the foot
+ * never goes and comes back; it goes once, for a reader whose release it is not. A check that runs
+ * is said by its step above: the press it holds stands dimmed meanwhile. Under it, why its presses
+ * are held, and whom to ask for the merge.
+ */
+function SheetSeat({
+  model,
+  mate,
+  number,
+  presses,
+  list,
+  pressing,
+  standingOf,
+  onHover,
+}: {
+  readonly model: ChangeCardModel;
+  readonly mate: string;
+  readonly number: number | undefined;
+  readonly presses: ReadonlyArray<DrawnPress>;
+  readonly list: MergeAskList;
+  readonly pressing: boolean;
+  readonly standingOf: ((act: ProcessAct) => PressStanding) | undefined;
+  readonly onHover: (press: CardPress | undefined) => void;
+}) {
+  const foot = useMemo(() => footCard(model), [model]);
+  const why = heldWhy(presses, standingOf);
+  const takeBack = presses.find(({ act }) => act === "take-back-ask");
+  return (
+    <div className="grid min-w-0 flex-1 gap-2">
+      <ChangeSeat
+        ask={askPress(mate, model.stop, number)}
+        docked
+        mate={mate}
+        model={foot}
+        nowMs={undefined}
+        onHover={onHover}
+        onPress={list.press}
+        open
+        presses={presses.filter(({ act }) => act !== "ask-to-change" && act !== "take-back-ask")}
+        pressing={pressing}
+        standingOf={standingOf}
+      />
+      {why === undefined ? null : <HeldNote why={why} />}
+      {takeBack === undefined ? null : (
+        <span className="-ms-2.5 flex phone:-ms-3.5">
+          <Button
+            disabled={pressing}
+            onClick={() => list.press(takeBack)}
+            size="sm"
+            variant="ghost-muted"
+          >
+            {takeBack.label}
+          </Button>
+        </span>
+      )}
+      <MergeAskPeople
+        ask={model.mergeAsking}
+        list={list}
+        pressing={pressing}
+        standingOf={standingOf}
+      />
+    </div>
   );
 }

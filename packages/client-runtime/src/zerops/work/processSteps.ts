@@ -33,6 +33,7 @@ import {
   type SetupMerged,
   type NamingWords,
   type WorkCellId,
+  workPhaseLine,
 } from "../phaseWords.ts";
 
 /* ------------------------------------------------------------ input */
@@ -244,6 +245,8 @@ type WorkMoment =
       readonly changing?: true | undefined;
       /** Its Accept was just pressed here: Accept runs in place until HQ's record moves. */
       readonly accepting?: true | undefined;
+      /** Merge now, unchecked, was pressed: its merge runs in place, no Accept said on the way. */
+      readonly merging?: true | undefined;
       /** What its Accept waits on where nothing says its Mate is changing it now. */
       readonly mateWait?: ProcessMateWait | undefined;
       /** An earlier version was accepted, and it changed since. */
@@ -298,6 +301,8 @@ type WorkMoment =
        * Its Check step stands where its hold says, never done.
        */
       readonly checkNotPassed?: true | undefined;
+      /** Accepted to merge unchecked, HQ skipped its check: no Check step stands on its way. */
+      readonly unchecked?: true | undefined;
       readonly merger: ProcessWho;
       /**
        * HQ offers the reader Merge on the version read: the merger's step draws Merge only then,
@@ -827,6 +832,8 @@ export type ProcessStepView =
       readonly kind: "person";
       readonly key: string;
       readonly title: string;
+      /** What the step does, as its row names it before and after it is the reader's: Accept, Merge. */
+      readonly act: string;
       readonly person: ProcessPerson;
       readonly tone: "attention" | "failed";
       readonly cause?: string | undefined;
@@ -1086,7 +1093,10 @@ function personsStep(
   act: string,
   owner: ProcessPerson,
   reader: ProcessReader,
-  block: Omit<StepOf<"person">, "kind" | "key" | "title" | "person" | "tone" | "presses"> & {
+  block: Omit<
+    StepOf<"person">,
+    "kind" | "key" | "title" | "act" | "person" | "tone" | "presses"
+  > & {
     readonly tone?: StepOf<"person">["tone"];
     readonly title?: string | undefined;
     readonly presses?: ReadonlyArray<ProcessPress> | undefined;
@@ -1110,6 +1120,7 @@ function personsStep(
     kind: "person",
     key,
     title,
+    act,
     person: reader.person,
     tone,
     ...rest,
@@ -1443,11 +1454,18 @@ function workSteps(work: WorkProcess, reader: ProcessReader): ReadonlyArray<Proc
       if (work.merging === true)
         return [
           ...head,
-          checked(work.checkParts, work.checkTookMs),
+          ...(work.unchecked === true ? [] : [checked(work.checkParts, work.checkTookMs)]),
           step("merge", "running", PROCESS_STEP.merging, {
             actor: mergerActor(work.merger, work.mate, reader),
             ...order,
           }),
+        ];
+      // HQ compares it with a main that moved, a moment before its Merge: said on the step it holds.
+      if (work.step.cell === "C3-judging")
+        return [
+          ...head,
+          checked(work.checkParts, work.checkTookMs),
+          step("merge", "waiting", merge.label, { remark: workPhaseLine(work.step) }),
         ];
       return [...head, checked(work.checkParts, work.checkTookMs), mergerStep(work, reader, order)];
     }
@@ -1825,6 +1843,7 @@ function releaseStepViews(
           kind: "person",
           key: fact.name,
           title: act,
+          act,
           person: reader.person,
           tone: "failed",
           cause: release.cause,
@@ -1937,6 +1956,7 @@ function putLiveSteps(run: PutLiveProcess, reader: ProcessReader): ReadonlyArray
             kind: "person",
             key: fact.name,
             title: act,
+            act,
             person: reader.person,
             tone: "failed",
             cause: run.cause,

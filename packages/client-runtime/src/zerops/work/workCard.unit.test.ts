@@ -14,6 +14,7 @@ import {
 } from "./processSteps.ts";
 import { draftOfCopy, type MateWorkLine } from "../mateWork.ts";
 import {
+  cutoverPreviewBuild,
   cutoverChangeLiterals,
   failedDraftTold,
   navigationStandingLiteral,
@@ -2383,7 +2384,7 @@ it("WSA-NEXTRELEASE: A merged change's card says the release it goes live in wit
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/work/workCard.ts | release.tag == null ? { state: "ready" } : { tag: release.tag, state: "ready" }; → { state: "ready" };
+// witness: packages/client-runtime/src/zerops/work/workCard.ts | release.tag == null ? undefined : { tag: release.tag, state: "ready" }; → { state: "ready" };
 it("WSA-NAMEDBYSLIDE: A merged change's way out names the release that carries it by the version its slide makes while it is only offered, as the Board's Merged lane and the release's sheet do, and says it goes out in its version once it is in flight; breaks: the change says In the next release while the Board and the sheet say Release v0.1.5", () => {
   const goesOut = (inFlight: string | null) => {
     const process = workMoment(
@@ -2827,7 +2828,7 @@ it("WSA-CLASHDRAFT: A handed-over Draft that clashes with main, while HQ's next 
   });
 });
 
-// witness: packages/client-runtime/src/zerops/work/changeNow.ts | if ((work.at === "checked" || work.at === "setup") && work.merging === true) → if ((work.at === "checked" || work.at === "setup") && work.merging !== true)
+// witness: packages/client-runtime/src/zerops/work/changeNow.ts | if (work.at !== "checking" && work.merging === true) → if (work.at !== "checking" && work.merging !== true)
 it("WSA-SEAT: The stop's press stands only where it is the reader's to press: lit where HQ asks them, none beside the words naming whom it waits for or while GitHub holds it, and running in place, its working word Merging…, while it merges; breaks: a dimmed press leads a card on which the reader has nothing to press", () => {
   const seen = (answer: Parameters<typeof cardFrom>[0], userId: "dana" | "sam") => {
     const { running, presses, says } = cardFrom(answer, userId);
@@ -3312,15 +3313,172 @@ it("WSA-MERGEDWHO: A merged change says on In main who merged it: the person who
   ]).toEqual(["You", "GitHub", undefined]);
 });
 
-// witness: packages/client-runtime/src/zerops/work/workCard.ts | ? { ...process, accepting: true } → ? process
-it("WSA-ACCEPTING: A Draft one of whose Accepts was just pressed (Accept, Accept and merge, Merge now, unchecked) says Accepting… in its press's seat at once, running in place until HQ's record moves it on, as Merge does; breaks: the card reads Needs you with Accept greyed for seconds after the press", () => {
+// witness: packages/client-runtime/src/zerops/work/workCard.ts | return { ...process, accepting: true }; → return process;
+it("WSA-ACCEPTING: A Draft one of whose Accepts was just pressed says so in its press's seat at once, running in place until HQ's record moves it on: Accepting… for Accept and for Accept and merge, Merging… for Merge now, unchecked; breaks: the card reads Needs you with Accept greyed for seconds after the press, or says Accepting, then Merge, then Merging for one press", () => {
   const seat = (press: string | undefined) =>
     cardSeen(acceptPressed(draft, press), reader(dana)).running;
   expect([seat("accept"), seat("accept-merge"), seat("force-merge"), seat(undefined)]).toEqual([
     "Accepting…",
     "Accepting…",
-    "Accepting…",
+    "Merging…",
     undefined,
+  ]);
+});
+
+/** A change merged a moment ago, HQ standing it with the next release as `release` says. */
+const mergedNow = (release: "carried" | "pending" | "not-carried", over: object = {}) => {
+  const process = workMoment(
+    { mate: lark, owner: dana },
+    {
+      number: 23,
+      step: hq("merged"),
+      mergedAt: "2026-12-06T15:19:00Z",
+      record: { work: { stands: { stage: false, release } } },
+      check: [],
+      merger: { kind: "person", person: dana },
+      nextRelease: { release: { tag: "v0.1.5", inFlight: null, reason: null, carries: null } },
+      ...over,
+    },
+  );
+  if (process === null || process.at !== "merged") throw new Error("no merged moment");
+  return process;
+};
+
+// witness: packages/client-runtime/src/zerops/work/changeCard.ts | return releaseUnread(work) && gateUnsaid(gate) ? { held: REVIEW_RELEASE } : undefined; → return undefined;
+it("WSA-SEATSTAYS: Merged, a change's card holds its release's press while HQ reads what that release carries, dimmed until HQ says whose it is; once HQ has said, the reader has a live press or none; breaks: the press goes as the merge lands and comes back a moment later, so everything under it jumps twice, or a press nobody here can make stands dimmed for good", () => {
+  const ada = { id: "ada", name: "Ada K.", you: false };
+  const seat = (
+    releaseGate: MergedGateState | undefined,
+    over: object = {},
+    release: "carried" | "pending" | "not-carried" = "pending",
+  ) => {
+    const card = cardSeen(
+      mergedNow(release, over),
+      reader(dana),
+      releaseGate === undefined ? {} : { releaseGate },
+    );
+    return card.held ?? card.presses.map(({ label }) => `[${label}]`).join(" ");
+  };
+  expect({
+    unread: seat(undefined),
+    offerBefore: seat(undefined, {
+      nextRelease: { release: { tag: null, inFlight: null, reason: null, carries: null } },
+    }),
+    reading: seat({ g: "reading", runs: "v0.1.4", yours: true }),
+    readingTheirs: seat({ g: "reading", runs: "v0.1.4", yours: false }),
+    before: seat({ g: "released", version: "v0.1.4", count: 1, at: null }),
+    nothing: seat({ g: "nothing", runs: "v0.1.4" }),
+    ready: seat(readyGate(1, "v0.1.5")),
+    theirs: seat({ g: "noRelease", count: 1, runs: "v0.1.4", says: null, releasers: [ada] }),
+    noReleaser: seat({ g: "noReleaser", count: 1, runs: "v0.1.4" }),
+    hidden: seat({ g: "hidden", count: 1 }),
+    saidNotCarried: seat({ g: "nothing", runs: "v0.1.4" }, {}, "not-carried"),
+    saidNoGate: seat(undefined, {}, "carried"),
+    noOffer: seat(undefined, { nextRelease: undefined }),
+    outside: seat({ g: "outside" }),
+    design: seat(undefined, { design: true }),
+  }).toEqual({
+    unread: "Review release…",
+    offerBefore: "Review release…",
+    reading: "[Review release…]",
+    readingTheirs: "",
+    before: "Review release…",
+    nothing: "Review release…",
+    ready: "[Review release…]",
+    theirs: "",
+    noReleaser: "",
+    hidden: "",
+    saidNotCarried: "",
+    saidNoGate: "",
+    noOffer: "",
+    outside: "",
+    design: "",
+  });
+});
+
+// witness: packages/client-runtime/src/zerops/work/workCard.ts | if (release.inFlight == null) return stands === "pending" ? "unread" : false; → if (release.inFlight == null) return false;
+it("WSA-RELEASESTEP: Merged, a change's sheet holds the step of its release from the merge on, naming no version until HQ has read what that release carries; breaks: the step arrives a moment after the merge and pushes the description and the files down", () => {
+  const last = (release: "carried" | "pending" | "not-carried") => {
+    const step = processSteps(mergedNow(release), reader(dana), { sheet: true }).steps.at(-1);
+    return step?.kind === "link" ? step.title : step?.key;
+  };
+  expect([last("pending"), last("carried"), last("not-carried")]).toEqual([
+    "Not live yet",
+    "In v0.1.5",
+    "in-main",
+  ]);
+});
+
+// witness: packages/client-runtime/src/zerops/work/changeWork.ts | (change.may?.includes("not-now") === true && change.standing?.change?.kind === "mergeable"), → false,
+it("WSA-MERGESITSELF: A change HQ merges by itself, unchecked or accepted to merge and checked, says Merging… until it lands, with no Merge and no ask beside it; breaks: a live Merge shows for a second before the change merges alone, and a press on it is refused", () => {
+  const seat = (standing: object, may: ReadonlyArray<string>, next: object) => {
+    const change = {
+      ...navigationStandingLiteral(15, "Opening hours", {
+        standing,
+        may,
+        asks: false,
+        next,
+      } as never),
+      authorUserId: "dana",
+    };
+    const named = { userId: "dana", person: () => "Dana", mateName: "Lark" };
+    const { process } = changeWorkProcess(
+      change as never,
+      {
+        step: changeWorkStep(change as never, named as never),
+        people: changeWorkPeople(
+          change as never,
+          { accept: false, merge: may.includes("merge"), waits: false },
+          named,
+        ),
+        // What a surface draws of HQ's offers never holds its “not now”.
+        presses: may.filter((press) => press !== "not-now") as never,
+      },
+      { ...named, mate: lark },
+    );
+    if (process === null) throw new Error("no moment");
+    const { running, held, presses, reply } = cardSeen(process, reader(dana));
+    return [running ?? held ?? presses.map(({ label }) => label), reply];
+  };
+  const mergeable = { draft: null, change: { kind: "mergeable" } };
+  const merges = { who: ["dana"], move: "merge" };
+  expect({
+    unchecked: seat({ draft: null, change: null }, ["review", "not-now"], {
+      who: null,
+      move: "wait-merge",
+    }),
+    checked: seat(mergeable, ["review", "merge", "not-now", "send-back"], merges),
+    asked: seat(mergeable, ["review", "merge", "send-back"], merges),
+  }).toEqual({
+    unchecked: ["Merging…", false],
+    checked: ["Merging…", false],
+    asked: [["Merge"], true],
+  });
+});
+
+// witness: packages/client-runtime/src/zerops/work/processSteps.ts | ...(work.unchecked === true ? [] : [checked(work.checkParts, work.checkTookMs)]), → checked(work.checkParts, work.checkTookMs),
+it("WSA-UNCHECKED: A change merged unchecked draws no Check step while it merges, as once it has merged, and a checked one keeps its; breaks: a passed check nobody ran shows for the seconds of the merge, and the sheet grows a row and loses it again", () => {
+  const steps = (state: "skipped" | "passed") => {
+    const previewBuild = { ...cutoverPreviewBuild, state, steps: [] } as never;
+    const process = workMoment(
+      { mate: lark, owner: dana },
+      {
+        number: 23,
+        step: { ...hq("checked"), cell: "C11" },
+        record: {
+          standing: { draft: null, change: { kind: "merging" } },
+          previewBuild,
+        },
+        check: previewCheck(previewBuild),
+        merger: { kind: "person", person: dana },
+      },
+    );
+    if (process === null) throw new Error("no moment");
+    return processSteps(process, reader(dana), { sheet: true }).steps.map(({ key }) => key);
+  };
+  expect([steps("skipped"), steps("passed")]).toEqual([
+    ["accepted", "merge"],
+    ["accepted", "check", "merge"],
   ]);
 });
 
@@ -3348,7 +3506,7 @@ it("WSA-PENDINGCARRIES: A merged change reads the release in flight as its own w
   expect(card(["c:26"])[0]).not.toBe("running");
 });
 
-// witness: packages/client-runtime/src/zerops/work/changeCard.ts | label: "Review release…" } → label: "Release" }
+// witness: packages/client-runtime/src/zerops/work/changeCard.ts | const REVIEW_RELEASE = "Review release…"; → const REVIEW_RELEASE = "Release";
 it("WSA-RELEASEVERB: A merged change's card names its way out by what the press opens: Review release… where Production stands, Put live… for the first release; breaks: the card's press says Release and only opens the release's sheet, or offers the first release by another verb than the Release card's Put live", () => {
   const presses = (noProduction: boolean) => {
     const process = workMoment(

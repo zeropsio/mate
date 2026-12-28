@@ -310,7 +310,11 @@ export function changeWorkProcess(
         }
       : {}),
     mergeSays: local.mergeSays,
-    merging: local.merging,
+    // Accepted to merge and checked, HQ merges it by itself: nobody's Merge stands on the way
+    // (its `not-now` is offered only while that merge is due).
+    merging:
+      local.merging === true ||
+      (change.may?.includes("not-now") === true && change.standing?.change?.kind === "mergeable"),
     mergedAt: change.mergedAt,
     ...mergedWhoOf(change, reader),
     ...mainChecksOf(change),

@@ -74,7 +74,8 @@ A UI change that departs from a line of this guide edits that line in the same c
   adds a row. One press keeps one seat and says on itself what happens: dimmed while it is nobody's to press, turning
   once pressed, then its check or its release with the steps, the clock and the line on it, never on a row beside it.
   What only runs stands flat, with no edge to press. **Ask to change** keeps its place beside it, quiet, held while it
-  cannot be pressed. What else there is to know is one line: after the presses, or on a narrow card after its path's
+  cannot be pressed. Merged, a reader who cannot release has no press: the row folds once and never comes dimmed for
+  good. What else there is to know is one line: after the presses, or on a narrow card after its path's
   marks, which stand there without their names. It is cut before it wraps; only somebody else's words for what is
   wrong (GitHub's, a check's) and a title take a line more. A narrow card's fold and canvas are in its ···. After the
   tiles of a wide one a quiet sentence says how long their address lasts, in the room the row leaves.

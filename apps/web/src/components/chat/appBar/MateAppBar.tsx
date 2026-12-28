@@ -118,7 +118,7 @@ import {
 } from "./AppBarPopovers";
 import { CrewRestingTask } from "~/components/zerops/crew/CrewRestingTask";
 import { CrewsCard } from "./CrewsCard";
-import { useMergedGate, useProjectName } from "~/zerops/projectDoor";
+import { useStandingGate, useProjectName } from "~/zerops/projectDoor";
 import { ZeropsChangeReview } from "~/components/zerops/review/ZeropsChangeReview";
 import { MateMainPreviewPop } from "~/components/zerops/place/SitesPopovers";
 import { noticeDoor } from "~/lib/notices";
@@ -382,7 +382,7 @@ function useProjectParts(groupId: string | null) {
   const navigate = useNavigate();
   const { tasks, openWork, landedWork, asks, marks, unread } = useProjectTaskReads(groupId);
   // The pill's Release segment is the Merged gate's word (`mergedGateView`), as the Board's gate.
-  const gate = useMergedGate(groupId ?? "");
+  const gate = useStandingGate(groupId ?? "");
   const nowMs = useNowMs(false);
   const clock = useHourClock();
   const gateView = mergedGateView(gate, nowMs, clock);

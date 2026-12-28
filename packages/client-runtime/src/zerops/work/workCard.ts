@@ -632,7 +632,7 @@ export interface WorkChangeFacts {
   readonly releases?: ChangeReleaseHistory | undefined;
   /** What stops it short of its merge, as HQ says it (`workHold`). */
   readonly hold?: ProcessHold | undefined;
-  /** This tab pressed its Merge; HQ's own merging standing is read from the record. */
+  /** This tab pressed its Merge, or it merges by itself now; HQ's own merging standing is read from the record. */
   readonly merging?: boolean | undefined;
   /** The Accepts HQ offers the reader on its Draft (`draftAccepts`), where its host read them. */
   readonly accepts?: ReadonlyArray<ProcessAccept> | undefined;
@@ -727,7 +727,11 @@ export function workMoment(frame: WorkFrame, change: WorkChangeFacts): WorkProce
   // Newer work HQ still calls checked is its Mate's repair under the Accept HQ keeps for it: it
   // stays where HQ says, and the check of the version before is no longer its check.
   const repairing = change.step.state === "checked" && newerWork && !newerDraft && !accepting;
-  const merging = change.merging === true || record.standing?.change?.kind === "merging";
+  // Its merge is HQ's to make now: under way, or due by itself (C11, before HQ claims it).
+  const merging =
+    change.merging === true ||
+    record.standing?.change?.kind === "merging" ||
+    change.step.cell === "C11";
   // An Accept and merge (or Update and merge) whose build runs: the person chose its merge, and
   // its Stop is the way back.
   const mergeFollows = change.step.cell === "C2";
@@ -880,6 +884,7 @@ export function workMoment(frame: WorkFrame, change: WorkChangeFacts): WorkProce
         repairing
           ? { checkNotPassed: true }
           : {}),
+        ...(record.previewBuild?.state === "skipped" ? { unchecked: true } : {}),
         merger: change.merger,
         mergeSays: change.mergeSays,
         ...(change.repoMerges === undefined ? {} : { repoMerges: change.repoMerges }),
@@ -952,15 +957,23 @@ export function workMoment(frame: WorkFrame, change: WorkChangeFacts): WorkProce
 }
 
 /**
- * A Draft one of whose Accepts (`draftAccepts`: Accept, Accept and merge, Merge now, unchecked)
- * was just pressed: its Accept runs in place, its working word in its seat, until HQ's record moves
- * it on (§9's Followed act), as `mergePressed`.
+ * A Draft one of whose Accepts (`draftAccepts`) was just pressed: it runs in place, its working word
+ * in its seat, until HQ's record moves it on (§9's Followed act), as `mergePressed`. One that merges
+ * by itself offers no Send back from its press on, as HQ's record then says; Merge now, unchecked,
+ * is its merge from the press on.
  */
 export function acceptPressed(process: WorkProcess, press: string | undefined): WorkProcess {
-  return (press === "accept" || press === "accept-merge" || press === "force-merge") &&
-    process.at === "draft"
-    ? { ...process, accepting: true }
-    : process;
+  if (process.at !== "draft") return process;
+  switch (press) {
+    case "accept":
+      return { ...process, accepting: true };
+    case "accept-merge":
+      return { ...process, accepting: true, maySendBack: undefined };
+    case "force-merge":
+      return { ...process, merging: true, maySendBack: undefined };
+    default:
+      return process;
+  }
 }
 
 /**
@@ -1021,27 +1034,32 @@ function carryingRelease(
     const failed = release?.inFlight;
     return failed == null ? { state: "failed" } : { tag: failed, state: "failed" };
   }
-  if (release == null || (release.tag == null && release.inFlight == null)) return undefined;
-  if (!releaseCarries(work, number, release)) return undefined;
+  if (release == null) return undefined;
+  const carries = releaseCarries(work, number, release);
+  // HQ still reads what the next release carries, as after every merge: one takes it, and which is
+  // said once HQ knows, in the place it holds from the merge on.
+  if (carries === "unread") return { state: "ready" };
+  if (!carries) return undefined;
   const tag = release.inFlight;
-  if (tag == null)
-    return release.tag == null ? { state: "ready" } : { tag: release.tag, state: "ready" };
+  if (tag == null) return release.tag == null ? undefined : { tag: release.tag, state: "ready" };
   return meter == null ? { tag, state: "running" } : { tag, state: "running", ...meter };
 }
 
 /**
  * Whether the next release carries a merged change: HQ stands it carried, or, while a release is in
  * flight, its membership names the change, or names nothing while HQ stands the change pending (a
- * release of all of main, whose members nobody can tell apart, takes every merged change).
+ * release of all of main, whose members nobody can tell apart, takes every merged change); `unread`,
+ * with none in flight, while HQ still reads what the next one carries.
  */
 function releaseCarries(
   work: WorkChangeRecord["work"],
   number: number,
   release: NonNullable<WorkNextRelease["release"]>,
-): boolean {
+): boolean | "unread" {
   const stands = work?.stands?.release;
   if (stands === "carried") return true;
-  if (release.inFlight == null || stands === "not-carried") return false;
+  if (release.inFlight == null) return stands === "pending" ? "unread" : false;
+  if (stands === "not-carried") return false;
   return release.carries == null
     ? stands === "pending"
     : release.carries.includes(changeWorkKey(number));

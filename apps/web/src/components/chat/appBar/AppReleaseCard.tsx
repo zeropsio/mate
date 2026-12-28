@@ -44,7 +44,7 @@ import { Text } from "~/components/ui/text";
 import { useHourClock } from "~/hooks/useHourClock";
 import { placeRowsAtom } from "~/zerops/applicationFlow";
 import { useOpenPutLive } from "~/zerops/placeSheet";
-import { useMergedGate } from "~/zerops/projectDoor";
+import { useStandingGate } from "~/zerops/projectDoor";
 import { useOpenReview, type ReviewTarget } from "~/zerops/review";
 import { RELEASE_SHEET_WORDS } from "~/zerops/releaseSheet.logic";
 import { useNowMs } from "~/zerops/useNowMs";
@@ -364,7 +364,7 @@ export function AppReleaseCard({
     | undefined;
 }) {
   const openPutLive = useOpenPutLive();
-  const gate = useMergedGate(groupId);
+  const gate = useStandingGate(groupId);
   const nowMs = useNowMs(false);
   const clock = useHourClock();
   const { detail, flow } = useReleaseSheetRead(groupId);

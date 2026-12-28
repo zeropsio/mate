@@ -40,6 +40,8 @@ import type {
 } from "@t3tools/client-runtime/zerops/work/processSteps";
 import { DROP_WORK } from "@t3tools/client-runtime/zerops/work/workDrop";
 import { pathStopOf } from "@t3tools/client-runtime/zerops/work/changeCard";
+import type { MergedGateState } from "@t3tools/client-runtime/zerops/work/mergedGate";
+import { acceptPressed } from "@t3tools/client-runtime/zerops/work/workCard";
 import { workTitleOf } from "@t3tools/client-runtime/zerops/work/workTitle";
 import type { ChangeTokenFace } from "@t3tools/client-runtime/zerops/work/changeToken";
 import { Link, useNavigate } from "@tanstack/react-router";
@@ -64,7 +66,7 @@ import { Textarea } from "~/components/ui/textarea";
 import { Toggle, ToggleGroup } from "~/components/ui/toggle-group";
 import { PressWithSentence } from "../PressWithSentence";
 import { useNowMs } from "~/zerops/useNowMs";
-import { useProjectName } from "~/zerops/projectDoor";
+import { useMergedGate, useProjectName } from "~/zerops/projectDoor";
 
 import {
   GitBrowserLink,
@@ -81,6 +83,7 @@ import { ChangeTokenView } from "../ChangeToken";
 import { useChangeTokenFace } from "~/zerops/useChangeTokenFace";
 import { ProcessLine } from "../process/ProcessLine";
 import { WorkCardSheet, WorkSheetAskedBy, type WorkCardSheetProps } from "./WorkSheet";
+import { useWorkSheetDock, WorkSheetDocked } from "./workSheetDock";
 import { CrewBuiltPieces, CrewInDraftNote, CrewTellField } from "../../ask/CrewInDraft";
 import { PullRequestLinks } from "../system/ChangeRow";
 import { ReviewDescription } from "./ReviewDescription";
@@ -233,9 +236,11 @@ function AdmittedChangeReview({
     onCursor,
   });
   const { change } = side;
+  const releaseGate = useMergedGate(change.appId);
   return (
     <ChangeReviewView
       {...props}
+      releaseGate={releaseGate}
       builtMs={target.builtMs}
       comments={side.comments}
       commits={side.commits}
@@ -404,6 +409,8 @@ export interface ChangeReviewViewProps {
   readonly detail?: ChangeSheetDetail | undefined;
   /** What the sheet reads beside its change (`changeSheet`): its Mate, its people, its delivery. */
   readonly sources?: ChangeSheetSources | undefined;
+  /** The way to the application's next release, which its card's foot offers once it is merged. */
+  readonly releaseGate?: MergedGateState | undefined;
   readonly watching?: boolean;
   readonly frame?: ReviewFrame | undefined;
   readonly trail?: ReactNode;
@@ -578,6 +585,9 @@ export function ChangeReviewView({
       ...(sources.mainBuilding === true ? { mainBuilding: true as const } : {}),
       ...(sources.checkUsualMs === undefined ? {} : { checkUsualMs: sources.checkUsualMs }),
       ...(sources.links === undefined ? {} : { links: sources.links }),
+      ...(props.releaseGate === undefined || props.releaseGate.g === "unread"
+        ? {}
+        : { releaseGate: props.releaseGate }),
       ...(detail?.change.lastMerger === undefined ? {} : { lastMerger: detail.change.lastMerger }),
     }),
     [
@@ -588,6 +598,7 @@ export function ChangeReviewView({
       sources.mainBuilding,
       sources.checkUsualMs,
       sources.links,
+      props.releaseGate,
     ],
   );
   const clock = useNowMs(props.now === undefined && detail !== undefined);
@@ -648,8 +659,8 @@ export function ChangeReviewView({
               worker={undefined}
               waits={false}
             />
-            {props.known.shape?.tiles === true ? <div className="h-7" /> : null}
-            <ReadingSteps rows={props.known.shape?.rows} />
+            {props.known.shape?.tiles === true ? <div className="h-7 pointer-coarse:h-9" /> : null}
+            <ReadingSteps foot={props.known.shape?.foot === true} rows={props.known.shape?.rows} />
           </>
         }
         frame={frame === "page" ? "page" : wide ? "wide" : "sheet"}
@@ -753,18 +764,15 @@ export function ChangeReviewView({
     writeRefused: refused !== undefined,
     moved: props.operation?.moved === true,
     merging: props.operation?.pressing === "merge",
+    footed: frame !== "page",
     builtMs: props.builtMs,
   });
-  const {
-    look,
-    words: copy,
-    githubCheck,
-    githubRecovery,
-    mateName,
-    nameOf,
-    hold,
-    process,
-  } = verdict;
+  const { look, words: copy, githubCheck, githubRecovery, mateName, nameOf, hold } = verdict;
+  // An Accept just pressed runs in its place at the sheet's foot, as on its card.
+  const process =
+    verdict.process === undefined
+      ? undefined
+      : acceptPressed(verdict.process, props.operation?.pressing);
   const relations = verdict.relations;
   const { basePresses, firstAccept, writes } = copy;
   // While the check shows its progress under Now, the fold holds none of it.
@@ -1395,24 +1403,33 @@ function AskedBy({
  */
 function ReadingSteps({
   rows = USUAL_ROWS,
+  foot,
 }: {
   /** Its steps as the sheet will draw them, where the page lists the change. */
   readonly rows?: ChangeReadingShape["rows"] | undefined;
+  /** Its press will stand at the sheet's foot (`SheetSeat`): its room stands there meanwhile. */
+  readonly foot: boolean;
 }) {
+  const dock = useWorkSheetDock();
   return (
     <Loading className="mt-4" label="The change's steps">
+      {dock === null || !foot ? null : (
+        <WorkSheetDocked dock={dock}>
+          <Skeleton className="h-8 w-52 pointer-coarse:h-11 phone:w-full" surface="card" />
+        </WorkSheetDocked>
+      )}
       <div className="grid">
         {rows.map((row, index) => (
           <div
             className={cn(
               "flex items-center gap-3",
-              row === "press" && "h-8",
+              row === "press" && dock === null && "h-8",
               index < rows.length - 1 && "pb-4",
             )}
             key={index}
           >
             <Skeleton className="size-6 shrink-0" shape="pill" surface="card" />
-            {row === "press" ? (
+            {row === "press" && dock === null ? (
               <Skeleton className="h-8 w-22" surface="card" />
             ) : (
               <Skeleton className="h-3 w-36" shape="pill" surface="card" />

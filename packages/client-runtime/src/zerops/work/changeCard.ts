@@ -46,6 +46,7 @@ import {
 } from "./processSteps.ts";
 
 const MERGE = "Merge";
+const REVIEW_RELEASE = "Review release…";
 
 /** What the card's view says of its own, beside its status. */
 export const CHANGE_CARD_WORDS = {
@@ -153,9 +154,10 @@ export interface ChangeCardModel {
   /**
    * What stands in the press's one seat: the reader's presses, the first the main one; the one just
    * pressed, running; what a machine does now (`runs`), said on the press it holds, a release's
-   * still opening it; or, while an open change waits on something else, its stop's own press
-   * (`held`), dimmed. The seat is never empty from the first request to the merge, so nothing on the
-   * card moves when a Draft opens or a check passes.
+   * still opening it; or, while the work waits on something else, its stop's own press (`held`),
+   * dimmed. The seat is never empty from the first request until the merge lands, nor after it for a
+   * reader who may release, so nothing on the card moves when a Draft opens, a check passes or a
+   * merge lands; for any other reader it goes once, when HQ says the release is not theirs.
    */
   readonly press?:
     | { readonly running: string }
@@ -449,7 +451,7 @@ export function changeCard(
   });
   const open = work.at === "draft" || work.at === "checking" || work.at === "checked";
   const stop = stopOf(work);
-  const press = row.press ?? heldPress(work, stop);
+  const press = row.press ?? heldPress(work, stop, facts);
   return {
     now,
     stop,
@@ -523,11 +525,46 @@ const SEATED: ReadonlySet<WorkProcess["at"]> = new Set<WorkProcess["at"]>([
   "checked",
 ]);
 
-/** The stop's press while it is nobody's here to press: Accept at Draft, Merge at Pull request. */
-function heldPress(work: WorkProcess, stop: PathStop): ChangeCardModel["press"] {
+/**
+ * The stop's press while it is nobody's here to press: Accept at Draft, Merge at Pull request, and
+ * the release's review for the moment after a merge in which HQ has not said what its release
+ * carries. Once HQ has said, the reader has a press or none: nothing dimmed stands there for good.
+ */
+function heldPress(
+  work: WorkProcess,
+  stop: PathStop,
+  { releaseGate: gate }: CardFacts,
+): ChangeCardModel["press"] {
+  if (work.at === "merged")
+    return releaseUnread(work) && gateUnsaid(gate) ? { held: REVIEW_RELEASE } : undefined;
   if (!SEATED.has(work.at) || stop > 1) return undefined;
   return { held: stop === 0 ? WORK_PRESS_WORDS.accept : MERGE };
 }
+
+/** HQ stands it merged and has not read what its next release carries. */
+const releaseUnread = (work: Extract<WorkProcess, { at: "merged" }>): boolean =>
+  work.setup !== true &&
+  work.design !== true &&
+  work.outsideProduction !== true &&
+  work.release?.state === "ready" &&
+  work.release.tag === undefined;
+
+/** The gate says nothing of this merge yet: none read, or what stood before it. */
+const gateUnsaid = (gate: CardFacts["releaseGate"]): boolean =>
+  gate === undefined ||
+  gate.g === "unread" ||
+  gate.g === "released" ||
+  gate.g === "nothing" ||
+  gate.g === "failed";
+
+/**
+ * The card as its sheet's foot holds it: a check that runs is said by its step above the foot, so
+ * the seat holds the press it leads to, dimmed.
+ */
+export const footCard = (model: ChangeCardModel): ChangeCardModel =>
+  model.press !== undefined && "runs" in model.press && model.press.offers === undefined
+    ? { ...model, press: { held: MERGE } }
+    : model;
 
 /** What a machine moves, as the press or the progress row that draws it: a check or a release. */
 export interface ChangeCardRun {
@@ -765,14 +802,20 @@ export function pathStopOf(stop: WorkStop): PathStop {
  * it, no crew's run works in it (its owner tells the crew), and the sheet does not draw its card's
  * ask to change it, which sends it back with their words. The sheet draws the card's presses only
  * on a step that holds them (`holdsCardPresses`): while a check runs, or while somebody the reader
- * may not ask is to merge, Send back is its one way back. Neither stands while its Mate repairs its clash (`repairsClash`).
+ * may not ask is to merge, Send back is its one way back; with its foot (`footed`), the ask stands
+ * there in every step. Neither stands while its Mate repairs its clash (`repairsClash`).
  */
-export function sheetSendsBack(process: WorkProcess, reader: ProcessReader): boolean {
+export function sheetSendsBack(
+  process: WorkProcess,
+  reader: ProcessReader,
+  footed = false,
+): boolean {
   if (process.maySendBack !== true || process.crew?.run !== undefined) return false;
   const { now, reply } = changeCard(process, reader);
   if (repairsClash(now)) return false;
   return !(
-    reply === "free" && processSteps(process, reader, { sheet: true }).steps.some(holdsCardPresses)
+    reply === "free" &&
+    (footed || processSteps(process, reader, { sheet: true }).steps.some(holdsCardPresses))
   );
 }
 
@@ -1002,13 +1045,16 @@ function releasePress({ work, facts: { releaseGate: gate } }: Reading): Pick<Row
   )
     return {};
   const review = {
-    press: { offers: [{ act: "open-release" as const, label: "Review release…" }] },
+    press: { offers: [{ act: "open-release" as const, label: REVIEW_RELEASE }] },
   };
   switch (gate.g) {
     case "ready":
     case "unknown":
     case "releasing":
       return review;
+    // As after every merge: the release is theirs whatever HQ finds it carries, and its sheet says so.
+    case "reading":
+      return gate.yours ? review : {};
     case "failed":
       return gate.next === null ? {} : review;
     case "noProduction":

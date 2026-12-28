@@ -38,6 +38,10 @@ export interface ProjectReleaseRead {
   readonly offered: boolean;
   /** HQ's gate is closed for the reader: the release is not theirs to make now. */
   readonly refused: boolean;
+  /** The reader may release here at all (HQ's `releaser`), whatever the next release waits for. */
+  readonly mayRelease: boolean;
+  /** HQ still reads what the next release carries (its gate's `pending`). */
+  readonly reading: boolean;
   /** HQ's gate says the application has no production yet (`first-setup`): Put live makes it. */
   readonly firstProduction: boolean;
   /** HQ's Put live verdict lets the reader start it now (navigation's `putLive`). */
@@ -111,6 +115,8 @@ const UNREAD: ProjectReleaseRead = {
   known: false,
   offered: false,
   refused: false,
+  mayRelease: false,
+  reading: false,
   firstProduction: false,
   putLive: false,
   putLiveByOthers: false,
@@ -208,6 +214,8 @@ function releaseOf(read: ProjectionReads, orgId: string, appId: string): Project
     known: true,
     offered: offer.gate.allow && offer.inFlight === null,
     refused: !offer.gate.allow,
+    mayRelease: offer.releaser.allow,
+    reading: !offer.gate.allow && offer.gate.code === "pending",
     firstProduction: !offer.gate.allow && offer.gate.code === "first-setup",
     putLive: releases?.putLive?.allow === true,
     putLiveByOthers: firstReleaseByOthers(releases?.putLive),

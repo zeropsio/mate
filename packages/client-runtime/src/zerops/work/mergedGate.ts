@@ -20,6 +20,10 @@ export interface MergedGateRelease {
   readonly known: boolean;
   readonly offered: boolean;
   readonly refused: boolean;
+  /** The reader may release here at all, whatever the next release waits for (`projectRelease.mayRelease`). */
+  readonly mayRelease: boolean;
+  /** HQ still reads what the next release carries (`projectRelease.reading`). */
+  readonly reading: boolean;
   readonly count: number;
   /** What it carries where that is no change (`projectRelease.commits`). */
   readonly commits?: ReleaseCommits;
@@ -111,8 +115,11 @@ export type MergedGateState =
   | { readonly g: "unread" }
   /** Nothing merged that Production lacks. `runs`: Production's version, where HQ names it. */
   | { readonly g: "nothing"; readonly runs: string | null }
-  /** HQ reads what the next release would carry (its gate's `pending`): nothing is known to wait or not. */
-  | { readonly g: "reading"; readonly runs: string | null }
+  /**
+   * HQ reads what the next release would carry (its gate's `pending`), as after every merge: nothing
+   * is known to wait or not. `yours`: whatever it carries, the release is the reader's to make.
+   */
+  | { readonly g: "reading"; readonly runs: string | null; readonly yours: boolean }
   /**
    * Nothing merged that Production lacks, and its last release, `version`, landed at `at` carrying
    * `count` changes.
@@ -242,13 +249,17 @@ export function mergedGateOf(
       ...asks,
     };
   if (release.hidden) return { g: "hidden", count };
+  // HQ's Work opens the gate to a reader who may release while its offer still refuses them: the
+  // offer is from before the merge the Work counts, and the next one says what waits.
+  const behind = release.mayRelease && release.refused && work?.release.gate === "open";
+  if (release.reading || behind) return { g: "reading", runs, yours: release.mayRelease };
   switch (work?.release.reason) {
     case "first-setup":
       return { g: "noProduction", count, first: firstReleaseOf(release, count, person), ...asks };
     case "outside-production":
       return { g: "outside" };
     case "pending":
-      return { g: "reading", runs };
+      return { g: "reading", runs, yours: release.mayRelease };
     case "nothing-merged":
     case "nothing-new":
       // Production runs its latest landed release: the gate says that release, and the changes it took.

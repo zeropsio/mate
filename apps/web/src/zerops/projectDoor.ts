@@ -12,6 +12,7 @@ import type {
   RepositoryLinesRead,
 } from "@t3tools/client-runtime/data/projections/project";
 import { Atom } from "effect/reactivity";
+import { useState } from "react";
 
 import { useAccountOrgId, useProjection } from "./accountData";
 import {
@@ -67,4 +68,17 @@ export function useMergedGate(appId: string) {
     orgId === null || appId === "" ? null : { orgId, appId },
     UNREAD_MERGED_GATE,
   );
+}
+
+/**
+ * The Merged gate as its button and its card stand: HQ reads the next release anew after every merge,
+ * and meanwhile what it last said stands, so neither goes and comes back.
+ */
+export function useStandingGate(appId: string) {
+  const gate = useMergedGate(appId);
+  const [last, setLast] = useState({ appId, gate });
+  if (gate.g !== "reading" && (last.appId !== appId || last.gate !== gate))
+    setLast({ appId, gate });
+  const stands = gate.g === "reading" && last.appId === appId && last.gate.g !== "unread";
+  return stands ? last.gate : gate;
 }
