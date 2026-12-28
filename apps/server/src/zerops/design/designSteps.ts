@@ -1426,6 +1426,124 @@ const meetable = (input: JudgedWrite) => {
 };
 
 /**
+ * A write asked twice: against the page its copy held (`onCopy`, whose ids are the true ones) and
+ * against its writer's last reading of it (`onReading`, whose things are `read`). Of the first,
+ * what only sets a thing back to how it was read is no wish, by thing and property:
+ * - a property of a thing (its words, a class, a style, an attribute, its place) the writer never
+ *   read is a wish; one it read is a wish where the second says something of that same property,
+ *   else it stands as read. Where both the copy and the write changed it since the reading, the
+ *   copy's stands (word runs that line up are merged run by run) and the write's goes unsaid;
+ * - a thing taken away is a wish where it was read, by its id alone; one it never read stays, and
+ *   the words of the thing it stands in, written without it, go unsaid;
+ * - a thing put in is matched by its html, as often as the second has it, never by its place.
+ * `unsaid`: how many of its wishes went, to be said.
+ */
+export const wishOf = (
+  onCopy: ReadonlyArray<Op>,
+  onReading: ReadonlyArray<Op>,
+  read: ReadonlySet<string>,
+): { readonly ops: ReadonlyArray<Op>; readonly unsaid: number } => {
+  const propertyOf = (op: Op): string | null => {
+    switch (op.op) {
+      case "text":
+      case "runs":
+        return `words\n${op.id}`;
+      case "class":
+        return `class\n${op.id}\n${op.name}`;
+      case "style":
+        return `style\n${op.id}\n${op.prop}`;
+      case "attr":
+        return `attr\n${op.id}\n${op.name}`;
+      case "move":
+        return `place\n${op.id}`;
+      default:
+        return null;
+    }
+  };
+  const second = new Map<string, Op>();
+  const inserts = new Map<string, number>();
+  const rest: Array<string> = [];
+  const whole = (op: Op) => JSON.stringify({ ...op, from: undefined });
+  for (const op of onReading) {
+    const property = propertyOf(op);
+    if (property !== null) second.set(property, op);
+    else if (op.op === "insert") inserts.set(op.html, (inserts.get(op.html) ?? 0) + 1);
+    else if (op.op !== "delete" && op.op !== "restore") rest.push(whole(op));
+  }
+  const same = (one: unknown, other: unknown) => JSON.stringify(one) === JSON.stringify(other);
+  // Run by run where the three line up: as read, the copy's; else the write's. Null: they do not.
+  const merge = (
+    wrote: ReadonlyArray<WordRun>,
+    was: ReadonlyArray<WordRun>,
+    there: ReadonlyArray<WordRun>,
+  ): ReadonlyArray<WordRun> | null => {
+    if (wrote.length !== was.length || was.length !== there.length) return null;
+    const merged: Array<WordRun> = [];
+    for (const [at, run] of wrote.entries()) {
+      const [before, now] = [was[at]!, there[at]!];
+      if (same(run, before)) merged.push(now);
+      else if (same(now, before)) merged.push(run);
+      else if (
+        typeof run === "object" &&
+        "node" in run &&
+        typeof before === "object" &&
+        "node" in before &&
+        typeof now === "object" &&
+        "node" in now &&
+        run.node === before.node &&
+        before.node === now.node
+      ) {
+        const inner = merge(run.runs, before.runs, now.runs);
+        if (inner === null) return null;
+        merged.push({ ...run, runs: inner });
+      } else return null;
+    }
+    return merged;
+  };
+  // Things it never read, inside a thing: their parent's words, written without them, are no
+  // wish to take them away; that write of words cannot stand beside them.
+  const holdUnread = new Set(
+    onCopy.flatMap((op) =>
+      (op.op === "delete" || op.op === "restore") && !read.has(op.id) ? [op.parent] : [],
+    ),
+  );
+  let unsaid = 0;
+  const ops = onCopy.flatMap((op): ReadonlyArray<Op> => {
+    if (op.op === "insert") {
+      const left = inserts.get(op.html) ?? 0;
+      if (left === 0) return [];
+      inserts.set(op.html, left - 1);
+      return [op];
+    }
+    if (op.op === "delete" || op.op === "restore") return read.has(op.id) ? [op] : [];
+    const property = propertyOf(op);
+    if (property === null) {
+      const at = rest.indexOf(whole(op));
+      if (at < 0) return [];
+      rest.splice(at, 1);
+      return [op];
+    }
+    const id = (op as Op & { readonly id: string }).id;
+    if (property.startsWith("words\n") && holdUnread.has(id)) {
+      unsaid++;
+      return [];
+    }
+    if (!read.has(id)) return [op];
+    const asked = second.get(property);
+    if (asked === undefined) return [];
+    // The copy stood as read there: the write's change is all of it.
+    if (same("from" in op ? op.from : null, "from" in asked ? asked.from : null)) return [op];
+    if (op.op === "runs" && asked.op === "runs") {
+      const to = merge(op.to, asked.from, op.from);
+      if (to !== null) return same(to, op.from) ? [] : [{ ...op, to }];
+    }
+    unsaid++;
+    return [];
+  });
+  return { ops, unsaid };
+};
+
+/**
  * What an agent's write, as taken, puts away of what a person changed, seen or not: hers to be
  * told of, with the way back, whoever asked for it.
  */

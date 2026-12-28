@@ -42,6 +42,7 @@ import {
   versionWithOwn,
   keptLeftOut,
   writtenAgain,
+  wishOf,
 } from "./designSteps.ts";
 
 const HOME = "home.html";
@@ -4156,4 +4157,55 @@ describe("a section a writer left out, kept by the law, and written again", () =
     );
     assert.strictEqual(times(twice.page().text), 3);
   });
+/** A page as its copy held it, as its agent last read it, and as the agent wrote it. */
+const wishAsked = (copy: string, reading: string, written: string) => {
+  const ids = idsOf(reading, K1);
+  const stamp = { seat: "juno", clock: 9 };
+  // What a person changed since the reading, as a step of hers: the copy's ids are the design's.
+  const hers = { seat: "ana", clock: 8, file: HOME };
+  const inCopy = fileNow(HOME, { text: reading, ids }, [
+    { ...hers, ops: fewestChanges(HOME, [{ text: reading, ids }], copy, hers).ops },
+  ]).file!;
+  const wish = wishOf(
+    fewestChanges(HOME, [inCopy], written, stamp).ops,
+    fewestChanges(HOME, [{ text: reading, ids }], written, stamp).ops,
+    new Set(ids.values()),
+  );
+  return {
+    wish,
+    page: fileNow(HOME, inCopy, [{ ...stamp, file: HOME, ops: wish.ops }]).file!.text,
+  };
+};
+const shop = (line: string, more = "") =>
+  `<!doctype html>\n<html>\n<body>\n  <h1>Shop</h1>\n  <p>${line}</p>\n${more}</body>\n</html>\n`;
+
+// witness: apps/server/src/zerops/design/designSteps.ts |     if (asked === undefined) return []; →     if (asked === undefined) return [op];
+it("DG-WISHSETBACK: An agent's write from an older reading puts in what it changed and sets back nothing its copy got since; breaks: Juno's line, put into the copy with the person's message, goes back to the old words when the agent writes the asked headline", () => {
+  const read = shop("Open daily");
+  const { page } = wishAsked(
+    shop("Open nightly"),
+    read,
+    read.replace("<h1>Shop</h1>", "<h1>Bakery</h1>"),
+  );
+  assert.include(page, "<h1>Bakery</h1>");
+  assert.include(page, "Open nightly");
+});
+
+// witness: apps/server/src/zerops/design/designSteps.ts |     if (op.op === "delete" || op.op === "restore") return read.has(op.id) ? [op] : []; →     if (op.op === "delete" || op.op === "restore") return [op];
+it("DG-WISHUNREAD: A thing its agent never read stays when the agent's whole write leaves it out; breaks: Mira's box, put into the copy after the agent's last look, goes when it writes the page from that look", () => {
+  const read = shop("Open daily");
+  const { page } = wishAsked(
+    shop("Open daily", '  <div class="box">Mira</div>\n'),
+    read,
+    read.replace("<h1>Shop</h1>", "<h1>Bakery</h1>"),
+  );
+  assert.include(page, "Mira");
+  assert.include(page, "<h1>Bakery</h1>");
+});
+
+// witness: apps/server/src/zerops/design/designSteps.ts |     if (same("from" in op ? op.from : null, "from" in asked ? asked.from : null)) return [op]; →     return [op];
+it("DG-WISHBOTH: Where the copy and the agent's write both changed one line since its reading, the copy's words stand and the agent's change is counted to be said; breaks: Ana's words go under the agent's without a word to her", () => {
+  const { page, wish } = wishAsked(shop("Open nightly"), shop("Open daily"), shop("Open weekly"));
+  assert.include(page, "Open nightly");
+  assert.strictEqual(wish.unsaid, 1);
 });
