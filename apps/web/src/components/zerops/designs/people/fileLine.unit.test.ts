@@ -6,6 +6,7 @@ import {
   mateSaid,
   momentSaid,
   ofSeat,
+  pageOffered,
   wentApart,
   type FileHeard,
 } from "./fileLine";
@@ -210,4 +211,35 @@ it("PPL-NOTEDELETED: The Mate's note that Ana deleted things of mine names them 
     deleted(went("gone", "w127", "c:1:4"), went("both", "t320x", "c:1:7", "words")),
     deleted(went("gone", "w127", "c:1:4"), went("gone", "k43")),
   ]).toEqual([["c:1:4", "c:1:5"], undefined, undefined]);
+});
+
+// witness: apps/web/src/components/zerops/designs/people/fileLine.ts |     if (words.offered?.has(file) === true) continue; →     if (false) continue;
+it("PPL-PAGEONELINE: Ana's page is deleted while she writes in it and she is offered it back with her words: what her Mate says of the page's going is that same line, said no more beside it, while a line of another page in the same moment is said; breaks: two bars say the one fact, the offer and the Mate's line under it", () => {
+  const ben = { own: "mira", nameOf: () => null };
+  const pages: Record<string, string> = { "home-2.html": "Home 2", "plans.html": "Plans" };
+  const gone = { ...went("gone", "k231", "c:1:2", "words"), file: "home-2.html" };
+  const other = { ...went("gone", "k261", "c:2:5"), file: "plans.html" };
+  const moment = new Map<string, FileHeard>([
+    ["home-2.html", heardOf(null, { mate: [gone] })],
+    ["plans.html", heardOf(null, { mate: [other] })],
+  ]);
+  const offered = pageOffered(
+    [
+      { change: { file: "home-2.html", theirs: "", mine: "<title>Home 2</title>" } },
+      // Brought back beside a new page under its name: that page stands, its line is its own.
+      { change: { file: "plans.html", theirs: "", mine: "<title>Plans</title>" } },
+      { change: { file: "cart.html", theirs: "<p>Theirs</p>", mine: "<p>Mine</p>" } },
+    ],
+    new Map([["plans.html", {}]]),
+  );
+  const said = momentSaid(moment, {
+    offered,
+    mate: (file) =>
+      mateSaid(file, moment.get(file)!.mate, (one) => pages[one] ?? one, BEN.id, ben)?.line ?? null,
+    offers: () => false,
+  });
+  expect([
+    [...offered],
+    ["k231", "k261"].filter((one) => said.note?.includes(`“${one}”`) === true),
+  ]).toEqual([["home-2.html"], ["k261"]]);
 });

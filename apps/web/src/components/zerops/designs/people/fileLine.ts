@@ -175,6 +175,11 @@ export function momentSaid(
     readonly mate: (file: string) => string | null;
     /** Whether the canvas holds what brings back the file's things: its own offer, or the Mate's line's. */
     readonly offers: (file: string, of: "mate" | "canvas") => boolean;
+    /**
+     * The pages whose going is offered back already, with her words written in them as they went
+     * (`pageOffered`): that offer is the one line of it, and nothing more is said.
+     */
+    readonly offered?: ReadonlySet<string>;
   },
 ): {
   readonly offers: ReadonlyArray<{ readonly file: string; readonly of: "mate" | "canvas" }>;
@@ -183,6 +188,7 @@ export function momentSaid(
   const offers: Array<{ readonly file: string; readonly of: "mate" | "canvas" }> = [];
   const lines: string[] = [];
   for (const [file, said] of moment) {
+    if (words.offered?.has(file) === true) continue;
     const line = words.mate(file);
     for (const { of, press } of fileSaid(said)) {
       if (of === "mate" && line === null) continue;
@@ -192,3 +198,14 @@ export function momentSaid(
   }
   return { offers, note: lines.length === 0 ? null : lines.join("\n") };
 }
+
+/** The pages a standing offer brings back whole, gone from the canvas as they are (`momentSaid`). */
+export const pageOffered = (
+  offers: ReadonlyArray<Pick<BringBackOffer, "change">>,
+  files: ReadonlyMap<string, unknown>,
+): ReadonlySet<string> =>
+  new Set(
+    offers.flatMap(({ change }) =>
+      change.theirs === "" && !files.has(change.file) ? [change.file] : [],
+    ),
+  );

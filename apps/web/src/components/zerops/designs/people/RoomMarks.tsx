@@ -19,6 +19,7 @@ import {
   mateSaid,
   momentSaid,
   ofSeat,
+  pageOffered,
   wentApart,
   type FileHeard,
 } from "./fileLine";
@@ -1921,6 +1922,7 @@ export function useWordsKept(people: ReadonlyArray<RoomPerson>, room: DesignRoom
         ]),
       );
       const told = momentSaid(new Map([...files].map(([file, { said }]) => [file, said])), {
+        offered: pageOffered(store.getState().offers, store.getState().files),
         mate: (file) => mate.get(file)?.line ?? null,
         offers: (file, of) => (of === "canvas" ? files.get(file)?.offer != null : backs.has(file)),
       });
