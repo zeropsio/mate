@@ -64,7 +64,7 @@ export function CrewRunSaid({
   return meter === null ? (
     <WorkRowWords words={word} />
   ) : (
-    <PiecesMeter meter={meter} reviewGoes="hidden" />
+    <PiecesMeter barGoes="max-sm:hidden" meter={meter} reviewGoes="hidden" />
   );
 }
 

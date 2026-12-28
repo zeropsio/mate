@@ -616,7 +616,8 @@ export function ConversationCard({
  * The ask the Mate's turn stopped on (an approval, a question), in the composer's top, in the one
  * look every ask there has (the owner's pick, "Composer Strips" S6): the asking Mate's face, where
  * it acts and what it asks in one line, a quiet line under it, the presses at the end — under
- * everything once the composer is too narrow for both — and what it asks with under the line.
+ * everything once the composer is too narrow for both, from edge to edge on a phone and a thumb's
+ * height — and what it asks with under the line.
  */
 export function AskDock(props: {
   /** What a screen reader calls it. */
@@ -653,7 +654,8 @@ export function AskDock(props: {
       <div className="grid grid-cols-[28px_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 pt-3 pe-2 pb-3 ps-4 @max-xl:grid-cols-[28px_minmax(0,1fr)]">
         <div className="col-start-1 row-start-1 grid place-items-center">{props.face}</div>
         <div className="col-start-2 row-start-1 min-w-0">
-          <p className="min-w-0 truncate font-medium text-foreground text-line leading-4.5">
+          {/* A title that folds the ask keeps its finger's room inside the clamp's clip. */}
+          <p className="line-clamp-3 min-w-0 font-medium text-foreground text-line leading-4.5 @md:block @md:truncate pointer-coarse:has-data-[slot=collapsible-trigger]:-my-2.5 pointer-coarse:has-data-[slot=collapsible-trigger]:py-2.5">
             {props.title}
           </p>
           {props.detail === undefined ? null : (
@@ -669,7 +671,7 @@ export function AskDock(props: {
           </div>
         )}
         {props.actions === undefined ? null : (
-          <div className="col-start-3 row-start-1 flex min-w-0 flex-wrap items-center justify-end gap-1 @max-xl:col-start-2 @max-xl:-col-end-1 @max-xl:row-start-auto">
+          <div className="col-start-3 row-start-1 flex min-w-0 flex-wrap items-center justify-end gap-1 @max-xl:col-start-2 @max-xl:-col-end-1 @max-xl:row-start-auto @max-md:col-start-1 @max-md:gap-2 @max-md:pe-2 @max-md:pt-1 pointer-coarse:[&_[data-slot=button]]:min-h-11">
             {props.actions}
           </div>
         )}

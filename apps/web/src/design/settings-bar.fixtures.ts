@@ -18,6 +18,6 @@ export const YOUR_PAGES: ReadonlyArray<SettingsPage> = [
   { to: "/settings/notifications", label: "Notifications" },
   { to: "/settings/providers", label: "Coding agents" },
   { to: "/settings/your-voice", label: "Voice" },
-  { to: "/settings/keybindings", label: "Shortcuts" },
+  { to: "/settings/keybindings", label: "Shortcuts", keys: true },
   { to: "/settings/archived", label: "Archive" },
 ];

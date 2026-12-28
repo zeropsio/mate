@@ -4,7 +4,7 @@
  * choices, and the access. Three dropdowns at 14 px stood here — the model,
  * the traits and the access — and all three are reachable from this one.
  *
- * The access control also stands in the toolbar on its own, but only while it
+ * The access control stands in the toolbar on its own instead, but only while it
  * is not the person's usual setting (`showsAccessControl`): a setting that is
  * as usual says nothing.
  */
@@ -20,7 +20,7 @@ import {
   ZapIcon,
   type LucideIcon,
 } from "lucide-react";
-import { memo, type ReactNode } from "react";
+import { memo, type ReactNode, useState } from "react";
 
 import { Button } from "../ui/button";
 import { cn } from "~/lib/utils";
@@ -116,7 +116,7 @@ function TraitsChoices({
             return <Row key={descriptor.id} meta={value} size="xs" title={descriptor.label} />;
           })}
         </div>
-        <Foot>{access}</Foot>
+        {access === null ? <div className="h-2.5" /> : <Foot>{access}</Foot>}
       </>
     );
   }
@@ -156,6 +156,7 @@ function TraitsChoices({
       />
     )),
   ];
+  const bare = effort === undefined && modes.length === 0;
   return (
     <>
       {effort === undefined ? (
@@ -183,32 +184,38 @@ function TraitsChoices({
           {faster.description}
         </Text>
       ) : null}
-      <Foot alone={effort === undefined && modes.length === 0}>
-        {others.map((descriptor) => (
-          <FootChoice
-            key={descriptor.id}
-            label={descriptor.label}
-            onValueChange={(id) => select(descriptor, id)}
-            said={`${descriptor.label} ${descriptor.options.find((option) => option.id === selectedValue(descriptor))?.label ?? ""}`}
-            value={selectedValue(descriptor)}
-          >
-            <SelectPopup alignItemWithTrigger={false}>
-              {descriptor.options.map((option) => (
-                <SelectItem hideIndicator key={option.id} value={option.id}>
-                  <span className="flex min-w-32 max-w-64 flex-col gap-0.5">
-                    <span className="flex items-center justify-between gap-4">
-                      {option.label}
-                      {option.isDefault ? <Text variant="meta">Default</Text> : null}
+      {access === null && others.length === 0 ? (
+        bare ? null : (
+          <div className="h-3.5" />
+        )
+      ) : (
+        <Foot alone={bare}>
+          {others.map((descriptor) => (
+            <FootChoice
+              key={descriptor.id}
+              label={descriptor.label}
+              onValueChange={(id) => select(descriptor, id)}
+              said={`${descriptor.label} ${descriptor.options.find((option) => option.id === selectedValue(descriptor))?.label ?? ""}`}
+              value={selectedValue(descriptor)}
+            >
+              <SelectPopup alignItemWithTrigger={false}>
+                {descriptor.options.map((option) => (
+                  <SelectItem hideIndicator key={option.id} value={option.id}>
+                    <span className="flex min-w-32 max-w-64 flex-col gap-0.5">
+                      <span className="flex items-center justify-between gap-4">
+                        {option.label}
+                        {option.isDefault ? <Text variant="meta">Default</Text> : null}
+                      </span>
+                      {option.description ? <Text variant="note">{option.description}</Text> : null}
                     </span>
-                    {option.description ? <Text variant="note">{option.description}</Text> : null}
-                  </span>
-                </SelectItem>
-              ))}
-            </SelectPopup>
-          </FootChoice>
-        ))}
-        {access}
-      </Foot>
+                  </SelectItem>
+                ))}
+              </SelectPopup>
+            </FootChoice>
+          ))}
+          {access}
+        </Foot>
+      )}
     </>
   );
 }
@@ -225,7 +232,7 @@ function Foot({
   return (
     <div
       className={cn(
-        "flex flex-wrap items-center justify-between gap-1 px-2 py-1.5",
+        "flex flex-wrap items-center justify-between gap-1 px-2 py-1.5 pointer-coarse:min-h-14",
         !alone && "mt-3 border-rule border-t",
       )}
     >
@@ -235,7 +242,7 @@ function Foot({
 }
 
 /** What the next message runs with, under the models. */
-const CHOICES = "flex shrink-0 flex-col border-rule border-t";
+const CHOICES = "flex shrink-0 flex-col border-rule border-t empty:hidden";
 
 /**
  * The model's effort alone: what a crewmate keeps of a model's choices (its access is the crew's).
@@ -263,8 +270,12 @@ export const ComposerModelChoices = memo(function ComposerModelChoices(props: {
   readonly traits: ComposerTraitsInput | null;
   readonly runtimeMode: RuntimeMode;
   readonly onRuntimeModeChange: (mode: RuntimeMode) => void;
+  /** The access stands in the toolbar (`ComposerAccessControl`): it is not said here too. */
+  readonly accessInToolbar: boolean;
 }) {
-  const access = (
+  // As it stood when the menu opened: picking one never takes its own control away.
+  const [beside] = useState(props.accessInToolbar);
+  const access = beside ? null : (
     <FootChoice
       label="Access"
       onValueChange={props.onRuntimeModeChange}
@@ -277,7 +288,9 @@ export const ComposerModelChoices = memo(function ComposerModelChoices(props: {
   return (
     <div className={CHOICES} data-composer-model-choices="true">
       {props.traits === null ? (
-        <Foot alone>{access}</Foot>
+        access === null ? null : (
+          <Foot alone>{access}</Foot>
+        )
       ) : (
         <TraitsChoices access={access} traits={props.traits} />
       )}
@@ -294,12 +307,12 @@ function AccessPopup() {
         const OptionIcon = option.icon;
         return (
           <SelectItem key={mode} value={mode} hideIndicator className="min-w-64">
-            <div className="flex min-w-0 items-center gap-3">
+            <div className="flex min-w-0 items-start gap-2">
+              <span className="flex h-5 shrink-0 items-center">
+                <OptionIcon className="size-3.5 text-muted-foreground" />
+              </span>
               <div className="grid min-w-0 flex-1 gap-0.5">
-                <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
-                  <OptionIcon className="size-3.5 shrink-0 text-muted-foreground" />
-                  {option.label}
-                </span>
+                <span className="font-medium text-foreground">{option.label}</span>
                 <Text variant="note">{option.description}</Text>
               </div>
             </div>

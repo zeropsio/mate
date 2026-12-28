@@ -1190,6 +1190,8 @@ export const CREW_WORDS = {
   giveOff: "Add a lead first",
   /** Under Give it a task's tasks: the Board's New task, written for this crew and given it. */
   newTask: "New task…",
+  /** Its menu where the Board has no task to give and none may be written here. */
+  noTask: "No tasks in Backlog",
   /** Starts the crew on the pieces its lead planned. */
   startPlanned: "Start",
   /** A standing crew's builders' copies are being made. */

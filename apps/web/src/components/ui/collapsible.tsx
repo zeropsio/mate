@@ -11,7 +11,7 @@ function Collapsible({ ...props }: CollapsiblePrimitive.Root.Props) {
 function CollapsibleTrigger({ className, ...props }: CollapsiblePrimitive.Trigger.Props) {
   return (
     <CollapsiblePrimitive.Trigger
-      className={cn("cursor-pointer", className)}
+      className={cn("tap-room cursor-pointer", className)}
       data-slot="collapsible-trigger"
       {...props}
     />

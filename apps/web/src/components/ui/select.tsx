@@ -8,6 +8,7 @@ import type * as React from "react";
 
 import { buttonVariants } from "~/components/ui/button";
 import { cn } from "~/lib/utils";
+import { FOOT_PLACE, FOOT_SCRIM, FOOT_SURFACE, FootBar } from "~/components/ui/sheet";
 import { gatedPortal } from "~/components/ui/portal-gate";
 
 const SelectPortal = gatedPortal(SelectPrimitive.Portal);
@@ -29,7 +30,7 @@ const selectTriggerVariants = cva(
           "w-full min-w-36 border-input bg-field bg-clip-ground text-foreground shadow-xs/5 ring-ring/24 before:pointer-events-none before:absolute before:inset-0 before:rounded-[calc(var(--radius-control)-1px)] not-data-disabled:not-focus-visible:not-aria-invalid:not-data-pressed:before:shadow-edge pointer-coarse:after:absolute pointer-coarse:after:size-full pointer-coarse:after:min-h-11 focus-visible:border-ring focus-visible:ring-[3px] aria-invalid:border-destructive/36 focus-visible:aria-invalid:border-destructive/64 focus-visible:aria-invalid:ring-field-invalid [&_svg:not([class*='opacity-'])]:opacity-80 [&_svg:not([class*='text-'])]:text-icon-muted [[data-disabled],:focus-visible,[aria-invalid],[data-pressed]]:shadow-none",
         /** A quiet trigger: lit on the item's hover ground under the pointer and while open. */
         ghost:
-          "border-transparent text-secondary-label focus-visible:ring-2 focus-visible:ring-ring [:hover,[data-pressed]]:bg-item-hover [:hover,[data-pressed]]:text-foreground",
+          "tap-room border-transparent text-secondary-label focus-visible:ring-2 focus-visible:ring-ring [:hover,[data-pressed]]:bg-item-hover [:hover,[data-pressed]]:text-foreground",
         /**
          * A choice in a dense property panel, beside `ScrubField`: the segmented track's ground, no
          * edge until the pointer or the focus is on it.
@@ -165,21 +166,26 @@ function SelectPopup({
 }) {
   return (
     <SelectPortal>
+      <SelectPrimitive.Backdrop className={FOOT_SCRIM} data-slot="select-backdrop" />
       <SelectPrimitive.Positioner
         align={align}
         alignItemWithTrigger={alignItemWithTrigger}
         alignOffset={alignOffset}
         anchor={anchor}
-        className="z-[130] select-none"
+        className={cn("z-[130] select-none", FOOT_PLACE)}
         data-slot="select-positioner"
         side={side}
         sideOffset={sideOffset}
       >
         <SelectPrimitive.Popup
-          className="origin-(--transform-origin) rounded-card text-foreground outline-none"
+          className={cn(
+            "origin-(--transform-origin) rounded-card text-foreground outline-none",
+            FOOT_SURFACE,
+          )}
           data-slot="select-popup"
           {...props}
         >
+          <FootBar silent />
           <SelectPrimitive.ScrollUpArrow
             className="top-0 z-50 flex h-6 w-full cursor-default items-center justify-center before:pointer-events-none before:absolute before:inset-x-px before:top-px before:h-[200%] before:rounded-t-[calc(var(--radius-card)-1px)] before:bg-linear-to-b before:from-50% before:from-popover"
             data-slot="select-scroll-up-arrow"
@@ -188,12 +194,15 @@ function SelectPopup({
           </SelectPrimitive.ScrollUpArrow>
           <div
             className={cn(
-              "popup-surface relative h-full rounded-card shadow-popup",
+              "popup-surface relative h-full rounded-card shadow-popup foot-frame",
               matchTriggerWidth && "min-w-(--anchor-width)",
             )}
           >
             <SelectPrimitive.List
-              className={cn("max-h-(--available-height) overflow-y-auto p-1", className)}
+              className={cn(
+                "max-h-(--available-height) overflow-y-auto p-1 max-sm:pointer-coarse:px-2",
+                className,
+              )}
               data-slot="select-list"
             >
               {children}
@@ -230,7 +239,7 @@ function SelectItem({
   return (
     <SelectPrimitive.Item
       className={cn(
-        "flex min-h-10 in-data-[side=none]:min-w-[calc(var(--anchor-width)+1.25rem)] cursor-pointer items-center rounded-control px-2 py-1 text-body outline-none data-selected:bg-item-picked data-disabled:pointer-events-none data-disabled:cursor-not-allowed data-highlighted:not-data-selected:bg-item-hover sm:min-h-7 [&_svg:not([class*='size-'])]:size-4.5 sm:[&_svg:not([class*='size-'])]:size-4 [&_svg]:pointer-events-none [&_svg]:shrink-0",
+        "flex min-h-10 in-data-[side=none]:min-w-[calc(var(--anchor-width)+1.25rem)] cursor-pointer items-center rounded-control px-2 py-1 text-body outline-none data-selected:bg-item-picked data-disabled:pointer-events-none data-disabled:cursor-not-allowed data-highlighted:not-data-selected:bg-item-hover sm:min-h-7 pointer-coarse:min-h-11 sm:pointer-coarse:min-h-11 [&_svg:not([class*='size-'])]:size-4.5 sm:[&_svg:not([class*='size-'])]:size-4 [&_svg]:pointer-events-none [&_svg]:shrink-0",
         explained ? "data-disabled:text-muted-foreground" : "data-disabled:opacity-64",
         className,
       )}

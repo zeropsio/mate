@@ -120,7 +120,7 @@ export function ReleaseSaidCard({
       first?.onAccess === undefined &&
       ask === undefined &&
       (sites === undefined || sites === null) ? null : (
-        <div className="flex min-h-0 flex-col gap-4 overflow-y-auto px-5 pt-4 pb-5">
+        <div className="flex min-h-0 flex-col gap-4 overflow-y-auto px-5 pt-4 pb-5 max-sm:grow">
           {sites}
           {rows.length === 0 ? null : (
             <ReleaseCardRows

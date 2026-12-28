@@ -113,6 +113,11 @@ export function TaskSlot({
         <div className="flex flex-col gap-1 p-1" data-crew-give="">
           {give.held === null ? (
             <>
+              {give.tasks.length > 0 || give.onNewTask !== null ? null : (
+                <Text className="px-3 py-2.5" render={<p />} variant="description">
+                  {CREW_WORDS.noTask}
+                </Text>
+              )}
               {give.tasks.map((task) => (
                 <Button
                   className="group/task flex w-full text-start"

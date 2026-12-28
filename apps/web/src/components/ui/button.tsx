@@ -240,7 +240,7 @@ function Button({ className, variant, size, shape, render, ...props }: ButtonPro
 export { Button, buttonVariants, type ButtonShape, type ButtonSize, type ButtonVariant };
 
 const inlineButtonVariants = cva(
-  "inline-flex shrink-0 cursor-pointer items-center gap-0.5 whitespace-nowrap font-medium underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-64 [&_svg:not([class*='size-'])]:size-[1em] [&_svg]:pointer-events-none [&_svg]:shrink-0",
+  "tap-room inline-flex shrink-0 cursor-pointer items-center gap-0.5 whitespace-nowrap font-medium underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-64 [&_svg:not([class*='size-'])]:size-[1em] [&_svg]:pointer-events-none [&_svg]:shrink-0",
   {
     defaultVariants: { tone: "default" },
     variants: {

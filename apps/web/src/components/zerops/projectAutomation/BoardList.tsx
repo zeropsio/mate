@@ -521,10 +521,9 @@ function BoardItemRow({
               <span className={LEAD}>{mark}</span>
               {after === null ? (
                 <Text
-                  className={cn(TITLE, "font-normal")}
+                  className={cn(TITLE, "font-normal max-sm:line-clamp-2 sm:truncate")}
                   ref={titleRef}
                   render={<span />}
-                  truncate
                   variant="heading"
                 >
                   {title}
@@ -537,10 +536,9 @@ function BoardItemRow({
               ) : (
                 <span className={cn(TITLE, "flex items-center gap-3")}>
                   <Text
-                    className="min-w-0 font-normal"
+                    className="min-w-0 font-normal max-sm:line-clamp-2 sm:truncate"
                     ref={titleRef}
                     render={<span />}
-                    truncate
                     variant="heading"
                   >
                     {title}
@@ -1756,7 +1754,8 @@ const SEAT = "z-1 col-start-4 row-start-1 ms-3 me-2.5 self-center justify-self-e
  * The lanes: each a group 48 px under the last, its head hugging its rows, so its words stand
  * more than twice as far from the rows above as its rows stand from each other.
  */
-const LANES_CLASS = "@container relative grid min-w-0 grid-cols-[minmax(0,1fr)] gap-12";
+const LANES_CLASS =
+  "@container relative grid min-w-0 grid-cols-[minmax(0,1fr)] gap-12 max-sm:gap-7";
 /**
  * A lane, on the page's edge: its head's name and its rows' `#N` stand on one edge, its head 8 px
  * over its first row.

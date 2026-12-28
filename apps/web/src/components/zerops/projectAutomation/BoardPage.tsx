@@ -363,7 +363,7 @@ export function BoardPageView({
   const sheetKey = made === undefined ? row?.id : `#${String(made.number)}`;
   const sheet =
     row !== undefined ? (
-      <WorkSheetCard key={sheetKey} label={row.title} wide={wide}>
+      <WorkSheetCard key={sheetKey} label={row.title} onClose={close} wide={wide}>
         <TaskWorkSheet
           board={board}
           changeSheet={changeSheet}
@@ -374,7 +374,7 @@ export function BoardPageView({
         />
       </WorkSheetCard>
     ) : change !== undefined && changeSheet !== undefined ? (
-      <WorkSheetCard key={sheetKey} label="Change" wide={wide}>
+      <WorkSheetCard key={sheetKey} label="Change" onClose={close} wide={wide}>
         {changeSheet(change, close)}
       </WorkSheetCard>
     ) : null;

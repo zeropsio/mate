@@ -1,5 +1,5 @@
 /**
- * The message box's key: a value for the vault, given where the person would otherwise paste it
+ * The message box's secret: a value for the vault, given where the person would otherwise paste it
  * into a message. It opens the Vault's add card over the box, the Mate's own vault first, every app
  * and each app one choice away. The value goes from the card to the vault write as the person and
  * nowhere else; the message gets the key's `$NAME` at the caret, drawn as the key, and the Mate
@@ -8,17 +8,19 @@
  */
 import type { VaultScope, VaultView, VaultWrite } from "@t3tools/client-runtime/data";
 import type { EnvironmentId } from "@t3tools/contracts";
-import { KeyRoundIcon } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState, type RefObject } from "react";
 
 import { recordVaultWrite } from "~/zerops/vaultTurnNotes";
 import { useKnownMate } from "~/zerops/useZeropsMates";
 import { useZeropsEnvironmentProject } from "~/zerops/useZeropsEnvironmentProject";
-import { Button } from "../../ui/button";
-import { Popover, PopoverPopup, PopoverTrigger } from "../../ui/popover";
+import {
+  ComposerAttachFilesButton,
+  ComposerFilePicker,
+} from "../../chat/ComposerAttachFilesButton";
+import { ComposerAddMenu } from "../../chat/ComposerAddMenu";
+import { Popover, PopoverPopup } from "../../ui/popover";
 import { Spinner } from "../../ui/spinner";
 import { Text } from "../../ui/text";
-import { Tooltip, TooltipPopup, TooltipTrigger } from "../../ui/tooltip";
 import { VaultAddCard } from "./VaultEditors";
 import { useProjectVault } from "~/zerops/useProjectVault";
 import { useVaultWriter } from "./VaultPanelContainer";
@@ -42,54 +44,74 @@ function vaultKeys(view: VaultView, mateName: string | null): ReadonlyMap<string
   );
 }
 
-export function ComposerVaultAddButton({
+/**
+ * The message box's plus: files, and a value for the vault, whose card opens over the box on the
+ * same press. Outside a Mate's own conversation there is only one thing to add, so the press is
+ * the paperclip itself.
+ */
+export function ComposerAddButton({
   environmentId,
-  onAdded,
+  disabled,
+  pickerRef,
+  onFiles,
+  onPicking,
+  onVaultKey,
 }: {
   readonly environmentId: EnvironmentId;
+  /** No file goes with a message now. */
+  readonly disabled: boolean;
+  readonly pickerRef: RefObject<HTMLInputElement | null>;
+  readonly onFiles: (files: File[]) => void;
+  readonly onPicking: (open: boolean) => void;
   /** The key is in the vault: its `$NAME` goes into the message; false where it could not. */
-  readonly onAdded: (key: string) => boolean;
+  readonly onVaultKey: (key: string) => boolean;
 }) {
   const mate = useKnownMate(environmentId);
   const project = useZeropsEnvironmentProject(environmentId);
-  const [open, setOpen] = useState(false);
-  if (mate === undefined || project === undefined) return null;
+  const press = useRef<HTMLButtonElement | null>(null);
+  const [adding, setAdding] = useState(false);
+  if (mate === undefined || project === undefined)
+    return (
+      <ComposerAttachFilesButton
+        disabled={disabled}
+        onFiles={onFiles}
+        onPicking={onPicking}
+        pickerRef={pickerRef}
+      />
+    );
   return (
-    <Popover onOpenChange={setOpen} open={open}>
-      <Tooltip>
-        <TooltipTrigger
-          render={
-            <PopoverTrigger
-              render={
-                <Button
-                  aria-label="Add a value to the vault"
-                  data-chat-composer-vault=""
-                  // The caret stays where it was in the text.
-                  onPointerDown={(event) => event.preventDefault()}
-                  size="icon-sm"
-                  type="button"
-                  variant="ghost"
-                />
-              }
-            />
-          }
+    <>
+      <ComposerAddMenu
+        filesDisabled={disabled}
+        onFiles={() => {
+          onPicking(true);
+          pickerRef.current?.click();
+        }}
+        onSecret={() => setAdding(true)}
+        ref={press}
+      />
+      <ComposerFilePicker onFiles={onFiles} onPicking={onPicking} pickerRef={pickerRef} />
+      <Popover onOpenChange={setAdding} open={adding}>
+        <PopoverPopup
+          align="end"
+          anchor={press}
+          padding="none"
+          side="top"
+          sideOffset={8}
+          width="lg"
         >
-          <KeyRoundIcon aria-hidden="true" />
-        </TooltipTrigger>
-        <TooltipPopup side="top">Add a value to the vault</TooltipPopup>
-      </Tooltip>
-      <PopoverPopup align="end" padding="none" side="top" sideOffset={8} width="lg">
-        <ComposerVaultAdd
-          mateName={mate.name}
-          onAdded={(key) => {
-            setOpen(false);
-            return onAdded(key);
-          }}
-          onCancel={() => setOpen(false)}
-          project={project}
-        />
-      </PopoverPopup>
-    </Popover>
+          <ComposerVaultAdd
+            mateName={mate.name}
+            onAdded={(key) => {
+              setAdding(false);
+              return onVaultKey(key);
+            }}
+            onCancel={() => setAdding(false)}
+            project={project}
+          />
+        </PopoverPopup>
+      </Popover>
+    </>
   );
 }
 

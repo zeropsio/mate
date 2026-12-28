@@ -20,6 +20,7 @@ import { Separator } from "~/components/ui/separator";
 import { Skeleton } from "~/components/ui/skeleton";
 import { SlideGo } from "~/components/ui/slide-go";
 import { Text } from "~/components/ui/text";
+import { cn } from "~/lib/utils";
 import type { ReleaseAskPress } from "~/zerops/useReleaseAsk";
 
 /** How a release is drawn: its sheet, or the card its button opens, with where its foot leads. */
@@ -140,7 +141,7 @@ export function ReleaseCardFrame({
     // Its head names a few who can release; the whole list is this line's.
     const named = look.kind === "card" && look.line?.everyone !== undefined;
     return (
-      <div className="flex min-h-0 w-full min-w-0 flex-col" data-release-card="">
+      <div className="flex min-h-0 w-full min-w-0 flex-col max-sm:flex-auto" data-release-card="">
         {action == null || tray.actions === null ? null : createPortal(action, tray.actions)}
         {named ? <div className="shrink-0 px-5 pt-4">{line}</div> : null}
         {children}
@@ -154,8 +155,11 @@ export function ReleaseCardFrame({
     );
   }
   return (
-    <div className="flex max-h-(--available-height) w-full min-w-0 flex-col" data-release-card="">
-      <div className="flex shrink-0 items-center gap-3 px-5 py-4">
+    <div
+      className="flex max-h-(--available-height) min-h-0 w-full min-w-0 flex-col"
+      data-release-card=""
+    >
+      <div className="flex shrink-0 items-center gap-3 px-5 py-4 max-sm:in-[[data-slot=sheet-grab]~*]:pt-1">
         <div className="grid min-w-0 flex-1 gap-1">
           <Text
             className="flex items-center gap-2 font-medium"
@@ -263,8 +267,9 @@ export function ReleaseCardRows({
   readonly children: ReactNode;
 }) {
   return (
-    // Squeezed, its line stays whole and only the rows give way (`min-h-6`).
-    <section className="flex min-h-6 min-w-0 flex-col gap-1.5">
+    // Squeezed, its line stays whole and only the rows give way (`min-h-6`); with room to spare on
+    // a phone, what follows them stands at the card's foot.
+    <section className="flex min-h-6 min-w-0 flex-col gap-1.5 max-sm:grow">
       {words === undefined ? (
         reading ? (
           <div className="flex min-h-7 shrink-0 items-center">
@@ -290,11 +295,17 @@ export function ReleaseCardRows({
   );
 }
 
-/** The rows' one grid: each title on one edge, whoever made its change before it. */
+/**
+ * The rows' one grid: each title on one edge, whoever made its change before it. On a phone the
+ * title has the row's width and its number and maker stand under it (`RELEASE_TITLE`).
+ */
 export const RELEASE_ROWS =
-  "-mx-2.5 m-0 grid list-none grid-cols-[auto_auto_minmax(0,1fr)_auto] gap-x-2.5 p-0";
+  "-mx-2.5 m-0 grid list-none grid-cols-[auto_auto_minmax(0,1fr)_auto] gap-x-2.5 p-0 max-sm:grid-cols-[auto_minmax(0,1fr)_auto]";
 export const RELEASE_ROW =
-  "col-span-full grid min-h-10 grid-cols-subgrid items-center rounded-control px-2.5 transition-colors duration-150 ease-out-strong";
+  "col-span-full grid min-h-10 grid-cols-subgrid items-center rounded-control px-2.5 transition-colors duration-150 ease-out-strong max-sm:gap-y-1 max-sm:py-2";
+/** The row's title: first on a phone, over the number and the maker. */
+export const RELEASE_TITLE =
+  "max-sm:order-first max-sm:col-span-2 max-sm:col-start-1 max-sm:row-start-1";
 
 /** At most this many places stand for changes HQ has counted and not listed. */
 const ROWS_HELD = 6;
@@ -309,7 +320,7 @@ export function ReleaseRowsSkeleton({ count }: { readonly count: number }) {
           <Skeleton className="h-4.5 w-7" shape="pill" surface="card" />
           <Skeleton className="h-2.5 w-14" shape="pill" surface="card" />
           <Skeleton
-            className={index % 2 === 0 ? "h-2.5 w-full" : "h-2.5 w-3/4"}
+            className={cn(RELEASE_TITLE, index % 2 === 0 ? "h-2.5 w-full" : "h-2.5 w-3/4")}
             shape="pill"
             surface="card"
           />

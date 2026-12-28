@@ -369,6 +369,9 @@ html[data-mobile-composer-route-transition]::view-transition-old(t3-mobile-draft
      full screen, none in a browser). `#root` stands below it; what is fixed to the screen steps
      below it by this one name. */
   --safe-area-top: max(env(safe-area-inset-top, 0px), var(--window-bar, 0px));
+  /* The screen the app has: all of it, or down to a phone's keyboard where that is laid over the
+     page (`--keyboard-inset`, `lib/phoneKeyboard.ts`). */
+  --app-height: calc(100dvh - var(--keyboard-inset, 0px));
   --workspace-controls-top: 0px;
   --workspace-controls-left: calc(env(safe-area-inset-left) + 0.75rem);
   --workspace-controls-right: calc(env(safe-area-inset-right) + 0.75rem);
@@ -1022,6 +1025,114 @@ html[data-mobile-composer-route-transition]::view-transition-old(t3-mobile-draft
 @utility popup-surface {
   background: var(--popover);
   border: 1px solid color-mix(in srgb, var(--contrast-foreground) 10%, transparent);
+}
+
+/* Room for a finger around a word or a mark drawn smaller than one: 8 px over and under it, no
+   further, so the line beside it keeps its own. A press that already reaches past itself (its own
+   `::after`) keeps that. */
+@utility tap-room {
+  @media (pointer: coarse) {
+    &:where(:not([class*="after:absolute"])) {
+      &:where(:not(.absolute, .fixed, .sticky)) {
+        position: relative;
+      }
+      &::after {
+        position: absolute;
+        inset: -0.5rem 0;
+        content: "";
+      }
+    }
+  }
+}
+
+/* On a phone a menu, a list of choices and a popover rise from the window's foot over a scrim, wherever
+   their press stands (`FOOT_PLACE`): the place Base UI writes inline for them gives way to these. */
+@utility foot-place {
+  @media (width < 40rem) and (pointer: coarse) {
+    --available-height: calc(var(--app-height) * 0.82 - 1.25rem) !important;
+    --available-width: 100vw !important;
+    --anchor-width: 100% !important;
+    position: fixed !important;
+    inset: auto 0 var(--keyboard-inset, 0px) !important;
+    width: auto !important;
+    max-width: none !important;
+    min-height: 0 !important;
+    transform: none !important;
+    /* Its press may stand under the keyboard or be scrolled away. */
+    opacity: 1 !important;
+  }
+}
+
+@utility foot-surface {
+  @media (width < 40rem) and (pointer: coarse) {
+    flex-direction: column;
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    padding-bottom: max(0.5rem, env(safe-area-inset-bottom, 0px));
+    border: 0 !important;
+    border-radius: var(--radius-sheet) var(--radius-sheet) 0 0 !important;
+    background: var(--popover);
+    opacity: 1 !important;
+    scale: none !important;
+    transition: translate 260ms var(--ease-in-out-strong) !important;
+    &::before {
+      display: none;
+    }
+    &[data-starting-style],
+    &[data-ending-style] {
+      translate: 0 100%;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      transition: none !important;
+    }
+    /* What it holds, drawn for a popover's own width, takes the foot's. */
+    & > [data-slot="popover-viewport"] > :only-child {
+      width: 100% !important;
+      max-width: none !important;
+    }
+    /* The menu one of its rows opened stands in its place. */
+    &:has(> * > [data-slot="menu-sub-trigger"][data-popup-open]) {
+      visibility: hidden;
+    }
+  }
+}
+
+/* A box between a surface and its list that draws the popup's frame beside a press. */
+@utility foot-frame {
+  @media (width < 40rem) and (pointer: coarse) {
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    background: none !important;
+    box-shadow: none !important;
+  }
+}
+
+/* Over the bar's own `flex`, wherever that utility lands in the sheet. */
+@utility foot-bar {
+  @media not ((width < 40rem) and (pointer: coarse)) {
+    display: none !important;
+  }
+}
+
+@utility foot-scrim {
+  display: none;
+  @media (width < 40rem) and (pointer: coarse) {
+    position: fixed;
+    inset: 0;
+    touch-action: none;
+    transition: opacity 260ms var(--ease-in-out-strong);
+    &:not([hidden]) {
+      display: block;
+    }
+    &[data-starting-style],
+    &[data-ending-style] {
+      opacity: 0;
+    }
+  }
 }
 
 /* What scrolls under a top bar is gone before it reaches it: the band's first

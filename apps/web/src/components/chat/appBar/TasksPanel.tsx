@@ -243,7 +243,11 @@ function TaskRow({
           ) : (
             <WorkLead row={row} />
           )}
-          <Text className="min-w-0 flex-1 font-normal" render={<span />} truncate variant="heading">
+          <Text
+            className="min-w-0 flex-1 font-normal max-sm:line-clamp-2 max-sm:py-1 sm:truncate"
+            render={<span />}
+            variant="heading"
+          >
             {row.title}
           </Text>
           {press === null ? (
@@ -257,7 +261,8 @@ function TaskRow({
         // Its press keeps the row's own line, what came of it takes the next one.
         <RowWayContext value={way}>{press}</RowWayContext>
       )}
-      <OpensSign />
+      {/* One thing at a row's end: its press, else the sign that the row opens. */}
+      {press === null || waiting ? <OpensSign /> : null}
     </li>
   );
 }
@@ -357,6 +362,9 @@ export interface PanelRelease {
   readonly onSheet: (opens: Exclude<ReleaseOpens, { readonly kind: "card" }>) => void;
 }
 
+/** Nothing merged yet, or Production not the reader's to see: its words are all there is. */
+const releaseHolds = ({ waits, look }: MateBarRelease) => waits !== null || look !== "rest";
+
 /** The tray's one press takes its whole head: a press anywhere on it opens or folds the release. */
 const HEAD_PRESS = "static after:absolute after:inset-0";
 
@@ -367,33 +375,38 @@ const HEAD_PRESS = "static after:absolute after:inset-0";
  */
 function ReleaseTray({
   release: { release, card, onSheet },
-  opens: opensAtOnce,
+  asked,
+  onAsked,
   onChange,
   onClose,
 }: {
   readonly release: PanelRelease;
-  readonly opens: boolean;
+  /** The reader wants it open: it opens where it has a card. */
+  readonly asked: boolean;
+  readonly onAsked: (asked: boolean) => void;
   readonly onChange: ReleaseCardShown["onChange"];
   readonly onClose: () => void;
 }) {
   const titleId = useId();
-  const [asked, setAsked] = useState(opensAtOnce);
   const [actions, setActions] = useState<HTMLElement | null>(null);
   const tray = useMemo(() => ({ actions }), [actions]);
-  const { opens, look, waits } = release;
+  const { opens, waits, look } = release;
   const { head: said, detail } = release.production ?? {
     head: release.said,
     detail: release.detail,
   };
-  // Nothing merged yet, or Production not the reader's to see: its words are all there is.
-  const holds = waits !== null || look !== "rest";
+  const holds = releaseHolds(release);
   const open = asked && holds && opens.kind === "card";
   const marked = look === "releasing" || look === "rollingBack" || look === "failed";
   return (
     <Collapsible
-      className="relative isolate flex min-h-0 flex-[0_1_auto] flex-col border-t border-rule"
+      className={cn(
+        "relative isolate flex min-h-0 flex-[0_1_auto] flex-col border-t border-rule transition-[flex-grow] duration-200 ease-out-strong motion-reduce:transition-none",
+        // On a phone it takes the list's room under the drawing, its slide at the thumb.
+        open && "max-sm:grow",
+      )}
       data-release-tray=""
-      onOpenChange={setAsked}
+      onOpenChange={onAsked}
       open={open}
       render={<section aria-labelledby={titleId} />}
     >
@@ -466,7 +479,7 @@ function ReleaseTray({
         )}
       </div>
       {/* It opens to the height the card asks for: shut, the card would give its own up to it. */}
-      <CollapsiblePanel className="flex min-h-0 flex-col data-starting-style:*:shrink-0">
+      <CollapsiblePanel className="flex min-h-0 flex-col data-starting-style:*:shrink-0 max-sm:flex-auto">
         <ReleaseTrayContext value={tray}>
           {/* A site opened beside the chat from its tiles closes the panel, so it shows. */}
           <LeaveDialogContext value={onClose}>
@@ -510,6 +523,12 @@ export function TasksList({
   const groups = useMemo(() => [...active, ...rest], [active, rest]);
   // The Backlog stands folded to its count until opened.
   const [backlogOpen, setBacklogOpen] = useState(false);
+  const [releaseAsked, setReleaseAsked] = useState(opensRelease);
+  const releaseOpen =
+    releaseAsked &&
+    release !== null &&
+    release.release.opens.kind === "card" &&
+    releaseHolds(release.release);
   const way = useWorkWay(groups);
   // Its fold under the pointer or the focus lights the Backlog in the drawing, as its rows do.
   const [backlogPointed, setBacklogPointed] = useState(false);
@@ -550,19 +569,19 @@ export function TasksList({
   );
   return (
     <div className="relative flex min-h-0 flex-auto flex-col">
-      {/* Over the drawing's corner, where a sheet's close stands, cut out of the drawing's well in
+      {/* A phone's sheet closes by its bar. Over the drawing's corner, where a sheet's close stands, cut out of the drawing's well in
           the panel's own ground: a 36 px notch whose inner corner and both joins to the well's
           edges run on the card radius (12 px). */}
       <svg
         aria-hidden="true"
-        className="pointer-events-none absolute end-3 top-3 z-10 size-12 fill-popover"
+        className="pointer-events-none absolute end-3 top-3 z-10 size-12 fill-popover max-sm:hidden"
         viewBox="0 0 48 48"
       >
         <path d="M0 0H48V48Q48 36 36 36H24Q12 36 12 24V12Q12 0 0 0Z" />
       </svg>
       <Button
         aria-label="Close"
-        className="absolute end-3 top-3 z-10"
+        className="absolute end-3 top-3 z-10 max-sm:hidden"
         onClick={onClose}
         size="icon-md"
         variant="ghost-muted"
@@ -571,7 +590,10 @@ export function TasksList({
       </Button>
       {/* Past the window's height the list gives way first, down to the drawing; then the release. */}
       <div
-        className="flex min-h-40 flex-[0_999_auto] flex-col overflow-y-auto px-3 pt-3 pb-4 *:shrink-0"
+        className={cn(
+          "flex min-h-40 flex-[0_999_auto] flex-col overflow-y-auto overscroll-contain px-3 pt-3 pb-4 transition-[flex-grow] duration-200 ease-out-strong *:shrink-0 motion-reduce:transition-none max-sm:pt-1",
+          !releaseOpen && "max-sm:grow",
+        )}
         data-review-body=""
       >
         {content.places((places) => (
@@ -593,112 +615,116 @@ export function TasksList({
             shown={shown}
           />
         ))}
-        {!read ? null : active.length === 0 ? (
-          <NoWork face={face(124)} mateName={mateName} titleId={titleId} working={working} />
-        ) : (
-          <div className="grid min-w-0 gap-3 pt-4 pb-7.5">
-            {hold === undefined ? null : (
-              <p className="flex items-center justify-between gap-3 px-2">
-                <Text render={<span />} variant="remark">
-                  {hold.cause}
-                </Text>
-                <Button onClick={hold.onPress} size="sm" variant="secondary">
-                  {hold.press}
-                </Button>
-              </p>
-            )}
-            {active.map((group, index) => (
-              <section
-                aria-labelledby={laneId(group.id)}
-                className="grid min-w-0 scroll-mt-3 gap-1.5"
-                data-work-lane={group.id}
-                key={group.id}
-              >
-                {/* The panel is named by its first lane's title. */}
-                <span className="flex min-w-0" id={index === 0 ? titleId : undefined}>
-                  <Text
-                    className={SECTION_TITLE}
-                    id={laneId(group.id)}
-                    render={<h2 />}
-                    truncate
-                    variant="headline"
-                  >
-                    {MATE_BAR_WORDS.lane(mateName, mateTaskGroupName(group.id))}
+        {/* An open release would cut the lanes in half on a phone: there it stands in their place. */}
+        <div className={cn("flex min-w-0 flex-col *:shrink-0", releaseOpen && "max-sm:hidden")}>
+          {!read ? null : active.length === 0 ? (
+            <NoWork face={face(124)} mateName={mateName} titleId={titleId} working={working} />
+          ) : (
+            <div className="grid min-w-0 gap-3 pt-4 pb-7.5">
+              {hold === undefined ? null : (
+                <p className="flex items-center justify-between gap-3 px-2">
+                  <Text render={<span />} variant="remark">
+                    {hold.cause}
                   </Text>
-                </span>
-                {rowsOf(group)}
-              </section>
-            ))}
-          </div>
-        )}
-        {read ? <PartRule /> : null}
-        <Collapsible onOpenChange={setBacklogOpen} open={backlogOpen}>
-          <section
-            aria-labelledby={laneId("queued")}
-            className="grid min-w-0 scroll-mt-3 pt-4"
-            data-work-lane="queued"
-          >
-            <h2 className="m-0 flex" id={laneId("queued")}>
-              <CollapsibleTrigger
-                className="group/fold flex h-10 w-full min-w-0 items-center gap-2 rounded-control px-2 text-start"
-                data-board-fold="queued"
-                onBlur={() => setBacklogPointed(false)}
-                onFocus={() => setBacklogPointed(true)}
-                onPointerEnter={() => setBacklogPointed(true)}
-                onPointerLeave={() => setBacklogPointed(false)}
-              >
-                <Text className="font-medium" render={<span />} variant="headline">
-                  {mateTaskGroupName("queued")}
-                </Text>
-                {backlog.rows.length === 0 ? null : (
-                  <Badge count round tone="neutral">
-                    {String(backlog.rows.length)}
-                  </Badge>
-                )}
-                {/* Under the panel's close and over the release's own, on one line down the edge,
-                    its ground lit as the release's is. */}
-                <span className="-me-1.5 ms-auto grid size-7 shrink-0 place-items-center rounded-control text-muted-foreground transition-colors duration-150 pointer-fine:group-hover/fold:bg-item-hover pointer-fine:group-hover/fold:text-foreground">
-                  <ChevronDownIcon
-                    aria-hidden="true"
-                    className="size-4 transition-[rotate] duration-200 ease-out-strong group-aria-expanded/fold:rotate-180 motion-reduce:transition-none"
-                  />
-                </span>
-              </CollapsibleTrigger>
-            </h2>
-            <CollapsiblePanel>
-              {backlog.rows.length === 0 ? (
-                // It grows from its centre as the fold opens, and goes back into it as it shuts.
-                <div className="origin-center pt-4 transition-[scale,opacity] duration-250 ease-out-strong motion-reduce:transition-none starting:scale-30 starting:opacity-0 in-data-ending-style:scale-30 in-data-ending-style:opacity-0">
-                  <BacklogEmpty
-                    mateName={mateName}
-                    newTask={
-                      <div className="grid justify-items-center gap-3">
-                        {content.newTask("backlog")}
-                        {openBoard}
-                      </div>
-                    }
-                  />
-                </div>
-              ) : (
-                <div className="grid min-w-0 justify-items-start gap-4 pt-1 *:first:w-full">
-                  {rowsOf(backlog)}
-                  <div className="-ms-0.5">{openBoard}</div>
-                </div>
+                  <Button onClick={hold.onPress} size="sm" variant="secondary">
+                    {hold.press}
+                  </Button>
+                </p>
               )}
-            </CollapsiblePanel>
-          </section>
-        </Collapsible>
-        {unread === undefined ? null : (
-          <Text className="px-2 pt-4" render={<p />} role="status" variant="note">
-            {unread}
-          </Text>
-        )}
+              {active.map((group, index) => (
+                <section
+                  aria-labelledby={laneId(group.id)}
+                  className="grid min-w-0 scroll-mt-3 gap-1.5"
+                  data-work-lane={group.id}
+                  key={group.id}
+                >
+                  {/* The panel is named by its first lane's title. */}
+                  <span className="flex min-w-0" id={index === 0 ? titleId : undefined}>
+                    <Text
+                      className={SECTION_TITLE}
+                      id={laneId(group.id)}
+                      render={<h2 />}
+                      truncate
+                      variant="headline"
+                    >
+                      {MATE_BAR_WORDS.lane(mateName, mateTaskGroupName(group.id))}
+                    </Text>
+                  </span>
+                  {rowsOf(group)}
+                </section>
+              ))}
+            </div>
+          )}
+          {read ? <PartRule /> : null}
+          <Collapsible onOpenChange={setBacklogOpen} open={backlogOpen}>
+            <section
+              aria-labelledby={laneId("queued")}
+              className="grid min-w-0 scroll-mt-3 pt-4"
+              data-work-lane="queued"
+            >
+              <h2 className="m-0 flex" id={laneId("queued")}>
+                <CollapsibleTrigger
+                  className="group/fold flex h-10 w-full min-w-0 items-center gap-2 rounded-control px-2 text-start"
+                  data-board-fold="queued"
+                  onBlur={() => setBacklogPointed(false)}
+                  onFocus={() => setBacklogPointed(true)}
+                  onPointerEnter={() => setBacklogPointed(true)}
+                  onPointerLeave={() => setBacklogPointed(false)}
+                >
+                  <Text className="font-medium" render={<span />} variant="headline">
+                    {mateTaskGroupName("queued")}
+                  </Text>
+                  {backlog.rows.length === 0 ? null : (
+                    <Badge count round tone="neutral">
+                      {String(backlog.rows.length)}
+                    </Badge>
+                  )}
+                  {/* Under the panel's close and over the release's own, on one line down the edge,
+                    its ground lit as the release's is. */}
+                  <span className="-me-1.5 ms-auto grid size-7 shrink-0 place-items-center rounded-control text-muted-foreground transition-colors duration-150 pointer-fine:group-hover/fold:bg-item-hover pointer-fine:group-hover/fold:text-foreground">
+                    <ChevronDownIcon
+                      aria-hidden="true"
+                      className="size-4 transition-[rotate] duration-200 ease-out-strong group-aria-expanded/fold:rotate-180 motion-reduce:transition-none"
+                    />
+                  </span>
+                </CollapsibleTrigger>
+              </h2>
+              <CollapsiblePanel>
+                {backlog.rows.length === 0 ? (
+                  // It grows from its centre as the fold opens, and goes back into it as it shuts.
+                  <div className="origin-center pt-4 transition-[scale,opacity] duration-250 ease-out-strong motion-reduce:transition-none starting:scale-30 starting:opacity-0 in-data-ending-style:scale-30 in-data-ending-style:opacity-0">
+                    <BacklogEmpty
+                      mateName={mateName}
+                      newTask={
+                        <div className="grid justify-items-center gap-3">
+                          {content.newTask("backlog")}
+                          {openBoard}
+                        </div>
+                      }
+                    />
+                  </div>
+                ) : (
+                  <div className="grid min-w-0 justify-items-start gap-4 pt-1 *:first:w-full">
+                    {rowsOf(backlog)}
+                    <div className="-ms-0.5">{openBoard}</div>
+                  </div>
+                )}
+              </CollapsiblePanel>
+            </section>
+          </Collapsible>
+          {unread === undefined ? null : (
+            <Text className="px-2 pt-4" render={<p />} role="status" variant="note">
+              {unread}
+            </Text>
+          )}
+        </div>
       </div>
       {release === null ? null : (
         <ReleaseTray
+          asked={releaseAsked}
+          onAsked={setReleaseAsked}
           onChange={onOpenDraft}
           onClose={onClose}
-          opens={opensRelease}
           release={release}
         />
       )}

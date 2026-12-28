@@ -394,10 +394,13 @@ export function StepBubble({
     >
       {opens ? (
         <DisclosureButton
-          // Closed, the whole row is its press.
+          // Closed, the whole row is its press, and under a finger half the gap to its neighbours.
           {...(disclosure.open
             ? {}
-            : { className: "after:absolute after:inset-0 after:content-['']" })}
+            : {
+                className:
+                  "after:absolute after:inset-0 after:content-[''] pointer-coarse:after:-inset-y-1",
+              })}
           label={`${title}. ${disclosure.open ? "Hide" : "Show"} ${outputs.length > 0 ? (outputs[0]!.files === undefined ? "what it returned" : "where it is") : writeCalls.length > 0 ? "what it wrote" : "all of its code"}`}
           pointer={pointer}
           onToggle={disclosure.toggle}

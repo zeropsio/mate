@@ -7,6 +7,7 @@ import { cn } from "~/lib/utils";
  * press or a tooltip, a chip in its own ink (a primary's ⌘↵), so it reads on any of its grounds;
  * `plain` is the key alone in the ink around it, beside a quiet press's glyph (the menu's Search).
  * `sm` fits a line of caption type, as a tooltip's key does.
+ * A phone has no keys: none shows there, but where keys are what is read (Shortcuts).
  */
 function Kbd({
   className,
@@ -20,7 +21,7 @@ function Kbd({
   return (
     <kbd
       className={cn(
-        "pointer-events-none inline-flex select-none items-center justify-center gap-1 rounded-mark font-medium font-sans [&_svg:not([class*='size-'])]:size-3",
+        "pointer-events-none inline-flex select-none items-center justify-center gap-1 rounded-mark font-medium font-sans max-sm:pointer-coarse:hidden [&_svg:not([class*='size-'])]:size-3",
         size === "sm"
           ? "h-4 min-w-4 gap-px px-1 text-2xs tabular-nums"
           : "h-5 min-w-5 px-1 text-caption",

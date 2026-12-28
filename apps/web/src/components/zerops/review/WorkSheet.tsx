@@ -16,12 +16,16 @@ import {
   Suspense,
   createContext,
   useContext,
+  useEffect,
   useMemo,
+  useRef,
   useState,
   type CSSProperties,
   type ReactNode,
   type Ref,
 } from "react";
+
+import { createPortal } from "react-dom";
 
 import type { ProcessCrew } from "@t3tools/client-runtime/zerops/work/processSteps";
 
@@ -34,6 +38,9 @@ import { cn } from "~/lib/utils";
 
 import { MateFace } from "../primitives";
 
+import { SheetGrab } from "~/components/ui/sheet";
+import { useMediaQuery } from "~/hooks/useMediaQuery";
+import { WorkSheetDock, WorkSheetDockProvider } from "./workSheetDock";
 import type { ReviewQueueLine } from "./ZeropsReviewSurface";
 import { appLazy } from "~/lib/appChunks";
 
@@ -47,13 +54,23 @@ const ReviewQueueSteps = appLazy(() =>
  * and foot and clear of the bar over the conversation (76 from the top), 640 wide whichever place
  * opens it and whatever work it shows, and as tall as it says; wide, over the whole conversation
  * from `--work-sheet-left` (where the conversation starts) to the window's right. On a phone it
- * takes the window's width.
+ * rises from the window's foot instead (`WORK_SHEET_PHONE`).
  */
 export const WORK_SHEET_PLACE = {
   beside:
-    "top-[calc(var(--safe-area-top)+76px)] right-3 max-h-[calc(100dvh-88px-var(--safe-area-top))] w-[min(640px,calc(100%-24px))] max-sm:top-[max(8px,var(--safe-area-top))] max-sm:right-2 max-sm:w-[calc(100%-16px)]",
-  wide: "top-[calc(var(--safe-area-top)+76px)] right-3 bottom-3 left-[calc(var(--work-sheet-left,0px)+12px)] max-sm:top-[max(8px,var(--safe-area-top))] max-sm:right-2 max-sm:left-2",
+    "top-[calc(var(--safe-area-top)+76px)] right-3 max-h-[calc(100dvh-88px-var(--safe-area-top))] w-[min(640px,calc(100%-24px))]",
+  wide: "top-[calc(var(--safe-area-top)+76px)] right-3 bottom-3 left-[calc(var(--work-sheet-left,0px)+12px)]",
 } as const;
+
+/**
+ * Any of the work's sheets on a phone: the window's width at its foot, over the keyboard while one
+ * is up, its head clear of the status bar and what it covers still in sight over it, its foot clear
+ * of the home bar.
+ */
+export const WORK_SHEET_PHONE =
+  "max-sm:inset-x-0 max-sm:top-auto max-sm:bottom-(--keyboard-inset,0px) max-sm:w-full max-sm:max-w-none max-sm:max-h-[calc(var(--app-height)-var(--safe-area-top)-20px)] max-sm:rounded-b-none max-sm:ring-0 max-sm:pb-safe";
+/** A sheet read at length stands at its full height there, so nothing it unfolds moves its head. */
+export const WORK_SHEET_PHONE_TALL = "max-sm:h-[calc(var(--app-height)-var(--safe-area-top)-20px)]";
 
 /** The sheet's own ground: the review's card, raised over the page. */
 export const WORK_SHEET_CARD =
@@ -92,25 +109,32 @@ export function conversationLeft(): number {
  * the page, which never moves for it, at the right edge or wide as its reader asks (`wide`, the
  * host's). The page stays in use around it: another row picked shows that work in it. It arrives
  * as the review's dialog does, a few pixels from the right and a fade (only the fade under reduced
- * motion), at the same place (`WORK_SHEET_PLACE`).
+ * motion), at the same place (`WORK_SHEET_PLACE`). On a phone it rises over the page under a scrim,
+ * as that dialog does, over the whole app rather than inside its page.
  */
 export function WorkSheetCard({
   label,
   wide,
+  onClose,
   children,
 }: {
   readonly label: string;
+  /** Closes it from a phone's bar and scrim; without it they are not drawn. */
+  readonly onClose?: (() => void) | undefined;
   /** Its width and its toggle (`useWorkSheetWide`). */
   readonly wide: ReviewWide;
   readonly children: ReactNode;
 }) {
-  return (
+  const phone = useMediaQuery("max-sm");
+  const card = (
     <div
       aria-label={label}
       className={cn(
-        "fixed z-40 transition-[opacity,translate] duration-260 ease-out-strong starting:opacity-0 motion-safe:starting:translate-x-3",
+        "fixed z-40 transition-[opacity,translate] duration-260 ease-out-strong starting:opacity-0 max-sm:z-50 max-sm:motion-safe:starting:translate-y-full sm:motion-safe:starting:translate-x-3",
         WORK_SHEET_CARD,
         WORK_SHEET_PLACE[wide.wide ? "wide" : "beside"],
+        WORK_SHEET_PHONE,
+        WORK_SHEET_PHONE_TALL,
       )}
       role="region"
       style={
@@ -119,8 +143,21 @@ export function WorkSheetCard({
           : undefined
       }
     >
+      {phone && onClose !== undefined ? <SheetGrab onClose={onClose} /> : null}
       <ReviewWideContext.Provider value={wide}>{children}</ReviewWideContext.Provider>
     </div>
+  );
+  if (!phone) return card;
+  return createPortal(
+    <>
+      <div
+        aria-hidden="true"
+        className="sheet-scrim fixed inset-0 z-50 transition-opacity duration-260 ease-out-strong starting:opacity-0"
+        onClick={onClose}
+      />
+      {card}
+    </>,
+    document.body,
   );
 }
 
@@ -371,7 +408,13 @@ export function WorkSheet({
               </HeadPress>
             )}
             {onClose === undefined ? null : (
-              <Button aria-label="Close" onClick={onClose} size="icon-sm" variant="ghost-muted">
+              <Button
+                aria-label="Close"
+                className="max-sm:in-[[data-slot=sheet-grab]~*]:hidden"
+                onClick={onClose}
+                size="icon-sm"
+                variant="ghost-muted"
+              >
                 <XIcon aria-hidden="true" />
               </Button>
             )}
@@ -500,7 +543,9 @@ const CARD_FOLDS =
  * a Draft), the title in up to three lines, ··· and × last — with the card's path and
  * what it includes or is built on under it; the card's line grows into this version's steps, in no
  * box and under no heading, all on one 24 px edge; the folds stand under a rule. The whole sheet
- * scrolls as one, so what changed and the brief are never squeezed out by its steps.
+ * scrolls as one, so what changed and the brief are never squeezed out by its steps; the reader's
+ * presses stand under it, in the dock at the sheet's foot (`WorkSheetDock`), in sight however far
+ * it is scrolled. On its own page they stand on their step.
  */
 export function WorkCardSheet({
   frame = "sheet",
@@ -527,8 +572,21 @@ export function WorkCardSheet({
 }: WorkCardSheetProps) {
   const Title = frame === "page" ? "h1" : "h2";
   const page = frame === "page";
+  const phone = useMediaQuery("max-sm") && !page;
+  const [dock, setDock] = useState<HTMLElement | null>(null);
+  // What a press is answered with (a refusal, a Drop to confirm) stands over the folds, which may
+  // have scrolled it out of sight; what the sheet opens with stays where it is.
+  const said = useRef<HTMLDivElement | null>(null);
+  const answers = !page && foot !== undefined;
+  const answered = useRef(answers);
+  useEffect(() => {
+    if (answers && !answered.current)
+      said.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    answered.current = answers;
+  }, [answers]);
   const items: ReadonlyArray<WorkSheetMenuItem> =
-    onExpand === undefined || page
+    // A phone's sheet has the window's width: nothing opens it wider.
+    onExpand === undefined || page || phone
       ? menu
       : [
           { label: frame === "wide" ? "Back to the side" : "Open wide", onPress: onExpand },
@@ -544,7 +602,7 @@ export function WorkCardSheet({
       <div
         className={cn(
           "grid min-w-0 flex-none gap-4 pb-8 [&>[data-work-sheet-sites]+*]:mt-4 [&>[data-work-sheet-title]+*]:mt-4",
-          page ? "" : "pt-5",
+          page ? "" : "pt-5 max-sm:pb-6 max-sm:in-[[data-slot=sheet-grab]~*]:pt-1.5",
           edge,
           WALK_IN,
         )}
@@ -598,9 +656,12 @@ export function WorkCardSheet({
                 )}
                 {items.length === 0 ? null : <WorkMenu items={items} />}
                 {onClose === undefined ? null : (
-                  <HeadPress label="Close" onPress={onClose} tip="Close · Esc">
-                    <XIcon aria-hidden="true" />
-                  </HeadPress>
+                  // A phone's sheet closes by its bar.
+                  <span className="contents max-sm:in-[[data-slot=sheet-grab]~*]:hidden">
+                    <HeadPress label="Close" onPress={onClose} tip="Close · Esc">
+                      <XIcon aria-hidden="true" />
+                    </HeadPress>
+                  </span>
                 )}
               </span>
             )}
@@ -612,10 +673,13 @@ export function WorkCardSheet({
             {sites}
           </div>
         )}
-        {card}
+        <WorkSheetDockProvider value={dock}>{card}</WorkSheetDockProvider>
         {/* Its height its own: the sheet never squeezes it while it opens or closes; with nothing
             to say it takes no room. */}
-        <div className="min-w-0 [&:not(:has([data-work-sheet-foot]:not(:empty)))]:hidden">
+        <div
+          ref={said}
+          className="min-w-0 [&:not(:has([data-work-sheet-foot]:not(:empty)))]:hidden"
+        >
           <WorkSheetReveal>
             {foot === undefined ? null : (
               <div className="grid min-w-0 gap-3" data-work-sheet-foot="">
@@ -650,21 +714,30 @@ export function WorkCardSheet({
         className="flex min-h-0 min-w-0 flex-auto [--mark-ground:var(--color-card)]"
         data-zerops-surface="work-sheet"
       >
-        <div className={cn("flex w-118 shrink-0 flex-col border-e border-rule", scrolls)}>
-          {column}
+        <div className="flex min-h-0 w-118 shrink-0 flex-col border-e border-rule">
+          <div className={cn("flex flex-auto flex-col", scrolls)}>{column}</div>
+          <WorkSheetDock ref={setDock} />
         </div>
         <div className={cn("min-w-0 flex-auto px-6 pt-1 pb-6", scrolls)}>{aside}</div>
       </div>
     );
-  return (
+  const scroller = (
     <div
       className={cn(
         "flex min-h-0 min-w-0 flex-col [--mark-ground:var(--color-card)]",
         page ? "" : scrolls,
+        !page && "flex-auto",
       )}
       data-zerops-surface="work-sheet"
     >
       {column}
     </div>
+  );
+  if (page) return scroller;
+  return (
+    <>
+      {scroller}
+      <WorkSheetDock ref={setDock} />
+    </>
   );
 }

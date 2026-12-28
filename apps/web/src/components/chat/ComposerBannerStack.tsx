@@ -3,6 +3,7 @@ import { COMPOSER_ATTACHED_OUTLINE, COMPOSER_ATTACHED_RAISED } from "./composerA
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { XIcon } from "lucide-react";
 
+import { useMediaQuery } from "~/hooks/useMediaQuery";
 import { cn } from "~/lib/utils";
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "../ui/alert";
 import { Button } from "../ui/button";
@@ -91,7 +92,7 @@ export function ComposerBannerStack({ className, items, stackRef }: ComposerBann
               {hasStack && !expanded ? (
                 // The edge of the next notice peeks above the front one; a click opens the stack.
                 <Button
-                  className="absolute inset-x-0 -top-3 z-0 h-3 after:absolute after:inset-x-0 after:-top-2 after:h-5"
+                  className="absolute inset-x-0 -top-3 z-0 h-3 after:absolute after:inset-x-0 after:-top-2 after:h-5 pointer-coarse:after:-top-6 pointer-coarse:after:h-9"
                   aria-label={`Show ${items.length - 1} more ${items.length === 2 ? "notice" : "notices"}`}
                   aria-expanded={false}
                   aria-controls={detailsId}
@@ -162,7 +163,7 @@ function ComposerBannerStackAlert({
   readonly onDismissRequest: () => void;
   readonly stackToggle?: ReactNode;
 }) {
-  const dismissOnly = item.onDismiss && !item.actions;
+  const phone = useMediaQuery("max-sm");
   const dismiss = item.onDismiss ? (
     <Button
       size="icon-sm"
@@ -177,7 +178,9 @@ function ComposerBannerStackAlert({
   const alert = (
     <Alert
       variant={item.variant}
-      layout={item.layout ?? "wrap"}
+      // A phone's notice is a row from the left, however it is set on a wider composer: its words,
+      // then its press at the end or under them.
+      layout={phone ? "wrap" : (item.layout ?? "wrap")}
       surface={attached ? "bare" : "glass"}
       icon={item.icon}
       // In the drawer the notice's words end a step above the drawer's open bottom edge.
@@ -186,13 +189,7 @@ function ComposerBannerStackAlert({
       <AlertTitle>{item.title}</AlertTitle>
       {item.description ? <AlertDescription>{item.description}</AlertDescription> : null}
       {item.actions || item.onDismiss || stackToggle ? (
-        <AlertAction
-          className={
-            dismissOnly
-              ? "max-sm:col-start-3 max-sm:row-start-1 max-sm:mt-0 max-sm:self-start"
-              : undefined
-          }
-        >
+        <AlertAction>
           {stackToggle}
           {item.actions}
           {dismiss}

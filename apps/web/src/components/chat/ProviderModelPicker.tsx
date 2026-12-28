@@ -383,7 +383,7 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
             )}
             {/* One column: the agent and its models, the other agents, then the effort and what else
                 the next message runs with, nearest the control that opened it. */}
-            <div className="flex min-h-0 w-92 max-w-full flex-initial flex-col overflow-y-auto">
+            <div className="flex min-h-0 w-92 max-w-full max-sm:pointer-coarse:w-full flex-initial flex-col overflow-y-auto">
               {content}
             </div>
           </div>

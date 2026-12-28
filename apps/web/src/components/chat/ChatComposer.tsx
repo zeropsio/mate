@@ -229,7 +229,6 @@ import {
   ContextWindowMeterPlaceholder,
   type ResumeCompactionHint,
 } from "./ContextWindowMeter";
-import { ComposerAttachFilesButton } from "./ComposerAttachFilesButton";
 import { ComposerModeChip, ComposerModeRoom } from "./ComposerModeChip";
 import {
   ANY_MATE_NORMAL,
@@ -238,7 +237,7 @@ import {
   type ComposerTaskChoice,
 } from "~/zerops/composerTask";
 import { type ComposerBoardTask, useManualTaskPut } from "~/zerops/useComposerTask";
-import { ComposerVaultAddButton, useComposerVaultKeys } from "../zerops/vault/ComposerVaultAdd";
+import { ComposerAddButton, useComposerVaultKeys } from "../zerops/vault/ComposerVaultAdd";
 import { ComposerFullScreenToggle } from "./ComposerFullScreenToggle";
 import { ComposerQuestionAttachments } from "./ComposerQuestionAttachments";
 import { isInsideComposerFloatingLayer } from "./composerFloatingLayer";
@@ -3597,6 +3596,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
           isResponding={respondingRequestIds.includes(activePendingApproval.requestId)}
           options={activePendingApproval.options}
           onRespondToApproval={onRespondToApproval}
+          onStop={
+            phase === "running" && stopHeld == null ? handleInterruptPrimaryAction : undefined
+          }
         />
       </>
     );
@@ -3659,8 +3661,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     />
   );
   // In the toolbar, and on a phone beside the answer's own actions, where the toolbar is not shown.
-  const attachFilesButton = (
-    <ComposerAttachFilesButton
+  const addButton = (
+    <ComposerAddButton
       disabled={composerInputClosed("paperclip", {
         connecting: false,
         projectMissing: projectSelectionRequired,
@@ -3668,7 +3670,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       })}
       pickerRef={composerFilePickerRef}
       onFiles={attachComposerFiles}
+      environmentId={environmentId}
       onPicking={onComposerFilePicking}
+      onVaultKey={insertVaultKey}
     />
   );
   // The turn's ask in the composer's top. Folded on a phone, the composer is the ask and nothing
@@ -4012,7 +4016,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     >
                       {inlineTasksBadge}
                       {inlineStashBadge}
-                      {attachFilesButton}
+                      {addButton}
                       {callEntryPlace}
                       {phonePendingAnswerActions}
                     </div>
@@ -4124,6 +4128,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                           },
                           choices: signInFirst ? null : (
                             <ComposerModelChoices
+                              accessInToolbar={accessInToolbar}
                               traits={composerTraitsInput}
                               runtimeMode={runtimeMode}
                               onRuntimeModeChange={handleRuntimeModeChange}
@@ -4193,13 +4198,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                       boardOffered && "max-sm:flex-1",
                     )}
                   >
-                    <span className={cn("contents", boardOffered && "max-sm:hidden")}>
-                      <ComposerVaultAddButton
-                        environmentId={environmentId}
-                        onAdded={insertVaultKey}
-                      />
-                    </span>
-                    {showMobilePendingAnswerActions ? null : attachFilesButton}
+                    {showMobilePendingAnswerActions ? null : addButton}
                     {modeRoomHeld && activePendingProgress === null ? <ComposerModeRoom /> : null}
                     {boardTask === null || activePendingProgress !== null ? null : (
                       <>
