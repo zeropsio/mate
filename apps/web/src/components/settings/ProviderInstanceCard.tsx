@@ -11,12 +11,11 @@ import {
 } from "lucide-react";
 import * as Arr from "effect/Array";
 import * as Result from "effect/Result";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import {
   isProviderDriverKind,
   resolveProviderInstanceEnabled,
   type ProviderInstanceConfig,
-  type ProviderInstanceEnvironmentVariable,
   type ProviderInstanceId,
   type ProviderDriverKind,
   type ServerProvider,
@@ -49,21 +48,13 @@ import { environmentBesideKeys } from "./openCodeKeys.logic";
 import {
   editedRow,
   environmentRowBlocksPublish,
-  environmentToPublish,
   type EnvironmentDraftRow,
   nextRowId,
-  rowsAfterSave,
-  rowsAfterSettings,
-  sameVariables,
   sharedEnvironmentName,
-  storedRows,
 } from "./providerEnvironment.logic";
-import {
-  type AgentChange,
-  configChange,
-  customModelsChange,
-  environmentChange,
-} from "./providerInstanceChange.logic";
+import type { StoredEnvironment } from "./providerEnvironmentEditor.logic";
+import { type AgentVariables, useEnvironmentEditor } from "./providerEnvironmentEditors";
+import { type AgentChange, configChange, customModelsChange } from "./providerInstanceChange.logic";
 import {
   getProviderVersionAdvisoryPresentation,
   PROVIDER_STATUS_TONE,
@@ -124,76 +115,30 @@ function ProviderAuthEmail(props: { readonly email: string | undefined }) {
   );
 }
 
-function ProviderEnvironmentSection(props: {
-  readonly environment: ReadonlyArray<ProviderInstanceEnvironmentVariable>;
-  /** Names the instance holds a key under that these rows leave out. */
-  readonly keyNames: ReadonlyArray<string>;
-  /** Whether it was saved. */
-  readonly onChange: (change: AgentChange) => Promise<boolean>;
+function ProviderEnvironmentSection({
+  stored,
+  variables,
+}: {
+  readonly stored: StoredEnvironment;
+  readonly variables: AgentVariables;
 }) {
-  const [rows, setRows] = useState<ReadonlyArray<EnvironmentDraftRow>>(() =>
-    storedRows(props.environment),
-  );
-  const shared = sharedEnvironmentName(rows, props.keyNames);
-  const previousEnvironmentRef = useRef(props.environment);
-  const previousKeyNamesRef = useRef(props.keyNames);
-  const lastPublishedEnvironmentRef = useRef<
-    ReadonlyArray<ProviderInstanceEnvironmentVariable> | undefined
-  >(undefined);
-
-  useEffect(() => {
-    const previous = previousEnvironmentRef.current;
-    const sent = lastPublishedEnvironmentRef.current;
-    previousEnvironmentRef.current = props.environment;
-    lastPublishedEnvironmentRef.current = undefined;
-    const arrived = props.keyNames.filter((name) => !previousKeyNamesRef.current.includes(name));
-    previousKeyNamesRef.current = props.keyNames;
-    if (arrived.length > 0) {
-      // A key saved from a row here has its own line from now on, so its row goes.
-      const moved = arrived.filter((name) => sent?.some((variable) => variable.name === name));
-      setRows((rows) =>
-        rows.filter(
-          (row) => !arrived.includes(row.name) || !(row.valueRedacted || moved.includes(row.name)),
-        ),
-      );
-    }
-    if (
-      sameVariables(previous, props.environment) ||
-      (sent && sameVariables(sent, props.environment))
-    ) {
-      return;
-    }
-    setRows((rows) => rowsAfterSettings(rows, previous, props.environment, sent, props.keyNames));
-  }, [props.environment, props.keyNames]);
-
-  const publishRows = async (nextRows: ReadonlyArray<EnvironmentDraftRow>) => {
-    const published = environmentToPublish(nextRows, props.keyNames);
-    if (published === null) return;
-    const change = environmentChange(
-      published,
-      props.environment,
-      lastPublishedEnvironmentRef.current,
-    );
-    lastPublishedEnvironmentRef.current = published;
-    if (change === null) return;
-    if (await props.onChange(change)) {
-      setRows((rows) => rowsAfterSave(rows, published, previousKeyNamesRef.current));
-    } else if (lastPublishedEnvironmentRef.current === published) {
-      // What was not saved is no secret the person has: the next edit is held against the settings.
-      lastPublishedEnvironmentRef.current = undefined;
-    }
-  };
+  const { rows, reason, edit } = useEnvironmentEditor(variables.key, stored);
+  const shared = sharedEnvironmentName(rows, stored.keyNames);
+  const trouble =
+    reason ??
+    (shared === null
+      ? null
+      : shared.elsewhere
+        ? `${shared.name} is already set for this coding agent. Use another name to save.`
+        : `${shared.name} is listed twice. Rename or remove one to save.`);
+  const setRows = (next: ReadonlyArray<EnvironmentDraftRow>) => void edit(next, variables.door);
 
   const updateVariable = (id: string, patch: Partial<Omit<EnvironmentDraftRow, "id">>) => {
-    const nextRows = rows.map((row) => (row.id === id ? editedRow(row, patch) : row));
-    setRows(nextRows);
-    void publishRows(nextRows);
+    setRows(rows.map((row) => (row.id === id ? editedRow(row, patch) : row)));
   };
 
   const removeVariable = (id: string) => {
-    const nextRows = rows.filter((row) => row.id !== id);
-    setRows(nextRows);
-    void publishRows(nextRows);
+    setRows(rows.filter((row) => row.id !== id));
   };
 
   return (
@@ -309,11 +254,9 @@ function ProviderEnvironmentSection(props: {
           </Table>
         </Card>
       )}
-      {shared === null ? null : (
+      {trouble === null ? null : (
         <Text render={<p />} role="alert" variant="error">
-          {shared.elsewhere
-            ? `${shared.name} is already set for this coding agent. Use another name to save.`
-            : `${shared.name} is listed twice. Rename or remove one to save.`}
+          {trouble}
         </Text>
       )}
       <Text variant="note">
@@ -335,8 +278,8 @@ interface ProviderInstanceCardProps {
   readonly selected?: boolean | undefined;
   readonly onSelect?: (() => void) | undefined;
   readonly readOnly?: boolean | undefined;
-  /** Whether it was saved. */
-  readonly onChange: (change: AgentChange) => Promise<boolean>;
+  readonly onChange: (change: AgentChange) => void;
+  readonly variables: AgentVariables;
   /**
    * Pass `undefined` to hide the delete button entirely. Built-in default
    * instance slots use `undefined` — they can't be deleted without losing
@@ -394,6 +337,7 @@ export function ProviderInstanceCard({
   onSelect,
   readOnly = false,
   onChange,
+  variables,
   onDelete,
   headerAction,
   setup,
@@ -786,9 +730,9 @@ export function ProviderInstanceCard({
 
           <div>
             <ProviderEnvironmentSection
-              environment={environment.shown}
-              keyNames={environment.keyNames}
-              onChange={onChange}
+              key={variables.key}
+              stored={environment}
+              variables={variables}
             />
           </div>
 

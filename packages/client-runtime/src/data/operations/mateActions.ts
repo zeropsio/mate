@@ -1,6 +1,7 @@
 import { mateSetupScope } from "../families/mateSetup.ts";
 /** Mate commands retain their owner's answer separately from the facts they change. */
 import { WS_METHODS } from "@t3tools/contracts";
+import type * as Duration from "effect/Duration";
 import type { EnvironmentRpcInput, EnvironmentRpcSuccess } from "../../rpc/client.ts";
 import type { OperationKind } from "./kind.ts";
 export const MATE_ACTIONS = {
@@ -29,6 +30,13 @@ export const MATE_ACTIONS = {
   terminalClose: WS_METHODS.terminalClose,
 } as const;
 export type MateAction = keyof typeof MATE_ACTIONS;
+/**
+ * The actions that end by themselves on a link that stays up and never answers, and after how
+ * long. A settings write is a file on the Mate, so a longer wait only holds back the next one.
+ */
+export const MATE_ACTION_WAIT: Partial<Record<MateAction, Duration.Input>> = {
+  updateSettings: "30 seconds",
+};
 export type MateActionInput<A extends MateAction> = EnvironmentRpcInput<(typeof MATE_ACTIONS)[A]>;
 export type MateActionResult<A extends MateAction> = EnvironmentRpcSuccess<
   (typeof MATE_ACTIONS)[A]

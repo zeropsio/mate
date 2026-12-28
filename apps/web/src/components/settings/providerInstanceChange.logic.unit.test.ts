@@ -23,7 +23,7 @@ const key = { name: "API_KEY", value: "", sensitive: true, valueRedacted: true }
 const region = { name: "REGION", value: "eu", sensitive: false };
 
 // witness: apps/web/src/components/settings/providerInstanceChange.logic.ts | .filter((variable) => variable.valueRedacted !== true && !unchanged(variable)) → .filter((variable) => !unchanged(variable))
-it("TI-ENVCHANGE: The variables editor sends only what the person changed: never a stored secret it cannot see, a renamed variable as one gone and one new, and a value taken back before the settings answered; breaks: saving one variable empties a stored key or drops one added in another tab", () => {
+it("TI-ENVCHANGE: The variables editor sends only what the person changed: never a stored secret it cannot see, and a renamed variable as one gone and one new; breaks: saving one variable empties a stored key or drops one added in another tab", () => {
   const kept = ["API_KEY"];
   expect(environmentChange([key, region], [key, region])).toBeNull();
   expect(environmentChange([key, { ...region, value: "us" }], [key, region])).toEqual({
@@ -35,11 +35,6 @@ it("TI-ENVCHANGE: The variables editor sends only what the person changed: never
       { name: "REGION", remove: true },
       { ...region, name: "ZONE" },
     ],
-    environmentKept: kept,
-  });
-  const sent = [key, { ...region, value: "us" }, { name: "NEW", value: "x", sensitive: false }];
-  expect(environmentChange([key, region], [key, region], sent)).toEqual({
-    environment: [{ name: "NEW", remove: true }, region],
     environmentKept: kept,
   });
 });

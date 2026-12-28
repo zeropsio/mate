@@ -22,6 +22,7 @@ import { request } from "../../../rpc/client.ts";
 import { neverLeft } from "../../../rpc/link.ts";
 import {
   MATE_ACTIONS,
+  MATE_ACTION_WAIT,
   type MateAction,
   type MateActionInput,
   type MateActionResult,
@@ -156,8 +157,10 @@ export function makeMateActions(options: {
           event: { kind: "baseline-committed" },
         });
       });
+      const asked = options.registry.run(environmentId, request(MATE_ACTIONS[action], input));
+      const wait = MATE_ACTION_WAIT[action];
       const answer = yield* Effect.exit(
-        options.registry.run(environmentId, request(MATE_ACTIONS[action], input)),
+        wait === undefined ? asked : asked.pipe(Effect.timeout(wait)),
       );
       if (closed)
         return yield* Effect.fail(

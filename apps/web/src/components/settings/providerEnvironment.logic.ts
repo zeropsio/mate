@@ -126,24 +126,28 @@ export const sameVariables = (
   left.length === right.length &&
   left.every((variable, index) => sameVariable(variable, right[index]!));
 
+/** Whether the rows say something the stored variables do not. A row added and left blank says nothing. */
+export const rowsDiffer = (
+  rows: ReadonlyArray<EnvironmentDraftRow>,
+  stored: ReadonlyArray<Variable>,
+): boolean =>
+  !sameVariables(
+    rows.filter((row) => row.name.trim() !== "" || environmentRowBlocksPublish(row)),
+    stored,
+  );
+
 /**
- * The rows once the stored variables moved from `previous` to `stored`. `sent` are those the
- * editor saved last. While a row is unfinished nothing it holds is saved yet, so every row the
- * person edited stays as typed and only the others follow the settings. A variable whose row they
+ * The rows once the stored variables moved from `previous` to `stored`. A row the person edited
+ * stays as typed and only the others follow the settings. A variable whose row they edited,
  * renamed or removed stays away, unless it changed meanwhile: then it has a row of its own again.
  */
 export function rowsAfterSettings(
   rows: ReadonlyArray<EnvironmentDraftRow>,
   previous: ReadonlyArray<Variable>,
   stored: ReadonlyArray<Variable>,
-  sent: ReadonlyArray<Variable> = [],
-  elsewhere: ReadonlyArray<string> = [],
 ): ReadonlyArray<EnvironmentDraftRow> {
-  const unfinished =
-    environmentToPublish(rows, elsewhere) === null || rows.some((row) => row.name.trim() === "");
-  if (!unfinished) return storedRows(stored, rows);
-  const known = [...previous, ...sent];
-  const held = [...known, ...stored];
+  if (sameVariables(rows, previous)) return storedRows(stored, rows);
+  const held = [...previous, ...stored];
   const unclaimed = [...stored];
   const standing = rows.flatMap((row) => {
     if (!held.some((variable) => sameVariable(variable, row))) return [row];
@@ -151,23 +155,33 @@ export function rowsAfterSettings(
     return unclaimed.splice(match, match < 0 ? 0 : 1).map((variable) => rowOf(variable, row.id));
   });
   const arrived = unclaimed.filter(
-    (variable) => !known.some((before) => sameVariable(asStored(before), asStored(variable))),
+    (variable) => !previous.some((before) => sameVariable(before, variable)),
   );
   return [...standing, ...storedRows(arrived)];
 }
 
 /**
- * The rows once `sent` was saved: a secret's value is stored now, so its row lets go of it. Kept,
- * it would be sent again with every later edit and undo what another person stored since. One that
- * has its own key line by now (`keyNames`) goes.
+ * What a confirmed save of the rows `sent` leaves: those variables stored, and each row nobody
+ * edited since as its stored one. A secret's row lets go of its value: kept, it would be sent
+ * again with a later edit and undo what another person stored since.
  */
-export const rowsAfterSave = (
+export function afterSave(
   rows: ReadonlyArray<EnvironmentDraftRow>,
-  sent: ReadonlyArray<Variable>,
-  keyNames: ReadonlyArray<string> = [],
-): ReadonlyArray<EnvironmentDraftRow> =>
-  rows.flatMap((row) => {
-    if (!sent.some((variable) => sameVariable(variable, row))) return [row];
-    const saved = rowOf(asStored(row), row.id);
-    return saved.valueRedacted === true && keyNames.includes(saved.name) ? [] : [saved];
-  });
+  sent: ReadonlyArray<EnvironmentDraftRow>,
+): {
+  readonly rows: ReadonlyArray<EnvironmentDraftRow>;
+  readonly stored: ReadonlyArray<Variable>;
+} {
+  const saved = new Map(
+    sent
+      .filter((row) => row.name.trim() !== "")
+      .map((row) => [row, asStored({ ...row, name: row.name.trim() })]),
+  );
+  return {
+    rows: rows.map((row) => {
+      const variable = saved.get(row);
+      return variable === undefined ? row : rowOf(variable, row.id);
+    }),
+    stored: [...saved.values()],
+  };
+}

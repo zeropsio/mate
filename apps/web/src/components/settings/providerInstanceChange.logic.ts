@@ -42,26 +42,22 @@ export function customModelsChange(
 }
 
 /**
- * What the editor's variables change on the stored ones it was given. `sent` are those of an
- * earlier edit the settings do not show yet. A secret still hidden is said as kept, by its name.
- * `null` where nothing changed.
+ * What the editor's variables change on the stored ones it was given. A secret still hidden is said
+ * as kept, by its name. `null` where nothing changed.
  */
 export function environmentChange(
   published: ReadonlyArray<ProviderInstanceEnvironmentVariable>,
   stored: ReadonlyArray<ProviderInstanceEnvironmentVariable>,
-  sent: ReadonlyArray<ProviderInstanceEnvironmentVariable> = [],
 ): Pick<AgentChange, "environment" | "environmentKept"> | null {
   const names = new Set(published.map((variable) => variable.name));
-  const removed = new Set(
-    [...stored, ...sent].map((variable) => variable.name).filter((name) => !names.has(name)),
-  );
   const storedNames = stored.map((variable) => variable.name);
+  const removed = new Set(storedNames.filter((name) => !names.has(name)));
   const sharedNames = new Set(
     storedNames.filter((name, index) => storedNames.indexOf(name) !== index),
   );
   // Secrets the person had before them: an edit of one of these names is meant for the secret.
   const secrets = new Set(
-    [...stored, ...sent]
+    stored
       .filter(
         (variable) =>
           variable.sensitive && (variable.valueRedacted === true || variable.value !== ""),
@@ -69,15 +65,15 @@ export function environmentChange(
       .map((variable) => variable.name),
   );
   const replacing = (name: string) => (secrets.has(name) ? { replaces: true as const } : {});
-  const unchanged = ({ name, value, sensitive }: ProviderInstanceEnvironmentVariable) => {
-    const same = (known: ProviderInstanceEnvironmentVariable) =>
-      known.valueRedacted !== true && known.value === value && known.sensitive === sensitive;
-    return (
-      !sharedNames.has(name) &&
-      stored.some((known) => known.name === name && same(known)) &&
-      sent.every((known) => known.name !== name || same(known))
+  const unchanged = ({ name, value, sensitive }: ProviderInstanceEnvironmentVariable) =>
+    !sharedNames.has(name) &&
+    stored.some(
+      (known) =>
+        known.name === name &&
+        known.valueRedacted !== true &&
+        known.value === value &&
+        known.sensitive === sensitive,
     );
-  };
   const environment = [
     ...[...removed].map((name) => ({ name, remove: true as const, ...replacing(name) })),
     ...published

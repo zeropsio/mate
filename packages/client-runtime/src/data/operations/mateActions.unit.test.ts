@@ -7,6 +7,7 @@ import {
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
+import { TestClock } from "effect/testing";
 import { AtomRegistry } from "effect/reactivity";
 import type { EnvironmentRegistry } from "../../connection/registry.ts";
 import { mateActions } from "../projections/mateActions.ts";
@@ -95,3 +96,18 @@ it("OP-CREWFILES: A crew's files are read again, by its own crew, after a write 
     crewFilesChangedBy("terminalOpen", {}),
   ]).toEqual([{ crewId: "crew2" }, { crewId: "crew2" }, null, null]);
 });
+
+// witness: packages/client-runtime/src/data/operations/executors/mateActions.ts | wait === undefined ? asked : asked.pipe(Effect.timeout(wait)), → asked,
+it.effect(
+  "OP145: A settings write the Mate never answers ends after its wait as uncertain; breaks: the settings page waits for ever and no later write is sent",
+  () =>
+    Effect.gen(function* () {
+      const r = rig(Effect.never);
+      const write = yield* Effect.forkChild(
+        Effect.exit(r.actions.execute("updateSettings", environmentId, { patch: {} })),
+      );
+      yield* TestClock.adjust("31 seconds");
+      expect(write.pollUnsafe()).toMatchObject({ _tag: "Success", value: { _tag: "Failure" } });
+      r.close();
+    }),
+);

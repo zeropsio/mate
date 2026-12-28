@@ -1,9 +1,9 @@
 import { expect, it } from "vite-plus/test";
 
 import {
+  afterSave,
   editedRow,
   environmentToPublish,
-  rowsAfterSave,
   rowsAfterSettings,
 } from "./providerEnvironment.logic";
 
@@ -34,25 +34,27 @@ it("TI-ENV-RENAMED-SECRET: A stored secret renamed in the editor asks for its va
 const key = { name: "API_KEY", value: "", sensitive: true, valueRedacted: true };
 const region = { name: "REGION", value: "eu", sensitive: false };
 
-// witness: apps/web/src/components/settings/providerEnvironment.logic.ts | const saved = rowOf(asStored(row), row.id); → const saved = row;
+// witness: apps/web/src/components/settings/providerEnvironment.logic.ts | return variable === undefined ? row : rowOf(variable, row.id); → return row;
 it("TI-ENVLETGO: A secret's value leaves its row once saved, but not one typed over it meanwhile; breaks: the next edit of another variable sends the old value again over a key someone stored since", () => {
   const typed = editedRow({ id: "a", ...key }, { value: "mine" });
   const plain = { id: "b", ...region };
-  const sent = environmentToPublish([typed, plain])!;
-  expect(rowsAfterSave([typed, plain], sent)).toEqual([{ id: "a", ...key }, plain]);
-  const toggled = editedRow(editedRow({ id: "a", ...key }, { sensitive: false }), {
-    sensitive: true,
+  const sent = [typed, plain];
+  expect(afterSave(sent, sent)).toEqual({
+    rows: [{ id: "a", ...key }, plain],
+    stored: [key, region],
   });
-  const retyped = editedRow(toggled, { value: "mine" });
-  const after = rowsAfterSave([retyped, plain], environmentToPublish([retyped, plain])!);
-  expect(environmentToPublish(after)).toEqual([key, region]);
-  expect(rowsAfterSave([typed, plain], sent, ["API_KEY"])).toEqual([plain]);
+  const retyped = editedRow(
+    editedRow(editedRow({ id: "a", ...key }, { sensitive: false }), { sensitive: true }),
+    { value: "mine" },
+  );
+  const after = afterSave([retyped, plain], [retyped, plain]);
+  expect(environmentToPublish(after.rows)).toEqual([key, region]);
   const later = editedRow(typed, { value: "mine too" });
-  expect(rowsAfterSave([later, plain], sent)).toEqual([later, plain]);
+  expect(afterSave([later, plain], sent).rows).toEqual([later, plain]);
 });
 
-// witness: apps/web/src/components/settings/providerEnvironment.logic.ts | if (!unfinished) return storedRows(stored, rows); → return storedRows(stored, rows);
-it("TI-ENVDRAFT: While a row is unfinished, settings changed elsewhere reach the other rows and leave what the person typed; breaks: a key typed beside a duplicate name vanishes without a word", () => {
+// witness: apps/web/src/components/settings/providerEnvironment.logic.ts | if (sameVariables(rows, previous)) return storedRows(stored, rows); → return storedRows(stored, rows);
+it("TI-ENVDRAFT: While a row is not saved, settings changed elsewhere reach the other rows and leave what the person typed; breaks: a key typed beside a duplicate name vanishes without a word", () => {
   const typed = editedRow({ id: "a", ...key }, { value: "mine" });
   const twin = { id: "c", ...region, value: "x" };
   const rows = [typed, { id: "b", ...region }, twin];
@@ -78,8 +80,8 @@ it("TI-ENVDRAFT: While a row is unfinished, settings changed elsewhere reach the
   ]);
 });
 
-// witness: apps/web/src/components/settings/providerEnvironment.logic.ts | !known.some((before) => sameVariable(asStored(before), asStored(variable))) → !known.some((before) => before.name === variable.name)
-it("TI-ENVFILLED: A secret stored elsewhere under the name of a row being renamed here gets a row of its own, while the one the person saved themselves does not come twice; breaks: finishing the rename deletes the key stored in the other tab", () => {
+// witness: apps/web/src/components/settings/providerEnvironment.logic.ts | !previous.some((before) => sameVariable(before, variable)) → !previous.some((before) => before.name === variable.name)
+it("TI-ENVFILLED: A secret stored elsewhere under the name of a row being renamed here gets a row of its own; breaks: finishing the rename deletes the key stored in the other tab", () => {
   const blank = { name: "API_KEY", value: "", sensitive: true };
   const renamed = editedRow({ id: "a", ...blank }, { name: "API-KEY" });
   const rows = rowsAfterSettings([renamed], [blank], [key]);
@@ -87,8 +89,4 @@ it("TI-ENVFILLED: A secret stored elsewhere under the name of a row being rename
   const named = editedRow(renamed, { name: "NEW_API_KEY" });
   expect(environmentToPublish([named, rows[1]!])).toContainEqual(key);
   expect(environmentToPublish([editedRow(renamed, { name: "API_KEY" }), rows[1]!])).toBeNull();
-  const typed = editedRow({ id: "a", ...key }, { value: "mine" });
-  const again = editedRow(typed, { name: "API-KEY" });
-  const sent = [{ ...blank, value: "mine" }];
-  expect(rowsAfterSettings([again], [blank], [key], sent)).toEqual([again]);
 });

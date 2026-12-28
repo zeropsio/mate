@@ -6,10 +6,18 @@ import {
 
 import { ProviderInstanceCard } from "../ProviderInstanceCard";
 import { getDriverOption } from "../providerDriverMeta";
+import type { EnvironmentDoor } from "../providerEnvironmentEditor.logic";
 import { SettingResetButton } from "../settingsLayout";
 
 const ignore = () => {};
 const claude = ProviderDriverKind.make("claudeAgent");
+/** A Mate that takes no variable: what a person types stays, with its reason. */
+const door: EnvironmentDoor = {
+  save: () => Promise.resolve({ kind: "refused", reason: "This Mate could not store the key." }),
+  read: () => Promise.resolve(null),
+  pause: () => Promise.resolve(),
+  refusedUnseen: ignore,
+};
 
 /** Claude's settings, changed from their defaults, with one model a person added. */
 export const ChangedProviderCard = ({
@@ -31,6 +39,7 @@ export const ChangedProviderCard = ({
     onFavoriteModelsChange={ignore}
     onHiddenModelsChange={ignore}
     onModelOrderChange={ignore}
-    onChange={() => Promise.resolve(true)}
+    onChange={ignore}
+    variables={{ key: "claude", door }}
   />
 );

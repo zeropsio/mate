@@ -53,6 +53,7 @@ import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { AddProviderInstanceDialog } from "./AddProviderInstanceDialog";
 import { CodingAgentsList } from "./CodingAgentsList";
 import { ProviderInstanceCard } from "./ProviderInstanceCard";
+import { dropEnvironmentEditor, useAgentVariables } from "./providerEnvironmentEditors";
 import { UsageProviderSettings } from "./UsageProviderSettings";
 import { OpenCodeProviderKeys } from "./OpenCodeProviderKeys";
 import { SettingsBarEnd } from "./SettingsBar";
@@ -540,25 +541,26 @@ function EnvironmentProviderSettingsBody({
     targetInstanceMissing,
   });
 
+  const editFailed = (failed: string, reason: string) =>
+    noticeDoor.add(noticeDoor.stacked({ type: "error", title: failed, description: reason }));
+
   const editProviderInstance = async (edit: AgentEdit, failed: string) => {
     const result = await editSettings({ providerInstance: edit });
     if (result._tag !== "Failure") return true;
     if (isAtomCommandInterrupted(result)) return false;
-    noticeDoor.add(
-      noticeDoor.stacked({
-        type: "error",
-        title: failed,
-        description: failureWords(squashAtomCommandFailure(result), "Try again."),
-      }),
-    );
+    editFailed(failed, failureWords(squashAtomCommandFailure(result), "Try again."));
     return false;
   };
 
   const changeProviderInstance = ({ instanceId, driver }: InstanceRow, change: AgentChange) =>
-    editProviderInstance(
+    void editProviderInstance(
       { kind: "change", instanceId, driver, change },
       "Could not save the coding agent",
     );
+
+  const variablesOf = useAgentVariables(environmentId, (reason) =>
+    editFailed("Could not save the coding agent", reason),
+  );
 
   const updateProviderModelPreferences = (
     instanceId: ProviderInstanceId,
@@ -632,11 +634,13 @@ function EnvironmentProviderSettingsBody({
       favorite.provider === row.instanceId ? Result.succeed(favorite.model) : Result.failVoid,
     );
     const resetLabel = driverOption?.label ?? String(row.driver);
-    const removeProviderInstance = (failed: string) =>
-      void editProviderInstance(
+    const removeProviderInstance = async (failed: string) => {
+      const removed = await editProviderInstance(
         { kind: "remove", instanceId: row.instanceId, driver: row.driver },
         failed,
       );
+      if (removed) dropEnvironmentEditor(variablesOf(row).key);
+    };
 
     return (
       <ProviderInstanceCard
@@ -657,9 +661,10 @@ function EnvironmentProviderSettingsBody({
           ) : null
         }
         onChange={(change) => changeProviderInstance(row, change)}
+        variables={variablesOf(row)}
         onDelete={
           mode === "editor" && !row.isDefault
-            ? () => removeProviderInstance("Could not delete the coding agent")
+            ? () => void removeProviderInstance("Could not delete the coding agent")
             : undefined
         }
         headerAction={
@@ -667,7 +672,7 @@ function EnvironmentProviderSettingsBody({
             <SettingResetButton
               label={`${resetLabel} provider settings`}
               whole
-              onClick={() => removeProviderInstance("Could not reset the coding agent")}
+              onClick={() => void removeProviderInstance("Could not reset the coding agent")}
             />
           ) : null
         }

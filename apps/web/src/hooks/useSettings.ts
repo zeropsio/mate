@@ -11,7 +11,12 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { useAtomValue } from "@effect/atom-react";
-import type { MateActionInput } from "@t3tools/client-runtime/data";
+import { type MateActionInput, pressFailureWords } from "@t3tools/client-runtime/data";
+import {
+  isAtomCommandInterrupted,
+  mateCommand,
+  squashAtomCommandFailure,
+} from "@t3tools/client-runtime/state/runtime";
 import {
   DEFAULT_SERVER_SETTINGS,
   type EnvironmentId,
@@ -34,6 +39,7 @@ import * as Struct from "effect/Struct";
 import { primaryServerSettingsAtom, serverEnvironment } from "~/state/server";
 import { useEnvironment, usePrimaryEnvironment } from "~/state/environments";
 import { useAtomCommand } from "~/state/use-atom-command";
+import { useMateCommand } from "~/zerops/accountEnvironments";
 
 const CLIENT_SETTINGS_PERSISTENCE_ERROR_SCOPE = "[CLIENT_SETTINGS]";
 
@@ -353,13 +359,17 @@ export type ActionEdit = Extract<
   { readonly projectScript: unknown }
 >["projectScript"]["edit"];
 
+const UPDATE_FIRST = "This Mate has to update first. Try again once it has.";
+
+const useTakesEdits = (environmentId: EnvironmentId) =>
+  useEnvironment(environmentId)?.serverConfig?.environment?.capabilities?.settingsEdits === true;
+
 /**
  * Sends one coding agent's or one action's edit, which the Mate applies to the settings it holds.
  * The caller shows a failure.
  */
 export function useSettingsEdit(environmentId: EnvironmentId) {
-  const takesEdits =
-    useEnvironment(environmentId)?.serverConfig?.environment?.capabilities?.settingsEdits === true;
+  const takesEdits = useTakesEdits(environmentId);
   const updateSettings = useAtomCommand(serverEnvironment.updateSettings, {
     reportFailure: false,
     reportDefect: false,
@@ -368,9 +378,46 @@ export function useSettingsEdit(environmentId: EnvironmentId) {
     async (input: SettingsEdit) =>
       takesEdits
         ? updateSettings({ environmentId, input })
-        : AsyncResult.failure(
-            Cause.fail(new Error("This Mate has to update first. Try again once it has.")),
-          ),
+        : AsyncResult.failure(Cause.fail(new Error(UPDATE_FIRST))),
+    [environmentId, takesEdits, updateSettings],
+  );
+}
+
+/** An edit's end, told apart from an answer that never came: the edit may stand or not. */
+export type SettingsEditAnswer =
+  | { readonly kind: "saved"; readonly settings: ServerSettings }
+  | { readonly kind: "refused"; readonly reason: string }
+  | { readonly kind: "unanswered" };
+
+const heldUpdateSettings = mateCommand(serverEnvironment.updateSettings);
+
+/**
+ * Edits that hold their Mate connected until it answers, whatever is on screen by then, and the
+ * settings read again after an answer was lost: a patch that changes nothing, which the Mate
+ * answers with its settings after any write it still has in hand.
+ */
+export function useHeldSettings(environmentId: EnvironmentId) {
+  const takesEdits = useTakesEdits(environmentId);
+  const updateSettings = useMateCommand(heldUpdateSettings, {
+    reportFailure: false,
+    reportDefect: false,
+  });
+  return useMemo(
+    () => ({
+      edit: async (input: SettingsEdit): Promise<SettingsEditAnswer> => {
+        if (!takesEdits) return { kind: "refused", reason: UPDATE_FIRST };
+        const result = await updateSettings({ environmentId, input });
+        if (result._tag === "Success") return { kind: "saved", settings: result.value };
+        const reason = isAtomCommandInterrupted(result)
+          ? null
+          : pressFailureWords(squashAtomCommandFailure(result));
+        return reason === null ? { kind: "unanswered" } : { kind: "refused", reason };
+      },
+      read: async (): Promise<ServerSettings | null> => {
+        const result = await updateSettings({ environmentId, input: { patch: {} } });
+        return result._tag === "Success" ? result.value : null;
+      },
+    }),
     [environmentId, takesEdits, updateSettings],
   );
 }
