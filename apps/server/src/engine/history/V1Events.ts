@@ -8,12 +8,12 @@
  * @module engine/history/V1Events
  */
 import * as Effect from "effect/Effect";
-import * as SqlClient from "effect/sql/SqlClient";
 import type { SqlError } from "effect/sql/SqlError";
 import { isCompactCommandMessage } from "@t3tools/shared/userAsk";
 
 import { ProjectionProjectReads } from "../../persistence/Services/ProjectionProjects.ts";
 import type { Entry, V1ActivityHead, V1Bodies, V1Skeleton, V1Turn } from "./v1.ts";
+import { V1History } from "../store/V1History.ts";
 
 const TOOL_KINDS = new Set(["tool.started", "tool.updated", "tool.completed"]);
 const TASK_KINDS = new Set(["task.started", "task.progress", "task.updated", "task.completed"]);
@@ -66,9 +66,7 @@ export interface V1Thread {
   readonly skeleton: V1Skeleton;
   /** Messages the import carries (V1's system lines aside): the count it must show back. */
   readonly messages: number;
-  readonly bodies: (
-    entries: ReadonlyArray<Entry>,
-  ) => Effect.Effect<V1Bodies, SqlError, SqlClient.SqlClient>;
+  readonly bodies: (entries: ReadonlyArray<Entry>) => Effect.Effect<V1Bodies, SqlError, V1History>;
 }
 
 /** Kinds whose payload the plan reads whole; the rest is read by slice, from its event. */
@@ -440,12 +438,9 @@ const foldV1Thread = (threadId: string) => {
             }
         }
         if (wanted.length > 0) {
-          const sql = yield* SqlClient.SqlClient;
+          const v1History = yield* V1History;
           for (let from = 0; from < wanted.length; from += 400) {
-            const rows = yield* sql<{ readonly payload_json: string }>`
-              SELECT payload_json FROM orchestration_events
-              WHERE ${sql.in("sequence", wanted.slice(from, from + 400))}
-            `;
+            const rows = yield* v1History.activityPayloads(wanted.slice(from, from + 400));
             for (const row of rows) {
               const a = rec(rec(parse(row.payload_json)).activity);
               const id = str(a.id);
@@ -473,34 +468,19 @@ const foldV1Thread = (threadId: string) => {
 
 /** The threads `orchestration_events` holds, by the order they began. */
 export const v1EventThreads = Effect.gen(function* () {
-  const sql = yield* SqlClient.SqlClient;
-  const rows = yield* sql<{ readonly threadId: string }>`
-    SELECT stream_id AS "threadId" FROM orchestration_events
-    WHERE aggregate_kind = 'thread' GROUP BY stream_id ORDER BY min(sequence)
-  `;
+  const v1History = yield* V1History;
+  const rows = yield* v1History.threadIdsInStartOrder;
   return rows.map((row) => row.threadId);
 });
 
 /** One thread's events, read a page at a time and folded. */
 export const readV1Thread = (threadId: string) =>
   Effect.gen(function* () {
-    const sql = yield* SqlClient.SqlClient;
+    const v1History = yield* V1History;
     const fold = foldV1Thread(threadId);
     let after = 0;
     for (;;) {
-      const rows = yield* sql<{
-        readonly sequence: number;
-        readonly event_type: string;
-        readonly occurred_at: string;
-        readonly command_id: string | null;
-        readonly event_id: string;
-        readonly payload_json: string;
-      }>`
-        SELECT sequence, event_type, occurred_at, command_id, event_id, payload_json
-        FROM orchestration_events
-        WHERE aggregate_kind = 'thread' AND stream_id = ${threadId} AND sequence > ${after}
-        ORDER BY sequence LIMIT ${PAGE}
-      `;
+      const rows = yield* v1History.threadEventsAfter(threadId, after, PAGE);
       for (const row of rows)
         fold.add({
           sequence: row.sequence,

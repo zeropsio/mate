@@ -31,7 +31,6 @@ import * as Data from "effect/Data";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
-import * as SqlClient from "effect/sql/SqlClient";
 import {
   CommandId,
   ConversationId,
@@ -42,11 +41,11 @@ import {
 
 import { contentAssetsAt, type ContentAssets } from "../../assets/ContentAssets.ts";
 import { ServerConfig } from "../../config.ts";
+import { Transaction } from "../../persistence/Transaction.ts";
 import { callRecord } from "../../spi/callRecord.ts";
 import type { EventDraft } from "../domain/command.ts";
 import { EngineStore } from "../store/EngineStore.ts";
-import { dropSentRun } from "../store/SentRuns.ts";
-import { tallyItem } from "../store/runTally.ts";
+import { V1History } from "../store/V1History.ts";
 import { keepPictures } from "./pictures.ts";
 import { readV1Thread, v1EventThreads, workspaceRootOf, type V1Thread } from "./V1Events.ts";
 import {
@@ -57,20 +56,6 @@ import {
   type Records,
   type V1Bodies,
 } from "./v1.ts";
-
-/** The V1 thread tables; projection_projects and projection_state stay (the shell's projects). */
-const V1_THREAD_TABLES = [
-  "projection_threads",
-  "projection_thread_sessions",
-  "projection_turns",
-  "projection_thread_messages",
-  "projection_thread_activities",
-  "projection_thread_proposed_plans",
-  "projection_pending_approvals",
-] as const;
-
-/** The mark in `projection_state`: every thread up to its sequence is held whole. */
-export const RECOVERED = "v1-history-recovered";
 
 /** The conversation a thread's whole history goes to when its own conversation went on past a gap. */
 export const historyCopyOf = (threadId: string) => "v1h-" + threadId;
@@ -120,70 +105,6 @@ const writeRecords = (data: ReadonlyArray<ItemDataDraft>) =>
     return record === null ? [] : [{ itemId: draft.itemId, data: record }];
   });
 
-interface ImportedEvent {
-  readonly _tag: string;
-  readonly conversationId: string;
-  readonly seq: number;
-  readonly happenedAt: number;
-  readonly [key: string]: unknown;
-}
-
-/** The projections an imported record lands in (the retired import's conversationProjections). */
-const projectImported = (sql: SqlClient.SqlClient, event: ImportedEvent) => {
-  const c = event.conversationId;
-  const e = event as Record<string, any>;
-  switch (event._tag) {
-    case "RunImported":
-      return sql`
-        INSERT INTO engine_run (
-          run_id, conversation_id, ordinal, seq, rev, trigger_json, joins, principal_json, state,
-          maintenance, end_json, end_source, queued_at, started_at, ended_at
-        ) VALUES (
-          ${e.runId}, ${c}, ${e.ordinal}, ${e.seq}, ${e.seq},
-          ${JSON.stringify(e.trigger)}, NULL, ${JSON.stringify(e.principal)}, 'ended', 0,
-          ${JSON.stringify(e.end)}, ${e.source}, ${e.happenedAt}, ${e.startedAt},
-          ${e.endedAt}
-        )
-      `.pipe(Effect.asVoid);
-    case "ItemImported":
-      return tallyItem(sql, c, e.runId, e.itemId, () => ({
-        item_id: e.itemId,
-        kind: e.body.kind,
-        state: "closed",
-        by_json: JSON.stringify(e.by),
-        body_json: JSON.stringify(e.body),
-        opened_seq: e.seq,
-      })).pipe(
-        Effect.andThen(
-          sql`
-        INSERT INTO engine_item (
-          item_id, conversation_id, run_id, kind, state, by_json, body_json, opened_seq, rev, at,
-          closed_seq
-        ) VALUES (
-          ${e.itemId}, ${c}, ${e.runId}, ${e.body.kind}, 'closed',
-          ${JSON.stringify(e.by)}, ${JSON.stringify(e.body)}, ${e.seq}, ${e.seq},
-          ${e.happenedAt}, ${e.seq}
-        )
-      `,
-        ),
-        Effect.asVoid,
-      );
-    case "RequestImported":
-      return sql`
-        INSERT INTO engine_request (
-          request_id, conversation_id, run_id, seq, rev, at, kind, ask_json, answerable, state,
-          principal_json, answer_json
-        ) VALUES (
-          ${e.requestId}, ${c}, ${e.runId}, ${e.seq}, ${e.seq},
-          ${e.happenedAt}, ${e.ask.kind}, ${JSON.stringify(e.ask)}, 0, ${e.state},
-          ${JSON.stringify(e.principal)}, ${e.answer === undefined ? null : JSON.stringify(e.answer)}
-        )
-      `.pipe(Effect.andThen(dropSentRun(sql, e.runId)), Effect.asVoid);
-    default:
-      return Effect.void;
-  }
-};
-
 class V1RecoverRefused extends Data.TaggedError("V1RecoverRefused")<{
   readonly threadId: string;
   readonly reason: string;
@@ -192,35 +113,24 @@ class V1RecoverRefused extends Data.TaggedError("V1RecoverRefused")<{
 /** The engine's imported messages of a conversation: what an import's count is read back from. */
 const importedMessages = (conversationId: string) =>
   Effect.gen(function* () {
-    const sql = yield* SqlClient.SqlClient;
-    const [row] = yield* sql<{ readonly n: number }>`
-      SELECT count(*) AS n FROM engine_event e JOIN engine_item i
-        ON i.conversation_id = e.conversation_id AND i.opened_seq = e.seq
-      WHERE e.conversation_id = ${conversationId} AND e.type = 'ItemImported'
-        AND i.kind IN ('person', 'note', 'thought')
-    `;
+    const v1History = yield* V1History;
+    const [row] = yield* v1History.importedMessageCount(conversationId);
     return row?.n ?? 0;
   });
 
 /** The runs an import brought into a conversation. */
 const importedRuns = (conversationId: string) =>
   Effect.gen(function* () {
-    const sql = yield* SqlClient.SqlClient;
-    const [row] = yield* sql<{ readonly n: number }>`
-      SELECT count(*) AS n FROM engine_event
-      WHERE conversation_id = ${conversationId} AND type = 'RunImported'
-    `;
+    const v1History = yield* V1History;
+    const [row] = yield* v1History.importedRunCount(conversationId);
     return row?.n ?? 0;
   });
 
 /** Every message a conversation holds, imported or its own. */
 const heldMessages = (conversationId: string) =>
   Effect.gen(function* () {
-    const sql = yield* SqlClient.SqlClient;
-    const [row] = yield* sql<{ readonly n: number }>`
-      SELECT count(*) AS n FROM engine_item
-      WHERE conversation_id = ${conversationId} AND kind IN ('person', 'note', 'thought')
-    `;
+    const v1History = yield* V1History;
+    const [row] = yield* v1History.messageCount(conversationId);
     return row?.n ?? 0;
   });
 
@@ -238,25 +148,8 @@ interface HeldImport {
 }
 
 const heldImports = Effect.gen(function* () {
-  const sql = yield* SqlClient.SqlClient;
-  const rows = yield* sql<{
-    readonly conversationId: string;
-    readonly payload: string;
-    readonly ended: string | null;
-    readonly cursor: number | null;
-  }>`
-    SELECT s.conversation_id AS "conversationId", s.payload_json AS payload,
-      (SELECT json_extract(x.payload_json, '$.outcome') FROM engine_event x
-        WHERE x.conversation_id = s.conversation_id AND x.type = 'HistoryImportEnded'
-        AND x.seq > s.seq ORDER BY x.seq DESC LIMIT 1) AS ended,
-      (SELECT max(json_extract(b.payload_json, '$.cursor')) FROM engine_event b
-        WHERE b.conversation_id = s.conversation_id AND b.type = 'HistoryBatchImported'
-        AND b.seq > s.seq) AS cursor
-    FROM engine_event s
-    WHERE s.type = 'HistoryImportStarted'
-      AND NOT EXISTS (SELECT 1 FROM engine_event later WHERE later.conversation_id = s.conversation_id
-        AND later.type = 'HistoryImportStarted' AND later.seq > s.seq)
-  `;
+  const v1History = yield* V1History;
+  const rows = yield* v1History.latestHistoryImports;
   return rows.map((row): HeldImport => {
     const payload = JSON.parse(row.payload) as {
       readonly runs?: number;
@@ -286,9 +179,8 @@ const heldImports = Effect.gen(function* () {
 
 const conversationExists = (conversationId: string) =>
   Effect.gen(function* () {
-    const sql = yield* SqlClient.SqlClient;
-    const rows = yield* sql<{ readonly n: number }>`
-      SELECT 1 AS n FROM engine_event WHERE conversation_id = ${conversationId} LIMIT 1`;
+    const v1History = yield* V1History;
+    const rows = yield* v1History.firstEventPresence(conversationId);
     return rows.length > 0;
   });
 
@@ -318,12 +210,11 @@ const importThread = (
   pictures: ContentAssets | null,
 ) =>
   Effect.gen(function* () {
-    const sql = yield* SqlClient.SqlClient;
-    return yield* sql.withTransaction(importSteps(sql, thread, plan, target, pictures));
+    const transaction = yield* Transaction;
+    return yield* transaction.run(importSteps(thread, plan, target, pictures));
   });
 
 const importSteps = (
-  sql: SqlClient.SqlClient,
   thread: V1Thread,
   plan: Plan,
   target: Target,
@@ -331,6 +222,7 @@ const importSteps = (
 ) =>
   Effect.gen(function* () {
     const store = yield* EngineStore;
+    const v1History = yield* V1History;
     const threadId = thread.meta.threadId;
     const c = ConversationId.make(target.conversationId);
     const now = yield* Clock.currentTimeMillis;
@@ -372,8 +264,7 @@ const importSteps = (
         });
         if (committed.result._tag !== "Accepted")
           return yield* new V1RecoverRefused({ threadId, reason: commandId + " refused" });
-        for (const event of committed.events)
-          yield* projectImported(sql, event as unknown as ImportedEvent);
+        for (const event of committed.events) yield* v1History.insertImported(event);
       });
     const key = target.conversationId;
     if (target.resumeFrom === null)
@@ -531,12 +422,8 @@ const targetOf = (
  * thread at all.
  */
 export const recoverV1History = Effect.fn("recoverV1History")(function* () {
-  const sql = yield* SqlClient.SqlClient;
-  const [last] = yield* sql<{ readonly sequence: number | null; readonly mark: number | null }>`
-    SELECT
-      (SELECT max(sequence) FROM orchestration_events WHERE aggregate_kind = 'thread') AS sequence,
-      (SELECT last_applied_sequence FROM projection_state WHERE projector = ${RECOVERED}) AS mark
-  `;
+  const v1History = yield* V1History;
+  const [last] = yield* v1History.recoveryProgress;
   if (last?.sequence == null) return Option.none<V1RecoverOutcome>();
   if (last.mark !== null && last.mark >= last.sequence) return Option.none<V1RecoverOutcome>();
   const config = yield* Effect.serviceOption(ServerConfig);
@@ -605,13 +492,9 @@ export const recoverV1History = Effect.fn("recoverV1History")(function* () {
   let tablesDropped = false;
   let outsideCount = 0;
   if (refused.length === 0) {
-    const [tables] = yield* sql<{ readonly n: number }>`
-      SELECT count(*) AS n FROM sqlite_master WHERE type = 'table' AND name = 'projection_threads'`;
+    const [tables] = yield* v1History.threadTableCount;
     if ((tables?.n ?? 0) > 0) {
-      const outside = yield* sql<{ readonly threadId: string }>`
-        SELECT thread_id AS "threadId" FROM projection_threads t WHERE deleted_at IS NULL
-          AND NOT EXISTS (SELECT 1 FROM orchestration_events e
-            WHERE e.aggregate_kind = 'thread' AND e.stream_id = t.thread_id)`;
+      const outside = yield* v1History.liveThreadsWithoutEvents;
       if (outside.length > 0) {
         // No start can import them from the events: the tables keep them, and the mark is written.
         outsideCount = outside.length;
@@ -619,23 +502,15 @@ export const recoverV1History = Effect.fn("recoverV1History")(function* () {
           threads: outside.length,
         });
       } else {
-        yield* sql.withTransaction(
-          Effect.forEach(V1_THREAD_TABLES, (table) => sql.unsafe(`DROP TABLE IF EXISTS ${table}`), {
-            discard: true,
-          }),
-        );
+        const transaction = yield* Transaction;
+        yield* transaction.run(v1History.dropThreadTables);
         tablesDropped = true;
       }
     }
   }
   if (refused.length === 0) {
     const now = DateTime.formatIso(DateTime.makeUnsafe(yield* Clock.currentTimeMillis));
-    yield* sql`
-      INSERT INTO projection_state (projector, last_applied_sequence, updated_at)
-      VALUES (${RECOVERED}, ${last.sequence}, ${now})
-      ON CONFLICT (projector) DO UPDATE SET
-        last_applied_sequence = excluded.last_applied_sequence, updated_at = excluded.updated_at
-    `;
+    yield* v1History.markRecovered(last.sequence, now);
   }
   return Option.some<V1RecoverOutcome>({
     threads: live.length,

@@ -10,15 +10,11 @@ import { runMigrations } from "../../persistence/Migrations.ts";
 import { sqliteWithProjectReads } from "../../testing/sqliteWithProjectReads.ts";
 import * as EngineStores from "../stores.ts";
 import { EngineStore } from "../store/EngineStore.ts";
+import { RECOVERED } from "../store/V1History.ts";
 import { runEngineMigrations } from "../store/migrations.ts";
 import { planOfChain } from "./v1.ts";
 import { readV1Thread } from "./V1Events.ts";
-import {
-  historyCopyOf,
-  RECOVERED,
-  recoverV1History,
-  recoverV1HistoryAtStart,
-} from "./v1Recover.ts";
+import { historyCopyOf, recoverV1History, recoverV1HistoryAtStart } from "./v1Recover.ts";
 
 /** A Mate's store as a release finds it: V1's migrated tables beside the engine's. */
 const mateStore = EngineStores.onMigrated.pipe(
