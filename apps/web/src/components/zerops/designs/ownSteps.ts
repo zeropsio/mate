@@ -140,6 +140,21 @@ export function stepsToFold(
     gone.add(key);
     for (const undo of undos) gone.add(stampKey(undo));
   }
+  // An undo goes only with everything it takes back: where one of those stays (one undo of a drawn
+  // box and its move, the box kept), the undo stays, and so does all it names.
+  const folded = new Set(steps.map(stampKey));
+  for (let moved = true; moved;) {
+    moved = false;
+    for (const undo of mine) {
+      const named = undoneBy(undo)
+        .map(stampKey)
+        .filter((one) => folded.has(one));
+      if (!gone.has(stampKey(undo)) || named.every((one) => gone.has(one))) continue;
+      gone.delete(stampKey(undo));
+      for (const one of named) gone.delete(one);
+      moved = true;
+    }
+  }
   return steps
     .filter((step) => !gone.has(stampKey(step)))
     .toSorted((a, b) => a.clock - b.clock || (a.seat < b.seat ? -1 : 1));

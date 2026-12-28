@@ -689,6 +689,57 @@ it("PPL-HELDWORK: Ben draws a box and Ana recolours it, both held by her Mate; t
   expect(ana.getState().redo).toHaveLength(1);
 });
 
+// witness: apps/web/src/components/zerops/designs/ownSteps.ts |       if (!gone.has(stampKey(undo)) || named.every((one) => gone.has(one))) continue; →       continue;
+it("PPL-UNDOWHOLE: Ana draws a box and places it in one act, takes the act back with one undo, and goes on with another box, none of it held by her Mate yet: her canvas shows no box of the act, as her Mate will; breaks: the drawn box stands again at where it was drawn, its undo folded out with the placing it also took back", () => {
+  const page = `<title>Home</title>\n<body class="relative">\n  <div class="absolute left-10">Other</div>\n</body>\n`;
+  const ids = idsOf(page, "c0");
+  const step = (clock: number, ops: ReadonlyArray<Op>): OpStep => ({
+    seat: "ana",
+    clock,
+    file: HOME,
+    ops,
+  });
+  const drawn = step(1, [
+    {
+      op: "insert",
+      id: "s:ana:1:0",
+      html: `<div class="absolute left-30.5 top-86">Box</div>`,
+      parent: "body",
+      after: null,
+    },
+  ]);
+  const placed = step(2, [
+    {
+      op: "style",
+      id: "s:ana:1:0",
+      prop: "top",
+      to: "618px",
+      from: null,
+      add: ["top-154.5"],
+      drop: ["top-86"],
+    },
+  ]);
+  const undo = step(3, [
+    { op: "undo", of: { seat: "ana", clock: 2 } },
+    { op: "undo", of: { seat: "ana", clock: 1 } },
+  ]);
+  const other = step(4, [
+    {
+      op: "style",
+      id: ids.get(0)!,
+      prop: "left",
+      to: "80px",
+      from: null,
+      add: ["left-20"],
+      drop: ["left-10"],
+    },
+  ]);
+  const steps = stepsToFold(HOME, [drawn, placed, undo, other], new Map());
+  const shown = foldFile(HOME, { text: page, ids }, steps)!;
+  expect(shown.text).not.toContain(">Box<");
+  expect(shown.text).toContain("left-20");
+});
+
 // witness: apps/web/src/components/zerops/designs/ownSteps.ts |           (other.seat === step.seat →           (other.seat !== step.seat
 it("PPL-WORKEDON: Ben draws a box, Ana recolours it, and Ben takes his drawing back before either Mate answers: the box stands on both canvases with her colour, as every Mate keeps a thing somebody worked on since, and her undo of her colour is taken, the box going with it; breaks: both canvases drop the box with his undo and her undo is refused, the box being no longer there", () => {
   const mates = designMates({ [HOME]: PAGE }, ["juno", "mira"], {
