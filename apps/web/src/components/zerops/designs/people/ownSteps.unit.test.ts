@@ -1666,3 +1666,43 @@ it("PPL-HEARDBYSTAMP: A heard step of a seat waits undrawn where the Mate's text
     clocks(heardToDraw([words(26, "c:1", "t29x"), words(27, "c:1", "t29xx")], () => false)),
   ]).toEqual([[], [], [26], [26, 27]]);
 });
+
+// witness: apps/web/src/components/zerops/designs/ownSteps.ts |   if (later.some((op, at) => lastOf.has(keys[at]!) && !standsOn(op, lastOf.get(keys[at]!)!))) →   if (false)
+it("PPL-RUNSTANDSON: A held arrow's presses, or a typing's keystrokes, join into one step only while each stands on what the one before wrote: eleven presses alone are one step, and a press after another's move heard over the room starts a step of its own; breaks: Fern's nudge joined across Mira's move writes both places on the box, and at rest it may stand at the one she left", () => {
+  const PAGE = `<!doctype html><html><head><title>Home</title></head><body class="relative"><div class="absolute top-0 left-[478px] size-10"></div></body></html>`;
+  const ids = idsOf(PAGE, "c0");
+  const box = [...readScreen(PAGE).nodes.values()].find((node) => node.tag === "div")!.id;
+  /** Presses of the arrow from `start`, each on the page as the one before left it; null: not one run. */
+  const presses = (
+    start: string,
+    lefts: ReadonlyArray<string>,
+    heard?: { at: number; left: string },
+  ) => {
+    let text = start;
+    let joined: ReadonlyArray<Op> = [];
+    for (const [at, left] of lefts.entries()) {
+      if (heard?.at === at)
+        text = applyEdit(text, { kind: "style", nodes: [box], set: { left: heard.left } })!.text;
+      const edit = { kind: "style" as const, nodes: [box], set: { left } };
+      const ops = editOps({ text, ids }, edit, { seat: "hull.f", clock: 89 }, () => null);
+      if ("apart" in ops) throw new Error("the page's ids are apart");
+      if (joined.length > 0) {
+        const next = runOn(joined, ops);
+        if (next === null) return null;
+        joined = next;
+      } else joined = ops;
+      text = applyEdit(text, edit)!.text;
+    }
+    return joined;
+  };
+  const eleven = Array.from({ length: 11 }, (_, at) => `${488 + at * 10}px`);
+  const alone = presses(PAGE, eleven);
+  const across = presses(PAGE, ["488px", "498px", "967px"], { at: 2, left: "957px" });
+  const words = (from: string, to: string): Op => ({ op: "runs", id: box, from: [from], to: [to] });
+  expect([
+    alone?.length,
+    across,
+    runOn([words("Hello", "t1")], [words("t1", "t14")])?.length,
+    runOn([words("Hello", "t1")], [words("Ana's", "t14")]),
+  ]).toEqual([1, null, 1, null]);
+});

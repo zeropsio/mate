@@ -286,11 +286,24 @@ export function runOn(
   const keys = later.map(keyOf);
   if (keys.some((key) => key === null)) return null;
   const firstOf = new Map<string, Op>();
+  const lastOf = new Map<string, Op>();
   for (const op of earlier) {
     const key = keyOf(op);
     if (key === null) return null;
     if (!firstOf.has(key)) firstOf.set(key, op);
+    lastOf.set(key, op);
   }
+  // One run only where each press stands on what the one before it wrote: a value another's step
+  // brought in between (heard over the room, the Mate's text under the run unchanged) makes the
+  // press a step of its own, stamped after, and the fold orders them.
+  const standsOn = (op: Op, before: Op) =>
+    op.op === "style" && before.op === "style"
+      ? before.add.every((token) => op.drop.includes(token) || op.add.includes(token))
+      : !("from" in op) ||
+        !("to" in before) ||
+        JSON.stringify(op.from) === JSON.stringify((before as { readonly to: unknown }).to);
+  if (later.some((op, at) => lastOf.has(keys[at]!) && !standsOn(op, lastOf.get(keys[at]!)!)))
+    return null;
   const merged = later.map((op, at) => {
     const was = firstOf.get(keys[at]!);
     if (was === undefined) return op;
