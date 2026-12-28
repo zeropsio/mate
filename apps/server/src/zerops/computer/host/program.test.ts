@@ -6,6 +6,7 @@ import * as NodeHttp from "node:http";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import * as NodeURL from "node:url";
+import * as NodeZlib from "node:zlib";
 
 import { afterEach, beforeAll, expect, it } from "@effect/vitest";
 import type { ZeropsComputerLevel } from "@t3tools/contracts";
@@ -59,8 +60,15 @@ const MATE_END = (base: string) => `
   process.exit(await attach(hello, computerPaths(${JSON.stringify(base)}), () => undefined, process.stdin, linkOut()));
 `;
 
-/** A computer of its own: a home nobody uses, the program there, and a Mate it reaches. */
-const computer = (level: ZeropsComputerLevel, from = "http://127.0.0.1:9") => {
+/**
+ * A computer of its own: a home nobody uses, the program there, and a Mate it reaches. `bySsh` it dials as
+ * at a person's, and what it asked of ssh is in `dialed`.
+ */
+const computer = (
+  level: ZeropsComputerLevel,
+  from = "http://127.0.0.1:9",
+  { bySsh = false, starts = program } = {},
+) => {
   // Short: a socket's path has about a hundred characters.
   const base = NodeFS.realpathSync(NodeFS.mkdtempSync(NodePath.join("/tmp", "yc-")));
   const home = NodePath.join(base, "home");
@@ -69,7 +77,22 @@ const computer = (level: ZeropsComputerLevel, from = "http://127.0.0.1:9") => {
   const workspace = NodePath.join(home, "ZeropsMate/P1");
   NodeFS.mkdirSync(root, { recursive: true });
   NodeFS.mkdirSync(workspace, { recursive: true });
-  NodeFS.writeFileSync(file, program);
+  NodeFS.writeFileSync(file, starts);
+  const bin = NodePath.join(base, "bin");
+  const asked = NodePath.join(base, "asked");
+  if (bySsh) {
+    NodeFS.mkdirSync(bin);
+    NodeFS.writeFileSync(NodePath.join(bin, "mate.mjs"), MATE_END(base));
+    const ssh = `#!/bin/sh\nprintf '%s\\n' "$@" >> '${asked}'\nexec '${process.execPath}' '${bin}/mate.mjs' "$@"\n`;
+    NodeFS.writeFileSync(NodePath.join(bin, "ssh"), ssh, { mode: 0o755 });
+    // Another project's program has the sign, so none comes up where the suite runs.
+    const other = NodePath.join(NodePath.dirname(root), "P2");
+    NodeFS.mkdirSync(other);
+    NodeFS.writeFileSync(NodePath.join(other, "settings.json"), "{}");
+    for (const held of [NodePath.join(other, "run.pid"), NodePath.join(other, "../sign.lock")]) {
+      NodeFS.writeFileSync(held, `${process.pid} ${Date.now()}`);
+    }
+  }
   writeSettings(root, {
     project: "P1",
     host: "zcp",
@@ -79,14 +102,14 @@ const computer = (level: ZeropsComputerLevel, from = "http://127.0.0.1:9") => {
     path: process.env["PATH"] ?? "",
     from,
     ...(level === "before" ? {} : { levels: true }),
-    through: [process.execPath, "--input-type=module", "-e", MATE_END(base)],
+    ...(bySsh ? {} : { through: [process.execPath, "--input-type=module", "-e", MATE_END(base)] }),
   });
   if (level === "programs") keepYes(root, { by: "eva", at: 1 });
   let child: NodeChildProcess.ChildProcess | undefined;
   const socket = computerPaths(base).socket(ID);
   const start = () => {
     child = NodeChildProcess.spawn(process.execPath, [file, "run", root], {
-      env: { ...process.env, HOME: home },
+      env: { ...process.env, HOME: home, PATH: `${bin}:${process.env["PATH"] ?? ""}` },
       stdio: "ignore",
     });
     return new Promise<number | null>((resolve) => child?.on("exit", resolve));
@@ -112,7 +135,13 @@ const computer = (level: ZeropsComputerLevel, from = "http://127.0.0.1:9") => {
     }
     throw new Error("The program did not reach its Mate");
   };
-  return { home, root, file, workspace, socket, start, stop, link };
+  /** Each link's words to ssh, without the program's own word at their end. */
+  const dialed = () =>
+    NodeFS.readFileSync(asked, "utf8")
+      .split(/^-F$/mu)
+      .slice(1)
+      .map((words) => words.trim().split("\n").slice(0, -1));
+  return { home, root, file, workspace, socket, start, stop, link, dialed };
 };
 const stateOf = (session: Session) => askJson<HostState>(session, "GET", "/state");
 const runs = (session: Session, line: string) =>
@@ -274,6 +303,53 @@ it("YC-FROMMATEONCE: A computer connected before levels gets one program from it
   ).toBe(false);
 });
 
+// witness: apps/server/src/zerops/computer/host/way.ts | if (tunnel === undefined || !known()) return undefined; → if (tunnel === undefined) return undefined;
+it.each(["before", "files", "programs"] as const)(
+  "YC-STAYSBYVPN: A computer connected by its VPN with %s takes the release that has a way of its own, dials as before, keeps what its person allowed, and only then asks to be let in; breaks: an update cuts off every computer connected before it",
+  async (level) => {
+    const key = Buffer.alloc(32, 7).toString("base64");
+    const tunnel = `#!/bin/sh\n[ "$1" = key ] && mkdir -p "$2" && echo '${key}'\n`;
+    const digest = digestOf(Buffer.from(tunnel));
+    const targets = ["darwin-arm64", "darwin-amd64", "linux-arm64", "linux-amd64"];
+    const published = await buildComputerProgram(build, repository, {
+      version: "1.0.1",
+      tunnels: Object.fromEntries(targets.map((target) => [target, digest])),
+    });
+    const mac = computer(level, await address(published, tunnel), { bySsh: true });
+    void mac.start();
+    const runsHere = async (session: Session) =>
+      level === "files"
+        ? refusal(runs(session, "echo here"))
+        : (await output(session, (await runs(session, "echo here")).id)).said;
+    const before = await mac.link();
+    const ran = await runsHere(before);
+    await mac.stop();
+    aged(mac.file);
+    expect(await mac.start()).toBe(0);
+    expect(NodeFS.readFileSync(mac.file, "utf8")).toBe(published);
+    NodeFS.rmSync(mac.socket, { force: true });
+    void mac.start();
+    const session = await mac.link();
+    let state = await stateOf(session);
+    for (let tries = 0; tries < 100 && state.entry === undefined; tries += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      state = await stateOf(session);
+    }
+    expect(state).toMatchObject({ release: "1.0.1", entry: { key, waiting: true } });
+    expect(state.computer.level).toBe(level);
+    expect(await runsHere(session)).toEqual(ran);
+    // The link after it was asked to be let in, too.
+    await mac.stop();
+    void mac.start();
+    await mac.link();
+    const dialed = mac.dialed();
+    expect(dialed.length).toBeGreaterThanOrEqual(3);
+    for (const words of dialed) expect(words).toEqual(dialed[0]);
+    expect(dialed[0]?.join()).not.toContain("ProxyCommand");
+    expect(NodeFS.existsSync(NodePath.join(mac.root, "way/way.json"))).toBe(false);
+  },
+);
+
 // witness: apps/server/src/zerops/computer/wire.ts | far.on("data", (bytes: Buffer) => writable.write(bytes)); → far.pipe(writable, { end: false });
 it("YC-BOTHWAYS: A file goes to the computer while another comes from it; breaks: both stop for good, and the link with everything on it is cut", async () => {
   const mac = computer("files");
@@ -318,10 +394,16 @@ it("YC-UPDATEFILE: A next version waits for a file on its way, says so, and goes
   expect(NodeFS.readFileSync(mac.file, "utf8")).toBe(next);
 });
 
-const address = async (next: string) => {
+const address = async (next: string, tunnel = "") => {
   const latest = JSON.stringify({ version: "1.0.1", program: digestOf(Buffer.from(next)) });
   const server = NodeHttp.createServer((asked, answer) =>
-    answer.end(asked.url?.endsWith("/latest.json") ? latest : next),
+    answer.end(
+      asked.url?.endsWith("/latest.json")
+        ? latest
+        : asked.url?.endsWith(".gz")
+          ? NodeZlib.gzipSync(tunnel)
+          : next,
+    ),
   );
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   ends.push(() => server.close());
