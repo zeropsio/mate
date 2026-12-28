@@ -1,8 +1,7 @@
 /**
  * Owners: who writes a stream of the engine's log. A conversation is one kind; a Mate's crew is
- * another. Each kind brings its `Domain` — its pure `decide`, its `evolve`, its initial state and
- * its projections — and gets the same machinery: one actor (one writer) per owner, the receipt,
- * events and projections in one transaction, the outbox, wakes and boot recovery.
+ * another. Each kind supplies a domain and a projection. One actor writes each owner's receipt,
+ * events and projections in one transaction.
  *
  * Every owner shares the conversations' id space (a crew's is `crew/<crewId>`), so its events,
  * effects and wakes derive their ids as a conversation's do, and the store keys every row by it.
@@ -12,9 +11,9 @@
  * @module engine/owners
  */
 import * as Context from "effect/Context";
-import type * as Effect from "effect/Effect";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
 import type * as Schema from "effect/Schema";
-import type * as SqlClient from "effect/sql/SqlClient";
 import type { SqlError } from "effect/sql/SqlError";
 import type {
   CommandId,
@@ -73,12 +72,7 @@ export type OwnerDecision<D> =
   | { readonly _tag: "Accept"; readonly step: OwnerStep<D> }
   | { readonly _tag: "Reject"; readonly rejection: Rejection };
 
-/**
- * One owner kind's rules and record. `decide` and `evolve` are pure; `project` writes what one
- * event changes in the kind's own projections, inside the step's transaction. The store writes
- * the projections every kind shares (an effect's outcome, a wake armed, fired or cancelled) for
- * events of those tags, which every kind takes from the contracts.
- */
+/** An owner can fold its record with the domain alone. */
 export interface Domain<
   S extends { readonly headSeq: number },
   C extends { readonly _tag: string },
@@ -100,11 +94,6 @@ export interface Domain<
   readonly decode: (row: Readonly<Record<string, unknown>>) => Effect.Effect<E, Schema.SchemaError>;
   /** Fails for an event this build could not read back: such a step is refused whole. */
   readonly encode: (event: E) => Effect.Effect<unknown, Schema.SchemaError>;
-  /** Reserves any cross-owner claims in the step's transaction before the events are written. */
-  readonly reserve?: (
-    events: ReadonlyArray<E>,
-  ) => Effect.Effect<Rejection | undefined, SqlError, SqlClient.SqlClient>;
-  readonly project: (event: E, state: S) => Effect.Effect<void, SqlError, SqlClient.SqlClient>;
   /** What the owner's row keeps beside its head (a conversation's agent); `null` for none. */
   readonly rowAgent: (state: S) => unknown;
   /** The run an event is about, for the log's index. */
@@ -117,6 +106,64 @@ export interface Domain<
 }
 
 export type AnyDomain = Domain<any, any, any, any>;
+
+/** Only commits need a projection. Both operations run in the step's transaction. */
+export interface Projection<S, E extends OwnerEvent> {
+  /** Reserves cross-owner claims before the store writes any events. */
+  readonly reserve?: (events: ReadonlyArray<E>) => Effect.Effect<Rejection | undefined, SqlError>;
+  /** Receives the evolved state after the store projects shared effects and wakes. */
+  readonly project: (event: E, state: S) => Effect.Effect<void, SqlError>;
+}
+
+export const bindProjection =
+  <
+    S extends { readonly headSeq: number },
+    C extends { readonly _tag: string },
+    E extends OwnerEvent,
+    D,
+  >(
+    domain: Domain<S, C, E, D>,
+  ) =>
+  (projection: Projection<S, E>) =>
+    ({ domain, projection }) as const;
+
+export interface ProjectionBinding {
+  readonly domain: AnyDomain;
+  readonly projection: Projection<never, never>;
+}
+
+export interface OwnerProjectionsShape {
+  readonly get: <
+    S extends { readonly headSeq: number },
+    C extends { readonly _tag: string },
+    E extends OwnerEvent,
+    D,
+  >(
+    domain: Domain<S, C, E, D>,
+  ) => Projection<S, E> | undefined;
+}
+
+export class OwnerProjections extends Context.Service<OwnerProjections, OwnerProjectionsShape>()(
+  "t3/engine/owners/OwnerProjections",
+) {}
+
+export const ownerProjections = (bindings: ReadonlyArray<ProjectionBinding>) =>
+  Layer.effect(
+    OwnerProjections,
+    Effect.gen(function* () {
+      const byDomain = new Map<AnyDomain, Projection<never, never>>();
+      for (const { domain, projection } of bindings) {
+        if (byDomain.has(domain)) {
+          return yield* Effect.die(new Error(`Two projections for the same ${domain.kind} domain`));
+        }
+        byDomain.set(domain, projection);
+      }
+      // Only the exact domain passed to bindProjection recovers its state and event types.
+      return OwnerProjections.of({
+        get: byDomain.get.bind(byDomain) as OwnerProjectionsShape["get"],
+      });
+    }),
+  );
 
 /**
  * The owner kinds besides the conversation, as the wiring registers them (crew's, once it runs on

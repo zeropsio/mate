@@ -6,11 +6,12 @@
  * @module engine/store/conversationProjections
  */
 import * as Effect from "effect/Effect";
-import * as SqlClient from "effect/sql/SqlClient";
-import type { KnownEngineEvent, RunId } from "@t3tools/contracts";
+import type * as SqlClient from "effect/sql/SqlClient";
+import type { EngineEvent, KnownEngineEvent, RunId } from "@t3tools/contracts";
 
 import { messageAbout, runAbout, type ConversationState, type RunRecord } from "../domain/state.ts";
-import { releaseTaskTake } from "./takenTaskHolds.ts";
+import type { Projection } from "../owners.ts";
+import { releaseTaskTake, reserveTaskTake } from "./takenTaskHolds.ts";
 import { dropSentRun, dropSentRunOfRequest } from "./SentRuns.ts";
 import { tallyDrew, tallyItem } from "./runTally.ts";
 
@@ -58,11 +59,16 @@ const upsertRun = (
   `.pipe(Effect.andThen(dropSentRun(sql, run.id)), Effect.asVoid);
 };
 
-/** Writes what one of a conversation's events changes in its projections. */
-export const projectConversation = (event: KnownEngineEvent, state: ConversationState) =>
-  Effect.gen(function* () {
-    return yield* projectWith(yield* SqlClient.SqlClient, event, state);
-  });
+export const conversationProjection = (
+  sql: SqlClient.SqlClient,
+): Projection<ConversationState, EngineEvent> => ({
+  reserve: (events) => {
+    const hold = events.find((event) => event._tag === "TaskTakeHeld");
+    return hold === undefined ? Effect.succeed(undefined) : reserveTaskTake(sql, hold);
+  },
+  project: (event, state) =>
+    event._tag === "Unknown" ? Effect.void : projectWith(sql, event, state),
+});
 
 const projectWith = (
   sql: SqlClient.SqlClient,

@@ -25,7 +25,7 @@ import {
   sent,
   turn,
 } from "../testing/fixtures.ts";
-import { tallyDomain, tallyEffectId, tallyOwner } from "../testing/tallyOwner.ts";
+import { tallyDomain, tallyEffectId, tallyOwner, tallyProjection } from "../testing/tallyOwner.ts";
 import { World, audit, engineLayer, fireDue, newBoot, tempDb } from "../testing/world.ts";
 import { EffectOutbox, OWNER_RETRY } from "./EffectOutbox.ts";
 import {
@@ -693,7 +693,7 @@ it.effect(
       });
     }).pipe(
       Effect.scoped,
-      Effect.provide(engineLayer(":memory:", handlersOf(echo, notYet), [tallyDomain])),
+      Effect.provide(engineLayer(":memory:", handlersOf(echo, notYet), [tallyProjection])),
     );
   },
 );
@@ -798,7 +798,9 @@ it.effect(
         });
       }).pipe(
         Effect.scoped,
-        Effect.provide(engineLayer(":memory:", handlersOf(holding(release), echo), [tallyDomain])),
+        Effect.provide(
+          engineLayer(":memory:", handlersOf(holding(release), echo), [tallyProjection]),
+        ),
       );
     }),
 );
@@ -836,7 +838,9 @@ it.effect(
         });
       }).pipe(
         Effect.scoped,
-        Effect.provide(engineLayer(":memory:", handlersOf(holding(release), echo), [tallyDomain])),
+        Effect.provide(
+          engineLayer(":memory:", handlersOf(holding(release), echo), [tallyProjection]),
+        ),
       );
     }),
 );
@@ -853,7 +857,7 @@ it.effect(
       yield* second.reconcileAtBoot();
       const crew = yield* (yield* Conversations).owner(tallyDomain).state(tallyOwner);
       expect(crew.recoveries).toBe(2);
-    }).pipe(Effect.provide(engineLayer(":memory:", handlersOf(), [tallyDomain]))),
+    }).pipe(Effect.provide(engineLayer(":memory:", handlersOf(), [tallyProjection]))),
 );
 
 // witness: apps/server/src/engine/outbox/EffectOutbox.ts |           WHERE state IN ('queued', 'admitted', 'sending', 'running', 'waiting') →           WHERE state IN ('admitted', 'sending', 'running', 'waiting')
@@ -935,7 +939,7 @@ it.effect(
         crew: yield* rowState(crewEffect),
         conversation: yield* rowState("mate/e/test.outage/1"),
       }).toEqual({ crew: "done", conversation: "failed" });
-    }).pipe(Effect.provide(engineLayer(":memory:", handlersOf(outage), [tallyDomain])));
+    }).pipe(Effect.provide(engineLayer(":memory:", handlersOf(outage), [tallyProjection])));
   },
 );
 

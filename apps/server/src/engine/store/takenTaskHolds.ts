@@ -6,11 +6,13 @@ import type {
   TaskTakeReleased,
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
-import * as SqlClient from "effect/sql/SqlClient";
+import type * as SqlClient from "effect/sql/SqlClient";
 
 /** Every Send door competes for the same task's hold, inside its receipt transaction. */
-export const reserveTaskTake = Effect.fnUntraced(function* (hold: typeof TaskTakeHeld.Type) {
-  const sql = yield* SqlClient.SqlClient;
+export const reserveTaskTake = Effect.fnUntraced(function* (
+  sql: SqlClient.SqlClient,
+  hold: typeof TaskTakeHeld.Type,
+) {
   const rows = yield* sql`
     INSERT INTO engine_task_take (task_id, conversation_id, run_id)
     VALUES (${hold.taskId}, ${hold.conversationId}, ${hold.runId})

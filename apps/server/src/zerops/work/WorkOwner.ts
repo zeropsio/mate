@@ -10,10 +10,10 @@
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
-import * as SqlClient from "effect/sql/SqlClient";
 import { ConversationId, MateMessage } from "@t3tools/contracts";
 
-import { type AnyDomain, type Domain, OwnerDomains } from "../../engine/owners.ts";
+import { type AnyDomain, type Domain, OwnerDomains, type Projection } from "../../engine/owners.ts";
+import { WorkMessages } from "./WorkMessages.ts";
 import {
   WORK_STATE_EPOCH,
   WorkEvent,
@@ -42,35 +42,32 @@ const encodeEvent = Schema.encodeUnknownEffect(WorkEvent);
 const decodeMessage = Schema.decodeUnknownEffect(Schema.fromJsonString(MateMessage));
 const encodeMessage = Schema.encodeEffect(Schema.fromJsonString(MateMessage));
 
-const projectWork = (event: WorkEvent) =>
-  Effect.gen(function* () {
-    const sql = yield* SqlClient.SqlClient;
-    switch (event._tag) {
-      case "MessageTaken": {
-        // The message was decoded as it was taken: encoding it back cannot fail.
-        const json = yield* Effect.orDie(encodeMessage(event.message));
-        yield* sql`
-          INSERT INTO engine_work_message (message_id, message_json)
-          VALUES (${event.message.id}, ${json})
-          ON CONFLICT (message_id) DO NOTHING
-        `;
-        return;
+export const workProjection = (
+  messages: WorkMessages["Service"],
+): Projection<WorkState, WorkEvent> => ({
+  project: (event) =>
+    Effect.gen(function* () {
+      switch (event._tag) {
+        case "MessageTaken": {
+          // The message was decoded as it was taken: encoding it back cannot fail.
+          const json = yield* Effect.orDie(encodeMessage(event.message));
+          yield* messages.take(event, json);
+          return;
+        }
+        case "MessageAcked":
+          yield* messages.acknowledge(event);
+          return;
+        default:
+          return;
       }
-      case "MessageAcked":
-        yield* sql`DELETE FROM engine_work_message WHERE message_id = ${event.messageId}`;
-        return;
-      default:
-        return;
-    }
-  });
+    }),
+});
 
 /** A taken message not acknowledged yet, by its id; none for another. */
 export const takenMessageOf = (messageId: string) =>
   Effect.gen(function* () {
-    const sql = yield* SqlClient.SqlClient;
-    const [row] = yield* sql<{ readonly message_json: string }>`
-      SELECT message_json FROM engine_work_message WHERE message_id = ${messageId}
-    `;
+    const messages = yield* WorkMessages;
+    const [row] = yield* messages.takenMessage(messageId);
     return row === undefined ? undefined : yield* decodeMessage(row.message_json);
   });
 
@@ -84,7 +81,6 @@ export const workDomain: Domain<WorkState, WorkCommand, WorkEvent, WorkEventDraf
   evolve: evolveMessages,
   decode: (row) => decodeEvent(row),
   encode: (event) => encodeEvent(event),
-  project: (event) => projectWork(event),
   rowAgent: () => null,
   runOf: () => null,
   processCommandPrefixes: [WORK_STEP_PREFIX],

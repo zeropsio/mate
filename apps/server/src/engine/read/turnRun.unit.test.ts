@@ -7,7 +7,7 @@ import { CommandId, runId, type TurnHandle } from "@t3tools/contracts";
 import type { EventDraft } from "../domain/command.ts";
 import { stampEvents } from "../domain/evolve.ts";
 import { initialState } from "../domain/state.ts";
-import { projectConversation } from "../store/conversationProjections.ts";
+import { conversationProjection } from "../store/conversationProjections.ts";
 import { conversation, engineDatabase } from "../testing/fixtures.ts";
 import { turnRun } from "./turnRun.ts";
 
@@ -43,7 +43,8 @@ const projected = (draft: EventDraft) =>
       [draft],
       0,
     );
-    yield* projectConversation(event!, initialState(conversation));
+    const projection = conversationProjection(yield* SqlClient.SqlClient);
+    yield* projection.project(event!, initialState(conversation));
   });
 const fileTurn = (providerTurnId: string, n: number) =>
   projected({

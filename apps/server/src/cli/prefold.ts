@@ -49,6 +49,7 @@ export const prefoldCommand = Command.make("prefold", { baseDir: baseDirFlag }).
       }).pipe(
         Effect.provide(
           EngineStores.onMigrated.pipe(
+            Layer.provideMerge(EngineStores.ownerProjections([])),
             Layer.provideMerge(NodeSqliteClient.layer({ filename: dbPath })),
           ),
         ),

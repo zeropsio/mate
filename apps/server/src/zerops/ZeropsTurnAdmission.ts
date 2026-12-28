@@ -48,7 +48,6 @@ import * as Context from "effect/Context";
 import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as SqlClient from "effect/sql/SqlClient";
 
 import * as ServerConfig from "../config.ts";
 import { ProviderInstances } from "../spi/providerInstances.ts";
@@ -76,6 +75,7 @@ import { ZeropsLogins } from "./ZeropsLogins.ts";
 import { untilNotOnlyHanded, ZeropsMateKey } from "./ZeropsMateKey.ts";
 import { ZeropsProjectSigners } from "./ZeropsProjectSigners.ts";
 import { ZeropsSignerStanding } from "./ZeropsSignerStanding.ts";
+import { WorkMessages } from "./work/WorkMessages.ts";
 import { takenMessageOf } from "./work/WorkOwner.ts";
 
 /**
@@ -226,7 +226,7 @@ export const make = Effect.gen(function* () {
   const agentLogins = yield* ZeropsAgentLogin;
   const providerInstances = yield* ProviderInstances;
   const zeropsLogins = yield* ZeropsLogins;
-  const sql = yield* SqlClient.SqlClient;
+  const messages = yield* WorkMessages;
   const automation = yield* ZeropsAutomation;
   const mateKey = yield* ZeropsMateKey;
   const readNoticeChange = yield* makeNoticeChangeRead;
@@ -348,7 +348,7 @@ export const make = Effect.gen(function* () {
     const mateMessage =
       principal.kind === "mate"
         ? yield* takenMessageOf(principal.messageId).pipe(
-            Effect.provideService(SqlClient.SqlClient, sql),
+            Effect.provideService(WorkMessages, messages),
             Effect.mapError(
               () =>
                 new TurnRefused({

@@ -28,11 +28,13 @@ import * as EngineStores from "../engine/stores.ts";
 import { VcsStatusBroadcaster } from "../vcs/VcsStatusBroadcaster.ts";
 import { CrewEngine } from "./crew/CrewEngine.ts";
 import { crewEngineHooks, crewLayer, crewModeOn } from "./crew/crewLayer.ts";
-import { crewDomain } from "./crew/engine/CrewOwner.ts";
+import { crewDomain, crewProjection } from "./crew/engine/CrewOwner.ts";
+import * as CrewRecords from "./crew/engine/CrewRecords.ts";
 import { crewEngineLinkLayer } from "./crew/engine/CrewEngineLayer.ts";
 import { CrewPlatformProcesses } from "./crew/crewDeployState.ts";
 import { engineAdaptersLayer } from "./engineAdapters.ts";
-import { ownerDomainsLayer } from "./work/WorkOwner.ts";
+import * as WorkMessages from "./work/WorkMessages.ts";
+import { ownerDomainsLayer, workDomain, workProjection } from "./work/WorkOwner.ts";
 import * as ZeropsAgentAuth from "./ZeropsAgentAuth.ts";
 import * as ZeropsAgentFlagModule from "./ZeropsAgentFlag.ts";
 import * as ZeropsAgentLoginModule from "./ZeropsAgentLogin.ts";
@@ -135,6 +137,7 @@ const ZeropsLoginsLive = ZeropsLoginsModule.layer.pipe(Layer.provide(providerIns
  * signer standing through the same instance offboarding hears it from.
  */
 const ZeropsTurnAdmissionLive = ZeropsTurnAdmissionModule.layer.pipe(
+  Layer.provide(WorkMessages.layer),
   Layer.provide(ZeropsAgentLoginModule.layer),
   Layer.provide(ZeropsAgentAuthLive),
   Layer.provide(ZeropsLoginsLive),
@@ -192,8 +195,19 @@ export const prefoldMate = prefoldEngine.pipe(Effect.provide(ownerDomainsLayer([
  * and the crew in crew mode.
  */
 const OwnerDomainsLive = Layer.unwrap(
-  Effect.map(ServerConfig, (config) => ownerDomainsLayer(crewModeOn(config) ? [crewDomain] : [])),
-);
+  Effect.gen(function* () {
+    const crew = crewModeOn(yield* ServerConfig);
+    const messages = yield* WorkMessages.WorkMessages;
+    const records = yield* CrewRecords.CrewRecords;
+    return Layer.mergeAll(
+      ownerDomainsLayer(crew ? [crewDomain] : []),
+      EngineStores.ownerProjections([
+        EngineStores.bindProjection(workDomain)(workProjection(messages)),
+        ...(crew ? [EngineStores.bindProjection(crewDomain)(crewProjection(records))] : []),
+      ]),
+    );
+  }),
+).pipe(Layer.provide(WorkMessages.layer), Layer.provide(CrewRecords.layer));
 
 /**
  * The Mate engine (`engine/`, reached only from here, ws.ts and the startup). Its ports are
@@ -217,6 +231,7 @@ const MateEngineLive = engineLayer.pipe(
 );
 
 const ZeropsCrewLive = crewLayer.pipe(
+  Layer.provide(CrewRecords.layer),
   Layer.provide(ZeropsCliModule.layer),
   Layer.provide(MateEngineLive),
   Layer.provide(crewEngineLinkLayer),

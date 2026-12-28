@@ -36,11 +36,20 @@ import {
 
 import type { Command, EventDraft } from "../domain/command.ts";
 import { conversationDomain } from "../conversationDomain.ts";
+import { conversationProjection } from "./conversationProjections.ts";
 import { readTaskTake } from "./takenTaskHolds.ts";
 import { builtShape } from "./builtShapes.ts";
 import { dropSentRunOfItem } from "./SentRuns.ts";
 import type { ConversationState } from "../domain/state.ts";
-import type { Domain, OwnerDecision, OwnerEnvelope, OwnerEvent } from "../owners.ts";
+import {
+  OwnerProjections,
+  type AnyDomain,
+  type Domain,
+  type OwnerDecision,
+  type OwnerEnvelope,
+  type OwnerEvent,
+  type Projection,
+} from "../owners.ts";
 import { ServerCommandReadiness } from "../../spi/serverCommandReadiness.ts";
 
 /** The key of the snapshots an owner kind reads and writes: its state's shape and its epoch. */
@@ -322,6 +331,8 @@ const touchesWakes = (event: OwnerEvent) =>
 
 export const makeEngineStore = Effect.fn("makeEngineStore")(function* () {
   const sql = yield* SqlClient.SqlClient;
+  const projections = yield* OwnerProjections;
+  const conversation = conversationProjection(sql);
   // A load is the boot's long work when a history is folded: each page folded is its progress.
   const boot = yield* Effect.serviceOption(ServerCommandReadiness);
   const folded = Option.isSome(boot) ? boot.value.advance : Effect.void;
@@ -335,6 +346,7 @@ export const makeEngineStore = Effect.fn("makeEngineStore")(function* () {
     D,
   >(
     domain: Domain<S, C, E, D>,
+    projection: Projection<S, E> | undefined,
   ): OwnerStore<S, C, E, D> => {
     const key = snapshotKey(domain);
     const writeSnapshot = (owner: ConversationId, state: S) =>
@@ -356,6 +368,12 @@ export const makeEngineStore = Effect.fn("makeEngineStore")(function* () {
     const commitStep = Effect.fnUntraced(function* (input: OwnerCommitInput<S, C, D>) {
       const { envelope, decision, state, now } = input;
       const c = envelope.conversationId;
+      if (projection === undefined) {
+        return yield* new EngineStoreError({
+          operation: "commit",
+          cause: new Error(`No projection for the ${domain.kind} domain of ${c}`),
+        });
+      }
       const unchanged = (result: CommandResult, duplicate: boolean): OwnerCommitted<S, E> => ({
         result,
         events: [],
@@ -411,12 +429,8 @@ export const makeEngineStore = Effect.fn("makeEngineStore")(function* () {
         yield* settleReceipt(envelope, result);
         return unchanged(result, false);
       }
-      if (domain.reserve !== undefined) {
-        const rejection = yield* Effect.provideService(
-          domain.reserve(events),
-          SqlClient.SqlClient,
-          sql,
-        );
+      if (projection.reserve !== undefined) {
+        const rejection = yield* projection.reserve(events);
         if (rejection !== undefined) {
           const result: CommandResult = { _tag: "Rejected", rejection };
           yield* settleReceipt(envelope, result);
@@ -438,7 +452,7 @@ export const makeEngineStore = Effect.fn("makeEngineStore")(function* () {
       for (const event of events) {
         next = domain.evolve(next, event);
         yield* projectShared(sql, event);
-        yield* Effect.provideService(domain.project(event, next), SqlClient.SqlClient, sql);
+        yield* projection.project(event, next);
       }
       for (const detail of step.details) {
         yield* sql`
@@ -554,7 +568,12 @@ export const makeEngineStore = Effect.fn("makeEngineStore")(function* () {
     };
   };
 
-  const conversations = ownerStore(conversationDomain);
+  const owner: EngineStoreShape["owner"] = (domain: AnyDomain) =>
+    ownerStore<any, any, any, any>(
+      domain,
+      domain === conversationDomain ? conversation : projections.get(domain),
+    );
+  const conversations = owner(conversationDomain);
 
   return EngineStore.of({
     foldsToRun: (domainOf) => foldsToRun(sql, domainOf),
@@ -563,7 +582,7 @@ export const makeEngineStore = Effect.fn("makeEngineStore")(function* () {
     commit: (input) => conversations.commit(input) as Effect.Effect<Committed, EngineStoreError>,
     taskTake: (taskId) => readTaskTake(sql, taskId).pipe(Effect.mapError(storeError("task take"))),
     events: conversations.events,
-    owner: (domain) => ownerStore(domain),
+    owner,
   });
 });
 

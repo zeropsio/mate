@@ -11,6 +11,7 @@ import * as ServerConfig from "../config.ts";
 import { sqliteWithEngineTables } from "../engine/testing/fixtures.ts";
 import { ProviderInstances } from "../spi/providerInstances.ts";
 import { clash, clashing } from "./admission/clashFixture.ts";
+import * as WorkMessages from "./work/WorkMessages.ts";
 import { ZeropsAgentAuth } from "./ZeropsAgentAuth.ts";
 import { ZeropsAgentLogin } from "./ZeropsAgentLogin.ts";
 import { ZeropsAutomation } from "./ZeropsAutomation.ts";
@@ -26,6 +27,7 @@ const doorOver = (
   standing: ZeropsSignerStanding["Service"]["standing"] = () => Effect.succeed("may"),
 ) =>
   make.pipe(
+    Effect.provide(WorkMessages.layer),
     Effect.provideService(
       HttpClient.HttpClient,
       HttpClient.make((request) =>

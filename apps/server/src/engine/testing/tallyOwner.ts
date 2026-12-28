@@ -20,7 +20,13 @@ import {
 } from "@t3tools/contracts";
 
 import type { EffectClass } from "../domain/command.ts";
-import type { EngineInput, Domain, DraftOf, OwnerDecision } from "../owners.ts";
+import {
+  bindProjection,
+  type Domain,
+  type DraftOf,
+  type EngineInput,
+  type OwnerDecision,
+} from "../owners.ts";
 
 const header = {
   v: Schema.Int,
@@ -207,8 +213,9 @@ export const tallyDomain: Domain<TallyState, TallyCommand, TallyEvent> = {
   evolve: evolveTally,
   decode: (row) => decodeEvent(row),
   encode: (event) => encodeEvent(event),
-  project: () => Effect.void,
   rowAgent: () => null,
   runOf: () => null,
   processCommandPrefixes: [],
 };
+
+export const tallyProjection = bindProjection(tallyDomain)({ project: () => Effect.void });

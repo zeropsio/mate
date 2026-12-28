@@ -19,6 +19,7 @@ import * as NodeSqliteClient from "../../persistence/NodeSqliteClient.ts";
 import type { Command, Envelope, ProviderSignal } from "../domain/command.ts";
 import { decide } from "../domain/decide.ts";
 import type { ConversationState } from "../domain/state.ts";
+import { ownerProjections, type OwnerProjections } from "../owners.ts";
 import type { Committed, EngineStoreShape } from "../store/EngineStore.ts";
 import * as EngineStores from "../stores.ts";
 import { runEngineMigrations } from "../store/migrations.ts";
@@ -27,8 +28,12 @@ import { runEngineMigrations } from "../store/migrations.ts";
  * The engine's stores on its migrated tables on an in-process SQLite: in memory, or on a file when a case spans a
  * restart (each lifetime builds this layer again on the same file).
  */
-export const engineDatabase = (filename = ":memory:") =>
+export const engineDatabase = (
+  filename = ":memory:",
+  projections: Layer.Layer<OwnerProjections, never, SqlClient.SqlClient> = ownerProjections([]),
+) =>
   EngineStores.onMigrated.pipe(
+    Layer.provideMerge(projections),
     Layer.provideMerge(
       Layer.effectDiscard(
         Effect.gen(function* () {

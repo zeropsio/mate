@@ -18,35 +18,36 @@
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import * as SqlClient from "effect/sql/SqlClient";
 import {
-  CREW_FINISHED_TASK_STATES,
   CREW_NO_CODE_TASK_STATES,
   CrewCommandError,
   CrewRefusalReason,
   type CommandId,
-  type ConversationId,
   type Principal,
   type Rejection,
 } from "@t3tools/contracts";
 
-import type { EngineInput, Domain, OwnerDecision, OwnerEvent } from "../../../engine/owners.ts";
+import type {
+  Domain,
+  EngineInput,
+  OwnerDecision,
+  OwnerEvent,
+  Projection,
+} from "../../../engine/owners.ts";
 import type { CrewMemoryChange } from "../CrewMemory.ts";
 import type { CrewInput, CrewStep, ToolReply } from "./command.ts";
 import { OBSERVED_COMMAND_PREFIX } from "./CrewObserver.ts";
+import type { CrewRecords } from "./CrewRecords.ts";
 import { decideCrew } from "./decide.ts";
 import { isKnownCrewEvent, type CrewEvent, type CrewEventDraft } from "./events.ts";
 import { evolveCrew } from "./evolve.ts";
-import { CREW_STATE_EPOCH, initialCrewState, type CrewState, type TaskRecord } from "./state.ts";
+import { CREW_STATE_EPOCH, initialCrewState, type CrewState } from "./state.ts";
 
 /** What the crew owner takes: the crew's own inputs and the engine's three. */
 export type CrewOwnerCommand = CrewInput | EngineInput;
 
 /** A crew event as the engine's log holds it, its header stamped by the store. */
 export type StoredCrewEvent = CrewEvent & OwnerEvent;
-
-/** The newest crew log entries kept. */
-const CREW_LOG_KEPT = 500;
 
 /** What an accepted crew step answers its caller, beyond the engine's head. */
 export interface CrewAccepted {
@@ -134,76 +135,17 @@ const decideOwner = (
 
 /* ------------------------------------------------------------ projections */
 
-const json = (value: unknown): string => JSON.stringify(value);
-
-const putTask = (owner: ConversationId, task: TaskRecord, at: number) =>
-  Effect.flatMap(SqlClient.SqlClient, (sql) =>
-    sql`
-      INSERT INTO engine_crew_task (
-        owner_id, task_id, number, handle, state, finished, updated_at, task_json
-      ) VALUES (
-        ${owner}, ${task.id}, ${task.number}, ${task.owner}, ${task.state},
-        ${CREW_FINISHED_TASK_STATES.has(task.state) ? 1 : 0}, ${at}, ${json(task)}
-      )
-      ON CONFLICT (owner_id, task_id) DO UPDATE SET number = excluded.number,
-        handle = excluded.handle, state = excluded.state, finished = excluded.finished,
-        updated_at = excluded.updated_at, task_json = excluded.task_json
-    `.pipe(Effect.asVoid),
-  );
-
-const appendLog = (owner: ConversationId, event: CrewEvent, kind: string, payload: unknown) =>
-  Effect.flatMap(SqlClient.SqlClient, (sql) =>
-    Effect.gen(function* () {
-      yield* sql`
-        INSERT INTO engine_crew_log (owner_id, seq, at, kind, payload_json)
-        VALUES (${owner}, ${event.seq}, ${event.at}, ${kind}, ${json(payload)})
-        ON CONFLICT DO NOTHING
-      `;
-      yield* sql`
-        DELETE FROM engine_crew_log WHERE owner_id = ${owner} AND seq < (
-          SELECT seq FROM engine_crew_log WHERE owner_id = ${owner}
-          ORDER BY seq DESC LIMIT 1 OFFSET ${CREW_LOG_KEPT - 1}
-        )
-      `;
-    }),
-  );
-
-const memoryChange = (owner: ConversationId, handle: string, change: CrewMemoryChange) =>
-  Effect.flatMap(SqlClient.SqlClient, (sql) => {
-    switch (change.kind) {
-      case "put": {
-        const entry = change.entry;
-        return sql`
-          INSERT INTO engine_crew_memory (
-            owner_id, handle, entry_id, kind, topic, text, paths_json, verified_at,
-            from_assignment, updated_at
-          ) VALUES (
-            ${owner}, ${handle}, ${entry.id}, ${entry.kind}, ${entry.topic}, ${entry.text},
-            ${json(entry.paths)}, ${entry.verifiedAt}, ${entry.fromAssignment}, ${entry.updatedAt}
-          )
-          ON CONFLICT (owner_id, handle, entry_id) DO UPDATE SET kind = excluded.kind,
-            topic = excluded.topic, text = excluded.text, paths_json = excluded.paths_json,
-            verified_at = excluded.verified_at, from_assignment = excluded.from_assignment,
-            updated_at = excluded.updated_at
-        `.pipe(Effect.asVoid);
-      }
-      case "delete":
-        return sql`
-          DELETE FROM engine_crew_memory
-          WHERE owner_id = ${owner} AND handle = ${handle} AND entry_id = ${change.id}
-        `.pipe(Effect.asVoid);
-      case "none":
-        return Effect.void;
-    }
-  });
-
 const isMemoryChange = (op: unknown): op is CrewMemoryChange =>
   typeof op === "object" &&
   op !== null &&
   "kind" in op &&
   (op.kind === "put" || op.kind === "delete" || op.kind === "none");
 
-const projectCrew = (event: CrewEvent, state: CrewState) => {
+const projectCrew = (
+  { putTask, appendLog, putMemory, deleteMemory }: CrewRecords["Service"],
+  event: CrewEvent,
+  state: CrewState,
+) => {
   const owner = state.ownerId;
   switch (event._tag) {
     case "TaskCreated":
@@ -248,12 +190,29 @@ const projectCrew = (event: CrewEvent, state: CrewState) => {
             reason: state.run?.reason ?? null,
             detail: state.run?.reasonDetail ?? null,
           });
-    case "MemoryChanged":
-      return isMemoryChange(event.op) ? memoryChange(owner, event.handle, event.op) : Effect.void;
+    case "MemoryChanged": {
+      const change = event.op;
+      if (!isMemoryChange(change)) return Effect.void;
+      switch (change.kind) {
+        case "put":
+          return putMemory(owner, event.handle, change.entry);
+        case "delete":
+          return deleteMemory(owner, event.handle, change);
+        case "none":
+          return Effect.void;
+      }
+    }
     default:
       return Effect.void;
   }
 };
+
+export const crewProjection = (
+  records: CrewRecords["Service"],
+): Projection<CrewState, StoredCrewEvent> => ({
+  project: (event, state) =>
+    isKnownCrewEvent(event) ? projectCrew(records, event, state) : Effect.void,
+});
 
 /** The crew, as the engine hosts it. */
 export const crewDomain: Domain<CrewState, CrewOwnerCommand, StoredCrewEvent, CrewEventDraft> = {
@@ -267,8 +226,6 @@ export const crewDomain: Domain<CrewState, CrewOwnerCommand, StoredCrewEvent, Cr
   // the head (`evolveCrew`).
   decode: (row) => Effect.succeed(row as unknown as StoredCrewEvent),
   encode: (event) => Effect.succeed(event),
-  project: (event, state) =>
-    isKnownCrewEvent(event) ? projectCrew(event, state).pipe(Effect.asVoid) : Effect.void,
   rowAgent: () => null,
   runOf: () => null,
   processCommandPrefixes: [OBSERVED_COMMAND_PREFIX],

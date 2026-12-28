@@ -203,6 +203,7 @@ export const makeEngineWorld = (options: WorldOptions) =>
     const lifeLayer = (scripted: ScriptedProvider) =>
       liveEngineLayer().pipe(
         Layer.provideMerge(Layer.merge(EngineStores.layer, ProviderSessionRuntime.layer)),
+        Layer.provideMerge(EngineStores.ownerProjections([])),
         Layer.provideMerge(
           Layer.mergeAll(
             scriptedProviderLayer(scripted),

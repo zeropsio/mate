@@ -22,6 +22,8 @@ import * as Wakes from "./store/Wakes.ts";
 import * as WindowItems from "./store/WindowItems.ts";
 import { runEngineMigrations } from "./store/migrations.ts";
 
+export { bindProjection, ownerProjections } from "./owners.ts";
+
 /** Over a file whose engine tables stand. */
 export const onMigrated = Layer.mergeAll(EngineStore.layer, EffectOutbox.layer).pipe(
   Layer.provideMerge(

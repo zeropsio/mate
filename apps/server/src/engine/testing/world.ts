@@ -31,7 +31,7 @@ import {
   type EffectHandler,
   type HandlerResult,
 } from "../outbox/EffectWorker.ts";
-import { OwnerDomains, type AnyDomain } from "../owners.ts";
+import { OwnerDomains, ownerProjections, type ProjectionBinding } from "../owners.ts";
 import { EngineStore, makeEngineStore } from "../store/EngineStore.ts";
 import { makeWakeScheduler } from "../wakes/WakeScheduler.ts";
 import { testTempDir } from "../../testing/testTempDir.ts";
@@ -55,8 +55,8 @@ export const engineLayer = (
   filename: string,
   handlers: ReadonlyMap<string, EffectHandler>,
   /** Owner kinds besides the conversation (a crew). */
-  domains: ReadonlyArray<AnyDomain> = [],
-) => engineLayerWith(filename, Layer.succeed(EffectHandlers, handlers), domains);
+  bindings: ReadonlyArray<ProjectionBinding> = [],
+) => engineLayerWith(filename, Layer.succeed(EffectHandlers, handlers), bindings);
 
 /**
  * The same engine with handlers built inside it, as the server builds them: a handler that reads or
@@ -65,7 +65,7 @@ export const engineLayer = (
 const engineLayerWith = <E>(
   filename: string,
   handlers: Layer.Layer<EffectHandlers, E, Conversations | SqlClient.SqlClient>,
-  domains: ReadonlyArray<AnyDomain> = [],
+  bindings: ReadonlyArray<ProjectionBinding>,
 ) =>
   handlers.pipe(
     Layer.provideMerge(Layer.mergeAll(ConversationsModule.layer(), EffectOutboxModule.layer)),
@@ -73,10 +73,13 @@ const engineLayerWith = <E>(
       Layer.mergeAll(
         Layer.effect(EngineStore, makeEngineStore()),
         EngineSignals.layer,
-        Layer.succeed(OwnerDomains, domains),
+        Layer.succeed(
+          OwnerDomains,
+          bindings.map(({ domain }) => domain),
+        ),
       ),
     ),
-    Layer.provideMerge(engineDatabase(filename)),
+    Layer.provideMerge(engineDatabase(filename, ownerProjections(bindings))),
   );
 
 let boots = 0;

@@ -22,8 +22,13 @@ import * as Conversations from "../Conversations.ts";
 import type { Command } from "../domain/command.ts";
 import { initialState } from "../domain/state.ts";
 import * as EngineSignals from "../EngineSignals.ts";
-import { OwnerDomains } from "../owners.ts";
-import { crewDomain, type CrewOwnerCommand } from "../../zerops/crew/engine/CrewOwner.ts";
+import { bindProjection, OwnerDomains, ownerProjections } from "../owners.ts";
+import {
+  crewDomain,
+  crewProjection,
+  type CrewOwnerCommand,
+} from "../../zerops/crew/engine/CrewOwner.ts";
+import * as CrewRecords from "../../zerops/crew/engine/CrewRecords.ts";
 import { home, writer } from "../../zerops/crew/engine/crewDecideFixture.ts";
 import type { CrewState } from "../../zerops/crew/engine/state.ts";
 import { EngineStore, makeEngineStore } from "../store/EngineStore.ts";
@@ -33,6 +38,7 @@ import {
   conversation,
   drive,
   ended,
+  engineDatabase,
   opened,
   prepared,
   r,
@@ -334,6 +340,14 @@ it.effect(
 );
 
 const crew = crewOwnerId("main");
+const crewDatabase = engineDatabase(
+  ":memory:",
+  Layer.unwrap(
+    Effect.map(CrewRecords.CrewRecords, (records) =>
+      ownerProjections([bindProjection(crewDomain)(crewProjection(records))]),
+    ),
+  ).pipe(Layer.provide(CrewRecords.layer)),
+);
 const ENGINE: Principal = { kind: "engine" };
 let crewCommands = 0;
 const crewEnvelope = (command: CrewOwnerCommand, principal: Principal) => ({
@@ -403,7 +417,7 @@ it.effect(
         working: true,
         after: false,
       });
-    }).pipe(Effect.provide(engine)),
+    }).pipe(Effect.provide(crewDatabase)),
 );
 
 // witness: apps/server/src/engine/store/Runs.ts | AND e.type = 'EffectOutcomeRecorded' → AND e.type = 'EffectAsked'
@@ -419,7 +433,7 @@ it.effect(
         working: { running: true, at: T0 },
         settled: { running: false, at: T0 + 60_000 },
       });
-    }).pipe(Effect.provide(engine)),
+    }).pipe(Effect.provide(crewDatabase)),
 );
 
 const crewEngine = Conversations.layer().pipe(
@@ -430,7 +444,7 @@ const crewEngine = Conversations.layer().pipe(
       Layer.succeed(OwnerDomains, [crewDomain]),
     ),
   ),
-  Layer.provideMerge(sqliteWithEngineTables),
+  Layer.provideMerge(crewDatabase),
 );
 
 // witness: apps/server/src/engine/Conversations.ts | (outboxChanged ? turnMoved : Effect.void) → (outboxChanged ? Effect.void : turnMoved)

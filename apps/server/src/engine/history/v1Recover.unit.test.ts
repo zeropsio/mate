@@ -18,6 +18,7 @@ import { historyCopyOf, recoverV1History, recoverV1HistoryAtStart } from "./v1Re
 
 /** A Mate's store as a release finds it: V1's migrated tables beside the engine's. */
 const mateStore = EngineStores.onMigrated.pipe(
+  Layer.provideMerge(EngineStores.ownerProjections([])),
   Layer.provideMerge(
     Layer.effectDiscard(
       Effect.gen(function* () {

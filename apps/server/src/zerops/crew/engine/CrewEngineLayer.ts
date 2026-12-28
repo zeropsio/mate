@@ -27,7 +27,6 @@ import * as Ref from "effect/Ref";
 import * as Random from "effect/Random";
 import * as Semaphore from "effect/Semaphore";
 import * as Scope from "effect/Scope";
-import * as SqlClient from "effect/sql/SqlClient";
 import * as Stream from "effect/Stream";
 import * as PubSub from "effect/PubSub";
 import * as SubscriptionRef from "effect/SubscriptionRef";
@@ -147,6 +146,7 @@ import { isRemoval, makeCopyHolds, removalAsk } from "./copyHolds.ts";
 import { lookAtUnreadCopies } from "./copyLook.ts";
 import { copyReads, sweepHostGone } from "./effects/sweep.ts";
 import { crewDomain, crewRefusalOf, type CrewAccepted } from "./CrewOwner.ts";
+import { CrewRecords } from "./CrewRecords.ts";
 import { makeEngineCrewDirectory } from "./crewEngineDirectory.ts";
 import { crewMoves, landsMoves } from "./crewFeed.ts";
 import { CrewWorkspaceDirectory } from "./CrewWorkspaceDirectory.ts";
@@ -451,7 +451,7 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
       return yield* Effect.die(new Error("the Mate engine hosts no crew on this Mate"));
     }
     const door = found.value;
-    const sql = yield* SqlClient.SqlClient;
+    const records = yield* CrewRecords;
     const config = yield* ServerConfig;
     const conversationStore = yield* ConversationRows;
     const eventStore = yield* Events;
@@ -751,20 +751,7 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
 
         const memoryRecords: CrewMemoryRecords = {
           entries: (_crew, handle) =>
-            sql<{
-              readonly entry_id: string;
-              readonly kind: string;
-              readonly topic: string | null;
-              readonly text: string;
-              readonly paths_json: string;
-              readonly verified_at: string | null;
-              readonly from_assignment: string | null;
-              readonly updated_at: string;
-            }>`
-          SELECT entry_id, kind, topic, text, paths_json, verified_at, from_assignment, updated_at
-          FROM engine_crew_memory WHERE owner_id = ${ownerId} AND handle = ${handle}
-          ORDER BY CAST(substr(entry_id, 2) AS INTEGER), entry_id
-        `.pipe(
+            records.memoryEntries(ownerId, handle).pipe(
               Effect.map((rows) =>
                 rows.map((row): CrewMemoryRow => ({
                   crew: crewId,
@@ -798,9 +785,7 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
         const memory = yield* makeOver(memoryRecords);
 
         const memoryCounts = Effect.gen(function* () {
-          const rows = yield* sql<{ readonly handle: string; readonly kind: string }>`
-        SELECT handle, kind FROM engine_crew_memory WHERE owner_id = ${ownerId}
-      `.pipe(Effect.orElseSucceed(() => []));
+          const rows = yield* records.memoryKinds(ownerId).pipe(Effect.orElseSucceed(() => []));
           const counts: Record<string, { entries: number; unfiled: number }> = {};
           for (const row of rows) {
             const count = (counts[row.handle] ??= { entries: 0, unfiled: 0 });
