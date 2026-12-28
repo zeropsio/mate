@@ -304,11 +304,17 @@ it("YC-FROMMATEONCE: A computer connected before levels gets one program from it
 });
 
 // witness: apps/server/src/zerops/computer/host/way.ts | if (tunnel === undefined || !known()) return undefined; → if (tunnel === undefined) return undefined;
+// witness: apps/server/src/zerops/computer/host/main.ts | if (!known && !way.known()) way.forget(); → if (!way.known()) way.forget();
 it.each(["before", "files", "programs"] as const)(
   "YC-STAYSBYVPN: A computer connected by its VPN with %s takes the release that has a way of its own, dials as before, keeps what its person allowed, and only then asks to be let in; breaks: an update cuts off every computer connected before it",
   async (level) => {
     const key = Buffer.alloc(32, 7).toString("base64");
-    const tunnel = `#!/bin/sh\n[ "$1" = key ] && mkdir -p "$2" && echo '${key}'\n`;
+    const tunnel = `#!/bin/sh
+case "$1" in
+  key) mkdir -p "$2" && echo '${key}' ;;
+  try) [ -d "$2" ] && printf 'SSH-2.0-test' && sleep 5 ;;
+esac
+`;
     const digest = digestOf(Buffer.from(tunnel));
     const targets = ["darwin-arm64", "darwin-amd64", "linux-arm64", "linux-amd64"];
     const published = await buildComputerProgram(build, repository, {
@@ -347,6 +353,22 @@ it.each(["before", "files", "programs"] as const)(
     for (const words of dialed) expect(words).toEqual(dialed[0]);
     expect(dialed[0]?.join()).not.toContain("ProxyCommand");
     expect(NodeFS.existsSync(NodePath.join(mac.root, "way/way.json"))).toBe(false);
+    // A line copied long ago is turned down in its terminal, and Switch still works after it.
+    const mate = await address(JSON.stringify({ answer: "unknown" }));
+    const line = NodeChildProcess.spawn(
+      process.execPath,
+      [mac.file, "connect", "P1", "zcp", `${mate}/mate/${"a".repeat(22)}`],
+      { env: { ...process.env, HOME: mac.home }, stdio: ["ignore", "ignore", "pipe"] },
+    );
+    let words = "";
+    line.stderr.on("data", (bytes: Buffer) => (words += bytes.toString()));
+    expect(await new Promise((resolve) => line.on("close", resolve))).toBe(1);
+    expect(words).toContain("This line is too old");
+    expect(NodeFS.existsSync(NodePath.join(mac.root, "way"))).toBe(true);
+    expect(
+      await askJson(await mac.link(), "PUT", "/way", { way: { peer: { publicKey: key } } }),
+    ).toEqual({});
+    expect(NodeFS.existsSync(NodePath.join(mac.root, "way/way.json"))).toBe(true);
   },
 );
 

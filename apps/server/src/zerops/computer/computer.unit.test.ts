@@ -972,6 +972,7 @@ it.effect(
       const service = yield* make({
         connect: connectLines("P1", "zcp"),
         readKept: Effect.succeed({ computers: [kept], unreadable: false }),
+        noteKey: () => Effect.void,
         entry: { shown: Effect.undefined, changes: Stream.empty, refuse: () => Effect.undefined },
         watch: Effect.succeed({ next: Effect.never }),
         openLink: () => Effect.succeed(undefined),
@@ -1088,6 +1089,7 @@ it.effect(
       const service = yield* make({
         connect: connectLines("P1", "zcp"),
         readKept: Effect.succeed({ computers: [here], unreadable: false }),
+        noteKey: () => Effect.void,
         entry: { shown: Effect.undefined, changes: Stream.empty, refuse: () => Effect.undefined },
         watch: Effect.succeed({ next: Effect.never }),
         openLink: () =>

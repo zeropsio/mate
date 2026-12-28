@@ -23,7 +23,8 @@ const KEY = Buffer.alloc(32, 7).toString("base64");
 /** Says the key it is asked for, and answers as the Mate's ssh where the way it was given says so. */
 const TUNNEL = `#!/bin/sh
 if [ "$1" = key ]; then mkdir -p "$2"; echo '${KEY}'; exit 0; fi
-grep -q reaches "$2/way.json" && printf 'SSH-2.0-test' && sleep 5
+[ "$1" = try ] && [ -e "$2/way.json" ] && echo taken >> "$2/taken"
+grep -q reaches "$2/next.json" && printf 'SSH-2.0-test' && sleep 5
 exit 1
 `;
 const way = (name: string): Way =>
@@ -56,13 +57,15 @@ it("YC-TUNNELWHOLE: The connector starts only the very tunnel it names; breaks: 
   expect(own.way.entry()).toEqual({ key: KEY, waiting: true });
 });
 
-// witness: apps/server/src/zerops/computer/host/way.ts | if (await reaches(host)) return true; → if ((await reaches(host)) || true) return true;
+// witness: apps/server/src/zerops/computer/host/way.ts | if (await reaches(host)) { → if ((await reaches(host)) || true) {
 it("YC-MOVEREACHES: A computer leaves the way it has only for one that reaches its Mate; breaks: moving over cuts off a computer that worked", async () => {
-  const { way: own } = await computer(Buffer.from(TUNNEL));
+  const { root, way: own } = await computer(Buffer.from(TUNNEL));
   await own.ready();
   expect(await own.take(way("lost"), "zcp.zerops")).toBe(false);
   expect(own.proxy()).toBeUndefined();
   expect(await own.take(way("reaches"), "zcp.zerops")).toBe(true);
+  // While it was only tried, nothing else here could dial by it.
+  expect(NodeFS.existsSync(NodePath.join(root, "way/taken"))).toBe(false);
   const kept = own.proxy();
   expect(kept).toBeDefined();
   expect(await own.take(way("lost"), "zcp.zerops")).toBe(false);

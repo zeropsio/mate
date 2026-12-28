@@ -1251,6 +1251,8 @@ export const ZeropsComputerAsk = Schema.Struct({
   key: Schema.String,
   name: Schema.String,
   system: ZeropsComputerSystem,
+  /** The person let it in and it has not come yet; `refuse` takes its key back off Zerops. */
+  in: Schema.optional(Schema.Literal(true)),
 });
 export type ZeropsComputerAsk = typeof ZeropsComputerAsk.Type;
 

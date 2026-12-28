@@ -78,16 +78,16 @@ func TestAWayIsTakenOnlyForItsKey(t *testing.T) {
 	folder := t.TempDir()
 	public, _ := ownKey(folder)
 	writeWay(t, folder, public, nil)
-	p, err := readPlan(folder)
+	p, err := readPlan(folder, "way.json")
 	if err != nil || len(p.addresses) != 1 || p.inside[0].String() != "10.0.4.0/22" || p.endpoint != "one.example:1" {
 		t.Fatalf("%v %v", p.addresses, err)
 	}
 	writeWay(t, folder, "BAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=", nil)
-	if _, err := readPlan(folder); err == nil {
+	if _, err := readPlan(folder, "way.json"); err == nil {
 		t.Fatal("a way of another key was taken")
 	}
 	writeWay(t, folder, public, func(w *way) { w.Peer.Ipv4.AssignedIpAddress = "" })
-	if _, err := readPlan(folder); err == nil {
+	if _, err := readPlan(folder, "way.json"); err == nil {
 		t.Fatal("a way without an address was taken")
 	}
 }

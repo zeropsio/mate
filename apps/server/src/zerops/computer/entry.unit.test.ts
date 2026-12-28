@@ -80,7 +80,7 @@ const entryOver = (options: { readonly removes?: () => boolean } = {}) =>
     };
   });
 
-// witness: apps/server/src/zerops/computer/entry.ts | if (found.ask.key !== key) return "used"; → if (found.ask.key !== key) found.ask = { ...found.ask, key };
+// witness: apps/server/src/zerops/computer/entry.ts | return found.ask.key === key ? "waits" : "used"; → found.ask.key = key; return "waits";
 it.effect(
   "YC-ONEKEY: A line lets in the one computer that asked with it first, and only once Zerops lists its key; breaks: whoever saw the line asks in place of the person's computer after they compared the words",
   () =>
@@ -101,11 +101,14 @@ it.effect(
         answer: "way",
         way: { project: { publicKey: keyOf(9) }, peer: { publicKey: MINE, ipv4: {} } },
       });
-      expect((yield* service.shown)?.asks).toEqual([]);
+      // Let in, and not here yet.
+      expect((yield* service.shown)?.asks).toEqual([
+        { key: MINE, name: "Studio", system: "linux", in: true },
+      ]);
     }),
 );
 
-// witness: apps/server/src/zerops/computer/entry.ts | words = words.filter(({ madeAt }) => now() - madeAt < TAKEN_MS); → words = words.filter(() => true);
+// witness: apps/server/src/zerops/computer/entry.ts | ({ madeAt, ask }) => ask?.stands === "in" || now() - madeAt < TAKEN_MS, → () => true,
 it.effect(
   "YC-SHORTLIFE: A line from an hour ago lets nobody ask, and the page has shown a new one since; breaks: a line left in a chat puts a stranger before the person months later",
   () =>
@@ -122,7 +125,7 @@ it.effect(
     }),
 );
 
-// witness: apps/server/src/zerops/computer/entry.ts | return found.ask.stands === "refused" ? "refused" : "waits"; → return "waits";
+// witness: apps/server/src/zerops/ZeropsComputerEntry.ts | asks.refused(asking) ? "refused" : "forgotten" → "forgotten"
 it.effect(
   "YC-NOTMINE: One the person turned away is told so and asks no more; breaks: it stands before them again until they press the wrong button",
   () =>
@@ -133,6 +136,42 @@ it.effect(
       yield* service.refuse(MINE);
       expect(yield* ask(MINE, line)).toEqual({ answer: "refused" });
       expect((yield* service.shown)?.asks).toEqual([]);
+      // A new line is a new try, with a new key.
+      expect(yield* ask(MINE, yield* word)).toEqual({ answer: "forgotten" });
+    }),
+);
+
+// witness: apps/server/src/zerops/ZeropsComputerEntry.ts | if (asks.stands(key, "refused")) forgetKey(paths, key); → asks.stands(key, "refused");
+it.effect(
+  "YC-COMING: One let in that never came stays before the person, however long, and Remove takes its key off Zerops; breaks: its window was closed right after the press, and its key into the project stays where nobody sees it",
+  () =>
+    Effect.gen(function* () {
+      const { service, paths, keys, word, ask, later, changed } = yield* entryOver();
+      const shown = Effect.map(service.shown, (now) => now?.asks);
+      const line = yield* word;
+      yield* ask(MINE, line);
+      keys.add(MINE);
+      yield* TestClock.adjust("5 seconds");
+      yield* ask(MINE, line);
+      const coming = { key: MINE, name: "Studio", system: "linux", in: true };
+      later(HOUR);
+      expect(yield* shown).toEqual([coming]);
+      // Here, it stands among the Mate's computers alone.
+      const record = { id: "0123456789abcdef", computer, key: MINE };
+      writeComputerRecord(paths, record);
+      expect(yield* shown).toEqual([]);
+      NodeFS.rmSync(paths.record(record.id));
+      expect(yield* shown).toEqual([coming]);
+      yield* service.refuse(MINE);
+      expect(yield* shown).toEqual([]);
+      yield* changed;
+      yield* TestClock.adjust("1 second");
+      expect(keys.has(MINE)).toBe(false);
+      // Its connector, if it runs, learns that it is over.
+      expect(yield* ask(MINE, undefined)).toEqual({ answer: "forgotten" });
+      // A press names one that asks, never any key.
+      yield* service.refuse(THEIRS);
+      expect(yield* ask(THEIRS, undefined)).toEqual({ answer: "unknown" });
     }),
 );
 

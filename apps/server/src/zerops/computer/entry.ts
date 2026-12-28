@@ -72,7 +72,10 @@ interface Word {
 export const makeAsks = (now: () => number = Date.now) => {
   let words: Word[] = [];
   const fresh = () => {
-    words = words.filter(({ madeAt }) => now() - madeAt < TAKEN_MS);
+    words = words.filter(
+      // One let in stands until it came or was taken back: its key is in Zerops, however old its line.
+      ({ madeAt, ask }) => ask?.stands === "in" || now() - madeAt < TAKEN_MS,
+    );
   };
   return {
     /** The word for a line shown now. */
@@ -87,7 +90,7 @@ export const makeAsks = (now: () => number = Date.now) => {
       return made.word;
     },
     /** Takes the word for this key, or says why it is not this one's. */
-    ask: ({ word, key, name, system }: Asking): "waits" | "refused" | "unknown" | "used" => {
+    ask: ({ word, key, name, system }: Asking): "waits" | "unknown" | "used" => {
       fresh();
       const found = words.find((one) => one.word === word);
       if (found === undefined) return "unknown";
@@ -96,18 +99,27 @@ export const makeAsks = (now: () => number = Date.now) => {
         words = words.filter((one) => one.ask?.key !== key);
         found.ask = { key, name, system, stands: "waits" };
       }
-      if (found.ask.key !== key) return "used";
-      return found.ask.stands === "refused" ? "refused" : "waits";
+      return found.ask.key === key ? "waits" : "used";
     },
-    stands: (key: string, stands: "refused" | "in") => {
-      for (const { ask } of words) if (ask?.key === key) ask.stands = stands;
+    /** How the one with this key stands now, and whether there is one. */
+    stands: (key: string, stands: "refused" | "in"): boolean => {
+      const asked = words.flatMap(({ ask }) => (ask?.key === key ? [ask] : []));
+      for (const ask of asked) ask.stands = stands;
+      return asked.length > 0;
     },
-    /** Those the person has yet to decide about. */
-    waiting: (): ReadonlyArray<ZeropsComputerAsk> => {
+    /** Whether it was turned away on this very line; on a later one it comes as new. */
+    refused: ({ key, word }: Asking): boolean =>
+      words.some(
+        (one) => one.word === word && one.ask?.key === key && one.ask.stands === "refused",
+      ),
+    /** Those the person has yet to decide about, and those they let in. */
+    shown: (): ReadonlyArray<ZeropsComputerAsk> => {
       fresh();
-      return words.flatMap(({ ask }) =>
-        ask?.stands === "waits" ? [{ key: ask.key, name: ask.name, system: ask.system }] : [],
-      );
+      return words.flatMap(({ ask }) => {
+        if (ask === undefined || ask.stands === "refused") return [];
+        const { stands, ...asked } = ask;
+        return [stands === "in" ? { ...asked, in: true as const } : asked];
+      });
     },
   };
 };

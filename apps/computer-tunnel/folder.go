@@ -99,13 +99,14 @@ func readKey(folder string) (*ecdh.PrivateKey, error) {
 	return private, nil
 }
 
-func readPlan(folder string) (plan, error) {
+// readPlan checks the way that stands in the folder's file.
+func readPlan(folder, file string) (plan, error) {
 	var p plan
 	private, err := readKey(folder)
 	if err != nil {
 		return p, err
 	}
-	text, err := os.ReadFile(filepath.Join(folder, "way.json"))
+	text, err := os.ReadFile(filepath.Join(folder, file))
 	if err != nil {
 		return p, err
 	}

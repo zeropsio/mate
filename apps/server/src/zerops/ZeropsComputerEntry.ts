@@ -27,6 +27,7 @@ import {
   keyForgotten,
   keyRemoved,
   keysToRemove,
+  forgetKey,
   makeAsks,
   type Way,
   wayIn,
@@ -82,23 +83,28 @@ export const make = (options: EntryOptions) =>
           return wayIn(listed.body, key);
         }),
       );
+    const keysKept = () =>
+      new Set(readComputerRecords(paths).computers.flatMap(({ key }) => key ?? []));
     const answer = (asking: Asking): Effect.Effect<Answer> =>
       Effect.gen(function* () {
         const { key } = asking;
-        if (keyForgotten(paths, key)) return { answer: "forgotten" };
-        const before = asks.waiting();
+        if (keyForgotten(paths, key)) {
+          // To the line in its terminal it was turned away; to a connector that runs it is over.
+          return { answer: asks.refused(asking) ? "refused" : "forgotten" };
+        }
+        const before = asks.shown();
         const said = asks.ask(asking);
         // A computer this Mate has may read its way again; a stranger's word costs Zerops no read.
-        const ours = () =>
-          readComputerRecords(paths).computers.some((record) => record.key === key);
-        if (said !== "waits" && !ours()) return { answer: said };
+        const ours = keysKept().has(key);
+        if (said !== "waits" && !ours) return { answer: said };
         const way = yield* wayOf(key);
         if (way === undefined || way === "unreadable") {
           // Only now: one that is in already never stands before the person as one that asks.
-          if (!NodeUtil.isDeepStrictEqual(before, asks.waiting())) {
+          if (!NodeUtil.isDeepStrictEqual(before, asks.shown())) {
             yield* PubSub.publish(changed, undefined);
           }
-          return { answer: said };
+          // Zerops said nothing of a computer this Mate has: that is no word against its key.
+          return { answer: ours && way === "unreadable" ? "waits" : said };
         }
         asks.stands(key, "in");
         yield* PubSub.publish(changed, undefined);
@@ -127,12 +133,26 @@ export const make = (options: EntryOptions) =>
     yield* Effect.forkScoped(sweep);
 
     return {
-      shown: Effect.sync(() => ({ word: asks.word(), asks: asks.waiting() })),
+      shown: Effect.sync(() => {
+        const kept = keysKept();
+        return {
+          word: asks.word(),
+          // One let in stands here until it is a computer of this Mate's, or was one.
+          asks: asks
+            .shown()
+            .filter(
+              (ask) => ask.in !== true || !(kept.has(ask.key) || keyForgotten(paths, ask.key)),
+            ),
+        };
+      }),
       changes: Stream.fromPubSub(changed),
       answer,
       refuse: (key) =>
         Effect.andThen(
-          Effect.sync(() => asks.stands(key, "refused")),
+          Effect.sync(() => {
+            // It may have been let in before, and the press alone knows: its key leaves Zerops either way.
+            if (asks.stands(key, "refused")) forgetKey(paths, key);
+          }),
           Effect.asVoid(PubSub.publish(changed, undefined)),
         ),
       wayOf,

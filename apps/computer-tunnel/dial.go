@@ -25,13 +25,13 @@ const (
 )
 
 // dial joins ssh's stdin and stdout to host:port inside the project's network, until either ends.
-func dial(folder, host, port, family string) error {
+func dial(folder, file, host, port, family string) error {
 	lock, err := holdFolder(folder, 5*time.Second)
 	if err != nil {
 		return err
 	}
 	defer lock.Close()
-	p, err := readPlan(folder)
+	p, err := readPlan(folder, file)
 	if err != nil {
 		return err
 	}

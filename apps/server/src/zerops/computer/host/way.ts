@@ -62,6 +62,8 @@ export interface NoWay {
 
 export const wayFolder = (root: string) => NodePath.join(root, "way");
 const wayFile = (root: string) => NodePath.join(wayFolder(root), "way.json");
+/** A way that is only tried yet: nothing dials by it but the try (`mate-tunnel try`). */
+const nextFile = (root: string) => NodePath.join(wayFolder(root), "next.json");
 const tunnelsFolder = (root: string) => NodePath.join(root, "tunnel");
 const nameOf = ({ digest, target }: Tunnel) =>
   NodePath.join(
@@ -163,10 +165,10 @@ export const makeWay = ({ root, system, from, tunnel = ownTunnel() }: WayOptions
     NodeFS.renameSync(`${wayFile(root)}.new`, wayFile(root));
   };
 
-  /** Whether the Mate's ssh answers by this way. */
+  /** Whether the Mate's ssh answers by the way that is tried. */
   const reaches = (host: string) =>
     new Promise<boolean>((resolve) => {
-      const child = NodeChildProcess.spawn(file, ["dial", wayFolder(root), host, "22"], {
+      const child = NodeChildProcess.spawn(file, ["try", wayFolder(root), host, "22"], {
         stdio: ["pipe", "pipe", "ignore"],
         windowsHide: true,
       });
@@ -193,11 +195,12 @@ export const makeWay = ({ root, system, from, tunnel = ownTunnel() }: WayOptions
     /** Takes a way in place of the computer's own VPN, and only one that reaches the Mate. */
     take: async (way: Way, host: string): Promise<boolean> => {
       if (key === undefined) return false;
-      const before = known() ? NodeFS.readFileSync(wayFile(root)) : undefined;
-      keep(way);
-      if (await reaches(host)) return true;
-      if (before === undefined) NodeFS.rmSync(wayFile(root), { force: true });
-      else NodeFS.writeFileSync(wayFile(root), before, { mode: 0o600 });
+      NodeFS.writeFileSync(nextFile(root), JSON.stringify(way), { mode: 0o600 });
+      if (await reaches(host)) {
+        NodeFS.renameSync(nextFile(root), wayFile(root));
+        return true;
+      }
+      NodeFS.rmSync(nextFile(root), { force: true });
       return false;
     },
     /** What the Mate is told of it. */
@@ -295,6 +298,10 @@ export const heldBack = (
     short: "Not connected: this network doesn't let the connector out. It keeps trying.",
   };
 };
+
+/** On the computer's own sign where Zerops no longer lets its key in: no wait brings that back. */
+export const LET_IN_AGAIN =
+  "Not connected. Connect this computer again from Your computers in Mate.";
 
 const ASK_EVERY_MS = 2_500;
 /** A few in a row, so that one slow answer says nothing. */

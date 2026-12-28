@@ -85,6 +85,8 @@ export interface ZeropsComputersOptions {
   readonly connect: ZeropsComputerConnect;
   readonly entry: Pick<ZeropsComputerEntry["Service"], "shown" | "changes" | "refuse">;
   readonly readKept: Effect.Effect<KeptComputers>;
+  /** Notes the key a computer offers, before a press can let it in: Forget then takes it off Zerops. */
+  readonly noteKey: (id: string, key: string) => Effect.Effect<void>;
   /** One computer's link, or nothing while it is not connected. */
   readonly openLink: (id: string) => Effect.Effect<ComputerLink | undefined, never, Scope.Scope>;
   /** A watch on the records and the links' sockets. */
@@ -257,6 +259,7 @@ export const make = (options: ZeropsComputersOptions) =>
                 window = undefined;
                 windowless.delete(id);
               }
+              if (state.entry?.waiting) yield* options.noteKey(id, state.entry.key);
               yield* hear(id, {
                 computer: state.computer,
                 presence: "here",
@@ -573,7 +576,15 @@ export const layer = Layer.effect(
           ? effect
           : Effect.succeed(unknown),
       );
+    const noteKey = (id: string, key: string) =>
+      Effect.sync(() => {
+        const record = readComputerRecords(paths).computers.find((one) => one.id === id);
+        if (record !== undefined && record.key !== key) {
+          writeComputerRecord(paths, { ...record, key });
+        }
+      });
     return yield* make({
+      noteKey,
       connect: connectLines(
         config.zerops?.projectId ?? "<project>",
         config.zerops?.hostname ?? "zcp",
@@ -625,14 +636,7 @@ export const layer = Layer.effect(
                   if (!waiting?.waiting) return undefined;
                   const way = yield* entry.wayOf(waiting.key);
                   if (way === undefined || way === "unreadable") return { refused: MOVE_NOT_IN };
-                  // From here on Forget takes this key off Zerops too, whether the move ends well or not.
-                  yield* Effect.sync(() => {
-                    const { computers } = readComputerRecords(paths);
-                    const record = computers.find((one) => one.id === id);
-                    if (record !== undefined) {
-                      writeComputerRecord(paths, { ...record, key: waiting.key });
-                    }
-                  });
+                  yield* noteKey(id, waiting.key);
                   const moved = yield* once(id, (session) =>
                     askJson<Pressed>(session, "PUT", "/way", {
                       way,

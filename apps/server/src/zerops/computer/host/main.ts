@@ -110,7 +110,15 @@ import {
   startsWell,
   trustSystem,
 } from "./update.ts";
-import { type AskedAs, askOnce, heldBack, makeWay, mateAddress, waitForWay } from "./way.ts";
+import {
+  type AskedAs,
+  askOnce,
+  heldBack,
+  LET_IN_AGAIN,
+  makeWay,
+  mateAddress,
+  waitForWay,
+} from "./way.ts";
 import { streamWindow } from "./window.ts";
 
 const SYSTEM: ZeropsComputerSystem =
@@ -144,7 +152,16 @@ const REACH: Readonly<Record<ZeropsComputerLevel, Reach>> = {
 /** The next version, until nothing runs that its start would end. */
 const NEXT = "program-next.mjs";
 /** Asks a new start of the program would cut before their answer. */
-const CUT_BY_A_START = new Set(["copy", "get", "list", "open", "device", "press", "files-only"]);
+const CUT_BY_A_START = new Set([
+  "copy",
+  "get",
+  "list",
+  "open",
+  "device",
+  "press",
+  "files-only",
+  "way",
+]);
 const PROGRAM = NodePath.resolve(NodeProcess.argv[1] ?? "");
 
 const linkFile = (root: string) => NodePath.join(root, "link.json");
@@ -546,6 +563,8 @@ const run = async (root: string): Promise<void> => {
     cutLink();
   };
   let askedAt = 0;
+  /** The Mate says that Zerops no longer has this computer's key. */
+  let keyGone = false;
   /** Asks the Mate from outside, by this computer's key alone, why its network does not let it in. */
   const forgotten = async (): Promise<boolean> => {
     const key = way.key();
@@ -555,6 +574,8 @@ const run = async (root: string): Promise<void> => {
     askedAt = Date.now();
     const said = await askOnce(mate, { key, name: about.name, system: SYSTEM });
     if (said === undefined || said === "old") return false;
+    keyGone = said.answer === "unknown";
+    if (keyGone) away = LET_IN_AGAIN;
     // The project's end of it may have moved.
     if (said.answer === "way") way.keep(said.way);
     return said.answer === "forgotten";
@@ -638,7 +659,7 @@ const run = async (root: string): Promise<void> => {
       stream.on("close", () => {
         busy.delete(stream);
         if (next) setTimeout(() => tryWrite(takeNext), LAST_WORD_MS);
-        if (moved) setTimeout(takeWay, LAST_WORD_MS);
+        setTimeout(takeWay, LAST_WORD_MS);
       });
     }
     if (first === "copy" || first === "get" || first === "list") {
@@ -697,9 +718,7 @@ const run = async (root: string): Promise<void> => {
       if (mate !== undefined) change({ mate });
       moved = true;
       changed();
-      answer(stream, {});
-      stream.on("close", () => setTimeout(takeWay, LAST_WORD_MS));
-      return;
+      return answer(stream, {});
     }
     if (route === "POST /stop") return answer(stream, await stopAll());
     if (route === "POST /files-only") {
@@ -826,7 +845,8 @@ const run = async (root: string): Promise<void> => {
     },
     said: (link, words) => {
       if (link === "connected" && settings.claim) change({ claim: false });
-      away = link === "unreachable" ? heldBack(words)?.short : undefined;
+      if (link === "connected") keyGone = false;
+      away = link !== "unreachable" ? undefined : keyGone ? LET_IN_AGAIN : heldBack(words)?.short;
       if (`${link} ${words}` === linked) return;
       linked = `${link} ${words}`;
       tryWrite(() => NodeFS.writeFileSync(linkFile(root), JSON.stringify({ state: link, words })));
@@ -966,7 +986,7 @@ const setUp = async (
     NodeProcess.exit(1);
   }
   console.error(
-    `\nThe ${APP_NAME} is set up, but your Mate does not answer it yet. It keeps trying. If Your computers in Mate does not show this computer in a minute, paste the line again.`,
+    `\nThe ${APP_NAME} is set up, but your Mate does not answer it yet. It keeps trying. If Your computers in Mate does not show this computer in a minute, update your Mate if Mate offers that, then copy the line there again and paste it here.`,
   );
   NodeProcess.exit(1);
 };
@@ -990,6 +1010,8 @@ const getWay = async (
   root: string,
   from: string | undefined,
   asks: NonNullable<Connecting["asks"]>,
+  /** Connected here before: the program that runs may still wait to be let in with this key. */
+  known: boolean,
 ): Promise<void> => {
   const end = (words: string): never => {
     console.error(`\n${words}`);
@@ -1012,7 +1034,7 @@ const getWay = async (
       continue;
     }
     if ("words" in got) {
-      if (!way.known()) way.forget();
+      if (!known && !way.known()) way.forget();
       return end(got.words);
     }
     way.keep(got);
@@ -1049,7 +1071,7 @@ const connect = async (given: Connecting): Promise<void> => {
   NodeFS.mkdirSync(root, { recursive: true, mode: 0o700 });
   const from = NodeProcess.env["MATE_FROM"];
   const { project, host, who, asks: line } = given;
-  if (line !== undefined) await getWay(root, addressOf(from) && from, line);
+  if (line !== undefined) await getWay(root, addressOf(from) && from, line, known);
   else if (!known) {
     console.error(
       "\nThis line has no code to connect a new computer with. Update your Mate, then copy the line again from Your computers in Mate.",
