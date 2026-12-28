@@ -138,6 +138,21 @@ export function stepsToFold(
             : later(other, step)),
       );
     if (workedOn) continue;
+    // Another folded step between them on one of its values, not taken back by the same undo (a
+    // colleague's words over hers), stands on what the pair takes back: the pair is folded with it,
+    // as every Mate folds it.
+    const values = valuesOf(step);
+    const alsoBack = new Set(undos.flatMap(undoneBy).map(stampKey));
+    const between = steps.some(
+      (other) =>
+        other !== step &&
+        !undos.includes(other) &&
+        !alsoBack.has(stampKey(other)) &&
+        later(other, step) &&
+        undos.some((undo) => later(undo, other)) &&
+        [...valuesOf(other)].some((value) => values.has(value)),
+    );
+    if (between) continue;
     gone.add(key);
     for (const undo of undos) gone.add(stampKey(undo));
   }
