@@ -159,7 +159,7 @@ export interface PreparedHttpAuthorization {
  */
 export interface ConnectionGrant {
   readonly seconds: number;
-  readonly entry?: import("@t3tools/shared/hqStream").HqMateAdmission;
+  readonly entry: import("@t3tools/shared/hqStream").HqMateAdmission;
   readonly ask: Effect.Effect<
     Pick<
       import("../platform/capabilities.ts").IssuedMateTicket,

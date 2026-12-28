@@ -73,6 +73,7 @@ it.effect(
         environmentId: "v6",
         serverVersion: "1.2.3",
         face: "v7",
+        entry: "operates",
       });
       yield* Fiber.join(attempt);
       expect(yield* Effect.promise(() => named)).toEqual({
@@ -96,6 +97,7 @@ const issuedWith = (engine: HqMateTicket["engine"]) =>
         origin: "https://v4.example",
         grantSeconds: 3600,
         serviceId: "v5",
+        entry: "operates" as const,
         ...(engine === undefined ? {} : { engine }),
       }),
   })).issue({ orgId: "v1", projectId: "v2" });

@@ -263,7 +263,7 @@ const makeZeropsMateBroker = Effect.fn("clientRuntime.connection.broker.makeZero
         firstFrame: encodeTicketFrame({ ticket: issued.ticket }),
         grant: {
           seconds: issued.grantSeconds,
-          ...(issued.entry === undefined ? {} : { entry: issued.entry }),
+          entry: issued.entry,
           ask: issuer.extend(mate),
         },
         httpAuthorization: { _tag: "Bearer", token: issued.ticket },

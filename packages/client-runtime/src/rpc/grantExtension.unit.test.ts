@@ -34,7 +34,12 @@ const connection = (answers: Record<string, "extended" | "unanswered">) => {
     environmentId: "environment" as EnvironmentId,
     grant: {
       seconds: 900,
-      ask: Effect.sync(() => ({ ticket: `ticket-${(issued += 1)}`, grantSeconds: 900 })),
+      entry: "operates",
+      ask: Effect.sync(() => ({
+        ticket: `ticket-${(issued += 1)}`,
+        grantSeconds: 900,
+        entry: "operates" as const,
+      })),
     },
     client,
   });

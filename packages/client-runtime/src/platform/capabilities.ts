@@ -50,7 +50,7 @@ export interface IssuedMateTicket {
   readonly origin: string;
   /** How long a connection opened or extended with this ticket may stay open. */
   readonly grantSeconds: number;
-  readonly entry?: import("@t3tools/shared/hqStream").HqMateAdmission;
+  readonly entry: import("@t3tools/shared/hqStream").HqMateAdmission;
   /** The engine protocol the Mate's overview names: its route, known before its socket opens. */
   readonly engine?: { readonly protocol: number };
 }

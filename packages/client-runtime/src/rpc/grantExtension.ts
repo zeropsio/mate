@@ -75,8 +75,7 @@ export const extendGrant = Effect.fnUntraced(function* (input: {
       failures += 1;
       continue;
     }
-    if (asked.success.entry !== undefined)
-      yield* input.onAdmission?.(asked.success.entry) ?? Effect.void;
+    yield* input.onAdmission?.(asked.success.entry) ?? Effect.void;
     grant = { since: askedAt, seconds: extended.success.grantSeconds };
     failures = 0;
     yield* Effect.logInfo("Mate connection grant extended.", {
