@@ -224,7 +224,7 @@ describe("a design's steps and saves, as ops on element ids", () => {
     assert.deepStrictEqual(put.holds.get(HOME), [["mira.m", "41-42"]]);
   });
 
-  // witness: packages/shared/src/design/ops.ts | ours.has(stepKey(step)) || (op.op === "undo" && own(step.seat) && kept === true), → ours.has(stepKey(step)),
+  // witness: packages/shared/src/design/ops.ts | one.op.op === "undo" ? own(one.step.seat) && notTaken(one) : ours.has(stepKey(one.step)), → ours.has(stepKey(one.step)),
   it("DG-HELDUNDO: Her undo of a card she drew, saved here before another seat's earlier-stamped work in the card comes, is told to her as not taken back by that work, since the card stays for it; breaks: the undo's card stands again on every canvas and nobody says why", () => {
     const text = page("one");
     const ids = idsOf(text, K1);
@@ -288,7 +288,7 @@ describe("a design's steps and saves, as ops on element ids", () => {
     );
   });
 
-  // witness: packages/shared/src/design/ops.ts | (op.op === "undo" && own(step.seat) && kept === true) → (op.op === "undo" && own(step.seat))
+  // witness: packages/shared/src/design/ops.ts | kept === true || by === undefined || !later(by, step); → true;
   it("DG-UNDOTAKEN: Her earlier tab's undo of a deletion, saved, that brought a box back is never told as not taken back when her later tab deletes the box again: it was taken back, and only what another's later work keeps is so told; breaks: one person alone reads that something was changed after her undo, which worked", () => {
     const text = page("one");
     const ids = idsOf(text, K1);
@@ -314,6 +314,45 @@ describe("a design's steps and saves, as ops on element ids", () => {
       ],
       theirs: [],
       log: [del("mira.a", 20), undo("mira.a", 21, 20)],
+      now: 100_000,
+      within: 45_000,
+    });
+    assert.ok(![...(put.see.get(HOME)?.ids.values() ?? [])].includes(card));
+    assert.deepStrictEqual(
+      put.lost.map(({ mine, op }) => [mine.step.seat, mine.step.clock, op.op]),
+      [],
+    );
+  });
+
+  // witness: packages/shared/src/design/ops.ts | kept === true || by === undefined || !later(by, step); → true;
+  it("DG-UNDOTAKENUNSAVED: Her tab's undo of a deletion that brought a box back, not saved yet, is never told as not taken back when her other tab deletes the box again: an undo is said not taken back only where another's later work keeps its thing, saved or not; breaks: one person alone reads that something was changed after her undo, which worked", () => {
+    const text = page("one");
+    const ids = idsOf(text, K1);
+    const card = [...ids.values()][1]!;
+    const was = '<div class="card">one</div>';
+    const ana = { kind: "person" as const, id: "u-ana", name: "Ana" };
+    const del = (seat: string, clock: number): OpStep => ({
+      seat,
+      clock,
+      file: HOME,
+      ops: [{ op: "delete", id: card, was, ids: [card], parent: "body", after: null }],
+    });
+    const undo: OpStep = {
+      seat: "mira.a",
+      clock: 21,
+      file: HOME,
+      ops: [{ op: "undo", of: { seat: "mira.a", clock: 20 } }],
+    };
+    const put = putTogether({
+      seat: "mira",
+      project: new Map([[HOME, { text, ids }]]),
+      mine: [
+        { step: del("mira.a", 20), by: ana },
+        { step: undo, by: ana },
+        { step: del("mira.b", 51), by: ana },
+      ],
+      theirs: [],
+      log: [],
       now: 100_000,
       within: 45_000,
     });

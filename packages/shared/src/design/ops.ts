@@ -4005,13 +4005,15 @@ export function designOps(input: {
     const shown = fold(file, [...known, ...mine, ...theirs]);
     if (shown.file === null) see.delete(file);
     else see.set(file, shown.file);
-    // An undo of this Mate's own seats whose things another seat's later work keeps (`kept`) is told
-    // saved or not: that work may come after the save that held the undo. Never one whose thing a
-    // later step took away again: that undo was taken back.
+    // An undo is not taken back where another seat's later work keeps its thing (`kept`), or where
+    // what it brings back had no place as it was made (taken by a step before it); never where a
+    // step after it took its thing away again: that undo was taken back. Told of this Mate's own
+    // seats, saved or not (the work may come after the save that held it).
+    const notTaken = ({ step, by, kept }: LostOp) =>
+      kept === true || by === undefined || !later(by, step);
     lost.push(
-      ...shown.lost.filter(
-        ({ step, op, kept }) =>
-          ours.has(stepKey(step)) || (op.op === "undo" && own(step.seat) && kept === true),
+      ...shown.lost.filter((one) =>
+        one.op.op === "undo" ? own(one.step.seat) && notTaken(one) : ours.has(stepKey(one.step)),
       ),
     );
     // Nothing of another's and nothing waiting in this file: what is saved is what is seen.
