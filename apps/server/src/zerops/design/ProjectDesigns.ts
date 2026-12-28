@@ -2055,6 +2055,9 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
                 .filter((one) => !waiting.has(overKey(one))),
             ]);
           }
+          // A conversation's step taken here: the design goes in with its Draft.
+          const drew = copy ?? writer?.conversation;
+          if (drew !== undefined && person === undefined) drawnIn.set(name, drew);
           mine.push({
             step,
             ...(person === undefined ? {} : { by: { ...person, mate: me } }),
@@ -5376,13 +5379,17 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         return { copied: copied.map(([name]) => name), renamed: renamed.flat(), kept: told.flat() };
       }),
     /**
-     * A conversation draws this design now, on its canvas or by a tool call. `wrote` false: the call
-     * named it and may only have read it, so it counts where the folder moved since the last pass.
+     * A person draws this design in a conversation's panel (a canvas's write, a step brought back):
+     * its Draft is the design's. An agent's drawing counts as its step is taken (`takeOwn`).
      */
-    drawingIn: (name: string, conversation: string, wrote: boolean) =>
+    drawingIn: (name: string, conversation: string) =>
+      Effect.sync(() => {
+        drawnIn.set(name, conversation);
+      }),
+    /** An agent's call of a conversation named this design: its writes there are judged as its. */
+    namedBy: (name: string, conversation: string) =>
       Effect.sync(() => {
         atWork.get(conversation)?.named.add(name);
-        if (wrote || touchedNames.has(name)) drawnIn.set(name, conversation);
       }),
     /** Whether `at` is a design's page or part here. */
     holds: (at: string) => pageAt(at) !== undefined,

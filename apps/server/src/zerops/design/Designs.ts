@@ -1723,7 +1723,7 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
     );
     if (result._tag === "written") {
       if (project !== undefined && name !== null && input.thread !== undefined)
-        yield* project.designs.drawingIn(name, input.thread, true);
+        yield* project.designs.drawingIn(name, input.thread);
       yield* poke(folder);
     }
     return result;
@@ -2182,7 +2182,7 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
   ) {
     yield* pressed(input.path, (designs, name) =>
       Effect.gen(function* () {
-        if (input.thread !== undefined) yield* designs.drawingIn(name, input.thread, true);
+        if (input.thread !== undefined) yield* designs.drawingIn(name, input.thread);
         yield* designs.bringBack(name, input.id, by, landedAs(by));
       }),
     );
@@ -2228,7 +2228,7 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
             : Effect.andThen(
                 Effect.forEach(
                   one.names,
-                  ({ name }) => project.designs.drawingIn(name, one.conversation, one.wrote),
+                  ({ name }) => project.designs.namedBy(name, one.conversation),
                   { discard: true },
                 ),
                 project.designs.callEnded(one.conversation, one.looks),
@@ -2741,15 +2741,14 @@ export const designsNamedIn = (
 
 /**
  * The end of a conversation's agent's call, or of its turn. `names`: the project's designs its end
- * names in what it was given or answered; `wrote`: a file change; `looks`: what it showed its agent
- * of each design, whole or in part (`designLooksIn`).
+ * names in what it was given or answered; `looks`: what it showed its agent of each design, whole or
+ * in part (`designLooksIn`).
  */
 export type AgentCall =
   | {
       readonly _tag: "ended";
       readonly conversation: string;
       readonly names: ReadonlyArray<{ readonly name: string } & NamedFiles>;
-      readonly wrote: boolean;
       readonly looks: ReadonlyMap<string, DesignLooks>;
     }
   | { readonly _tag: "turned"; readonly conversation: string }
@@ -2809,7 +2808,6 @@ export const agentCall = (of: (thread: string) => string | undefined) => {
         _tag: "ended",
         conversation,
         names: namedWith(designsNamedIn(event.payload), looks),
-        wrote: event.payload.itemType === "file_change",
         looks,
       },
     ];
