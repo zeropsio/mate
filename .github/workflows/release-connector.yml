@@ -11,13 +11,16 @@ on:
   workflow_dispatch:
 
 permissions:
+  actions: read
   contents: write
 
 jobs:
   release:
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success')
-    # One at a time: two would take the same version. A replaced pending run is an older commit's, or the
-    # next green commit publishes what it would have.
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_repository.full_name == github.repository))
+    # A fork may name a branch main as well: only a push to main here starts it, and what it builds is a
+    # commit on main (scripts/connector-source.ts).
+    # One at a time: two would take the same version. The next run replaces one still pending, and may be an
+    # older commit's, since CI ends out of order: the run that stays takes main's newest green commit.
     concurrency:
       group: release-connector
       cancel-in-progress: false
@@ -26,7 +29,7 @@ jobs:
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
-          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          ref: main
           fetch-depth: 0
 
       - name: Setup Vite+
@@ -35,6 +38,17 @@ jobs:
           node-version-file: package.json
           cache: false
           run-install: false
+
+      - name: Stand on main's newest green commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_SHA: ${{ github.event.workflow_run.head_sha }}
+          RELEASE_CI_RUN_ID: ${{ github.event.workflow_run.id }}
+        run: |
+          args=()
+          if [[ -n "$RELEASE_SHA" ]]; then args+=(--from-sha "$RELEASE_SHA" --ci-run-id "$RELEASE_CI_RUN_ID"); fi
+          source=$(node scripts/connector-source.ts "${args[@]}")
+          git checkout --quiet --detach "$source"
 
       - name: Install what the connector is built from
         run: vp install --frozen-lockfile --filter=@t3tools/scripts... --filter=t3...
