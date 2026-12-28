@@ -329,7 +329,7 @@ export const askWords = (key: string): string =>
 export type LetIn = Way | NoWay;
 
 const TURNED_AWAY: NoWay = {
-  words: "In Mate this computer was turned away, so nothing changed here.",
+  words: "In Mate this computer was turned away.",
 };
 
 /** Asks until the person let this computer in, turned it away, or the line is no longer good. */
@@ -337,11 +337,11 @@ export const waitForWay = async (input: {
   readonly asked: AskedAs;
   readonly ask: (asked: AskedAs) => Promise<Answer | "old" | undefined>;
   readonly say: (words: string) => void;
-  /** The Mate says its person took this computer away since it was last let in. */
-  readonly ended: () => void;
+  /** The Mate does not let this computer in, whatever was before: its person has to. */
+  readonly anew: () => void;
   readonly wait?: (ms: number) => Promise<unknown>;
 }): Promise<LetIn> => {
-  const { asked, ask, say, ended } = input;
+  const { asked, ask, say, anew } = input;
   const wait = input.wait ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
   let silent = 0;
   let old = 0;
@@ -356,7 +356,7 @@ export const waitForWay = async (input: {
       if (old === OLD_TIMES) {
         return {
           words:
-            "Your Mate is too old for this. Update it in Mate, then copy the line again from Your computers. Nothing changed.",
+            "Your Mate is too old for this. Update it in Mate, then copy the line again from Your computers.",
         };
       }
     } else {
@@ -371,15 +371,14 @@ export const waitForWay = async (input: {
         case "used":
           return {
             words:
-              "Another computer already used this line. Copy a new one from Your computers in Mate. Nothing changed.",
+              "Another computer already used this line. Copy a new one from Your computers in Mate.",
           };
         case "unknown":
           return {
-            words:
-              "This line is too old. Copy a new one from Your computers in Mate. Nothing changed.",
+            words: "This line is too old. Copy a new one from Your computers in Mate.",
           };
         case "waits":
-          if (said.ended === true) ended();
+          if (said.asks === true) anew();
           if (!told) say(askWords(asked.key));
           told = true;
       }

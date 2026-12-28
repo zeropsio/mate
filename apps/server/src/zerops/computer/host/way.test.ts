@@ -147,7 +147,7 @@ const letIn = async (answers: ReadonlyArray<Answer | "old" | undefined>) => {
       return Promise.resolve(answers[Math.min(asked.length, answers.length) - 1]);
     },
     say: (words) => said.push(words),
-    ended: () => said.push("ended"),
+    anew: () => said.push("anew"),
     wait: () => Promise.resolve(),
   });
   return { got, said: said.join("\n"), times: asked.length };

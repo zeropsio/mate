@@ -573,21 +573,21 @@ it("YC-LASTRETURN: Of two lines at their questions the later Return holds, and o
   expect(chosenIn(mac.root)).toMatchObject({ level: "programs", apps: false });
 }, 60_000);
 
-// witness: apps/server/src/zerops/computer/host/way.ts | if (said.ended === true) ended(); →
-it("YC-ENDEDAWAY: A computer taken away in Mate while it was away loses what an earlier Return allowed as soon as a new line on it hears that, and keeps the key the line asks with; breaks: let in again by the same key, it gives the Mate its programs though its person's new line chose files and was closed unanswered", async () => {
+// witness: apps/server/src/zerops/computer/host/way.ts | if (said.asks === true) anew(); →
+it("YC-ENDEDAWAY: A computer that is away and has to be let in again loses what an earlier Return allowed as soon as a new line on it hears so, says it, and keeps the key the line asks with; breaks: let in again by the same key, it gives the Mate its programs though its person's new line chose files and was closed unanswered", async () => {
   const there = await overVpn();
   const { mac, ended, says, way, kept, code } = there;
   await goesAway(there);
   NodeFS.writeFileSync(kept, JSON.stringify(way.way));
   NodeFS.writeFileSync(NodePath.join(mac.root, "chosen.json"), JSON.stringify(APPS));
   const all = NodeFS.readdirSync(mac.root);
-  // Asked, and not known to be ended: a Mate that cannot tell takes nothing.
+  // It only waits for Zerops: nothing is taken.
   const line = await mac.opens("files", code);
   await line.shows("this window open");
   await new Promise((resolve) => setTimeout(resolve, 3_000));
   expect(NodeFS.readdirSync(mac.root)).toEqual(expect.arrayContaining(all));
   expect(levelIn(mac.root)).toBe("programs");
-  says.now = { answer: "waits", ended: true };
+  says.now = { answer: "waits", asks: true };
   for (let tries = 0; tries < 100 && NodeFS.existsSync(kept); tries += 1) {
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
@@ -597,10 +597,17 @@ it("YC-ENDEDAWAY: A computer taken away in Mate while it was away loses what an 
   // It goes on as on a new computer.
   says.now = way;
   await line.shows("Press ");
+  line.closes();
+  NodeFS.writeFileSync(kept, JSON.stringify(way.way));
+  says.now = { answer: "waits", asks: true };
+  const next = await mac.opens("files", code);
+  await next.shows("this window open");
+  says.now = { answer: "refused" };
+  expect((await next.ended).said).toContain("so it was taken off here");
 }, 60_000);
 
 // witness: apps/server/src/zerops/computer/host/main.ts | if (!hasWay(root) || (programRuns(root) && linkOf(root)?.state === "connected")) return false; → if (!hasWay(root)) return false;
-it("YC-ENDEDHERE: A computer connected meanwhile, or by another VPN, loses nothing to a line that hears an earlier connection ended; breaks: a line pasted for something else cuts a Mate off its work", async () => {
+it("YC-ENDEDHERE: A computer connected meanwhile, or by another VPN, loses nothing to a line that has to be let in; breaks: a line pasted for something else cuts a Mate off its work", async () => {
   const there = await overVpn();
   const { mac, session, says, way, kept, code } = there;
   const { id } = await runs(session, "sleep 300");
@@ -608,7 +615,7 @@ it("YC-ENDEDHERE: A computer connected meanwhile, or by another VPN, loses nothi
   const settings = JSON.parse(NodeFS.readFileSync(file, "utf8"));
   // Another address of the same Mate: the line asks though the computer is connected.
   NodeFS.writeFileSync(file, JSON.stringify({ ...settings, host: "other.zerops" }));
-  says.now = { answer: "waits", ended: true };
+  says.now = { answer: "waits", asks: true };
   for (const own of [false, true]) {
     if (own) NodeFS.writeFileSync(kept, JSON.stringify(way.way));
     const line = await mac.opens("files", code);

@@ -130,7 +130,7 @@ it.effect(
     Effect.gen(function* () {
       const { word, ask, asks, press } = yield* entryOver();
       const line = yield* word;
-      expect(yield* ask(MINE, line)).toEqual({ answer: "waits" });
+      expect(yield* ask(MINE, line)).toEqual({ answer: "waits", asks: true });
       expect(yield* ask(THEIRS, line, "Studio")).toEqual({ answer: "used" });
       expect(yield* asks).toEqual([ASKS]);
       // The line shown from now on is for another computer.
@@ -177,14 +177,17 @@ it.effect(
       expect(yield* asks).toEqual([]);
       expect(yield* ask(MINE, undefined)).toEqual({ answer: "forgotten" });
       const next = yield* word;
-      // The line hears that it is let in anew, so nothing allowed before outlives it.
-      expect(yield* ask(MINE, next)).toEqual({ answer: "waits", ended: true });
+      expect(yield* ask(MINE, next)).toEqual({ answer: "waits", asks: true });
       expect(yield* asks).toEqual([ASKS]);
       expect(yield* ask(MINE, undefined)).toEqual({ answer: "waits" });
       expect(yield* service.wayOf(MINE)).toBe(undefined);
       yield* press(MINE);
       yield* TestClock.adjust("5 seconds");
       expect(yield* ask(MINE, next)).toEqual(WAY);
+      yield* service.refuse(MINE);
+      // A Mate in a new container remembers no removal: the line hears it has to be let in all the same.
+      const anew = yield* entryOver();
+      expect(yield* anew.ask(MINE, yield* anew.word)).toEqual({ answer: "waits", asks: true });
     }),
 );
 
@@ -198,7 +201,7 @@ it.effect(
       keys.add(MINE);
       expect(yield* ask(MINE, undefined)).toEqual({ answer: "unknown" });
       const line = yield* word;
-      expect(yield* ask(MINE, line)).toEqual({ answer: "waits" });
+      expect(yield* ask(MINE, line)).toEqual({ answer: "waits", asks: true });
       expect(yield* service.wayOf(MINE)).toBe(undefined);
       expect(yield* service.letIn(THEIRS)).toMatchObject({ refused: expect.any(String) });
       yield* service.refuse(THEIRS);
@@ -460,7 +463,7 @@ it.effect(
       world.up = true;
       expect(yield* ask(MINE, line)).toEqual({ answer: "refused" });
       const next = yield* word;
-      expect(yield* ask(MINE, next)).toEqual({ answer: "waits", ended: true });
+      expect(yield* ask(MINE, next)).toEqual({ answer: "waits", asks: true });
       expect(keys.has(MINE)).toBe(true);
       yield* press(MINE);
       yield* TestClock.adjust("2 hours");

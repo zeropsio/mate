@@ -29,8 +29,8 @@ export interface Asking extends ZeropsComputerAsk {
 
 /** What the Mate answers a computer that asks. */
 export type Answer =
-  /** The person has yet to let it in. `ended`: they took it away since it was last let in. */
-  | { readonly answer: "waits"; readonly ended?: true }
+  /** `asks`: its person has to let it in, whatever was before. Without, it only waits for Zerops. */
+  | { readonly answer: "waits"; readonly asks?: true }
   | { readonly answer: "refused" }
   /** The word is not one of this Mate's, or is too old. */
   | { readonly answer: "unknown" }

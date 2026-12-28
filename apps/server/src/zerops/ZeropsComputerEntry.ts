@@ -166,6 +166,8 @@ export const make = (options: EntryOptions) =>
     const keysKept = () =>
       new Set(readComputerRecords(paths).computers.flatMap(({ key }) => key ?? []));
 
+    const told = (heard: "waits" | "unknown" | "used"): Answer =>
+      heard === "waits" ? { answer: "waits", asks: true } : { answer: heard };
     const answer = (asked: Asking): Effect.Effect<Answer> =>
       Effect.gen(function* () {
         const { key, word } = asked;
@@ -177,15 +179,14 @@ export const make = (options: EntryOptions) =>
           const stands = asking().some((ask) => ask.key === key);
           // To a connector that runs it is over; to the line in its terminal it was turned away.
           if (word === undefined) return { answer: stands ? "waits" : "forgotten" };
-          if (heard !== "waits") return { answer: heard };
-          return stands ? { answer: "waits", ended: true } : { answer: "refused" };
+          return heard === "waits" && !stands ? { answer: "refused" } : told(heard);
         }
         if (decided === "unreadable") return { answer: "waits" };
         if (decided === undefined) {
           // Nobody let it in: Zerops' list is no yes, and a stranger's word costs Zerops no read.
           const heard = asks.ask(asked);
           yield* say;
-          return { answer: heard };
+          return told(heard);
         }
         const way = wayIn(yield* read(LIST_KEPT_MS), key);
         // Taken back, or let in anew, while Zerops was asked.
@@ -196,7 +197,7 @@ export const make = (options: EntryOptions) =>
         const heard = asks.ask(asked);
         yield* say;
         // The page is on its way to Zerops with it.
-        return { answer: isLetIn(since) && now() - since.at < TAKEN_MS ? "waits" : heard };
+        return isLetIn(since) && now() - since.at < TAKEN_MS ? { answer: "waits" } : told(heard);
       });
 
     /** One look at Zerops' list; says whether it is worth another one soon. */

@@ -1040,8 +1040,8 @@ const end = (words: string, code = 1): never => {
 };
 
 /**
- * Takes off this computer a connection its Mate ended and it never heard of, since it was away: what a
- * Return allowed then ends with it, before the same key is let in again. Its key and the tunnel stay, the
+ * Takes an earlier connection off a computer whose Mate no longer lets it in, so that it starts clean: what
+ * a Return allowed then ends with it, before the same key is let in again. Its key and the tunnel stay, the
  * line asks with them. One at its work, or connected by another VPN, loses nothing.
  */
 const takeOff = (root: string, project: string): boolean => {
@@ -1060,6 +1060,12 @@ const takeOff = (root: string, project: string): boolean => {
   gone(NodePath.join(root, "way"), ["key"]);
   return true;
 };
+
+/** What a line that ends before its Return left behind it. */
+const changedBy = (tookOff: boolean): string =>
+  tookOff
+    ? "This computer's earlier connection to your Mate had ended, so it was taken off here."
+    : "Nothing changed.";
 
 /**
  * Waits until the Mate has let this computer into the project's network, or ends with why not. Nothing is
@@ -1085,11 +1091,11 @@ const letIn = async (
     asked,
     ask: () => askOnce(asks.mate, asked),
     say: (words) => console.log(words),
-    ended: () => {
+    anew: () => {
       tookOff = takeOff(root, project) || tookOff;
     },
   });
-  if ("words" in got) return end(got.words);
+  if ("words" in got) return end(`${got.words} ${changedBy(tookOff)}`);
   if (!(await way.tries(got, tookOff ? undefined : over))) {
     return end(
       "This computer could not reach your Mate from this network, so nothing changed. Paste the line again, or try another network, such as a phone's hotspot.",
@@ -1154,7 +1160,7 @@ const connect = async (given: Connecting): Promise<void> => {
     if (asksNow && question !== answered) {
       if (!(await pressedReturn(SYSTEM, () => console.log(question)))) {
         return end(
-          `Nothing changed: this has to be answered with ${keyOf(SYSTEM)} in this computer's own terminal.`,
+          `${changedBy(way?.tookOff === true)} This has to be answered with ${keyOf(SYSTEM)} in this computer's own terminal.`,
         );
       }
       answered = question;
