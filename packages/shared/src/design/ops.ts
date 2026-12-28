@@ -4205,6 +4205,36 @@ const listEntries = (at: string, list: ReadonlyArray<unknown>): Array<readonly [
   return out;
 };
 
+/** Whether an entry is an item of a keyed list (`/notes/<id>`): its list's order stands beside it. */
+const isItemOf = (entries: ReadonlyMap<Id, unknown>, id: Id): boolean =>
+  entries.has(`${id.slice(0, id.lastIndexOf("/"))}${ORDER}`);
+/**
+ * An item of a keyed list as the ops on it that stand leave it, field by field: each field as the
+ * latest of them that changed it set it (its `to` where it differs from its `from`), the others as
+ * the item stood before the first of them. Two people changing one note at once, her words and his
+ * Done, both stand. An op that makes the item (from nothing) or takes it away sets it whole.
+ */
+const fieldsOf = (first: Op, standing: ReadonlyArray<Placed>): unknown => {
+  const from = first.op === "entry" ? first.from : null;
+  let item: unknown = from;
+  for (const { op } of standing) {
+    if (op.op !== "entry") continue;
+    if (!isObject(op.to) || !isObject(op.from) || !isObject(item)) {
+      item = op.to;
+      continue;
+    }
+    const next: Record<string, unknown> = { ...item };
+    for (const field of new Set([...Object.keys(op.from), ...Object.keys(op.to)])) {
+      const [was, now] = [op.from[field], op.to[field]];
+      if (JSON.stringify(was) === JSON.stringify(now)) continue;
+      if (now === undefined) delete next[field];
+      else next[field] = now;
+    }
+    item = next;
+  }
+  return item;
+};
+
 /**
  * The JSON a set of entries says (`entriesOf`), each list in its order, what is new at its end in
  * the order its entries came: the steps' own order, so a fold that starts before two adds and one
@@ -4240,7 +4270,11 @@ function jsonOfEntries(
         value as ReadonlyArray<string>;
     else nodeAt(parts).value = value;
   }
-  const isListNode = (node: EntryNode) => node.order !== undefined && node.value === undefined;
+  // A list whose order went (every item of it taken away) is a list still while something put
+  // into one of its items stands (`listOf`).
+  const isListNode = (node: EntryNode) =>
+    node.value === undefined &&
+    (node.order !== undefined || away.has(`/${pathOf(node).join("/")}${ORDER}`));
   const itemOf = (key: string, node: EntryNode): unknown => {
     if (node.value === true && node.kids.size === 0) return unPath(key);
     const item: Record<string, unknown> = { ...(isObject(node.value) ? node.value : {}) };
@@ -4256,7 +4290,9 @@ function jsonOfEntries(
       ...here.map(([key]) => key).filter((key) => !named.has(unPath(key))),
     ];
     // An item taken away whose own list still holds something somebody put there: that goes to
-    // the item that holds what the taken one held (a group renamed), else to the first one.
+    // the item that holds what the taken one held (a group renamed); else the item stands again,
+    // kept by what was put into it, as another's later work keeps a thing (a reply to a note
+    // taken away meanwhile brings the note back, never under another note).
     for (const [key, kid] of node.kids) {
       if (kid.value !== undefined) continue;
       for (const [field, list] of kid.kids) {
@@ -4268,12 +4304,11 @@ function jsonOfEntries(
             return id.startsWith(prefix) ? [id.slice(prefix.length)] : [];
           }),
         );
-        const into =
-          keys.find((other) =>
-            [...(node.kids.get(other)?.kids.get(field)?.kids.keys() ?? [])].some((one) =>
-              held.has(one),
-            ),
-          ) ?? keys[0];
+        const into = keys.find((other) =>
+          [...(node.kids.get(other)?.kids.get(field)?.kids.keys() ?? [])].some((one) =>
+            held.has(one),
+          ),
+        );
         if (into === undefined) {
           // Nothing else stands to take it: the item stands again, holding only what was put there.
           const was = away.get(`/${[...pathOf(node), key].join("/")}`);
@@ -4517,25 +4552,26 @@ export function fileNow(
   }
   if (kind !== "theme" && kind !== "manifest") return { file: base, lost };
   // Per key the latest that stands; one whose every op is taken back goes to what stood before.
-  const keys = new Map<string, { first: Placed; last?: Placed }>();
+  const keys = new Map<string, { first: Placed; last?: Placed; standing: Placed[] }>();
   for (const one of rest) {
     if (one.op.op !== "token" && one.op.op !== "entry") continue;
     if (whole !== undefined && !beforeIn(whole, one)) continue;
-    const at = keys.get(one.op.id) ?? { first: one };
-    keys.set(one.op.id, one.live ? { ...at, last: one } : at);
+    const at = keys.get(one.op.id) ?? { first: one, standing: [] };
+    keys.set(one.op.id, one.live ? { ...at, last: one, standing: [...at.standing, one] } : at);
   }
   let text = base.text;
   // design.json: its entries as the base holds them, each changed by the latest op that stands.
   let entries: Map<Id, unknown> | null = null;
   const away = new Map<Id, unknown>();
-  for (const [id, { first: earliest, last }] of keys) {
+  for (const [id, { first: earliest, last, standing }] of keys) {
     const op = (last ?? earliest).op;
     if (op.op === "token") {
       const [name, theme = null] = id.slice(2).split("@") as [string, string?];
       text = setToken(text, { name, theme, value: last === undefined ? op.from : op.to });
     } else if (op.op === "entry") {
       entries ??= new Map(entriesOf(readJson(text.trim() === "" ? "{}" : text) ?? {}));
-      const value = last === undefined ? op.from : op.to;
+      const item = isItemOf(entries, id) || keys.has(`${id.slice(0, id.lastIndexOf("/"))}${ORDER}`);
+      const value = last === undefined ? op.from : item ? fieldsOf(earliest.op, standing) : op.to;
       if (value === null || value === undefined) {
         if (entries.has(id) || op.from !== null) away.set(id, entries.get(id) ?? op.from);
         entries.delete(id);
@@ -5343,6 +5379,40 @@ function pageOps(
  * (`diffOps`), new elements taking the step's ids; the theme by its tokens and `design.json` by its
  * entries, or whole where those alone would not write what was written; any other file whole.
  */
+/**
+ * design.json as a write means it: a reply it adds to a note that names no id of its own (an
+ * agent writes design.json by hand and knows no stamp, a person's canvas writes none either) is
+ * named by the write's stamp, `s:<seat>:<clock>:<n>`, so two replies of one millisecond are two.
+ * A reply the file held already keeps what named it.
+ */
+function repliesNamed(
+  was: Record<string, unknown>,
+  now: Record<string, unknown>,
+  stamp: { readonly seat: string; readonly clock: number },
+): Record<string, unknown> {
+  if (!Array.isArray(now.notes)) return now;
+  const held = new Set(
+    (Array.isArray(was.notes) ? was.notes : []).flatMap((note) =>
+      isObject(note) && Array.isArray(note.replies)
+        ? note.replies.map((reply) => `${String(note.id)}\u0000${JSON.stringify(reply)}`)
+        : [],
+    ),
+  );
+  let n = 0;
+  let named = false;
+  const notes = now.notes.map((note) => {
+    if (!isObject(note) || !Array.isArray(note.replies)) return note;
+    const replies = note.replies.map((reply) => {
+      if (!isObject(reply) || typeof reply.id === "string") return reply;
+      if (held.has(`${String(note.id)}\u0000${JSON.stringify(reply)}`)) return reply;
+      named = true;
+      return { id: `s:${stamp.seat}:${String(stamp.clock)}:${String(n++)}`, ...reply };
+    });
+    return { ...note, replies };
+  });
+  return named ? { ...now, notes } : now;
+}
+
 export function fileOps(
   file: string,
   before: IdText | null,
@@ -5357,6 +5427,8 @@ export function fileOps(
   if (kind === "screen" || kind === "part") return pageOps(file, before, after, stamp);
   const whole: ReadonlyArray<Op> = [{ op: "whole", file, to: after, from: before.text }];
   let ops: ReadonlyArray<Op> = whole;
+  /** design.json as the write means it, its new replies named (`repliesNamed`). */
+  let wanted: Record<string, unknown> | null = null;
   if (kind === "theme") {
     const [was, now] = [tokensOf(before.text), tokensOf(after)];
     ops = [...new Set([...was.keys(), ...now.keys()])].flatMap((id): ReadonlyArray<Op> => {
@@ -5364,9 +5436,11 @@ export function fileOps(
       return from === to ? [] : [{ op: "token", id, to, from }];
     });
   } else if (kind === "manifest") {
-    const [a, b] = [readJson(before.text), readJson(after)];
+    const [a, written] = [readJson(before.text), readJson(after)];
     // Not JSON (yet): its writer is not done.
-    if (a === null || b === null) return [];
+    if (a === null || written === null) return [];
+    const b = repliesNamed(a, written, stamp);
+    wanted = b;
     const [was, now] = [entriesOf(a), entriesOf(b)];
     ops = [...new Set([...was.keys(), ...now.keys()])].flatMap((id): ReadonlyArray<Op> => {
       const [from, to] = [was.get(id) ?? null, now.get(id) ?? null];
@@ -5394,6 +5468,8 @@ export function fileOps(
   if (written === after) return ops;
   // design.json written by another hand: the same JSON is the same file.
   const same =
-    kind === "manifest" && written !== null && sameJson(readJson(written), readJson(after));
+    kind === "manifest" &&
+    written !== null &&
+    sameJson(readJson(written), wanted ?? readJson(after));
   return same ? ops : whole;
 }

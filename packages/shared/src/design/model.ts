@@ -150,6 +150,8 @@ export interface DesignNote extends Point {
   /** The version of its screen it was tried on (`home.v3.html`): keeping that version settles it. */
   readonly copy?: string;
   readonly replies: ReadonlyArray<{
+    /** Named by the step that added it (`s:<seat>:<clock>:<n>`); an older reply has none. */
+    readonly id?: string;
     readonly by: string;
     readonly who?: NoteWriter | undefined;
     readonly at: string;

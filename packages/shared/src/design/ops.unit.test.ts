@@ -3315,7 +3315,7 @@ describe("structure decided by the order", () => {
     });
 
     // witness: packages/shared/src/design/ops.ts | keys.push(key); → void key;
-    it("DSG-OPS-LIST-GROUPGONE: Ana deletes a group while Ben puts a page into it: his page stays in the list, in the first group left, or in the group again where none is left; breaks: Ben's new page is in no list and cannot be found", () => {
+    it("DSG-OPS-LIST-GROUPGONE: Ana deletes a group while Ben puts a page into it: the group stands again with his page in it, other groups left or not, as what a person put into a thing another deleted brings it back; breaks: Ben's new page is in no list and cannot be found", () => {
       const two = manifest([
         { name: "Main", screens: ["home.html", "plans.html"] },
         { name: "Extra", screens: ["x.html"] },
@@ -3329,7 +3329,10 @@ describe("structure decided by the order", () => {
         [ana, ben],
         [ben, ana],
       ])
-        expect(pagesOf(steps, two)).toEqual([{ name: "Extra", screens: ["x.html", "s9.html"] }]);
+        expect(pagesOf(steps, two)).toEqual([
+          { name: "Extra", screens: ["x.html"] },
+          { name: "Main", screens: ["s9.html"] },
+        ]);
       const anaAll = wrote("juno.a", 5, base, []);
       const benAdd = wrote("mira.b", 6, base, [
         { name: "Main", screens: ["home.html", "plans.html", "s9.html"] },
@@ -3337,7 +3340,7 @@ describe("structure decided by the order", () => {
       expect(pagesOf([anaAll, benAdd])).toEqual([{ name: "Main", screens: ["s9.html"] }]);
     });
 
-    // witness: packages/shared/src/design/ops.ts | const value = last === undefined ? op.from : op.to; → const value = op.to;
+    // witness: packages/shared/src/design/ops.ts | const value = last === undefined ? op.from : item → const value = last === undefined ? op.to : item
     it("DSG-OPS-LIST-RENAMEBACK: Ana renames a group, Ben puts a page into it, Ana takes the rename back: the group has its name again with Ben's page in it; breaks: the undo brings the old group back without Ben's page", () => {
       const ana = wrote("juno.a", 5, base, [
         { name: "Shop pages", screens: ["home.html", "plans.html"] },
@@ -3375,7 +3378,7 @@ describe("structure decided by the order", () => {
         expect(pagesOf(steps)[0].screens).toEqual(["home.html"]);
     });
 
-    // witness: packages/shared/src/design/ops.ts | const value = last === undefined ? op.from : op.to; → const value = op.to;
+    // witness: packages/shared/src/design/ops.ts | const value = last === undefined ? op.from : → const value =
     it("DSG-OPS-LIST-UNDO: Undoing an add, an order or a deletion takes back that alone, whatever the other did; breaks: Ana's undo of her page takes Ben's page with it", () => {
       const ana = wrote("juno.a", 5, base, [
         { name: "Main", screens: ["home.html", "plans.html", "s8.html"] },
@@ -5513,6 +5516,103 @@ describe("a section an agent writes again under its name is that section, wherev
     expect([text.includes("text-[#ff0000]"), text.includes("rounded-full")]).toEqual([
       false,
       false,
+    ]);
+  });
+});
+
+describe("design.json's notes, as people change them at once", () => {
+  const LIST = "design.json";
+  const note = (id: string, text: string) => ({
+    id,
+    text,
+    by: "Ana",
+    at: "2026-12-28T09:00:00.000Z",
+    screen: null,
+    done: false,
+    color: null,
+    picture: null,
+    x: 0,
+    y: 0,
+    replies: [] as Array<{ by: string; at: string; text: string }>,
+  });
+  type Note = ReturnType<typeof note>;
+  const fileOf = (notes: ReadonlyArray<Note>) =>
+    `${JSON.stringify({ name: "Shop", notes }, null, 2)}\n`;
+  /** A write of design.json on `on`, its notes changed by `change`, said as its ops. */
+  const wrote = (
+    seat: string,
+    clock: number,
+    on: string,
+    change: (notes: ReadonlyArray<Note>) => ReadonlyArray<Note>,
+  ): OpStep => ({
+    seat,
+    clock,
+    file: LIST,
+    ops: fileOps(LIST, { text: on, ids: new Map() }, fileOf(change(JSON.parse(on).notes)), {
+      seat,
+      clock,
+    }),
+  });
+  const notesOf = (on: string, steps: ReadonlyArray<OpStep>): ReadonlyArray<Note> =>
+    JSON.parse(fileNow(LIST, { text: on, ids: new Map() }, steps).file!.text).notes ?? [];
+  const onNote = (id: string, change: (one: Note) => Note) => (notes: ReadonlyArray<Note>) =>
+    notes.map((one) => (one.id === id ? change(one) : one));
+  const replied = (by: string, text: string) =>
+    onNote("n", (one) => ({
+      ...one,
+      replies: [...one.replies, { by, at: "2026-12-28T10:00:00Z", text }],
+    }));
+
+  // witness: packages/shared/src/design/ops.ts | item ? fieldsOf(earliest.op, standing) : op.to → op.to
+  it("DSG-OPS-NOTEFIELDS: Ana writes on in a note while Ben ticks it Done, in either order: her words and his Done both stand; breaks: only the later of the two stays, the other person's change gone without a word", () => {
+    const base = fileOf([note("n", "Bigger logo")]);
+    const words = wrote(
+      "juno.a",
+      5,
+      base,
+      onNote("n", (one) => ({ ...one, text: "Bigger logo, and blue" })),
+    );
+    const done = wrote(
+      "mira.b",
+      6,
+      base,
+      onNote("n", (one) => ({ ...one, done: true })),
+    );
+    expect(
+      [notesOf(base, [words, done]), notesOf(base, [done, words])].map((notes) =>
+        notes.map((one) => [one.text, one.done]),
+      ),
+    ).toEqual([[["Bigger logo, and blue", true]], [["Bigger logo, and blue", true]]]);
+  });
+
+  // witness: packages/shared/src/design/ops.ts |   return named ? { ...now, notes } : now; →   return now;
+  it("DSG-OPS-REPLYNAMED: Two agents each reply to a note in one write of design.json by hand, at the same minute: both replies stand; breaks: one agent's reply is gone, two replies of one time being one", () => {
+    const base = fileOf([note("n", "Bigger logo")]);
+    const steps = [
+      wrote("juno", 5, base, replied("Juno", "Juno did it")),
+      wrote("mira", 6, base, replied("Mira", "Mira did it")),
+    ];
+    expect(
+      notesOf(base, steps)[0]!
+        .replies.map((one) => one.text)
+        .toSorted(),
+    ).toEqual(["Juno did it", "Mira did it"]);
+  });
+
+  // witness: packages/shared/src/design/ops.ts |         const into = keys.find((other) => →         const into = keys[0] ?? keys.find((other) =>
+  it("DSG-OPS-REPLYKEEPSNOTE: Ana deletes a note while Ben replies to it, another note beside it: the note stands again with his reply, and the other note has none; breaks: his reply lands under the other note, answering what nobody asked there", () => {
+    const base = fileOf([note("n", "Bigger logo"), note("o", "Other thing")]);
+    const steps = [
+      wrote("juno.a", 5, base, (notes) => notes.filter((one) => one.id !== "n")),
+      wrote("mira.b", 6, base, replied("Ben", "Done, 20 % bigger")),
+    ];
+    expect(
+      notesOf(base, steps)
+        .map((one) => [one.id, one.replies.map((reply) => reply.text)] as const)
+        .toSorted(),
+    ).toEqual([
+      ["n", ["Done, 20 % bigger"]],
+      ["o", []],
     ]);
   });
 });

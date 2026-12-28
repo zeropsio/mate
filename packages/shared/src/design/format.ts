@@ -252,6 +252,7 @@ const readNote = (value: unknown): DesignNote | null => {
       isObject(reply) && isText(reply.text)
         ? [
             {
+              ...(isText(reply.id) ? { id: reply.id } : {}),
               by: isText(reply.by) ? reply.by : "",
               ...(readWriter(reply.who) === undefined ? {} : { who: readWriter(reply.who) }),
               at: isText(reply.at) ? reply.at : "",
