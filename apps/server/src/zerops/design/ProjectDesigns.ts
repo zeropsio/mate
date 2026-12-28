@@ -1922,7 +1922,11 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
   const onPagesHere = (name: string, record: DesignRecord, sent: ReadonlyArray<OpStep>) =>
     Effect.gen(function* () {
       const known = [...record.mine, ...record.log].map(({ step }) => step);
-      const taken = new Set(known.map(stepFileKey));
+      // Asked only of the sent steps: keys made only for steps of their counters.
+      const asked = new Set(sent.map(({ clock }) => clock));
+      const taken = new Set(
+        known.flatMap((step) => (asked.has(step.clock) ? [stepFileKey(step)] : [])),
+      );
       const saves = yield* Effect.forEach(
         sent.filter((step) => !taken.has(stepFileKey(step))),
         (step) => savesOfSeat(name, record, step),
@@ -2212,11 +2216,16 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           if (op.op === "undo") told.add(lossKey(mine.step, place, false));
         });
       // Each lost op is told once: the step keeps it until a save holds it, and every fold sees it.
-      const heard = new Set(steps.map((step) => `${step.seat}:${String(step.clock)}`));
+      // Asked only for what a lost op needs, mostly never: its keys made at the first ask.
+      let heard: ReadonlySet<string> | undefined;
+      const wasHeard = (stamp: { readonly seat: string; readonly clock: number }) =>
+        (heard ??= new Set(steps.map((step) => `${step.seat}:${String(step.clock)}`))).has(
+          `${stamp.seat}:${String(stamp.clock)}`,
+        );
       const over = untoldOver.get(name) ?? [];
       untoldOver.delete(name);
       const fresh = [
-        ...untoldLost(put.lost, told, (stamp) => heard.has(`${stamp.seat}:${String(stamp.clock)}`)),
+        ...untoldLost(put.lost, told, wasHeard),
         ...cameAfter(name, record, at, mate.id, told),
         ...over,
       ];

@@ -210,10 +210,18 @@ export const stepsKept = (
 } => {
   const stamp = (step: { readonly seat: string; readonly clock: number }) =>
     `${step.seat}:${String(step.clock)}`;
-  const kept = new Set(
-    [...after.mine, ...after.theirs, ...after.log].map(({ step }) => stepFileKey(step)),
-  );
-  const live = new Set([...after.mine, ...after.theirs].map(({ step }) => stamp(step)));
+  // Asked only of the steps `before` holds unsaved: keys made only for steps of their counters.
+  const asked = new Set([...before.mine, ...before.theirs].map(({ step }) => step.clock));
+  const keys = (
+    list: ReadonlyArray<{ readonly step: Mine["step"] }>,
+    key: (step: Mine["step"]) => string,
+  ) => list.flatMap(({ step }) => (asked.has(step.clock) ? [key(step)] : []));
+  const kept = new Set([
+    ...keys(after.mine, stepFileKey),
+    ...keys(after.theirs, stepFileKey),
+    ...keys(after.log, stepFileKey),
+  ]);
+  const live = new Set([...keys(after.mine, stamp), ...keys(after.theirs, stamp)]);
   const stays = (step: Mine["step"]) =>
     kept.has(stepFileKey(step)) || live.has(stamp(step)) || letGo.has(stepFileKey(step));
   const mine = before.mine.filter(({ step }) => !stays(step));
