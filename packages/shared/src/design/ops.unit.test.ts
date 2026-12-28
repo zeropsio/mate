@@ -5276,3 +5276,28 @@ it("DSG-OPS-EMPTIEDINDENT: A parent every child of which a fold takes out and la
   );
   expect(pageNow(FILE, start, [...pulls, last, undo(5)]).text).toBe(text);
 });
+
+// witness: packages/shared/src/design/ops.ts |             takenOff.length > 1 && →             takenOff.length > 99 &&
+it("DSG-OPS-ATTRORDER: Attributes a fold takes off an element and puts back stand again in their own order, so an undo gives the page back byte for byte; breaks: Ana changes a card's component from one of its uses (its name, price and tone go into the component) and takes it back, and the use stands with its attributes the other way round, a change to everybody and to Git that its undo keeps", () => {
+  const text = `<title>Shop</title>\n<body>\n  <x-card name="Snake plant" price="32" tone="sand"></x-card>\n</body>\n`;
+  const start = project(text);
+  const card = "c:p0:0";
+  const off = (name: string, from: string) => ({
+    op: "attr" as const,
+    id: card,
+    name,
+    to: null,
+    from,
+  });
+  // One step an attribute, as the canvas writes them; one undo takes the three back, last first.
+  const pushed = [
+    step("juno", 1, off("name", "Snake plant")),
+    step("juno", 2, off("price", "32")),
+    step("juno", 3, off("tone", "sand")),
+  ];
+  const back = (clock: number) => ({ op: "undo" as const, of: { seat: "juno", clock } });
+  expect(pageNow(FILE, start, pushed).text).toContain("<x-card></x-card>");
+  expect(pageNow(FILE, start, [...pushed, step("juno", 4, back(3), back(2), back(1))]).text).toBe(
+    text,
+  );
+});

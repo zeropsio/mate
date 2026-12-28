@@ -3207,6 +3207,36 @@ function foldPage(
     }
   };
   const refused = new Set<Placed>();
+  /**
+   * The attributes each undo takes off an element and back, by the undo and the element, in the
+   * order they were taken off: made once a fold, where an attribute first comes back.
+   */
+  let together: Map<string, Array<readonly [string, string]>> | null = null;
+  const takenOffTogether = () => {
+    if (together !== null) return together;
+    const groups = new Map<
+      string,
+      Array<{ name: string; from: string; clock: number; at: number }>
+    >();
+    for (const { back, one } of deciding) {
+      const { op } = one;
+      if (!back || one.undoneBy === undefined || op.op !== "attr") continue;
+      if (op.to !== null || op.from === null || declared(op.name) !== null) continue;
+      const key = `${stepKey(one.undoneBy)}#${op.id}`;
+      const group = groups.get(key) ?? [];
+      group.push({ name: op.name, from: op.from, clock: one.stamp.clock, at: one.at });
+      groups.set(key, group);
+    }
+    together = new Map(
+      [...groups].map(([key, group]) => [
+        key,
+        group
+          .toSorted((a, b) => a.clock - b.clock || a.at - b.at)
+          .map(({ name, from }) => [name, from] as const),
+      ]),
+    );
+    return together;
+  };
   for (const { key, one, back, all, putIn: putting, placing } of deciding) {
     const { op } = one;
     let done = true;
@@ -3325,12 +3355,30 @@ function foldPage(
           );
           break;
         }
-        case "attr":
+        case "attr": {
           // Taken away by one of its ops and put back: it goes where an undo puts it.
           if (back && all.some(({ op: each }) => each.op === "attr" && each.to === null))
             writeAttributes(el, attributePatch(el, op.name, null));
           done = writeAttributes(el, attributePatch(el, op.name, back ? op.from : op.to));
+          // Every attribute the same undo takes back put back: they stand in the order they were
+          // taken off (the order they stood in), not the order the undo laid them back in.
+          const takenOff =
+            back && one.undoneBy !== undefined
+              ? (takenOffTogether().get(`${stepKey(one.undoneBy)}#${op.id}`) ?? [])
+              : [];
+          if (
+            back &&
+            done &&
+            takenOff.length > 1 &&
+            takenOff.every(([name, value]) => el.attributes.get(name) === value)
+          ) {
+            writeAttributes(el, new Map(takenOff.map(([name]) => [name, null])));
+            // One at a time: each goes after those before it.
+            for (const [name, value] of takenOff)
+              done = writeAttributes(el, new Map([[name, value]])) && done;
+          }
           break;
+        }
         case "text":
           done = writeText(el, back ? op.from : op.to);
           break;
