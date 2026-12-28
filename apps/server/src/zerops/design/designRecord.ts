@@ -113,6 +113,20 @@ const DesignCopy = Schema.Struct({
    * wrote under it, wherever that page is called now; a put-in is no look. Absent: none yet.
    */
   pages: Schema.optionalKey(Schema.Record(Schema.String, Schema.String)),
+  /**
+   * Pages where what it wrote did not go in, by the page (`pageKeyOf`), until its next words say
+   * it (`keptLines`): whose stood, as it is told them, and whether a write or a removal was kept.
+   */
+  kept: Schema.optionalKey(
+    Schema.Record(
+      Schema.String,
+      Schema.Struct({
+        who: Schema.Array(Schema.String),
+        cut: Schema.Boolean,
+        removal: Schema.Boolean,
+      }),
+    ),
+  ),
 });
 export type DesignCopy = typeof DesignCopy.Type;
 

@@ -1618,6 +1618,54 @@ export const backSaid = (
   dropped: { readonly by?: DesignBy; readonly conversation?: string } | undefined,
 ) => dropped !== undefined && dropped.by?.kind !== "person" && dropped.conversation !== undefined;
 
+/** How a conversation's agent is told of another conversation of its own Mate: never by its Mate's name. */
+export const OWN_CONVERSATION = "another conversation of yours";
+
+/** What a conversation is told of one page, kept until its next words. */
+export type KeptWord = {
+  readonly who: ReadonlyArray<string>;
+  readonly cut: boolean;
+  readonly removal: boolean;
+};
+
+/** A page's kept-out word joined with another on it: the names joined, a cut write and a removal each kept. */
+export const keptJoin = (
+  was: KeptWord | undefined,
+  who: ReadonlyArray<string>,
+  removal: boolean,
+): KeptWord => ({
+  who: [...new Set([...(was?.who ?? []), ...who])],
+  cut: !removal || was?.cut === true,
+  removal: removal || was?.removal === true,
+});
+
+/**
+ * What a conversation is told at its next words of what it wrote that did not go in, in the past
+ * tense: a removal kept and a write cut each a line, for a page still there, by its name now
+ * (`nameOf`, by the page's key); it reads the page itself.
+ */
+export const keptLines = (
+  kept: Readonly<Record<string, KeptWord>>,
+  nameOf: (page: string) => string | null,
+): ReadonlyArray<string> =>
+  Object.entries(kept).flatMap(([key, { who, cut, removal }]) => {
+    const page = nameOf(key);
+    if (page === null) return [];
+    const names = who.join(" and ");
+    const read = "Read the page again before you say what it holds.";
+    const lines: Array<string> = [];
+    if (removal) lines.push(`${page} was not deleted: ${names} changed it after you last read it.`);
+    if (cut)
+      lines.push(
+        who.length === 0
+          ? `Part of what you wrote on ${page} did not go in: it would have set back what changed after you read the page. ${read}`
+          : who.includes(OWN_CONVERSATION)
+            ? `Part of what you wrote on ${page} did not go in: ${names} changed it there. ${read}`
+            : `Part of what you wrote on ${page} did not go in: ${names}'s changes there stand. ${read}`,
+      );
+    return lines;
+  });
+
 /**
  * Whom a told clash names for a step that stands: a person's step the person; any other (a
  * conversation's, another Mate's) its Mate, by its seat and `nameOf`. Nobody is named only for the

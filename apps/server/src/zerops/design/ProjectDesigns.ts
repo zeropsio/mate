@@ -182,6 +182,10 @@ import {
   staleWrite,
   takenBy,
   backSaid,
+  keptJoin,
+  keptLines,
+  type KeptWord,
+  OWN_CONVERSATION,
   nameNow,
   pageKeyOf,
   refusalSaid,
@@ -1597,6 +1601,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       const steps = [...record.log, ...record.theirs, ...record.mine];
       /** Each name's page in a copy (`DesignCopy.pages`), as this take leaves it. */
       const pages: Record<string, string> = { ...was?.pages };
+      const notIn: Record<string, KeptWord> = { ...was?.kept };
       /** The page each name of the design holds now, as the record folds it; asked once. */
       let keys: ReadonlyMap<string, string | null> | undefined;
       const keysNow = Effect.suspend(() =>
@@ -1938,6 +1943,16 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
             yield* stepOf(now, end, person);
             putRight.add(end.there);
             if (end.said !== null) keptOut.push({ file: end.there, ...end.said });
+            // Its conversation is told at its next words, once a page, the names joined.
+            const key = (yield* keysNow).get(end.there);
+            if (copy !== undefined && end.said !== null && key != null)
+              notIn[key] = keptJoin(
+                notIn[key],
+                end.said.who.map((one) =>
+                  one.kind === "mate" && one.id === me ? OWN_CONVERSATION : one.name,
+                ),
+                now.text === null,
+              );
             break;
           default:
             return absurd(end);
@@ -2016,6 +2031,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
                     at: was.at,
                     named: was.named,
                     ...(Object.keys(pages).length === 0 ? {} : { pages }),
+                    ...(Object.keys(notIn).length === 0 ? {} : { kept: notIn }),
                   },
                 },
               }),
@@ -2314,6 +2330,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         read: was?.read ?? {},
         readAt: was?.readAt ?? {},
         ...(was?.pages === undefined ? {} : { pages: was.pages }),
+        ...(was?.kept === undefined ? {} : { kept: was.kept }),
         at: record.clock,
         named,
         ...(coming === undefined ? {} : { coming }),
@@ -4924,7 +4941,28 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
             Effect.as(Effect.logWarning("A copy's pages named apart were not told", { cause }), []),
           ),
         );
-        return { copied: copied.map(([name]) => name), renamed: renamed.flat() };
+        // What it wrote that did not go in: said once at these words, then gone from the record.
+        const told = yield* Effect.forEach(copied, ([name]) =>
+          disk.lockOf(folderOf(name)).withPermits(1)(
+            Effect.gen(function* () {
+              const record = recorded.get(name);
+              const copy = record?.copies?.[conversation];
+              if (record === undefined || copy?.kept === undefined) return [];
+              const { kept, ...rest } = copy;
+              yield* keepRecord(name, {
+                ...record,
+                copies: { ...record.copies, [conversation]: rest },
+              });
+              const keys = [...(yield* keysOf(record))];
+              return keptLines(kept, (key) => keys.find(([, one]) => one === key)?.[0] ?? null);
+            }),
+          ),
+        ).pipe(
+          Effect.catchCause((cause) =>
+            Effect.as(Effect.logWarning("What a copy's write lost was not told", { cause }), []),
+          ),
+        );
+        return { copied: copied.map(([name]) => name), renamed: renamed.flat(), kept: told.flat() };
       }),
     /**
      * A conversation draws this design now, on its canvas or by a tool call. `wrote` false: the call

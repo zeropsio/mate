@@ -49,6 +49,9 @@ import {
   takeAwayGoes,
   backSaid,
   whoseStep,
+  keptJoin,
+  keptLines,
+  OWN_CONVERSATION,
 } from "./designSteps.ts";
 
 const HOME = "home.html";
@@ -4108,7 +4111,7 @@ it("DG-NAMEMEANS: A name in Juno's copy means the page he last saw or wrote unde
 });
 
 // witness: apps/server/src/zerops/design/designSteps.ts |       by?.kind !== "person" && →       true &&
-it("DG-TAKEAWAYGOES: Juno's rm by name of a page goes whenever Ana (or Ben through another Mate) changed it, before his ask or during his turn, looked at or never: she is told and can bring it back; only another conversation's change he never saw, here or at another Mate, keeps it standing, never a hand outside any copy; breaks: Ana asks Juno to delete the Cart page she edited and it stays, or Juno's old copy takes away the page Mira's conversation just changed without a word", () => {
+it("DG-TAKEAWAYGOES: Juno's rm by name of a page goes whenever Ana (or Ben through another Mate) changed it, before his ask or during his turn, looked at or never: she is told and can bring it back; only another conversation's change he never saw keeps it standing, here or at another Mate (another Mate's step that is no person's, its agent or a hand there alike), never a hand outside any copy here; breaks: Ana asks Juno to delete the Cart page she edited and it stays, or Juno's old copy takes away the page Mira's conversation just changed without a word", () => {
   const ana = { kind: "person" as const, id: "u-Ana", name: "Ana" };
   const step = (file: string, clock: number) => ({ seat: "opal", clock, file, ops: [] });
   const goes = (steps: Parameters<typeof takeAwayGoes>[1], since: number) =>
@@ -4163,6 +4166,36 @@ it("DG-WHOSESTEP: A told clash names whose step stands: Mira's conversation at F
       ana,
       ben,
       { kind: "mate", id: "id-Jade", name: "Jade" },
+    ],
+  );
+});
+
+// witness: apps/server/src/zerops/design/designSteps.ts |     if (cut) →     if (cut && !removal)
+it("DG-KEPTLINES: Juno is told at his next words, once a page, in the past tense, what he wrote that did not go in, by the page's name now: two writes cut on Home are one line with both names; a removal kept and a write cut on one page are two lines; Mira's conversation at his own Mate is another conversation of his, never his Mate's name; a write that only set back what he read names nobody; a page gone since says nothing; breaks: Juno says the heading is green while Ana's red stands, reads \"'s changes there stand\", takes his own Mate's name for somebody else, or is never told to read a page whose removal was kept", () => {
+  const read = "Read the page again before you say what it holds.";
+  const home = keptJoin(keptJoin(undefined, ["Ana"], false), ["Ben", "Ana"], false);
+  const both = keptJoin(keptJoin(undefined, ["Ana"], false), [OWN_CONVERSATION], true);
+  assert.deepStrictEqual(home, { who: ["Ana", "Ben"], cut: true, removal: false });
+  const names = new Map([
+    ["opal:3", "home.html"],
+    ["opal:4", "cart-2.html"],
+    ["opal:5", "plans.html"],
+  ]);
+  assert.deepStrictEqual(
+    keptLines(
+      {
+        "opal:3": home,
+        "opal:4": both,
+        "opal:5": keptJoin(undefined, [], false),
+        "opal:6": home,
+      },
+      (key) => names.get(key) ?? null,
+    ),
+    [
+      `Part of what you wrote on home.html did not go in: Ana and Ben's changes there stand. ${read}`,
+      `cart-2.html was not deleted: Ana and another conversation of yours changed it after you last read it.`,
+      `Part of what you wrote on cart-2.html did not go in: Ana and another conversation of yours changed it there. ${read}`,
+      `Part of what you wrote on plans.html did not go in: it would have set back what changed after you read the page. ${read}`,
     ],
   );
 });

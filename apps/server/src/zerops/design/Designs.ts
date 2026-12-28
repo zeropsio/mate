@@ -2184,7 +2184,7 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
       beforeWords: (conversation, words, steer) =>
         Effect.map(
           project.designs.copyFor(conversation, designNamesIn(words), steer),
-          ({ copied, renamed }) => inCopies(words, conversation, copied, renamed),
+          ({ copied, renamed, kept }) => inCopies(words, conversation, copied, renamed, kept),
         ),
     });
 
@@ -2612,6 +2612,8 @@ export const inCopies = (
     readonly from: string;
     readonly to: string;
   }> = [],
+  /** What it wrote that did not go in, one line a page (`keptLines`). */
+  kept: ReadonlyArray<string> = [],
 ): string => {
   const has = new Set(copied);
   const named = words.replaceAll(NAMED_DESIGN, (whole, name: string) =>
@@ -2619,9 +2621,13 @@ export const inCopies = (
       ? `${PROJECT_HOME}/${COPIES_FOLDER}/${copyFolderName(conversation)}/${DESIGNS_FOLDER}/${name}`
       : whole,
   );
-  return renamed.length === 0
-    ? named
-    : `${named}\n\n${renamed.map(({ design, from, to }) => `In the design ${design}, your page ${from} is called ${to} now.`).join("\n")}`;
+  const lines = [
+    ...renamed.map(
+      ({ design, from, to }) => `In the design ${design}, your page ${from} is called ${to} now.`,
+    ),
+    ...kept,
+  ];
+  return lines.length === 0 ? named : `${named}\n\n${lines.join("\n")}`;
 };
 
 /**
