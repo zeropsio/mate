@@ -1,0 +1,3 @@
+["/design-app-bar.html?state=p72-mate",".logs/look/sheet-closes-panel-beside-1280.png","--viewport","1280x800","--reload","--wait","[data-review-sheet]","--click","body","--wait","body:not(:has([data-review-sheet]))","--within","4s"]
+["/design-app-bar.html?state=p66-releasing",".logs/look/sheet-closes-releasing-beside-1280.png","--viewport","1280x800","--reload","--wait","[data-review-sheet]","--click","body","--wait","body:not(:has([data-review-sheet]))","--within","4s"]
+["/design-app-bar.html?state=task-detail",".logs/look/sheet-closes-review-beside-1280.png","--viewport","1280x800","--reload","--wait","[data-review-sheet]","--click","body","--wait","body:not(:has([data-review-sheet]))","--within","4s"]

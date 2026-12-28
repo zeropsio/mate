@@ -43,6 +43,7 @@ import {
 
 import { gatedPortal } from "~/components/ui/portal-gate";
 import { SheetGrab } from "~/components/ui/sheet";
+import { useMediaQuery } from "~/hooks/useMediaQuery";
 
 import {
   conversationLeft,
@@ -184,6 +185,7 @@ export function ZeropsReviewDialog({
   readonly children: ReactNode;
 }) {
   const { wide } = sheet;
+  const phone = useMediaQuery("max-sm");
   const leave = useCallback(() => {
     onOpenChange(false);
   }, [onOpenChange]);
@@ -301,11 +303,14 @@ export function ZeropsReviewDialog({
       open={open}
     >
       <ReviewPortal>
-        {/* Only a phone's sheet covers the page, so only there does the page dim. */}
-        <DialogPrimitive.Backdrop
-          className="sheet-scrim fixed inset-0 z-50 transition-opacity duration-260 ease-out-strong data-closed:pointer-events-none data-ending-style:opacity-0 data-starting-style:opacity-0 sm:hidden"
-          forceRender
-        />
+        {/* Only a phone's sheet dims the page. Once a backdrop is mounted, even hidden, Base UI
+            closes the dialog only by a press on it, so a wider window mounts none. */}
+        {phone ? (
+          <DialogPrimitive.Backdrop
+            className="sheet-scrim fixed inset-0 z-50 transition-opacity duration-260 ease-out-strong data-closed:pointer-events-none data-ending-style:opacity-0 data-starting-style:opacity-0"
+            forceRender
+          />
+        ) : null}
         <DialogPrimitive.Viewport className="pointer-events-none fixed inset-0 z-50">
           <DialogPrimitive.Popup
             aria-labelledby={labelledBy}
