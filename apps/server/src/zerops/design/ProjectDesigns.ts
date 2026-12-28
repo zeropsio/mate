@@ -44,14 +44,7 @@ import {
   type DesignMet,
   type Joined,
 } from "@t3tools/shared/design/join";
-import {
-  fileNow,
-  pageMade,
-  type IdText,
-  needsMadeBy,
-  type Op,
-  type OpStep,
-} from "@t3tools/shared/design/ops";
+import { fileNow, pageMade, type IdText, type Op, type OpStep } from "@t3tools/shared/design/ops";
 import { DESIGN_CHANGE_TITLE } from "@t3tools/shared/hqRecipe";
 import type { DesignChangeDown } from "@t3tools/shared/mateLink";
 import * as Clock from "effect/Clock";
@@ -3041,24 +3034,17 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       // Ready steps that change nothing of the project stay this Mate's, saved by no save of their
       // own: whether a save is owed is asked of the fold, so once another's save makes them count
       // (it took back the same value), the next pass finds the project otherwise and saves them.
-      // Unless another Mate's live step needs what they made (drawn and taken back while somebody
-      // worked in it): that step waits for a save holding them, so one is made, its files as they
-      // were, and the thing stands by that step's save (SAVES-OPS §6c).
-      const needed =
-        ready.length > 0 &&
-        kept.theirs.some(({ step }) =>
-          needsMadeBy(
-            step,
-            ready.map((one) => one.step),
-          ),
-        );
+      // Unless another Mate's live step waits on them (it needs what they made, or rests on where
+      // they put a thing): that step goes only with a save holding them, so one is made, its files
+      // as they were, and the thing stands by that step's save (SAVES-OPS §6c). The let-go of a
+      // live step (`OTHERS_SAVE_WITHIN_MS`) stays the last way out, never the way.
       const { touched, ids, any } = changedBy({
         saved: put.save,
         files: committed,
         projectFiles: theirs,
         project: kept.project,
       });
-      if (ready.length === 0 || (!any && !needed)) {
+      if (ready.length === 0 || (!any && !put.waitedOn())) {
         leaveHands(drawn.get(name));
         yield* tellAgain(name, ready, put.see);
         // Steps of this Mate's own still wait (on another's save): never said as saved.
