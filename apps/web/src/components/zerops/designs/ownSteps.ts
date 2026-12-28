@@ -81,6 +81,30 @@ export function stepsToFold(
     }
   };
   for (const step of mine) reach(step);
+  // What a step taken back here made stands at every Mate while somebody's later work stands in it
+  // (`heldOf`): that work, though the text holds it already, is folded with it again (an id stands
+  // once, a value set again is the same), and so is whatever takes that work back.
+  const takenBack = new Set([...reached.values(), ...mine].flatMap(undoneBy).map(stampKey));
+  const makers = [...reached.values(), ...mine].filter(
+    (step) =>
+      takenBack.has(stampKey(step)) &&
+      step.ops.some((op) => op.op === "insert" || op.op === "make"),
+  );
+  const addWork = (work: OpStep) => {
+    const key = stampKey(work);
+    if (unsent.has(key) || reached.has(key)) return;
+    reached.set(key, work);
+    reach(work);
+    for (const one of kept.values())
+      if (undoneBy(one).some((stamp) => stampKey(stamp) === key)) addWork(one);
+  };
+  for (const maker of makers) {
+    // What it made is named by its stamp (`s:<seat>:<clock>:<n>`).
+    const mark = `"s:${maker.seat}:${String(maker.clock)}:`;
+    for (const work of kept.values())
+      if (work.file === file && later(work, maker) && JSON.stringify(work.ops).includes(mark))
+        addWork(work);
+  }
   // Untaken undos of untaken steps, newest first: a pair that cancels goes whole.
   const steps = [...reached.values(), ...mine];
   const cancelled = new Set<string>();

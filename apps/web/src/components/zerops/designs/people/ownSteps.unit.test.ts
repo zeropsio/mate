@@ -694,6 +694,43 @@ it("PPL-NOTEXT: Ben copies a page and takes the copy back while his link is lost
   expect(ana.getState().files.has(copy)).toBe(false);
 });
 
+// witness: apps/web/src/components/zerops/designs/ownSteps.ts |     for (const work of kept.values()) →     for (const work of [])
+it("PPL-HELDWORK: Ben draws a box and Ana recolours it, both held by her Mate; then Ben takes his drawing back while his link is lost, his undo heard by her canvas alone: the box stands on her canvas with her colour, as every Mate keeps a thing somebody worked on since, and her undo of the colour is taken; breaks: her canvas drops the box with his heard undo, and her undo is refused, the box being no longer there", async () => {
+  const mates = designMates({ [HOME]: PAGE }, ["juno", "mira"], {
+    later: (then) => void Promise.resolve().then(then),
+    lateMs: () => 1,
+    twice: () => false,
+  });
+  const juno = mates.get("juno")!;
+  const ana = canvas(juno).store;
+  const ben = canvas(mates.get("mira")!);
+  ana.getState().seatsHere(new Set(["ben"]));
+  ben.store.getState().tellSteps((steps) => ana.getState().hearSteps(steps, "ben"));
+  const body = readScreen(textOf(ben.store)).body;
+  ben.store.getState().changeDesign({
+    screen: {
+      file: HOME,
+      edits: [{ kind: "insert", parent: body, index: 0, html: `<div>Box</div>` }],
+    },
+  });
+  await answered(ben.store);
+  await until(juno, (text) => text.includes(">Box<"));
+  ana.getState().changeDesign({
+    screen: {
+      file: HOME,
+      edits: [{ kind: "style", nodes: [nodeOf(ana, "Box")], set: { color: "#e11d48" } }],
+    },
+  });
+  await answered(ana);
+  await until(juno, (text) => text.includes("e11d48"));
+  ben.link(true);
+  ben.store.getState().undoChange();
+  expect(textOf(ana)).toContain(">Box<");
+  expect(textOf(ana)).toContain("e11d48");
+  ana.getState().undoChange();
+  expect(ana.getState().redo).toHaveLength(1);
+});
+
 // witness: apps/web/src/components/zerops/designs/ownSteps.ts |           (other.seat === step.seat →           (other.seat !== step.seat
 it("PPL-WORKEDON: Ben draws a box, Ana recolours it, and Ben takes his drawing back before either Mate answers: the box stands on both canvases with her colour, as every Mate keeps a thing somebody worked on since, and her undo of her colour is taken, the box going with it; breaks: both canvases drop the box with his undo and her undo is refused, the box being no longer there", () => {
   const mates = designMates({ [HOME]: PAGE }, ["juno", "mira"], {
