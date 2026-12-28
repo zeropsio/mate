@@ -3897,9 +3897,22 @@ export function useCanvasHands(
       const popup = popupEntered(room, event);
       if (popup) {
         lastPopup = popup;
+        // Known as the room's only now, after `onFocusAnywhere` judged the focus: the design is in
+        // hand inside it, and once it goes away with the focus in it (a menu closed by Escape, the
+        // browser says nothing then) the keys come back to the canvas.
+        inHand = true;
         takeKeys(popup, (key) => withModifier(key) && actOfKey(key) !== null && !fieldKeeps(key));
+        popupGone?.disconnect();
+        popupGone = new MutationObserver(() => {
+          if (popup.isConnected) return;
+          popupGone?.disconnect();
+          popupGone = null;
+          if (inHand && focusNowhere(document.activeElement)) stage.focus({ preventScroll: true });
+        });
+        popupGone.observe(document.body, { childList: true, subtree: true });
       }
     };
+    let popupGone: MutationObserver | null = null;
     // The design is in the person's hand from a press or a focus in its room (or a popup of it)
     // until one lands elsewhere. A focus that goes nowhere (the body) leaves it in hand.
     let inHand = ofRoom(room, document.activeElement);
@@ -4976,6 +4989,7 @@ export function useCanvasHands(
       document.removeEventListener("focusout", onFocusOut);
       document.removeEventListener("focusin", onFocusAnywhere, true);
       document.removeEventListener("pointerdown", onPressAnywhere, true);
+      popupGone?.disconnect();
       room.removeEventListener("keydown", onRoomKeyCapture, true);
       giveKeysBack();
       letStageGo();
