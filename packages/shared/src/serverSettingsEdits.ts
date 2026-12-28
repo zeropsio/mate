@@ -30,19 +30,37 @@ const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
 type EnvironmentChange = NonNullable<ProviderInstanceChange["environment"]>;
 type Environment = NonNullable<ProviderInstanceConfig["environment"]>;
 
-/** A variable added in the same change as one removed takes its place, so a renamed one stays put. */
-function changedEnvironment(current: Environment, changes: EnvironmentChange): Environment {
+const isStoredSecret = (variable: Environment[number]) =>
+  variable.sensitive && (variable.valueRedacted === true || variable.value !== "");
+
+/**
+ * A variable added in the same change as one removed takes its place, so a renamed one stays put.
+ * A name changed or `kept` ends with one variable, for a `kept` one its stored secret.
+ */
+function changedEnvironment(
+  current: Environment,
+  changes: EnvironmentChange,
+  kept: ReadonlySet<string>,
+): Environment {
   const byName = new Map(changes.map((change) => [change.name, change] as const));
   const known = new Set(current.map((variable) => variable.name));
   const added = [...byName.values()].flatMap((change) =>
     "remove" in change || known.has(change.name) ? [] : [change],
   );
-  const kept = current.flatMap((variable) => {
-    const change = byName.get(variable.name);
+  const secrets = new Map(
+    current.flatMap((variable) =>
+      kept.has(variable.name) && isStoredSecret(variable) ? [[variable.name, variable]] : [],
+    ),
+  );
+  const placed = new Set<string>();
+  const standing = current.flatMap((variable) => {
+    const change = byName.get(variable.name) ?? secrets.get(variable.name);
     if (change === undefined) return [variable];
+    if (placed.has(variable.name)) return [];
+    placed.add(variable.name);
     return "remove" in change ? added.splice(0, 1) : [change];
   });
-  return [...kept, ...added];
+  return [...standing, ...added];
 }
 
 function changedConfig(current: unknown, change: ProviderInstanceChange): Record<string, unknown> {
@@ -75,9 +93,13 @@ function changedInstance(
   const nextName = change.displayName === undefined ? displayName : change.displayName;
   const nextColor = change.accentColor === undefined ? accentColor : change.accentColor;
   const nextEnvironment =
-    change.environment === undefined
+    change.environment === undefined && change.environmentKept === undefined
       ? environment
-      : changedEnvironment(environment ?? [], change.environment);
+      : changedEnvironment(
+          environment ?? [],
+          change.environment ?? [],
+          new Set(change.environmentKept),
+        );
   const nextConfig =
     change.config === undefined && change.customModels === undefined
       ? config
@@ -116,6 +138,10 @@ export function applyProviderInstanceEdit(
     const { [instanceId]: _removed, ...rest } = instances;
     return Result.succeed(rest);
   }
+  const kept = new Set(edit.change.environmentKept);
+  const taken = edit.change.environment?.find(({ name }) => kept.has(name));
+  if (taken !== undefined)
+    return refused(`${taken.name} is already stored as a secret. Use another name.`);
   // Only a built-in driver's default agent runs without an entry of its own.
   const standing =
     current ??

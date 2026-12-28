@@ -15,11 +15,26 @@ const isProviderKey = (
 ): boolean => instance.driver === OPENCODE && KEY_VARIABLES.has(variable.name);
 
 /**
- * The variables the instance's own editor lists: an OpenCode instance's provider keys are shown
- * once, on their key line, never again as a row of the editor.
+ * The variables the instance's own editor lists, and the names it leaves out: an OpenCode
+ * instance's provider keys are shown once, on their key line, never again as a row of the editor.
+ * A name with no value yet is no key, so its row stays until the value is typed.
  */
-export function environmentShownBesideKeys(
-  instance: ProviderInstanceConfig,
-): ReadonlyArray<ProviderInstanceEnvironmentVariable> {
-  return (instance.environment ?? []).filter((variable) => !isProviderKey(instance, variable));
+export function environmentBesideKeys(instance: ProviderInstanceConfig): {
+  readonly shown: ReadonlyArray<ProviderInstanceEnvironmentVariable>;
+  readonly keyNames: ReadonlyArray<string>;
+} {
+  const environment = instance.environment ?? [];
+  const keyNames = new Set(
+    environment
+      .filter(
+        (variable) =>
+          isProviderKey(instance, variable) &&
+          (variable.valueRedacted === true || variable.value.trim() !== ""),
+      )
+      .map((variable) => variable.name),
+  );
+  return {
+    shown: environment.filter((variable) => !keyNames.has(variable.name)),
+    keyNames: [...keyNames],
+  };
 }

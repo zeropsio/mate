@@ -43,29 +43,40 @@ export function customModelsChange(
 
 /**
  * What the editor's variables change on the stored ones it was given. `sent` are those of an
- * earlier edit the settings do not show yet. A secret still hidden is not sent: it stays stored.
+ * earlier edit the settings do not show yet. A secret still hidden is said as kept, by its name.
+ * `null` where nothing changed.
  */
 export function environmentChange(
   published: ReadonlyArray<ProviderInstanceEnvironmentVariable>,
   stored: ReadonlyArray<ProviderInstanceEnvironmentVariable>,
   sent: ReadonlyArray<ProviderInstanceEnvironmentVariable> = [],
-): NonNullable<ProviderInstanceChange["environment"]> {
+): Pick<AgentChange, "environment" | "environmentKept"> | null {
   const names = new Set(published.map((variable) => variable.name));
   const removed = new Set(
     [...stored, ...sent].map((variable) => variable.name).filter((name) => !names.has(name)),
+  );
+  const storedNames = stored.map((variable) => variable.name);
+  const sharedNames = new Set(
+    storedNames.filter((name, index) => storedNames.indexOf(name) !== index),
   );
   const unchanged = ({ name, value, sensitive }: ProviderInstanceEnvironmentVariable) => {
     const same = (known: ProviderInstanceEnvironmentVariable) =>
       known.valueRedacted !== true && known.value === value && known.sensitive === sensitive;
     return (
+      !sharedNames.has(name) &&
       stored.some((known) => known.name === name && same(known)) &&
       sent.every((known) => known.name !== name || same(known))
     );
   };
-  return [
+  const environment = [
     ...[...removed].map((name) => ({ name, remove: true as const })),
     ...published
       .filter((variable) => variable.valueRedacted !== true && !unchanged(variable))
       .map(({ name, value, sensitive }) => ({ name, value, sensitive })),
   ];
+  const kept = published.flatMap(({ name, valueRedacted }) =>
+    valueRedacted === true ? [name] : [],
+  );
+  if (environment.length === 0 && !kept.some((name) => sharedNames.has(name))) return null;
+  return { environment, ...(kept.length === 0 ? {} : { environmentKept: kept }) };
 }

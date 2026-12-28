@@ -842,6 +842,11 @@ export const ProviderInstanceChange = Schema.Struct({
       ]),
     ),
   ),
+  /**
+   * Stored secrets the person saw hidden and left alone: each stays its name's only variable. It
+   * stands beside `environment` because a Mate that does not know it must ignore it.
+   */
+  environmentKept: Schema.optionalKey(Schema.Array(ProviderInstanceEnvironmentVariableName)),
   /** Keys of the driver's own settings; `null` returns one to its default. */
   config: Schema.optionalKey(Schema.Record(Schema.String, Schema.Unknown)),
   /** Models a person added; `null` removes one. */

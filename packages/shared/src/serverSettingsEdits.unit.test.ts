@@ -91,6 +91,33 @@ it("SH-CHANGE: A change of one field, variable, setting or model keeps the agent
   });
 });
 
+// witness: packages/shared/src/serverSettingsEdits.ts | if (taken !== undefined) → if (taken === null)
+it("SH-KEPT: A secret an edit says it kept is refused a new value or a removal, stands alone under its name, and is not brought back once gone; breaks: an edit of another variable replaces a key its editor never saw", () => {
+  const [secret, region] = work.environment!;
+  const change = (value: Extract<ProviderInstanceEdit, { kind: "change" }>["change"]) =>
+    ({
+      kind: "change",
+      instanceId: id("claude_work"),
+      driver: CLAUDE,
+      change: { environmentKept: [secret!.name], ...value },
+    }) as const;
+  const settings = holding({ claude_work: work });
+  for (const taken of [
+    { name: secret!.name, value: "", sensitive: true },
+    { name: secret!.name, remove: true as const },
+  ]) {
+    expect(refusal(settings, { providerInstance: change({ environment: [taken] }) })).toBe(
+      "ANTHROPIC_API_KEY is already stored as a secret. Use another name.",
+    );
+  }
+  const after = (environment: ProviderInstanceConfig["environment"]) =>
+    agents(holding({ claude_work: { ...work, environment: environment! } }), change({}))[
+      id("claude_work")
+    ]?.environment;
+  expect(after([{ ...region!, name: secret!.name }, secret!, region!])).toEqual([secret, region]);
+  expect(after([region!])).toEqual([region]);
+});
+
 // witness: packages/shared/src/serverSettingsEdits.ts | ? defaultProviderInstanceConfig(edit.driver) → ? undefined
 it("SH-DEFAULT: A built-in agent with no entry takes its first change, and a driver this build does not know keeps its settings; breaks: turning off a built-in agent is refused, or a fork's agent loses its settings", () => {
   const future = {

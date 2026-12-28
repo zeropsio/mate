@@ -40,6 +40,16 @@ export default defineFlow(states, {
     provider: {
       children: <ChangedProviderCard />,
     },
+    "same-variables": {
+      children: (
+        <ChangedProviderCard
+          environment={[
+            { name: "ANTHROPIC_API_KEY", value: "", sensitive: true, valueRedacted: true },
+            { name: "ANTHROPIC_API_KEY", value: "eu", sensitive: false },
+          ]}
+        />
+      ),
+    },
     picture: { children: <UnsavedPictures /> },
     lines: { children: <TerminalLines /> },
     "change-link": { children: <UnreadChanges /> },

@@ -40,10 +40,31 @@ export function environmentRowBlocksPublish(row: EnvironmentDraftRow): boolean {
   return name.length > 0 || row.value !== "" || !row.sensitive || row.valueRedacted === true;
 }
 
+/**
+ * The first name two rows share, or a row shares with a variable set `elsewhere` on the page. A
+ * value is stored by its name, so saving either row would take the other's.
+ */
+export function sharedEnvironmentName(
+  rows: ReadonlyArray<EnvironmentDraftRow>,
+  elsewhere: ReadonlyArray<string> = [],
+): { readonly name: string; readonly elsewhere: boolean } | null {
+  const seen = new Set<string>();
+  for (const row of rows) {
+    const name = row.name.trim();
+    if (name === "") continue;
+    if (elsewhere.includes(name)) return { name, elsewhere: true };
+    if (seen.has(name)) return { name, elsewhere: false };
+    seen.add(name);
+  }
+  return null;
+}
+
 /** The variables to save from the editor's rows, or null while a row holds every edit back. */
 export function environmentToPublish(
   rows: ReadonlyArray<EnvironmentDraftRow>,
+  elsewhere: ReadonlyArray<string> = [],
 ): ReadonlyArray<Omit<EnvironmentDraftRow, "id">> | null {
+  if (sharedEnvironmentName(rows, elsewhere) !== null) return null;
   const published: Array<Omit<EnvironmentDraftRow, "id">> = [];
   for (const row of rows) {
     if (environmentRowBlocksPublish(row)) return null;

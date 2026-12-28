@@ -1,5 +1,18 @@
+import {
+  DEFAULT_SERVER_SETTINGS,
+  ProviderDriverKind,
+  ProviderInstanceId,
+  type ServerSettings,
+} from "@t3tools/contracts";
+import { applyServerSettingsWrite } from "@t3tools/shared/serverSettingsEdits";
+import * as Result from "effect/Result";
 import { expect, it } from "vite-plus/test";
 
+import {
+  editedRow,
+  environmentToPublish,
+  type EnvironmentDraftRow,
+} from "./providerEnvironment.logic";
 import {
   configChange,
   customModelsChange,
@@ -11,18 +24,70 @@ const region = { name: "REGION", value: "eu", sensitive: false };
 
 // witness: apps/web/src/components/settings/providerInstanceChange.logic.ts | .filter((variable) => variable.valueRedacted !== true && !unchanged(variable)) → .filter((variable) => !unchanged(variable))
 it("TI-ENVCHANGE: The variables editor sends only what the person changed: never a stored secret it cannot see, a renamed variable as one gone and one new, and a value taken back before the settings answered; breaks: saving one variable empties a stored key or drops one added in another tab", () => {
-  expect(environmentChange([key, { ...region, value: "us" }], [key, region])).toEqual([
-    { ...region, value: "us" },
-  ]);
-  expect(environmentChange([key, { ...region, name: "ZONE" }], [key, region])).toEqual([
-    { name: "REGION", remove: true },
-    { ...region, name: "ZONE" },
-  ]);
+  const kept = ["API_KEY"];
+  expect(environmentChange([key, region], [key, region])).toBeNull();
+  expect(environmentChange([key, { ...region, value: "us" }], [key, region])).toEqual({
+    environment: [{ ...region, value: "us" }],
+    environmentKept: kept,
+  });
+  expect(environmentChange([key, { ...region, name: "ZONE" }], [key, region])).toEqual({
+    environment: [
+      { name: "REGION", remove: true },
+      { ...region, name: "ZONE" },
+    ],
+    environmentKept: kept,
+  });
   const sent = [key, { ...region, value: "us" }, { name: "NEW", value: "x", sensitive: false }];
-  expect(environmentChange([key, region], [key, region], sent)).toEqual([
-    { name: "NEW", remove: true },
-    region,
-  ]);
+  expect(environmentChange([key, region], [key, region], sent)).toEqual({
+    environment: [{ name: "NEW", remove: true }, region],
+    environmentKept: kept,
+  });
+});
+
+/** The variables stored once the editor's rows were saved over `stored`. */
+const saved = (
+  stored: ReadonlyArray<typeof key | typeof region>,
+  rows: ReadonlyArray<EnvironmentDraftRow>,
+) => {
+  const driver = ProviderDriverKind.make("claudeAgent");
+  const instanceId = ProviderInstanceId.make("claude_work");
+  const settings: ServerSettings = {
+    ...DEFAULT_SERVER_SETTINGS,
+    providerInstances: { [instanceId]: { driver, environment: stored } },
+  };
+  const published = environmentToPublish(rows);
+  const change = published === null ? null : environmentChange(published, stored);
+  if (change === null) return stored;
+  const write = { providerInstance: { kind: "change", instanceId, driver, change } } as const;
+  return Result.getOrThrow(applyServerSettingsWrite(settings, write)).providerInstances[instanceId]
+    ?.environment;
+};
+
+// witness: apps/web/src/components/settings/providerEnvironment.logic.ts | if (sharedEnvironmentName(rows, elsewhere) !== null) return null; →
+it("TI-ENVSECRETKEPT: A stored secret stays through every edit of another variable, also one given the secret's own name; breaks: naming a new variable like a provider's key deletes the key at once", () => {
+  const secret = { id: "a", ...key };
+  const plain = { id: "b", ...region };
+  const added = { id: "c", name: "", value: "", sensitive: true };
+  const stored = [key, region];
+  for (const rows of [
+    [secret, plain, editedRow(added, { name: "MODE" })],
+    [secret, editedRow(plain, { name: "ZONE" })],
+    [secret],
+    [plain, secret],
+    [secret, plain, editedRow(added, { name: "API_KEY" })],
+    [secret, editedRow(plain, { name: "API_KEY" })],
+  ]) {
+    expect(saved(stored, rows)).toContainEqual(key);
+  }
+  expect(environmentToPublish([editedRow(added, { name: "API_KEY" })], ["API_KEY"])).toBeNull();
+});
+
+// witness: apps/web/src/components/settings/providerInstanceChange.logic.ts | if (environment.length === 0 && !kept.some((name) => sharedNames.has(name))) return null; → if (environment.length === 0) return null;
+it("TI-ENVTWINS: Of a stored secret and a plain variable of one name, removing either leaves the other alone; breaks: the removed one comes back or takes the secret with it", () => {
+  const twin = { ...region, name: "API_KEY" };
+  expect(saved([key, twin], [{ id: "a", ...key }])).toEqual([key]);
+  expect(saved([twin, key], [{ id: "a", ...key }])).toEqual([key]);
+  expect(saved([key, twin], [{ id: "b", ...twin }])).toEqual([twin]);
 });
 
 // witness: apps/web/src/components/settings/providerInstanceChange.logic.ts | .map((key) => [key, after[key] ?? null]), → .map((key) => [key, after[key]]),

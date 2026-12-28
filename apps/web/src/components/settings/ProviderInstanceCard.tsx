@@ -45,12 +45,13 @@ import { ProviderModelsSection } from "./ProviderModelsSection";
 import { ProviderInstanceIcon, providerInstanceInitials } from "../chat/ProviderInstanceIcon";
 import { ProviderAccentColorPicker } from "./ProviderAccentColorPicker";
 import { RedactedSensitiveText } from "./RedactedSensitiveText";
-import { environmentShownBesideKeys } from "./openCodeKeys.logic";
+import { environmentBesideKeys } from "./openCodeKeys.logic";
 import {
   editedRow,
   environmentRowBlocksPublish,
   environmentToPublish,
   type EnvironmentDraftRow,
+  sharedEnvironmentName,
 } from "./providerEnvironment.logic";
 import {
   type AgentChange,
@@ -169,12 +170,16 @@ function ProviderAuthEmail(props: { readonly email: string | undefined }) {
 
 function ProviderEnvironmentSection(props: {
   readonly environment: ReadonlyArray<ProviderInstanceEnvironmentVariable>;
-  readonly onChange: (change: NonNullable<AgentChange["environment"]>) => void;
+  /** Names the instance holds a key under that these rows leave out. */
+  readonly keyNames: ReadonlyArray<string>;
+  readonly onChange: (change: AgentChange) => void;
 }) {
   const [rows, setRows] = useState<ReadonlyArray<EnvironmentDraftRow>>(() =>
     toEnvironmentDraftRows(props.environment, []),
   );
+  const shared = sharedEnvironmentName(rows, props.keyNames);
   const previousEnvironmentRef = useRef(props.environment);
+  const previousKeyNamesRef = useRef(props.keyNames);
   const lastPublishedEnvironmentRef = useRef<
     ReadonlyArray<ProviderInstanceEnvironmentVariable> | undefined
   >(undefined);
@@ -184,6 +189,12 @@ function ProviderEnvironmentSection(props: {
     const lastPublishedEnvironment = lastPublishedEnvironmentRef.current;
     previousEnvironmentRef.current = props.environment;
     lastPublishedEnvironmentRef.current = undefined;
+    // A key saved from a row here has its own line from now on, so its row goes.
+    const arrived = props.keyNames.filter((name) => !previousKeyNamesRef.current.includes(name));
+    previousKeyNamesRef.current = props.keyNames;
+    if (arrived.length > 0) {
+      setRows((previousRows) => previousRows.filter((row) => !arrived.includes(row.name)));
+    }
     if (
       previousEnvironment === props.environment ||
       providerEnvironmentsEqual(previousEnvironment, props.environment) ||
@@ -193,10 +204,10 @@ function ProviderEnvironmentSection(props: {
       return;
     }
     setRows((previousRows) => toEnvironmentDraftRows(props.environment, previousRows));
-  }, [props.environment]);
+  }, [props.environment, props.keyNames]);
 
   const publishRows = (nextRows: ReadonlyArray<EnvironmentDraftRow>) => {
-    const published = environmentToPublish(nextRows);
+    const published = environmentToPublish(nextRows, props.keyNames);
     if (published === null) return;
     const change = environmentChange(
       published,
@@ -204,7 +215,7 @@ function ProviderEnvironmentSection(props: {
       lastPublishedEnvironmentRef.current,
     );
     lastPublishedEnvironmentRef.current = published;
-    if (change.length > 0) props.onChange(change);
+    if (change !== null) props.onChange(change);
   };
 
   const updateVariable = (id: string, patch: Partial<Omit<EnvironmentDraftRow, "id">>) => {
@@ -270,7 +281,11 @@ function ProviderEnvironmentSection(props: {
                       placeholder="VARIABLE_NAME"
                       spellCheck={false}
                       aria-label={`Environment variable name ${index + 1}`}
-                      aria-invalid={environmentRowBlocksPublish(variable) || undefined}
+                      aria-invalid={
+                        environmentRowBlocksPublish(variable) ||
+                        variable.name === shared?.name ||
+                        undefined
+                      }
                     />
                   </TableCell>
                   <TableCell>
@@ -327,6 +342,13 @@ function ProviderEnvironmentSection(props: {
             </TableBody>
           </Table>
         </Card>
+      )}
+      {shared === null ? null : (
+        <Text render={<p />} role="alert" variant="error">
+          {shared.elsewhere
+            ? `${shared.name} is already set for this coding agent. Use another name to save.`
+            : `${shared.name} is listed twice. Rename or remove one to save.`}
+        </Text>
       )}
       <Text variant="note">
         Sensitive values are stored separately and are not returned to the app after saving.
@@ -465,6 +487,7 @@ export function ProviderInstanceCard({
     : null;
   const visibleTab = driverOption === undefined ? "configuration" : activeTab;
 
+  const environment = environmentBesideKeys(instance);
   const customModels = readConfigCustomModels(instance.config);
   // Server-returned models may lag behind settings writes. Treat probe
   // models as the source for built-ins only; custom rows come directly
@@ -796,8 +819,9 @@ export function ProviderInstanceCard({
 
           <div>
             <ProviderEnvironmentSection
-              environment={environmentShownBesideKeys(instance)}
-              onChange={(environment) => onChange({ environment })}
+              environment={environment.shown}
+              keyNames={environment.keyNames}
+              onChange={onChange}
             />
           </div>
 
