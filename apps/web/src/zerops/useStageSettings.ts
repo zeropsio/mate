@@ -8,7 +8,12 @@ import { zeropsErrorMessage } from "@t3tools/client-runtime/zerops/errors";
 import { useCallback, useMemo, useState } from "react";
 
 import { useCompactProjectFlows } from "./projectFlows";
-import type { StageAsked, StageRecord, StageWriteTrouble } from "./stage.logic";
+import {
+  stageTroubleSaid,
+  type StageAsked,
+  type StageRecord,
+  type StageWriteTrouble,
+} from "./stage.logic";
 
 import { captureAccountLifetime } from "./accountLifetime";
 import { useAccountOperations } from "./accountOperations";
@@ -20,11 +25,12 @@ export interface StageSettingsWrites {
   readonly saveRule: (value: HqFollowValue | null) => void;
   /** Which write is on its way. */
   readonly saving: "source" | "rule" | null;
-  /** What the last write came to, where HQ did not say it took it (`stageTroubleSaid`). */
-  readonly trouble: StageWriteTrouble | null;
+  /** The last write's trouble in words, until the Stage shows what it asked for. */
+  readonly trouble: string | null;
 }
 
-export function useStageSettings(appId: string, environment: string): StageSettingsWrites {
+export function useStageSettings(appId: string, stage: StageRecord): StageSettingsWrites {
+  const { environment } = stage;
   const operations = useAccountOperations();
   const { orgId } = useAccountData();
   const [saving, setSaving] = useState<StageSettingsWrites["saving"]>(null);
@@ -64,7 +70,7 @@ export function useStageSettings(appId: string, environment: string): StageSetti
     },
     [appId, environment, send],
   );
-  return { saveSource, saveRule, saving, trouble };
+  return { saveSource, saveRule, saving, trouble: stageTroubleSaid(trouble, stage) };
 }
 
 /**

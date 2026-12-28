@@ -11,7 +11,6 @@ import { Text } from "~/components/ui/text";
 import {
   branchProblem,
   stageRuleChoices,
-  stageTroubleSaid,
   sourceNameOf,
   type StageRecord,
   type StageRule,
@@ -30,10 +29,9 @@ export function StageBuildSettings({
   /** The Stage's name, its Update's. */
   readonly name: string;
 }) {
-  const writes = useStageSettings(appId, stage.environment);
+  const writes = useStageSettings(appId, stage);
   // Typed anew from what HQ holds whenever HQ's source changes.
   const held = stage.source.kind === "branch" ? stage.source.branch : null;
-  const trouble = stageTroubleSaid(writes.trouble, stage);
   return (
     <Section
       data-stage-settings=""
@@ -52,9 +50,9 @@ export function StageBuildSettings({
         rules={stageRuleChoices(undefined)}
         source={sourceNameOf(stage.source)}
       />
-      {trouble === null ? null : (
+      {writes.trouble === null ? null : (
         <Text render={<p />} role="alert" variant="note">
-          {trouble}
+          {writes.trouble}
         </Text>
       )}
     </Section>
