@@ -761,7 +761,19 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       const copy = record.copies?.[conversation];
       if (copy === undefined) return;
       const held = yield* readFolder(copyFolderOf(conversation, name));
-      if (held === null) return;
+      // A copy gone as a whole (its folder, or every file it held: a lost folder, a rebuilt
+      // container, rm -rf) took nothing of anybody's: it is made again from the design.
+      const known = Object.keys(copy.files);
+      if (
+        held === null ||
+        (known.length > 0 && known.every((file) => !held.files.has(file) && !held.unread.has(file)))
+      ) {
+        if (yield* putIn(name, conversation)) {
+          const again = yield* readFolder(copyFolderOf(conversation, name));
+          if (again !== null) copyWatches.add(again.folders);
+        }
+        return;
+      }
       copyWatches.add(held.folders);
       const shared = yield* readFolder(folderOf(name));
       for (const [file, id] of held.files) {
