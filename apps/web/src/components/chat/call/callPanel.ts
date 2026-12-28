@@ -1,7 +1,12 @@
 /** The side panel as a call may open it: each page and version by the presses the panel itself has. */
 import type { AppAddress, VersionsFrom } from "@t3tools/client-runtime/data/projections/place";
 import { copyFollowOf, mateMainPreviewOf } from "@t3tools/client-runtime/data/projections/work";
-import { lastChangeLeftIn } from "@t3tools/client-runtime/zerops/model";
+import {
+  lastChangeWorkedOn,
+  type WorkCopy,
+  type WorkedChanges,
+} from "@t3tools/client-runtime/zerops/model";
+import { isActiveChange } from "@t3tools/shared/hqChanges";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { createContext, useMemo } from "react";
 
@@ -24,11 +29,13 @@ export interface PanelBeside {
   readonly addresses: ReadonlyArray<AppAddress>;
   readonly read: AppAddressesRead;
   readonly from: VersionsFrom;
-  readonly making: ReadonlyArray<number>;
+  readonly copies: ReadonlyArray<WorkCopy>;
   readonly changes: ShowNow["changes"];
   readonly working: boolean;
-  /** What the conversation's runs did, read at the press for the change left last. */
-  readonly entries: Parameters<typeof lastChangeLeftIn>[0];
+  readonly runningTurnId: string | null;
+  /** What the conversation's runs did, read at the press for the change worked on last. */
+  readonly entries: WorkedChanges["entries"];
+  readonly steps: WorkedChanges["steps"];
   readonly appId: string | undefined;
   readonly mates: ZeropsMateDirectory;
   readonly covers: ShowNow["covers"];
@@ -61,11 +68,21 @@ export function useCallPanel(beside: PanelBeside): CallPanel {
             }),
           )
           .sites?.changed.find(({ address }) => address !== undefined)?.address?.url;
+  const worked = () =>
+    lastChangeWorkedOn({
+      ...beside,
+      changes: (beside.changes ?? [])
+        .filter((each) => from.kind === "conversation" && each.mateProjectId === from.mateProjectId)
+        .toSorted(
+          (one, other) => Number(isActiveChange(other.state)) - Number(isActiveChange(one.state)),
+        ),
+    });
   const show = (what: string, which: string | null): ShowAnswer => {
     if (thread === null) return { shown: false, why: "that page is not offered here" };
     const { opens, answer } = planShow(what, which, {
       ...beside,
-      left: lastChangeLeftIn(beside.entries),
+      making: beside.copies.flatMap(({ held, change }) => (held ? [change] : [])),
+      worked: worked(),
       follow,
       mergedDoor,
       mateName: (projectId) =>

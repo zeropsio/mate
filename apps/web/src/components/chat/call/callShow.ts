@@ -49,6 +49,7 @@ export interface PanelPage {
 export type ShowChange = Parameters<typeof changeEnding>[0] &
   Parameters<typeof previewCheckRuns>[0] & {
     readonly number: number;
+    readonly branch?: string;
     readonly title: string;
     readonly mateProjectId: string;
     readonly updatedAt: string;
@@ -66,8 +67,8 @@ export interface ShowNow {
   readonly working: boolean;
   /** The application's changes; `undefined` while unread. */
   readonly changes: ReadonlyArray<ShowChange> | undefined;
-  /** The change this conversation left last. */
-  readonly left: number | undefined;
+  /** The change this conversation worked on last, whichever conversation holds it. */
+  readonly worked: number | undefined;
   /** Where a browser on that change goes (`copyFollowOf`); `undefined` while unread. */
   readonly follow: (number: number) => CopyFollow | undefined;
   /** Where this Mate's merged app opens: the part no other part calls. */
@@ -257,12 +258,12 @@ function showVersion(now: ShowNow, which: string | null): ShowPlan {
   if (unread && now.read === "reading") return refused("the versions are still being read");
   if (which !== null)
     return unread ? refused("no versions can be read for this Mate") : showNamed(now, which, own);
-  const made = own.find((each) => now.making.includes(each.number) && isOpen(each));
-  if (made !== undefined) return showChange(now, made, own);
-  const left = own.find(({ number }) => number === now.left);
-  const ending = left && changeEnding(left);
-  if (left !== undefined && ending !== "ended" && !(now.working && ending === "merged"))
-    return showChange(now, left, own);
+  const worked = own.find(({ number }) => number === now.worked);
+  if (worked !== undefined && isOpen(worked)) return showChange(now, worked, own);
+  const held = own.find((each) => now.making.includes(each.number) && isOpen(each));
+  if (held !== undefined) return showChange(now, held, own);
+  if (worked !== undefined && changeEnding(worked) === "merged" && !now.working)
+    return showChange(now, worked, own);
   if (now.working && !unread)
     return refused(
       "the work has only begun, and no version of it runs yet; the merged app or Stage opens when asked for",

@@ -46,9 +46,11 @@ export {
   draftsLeftByTurn,
   changesLeftIn,
   handedChangeOfCall,
-  lastChangeLeftIn,
+  lastChangeWorkedOn,
   takenDraftOfCall,
   type LeftDraft,
+  type WorkCopy,
+  type WorkedChanges,
 } from "./handedChange.ts";
 export type {
   ChangeRefusal,

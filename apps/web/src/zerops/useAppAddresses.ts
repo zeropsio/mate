@@ -12,6 +12,7 @@ import {
   type MateAddressFacts,
 } from "@t3tools/client-runtime/data";
 import type { VersionsFrom } from "@t3tools/client-runtime/data/projections/place";
+import type { WorkCopy } from "@t3tools/client-runtime/zerops/model";
 import type { GroupFlow } from "@t3tools/client-runtime/zerops";
 import { crewCopyAddresses } from "@t3tools/client-runtime/zerops";
 import { isZcpService } from "@t3tools/client-runtime/zerops/containerAddress";
@@ -279,17 +280,20 @@ export function useAppAddresses(
           },
         }),
   });
-  /** The changes the conversation holds a Draft of, whether it runs or sleeps. */
-  const making = useMemo<ReadonlyArray<number>>(
+  /** Its Mate's copies that hold a change, whether their Drafts run or sleep. */
+  const workCopies = useMemo<ReadonlyArray<WorkCopy>>(
     () =>
       source === undefined
         ? []
         : (inventory[source.mateProjectId]?.work.lines ?? []).flatMap((line) =>
-            line.kind !== "helper" &&
-            line.kind !== "crew-copy" &&
-            line.holder?.conversationId === source.conversationId &&
-            line.change !== undefined
-              ? [line.change]
+            line.kind !== "helper" && line.kind !== "crew-copy" && line.change !== undefined
+              ? [
+                  {
+                    name: line.path?.split("/").findLast(Boolean) ?? line.alias ?? line.host,
+                    change: line.change,
+                    held: line.holder?.conversationId === source.conversationId,
+                  },
+                ]
               : [],
           ),
     [inventory, source],
@@ -300,20 +304,22 @@ export function useAppAddresses(
     const own = addresses.filter((row) => row.mate?.projectId === mateProjectId && row.open);
     const draftKey = own.find(
       ({ kind, change }) =>
-        kind === "draft" && change !== undefined && making.includes(change.number),
+        kind === "draft" &&
+        change !== undefined &&
+        workCopies.some((copy) => copy.held && copy.change === change.number),
     )?.key;
     return {
       kind: "conversation",
       mateProjectId,
       ...(draftKey === undefined ? {} : { draftKey }),
     };
-  }, [addresses, making, source]);
+  }, [addresses, source, workCopies]);
   return {
     groupName,
     addresses,
     read,
     from,
-    making,
+    workCopies,
     changes: standing.history,
     browserAddresses,
     placeVersions,

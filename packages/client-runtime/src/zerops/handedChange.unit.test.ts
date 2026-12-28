@@ -4,7 +4,7 @@ import {
   changeRefusalNotice,
   changesLeftIn,
   handedChangeOfCall,
-  lastChangeLeftIn,
+  lastChangeWorkedOn,
   refusedChangeOfCall,
   takenDraftOfCall,
 } from "./model/handedChange.ts";
@@ -106,14 +106,49 @@ it("ZV219: A conversation's own changes are each one its runs pushed or a finish
   ).toBe(0);
 });
 
-// witness: packages/client-runtime/src/zerops/model/handedChange.ts | of entries.toReversed() → of entries
-it("ZV-LASTLEFT: The change a conversation left last is the one its latest push or handover names, also when another was first left after it; breaks: a call opens an older version than the one just handed over", () => {
-  const left = [7, 9, 7].map((number, at) =>
-    callEntry(`${at}`, "open-change", "completed", answer(number, `app-1/${number}`)),
-  );
-  expect(lastChangeLeftIn(left)).toBe(7);
-  expect(lastChangeLeftIn(left.slice(0, 2))).toBe(9);
-  expect(lastChangeLeftIn([])).toBeUndefined();
+// witness: packages/client-runtime/src/zerops/model/handedChange.ts | if (pushed !== undefined) return pushed.number; →
+it("ZV-LASTWORKED: The change a conversation worked on last is the one its latest push, handover, commit or edit was for, by zcp's call or by its shell, also one another conversation holds; reading in a copy is no work, and a copy given back tells nothing of an ended turn; breaks: a call opens the version merely held, not the one just worked on", () => {
+  const handed = (number: number, minute: number) => ({
+    ...callEntry(`${minute}`, "open-change", "completed", answer(number, `app-1/${number}`)),
+    anchorAt: `2026-11-27T22:${minute}:00.000Z`,
+  });
+  const step = (minute: number, over: object) => ({
+    createdAt: `2026-11-27T22:${minute}:00.000Z`,
+    turnId: "turn-2",
+    ...over,
+  });
+  const last = (over: Partial<Parameters<typeof lastChangeWorkedOn>[0]>) =>
+    lastChangeWorkedOn({
+      entries: [handed(14, 31)],
+      steps: [],
+      runningTurnId: null,
+      copies: [
+        { name: "apppool-1", change: 2, held: false },
+        { name: "webpool-2", change: 14, held: true },
+      ],
+      changes: [
+        { number: 14, branch: "page" },
+        { number: 2, branch: "weather" },
+      ],
+      ...over,
+    });
+  expect(last({ entries: [] })).toBeUndefined();
+  expect(last({ entries: [handed(7, 31), handed(9, 32), handed(7, 33)] })).toBe(7);
+  // Another conversation's Draft continued here: its branch pushed by the shell.
+  const pushed = step(40, {
+    command: 'zcp git apppool-1 commit -m "Add; cities" && zcp git apppool-1 push origin weather',
+  });
+  expect(last({ steps: [pushed] })).toBe(2);
+  expect(last({ steps: [pushed], entries: [handed(14, 41)] })).toBe(14);
+  expect(last({ steps: [step(40, { command: "git push origin HEAD:weather" })] })).toBe(2);
+  // Edited and not pushed yet, while its turn runs and after it.
+  const edited = step(40, { changedFiles: ["/var/www/apppool-1/public/index.html"] });
+  expect(last({ steps: [edited], runningTurnId: "turn-2" })).toBe(2);
+  expect(last({ steps: [edited], runningTurnId: "turn-3" })).toBe(14);
+  const own = step(42, { changedFiles: ["/var/www/webpool-2/index.html"] });
+  expect(last({ steps: [pushed, own] })).toBe(14);
+  const read = step(40, { command: "cd /var/www/apppool-1 && zcp git apppool-1 log weather" });
+  expect(last({ steps: [read], runningTurnId: "turn-2" })).toBe(14);
 });
 
 // witness: packages/client-runtime/src/zerops/model/handedChange.ts | if (call.status !== "failed" || !isDraftHandoverCall(call.toolName, call.input)) return undefined; → if (!isDraftHandoverCall(call.toolName, call.input)) return undefined;

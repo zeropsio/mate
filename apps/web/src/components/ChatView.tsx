@@ -2999,7 +2999,7 @@ function ConversationView(props: ChatViewProps) {
     read: appAddressesRead,
     from: appAddressesFrom,
     changes: appChanges,
-    making,
+    workCopies,
   } = useConversationAddresses(activeThreadRef);
   const designAppService = useMemo(
     () => soleAppService(appAddresses, appAddressesFrom),
@@ -5656,9 +5656,11 @@ function ConversationView(props: ChatViewProps) {
     addresses: browserAddresses,
     read: appAddressesRead,
     from: appAddressesFrom,
-    making,
+    copies: workCopies,
     changes: appChanges,
     working: isWorking,
+    runningTurnId: activeRunningTurnId,
+    steps: workLogEntries,
     entries: zeropsThreadModel.entries,
     appId: viewGroupId,
     mates: zeropsMates,
