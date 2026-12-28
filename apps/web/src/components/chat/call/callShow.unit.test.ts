@@ -87,7 +87,7 @@ const opened = ({ opens }: ReturnType<typeof planShow>) =>
 
 describe("what a call shows beside the conversation", () => {
   // witness: apps/web/src/components/chat/call/callShow.ts | if (made !== undefined) return showChange(now, made, own); →
-  it("VCH-SHOWN: Asked for the version being made, the call opens the one this conversation holds, else the one it left last unless that was closed, else what the browser opens on first, and says which, never Stage for a work only begun; breaks: they are shown another version than the one being worked on", () => {
+  it("VSH-SHOWN: Asked for the version being made, the call opens the one this conversation holds, else the one it left last unless that was closed, else what the browser opens on first, and says which, never Stage for a work only begun; breaks: they are shown another version than the one being worked on", () => {
     const stage = address("stage", "stage.example", { frontDoor: true });
     const merged = [change(1, "Zelené tlačítko", { state: "merged" })];
     const table: ReadonlyArray<readonly [Partial<ShowNow>, string | number | null, string]> = [
@@ -124,7 +124,7 @@ describe("what a call shows beside the conversation", () => {
   });
 
   // witness: apps/web/src/components/chat/call/callShow.ts | if (fit?.length === 1) return → if (fit !== undefined) return
-  it("VCH-SHOWNAMED: A version is opened by its number or by words that stand in one title alone, whatever their case and accents; with none or several nothing opens and the call is told which there are, and another Mate's is said to be that Mate's; breaks: a guess is opened as the one they named", () => {
+  it("VSH-SHOWNAMED: A version is opened by its number or by words that stand in one title alone, whatever their case and accents; with none or several nothing opens and the call is told which there are, and another Mate's is said to be that Mate's; breaks: a guess is opened as the one they named", () => {
     const table: ReadonlyArray<readonly [string, number | null, unknown]> = [
       ["2", 2, { shown: true }],
       ["#2", 2, { shown: true }],
@@ -163,7 +163,7 @@ describe("what a call shows beside the conversation", () => {
   });
 
   // witness: apps/web/src/components/chat/call/callShow.ts | ...(view.kind === "asleep" ? { wakes: target.url } : {}), →
-  it("VCH-SHOWNOTE: The call says of a version what the browser shows of it: where it runs, that it is checked, failed or not read, that a sleeping one is woken, and that on a narrow window it covers the conversation; breaks: an empty page is announced as the version", () => {
+  it("VSH-SHOWNOTE: The call says of a version what the browser shows of it: where it runs, that it is checked, failed or not read, that a sleeping one is woken, and that on a narrow window it covers the conversation; breaks: an empty page is announced as the version", () => {
     const noted = (over: Partial<ShowNow>, which = "3") => {
       const { answer } = planShow("change", which, now(over));
       return answer.shown ? answer.note : answer.why;
@@ -195,7 +195,7 @@ describe("what a call shows beside the conversation", () => {
   });
 
   // witness: apps/web/src/components/chat/call/callShow.ts | there.find(({ frontDoor }) => frontDoor === true) ?? there[0] → there[0]
-  it("VCH-SHOWPLACE: The merged app, Stage and Production open at the address people open there, Production only as a link; breaks: the API's address is shown for the app, or Production is framed", () => {
+  it("VSH-SHOWPLACE: The merged app, Stage and Production open at the address people open there, Production only as a link; breaks: the API's address is shown for the app, or Production is framed", () => {
     const addresses = [
       address("stage", "api.stage.example"),
       address("stage", "stage.example", { frontDoor: true }),
@@ -213,7 +213,7 @@ describe("what a call shows beside the conversation", () => {
   });
 
   // witness: apps/web/src/components/chat/call/callShow.ts | if (!page.available) return refused(page.unavailableHint); →
-  it("VCH-SHOWPAGE: Of the panel a call can open only the pages its own menu lists for this person, never the terminal, and one that cannot open now says the menu's reason; breaks: a page the person may not see opens by voice", () => {
+  it("VSH-SHOWPAGE: Of the panel a call can open only the pages its own menu lists for this person, never the terminal, and one that cannot open now says the menu's reason; breaks: a page the person may not see opens by voice", () => {
     expect(planShow("vault", null, now())).toEqual({
       opens: { kind: "page", page: "vault" },
       answer: { shown: true, now: "Vault" },

@@ -189,7 +189,7 @@ describe("a call's line", () => {
     over.thinks();
     const end = over.channel.close();
     over.calls("show", { what: "vault", which: null }, "s");
-    await over.pass(7100);
+    await over.pass(10_100);
     await end;
     expect(shown).toHaveLength(1);
     expect(over.results()).toEqual([{ shown: false, why: "the call is over" }]);

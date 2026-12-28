@@ -211,10 +211,24 @@ function followedView(
     number: copy.number,
     where,
   });
-  if (follow.kind !== "runs") return away(follow.kind);
+  if (follow.kind !== "runs") {
+    // HQ's runs may lack a copy the Mate itself reports: its address then names the change.
+    const held =
+      follow.kind === "gone"
+        ? addresses.find(
+            ({ kind, open, change }) => kind === "draft" && open && change?.number === copy.number,
+          )
+        : undefined;
+    return held === undefined
+      ? away(follow.kind)
+      : { kind: "target", target: held, followed: true };
+  }
   const address = addressAtUrl(addresses, follow.url);
   if (address === undefined && read === "reading") return { kind: "reading" };
   if (address === undefined || !framedPlace(address.place)) return away("gone");
+  // A dev copy no Draft holds stays so until one takes it, which need not be this one.
+  if (address.kind === "dev" && address.change === undefined && read === "ready")
+    return away("gone");
   // The lease can change before HQ updates its runs. After a merge, main has no change number.
   if (address.kind !== "main" && address.change?.number !== copy.number) return { kind: "reading" };
   const view = addressView(address);
