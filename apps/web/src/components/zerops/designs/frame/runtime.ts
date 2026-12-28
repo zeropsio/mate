@@ -11,6 +11,7 @@
 import { deviceHeight } from "@t3tools/shared/design/format";
 import { choosesWhole } from "./fieldChoice";
 import { heardWords } from "./heardWords";
+import { newIn } from "./newIn";
 import * as pictures from "./pictures";
 import { FRAME_PROTOCOL } from "./protocol";
 
@@ -115,6 +116,7 @@ function frameRuntime(
   heardOver: typeof heardWords,
   deviceHeightOf: typeof deviceHeight,
   wholeChosen: typeof choosesWhole,
+  drawnAnew: typeof newIn,
 ) {
   const own = document.currentScript;
   // Every message says which version of the screen's text the page was when it was sent.
@@ -1397,10 +1399,16 @@ function frameRuntime(
       return false;
     };
     const plans: WalkPlan[] = [];
-    for (const element of log.added) {
-      if (inAdded(element) || !(element instanceof HTMLElement || element instanceof SVGElement)) {
-        continue;
-      }
+    // What stood and did not change never goes: an element moved in, or made again as one that
+    // went, comes at once; only what is new in it is drawn in.
+    const { fresh, remade } = drawnAnew(
+      log.added.filter((element) => !inAdded(element)),
+      log.gone,
+      (element) => before.has(element),
+    );
+    if (remade.size > 0) log.gone = log.gone.filter((element) => !remade.has(element));
+    for (const element of fresh) {
+      if (!(element instanceof HTMLElement || element instanceof SVGElement)) continue;
       const box = boxOf([element]);
       if (box) plans.push({ kind: "add", element, box, weight: 1, at: 0, span: 0 });
     }
@@ -3930,4 +3938,4 @@ function frameRuntime(
 }
 
 /** The runtime as a page's script. */
-export const FRAME_RUNTIME = `(${frameRuntime.toString()})(${JSON.stringify(FRAME_PROTOCOL)}, ${JSON.stringify(LOOK_PROPERTIES)}, ${pictures.picturesFirst.toString()}, ${pictures.classLook.toString()}, ${heardWords.toString()}, ${deviceHeight.toString()}, ${choosesWhole.toString()});`;
+export const FRAME_RUNTIME = `(${frameRuntime.toString()})(${JSON.stringify(FRAME_PROTOCOL)}, ${JSON.stringify(LOOK_PROPERTIES)}, ${pictures.picturesFirst.toString()}, ${pictures.classLook.toString()}, ${heardWords.toString()}, ${deviceHeight.toString()}, ${choosesWhole.toString()}, ${newIn.toString()});`;
