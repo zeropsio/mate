@@ -381,25 +381,25 @@ export function ProviderInstanceCard({
 
   const updateDisplayName = (value: string) => {
     const trimmed = value.trim();
-    void onChange({ displayName: trimmed.length > 0 ? trimmed : null });
+    onChange({ displayName: trimmed.length > 0 ? trimmed : null });
   };
 
   const updateEnabled = (value: boolean) => {
-    void onChange({ enabled: value });
+    onChange({ enabled: value });
   };
 
   const updateAccentColor = (value: string) => {
-    void onChange({ accentColor: normalizeProviderAccentColor(value) ?? null });
+    onChange({ accentColor: normalizeProviderAccentColor(value) ?? null });
   };
 
   const updateConfig = (nextConfig: Record<string, unknown> | undefined) => {
     const config = configChange(instance.config, nextConfig);
-    if (Object.keys(config).length > 0) void onChange({ config });
+    if (Object.keys(config).length > 0) onChange({ config });
   };
 
   const updateCustomModels = (next: ReadonlyArray<CustomModelDefinition>) => {
     const changed = customModelsChange(customModels, next);
-    if (changed.length > 0) void onChange({ customModels: changed });
+    if (changed.length > 0) onChange({ customModels: changed });
   };
 
   const titleIconNode = driverKind ? (

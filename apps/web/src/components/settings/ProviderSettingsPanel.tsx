@@ -546,10 +546,8 @@ function EnvironmentProviderSettingsBody({
 
   const editProviderInstance = async (edit: AgentEdit, failed: string) => {
     const result = await editSettings({ providerInstance: edit });
-    if (result._tag !== "Failure") return true;
-    if (isAtomCommandInterrupted(result)) return false;
+    if (result._tag !== "Failure" || isAtomCommandInterrupted(result)) return;
     editFailed(failed, failureWords(squashAtomCommandFailure(result), "Try again."));
-    return false;
   };
 
   const changeProviderInstance = ({ instanceId, driver }: InstanceRow, change: AgentChange) =>
@@ -634,10 +632,10 @@ function EnvironmentProviderSettingsBody({
       favorite.provider === row.instanceId ? Result.succeed(favorite.model) : Result.failVoid,
     );
     const resetLabel = driverOption?.label ?? String(row.driver);
-    const removeProviderInstance = async (failed: string) => {
+    const removeProviderInstance = (failed: string) => {
       // Dropped at the press: a save still under way then brings nothing typed back after it.
       dropEnvironmentEditor(variablesOf(row).key);
-      await editProviderInstance(
+      void editProviderInstance(
         { kind: "remove", instanceId: row.instanceId, driver: row.driver },
         failed,
       );
@@ -665,7 +663,7 @@ function EnvironmentProviderSettingsBody({
         variables={variablesOf(row)}
         onDelete={
           mode === "editor" && !row.isDefault
-            ? () => void removeProviderInstance("Could not delete the coding agent")
+            ? () => removeProviderInstance("Could not delete the coding agent")
             : undefined
         }
         headerAction={
@@ -673,7 +671,7 @@ function EnvironmentProviderSettingsBody({
             <SettingResetButton
               label={`${resetLabel} provider settings`}
               whole
-              onClick={() => void removeProviderInstance("Could not reset the coding agent")}
+              onClick={() => removeProviderInstance("Could not reset the coding agent")}
             />
           ) : null
         }

@@ -116,6 +116,14 @@ it("TI-ENVTWINS: Of a stored secret and a plain variable of one name, removing e
   expect(saved([key, twin], [{ id: "a", ...key }])).toEqual([key]);
   expect(saved([twin, key], [{ id: "a", ...key }])).toEqual([key]);
   expect(written([key, twin], secretChange("API_KEY", null, [key, twin]))).toEqual([twin]);
+  const other = { ...key, name: "TOKEN" };
+  for (const pair of [
+    [key, twin],
+    [twin, key],
+  ]) {
+    const stored = [...pair, other];
+    expect(written(stored, secretChange("TOKEN", null, stored))).toEqual(pair);
+  }
 });
 
 // witness: apps/web/src/components/settings/providerInstanceChange.logic.ts | .map((key) => [key, after[key] ?? null]), → .map((key) => [key, after[key]]),

@@ -19,6 +19,7 @@ import {
   editedRow,
   environmentRowBlocksPublish,
   environmentToPublish,
+  isPlainOrNew,
   type EnvironmentDraftRow,
   nextRowId,
   rowsAfterSave,
@@ -99,7 +100,7 @@ export type EnvironmentEditor = ReturnType<typeof makeEnvironmentEditor>;
 export function makeEnvironmentEditor(stored: StoredEnvironment, changed = () => {}) {
   let base = stored;
   let state: EditorState = { rows: storedRows(stored.shown), reason: null };
-  let saving = false;
+  let running: Save | null = null;
   /** Presses on stored secrets that wait for the save under way, one a secret. */
   let acts: ReadonlyArray<SecretAct> = [];
   /** The person's edits so far, and how many the last refused save of plain variables knew. */
@@ -123,7 +124,7 @@ export function makeEnvironmentEditor(stored: StoredEnvironment, changed = () =>
     return published === null ? null : environmentChange(published, base.shown);
   };
   const unsaved = () =>
-    saving ||
+    running !== null ||
     state.rows.some((row) => row.secret !== undefined || asksValue(row)) ||
     difference() !== null ||
     (rowsDiffer(state.rows, base.shown) &&
@@ -188,8 +189,7 @@ export function makeEnvironmentEditor(stored: StoredEnvironment, changed = () =>
       if (save !== null) return save;
     }
     const change = refusedAt === edits ? null : difference();
-    const sent = state.rows.filter((row) => row.valueRedacted !== true && row.secret === undefined);
-    return change === null ? null : { act: null, sent, change };
+    return change === null ? null : { act: null, sent: state.rows.filter(isPlainOrNew), change };
   };
   /** The save is stored. What was pressed since on a row it stored is an act on that secret. */
   const stood = ({ act, sent, change }: Save) => {
@@ -218,13 +218,13 @@ export function makeEnvironmentEditor(stored: StoredEnvironment, changed = () =>
   };
 
   const send = async (door: EnvironmentDoor) => {
-    if (saving) return;
+    if (running !== null) return;
     const started = round;
     let unanswered = 0;
     for (let save = nextSave(door); save !== null; save = nextSave(door)) {
       const { act, sent, change } = save;
       const knew = edits;
-      saving = true;
+      running = save;
       set({});
       const answer = await door.save(change);
       let read: StoredEnvironment | null = null;
@@ -242,7 +242,7 @@ export function makeEnvironmentEditor(stored: StoredEnvironment, changed = () =>
       const seen = arrivals;
       const newest = (said: StoredEnvironment) =>
         seen.some((arrived) => sameStored(arrived, said)) ? latest : said;
-      saving = false;
+      running = null;
       arrivals = [];
       if (answer.kind === "saved") {
         stood(save);
@@ -251,7 +251,8 @@ export function makeEnvironmentEditor(stored: StoredEnvironment, changed = () =>
       } else if (answer.kind === "refused") {
         settle(latest);
         const [row] = sent;
-        if (act !== null && row !== undefined) refuse(door, row, answer.reason);
+        if (act !== null && row !== undefined && state.rows.some(({ id }) => id === row.id))
+          refuse(door, row, answer.reason);
         else {
           if (act === null) refusedAt = knew;
           else giveBack(act.secret);
@@ -276,7 +277,7 @@ export function makeEnvironmentEditor(stored: StoredEnvironment, changed = () =>
   };
   /** The person's edit left these rows; what may be saved is sent. */
   const edited = (rows: ReadonlyArray<EnvironmentDraftRow>) => {
-    const told = saving && state.reason !== again ? state.reason : null;
+    const told = running !== null && state.reason !== again ? state.reason : null;
     edits += 1;
     again = null;
     set({ rows, reason: told });
@@ -298,11 +299,14 @@ export function makeEnvironmentEditor(stored: StoredEnvironment, changed = () =>
       if (row?.secret !== undefined) press(row.secret, row);
       return send(door);
     },
-    /** Removes a row. An edited secret's row is as stored again: only that one is removed. */
+    /**
+     * Removes a row. An edited secret's row is as stored again: only that one is removed. Once its
+     * edit is on its way the row goes, and what that save stores is removed after the answer.
+     */
     remove: (id: string, door: EnvironmentDoor) => {
       const row = state.rows.find((one) => one.id === id);
       const others = state.rows.filter((one) => one.id !== id);
-      if (row?.secret !== undefined) {
+      if (row?.secret !== undefined && !running?.sent.some((one) => one.id === id)) {
         const { secret } = row;
         acts = acts.filter((act) => act.secret !== secret);
         edited(withStoredSecret(state.rows, secret, base.shown) ?? others);
@@ -316,13 +320,13 @@ export function makeEnvironmentEditor(stored: StoredEnvironment, changed = () =>
     arrived: (next: StoredEnvironment) => {
       // The settings say the same again whenever anything else in them changes.
       if (sameStored(arrivals.at(-1) ?? base, next)) return;
-      if (saving) arrivals = [...arrivals, next];
+      if (running !== null) arrivals = [...arrivals, next];
       else settle(next);
     },
     /** Drops what is typed and not saved: the coding agent was reset or removed, or the account closed. */
     drop: () => {
       round += 1;
-      saving = false;
+      running = null;
       base = arrivals.at(-1) ?? base;
       arrivals = [];
       acts = [];

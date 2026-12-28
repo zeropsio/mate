@@ -37,6 +37,10 @@ export function editedRow(
 
 export const asksValue = (row: EnvironmentDraftRow) => row.valueAsked === true && row.value === "";
 
+/** Whether a row is a plain variable or a new name, and no longer asked for its value. */
+export const isPlainOrNew = (row: EnvironmentDraftRow) =>
+  row.valueRedacted !== true && row.secret === undefined && !asksValue(row);
+
 // A blank row is skipped; any other new row with a bad name holds back the plain variables.
 export function environmentRowBlocksPublish(row: EnvironmentDraftRow): boolean {
   if (asksValue(row)) return true;
@@ -46,17 +50,20 @@ export function environmentRowBlocksPublish(row: EnvironmentDraftRow): boolean {
 }
 
 /**
- * The first name two rows share, or a row shares with a variable set `elsewhere` on the page. A
- * value is stored by its name, so saving either row would take the other's.
+ * The first name two rows share, or a row shares with a variable set `elsewhere` on the page or
+ * with a stored secret whose new name is not saved. A value is stored by its name, so saving
+ * either row would take the other's.
  */
 export function sharedEnvironmentName(
   rows: ReadonlyArray<EnvironmentDraftRow>,
   elsewhere: ReadonlyArray<string> = [],
 ): { readonly name: string; readonly elsewhere: boolean } | null {
   const seen = new Set<string>();
+  const reserved = new Set(rows.map((row) => (row.name.trim() === row.secret ? "" : row.secret)));
   for (const row of rows) {
     const name = row.name.trim();
     if (name === "") continue;
+    if (reserved.has(name)) return { name, elsewhere: true };
     if (elsewhere.includes(name)) return { name, elsewhere: true };
     if (seen.has(name)) return { name, elsewhere: false };
     seen.add(name);
@@ -83,9 +90,7 @@ export function environmentToPublish(
   elsewhere: ReadonlyArray<string> = [],
 ): ReadonlyArray<Variable> | null {
   if (sharedEnvironmentName(rows, elsewhere) !== null) return null;
-  const open = rows.filter(
-    (row) => row.valueRedacted !== true && row.secret === undefined && !asksValue(row),
-  );
+  const open = rows.filter(isPlainOrNew);
   if (open.some(environmentRowBlocksPublish)) return null;
   return open
     .map(({ name, value, sensitive }) => ({ name: name.trim(), value, sensitive }))

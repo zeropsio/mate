@@ -82,6 +82,7 @@ export function secretChange(
   stored: ReadonlyArray<Variable>,
 ): EnvironmentChange {
   const twin = stored.find((variable) => variable.name === secret && !isStoredSecret(variable));
+  const plain = new Set(stored.filter((one) => !isStoredSecret(one)).map(({ name }) => name));
   const replaces = true as const;
   const gone =
     twin === undefined
@@ -95,6 +96,7 @@ export function secretChange(
   return {
     environment:
       value === null ? [gone] : value.name === secret ? [{ ...value, replaces }] : [gone, value],
-    environmentKept: secretNames(stored).filter((name) => name !== secret),
+    // Keeping a secret removes a plain variable of its name, which this press does not ask.
+    environmentKept: secretNames(stored).filter((name) => name !== secret && !plain.has(name)),
   };
 }
