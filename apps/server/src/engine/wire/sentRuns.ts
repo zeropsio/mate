@@ -17,10 +17,10 @@ import {
 } from "@t3tools/contracts";
 import { CLOSED_CARD_RESULT_TOOLS } from "@t3tools/client-runtime/zerops/model";
 import * as Effect from "effect/Effect";
-import * as SqlClient from "effect/sql/SqlClient";
 
+import { Transaction } from "../../persistence/Transaction.ts";
 import { builtShape } from "../store/builtShapes.ts";
-import { keepSentCards, keepSentRun, readSentRuns } from "../store/SentRuns.ts";
+import { SentRuns } from "../store/SentRuns.ts";
 import { bytesOf, factsItem, fitItem, fitRun } from "./budget.ts";
 import type { Records, WindowMembership } from "./records.ts";
 import { encodeSentItem, encodeSentRequest, encodeSentRun } from "./sentWindow.ts";
@@ -100,7 +100,8 @@ const readKeptCards = (json: string) => JSON.parse(json) as Cards;
 
 export const makeSentRuns = (records: Records) =>
   Effect.gen(function* () {
-    const sql = yield* SqlClient.SqlClient;
+    const sentRuns = yield* SentRuns;
+    const transaction = yield* Transaction;
 
     /** Encodes these runs of a conversation that ended, and keeps them. */
     const make = (conversation: ConversationId, runIds: ReadonlyArray<string>) =>
@@ -126,11 +127,11 @@ export const makeSentRuns = (records: Records) =>
                   sentRequest,
                 ),
               };
-              yield* keepSentRun(sql, run.id, SHAPE, written(finished));
+              yield* sentRuns.keepRun(run.id, SHAPE, written(finished));
               return finished;
             }),
         );
-      }).pipe(sql.withTransaction);
+      }).pipe(transaction.run);
 
     /**
      * What a finished run's closed card draws from, as `engine.readRun` reads it
@@ -182,7 +183,7 @@ export const makeSentRuns = (records: Records) =>
     ) =>
       Effect.gen(function* () {
         const runIds = groups.flatMap((group) => group.runs);
-        const kept = runIds.length === 0 ? [] : yield* readSentRuns(sql, runIds, SHAPE);
+        const kept = runIds.length === 0 ? [] : yield* sentRuns.kept(runIds, SHAPE);
         const runs = new Map<string, FinishedRun>();
         const keptCards = new Map<string, { readonly json: string; readonly bytes: number }>();
         for (const row of kept) {
@@ -237,9 +238,9 @@ export const makeSentRuns = (records: Records) =>
               cards = yield* Effect.gen(function* () {
                 const read = yield* readCards(conversation, run.id, failed);
                 const bytes = bytesOf({ items: read.items, more: read.more });
-                yield* keepSentCards(sql, run.id, SHAPE, written(read), bytes);
+                yield* sentRuns.keepCards(run.id, SHAPE, written(read), bytes);
                 return read;
-              }).pipe(sql.withTransaction);
+              }).pipe(transaction.run);
             const shown = { items: cards.items, more: cards.more };
             const bytes = bytesOf(shown);
             return bytes > room ? none : { cards: shown, bytes };

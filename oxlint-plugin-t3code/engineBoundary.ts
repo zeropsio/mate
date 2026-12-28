@@ -77,6 +77,8 @@ const ENGINE_ALLOWED_OUTSIDE: ReadonlySet<string> = new Set([
   "apps/server/src/RpcStreamWindow.ts",
   // The guard every migration chain calls.
   "apps/server/src/persistence/NewerState.ts",
+  // The shared file's stores that are not the engine's own, and one transaction over several.
+  "apps/server/src/persistence/Transaction.ts",
 ]);
 const ENGINE_ALLOWED_OUTSIDE_DIRS: ReadonlyArray<string> = ["apps/server/src/spi/"];
 
