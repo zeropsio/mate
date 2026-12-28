@@ -9,7 +9,6 @@
  * (`useMatesDrawing`), and are drawn as the canvas's own hands are.
  */
 import { runsOf } from "@t3tools/shared/design/edit";
-import { MANIFEST_FILE } from "@t3tools/shared/design/format";
 import type { Box, NodeId, WordRun } from "@t3tools/shared/design/model";
 import type { OpStep } from "@t3tools/shared/design/ops";
 import { readScreen } from "@t3tools/shared/design/tree";
@@ -124,11 +123,6 @@ const stepKey = (step: { readonly seat: string; readonly clock: number }) =>
   `${step.seat}:${String(step.clock)}`;
 /** When a change's moved elements stand where they go (the frame eases them 240 ms). */
 const SETTLED_MS = 320;
-/**
- * How long what a hand let go stands where it was let go, waiting for the text that holds it: with
- * its step's word lost, or a Mate that says no holds, that text comes with the Mate, 1 to 5 s.
- */
-const LANDED_MS = 10_000;
 /** How long what a hand let go stands once its step is heard: the page holding it is drawn next. */
 const HEARD_LANDS_MS = 250;
 
@@ -939,8 +933,10 @@ function useCarried(
     else if (settled.current) return;
     if (!drag) {
       if (!one || one.dropAt !== null) return;
+      // Let go with no step of theirs heard (their step goes out before the let-go, on the same
+      // way): it put nothing down (Escape), and goes home.
       const clock = hand.clock();
-      if (!one.riding || !clock || clock.play >= clock.newest) land();
+      if (!one.riding || !clock || clock.play >= clock.newest) end();
       else one.dropAt = clock.newest;
       return;
     }
@@ -971,7 +967,7 @@ function useCarried(
     const ride = (at: { x: number; y: number } | null) => {
       const clock = hand.clock();
       if (current.dropAt !== null && (!clock || clock.play >= current.dropAt)) {
-        land();
+        end();
         return;
       }
       const offset =
@@ -990,15 +986,12 @@ function useCarried(
     ride(hand.at());
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- the drag is read by its screen, names and offset
   }, [screen, names, x, y]);
-  /**
-   * Let go, or their step heard: the frame keeps it where it was let go until it draws the page
-   * holding it, a while at most.
-   */
-  const land = (most = LANDED_MS) => {
+  /** Their step heard: the frame keeps it where it was let go until it draws the page holding it. */
+  const land = () => {
     const one = carry.current;
     if (!one) return;
     unride(one);
-    say(one, one.target.x, one.target.y, most);
+    say(one, one.target.x, one.target.y, HEARD_LANDS_MS);
     carry.current = null;
     setCarried(null);
   };
@@ -1009,7 +1002,7 @@ function useCarried(
     if (s === undefined) return;
     settled.current = true;
     if (state.files.get(s)?.text === before.files.get(s)?.text) end();
-    else land(HEARD_LANDS_MS);
+    else land();
   });
   // The outline stands off with it until the page holding the move is measured.
   useLayoutEffect(() => {
@@ -1044,7 +1037,8 @@ function useHeardFrom(
  * A hold of pages by another person's hand, played on this canvas as their hand goes: it rides
  * the played pointer from where it took them, as a carried thing does (`held` gives what is shown
  * for an offset, in the canvas's pixels). It ends as their step comes (`heardFrom`), or as the hand
- * lets go and has played there; then the pages stand as this canvas has them.
+ * lets go and has played there with none heard (their step comes before the let-go: none, nothing
+ * was put down); then the pages stand as this canvas has them.
  */
 function useRidden(
   person: RoomPerson,
@@ -1052,8 +1046,6 @@ function useRidden(
   which: string,
   said: { readonly pages: ReadonlyArray<string>; readonly x: number; readonly y: number } | null,
   held: (pages: ReadonlyArray<string>, by: { x: number; y: number }) => PageHeld,
-  /** The files whose next text holds what it does to the pages. */
-  holders: (pages: ReadonlyArray<string>) => ReadonlyArray<string>,
 ) {
   const store = useDesignSessionStore();
   const hand = use(HandsContext)(person.id);
@@ -1066,8 +1058,6 @@ function useRidden(
     riding: (() => void) | null;
     /** Let go: when, on the hand's clock; it rides until the hand's playback is there. */
     dropAt: number | null;
-    /** Let go and standing: how to stop waiting for the page that holds it. */
-    landing: (() => void) | null;
   } | null>(null);
   /** Their step came for what they held: a hold said again on the page holding it moves nothing. */
   const settled = useRef(false);
@@ -1081,24 +1071,8 @@ function useRidden(
     const one = ride.current;
     if (!one) return;
     unride(one);
-    one.landing?.();
     ride.current = null;
     shows(one.pages, null);
-  };
-  /** Let go with no step of theirs heard yet: it stands so until a text that holds it comes, or a while. */
-  const land = (one: NonNullable<typeof ride.current>) => {
-    unride(one);
-    shows(one.pages, one.target);
-    const files = holders(one.pages);
-    const was = files.map((file) => store.getState().files.get(file));
-    const stop = store.subscribe((state) => {
-      if (files.some((file, at) => state.files.get(file) !== was[at])) end();
-    });
-    const timer = setTimeout(end, LANDED_MS);
-    one.landing = () => {
-      stop();
-      clearTimeout(timer);
-    };
   };
   const pages = said?.pages.join("\u0000") ?? "";
   const x = said?.x ?? 0;
@@ -1108,9 +1082,9 @@ function useRidden(
     if (!said) settled.current = false;
     else if (settled.current) return;
     if (!said) {
-      if (!one || one.dropAt !== null || one.landing) return;
+      if (!one || one.dropAt !== null) return;
       const clock = hand.clock();
-      if (!one.riding || !clock || clock.play >= clock.newest) land(one);
+      if (!one.riding || !clock || clock.play >= clock.newest) end();
       else one.dropAt = clock.newest;
       return;
     }
@@ -1125,12 +1099,9 @@ function useRidden(
         target: { x: 0, y: 0 },
         riding: null,
         dropAt: null,
-        landing: null,
       };
       ride.current = one;
     }
-    one.landing?.();
-    one.landing = null;
     one.dropAt = null;
     one.target = { x, y };
     // Where the hand took them, in the world: its pointer is said from where its page stands.
@@ -1141,7 +1112,7 @@ function useRidden(
     const follow = (at: { x: number; y: number } | null) => {
       const clock = hand.clock();
       if (current.dropAt !== null && (!clock || clock.play >= current.dropAt)) {
-        land(current);
+        end();
         return;
       }
       shows(
@@ -1174,13 +1145,7 @@ function useRidden(
  */
 function usePulled(person: RoomPerson) {
   const pull = person.here.pull ?? null;
-  useRidden(
-    person,
-    "pull",
-    pull && { pages: pull.p, x: pull.x, y: pull.y },
-    (_, by) => by,
-    () => [MANIFEST_FILE],
-  );
+  useRidden(person, "pull", pull && { pages: pull.p, x: pull.x, y: pull.y }, (_, by) => by);
 }
 
 /**
@@ -1203,7 +1168,6 @@ function useSized(person: RoomPerson) {
     "size",
     size && start ? { pages: [size.s], x: 0, y: size.h - start.h } : null,
     (_, by) => ({ x: 0, y: 0, height: Math.max(1, Math.round((start?.h ?? 0) + by.y)) }),
-    (pages) => [...pages, MANIFEST_FILE],
   );
 }
 
@@ -1258,14 +1222,18 @@ function useLooked(
       .getState()
       .frame(one.s)
       ?.post({ kind: "carried", who: one.who, ...message });
-  /** Ended: broken off, back calmly (`ease`); let go, kept until the frame draws its next page. */
+  /**
+   * Ended: broken off, back calmly (`ease`); let go with their step heard, kept until the frame
+   * draws the page holding it; let go with none (their step comes first: nothing was set), gone.
+   */
   const stop = (one: Shown, ease: boolean) => {
     cancelAnimationFrame(one.frame);
-    if (one.kept && !ease) show(one, one.said.length - 1);
+    const lands = one.kept && one.heard && !ease;
+    if (lands) show(one, one.said.length - 1);
     tell(
       one,
-      one.kept && !ease
-        ? { moves: {}, looks: one.looks, landing: one.heard ? HEARD_LANDS_MS : LANDED_MS }
+      lands
+        ? { moves: {}, looks: one.looks, landing: HEARD_LANDS_MS }
         : { moves: {}, ...(ease ? { ease: true } : {}) },
     );
     all.current.delete(one);
