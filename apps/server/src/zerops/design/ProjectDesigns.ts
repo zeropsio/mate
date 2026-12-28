@@ -5495,6 +5495,31 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         const changed = [...new Set([...ours.keys(), ...now.keys()])].filter(
           (file) => ours.get(file) !== now.get(file),
         );
+        // A step taken is told because it was taken (`untold`), not because a text moved: one of a
+        // file this take left as it stood (an act and its undo in one write, a put not written)
+        // goes now, with that file's text as the folder holds it. Those of the files it changed go
+        // with their texts as the canvas's write is told (`tell`). The others fold what they hear
+        // by its stamp, whatever this folder shows of it yet.
+        const left = (untold.get(name) ?? []).filter(({ file }) => !changed.includes(file));
+        if (left.length > 0 && (yield* options.link.live)) {
+          const stay = (untold.get(name) ?? []).filter(({ file }) => changed.includes(file));
+          if (stay.length === 0) untold.delete(name);
+          else untold.set(name, stay);
+          const kept = yield* recordOf(name);
+          const see = new Map<string, IdText>();
+          for (const file of new Set(left.map((step) => step.file))) {
+            const it = yield* idTextOf(file, kept.folder[file]);
+            if (it !== null) see.set(file, it);
+          }
+          yield* tellSteps(
+            name,
+            left.map(
+              (step) =>
+                kept.mine.find((one) => stepFileKey(one.step) === stepFileKey(step)) ?? { step },
+            ),
+            see,
+          );
+        }
         // `put`: the folder holds what the steps leave; else what it holds is no answer to them.
         return { took, changed, put: put !== null };
       }),

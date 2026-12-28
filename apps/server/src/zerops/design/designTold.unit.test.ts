@@ -1,0 +1,126 @@
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import { assert, it } from "@effect/vitest";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Layer from "effect/Layer";
+import * as Stream from "effect/Stream";
+
+import { AssetSigningKey } from "../../assets/AssetSigningKey.ts";
+import * as VcsProcess from "../../vcs/VcsProcess.ts";
+import { makeDesignDisk } from "./designDisk.ts";
+import * as Link from "./designLink.ts";
+import * as Designs from "./Designs.ts";
+import * as Project from "./ProjectDesigns.ts";
+
+const PATH = "app-designs/design/kettle";
+const SEAT = "id-Juno.tab";
+const ANA = { kind: "person", id: "u-ana", name: "Ana" } as const;
+const page = (body: string) =>
+  `<!doctype html>\n<html>\n<head><title>Home</title></head>\n<body class="relative w-[1280px] h-[900px] bg-white">\n${body}</body>\n</html>\n`;
+const BOX =
+  '<div data-k="k1" class="absolute left-[40px] top-[40px] w-[160px] h-[60px] bg-[#336699]">k1</div>';
+
+/** One Mate of a project whose link relays: its designs, and every design-change it tells. */
+const mate = Effect.gen(function* () {
+  const fs = yield* FileSystem.FileSystem;
+  const root = yield* fs.realPath(yield* fs.makeTempDirectoryScoped());
+  const ws = `${root}/Juno`;
+  yield* fs.makeDirectory(ws, { recursive: true });
+  const link = Context.get(yield* Layer.build(Link.layer), Link.DesignLink);
+  const disk = yield* makeDesignDisk;
+  const project = yield* Project.make({
+    home: `${ws}/app-designs`,
+    state: `${ws}/state`,
+    disk,
+    link,
+    agentDrew: () => Effect.void,
+    mate: Effect.succeed({ kind: "mate", id: "id-Juno", name: "Juno" } as const),
+    hq: {
+      changes: Effect.succeed({ drafts: [], landings: [] }),
+      standing: () => Effect.succeed(null),
+      open: () => Effect.succeed({ _tag: "silent" }),
+      close: () => Effect.void,
+      handOverAgain: () => Effect.void,
+    },
+    branchOf: () => Effect.succeed(null),
+    personAsked: () => Effect.succeed(true),
+    askOf: () => Effect.succeed({ by: "person" as const }),
+    remote: () =>
+      Effect.succeed({ _tag: "remote", remote: { url: `${root}/hq.git`, env: {} } } as const),
+  } as unknown as Parameters<typeof Project.make>[0]);
+  const designs = yield* Designs.make({
+    root: ws,
+    disk,
+    copies: Effect.succeed([]),
+    settled: Stream.never,
+    guide: Effect.succeed("x"),
+    project: { home: "app-designs", designs: project, link },
+  } as unknown as Parameters<typeof Designs.make>[0]);
+  const told: Array<string> = [];
+  yield* Effect.forkScoped(
+    link.relay((frame) =>
+      Effect.sync(() => {
+        if (frame.type === "design-change")
+          for (const file of frame.files)
+            for (const step of file.ops ?? []) told.push(`${step.seat}:${String(step.clock)}`);
+      }),
+    )({ writes: true, moves: true, hands: false }),
+  );
+  return { designs, told };
+});
+
+const layer = Layer.mergeAll(
+  VcsProcess.layer.pipe(Layer.provideMerge(NodeServices.layer)),
+  Layer.succeed(AssetSigningKey, { get: Effect.succeed(new Uint8Array(32)) }),
+);
+
+// witness: apps/server/src/zerops/design/ProjectDesigns.ts |         if (left.length > 0 && (yield* options.link.live)) { →         if (false) {
+it.live(
+  "DG-TOLDTAKEN: A canvas's act and its undo taken in one write, which leave the page as it stood, are told to the other Mates as the write is taken, not with the next write or pass; breaks: a colleague's canvas shows her box drawn for seconds after she took it back, until the next save",
+  () =>
+    Effect.gen(function* () {
+      const { designs, told } = yield* mate;
+      const first = yield* designs.write(
+        {
+          path: PATH,
+          edits: [
+            {
+              file: "design.json",
+              base: null,
+              text: `${JSON.stringify({ name: "Kettle", pages: [{ name: "Main", screens: ["home.html"] }] })}\n`,
+            },
+            { file: "home.html", base: null, text: page("") },
+          ],
+        } as never,
+        ANA as never,
+      );
+      yield* Effect.forkScoped(Stream.runDrain(designs.subscribe(PATH)));
+      // The design settles here and is open, as under a canvas.
+      yield* Effect.sleep("2500 millis");
+      const base =
+        first._tag === "written"
+          ? (first.files?.find((file) => file.file === "home.html")?.revision ?? null)
+          : null;
+      const act = {
+        seat: SEAT,
+        clock: 1,
+        ops: [{ op: "insert", id: `s:${SEAT}:1:0`, html: BOX, parent: "body", after: null }],
+      };
+      const undo = { seat: SEAT, clock: 2, ops: [{ op: "undo", of: { seat: SEAT, clock: 1 } }] };
+      yield* designs.write(
+        {
+          path: PATH,
+          edits: [{ file: "home.html", base, text: page(""), steps: [act, undo] }],
+        } as never,
+        ANA as never,
+      );
+      // Told with the write: a moment for the relay to carry it, far less than a pass's second.
+      yield* Effect.sleep("100 millis");
+      assert.deepStrictEqual(
+        [...new Set(told.filter((stamp) => stamp.startsWith(`${SEAT}:`)))].toSorted(),
+        [`${SEAT}:1`, `${SEAT}:2`],
+      );
+    }).pipe(Effect.scoped, Effect.provide(layer)),
+  20_000,
+);
