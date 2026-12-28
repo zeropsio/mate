@@ -44,6 +44,8 @@ const ADAPTER_PATHS = [
 const FILE_TRANSFER_PATHS: ReadonlySet<string> = new Set([
   // The terminal's bundled wasm.
   "apps/web/src/terminal/ghostty/runtime.ts",
+  // The hidden game's engine and data, served beside the bundle.
+  "apps/web/src/components/doom/doomFiles.ts",
   // The bundled notification sounds.
   "apps/web/src/threadNotifications.ts",
   // A chat attachment uploaded with progress.

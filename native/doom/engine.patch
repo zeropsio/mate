@@ -1,0 +1,289 @@
+diff --git a/doomgeneric/d_main.c b/doomgeneric/d_main.c
+index 9012e5f..dfa4497 100644
+--- a/doomgeneric/d_main.c
++++ b/doomgeneric/d_main.c
+@@ -128,6 +128,10 @@ char		mapdir[1024];           // directory of development maps
+ int             show_endoom = 1;
+ 
+ 
++// The platform lays the bar, the messages and the menu over the finer view.
++void View_Open(void);
++void View_Flatten(void);
++
+ void D_ConnectNetGame(void);
+ void D_CheckNetGame(void);
+ 
+@@ -199,6 +203,7 @@ void D_Display (void)
+     if (gamestate != wipegamestate)
+ 		{
+ 		wipe = true;
++		View_Flatten ();
+ 		wipe_StartScreen(0, 0, SCREENWIDTH, SCREENHEIGHT);
+     }
+     else
+@@ -241,7 +246,10 @@ void D_Display (void)
+     
+     // draw the view directly
+     if (gamestate == GS_LEVEL && !automapactive && gametic)
++    {
++    	View_Open ();
+     	R_RenderPlayerView (&players[displayplayer]);
++    }
+ 
+     if (gamestate == GS_LEVEL && gametic)
+     	HU_Drawer ();
+@@ -306,6 +314,7 @@ void D_Display (void)
+     }
+     
+     // wipe update
++    View_Flatten ();
+     wipe_EndScreen(0, 0, SCREENWIDTH, SCREENHEIGHT);
+ 
+     wipestart = I_GetTime () - 1;
+diff --git a/doomgeneric/i_video.h b/doomgeneric/i_video.h
+index c8565f4..126a711 100644
+--- a/doomgeneric/i_video.h
++++ b/doomgeneric/i_video.h
+@@ -24,8 +24,12 @@
+ 
+ // Screen width and height.
+ 
+-#define SCREENWIDTH  320
+-#define SCREENHEIGHT 200
++// The view (r_*.c) is drawn finer than the bar, the messages and the menu.
++#ifndef VIEW_SCALE
++#define VIEW_SCALE 1
++#endif
++#define SCREENWIDTH  (320 * VIEW_SCALE)
++#define SCREENHEIGHT (200 * VIEW_SCALE)
+ 
+ // Screen width used for "squash" scale functions
+ 
+diff --git a/doomgeneric/m_cheat.c b/doomgeneric/m_cheat.c
+--- a/doomgeneric/m_cheat.c
++++ b/doomgeneric/m_cheat.c
+@@ -36,6 +36,10 @@
+ ( cheatseq_t*	cht,
+   char		key )
+ {
++    // The key that walks or opens comes along with its letter, and is no part of a cheat.
++    if ((unsigned char) key > 0x7f)
++        return false;
++
+     // if we make a short sequence on a cheat with parameters, this 
+     // will not work in vanilla doom.  behave the same.
+ 
+diff --git a/doomgeneric/r_defs.h b/doomgeneric/r_defs.h
+index a64ac84..21cc3dd 100644
+--- a/doomgeneric/r_defs.h
++++ b/doomgeneric/r_defs.h
+@@ -48,7 +48,7 @@
+ #define SIL_TOP			2
+ #define SIL_BOTH		3
+ 
+-#define MAXDRAWSEGS		256
++#define MAXDRAWSEGS		2048
+ 
+ 
+ 
+@@ -430,15 +430,15 @@ typedef struct
+   
+   // leave pads for [minx-1]/[maxx+1]
+   
+-  byte		pad1;
++  unsigned short		pad1;
+   // Here lies the rub for all
+   //  dynamic resize/change of resolution.
+-  byte		top[SCREENWIDTH];
+-  byte		pad2;
+-  byte		pad3;
++  unsigned short		top[SCREENWIDTH];
++  unsigned short		pad2;
++  unsigned short		pad3;
+   // See above.
+-  byte		bottom[SCREENWIDTH];
+-  byte		pad4;
++  unsigned short		bottom[SCREENWIDTH];
++  unsigned short		pad4;
+ 
+ } visplane_t;
+ 
+diff --git a/doomgeneric/r_draw.c b/doomgeneric/r_draw.c
+index 9271bcd..715377c 100644
+--- a/doomgeneric/r_draw.c
++++ b/doomgeneric/r_draw.c
+@@ -42,7 +42,7 @@
+ #define MAXHEIGHT			832
+ 
+ // status bar height at bottom of screen
+-#define SBARHEIGHT		32
++#define SBARHEIGHT		(32 * VIEW_SCALE)
+ 
+ //
+ // All drawing to the view buffer is accomplished in this file.
+@@ -589,11 +589,9 @@ int			dscount;
+ // Draws the actual span.
+ void R_DrawSpan (void) 
+ { 
+-    unsigned int position, step;
+     byte *dest;
+     int count;
+     int spot;
+-    unsigned int xtemp, ytemp;
+ 
+ #ifdef RANGECHECK
+     if (ds_x2 < ds_x1
+@@ -607,15 +605,9 @@ void R_DrawSpan (void)
+ //	dscount++;
+ #endif
+ 
+-    // Pack position and step variables into a single 32-bit integer,
+-    // with x in the top 16 bits and y in the bottom 16 bits.  For
+-    // each 16-bit part, the top 6 bits are the integer part and the
+-    // bottom 10 bits are the fractional part of the pixel position.
+-
+-    position = ((ds_xfrac << 10) & 0xffff0000)
+-             | ((ds_yfrac >> 6)  & 0x0000ffff);
+-    step = ((ds_xstep << 10) & 0xffff0000)
+-         | ((ds_ystep >> 6)  & 0x0000ffff);
++    // Whole 16.16 steps: the packed 6.10 ones drift by half a texel over a finer view's row.
++    unsigned int xposition = ds_xfrac;
++    unsigned int yposition = ds_yfrac;
+ 
+     dest = ylookup[ds_y] + columnofs[ds_x1];
+ 
+@@ -624,16 +616,14 @@ void R_DrawSpan (void)
+ 
+     do
+     {
+-	// Calculate current texture index in u,v.
+-        ytemp = (position >> 4) & 0x0fc0;
+-        xtemp = (position >> 26);
+-        spot = xtemp | ytemp;
++	spot = ((yposition >> 10) & 0x0fc0) | ((xposition >> 16) & 0x3f);
+ 
+ 	// Lookup pixel from flat texture tile,
+ 	//  re-index using light/colormap.
+ 	*dest++ = ds_colormap[ds_source[spot]];
+ 
+-        position += step;
++	xposition += ds_xstep;
++	yposition += ds_ystep;
+ 
+     } while (count--);
+ }
+diff --git a/doomgeneric/r_main.c b/doomgeneric/r_main.c
+index 22278fe..2e8aa4e 100644
+--- a/doomgeneric/r_main.c
++++ b/doomgeneric/r_main.c
+@@ -682,8 +682,8 @@ void R_ExecuteSetViewSize (void)
+     }
+     else
+     {
+-	scaledviewwidth = setblocks*32;
+-	viewheight = (setblocks*168/10)&~7;
++	scaledviewwidth = setblocks*32*VIEW_SCALE;
++	viewheight = ((setblocks*168/10)&~7)*VIEW_SCALE;
+     }
+     
+     detailshift = setdetail;
+@@ -715,8 +715,8 @@ void R_ExecuteSetViewSize (void)
+     R_InitTextureMapping ();
+     
+     // psprite scales
+-    pspritescale = FRACUNIT*viewwidth/SCREENWIDTH;
+-    pspriteiscale = FRACUNIT*SCREENWIDTH/viewwidth;
++    pspritescale = FRACUNIT*VIEW_SCALE*viewwidth/SCREENWIDTH;
++    pspriteiscale = FRACUNIT*SCREENWIDTH/viewwidth/VIEW_SCALE;
+     
+     // thing clipping
+     for (i=0 ; i<viewwidth ; i++)
+diff --git a/doomgeneric/r_main.h b/doomgeneric/r_main.h
+index c05a9a0..afe0f27 100644
+--- a/doomgeneric/r_main.h
++++ b/doomgeneric/r_main.h
+@@ -62,7 +62,7 @@ extern int		loopcount;
+ #define LIGHTSEGSHIFT	         4
+ 
+ #define MAXLIGHTSCALE		48
+-#define LIGHTSCALESHIFT		12
++#define LIGHTSCALESHIFT		(11 + VIEW_SCALE)
+ #define MAXLIGHTZ	       128
+ #define LIGHTZSHIFT		20
+ 
+diff --git a/doomgeneric/r_plane.c b/doomgeneric/r_plane.c
+index ea1611c..db0e371 100644
+--- a/doomgeneric/r_plane.c
++++ b/doomgeneric/r_plane.c
+@@ -42,14 +42,14 @@ planefunction_t		ceilingfunc;
+ //
+ 
+ // Here comes the obnoxious "visplane".
+-#define MAXVISPLANES	128
++#define MAXVISPLANES	1024
+ visplane_t		visplanes[MAXVISPLANES];
+ visplane_t*		lastvisplane;
+ visplane_t*		floorplane;
+ visplane_t*		ceilingplane;
+ 
+ // ?
+-#define MAXOPENINGS	SCREENWIDTH*64
++#define MAXOPENINGS	SCREENWIDTH*256
+ short			openings[MAXOPENINGS];
+ short*			lastopening;
+ 
+@@ -290,7 +290,7 @@ R_CheckPlane
+     }
+ 
+     for (x=intrl ; x<= intrh ; x++)
+-	if (pl->top[x] != 0xff)
++	if (pl->top[x] != 0xffff)
+ 	    break;
+ 
+     if (x > intrh)
+@@ -428,8 +428,8 @@ void R_DrawPlanes (void)
+ 
+ 	planezlight = zlight[light];
+ 
+-	pl->top[pl->maxx+1] = 0xff;
+-	pl->top[pl->minx-1] = 0xff;
++	pl->top[pl->maxx+1] = 0xffff;
++	pl->top[pl->minx-1] = 0xffff;
+ 		
+ 	stop = pl->maxx + 1;
+ 
+diff --git a/doomgeneric/r_things.h b/doomgeneric/r_things.h
+index 256a5eb..6597d03 100644
+--- a/doomgeneric/r_things.h
++++ b/doomgeneric/r_things.h
+@@ -22,7 +22,7 @@
+ 
+ 
+ 
+-#define MAXVISSPRITES  	128
++#define MAXVISSPRITES  	1024
+ 
+ extern vissprite_t	vissprites[MAXVISSPRITES];
+ extern vissprite_t*	vissprite_p;
+diff --git a/doomgeneric/st_stuff.c b/doomgeneric/st_stuff.c
+--- a/doomgeneric/st_stuff.c
++++ b/doomgeneric/st_stuff.c
+@@ -537,7 +537,8 @@
+ 	{
+ 	  musnum = mus_e1m1 + (buf[0]-'1')*9 + (buf[1]-'1');
+ 	  
+-	  if (((buf[0]-'1')*9 + buf[1]-'1') > 31)
++	  // The data holds the first episode's music alone.
++	  if (musnum < mus_e1m1 || musnum > mus_e1m9)
+ 	    plyr->message = DEH_String(STSTR_NOMUS);
+ 	  else
+ 	    S_ChangeMusic(musnum, 1);
+@@ -635,7 +636,7 @@
+ 
+       // Ohmygod - this is not going to work.
+       if ((gamemode == retail)
+-	  && ((epsd > 4) || (map > 9)))
++	  && ((epsd > 1) || (map > 9)))
+ 	return false;
+ 
+       if ((gamemode == registered)

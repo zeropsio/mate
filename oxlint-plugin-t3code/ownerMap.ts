@@ -622,6 +622,12 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     derive: [],
   },
   {
+    concept: "whose face the hidden game wears",
+    owner: [`${WEB}/zerops/doomWearer.ts`],
+    answer: ["useDoomWearer"],
+    derive: [],
+  },
+  {
     // Settings › Activity's lines from HQ's journal: who did what to what, by day, one act on many
     // Mates as one line. The page renders this feed.
     concept: "the lines Activity shows",

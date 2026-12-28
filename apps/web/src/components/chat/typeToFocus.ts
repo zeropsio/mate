@@ -51,7 +51,8 @@ function eventPathContainsSelector(event: Event, selector: string): boolean {
   return path.some((target) => target instanceof Element && target.closest(selector));
 }
 
-export function shouldTypeToFocusComposer(event: KeyboardEvent): boolean {
+/** A printable key, unmodified, that no field, key-driven surface or open layer takes. */
+export function letterIsFree(event: KeyboardEvent): boolean {
   if (event.defaultPrevented || event.isComposing) return false;
   if (event.metaKey || event.ctrlKey || event.altKey) return false;
   if (event.key.length !== 1) return false;
@@ -60,7 +61,6 @@ export function shouldTypeToFocusComposer(event: KeyboardEvent): boolean {
   if (event.key === "/") return false;
 
   if (eventPathContainsSelector(event, TYPE_TO_FOCUS_EDITABLE_SELECTOR)) return false;
-  if (eventPathContainsSelector(event, TYPE_TO_FOCUS_INTERACTIVE_SELECTOR)) return false;
   // A surface that works by keys keeps them all, those it has no use for too: a letter meant for the
   // design canvas's tools must never start a message.
   if (eventPathContainsSelector(event, '[role="application"]')) return false;
@@ -68,7 +68,12 @@ export function shouldTypeToFocusComposer(event: KeyboardEvent): boolean {
   if (surfaceInHand(event)) return false;
   // What is typed in a dialog is its own, modal or not.
   if (eventPathContainsSelector(event, '[role="dialog"]')) return false;
-  if (document.querySelector(TYPE_TO_FOCUS_FLOATING_LAYER_SELECTOR)) return false;
+  return document.querySelector(TYPE_TO_FOCUS_FLOATING_LAYER_SELECTOR) === null;
+}
+
+export function shouldTypeToFocusComposer(event: KeyboardEvent): boolean {
+  if (!letterIsFree(event)) return false;
+  if (eventPathContainsSelector(event, TYPE_TO_FOCUS_INTERACTIVE_SELECTOR)) return false;
 
   // The right-panel surface launcher claims its shortcut letters while it is
   // visible (data attribute set in RightPanelTabs); those keys open surfaces
