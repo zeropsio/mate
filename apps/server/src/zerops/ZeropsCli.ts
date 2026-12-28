@@ -17,6 +17,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as PubSub from "effect/PubSub";
+import * as Ref from "effect/Ref";
 import type * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
@@ -852,8 +853,12 @@ export const make = (options: ZeropsCliOptions) =>
 
     const leaseAnswers = yield* PubSub.unbounded<void>();
     const room = yield* PubSub.unbounded<void>();
+    /** How often `room` was published: an acquire reads whether a copy was given back meanwhile. */
+    const roomCount = yield* Ref.make(0);
     const leaseAnswered = PubSub.publish(leaseAnswers, undefined).pipe(Effect.asVoid);
-    const noteLeaseAnswer = Effect.andThen(leaseAnswered, PubSub.publish(room, undefined)).pipe(
+    const noteLeaseAnswer = leaseAnswered.pipe(
+      Effect.andThen(Ref.update(roomCount, (n) => n + 1)),
+      Effect.andThen(PubSub.publish(room, undefined)),
       Effect.asVoid,
     );
     const leaseAcquire: ZeropsCli["Service"]["leaseAcquire"] = ({ pool, branch }) =>
@@ -865,6 +870,17 @@ export const make = (options: ZeropsCliOptions) =>
             outcome: "refused",
             detail: `A writer on a pool needs zcp ${ZCP_LEASE_ACQUIRE_SINCE} or later.`,
           };
+        for (;;) {
+          const before = yield* Ref.get(roomCount);
+          const answer = yield* acquireOnce(pool, branch);
+          // A copy given back while zcp answered is told to no waiting writer, as this one was still
+          // asking: it asks once more. It repeats only while a release lands during that very call.
+          if (answer.outcome !== "refused" || answer.full !== true) return answer;
+          if ((yield* Ref.get(roomCount)) === before) return answer;
+        }
+      });
+    const acquireOnce = (pool: string, branch: string) =>
+      Effect.gen(function* (): Effect.fn.Return<LeaseAcquireResult> {
         const result = yield* processRunner
           .run({
             command,
