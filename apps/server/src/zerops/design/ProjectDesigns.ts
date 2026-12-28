@@ -296,8 +296,18 @@ const FEW_CLASHES = 3;
 /** HQ takes no larger object. */
 const LARGEST_FILE_BYTES = 100 * 1024 * 1024;
 
-/** Where a design's own changes into main stand: a branch made for each, since a merged one is closed. */
+/**
+ * Where a design's own changes into main stand: a branch made for each, since a merged one is
+ * closed, named for the design and the save it merges (`design-merge/shop-0123456789`).
+ */
 const LANDING_BRANCHES = "design-merge/";
+const landingBranch = (name: string, tip: string) =>
+  `${LANDING_BRANCHES}${name}-${tip.slice(0, 10)}`;
+/** The design a change's branch merges, or null for none: `shop-2`'s change is never `shop`'s. */
+export const landingDesign = (branch: string): string | null =>
+  branch.startsWith(LANDING_BRANCHES)
+    ? (/^(.+)-[0-9a-f]{10}$/u.exec(branch.slice(LANDING_BRANCHES.length))?.[1] ?? null)
+    : null;
 /** How long a press waits to see main hold the design: HQ merges such a change within seconds. */
 const LANDS_WITHIN_MS = 40_000;
 const LANDING_LOOK = Duration.seconds(2);
@@ -3741,9 +3751,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         everSaved: yield* git.everHeld(tip, name),
         everOnMain: onMain.size === 0 ? NO_CONTENTS : yield* git.everHeld(main, name),
       });
-      const landing = now.landings.find(({ branch }) =>
-        branch.startsWith(`${LANDING_BRANCHES}${name}-`),
-      );
+      const landing = now.landings.find(({ branch }) => landingDesign(branch) === name);
       const found = against === "same" ? null : yield* draftOf(name, now.drafts, main);
       const at = { main: against, ...(landing === undefined ? {} : { landing: landing.number }) };
       if (found === null) return at;
@@ -3810,8 +3818,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         const key = [
           tracked.get(designBranch(name)) ?? "",
           main ?? "",
-          changes.landings.find(({ branch }) => branch.startsWith(`${LANDING_BRANCHES}${name}-`))
-            ?.number ?? "",
+          changes.landings.find(({ branch }) => landingDesign(branch) === name)?.number ?? "",
           changes.drafts
             .flatMap(({ number, head, updatedAt, branch }) =>
               held.get(number)?.has(name) === true
@@ -4432,7 +4439,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         if (at?.main === "behind" || at?.main === "apart")
           return yield* notNow("The merged one is newer: bring it in first");
         const { called, files, message, author } = yield* carried(name, tip);
-        const branch = `${LANDING_BRANCHES}${name}-${tip.slice(0, 10)}`;
+        const branch = landingBranch(name, tip);
         // Pressed again for the same save: its branch stands, and HQ answers its open change.
         if (!now.landings.some((landing) => landing.branch === branch)) {
           const sha = yield* git.commit({ name, files, parents: [main], message, author });
