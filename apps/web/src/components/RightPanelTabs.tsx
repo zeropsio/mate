@@ -842,6 +842,21 @@ function ChangeTabFace(props: {
 }
 
 /**
+ * A tab pressed with the pointer means its page: the keys go to what on it works by keys (the
+ * design's canvas, `role="application"`), once the page stands. Pressed by the keyboard (Enter, the
+ * row's arrows) the focus stays in the row. A terminal takes the keys by its own focus request.
+ */
+function keysToPage(event: ReactMouseEvent<HTMLElement>) {
+  if (event.detail === 0) return;
+  requestAnimationFrame(() => {
+    const taker = [
+      ...document.querySelectorAll<HTMLElement>('[data-right-panel-page] [role="application"]'),
+    ].find((each) => each.getClientRects().length > 0 && each.closest("[inert]") === null);
+    taker?.focus({ preventScroll: true });
+  });
+}
+
+/**
  * A page's tab: its icon and its name, one press that opens it, never one that closes it. The open
  * one shows its close after its name; any other closes from its menu or a middle click. Folded
  * (`useTabFolded`), a tab other than the open one is its icon alone, its name in a tooltip. The last
@@ -865,10 +880,14 @@ function SurfaceTabFace(props: {
       {props.pending ? <Dot corner="bottom-end" size="sm" tone="current" /> : null}
     </span>
   );
+  const activate = (event: ReactMouseEvent<HTMLElement>) => {
+    props.onActivate();
+    keysToPage(event);
+  };
   if (folded) {
     return (
       <Tooltip>
-        <TooltipTrigger render={<TabPress aria-label={props.title} onClick={props.onActivate} />}>
+        <TooltipTrigger render={<TabPress aria-label={props.title} onClick={activate} />}>
           {icon}
         </TooltipTrigger>
         <TooltipPopup>{props.title}</TooltipPopup>
@@ -877,7 +896,7 @@ function SurfaceTabFace(props: {
   }
   return (
     <>
-      <TooltipWhole render={<TabPress onClick={props.onActivate} />} whole={props.title}>
+      <TooltipWhole render={<TabPress onClick={activate} />} whole={props.title}>
         {icon}
         {props.name === undefined ? (
           <span className="truncate">{props.title}</span>
