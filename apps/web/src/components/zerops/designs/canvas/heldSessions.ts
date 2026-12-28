@@ -1,7 +1,7 @@
 /**
  * A design's session lives as long as its tab stands in the conversation's panel, not as long as
  * its page is mounted: going to another tab and back finds its undo, view, selection and open
- * columns as they were. Closing the tab lets it go.
+ * columns as they were. Closing the tab lets it go, as its canvas going (`leave`).
  */
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import type { ScopedThreadRef } from "@t3tools/contracts";
@@ -28,7 +28,11 @@ const release = () => {
   const { byThreadKey } = useRightPanelStore.getState();
   for (const [key, each] of held) {
     const surfaces = byThreadKey[each.thread]?.surfaces ?? [];
-    if (!surfaces.some((surface) => surface.id === each.surface)) held.delete(key);
+    if (surfaces.some((surface) => surface.id === each.surface)) continue;
+    held.delete(key);
+    // The canvas went with its tab: its seat's mark goes, so the design's next canvas in this page
+    // sends what it left unsent (drawn while its Mate was away) and shows it.
+    each.session.getState().leave();
   }
   if (held.size === 0 && watching) {
     watching();
