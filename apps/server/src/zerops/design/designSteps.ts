@@ -1582,6 +1582,23 @@ export const nameNow = (
 };
 
 /**
+ * Whether a conversation's copy holds what its record says and nothing else: each text file as the
+ * record last left it (`files`) or, a put-in under way, as it said is coming (`coming`). Any other
+ * text there, or one gone, is a write of its conversation not taken yet, which a put-in never moves
+ * aside as if it were known.
+ */
+export const copyAsRecorded = (
+  files: Readonly<Record<string, { readonly id: string | null }>>,
+  coming: Readonly<Record<string, { readonly id: string | null }>> | undefined,
+  folder: ReadonlyMap<string, string>,
+): boolean =>
+  [...new Set([...Object.keys(files), ...Object.keys(coming ?? {}), ...folder.keys()])].every(
+    (file) =>
+      (folder.get(file) ?? null) === (files[file]?.id ?? null) ||
+      (coming !== undefined && (folder.get(file) ?? null) === (coming[file]?.id ?? null)),
+  );
+
+/**
  * Whether a conversation's taking a page away (an rm by name, an in-place removal) goes. Only
  * another conversation's change it never saw keeps the page standing (after `since`, the record's
  * counter when it last saw the page), here (`conversation` named) or at another Mate (`seat` not

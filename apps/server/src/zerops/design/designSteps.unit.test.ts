@@ -47,6 +47,7 @@ import {
   nameNow,
   pageKeyOf,
   takeAwayGoes,
+  copyAsRecorded,
   backSaid,
   whoseStep,
   keptJoin,
@@ -4137,6 +4138,31 @@ it("DG-TAKEAWAYGOES: Juno's rm by name of a page goes whenever Ana (or Ben throu
       ),
     ],
     [true, true, true, false, false, true, true, true, true],
+  );
+});
+
+// witness: apps/server/src/zerops/design/designSteps.ts |   [...new Set([...Object.keys(files), ...Object.keys(coming ?? {}), ...folder.keys()])].every( →   [...folder.keys()].every(
+it("DG-COPYASRECORDED: A put-in goes only where Juno's copy holds what its record says, each page as last left there or as a put-in under way said is coming; a page he wrote, made or removed since the last take holds it back until taken; breaks: a sed, a cat > or an rm of Juno's that lands between the take and the put-in is moved aside as known and lost without a word", () => {
+  const files = { "home.html": { id: "h1" }, "cart.html": { id: "c1" } };
+  const folder = (...pages: Array<[string, string]>) => new Map(pages);
+  assert.deepStrictEqual(
+    [
+      copyAsRecorded(files, undefined, folder(["home.html", "h1"], ["cart.html", "c1"])),
+      copyAsRecorded(files, undefined, folder(["home.html", "h2"], ["cart.html", "c1"])),
+      copyAsRecorded(files, undefined, folder(["home.html", "h1"])),
+      copyAsRecorded(
+        files,
+        undefined,
+        folder(["home.html", "h1"], ["cart.html", "c1"], ["about.html", "a1"]),
+      ),
+      copyAsRecorded(
+        files,
+        { "home.html": { id: "h3" } },
+        folder(["home.html", "h3"], ["cart.html", "c1"]),
+      ),
+      copyAsRecorded(files, { "home.html": { id: "h3" } }, folder(["home.html", "h3"])),
+    ],
+    [true, false, false, false, true, true],
   );
 });
 

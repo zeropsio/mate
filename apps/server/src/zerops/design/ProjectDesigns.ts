@@ -190,6 +190,7 @@ import {
   pageKeyOf,
   refusalSaid,
   takeAwayGoes,
+  copyAsRecorded,
   theirsStand,
   whoseStep,
   wishOf,
@@ -258,8 +259,15 @@ const RETRY_FIRST_MS = 30_000;
 const RETRY_LONGEST_MS = 5 * 60_000;
 /** A save another Mate got in first for is made again on theirs, this often before it waits. */
 const MERGE_TRIES = 4;
-/** How often a copy is taken and put in again when its conversation writes in between. */
-const PUT_IN_TRIES = 3;
+/**
+ * How long a copy is taken and put in again while its conversation writes in between. Before words
+ * the person's message waits: about a second in all, then the words go with the copy as it is (they
+ * say nothing false; what is not in it comes at the next put-in). At a turn's end nobody waits, but
+ * the agents' later call ends queue behind it: a few seconds. A writer that never rests (a loop left
+ * running) would otherwise hold either for good; a try on a slow disk took about a second.
+ */
+const PUT_IN_BEFORE_WORDS_MS = 1_000;
+const PUT_IN_AT_TURN_END_MS = 5_000;
 /** Between a conversation and a design in a take owed by a copy's watch. */
 const COPY_KEY = "\u0000";
 /** Whether a conversation's copy goes, by when it was last put in (undefined: no record holds it). */
@@ -851,7 +859,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         held === null ||
         (known.length > 0 && known.every((file) => !held.files.has(file) && !held.unread.has(file)))
       ) {
-        if (yield* putIn(name, conversation)) {
+        if (yield* putIn(name, conversation, true)) {
           const again = yield* readFolder(copyFolderOf(conversation, name));
           if (again !== null) copyWatches.add(again.folders);
         }
@@ -886,36 +894,38 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
   /**
    * A conversation's copy of a design brought to the design as it stands: what it wrote there is
    * taken first, then the design put in (made, where it has none). A write landing between the two
-   * is taken and the put-in tried again.
+   * is taken and the put-in tried again, each try under the design's lock, so people's steps go on
+   * between tries, until `until`: then the copy stays as it is, nothing of it lost, and is put in at
+   * its next chance. One try at least.
    */
-  const givenNow = (conversation: string, name: string) =>
-    disk
-      .lockOf(folderOf(name))
-      .withPermits(1)(
-        Effect.gen(function* () {
-          for (let tries = 0; tries < PUT_IN_TRIES; tries++) {
+  const givenNow = (conversation: string, name: string, until: number) =>
+    Effect.gen(function* () {
+      for (;;) {
+        const given = yield* disk.lockOf(folderOf(name)).withPermits(1)(
+          Effect.gen(function* () {
             yield* takeCopy(conversation, name, true);
-            if (yield* putIn(name, conversation)) {
-              const held = yield* readFolder(copyFolderOf(conversation, name));
-              if (held !== null) copyWatches.add(held.folders);
-              return;
-            }
-          }
-          yield* Effect.logWarning("A conversation's copy of a design was not brought up to date", {
-            design: name,
-            conversation,
-          });
-        }),
-      )
-      .pipe(
-        Effect.catchCause((cause) =>
-          Effect.logWarning("A conversation's copy of a design was not brought up to date", {
-            design: name,
-            conversation,
-            cause,
+            if (!(yield* putIn(name, conversation))) return false;
+            const held = yield* readFolder(copyFolderOf(conversation, name));
+            if (held !== null) copyWatches.add(held.folders);
+            return true;
           }),
-        ),
-      );
+        );
+        if (given) return;
+        if ((yield* Clock.currentTimeMillis) >= until) break;
+      }
+      yield* Effect.logWarning("A conversation's copy of a design was not brought up to date", {
+        design: name,
+        conversation,
+      });
+    }).pipe(
+      Effect.catchCause((cause) =>
+        Effect.logWarning("A conversation's copy of a design was not brought up to date", {
+          design: name,
+          conversation,
+          cause,
+        }),
+      ),
+    );
   /**
    * A conversation's copy of a design gone where `goes` says so of it, asked under the design's
    * lock by when it was last put in (undefined: no record holds it): what it wrote there is taken
@@ -2308,9 +2318,10 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
    * staying in the design's folder, which the copy's pages load them from. The record says what
    * comes before the files are written and what is there once they are, so a stop between finds
    * one or the other. Under the design's lock. False where the copy holds what its record does not
-   * say: a write of its conversation not taken yet, which is taken first.
+   * say (`copyAsRecorded`): a write of its conversation not taken yet, which is taken first.
+   * `anew`: the copy went as a whole and is made again, whatever is left of it.
    */
-  const putIn = (name: string, conversation: string) =>
+  const putIn = (name: string, conversation: string, anew = false) =>
     Effect.gen(function* () {
       const record = settledHere(name) ?? (yield* recordOf(name));
       const folder = copyFolderOf(conversation, name);
@@ -2319,6 +2330,10 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       const ours = new Map(
         [...(there?.files ?? NO_FILES)].filter(([file]) => isDesignTextFile(file)),
       );
+      // A write or removal its conversation made since the copy was last taken (a process it left
+      // running, a turn its agent opened itself while words are on their way), or a page it is
+      // still writing: taken first. A copy gone as a whole is made anew.
+      if (was !== undefined && !anew && !copyAsRecorded(was.files, was.coming, ours)) return false;
       const { shown } = yield* foldOf(record, Object.keys(record.folder));
       const texts = Object.fromEntries(
         Object.entries(shown).flatMap(([file, held]) =>
@@ -4928,7 +4943,10 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         const wanted = [...new Set([...names.filter(isDesignName), ...(steer ? [] : held)])].filter(
           (name) => !steer || !held.includes(name),
         );
-        yield* Effect.forEach(wanted, (name) => givenNow(conversation, name), { discard: true });
+        const until = now + PUT_IN_BEFORE_WORDS_MS;
+        yield* Effect.forEach(wanted, (name) => givenNow(conversation, name, until), {
+          discard: true,
+        });
         const copied = [...recorded].flatMap(([name, record]) =>
           record.copies?.[conversation] === undefined ? [] : [[name, record] as const],
         );
@@ -5082,12 +5100,14 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
      * the design as it stands, so its next turn begins on what people did meanwhile.
      */
     turnEnded: (conversation: string) =>
-      Effect.forEach(
-        [...recorded].flatMap(([name, record]) =>
-          record.copies?.[conversation] === undefined ? [] : [name],
+      Effect.flatMap(Clock.currentTimeMillis, (now) =>
+        Effect.forEach(
+          [...recorded].flatMap(([name, record]) =>
+            record.copies?.[conversation] === undefined ? [] : [name],
+          ),
+          (name) => givenNow(conversation, name, now + PUT_IN_AT_TURN_END_MS),
+          { discard: true },
         ),
-        (name) => givenNow(conversation, name),
-        { discard: true },
       ),
     /**
      * A person wrote `files` of a design by hand, null for one removed; the rest is the Mate's.
