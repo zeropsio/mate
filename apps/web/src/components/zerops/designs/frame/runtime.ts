@@ -9,6 +9,7 @@
  * `frameRuntime` is sent as its own source text: it must reference nothing outside itself.
  */
 import { deviceHeight } from "@t3tools/shared/design/format";
+import { choosesWhole } from "./fieldChoice";
 import { heardWords } from "./heardWords";
 import * as pictures from "./pictures";
 import { FRAME_PROTOCOL } from "./protocol";
@@ -113,6 +114,7 @@ function frameRuntime(
   classLook: typeof pictures.classLook,
   heardOver: typeof heardWords,
   deviceHeightOf: typeof deviceHeight,
+  wholeChosen: typeof choosesWhole,
 ) {
   const own = document.currentScript;
   // Every message says which version of the screen's text the page was when it was sent.
@@ -2310,6 +2312,9 @@ function frameRuntime(
       const name = nameOf(one);
       if (name !== null && !own.has(name)) own.set(name, one);
     }
+    // Every letter chosen (a new text's placeholder as its field opened): chosen whole again, so
+    // the next letter takes their place rather than going in behind them.
+    const whole = wholeChosen(element, window.getSelection());
     const template = document.createElement("template");
     template.innerHTML = html;
     const rebuilt = (from: Node): Node[] =>
@@ -2328,7 +2333,8 @@ function frameRuntime(
         return kept;
       });
     element.replaceChildren(...rebuilt(template.content));
-    caretTo(element, caret);
+    if (whole) window.getSelection()?.selectAllChildren(element);
+    else caretTo(element, caret);
     sayTyped(null, true);
     queueMeasure();
   };
@@ -3840,4 +3846,4 @@ function frameRuntime(
 }
 
 /** The runtime as a page's script. */
-export const FRAME_RUNTIME = `(${frameRuntime.toString()})(${JSON.stringify(FRAME_PROTOCOL)}, ${JSON.stringify(LOOK_PROPERTIES)}, ${pictures.picturesFirst.toString()}, ${pictures.classLook.toString()}, ${heardWords.toString()}, ${deviceHeight.toString()});`;
+export const FRAME_RUNTIME = `(${frameRuntime.toString()})(${JSON.stringify(FRAME_PROTOCOL)}, ${JSON.stringify(LOOK_PROPERTIES)}, ${pictures.picturesFirst.toString()}, ${pictures.classLook.toString()}, ${heardWords.toString()}, ${deviceHeight.toString()}, ${choosesWhole.toString()});`;
