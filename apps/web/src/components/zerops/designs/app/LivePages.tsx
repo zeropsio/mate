@@ -2,11 +2,12 @@
  * The pages on the canvas, as `design.json`'s `live` names them: a page of the running app, a frame
  * of the copy this conversation works in under the screen it was built from, or a page of any other
  * site by its address; each at the width it is tried at. A page is a look until it is used: a
- * double press (or Use the page) lets presses and scrolling into it, and Escape, Done or a press
- * elsewhere gives them back to the canvas. Its head holds its address line (any address, typed
- * again at any time), back and forward through the addresses typed there, reload, widths, the
- * browser tab, and Compare or Draw as screen. Those tools show only while the pointer is over the
- * page or after a press on it; otherwise the page wears its name alone, as a screen does.
+ * double press (or Use the page) lets presses and scrolling into it, and Done or a press elsewhere
+ * gives them back to the canvas (Escape too while the keys are not in the page itself). Its head
+ * holds its address line (any address, typed again at any time), back and forward through the
+ * addresses typed there, reload, widths, the browser tab, and Compare or Draw as screen. Those tools
+ * show only while the pointer is over the page or after a press on it; otherwise the page wears its
+ * name alone, as a screen does. It is pulled by its head, its address too.
  */
 import type { LiveScreen } from "@t3tools/shared/design/model";
 import { agoWords } from "@t3tools/shared/timeWords";
@@ -62,6 +63,8 @@ import {
 
 const SIZE_ICONS = { desktop: MonitorIcon, tablet: TabletIcon, phone: SmartphoneIcon } as const;
 const SIZE_WORDS = { desktop: "Desktop", tablet: "Tablet", phone: "Phone" } as const;
+/** How far a press on the address goes before it pulls the page instead of typing in it. */
+const ADDRESS_SLOP = 4;
 
 export const LivePages = memo(function LivePages() {
   const app = useDesignApp();
@@ -99,7 +102,8 @@ function LivePage({ app, page }: { readonly app: DesignApp; readonly page: LiveS
   const [wentFrom, setWentFrom] = useState<string | null>(null);
   const backHome = () => setRevision((count) => count + 1);
   const [by, setBy] = useState<{ x: number; y: number } | null>(null);
-  const dragged = useRef<{ x: number; y: number; zoom: number } | null>(null);
+  /** A press on the head: `held` once it pulls the page (at once, or past a few pixels on the address). */
+  const dragged = useRef<{ x: number; y: number; zoom: number; held: boolean } | null>(null);
   const shell = useRef<HTMLDivElement>(null);
   const head = useRef<HTMLDivElement>(null);
   const [near, setNear] = useState(false);
@@ -291,13 +295,30 @@ function LivePage({ app, page }: { readonly app: DesignApp; readonly page: LiveS
     // A press in its menu reaches the head through React's portal too: it is the item's, never a
     // drag of the page (the head would take the pointer, and the item its release).
     if (!event.currentTarget.contains(event.target as Node)) return;
-    if ((event.target as Element).closest("button, a, input")) return;
-    event.currentTarget.setPointerCapture(event.pointerId);
-    dragged.current = { x: event.clientX, y: event.clientY, zoom: store.getState().view.zoom };
+    if ((event.target as Element).closest("button, a")) return;
+    // The address stands in the name's place: a press there that goes on pulls the page, as the
+    // name would; one that stays is the address's, to type in.
+    const address = (event.target as Element).closest("input");
+    // Written in already: a pull there chooses its words.
+    if (address !== null && address === document.activeElement) return;
+    const onAddress = address !== null;
+    if (!onAddress) event.currentTarget.setPointerCapture(event.pointerId);
+    dragged.current = {
+      x: event.clientX,
+      y: event.clientY,
+      zoom: store.getState().view.zoom,
+      held: !onAddress,
+    };
   };
   const onPointerMove = (event: PointerEvent<HTMLDivElement>) => {
     const from = dragged.current;
     if (from === null) return;
+    if (!from.held) {
+      if (Math.hypot(event.clientX - from.x, event.clientY - from.y) < ADDRESS_SLOP) return;
+      from.held = true;
+      event.currentTarget.setPointerCapture(event.pointerId);
+      if (document.activeElement instanceof HTMLInputElement) document.activeElement.blur();
+    }
     setBy({ x: (event.clientX - from.x) / from.zoom, y: (event.clientY - from.y) / from.zoom });
   };
   const onPointerUp = () => {
@@ -585,7 +606,7 @@ function LivePage({ app, page }: { readonly app: DesignApp; readonly page: LiveS
               <Button
                 onClick={() => setUsed(true)}
                 size="2xs"
-                title="Presses and scrolling go into the page until Escape or Done. A double press on the page does it too."
+                title="Presses and scrolling go into the page until Done or a press beside it. A double press on the page does it too."
                 variant="ghost"
               >
                 <MousePointerClickIcon />
