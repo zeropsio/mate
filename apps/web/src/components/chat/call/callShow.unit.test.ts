@@ -1,6 +1,9 @@
 import type { AppAddress } from "@t3tools/client-runtime/data/projections/place";
 import { describe, expect, it } from "vite-plus/test";
 
+import { VoicePageWord } from "@t3tools/contracts";
+import { launcherActions, RIGHT_PANEL_KINDS, type RightPanelKind } from "~/rightPanelKinds";
+
 import { planShow, type PanelPage, type ShowChange, type ShowNow } from "./callShow";
 
 const page = (kind: PanelPage["kind"], label: string, available = true): PanelPage => ({
@@ -266,6 +269,26 @@ describe("what a call shows beside the conversation", () => {
     });
     expect(planShow("design", null, design).answer).toMatchObject({
       note: expect.stringMatching(/covers the conversation/u),
+    });
+  });
+
+  // witness: apps/web/src/rightPanelKinds.ts | voice: { word: "computers" }, → voice: { never: "" },
+  it("VSH-ONELIST: Every page of the panel's own list opens in a call by one word, but for the four that say why not, and Your computers says how one is connected there; breaks: a page added to the panel is unknown to the Mate in a call", () => {
+    const all = Object.fromEntries(
+      RIGHT_PANEL_KINDS.map((kind) => [kind, "available"]),
+    ) as Parameters<typeof launcherActions>[0];
+    const pages = launcherActions(all);
+    const opens = VoicePageWord.literals.map((word) => {
+      const plan = planShow(word, null, now({ pages }));
+      return plan.opens?.kind === "page" ? plan.opens.page : undefined;
+    });
+    const without = new Set<RightPanelKind | undefined>(["browser", "file", "terminal", "express"]);
+    expect(opens.toSorted()).toEqual(
+      RIGHT_PANEL_KINDS.filter((kind) => !without.has(kind)).toSorted(),
+    );
+    expect(planShow("computers", null, now({ pages })).answer).toMatchObject({
+      now: "Your computers",
+      note: expect.stringMatching(/^only when they ask how to connect one: .*copy the line/u),
     });
   });
 

@@ -239,6 +239,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       `${WEB}/components/chat/call/callShow.ts`,
       `${WEB}/components/chat/call/callPanel.ts`,
       `${WEB}/components/chat/call/callPicture.ts`,
+      `${WEB}/components/chat/call/callComputers.ts`,
       `${WEB}/components/chat/call/CallLooks.tsx`,
       `${WEB}/zerops/voice/call/callChanges.ts`,
       `${WEB}/zerops/voice/call/played/usePlayedCall.ts`,

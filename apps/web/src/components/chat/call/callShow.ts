@@ -22,23 +22,11 @@ import {
 import { listWords } from "@t3tools/shared/listWords";
 
 import { browserView, DRAFT_AWAY_WORDS } from "~/components/zerops/mateBrowser/mateBrowser.logic";
-import type { RightPanelLauncherKind } from "~/rightPanelKinds";
+import { pageAskedBy, type RightPanelLauncherKind } from "~/rightPanelKinds";
 import type { AppAddressesRead } from "~/zerops/useAppAddresses";
 
 import type { ShowAnswer, ShownOther } from "~/zerops/voice/call/callEngine";
 
-/** Each page by the word the head asks for it with; the terminal has none, its press starts a shell. */
-const PAGES = {
-  code: "git",
-  files: "files",
-  data: "data",
-  vault: "vault",
-  services: "services",
-  design: "design",
-  tools: "mcp",
-  helpers: "agents",
-  crew: "crew",
-} as const satisfies Record<string, RightPanelLauncherKind>;
 const PLACES = { merged: "main", stage: "stage", production: "production" } as const;
 const OTHERS_MOST = 4;
 
@@ -146,6 +134,10 @@ const shownAs = (
     },
   };
 };
+
+/** Every press of that page is theirs, and what it allows is said yes to at the computer itself. */
+const COMPUTERS_THERE =
+  "only when they ask how to connect one: they choose there what you may do and the computer's system, copy the line, paste it into that computer's terminal, then do what the page and that computer ask, and it shows up there by itself; what you may do on one, stopping you and letting you go on are theirs to press there too";
 
 const siteNotes = (address: AppAddress) => [
   address.sleep !== undefined && WAKING,
@@ -468,10 +460,7 @@ export function planShow(what: string, asked: string | null, now: ShowNow): Show
   if (what === "close")
     return shownAs(now, { kind: "close" }, "the conversation, with the panel closed", []);
   const place = Object.hasOwn(PLACES, what) ? (what as keyof typeof PLACES) : undefined;
-  const kind =
-    what === "change" || place !== undefined
-      ? "browser"
-      : (PAGES as Readonly<Record<string, RightPanelLauncherKind | undefined>>)[what];
+  const kind = what === "change" || place !== undefined ? "browser" : pageAskedBy(what);
   const which = asked?.trim() || null;
   if (what === "review") return showReview(now, which);
   if (what === "release") return showRelease(now);
@@ -479,7 +468,9 @@ export function planShow(what: string, asked: string | null, now: ShowNow): Show
   if (page === undefined) return refused("that page is not offered here");
   if (!page.available) return refused(page.unavailableHint);
   if (page.kind !== "browser")
-    return shownAs(now, { kind: "page", page: page.kind }, page.label, []);
+    return shownAs(now, { kind: "page", page: page.kind }, page.label, [
+      page.kind === "computer" && COMPUTERS_THERE,
+    ]);
   if (now.read === "unavailable") return refused("this application isn't available");
   if (place !== undefined) return showPlace(now, place);
   return showVersion(now, which);

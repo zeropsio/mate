@@ -987,7 +987,8 @@ const WsSubscribeZeropsBrowserStreamRpc = Rpc.make(WS_METHODS.subscribeZeropsBro
  * the last, like the browser view.
  */
 const WsSubscribeZeropsComputersRpc = Rpc.make(WS_METHODS.subscribeZeropsComputers, {
-  payload: Schema.Struct({}),
+  // `wordsOnly`: what each computer says of itself, and neither its window nor what was made there.
+  payload: Schema.Struct({ wordsOnly: Schema.optionalKey(Schema.Boolean) }),
   success: ZeropsComputerEvent,
   error: EnvironmentAuthorizationError,
   stream: true,

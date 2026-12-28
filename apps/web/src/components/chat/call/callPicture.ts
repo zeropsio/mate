@@ -1,12 +1,13 @@
 /**
  * What stands around a call, in words: what its person has before them, how the changes stand as
- * their cards say them, and the places. Written once for the voice, in the call's language and
+ * their cards say them, the places, and their computers. Written once for the voice, in the call's language and
  * without numbers, and once for the head, which is asked with numbers.
  */
 import type {
   CardsAround,
   ChangeCardRead,
 } from "@t3tools/client-runtime/data/projections/changeCardOf";
+import type { ComputersView } from "@t3tools/client-runtime/zerops/computers";
 import type { PlaceLineRead, ProductionChip } from "@t3tools/client-runtime/data/projections/place";
 import { STOP_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import { RELEASE_STATUS_UNKNOWN } from "@t3tools/client-runtime/zerops";
@@ -20,6 +21,7 @@ import type { ChangeStands, ChangeTruth } from "~/zerops/voice/call/callChanges"
 import { FITS, tokensAtMost } from "~/zerops/voice/call/callFits";
 import { ago, clock, toldText } from "~/zerops/voice/call/callWork";
 
+import { computersLine } from "./callComputers";
 import { type InWork, NOTHING_THERE, type ShowNow, WHERE } from "./callShow";
 
 /** The clock the call puts before each picture takes its part of what one text may hold. */
@@ -59,6 +61,8 @@ export interface PictureNow {
   readonly now: number | undefined;
   readonly cards: CardsAround | null;
   readonly places: Pick<PlaceLineRead, "production" | "stages"> | null;
+  /** What the page Your computers draws; `undefined` while unread, or where it is not offered. */
+  readonly computers: ComputersView | "unavailable" | undefined;
 }
 
 const oneLine = (text: string, most: number) =>
@@ -341,6 +345,7 @@ export function aroundWords(now: PictureNow, reads: PictureFor): string {
         ? []
         : [made === "unread" || made === "change" ? words.unread : words[made]]),
     ...(places === null ? [] : [placesLine(places, words)]),
+    computersLine(now.computers, at, reads),
     ...own.filter((card) => card !== inWork).map((card) => line(words.more, card, false)),
     ...(cards?.others ?? []).map((card) => line(words.elsewhere, card, true)),
     ...(cards === null || cards.more === 0 ? [] : [words.others(cards.more)]),

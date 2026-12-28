@@ -9,7 +9,7 @@
  * that alone would say the surface exists.
  */
 import { PROJECTS_PAGE_NAME } from "./components/zerops/projects/projectsView.logic";
-import type { CrewStatus } from "@t3tools/contracts";
+import type { CrewStatus, VoicePageWord } from "@t3tools/contracts";
 
 import type { RightPanelSurface } from "./rightPanelStore";
 
@@ -72,6 +72,8 @@ interface RightPanelKindMeta {
     readonly unknownHint?: string;
   } | null;
   readonly availability: (input: RightPanelAvailabilityInput) => RightPanelAvailability;
+  /** The word a call asks for the page with, or why no call opens it. */
+  readonly voice: { readonly word: VoicePageWord } | { readonly never: string };
 }
 
 const projectAvailability = (input: RightPanelAvailabilityInput): RightPanelAvailability =>
@@ -91,6 +93,7 @@ const RIGHT_PANEL_KIND_META = {
       unavailableHint: "Available in your Chief's conversation.",
     },
     availability: (input) => (input.chief === true ? "available" : "hidden"),
+    voice: { word: "projects" },
   },
   browser: {
     launcher: {
@@ -101,6 +104,7 @@ const RIGHT_PANEL_KIND_META = {
     },
     // The site under its Mate bar fills the panel, with no head over it (the owner, 2026-10-18).
     availability: (input) => input.zeropsProject,
+    voice: { never: "opened on a version or a place, never by itself" },
   },
   // Screens drawn with the Mate, files in its code.
   design: {
@@ -112,6 +116,7 @@ const RIGHT_PANEL_KIND_META = {
       unavailableHint: "Available in a Zerops project.",
     },
     availability: (input) => input.zeropsProject,
+    voice: { word: "design" },
   },
   // What changed in the Mate's code: the files and their diff.
   git: {
@@ -122,6 +127,7 @@ const RIGHT_PANEL_KIND_META = {
       unavailableHint: "Available in a Zerops project.",
     },
     availability: (input) => input.zeropsProject,
+    voice: { word: "code" },
   },
   files: {
     launcher: {
@@ -131,10 +137,12 @@ const RIGHT_PANEL_KIND_META = {
       unavailableHint: "Available when a project is open.",
     },
     availability: projectAvailability,
+    voice: { word: "files" },
   },
   file: {
     launcher: null,
     availability: projectAvailability,
+    voice: { never: "one file, opened from Files" },
   },
   data: {
     launcher: {
@@ -144,6 +152,7 @@ const RIGHT_PANEL_KIND_META = {
       unavailableHint: "Available in a Zerops project.",
     },
     availability: (input) => input.zeropsProject,
+    voice: { word: "data" },
   },
   vault: {
     launcher: {
@@ -153,6 +162,7 @@ const RIGHT_PANEL_KIND_META = {
       unavailableHint: "Available in a Zerops project.",
     },
     availability: (input) => input.zeropsProject,
+    voice: { word: "vault" },
   },
   // What the Mate runs on Zerops: the same list as its settings' Services page (the owner, 12-19).
   services: {
@@ -163,6 +173,7 @@ const RIGHT_PANEL_KIND_META = {
       unavailableHint: "Available in a Zerops project.",
     },
     availability: (input) => input.zeropsProject,
+    voice: { word: "services" },
   },
   terminal: {
     launcher: {
@@ -172,6 +183,7 @@ const RIGHT_PANEL_KIND_META = {
       unavailableHint: "Available when a project is open.",
     },
     availability: projectAvailability,
+    voice: { never: "its press starts a shell" },
   },
   // Every Mate's agents take MCP servers; the page asks the Mate, not Zerops (Tools
   // stays in the side panel). "MCP server" is said only where one is added or inspected.
@@ -184,6 +196,7 @@ const RIGHT_PANEL_KIND_META = {
       unavailableHint: "Available from a conversation.",
     },
     availability: () => "available",
+    voice: { word: "tools" },
   },
   computer: {
     launcher: {
@@ -193,6 +206,7 @@ const RIGHT_PANEL_KIND_META = {
       unavailableHint: "Available in a Zerops project.",
     },
     availability: (input) => input.zeropsProject,
+    voice: { word: "computers" },
   },
   // How the Mate works and talks in every chat (the owner, 12-13: back in the side panel).
   persona: {
@@ -203,6 +217,7 @@ const RIGHT_PANEL_KIND_META = {
       unavailableHint: "Available from a Mate's conversation.",
     },
     availability: () => "available",
+    voice: { word: "persona" },
   },
   agents: {
     launcher: {
@@ -213,6 +228,7 @@ const RIGHT_PANEL_KIND_META = {
     },
     availability: (input) =>
       input.chief === true || input.hasHelpers === true ? "available" : "hidden",
+    voice: { word: "helpers" },
   },
   crew: {
     launcher: {
@@ -226,6 +242,7 @@ const RIGHT_PANEL_KIND_META = {
       (input.crewStatus === "none" || input.crewStatus === "applied")
         ? "available"
         : "hidden",
+    voice: { word: "crew" },
   },
   express: {
     launcher: {
@@ -238,6 +255,7 @@ const RIGHT_PANEL_KIND_META = {
     // Its own head carries Adobe's mark, and its editor fills the panel with no head over it.
     // A Labs preview: nothing of it shows until the person turns it on (`useExpressOn`).
     availability: (input) => (input.express === true ? "available" : "hidden"),
+    voice: { never: "a Labs preview" },
   },
 } satisfies Record<RightPanelKind, RightPanelKindMeta>;
 
@@ -246,6 +264,13 @@ export const RIGHT_PANEL_KINDS = Object.keys(RIGHT_PANEL_KIND_META) as readonly 
 /** What a page is called, as its tab and a screen reader say it; `undefined` for an open file. */
 export const rightPanelKindLabel = (kind: RightPanelKind): string | undefined =>
   RIGHT_PANEL_KIND_META[kind].launcher?.label;
+
+/** The page a call asks for with this word; `undefined` where no page is asked for so. */
+export const pageAskedBy = (word: string): RightPanelKind | undefined =>
+  RIGHT_PANEL_KINDS.find((kind) => {
+    const { voice }: RightPanelKindMeta = RIGHT_PANEL_KIND_META[kind];
+    return "word" in voice && voice.word === word;
+  });
 
 export type RightPanelLauncherKind = {
   [Kind in RightPanelKind]: (typeof RIGHT_PANEL_KIND_META)[Kind]["launcher"] extends null

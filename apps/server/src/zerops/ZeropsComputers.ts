@@ -6,7 +6,8 @@
  *
  * On demand: the first subscriber opens each link's socket (`computer/attach.ts` serves them) and the
  * last one's leaving lets them go. Nothing is asked on a timer: a computer says each change on
- * `GET /events`, and one that is away is waited for on the folder of records and sockets.
+ * `GET /events`, and one that is away is waited for on the folder of records and sockets. A window and
+ * what was made there are read only while a subscriber takes pictures.
  *
  * @module ZeropsComputers
  */
@@ -36,6 +37,7 @@ import * as Ref from "effect/Ref";
 import * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
+import * as SubscriptionRef from "effect/SubscriptionRef";
 
 import { ServerConfig } from "../config.ts";
 import { readComputerRecords } from "./computer/attach.ts";
@@ -97,7 +99,10 @@ export interface ZeropsComputersOptions {
 export class ZeropsComputers extends Context.Service<
   ZeropsComputers,
   {
-    readonly subscribe: Effect.Effect<Stream.Stream<ZeropsComputerEvent>, never, Scope.Scope>;
+    /** `wordsOnly`: the states alone, and no picture is read for this subscriber. */
+    readonly subscribe: (input: {
+      readonly wordsOnly?: boolean;
+    }) => Effect.Effect<Stream.Stream<ZeropsComputerEvent>, never, Scope.Scope>;
     /** What the person presses in the tab; a no-op while that computer is not here. */
     readonly act: (input: ZeropsComputerActInput) => Effect.Effect<ZeropsComputerActed>;
     readonly picture: (input: ZeropsComputerPictureInput) => Effect.Effect<ZeropsComputerPicture>;
@@ -143,6 +148,8 @@ export const make = (options: ZeropsComputersOptions) =>
   Effect.gen(function* () {
     const events = yield* PubSub.unbounded<Internal>();
     const subscribers = yield* Ref.make(0);
+    /** The subscribers that take pictures too. */
+    const lookers = yield* SubscriptionRef.make(0);
     const running = yield* Ref.make<Fiber.Fiber<void> | undefined>(undefined);
     const mutex = yield* Semaphore.make(1);
     // What is known now, for whoever subscribes next.
@@ -172,6 +179,23 @@ export const make = (options: ZeropsComputersOptions) =>
         if (heard.get(id)?.app !== now.app) frames.delete(id);
         heard.set(id, now);
         return say;
+      });
+
+    /** Runs `look` while somebody takes pictures, and `left` once nobody does. */
+    const whileLookedAt = (look: Effect.Effect<unknown>, left: Effect.Effect<unknown>) =>
+      SubscriptionRef.changes(lookers).pipe(
+        Stream.map((count) => count > 0),
+        Stream.changes,
+        Stream.switchMap((looked) => Stream.fromEffect(looked ? look : left)),
+        Stream.runDrain,
+      );
+
+    /** Nobody looks at the window: whoever looks next starts from no picture of it. */
+    const leaveWindow = (id: string, app: string) =>
+      Effect.suspend(() => {
+        frames.delete(id);
+        const now = heard.get(id);
+        return windowless.delete(id) && now !== undefined ? hear(id, { ...now, app }) : Effect.void;
       });
 
     /** The window of the app that is open, for as long as this app is. */
@@ -240,13 +264,23 @@ export const make = (options: ZeropsComputersOptions) =>
                 ...(app === undefined || windowless.has(id) ? {} : { app }),
               });
               if (window === undefined && app !== undefined) {
-                window = { app, fiber: yield* Effect.forkScoped(showWindow(id, app, link)) };
+                window = {
+                  app,
+                  fiber: yield* Effect.forkScoped(
+                    whileLookedAt(showWindow(id, app, link), leaveWindow(id, app)),
+                  ),
+                };
               }
               if (!NodeUtil.isDeepStrictEqual(shown?.items, state.made)) {
                 if (shown !== undefined) yield* Fiber.interrupt(shown.fiber);
                 shown = {
                   items: state.made,
-                  fiber: yield* Effect.forkScoped(showMade(id, link, state.made)),
+                  fiber: yield* Effect.forkScoped(
+                    whileLookedAt(
+                      showMade(id, link, state.made),
+                      Effect.sync(() => made.delete(id)),
+                    ),
+                  ),
                 };
               }
             }),
@@ -302,7 +336,9 @@ export const make = (options: ZeropsComputersOptions) =>
       }),
     );
 
-    const subscribe = Effect.gen(function* () {
+    const subscribe: ZeropsComputers["Service"]["subscribe"] = Effect.fnUntraced(function* ({
+      wordsOnly = false,
+    }) {
       const subscription = yield* PubSub.subscribe(events);
       const first: ReadonlyArray<Internal> = [
         ...(said === undefined ? [] : [{ kind: "state", event: said } as const]),
@@ -315,6 +351,12 @@ export const make = (options: ZeropsComputersOptions) =>
           yield* Ref.set(running, yield* Effect.forkDetach(watching));
         }),
       );
+      if (!wordsOnly) {
+        yield* Effect.acquireRelease(
+          SubscriptionRef.update(lookers, (count) => count + 1),
+          () => SubscriptionRef.update(lookers, (count) => count - 1),
+        );
+      }
       yield* Effect.addFinalizer(() =>
         mutex.withPermits(1)(
           Effect.gen(function* () {
@@ -330,6 +372,7 @@ export const make = (options: ZeropsComputersOptions) =>
       const sent = new Map<string, ZeropsComputerFrame>();
       return Stream.concat(Stream.fromIterable(first), Stream.fromSubscription(subscription)).pipe(
         Stream.map((internal): ZeropsComputerEvent | undefined => {
+          if (wordsOnly && internal.kind !== "state") return undefined;
           if (internal.kind !== "frame") return internal.event;
           const frame = frames.get(internal.computer);
           if (frame === undefined || frame === sent.get(internal.computer)) return undefined;

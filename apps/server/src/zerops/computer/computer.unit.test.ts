@@ -1103,7 +1103,7 @@ it.effect(
         picture: () => Effect.succeed({}),
       });
       const seen = yield* Queue.unbounded<string>();
-      yield* (yield* service.subscribe).pipe(
+      yield* (yield* service.subscribe({})).pipe(
         Stream.runForEach((event) =>
           Queue.offer(
             seen,
@@ -1137,6 +1137,74 @@ it.effect(
       yield* until("frame");
       yield* press;
       expect(pressed).toEqual([undefined, "Mail", undefined, "Mail"]);
+    }).pipe(Effect.scoped),
+);
+
+// witness: apps/server/src/zerops/ZeropsComputers.ts | Stream.fromEffect(looked ? look : left) → Stream.fromEffect(look)
+it.effect(
+  "YC-WORDSONLY: A call hears what each computer says of itself, and an app's window is read only while a page shows it; breaks: every call streams the person's screen to the Mate",
+  () =>
+    Effect.gen(function* () {
+      const reads = yield* Queue.unbounded<string>();
+      const here = { ...kept, computer: { ...computer, apps: "on" as const } };
+      const service = yield* make({
+        connect: connectLines("P1", "zcp"),
+        readKept: Effect.succeed({ computers: [here], unreadable: false }),
+        watch: Effect.succeed({ next: Effect.never }),
+        openLink: () =>
+          Effect.succeed({
+            states: Stream.concat(
+              Stream.make({
+                computer: here.computer,
+                runs: [],
+                made: [{ path: "a.png", name: "a.png", kind: "picture" as const, at: 1, size: 1 }],
+                inUse: false,
+                app: "Mail",
+                program: "x",
+              }),
+              Stream.never,
+            ),
+            window: Stream.unwrap(
+              Effect.gen(function* () {
+                yield* Effect.acquireRelease(Queue.offer(reads, "window read"), () =>
+                  Queue.offer(reads, "window left"),
+                );
+                return Stream.never;
+              }),
+            ),
+            preview: () => Effect.as(Queue.offer(reads, "picture read"), undefined),
+          }),
+        act: () => Effect.succeed(undefined),
+        picture: () => Effect.succeed({}),
+      });
+      const heard = yield* Queue.unbounded<string>();
+      yield* (yield* service.subscribe({ wordsOnly: true })).pipe(
+        Stream.runForEach((event) =>
+          Queue.offer(
+            heard,
+            event.type === "state" ? `app ${event.computers[0]?.app ?? "none"}` : event.type,
+          ),
+        ),
+        Effect.forkScoped,
+      );
+      const until = (from: Queue.Dequeue<string>, wanted: string): Effect.Effect<void> =>
+        Effect.flatMap(Queue.take(from), (one) =>
+          one === wanted ? Effect.void : until(from, wanted),
+        );
+      yield* until(heard, "app Mail");
+      yield* Effect.yieldNow.pipe(Effect.repeat({ times: 50 }));
+      expect(yield* Queue.size(reads)).toBe(0);
+      const page = Effect.scoped(
+        Effect.gen(function* () {
+          yield* Effect.forkScoped(Stream.runDrain(yield* service.subscribe({})));
+          yield* until(reads, "window read");
+        }),
+      );
+      yield* page;
+      yield* until(reads, "window left");
+      yield* page;
+      yield* Effect.yieldNow.pipe(Effect.repeat({ times: 50 }));
+      expect(yield* Queue.clear(heard)).toEqual([]);
     }).pipe(Effect.scoped),
 );
 

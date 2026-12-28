@@ -46,14 +46,17 @@ export function makePersonComputersSink({
 export function makePersonComputersWire(options: {
   readonly registry: EnvironmentRegistry["Service"];
   readonly environmentId: EnvironmentId;
+  readonly wordsOnly: boolean;
 }): MateFrameWire<ZeropsComputerEvent> {
   return makeMateFrameWire({
     ...options,
-    subscribe: (client) => client[WS_METHODS.subscribeZeropsComputers]({}),
+    subscribe: (client) =>
+      client[WS_METHODS.subscribeZeropsComputers]({ wordsOnly: options.wordsOnly }),
   });
 }
 
 export function startPersonComputers(options: {
+  /** The Mate's, or its slot in words alone (`personComputersInWords`). */
   readonly environmentId: string;
   readonly store: AccountStore;
   readonly wire: MateFrameWire<ZeropsComputerEvent>;

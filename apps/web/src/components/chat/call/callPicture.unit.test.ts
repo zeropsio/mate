@@ -55,6 +55,7 @@ const picture = (over: Partial<PictureNow> = {}): PictureNow => ({
   now: undefined,
   cards: { own: [], others: [], more: 0 },
   places: null,
+  computers: undefined,
   ...over,
 });
 const lines = (over: Partial<PictureNow>, reads: "cs" | "en" | "head" = "cs") =>
@@ -130,6 +131,57 @@ describe("what stands around a call", () => {
     expect(told).toContain(`Tady se dělá: "8 ${long}"`);
     expect(told.endsWith(".")).toBe(true);
     expect(lines(over, "head")[2]).toContain("(#8)");
+  });
+
+  // witness: apps/web/src/components/chat/call/callComputers.ts | words[one.presence], → words.here,
+  it("VSH-COMPUTERS: The picture says of each connected computer whether it answers, what the Mate may do there, that it was stopped, and what runs, and where one is connected while there is none; breaks: asked about their Mac, the Mate does not know of the page or says a sleeping one is ready", () => {
+    const mac = (over: object = {}, computer: object = {}) => ({
+      id: "m1",
+      computer: {
+        name: "Studio",
+        system: "mac",
+        version: "26",
+        confined: false,
+        apps: "off",
+        missing: [],
+        level: "programs",
+        ...computer,
+      },
+      presence: "here",
+      runs: [],
+      inUse: false,
+      made: [],
+      ...over,
+    });
+    const told = (computers: ReadonlyArray<object>, reads: "cs" | "en" | "head" = "en") =>
+      lines(
+        { computers: { computers, unreadable: false } as unknown as PictureNow["computers"] },
+        reads,
+      )[3];
+    const run = (label: string, ago: number) => ({ id: label, label, startedAt: AT - ago });
+    const page = "Their computers, the panel's page Your computers: ";
+    const programs = "you may use its programs, files and accounts";
+    expect(told([])).toBe(`${page}none is connected, they connect one from there.`);
+    expect(told([], "cs")).toMatch(/^Jeho počítače, stránka panelu Your computers: žádný není/u);
+    expect(
+      told([
+        mac({ runs: [run("render", 60_000), run("ls", 500)] }, { apps: "on" }),
+        mac({ id: "p1", presence: "away" }, { name: "PC", system: "windows", level: "files" }),
+      ]),
+    ).toBe(
+      `${page}"Studio" (Mac), connected, ${programs}, you see and use apps there, running there: render; "PC" (Windows), does not answer now (asleep, off or without a connection), you may only exchange files with it.`,
+    );
+    expect(told([mac({ runs: [run("ls", 500)] })], "head")).toContain("running there: ls");
+    expect(told([mac({}, { stopped: 1 })])).toMatch(/connected, they stopped you there/u);
+    // Asked for is not allowed yet.
+    const asked = told([mac({}, { apps: "asking" })]);
+    expect(asked).toContain(`${programs}, apps wait there for their yes`);
+    expect(asked).not.toContain("you see and use apps");
+    expect(told([mac({}, { level: "newer", apps: "on" })])).not.toContain("you may use");
+    const many = Array.from({ length: 6 }, (_, at) => mac({ id: `m${at}` }, { name: `M${at}` }));
+    expect(told(many)).toMatch(/"M3".*; more of them, how many: 2\.$/u);
+    expect(lines({ computers: "unavailable" }, "en")[3]).toContain("needs an update");
+    expect(lines({ computers: undefined })[3]).toBeUndefined();
   });
 
   // witness: apps/web/src/components/chat/call/callPicture.ts | if (!shown) return { is: "hidden" }; →

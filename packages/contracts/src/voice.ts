@@ -11,6 +11,26 @@ import * as Schema from "effect/Schema";
 export const VOICE_NAMES_MAX = 60;
 export const VOICE_NAME_MAX_CHARS = 80;
 
+/**
+ * A page of the side panel by the word a call asks for it with. The web's list of pages says which
+ * page each is (`rightPanelKinds.ts`), and the Mate's call words what each opens (`callWords.ts`).
+ */
+export const VoicePageWord = Schema.Literals([
+  "code",
+  "files",
+  "data",
+  "vault",
+  "services",
+  "design",
+  "tools",
+  "helpers",
+  "crew",
+  "computers",
+  "persona",
+  "projects",
+]);
+export type VoicePageWord = typeof VoicePageWord.Type;
+
 /** The languages a person may say they speak, as ISO 639-1 codes. */
 export const VoiceLanguage = Schema.Literals([
   "cs",

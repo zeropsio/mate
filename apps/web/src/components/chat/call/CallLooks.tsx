@@ -1,6 +1,6 @@
 /**
  * What stands around a call while it is on, drawing nothing: the panel, the changes made here and
- * what goes on in the application, read each second and told to the call.
+ * what goes on in the application and on their computers, read each second and told to the call.
  */
 import { useAtomValue } from "@effect/atom-react";
 import { hqAwaySaidAt, shownHqNavigationAtom } from "@t3tools/client-runtime/data";
@@ -15,6 +15,7 @@ import { useStableHandlers } from "~/hooks/useStableHandlers";
 import { useProjection } from "~/zerops/accountData";
 import { placeLineAtom } from "~/zerops/applicationFlow";
 import { isTabShown } from "~/zerops/browserSignals";
+import { usePersonComputersInWords } from "~/zerops/computersLinks";
 import { useZeropsSessionOptional } from "~/zerops/sessionContext";
 import { useSecondsNowMs } from "~/zerops/useNowMs";
 import type { CallSession } from "~/zerops/voice/call/callSession";
@@ -33,6 +34,8 @@ const UNREAD = Atom.make(NOT_READ);
 interface Followed {
   readonly appId: string | undefined;
   readonly own: ReadonlyArray<number>;
+  /** The panel offers Your computers in this conversation. */
+  readonly computers: boolean;
 }
 
 export function CallLooks({
@@ -42,7 +45,14 @@ export function CallLooks({
   readonly session: CallSession;
   readonly panel: SeenPanel;
 }) {
-  const [{ appId, own }, follow] = useState<Followed>({ appId: undefined, own: [] });
+  const [{ appId, own, computers }, follow] = useState<Followed>({
+    appId: undefined,
+    own: [],
+    computers: false,
+  });
+  const theirs = usePersonComputersInWords(
+    computers ? session.place.threadRef.environmentId : null,
+  );
   const orgId = useAccountOrgId();
   const viewer = useZeropsSessionOptional()?.activeOrganization ?? undefined;
   const read = useProjection(
@@ -59,11 +69,20 @@ export function CallLooks({
       const { now, appId: app, surface, design } = panel.seen();
       const made = changeInWork(now);
       const number = made.is === "change" ? made.change.number : undefined;
-      if (app !== appId || (number !== undefined && !own.includes(number))) {
+      const offered = now.pages.some(({ kind, available }) => kind === "computer" && available);
+      if (
+        app !== appId ||
+        offered !== computers ||
+        (number !== undefined && !own.includes(number))
+      ) {
         const before = app === appId ? own : [];
         follow({
           appId: app,
-          own: number === undefined ? before : [...before, number].slice(-FOLLOWED),
+          own:
+            number === undefined || before.includes(number)
+              ? before
+              : [...before, number].slice(-FOLLOWED),
+          computers: offered,
         });
         // Its card is read by the next look.
         return;
@@ -79,6 +98,7 @@ export function CallLooks({
         now: number,
         cards,
         places: app === undefined ? null : places,
+        computers: theirs,
       };
       const words = (reads: PictureFor) => aroundWords(picture, reads);
       session.looks({

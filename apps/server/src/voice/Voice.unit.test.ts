@@ -47,7 +47,8 @@ it("VC-FACTS: What the page tells a call stands in it on one line and without cr
 it("VC-SHOWS: A call from a page that can show is offered every word of it, the same in each call, and one from an older page is told nothing of it; breaks: the Mate promises to open what the page cannot", () => {
   const words = [
     ...["change", "merged", "stage", "production", "code", "files", "data", "vault", "services"],
-    ...["design", "tools", "helpers", "crew", "review", "release", "close"],
+    ...["design", "tools", "helpers", "crew", "computers", "persona", "projects"],
+    ...["review", "release", "close"],
   ];
   for (const language of ["cs", "en"] as const) {
     const told = (shows?: boolean) =>

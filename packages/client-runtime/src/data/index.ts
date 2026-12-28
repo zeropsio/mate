@@ -546,6 +546,7 @@ export {
 } from "./projections/mateBrowserFrame.ts";
 export { makeMateBrowserFrameWire, startMateBrowserFrames } from "./adapters/mateBrowserFrame.ts";
 export { personComputers } from "./projections/personComputers.ts";
+export { personComputersInWords } from "./families/personComputers.ts";
 export { mateDesignAtom, mateDesignsAtom } from "./mateDesignReads.ts";
 export { makeMateDesigns, type MateDesigns, type PictureBoxes } from "./adapters/mateDesignHost.ts";
 export { type MateDesignKey } from "./families/mateDesign.ts";

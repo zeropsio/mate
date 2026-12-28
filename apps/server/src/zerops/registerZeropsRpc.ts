@@ -287,7 +287,8 @@ export const registerZeropsRpc = (deps: RegisterZeropsRpcDeps): ZeropsRpcHandler
       Stream.unwrap(zeropsBrowserStream.subscribe).pipe(
         Stream.filter((event) => input.callFrames === true || event.type !== "call-result"),
       ),
-    [WS_METHODS.subscribeZeropsComputers]: (_input) => Stream.unwrap(zeropsComputers.subscribe),
+    [WS_METHODS.subscribeZeropsComputers]: (input) =>
+      Stream.unwrap(zeropsComputers.subscribe(input)),
     [WS_METHODS.zeropsComputerAct]: (input) =>
       admit(WS_METHODS.zeropsComputerAct, zeropsComputers.act(input)),
     [WS_METHODS.zeropsComputerPicture]: (input) => zeropsComputers.picture(input),
