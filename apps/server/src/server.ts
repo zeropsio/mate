@@ -31,6 +31,7 @@ import { websocketRpcRouteLayer } from "./ws.ts";
 import { markLoaderReady } from "./update/UpdateCandidate.ts";
 import * as ProviderMaintenanceRunner from "./provider/providerMaintenanceRunner.ts";
 import * as ExternalLauncher from "./process/externalLauncher.ts";
+import * as Stores from "./persistence/stores.ts";
 import { layerConfig as SqlitePersistenceLayerLive } from "./persistence/Layers/Sqlite.ts";
 import * as ServerLifecycleEvents from "./serverLifecycleEvents.ts";
 import { loaderDarkLayer, mateUpdateRouteLayer } from "./zerops/mateUpdateHttp.ts";
@@ -259,7 +260,7 @@ const ProviderLayerLive = ProviderServiceLive.pipe(
   Layer.provideMerge(ProviderSessionDirectoryLayerLive),
 );
 
-const PersistenceLayerLive = Layer.empty.pipe(Layer.provideMerge(SqlitePersistenceLayerLive));
+const PersistenceLayerLive = Stores.layer.pipe(Layer.provideMerge(SqlitePersistenceLayerLive));
 
 const VcsDriverRegistryLayerLive = VcsDriverRegistry.layer.pipe(
   Layer.provide(VcsProjectConfig.layer),

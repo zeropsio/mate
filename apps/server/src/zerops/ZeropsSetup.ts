@@ -55,7 +55,6 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Ref from "effect/Ref";
-import * as SqlClient from "effect/sql/SqlClient";
 import * as Stream from "effect/Stream";
 
 import * as ServerConfig from "../config.ts";
@@ -76,6 +75,9 @@ import { isZeropsEnvironment } from "./ZeropsEnvironment.ts";
 import { ZeropsHqLink, type HqStanding } from "./ZeropsHqLink.ts";
 import { ZeropsMateState } from "./ZeropsMateState.ts";
 import { ZeropsProjectSigners, type ProjectSigners } from "./ZeropsProjectSigners.ts";
+import * as StandUpModel from "./standUp/StandUp.ts";
+import type { NewStandUp, StandUp, StandUpMove } from "./standUp/StandUp.ts";
+import { StandUps } from "../persistence/StandUps.ts";
 import { ZeropsStandUpReceipt } from "./ZeropsStandUpReceipt.ts";
 import { ZeropsZcpStatus, type ZcpProcess, type ZcpStatus } from "./ZeropsZcpStatus.ts";
 import { hasSetupMarker, readServiceVariableKeys } from "./zeropsSetupMarker.ts";
@@ -196,67 +198,10 @@ export class ZeropsSetup extends Context.Service<
   }
 >()("t3/zerops/ZeropsSetup") {}
 
-export interface StandUpRow {
-  readonly threadId: string;
-  readonly commandId: string;
-  readonly startedAt: string;
-  /** `RAN` and `TERMINAL` below name its sources. */
-  readonly source: string;
-  readonly userId: ZeropsUserId;
-}
-
-/**
- * A project's stand-up record: read, and claimed unless one is recorded (whether this call
- * recorded it). Neither ever answers absent or not-claimed for a read or a write that failed.
- */
-export const standUpRecord = (sql: SqlClient.SqlClient, projectId: string) => ({
-  recordOf: sql<{
-    readonly threadId: string;
-    readonly commandId: string;
-    readonly startedAt: string;
-    readonly source: string;
-    readonly userId: ZeropsUserId;
-  }>`
-    SELECT thread_id AS "threadId", command_id AS "commandId", started_at AS "startedAt",
-      source, user_id AS "userId"
-    FROM zerops_stand_ups WHERE project_id = ${projectId}
-  `.pipe(Effect.map((rows): StandUpRow | undefined => rows[0])),
-  claim: (row: StandUpRow) =>
-    sql`
-      INSERT INTO zerops_stand_ups
-        (project_id, thread_id, command_id, user_id, source, started_at)
-      VALUES (${projectId}, ${row.threadId}, ${row.commandId}, ${row.userId}, ${row.source}, ${row.startedAt})
-      ON CONFLICT (project_id) DO NOTHING
-      RETURNING project_id
-    `.pipe(Effect.map((inserted) => inserted.length === 1)),
-});
-
-/**
- * A record's source. `server:claimed`: a send on its way, resumed after a restart (its ids make
- * it go out once). `server`: it went out. `none` (nobody asked), `skipped` (the conversation was
- * under way): settled without one. `browser`, `browser:claimed`: a stand-up a browser sent before
- * the server stood every Mate up itself — one that ran, whatever came of it.
- */
-const RAN: ReadonlySet<string> = new Set([
-  "server",
-  "server:claimed",
-  "browser",
-  "browser:claimed",
-]);
-/** The sources after which nothing is left to do. */
-const TERMINAL: ReadonlySet<string> = new Set([
-  "server:failed",
-  "server",
-  "browser",
-  "browser:claimed",
-  "none",
-  "skipped",
-]);
-
 const makeZeropsSetup = Effect.gen(function* () {
   const config = yield* ServerConfig.ServerConfig;
   const reads = yield* ZeropsSetupReads;
-  const sql = yield* SqlClient.SqlClient;
+  const standUps = yield* StandUps;
   const projection = yield* ProjectionSnapshotQuery;
   const readiness = yield* ServerCommandReadiness;
   const crypto = yield* SecureRandom.SecureRandom;
@@ -274,8 +219,7 @@ const makeZeropsSetup = Effect.gen(function* () {
 
   /* ---------------------------------------------------------- the record */
 
-  const records = standUpRecord(sql, projectId);
-  const recordOf = records.recordOf;
+  const recordOf = Effect.map(standUps.of(projectId), Option.getOrUndefined);
   // A claim whose write failed leaves the stand-up unknown until a write or a read succeeds.
   const claimUnwritten = yield* Ref.make(false);
 
@@ -283,35 +227,15 @@ const makeZeropsSetup = Effect.gen(function* () {
    * Records a stand-up unless one is recorded; whether this call recorded it. A failed write fails:
    * the look that made it ends unsettled and looks again at the next change.
    */
-  const claim = (row: StandUpRow) =>
-    records.claim(row).pipe(
+  const claim = (it: Omit<NewStandUp, "projectId">) =>
+    standUps.begin({ projectId, ...it }).pipe(
       Effect.tap(() => Ref.set(claimUnwritten, false)),
       Effect.tapError(() => Ref.set(claimUnwritten, true)),
     );
 
-  /** A send that failed is final until its asker explicitly tries again. */
-  const fail = (commandId: string) =>
-    sql`UPDATE zerops_stand_ups SET source = 'server:failed'
-        WHERE project_id = ${projectId} AND command_id = ${commandId}
-          AND source = 'server:claimed'`.pipe(Effect.asVoid);
-
-  /** A claim resumed that nobody can be sent as: settled, as nobody asked. */
-  const settleTaken = (commandId: string) =>
-    sql`UPDATE zerops_stand_ups SET source = 'none'
-        WHERE project_id = ${projectId} AND command_id = ${commandId}
-          AND source = 'server:claimed'`.pipe(
-      Effect.asVoid,
-      Effect.catch(() => Effect.void),
-    );
-
-  /** A claim on its way went out: its record stands for good. */
-  const confirm = (commandId: string) =>
-    sql`UPDATE zerops_stand_ups SET source = 'server'
-        WHERE project_id = ${projectId} AND command_id = ${commandId}
-          AND source = 'server:claimed'`.pipe(
-      Effect.asVoid,
-      Effect.catch(() => Effect.void),
-    );
+  /** Writes a decided move; whether it stood. A move its state does not allow writes nothing. */
+  const moved = (move: StandUpMove | undefined) =>
+    move === undefined ? Effect.succeed(false) : standUps.apply(move);
 
   /* ---------------------------------------------------------- the facts */
 
@@ -354,7 +278,7 @@ const makeZeropsSetup = Effect.gen(function* () {
     );
 
   /** The stand-up's own run on the engine. */
-  const standUpTurnOf = (record: StandUpRow) =>
+  const standUpTurnOf = (record: StandUp) =>
     engineTurnState({
       wakeId: standUpWakeIdOf(ConversationId.make(record.threadId), "standup", record.commandId),
     });
@@ -382,7 +306,7 @@ const makeZeropsSetup = Effect.gen(function* () {
     const record = read._tag === "Failure" ? undefined : read.success;
     const unread =
       read._tag === "Failure" || (record === undefined && (yield* Ref.get(claimUnwritten)));
-    const ran = record !== undefined && RAN.has(record.source);
+    const hasRun = record !== undefined && StandUpModel.ran(record);
     const signedInAt = yield* Ref.get(signinAt);
     // Only a marked Mate whose stand-up is still pending says why it waits: a Mate made before
     // has no stand-up of the server's, and a settled one has its record.
@@ -392,7 +316,7 @@ const makeZeropsSetup = Effect.gen(function* () {
     // or — settled as never due — a sign-in not seen yet. One that ran has its sign-in in its
     // record.
     const mate =
-      marked && (pending || (!ran && signedInAt === undefined)) && standing.kind === "linked"
+      marked && (pending || (!hasRun && signedInAt === undefined)) && standing.kind === "linked"
         ? Option.fromNullishOr(yield* reads.mate)
         : Option.none<HqMateState>();
     const requestedBy = Option.getOrUndefined(mate)?.standupRequestedBy ?? undefined;
@@ -401,7 +325,7 @@ const makeZeropsSetup = Effect.gen(function* () {
       marked &&
       pickReadyAgentWithoutSignIn(yield* reads.providers, yield* reads.defaultModel) !== undefined;
     const signedIn =
-      ran ||
+      hasRun ||
       readyWithoutSignIn ||
       (Option.isSome(mate) &&
         (requestedBy === undefined
@@ -409,7 +333,7 @@ const makeZeropsSetup = Effect.gen(function* () {
           : standUpAgents(yield* reads.agents, signers, requestedBy).length > 0));
     // The sign-in is known from a stand-up that ran, from HQ's word, or once seen: a step once
     // done stays done.
-    const signinKnown = ran || marked || signedInAt !== undefined;
+    const signinKnown = hasRun || marked || signedInAt !== undefined;
     const zcpStatus = yield* status;
     return setupDocument({
       now: yield* nowIso,
@@ -425,14 +349,14 @@ const makeZeropsSetup = Effect.gen(function* () {
           ? undefined
           : {
               startedAt: record.startedAt,
-              ran,
-              claimed: record.source.endsWith(":claimed"),
-              failed: record.source === "server:failed",
+              ran: hasRun,
+              claimed: record.state === "server:claimed" || record.state === "browser:claimed",
+              failed: record.state === "server:failed",
             },
       // HQ's record carries its ask from the write that made it (audit B3), and names nobody:
       // a Mate with no stand-up to run.
       nobodyAsked: pending && Option.getOrUndefined(mate)?.standupRequestedBy === null,
-      standUpTurn: ran ? yield* standUpTurnOf(record) : undefined,
+      standUpTurn: hasRun ? yield* standUpTurnOf(record) : undefined,
       standUpProcessGone: yield* standUpGone(zcpStatus),
       sectionTurn: yield* sectionStateOf(zcpStatus),
       unknown: [
@@ -450,10 +374,10 @@ const makeZeropsSetup = Effect.gen(function* () {
   const NOBODY = ZeropsUserId.make("");
 
   /** Settles the stand-up as never due; whether there is nothing left to do. */
-  const settle = (source: "none" | "skipped") =>
+  const settle = (state: "none" | "skipped") =>
     Effect.gen(function* () {
       const at = yield* nowIso;
-      yield* claim({ threadId: "", commandId: source, userId: NOBODY, source, startedAt: at });
+      yield* claim({ threadId: "", commandId: state, userId: NOBODY, state, startedAt: at });
       return true;
     });
 
@@ -484,7 +408,7 @@ const makeZeropsSetup = Effect.gen(function* () {
   );
 
   /** The wake a recorded stand-up armed, and the run it started (none until it fired). */
-  const recordedRun = (record: StandUpRow) =>
+  const recordedRun = (record: StandUp) =>
     engine.runOf({
       wakeId: standUpWakeIdOf(ConversationId.make(record.threadId), "standup", record.commandId),
     });
@@ -494,15 +418,15 @@ const makeZeropsSetup = Effect.gen(function* () {
    * agent (its admission refused, its session never opened, its send refused) is a failed send,
    * as V1 records one.
    */
-  const seenOnEngine = (record: StandUpRow | undefined) =>
+  const seenOnEngine = (record: StandUp | undefined) =>
     Effect.gen(function* () {
-      if (record?.source !== "server") return record;
+      if (record?.state !== "server") return record;
       const run = yield* recordedRun(record);
       if (run === undefined) return record;
       // Only a stand-up that provably never reached the agent is a failed send: one whose
       // delivery is unknown may be in the agent already, and V1 never sends one twice.
       return run.end?.kind === "failed" && run.reachedAgent === false
-        ? { ...record, source: "server:failed" }
+        ? { ...record, state: "server:failed" as const }
         : record;
     });
 
@@ -516,8 +440,8 @@ const makeZeropsSetup = Effect.gen(function* () {
   const tickOnEngine = () =>
     Effect.gen(function* () {
       const held = yield* recordOf;
-      if (held !== undefined && TERMINAL.has(held.source)) return true;
-      const resuming = held?.source === "server:claimed" ? held : undefined;
+      if (held !== undefined && StandUpModel.settled(held)) return true;
+      const resuming = held;
       const hq = yield* reads.hq;
       if (hq.kind !== "linked") return false;
       const mate = yield* reads.mate;
@@ -557,11 +481,13 @@ const makeZeropsSetup = Effect.gen(function* () {
       const main = read;
       // Resumed, and its wake is in the engine already: it went out before.
       if (resuming !== undefined && (yield* recordedRun(resuming)) !== undefined) {
-        yield* confirm(resuming.commandId);
+        yield* moved(StandUpModel.wentOut(resuming)).pipe(Effect.ignore);
         return true;
       }
       if (requestedBy === undefined && resuming !== undefined) {
-        yield* spokenIn(main) ? confirm(resuming.commandId) : settleTaken(resuming.commandId);
+        yield* moved(
+          spokenIn(main) ? StandUpModel.wentOut(resuming) : StandUpModel.nobodyToSendAs(resuming),
+        ).pipe(Effect.ignore);
         return true;
       }
       if (requestedBy === undefined) return yield* settle("none");
@@ -588,7 +514,7 @@ const makeZeropsSetup = Effect.gen(function* () {
         // The persona chosen at Add is the Mate's whoever stands it up.
         yield* takePersona;
         if (resuming === undefined) return yield* settle("none");
-        yield* settleTaken(resuming.commandId);
+        yield* moved(StandUpModel.nobodyToSendAs(resuming)).pipe(Effect.ignore);
         return true;
       }
       if (decision.kind === "spoken") {
@@ -601,20 +527,16 @@ const makeZeropsSetup = Effect.gen(function* () {
       const conversationId = ConversationId.make(
         resuming?.threadId ?? main?.conversationId ?? (yield* crypto.uuidV4()),
       );
-      const ids =
-        resuming === undefined
-          ? standUpCommandIds(conversationId)
-          : { commandId: resuming.commandId, messageId: resuming.commandId };
-      if (resuming === undefined) {
-        const claimed = yield* claim({
-          threadId: conversationId,
-          commandId: ids.commandId,
-          userId: decision.userId,
-          source: "server:claimed",
-          startedAt: now,
-        });
-        if (!claimed) return false;
-      }
+      const first: NewStandUp = {
+        projectId,
+        threadId: conversationId,
+        commandId: standUpCommandIds(conversationId).commandId,
+        userId: decision.userId,
+        state: "server:claimed",
+        startedAt: now,
+      };
+      if (resuming === undefined && !(yield* claim(first))) return false;
+      const going: StandUp = resuming ?? first;
       const sent = yield* Effect.gen(function* () {
         yield* takePersona;
         if (!(yield* engine.assignAgent(conversationId, decision.agent))) {
@@ -623,7 +545,7 @@ const makeZeropsSetup = Effect.gen(function* () {
         yield* engine.wake({
           conversationId,
           kind: "standup",
-          key: ids.commandId,
+          key: going.commandId,
           principal: { kind: "standup", startedBy: decision.userId },
           text: mateStandUpAsk(mate.standupUnset ?? []),
           dueAt: yield* Clock.currentTimeMillis,
@@ -637,10 +559,10 @@ const makeZeropsSetup = Effect.gen(function* () {
         ),
       );
       if (!sent) {
-        yield* fail(ids.commandId);
+        yield* moved(StandUpModel.didNotGoOut(going));
         return true;
       }
-      yield* confirm(ids.commandId);
+      yield* moved(StandUpModel.wentOut(going)).pipe(Effect.ignore);
       yield* Effect.logInfo("zerops setup: the stand-up went out on the engine", {
         conversationId,
       });
@@ -650,8 +572,8 @@ const makeZeropsSetup = Effect.gen(function* () {
         Effect.gen(function* () {
           // Unread now, the claim is looked at again at the next change.
           const read = yield* Effect.result(recordOf);
-          if (read._tag === "Failure" || read.success?.source !== "server:claimed") return false;
-          yield* fail(read.success.commandId);
+          if (read._tag === "Failure" || read.success?.state !== "server:claimed") return false;
+          yield* moved(StandUpModel.didNotGoOut(read.success));
           return true;
         }),
       ),
@@ -798,17 +720,13 @@ const makeZeropsSetup = Effect.gen(function* () {
               : false;
           const stored = yield* recordOf;
           const held = yield* seenOnEngine(stored);
-          if (stored === undefined || held?.source !== "server:failed" || held.userId !== userId)
+          if (stored === undefined || held?.state !== "server:failed" || held.userId !== userId)
             return false;
           const id = `mate-standup-${held.threadId}-${yield* crypto.uuidV4()}`;
-          const changed = yield* sql`UPDATE zerops_stand_ups
-        SET source = 'server:claimed', command_id = ${id}, started_at = ${yield* nowIso}
-        WHERE project_id = ${projectId} AND command_id = ${held.commandId}
-          AND source = ${stored.source}
-        RETURNING project_id`;
-          if (changed.length === 0) return false;
+          const again = StandUpModel.triedAgain(stored, id, yield* nowIso);
+          if (again === undefined || !(yield* moved(again))) return false;
           // One attempt now. If prerequisites have disappeared, end visibly rather than leave a claim.
-          if (!(yield* step())) yield* fail(id);
+          if (!(yield* step())) yield* moved(StandUpModel.didNotGoOut(again.to));
           return true;
         }),
       )
