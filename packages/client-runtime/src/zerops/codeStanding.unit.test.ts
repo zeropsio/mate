@@ -7,7 +7,7 @@ import {
   type CodeStanding,
 } from "./codeStanding.ts";
 
-// witness: packages/client-runtime/src/zerops/codeStanding.ts | : codeStandingLine(standing)?.words → : `${name} is being deleted.`
+// witness: packages/client-runtime/src/zerops/codeStanding.ts | ? `${name} was not deleted.` → ? `${name} is being deleted.`
 it("ZV187: The code page and Git list describe kept code, an open question or the current deletion phase and show no sentence for a project in use; breaks: a failed deletion still reads as running", () => {
   const rows: ReadonlyArray<readonly [CodeStanding, string | undefined]> = [
     [
@@ -17,9 +17,15 @@ it("ZV187: The code page and Git list describe kept code, an open question or th
     [{ kind: "kept", holds: "setup" }, "Archive has no Mate. Only its setup is kept."],
     [{ kind: "asked" }, "Archive has no Mate any more."],
     [{ kind: "deleting", placed: false, phase: "going" }, "Archive is being deleted."],
-    [{ kind: "deleting", placed: false, phase: "failed" }, "It was not deleted"],
-    [{ kind: "deleting", placed: false, phase: "waiting" }, "Deletion waits for a person"],
-    [{ kind: "deleting", placed: false, phase: "needs" }, "Deletion waits for a person"],
+    [{ kind: "deleting", placed: false, phase: "failed" }, "Archive was not deleted."],
+    [
+      { kind: "deleting", placed: false, phase: "waiting" },
+      "The deletion of Archive waits for a person.",
+    ],
+    [
+      { kind: "deleting", placed: false, phase: "needs" },
+      "The deletion of Archive waits for a person.",
+    ],
     [{ kind: "in-use", mate: true, leaving: false }, undefined],
     [{ kind: "unread" }, undefined],
   ];
