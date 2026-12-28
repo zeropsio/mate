@@ -39,7 +39,7 @@ import * as Struct from "effect/Struct";
 import { primaryServerSettingsAtom, serverEnvironment } from "~/state/server";
 import { useEnvironment, usePrimaryEnvironment } from "~/state/environments";
 import { useAtomCommand } from "~/state/use-atom-command";
-import { useMateCommand } from "~/zerops/accountEnvironments";
+import { useAccountEnvironments, useMateCommand } from "~/zerops/accountEnvironments";
 
 const CLIENT_SETTINGS_PERSISTENCE_ERROR_SCOPE = "[CLIENT_SETTINGS]";
 
@@ -394,11 +394,17 @@ const heldUpdateSettings = mateCommand(serverEnvironment.updateSettings);
 /**
  * Edits that hold their Mate connected until it answers, whatever is on screen by then, and the
  * settings read again after an answer was lost: a patch that changes nothing, which the Mate
- * answers with its settings after any write it still has in hand.
+ * answers with its settings after any write it still has in hand. The read waits for the link and
+ * an edit does not: one sent once the Mate is back could meet settings its person never saw.
  */
 export function useHeldSettings(environmentId: EnvironmentId) {
   const takesEdits = useTakesEdits(environmentId);
-  const updateSettings = useMateCommand(heldUpdateSettings, {
+  const environments = useAccountEnvironments();
+  const updateSettings = useAtomCommand(serverEnvironment.updateSettings, {
+    reportFailure: false,
+    reportDefect: false,
+  });
+  const updateOnceConnected = useMateCommand(heldUpdateSettings, {
     reportFailure: false,
     reportDefect: false,
   });
@@ -406,7 +412,9 @@ export function useHeldSettings(environmentId: EnvironmentId) {
     () => ({
       edit: async (input: SettingsEdit): Promise<SettingsEditAnswer> => {
         if (!takesEdits) return { kind: "refused", reason: UPDATE_FIRST };
+        const release = environments?.hold(environmentId);
         const result = await updateSettings({ environmentId, input });
+        release?.();
         if (result._tag === "Success") return { kind: "saved", settings: result.value };
         const reason = isAtomCommandInterrupted(result)
           ? null
@@ -414,10 +422,10 @@ export function useHeldSettings(environmentId: EnvironmentId) {
         return reason === null ? { kind: "unanswered" } : { kind: "refused", reason };
       },
       read: async (): Promise<ServerSettings | null> => {
-        const result = await updateSettings({ environmentId, input: { patch: {} } });
+        const result = await updateOnceConnected({ environmentId, input: { patch: {} } });
         return result._tag === "Success" ? result.value : null;
       },
     }),
-    [environmentId, takesEdits, updateSettings],
+    [environmentId, environments, takesEdits, updateOnceConnected, updateSettings],
   );
 }

@@ -635,11 +635,12 @@ function EnvironmentProviderSettingsBody({
     );
     const resetLabel = driverOption?.label ?? String(row.driver);
     const removeProviderInstance = async (failed: string) => {
-      const removed = await editProviderInstance(
+      // Dropped at the press: a save still under way then brings nothing typed back after it.
+      dropEnvironmentEditor(variablesOf(row).key);
+      await editProviderInstance(
         { kind: "remove", instanceId: row.instanceId, driver: row.driver },
         failed,
       );
-      if (removed) dropEnvironmentEditor(variablesOf(row).key);
     };
 
     return (

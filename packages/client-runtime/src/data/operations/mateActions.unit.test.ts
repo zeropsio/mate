@@ -99,7 +99,7 @@ it("OP-CREWFILES: A crew's files are read again, by its own crew, after a write 
 
 // witness: packages/client-runtime/src/data/operations/executors/mateActions.ts | wait === undefined ? asked : asked.pipe(Effect.timeout(wait)), → asked,
 it.effect(
-  "OP145: A settings write the Mate never answers ends after its wait as uncertain; breaks: the settings page waits for ever and no later write is sent",
+  "OP-SETTINGSWAIT: A settings write the Mate never answers ends after its wait as uncertain; breaks: the settings page waits for ever and no later write is sent",
   () =>
     Effect.gen(function* () {
       const r = rig(Effect.never);

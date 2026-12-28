@@ -33,10 +33,12 @@ export function editedRow(
   return losesHiddenValue ? { ...next, value: "", valueRedacted: false, valueAsked: true } : next;
 }
 
+const asksValue = (row: EnvironmentDraftRow) => row.valueAsked === true && row.value === "";
+
 // A blank row is skipped; any other row with a bad name, or a stored secret with no name, holds
 // back every edit.
 export function environmentRowBlocksPublish(row: EnvironmentDraftRow): boolean {
-  if (row.valueAsked === true && row.value === "") return true;
+  if (asksValue(row)) return true;
   const name = row.name.trim();
   if (ENVIRONMENT_VARIABLE_NAME_PATTERN.test(name)) return false;
   return name.length > 0 || row.value !== "" || !row.sensitive || row.valueRedacted === true;
@@ -59,6 +61,14 @@ export function sharedEnvironmentName(
     seen.add(name);
   }
   return null;
+}
+
+/** Why two of the names hold back saving, or `null`. */
+export function sharedNameWords(shared: ReturnType<typeof sharedEnvironmentName>): string | null {
+  if (shared === null) return null;
+  return shared.elsewhere
+    ? `${shared.name} is already set for this coding agent. Use another name to save.`
+    : `${shared.name} is listed twice. Rename or remove one to save.`;
 }
 
 /** The variables to save from the editor's rows, or null while a row holds every edit back. */
@@ -114,7 +124,7 @@ const sameVariable = (left: Variable, right: Omit<EnvironmentDraftRow, "id">) =>
   (left.valueRedacted === true) === (right.valueRedacted === true);
 
 /** A variable as the settings give it back: a secret's value stays on the server. */
-const asStored = ({ name, value, sensitive, valueRedacted }: Variable): Variable => {
+export const asStored = ({ name, value, sensitive, valueRedacted }: Variable): Variable => {
   const secret = sensitive && (valueRedacted === true || value !== "");
   return { name, value: secret ? "" : value, sensitive, ...(secret && { valueRedacted: true }) };
 };
@@ -150,7 +160,8 @@ export function rowsAfterSettings(
   const held = [...previous, ...stored];
   const unclaimed = [...stored];
   const standing = rows.flatMap((row) => {
-    if (!held.some((variable) => sameVariable(variable, row))) return [row];
+    // A row still asked for its value is the person's, whatever is stored under its new name.
+    if (asksValue(row) || !held.some((variable) => sameVariable(variable, row))) return [row];
     const match = unclaimed.findIndex((variable) => variable.name === row.name);
     return unclaimed.splice(match, match < 0 ? 0 : 1).map((variable) => rowOf(variable, row.id));
   });
@@ -158,6 +169,19 @@ export function rowsAfterSettings(
     (variable) => !previous.some((before) => sameVariable(before, variable)),
   );
   return [...standing, ...storedRows(arrived)];
+}
+
+/** The rows with `variable` as it is stored, in place of what was typed over it. */
+export function withStoredRow(
+  rows: ReadonlyArray<EnvironmentDraftRow>,
+  variable: Variable,
+  place: number,
+): ReadonlyArray<EnvironmentDraftRow> {
+  const typed = rows.findIndex((row) => row.name.trim() === variable.name);
+  const others = rows.filter((row) => row.name.trim() !== variable.name);
+  const stored = rowOf(variable, rows[typed]?.id ?? nextRowId());
+  const at = typed < 0 ? place : typed;
+  return [...others.slice(0, at), stored, ...others.slice(at)];
 }
 
 /**

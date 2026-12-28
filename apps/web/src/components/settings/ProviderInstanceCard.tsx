@@ -51,6 +51,7 @@ import {
   type EnvironmentDraftRow,
   nextRowId,
   sharedEnvironmentName,
+  sharedNameWords,
 } from "./providerEnvironment.logic";
 import type { StoredEnvironment } from "./providerEnvironmentEditor.logic";
 import { type AgentVariables, useEnvironmentEditor } from "./providerEnvironmentEditors";
@@ -124,13 +125,7 @@ function ProviderEnvironmentSection({
 }) {
   const { rows, reason, edit } = useEnvironmentEditor(variables.key, stored);
   const shared = sharedEnvironmentName(rows, stored.keyNames);
-  const trouble =
-    reason ??
-    (shared === null
-      ? null
-      : shared.elsewhere
-        ? `${shared.name} is already set for this coding agent. Use another name to save.`
-        : `${shared.name} is listed twice. Rename or remove one to save.`);
+  const trouble = reason ?? sharedNameWords(shared);
   const setRows = (next: ReadonlyArray<EnvironmentDraftRow>) => void edit(next, variables.door);
 
   const updateVariable = (id: string, patch: Partial<Omit<EnvironmentDraftRow, "id">>) => {
