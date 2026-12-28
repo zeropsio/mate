@@ -189,8 +189,12 @@ function SidebarProvider({
   return (
     <SidebarContext value={contextValue}>
       <div
-        // Inset layouts opt into bg-sidebar through className.
-        className={cn("group/sidebar-wrapper flex min-h-svh w-full", className)}
+        // Beside a docked menu the menu and the page step clear of a sideways phone's notch together,
+        // the menu's ground filling the strip. Inset layouts opt into bg-sidebar through className.
+        className={cn(
+          "group/sidebar-wrapper flex min-h-svh w-full md:pl-safe-held md:before:fixed md:before:inset-y-0 md:before:left-0 md:before:w-[env(safe-area-inset-left)] md:before:bg-sidebar md:before:bg-(image:--surface-grain)",
+          className,
+        )}
         data-sidebar-state={state}
         data-slot="sidebar-wrapper"
         style={
