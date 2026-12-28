@@ -1554,6 +1554,60 @@ export const refusalSaid = (
 ): boolean => fewestChanges(file, [stands], written, stamp).ops.length > 0;
 
 /**
+ * Which page a page is, across names: its make's seat and counter, or the project's page of that
+ * name (`pageMade`); null for no page.
+ */
+export const pageKeyOf = (file: string, made: Stamp | "before" | null): string | null =>
+  made === null
+    ? null
+    : made === "before"
+      ? `before:${file}`
+      : `${made.seat}:${String(made.clock)}`;
+
+/**
+ * Where the page a name in a conversation's copy means stands now. A name in a copy means the page
+ * the conversation last saw whole or wrote under it, wherever that page is called now; a put-in is
+ * no look. `meant`: that page (`pageKeyOf`), absent where it saw none under it; `now`: the page each
+ * name of the design holds. The name itself where it means none or still holds it; null where the
+ * page it means is gone.
+ */
+export const nameNow = (
+  name: string,
+  meant: string | undefined,
+  now: ReadonlyMap<string, string | null>,
+): string | null => {
+  if (meant === undefined || now.get(name) === meant) return name;
+  for (const [file, key] of now) if (key === meant) return file;
+  return null;
+};
+
+/**
+ * Whether a conversation's taking a page away goes: nobody takes away what they have not seen as it
+ * is. It does not where anybody else changed the page after the conversation last saw it (`since`,
+ * the record's counter then): another conversation, a person or another Mate.
+ */
+export const takeAwayGoes = (
+  file: string,
+  steps: ReadonlyArray<{ readonly step: OpStep; readonly conversation?: string }>,
+  since: number,
+  conversation: string,
+): boolean =>
+  !steps.some(
+    ({ step, conversation: whose }) =>
+      step.file === file && step.clock > since && whose !== conversation,
+  );
+
+/**
+ * A write by a name whose page is gone makes the page anew. Where a person took it away (seen or
+ * not), that is all; where a conversation did (`dropped`: the step that took it away, with whose
+ * it was), the page stands again with the write, and that is said once: the conversation took
+ * away what it had not seen changed.
+ */
+export const backSaid = (
+  dropped: { readonly by?: DesignBy; readonly conversation?: string } | undefined,
+) => dropped !== undefined && dropped.by?.kind !== "person" && dropped.conversation !== undefined;
+
+/**
  * What an agent's write, as taken, puts away of what a person changed, seen or not: hers to be
  * told of, with the way back, whoever asked for it.
  */

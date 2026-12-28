@@ -32,6 +32,7 @@ import {
   designFileKind,
   designPathOf,
   DESIGNS_FOLDER,
+  freeName,
   MANIFEST_FILE,
   readManifest,
   withNotesOf,
@@ -180,7 +181,11 @@ import {
   stepFileKey,
   staleWrite,
   takenBy,
+  backSaid,
+  nameNow,
+  pageKeyOf,
   refusalSaid,
+  takeAwayGoes,
   theirsStand,
   wishOf,
   type StaleChange,
@@ -209,6 +214,8 @@ const SAVING_TOO_LONG_MS = 45_000;
 const UNREAD_WAITED_MS = 20_000;
 /** What a take makes of one file it read: the steps, the place's page after it, what judged it. */
 type Taken = {
+  /** The design's file its steps are on. */
+  readonly there: string;
   readonly ops: ReadonlyArray<Op>;
   /** What the place holds after it, as its record keeps it; null: no file. */
   readonly held: Held | null;
@@ -1520,6 +1527,29 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       return { id, text: isDesignTextFile(file) ? decoder.decode(bytes) : id };
     });
 
+  /** A page or a part: what has a make and a name that means it. */
+  const isPageFile = (file: string) => ["screen", "part"].includes(designFileKind(file));
+  /** The page each page's name of the design holds now, as the record folds it (`pageKeyOf`). */
+  const keysOf = (record: DesignRecord) =>
+    Effect.map(
+      Effect.forEach(Object.keys(record.folder).filter(isPageFile), (file) =>
+        Effect.map(
+          idTextOf(file, record.project[file]),
+          (project) =>
+            [
+              file,
+              pageKeyOf(
+                file,
+                pageMade(file, project, [
+                  ...laidOf(record.log),
+                  ...[...record.mine, ...record.theirs].map(({ step }) => step),
+                ]),
+              ),
+            ] as const,
+        ),
+      ),
+      (pairs): ReadonlyMap<string, string | null> => new Map(pairs),
+    );
   /**
    * What was written in a design's folder, or in a conversation's own copy of it (`copy`), taken as
    * steps. A write in a copy is its conversation's, whatever wrote it there: diffed against the page
@@ -1561,12 +1591,47 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       const keptOut: Array<DesignAside & { readonly who: ReadonlyArray<DesignBy> }> = [];
       const putRight = new Set<string>();
       const steps = [...record.log, ...record.theirs, ...record.mine];
+      /** Each name's page in a copy (`DesignCopy.pages`), as this take leaves it. */
+      const pages: Record<string, string> = { ...was?.pages };
+      /** The page each name of the design holds now, as the record folds it; asked once. */
+      let keys: ReadonlyMap<string, string | null> | undefined;
+      const keysNow = Effect.suspend(() =>
+        keys !== undefined
+          ? Effect.succeed(keys)
+          : Effect.tap(keysOf(record), (now) => Effect.sync(() => (keys = now))),
+      );
+      /** The step that last took a name's page away, with whose it was. */
+      const dropOf = (file: string) =>
+        [...record.log, ...record.mine].findLast(
+          ({ step }) => step.file === file && step.ops.some((op) => op.op === "drop"),
+        );
+      /**
+       * The design's file a conversation's write of `file` in its copy is on: where the page its
+       * name means is now; a page it makes where the design holds another page under that name
+       * (one it never saw there) is kept apart under a free name.
+       */
+      const nameOf = (file: string, meant: string | undefined, writes: boolean) =>
+        Effect.gen(function* () {
+          const now = yield* keysNow;
+          const named = nameNow(file, meant, now);
+          if (named !== null && named !== file) return named;
+          const makes = named === null || (inCopy[file]?.id ?? null) === null;
+          return writes && makes && now.has(file) && now.get(file) !== meant
+            ? freeName(file, new Set(now.keys()))
+            : file;
+        });
 
       /** How the take of one file that reads ends: decided here alone, acted on below alone. */
       const endOf = (
         file: string,
+        /** The design's file the write is on: `file`, or where the page its name means is now. */
+        there: string,
         now: { readonly id: string | null; readonly text: string | null },
         person: DesignBy | undefined,
+        /** The page its name means is gone: the write makes it anew. */
+        gone: boolean,
+        /** It was another conversation that took that page away: said once. */
+        back: boolean,
       ): Effect.Effect<FileEnd, DesignGitError | PlatformError.PlatformError> =>
         Effect.gen(function* () {
           let on: ReadonlyArray<Held>;
@@ -1580,15 +1645,18 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
             if ((held?.id ?? null) === now.id) return UNCHANGED;
             // What was coming when the Mate stopped is there: put in, no write.
             if (was.coming?.[file]?.id === now.id) return UNCHANGED;
-            on = [held ?? { id: null, ids: [] }];
+            // Its page under another name now: the write is on that page as it last knew it.
+            on = [
+              (gone ? undefined : there === file ? held : known[file]) ?? { id: null, ids: [] },
+            ];
           }
           const page = on[0]!;
           const texts = yield* Effect.forEach(
             on.filter(({ id }, _, all) => id !== null || all.every((one) => one.id === null)),
             (held) => idTextOf(file, held),
           );
-          const standing = yield* idTextOf(file, record.folder[file]);
-          const first = fewestChanges(file, texts, now.text, stamp);
+          const standing = yield* idTextOf(there, record.folder[there]);
+          const first = fewestChanges(there, texts, now.text, stamp);
           // A write in the design's folder that changed nothing of what it was made on, while the
           // bytes are not what the steps hold: the difference against what the steps hold is the
           // write, and the law judges it.
@@ -1599,19 +1667,19 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
             standing !== null &&
             standing.text !== now.text;
           const { on: base, ops: diffed } = fromFold
-            ? fewestChanges(file, [standing], now.text, stamp)
+            ? fewestChanges(there, [standing], now.text, stamp)
             : first;
           // A copy's write, asked again against its conversation's last reading: what only sets a
           // thing back to how it read it is no wish. A page taken away whole is its, as it stood.
           const reading = known[file];
           const asked =
-            was === undefined || now.text === null
+            was === undefined || now.text === null || gone
               ? { ops: diffed, unsaid: 0 }
               : reading === undefined || reading.id === page.id
                 ? wishOf(diffed, diffed, new Set(reading === undefined ? [] : reading.ids))
                 : wishOf(
                     diffed,
-                    fewestChanges(file, [yield* idTextOf(file, reading)], now.text, stamp).ops,
+                    fewestChanges(there, [yield* idTextOf(file, reading)], now.text, stamp).ops,
                     new Set(reading.ids),
                   );
           // A person's step after the page its conversation last knew whole (put in, then shown it
@@ -1622,7 +1690,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           const during = new Map(
             steps.flatMap(({ step, by: hers }): ReadonlyArray<[string, boolean]> =>
               hers?.kind === "person" &&
-              step.file === file &&
+              step.file === there &&
               (was === undefined || step.clock > saw)
                 ? [[stepFileKey(step), true]]
                 : [],
@@ -1637,7 +1705,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
             standing !== null &&
             now.text !== null
               ? {
-                  file,
+                  file: there,
                   saw,
                   sawWhole: saw,
                   during,
@@ -1653,19 +1721,42 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           const held =
             now.id === null || now.text === null
               ? null
-              : { id: now.id, ids: idListOf(idsAfter(file, base, diffed, now.text, stamp)) };
-          const take: Taken = { ops, held, judged, standing, page };
+              : { id: now.id, ids: idListOf(idsAfter(there, base, diffed, now.text, stamp)) };
+          const take: Taken = { there, ops, held, judged, standing, page };
+          // Its taking a page away goes only where nobody else changed the page after it last saw
+          // it: else the page stands, said once.
+          if (
+            copy !== undefined &&
+            was !== undefined &&
+            now.text === null &&
+            standing !== null &&
+            !takeAwayGoes(there, steps, knownAt[file] ?? -1, copy)
+          )
+            return {
+              end: "refused",
+              ...take,
+              ops: [],
+              said: saidOf(there, { ...take, ops: [] }, null),
+            };
+          // A page another conversation took away, made again by this one's write: it stands
+          // again, and that is said once.
+          if (back && ops.length > 0)
+            return {
+              end: "refused",
+              ...take,
+              said: { who: [], theirs: "", mine: now.text ?? "" },
+            };
           // The law put part of the write aside, or the write set back what its conversation read
           // before: kept out, said where its writer is named.
           const cut = ops.length !== asked.ops.length || ops.some((op, at) => op !== asked.ops[at]);
           if (cut || asked.unsaid > 0)
-            return { end: "refused", ...take, said: saidOf(file, take, now.text) };
+            return { end: "refused", ...take, said: saidOf(there, take, now.text) };
           if (ops.length > 0) return { end: "steps", ...take };
           // No step and nothing kept out. In the design's folder, bytes that are not what the steps
           // hold and that no step carries are kept out whole, and the folder is put right; nothing
           // seen differs, so nothing is said.
           if (was === undefined && now.text !== (standing?.text ?? null))
-            return { end: "refused", ...take, said: saidOf(file, take, now.text) };
+            return { end: "refused", ...take, said: saidOf(there, take, now.text) };
           yield* Effect.logWarning("A write changed nothing of what it was made on", {
             design: name,
             file,
@@ -1699,9 +1790,8 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       };
       /** What the steps of a take make: this Mate's step, its draw, and her things it took. */
       const stepOf = (
-        file: string,
         now: { readonly text: string | null },
-        { ops, judged, standing, page }: Taken,
+        { there: file, ops, judged, standing, page }: Taken,
         person: DesignBy | undefined,
       ) =>
         Effect.gen(function* () {
@@ -1762,18 +1852,26 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           (person === undefined && now.text !== null && unfinishedWrite(file, now.text, place))
         )
           continue;
-        const end = yield* endOf(file, now, person);
+        // A conversation's name means the page it last saw or wrote under it (`nameNow`).
+        const meant = was?.pages?.[file];
+        const there =
+          was === undefined || aside !== undefined || !isPageFile(file)
+            ? file
+            : yield* nameOf(file, meant, now.text !== null);
+        const gone =
+          there === file && meant !== undefined && nameNow(file, meant, yield* keysNow) === null;
+        const end = yield* endOf(file, there, now, person, gone, gone && backSaid(dropOf(file)));
         switch (end.end) {
           case "same":
             break;
           case "steps":
-            yield* stepOf(file, now, end, person);
+            yield* stepOf(now, end, person);
             break;
           case "refused":
             // What the law let through is steps as any; the folder is put right for the rest.
-            yield* stepOf(file, now, end, person);
-            putRight.add(file);
-            if (end.said !== null) keptOut.push({ file, ...end.said });
+            yield* stepOf(now, end, person);
+            putRight.add(end.there);
+            if (end.said !== null) keptOut.push({ file: end.there, ...end.said });
             break;
           default:
             return absurd(end);
@@ -1796,10 +1894,18 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           delete inCopy[file];
           delete known[file];
           delete knownAt[file];
+          delete pages[file];
         } else {
           inCopy[file] = held;
           known[file] = held;
           knownAt[file] = was.at;
+          // What its name means now: the page it made, else the page it wrote on.
+          const key =
+            end.end !== "same" && end.ops.some((op) => op.op === "make")
+              ? pageKeyOf(end.there, stamp)
+              : (meant ?? (yield* keysNow).get(file) ?? null);
+          if (key === null) delete pages[file];
+          else pages[file] = key;
         }
       }
       if (made.length > 0) untold.set(name, [...(untold.get(name) ?? []), ...made]);
@@ -1842,6 +1948,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
                     readAt: knownAt,
                     at: was.at,
                     named: was.named,
+                    ...(Object.keys(pages).length === 0 ? {} : { pages }),
                   },
                 },
               }),
@@ -2139,6 +2246,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         files,
         read: was?.read ?? {},
         readAt: was?.readAt ?? {},
+        ...(was?.pages === undefined ? {} : { pages: was.pages }),
         at: record.clock,
         named,
         ...(coming === undefined ? {} : { coming }),
@@ -4733,9 +4841,23 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           (name) => !steer || !held.includes(name),
         );
         yield* Effect.forEach(wanted, (name) => givenNow(conversation, name), { discard: true });
-        return [...recorded].flatMap(([name, record]) =>
-          record.copies?.[conversation] === undefined ? [] : [name],
+        const copied = [...recorded].flatMap(([name, record]) =>
+          record.copies?.[conversation] === undefined ? [] : [[name, record] as const],
         );
+        // A page its conversation knows by a name the page has no more is named to it once more.
+        const renamed = yield* Effect.forEach(copied, ([name, record]) =>
+          Effect.map(keysOf(record), (keys) =>
+            Object.entries(record.copies?.[conversation]?.pages ?? {}).flatMap(([from, meant]) => {
+              const to = nameNow(from, meant, keys);
+              return to === null || to === from ? [] : [{ design: name, from, to }];
+            }),
+          ),
+        ).pipe(
+          Effect.catchCause((cause) =>
+            Effect.as(Effect.logWarning("A copy's pages named apart were not told", { cause }), []),
+          ),
+        );
+        return { copied: copied.map(([name]) => name), renamed: renamed.flat() };
       }),
     /**
      * A conversation draws this design now, on its canvas or by a tool call. `wrote` false: the call
@@ -4813,15 +4935,28 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
               const shown = one.wholeAny ? Object.keys(copy.files) : one.whole;
               const read = { ...copy.read };
               const readAt = { ...copy.readAt };
+              const pages = { ...copy.pages };
+              const keys = yield* keysOf(record);
               for (const file of shown) {
                 const held = copy.files[file];
                 if (held === undefined) continue;
                 read[file] = held;
                 readAt[file] = copy.at;
+                // A name shown as the design holds it now means that page from now on.
+                const key = keys.get(file);
+                if (key != null && held.id === record.folder[file]?.id) pages[file] = key;
               }
               yield* keepRecord(name, {
                 ...record,
-                copies: { ...record.copies, [conversation]: { ...copy, read, readAt } },
+                copies: {
+                  ...record.copies,
+                  [conversation]: {
+                    ...copy,
+                    read,
+                    readAt,
+                    ...(Object.keys(pages).length === 0 ? {} : { pages }),
+                  },
+                },
               });
             }),
           ),

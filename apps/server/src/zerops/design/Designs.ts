@@ -2182,8 +2182,9 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
   if (project !== undefined && Option.isSome(copies))
     yield* copies.value.answering({
       beforeWords: (conversation, words, steer) =>
-        Effect.map(project.designs.copyFor(conversation, designNamesIn(words), steer), (copied) =>
-          inCopies(words, conversation, copied),
+        Effect.map(
+          project.designs.copyFor(conversation, designNamesIn(words), steer),
+          ({ copied, renamed }) => inCopies(words, conversation, copied, renamed),
         ),
     });
 
@@ -2605,13 +2606,22 @@ export const inCopies = (
   words: string,
   conversation: string,
   copied: ReadonlyArray<string>,
+  /** Pages of a copy kept apart under another name since its conversation saw them: one line each. */
+  renamed: ReadonlyArray<{
+    readonly design: string;
+    readonly from: string;
+    readonly to: string;
+  }> = [],
 ): string => {
   const has = new Set(copied);
-  return words.replaceAll(NAMED_DESIGN, (whole, name: string) =>
+  const named = words.replaceAll(NAMED_DESIGN, (whole, name: string) =>
     has.has(name.replace(/[.,:]+$/u, ""))
       ? `${PROJECT_HOME}/${COPIES_FOLDER}/${copyFolderName(conversation)}/${DESIGNS_FOLDER}/${name}`
       : whole,
   );
+  return renamed.length === 0
+    ? named
+    : `${named}\n\n${renamed.map(({ design, from, to }) => `In the design ${design}, your page ${from} is called ${to} now.`).join("\n")}`;
 };
 
 /**

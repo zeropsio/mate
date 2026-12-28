@@ -108,6 +108,11 @@ const DesignCopy = Schema.Struct({
   at: Schema.Number,
   named: Schema.Number,
   coming: Schema.optionalKey(Schema.Record(Schema.String, Held)),
+  /**
+   * The page each name of the copy means (`pageKeyOf`): the one its conversation last saw whole or
+   * wrote under it, wherever that page is called now; a put-in is no look. Absent: none yet.
+   */
+  pages: Schema.optionalKey(Schema.Record(Schema.String, Schema.String)),
 });
 export type DesignCopy = typeof DesignCopy.Type;
 

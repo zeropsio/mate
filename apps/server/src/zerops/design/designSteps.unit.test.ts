@@ -44,6 +44,10 @@ import {
   writtenAgain,
   wishOf,
   refusalSaid,
+  nameNow,
+  pageKeyOf,
+  takeAwayGoes,
+  backSaid,
 } from "./designSteps.ts";
 
 const HOME = "home.html";
@@ -4078,6 +4082,55 @@ it("DG-REFUSALSAID: A refusal is said wherever something Juno wrote does not sta
       said(text),
     ],
     [true, true, true, false, false, false],
+  );
+});
+
+// witness: apps/server/src/zerops/design/designSteps.ts |   for (const [file, key] of now) if (key === meant) return file; →   void now;
+it("DG-NAMEMEANS: A name in Juno's copy means the page he last saw or wrote under it, wherever it is called now: his cart kept apart as cart-2 is still his cart; a name he saw nothing under, or that still holds his page, is itself; a page of his that is gone is no name; breaks: Juno writes his cart from memory and replaces Mira's cart, or his own page is never reached again", () => {
+  const juno = pageKeyOf("cart-2.html", { seat: "opal", clock: 7 })!;
+  const mira = pageKeyOf("cart.html", { seat: "opal", clock: 6 })!;
+  const now = new Map<string, string | null>([
+    ["cart.html", mira],
+    ["cart-2.html", juno],
+    ["home.html", pageKeyOf("home.html", "before")],
+  ]);
+  assert.deepStrictEqual(
+    [
+      nameNow("cart.html", juno, now),
+      nameNow("cart.html", mira, now),
+      nameNow("cart.html", undefined, now),
+      nameNow("home.html", "before:home.html", now),
+      nameNow("about.html", "opal:3", now),
+    ],
+    ["cart-2.html", "cart.html", "cart.html", "home.html", null],
+  );
+});
+
+// witness: apps/server/src/zerops/design/designSteps.ts |       step.file === file && step.clock > since && whose !== conversation, →       false,
+it("DG-TAKEAWAYGOES: Juno's taking a page away goes only where nobody else changed it after he last saw it: Mira's conversation, Ana or another Mate changing it since keeps it standing; his own later changes, and changes before his look, do not; breaks: Juno's old copy takes away the page Mira just changed, gone without a word", () => {
+  const step = (file: string, clock: number) => ({ seat: "opal", clock, file, ops: [] });
+  const steps = [
+    { step: step("p.html", 4), conversation: "mira" },
+    { step: step("p.html", 9), conversation: "juno" },
+    { step: step("q.html", 9), conversation: "mira" },
+  ];
+  assert.deepStrictEqual(
+    [
+      takeAwayGoes("p.html", steps, 5, "juno"),
+      takeAwayGoes("p.html", steps, 3, "juno"),
+      takeAwayGoes("p.html", [...steps, { step: step("p.html", 8) }], 5, "juno"),
+      takeAwayGoes("q.html", steps, 5, "juno"),
+    ],
+    [true, false, false, false],
+  );
+});
+
+// witness: apps/server/src/zerops/design/designSteps.ts | ) => dropped !== undefined && dropped.by?.kind !== "person" && dropped.conversation !== undefined; → ) => false;
+it("DG-GONEANEW: Juno writing by a name whose page is gone makes the page anew; where Ana took it away that is all, seen or not; where Mira's conversation took it away the page stands again and that is said once; breaks: Juno's change of a page Mira's old copy took away is gone without a word, or Ana is told her deletion was undone", () => {
+  const ana = { kind: "person" as const, id: "u-Ana", name: "Ana" };
+  assert.deepStrictEqual(
+    [backSaid({ by: ana }), backSaid({ conversation: "mira" }), backSaid(undefined), backSaid({})],
+    [false, true, false, false],
   );
 });
 
