@@ -9,6 +9,7 @@ import * as Stream from "effect/Stream";
 import { AssetSigningKey } from "../../assets/AssetSigningKey.ts";
 import * as VcsProcess from "../../vcs/VcsProcess.ts";
 import { makeDesignDisk } from "./designDisk.ts";
+import { revisionOf } from "./designFiles.ts";
 import * as Link from "./designLink.ts";
 import * as Designs from "./Designs.ts";
 import * as Project from "./ProjectDesigns.ts";
@@ -246,4 +247,95 @@ it.live(
       );
     }).pipe(Effect.scoped, Effect.provide(layer)),
   20_000,
+);
+
+// witness: apps/server/src/zerops/design/designSteps.ts |       return read.has(op.id) || madeWith.has(op.id) ? [op] : []; →       return read.has(op.id) ? [op] : [];
+it.live(
+  "DG-INCOPY: A conversation's whole write takes away what was in its copy as the copy was made, read or not (a skeleton section, its other pages' too), and what it read since; what a later put-in brought (another conversation's section) and it never read stands; Ana's box keeps the law: unread it stands, read since her change it goes; breaks: a generator's page stands beside the skeleton it replaced, or another helper's new section goes without a word",
+  () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const { designs, project, ws } = yield* mate;
+      const pages = ["a.html", "b.html", "c.html", "d.html", "e.html"];
+      const skeleton = (file: string, more = "") =>
+        page(`<p>${file}</p>\n<section>Skeleton</section>\n${more}`);
+      yield* designs.write(
+        {
+          path: PATH,
+          edits: [
+            {
+              file: "design.json",
+              base: null,
+              text: `${JSON.stringify({ name: "Kettle", pages: [{ name: "Main", screens: pages }] })}\n`,
+            },
+            ...pages.map((file) => ({ file, base: null, text: skeleton(file) })),
+          ],
+        } as never,
+        ANA as never,
+      );
+      yield* Effect.forkScoped(Stream.runDrain(designs.subscribe(PATH)));
+      yield* Effect.sleep("2500 millis");
+      // Ana draws her box on d and e, on each as it stands here.
+      for (const file of ["d.html", "e.html"]) {
+        const at = `${ws}/app-designs/design/kettle/${file}`;
+        for (let tries = 0; tries < 20; tries++) {
+          const drawn = yield* designs.write(
+            {
+              path: PATH,
+              edits: [
+                {
+                  file,
+                  base: revisionOf(yield* fs.readFile(at)),
+                  text: skeleton(file, `${BOX}\n`),
+                },
+              ],
+            } as never,
+            ANA as never,
+          );
+          if (drawn._tag === "written") break;
+        }
+      }
+      yield* Effect.sleep("500 millis");
+      const copyOf = (c: string) => `${ws}/app-designs/.drawing/${c}/design/kettle`;
+      const looked = (c: string, whole: ReadonlyArray<string>) =>
+        project.callEnded(
+          c,
+          new Map([["kettle", { named: [], whole, wholeAny: false, part: [], partAny: false }]]),
+        );
+      // Juno's copy is made; then Mira's conversation adds a section to b and c.
+      yield* project.copyFor("juno", ["kettle"], false);
+      yield* project.copyFor("mira", ["kettle"], false);
+      for (const file of ["b.html", "c.html"]) {
+        const at = `${copyOf("mira")}/${file}`;
+        const text = yield* fs.readFileString(at);
+        yield* fs.writeFileString(at, text.replace("</body>", "<section>Other</section>\n</body>"));
+      }
+      yield* project.turnEnded("mira");
+      yield* Effect.sleep("500 millis");
+      // A later put-in brings it to Juno's copy; he reads c whole, and e (after Ana's box).
+      yield* project.turnEnded("juno");
+      yield* looked("juno", ["c.html", "e.html"]);
+      // His generator writes every page whole: its own section, nothing else.
+      for (const file of pages)
+        yield* fs.writeFileString(
+          `${copyOf("juno")}/${file}`,
+          page(`<p>${file}</p>\n<section>Drawn</section>\n`),
+        );
+      yield* Effect.sleep("300 millis");
+      yield* project.turnEnded("juno");
+      yield* Effect.sleep("1000 millis");
+      const ends = yield* Effect.forEach(pages, (file) =>
+        Effect.map(fs.readFileString(`${ws}/app-designs/design/kettle/${file}`), (text) =>
+          ["Skeleton", "Other", "k1", "Drawn"].filter((one) => text.includes(`>${one}<`)),
+        ),
+      );
+      assert.deepStrictEqual(ends, [
+        ["Drawn"],
+        ["Other", "Drawn"],
+        ["Drawn"],
+        ["k1", "Drawn"],
+        ["Drawn"],
+      ]);
+    }).pipe(Effect.scoped, Effect.provide(layer)),
+  30_000,
 );

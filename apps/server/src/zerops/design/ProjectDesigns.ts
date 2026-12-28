@@ -1687,15 +1687,22 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           // A copy's write, asked again against its conversation's last reading: what only sets a
           // thing back to how it read it is no wish. A page taken away whole is its, as it stood.
           const reading = known[file];
+          const madeWith = new Set(was?.madeWith?.[file] ?? []);
           const asked =
             was === undefined || now.text === null || gone
               ? { ops: diffed, unsaid: 0 }
               : reading === undefined || reading.id === page.id
-                ? wishOf(diffed, diffed, new Set(reading === undefined ? [] : reading.ids))
+                ? wishOf(
+                    diffed,
+                    diffed,
+                    new Set(reading === undefined ? [] : reading.ids),
+                    madeWith,
+                  )
                 : wishOf(
                     diffed,
                     fewestChanges(there, [yield* idTextOf(file, reading)], now.text, stamp).ops,
                     new Set(reading.ids),
+                    madeWith,
                   );
           // A person's step after the page its conversation last knew whole (put in, then shown it
           // whole or written by it), or any where it never knew the page, it never saw: setting
@@ -2366,12 +2373,19 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       // Its counter moves only with a put-in done: nothing of anybody else's after the last one is
       // in it (`takeAwayGoes`), and one stopped halfway brought what it placed, not all.
       const before = was?.at ?? -1;
+      // What each page held as the copy was made: a look at those things for taking them away
+      // (`wishOf`), an agent's or nobody's; for a person's (the law's) the making is no look.
+      const madeWith =
+        was === undefined
+          ? Object.fromEntries(Object.entries(texts).map(([file, { ids }]) => [file, ids]))
+          : was.madeWith;
       const copy = (files: Record<string, Held>, at: number, coming?: Record<string, Held>) => ({
         files,
         read: was?.read ?? {},
         readAt: was?.readAt ?? {},
         ...(was?.pages === undefined ? {} : { pages: was.pages }),
         ...(was?.kept === undefined ? {} : { kept: was.kept }),
+        ...(madeWith === undefined ? {} : { madeWith }),
         at,
         named,
         ...(coming === undefined ? {} : { coming }),

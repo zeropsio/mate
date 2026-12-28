@@ -114,6 +114,11 @@ const DesignCopy = Schema.Struct({
    */
   pages: Schema.optionalKey(Schema.Record(Schema.String, Schema.String)),
   /**
+   * The things (ids) each page held as the copy was made: its conversation looked at them for
+   * taking them away (`wishOf`), as at nothing a later put-in brings.
+   */
+  madeWith: Schema.optionalKey(Schema.Record(Schema.String, Schema.Array(Schema.String))),
+  /**
    * Pages where what it wrote did not go in, by the page (`pageKeyOf`), until its next words say
    * it (`keptLines`): whose stood, as it is told them, and whether a write or a removal was kept.
    */
