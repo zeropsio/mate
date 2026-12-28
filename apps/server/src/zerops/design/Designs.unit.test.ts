@@ -285,6 +285,23 @@ it.effect(
     }).pipe(run),
 );
 
+// witness: apps/server/src/zerops/design/designFiles.ts | (isDesignTextFile(file) || isDesignAssetFile(file)) && → true &&
+it.effect(
+  "DG-OTHERKINDS: A design's pages are read however many files of a kind Designs ignore stand beside them in its folder; breaks: a design holding an icon set in another format opens empty and says nothing, while the project still holds its pages",
+  () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const folder = yield* fs.realPath(yield* fs.makeTempDirectoryScoped());
+      // Listed before the pages, and more of them than a design is read with.
+      yield* fs.makeDirectory(`${folder}/a-icons`);
+      for (let icon = 0; icon < 450; icon++)
+        yield* fs.writeFileString(`${folder}/a-icons/${String(icon).padStart(3, "0")}.eps`, "%!PS");
+      yield* fs.writeFileString(`${folder}/home.html`, SCREEN);
+      const read = yield* readDesign(folder, EMPTY_DESIGN);
+      assert.deepStrictEqual([...read!.files.keys()], ["home.html"]);
+    }).pipe(run),
+);
+
 // witness: apps/server/src/zerops/design/Designs.ts | yield* Deferred.await(turn.ended).pipe(Effect.timeoutOption(left)); → return Option.none();
 it.effect(
   "DG-READTURN: Everybody who reads one design at the same moment is answered, each in turn, and while a read has run past its bound, as on a copy asleep, whoever asks hears at once that it did not answer and no read is started beside it; breaks: a design's history draws one picture of many, and its rows refuse to open",

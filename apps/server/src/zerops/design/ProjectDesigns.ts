@@ -67,7 +67,7 @@ import { makeCopyPut } from "./designCopyPut.ts";
 import type { DesignDisk, DiskEdit, Told } from "./designDisk.ts";
 import {
   contentId,
-  DESIGN_FILE_COUNT,
+  designFileCount,
   DESIGN_FOLDER_DEPTH,
   isDesignAssetFile,
   isDesignFileName,
@@ -1161,6 +1161,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       const files = new Map<string, string>();
       const folders: Array<string> = [];
       const unread = new Set<string>();
+      const counts = designFileCount();
       const visit = (
         dir: string,
         prefix: string,
@@ -1202,12 +1203,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
               continue;
             }
             const size = Number(info.success.size);
-            if (
-              info.success.type !== "File" ||
-              files.size >= DESIGN_FILE_COUNT ||
-              size > LARGEST_FILE_BYTES ||
-              !(isDesignTextFile(file) || isDesignAssetFile(file))
-            )
+            if (info.success.type !== "File" || !counts(file) || size > LARGEST_FILE_BYTES)
               continue;
             const mtime = Option.match(info.success.mtime, {
               onNone: () => 0,

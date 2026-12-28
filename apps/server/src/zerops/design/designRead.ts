@@ -17,11 +17,10 @@ import type * as PlatformError from "effect/PlatformError";
 
 import {
   assetRevisionOf,
-  DESIGN_FILE_COUNT,
+  designFileCount,
   DESIGN_FOLDER_DEPTH,
   isDesignAssetFile,
   isDesignFileName,
-  isDesignTextFile,
   revisionOf,
 } from "./designFiles.ts";
 
@@ -197,7 +196,7 @@ export const readDesign = Effect.fn("Designs.readDesign")(function* (
   const skipped: Array<string> = [];
   const unread: Array<string> = [];
   const folders: Array<string> = [folder];
-  let count = 0;
+  const counts = designFileCount();
 
   /** A file or folder that did not answer keeps what the last read had of it: no removal. */
   const keepPrevious = (file: string) => {
@@ -290,7 +289,7 @@ export const readDesign = Effect.fn("Designs.readDesign")(function* (
           yield* visit(absolute, file, children.success, depth + 1);
           continue;
         }
-        if (info.type !== "File" || ++count > DESIGN_FILE_COUNT) continue;
+        if (info.type !== "File" || !counts(file)) continue;
         if (isDesignAssetFile(file)) {
           found.push({
             _tag: "asset",
@@ -299,7 +298,6 @@ export const readDesign = Effect.fn("Designs.readDesign")(function* (
           });
           continue;
         }
-        if (!isDesignTextFile(file)) continue;
         if (Number(info.size) > DESIGN_FILE_MAX_BYTES) {
           found.push({ _tag: "skip", file });
           continue;

@@ -20,7 +20,7 @@ const TEXT_EXTENSIONS = new Set([".html", ".css", ".json", ".js", ".md", ".txt",
 /** How deep a design's own folders go (`parts/`, `assets/fonts/`); deeper is never read. */
 export const DESIGN_FOLDER_DEPTH = 3;
 /** The most files one design is read with; the rest wait for the person to tidy it. */
-export const DESIGN_FILE_COUNT = 400;
+const DESIGN_FILE_COUNT = 400;
 
 const extensionOf = (file: string): string => {
   const base = file.slice(file.lastIndexOf("/") + 1);
@@ -47,6 +47,17 @@ export const isDesignTextFile = (file: string): boolean => TEXT_EXTENSIONS.has(e
 
 /** A picture, video or font the page loads by its signed address. */
 export const isDesignAssetFile = (file: string): boolean => ASSET_EXTENSIONS.has(extensionOf(file));
+
+/**
+ * Counts a design's files as a reader meets them in its walk, and says whether this one is read.
+ * Only a text, picture, film or font counts: files of a kind Designs ignore (an icon set in another
+ * format) never push the design's own pages past `DESIGN_FILE_COUNT`.
+ */
+export const designFileCount = (): ((file: string) => boolean) => {
+  let count = 0;
+  return (file) =>
+    (isDesignTextFile(file) || isDesignAssetFile(file)) && ++count <= DESIGN_FILE_COUNT;
+};
 
 /**
  * The working copy and design name a design's path names, `app/design/checkout` → `app`,
