@@ -274,6 +274,8 @@ export const droppedNow = (
   now: number,
   also: ReadonlyArray<OpStep> = [],
 ): NonNullable<DesignRecord["dropped"]> => {
+  // Nothing let go before, now or by the save: nothing to keep or name.
+  if ((before.dropped ?? []).length === 0 && letGo.size === 0 && also.length === 0) return [];
   const stays = new Set(
     [...after.mine, ...after.theirs, ...after.log].map(({ step }) => stepFileKey(step)),
   );
