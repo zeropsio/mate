@@ -215,13 +215,17 @@ function followedView(
     // HQ's runs may lack a copy the Mate itself reports: its address then names the change.
     const held =
       follow.kind === "gone"
-        ? addresses.find(
-            ({ kind, open, change }) => kind === "draft" && open && change?.number === copy.number,
+        ? addresses.filter(
+            ({ kind, change }) =>
+              kind === "draft" &&
+              change?.number === copy.number &&
+              (copy.part === undefined || change.part === copy.part),
           )
-        : undefined;
-    return held === undefined
-      ? away(follow.kind)
-      : { kind: "target", target: held, followed: true };
+        : [];
+    const target = held.find(({ open }) => open) ?? held.find(({ sleep }) => sleep !== undefined);
+    if (target === undefined) return away(follow.kind);
+    const view = addressView(target);
+    return view.kind === "target" ? { ...view, followed: true } : view;
   }
   const address = addressAtUrl(addresses, follow.url);
   if (address === undefined && read === "reading") return { kind: "reading" };

@@ -1,6 +1,6 @@
 /** The side panel as a call may open it: each page and version by the presses the panel itself has. */
 import type { AppAddress, VersionsFrom } from "@t3tools/client-runtime/data/projections/place";
-import { copyFollowOf } from "@t3tools/client-runtime/data/projections/work";
+import { copyFollowOf, mateMainPreviewOf } from "@t3tools/client-runtime/data/projections/work";
 import { lastChangeLeftIn } from "@t3tools/client-runtime/zerops/model";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { createContext, useMemo } from "react";
@@ -39,7 +39,7 @@ export interface PanelBeside {
 export const CallPanelContext = createContext<CallPanel | null>(null);
 
 export function useCallPanel(beside: PanelBeside): CallPanel {
-  const { thread, pages, appId, mates, close } = beside;
+  const { thread, pages, appId, from, mates, close } = beside;
   const store = useAccountStoreForAdapters();
   const orgId = useAccountOrgId();
   const closeReview = useCloseReview();
@@ -49,12 +49,25 @@ export function useCallPanel(beside: PanelBeside): CallPanel {
       : appAtomRegistry.get(
           store.data.project(copyFollowOf, { orgId, appId, number, part: undefined }),
         );
+  const mergedDoor = () =>
+    store === null || orgId === null || appId === undefined || from.kind !== "conversation"
+      ? undefined
+      : appAtomRegistry
+          .get(
+            store.data.project(mateMainPreviewOf, {
+              orgId,
+              appId,
+              mateProjectId: from.mateProjectId,
+            }),
+          )
+          .sites?.changed.find(({ address }) => address !== undefined)?.address?.url;
   const show = (what: string, which: string | null): ShowAnswer => {
     if (thread === null) return { shown: false, why: "that page is not offered here" };
     const { opens, answer } = planShow(what, which, {
       ...beside,
       left: lastChangeLeftIn(beside.entries),
       follow,
+      mergedDoor,
       mateName: (projectId) =>
         [...mates.values()].find((mate) => mate?.projectId === projectId)?.name,
     });

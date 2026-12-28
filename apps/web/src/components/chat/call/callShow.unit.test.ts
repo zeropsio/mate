@@ -69,6 +69,7 @@ const now = (over: Partial<ShowNow> = {}): ShowNow => {
       const url = addresses.find((each) => each.change?.number === number)?.url;
       return url === undefined ? { kind: "checking" } : { kind: "runs", url };
     },
+    mergedDoor: () => undefined,
     mateName: (projectId) => (projectId === "ben" ? "Ben" : undefined),
     covers: { panel: false, design: false },
     ...over,
@@ -89,8 +90,9 @@ describe("what a call shows beside the conversation", () => {
   // witness: apps/web/src/components/chat/call/callShow.ts | if (made !== undefined) return showChange(now, made, own); →
   it("VSH-SHOWN: Asked for the version being made, the call opens the one this conversation holds, else the one it left last unless that was closed, else what the browser opens on first, and says which, never Stage for a work only begun; breaks: they are shown another version than the one being worked on", () => {
     const stage = address("stage", "stage.example", { frontDoor: true });
+    const dev = address("dev", "dev.example");
     const merged = [change(1, "Zelené tlačítko", { state: "merged" })];
-    const table: ReadonlyArray<readonly [Partial<ShowNow>, string | number | null, string]> = [
+    const table: ReadonlyArray<readonly [Partial<ShowNow>, string | number | null, unknown]> = [
       [{ making: [1], left: 2 }, 1, "Zelené tlačítko, its Draft"],
       // Of two it holds, the one moved last.
       [{ making: [1, 2] }, 2, "Tmavý košík, its Draft"],
@@ -102,15 +104,17 @@ describe("what a call shows beside the conversation", () => {
       [
         { addresses: [stage], working: true },
         null,
-        "the work has only begun, and no version of it runs yet",
+        expect.stringMatching(/^the work has only begun.*Stage opens when asked/u),
       ],
       [
         { changes: merged, left: 1, working: true },
         null,
-        "the work has only begun, and no version of it runs yet",
+        expect.stringMatching(/^the work has only begun/u),
       ],
       [{ addresses: [] }, null, "no version runs yet"],
-      [{ changes: undefined, left: 1 }, null, "the versions are still being read"],
+      [{ changes: undefined, read: "reading" }, null, "the versions are still being read"],
+      // A Mate in no application.
+      [{ changes: undefined, working: true, addresses: [dev] }, "dev.example", "its Draft"],
       [{ addresses: [], read: "reading" }, null, "it is still being read"],
       [{ read: "unavailable", left: 1 }, null, "this application isn't available"],
     ];
@@ -129,6 +133,8 @@ describe("what a call shows beside the conversation", () => {
       ["2", 2, { shown: true }],
       ["#2", 2, { shown: true }],
       ["zelene TLACITKO", 1, { shown: true }],
+      // A name that ends in a digit is no number.
+      ["MP3", null, { shown: false, why: "no version of this Mate fits that name" }],
       // A closed one of that name does not stand in the way.
       ["košík", 2, { shown: true }],
       [
@@ -194,7 +200,7 @@ describe("what a call shows beside the conversation", () => {
     expect(merged.answer).toMatchObject({ now: "Tmavý košík, the merged app" });
   });
 
-  // witness: apps/web/src/components/chat/call/callShow.ts | there.find(({ frontDoor }) => frontDoor === true) ?? there[0] → there[0]
+  // witness: apps/web/src/components/chat/call/callShow.ts | frontDoor === true || key === merged → frontDoor === true
   it("VSH-SHOWPLACE: The merged app, Stage and Production open at the address people open there, Production only as a link; breaks: the API's address is shown for the app, or Production is framed", () => {
     const addresses = [
       address("stage", "api.stage.example"),
@@ -202,7 +208,16 @@ describe("what a call shows beside the conversation", () => {
       address("production", "shop.example", { frontDoor: true }),
       address("main", "ben.example", { mate: { projectId: "ben", name: "Ben" } }),
     ];
-    expect(opened(planShow("stage", null, now({ addresses })))).toBe("stage.example");
+    const stage = planShow("stage", null, now({ addresses }));
+    expect([opened(stage), stage.answer]).toEqual([
+      "stage.example",
+      { shown: true, now: "stage.example" },
+    ]);
+    const parts = [address("main", "api.example"), address("main", "web.example")];
+    const mergedDoor = () => "https://web.example";
+    expect(opened(planShow("merged", null, now({ addresses: parts, mergedDoor })))).toBe(
+      "web.example",
+    );
     const production = planShow("production", null, now({ addresses }));
     expect(opened(production)).toBe("shop.example");
     expect(production.answer).toMatchObject({ note: expect.stringMatching(/own tab/u) });

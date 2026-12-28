@@ -874,7 +874,7 @@ export function callChannel({
           textOf(args.what),
           typeof args.which === "string" ? args.which : null,
         );
-        handOver.shown = answer.shown;
+        handOver.shown ||= answer.shown;
         comes(handOver, "shown");
         return answer;
       }

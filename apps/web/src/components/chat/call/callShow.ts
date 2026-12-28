@@ -4,6 +4,7 @@
  */
 import type { AppAddress, VersionsFrom } from "@t3tools/client-runtime/data/projections/place";
 import {
+  addressRoute,
   browserDestination,
   firstAddress,
   framedPlace,
@@ -69,6 +70,8 @@ export interface ShowNow {
   readonly left: number | undefined;
   /** Where a browser on that change goes (`copyFollowOf`); `undefined` while unread. */
   readonly follow: (number: number) => CopyFollow | undefined;
+  /** Where this Mate's merged app opens: the part no other part calls. */
+  readonly mergedDoor: () => string | undefined;
   /** Another Mate of the application, by its project. */
   readonly mateName: (projectId: string) => string | undefined;
   /** The panel, or a design in it, takes the conversation's place: a narrow window. */
@@ -216,7 +219,7 @@ function showChange(
 }
 
 function showNamed(now: ShowNow, which: string, own: ReadonlyArray<ShowChange>): ShowPlan {
-  const number = /^\D{0,3}(\d+)$/u.exec(which)?.[1];
+  const number = /^(?:#|v\.?|č\.?)?\s*(\d+)$/iu.exec(which)?.[1];
   const numbered =
     number === undefined
       ? undefined
@@ -249,16 +252,22 @@ function showVersion(now: ShowNow, which: string | null): ShowPlan {
       ({ mateProjectId }) => from.kind === "conversation" && mateProjectId === from.mateProjectId,
     )
     .toSorted((one, other) => Date.parse(other.updatedAt) - Date.parse(one.updatedAt));
-  if (now.changes === undefined) return refused("the versions are still being read");
-  if (which !== null) return showNamed(now, which, own);
+  // A Mate in no application has no versions, and its browser still opens its own address.
+  const unread = now.changes === undefined;
+  if (unread && now.read === "reading") return refused("the versions are still being read");
+  if (which !== null)
+    return unread ? refused("no versions can be read for this Mate") : showNamed(now, which, own);
   const made = own.find((each) => now.making.includes(each.number) && isOpen(each));
   if (made !== undefined) return showChange(now, made, own);
   const left = own.find(({ number }) => number === now.left);
   const ending = left && changeEnding(left);
   if (left !== undefined && ending !== "ended" && !(now.working && ending === "merged"))
     return showChange(now, left, own);
-  if (now.working) return refused("the work has only begun, and no version of it runs yet");
-  const nothingMade = "nothing is being made in this conversation now";
+  if (now.working && !unread)
+    return refused(
+      "the work has only begun, and no version of it runs yet; the merged app or Stage opens when asked for",
+    );
+  const nothingMade = unread ? undefined : "nothing is being made in this conversation now";
   const first = firstAddress(
     now.addresses.filter(({ place }) => framedPlace(place)),
     from,
@@ -283,13 +292,16 @@ function showPlace(now: ShowNow, word: keyof typeof PLACES): ShowPlan {
       (kind !== "main" ||
         (from.kind === "conversation" && address.mate?.projectId === from.mateProjectId)),
   );
-  const address = there.find(({ frontDoor }) => frontDoor === true) ?? there[0];
+  const door = kind === "main" ? now.mergedDoor() : undefined;
+  const merged = door === undefined ? undefined : addressRoute(door)?.key;
+  const address =
+    there.find(({ key, frontDoor }) => frontDoor === true || key === merged) ?? there[0];
   if (address === undefined)
     return refused(now.read === "reading" ? "it is still being read" : "nothing runs there yet");
   return shownAs(
     now,
     { kind: "site", url: browserDestination(address).url },
-    WHERE[kind],
+    there.length > 1 && kind !== "main" ? address.tab : WHERE[kind],
     siteNotes(address),
   );
 }

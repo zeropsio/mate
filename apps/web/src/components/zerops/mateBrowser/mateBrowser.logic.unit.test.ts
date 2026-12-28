@@ -265,6 +265,22 @@ it("MB-UNREPORTED: A browser on a change HQ's runs do not name yet shows its Dra
     browserView([stage, draft], undefined, "ready", application, { number }, { kind: "gone" });
   expect(on(draft.change!.number)).toMatchObject({ kind: "target", target: draft });
   expect(on(99)).toEqual({ kind: "draft-away", number: 99, where: "gone" });
+  const { number } = draft.change!;
+  const api = { ...draft, change: { number, part: "api" } };
+  const part = (name: string, address: typeof draft = api) =>
+    browserView(
+      [address],
+      undefined,
+      "ready",
+      application,
+      { number, part: name },
+      { kind: "gone" },
+    );
+  expect(part("api")).toMatchObject({ kind: "target", target: api });
+  // The api's page never opens for the web's.
+  expect(part("web")).toEqual({ kind: "draft-away", number, where: "gone" });
+  const asleep = { ...api, open: false, sleep: { kind: "asleep" } as never };
+  expect(part("api", asleep)).toMatchObject({ kind: "asleep" });
 });
 
 // witness: apps/web/src/components/zerops/mateBrowser/mateBrowser.logic.ts | : addressAtUrl(addresses, url); → : addressAtUrl(addresses, new URL(url).origin);

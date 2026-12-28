@@ -197,12 +197,14 @@ describe("a call's line", () => {
 
   // witness: apps/web/src/zerops/voice/call/callChannel.ts | closing !== null || handOver?.shown === true) return; → closing !== null) return;
   it("VCH-SHOWFAILS: With something opened beside the call, the head's broken answer does not say that nothing came of it, and an End before the order said with it tells that it may not have left; breaks: they are told to repeat what stands before them, or an order is lost in silence", async () => {
-    const show: CallHands["show"] = () => ({ shown: true, now: "Vault" });
+    const show: CallHands["show"] = (what) =>
+      what === "vault" ? { shown: true, now: "Vault" } : { shown: false, why: "several fit" };
     const line = onTheLine({ show });
     await line.begins();
     line.you("otevři vault");
     line.thinks();
     line.calls("show", { what: "vault", which: null }, "s");
+    line.calls("show", { what: "change", which: "košík" }, "s2");
     line.through();
     await line.pass();
     line.breaks();
