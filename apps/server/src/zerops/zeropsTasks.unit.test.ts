@@ -88,7 +88,7 @@ const tasks = (moves: WorkingCopiesHeld = { missed: [], unlisted: false }) =>
       Layer.mock(ZeropsAutomation)({}),
       Layer.mock(ProviderInstances)({}),
       Layer.mock(ZeropsStandUpReceipt)({}),
-      Layer.mock(ProviderRuntimeEventBus)({ version: "2.14", events: Stream.empty }),
+      Layer.mock(ProviderRuntimeEventBus)({ version: "2.15", events: Stream.empty }),
       Layer.mock(ZeropsCommitAuthor)({}),
       Layer.mock(ZeropsWorkingCopy)({
         hold: () =>

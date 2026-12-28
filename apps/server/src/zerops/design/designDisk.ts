@@ -1,4 +1,3 @@
-// @effect-diagnostics nodeBuiltinImport:off -- a file's ctime, which Effect's FileSystem.Info lacks.
 /**
  * Writing a design's folder: every file of a write takes its place or none does, each only over
  * the contents it was made from. One write or read of a folder at a time, whoever asks: the canvas
@@ -11,12 +10,12 @@ import { DesignError, type DesignFile, type DesignHandOrigin } from "@t3tools/co
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
-import * as NodeFSP from "node:fs/promises";
 import * as Path from "effect/Path";
 import type * as PlatformError from "effect/PlatformError";
 import * as Semaphore from "effect/Semaphore";
 
 import { isDesignFileName, revisionOf } from "./designFiles.ts";
+import { changedAtOf, identityOf } from "./designRead.ts";
 
 /** One file's new contents over the ones `base` names; null: not there before, or removed. */
 export interface DiskEdit {
@@ -226,7 +225,7 @@ export const makeDesignDisk = Effect.gen(function* () {
         if (was !== undefined) renamed.set(path.join(folder, was), file);
       // What it left as each folder's last change: a removal there since is somebody else's.
       for (const dir of new Set(planned.map(({ target }) => path.dirname(target)))) {
-        const at = yield* changedAt(dir);
+        const at = changedAtOf(yield* identityOf(dir));
         if (at !== null) putDirs.set(dir, at);
       }
       return { _tag: "written" } satisfies DiskWrite;
@@ -235,20 +234,10 @@ export const makeDesignDisk = Effect.gen(function* () {
   /** What a new screen is called since another person's took the name it was made under. */
   const nameNow = (folder: string, was: string) => renamed.get(path.join(folder, was));
 
-  /**
-   * When a file was last written, by the kernel's change time in whole ms as events are stamped
-   * (`ctime`: a write or a rename over it moves it; copying with its times or `touch` does not forge it, unlike `mtime`); null
-   * where it does not stand.
-   */
-  const changedAt = (file: string) =>
-    Effect.map(Effect.option(Effect.tryPromise(() => NodeFSP.stat(file))), (info) =>
-      Option.getOrNull(Option.map(info, ({ ctimeMs }) => Math.floor(ctimeMs))),
-    );
-
   /** Whether a folder's change time `at` is this Mate's own last put-down there. */
   const putHere = (dir: string, at: number) => putDirs.get(dir) === at;
 
-  return { lockOf, handOf, nameNow, originOf, write, changedAt, putHere };
+  return { lockOf, handOf, nameNow, originOf, write, putHere };
 });
 
 export type DesignDisk = Effect.Success<typeof makeDesignDisk>;

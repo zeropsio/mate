@@ -252,6 +252,7 @@ export const makeMate = Effect.fn("makeMate")(function* (options: {
   const crew = Layer.mergeAll(
     Layer.succeed(CrewThreadDirectory, {
       memberFor: (threadId) => Effect.sync(() => Option.fromUndefinedOr(members.get(threadId))),
+      runOf: () => Effect.succeed(undefined),
     }),
     Layer.succeed(CrewToolHost, {
       report: (_member, input) =>

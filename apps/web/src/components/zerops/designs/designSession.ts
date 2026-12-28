@@ -1736,60 +1736,44 @@ export function createDesignSession(
   /** Who made each screen's last change that no person here made. */
   const lastWriter = new Map<string, string>();
   /**
-   * The make of each page as shown here (`pageMade`), and of the make that stood before it where it
-   * went or a new make took its name (`pageWent`): a page that stands again is the page an offer was
-   * taken from only where it is that make (`sameMake`), whatever its words.
+   * The elements of each page's make as shown here (`pageMade`), and of the make that stood before
+   * it where it went or a new make took its name (`pageWent`): a page that stands again is the
+   * page an offer was taken from only where its elements are that make's (`sameMake`), whatever
+   * its words.
    */
-  interface Make {
-    /** Its elements as shown, for a Mate too old to say which make a page is. */
-    readonly ids: Set<string>;
-    /** Which make it is, as its Mate's record folds it (`DesignText.made`). */
-    stamp: DesignText["made"];
-  }
-  const pageMade = new Map<string, Make>();
-  const pageWent = new Map<string, Make>();
+  const pageMade = new Map<string, Set<string>>();
+  const pageWent = new Map<string, ReadonlySet<string>>();
   const elementsOf = (ids: ReadonlyArray<string>) => ids.filter((id) => id !== "body");
-  const showMake = (file: string, page: DesignText | undefined) => {
+  const showMake = (file: string, ids: ReadonlyArray<string> | undefined) => {
     const was = pageMade.get(file);
-    if (page?.ids === undefined) {
+    if (ids === undefined) {
       if (was !== undefined) pageWent.set(file, was);
       pageMade.delete(file);
       return;
     }
-    const now = elementsOf(page.ids);
-    if (was !== undefined && sameMake(was, page)) {
-      for (const id of now) was.ids.add(id);
-      was.stamp = page.made ?? was.stamp;
-    } else {
+    const now = elementsOf(ids);
+    if (was !== undefined && sameMake(was, ids)) for (const id of now) was.add(id);
+    else {
       if (was !== undefined) pageWent.set(file, was);
-      pageMade.set(file, { ids: new Set(now), stamp: page.made });
+      pageMade.set(file, new Set(now));
     }
   };
   /**
-   * Whether a page is of the make `made`; unknown: it is not. Its Mate says which make a page is
-   * (`made`): the same step, the same page, whatever its elements; a new make under the name is
-   * another step, never one from before the Mate's record. From a Mate too old to say it,
-   * by its elements' ids: a page that holds nothing but its body names no make by them, so one with
-   * none yet is the make of whatever comes onto it, and one whose elements all went is still its make.
+   * Whether a page whose elements are `ids` is of the make `made`; unknown: it is not. A page that
+   * holds nothing but its body names no make by its elements: one with none yet is the make of
+   * whatever comes onto it, and one whose elements all went is still its make.
    */
-  const sameMake = (made: Make | undefined, page: Pick<DesignText, "ids" | "made"> | undefined) => {
-    if (made === undefined || page?.ids === undefined) return false;
-    if (made.stamp !== undefined && page.made !== undefined) {
-      // A make its Mate's record let go of since (a day's log, pruned) is from before its time
-      // now: the same page. A make that stands now and was not known before came after.
-      if (page.made === "before") return true;
-      return (
-        made.stamp !== "before" &&
-        made.stamp.seat === page.made.seat &&
-        made.stamp.clock === page.made.clock
-      );
-    }
-    const now = elementsOf(page.ids);
-    if (made.ids.size === 0 || now.length === 0) return true;
-    return now.some((id) => made.ids.has(id));
+  const sameMake = (
+    made: ReadonlySet<string> | undefined,
+    ids: ReadonlyArray<string> | undefined,
+  ) => {
+    if (made === undefined || ids === undefined) return false;
+    const now = elementsOf(ids);
+    if (made.size === 0 || now.length === 0) return true;
+    return now.some((id) => made.has(id));
   };
   /** The make of the page each offer standing was taken from, by its id (`madeOf`). */
-  const offerMade = new Map<number, Make | undefined>();
+  const offerMade = new Map<number, ReadonlySet<string> | undefined>();
   /**
    * The make of the page an offer was taken from: as it was when the offer came, the one that went
    * from under its name, else the one standing.
@@ -1810,7 +1794,7 @@ export function createDesignSession(
     const { change, deleted } = offer;
     const file = files.get(change.file);
     if (deleted === undefined || file === undefined) return false;
-    if (deleted.length === 0 && change.theirs === "") return sameMake(madeOf(offer), file);
+    if (deleted.length === 0 && change.theirs === "") return sameMake(madeOf(offer), file.ids);
     return deleted.every((id) => file.ids?.includes(id) === true);
   };
   /**
@@ -1826,7 +1810,7 @@ export function createDesignSession(
     const file = files.get(change.file);
     if (file === undefined) return change.theirs === "";
     const made = madeOf(offer);
-    if (change.theirs === "" && !sameMake(made, file)) return true;
+    if (change.theirs === "" && !sameMake(made, file.ids)) return true;
     return asideStands(change, file.text);
   };
   /** The pages a variable's dragged value shows on (`previewToken`), for the files they were read from. */
@@ -3697,11 +3681,11 @@ export function createDesignSession(
           if (text === undefined) confirmed.delete(file);
           else confirmed.set(file, text);
           const made = pageMade.get(file);
-          showMake(file, text);
+          showMake(file, text?.ids);
           if ((was?.text ?? null) === now) continue;
           // Another make under its name, heard in the same read as the page's going: the page the
           // person worked on is gone, as if seen gone first.
-          const anew = made !== undefined && text !== undefined && !sameMake(made, text);
+          const anew = made !== undefined && text !== undefined && !sameMake(made, text.ids);
           // Whose save or live steps it came in with; a file taken away, whose hand took it.
           const saved = (text === undefined ? next.removedBy?.get(file)?.who : text.who) ?? [];
           // The person at this Mate; their other seat is somebody else's work for the save.
@@ -4084,13 +4068,7 @@ export function createDesignSession(
         set({ offers: [...others, { ...offer, id: givenId }], notice: null });
       },
       bringsBackNow: (change) => bringsBack({ change }, get().files),
-      sameMakeNow: (file, ids) =>
-        sameMake(
-          { ids: new Set(elementsOf(ids)), stamp: undefined },
-          {
-            ids: get().files.get(file)?.ids,
-          },
-        ),
+      sameMakeNow: (file, ids) => sameMake(new Set(elementsOf(ids)), get().files.get(file)?.ids),
       answerOffer: (id, back) => {
         const offer = get().offers.find((one) => one.id === id);
         if (offer === undefined) return;
@@ -4114,7 +4092,11 @@ export function createDesignSession(
         }
         // A page taken away whose name another make holds now comes back whole beside it, under a
         // free name, the new page as it is: one step, so one Undo takes it away again.
-        if (theirs === "" && text !== null && !sameMake(madeOf(offer), get().files.get(file))) {
+        if (
+          theirs === "" &&
+          text !== null &&
+          !sameMake(madeOf(offer), get().files.get(file)?.ids)
+        ) {
           const back = freeName(file, new Set([...get().files.keys(), ...everNamed]));
           const width = get().places.get(file)?.width ?? 0;
           get().changeDesign({
