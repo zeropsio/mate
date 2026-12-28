@@ -61,7 +61,9 @@ function runsOf(element: Node): WordRun[] {
       if (child.nodeValue) push(child.nodeValue);
     } else if (child instanceof HTMLElement) {
       const node = child.getAttribute("data-node");
-      if (child.tagName === "BR") push(node ? { node, runs: [] } : { break: true });
+      // A line break is a break, the page's or one she typed: the words' runs name no element
+      // of it (`runsOf` in edit.ts), so a fold places it, and names it by what holds it.
+      if (child.tagName === "BR") push({ break: true });
       else if (node && child.hasAttribute("data-kept")) push({ node, runs: [], kept: true });
       else if (node) push({ node, runs: runsOf(child) });
       // An element the browser made while typing stands for its words alone.
