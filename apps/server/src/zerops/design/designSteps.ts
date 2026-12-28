@@ -1835,22 +1835,21 @@ export function putTogether(input: {
     if (readyKeys.has(key) && !waitingKeys.has(key)) ready.push(one);
   }
   // What each text of `see` holds: what the project's saves hold of that file, and the steps of
-  // this Mate's and the others' live ones on it that it folded (those let go are not).
+  // this Mate's and the others' live ones on it that it folded (those let go are not). Steps of a
+  // file that shows no text (made and taken back before any text of it) are named with
+  // design.json, the design's index: every step heard here is named in some text.
+  const named = (file: string) => (one: { readonly file: string }) =>
+    one.file === file || (file === MANIFEST_FILE && !put.see.has(one.file));
   const seeHolds = new Map(
     [...put.see.keys()].map((file) => {
       const live = [...input.mine, ...theirs].flatMap(({ step }) =>
-        step.file === file ? [step] : [],
+        named(file)(step) ? [step] : [],
       );
       const liveSeats = new Set(live.map(({ seat }) => seat));
       const said = (seat: string) => liveSeats.has(seat) || (input.saidOf?.(seat, file) ?? true);
       const upTo = savedUpTo(holds, file, said);
-      const gone = [...(input.letGo ?? []), ...dropped.map(({ step }) => step)].filter(
-        (step) => step.file === file,
-      );
-      return [
-        file,
-        holdsSaid([...live, ...above.filter((step) => step.file === file)], upTo, [], gone),
-      ] as const;
+      const gone = [...(input.letGo ?? []), ...dropped.map(({ step }) => step)].filter(named(file));
+      return [file, holdsSaid([...live, ...above.filter(named(file))], upTo, [], gone)] as const;
     }),
   );
   return { save: put.save, see: put.see, holds: seeHolds, ready, mine, theirs, dropped, lost };

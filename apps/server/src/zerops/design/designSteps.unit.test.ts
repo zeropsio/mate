@@ -11,6 +11,7 @@ import {
   type OpStep,
 } from "@t3tools/shared/design/ops";
 
+import { MANIFEST_FILE } from "@t3tools/shared/design/format";
 import { heardSteps } from "./designLive.ts";
 import { idListOf, idsToSay, type Mine } from "./designRecord.ts";
 import { idsLineOf, readSave, saveMessage } from "./designSave.ts";
@@ -146,6 +147,41 @@ describe("a design's steps and saves, as ops on element ids", () => {
       within: 45_000,
     });
     assert.deepStrictEqual(put.holds.get(HOME), [["cid.c", "", "3-4"]]);
+  });
+
+  // witness: apps/server/src/zerops/design/designSteps.ts |     one.file === file || (file === MANIFEST_FILE && !put.see.has(one.file)); →     one.file === file;
+  it("DG-NOTEXT: Steps of a page that shows no text here, made and taken back before any text of it, are named in design.json's text, held or let go, as every step heard is named in some text; breaks: a canvas that heard the page's make and lost the word of its undo shows the page for good, nobody naming its make", () => {
+    const text = page("one");
+    const ids = idsOf(text, K1);
+    const copy = "page-copy.html";
+    const theirs = (clock: number, ops: ReadonlyArray<Op>) => ({
+      step: { seat: "mira.m", clock, file: copy, ops },
+      at: 90_000,
+      from: "mira\nrun\nshop",
+      by: { kind: "person" as const, id: "u-ana", name: "Ana" },
+    });
+    const put = putTogether({
+      seat: "juno.j",
+      project: new Map([
+        [HOME, { text, ids }],
+        [MANIFEST_FILE, { text: "{}\n", ids: new Map() }],
+      ]),
+      mine: [],
+      theirs: [
+        theirs(1, [{ op: "make", file: copy, text: page("copy") }]),
+        theirs(3, [{ op: "undo", of: { seat: "mira.m", clock: 1 } }]),
+      ],
+      log: [],
+      letGo: [{ seat: "cid.c", clock: 5, file: "gone.html" }],
+      now: 100_000,
+      within: 45_000,
+    });
+    assert.strictEqual(put.see.has(copy), false);
+    assert.deepStrictEqual(put.holds.get(MANIFEST_FILE), [
+      ["cid.c", "", "5"],
+      ["mira.m", "1,3"],
+    ]);
+    assert.deepStrictEqual(put.holds.get(HOME), []);
   });
 
   // witness: apps/server/src/zerops/design/designSteps.ts | const said = (seat: string) => liveSeats.has(seat) || (input.saidOf?.(seat, file) ?? true); → const said = (seat: string) => liveSeats.has(seat) || true;
