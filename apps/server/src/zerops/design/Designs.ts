@@ -2134,7 +2134,7 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
     // what it wrote in its copies and brings them to the designs as they stand.
     yield* options.drawing.pipe(
       Stream.runForEach((one) =>
-        one._tag === "turned"
+        (one._tag === "turned"
           ? project.designs.turnEnded(one.conversation)
           : Effect.andThen(
               Effect.forEach(
@@ -2143,7 +2143,18 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
                 { discard: true },
               ),
               project.designs.callEnded(one.conversation, one.looks),
-            ),
+            )
+        ).pipe(
+          // One end that fails is said and left out: a conversation's later looks and turn ends
+          // are never lost with it.
+          Effect.catchCause((cause) =>
+            Effect.logWarning("An agent's call or turn end was not taken", {
+              kind: one._tag,
+              conversation: one.conversation,
+              cause,
+            }),
+          ),
+        ),
       ),
       Effect.forkScoped,
     );
