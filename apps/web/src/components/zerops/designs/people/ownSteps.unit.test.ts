@@ -21,6 +21,7 @@ import { createDesignSession, type DesignSessionStore } from "../designSession";
 import {
   followAcross,
   foldFile,
+  heardGoesAt,
   heardToDraw,
   joinedStep,
   runOn,
@@ -1631,7 +1632,7 @@ it("PPL-READBEHINDTOLD: Ana recolours the heading and takes it back, her Mate an
   ana.getState().leave();
 });
 
-// witness: apps/web/src/components/zerops/designs/ownSteps.ts |     return !heldLater.some( →     return !heldLater.filter(() => false).some(
+// witness: apps/web/src/components/zerops/designs/ownSteps.ts | && !heldLater.some((one) => standsOver(one, step)) →
 it("PPL-HEARDBYSTAMP: A heard step of a seat waits undrawn where the Mate's text holds a later step of that seat on the same value, words or a colour; on another thing, or with the later step waiting too, it is drawn in order; breaks: Fern's canvas shows Ana's first keystroke over her second, which a frame lost at Fern's Mate left behind, and what Fern types on it drops Ana's last letter", () => {
   const S = "id-Juno.a";
   const words = (clock: number, id: string, to: string) => ({
@@ -1763,4 +1764,24 @@ it("PPL-RUNUNDOACROSSMOVE: Ana holds an arrow on a box while Ben's move of the s
     look();
   });
   expect(lefts(ana.store)).toEqual([900]);
+});
+
+// witness: apps/web/src/components/zerops/designs/ownSteps.ts |     heard.some((other) => other.known === null && standsOver(one.step, other.step)); →     false;
+it("PPL-HELDATHAND: A heard step the Mate knows stays at hand while an earlier step of its seat on the same value still waits, so the waiting one stays undrawn however long its frame is away; its seat leaving still takes both; breaks: after 45 s the later step leaves the hand and Ana's first keystroke is drawn over her second again", () => {
+  const S = "id-Juno.a";
+  const words = (clock: number, id: string) => ({
+    seat: S,
+    clock,
+    file: HOME,
+    ops: [{ op: "runs" as const, id, to: [`t${String(clock)}`], from: ["Hello"] }],
+  });
+  const held = { step: words(27, "c:1"), known: 1000 };
+  const waiting = { step: words(26, "c:1"), known: null };
+  const elsewhere = { step: words(26, "c:2"), known: null };
+  expect([
+    heardGoesAt(held, [held, waiting], undefined, 45_000),
+    heardGoesAt(held, [held], undefined, 45_000),
+    heardGoesAt(held, [held, elsewhere], undefined, 45_000),
+    heardGoesAt(held, [held, waiting], 2000, 45_000),
+  ]).toEqual([Infinity, 46_000, 46_000, 47_000]);
 });

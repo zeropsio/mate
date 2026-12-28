@@ -130,6 +130,7 @@ import {
   stepsToFold,
   type PendingStep,
   type StepStamp,
+  heardGoesAt as heardWhile,
   heardToDraw,
 } from "./ownSteps";
 
@@ -2193,8 +2194,8 @@ export function createDesignSession(
     };
 
     /** When a heard step goes: its while after the Mate knew it, or after its seat left. */
-    const heardGoesAt = (one: { seat: string; known: number | null }) =>
-      Math.min(one.known ?? Infinity, seatLeft.get(one.seat) ?? Infinity) + HEARD_MS;
+    const heardGoesAt = (one: { step: OpStep; seat: string; known: number | null }) =>
+      heardWhile(one, [...heard.values()], seatLeft.get(one.seat), HEARD_MS);
     /** Heard steps past their while go, the page shown without them; one timer, for the soonest. */
     const letHeardGo = () => {
       clearTimeout(heardGoes);

@@ -170,24 +170,39 @@ export function heardToDraw(
   heard: ReadonlyArray<OpStep>,
   holds: (step: OpStep) => boolean,
 ): ReadonlyArray<OpStep> {
-  const valuesOf = (step: OpStep) =>
-    new Set(
-      step.ops.flatMap((op) => {
-        const key = valueKeyOf(op);
-        return key === null ? [] : [key];
-      }),
-    );
   const heldLater = heard.filter(holds);
-  return heard.filter((step) => {
-    if (holds(step)) return false;
-    const values = valuesOf(step);
-    return !heldLater.some(
-      (one) =>
-        one.seat === step.seat &&
-        later(one, step) &&
-        [...valuesOf(one)].some((key) => values.has(key)),
-    );
-  });
+  return heard.filter((step) => !holds(step) && !heldLater.some((one) => standsOver(one, step)));
+}
+
+const valuesOf = (step: OpStep) =>
+  new Set(
+    step.ops.flatMap((op) => {
+      const key = valueKeyOf(op);
+      return key === null ? [] : [key];
+    }),
+  );
+/** Whether `step` is a later step of `waiting`'s seat on one of its values: it keeps it undrawn. */
+const standsOver = (step: OpStep, waiting: OpStep) =>
+  step.seat === waiting.seat &&
+  later(step, waiting) &&
+  [...valuesOf(step)].some((key) => valuesOf(waiting).has(key));
+
+/**
+ * When a heard step goes from the hand (`HEARD_MS` after its Mate knew it, or after its seat
+ * left, whichever first): one the Mate knows stays while an earlier step of its seat on the same
+ * value still waits, as it is what keeps that one undrawn (`heardToDraw`); its seat leaving still
+ * takes it.
+ */
+export function heardGoesAt(
+  one: { readonly step: OpStep; readonly known: number | null },
+  heard: ReadonlyArray<{ readonly step: OpStep; readonly known: number | null }>,
+  seatLeft: number | undefined,
+  while_: number,
+): number {
+  const keeps =
+    one.known !== null &&
+    heard.some((other) => other.known === null && standsOver(one.step, other.step));
+  return Math.min(keeps ? Infinity : (one.known ?? Infinity), seatLeft ?? Infinity) + while_;
 }
 
 /** A file as shown here: the Mate's (null: none) with `steps` put on it by every Mate's rules. */
