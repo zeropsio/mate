@@ -24,6 +24,7 @@ import {
   endingOf,
 } from "~/zerops/voice/call/callEngine";
 import { callLink } from "~/zerops/voice/call/callLink";
+import { takeRules } from "~/zerops/voice/call/callRules";
 import { seeingSession } from "~/zerops/voice/call/callSight";
 import { CallRefused, liveCall } from "~/zerops/voice/call/liveCall";
 import { useAccountOrgId, useAccountStoreForAdapters } from "~/zerops/ZeropsAccountData";
@@ -83,7 +84,7 @@ export function useCallLine(
       }
     };
     return liveCall({
-      open: async (offer, conversation, takesOver, sees) => {
+      open: async (offer, conversation, takesOver, sees, holdsRules) => {
         if (api === null || projectId === undefined) throw new CallRefused("unreachable");
         const until = Date.now() + READ_WITHIN_MS;
         while (conversation() === null && Date.now() < until) await pause(50);
@@ -95,15 +96,18 @@ export function useCallLine(
         if (built._tag !== "Success")
           throw new CallRefused("unreachable", squashAtomCommandFailure(built));
         try {
+          const czech = whoRef.current.language === "cs";
+          const whole = sees ? seeingSession(built.value.session, czech) : built.value.session;
+          const { session, rules } = holdsRules
+            ? { session: whole, rules: null }
+            : takeRules(whole, czech);
           const { id, answer } = await api.openVoiceCall({
             projectId,
             offer,
-            session: sees
-              ? seeingSession(built.value.session, whoRef.current.language === "cs")
-              : built.value.session,
+            session,
             ...(takesOver === null ? {} : { takesOver }),
           });
-          return { callId: id, answer };
+          return { callId: id, answer, rules };
         } catch (cause) {
           const refusal = cause instanceof HqError ? hqVoiceRefusal(cause) : undefined;
           throw new CallRefused(refusal === undefined ? "unreachable" : endingOf(refusal), cause);

@@ -56,22 +56,27 @@ const toldEvent = (event: unknown): unknown => {
 export function openDoor(peer: Pick<RTCPeerConnection, "createDataChannel">) {
   const wire = peer.createDataChannel("oai-events");
   const waiting: string[] = [];
-  const send = (raw: string) => {
+  const send = (raw: string): boolean => {
     try {
       wire.send(raw);
+      return true;
     } catch (cause) {
       // It broke under the send: its own `close` says so, and the call's end goes on.
       console.warn("The call's line did not take an event.", cause);
+      return false;
     }
   };
   wire.addEventListener("open", () => {
     for (const raw of waiting.splice(0)) send(raw);
   });
   return {
-    post: (event: Json) => {
+    /** Whether the line took it, or will once it opens. */
+    post: (event: Json): boolean => {
       const raw = JSON.stringify(toldEvent(event));
-      if (wire.readyState === "open") send(raw);
-      else if (wire.readyState === "connecting") waiting.push(raw);
+      if (wire.readyState === "open") return send(raw);
+      if (wire.readyState !== "connecting") return false;
+      waiting.push(raw);
+      return true;
     },
     isOpen: () => wire.readyState === "open",
     listen: (hears: (raw: string) => void, closed: () => void) => {

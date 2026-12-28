@@ -7,7 +7,11 @@ import type { CallEvent, CallHands, SendAnswer } from "./callEngine";
 type Sent = Readonly<Record<string, unknown>>;
 
 /** A call on the line: what OpenAI says goes in, what the page answers comes out. */
-function onTheLine(hands: Partial<CallHands> = {}, before: CallLeft | null = null) {
+function onTheLine(
+  hands: Partial<CallHands> = {},
+  before: CallLeft | null = null,
+  rules: string | null = null,
+) {
   const posted: Sent[] = [];
   const events: CallEvent[] = [];
   const orders: string[] = [];
@@ -15,13 +19,16 @@ function onTheLine(hands: Partial<CallHands> = {}, before: CallLeft | null = nul
   /** The call's own time, in ms: a word takes half a second of it. */
   let said = 0;
   let drops = 0;
+  let unruled = 0;
   const channel = callChannel({
     clock,
     czech: true,
     on: (event) => events.push(event),
-    post: (event) => posted.push(event),
+    post: (event) => posted.push(event) > 0,
     dropped: () => (drops += 1),
     before,
+    rules: () => rules,
+    unruled: () => (unruled += 1),
     hands: {
       send: async (text, _callId, heldBack) => {
         const instead = heldBack();
@@ -50,6 +57,7 @@ function onTheLine(hands: Partial<CallHands> = {}, before: CallLeft | null = nul
     events,
     orders,
     drops: () => drops,
+    unruled: () => unruled,
     says,
     /** The session has begun, and its greeting is through. */
     begins: async () => {
@@ -110,6 +118,35 @@ describe("a call's line", () => {
     line.says({ type: "session.started" });
     await line.pass(100);
     expect(line.told()).toHaveLength(1);
+  });
+
+  // witness: apps/web/src/zerops/voice/call/callChannel.ts | if (ruledBy !== null && client_event_id === ruledBy) return unruled(); →
+  it("VCH-RULES-FIRST: The head gets its rules once, ahead of everything else on a new line and on one taken over, and only their own refusal says they never came", async () => {
+    const left: CallLeft = {
+      talk: [{ by: "person", text: "zmenši tlačítko" }],
+      walk: { turns: [{ by: "person", text: "zmenši tlačítko", at: 0 }], shared: false },
+      went: [],
+      asked: null,
+    };
+    for (const before of [null, left]) {
+      const line = onTheLine({}, before, "Pošli jen to, co řekl.");
+      line.says({ type: "session.started" });
+      line.says({ type: "session.started" });
+      await line.pass(2500);
+      const [first, ...rest] = line.posted;
+      expect(first).toMatchObject({
+        type: "response.item.create",
+        item: { role: "developer", content: [{ text: "Pošli jen to, co řekl." }] },
+      });
+      expect(rest.length).toBeGreaterThan(0);
+      expect(JSON.stringify(rest)).not.toContain("developer");
+      const refuses = (client_event_id: unknown) =>
+        line.says({ type: "error", error: { type: "invalid_request_error", client_event_id } });
+      refuses(rest[0]!.event_id);
+      expect(line.unruled()).toBe(0);
+      refuses(first!.event_id);
+      expect(line.unruled()).toBe(1);
+    }
   });
 
   // witness: apps/web/src/zerops/voice/call/callChannel.ts | if (times >= TURNED_BACK_MOST || wordsAfter(handOver.heardTo).length === 0) return null; → return null;

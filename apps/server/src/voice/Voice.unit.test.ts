@@ -1,4 +1,5 @@
 import { expect, it } from "@effect/vitest";
+import { maskSecrets } from "@t3tools/shared/messagePreview";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Logger from "effect/Logger";
@@ -142,6 +143,19 @@ it("VC-PICTURES: A call from a page that tells what stands around is told to ans
       expect(older).not.toMatch(/v obraze|in the picture/u);
       expect(older).not.toMatch(/\{\p{Ll}+\}/u);
     }
+  }
+});
+
+// witness: apps/server/src/voice/callWords.ts | TENHLE HOVOR → TENHLE HOVOR password: Zx81marker
+it("VC-RULES-PASS: What the head decides by goes through the page's mask of credentials to the letter, as the page gives it to the head over the call's line; breaks: a rule reaches the head with a hole in it", () => {
+  for (const language of ["cs", "en"] as const) {
+    const { instructions } = callSessionBody({
+      input: { ...calling, shows: true, pictures: true },
+      language,
+      sound: "marin",
+      persona: undefined,
+    }).delegation.responses;
+    expect(maskSecrets(instructions)).toBe(instructions);
   }
 });
 

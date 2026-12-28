@@ -24,6 +24,7 @@ import {
   type SendAnswer,
 } from "./callEngine";
 import { FITS, FITS_SHORTER, type Fitting, fitted } from "./callFits";
+import { rulesItem } from "./callRules";
 import { clock as timeOf } from "./callWork";
 
 /** Quiet this long, they have finished. */
@@ -361,11 +362,14 @@ export function callChannel({
   czech,
   arrives = () => true,
   before = null,
+  rules = () => null,
+  unruled = () => undefined,
   clock = BROWSER_CLOCK,
 }: {
   readonly on: (event: CallEvent) => void;
   readonly hands: CallHands;
-  readonly post: (event: Json) => void;
+  /** `false`: the line did not take it. */
+  readonly post: (event: Json) => boolean;
   /** OpenAI closed the session because it lost the line. */
   readonly dropped: () => void;
   readonly czech: boolean;
@@ -373,6 +377,10 @@ export function callChannel({
   readonly arrives?: () => boolean;
   /** The line this one takes over from; `null`: the call begins. */
   readonly before?: CallLeft | null;
+  /** What the head decides by, where its session does not hold it; asked as the session starts. */
+  readonly rules?: () => string | null;
+  /** The head never got its rules: this line cannot carry the call. */
+  readonly unruled?: () => void;
   readonly clock?: CallClock;
 }): CallChannel {
   const pause = pauseOn(clock);
@@ -380,8 +388,18 @@ export function callChannel({
   const send = (event: Json): string => {
     events += 1;
     const id = `mate_${events}`;
-    post({ event_id: id, ...event });
+    took = post({ event_id: id, ...event });
     return id;
+  };
+  /** The line took the last event. */
+  let took = true;
+  /** The event that gave the head its rules: only its refusal is ever told. */
+  let ruledBy: string | null = null;
+  const givesRules = () => {
+    const text = rules();
+    if (text === null) return;
+    ruledBy = send({ type: "response.item.create", item: rulesItem(text) });
+    if (!took) unruled();
   };
 
   /** Its ending was said. */
@@ -1298,6 +1316,8 @@ export function callChannel({
       case "session.started":
         if (connectedMs === null) {
           connectedMs = clock.now() - born;
+          // Ahead of everything else: nothing the head reads may stand before its rules.
+          givesRules();
           soundMoved();
           // Two things at once are told as one: what waits comes after the greeting.
           toldAt = clock.now();
@@ -1378,7 +1398,10 @@ export function callChannel({
           // Of a command it refused, the message may hold the words that were in it.
           ...(why === null ? {} : { message: textOf(message).slice(0, 400) }),
         };
-        if (why === null) return notTaken(textOf(client_event_id), param);
+        if (why === null) {
+          if (ruledBy !== null && client_event_id === ruledBy) return unruled();
+          return notTaken(textOf(client_event_id), param);
+        }
         gone = true;
         return end(why);
       }

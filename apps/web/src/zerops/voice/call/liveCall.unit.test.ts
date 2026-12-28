@@ -192,11 +192,14 @@ async function calls(on: boolean) {
   const events: CallEvent[] = [];
   const traces: VoiceCallTrace[] = [];
   const opened: boolean[] = [];
+  const held: boolean[] = [];
   const engine = liveCall(
     {
-      open: async (_offer, _conversation, _takesOver, sees) => {
+      open: async (_offer, _conversation, _takesOver, sees, holdsRules) => {
         opened.push(sees);
-        return { callId: `c${opened.length}`, answer: "answer" };
+        held.push(holdsRules);
+        const rules = holdsRules ? null : "Pošli jen to, co řekl.";
+        return { callId: `c${opened.length}`, answer: "answer", rules };
       },
       watch: () => ({ heard: Promise.resolve(), stop: () => undefined }),
       ended: (_callId, trace) => traces.push(trace),
@@ -216,6 +219,7 @@ async function calls(on: boolean) {
     events,
     traces,
     opened,
+    held,
     sights: () => events.flatMap((event) => (event.kind === "sight" ? [event.now] : [])),
     /** The line falls and a new one begins. */
     fallsOver: async () => {
@@ -507,6 +511,34 @@ describe("a call over OpenAI's line", () => {
     expect(peers[1]!.sound[0]!.track).toBe(microphones[1]);
     expect(sender.given).toEqual([windows[0]]);
     await Promise.all([call.engine.end("pressed"), pass(20_000)]);
+  });
+
+  // witness: apps/web/src/zerops/voice/call/liveCall.ts | holdsRules = true; →
+  it("VCH-UNRULED: A head that got no rules is let go at once, and the call goes on over sessions that hold them; breaks: a call that hears its person and hands nothing over", async () => {
+    for (const isLost of [true, false]) {
+      peers = [];
+      const send = FakeChannel.prototype.send;
+      if (isLost)
+        FakeChannel.prototype.send = function (text) {
+          if (text.includes('"developer"')) throw new Error("full");
+          send.call(this, text);
+        };
+      const call = await calls(false);
+      FakeChannel.prototype.send = send;
+      if (!isLost) {
+        const { event_id } = JSON.parse(peers[0]!.channel.posted[0]!);
+        peers[0]!.says({ type: "error", error: { code: "bad", client_event_id: event_id } });
+      }
+      await pass(1500);
+      expect(call.held).toEqual([false, true]);
+      peers[1]!.says({ type: "session.started" });
+      await settle();
+      expect(peers[1]!.channel.posted.join("\n")).not.toContain('"developer"');
+      await call.fallsOver();
+      expect(call.held).toEqual([false, true, true]);
+      expect(call.events.filter(({ kind }) => kind === "ended")).toEqual([]);
+      await Promise.all([call.engine.end("pressed"), pass(20_000)]);
+    }
   });
 
   // witness: apps/web/src/zerops/voice/call/liveCall.ts | if (isTaken && shown !== null) → if (shown !== null)

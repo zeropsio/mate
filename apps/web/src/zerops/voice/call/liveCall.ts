@@ -90,14 +90,20 @@ export interface LiveLine {
   /**
    * Opens the session for this offer, once, or in place of the call `takesOver`; throws a
    * `CallRefused` with the ending it means. `sees`: its offer holds a picture, and its words tell
-   * what to do with one.
+   * what to do with one. `rules`: what the head decides by, to be given to it as the session starts;
+   * `null` where the session holds it, as `holdsRules` asks.
    */
   readonly open: (
     offer: string,
     conversation: () => CallConversation | null,
     takesOver: string | null,
     sees: boolean,
-  ) => Promise<{ readonly callId: string; readonly answer: string }>;
+    holdsRules: boolean,
+  ) => Promise<{
+    readonly callId: string;
+    readonly answer: string;
+    readonly rules: string | null;
+  }>;
   /**
    * Listens to the call at HQ and tells why HQ ended it, and tells HQ what it costs as it goes on;
    * `since`: when it was pressed. `heard`: HQ heard this page too, and holds the call as taken up.
@@ -180,6 +186,8 @@ interface Session {
   /** OpenAI took the picture, and what left on it. */
   picture: { readonly taken: boolean } & Pick<PictureSent, "frames" | "width" | "height"> &
     Partial<PictureSent>;
+  /** What its head decides by, where OpenAI's session does not hold it. */
+  rules: string | null;
   /** It has begun: OpenAI said so. */
   on: boolean;
   dropped: boolean;
@@ -310,6 +318,12 @@ export const liveCall =
         hands,
         czech,
         before,
+        rules: () => made.rules,
+        unruled: () => {
+          holdsRules = true;
+          // Told from within the session's own start: that is through first.
+          clock.after(0, () => drops(made));
+        },
         arrives: () => made.returns === undefined,
         post: door.post,
         clock,
@@ -321,6 +335,7 @@ export const liveCall =
         callId: null,
         eye: null,
         picture: { taken: false, frames: 0, width: 0, height: 0 },
+        rules: null,
         on: false,
         dropped: false,
         finished: null,
@@ -368,6 +383,8 @@ export const liveCall =
     };
 
     let session: Session;
+    /** A head did not take its rules: from then on each session of this call holds them itself. */
+    let holdsRules = false;
 
     const counts = async (of: Session) => {
       const sender = takenPicture(of.eye);
@@ -524,8 +541,10 @@ export const liveCall =
         conversation,
         session.callId,
         sees,
+        holdsRules,
       );
       of.callId = opened.callId;
+      of.rules = opened.rules;
       const watched = line.watch(
         opened.callId,
         since,
