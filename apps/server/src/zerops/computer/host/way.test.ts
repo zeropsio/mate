@@ -108,6 +108,23 @@ it("YC-HELDBACK: On a network that takes no UDP the person reads what it needs a
   ).toBeUndefined();
 });
 
+// witness: apps/server/src/zerops/computer/host/link.ts | proxy === undefined ? "ConnectTimeout=10" : "ConnectTimeout=30", → "ConnectTimeout=10",
+it("YC-LASTWORD: ssh waits for the tunnel longer than the tunnel's own waits take together, over both of an endpoint's addresses; breaks: ssh ends it first, and on a network that takes no UDP the person reads only that the Mate does not answer", () => {
+  const tunnel = NodeFS.readFileSync(
+    new URL("../../../../../computer-tunnel/dial.go", import.meta.url),
+    "utf8",
+  );
+  const seconds = (named: RegExp) => Number(named.exec(tunnel)?.[1]);
+  const folder = seconds(/holdFolder\(folder, (\d+)\*time\.Second\)/u);
+  const address = seconds(/oneEndpoint\s+= (\d+) \* time\.Second/u);
+  const inside = seconds(/insideTimeout = (\d+) \* time\.Second/u);
+  const told = sshArguments("zcp.zerops", "hello", "tunnel").join("\n");
+  // The endpoint's name, then an answer over IPv6, then one over IPv4.
+  expect(Number(/ConnectTimeout=(\d+)/u.exec(told)?.[1])).toBeGreaterThan(
+    folder + 3 * address + inside,
+  );
+});
+
 /** Asks a Mate that answers these in turn; the last one stands. */
 const letIn = async (answers: ReadonlyArray<Answer | "old" | undefined>) => {
   const said: Array<string> = [];

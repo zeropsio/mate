@@ -70,7 +70,8 @@ export const sshArguments = (
     `UserKnownHostsFile=${NOWHERE}`,
     `GlobalKnownHostsFile=${NOWHERE}`,
     "IdentityFile=none",
-    "ConnectTimeout=10",
+    // The tunnel's own waits end before this, so that its reason is what is read (`heldBack`).
+    proxy === undefined ? "ConnectTimeout=10" : "ConnectTimeout=30",
     "ServerAliveInterval=15",
     "ServerAliveCountMax=2",
     "ControlPath=none",
