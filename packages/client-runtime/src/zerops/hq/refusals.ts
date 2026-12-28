@@ -270,6 +270,9 @@ export const CHIEF_ALREADY_REGISTERED = "You already have a Chief.";
 /** HQ could not read a repository: the same call may read it yet. */
 const REPO_UNREAD = "The repository couldn't be read. Try again.";
 
+/** A request with a field HQ could not read: the page's own fault, nothing the person can mend. */
+const UNREAD_REQUEST = "This request couldn't be read, so nothing was done.";
+
 /** What a Create whose Zerops sign-in HQ did not take says. */
 const SIGN_IN_RAN_OUT = "Your Zerops sign-in ran out. Sign in again.";
 
@@ -408,6 +411,39 @@ const STRUCTURE_WORDS: Readonly<Record<string, string>> = {
     "This invitation hides a project, which Zerops refuses for an Admin, so nothing was sent again. Withdraw it and invite them again.",
   operation_in_flight: "Something else is still running here. Try again once it ends.",
   operation_running: "It's still running.",
+  // A member's tokens before their removal (`POST /api/members/:userId/take-over/:tokenId`).
+  key_awaits_mate:
+    "A new Mate has yet to connect with this key. Try again once it has, or in an hour if it hasn't.",
+  own_take_over: "You can't take over your own tokens. Another Owner or Admin does it.",
+  owner_required: "This Mate needs a new owner. Pick who gets it, then replace the key.",
+  owner_role_required: "An Owner made this token, so only an Owner can delete it.",
+  // A call with a Mate and the keys it runs on (`/api/voice`). The call and Settings say their own, with a press.
+  "no-key": "There is no OpenAI key for this call. Add one in Settings.",
+  "not-yours": "The OpenAI key for this call isn't yours to use.",
+  "key-refused": "OpenAI refused the key.",
+  "model-refused": "The key may not use OpenAI's voice model.",
+  "no-credit": "The credit of the OpenAI key has run out.",
+  "too-busy": "OpenAI is too busy right now. Try again in a moment.",
+  "openai-failed": "OpenAI couldn't go on with this call.",
+  "key-removed": "The key was removed, so the call ended.",
+  moved: "This call moved to another window or device.",
+  longest: "OpenAI ends a call after two hours.",
+  left: "This call has ended.",
+  failed: "This call didn't start. Call again.",
+  call_not_found: "This call is no longer there.",
+  sets_it_themselves: "You can set up voice for the organization yourself, in Settings.",
+  offer: UNREAD_REQUEST,
+  session: UNREAD_REQUEST,
+  report: UNREAD_REQUEST,
+  language: UNREAD_REQUEST,
+  month: UNREAD_REQUEST,
+  added_at: UNREAD_REQUEST,
+  set_at: UNREAD_REQUEST,
+  // A release's review of a Production whose deploy key is missing or refused.
+  "Production's vault could not be read, because Mate has no deploy key for it. Renew the key on Production's page.":
+    "Production's vault couldn't be read: Mate has no deploy key for it. Renew the key on Production's page.",
+  "Production's vault could not be read, because Zerops refused its deploy key. Renew the key on Production's page.":
+    "Production's vault couldn't be read: Zerops refused its deploy key. Renew the key on Production's page.",
   // An organization's persona templates (`@t3tools/shared/personaTemplates`).
   revision_conflict: "Someone else changed this template meanwhile.",
   too_many_templates: `An organization keeps at most ${ORG_PERSONA_TEMPLATES_MAX} templates. Delete one first.`,
@@ -535,7 +571,7 @@ const CHANGE_ACT_WORDS: Readonly<Record<string, string>> = {
   mate_unavailable: "Its Mate is not available right now. Try again later.",
   notice_kept: "Its Mate has been asked already.",
   draft_not_ready: "The Draft is not ready yet.",
-  invalid: "This request couldn't be read, so nothing was done.",
+  invalid: UNREAD_REQUEST,
   session_required: "Your sign-in ran out. Sign in again.",
   organisation_required: "You belong to more than one organization. Choose one to continue.",
   zerops_person_required: "Your sign-in was refused. Sign in again.",
@@ -827,6 +863,8 @@ function refusalWords(refusal: Said): string | undefined {
     return unbuildable.map(notBuildableWords).join(" ");
   if (refusal.code === "release_tag_not_found")
     return "This release has no tag in that repository.";
+  // A token to replace or delete (a take-over's, an environment's renewal's) HQ no longer finds.
+  if (refusal.code === "token_not_found") return "This token is already gone or was replaced.";
   if (refusal.code === "conflict" && isPushTagRefusal(reason)) return PUSH_TAG_WORDS[reason];
   if (refusal.zerops !== undefined)
     return zeropsRefusedWords(reason ?? refusal.code, refusal.zerops.words);

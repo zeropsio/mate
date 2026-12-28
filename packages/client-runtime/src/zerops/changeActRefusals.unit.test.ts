@@ -368,7 +368,7 @@ it("ZV-ACT-ASKNOTNEEDED: A change press HQ refuses with conflict (ask_not_needed
   );
 });
 
-// witness: packages/client-runtime/src/zerops/hq/refusals.ts | invalid: "This request couldn't be read, so nothing was done.", → invalid_unsaid: "This request couldn't be read, so nothing was done.",
+// witness: packages/client-runtime/src/zerops/hq/refusals.ts | invalid: UNREAD_REQUEST, → invalid_unsaid: UNREAD_REQUEST,
 it("ZV-ACT-INVALID: A change press HQ refuses with invalid is said in its words; breaks: the card says HQ refused the request with HQ's bare code invalid", () => {
   expect(said("invalid", undefined)).toBe("This request couldn't be read, so nothing was done.");
 });

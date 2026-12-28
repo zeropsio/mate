@@ -296,21 +296,6 @@
   },
   {
     "code": "conflict",
-    "reason": "own_take_over",
-    "expires": "refusal-words"
-  },
-  {
-    "code": "conflict",
-    "reason": "owner_required",
-    "expires": "refusal-words"
-  },
-  {
-    "code": "conflict",
-    "reason": "owner_role_required",
-    "expires": "refusal-words"
-  },
-  {
-    "code": "conflict",
     "reason": "production_attached",
     "expires": "refusal-words"
   },
@@ -522,11 +507,6 @@
   {
     "code": "forbidden",
     "reason": "origin",
-    "expires": "refusal-words"
-  },
-  {
-    "code": "forbidden",
-    "reason": "owner_role_required",
     "expires": "refusal-words"
   },
   {
@@ -1031,11 +1011,6 @@
   },
   {
     "code": "review_stale",
-    "reason": "",
-    "expires": "refusal-words"
-  },
-  {
-    "code": "token_not_found",
     "reason": "",
     "expires": "refusal-words"
   },

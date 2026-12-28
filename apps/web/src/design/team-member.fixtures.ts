@@ -115,6 +115,25 @@ const takeOver = {
 } satisfies TakeOver;
 
 const detail = { ...member, takeOver: emptyTakeOver };
+
+/** The page after HQ refused a press on one of the tokens. */
+const refusedTakeOver = (words: string) =>
+  ({
+    state: {
+      kind: "member",
+      detail: {
+        ...detail,
+        takeOver: {
+          ...takeOver,
+          read: {
+            ...takeOver.read,
+            action: { kind: "failed", words },
+            last: { tokenId: "key-stage", answer: undefined },
+          },
+        },
+      },
+    },
+  }) satisfies MemberProps;
 const admin = {
   ...member,
   person: pavel,
@@ -400,4 +419,8 @@ export const teamMemberFixtures = {
       },
     },
   },
+  "member-take-over-awaits-mate": refusedTakeOver(
+    "A new Mate has yet to connect with this key. Try again once it has, or in an hour if it hasn't.",
+  ),
+  "member-take-over-gone": refusedTakeOver("This token is already gone or was replaced."),
 } satisfies Record<(typeof states.states)[number]["id"], MemberProps>;

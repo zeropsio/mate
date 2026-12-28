@@ -48,5 +48,11 @@ export default {
     },
     { id: "member-take-over-unconfirmed", label: "Token replacement unconfirmed", shows: "member" },
     { id: "member-take-over-write-failed", label: "Token replacement refused", shows: "member" },
+    {
+      id: "member-take-over-awaits-mate",
+      label: "The key's new Mate has not connected yet",
+      shows: "member",
+    },
+    { id: "member-take-over-gone", label: "The token is already gone", shows: "member" },
   ],
 } as const;
