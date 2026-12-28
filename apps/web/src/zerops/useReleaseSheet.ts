@@ -387,10 +387,11 @@ export function vaultOutcome(
       return end.outcome === "succeeded"
         ? { ok: true }
         : refused(end.reason ?? "Zerops did not finish it.");
-    case "unresolved":
-      return { ...refused(end.reason ?? "Zerops did not say how it ended."), unsure: true };
     case "unobserved":
-      return { ok: true };
+    case "unresolved": {
+      const reason = "reason" in end ? end.reason : undefined;
+      return { ...refused(reason ?? "Zerops did not say how it ended."), unsure: true };
+    }
   }
 }
 
