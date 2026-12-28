@@ -57,6 +57,7 @@ import * as Clock from "effect/Clock";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import { absurd } from "effect/Function";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
@@ -205,6 +206,37 @@ const SAVING_TOO_LONG_MS = 45_000;
  * that still does not read then is left as the project holds it, and the rest saved.
  */
 const UNREAD_WAITED_MS = 20_000;
+/** What a take makes of one file it read: the steps, the place's page after it, what judged it. */
+type Taken = {
+  readonly ops: ReadonlyArray<Op>;
+  /** What the place holds after it, as its record keeps it; null: no file. */
+  readonly held: Held | null;
+  /** The law's question of the write, where it judged one (`theirsStand`). */
+  readonly judged: Parameters<typeof theirsStand>[0] | null;
+  /** The page as the record holds it; the page the write was made on. */
+  readonly standing: IdText | null;
+  readonly page: Held;
+};
+/**
+ * How the take of one file that reads ends: exactly one of three (now/three-ends). `same`: the
+ * bytes are what the steps hold, no step, nothing told (`held`: what the place's record keeps of
+ * them; absent: it holds them already). `steps`: all the write says becomes steps. `refused`: part
+ * or all of it kept out: what is let through becomes steps, the rest is said where its writer is
+ * named (`said`), and the design's folder is put right.
+ */
+type FileEnd =
+  | { readonly end: "same"; readonly held?: Held | null }
+  | ({ readonly end: "steps" } & Taken)
+  | ({
+      readonly end: "refused";
+      readonly said: {
+        readonly who: ReadonlyArray<DesignBy>;
+        readonly theirs: string;
+        readonly mine: string;
+      } | null;
+    } & Taken);
+/** A file the place's record holds as it is: no end but this one. */
+const UNCHANGED: FileEnd = { end: "same" };
 /** Another Mate's frames a design keeps before its first settle here. */
 const EARLY_KEPT = 64;
 /** How long a save HQ did not take waits to be tried again, doubling while it does not. */
@@ -570,8 +602,6 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
   const untold = new Map<string, ReadonlyArray<OpStep>>();
   /** By design, what this Mate's agent put away of a person's without having read it, not told yet. */
   const untoldOver = new Map<string, ReadonlyArray<LostHere>>();
-  /** By design and file: the last take there put aside some of an agent's write under the law. */
-  const refused = new Set<string>();
   /** The last change taken from each run of another Mate. */
   const heardFrom = new Map<string, number>();
   /** When another Mate's live step no save of theirs holds is due to go back here; null for none. */
@@ -1497,6 +1527,8 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
    * canvas, an agent that wrote there all the same): diffed against the page the folder held, it
    * takes and sets nothing of anybody's. What a person changed since the copy was last put in stands
    * against the write, and what that kept out is said once, with what puts the write's wording in.
+   * Each file read ends in one of three ways (`FileEnd`); `putRight`: the files whose end was a
+   * refusal, which the design's folder is put right for.
    */
   const takeOwn = (
     name: string,
@@ -1506,7 +1538,10 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
     copy?: string,
     /** A copy's file a put-in moved aside, written into since: a write on the page it held then. */
     aside?: { readonly at: string; readonly on: Held },
-  ): Effect.Effect<DesignRecord, DesignGitError | PlatformError.PlatformError> =>
+  ): Effect.Effect<
+    { readonly record: DesignRecord; readonly putRight: ReadonlySet<string> },
+    DesignGitError | PlatformError.PlatformError
+  > =>
     Effect.gen(function* () {
       const folder = copy === undefined ? folderOf(name) : copyFolderOf(copy, name);
       const me = (yield* options.mate).id;
@@ -1523,127 +1558,148 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       const draws: Array<AgentDraw> = [];
       /** What people's changes kept out of a copy's write, said once below. */
       const keptOut: Array<DesignAside & { readonly who: ReadonlyArray<DesignBy> }> = [];
+      const putRight = new Set<string>();
       const steps = [...record.log, ...record.theirs, ...record.mine];
-      for (const file of new Set(files)) {
-        refused.delete(`${name}\n${file}`);
-        const now = yield* readNow(folder, file, aside?.at);
-        // Being written: no step, and the record holds what it held.
-        if (now === null) continue;
-        let on: ReadonlyArray<Held>;
-        if (aside !== undefined) on = [aside.on];
-        else if (was === undefined) {
-          const found = folderFile(againstFolder(name, record), file, now.id);
-          if (found._tag !== "written") continue;
-          on = fromDisk.has(name) ? found.on : found.on.slice(0, 1);
-        } else {
-          const held = inCopy[file];
-          if ((held?.id ?? null) === now.id) continue;
-          // What was coming when the Mate stopped is there: put in, no write.
-          if (was.coming?.[file]?.id === now.id) continue;
-          on = [held ?? { id: null, ids: [] }];
-        }
-        const hand = drawn.get(name)?.get(file);
-        const person =
-          was !== undefined
-            ? undefined
-            : (by ??
-              (hand?.id === now.id
-                ? [...hand.by.values()].findLast((one) => one.kind === "person")
-                : undefined));
-        const page = on[0]!;
-        // A page left with nothing in it is being written in place: it does not read yet, as in
-        // `readFolder`. Not taken and never written over: its writer's text is still to come.
-        if (person === undefined && now.text !== null && unfinishedWrite(file, now.text, page))
-          continue;
-        const texts = yield* Effect.forEach(
-          on.filter(({ id }, _, all) => id !== null || all.every((one) => one.id === null)),
-          (held) => idTextOf(file, held),
-        );
-        const standing = yield* idTextOf(file, record.folder[file]);
-        const first = fewestChanges(file, texts, now.text, stamp);
-        // A write in the design's folder that changed nothing of what it was made on, while the
-        // bytes are not what the steps hold: a take never ends without a step there. The difference
-        // against what the steps hold is the write, and the law judges it.
-        const fromFold =
-          was === undefined &&
-          first.ops.length === 0 &&
-          now.text !== null &&
-          standing !== null &&
-          standing.text !== now.text;
-        const { on: base, ops: diffed } = fromFold
-          ? fewestChanges(file, [standing], now.text, stamp)
-          : first;
-        // A copy's write, asked again against its conversation's last reading: what only sets a
-        // thing back to how it read it is no wish. A page taken away whole is its, as it stood.
-        const reading = known[file];
-        const asked =
-          was === undefined || now.text === null
-            ? { ops: diffed, unsaid: 0 }
-            : reading === undefined || reading.id === page.id
-              ? wishOf(diffed, diffed, new Set(reading === undefined ? [] : reading.ids))
-              : wishOf(
-                  diffed,
-                  fewestChanges(file, [yield* idTextOf(file, reading)], now.text, stamp).ops,
-                  new Set(reading.ids),
-                );
-        // A person's step after the page its conversation last knew whole (put in, then shown it
-        // whole or written by it), or any where it never knew the page, it never saw: setting
-        // words on her thing goes through only after a look since her change, and a put-in is
-        // no look. Nothing of the write takes or sets that step.
-        const saw = was === undefined ? -1 : (knownAt[file] ?? -1);
-        const during = new Map(
-          steps.flatMap(({ step, by: hers }): ReadonlyArray<[string, boolean]> =>
-            hers?.kind === "person" && step.file === file && (was === undefined || step.clock > saw)
-              ? [[stepFileKey(step), true]]
-              : [],
-          ),
-        );
-        // The law judges a conversation's write in its copy. A write in the design's folder is an
-        // outside one (a hand in the shell, an agent that wrote there all the same): taken whole as it
-        // stands, nothing of it refused, unless it changed nothing of what it was made on.
-        const judged =
-          person === undefined &&
-          (was !== undefined || fromFold) &&
-          standing !== null &&
-          now.text !== null
-            ? {
-                file,
-                saw,
-                sawWhole: saw,
-                during,
-                page: standing,
-                steps,
-                after: now.text,
-                said: asked.ops,
-              }
-            : null;
-        const ops = judged === null ? asked.ops : theirsStand(judged);
-        // What the law put aside of the write is put right in the folder at once (`tell`).
-        if (ops.length !== asked.ops.length || ops.some((op, at) => op !== asked.ops[at]))
-          refused.add(`${name}\n${file}`);
-        if (
-          judged !== null &&
-          was !== undefined &&
-          (ops.length < asked.ops.length || asked.unsaid > 0)
-        ) {
-          const who = takenBy(judged).flatMap(({ mine: hers }) =>
-            hers.by?.kind === "person" ? [hers.by] : [],
+
+      /** How the take of one file that reads ends: decided here alone, acted on below alone. */
+      const endOf = (
+        file: string,
+        now: { readonly id: string | null; readonly text: string | null },
+        person: DesignBy | undefined,
+      ): Effect.Effect<FileEnd, DesignGitError | PlatformError.PlatformError> =>
+        Effect.gen(function* () {
+          let on: ReadonlyArray<Held>;
+          if (aside !== undefined) on = [aside.on];
+          else if (was === undefined) {
+            const found = folderFile(againstFolder(name, record), file, now.id);
+            if (found._tag !== "written") return UNCHANGED;
+            on = fromDisk.has(name) ? found.on : found.on.slice(0, 1);
+          } else {
+            const held = inCopy[file];
+            if ((held?.id ?? null) === now.id) return UNCHANGED;
+            // What was coming when the Mate stopped is there: put in, no write.
+            if (was.coming?.[file]?.id === now.id) return UNCHANGED;
+            on = [held ?? { id: null, ids: [] }];
+          }
+          const page = on[0]!;
+          const texts = yield* Effect.forEach(
+            on.filter(({ id }, _, all) => id !== null || all.every((one) => one.id === null)),
+            (held) => idTextOf(file, held),
           );
-          keptOut.push({
-            file,
-            who: [...new Map(who.map((one) => [`${one.id}\n${one.mate ?? ""}`, one])).values()],
-            theirs: fileNow(file, standing, [{ ...stamp, file, ops }]).file?.text ?? "",
-            mine: now.text ?? "",
-          });
-        }
-        if (ops.length === 0)
+          const standing = yield* idTextOf(file, record.folder[file]);
+          const first = fewestChanges(file, texts, now.text, stamp);
+          // A write in the design's folder that changed nothing of what it was made on, while the
+          // bytes are not what the steps hold: the difference against what the steps hold is the
+          // write, and the law judges it.
+          const fromFold =
+            was === undefined &&
+            first.ops.length === 0 &&
+            now.text !== null &&
+            standing !== null &&
+            standing.text !== now.text;
+          const { on: base, ops: diffed } = fromFold
+            ? fewestChanges(file, [standing], now.text, stamp)
+            : first;
+          // A copy's write, asked again against its conversation's last reading: what only sets a
+          // thing back to how it read it is no wish. A page taken away whole is its, as it stood.
+          const reading = known[file];
+          const asked =
+            was === undefined || now.text === null
+              ? { ops: diffed, unsaid: 0 }
+              : reading === undefined || reading.id === page.id
+                ? wishOf(diffed, diffed, new Set(reading === undefined ? [] : reading.ids))
+                : wishOf(
+                    diffed,
+                    fewestChanges(file, [yield* idTextOf(file, reading)], now.text, stamp).ops,
+                    new Set(reading.ids),
+                  );
+          // A person's step after the page its conversation last knew whole (put in, then shown it
+          // whole or written by it), or any where it never knew the page, it never saw: setting
+          // words on her thing goes through only after a look since her change, and a put-in is
+          // no look. Nothing of the write takes or sets that step.
+          const saw = was === undefined ? -1 : (knownAt[file] ?? -1);
+          const during = new Map(
+            steps.flatMap(({ step, by: hers }): ReadonlyArray<[string, boolean]> =>
+              hers?.kind === "person" &&
+              step.file === file &&
+              (was === undefined || step.clock > saw)
+                ? [[stepFileKey(step), true]]
+                : [],
+            ),
+          );
+          // The law judges a conversation's write in its copy. A write in the design's folder is an
+          // outside one (a hand in the shell, an agent that wrote there all the same): taken whole
+          // as it stands, nothing of it refused, unless it changed nothing of what it was made on.
+          const judged =
+            person === undefined &&
+            (was !== undefined || fromFold) &&
+            standing !== null &&
+            now.text !== null
+              ? {
+                  file,
+                  saw,
+                  sawWhole: saw,
+                  during,
+                  page: standing,
+                  steps,
+                  after: now.text,
+                  said: asked.ops,
+                }
+              : null;
+          const ops = judged === null ? asked.ops : theirsStand(judged);
+          // What the place holds now: the folder's, these bytes; a copy's, these bytes too, which
+          // its conversation knows whole, as it wrote them.
+          const held =
+            now.id === null || now.text === null
+              ? null
+              : { id: now.id, ids: idListOf(idsAfter(file, base, diffed, now.text, stamp)) };
+          const take: Taken = { ops, held, judged, standing, page };
+          // The law put part of the write aside, or the write set back what its conversation read
+          // before: kept out, said where its writer is named.
+          const cut = ops.length !== asked.ops.length || ops.some((op, at) => op !== asked.ops[at]);
+          if (cut || asked.unsaid > 0)
+            return { end: "refused", ...take, said: saidOf(file, take, asked, now.text) };
+          if (ops.length > 0) return { end: "steps", ...take };
+          // No step and nothing kept out. In the design's folder, bytes that are not what the steps
+          // hold and that no step carries are kept out whole: no writer is named, so nothing is
+          // said, and the folder is put right.
+          if (was === undefined && now.text !== (standing?.text ?? null))
+            return { end: "refused", ...take, said: null };
           yield* Effect.logWarning("A write changed nothing of what it was made on", {
             design: name,
             file,
             on: base === null ? null : contentId(encoder.encode(base.text)),
             hand: person === undefined ? (copy === undefined ? "nobody" : "agent") : "person",
           });
-        if (ops.length > 0) {
+          return { end: "same", held } satisfies FileEnd;
+        });
+      /** What a refusal of a copy's write says, once, with the press that puts its wording in. */
+      const saidOf = (
+        file: string,
+        { ops, judged, standing }: Pick<Taken, "ops" | "judged" | "standing">,
+        asked: { readonly ops: ReadonlyArray<Op>; readonly unsaid: number },
+        text: string | null,
+      ) => {
+        if (judged === null || was === undefined || standing === null) return null;
+        if (ops.length >= asked.ops.length && asked.unsaid === 0) return null;
+        const who = takenBy(judged).flatMap(({ mine: hers }) =>
+          hers.by?.kind === "person" ? [hers.by] : [],
+        );
+        return {
+          who: [...new Map(who.map((one) => [`${one.id}\n${one.mate ?? ""}`, one])).values()],
+          theirs: fileNow(file, standing, [{ ...stamp, file, ops }]).file?.text ?? "",
+          mine: text ?? "",
+        };
+      };
+      /** What the steps of a take make: this Mate's step, its draw, and her things it took. */
+      const stepOf = (
+        file: string,
+        now: { readonly text: string | null },
+        { ops, judged, standing, page }: Taken,
+        person: DesignBy | undefined,
+      ) =>
+        Effect.gen(function* () {
+          if (ops.length === 0) return;
           const step = { ...stamp, file, ops };
           made.push(step);
           if (copy !== undefined && file !== MANIFEST_FILE)
@@ -1653,7 +1709,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
               how: now.text === null ? "removed" : page.id === null ? "added" : "changed",
               at: yield* Clock.currentTimeMillis,
             });
-          if (person === undefined && standing !== null && now.text !== null && was !== undefined) {
+          if (judged !== null && standing !== null && now.text !== null && was !== undefined) {
             // A take whose record was not kept (a frame told again) is made again with the same
             // stamp: what it took of hers is waiting to be told already, and is told once.
             const overKey = ({ mine: hers, op, by: one }: LostHere) =>
@@ -1661,7 +1717,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
             const waiting = new Set((untoldOver.get(name) ?? []).map(overKey));
             untoldOver.set(name, [
               ...(untoldOver.get(name) ?? []),
-              ...takenBy({ ...judged!, said: ops })
+              ...takenBy({ ...judged, said: ops })
                 .flatMap(({ mine: hers, op, gone }): ReadonlyArray<LostHere> =>
                   // A person at another Mate is told there, by this step's coming (`changedAfter`).
                   hers.by?.mate === me
@@ -1677,14 +1733,49 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
             ...(copy === undefined ? {} : { conversation: copy }),
             at: yield* Clock.currentTimeMillis,
           });
+        });
+
+      for (const file of new Set(files)) {
+        const now = yield* readNow(folder, file, aside?.at);
+        const hand = drawn.get(name)?.get(file);
+        const person =
+          was !== undefined || now === null
+            ? undefined
+            : (by ??
+              (hand?.id === now.id
+                ? [...hand.by.values()].findLast((one) => one.kind === "person")
+                : undefined));
+        const place =
+          aside?.on ??
+          (was === undefined ? againstFolder(name, record).folder[file] : inCopy[file]);
+        // Being written, so it does not read: a file that did not read, or a page left with nothing
+        // in it, its writer's text still to come (as in `readFolder`). Not taken (no end), never
+        // written over: read again at its next change.
+        if (
+          now === null ||
+          (person === undefined && now.text !== null && unfinishedWrite(file, now.text, place))
+        )
+          continue;
+        const end = yield* endOf(file, now, person);
+        switch (end.end) {
+          case "same":
+            break;
+          case "steps":
+            yield* stepOf(file, now, end, person);
+            break;
+          case "refused":
+            // What the law let through is steps as any; the folder is put right for the rest.
+            yield* stepOf(file, now, end, person);
+            putRight.add(file);
+            if (end.said !== null) keptOut.push({ file, ...end.said });
+            break;
+          default:
+            return absurd(end);
         }
+        // Nothing changed in the place: nothing is recorded of it.
+        if (end.held === undefined) continue;
         if (now.text !== null && isDesignTextFile(file)) remember(now.text);
-        // What the place holds now: the folder's, these bytes; a copy's, these bytes too, which
-        // its conversation knows whole, as it wrote them.
-        const held =
-          now.id === null || now.text === null
-            ? null
-            : { id: now.id, ids: idListOf(idsAfter(file, base, diffed, now.text, stamp)) };
+        const held = end.held;
         if (was === undefined) {
           delete before[file];
           if (held === null) delete kept[file];
@@ -1693,7 +1784,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           // The copy's file is another now: what its record says of it stands, and the aside's
           // next write is on what was taken here.
           const one = asides.get(aside.at);
-          if (one !== undefined && held !== null)
+          if (one !== undefined && held !== null && held.id !== null)
             asides.set(aside.at, { ...one, on: held, id: held.id });
         } else if (held === null) {
           delete inCopy[file];
@@ -1727,25 +1818,28 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         });
       }
       return {
-        ...record,
-        mine,
-        folder: kept,
-        before,
-        clock: made.length > 0 ? stamp.clock : record.clock,
-        ...(copy === undefined || was === undefined
-          ? {}
-          : {
-              copies: {
-                ...record.copies,
-                [copy]: {
-                  files: inCopy,
-                  read: known,
-                  readAt: knownAt,
-                  at: was.at,
-                  named: was.named,
+        putRight,
+        record: {
+          ...record,
+          mine,
+          folder: kept,
+          before,
+          clock: made.length > 0 ? stamp.clock : record.clock,
+          ...(copy === undefined || was === undefined
+            ? {}
+            : {
+                copies: {
+                  ...record.copies,
+                  [copy]: {
+                    files: inCopy,
+                    read: known,
+                    readAt: knownAt,
+                    at: was.at,
+                    named: was.named,
+                  },
                 },
-              },
-            }),
+              }),
+        },
       };
     });
   /**
@@ -2502,7 +2596,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
             record = yield* bringUp(name, EMPTY_RECORD, stoodOn);
             record = { ...record, folder: record.project };
             const was = record.mine.length;
-            record = yield* takeOwn(name, record, namedIn(record, ours));
+            record = (yield* takeOwn(name, record, namedIn(record, ours))).record;
             record = yield* bringUp(name, record, source);
             const changedSince = new Set(
               record.log.flatMap(({ step }) =>
@@ -2562,7 +2656,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
             );
             if (!refill) {
               const was = record.mine.length;
-              record = yield* takeOwn(name, record, namedIn(record, ours));
+              record = (yield* takeOwn(name, record, namedIn(record, ours))).record;
               // With no record of it, nothing says the folder is newer than the project: only
               // what it adds is taken; what it would take away or set back is kept aside.
               const aside = new Set<string>();
@@ -2595,7 +2689,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
                   ),
                 });
             }
-          } else if (!refill) record = yield* takeOwn(name, record, namedIn(record, ours));
+          } else if (!refill) record = (yield* takeOwn(name, record, namedIn(record, ours))).record;
           record = yield* bringUp(name, record, source);
           const put = yield* putDown(
             name,
@@ -4213,7 +4307,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         ));
       // Not settled here yet: what it wrote goes to the others with the first save.
       if (record === undefined) return lookNow(name);
-      const taken = yield* takeOwn(
+      const { record: taken, putRight } = yield* takeOwn(
         name,
         record,
         writes.map(({ path: file }) => file),
@@ -4225,15 +4319,11 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       // Only a step made here is an act: a canvas's write its steps already took is none again.
       const took = taken.clock !== record.clock;
       if (took) yield* drawnNow(name, yield* Clock.currentTimeMillis);
-      // What the law put aside of an agent's write, in part or whole.
-      const putAside = writes.filter(({ path: file }) => refused.delete(`${name}\n${file}`));
-      // What a canvas is told is the fold of the steps, never the bytes as written: where they
-      // leave out what the steps keep (a box drawn since the agent's read, her thing the law keeps
-      // against a named writer's write), the folder is put
-      // right now, under the lock the caller holds, before anybody reads it. Its agent, reading the
-      // page again while its command runs, finds the page as the steps leave it. Nothing else is
-      // put right: a write no step was made of for any other reason stands as written.
-      if (took || putAside.length > 0) {
+      // What a canvas is told is the fold of the steps, never the bytes as written. A copy's steps
+      // are put down in the design's folder; a refusal (`FileEnd`) puts the folder right for what
+      // it kept out (her thing the law keeps against a named writer's write, bytes no step
+      // carries), now, under the lock the caller holds, before anybody reads it.
+      if (took || putRight.size > 0) {
         const folder = folderOf(name);
         const held = yield* readFolder(folder);
         const ours = held?.files ?? NO_FILES;
@@ -4372,7 +4462,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           const read = yield* readFolder(folder);
           let record = yield* recordOf(name);
           const ours = heldIn(read, record);
-          record = yield* takeOwn(name, record, namedIn(record, ours));
+          record = (yield* takeOwn(name, record, namedIn(record, ours))).record;
           const whose = new Map<string, ReadonlyArray<DesignBy>>();
           const steps: Array<Theirs> = [];
           for (const { path: file, content, by, ops } of change.files) {
@@ -4767,7 +4857,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         const settled = settledHere(name);
         const record = settled ?? (yield* begunHere(name, files.keys()));
         if (record === undefined) return;
-        const taken = yield* takeOwn(name, record, files.keys(), by);
+        const { record: taken } = yield* takeOwn(name, record, files.keys(), by);
         if (taken === record) return;
         yield* keepRecord(name, taken);
         // Somebody draws: a look that comes before the folder's watch says so saves nothing yet.
@@ -4799,7 +4889,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         const me = (yield* options.mate).id;
         const read = yield* readFolder(folder);
         const ours = heldIn(read, known);
-        let record = yield* takeOwn(name, known, namedIn(known, ours));
+        let record = (yield* takeOwn(name, known, namedIn(known, ours))).record;
         const has = (one: {
           readonly seat: string;
           readonly clock: number;
