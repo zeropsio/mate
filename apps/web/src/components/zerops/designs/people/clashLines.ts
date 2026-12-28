@@ -255,8 +255,9 @@ export const byHand = <
 
 /**
  * Said once where an undo does not go, of what it would take back: `gone`, it is no longer there;
- * else it was changed since, by `whose` ("You" the person here, a name; null: nobody named, or the
- * person through another Mate). The thing by its name, else by its page (`named`).
+ * else it was changed since, by `whose` ("You" the person here, a name); null: nobody named (the
+ * person through another Mate, a hand not known here, or a step older than all its Mate holds),
+ * it can't be taken back any more. The thing by its name, else by its page (`named`).
  */
 export function notTakenBackLine(input: {
   readonly label: string;
@@ -272,7 +273,7 @@ export function notTakenBackLine(input: {
   const thing = named(label, page);
   if (whose === "You") return `Not taken back: you changed ${thing} again after that.`;
   if (whose === null || whose === "Someone")
-    return `Not taken back: ${thing.replace(/^something/u, "Something")} was changed after that.`;
+    return `${thing.replace(/^something/u, "Something")} can't be taken back any more.`;
   return `Not taken back: ${whose} changed ${thing} after you.`;
 }
 

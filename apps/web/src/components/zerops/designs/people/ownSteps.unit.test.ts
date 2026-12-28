@@ -29,6 +29,7 @@ import {
   stepsToFold,
 } from "../ownSteps";
 import type { DesignSource } from "../source";
+import { clashWords } from "./clashLines";
 
 const HOME = "home.html";
 const PAGE = `<title>Home</title>\n<body>\n  <h1 class="text-xl">Hello</h1>\n  <p>Spring</p>\n  <h2>Bestsellers</h2>\n  <p>Fig</p>\n</body>\n`;
@@ -1527,6 +1528,80 @@ it("PPL-SINCESHOWN: Ben takes back a box he pasted, inside which Ana changed som
   };
   ben.getState().sync(source());
   expect(textOf(ben)).toBe(mira.files().get(HOME)?.text);
+});
+
+// witness: apps/web/src/components/zerops/designs/designSession.ts |           clashes: next.clashes ?? null, →           clashes: null,
+it("PPL-UNDOPASTLOG: Ana's ⌘Z of a recolour her Mate no longer holds (older than all it keeps) is answered as taken with nothing in it: her canvas shows the heading as her Mate does, the colour standing, and she reads that it can't be taken back any more; breaks: her canvas shows the heading plain though no Mate took the colour back, or her ⌘Z says nothing", async () => {
+  const juno = designMates({ [HOME]: PAGE }, ["juno"], {
+    later: (then) => void Promise.resolve().then(then),
+    lateMs: () => 1,
+    twice: () => false,
+  }).get("juno")!;
+  // Her Mate holds the step her undo names nowhere: it takes the undo with nothing in it, as a
+  // Mate takes one past its log, and tells the undo as not taken back, nobody named.
+  let forgot = false;
+  let clashes: NonNullable<DesignSource["clashes"]> | null = null;
+  const source = (): DesignSource => ({
+    path: "app/design/shop",
+    state: "live",
+    files: juno.files(),
+    assets: new Map(),
+    mayEdit: true,
+    hands: [],
+    order: { seat: juno.seat, clock: juno.clock() },
+    unsent: accountUnsentSteps,
+    clashes,
+    write: (edits) =>
+      juno.write(
+        forgot
+          ? edits.map((edit) => ({
+              ...edit,
+              ...(edit.steps === undefined
+                ? {}
+                : {
+                    steps: edit.steps.map((step) =>
+                      step.ops.some((op) => op.op === "undo") ? { ...step, ops: [] } : step,
+                    ),
+                  }),
+            }))
+          : edits,
+      ),
+    putAsset: () => Promise.reject(new Error("no pictures here")),
+  });
+  const ana = createDesignSession(source());
+  ana.getState().sync(source());
+  juno.listen(() => ana.getState().sync(source()));
+  ana.getState().changeDesign({
+    screen: {
+      file: HOME,
+      edits: [{ kind: "style", nodes: [nodeOf(ana, "Hello")], set: { color: "#e11d48" } }],
+    },
+  });
+  await until(juno, (text) => text.includes("e11d48"));
+  await alike(ana, juno);
+  forgot = true;
+  ana.getState().undoChange();
+  await answered(ana);
+  clashes = {
+    seq: 1,
+    list: [
+      {
+        file: HOME,
+        of: "all",
+        label: "",
+        kind: "since",
+        who: [],
+        lost: [{ kind: "person", id: "u-ana", name: "Ana" }],
+      },
+    ],
+    asides: [],
+  };
+  ana.getState().sync(source());
+  await alike(ana, juno);
+  expect(textOf(ana)).toContain("e11d48");
+  expect(clashWords(ana.getState().clashes?.list ?? [], () => "Home", "u-ana").news).toEqual([
+    "Something on Home can't be taken back any more.",
+  ]);
 });
 
 // witness: apps/web/src/components/zerops/designs/designSession.ts |           if (sameMate && read !== undefined && read < at) behind.set(file, at); →           void at;

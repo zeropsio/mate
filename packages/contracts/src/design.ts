@@ -446,8 +446,9 @@ export const DesignClash = Schema.Struct({
    * What happened, to the one in `lost` (SAVES-OPS.md, "What a person is told"): `both` both
    * changed it and `who`'s stands; `kept` they deleted it and `who` changed it, so it stands;
    * `gone` `who` deleted it and their change went with it; `undone` `who`, its maker, took it back
-   * and their change went with it; `since` their undo was not taken back,
-   * `who` changed it since; `unplaced` it could not be put in place, nobody's doing (`who` empty).
+   * and their change went with it; `since` their undo was not taken back, `who` changed it since
+   * (empty: a hand not known here, or a step older than all the Mate holds); `unplaced` it could
+   * not be put in place, nobody's doing (`who` empty).
    */
   kind: Schema.Literals(["both", "kept", "gone", "undone", "since", "unplaced"]),
   /**

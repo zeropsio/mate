@@ -76,7 +76,7 @@ it("PPL-CLASHWORDS: What happened to my change is said in one sentence by its ki
     "You took back “Card” and “Hero” with Hearth, which you had changed here.",
     "You removed “Card” and “Hero” with Hearth, which you had changed here.",
     "Someone deleted “Card”, which you changed.",
-    "Not taken back: “Card” was changed after that.",
+    "“Card” can't be taken back any more.",
     "You took back “Card” elsewhere, which you had changed here.",
     "You took back “Card” elsewhere, which you had changed here.",
   ]);
@@ -107,8 +107,8 @@ it("PPL-NOTTAKENBACK: An undo the canvas cannot make says only what the canvas k
     "Not taken back: what you changed on Home is no longer there.",
     "Not taken back: Ana changed “Card” after you.",
     "Not taken back: Ana changed something on Home after you.",
-    "Not taken back: “Card” was changed after that.",
-    "Not taken back: Something on Home was changed after that.",
+    "“Card” can't be taken back any more.",
+    "Something on Home can't be taken back any more.",
     "Not taken back: you changed “Card” again after that.",
   ]);
 });
