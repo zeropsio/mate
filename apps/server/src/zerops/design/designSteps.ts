@@ -5,9 +5,9 @@
  * Pictures and fonts are no texts: their "text" here is the name git gives their contents.
  */
 import type { DesignBy, DesignClash } from "@t3tools/contracts";
-import type { WordRun } from "@t3tools/shared/design/model";
+import type { NodeId, WordRun } from "@t3tools/shared/design/model";
 import { type HoldsSaid, holdsSaid } from "@t3tools/shared/design/holds";
-import { readScreen } from "@t3tools/shared/design/tree";
+import { elementOrder, readScreen, writerKeyOf } from "@t3tools/shared/design/tree";
 import { designFileKind, freeName, MANIFEST_FILE } from "@t3tools/shared/design/format";
 import {
   applyOps,
@@ -252,6 +252,108 @@ export function fewestChanges(
   return chosen.on === null || now?.text == null
     ? chosen
     : keptChanged(file, { on: chosen.on, ops: chosen.ops }, now.text, after, stamp);
+}
+
+/**
+ * What the last take of a writer kept of what it left out, which its write names again: things the
+ * writer was given (made at or before `given`, its copy's last put-in; for a write in the design's
+ * folder, the newest thing its base holds), that its write left out, that stand on the page by tag
+ * and its writer's name once, while the write names them again once. `until`: what it was given up
+ * to, to fold the page as it was given it (`writtenAgain`). Null where there is none.
+ */
+export function keptLeftOut(
+  file: string,
+  base: IdText | null,
+  standing: IdText | null,
+  after: string | null,
+  given?: number,
+): { readonly until: number; readonly ids: ReadonlyArray<Id> } | null {
+  if (base === null || standing === null || after === null || !isPage(file)) return null;
+  const clockOf = (id: Id) => {
+    const made = /^s:.+:(\d+):\d+$/u.exec(id);
+    return made === null ? (id.startsWith("c:") ? 0 : null) : Number(made[1]);
+  };
+  const baseIds = new Set(base.ids.values());
+  const until =
+    given ??
+    Math.max(0, ...[...baseIds].flatMap((id) => (clockOf(id) === null ? [] : [clockOf(id)!])));
+  const keysOf = (text: string) => {
+    const tree = readScreen(text);
+    return elementOrder(tree).map((node) => writerKeyOf(tree.nodes.get(node)!));
+  };
+  const [was, now, then] = [keysOf(base.text), keysOf(standing.text), keysOf(after)];
+  const times = (keys: ReadonlyArray<string | null>, key: string) =>
+    keys.filter((one) => one === key).length;
+  const ids = now.flatMap((key, at) => {
+    const id = standing.ids.get(at);
+    if (key === null || id === undefined || baseIds.has(id)) return [];
+    const made = clockOf(id);
+    return made !== null &&
+      made <= until &&
+      times(now, key) === 1 &&
+      times(was, key) === 0 &&
+      times(then, key) === 1
+      ? [id]
+      : [];
+  });
+  return ids.length === 0 ? null : { until, ids };
+}
+
+/**
+ * A write said again on what the last take of its writer kept (`keptLeftOut`): on its base with those
+ * things in it as the writer was given them (`given`, the page folded up to `until`), so the same
+ * diff and pin as a page pair them with the write's: each moves where the write puts it and takes
+ * what the write changed of it, never put in a second time beside it; what a person did in it since
+ * is no change of the write's and stands untouched. Null where the given page does not hold one
+ * of them (a log that no longer reaches back): the write as it is.
+ */
+export function writtenAgain(
+  file: string,
+  base: IdText,
+  given: IdText | null,
+  kept: ReadonlyArray<Id>,
+  after: string,
+  stamp: Stamp,
+): { readonly on: IdText; readonly ops: ReadonlyArray<Op> } | null {
+  if (given === null) return null;
+  const tree = readScreen(given.text);
+  const order = elementOrder(tree);
+  const baseIds = new Set(base.ids.values());
+  const idOf = (node: NodeId | null) => {
+    if (node === null || node === tree.body) return "body";
+    const id = given.ids.get(order.indexOf(node));
+    return id !== undefined && baseIds.has(id) ? id : undefined;
+  };
+  const restores: Array<Op> = [];
+  for (const id of kept) {
+    const at = [...given.ids].find(([, one]) => one === id)?.[0];
+    if (at === undefined) return null;
+    const node = order[at]!;
+    const element = tree.nodes.get(node)!;
+    const inside = order.filter(
+      (one) =>
+        tree.nodes.get(one)!.range[0] >= element.range[0] &&
+        tree.nodes.get(one)!.range[1] <= element.range[1],
+    );
+    const ids = inside.map((one) => given.ids.get(order.indexOf(one))!);
+    const holder = idOf(element.parent);
+    const siblings = element.parent === null ? [] : tree.nodes.get(element.parent)!.children;
+    const before = siblings
+      .slice(0, siblings.indexOf(node))
+      .map((one) => idOf(one))
+      .findLast((one) => one !== undefined && one !== "body");
+    restores.push({
+      op: "restore",
+      id,
+      was: given.text.slice(element.range[0], element.range[1]),
+      ids,
+      parent: holder ?? "body",
+      after: holder === undefined ? null : (before ?? null),
+    });
+  }
+  const on = fileNow(file, base, [{ ...stamp, file, ops: restores }]).file;
+  if (on === null || kept.some((id) => ![...on.ids.values()].includes(id))) return null;
+  return { on, ops: fileOps(file, on, after, stamp) };
 }
 
 /** A save as one commit holds it. */

@@ -40,6 +40,8 @@ import {
   takeSave,
   undoneAgain,
   versionWithOwn,
+  keptLeftOut,
+  writtenAgain,
 } from "./designSteps.ts";
 
 const HOME = "home.html";
@@ -3905,4 +3907,253 @@ it("DG-NAMEDAPARTON: A page named apart takes along every step taken on it here,
     apart.mine.map(({ step }) => step.file),
     ["rect4-2.html", "rect4-2.html", "rect4-2.html"],
   );
+});
+
+describe("a section an agent writes again under its name, as the take judges it", () => {
+  const ana = { kind: "person" as const, id: "u-ana", name: "Ana", mate: "juno" };
+  const pageOf = (...lines: ReadonlyArray<string>) =>
+    `<!doctype html>\n<html>\n<body>\n${lines.map((line) => `  ${line}\n`).join("")}</body>\n</html>\n`;
+  const outlineOf = (inside: string) =>
+    pageOf(
+      `<section data-name="Day and hour" style="min-height:700px" class="bg-paper">${inside}</section>`,
+      '<section data-name="Your details" class="bg-surface"></section>',
+    );
+  const inForm = (h1: string) =>
+    pageOf(
+      '<form data-name="Booking">',
+      `  <section data-name="Day and hour" class="px-5"><h1 class="text-title">${h1}</h1></section>`,
+      '  <section data-name="Your details"><p>Your name</p></section>',
+      "</form>",
+    );
+  /** Her steps on the outline, then the agent's whole write of it, its copy never holding hers. */
+  const taken = (
+    outline: string,
+    hers: (ids: ReadonlyArray<string>) => OpStep["ops"],
+    after: string,
+  ) => {
+    const made = { text: outline, ids: idsOf(outline, K1) };
+    const steps = [
+      {
+        step: { seat: "juno.t1", clock: 4, file: HOME, ops: hers([...made.ids.values()]) },
+        by: ana,
+      },
+    ];
+    const page = fileNow(HOME, made, [steps[0]!.step]).file!;
+    const stamp = { seat: "juno", clock: 8 };
+    const said = fewestChanges(HOME, [made], after, stamp).ops;
+    const ops = theirsStand({ file: HOME, page, steps, after, said, saw: 2, sawWhole: 2 });
+    return fileNow(HOME, page, [{ ...stamp, file: HOME, ops }]).file!.text;
+  };
+  const times = (text: string) => text.split('data-name="Day and hour"').length - 1;
+
+  // witness: packages/shared/src/design/tree.ts |         if (one === undefined || pairs.has(one)) continue; →         continue;
+  it("DG-SAMENAMETAKEN: Juno's agent writes the page anew inside a form while Ana's recolour of Day and hour waits unseen by it: one Day and hour, in the form, in her colour; breaks: Day and hour stands twice and the agent is told Ana's changes stand", () => {
+    const text = taken(
+      outlineOf(""),
+      ([day]) => [
+        { op: "class", id: day!, name: "bg-[#751734]", to: true, from: false },
+        { op: "class", id: day!, name: "bg-paper", to: false, from: true },
+      ],
+      inForm("Choose your hour"),
+    );
+    assert.deepStrictEqual(
+      [
+        times(text),
+        text.includes("bg-[#751734]"),
+        text.indexOf("Booking") < text.indexOf("Day and hour"),
+      ],
+      [1, true, true],
+    );
+  });
+});
+
+describe("a section a writer left out, kept by the law, and written again", () => {
+  const ana = { kind: "person" as const, id: "u-ana", name: "Ana", mate: "juno" };
+  const pageOf = (...lines: ReadonlyArray<string>) =>
+    `<!doctype html>\n<html>\n<body>\n${lines.map((line) => `  ${line}\n`).join("")}</body>\n</html>\n`;
+  const hour =
+    '<section data-name="Your hour" style="min-height:640px" class="bg-paper"></section>';
+  const come = (inside = "") =>
+    `<section data-name="Before you come" style="min-height:620px" class="bg-surface">${inside}</section>`;
+  const yours = '  <section data-name="Your hour" class="relative"><h1>Your hour</h1></section>';
+  const part1 = pageOf("<main>", yours, "</main>");
+  const part2 = (inside = "<h2>Bring</h2>") =>
+    pageOf(
+      "<main>",
+      yours,
+      `  <section data-name="Before you come" class="bg-surface px-5 py-14">${inside}</section>`,
+      "</main>",
+    );
+  type Logged = { readonly step: OpStep; readonly by?: typeof ana };
+  /**
+   * A page and its steps; each take of an agent's whole write in the design's folder as the take
+   * does it: on its base (its own last write), the page given it folded up to that base, a person's
+   * steps only up to when it last saw the page (2).
+   */
+  const design = (outline: IdText, hers: ReadonlyArray<Logged>) => {
+    const log: Array<Logged> = [...hers];
+    const page = () =>
+      fileNow(
+        HOME,
+        outline,
+        log.map(({ step }) => step),
+      ).file!;
+    const take = (base: IdText, after: string, clock: number) => {
+      const stamp = { seat: "juno", clock };
+      const standing = page();
+      const first = fewestChanges(HOME, [base], after, stamp);
+      const kept = keptLeftOut(HOME, first.on, standing, after);
+      const given = (until: number) =>
+        fileNow(
+          HOME,
+          outline,
+          log
+            .filter(({ step, by }) => step.clock <= until && (by === undefined || step.clock <= 2))
+            .map(({ step }) => step),
+        ).file;
+      const { on, ops } =
+        (kept === null
+          ? null
+          : writtenAgain(HOME, first.on!, given(kept.until), kept.ids, after, stamp)) ?? first;
+      const said = theirsStand({
+        file: HOME,
+        page: standing,
+        steps: hers,
+        after,
+        said: ops,
+        saw: 2,
+        sawWhole: 2,
+      });
+      log.push({ step: { ...stamp, file: HOME, ops: said } });
+      return { text: after, ids: idsAfter(HOME, on!, ops, after, stamp) };
+    };
+    return { page, take };
+  };
+  const times = (text: string, name = "Before you come") =>
+    text.split(`data-name="${name}"`).length - 1;
+  const outlineOf = (inside = "") => {
+    const text = pageOf(hour, come(inside));
+    return { text, ids: idsOf(text, K1) };
+  };
+  const hersOn = (ops: OpStep["ops"]) => ({
+    step: { seat: "juno.t1", clock: 4, file: HOME, ops },
+    by: ana,
+  });
+  const recolour = (id: string) => [
+    { op: "class" as const, id, name: "bg-[#f6f3ff]", to: true, from: false },
+    { op: "class" as const, id, name: "bg-surface", to: false, from: true },
+  ];
+
+  // witness: apps/server/src/zerops/design/designSteps.ts |   return ids.length === 0 ? null : { until, ids }; →   return null;
+  it("DG-WRITTENAGAIN: Juno's generator writes the page in parts, the first leaving Before you come out while Ana's recolour of it waits unseen (kept), the next writing it inside the new main: one Before you come, in main, in her colour, with its words, also when written once more; breaks: Before you come stands twice", () => {
+    const outline = outlineOf();
+    const { page, take } = design(outline, [hersOn(recolour([...outline.ids.values()][1]!))]);
+    const one = take(outline, part1, 8);
+    assert.strictEqual(times(page().text), 1);
+    const two = take(one, part2(), 9);
+    const text = page().text;
+    assert.deepStrictEqual(
+      [
+        times(text),
+        text.includes("bg-[#f6f3ff]"),
+        text.indexOf("<main>") < text.indexOf("Before you come"),
+        text.includes("<h2>Bring</h2>"),
+      ],
+      [1, true, true, true],
+    );
+    take(two, part2("<h2>Bring this</h2>"), 10);
+    assert.strictEqual(times(page().text), 1);
+  });
+
+  // witness: apps/server/src/zerops/design/designSteps.ts |   return ids.length === 0 ? null : { until, ids }; →   return null;
+  it("DG-WRITTENAGAININSIDE: in the section kept by Ana's colour on it, her words and the box she drew inside it stand untouched when the agent writes it anew, the agent's own unchanged paragraph once, the outline's line only an agent had gone; her words alone keep nothing of the section, and stand where it stood; breaks: the paragraph stands twice, her box or words go, or the section stands twice", () => {
+    const outline = outlineOf("<p>Old line</p><p>Bring a towel</p>");
+    const [, section, , towel] = [...outline.ids.values()];
+    const words = {
+      op: "text" as const,
+      id: towel!,
+      to: "Bring two towels",
+      from: "Bring a towel",
+    };
+    const box = {
+      op: "insert" as const,
+      id: "s:juno.t1:4:0",
+      html: '<div data-name="Note" class="h-4 bg-[#ff0000]"></div>',
+      parent: section!,
+      after: towel!,
+    };
+    const written = part2("<h2>Bring</h2><p>Bring a towel</p>");
+    for (const more of [[], [words], [box], [words, box]]) {
+      const { page, take } = design(outline, [hersOn([...recolour(section!), ...more])]);
+      take(take(outline, part1, 8), written, 9);
+      const text = page().text;
+      const at = text.indexOf('data-name="Before you come"');
+      assert.deepStrictEqual(
+        [
+          times(text),
+          text.includes("Old line"),
+          text.split("towel").length - 1,
+          !more.includes(words) || text.indexOf("Bring two towels") > at,
+          !more.includes(box) || text.indexOf('data-name="Note"') > at,
+          text.includes("bg-[#f6f3ff]"),
+          text.includes("<h2>Bring</h2>"),
+        ],
+        [1, false, 1, true, true, true, true],
+      );
+    }
+    const alone = design(outline, [hersOn([words])]);
+    alone.take(alone.take(outline, part1, 8), written, 9);
+    assert.deepStrictEqual(
+      [times(alone.page().text), alone.page().text.includes("Bring two towels")],
+      [1, true],
+    );
+  });
+
+  // witness: apps/server/src/zerops/design/designSteps.ts |       made <= until && →       true &&
+  it("DG-WRITTENAGAINNOT: a Before you come another agent made after Juno's base, a section of another name, and a name twice on the page or in the write are no section written again: each stands as it would, nothing joined; breaks: Juno's new section takes over another's, or two of one name are joined", () => {
+    const bare = { text: pageOf(hour), ids: idsOf(pageOf(hour), K1) };
+    // Another agent put its Before you come in at 7, after Juno's base (the outline).
+    const theirs = {
+      step: {
+        seat: "juno",
+        clock: 7,
+        file: HOME,
+        ops: [
+          {
+            op: "insert" as const,
+            id: "s:juno:7:0",
+            parent: "body",
+            after: [...bare.ids.values()][0]!,
+            html: come("<p>Mira</p>"),
+          },
+        ],
+      },
+    };
+    const mira = design(bare, [theirs]);
+    assert.strictEqual(keptLeftOut(HOME, bare, mira.page(), part2()), null);
+    mira.take(bare, part2(), 9);
+    assert.deepStrictEqual([times(mira.page().text), mira.page().text.includes("Mira")], [2, true]);
+    const outline = outlineOf();
+    const hers = [hersOn(recolour([...outline.ids.values()][1]!))];
+    const other = design(outline, hers);
+    other.take(
+      other.take(outline, part1, 8),
+      pageOf("<main>", yours, '  <section data-name="Send it"><p>Send</p></section>', "</main>"),
+      9,
+    );
+    assert.deepStrictEqual([times(other.page().text), times(other.page().text, "Send it")], [1, 1]);
+    const twice = design(outline, hers);
+    twice.take(
+      twice.take(outline, part1, 8),
+      pageOf(
+        "<main>",
+        yours,
+        '  <section data-name="Before you come"><p>One</p></section>',
+        '  <section data-name="Before you come"><p>Two</p></section>',
+        "</main>",
+      ),
+      9,
+    );
+    assert.strictEqual(times(twice.page().text), 3);
+  });
 });

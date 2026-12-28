@@ -1099,6 +1099,15 @@ const CANVAS_NAME =
   /^(?:Rectangle|Ellipse|Frame|Polygon|Star|Union|Subtraction|Intersection|Exclusion|Text|Link|Picture|Button|Item|Box)(?: \d+)?$/u;
 
 /**
+ * What an element is by its writer's word, wherever it stands: its tag and the name its writer gave
+ * it (`data-name`), never one the canvas gives (`CANVAS_NAME`); null where it has none.
+ */
+export const writerKeyOf = (node: ScreenNode): string | null => {
+  const name = node.attributes.get("data-name");
+  return name === undefined || CANVAS_NAME.test(name) ? null : `${node.tag}\u0000${name}`;
+};
+
+/**
  * Which element of `after` each of `before` is, by what it is and holds, never by its place alone:
  * what reads like nothing else is itself wherever it stands now; the rest in order between those; a
  * box is the one that holds what it held. `inOrder`: the pairs that did not move.
@@ -1156,11 +1165,7 @@ const pairTrees = (before: ScreenTree, after: ScreenTree) => {
   // both sides, once there on each side. One whose holder went goes with it: a card taken out and
   // another made never pass a colour from one Title to the other.
   {
-    const named = (node: ScreenNode) => {
-      const name = node.attributes.get("data-name");
-      return name === undefined || CANVAS_NAME.test(name) ? null : `${node.tag}\u0000${name}`;
-    };
-    const [namesA, namesB] = [a.map(named), b.map(named)];
+    const [namesA, namesB] = [a.map(writerKeyOf), b.map(writerKeyOf)];
     const [wholeA, wholeB] = [
       count(namesA.flatMap((x) => x ?? [])),
       count(namesB.flatMap((x) => x ?? [])),

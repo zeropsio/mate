@@ -198,6 +198,8 @@ import {
   takeSave,
   undoneAgain,
   versionWithOwn,
+  keptLeftOut,
+  writtenAgain,
 } from "./designSteps.ts";
 import { makeDesignHistory } from "./designHistory.ts";
 import type { CallWorks, DesignLooks } from "./designLooks.ts";
@@ -2009,7 +2011,45 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           now.text !== null &&
           folded !== null &&
           folded.text !== now.text;
-        const { on: base, ops: diffed } = fromFold ? diffOn([folded]) : first;
+        // What a person changed after its agent last saw the page stands against the write: of all
+        // that could have written it (one running call or not), the least any had read.
+        // A page its agent cleared said "all of it away": only what she made during the work stands.
+        const { part: saw, whole: sawWhole } =
+          cleared === undefined
+            ? lastSaw(reads, possible, file)
+            : { part: record.clock, whole: record.clock };
+        const diffs = fromFold ? diffOn([folded]) : first;
+        // A thing the last take kept of what this writer left out, which it now writes again: on
+        // the page as the writer was given it, the steps up to its base folded, a person's only
+        // where it saw them.
+        const leftOut = keptLeftOut(target, diffs.on, folded, now.text);
+        const again =
+          leftOut === null || diffs.on === null || now.text === null
+            ? null
+            : writtenAgain(
+                target,
+                diffs.on,
+                fileNow(
+                  target,
+                  yield* idTextOf(target, record.project[target]),
+                  [
+                    ...record.log.filter(({ aside }) => aside !== true),
+                    ...record.mine,
+                    ...record.theirs,
+                  ]
+                    .filter(
+                      ({ step, by }) =>
+                        step.file === target &&
+                        step.clock <= leftOut.until &&
+                        (by?.kind !== "person" || step.clock <= saw),
+                    )
+                    .map(({ step }) => step),
+                ).file,
+                leftOut.ids,
+                now.text,
+                stamp,
+              );
+        const { on: base, ops: diffed } = again ?? diffs;
         // Her things the writer was last shown whole (the floor) and its write leaves out go with
         // it, though it was diffed on an older page of its own that never held them: diffed on the
         // floor, their deletions join the write, as do hers inside a thing it takes away whole.
@@ -2062,13 +2102,6 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
                     ),
                 ),
               ];
-        // What a person changed after its agent last saw the page stands against the write: of all
-        // that could have written it (one running call or not), the least any had read.
-        // A page its agent cleared said "all of it away": only what she made during the work stands.
-        const { part: saw, whole: sawWhole } =
-          cleared === undefined
-            ? lastSaw(reads, possible, file)
-            : { part: record.clock, whole: record.clock };
         // What a person made or changed while the work ran: since it was asked, or heard live from
         // another Mate or with no ask known (when is not known: then too).
         // The write was a call's own edit of this page in place, by one that can have written it:
