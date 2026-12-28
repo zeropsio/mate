@@ -68,6 +68,7 @@ import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 
 import type { AgentDraw } from "./agentDraws.ts";
+import { makeCopyPut } from "./designCopyPut.ts";
 import type { DesignDisk, DiskEdit, Told } from "./designDisk.ts";
 import {
   contentId,
@@ -357,6 +358,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
   const { remember, pastContents, learnTitles, namedThen, bytesOf, textOf } = texts;
   const { historyOf, stateOf } = makeDesignHistory(git, texts);
   const { disk } = options;
+  const copyPut = yield* makeCopyPut;
   const designs = path.join(options.home, "design");
   const folderOf = (name: string) => path.join(designs, name);
   /** A conversation's own copy of a design, where its agent draws. */
@@ -1898,12 +1900,6 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
     });
 
   /**
-   * The design put together (`putTogether`) and put down: the record first, then the folder. A
-   * write somebody beat sets the record back to what the folder holds. Null then. A page made
-   * here under a name another's took first (a save, or an earlier make heard) goes to a free one
-   * first (`namedApart`); `moved` tells each such file where it was.
-   */
-  /**
    * A copy's file a put-in moved aside, by its path there: the page the copy held then, and its
    * contents as compared. A writer that held the file open writes into it after the put-in: its
    * next look takes those bytes as a write on that page (`takeCopy`).
@@ -1918,48 +1914,6 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       readonly id: string;
     }
   >();
-  const asideOf = (target: string) =>
-    path.join(path.dirname(target), `.${path.basename(target)}.mate-was`);
-  /**
-   * One file of a copy put in without ever writing over a file there: the copy's file is moved
-   * aside and compared with what the record says it held, then the new one is linked into place,
-   * which fails where its agent made a file there meanwhile. False: its agent wrote first; that is
-   * taken and the put-in tried again. The file moved aside is kept for its next look.
-   */
-  const putFile = (
-    conversation: string,
-    name: string,
-    file: string,
-    bytes: Uint8Array | null,
-    expected: string | null,
-  ) =>
-    Effect.gen(function* () {
-      const target = path.join(copyFolderOf(conversation, name), file);
-      const aside = asideOf(target);
-      yield* fs.makeDirectory(path.dirname(target), { recursive: true });
-      if (expected !== null) {
-        // An aside of an earlier put-in its look found unchanged goes; one it took went already.
-        asides.delete(aside);
-        const moved = yield* fs.rename(target, aside).pipe(Effect.result);
-        if (moved._tag === "Failure") return false;
-        if (contentId(yield* fs.readFile(aside)) !== expected) {
-          // Written since the look: back where it was, unless its agent made another meanwhile.
-          yield* fs.link(aside, target).pipe(Effect.ignore);
-          yield* fs.remove(aside).pipe(Effect.ignore);
-          return false;
-        }
-        const on = (settledHere(name) ?? (yield* recordOf(name))).copies?.[conversation]?.files[
-          file
-        ];
-        if (on !== undefined) asides.set(aside, { conversation, name, file, on, id: expected });
-      }
-      if (bytes === null) return true;
-      const staged = path.join(path.dirname(target), `.${path.basename(target)}.mate-write`);
-      yield* fs.writeFile(staged, bytes, { mode: 0o644 });
-      const placed = yield* fs.link(staged, target).pipe(Effect.result);
-      yield* fs.remove(staged).pipe(Effect.ignore);
-      return placed._tag === "Success";
-    });
   /**
    * The design as its steps leave it put into a conversation's copy: its text files, the pictures
    * staying in the design's folder, which the copy's pages load them from. The record says what
@@ -1997,14 +1951,24 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       };
       yield* keepRecord(name, noted);
       const placed: Record<string, Held> = { ...was?.files };
+      // What went in stands in the record; the rest is the copy's as it was.
+      const stopped = Effect.suspend(() =>
+        keepRecord(name, { ...record, copies: { ...record.copies, [conversation]: copy(placed) } }),
+      );
       for (const { file, bytes } of edits) {
-        const put = yield* putFile(conversation, name, file, bytes, ours.get(file) ?? null);
-        if (!put) {
-          // What went in stands in the record; the rest is the copy's as it was.
-          yield* keepRecord(name, {
-            ...record,
-            copies: { ...record.copies, [conversation]: copy(placed) },
-          });
+        const target = path.join(folder, file);
+        const expected = ours.get(file) ?? null;
+        for (const [at, one] of asides)
+          if (one.conversation === conversation && one.name === name && one.file === file)
+            asides.delete(at);
+        const put = yield* copyPut
+          .put(target, bytes, expected)
+          .pipe(Effect.tapError(() => stopped));
+        const on = was?.files[file];
+        if (put.aside !== null && expected !== null && on !== undefined)
+          asides.set(put.aside, { conversation, name, file, on, id: expected });
+        if (put._tag === "written") {
+          yield* stopped;
           return false;
         }
         const now = texts[file];
@@ -2051,6 +2015,12 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       }
       return { record, apart, put, shown };
     });
+  /**
+   * The design put together (`putTogether`) and put down: the record first, then the folder. A
+   * write somebody beat sets the record back to what the folder holds. Null then. A page made
+   * here under a name another's took first (a save, or an earlier make heard) goes to a free one
+   * first (`namedApart`); `moved` tells each such file where it was.
+   */
   const putDown = (
     name: string,
     ours: DesignFiles,
@@ -4446,6 +4416,14 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
     if (name === undefined || !isDesignName(name) || file === "") return undefined;
     return ["screen", "part"].includes(designFileKind(file)) ? { name, file } : undefined;
   };
+  // A put-in a stop cut short leaves no copy's file aside: before any copy is looked at.
+  yield* copyPut
+    .putBack(path.join(options.home, COPIES_FOLDER))
+    .pipe(
+      Effect.catchCause((cause) =>
+        Effect.logWarning("A put-in a stop cut short could not be put back", { cause }),
+      ),
+    );
   // Each design the watch saw change is taken in turn; one seen again during its take, once more.
   yield* Queue.take(watched).pipe(
     Effect.flatMap((name) =>
