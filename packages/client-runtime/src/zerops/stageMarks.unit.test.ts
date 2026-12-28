@@ -75,7 +75,7 @@ it("ZV472: A Stage deploy replaced more than once takes the standing of its fina
   }
 });
 
-// witness: packages/client-runtime/src/zerops/stageMarks.ts | job = jobs.find(({ id }) => id === successor); → job = jobs.find(({ id }) => id === successor) ?? jobs.at(0);
+// witness: packages/client-runtime/src/zerops/stageMarks.ts | job = jobs.slice(0, jobs.indexOf(job)).find(({ id }) => id === successor); → job = jobs.find(({ id }) => id === successor) ?? jobs.at(0);
 it("ZV473: A Stage deploy whose replacement is absent from that environment has no standing.", () => {
   const unrelated = { ...job, ref: null, state: "live" } as const;
   const replacement = { ...unrelated, id: "replacement" };
@@ -103,4 +103,18 @@ it("ZV475: A Stage failure belongs to history once another deploy is current on 
   expect(
     changeOnStage({ repos: [{ mergedSha: merge }] }, [stage], "current-merge"),
   ).toBeUndefined();
+});
+
+// witness: packages/client-runtime/src/zerops/stageMarks.ts | jobs.slice(0, jobs.indexOf(job)).find( → jobs.find(
+it("ZV-MOVED-BACK: A change whose Stage deploy gave way to earlier code has no standing there; breaks: the earlier code's deploy is said to be the change's.", () => {
+  const back = { ...job, id: "back", ref: null, state: "live" } as const;
+  const replaced = {
+    ...job,
+    id: "replaced",
+    sha: merge,
+    state: "superseded",
+    supersededBy: back.id,
+  } as const;
+  const stage = { tier: "stage", jobs: [replaced, back] } as const;
+  expect(changeOnStage({ repos: [{ mergedSha: merge }] }, [stage], "current")).toBeUndefined();
 });

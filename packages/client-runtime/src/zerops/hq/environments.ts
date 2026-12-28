@@ -41,7 +41,10 @@ export type CanonicalHqEnvironment = HqNavigationEnvironment;
 /** An environment's record without its identity: what `CanonicalHqEnvironment` adds its id and target to. */
 export type HqEnvironment = Omit<HqNavigationEnvironment, "id" | "target">;
 
-/** A service's deploys: its newest job, and the newest that went live. */
+/**
+ * A service's deploys: its newest job, or the older one that replaced it as the service moved back
+ * to its code, and the newest that went live.
+ */
 export interface ServiceJobs {
   readonly latest: HqJob;
   readonly live: HqJob | null;
@@ -58,8 +61,12 @@ export function jobsByService(
     // Newest first: a service's first job is its newest, its first live one its newest live.
     if (held === undefined) {
       services.set(job.service, { latest: job, live: job.state === "live" ? job : null });
-    } else if (held.live === null && job.state === "live") {
-      services.set(job.service, { ...held, live: job });
+    } else {
+      const replaced = held.latest.state === "superseded" && held.latest.supersededBy === job.id;
+      services.set(job.service, {
+        latest: replaced ? job : held.latest,
+        live: held.live ?? (job.state === "live" ? job : null),
+      });
     }
   }
   return services;

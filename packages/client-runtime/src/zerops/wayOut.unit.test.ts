@@ -2,7 +2,7 @@ import { expect, it } from "vite-plus/test";
 
 import type { HqProblem } from "@t3tools/shared/hqProblems";
 
-import { stopRunAgain, type StopFailedDeploy } from "./flow/stopDetail.ts";
+import { jobOf, stopRunAgain, type StopFailedDeploy } from "./flow/stopDetail.ts";
 import { failedDeployWayOut, wayOutInputOf, type WayOut, type WayOutFacts } from "./flow/wayOut.ts";
 
 type Input = Parameters<typeof failedDeployWayOut>[0];
@@ -184,4 +184,29 @@ it("ZV-RUN-AGAIN-ALL: Run again where a failure is said asks for every failed pa
     asked([failed("api", "1176"), failed("web", "1177")], true),
     asked([]),
   ]).toEqual([["api 1176", "web 1177"], ["web 1177"], undefined, undefined, undefined]);
+});
+
+// witness: packages/client-runtime/src/zerops/flow/stopDetail.ts | service === null ? {} : { redeploy: { service, sha, after: id } }; → service === null || id !== "" ? {} : { redeploy: { service, sha, after: id } };
+it("ZV-SKIPPED-AGAIN: A deploy HQ skipped offers Run again of its service at its commit; breaks: HQ says to run it again and nothing on the page does", () => {
+  const skipped = {
+    id: "12",
+    kind: "deploy",
+    service: "web",
+    sha: "a".repeat(40),
+    state: "skipped",
+    cause: "merge",
+    ref: null,
+    reason: "its deploy failed at 2026-12-19 10:00 UTC; Run again to retry",
+    appVersionId: null,
+    processId: null,
+    requestedBy: null,
+    at: "2026-12-19T10:05:00Z",
+    endedAt: "2026-12-19T10:05:00Z",
+    supersededBy: null,
+  } as const;
+  expect(jobOf(skipped, () => "1 min ago")).toMatchObject({
+    state: "skipped",
+    reason: skipped.reason,
+    redeploy: { service: "web", sha: skipped.sha, after: "12" },
+  });
 });

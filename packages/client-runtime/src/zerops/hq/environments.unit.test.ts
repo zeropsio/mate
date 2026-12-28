@@ -2,7 +2,7 @@ import { expect, it } from "vite-plus/test";
 
 import { gitEnvironment } from "../../data/__fixtures__/hqWire.ts";
 import { briefJobs } from "../../data/families/hqAppDeliveries.ts";
-import { readNavigationEnvironments } from "./environments.ts";
+import { type HqJob, jobsByService, readNavigationEnvironments } from "./environments.ts";
 
 const job = {
   kind: "deploy",
@@ -54,4 +54,16 @@ it("HQE-BRIEF: Navigation reads a Zerops environment's jobs from HQ's brief and 
   expect(briefJobs(zerops!).map(({ id }) => id)).toEqual(["4", "3", "2"]);
   expect(git).toMatchObject({ services: [], delta: null, inFlight: false, creationsFailed: [] });
   expect(briefJobs(git!)).toEqual(gitEnvironment.jobs);
+});
+
+// witness: packages/client-runtime/src/zerops/hq/environments.ts | latest: replaced ? job : held.latest, → latest: held.latest,
+it("HQE-MOVED-BACK: A service moved back to earlier code has that code's deploy for its newest, not the one it replaced; breaks: the failure of the code it wants is hidden and nobody can run it again", () => {
+  const web = { ...job, service: "web", endedAt: "2026-12-19T10:05:00Z" } as const;
+  const back: HqJob = { ...web, id: "9", state: "failed" };
+  const replaced: HqJob = { ...web, id: "10", state: "superseded", supersededBy: "9" };
+  const live: HqJob = { ...web, id: "8", state: "live" };
+  expect(jobsByService({ jobs: [replaced, back, live] }).get("web")).toEqual({
+    latest: back,
+    live,
+  });
 });

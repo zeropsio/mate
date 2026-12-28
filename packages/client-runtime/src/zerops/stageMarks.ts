@@ -38,7 +38,8 @@ function stageJobState(
   let job: HqJob | undefined = latest;
   for (let remaining = jobs.length; job?.state === "superseded" && remaining > 0; remaining--) {
     const successor: HqJob["supersededBy"] = job.supersededBy;
-    job = jobs.find(({ id }) => id === successor);
+    // An older replacement is a move back: it does not carry what this deploy did.
+    job = jobs.slice(0, jobs.indexOf(job)).find(({ id }) => id === successor);
   }
   if (job === undefined || job.state === "superseded") return undefined;
 

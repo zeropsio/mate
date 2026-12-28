@@ -499,7 +499,7 @@ export interface StopServiceJob {
   readonly state: HqJob["state"];
   readonly line: string;
   readonly reason: string | undefined;
-  /** Explicit new operation while following waits or ended unresolved. */
+  /** *Run again*, where the job ended unresolved or skipped: no failure says the way out of those. */
   readonly redeploy?: RunAgain;
 }
 
@@ -517,6 +517,10 @@ export interface StopServiceDrift {
   /** The service's page in Zerops; none while its id is not known. */
   readonly zerops: string | undefined;
 }
+
+/** *Run again* of a service's job at its commit. */
+const againOf = ({ service, id }: HqJob, sha: string): Pick<StopServiceJob, "redeploy"> =>
+  service === null ? {} : { redeploy: { service, sha, after: id } };
 
 /** The service's newest job, said where it is not live (`StopServiceJob`). */
 export function jobOf(
@@ -537,9 +541,7 @@ export function jobOf(
         state: job.state,
         line: `${commit}: ${deployFollowText(job)}`,
         reason: undefined,
-        ...(job.service === null
-          ? {}
-          : { redeploy: { service: job.service, sha: job.sha, after: job.id } }),
+        ...againOf(job, job.sha),
       };
     case "building":
       return { state: job.state, line: `Building ${commit}`, reason: undefined };
@@ -548,7 +550,12 @@ export function jobOf(
     case "refused":
       return { state: job.state, line: `${commit} was refused ${ended}`, reason };
     case "skipped":
-      return { state: job.state, line: `${commit} was skipped ${ended}`, reason };
+      return {
+        state: job.state,
+        line: `${commit} was skipped ${ended}`,
+        reason,
+        ...againOf(job, job.sha),
+      };
     default:
       return undefined;
   }
