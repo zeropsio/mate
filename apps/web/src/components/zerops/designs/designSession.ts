@@ -514,6 +514,16 @@ const walkLength = (walk: FrameWalk): number => {
   return last ? last.at + last.span : 0;
 };
 
+/** The pages drawn in at a canvas's first read, in this window, by design, file and text. */
+const drawnAtFirst = new Set<string>();
+/** Whether this page, as `revision` names its text, is drawn in at a first read now: once a window. */
+const drawnHereOnce = (path: string, file: string, revision: string): boolean => {
+  const key = `${path}\u0000${file}\u0000${revision}`;
+  if (drawnAtFirst.has(key)) return false;
+  drawnAtFirst.add(key);
+  return true;
+};
+
 /** A new page's text with nothing in its body yet: its frame opens on it and draws the page in. */
 const emptyPage = (text: string): string | null => {
   const body = /<body\b[^>]*>/iu.exec(text);
@@ -4063,10 +4073,20 @@ export function createDesignSession(
           if ((shown.get(file)?.text ?? null) === now || (themself && text?.back === undefined))
             continue;
           changes.push({ file, before: was?.text ?? null, after: now });
+          // A page a running turn drew that had landed before this canvas read the design (it
+          // opened on it): drawn in all the same, once in this window (`drawnHereOnce`). A page
+          // only written lately, by a turn that ended, stands as it is.
+          const landedBefore =
+            first &&
+            text !== undefined &&
+            text.by === undefined &&
+            onAPage(file) &&
+            next.hands.some((hand) => !hand.copy && hand.drew?.includes(file) === true) &&
+            drawnHereOnce(next.path, file, text.revision);
           // The file on disk is the truth of a write, whatever wrote it: a running turn's hand,
           // unless the server says a person, another Mate or the server itself made it.
           const writer =
-            first || text === undefined || text.by !== undefined
+            (first && !landedBefore) || text === undefined || text.by !== undefined
               ? null
               : whoWrote(next.hands, file);
           // Another Mate's agent's write: its hand there walks it, as that Mate tells its hands.
@@ -4081,13 +4101,13 @@ export function createDesignSession(
                   theirs.filter((hand) => hand.mate === mate && hand.screen === file),
                   file,
                 );
-          if (theirWriter !== null) lastWriter.set(file, theirWriter.id);
-          else if (!writer) lastWriter.delete(file);
+          const drawer = theirWriter ?? writer;
+          if (drawer === null) lastWriter.delete(file);
           else {
-            lastWriter.set(file, writer.id);
-            // A page with no frame yet gets one while its writer draws it: it opens on what it
-            // showed (a new page on its empty body), so the write is drawn in, never shown whole
-            // at once.
+            lastWriter.set(file, drawer.id);
+            // A page with no frame yet gets one while its writer draws it, this Mate's or another's:
+            // it opens on what it showed (a new page on its empty body), so the write is drawn in,
+            // never shown whole at once.
             const before = shown.get(file)?.text ?? (now === null ? null : emptyPage(now));
             if (
               before !== null &&
@@ -4099,7 +4119,7 @@ export function createDesignSession(
               unseen.set(file, before);
               drawIn.push(file);
             }
-            if (writer.screen !== file)
+            if (theirWriter === null && writer !== null && writer.screen !== file)
               claims.set(writer.id, { screen: file, over: writer.screen });
           }
           const lost = work.changedBy(

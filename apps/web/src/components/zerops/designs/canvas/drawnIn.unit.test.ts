@@ -70,3 +70,87 @@ it("CNV-DRAWN-IN: A page a hand writes whole while it is only a picture opens it
   store.getState().sync(source());
   expect(store.getState().drawnFrom("home.html")).toBe(null);
 });
+
+// witness: apps/web/src/components/zerops/designs/designSession.ts | next.hands.some((hand) => !hand.copy && hand.drew?.includes(file) === true) && → next.hands.length > 0 &&
+it("CNV-FIRSTREAD: A page a running turn drew before the canvas first read its design is drawn in from its empty body all the same, once in a window, and a page that turn did not draw opens as it stands; breaks: an agent's new design opens on its finished page all at once, or every page of a design an agent works in redraws when its tab is opened", () => {
+  const files = new Map(
+    [
+      { file: "home.html", text: whole("Home") },
+      { file: "rooms.html", text: whole("Rooms") },
+    ].map((file) => [file.file, { ...file, revision: `r-${file.file}` }]),
+  );
+  const juno: DesignHand = {
+    ...helper("Home"),
+    id: "juno",
+    by: "mate",
+    words: null,
+    of: null,
+    drew: ["home.html"],
+  };
+  const source: DesignSource = {
+    path: "app/design/old-pier",
+    state: "live",
+    files,
+    assets: new Map(),
+    mayEdit: true,
+    order: { seat: "juno", clock: 0 },
+    hands: [juno],
+    write: () => Promise.reject(new Error("nothing is written here")),
+    putAsset: () => Promise.reject(new Error("no pictures here")),
+  };
+  const opened = createDesignSession(source);
+  opened.getState().sync(source);
+  expect(opened.getState().drawnFrom("home.html")).toBe("<title>Home</title>\n<body></body>\n");
+  expect(opened.getState().drawnFrom("rooms.html")).toBe(null);
+  // Its tab opened again in the same window: the page stands as it is.
+  const again = createDesignSession(source);
+  again.getState().sync(source);
+  expect(again.getState().drawnFrom("home.html")).toBe(null);
+});
+
+// witness: apps/web/src/components/zerops/designs/designSession.ts | const drawer = theirWriter ?? writer; → const drawer = writer;
+it("CNV-THEIRNEW: A new page another Mate's agent writes, its hand told on that page, opens on its empty body and is drawn in by that hand; breaks: the second Mate's agent draws a page and the first Mate's people see it come finished in one frame", () => {
+  let files: DesignSource["files"] = new Map([
+    ["home.html", { file: "home.html", text: whole("Home"), revision: "r0" }],
+  ]);
+  const source = (): DesignSource => ({
+    path: "app/design/harbour",
+    state: "live",
+    files,
+    assets: new Map(),
+    mayEdit: true,
+    order: { seat: "juno", clock: 0 },
+    hands: [],
+    write: () => Promise.reject(new Error("nothing is written here")),
+    putAsset: () => Promise.reject(new Error("no pictures here")),
+  });
+  const store = createDesignSession(source());
+  store.getState().hearMates([
+    {
+      mate: "p-ben",
+      name: "Ben",
+      face: "coral",
+      hands: [
+        {
+          id: "ben",
+          screen: "rooms.html",
+          looking: false,
+          writing: true,
+          waiting: false,
+          copy: false,
+          helper: false,
+          crewmate: null,
+        },
+      ],
+    },
+  ]);
+  files = new Map(files).set("rooms.html", {
+    file: "rooms.html",
+    text: whole("Rooms"),
+    revision: "r1",
+    by: "project",
+    who: [{ kind: "mate", id: "p-ben", name: "Ben" }],
+  });
+  store.getState().sync(source());
+  expect(store.getState().drawnFrom("rooms.html")).toBe("<title>Rooms</title>\n<body></body>\n");
+});

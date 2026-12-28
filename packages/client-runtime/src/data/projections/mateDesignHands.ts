@@ -24,7 +24,7 @@ import type { ReadPlace } from "../../zerops/designReadPlace.ts";
 import { recordedMateFace } from "../../zerops/mateTints.ts";
 import { extractChangedFiles } from "../../work-log/activityNormalization.ts";
 import { engineFactId, engineRowsKey } from "../families/mateEngine.ts";
-import type { Projection } from "../store.ts";
+import type { Projection, ProjectionReads } from "../store.ts";
 import { operationResult } from "../model.ts";
 import { sentWordsKey } from "../operations/receipts.ts";
 import { sameValue } from "./equal.ts";
@@ -71,6 +71,12 @@ export interface MateDesignHand {
   readonly waiting: boolean;
   /** The conversation whose turn it is: stopping that turn stops it, and its subagents with it. */
   readonly conversation: string;
+  /**
+   * The files of this design its turn has added or changed while it works (`RunSummary.drew`),
+   * whoever of the turn wrote them: a page that landed before the canvas opened is still drawn in.
+   * Absent: none.
+   */
+  readonly drew?: ReadonlyArray<string>;
   /**
    * A subagent its agent can stop alone, its turn and the others going on: its work, by item
    * (`EngineStopInput.work`). Null where only its whole conversation stops it.
@@ -120,6 +126,7 @@ export const mateDesignHands: Projection<MateDesignHandsKey, ReadonlyArray<MateD
       }
       const writers = designWriters({ row: row.value, items, path, root });
       if (writers.length === 0) continue;
+      const drew = turnDrew(read, environmentId, runsAtWork(row.value.activeRunId, items), path);
       const profile = row.value.agent?.profile;
       const crewmate =
         profile?.kind === "crewmate"
@@ -167,12 +174,33 @@ export const mateDesignHands: Projection<MateDesignHandsKey, ReadonlyArray<MateD
           ...(helper === null ? {} : { ofFace: face }),
           ...(step === undefined ? {} : { step }),
           conversation: row.value.conversationId,
+          ...(drew.length === 0 ? {} : { drew }),
         });
       }
     }
     return hands.length === 0 ? NO_HANDS : hands;
   },
 };
+
+const NO_DREW: ReadonlyArray<string> = [];
+
+/** The files of the design at `path` that the runs at work added or changed, each once. */
+function turnDrew(
+  read: ProjectionReads,
+  environmentId: string,
+  runs: ReadonlySet<string>,
+  path: string,
+): ReadonlyArray<string> {
+  const design = path.split("/").at(-1);
+  const files = new Set<string>();
+  for (const runId of runs) {
+    const run = read.fact("mateEngineRun", engineFactId(environmentId, runId));
+    if (run.kind !== "known") continue;
+    for (const drawn of run.value.summary.drew ?? [])
+      if (drawn.design === design && drawn.how !== "removed") files.add(drawn.file);
+  }
+  return files.size === 0 ? NO_DREW : [...files].toSorted();
+}
 
 export interface TurnDesignFoldersKey {
   readonly environmentId: string;
