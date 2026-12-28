@@ -578,8 +578,25 @@ function frameRuntime(
     }
     morphAttributes(from as Element, to as Element, log);
     // What is being written in keeps its words and its caret whoever writes the page meanwhile:
-    // it is drawn anew from the page once it is left.
-    if (editing?.element === from || editing?.drawn === from) return;
+    // it is drawn anew from the page once it is left. The look of what stands among its words (a
+    // bold, a link) follows the page as it comes, by design id; their names and words stay the field's.
+    if (editing?.element === from || editing?.drawn === from) {
+      if (editing.element !== from || !(from instanceof Element) || !(to instanceof Element))
+        return;
+      const there = new Map(
+        Array.from(to.querySelectorAll("[data-node-id]")).map((one) => [idOf(one), one] as const),
+      );
+      for (const inner of Array.from(from.querySelectorAll("[data-node-id]"))) {
+        const now = there.get(idOf(inner));
+        if (now === undefined || inner.hasAttribute("data-mate-kept")) continue;
+        for (const name of ["class", "style"]) {
+          const value = now.getAttribute(name);
+          if (value === null) inner.removeAttribute(name);
+          else if (inner.getAttribute(name) !== value) inner.setAttribute(name, value);
+        }
+      }
+      return;
+    }
     morphChildren(from, to, log);
   };
 
