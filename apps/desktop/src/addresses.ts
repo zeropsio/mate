@@ -88,6 +88,7 @@ const WEB_PERMISSIONS: ReadonlySet<string> = new Set([
   "fullscreen",
   "notifications",
   "persistent-storage",
+  "pointerLock",
 ]);
 const FRAMED_PERMISSIONS: ReadonlySet<string> = new Set([
   "clipboard-sanitized-write",

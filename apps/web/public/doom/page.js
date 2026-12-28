@@ -72,7 +72,7 @@ function releaseAll() {
 let playing = false;
 let touched = matchMedia("(pointer: coarse)").matches;
 /** This browser never gives the mouse: at the picture's edge it goes on turning instead. */
-let mouseIsFree = false;
+let mouseIsFree = !canvas.requestPointerLock;
 let mouseWasKept = false;
 let mouseBackAt = -Infinity;
 let asking = false;
@@ -162,7 +162,7 @@ document.addEventListener("pointerlockchange", () => {
 
 function lose() {
   asking = false;
-  if (document.pointerLockElement !== null) document.exitPointerLock();
+  if (document.pointerLockElement) document.exitPointerLock();
   if (!playing) void audio?.suspend();
   standStill();
 }
@@ -182,7 +182,7 @@ function startsAgain() {
 addEventListener("keydown", (event) => {
   if (event.key === "Escape") {
     event.preventDefault();
-    if (document.pointerLockElement !== null) document.exitPointerLock();
+    if (document.pointerLockElement) document.exitPointerLock();
     // Some browsers pass on the Escape that gave the mouse back, and that one leaves nothing.
     else if (!event.repeat && performance.now() - mouseBackAt > 300) tell("leave");
     return;
@@ -218,6 +218,7 @@ const EDGE_CIRCLES_A_SECOND = 0.5;
 
 let firstMove = false;
 let mouseX = null;
+/** How fast it turns on by itself, 1 at most: by the picture's edge or by the stick. */
 let edge = 0;
 let wheeledAt = -Infinity;
 
@@ -237,7 +238,7 @@ addEventListener("mouseup", (event) => {
 addEventListener("mousemove", (event) => {
   if (touched) return;
   let right = event.movementX;
-  if (document.pointerLockElement === null) {
+  if (!document.pointerLockElement) {
     // Over the page Safari doesn't always say how far the mouse went; kept in the game, it does.
     right = event.screenX - (mouseX ?? event.screenX);
     mouseX = event.screenX;
@@ -301,18 +302,20 @@ function steer(event) {
   for (const [key, on] of [
     [FORWARD, y < -DEAD],
     [BACK, y > DEAD],
-    [LEFT, x < -DEAD],
-    [RIGHT, x > DEAD],
     [RUN, y < -REACH],
   ]) {
     if (on) hold(key, "stick");
     else release(key, "stick");
   }
+  // The farther aside, the faster it turns: a finger aims by a small pull.
+  const aside = Math.min(1, Math.max(0, Math.abs(x) - DEAD) / (REACH - DEAD));
+  edge = Math.sign(x) * aside;
 }
 
 function letStickGo() {
   knob.style.transform = "";
-  for (const key of [FORWARD, BACK, LEFT, RIGHT, RUN]) release(key, "stick");
+  for (const key of [FORWARD, BACK, RUN]) release(key, "stick");
+  edge = 0;
 }
 
 stick.addEventListener("pointerdown", (event) => {
@@ -456,7 +459,7 @@ function show(now) {
   before = now;
   clock += passed;
   try {
-    if (mouseIsFree) game._game_turn((edge * EDGE_CIRCLES_A_SECOND * passed) / 1000);
+    if (mouseIsFree || touched) game._game_turn((edge * EDGE_CIRCLES_A_SECOND * passed) / 1000);
     if (clock >= game._game_now()) game._game_frame(clock);
     if (cheat !== "" && pictures.length === 0) {
       for (const letter of cheat) game._game_type(letter.charCodeAt(0));

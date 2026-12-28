@@ -66,6 +66,11 @@ describe("what a page may use", () => {
     expect(ask("geolocation", web)).toBe(false);
   });
 
+  it("lets our web keep the mouse, which its game asks for, and no page framed in it", () => {
+    expect(ask("pointerLock", `${web}/doom/index.html`)).toBe(true);
+    expect(ask("pointerLock", "https://app-1-3000.prg1.zerops.app")).toBe(false);
+  });
+
   it("gives a page framed in it only copying and the full screen", () => {
     const framed = "https://app-1-3000.prg1.zerops.app";
     expect(ask("media", framed, ["audio"])).toBe(false);
