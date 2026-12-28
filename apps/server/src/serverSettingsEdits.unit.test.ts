@@ -1,10 +1,11 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts";
+import { ProviderDriverKind, ProviderInstanceEdit, ProviderInstanceId } from "@t3tools/contracts";
 import { expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
 
 import * as ServerSecretStore from "./auth/ServerSecretStore.ts";
 import * as ServerConfig from "./config.ts";
@@ -68,4 +69,55 @@ it.effect(
       expect(kept.map(({ displayName }) => displayName)).toEqual([undefined, "Work", undefined]);
       expect(yield* fs.readFileString(settingsPath)).not.toContain("sk-");
     }).pipe(Effect.provide(mateFiles)),
+);
+
+// witness: apps/server/src/serverSettings.ts | if (!nextSecretKeys.has(removal.secretName)) changes.push(removal); → changes.push(removal);
+it.effect(
+  "AW-SAMENAME: A saved key survives a plain or empty variable of the same name in either order. Clearing, removing or making the last secret plain deletes its stored value.",
+  () =>
+    Effect.gen(function* () {
+      const settings = yield* ServerSettingsService;
+      const { secretsDir } = yield* ServerConfig.ServerConfig;
+      const fs = yield* FileSystem.FileSystem;
+      const instanceId = ProviderInstanceId.make("claude_work");
+      const decodeEdit = Schema.decodeUnknownEffect(ProviderInstanceEdit);
+      const save = (edit: ProviderInstanceEdit) =>
+        settings.updateSettingsFrom(() =>
+          Effect.map(
+            decodeEdit(edit),
+            (providerInstance) => [{ providerInstance }, undefined] as const,
+          ),
+        );
+      const plain = { name: "API_KEY", value: "public", sensitive: false };
+      const empty = { name: "API_TOKEN", value: "", sensitive: true };
+      const environment = [
+        plain,
+        { name: "API_KEY", value: "sk-one", sensitive: true },
+        { name: "BACKUP_KEY", value: "sk-two", sensitive: true },
+        { ...plain, name: "BACKUP_KEY" },
+        { name: "API_TOKEN", value: "sk-three", sensitive: true },
+        empty,
+        { ...empty, name: "BACKUP_TOKEN" },
+        { name: "BACKUP_TOKEN", value: "sk-four", sensitive: true },
+      ];
+      yield* save({ kind: "add", instanceId, instance: { driver: CLAUDE, environment } });
+      yield* settings.updateSettings({ enableProviderUpdateChecks: false });
+      const { providerInstances } = yield* settings.getSettings;
+      expect(providerInstances[instanceId]?.environment).toMatchObject(environment);
+
+      yield* save({
+        kind: "change",
+        instanceId,
+        driver: CLAUDE,
+        change: {
+          environment: [
+            plain,
+            { name: "BACKUP_KEY", remove: true },
+            empty,
+            { name: "BACKUP_TOKEN", remove: true },
+          ],
+        },
+      });
+      expect(yield* fs.readDirectory(secretsDir)).toEqual([]);
+    }).pipe(Effect.provide(serverSettingsLayer.pipe(Layer.provideMerge(mateFiles)))),
 );

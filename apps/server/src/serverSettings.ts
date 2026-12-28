@@ -545,13 +545,14 @@ const make = Effect.gen(function* () {
       const changes: SecretChange[] = [];
 
       const nextSecretKeys = new Set<string>();
+      const removals = new Map<string, SecretChange>();
       for (const [instanceId, instance] of Object.entries(next.providerInstances)) {
         if (!instance.environment) continue;
         const environment: ProviderInstanceEnvironmentVariable[] = [];
         for (const variable of instance.environment) {
           const secretName = providerEnvironmentSecretName({ instanceId, name: variable.name });
           if (!variable.sensitive) {
-            changes.push({
+            removals.set(secretName, {
               kind: "remove",
               secretName,
               operation: "remove-secret",
@@ -562,7 +563,7 @@ const make = Effect.gen(function* () {
             continue;
           }
 
-          nextSecretKeys.add(secretName);
+          if (variable.valueRedacted || variable.value.length > 0) nextSecretKeys.add(secretName);
           // Match the provider environment's last-value-wins behavior for duplicate names.
           const previous = variable.valueRedacted
             ? current.providerInstances[ProviderInstanceId.make(instanceId)]?.environment?.findLast(
@@ -585,7 +586,7 @@ const make = Effect.gen(function* () {
               });
               environment.push({ ...variable, value: "", valueRedacted: true });
             } else {
-              changes.push({
+              removals.set(secretName, {
                 kind: "remove",
                 secretName,
                 operation: "remove-secret",
@@ -606,11 +607,15 @@ const make = Effect.gen(function* () {
         } satisfies ProviderInstanceConfig;
       }
 
+      for (const removal of removals.values()) {
+        if (!nextSecretKeys.has(removal.secretName)) changes.push(removal);
+      }
+
       for (const [instanceId, instance] of Object.entries(current.providerInstances)) {
         for (const variable of instance.environment ?? []) {
           if (!variable.sensitive) continue;
           const secretName = providerEnvironmentSecretName({ instanceId, name: variable.name });
-          if (nextSecretKeys.has(secretName)) continue;
+          if (nextSecretKeys.has(secretName) || removals.has(secretName)) continue;
           changes.push({
             kind: "remove",
             secretName,
