@@ -228,6 +228,25 @@ interface Box {
   stale: boolean;
 }
 
+/** Eases one box from the height `from` to its own, once: at rest it hears nothing more. Returns its undo. */
+export function easeRoomFrom(room: HTMLElement, from: number): () => void {
+  let stopAtRest: (() => void) | null = null;
+  const eased = easeRooms({
+    root: room,
+    selector: ":not(*)",
+    eases: () => true,
+    rootClips: true,
+    grows: () => true,
+    afterStep: () => stopAtRest?.(),
+  });
+  stopAtRest = () => {
+    if (!eased.easing()) eased.stop();
+  };
+  eased.easeFrom(room, from);
+  stopAtRest();
+  return () => eased.stop();
+}
+
 export function easeRooms({
   root,
   selector,

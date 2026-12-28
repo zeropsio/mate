@@ -72,17 +72,14 @@ const GROUND_EASE_MS = 200;
  * nothing inside the ground, no words, no row moves). Cut, the card's foot went up 62 px in one
  * frame as its run ended. Under reduced motion the ground it leaves fades out where it stood.
  */
-function easeGroundFoot(scroller: HTMLElement, words: HTMLElement, stood: WordsStood): void {
+function easeGroundFoot(words: HTMLElement, stood: WordsStood): void {
   const head = stood.head;
-  const row = words.closest<HTMLElement>("[data-timeline-root]")?.dataset.timelineRoot;
   const stoodFoot = stood.ground;
-  if (stoodFoot === null || head === null || row === undefined) return;
-  // Read once the whole commit is laid out, before it paints: in the answer's own layout effect
-  // the card's row did not yet hold its fold's room (22 px short), and a reorder in the same
-  // commit (a queued message going under the answer) drew the answer again in another row.
+  if (stoodFoot === null || head === null) return;
+  // Read once the card's row holds its fold's room, before it paints (22 px short until then).
   queueMicrotask(() => {
     const card = head.element.isConnected ? head.element.closest("[data-timeline-root]") : null;
-    const answer = scroller.querySelector(`[data-timeline-root="${CSS.escape(row)}"]`);
+    const answer = words.closest("[data-timeline-root]");
     const ground = answer?.querySelector<HTMLElement>('[data-mate-answer="body"]');
     if (card == null || answer == null || ground == null) return;
     if (typeof ground.animate !== "function") return;
@@ -266,15 +263,21 @@ export function useAnswerLanding({
       land({ element: head, edge: "top", at: top, glides: answerApart }),
     [land],
   );
-  // A message the person had queued leaves its row under the running run's card — steered into
-  // the run, it lands above the card instead: the card's head stands where it was last painted,
+  // A message that waited under the running run's card leaves its row there — taken into the run, it
+  // is a line of the card instead: the card's head stands where it was last painted,
   // and the view glides on to the end once it settles. Never the list clamping at its shrunken
   // end, which moved the conversation by both rows at once (Milo's third stress run: 105 px).
   const queuedRowIdsRef = useRef<ReadonlySet<string>>(new Set());
   useLayoutEffect(() => {
-    const queued = new Set(rows.flatMap((row) => (row.kind === "queued-message" ? [row.id] : [])));
-    const left = [...queuedRowIdsRef.current].some((id) => !queued.has(id));
-    queuedRowIdsRef.current = queued;
+    const ids = new Set(rows.map((row) => row.id));
+    const left = [...queuedRowIdsRef.current].some((id) => !ids.has(id));
+    queuedRowIdsRef.current = new Set(
+      rows.flatMap((row) =>
+        row.kind === "queued-message" || (row.kind === "message" && row.receipt === "queued")
+          ? [row.id]
+          : [],
+      ),
+    );
     const live = rows
       .flatMap((row) => (row.kind === "card" ? row.parts : [row]))
       .findLast((row) => row.kind === "record" && row.live);
@@ -293,8 +296,7 @@ export function useAnswerLanding({
   // it, then kept as the end.
   const onAnswerLands = useCallback(
     (words: HTMLElement, stood: WordsStood) => {
-      const scroller = listRef.current?.getScrollableNode();
-      if (scroller) easeGroundFoot(scroller, words, stood);
+      easeGroundFoot(words, stood);
       slideToEdge(words, stood);
       const head = stood.head?.element.isConnected === true ? stood.head : null;
       const holding = landingRef.current;

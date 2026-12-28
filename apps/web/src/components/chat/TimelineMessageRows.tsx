@@ -1,9 +1,19 @@
+import { flushSync } from "react-dom";
 import { oneOrMany } from "@t3tools/shared/listWords";
 import { AssetImage, ImageUnavailable } from "~/assets/AssetImage";
-import { type CSSProperties, use, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  type CSSProperties,
+  type ReactNode,
+  use,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { ConversationWatchContext } from "~/components/chat/conversationWatch";
 import { takeWordsStood } from "./wordsLanding";
 import { FoldRoom } from "./timelinePanelStand";
+import { easeRoomFrom } from "./runRoom";
 import { FromCallNote } from "./call/FromCallNote";
 import { CollapsibleUserMessageBody, UserMessageBody } from "./TimelineUserMessageBody";
 import {
@@ -64,6 +74,28 @@ import { AnswerReport, AnswerWork } from "./TimelineWorkingRows";
 import type { OutcomeModel } from "./conversation.logic";
 import { wordsShowPicture } from "./runResult.logic";
 import { answerTryOf, type AnswerTry } from "./answerTry.logic";
+
+/**
+ * The room of a line under a message that goes while the message stays: it closes as what comes
+ * under it opens. Gone in one frame, a waiting message's line let the page down 22 px as its run
+ * began, and the card its run opens pushed it back up.
+ */
+function ClosingRoom({ children }: { readonly children: ReactNode }) {
+  const roomRef = useRef<HTMLDivElement>(null);
+  const stoodRef = useRef(0);
+  const stands = children !== null;
+  useLayoutEffect(() => {
+    const room = roomRef.current;
+    const stood = stoodRef.current;
+    stoodRef.current = stands ? (room?.offsetHeight ?? 0) : 0;
+    if (room !== null && !stands && stood > 0) return easeRoomFrom(room, stood);
+  }, [stands]);
+  return (
+    <div className="flow-root" ref={roomRef}>
+      {children}
+    </div>
+  );
+}
 
 /**
  * A message waiting for the running turn: a dashed user bubble with icon
@@ -435,17 +467,19 @@ export function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "me
           ) : null}
         </div>
       </div>
-      {queued ? (
-        <QueuedMessageLine
-          why={deliveryWords(
-            { kind: "queued", by: row.message.movedByAgent === true ? "agent" : "person" },
-            ctx.speaker.name,
-            (at) => formatDayAwareTimestamp(at, ctx.timestampFormat),
-          )}
-          onTakeBack={withdrawHeld}
-          takesBack={ctx.onWithdrawHeldMessage != null}
-        />
-      ) : null}
+      <ClosingRoom>
+        {queued ? (
+          <QueuedMessageLine
+            why={deliveryWords(
+              { kind: "queued", by: row.message.movedByAgent === true ? "agent" : "person" },
+              ctx.speaker.name,
+              (at) => formatDayAwareTimestamp(at, ctx.timestampFormat),
+            )}
+            onTakeBack={withdrawHeld}
+            takesBack={ctx.onWithdrawHeldMessage != null}
+          />
+        ) : null}
+      </ClosingRoom>
       {held ? (
         <HeldMessageLine
           onWithdraw={withdrawHeld}
@@ -670,12 +704,17 @@ function MateProse({
   const { onAnswerLands } = ctx;
   const { id } = message;
   useLayoutEffect(() => {
-    const words = wordsRef.current;
-    const stood = takeWordsStood(id);
-    if (words === null || stood === null) return;
-    // Read on these lines a moment ago: they are not balanced anew (`chat-markdown.css`).
-    words.toggleAttribute("data-landed", true);
-    onAnswerLands?.(words, stood);
+    // Once the list has placed what came with it, before it paints: over a message that waits, the
+    // answer is drawn first in that message's place, then in its own. Landing from the first, it
+    // threw the message that got its place back 705 px down, and it flew in again from under the page.
+    queueMicrotask(() => {
+      const words = wordsRef.current;
+      const stood = words === null ? null : takeWordsStood(id);
+      if (words === null || stood === null) return;
+      // Read on these lines a moment ago: they are not balanced anew (`chat-markdown.css`).
+      words.toggleAttribute("data-landed", true);
+      flushSync(() => onAnswerLands?.(words, stood));
+    });
   }, [id, onAnswerLands]);
   const copy = resolveAssistantMessageCopyState({
     text: message.text ?? null,
