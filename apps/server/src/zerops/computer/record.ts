@@ -64,13 +64,14 @@ export type ComputerPaths = ReturnType<typeof computerPaths>;
 
 /** The one line that connects a computer to this Mate, for each system. */
 export const connectLines = (project: string, hostname: string): ZeropsComputerConnect => {
-  const named = (first: string) => (hostname === "zcp" ? first : `${first} ${hostname}`);
-  // A project's id may start with a dash, which either shell would take for an option.
-  const unix = `curl -fsSL ${DEFAULT_HOSTED_APP_URL}/computer.sh | sh -s -- ${named(project)}`;
+  const words = hostname === "zcp" ? [project] : [project, hostname];
+  // A project's id may start with a dash, which `sh` would take for an option.
+  const unix = `curl -fsSL ${DEFAULT_HOSTED_APP_URL}/computer.sh | sh -s -- ${words.join(" ")}`;
   return {
     mac: unix,
     linux: unix,
-    windows: `& ([scriptblock]::Create((irm ${DEFAULT_HOSTED_APP_URL}/computer.ps1))) ${named(`'${project}'`)}`,
+    // Windows Defender blocks a line that turns the download into a script block, so this one uses `iex`.
+    windows: `$MateLine = ${words.map((word) => `'${word}'`).join(", ")}; irm ${DEFAULT_HOSTED_APP_URL}/computer.ps1 | iex`,
   };
 };
 
