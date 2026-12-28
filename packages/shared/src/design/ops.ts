@@ -4710,11 +4710,16 @@ export function fileNow(
       lost: [...lost, ...folded.lost],
     };
   }
-  // A file written anew: the latest that stands, then what came after it.
+  // A file written anew: the latest that stands, then what came after it. Every one taken back: what
+  // stood before the first, as a value taken back goes to its first op's `from`, never the text a
+  // save of it holds.
   const whole = rest.findLast((one) => one.live && one.op.op === "whole");
-  if (whole !== undefined && whole.op.op === "whole") {
-    if (whole.op.to === null) return { file: null, lost };
-    base = { text: whole.op.to, ids: base.ids };
+  const firstWrite = rest.find((one) => one.op.op === "whole");
+  const written = whole ?? firstWrite;
+  if (written !== undefined && written.op.op === "whole") {
+    const text = whole === undefined ? written.op.from : written.op.to;
+    if (text === null) return { file: null, lost };
+    base = { text, ids: base.ids };
   }
   if (kind !== "theme" && kind !== "manifest") return { file: base, lost };
   // A theme or design.json written whole says, of each token or entry, what it changed (its `from`
@@ -5744,12 +5749,27 @@ export function fileOps(
     });
   }
   if (ops === whole) return whole;
-  const written = fileNow(file, before, [{ ...stamp, file, ops }]).file?.text ?? null;
-  if (written === after) return ops;
-  // design.json written by another hand: the same JSON is the same file.
+  const step = { ...stamp, file, ops };
+  // design.json written by another hand: the same JSON is the same file, its new replies named.
+  const written = fileNow(file, before, [step]).file?.text ?? null;
   const same =
-    kind === "manifest" &&
-    written !== null &&
-    sameJson(readJson(written), wanted ?? readJson(after));
-  return same ? ops : whole;
+    written === after ||
+    (kind === "manifest" &&
+      written !== null &&
+      sameJson(readJson(written), wanted ?? readJson(after)));
+  // A theme's tokens taken back on the text a save of them holds give back what stood before
+  // (a theme block they brought goes with them): else only the whole file says it.
+  const undo = {
+    seat: stamp.seat,
+    clock: stamp.clock + 1,
+    file,
+    ops: [{ op: "undo" as const, of: stamp }],
+  };
+  const back =
+    kind === "theme"
+      ? (fileNow(file, { text: after, ids: before.ids }, [step, undo], {
+          holds: (one) => one === step,
+        }).file?.text ?? null)
+      : before.text;
+  return same && back === before.text ? ops : whole;
 }

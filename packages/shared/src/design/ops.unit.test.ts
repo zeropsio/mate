@@ -5768,3 +5768,49 @@ it("DSG-OPS-HELDPAGEKEPT: Ben's words on Ana's page, which keep it standing sinc
     true,
   );
 });
+
+const THEME_CSS = "theme.css";
+const THEME = "@theme {\n  --color-brand: #111111;\n}\n";
+
+// witness: packages/shared/src/design/ops.ts |     const text = whole === undefined ? written.op.from : written.op.to; →     const text = written.op.to;
+it("DSG-OPS-WHOLEBACK: A file written whole and saved, then taken back, is what stood before the write, never the text its save holds; breaks: Ana takes back the font she added to the theme after the save, and the font stays", () => {
+  const withFont = `@font-face {\n  font-family: "Inter";\n  src: url("assets/inter.woff2");\n}\n${THEME}`;
+  const write: OpStep = {
+    seat: "juno.ana",
+    clock: 1,
+    file: THEME_CSS,
+    ops: [{ op: "whole", file: THEME_CSS, to: withFont, from: THEME }],
+  };
+  const back: OpStep = {
+    seat: "juno.ana",
+    clock: 2,
+    file: THEME_CSS,
+    ops: [{ op: "undo", of: { seat: "juno.ana", clock: 1 } }],
+  };
+  expect(
+    fileNow(THEME_CSS, { text: withFont, ids: new Map() }, [write, back], {
+      holds: (one) => one === write,
+    }).file?.text,
+  ).toBe(THEME);
+});
+
+// witness: packages/shared/src/design/ops.ts |   return same && back === before.text ? ops : whole; →   return same ? ops : whole;
+it("DSG-OPS-TOKENSBACK: A theme write whose tokens taken back would not give back the text before it (a dark value where there was no dark theme) is one whole write, so its undo after the save gives back the theme as it was; breaks: Ana takes back her first dark value after the save and an empty dark block stays in the theme", () => {
+  const dark = `${THEME}\n[data-theme="dark"] {\n  --color-brand: #eeeeee;\n}\n`;
+  const ops = fileOps(THEME_CSS, { text: THEME, ids: new Map() }, dark, {
+    seat: "juno.ana",
+    clock: 1,
+  });
+  const write: OpStep = { seat: "juno.ana", clock: 1, file: THEME_CSS, ops };
+  const back: OpStep = {
+    seat: "juno.ana",
+    clock: 2,
+    file: THEME_CSS,
+    ops: [{ op: "undo", of: { seat: "juno.ana", clock: 1 } }],
+  };
+  expect(
+    fileNow(THEME_CSS, { text: dark, ids: new Map() }, [write, back], {
+      holds: (one) => one === write,
+    }).file?.text,
+  ).toBe(THEME);
+});
