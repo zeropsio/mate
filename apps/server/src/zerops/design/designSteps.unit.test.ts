@@ -184,6 +184,46 @@ describe("a design's steps and saves, as ops on element ids", () => {
     assert.deepStrictEqual(put.holds.get(HOME), []);
   });
 
+  // witness: apps/server/src/zerops/design/designLive.ts | seat === change.mate || seat.startsWith(`${change.mate}.`) → (seat === change.mate || seat.startsWith(`${change.mate}.`)) && ops.length > 0
+  it("DG-HEARDEMPTY: A step heard from another Mate with no ops (an undo that Mate refused, kept as nothing) is held here and named at once in its file's text; breaks: a canvas that heard the undo whole over the room shows it taken until a save of that Mate reaches this one", () => {
+    const text = page("one");
+    const ids = idsOf(text, K1);
+    const card = [...ids.values()][1]!;
+    const heard = heardSteps({ mate: "mira" }, HOME, [
+      {
+        seat: "mira.m",
+        clock: 41,
+        ops: [
+          {
+            op: "style",
+            id: card,
+            prop: "left",
+            to: "225px",
+            from: null,
+            add: ["left-[225px]"],
+            drop: [],
+          },
+        ],
+      },
+      { seat: "mira.m", clock: 42, ops: [] },
+    ]).map((step) => ({
+      step,
+      at: 90_000,
+      from: "mira\nrun\nshop",
+      by: { kind: "person" as const, id: "u-ana", name: "Ana" },
+    }));
+    const put = putTogether({
+      seat: "juno.j",
+      project: new Map([[HOME, { text, ids }]]),
+      mine: [],
+      theirs: heard,
+      log: [],
+      now: 100_000,
+      within: 45_000,
+    });
+    assert.deepStrictEqual(put.holds.get(HOME), [["mira.m", "41-42"]]);
+  });
+
   // witness: apps/server/src/zerops/design/designSteps.ts | const said = (seat: string) => liveSeats.has(seat) || (input.saidOf?.(seat, file) ?? true); → const said = (seat: string) => liveSeats.has(seat) || true;
   it("DG-HOLDSLATELY: What a text holds names the saves of a seat only where that seat drew on the file lately, or has a live step on it, never every seat that ever drew; breaks: a design worked on for weeks sends hundreds of seats with every page", () => {
     const text = page("one");

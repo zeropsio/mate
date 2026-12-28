@@ -100,7 +100,9 @@ export const liveFiles = (
  * The steps of one file of another Mate's change, as they were made (SAVES-OPS.md §6): each keeps
  * its own seat and counter, so the save that holds it, a step that waits on what it made and an undo
  * that names it all find it here. A step of a seat that is not the sending Mate's own, or one of its
- * canvases', is no step of that Mate's and is left out.
+ * canvases', is no step of that Mate's and is left out. One with no ops stays: an undo its Mate
+ * refused, or a step its canvas took back, is held as nothing, and a canvas that heard it whole ends
+ * its wait when this Mate names it.
  */
 export const heardSteps = (
   change: Pick<DesignChangeDown, "mate">,
@@ -108,7 +110,5 @@ export const heardSteps = (
   steps: ReadonlyArray<Omit<OpStep, "file">>,
 ): ReadonlyArray<OpStep> =>
   steps.flatMap(({ seat, clock, ops }) =>
-    (seat === change.mate || seat.startsWith(`${change.mate}.`)) && ops.length > 0
-      ? [{ seat, clock, file, ops }]
-      : [],
+    seat === change.mate || seat.startsWith(`${change.mate}.`) ? [{ seat, clock, file, ops }] : [],
   );
