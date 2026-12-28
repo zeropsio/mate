@@ -1836,7 +1836,7 @@ it("PPL-ONHERNEWBACK: Ben writes in the text Ana has just made and takes it back
   expect(seen).toEqual(["Text", "Text"]);
 });
 
-// witness: apps/web/src/components/zerops/designs/ownSteps.ts |     ...heardToDraw(waiting, inText, own), →     ...heardToDraw(waiting, holds, own),
+// witness: apps/web/src/components/zerops/designs/ownSteps.ts |     ...heardToDraw(waiting, inText, [...own, ...taken]), →     ...heardToDraw(waiting, holds, [...own, ...taken]),
 it("PPL-ONHERNEWRUN: Ben types N, No, Now in three steps in the text Ana has just made while her Mate is late with it: her canvas shows each as it comes, never an older one after a newer, and Now at rest; breaks: his words vanish from her text, or an older one stands over the last", async () => {
   const { ana, juno, free, hers, benTypes, named } = await anaLateWithNewText();
   const seen: Array<string | null> = [];

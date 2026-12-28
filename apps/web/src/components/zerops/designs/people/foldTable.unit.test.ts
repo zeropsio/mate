@@ -443,3 +443,47 @@ it("PPL-PAGETABLE: Every order of her words in a page she made, a colleague's wo
   );
   expect(apart).toEqual([]);
 });
+
+// witness: apps/web/src/components/zerops/designs/ownSteps.ts |     ...heardToDraw(waiting, inText, [...own, ...taken]), →     ...heardToDraw(waiting, inText, own),
+it("PPL-OWNWORDHELD: Ana writes in her new text, Ben writes before her words on what he hears, and his Mate takes his words before hers: on his canvas her words wait under his, which his Mate's text holds, and her later word in the line comes on his; breaks: his own words go from his canvas until his Mate holds hers", () => {
+  const line = (seat: string, clock: number, from: string, to: string): OpStep => ({
+    seat,
+    clock,
+    file: F,
+    ops: [{ op: "runs", id: TEXT, from: [from], to: [to] }],
+  });
+  const made: OpStep = {
+    seat: ANA,
+    clock: 1,
+    file: F,
+    ops: [{ op: "insert", id: TEXT, html: "<p>Text</p>", parent: "body", after: null }],
+  };
+  const hers = line(ANA, 2, "Text", "Open at six");
+  const his = line(BEN, 3, "Open at six", "Now Open at six");
+  const again = line(ANA, 4, "Now Open at six", "Now Open at Xsix");
+  // His Mate holds her text and his words, not yet her words.
+  const said = holdsSaid([made, his]);
+  const holds = (one: OpStep) => holdsStep(said, one.seat, one.clock);
+  const text = fileNow(F, base, [made, his]).file!;
+  const heard = [made, hers, again];
+  const atHand = new Map([...heard, his].map((one) => [stampKey(one), one] as const));
+  const folded = stepsToFold(
+    F,
+    overText(
+      [],
+      heard,
+      holds,
+      () => false,
+      (stamp) => atHand.get(stampKey(stamp)),
+      text,
+      [his],
+    ),
+    atHand,
+  );
+  const shown = (on: { text: string; ids: ReadonlyMap<number, string> } | null) =>
+    on === null ? null : elementOf(on.text, on.ids, TEXT)?.words;
+  expect([shown(text), shown(foldFile(F, text, folded))]).toEqual([
+    "Now Open at six",
+    "Now Open at Xsix",
+  ]);
+});

@@ -416,7 +416,7 @@ export function overText(
   // In stamp order, as every Mate folds them: his box in her card comes after her card.
   return [
     ...[...own, ...taken].filter((step) => !inText(step)),
-    ...heardToDraw(waiting, inText, own),
+    ...heardToDraw(waiting, inText, [...own, ...taken]),
   ]
     .toSorted((a, b) => (later(a, b) ? 1 : later(b, a) ? -1 : 0))
     .flatMap(laid);
