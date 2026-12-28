@@ -3765,7 +3765,10 @@ export function designOps(input: {
   };
   // An element whose making step its maker took back, unsaved, that no change of another keeps
   // (`heldOf`): it stands nowhere, so a deletion of it never waits (SAVES-OPS §3 "Waiting").
-  const { cancelled } = cancelledOf([...all.values()]);
+  // Judged over every step known at the first ask: only another's unsaved step or page asks.
+  let judged: ((step: Stamp, at: number) => boolean) | undefined;
+  const cancelled = (step: Stamp, at: number) =>
+    (judged ??= cancelledOf([...all.values()]).cancelled)(step, at);
   const takenBack = (id: Id) => {
     const made = all.get(stepKey(stampOf(id)));
     return made !== undefined && made.ops.every((_, at) => cancelled(made, at));
