@@ -120,7 +120,7 @@ export function siteForLink(site: ReadonlyMap<string, Uint8Array>): {
  * link should get (a font that did not come along, a way back): every link made before it then
  * offers Update, though its design stands as it did.
  */
-const LINK_MADE = 4;
+const LINK_MADE = 5;
 
 /**
  * The design's state as a link's version says it: its files by their revisions and how its files

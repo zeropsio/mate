@@ -90,7 +90,7 @@ it("DIO-SITE: A design handed on is a folder that works from disk: each screen a
   expect(home).toContain('.hero{background:url("assets/picture-1.png")}');
   expect(home).toContain('<html data-theme="dark">');
   expect(home).toMatch(
-    /<a data-go="checkout.html">Buy<\/a><script>const SIZES = \{"home.html":\[480,null\],"checkout.html":\[480,null\]\};\nconst ON_DEVICE = \{"always":false,"pages":\{\}\};\nconst MARK = "\w+";\nconst designConditions = /u,
+    /<a data-go="checkout.html">Buy<\/a><script>const SIZES = \{"home.html":\[480,null\],"checkout.html":\[480,null\]\};\nconst FILES = \{\};\nconst ON_DEVICE = \{"always":false,"pages":\{\}\};\nconst MARK = "\w+";\nconst designConditions = /u,
   );
   expect(Object.keys(unzipSync(zipSite(SITE))).toSorted()).toEqual([...SITE.keys()].toSorted());
 });
@@ -113,7 +113,7 @@ const handed = () => {
   };
 };
 
-// witness: packages/shared/src/design/io/site.ts |           pages: Object.fromEntries(shown.map((file) => [file, file])), →           pages: {},
+// witness: packages/shared/src/design/io/site.ts |           pages: Object.fromEntries(shown.map((file) => [file, fileOf(file)])), →           pages: {},
 it("DIO-SITEINDEX: A design handed on opens on its canvas: its index loads the design's data file and then the viewer, and the data names every screen's page, its height and its pictures as the folder's own files; breaks: a press on a screen of the canvas opens nothing", () => {
   const index = decode(SITE.get("index.html"));
   expect(index).toContain("<title>Fernwood</title>");
@@ -385,4 +385,33 @@ it("DIO-SITESCREENS: A folder or a link holds the slides in their order, then ev
       '<a href="product.html">x</a><x-nav data-go=back></x-nav><button data-if="cart" data-else=\'empty-cart.html\' data-open="menu.html">',
     ),
   ).toEqual(["product.html", "back", "empty-cart.html", "menu.html"]);
+});
+
+// witness: packages/shared/src/design/io/site.ts |     if (screen.toLowerCase() !== "index.html") continue; →     if (screen !== "index.html") continue;
+it("DIO-PAGECALLEDINDEX: A page called index.html, in any case, goes out under a name of its own beside the folder's opening page, which leads to it, and the canvas opens it there; breaks: a person's page is missing from her public link and her downloaded folder", () => {
+  for (const home of ["index.html", "Index.html"]) {
+    const site = siteFiles({
+      name: "Shop",
+      screens: [home, "cart.html"].map((file, at) => ({
+        file,
+        title: file === home ? "Home" : "Cart",
+        page: `<!doctype html>\n<html>\n<body>${file === home ? "WELCOME" : `<a href="${home}">Home</a>`}</body>\n</html>`,
+        place: { x: at * 1560, y: 0, width: 1440, height: 900 },
+        rules: null,
+        picture: null,
+      })),
+      tailwind: new Uint8Array(),
+      viewer: { script: new Uint8Array(), style: new Uint8Array() },
+      design: { files: new Map(), assets: new Map(), library: null },
+    });
+    // One file of a name on a disk that does not tell cases apart.
+    const names = [...site.keys()].map((file) => file.toLowerCase());
+    expect(new Set(names).size).toBe(names.length);
+    const held = [...site].filter(([, bytes]) => decode(bytes).includes("WELCOME"));
+    expect(held).toHaveLength(1);
+    const [page] = held[0]!;
+    expect(page).not.toBe("index.html");
+    expect(decode(site.get("index.html"))).toContain(`<a href="${page}"`);
+    expect(decode(site.get("design.js"))).toContain(`"${home}":"${page}"`);
+  }
 });

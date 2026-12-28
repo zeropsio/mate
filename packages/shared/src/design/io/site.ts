@@ -164,7 +164,8 @@ export const TAILWIND_FILE = "assets/tailwind.js";
  * the browser's back out of the design, the canvas's index) finds nothing in it, and a way to
  * another site opens in a tab of its own, never in this window.
  */
-const PRESSES = `const screenOf = (way) => {
+const PRESSES = `const fileOf = (screen) => FILES[screen] || screen;
+const screenOf = (way) => {
   const name = way.trim().replace(/^[.][/]/, "");
   const screen = SIZES[name] ? name : SIZES[name + ".html"] ? name + ".html" : null;
   // On the device being played: from a phone's page, or on a phone's window, a page that has one
@@ -208,7 +209,7 @@ const designMemory = (() => {
     },
     /** On by a way of the design to one of its own pages: what is remembered goes along. */
     leave(way) {
-      if (mine && keeps(way, Object.keys(SIZES), Boolean(history.state && history.state.designOwn)))
+      if (mine && keeps(way, [...Object.keys(SIZES), ...Object.values(FILES)], Boolean(history.state && history.state.designOwn)))
         window.name = named(memory, false);
     },
     get: () => memory,
@@ -274,7 +275,7 @@ addEventListener("click", (event) => {
     // A page opened over another: it says so to the page in it, which then has no way of its own,
     // and hands it what is remembered.
     frame.name = designMemory.named(designMemory.get(), true);
-    frame.src = screenOf(open) || open;
+    frame.src = screenOf(open) ? fileOf(screenOf(open)) : open;
     const box = (() => {
       if (place === "left") return [0, 0, width, innerHeight];
       if (place === "right") return [innerWidth - width, 0, width, innerHeight];
@@ -320,7 +321,7 @@ addEventListener("click", (event) => {
   else if (way && screenOf(way)) {
     designMemory.leave(way);
     designMoves.leave(screenOf(way), motion, false);
-    location.href = screenOf(way) + location.search;
+    location.href = fileOf(screenOf(way)) + location.search;
   } else if (way) window.open(way, "_blank", "noopener,noreferrer");
 }, true);
 // A form sends nothing. Enter in a field of a form whose way is no submit button presses its way.
@@ -413,6 +414,8 @@ export function pressScripts(input: {
     /** Its own name and the width it is drawn at, where known: "Home, phone" at 390 is Home's. */
     readonly name?: string;
     readonly drawn?: number;
+    /** The file it is beside the others, where that is not its own (`folderFiles`). */
+    readonly at?: string;
   }>;
 }): { readonly head: string; readonly body: string } {
   const safe = (value: unknown) => JSON.stringify(value).replaceAll("<", "\\u003c");
@@ -420,6 +423,9 @@ export function pressScripts(input: {
     input.pages.map((each) => [each.file, [each.width, each.height]]),
   );
   const moves = Object.fromEntries(input.pages.map((each) => [each.file, movesOf(each.page)]));
+  const files = Object.fromEntries(
+    input.pages.flatMap((each) => (each.at === undefined ? [] : [[each.file, each.at]])),
+  );
   const mark = markOf(`${input.name}\n${input.pages.map((each) => each.file).join("\n")}`);
   // A phone's page leads to phone pages on any window; a desktop page on a phone's window.
   const all = sitePages(
@@ -439,10 +445,10 @@ export function pressScripts(input: {
   const toPhone =
     phonePage === undefined
       ? ""
-      : `if (innerWidth < ${String(PHONE_WINDOW)}) location.replace(${safe(phonePage)} + location.hash);\n`;
+      : `if (innerWidth < ${String(PHONE_WINDOW)}) location.replace(${safe(files[phonePage] ?? phonePage)} + location.hash);\n`;
   return {
     head: `<style>@view-transition{navigation:auto}\n${MOTION_CSS}</style><script>${toPhone}const HERE = ${safe(input.here)};\nconst MOVES = ${safe(moves)};\n${input.ground === undefined ? "" : `const DESIGN_GROUND = ${safe(input.ground)};\n`}${MOVES_IN}\n${WHOLE_PAGE_RUNTIME}</script>`,
-    body: `<script>const SIZES = ${safe(sizes)};\nconst ON_DEVICE = ${safe(onDevice)};\nconst MARK = ${JSON.stringify(mark)};\n${CONDITIONS_RUNTIME.replaceAll("</", "<\\/")}\n${PRESSES}</script>`,
+    body: `<script>const SIZES = ${safe(sizes)};\nconst FILES = ${safe(files)};\nconst ON_DEVICE = ${safe(onDevice)};\nconst MARK = ${JSON.stringify(mark)};\n${CONDITIONS_RUNTIME.replaceAll("</", "<\\/")}\n${PRESSES}</script>`,
   };
 }
 
@@ -542,14 +548,18 @@ function devicePagesOf(
  * Reserve bar on a phone) it stands over that, and where a press of the page lies under it, it steps
  * aside (`WAY_STANDS`). Not in a page opened over another (`data-open`), which has its own way back.
  */
-const wayOf = (screens: ReadonlyArray<SiteScreen>, file: string): string => {
+const wayOf = (
+  screens: ReadonlyArray<SiteScreen>,
+  file: string,
+  fileOf: (screen: string) => string,
+): string => {
   const all = pagesOfScreens(screens);
   const desktop = desktopOf(file, all) ?? file;
   const device = deviceOfPage(file, all);
   const link = (to: SiteScreen | undefined, words: string, mark: string) =>
     to === undefined
       ? `<span aria-hidden="true">${mark}</span>`
-      : `<a href="${escapeAttribute(to.file)}" aria-label="${escapeAttribute(`${words}: ${to.title}`)}">${mark}</a>`;
+      : `<a href="${escapeAttribute(fileOf(to.file))}" aria-label="${escapeAttribute(`${words}: ${to.title}`)}">${mark}</a>`;
   const nav = (on: SiteDevice, shown: string) => {
     const pages = pagesOn(screens, on);
     const index = pages.findIndex(
@@ -574,7 +584,7 @@ const wayOf = (screens: ReadonlyArray<SiteScreen>, file: string): string => {
  * canvas stands where it was left. Inside the way's closed root, where only its own handler
  * reaches its links; the press itself stays the link's.
  */
-const WAY_CARRIES = `const way=event.target.closest('a'),at=new URLSearchParams(location.search).get('${VIEW_QUERY}');if(way)designMemory.leave(way.getAttribute('href'));if(way&&at&&/^[-\\d.,]+$/.test(at)&&!way.search&&!way.hash)way.href=way.getAttribute('href')==='index.html'?'index.html#'+at:way.getAttribute('href')+'?${VIEW_QUERY}='+at`;
+const WAY_CARRIES = `const way=event.target.closest('a'),at=new URLSearchParams(location.search).get('${VIEW_QUERY}');if(way&&way.getAttribute('href')!=='index.html')designMemory.leave(way.getAttribute('href'));if(way&&at&&/^[-\\d.,]+$/.test(at)&&!way.search&&!way.hash)way.href=way.getAttribute('href')==='index.html'?'index.html#'+at:way.getAttribute('href')+'?${VIEW_QUERY}='+at`;
 
 /**
  * Run in each page: in a frame named as one that holds it (a page opened over another) the way
@@ -679,6 +689,26 @@ export function siteScreens(input: {
   return { held, left: input.screens.length - held.length };
 }
 
+/**
+ * The file each page is in the folder: its own name, but for a page whose name is the folder's
+ * opening page (`index.html`, in any case: one file on a disk that does not tell cases apart),
+ * which is `index-page.html`, or the first free name after it.
+ */
+const folderFiles = (screens: ReadonlyArray<string>): ((screen: string) => string) => {
+  const taken = new Set(screens.map((screen) => screen.toLowerCase()));
+  const named = new Map<string, string>();
+  for (const screen of screens) {
+    if (screen.toLowerCase() !== "index.html") continue;
+    const stem = screen.slice(0, -".html".length);
+    let free = `${stem}-page.html`;
+    for (let index = 2; taken.has(free.toLowerCase()); index++)
+      free = `${stem}-page-${String(index)}.html`;
+    taken.add(free.toLowerCase());
+    named.set(screen, free);
+  }
+  return (screen) => named.get(screen) ?? screen;
+};
+
 /** Every file of the folder by its path in it. */
 export function siteFiles(input: {
   readonly name: string;
@@ -731,8 +761,10 @@ export function siteFiles(input: {
     screen.picture === null
       ? null
       : `previews/${screen.file.replace(/\.html$/u, "")}.${screen.picture.extension}`;
+  const fileOf = folderFiles(input.screens.map((screen) => screen.file));
   // This design's pages by their files and sizes: what each page's presses lead to.
   const pages = input.screens.map((screen) => ({
+    ...(fileOf(screen.file) === screen.file ? {} : { at: fileOf(screen.file) }),
     file: screen.file,
     width: screen.size?.width ?? 480,
     height: screen.size?.height ?? null,
@@ -755,9 +787,9 @@ export function siteFiles(input: {
       .replace(/<\/head>/u, () => `${scripts.head}</head>`)
       .replace(
         /<\/body>(?![\s\S]*<\/body>)/u,
-        () => `${scripts.body}${wayOf(input.screens, screen.file)}</body>`,
+        () => `${scripts.body}${wayOf(input.screens, screen.file, fileOf)}</body>`,
       );
-    files.set(screen.file, encoder.encode(page));
+    files.set(fileOf(screen.file), encoder.encode(page));
   });
   // The design as the viewer's canvas reads it: its files by the allow-list, `design.json` written
   // anew with nothing but its name and where each screen stands, its pictures and fonts as the
@@ -798,7 +830,7 @@ export function siteFiles(input: {
           heights: Object.fromEntries(
             input.screens.map((screen) => [screen.file, Math.round(screen.place.height)]),
           ),
-          pages: Object.fromEntries(shown.map((file) => [file, file])),
+          pages: Object.fromEntries(shown.map((file) => [file, fileOf(file)])),
           tailwind: TAILWIND_FILE,
         }),
       ),
@@ -821,7 +853,7 @@ export function siteFiles(input: {
     .map((screen) => {
       const picture = pictureOf(screen);
       const { x, y } = round(screen.place);
-      return `<a href="${escapeAttribute(encodeURI(screen.file))}" aria-label="${escapeAttribute(screen.title)}" style="left:${String(x)}px;top:${String(y)}px;width:${String(Math.round(screen.place.width))}px;height:${String(Math.round(screen.place.height))}px${screen.picture?.ground === undefined ? "" : `;background:${escapeAttribute(screen.picture.ground)}`}"><img${picture === null ? "" : ` data-src="${escapeAttribute(picture)}"`} alt=""></a>`;
+      return `<a href="${escapeAttribute(encodeURI(fileOf(screen.file)))}" aria-label="${escapeAttribute(screen.title)}" style="left:${String(x)}px;top:${String(y)}px;width:${String(Math.round(screen.place.width))}px;height:${String(Math.round(screen.place.height))}px${screen.picture?.ground === undefined ? "" : `;background:${escapeAttribute(screen.picture.ground)}`}"><img${picture === null ? "" : ` data-src="${escapeAttribute(picture)}"`} alt=""></a>`;
     })
     .join("")}</div></div>
   <script>${HANDED_VIEW}\n${OPENING_SCRIPT}</script>
