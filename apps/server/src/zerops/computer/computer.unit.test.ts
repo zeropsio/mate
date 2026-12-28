@@ -1067,6 +1067,16 @@ it("YC-WORKOVER: The picture of an app ends with the Mate's work in it: a minute
   expect(isFront(said, "TextEdit")).toBe(false);
 });
 
+const frame: WindowMessage = {
+  type: "frame",
+  size: 1,
+  mimeType: "image/jpeg",
+  width: 10,
+  height: 10,
+  bounds: { x: 0, y: 0, width: 10, height: 10 },
+  bytes: new Uint8Array([1]),
+};
+
 // witness: apps/server/src/zerops/ZeropsComputers.ts | app === undefined || frame === undefined ? undefined : { app, frame }; → { app: "Mail", frame };
 it.effect(
   "YC-NOPICTURE: The tab keeps no picture of a closed window and presses nothing without one, and shows the window again when it is back; breaks: a click on a window that is gone presses what stands there now",
@@ -1115,15 +1125,6 @@ it.effect(
       const until = (wanted: string): Effect.Effect<void> =>
         Effect.flatMap(Queue.take(seen), (one) => (one === wanted ? Effect.void : until(wanted)));
       const press = service.act({ computer: here.id, act: { kind: "text", text: "a" } });
-      const frame: WindowMessage = {
-        type: "frame",
-        size: 1,
-        mimeType: "image/jpeg",
-        width: 10,
-        height: 10,
-        bounds: { x: 0, y: 0, width: 10, height: 10 },
-        bytes: new Uint8Array([1]),
-      };
       yield* until("app Mail");
       yield* press;
       yield* Queue.offer(messages, frame);
@@ -1146,6 +1147,7 @@ it.effect(
   () =>
     Effect.gen(function* () {
       const reads = yield* Queue.unbounded<string>();
+      const messages = yield* Queue.unbounded<WindowMessage>();
       const here = { ...kept, computer: { ...computer, apps: "on" as const } };
       const service = yield* make({
         connect: connectLines("P1", "zcp"),
@@ -1169,7 +1171,7 @@ it.effect(
                 yield* Effect.acquireRelease(Queue.offer(reads, "window read"), () =>
                   Queue.offer(reads, "window left"),
                 );
-                return Stream.never;
+                return Stream.fromQueue(messages);
               }),
             ),
             preview: () => Effect.as(Queue.offer(reads, "picture read"), undefined),
@@ -1194,15 +1196,19 @@ it.effect(
       yield* until(heard, "app Mail");
       yield* Effect.yieldNow.pipe(Effect.repeat({ times: 50 }));
       expect(yield* Queue.size(reads)).toBe(0);
-      const page = Effect.scoped(
-        Effect.gen(function* () {
-          yield* Effect.forkScoped(Stream.runDrain(yield* service.subscribe({})));
-          yield* until(reads, "window read");
-        }),
-      );
-      yield* page;
+      const page = (then: Effect.Effect<unknown>) =>
+        Effect.scoped(
+          Effect.gen(function* () {
+            yield* Effect.forkScoped(Stream.runDrain(yield* service.subscribe({})));
+            yield* until(reads, "window read");
+            yield* then;
+          }),
+        );
+      // The person closes that window while they look, and then the page.
+      yield* Queue.offerAll(messages, [frame, { type: "state", status: "no-window" }]);
+      yield* page(until(heard, "app none"));
       yield* until(reads, "window left");
-      yield* page;
+      yield* page(Effect.void);
       yield* Effect.yieldNow.pipe(Effect.repeat({ times: 50 }));
       expect(yield* Queue.clear(heard)).toEqual([]);
     }).pipe(Effect.scoped),

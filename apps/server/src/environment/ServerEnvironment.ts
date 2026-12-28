@@ -107,6 +107,7 @@ const makeServerEnvironmentCapabilities = (
     vaultRestartedTold: true,
     pageRead: true,
     voiceSession: true,
+    computersInWords: true,
     mateEngine: { protocol: MATE_ENGINE_PROTOCOL },
   };
 };

@@ -105,6 +105,9 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
   /** Server gives its person's page what a call is told to be, and HQ opens the call. Absent on
       older servers, which opened calls on a key of their own: they are asked to update. */
   voiceSession: Schema.optionalKey(Schema.Boolean),
+  /** Server takes `wordsOnly` for the person's computers. Absent on older servers, which would send
+      the open app's window to every call, so no call asks them. */
+  computersInWords: Schema.optionalKey(Schema.Boolean),
 });
 export type ExecutionEnvironmentCapabilities = typeof ExecutionEnvironmentCapabilities.Type;
 

@@ -153,11 +153,11 @@ describe("what stands around a call", () => {
       made: [],
       ...over,
     });
+    const view = (computers: ReadonlyArray<object>) => ({
+      computers: { computers, unreadable: false } as unknown as PictureNow["computers"],
+    });
     const told = (computers: ReadonlyArray<object>, reads: "cs" | "en" | "head" = "en") =>
-      lines(
-        { computers: { computers, unreadable: false } as unknown as PictureNow["computers"] },
-        reads,
-      )[3];
+      lines(view(computers), reads).slice(3).join("\n");
     const run = (label: string, ago: number) => ({ id: label, label, startedAt: AT - ago });
     const page = "Their computers, the panel's page Your computers: ";
     const programs = "you may use its programs, files and accounts";
@@ -169,18 +169,37 @@ describe("what stands around a call", () => {
         mac({ id: "p1", presence: "away" }, { name: "PC", system: "windows", level: "files" }),
       ]),
     ).toBe(
-      `${page}"Studio" (Mac), connected, ${programs}, you see and use apps there, running there: render; "PC" (Windows), does not answer now (asleep, off or without a connection), you may only exchange files with it.`,
+      [
+        `${page.replace(": ", ", 2 of them: ")}"Studio" (Mac), connected, ${programs}, you see and use apps there, running there: render.`,
+        `Another of their computers: "PC" (Windows), does not answer now (asleep, off or without a connection), as it last said, and that may have changed: you may only exchange files with it.`,
+      ].join("\n"),
+    );
+    expect(told([mac({ presence: "away" })], "cs")).toContain(
+      "jak řekl naposledy a mohlo se to změnit: smíš používat jeho programy",
     );
     expect(told([mac({ runs: [run("ls", 500)] })], "head")).toContain("running there: ls");
-    expect(told([mac({}, { stopped: 1 })])).toMatch(/connected, they stopped you there/u);
+    const stopped = mac({}, { stopped: 1, apps: "on" });
+    expect(told([stopped])).toMatch(/connected, they stopped you there, and you may do nothing/u);
+    expect(told([stopped])).not.toMatch(/you may use|you see/u);
+    expect(told([stopped], "cs")).toContain("zastavil tě tam a nic tam nesmíš");
+    expect(told([stopped], "cs")).not.toMatch(/smíš používat|vidíš a ovládáš/u);
     // Asked for is not allowed yet.
     const asked = told([mac({}, { apps: "asking" })]);
     expect(asked).toContain(`${programs}, apps wait there for their yes`);
     expect(asked).not.toContain("you see and use apps");
     expect(told([mac({}, { level: "newer", apps: "on" })])).not.toContain("you may use");
-    const many = Array.from({ length: 6 }, (_, at) => mac({ id: `m${at}` }, { name: `M${at}` }));
-    expect(told(many)).toMatch(/"M3".*; more of them, how many: 2\.$/u);
-    expect(lines({ computers: "unavailable" }, "en")[3]).toContain("needs an update");
+    // Too many to hold: the one that answers stays, and how many there are.
+    const many = Array.from({ length: 6 }, (_, at) =>
+      mac({ id: `m${at}`, presence: at === 5 ? "here" : "away" }, { name: `M${at}`, stopped: 1 }),
+    );
+    const others = Array.from({ length: 9 }, (_, at) =>
+      card(20 + at, `Košík ${at}`, waits, { mate: mate("Ben") }),
+    );
+    for (const reads of ["cs", "en", "head"] as const) {
+      const all = lines({ ...view(many), cards: { own: [], others, more: 0 } }, reads);
+      expect(all[3]).toMatch(/(?:celkem 6|6 of them): "M5" \(Mac\), (?:připojený|connected)/u);
+    }
+    expect(lines({ computers: "unavailable" }, "en")[3]).toContain("can't be read now");
     expect(lines({ computers: undefined })[3]).toBeUndefined();
   });
 

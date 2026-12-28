@@ -190,13 +190,8 @@ export const make = (options: ZeropsComputersOptions) =>
         Stream.runDrain,
       );
 
-    /** Nobody looks at the window: whoever looks next starts from no picture of it. */
-    const leaveWindow = (id: string, app: string) =>
-      Effect.suspend(() => {
-        frames.delete(id);
-        const now = heard.get(id);
-        return windowless.delete(id) && now !== undefined ? hear(id, { ...now, app }) : Effect.void;
-      });
+    /** Whoever looks next starts from no picture; a window seen closed stays so until one is seen. */
+    const leaveWindow = (id: string) => Effect.sync(() => frames.delete(id));
 
     /** The window of the app that is open, for as long as this app is. */
     const showWindow = (id: string, app: string, link: ComputerLink) =>
@@ -267,7 +262,7 @@ export const make = (options: ZeropsComputersOptions) =>
                 window = {
                   app,
                   fiber: yield* Effect.forkScoped(
-                    whileLookedAt(showWindow(id, app, link), leaveWindow(id, app)),
+                    whileLookedAt(showWindow(id, app, link), leaveWindow(id)),
                   ),
                 };
               }

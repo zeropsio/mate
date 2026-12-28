@@ -1,7 +1,7 @@
 /**
  * What stands around a call, in words: what its person has before them, how the changes stand as
- * their cards say them, the places, and their computers. Written once for the voice, in the call's language and
- * without numbers, and once for the head, which is asked with numbers.
+ * their cards say them, the places, and their computers. Written once for the voice, in the call's
+ * language and without numbers, and once for the head, which is asked with numbers.
  */
 import type {
   CardsAround,
@@ -21,7 +21,7 @@ import type { ChangeStands, ChangeTruth } from "~/zerops/voice/call/callChanges"
 import { FITS, tokensAtMost } from "~/zerops/voice/call/callFits";
 import { ago, clock, toldText } from "~/zerops/voice/call/callWork";
 
-import { computersLine } from "./callComputers";
+import { computersLines } from "./callComputers";
 import { type InWork, NOTHING_THERE, type ShowNow, WHERE } from "./callShow";
 
 /** The clock the call puts before each picture takes its part of what one text may hold. */
@@ -327,6 +327,8 @@ export function aroundWords(now: PictureNow, reads: PictureFor): string {
   const inWork = own.find(({ number }) => number === now.now);
   const line = (label: string, card: ChangeCardRead, whose: boolean) =>
     `${label}: ${cardLine(card, at, reads, whose)}.`;
+  // The first, one that answers if any does, goes before the changes: they are cut from the end.
+  const [computer, ...computers] = computersLines(now.computers, at, reads);
   const lines = [
     words.begins,
     ...(lostSince === null
@@ -345,8 +347,9 @@ export function aroundWords(now: PictureNow, reads: PictureFor): string {
         ? []
         : [made === "unread" || made === "change" ? words.unread : words[made]]),
     ...(places === null ? [] : [placesLine(places, words)]),
-    computersLine(now.computers, at, reads),
+    ...(computer === undefined ? [] : [computer]),
     ...own.filter((card) => card !== inWork).map((card) => line(words.more, card, false)),
+    ...computers,
     ...(cards?.others ?? []).map((card) => line(words.elsewhere, card, true)),
     ...(cards === null || cards.more === 0 ? [] : [words.others(cards.more)]),
   ].filter((each) => each !== "");

@@ -123,7 +123,7 @@ const shownAs = (
   const covers =
     (opens.kind === "page" || opens.kind === "site" || opens.kind === "change") &&
     (now.covers.panel || (opens.kind === "page" && opens.page === "design" && now.covers.design));
-  const note = [...notes, covers && COVERS].filter(Boolean);
+  const note = [covers && COVERS, ...notes].filter(Boolean);
   return {
     opens,
     answer: {

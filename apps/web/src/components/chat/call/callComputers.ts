@@ -10,7 +10,7 @@ import { toldText } from "~/zerops/voice/call/callWork";
 
 import type { PictureFor } from "./callPicture";
 
-/** Those told one by one, and what runs on each. */
+/** Those told one by one, each on its own line, and what runs on each. */
 const TOLD = 4;
 const RUNS_TOLD = 3;
 const LABEL_CHARS = 40;
@@ -21,10 +21,11 @@ const SYSTEMS = { mac: "Mac", windows: "Windows", linux: "Linux" } as const;
 const WORDS = {
   cs: {
     page: (label: string, told: string) => `Jeho počítače, stránka panelu ${label}: ${told}.`,
+    several: (label: string, count: number) => `${label}, celkem ${count}`,
+    another: (told: string) => `Další jeho počítač: ${told}.`,
     none: "žádný není připojený, připojí ho odtamtud",
-    old: "tvoje verze je ještě neumí, musí se aktualizovat",
+    unread: "teď se nedají přečíst",
     maybeMore: "možná jich je víc, všechny se nedají přečíst",
-    more: (count: number) => `další, počet: ${count}`,
     here: "připojený",
     away: "teď se neozývá (spí, je vypnutý nebo bez spojení)",
     asking: "zjišťuje se, jestli se ozývá",
@@ -40,16 +41,18 @@ const WORDS = {
       "getting-ready": "aplikace se tam ještě připravují",
       blocked: "aplikacím tam chybí povolení od systému",
     },
-    stopped: "zastavil tě tam a nic nespustíš, dokud tě na té stránce zase nepustí",
+    lastSaid: (what: string) => `jak řekl naposledy a mohlo se to změnit: ${what}`,
+    stopped: "zastavil tě tam a nic tam nesmíš, dokud tě na té stránce zase nepustí",
     runs: (what: string) => `běží tam ${what}`,
-    open: (app: string) => `otevřená je tam aplikace ${app}`,
+    open: (app: string) => `naposledy jsi tam otevřel aplikaci ${app}`,
   },
   en: {
     page: (label: string, told: string) => `Their computers, the panel's page ${label}: ${told}.`,
+    several: (label: string, count: number) => `${label}, ${count} of them`,
+    another: (told: string) => `Another of their computers: ${told}.`,
     none: "none is connected, they connect one from there",
-    old: "your version can't use them yet, it needs an update",
+    unread: "they can't be read now",
     maybeMore: "there may be more, not all can be read",
-    more: (count: number) => `more of them, how many: ${count}`,
     here: "connected",
     away: "does not answer now (asleep, off or without a connection)",
     asking: "whether it answers is being found out",
@@ -65,9 +68,11 @@ const WORDS = {
       "getting-ready": "apps are still being got ready there",
       blocked: "apps still lack the system's permission there",
     },
-    stopped: "they stopped you there, and you start nothing until they let you go on, on that page",
+    lastSaid: (what: string) => `as it last said, and that may have changed: ${what}`,
+    stopped:
+      "they stopped you there, and you may do nothing until they let you go on, on that page",
     runs: (what: string) => `running there: ${what}`,
-    open: (app: string) => `open there: the app ${app}`,
+    open: (app: string) => `the app you opened there last: ${app}`,
   },
 } as const;
 
@@ -89,34 +94,49 @@ function computerWords(
     .filter(({ startedAt }) => reads === "head" || at - startedAt >= LASTS_MS)
     .slice(0, RUNS_TOLD)
     .map(({ label }) => short(label));
+  // A stop closes everything there, whatever was allowed before it.
+  const allowed =
+    stopped !== undefined
+      ? words.stopped
+      : [
+          words.may[may],
+          ...(level === "files" || level === "unknown" || asks === "none" || asks === "off"
+            ? []
+            : [words.apps[asks]]),
+        ].join(", ");
   return [
     `"${short(computerName(one, all))}" (${SYSTEMS[system]})`,
     words[one.presence],
-    ...(stopped === undefined ? [] : [words.stopped]),
-    words.may[may],
-    ...(level === "files" || level === "unknown" || asks === "none" || asks === "off"
-      ? []
-      : [words.apps[asks]]),
+    // They may have taken some of it back at that computer since it was last heard.
+    one.presence === "here" ? allowed : words.lastSaid(allowed),
     ...(runs.length === 0 ? [] : [words.runs(runs.join(", "))]),
     ...(one.app === undefined ? [] : [words.open(short(appPlainName(one.app)))]),
   ].join(", ");
 }
 
-/** One line; `undefined`: the page is not offered here, or the Mate has not said yet. */
-export function computersLine(
+/** A line for each, those that answer first; none while the page is not offered or the Mate has not said yet. */
+export function computersLines(
   view: ComputersView | "unavailable" | undefined,
   at: number,
   reads: PictureFor,
-): string {
-  if (view === undefined) return "";
+): ReadonlyArray<string> {
+  if (view === undefined) return [];
   const words = WORDS[reads === "cs" ? "cs" : "en"];
   const label = rightPanelKindLabel("computer") ?? "";
-  if (view === "unavailable") return words.page(label, words.old);
+  if (view === "unavailable") return [words.page(label, words.unread)];
   const { computers, unreadable } = view;
-  const told = [
-    ...computers.slice(0, TOLD).map((one) => computerWords(one, computers, at, reads)),
-    ...(computers.length > TOLD ? [words.more(computers.length - TOLD)] : []),
-    ...(unreadable ? [words.maybeMore] : computers.length === 0 ? [words.none] : []),
+  const [first, ...others] = [
+    ...computers.filter(({ presence }) => presence === "here"),
+    ...computers.filter(({ presence }) => presence !== "here"),
+  ]
+    .slice(0, TOLD)
+    .map((one) => computerWords(one, computers, at, reads));
+  if (first === undefined) return [words.page(label, unreadable ? words.unread : words.none)];
+  return [
+    words.page(
+      computers.length > 1 ? words.several(label, computers.length) : label,
+      unreadable ? `${first}; ${words.maybeMore}` : first,
+    ),
+    ...others.map(words.another),
   ];
-  return words.page(label, told.join("; "));
 }

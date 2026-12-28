@@ -12,6 +12,7 @@ import { Atom } from "effect/reactivity";
 import { useEffect, useState } from "react";
 
 import { useStableHandlers } from "~/hooks/useStableHandlers";
+import { useEnvironment } from "~/state/environments";
 import { useProjection } from "~/zerops/accountData";
 import { placeLineAtom } from "~/zerops/applicationFlow";
 import { isTabShown } from "~/zerops/browserSignals";
@@ -50,8 +51,10 @@ export function CallLooks({
     own: [],
     computers: false,
   });
+  const { environmentId } = session.place.threadRef;
+  const mate = useEnvironment(environmentId)?.serverConfig?.environment;
   const theirs = usePersonComputersInWords(
-    computers ? session.place.threadRef.environmentId : null,
+    computers && mate?.capabilities.computersInWords === true ? environmentId : null,
   );
   const orgId = useAccountOrgId();
   const viewer = useZeropsSessionOptional()?.activeOrganization ?? undefined;
