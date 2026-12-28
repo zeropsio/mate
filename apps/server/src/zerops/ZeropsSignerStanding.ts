@@ -4,9 +4,10 @@
  *
  * HQ reads the standing of each person it records as a signer of this Mate (the
  * sign-ins the link reports) from Zerops' private API under HQ's own identity, never a token of the person, and
- * answers them all: `GET {hqOrigin}/api/mate/signers/standing` under the Mate's own key. Each turn start that runs for somebody away from the keyboard on a login
- * that person signed asks it once (`ZeropsTurnAdmission`); nothing asks on a timer, a link or a sign-in, and nothing
- * retries inside a turn start — the next turn start asks again. Offboarding signs out whoever it hears has lost the project
+ * answers them all: `GET {hqOrigin}/api/mate/signers/standing` under the Mate's own key. Each crew turn and each
+ * run that opens for a Mate's message, on a login its person signed, asks it (`ZeropsTurnAdmission`). So does a look
+ * at messages before it sends any (`MessageWork`), again each minute while one waits for the answer. A run carried
+ * on later and the Mate's report to HQ do not ask. Offboarding signs out whoever it hears has lost the project
  * (`ZeropsOffboarding`), from {@link ZeropsSignerStanding.heard}.
  *
  * HQ silent for a person — no key, no answer within {@link STANDING_WAIT}, anything but a `200`,
@@ -63,6 +64,8 @@ export class ZeropsSignerStanding extends Context.Service<
      * them at most {@link LAST_STANDING_HOLDS} ago; `undefined` when neither can say.
      */
     readonly standing: (userId: ZeropsUserId) => Effect.Effect<SignerStanding | undefined>;
+    /** The last answer heard for `userId`, at most {@link LAST_STANDING_HOLDS} ago; HQ is not asked. */
+    readonly last: (userId: ZeropsUserId) => Effect.Effect<SignerStanding | undefined>;
     /** Every answer HQ gives, as it is heard. */
     readonly heard: Stream.Stream<SignerStandings>;
   }
@@ -138,15 +141,18 @@ export const make = Effect.gen(function* () {
     return standings as SignerStandings;
   });
 
-  const standing: ZeropsSignerStanding["Service"]["standing"] = (userId) =>
+  const standingOf = (userId: ZeropsUserId, spoken: SignerStanding | undefined) =>
     Effect.gen(function* () {
-      const spoken = (yield* ask)?.[userId];
       const kept = (yield* Ref.get(last)).get(userId);
       const now = yield* Clock.currentTimeMillis;
       return standingNow(spoken, kept, now, Duration.toMillis(LAST_STANDING_HOLDS));
     });
 
-  return ZeropsSignerStanding.of({ standing, heard: Stream.fromPubSub(heard) });
+  return ZeropsSignerStanding.of({
+    standing: (userId) => Effect.flatMap(ask, (said) => standingOf(userId, said?.[userId])),
+    last: (userId) => standingOf(userId, undefined),
+    heard: Stream.fromPubSub(heard),
+  });
 });
 
 export const layer = Layer.effect(ZeropsSignerStanding, make);

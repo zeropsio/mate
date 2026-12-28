@@ -317,11 +317,15 @@ export type MessageMove =
 /**
  * The open messages a move reaches: every one for `all`; a waiting one, or a sent check, when
  * admission's inputs moved; a waiting one whose provider's snapshot arrived; a change's notice
- * (conflict, refusal, failed check) when HQ's standing moved; a sent one when its conversation committed, a waiting
- * one when the conversation it is placed or waits in did (any, where it has none yet).
+ * (conflict, refusal, failed check) and any message waiting on it when HQ's standing moved; a sent one when its
+ * conversation committed, a waiting one when the conversation it is placed or waits in did (any, where it has none
+ * yet), except one waiting on HQ's standing.
  */
 export const dueOf = (state: WorkState, move: MessageMove): ReadonlyArray<string> =>
   Object.entries(state.messages).flatMap(([id, record]) => (isDue(record, move) ? [id] : []));
+
+export const waitsOnStanding = (record: MessageRecord): boolean =>
+  record.phase === "waiting" && record.waits?.on === "standing";
 
 const isDue = (record: MessageRecord, move: MessageMove): boolean => {
   if (record.phase === "ended") return false;
@@ -332,7 +336,7 @@ const isDue = (record: MessageRecord, move: MessageMove): boolean => {
     case "admission":
       return record.phase === "waiting" || kind === "check";
     case "standing":
-      return kind !== "peer";
+      return kind !== "peer" || waitsOnStanding(record);
     case "provider":
       return (
         record.phase === "waiting" &&
@@ -342,6 +346,8 @@ const isDue = (record: MessageRecord, move: MessageMove): boolean => {
       );
     case "conversations": {
       if (record.phase === "sent") return move.conversations.includes(record.sentTo);
+      // Each look at it asks HQ, and a commit moves nothing it waits for.
+      if (waitsOnStanding(record)) return false;
       const place = record.place.target ?? record.waits?.place ?? undefined;
       return place === undefined
         ? move.conversations.length > 0

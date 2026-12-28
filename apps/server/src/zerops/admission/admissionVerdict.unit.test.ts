@@ -133,17 +133,24 @@ it("TA11: While HQ cannot say a starter's standing, the last standing heard for 
   expect(standingNow(undefined, unknownForJan.get(JAN), 60_000, holds)).toBe("no_access");
 });
 
-// witness: apps/server/src/zerops/admission/admissionVerdict.ts | return principal.kind === "crew" && signedByPrincipal(target); → return (principal.kind === "crew" || principal.kind === "standup") && signedByPrincipal(target);
-it("TA6: HQ's standing is asked only for a crew turn on a login its starter signed: a stand-up, a person's own session and a crew turn on a project token run whatever HQ says", () => {
+// witness: apps/server/src/zerops/admission/admissionVerdict.ts | return (principal.kind === "crew" || principal.kind === "mate") && signedByPrincipal(target); → return principal.kind !== "session" && signedByPrincipal(target);
+it("TA6: HQ's standing is asked only for a crew turn or a Mate's message on a login its person signed: a stand-up, a person's own session and a run on a project token go on whatever HQ says", () => {
   for (const [principal, target] of [
     [{ kind: "standup", startedBy: JAN }, signedAgent],
     [session(JAN), signedAgent],
     [crew, tokenAgent],
+    [{ kind: "mate", messageId: conflict.id, ownerUserId: JAN }, tokenAgent],
   ] as const) {
     expect(asksStanding(principal, target)).toBe(false);
-    expect(admissionVerdict({ ...janTurn, principal, target, standing: "no_access" })._tag).toBe(
-      "Admit",
-    );
+    expect(
+      admissionVerdict({
+        ...janTurn,
+        principal,
+        target,
+        standing: "no_access",
+        mateMessage: conflict,
+      })._tag,
+    ).toBe("Admit");
   }
 });
 
@@ -252,10 +259,12 @@ const answers = (
   message: MateMessage | undefined,
   targets: ReadonlyArray<AdmissionFacts["target"]>,
   organizationKeyOnly = false,
+  { standing }: Pick<AdmissionFacts, "standing"> = { standing: "may" },
 ) =>
   targets.map((target) => {
     const verdict = admissionVerdict({
       ...janTurn,
+      standing,
       principal: { kind: "mate", messageId: conflict.id, ownerUserId: JAN },
       target,
       organizationKeyOnly,
@@ -336,6 +345,30 @@ it("TA20: HQ's notice of a failed Preview build or failed checks runs on a login
     for (const target of [unlisted])
       expect(answers(message, [target])).toEqual(["wait for sign-in"]);
   }
+});
+
+// witness: apps/server/src/zerops/admission/admissionVerdict.ts | until: onStanding → until: false
+it("TA-MESSAGE-STANDING: A Mate's message on a login its owner signed runs only while HQ says the owner may run turns here: with HQ silent it waits for the standing, and with access lost a check ends and any other message waits for the standing; the project's token asks nobody, and a caller that does not ask changes nothing; breaks: a failed check or another Mate's ask starts a turn on a departed person's sign-in, or HQ's silence ends the message", () => {
+  for (const message of [peer, conflict, refusal, mergedChecks, comment, service]) {
+    for (const standing of ["no_access", "left", undefined] as const)
+      expect(answers(message, own, false, { standing })).toEqual(each(own, "wait for standing"));
+    expect(answers(message, own, false, { standing: "unasked" })).toEqual(each(own, "run"));
+    expect(answers(message, [tokenAgent], false, { standing: "left" })).toEqual(["run"]);
+  }
+  const check = checks(["github"]);
+  expect(answers(check, own, false, { standing: undefined })).toEqual(
+    each(own, "wait for standing"),
+  );
+  expect(answers(check, own, false, { standing: "left" })).toEqual(each(own, "end no-agent"));
+  // The engine sends a message refused at its door back to waiting rather than fail it.
+  expect(
+    admissionVerdict({
+      ...janTurn,
+      principal: { kind: "mate", messageId: peer.id, ownerUserId: JAN },
+      standing: "left",
+      mateMessage: peer,
+    }),
+  ).toMatchObject({ _tag: "Refuse", kind: "access-lost", forNow: true });
 });
 
 // witness: apps/server/src/zerops/admission/admissionVerdict.ts | return absent ? "refused" : "unknown"; → return "unknown";

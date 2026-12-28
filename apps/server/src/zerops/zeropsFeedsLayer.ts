@@ -304,6 +304,7 @@ const ZeropsHqLinkLive = Layer.unwrap(
       Layer.provide(ZeropsAgentAuthLive),
       Layer.provide(ZeropsLoginsLive),
       Layer.provide(ZeropsProjectSignersModule.layer),
+      Layer.provide(ZeropsSignerStandingModule.layer),
     ),
   ),
   Layer.provide(MateEngineLive),

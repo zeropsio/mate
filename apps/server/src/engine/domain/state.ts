@@ -53,7 +53,7 @@ export const KEPT_ENDED_RUNS = 16;
  * nothing here; a change of meaning alone writes a new word. A word, never a counter: two changes in
  * flight write different words and meet as a conflict.
  */
-export const STATE_EPOCH = "retry-keeps-refused-aim";
+export const STATE_EPOCH = "queued-run-asks-again";
 
 /** A file of the Mate's designs a run's agent changed, and what became of it over the run. */
 export interface RunDrawn {

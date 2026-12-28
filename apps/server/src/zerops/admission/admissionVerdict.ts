@@ -54,8 +54,11 @@ export interface AdmissionFacts {
   readonly target: AdmissionTarget;
   /** Only the organization's API key may run: an automated Mate, or a task's run anywhere. */
   readonly organizationKeyOnly: boolean;
-  /** HQ's standing of a crew turn's starter; read only where `asksStanding` holds; `undefined`: HQ could not say. */
-  readonly standing: SignerStanding | undefined;
+  /**
+   * HQ's standing of the person whose sign-in the run would spend, read only where `asksStanding`
+   * holds. `undefined`: HQ could not say. `unasked`: this caller starts nothing, so it did not ask.
+   */
+  readonly standing: SignerStanding | "unasked" | undefined;
   /** The message the Mate took from HQ, read by id for a message run; none once its end was acknowledged. */
   readonly mateMessage?: MateMessage | undefined;
 }
@@ -73,8 +76,9 @@ type AdmissionRefusalKind =
  *
  * - `sign-in`: a login, its signer or HQ's map of signers moves.
  * - `provider`: the conversation's instance, not live now, has its snapshot.
+ * - `standing`: HQ says whether the owner may run turns here; the message is looked at again each minute.
  */
-export type AdmissionWait = "sign-in" | "provider";
+export type AdmissionWait = "sign-in" | "provider" | "standing";
 
 /** What admission answers a message: run it, keep it taken until the named event, or end it. */
 export type MessageAnswer =
@@ -304,15 +308,15 @@ function signedByPrincipal(target: AdmissionTarget): boolean {
 }
 
 /**
- * The gate is read first because a crew turn asks HQ about its starter only on a login they
- * signed. A login nobody signed asks nobody. HQ ends a person's own session when their standing
- * changes. A stand-up is the person's own act of adding the Mate, so it needs no second check.
+ * The gate is read first because a crew turn or a Mate's message asks HQ about its person only on a
+ * login they signed. A login nobody signed asks nobody. HQ ends a person's own session when their
+ * standing changes. A stand-up is the person's own act of adding the Mate, so it needs no second check.
  */
 export function asksStanding(
   principal: TurnPrincipal,
   target: AdmissionTarget,
-): principal is Extract<TurnPrincipal, { readonly kind: "crew" }> {
-  return principal.kind === "crew" && signedByPrincipal(target);
+): principal is Extract<TurnPrincipal, { readonly kind: "crew" | "mate" }> {
+  return (principal.kind === "crew" || principal.kind === "mate") && signedByPrincipal(target);
 }
 
 /** What admits any turn on its login: its starter's standing, the organization's key, its sign-in. */
@@ -322,7 +326,7 @@ function turnVerdict({
   standing,
   organizationKeyOnly,
 }: AdmissionFacts): AdmissionVerdict {
-  // Only `may` lets a crew turn spend its starter's sign-in. Silence leaves standing undetermined.
+  // Only `may` lets a run spend the sign-in of a person who is away. Silence leaves standing undetermined.
   if (asksStanding(principal, target)) {
     switch (standing) {
       case undefined:
@@ -335,6 +339,7 @@ function turnVerdict({
           message: "Whoever started this work no longer has access to this project.",
         };
       case "may":
+      case "unasked":
         break;
     }
   }
@@ -415,6 +420,8 @@ export function admissionVerdict(facts: AdmissionFacts): AdmissionVerdict {
   if (facts.principal.kind !== "mate") return turn;
   const kind = MESSAGES[messageClass(facts.mateMessage)][messageSignIn(facts, turn)];
   if (kind === "run") return turn;
+  const onStanding =
+    turn._tag === "Undetermined" || (turn._tag === "Refuse" && turn.kind === "access-lost");
   const refused =
     turn._tag === "Admit"
       ? ({
@@ -423,7 +430,9 @@ export function admissionVerdict(facts: AdmissionFacts): AdmissionVerdict {
           message: MATE_MESSAGE_NEEDS_LOGIN,
           forNow: true,
         } as const)
-      : turn;
+      : turn._tag === "Refuse" && onStanding
+        ? ({ ...turn, forNow: true } as const)
+        : turn;
   return {
     ...refused,
     answer:
@@ -431,8 +440,9 @@ export function admissionVerdict(facts: AdmissionFacts): AdmissionVerdict {
         ? { kind, reason: "no-agent" }
         : {
             kind,
-            until:
-              facts.target.kind === "none" && facts.target.driver === undefined
+            until: onStanding
+              ? "standing"
+              : facts.target.kind === "none" && facts.target.driver === undefined
                 ? "provider"
                 : "sign-in",
             reason: refused.message,

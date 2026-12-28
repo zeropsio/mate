@@ -21,7 +21,10 @@ import { ZeropsSignerStanding } from "./ZeropsSignerStanding.ts";
 import { make } from "./ZeropsTurnAdmission.ts";
 
 /** The door on a login its owner signed in, with HQ's answer about the notice's change. */
-const doorOver = (answer: () => Response) =>
+const doorOver = (
+  answer: () => Response,
+  standing: ZeropsSignerStanding["Service"]["standing"] = () => Effect.succeed("may"),
+) =>
   make.pipe(
     Effect.provideService(
       HttpClient.HttpClient,
@@ -47,7 +50,7 @@ const doorOver = (answer: () => Response) =>
     } as never),
     Effect.provideService(ZeropsAutomation, { automated: Effect.succeed(false) } as never),
     Effect.provideService(ZeropsAgentAuth, {} as never),
-    Effect.provideService(ZeropsSignerStanding, {} as never),
+    Effect.provideService(ZeropsSignerStanding, { standing } as never),
     Effect.provideService(ProviderInstances, {} as never),
   );
 
@@ -96,5 +99,53 @@ it.effect(
       expect(yield* start(() => new Response(null, { status: 503 }))).toEqual(held);
       // Its own work carried on past a limit is not asked again.
       expect(yield* start(says(drafted), false)).toBe("starts");
+    }).pipe(Effect.provide(sqliteWithEngineTables)),
+);
+
+// witness: apps/server/src/zerops/ZeropsTurnAdmission.ts | principal.kind === "crew" || opens === true → principal.kind === "crew"
+it.effect(
+  "RH-MESSAGE-STANDING: A Mate's message asks HQ whether its owner may run turns here as its run opens, and is refused for now without a yes; its run carried on later, and a caller with its own answer, ask nothing; breaks: a message queued behind other work starts on the sign-in of somebody removed meanwhile",
+  () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      yield* sql`
+        INSERT INTO engine_work_message (message_id, message_json)
+        VALUES (${clash.id}, ${JSON.stringify(clash)})
+      `;
+      const asked: Array<string> = [];
+      const start = (says: "may" | "left" | undefined, input: object) =>
+        Effect.gen(function* () {
+          const door = yield* doorOver(
+            () => Response.json({ change: clashing }),
+            (userId) =>
+              Effect.sync(() => {
+                asked.push(userId);
+                return says;
+              }),
+          );
+          const outcome = yield* door
+            .admitRun({
+              instanceId: "work",
+              principal: {
+                kind: "mate",
+                messageId: clash.id,
+                ownerUserId: ZeropsUserId.make("u-ana"),
+              },
+              ...input,
+            })
+            .pipe(
+              Effect.match({
+                onFailure: (refusal) => (refusal.undetermined ? "undetermined" : refusal.forNow),
+                onSuccess: () => "starts",
+              }),
+            );
+          return [outcome, asked.splice(0)];
+        });
+      expect(yield* start("may", { opens: true })).toEqual(["starts", ["u-ana"]]);
+      expect(yield* start("left", { opens: true })).toEqual([true, ["u-ana"]]);
+      expect(yield* start(undefined, { opens: true })).toEqual(["undetermined", ["u-ana"]]);
+      expect(yield* start("left", { opens: false })).toEqual(["starts", []]);
+      const own = { standing: () => Effect.succeed("left") };
+      expect(yield* start("may", own)).toEqual([true, []]);
     }).pipe(Effect.provide(sqliteWithEngineTables)),
 );

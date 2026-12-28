@@ -994,7 +994,8 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
               const refused = [...(run.refused ?? []), ...(answer?.refused ?? [])];
               return {
                 ...rest,
-                prepare: "done",
+                // Back in the queue, it is asked again when its turn comes.
+                prepare: run.state === "queued" ? "none" : "done",
                 ...(answer?.where === undefined ? {} : { where: answer.where }),
                 ...(refused.length === 0 ? {} : { refused }),
               };

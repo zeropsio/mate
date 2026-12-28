@@ -117,6 +117,7 @@ import { ZeropsLogins } from "../ZeropsLogins.ts";
 import { ZeropsMateOwner } from "../ZeropsMateOwner.ts";
 import { ZeropsMateState } from "../ZeropsMateState.ts";
 import { ZeropsProjectSigners } from "../ZeropsProjectSigners.ts";
+import { type SignerStanding, ZeropsSignerStanding } from "../ZeropsSignerStanding.ts";
 import { ZeropsStandUpReceipt } from "../ZeropsStandUpReceipt.ts";
 import { ZeropsTurnAdmission } from "../ZeropsTurnAdmission.ts";
 import {
@@ -131,6 +132,7 @@ import {
   type MessageRecord,
   type MessageWait,
   sameWait,
+  waitsOnStanding,
   type StirMove,
   type WorkCommand,
 } from "./messageLifecycle.ts";
@@ -236,7 +238,7 @@ const TAKEN_BACK_WAIT_MS = 24 * 60 * 60_000;
 
 /**
  * How often what only HQ moves is looked at again: a notice waiting for its standing, as no message tells a clash
- * judged anew, and a comment's reply HQ has not taken.
+ * judged anew, a message waiting for its owner's standing, and a comment's reply HQ has not taken.
  */
 const HQ_LOOK_AGAIN_MS = 60_000;
 
@@ -250,8 +252,8 @@ const ANSWERS_MATES_READ_MS = 1_000;
 
 /**
  * What a message waits on before it is sent: admission, the stand-up's wait (its end), or HQ's
- * standing of a change's notice (asked again at the next merge or change's end HQ delivers, and
- * at each welcome of the link).
+ * standing of a change's notice or of its owner (asked again at the next merge or change's end HQ
+ * delivers, at each welcome of the link, and each minute).
  */
 const principalOf = (id: string, ownerUserId: string): Principal => ({
   kind: "mate",
@@ -262,6 +264,10 @@ const principalOf = (id: string, ownerUserId: string): Principal => ({
 type MessageRun = NonNullable<Effect.Success<ReturnType<MateEngine["Service"]["runOf"]>>>;
 /** Asks admission for a message on an instance. */
 type AskAdmission = (instanceId: string) => Effect.Effect<MessageAnswer>;
+/** How an ask learns the owner's standing: from HQ, from the last answer heard, or not at all. */
+type ReadStanding = NonNullable<
+  Parameters<ZeropsTurnAdmission["Service"]["admitRun"]>[0]["standing"]
+>;
 /** What HQ's standing leaves of a message: a run, a wait, or the item of a settled change notice. */
 type ReadNoticeDelivery = (
   message: MateMessage | MateMessageItem,
@@ -348,6 +354,7 @@ export const makeMessageWork = Effect.gen(function* () {
   const owner = yield* ZeropsMateOwner;
   const automation = yield* ZeropsAutomation;
   const admission = yield* ZeropsTurnAdmission;
+  const signerStanding = yield* ZeropsSignerStanding;
   const signers = yield* ZeropsProjectSigners;
   const agentLogin = yield* ZeropsAgentLogin;
   const agentAuth = yield* ZeropsAgentAuth;
@@ -360,6 +367,10 @@ export const makeMessageWork = Effect.gen(function* () {
   const readNoticeChange = yield* makeNoticeChangeRead;
   const postCommentReply = yield* makeCommentReplyPost;
   const hqState = yield* ZeropsMateState;
+  const unasked: ReadStanding = () => Effect.succeed("unasked");
+  /** What decides a message already sent and the report to HQ: neither asks HQ, and nothing heard refuses nothing. */
+  const lastHeard: ReadStanding = (userId) =>
+    Effect.map(signerStanding.last(userId), (said) => said ?? "unasked");
   let linkUp = Effect.succeed(false);
   /** Asks for the notices conversations broke off on to be read again; asks while one waits are one. */
   const brokenAsks = yield* Queue.sliding<void>(1);
@@ -679,7 +690,7 @@ export const makeMessageWork = Effect.gen(function* () {
               ? "zerops mate messages: a message waits for the stand-up"
               : on === "provider"
                 ? "zerops mate messages: a message waits for its provider snapshot"
-                : "zerops mate messages: a change's notice waits for HQ standing",
+                : "zerops mate messages: a message waits for HQ's word",
           { reason },
         );
     });
@@ -691,6 +702,7 @@ export const makeMessageWork = Effect.gen(function* () {
     message: MateMessage,
     ownerUserId: string,
     ask: AskAdmission,
+    askHq: AskAdmission,
   ) =>
     Effect.gen(function* () {
       if (yield* waitedOut(record)) return yield* settle(id, record, "declined");
@@ -746,6 +758,12 @@ export const makeMessageWork = Effect.gen(function* () {
             );
           given = chosen.agent;
         }
+        // Only a message about to be sent asks HQ whether its owner may still run turns here.
+        const instance = (given ?? view?.agent)?.instanceId;
+        const said = instance === undefined ? answer : yield* askHq(instance);
+        if (said.kind === "end")
+          return yield* settle(id, record, "not-admitted", null, said.reason);
+        if (said.kind === "wait") return yield* sayWait(id, record, said.until, said.reason, found);
       } else if (found.place === undefined && !(yield* standUp.settled)) {
         return yield* sayWait(
           id,
@@ -1008,7 +1026,7 @@ export const makeMessageWork = Effect.gen(function* () {
   /**
    * Looks at what a move reached, each open message once: a waiting one is started, a sent one
    * followed, one nobody may run any more declined. Admission is asked once per login and message
-   * in a look.
+   * in a look, and HQ once per owner for the messages it would send.
    */
   const work = (move: Look) =>
     Effect.gen(function* () {
@@ -1031,14 +1049,24 @@ export const makeMessageWork = Effect.gen(function* () {
       const automated = yield* automation.automated;
       const now = yield* owner.owner;
       const answers = new Map<string, MessageAnswer>();
-      const asked = (instanceId: string, messageId: string, ownerUserId: string) => {
-        const key = `${instanceId}\n${messageId}`;
-        const known = answers.get(key);
-        if (known !== undefined) return Effect.succeed(known);
-        return admission
+      const hqSays = new Map<string, SignerStanding | undefined>();
+      const askHq: ReadStanding = (userId) =>
+        hqSays.has(userId)
+          ? Effect.succeed(hqSays.get(userId))
+          : Effect.tap(signerStanding.standing(userId), (said) =>
+              Effect.sync(() => hqSays.set(userId, said)),
+            );
+      const admit = (
+        instanceId: string,
+        messageId: string,
+        ownerUserId: string,
+        standing: ReadStanding,
+      ) =>
+        admission
           .admitRun({
             instanceId,
             principal: { kind: "mate", messageId, ownerUserId: ZeropsUserId.make(ownerUserId) },
+            standing,
           })
           .pipe(
             Effect.as<MessageAnswer>({ kind: "run" }),
@@ -1048,19 +1076,40 @@ export const makeMessageWork = Effect.gen(function* () {
                   refusal.answer ?? { kind: "wait", until: "sign-in", reason: refusal.message },
                 ),
             }),
-            Effect.tap((answer) => Effect.sync(() => answers.set(key, answer))),
           );
+      const asked = (
+        instanceId: string,
+        messageId: string,
+        ownerUserId: string,
+        standing: ReadStanding,
+      ) => {
+        const key = `${instanceId}\n${messageId}`;
+        const known = answers.get(key);
+        return known !== undefined
+          ? Effect.succeed(known)
+          : Effect.tap(admit(instanceId, messageId, ownerUserId, standing), (answer) =>
+              Effect.sync(() => answers.set(key, answer)),
+            );
       };
       yield* Effect.forEach(
         open,
         ([id, record]) => {
           const ownerUserId = record.ownerUserId;
           if (automated || ownerUserId === null) return settle(id, record, "declined");
-          const ask: AskAdmission = (instanceId) => asked(instanceId, id, ownerUserId);
-          if (record.phase === "sent") return follow(id, record, record.sentTo, ownerUserId, ask);
+          if (record.phase === "sent")
+            return follow(id, record, record.sentTo, ownerUserId, (instanceId) =>
+              asked(instanceId, id, ownerUserId, lastHeard),
+            );
           // HQ names another owner while it waits: not theirs to run.
           if (now !== undefined && now !== ownerUserId) return settle(id, record, "declined");
-          return start(id, record, record.message, ownerUserId, ask);
+          return start(
+            id,
+            record,
+            record.message,
+            ownerUserId,
+            (instanceId) => asked(instanceId, id, ownerUserId, unasked),
+            (instanceId) => admit(instanceId, id, ownerUserId, askHq),
+          );
         },
         { discard: true },
       );
@@ -1155,7 +1204,7 @@ export const makeMessageWork = Effect.gen(function* () {
     Stream.map((state): Look => ({
       kind: "messages",
       ids: Object.entries(state.messages).flatMap(([id, record]) =>
-        (record.phase === "waiting" && record.waits?.on === "standing") ||
+        waitsOnStanding(record) ||
         (record.phase === "sent" && commentOf(record.message) !== undefined)
           ? [id]
           : [],
@@ -1218,6 +1267,7 @@ export const makeMessageWork = Effect.gen(function* () {
             messageId: UNSENT_ASK,
             ownerUserId: ZeropsUserId.make(ownerUserId),
           },
+          standing: lastHeard,
         })
         .pipe(
           Effect.as<MessageAnswer>({ kind: "run" }),

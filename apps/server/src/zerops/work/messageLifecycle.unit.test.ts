@@ -252,7 +252,7 @@ const takeOf = (message: MateMessage): WorkCommand => ({
   message,
   ownerUserId: "author",
 });
-const waitOn = (on: "sign-in" | "provider", instance: string | null): WorkCommand => ({
+const waitOn = (on: "sign-in" | "provider" | "standing", instance: string | null): WorkCommand => ({
   _tag: "WaitMessage",
   messageId: ask.id,
   on,
@@ -264,6 +264,7 @@ const records = {
   "waiting nowhere": after(take),
   "waiting in conv-a": after(take, waitOn("sign-in", null)),
   "waiting on p-1": after(take, waitOn("provider", "p-1")),
+  "waiting on standing": after(take, waitOn("standing", null)),
   "sent peer": after(take, send("conv-a")),
   "sent check": after(takeOf(notice({})), send("conv-a")),
   "sent conflict": after(takeOf(notice({ conflict: { version: 1 } })), send("conv-a")),
@@ -307,6 +308,15 @@ const due: Record<keyof typeof records, Record<keyof typeof moves, boolean>> = {
     "provider p-1": true,
     "provider p-2": false,
     "conv-a": true,
+    "conv-b": false,
+  },
+  "waiting on standing": {
+    all: true,
+    admission: true,
+    standing: true,
+    "provider p-1": false,
+    "provider p-2": false,
+    "conv-a": false,
     "conv-b": false,
   },
   "sent peer": {
@@ -439,7 +449,7 @@ describe("the work owner's message lifecycle", () => {
   });
 
   // witness: apps/server/src/zerops/work/messageLifecycle.ts | return record.phase === "waiting" || kind === "check"; → return record.phase === "waiting";
-  it("WM-DUE: Each open message comes due for the moves its table row names: every move of its owner, admission's for a waiting one or a sent check, its provider's snapshot for one waiting on it, HQ's standing for a change's notice (a conflict, a refusal, a failed check), a commit of the conversation it is sent to or waits in, of any while it waits nowhere; breaks: a sent check is not asked again when a login moves or HQ's standing moves, or a message is looked at for a conversation it does not hang on", () => {
+  it("WM-DUE: Each open message comes due for the moves its table row names: every move of its owner, admission's for a waiting one or a sent check, its provider's snapshot for one waiting on it, HQ's standing for a change's notice (a conflict, a refusal, a failed check) and for any message that waits on it, a commit of the conversation it is sent to or waits in, of any while it waits nowhere, of none while it waits on standing; breaks: HQ is asked at each commit while it is silent, or a sent check is not asked again when a login moves or HQ's standing moves, or a message is looked at for a conversation it does not hang on", () => {
     const met = Object.fromEntries(
       Object.entries(records).map(([name, state]) => [
         name,

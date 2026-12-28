@@ -23,8 +23,9 @@ import { snapshotOnlyReader, ZeropsMateKey } from "../ZeropsMateKey.ts";
 import { ZeropsMateOwner } from "../ZeropsMateOwner.ts";
 import { ZeropsMateState } from "../ZeropsMateState.ts";
 import { ZeropsProjectSigners } from "../ZeropsProjectSigners.ts";
+import { ZeropsSignerStanding } from "../ZeropsSignerStanding.ts";
 import { ZeropsStandUpReceipt } from "../ZeropsStandUpReceipt.ts";
-import { ZeropsTurnAdmission } from "../ZeropsTurnAdmission.ts";
+import { TurnRefused, ZeropsTurnAdmission } from "../ZeropsTurnAdmission.ts";
 import { makeMessageWork, toldOf } from "./MessageWork.ts";
 
 const message = (kind: "ask" | "answer" | "follow-up") =>
@@ -47,6 +48,7 @@ const workOn = (
   http: HttpClient.HttpClient,
   linked: unknown,
   admission: unknown = {},
+  standing: unknown = { last: () => Effect.succeed(undefined) },
 ) =>
   makeMessageWork.pipe(
     Effect.provideService(MateEngine, engine as never),
@@ -63,10 +65,14 @@ const workOn = (
     Effect.provideService(ZeropsMateOwner, { ...changes, owner: Effect.succeed(OWNER) } as never),
     Effect.provideService(ZeropsAutomation, { automated: Effect.succeed(false) } as never),
     Effect.provideService(ZeropsTurnAdmission, admission as never),
+    Effect.provideService(ZeropsSignerStanding, standing as never),
     Effect.provideService(ZeropsProjectSigners, changes as never),
     Effect.provideService(ZeropsAgentLogin, changes as never),
-    Effect.provideService(ZeropsAgentAuth, changes as never),
-    Effect.provideService(ZeropsLogins, changes as never),
+    Effect.provideService(ZeropsAgentAuth, {
+      ...changes,
+      latest: Effect.succeed({ agents: [{ agentId: "claude-code" }] }),
+    } as never),
+    Effect.provideService(ZeropsLogins, { ...changes, latest: Effect.succeed([]) } as never),
     Effect.provideService(ProviderInstances, { snapshots: Stream.never } as never),
     Effect.provideService(ProjectionSnapshotQuery, {
       getActiveProjectByWorkspaceRoot: () => Effect.succeed(Option.none()),
@@ -394,5 +400,110 @@ it.live(
       yield* work.standingChanged;
       yield* Deferred.await(sent).pipe(Effect.timeoutOption("3 seconds"));
       expect(steps.slice(2)).toEqual(["StirMessages", "Send"]);
+    }).pipe(Effect.scoped),
+);
+
+// witness: apps/server/src/zerops/work/MessageWork.ts | hqSays.has(userId) → hqSays.has("")
+it.live(
+  "WM-STANDING: The messages a look would send ask HQ about their owner once between them, wait on the standing while HQ is silent and are sent at a later look once it says yes; the report of whether this Mate answers others reads the last answer heard and asks nothing; breaks: a message starts on a departed person's sign-in, or HQ is asked at every message or report",
+  () =>
+    Effect.gen(function* () {
+      const steps: Array<string> = [];
+      let asks = 0;
+      let says: "may" | undefined;
+      let heard: "left" | undefined;
+      const looked = yield* Queue.unbounded<void>();
+      const due = yield* Queue.unbounded<unknown>();
+      const ids = ["m-1", "m-2"];
+      const taken = (id: string) => ({
+        phase: "waiting",
+        message: { ...message("ask"), id },
+        ownerUserId: OWNER,
+        takenAt: 0,
+        place: { target: "chat" },
+        attempt: 0,
+        waits: null,
+        held: null,
+      });
+      const messages = Object.fromEntries(ids.map((id) => [id, taken(id)]));
+      const door = {
+        state: () => Effect.succeed({ headSeq: 0, messages, followUps: {} }),
+        subscribe: () => Stream.fromQueue(due),
+        tell: ({ command }: { readonly command: { readonly _tag: string; on?: string } }) =>
+          Effect.gen(function* () {
+            steps.push([command._tag, command.on].filter(Boolean).join(" "));
+            yield* Queue.offer(looked, undefined);
+            return { _tag: "Accepted" };
+          }),
+      };
+      const view = {
+        queued: [],
+        lastEnded: null,
+        background: null,
+        activeRun: null,
+        agent: { instanceId: "work", profile: { kind: "chief" } },
+      };
+      const engine = {
+        owner: () => Option.some(door),
+        changes: Stream.never,
+        conversation: () => Effect.succeed(view),
+        conversations: Effect.succeed({ views: [], unread: [], complete: true }),
+        deliver: (_: string, command: { readonly _tag: string }) =>
+          Effect.sync(() => {
+            steps.push(command._tag);
+            return { _tag: "Accepted", runId: "run-1" };
+          }),
+      };
+      const http = HttpClient.make(() => Effect.die("nothing here asks HQ itself"));
+      // The door on a login the owner signed, which says what the standing it is given leaves.
+      const admission = {
+        admitRun: (input: { standing?: (userId: string) => Effect.Effect<unknown> }) =>
+          Effect.gen(function* () {
+            const standing = yield* input.standing?.(OWNER) ?? Effect.die("asked at the door");
+            if (standing === "may" || standing === "unasked") return;
+            return yield* new TurnRefused({
+              message: "No.",
+              answer: { kind: "wait", until: "standing", reason: "No." },
+            });
+          }),
+      };
+      const standing = {
+        standing: () =>
+          Effect.sync(() => {
+            asks += 1;
+            return says;
+          }),
+        last: () => Effect.sync(() => heard),
+      };
+      const work = yield* workOn(engine, http, undefined, admission, standing);
+      const look = Effect.gen(function* () {
+        asks = 0;
+        steps.length = 0;
+        yield* Queue.offer(due, { _tag: "MessagesDue", messageIds: ids });
+        yield* Queue.take(looked).pipe(
+          Effect.repeat({ times: 1 }),
+          Effect.timeoutOption("3 seconds"),
+        );
+        return { asks, steps: [...steps] };
+      });
+      // The look at what the Mate held as it started.
+      yield* Queue.take(looked).pipe(
+        Effect.repeat({ times: 1 }),
+        Effect.timeoutOption("3 seconds"),
+      );
+      expect(yield* look).toEqual({
+        asks: 1,
+        steps: ["WaitMessage standing", "WaitMessage standing"],
+      });
+      says = "may";
+      const sent = yield* look;
+      expect(sent.asks).toBe(1);
+      expect(sent.steps.filter((step) => step === "Send")).toHaveLength(2);
+
+      asks = 0;
+      expect(yield* work.answersMates).toBe(true);
+      heard = "left";
+      expect(yield* work.answersMates).toBe(false);
+      expect(asks).toBe(0);
     }).pipe(Effect.scoped),
 );

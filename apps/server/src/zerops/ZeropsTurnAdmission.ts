@@ -53,6 +53,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import * as ServerConfig from "../config.ts";
 import { ProviderInstances } from "../spi/providerInstances.ts";
 import {
+  type AdmissionFacts,
   type AdmissionTarget,
   type AdmissionVerdict,
   admissionVerdict,
@@ -94,8 +95,8 @@ import { takenMessageOf } from "./work/WorkOwner.ts";
  *   when the Mate took it. A personal sign-in must belong to that owner; which
  *   message runs on which sign-in is `admissionVerdict`'s table.
  *
- * `crew` has no session HQ would end: on a login its person signed, it is
- * admitted only while HQ says that person may still run turns here (X3); on a
+ * `crew` and `mate` have no session HQ would end: on a login their person signed,
+ * a run starts only while HQ says that person may still run turns here (X3); on a
  * login nobody signed it runs while its project exists. `standup` asks HQ
  * nothing: adding the Mate is its person's own act, moments before, and adding
  * a Mate sets it up with no condition of its own.
@@ -192,11 +193,15 @@ export class ZeropsTurnAdmission extends Context.Service<
      * Fails with the refusal when `principal` may not start a run on
      * `instanceId` (D6): the Mate engine's admission, which names its instance. A run that
      * `opens` HQ's notice of a change starts only while HQ still asks it of this Mate.
+     *
+     * HQ is asked for the person's standing by a crew turn and by a Mate's message whose run
+     * `opens`. A caller that passes `standing` answers it instead.
      */
     readonly admitRun: (input: {
       readonly instanceId: string;
       readonly principal: TurnPrincipal;
       readonly opens?: boolean;
+      readonly standing?: (userId: ZeropsUserId) => Effect.Effect<AdmissionFacts["standing"]>;
     }) => Effect.Effect<void, TurnRefused>;
     readonly admitOperator: (input: {
       readonly instanceIds: ReadonlyArray<string>;
@@ -328,12 +333,15 @@ export const make = Effect.gen(function* () {
     instanceId,
     principal,
     opens,
+    standing: standingFrom = principal.kind === "crew" || opens === true
+      ? signerStanding.standing
+      : () => Effect.succeed("unasked" as const),
   }) {
     if (!isZeropsEnvironment(config)) return;
     yield* untilNotOnlyHanded(mateKey);
     const target = yield* targetOf(instanceId, principal);
     const standing = asksStanding(principal, target)
-      ? yield* signerStanding.standing(principal.startedBy)
+      ? yield* standingFrom(principal.kind === "crew" ? principal.startedBy : principal.ownerUserId)
       : undefined;
     const organizationKeyOnly = principal.kind === "task" || (yield* automation.automated);
     // The message a Mate's run works, as the work owner holds it; unreadable, the door cannot say now.

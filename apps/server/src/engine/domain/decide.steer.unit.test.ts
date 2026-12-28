@@ -14,6 +14,7 @@ import {
   opened,
   play,
   prepared,
+  admittedAgain,
   r,
   running,
   send,
@@ -184,15 +185,34 @@ it("ED102: A turn the agent starts itself joins the run whose finished work it t
 });
 
 // witness: apps/server/src/engine/domain/decide.signals.ts | if (active?.state === "admitted") { → if (active?.state === "sending") {
-it("ED103: A turn the agent starts itself while a run is prepared requeues that run, which is sent when the agent's own turn ends", () => {
+it("ED103: A turn the agent starts itself while a run is prepared requeues that run, which is asked about again and sent when the agent's own turn ends", () => {
   // A driver that takes no message into a running turn: the message waits for the agent's turn.
   const own = signal({ kind: "turn-started", turn: BG, origin: "self", providerTurnId: "bg" });
   const scene = play([...running, turnEnded, send("next"), own]);
   expect(scene.state.queue).toEqual([r(2)]);
   expect(scene.state.runs[r(3)]).toMatchObject({ state: "running", joins: r(1) });
-  const after = play([...running, turnEnded, send("next"), own, prepared(2), bgEnded()]);
+  const asked = play([...running, turnEnded, send("next"), own, prepared(2), bgEnded()]);
+  expect(asked.state.runs[r(2)]?.state).toBe("admitted");
+  expect(asked.effects.map((effect) => effect.kind)).toEqual(["run.prepare"]);
+  const after = play([
+    ...running,
+    turnEnded,
+    send("next"),
+    own,
+    prepared(2),
+    bgEnded(),
+    admittedAgain(2),
+  ]);
   expect(after.state.runs[r(2)]?.state).toBe("sending");
   expect(after.effects.map((effect) => effect.kind)).toEqual(["provider.send"]);
+});
+
+// witness: apps/server/src/engine/domain/evolve.ts | prepare: run.state === "queued" ? "none" : "done", → prepare: "done",
+it("ED-REFUSEDQUEUED: A run refused while the agent's own turn holds it in the queue is asked about again before it is sent; breaks: it reaches the agent once that turn ends, on a sign-in it was refused", () => {
+  const own = signal({ kind: "turn-started", turn: BG, origin: "self", providerTurnId: "bg" });
+  const refused = settled(r(2), "run.prepare", { kind: "failed", reason: "No.", refused: true });
+  const after = play([...running, turnEnded, send("next"), own, refused, bgEnded()]);
+  expect(after.effects.map((effect) => effect.kind)).toEqual(["run.prepare"]);
 });
 
 // witness: apps/server/src/engine/domain/decide.ownTurns.ts | return first.personBody?.delivery.state === "queued" ? first : undefined; → return first.personBody?.delivery.state === "steered" ? first : undefined;
@@ -267,7 +287,7 @@ it("ED152: A taken task's brief never goes into a turn under way: it waits for a
   expect(own.state.queue).toEqual([r(2)]);
   expect(own.state.runs[r(3)]).toMatchObject({ state: "running", trigger: { cause: "self" } });
   expect(own.effects.map((effect) => effect.kind)).not.toContain("provider.steer");
-  const after = play([...idle, brief, selfTurn(), prepared(2), bgEnded()]);
+  const after = play([...idle, brief, selfTurn(), prepared(2), bgEnded(), admittedAgain(2)]);
   expect(after.state.runs[r(2)]?.state).toBe("sending");
   expect(after.effects.map((effect) => effect.kind)).toEqual(["provider.send"]);
 
