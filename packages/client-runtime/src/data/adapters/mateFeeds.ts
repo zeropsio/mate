@@ -6,6 +6,7 @@ import {
   EnvironmentScopeRequiredError,
   EnvironmentOperationForbiddenError,
   WS_METHODS,
+  type DesignList,
   type EnvironmentId,
   type ThreadId,
   type TerminalSummary,
@@ -39,6 +40,7 @@ import { streamOf, type Row } from "../reducer.ts";
 import type { AccountStore } from "../store.ts";
 import type { StreamEvent, StreamFault } from "../streamMachine.ts";
 import { superviseLink } from "../supervisor.ts";
+import { withListEvent } from "@t3tools/shared/design/list";
 import { failureWords } from "@t3tools/shared/failureWords";
 const isHttpAuthInvalid = Schema.is(EnvironmentAuthInvalidError);
 const isHttpDenied = Schema.is(
@@ -299,7 +301,21 @@ export function makeMateFeedWire(
                       );
                       break;
                     case "mateDesigns":
-                      values = client[WS_METHODS.subscribeDesigns]({});
+                      values = Stream.suspend(() => {
+                        let list: DesignList | null = null;
+                        return client[WS_METHODS.subscribeDesignList]({}).pipe(
+                          Stream.mapEffect((event) => {
+                            list = withListEvent(list, event);
+                            return list === null
+                              ? Effect.fail<StreamFault>({
+                                  outcome: "definitive-refusal",
+                                  code: "malformed",
+                                  message: "The design list changed before it was told whole.",
+                                })
+                              : Effect.succeed(list);
+                          }),
+                        );
+                      });
                       break;
                     case "mateTerminal":
                       values = Stream.suspend(() => {
