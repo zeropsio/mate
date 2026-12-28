@@ -2506,8 +2506,8 @@ export function useWordsKept(people: ReadonlyArray<RoomPerson>, room: DesignRoom
       const offered = state.taken === before.taken ? [] : state.taken;
       for (const { who, met, deleted, broughtBack, backable, ...change } of offered) {
         const { file } = change;
-        const by =
-          who.length > 0 ? names(who.map(seatOf)) : (lastAt.current.get(file) ?? "Someone");
+        // Named only by the hands the Mate names; never by who last looked at the page.
+        const by = who.length > 0 ? names(who.map(seatOf)) : "Someone";
         // The person themself through another Mate is "you", with that Mate's name.
         const me = who.find((one) => one.kind === "person" && one.id === state.personId);
         const self =
