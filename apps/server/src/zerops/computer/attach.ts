@@ -14,7 +14,7 @@ import type * as NodeStream from "node:stream";
 import { isComputerKey } from "@t3tools/shared/computerKey";
 
 import { askJson, endComputer, sendAway } from "./client.ts";
-import { decidedKeys, decidedOn, endYesOf, isLetIn } from "./entry.ts";
+import { decidedKeys, decidedOn, endKey, endYesOf, isLetIn } from "./entry.ts";
 import {
   type ComputerPaths,
   type ComputerRecord,
@@ -102,6 +102,15 @@ export const admit = (
 /** Whether this computer's connection was ended here, which is kept beside the records. */
 export const wasEnded = (paths: ComputerPaths, id: string): boolean =>
   NodeFS.existsSync(paths.ended(id));
+
+/** Whether the person took this computer away after they let its key in: the later word holds. */
+export const endedSince = (paths: ComputerPaths, id: string, at: number): boolean => {
+  try {
+    return NodeFS.statSync(paths.ended(id)).mtimeMs > at;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code !== "ENOENT";
+  }
+};
 
 export const writeComputerRecord = (paths: ComputerPaths, record: ComputerRecord) => {
   const file = paths.record(record.id);
@@ -201,6 +210,11 @@ export const attach = async (
   // Only a key somebody took back sends it away for good.
   if (yes === "ended") endComputer(paths, hello.id);
   if (own !== undefined && !isLetIn(yes)) return leave();
+  if (own !== undefined && isLetIn(yes) && endedSince(paths, hello.id, yes.at)) {
+    // It was away then, and nobody could know that the key let in just before is its own.
+    endKey(paths, own);
+    return leave();
+  }
   // Before the record is there: from then on an end is a new one.
   if (hello.claim) NodeFS.rmSync(paths.ended(hello.id), { force: true });
   const record = arrived(hello, computer, before, isLetIn(yes) ? yes.person : claimedFor, entry);

@@ -4,10 +4,10 @@
  * Windows PC and a Linux machine. It comes from our own address, and so does its next version
  * (`update.ts`); one connected before levels gets its first such one from its Mate (`PUT /program`).
  *
- * `connect <project> <host> <level> <who> <address>/<word>` asks the person for what the line they pasted
- * allows, has their Mate let this computer into the project's network, puts it in place and starts it (`setup <settings>` is the same as an older Mate sends it, asking
- * nothing); `run <root>` is it, or on a Mac what keeps one
- * for each project (`keeper.ts`); `supervise <root>` keeps it running where the system does not;
+ * `connect <project> <host> <level> <who> <address>/<word>` has their Mate let this computer into the
+ * project's network, asks the person last for what the line allows, and then puts it in place and starts
+ * it (`setup <settings>` is the same as an older Mate sends it, asking nothing); `run <root>` is it, or
+ * on a Mac what keeps one for each project (`keeper.ts`); `supervise <root>` keeps it running where the system does not;
  * `files <folder> <reach>` is its hand in the Mate's folder; `check` says that this file starts, and
  * `ready <root>` that it has all it needs to take over there.
  *
@@ -57,7 +57,6 @@ import {
   chosenBy,
   type Connecting,
   keyOf,
-  lastWord,
   pressedReturn,
   questionFor,
   readConnecting,
@@ -114,12 +113,11 @@ import {
 import {
   type AskedAs,
   askOnce,
-  hasWay,
   heldBack,
-  KNOWS_WAY,
   LET_IN_AGAIN,
   makeWay,
   mateAddress,
+  stillLetIn,
   waitForWay,
 } from "./way.ts";
 import { streamWindow } from "./window.ts";
@@ -592,7 +590,7 @@ const run = async (root: string): Promise<void> => {
     keyGone = said.answer === "unknown";
     if (keyGone) away = LET_IN_AGAIN;
     // The project's end of it may have moved.
-    if (said.answer === "way") await way.take(said.way, { mate });
+    if (said.answer === "way") way.take(said.way, mate);
     return said.answer === "forgotten";
   };
   let lookedAt = 0;
@@ -631,7 +629,6 @@ const run = async (root: string): Promise<void> => {
     // First: what the disk leaves of this folder may not hold a yes.
     allowed.set(false);
     level.lower();
-    tryWrite(() => lastWord(root));
     const service = serviceOf(root, settings.project);
     NodeFS.rmSync(place.temp, { recursive: true, force: true });
     NodeFS.rmSync(settingsFile(root), { force: true });
@@ -725,12 +722,13 @@ const run = async (root: string): Promise<void> => {
     if (route === "PUT /way") {
       const given = await readJson<{ way: Way; mate?: string }>(stream);
       const mate = mateAddress(given.mate);
-      if (!(await way.take(given.way, { mate, over: settings.host }))) {
+      if (!(await way.tries(given.way, settings.host))) {
         return answer(stream, {
           refused:
             "This computer could not reach the Mate that way, so it stays connected as before.",
         });
       }
+      way.take(given.way, mate);
       moved = true;
       changed();
       return answer(stream, {});
@@ -738,7 +736,6 @@ const run = async (root: string): Promise<void> => {
     if (route === "POST /stop") return answer(stream, await stopAll());
     if (route === "POST /files-only") {
       level.lower();
-      tryWrite(() => lastWord(root));
       endHand();
       void apps?.setAllowed(false);
       changed();
@@ -919,59 +916,41 @@ const supervise = async (root: string): Promise<void> => {
 };
 
 const SETUP_WAIT_MS = 45_000;
+const GONE_WORDS =
+  "In Mate this computer was taken away meanwhile, so it is not connected. To connect it, copy a new line from Your computers in Mate.";
+const workspaceOf = (project: string): string =>
+  NodePath.join(NodeOS.homedir(), "ZeropsMate", project);
 
 const linkOf = (root: string): { state: string; words: string } | undefined =>
   NodeFS.existsSync(linkFile(root))
     ? JSON.parse(NodeFS.readFileSync(linkFile(root), "utf8"))
     : undefined;
 
-/**
- * Whether what the Mate runs here ends with this line, since only a new start brings what it asks for. One
- * that needs none is left at its work, and finds the Mate itself.
- */
-const endsWork = (
-  root: string,
-  { host, chosen, byWay }: { host: string; chosen: Chosen | undefined; byWay: boolean },
-): boolean => {
-  if (!programRuns(root) || !anyRuns(NodePath.join(root, "runs"))) return false;
-  if (chosen !== undefined || !NodeFS.existsSync(settingsFile(root))) return true;
-  if (readSettings(root).host !== host) return true;
-  const link = linkOf(root)?.state;
-  // Another computer has its place at the Mate: only a new start claims it back.
-  if (link === "elsewhere") return true;
-  // Away, and its program is from before the way that brings it back.
-  return byWay && link !== "connected" && !programIn(root).includes(KNOWS_WAY);
-};
-const programIn = (root: string): string => {
-  try {
-    return NodeFS.readFileSync(NodePath.join(root, "program.mjs"), "utf8");
-  } catch {
-    return "";
-  }
-};
+const worksNow = (root: string): boolean =>
+  programRuns(root) && anyRuns(NodePath.join(root, "runs"));
+
+/** Whether the program there has its place at this very Mate; only a new start claims back one another computer has. */
+const hasPlace = (root: string, host: string): boolean =>
+  NodeFS.existsSync(settingsFile(root)) &&
+  readSettings(root).host === host &&
+  linkOf(root)?.state !== "elsewhere";
 
 /**
- * Puts the settings in place, starts the program and waits until the Mate has this computer. One left at
- * its work takes a new PATH once that ends. `still` ends a line that may write no more.
+ * Puts the settings in place, starts the program and waits until the Mate has this computer. One at its
+ * work that `stays` is left at it, and takes a new PATH once that ends.
  */
 const setUp = async (
   root: string,
   given: Pick<Settings, "project" | "host" | "through" | "levels" | "from" | "who">,
-  chosen?: Chosen,
-  still: () => void = () => {},
+  { stays, chosen }: { readonly stays: boolean; readonly chosen?: Chosen | undefined },
 ): Promise<void> => {
   const program = NodePath.join(root, "program.mjs");
   const set = () => (NodeFS.existsSync(settingsFile(root)) ? readSettings(root) : undefined);
   const before = set();
-  const workspace = NodePath.join(NodeOS.homedir(), "ZeropsMate", given.project);
-  const working =
-    before !== undefined &&
-    programRuns(root) &&
-    anyRuns(NodePath.join(root, "runs")) &&
-    !endsWork(root, { host: given.host, chosen, byWay: hasWay(root) });
+  const workspace = workspaceOf(given.project);
+  const working = before !== undefined && stays && worksNow(root);
   const path = NodeProcess.env["PATH"] ?? NodeProcess.env["Path"] ?? "";
   let kept = true;
-  still();
   // Read again right where it is written: the program goes on meanwhile and keeps what the person switches off.
   if (working) {
     if (before.path !== path) writeSettings(root, { ...before, ...set(), path });
@@ -981,12 +960,9 @@ const setUp = async (
     NodeFS.mkdirSync(workspace, { recursive: true });
     if (program !== PROGRAM) {
       NodeFS.copyFileSync(PROGRAM, `${program}.new`);
-      still();
       NodeFS.renameSync(`${program}.new`, program);
     }
-    still();
     if (chosen !== undefined) leaveChosen(root, chosen);
-    still();
     writeSettings(root, {
       ...set(),
       ...given,
@@ -1000,6 +976,7 @@ const setUp = async (
   }
   for (const since = Date.now(); Date.now() - since < SETUP_WAIT_MS;) {
     await new Promise((resolve) => setTimeout(resolve, 300));
+    if (set() === undefined) return end(GONE_WORDS);
     const link = linkOf(root);
     if (link?.state !== "connected") continue;
     console.log(`\nConnected. The ${APP_NAME} is running.`);
@@ -1048,36 +1025,44 @@ const allowedNow = (root: string, workspace: string, chosen: Chosen | undefined)
     : `Your Mate works in ${workspace}, with this computer's programs and graphics card. That's where it works, not a lock on your other files.`;
 };
 
-const end = (words: string): never => {
+const end = (words: string, code = 1): never => {
   console.error(`\n${words}`);
-  NodeProcess.exit(1);
+  NodeProcess.exit(code);
 };
 
-/** Has the Mate let this computer into the project's network, or ends with why not and nothing changed. */
-const getWay = async (
+/**
+ * Waits until the Mate has let this computer into the project's network, or ends with why not. Nothing is
+ * taken yet: what comes back asks once more whether it still is, after its person's Return.
+ */
+const letIn = async (
   root: string,
   from: string | undefined,
   asks: NonNullable<Connecting["asks"]>,
-  /** The Mate's host, where this computer is connected already. */
+  /** The Mate's host, where this computer was connected before. */
   over: string | undefined,
-  still: () => void,
-): Promise<void> => {
+): Promise<() => Promise<() => void>> => {
   trustSystem();
+  NodeFS.mkdirSync(root, { recursive: true, mode: 0o700 });
   const way = makeWay({ root, system: SYSTEM, from });
   const { name } = describe();
   const key = await way.ready();
   if (typeof key !== "string") return end(key.words);
+  const asked: AskedAs = { key, name, system: SYSTEM, word: asks.word };
   const got = await waitForWay({
-    asked: { key, name, system: SYSTEM, word: asks.word },
-    ask: (asked: AskedAs) => askOnce(asks.mate, asked),
+    asked,
+    ask: () => askOnce(asks.mate, asked),
     say: (words) => console.log(words),
   });
   if ("words" in got) return end(got.words);
-  if (!(await way.take(got, { mate: asks.mate, over, still }))) {
+  if (!(await way.tries(got, over))) {
     return end(
       "This computer could not reach your Mate from this network, so nothing changed. Paste the line again, or try another network, such as a phone's hotspot.",
     );
   }
+  return async () => {
+    const still = await stillLetIn(() => askOnce(asks.mate, asked));
+    return "words" in still ? end(still.words) : () => way.take(still, asks.mate);
+  };
 };
 
 const allowsIn = (root: string): Allows | undefined =>
@@ -1085,81 +1070,94 @@ const allowsIn = (root: string): Allows | undefined =>
     ? { level: levelIn(root), apps: allowedIn(root) }
     : undefined;
 
-/** The line from the page: asks the person here for whatever is more than they allowed before. */
+/**
+ * The line from the page. On a computer that is connected it changes only what its Mate may do, and waits
+ * for nobody. Any other is let in first and asked last: what Return says is done at once, so nothing the
+ * person pressed since stands behind it.
+ */
 const connect = async (given: Connecting): Promise<void> => {
-  const root = NodePath.join(NodeOS.homedir(), ".zerops-mate", "computer", given.project);
-  const now = allowsIn(root);
-  const known = now !== undefined;
-  const { chosen, asks } = chosenBy(given.choice, now);
-  const { project, host, who, asks: line } = given;
-  const endsNow = () => endsWork(root, { host, chosen, byWay: line !== undefined || hasWay(root) });
-  const ends = endsNow();
-  const account = NodeOS.userInfo().username;
-  if (asks || ends) {
-    const apps = chosen?.apps === true;
-    if (apps && SYSTEM !== "mac") {
-      console.error(
-        "\nSeeing and using apps works on a Mac only, for now. Choose programs instead.",
-      );
-      NodeProcess.exit(64);
-    }
-    console.log(questionFor({ who, system: SYSTEM, account, apps, more: asks, ends }));
-    if (!pressedReturn(SYSTEM)) {
-      console.error(
-        `\nNothing changed: this has to be answered with ${keyOf(SYSTEM)} in this computer's own terminal.`,
-      );
-      NodeProcess.exit(1);
-    }
+  const { project, host, who, asks: line, choice } = given;
+  if (choice === "apps" && SYSTEM !== "mac") {
+    return end("Seeing and using apps works on a Mac only, for now. Choose programs instead.", 64);
   }
-  NodeFS.mkdirSync(root, { recursive: true, mode: 0o700 });
-  const isLast = lastWord(root);
-  /** The later word holds, and nothing ends here that the person was not asked about. */
-  const still = () => {
-    // A program from before the mark leaves none when it is lowered: what it allows says so.
-    if (!isLast() || JSON.stringify(allowsIn(root)) !== JSON.stringify(now)) {
-      end(
-        "Something else was chosen for this computer after this line, and that holds. To change it, copy a new line from Your computers in Mate.",
-      );
-    }
-    if (!ends && endsNow()) {
-      end(
-        "Your Mate runs something here now that this line would end. Paste the line again, and it asks you first.",
-      );
-    }
-  };
+  const root = NodePath.join(NodeOS.homedir(), ".zerops-mate", "computer", project);
+  const known = allowsIn(root) !== undefined;
+  const connected =
+    hasPlace(root, host) && programRuns(root) && linkOf(root)?.state === "connected";
   const from = NodeProcess.env["MATE_FROM"];
-  if (line !== undefined) {
-    await getWay(root, addressOf(from) && from, line, known ? host : undefined, still);
-  } else if (!known) {
-    console.error(
-      "\nThis line has no code to connect a new computer with. Update your Mate, then copy the line again from Your computers in Mate.",
+  if (!known && line === undefined) {
+    return end(
+      "This line has no code to connect a new computer with. Update your Mate, then copy the line again from Your computers in Mate.",
     );
-    NodeProcess.exit(1);
   }
-  await setUp(
-    root,
-    // One connected before levels stays as it was until its person chooses.
-    {
-      project,
-      host,
+  const way =
+    connected || line === undefined
+      ? undefined
+      : await letIn(root, addressOf(from) && from, line, known ? host : undefined);
+  const account = NodeOS.userInfo().username;
+  let take = () => {};
+  let answered: string | undefined;
+  let ends = false;
+  while (true) {
+    const now = allowsIn(root);
+    // Taken away in Mate while the question stood.
+    if (known && now === undefined) return end(GONE_WORDS);
+    const { chosen, asks } = chosenBy(choice, now);
+    const may = chosen ?? now;
+    if (may === undefined) throw new Error("A line on a new computer always chooses.");
+    const stays = way === undefined && chosen === undefined && hasPlace(root, host);
+    ends ||= !stays && worksNow(root);
+    const question = questionFor({
       who,
-      from: addressOf(from) && from,
-      ...(known ? {} : { levels: true }),
-    },
-    chosen && (asks ? { ...chosen, yes: { by: account, at: Date.now() } } : chosen),
-    still,
-  );
+      system: SYSTEM,
+      account,
+      workspace: workspaceOf(project),
+      may,
+      connects: way !== undefined,
+      ends,
+    });
+    const asksNow = way !== undefined || asks || ends;
+    // Asked again where Return would now do more than the person read.
+    if (asksNow && question !== answered) {
+      if (!(await pressedReturn(SYSTEM, () => console.log(question)))) {
+        return end(
+          `Nothing changed: this has to be answered with ${keyOf(SYSTEM)} in this computer's own terminal.`,
+        );
+      }
+      answered = question;
+      if (way !== undefined) take = await way();
+      continue;
+    }
+    take();
+    return setUp(
+      root,
+      // One connected before levels stays as it was until its person chooses.
+      {
+        project,
+        host,
+        who,
+        from: addressOf(from) && from,
+        ...(now === undefined ? { levels: true } : {}),
+      },
+      {
+        stays,
+        chosen:
+          chosen &&
+          (answered === undefined ? chosen : { ...chosen, yes: { by: account, at: Date.now() } }),
+      },
+    );
+  }
 };
 
 const [, , word, argument = "", ...others] = NodeProcess.argv;
 switch (word) {
-  case "setup":
+  case "setup": {
     // From a Mate that sends the program itself.
-    await setUp(
-      NodePath.dirname(PROGRAM),
-      JSON.parse(Buffer.from(argument, "base64url").toString("utf8")),
-    );
+    const root = NodePath.dirname(PROGRAM);
+    const given = JSON.parse(Buffer.from(argument, "base64url").toString("utf8"));
+    await setUp(root, given, { stays: hasPlace(root, given.host) });
     break;
+  }
   case "connect": {
     const given = readConnecting([argument, ...others]);
     if (given === undefined) {

@@ -15,7 +15,7 @@ import { Row } from "../ui/row";
 import { SpinnerOver } from "../ui/spinner";
 import { Text } from "../ui/text";
 import type { ComputerActed } from "./computer.logic";
-import { COMPUTER_TERMINAL } from "./ZeropsComputerConnect";
+import { COMPUTER_TERMINAL, RETURN } from "./ZeropsComputerConnect";
 import { COMPUTER_SYSTEM_NAME } from "./ZeropsComputerDetail";
 
 /** What a press on one that asks does, by its key; both say what went wrong, if anything did. */
@@ -133,7 +133,8 @@ function ComingRow({
             <LaptopIcon />
           </LogoTile>
         }
-        line={`${COMPUTER_SYSTEM_NAME[ask.system]} · let in, not here yet`}
+        line={`Not here yet. The last step is there: press ${RETURN[ask.system]} in ${COMPUTER_TERMINAL[ask.system]}.`}
+        lineWraps
         title={ask.name}
         titleWraps
       />

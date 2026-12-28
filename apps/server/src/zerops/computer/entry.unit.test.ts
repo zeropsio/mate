@@ -276,6 +276,26 @@ it.effect(
     }),
 );
 
+// witness: apps/server/src/zerops/ZeropsComputerEntry.ts | if (offers !== undefined && !askNow.some(({ key }) => key === offers)) kept.add(offers); → if (offers !== undefined) kept.add(offers);
+it.effect(
+  "YC-LASTSTEP: One the Mate knows, let in for a line pasted there, stands as not here yet until its person said yes there, and one that only switches never does; breaks: the page falls silent after Same code, connect, and nobody goes back to press Return",
+  () =>
+    Effect.gen(function* () {
+      const { paths, ask, press, word, asks } = yield* entryOver();
+      const { key: _, ...overVpn } = RECORD;
+      writeComputerRecord(paths, { ...overVpn, offers: MINE });
+      writeComputerRecord(paths, { ...overVpn, id: "fedcba9876543210", offers: THEIRS });
+      yield* press(THEIRS);
+      yield* ask(MINE, yield* word);
+      expect(yield* asks).toEqual([ASKS]);
+      yield* press(MINE);
+      yield* TestClock.adjust("5 seconds");
+      expect(yield* asks).toEqual([COMING]);
+      writeComputerRecord(paths, RECORD);
+      expect(yield* asks).toEqual([]);
+    }),
+);
+
 // witness: apps/server/src/zerops/ZeropsComputerEntry.ts | decidedOn(paths, key) !== "ended" → decided !== "ended"
 it.effect(
   "YC-LASTWORD: What the person pressed last about a key holds: let in after Not mine it comes in, also while Zerops is taking the key off, and turned away before Zerops has it, it leaves when it gets there; breaks: Switch on a computer turned away once never works again, or a key taken back stays in",

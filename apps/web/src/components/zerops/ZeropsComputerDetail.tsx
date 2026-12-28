@@ -587,7 +587,9 @@ function RightNow({
             title="Wake it, or connect it again"
           />
           <Fold show={again}>
-            {instead ?? <ConnectSteps again={name} lines={lines} system={one.computer.system} />}
+            {instead ?? (
+              <ConnectSteps again={name} asks lines={lines} system={one.computer.system} />
+            )}
           </Fold>
         </Fold>
         {runs.rows.map(({ item: run, here: running, joined }) => (

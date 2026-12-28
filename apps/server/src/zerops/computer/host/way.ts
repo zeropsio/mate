@@ -63,8 +63,6 @@ export interface NoWay {
 export const wayFolder = (root: string) => NodePath.join(root, "way");
 const wayFile = (root: string) => NodePath.join(wayFolder(root), "way.json");
 export const hasWay = (root: string): boolean => NodeFS.existsSync(wayFile(root));
-/** What stands in a program that dials by its own way; one from before it does not read the file. */
-export const KNOWS_WAY = "way.json";
 /** A way that is only tried yet: nothing dials by it but the try (`mate-tunnel try`). */
 const nextFile = (root: string) => NodePath.join(wayFolder(root), "next.json");
 const tunnelsFolder = (root: string) => NodePath.join(root, "tunnel");
@@ -206,34 +204,19 @@ export const makeWay = ({ root, system, from, tunnel = ownTunnel() }: WayOptions
       }
     },
     /**
-     * Takes the way, whoever brings it. In place of the VPN a computer was connected by (`over`: its Mate's
-     * host there) only one that reaches the Mate; else nothing changed. `still` ends whoever may no
-     * longer write it, right before each write.
+     * Whether the way may be taken: in place of the VPN a computer was connected by (`over`: its Mate's
+     * host there) only one that reaches the Mate. Nothing dials by it for that.
      */
-    take: async (
-      way: Way,
-      {
-        mate,
-        over,
-        still = () => {},
-      }: {
-        readonly mate: string | undefined;
-        readonly over?: string | undefined;
-        readonly still?: () => void;
-      },
-    ): Promise<boolean> => {
-      still();
-      if (over !== undefined && !known()) {
-        NodeFS.writeFileSync(nextFile(root), JSON.stringify(way), { mode: 0o600 });
-        const reached = await reaches(over);
-        NodeFS.rmSync(nextFile(root), { force: true });
-        // Another taker of the same way may have been faster.
-        if (!reached && !known()) return false;
-        still();
-      }
-      write(way, mate);
-      return true;
+    tries: async (way: Way, over: string | undefined): Promise<boolean> => {
+      if (over === undefined || known()) return true;
+      NodeFS.writeFileSync(nextFile(root), JSON.stringify(way), { mode: 0o600 });
+      const reached = await reaches(over);
+      NodeFS.rmSync(nextFile(root), { force: true });
+      // Another taker of the same way may have been faster.
+      return reached || known();
     },
+    /** Takes the way, whoever brings it. */
+    take: write,
     /** What the Mate is told of it. */
     entry: () =>
       key === undefined ? undefined : known() ? { key } : { key, waiting: true as const },
@@ -345,6 +328,10 @@ export const askWords = (key: string): string =>
 
 export type LetIn = Way | NoWay;
 
+const TURNED_AWAY: NoWay = {
+  words: "In Mate this computer was turned away, so nothing changed here.",
+};
+
 /** Asks until the person let this computer in, turned it away, or the line is no longer good. */
 export const waitForWay = async (input: {
   readonly asked: AskedAs;
@@ -378,7 +365,7 @@ export const waitForWay = async (input: {
           return said.way;
         case "forgotten":
         case "refused":
-          return { words: "In Mate this computer was turned away, so nothing changed here." };
+          return TURNED_AWAY;
         case "used":
           return {
             words:
@@ -396,4 +383,19 @@ export const waitForWay = async (input: {
     }
     await wait(ASK_EVERY_MS);
   }
+};
+
+/** Whether one let in still is, asked right after its person's Return: they may have taken it back since. */
+export const stillLetIn = async (
+  ask: () => Promise<Answer | "old" | undefined>,
+  wait: (ms: number) => Promise<unknown> = (ms) =>
+    new Promise((resolve) => setTimeout(resolve, ms)),
+): Promise<LetIn> => {
+  for (let times = 0; times < SILENT_TIMES; times += 1) {
+    if (times > 0) await wait(ASK_EVERY_MS);
+    const said = await ask();
+    if (said === undefined || said === "old" || said.answer === "waits") continue;
+    return said.answer === "way" ? said.way : TURNED_AWAY;
+  }
+  return { words: "Your Mate does not answer, so nothing changed here. Paste the line again." };
 };

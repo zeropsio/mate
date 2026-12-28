@@ -3,13 +3,14 @@
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
 import * as NodeHttp from "node:http";
-import * as NodeOS from "node:os";
+import * as NodeModule from "node:module";
 import * as NodePath from "node:path";
 import * as NodeURL from "node:url";
 import * as NodeZlib from "node:zlib";
 
 import { afterEach, beforeAll, expect, it } from "@effect/vitest";
 import type { ZeropsComputerLevel } from "@t3tools/contracts";
+import * as NodePty from "node-pty";
 import { build } from "vite-plus";
 
 import { buildComputerProgram } from "../../../../../../scripts/lib/computer-program.ts";
@@ -34,7 +35,7 @@ import {
   parseEnd,
   STOPPED_WORDS,
 } from "../wire.ts";
-import { keepYes } from "./level.ts";
+import { keepYes, levelIn } from "./level.ts";
 import { LEFT_FOR_GOOD } from "./service.ts";
 import { writeSettings } from "./settings.ts";
 import { partsIn } from "./sign.ts";
@@ -162,6 +163,8 @@ const computer = (
       {
         env: { ...process.env, HOME: home, PATH: `${bin}:${process.env["PATH"] ?? ""}` },
         stdio: ["ignore", "pipe", "pipe"],
+        // Nobody sits at a terminal it could ask at, wherever the suite runs.
+        detached: true,
       },
     );
     let said = "";
@@ -171,7 +174,39 @@ const computer = (
     const code = await new Promise((resolve) => line.on("close", resolve));
     return { code, said };
   };
-  return { home, root, bin, file, workspace, socket, start, stop, link, dialed, pastes };
+  /** The same line where a person sits at the terminal. */
+  const opens = async (...words: ReadonlyArray<string>) => {
+    // It comes without the right to run; the server gives it that too (`NodePtyAdapter.ts`).
+    const built = NodePath.join(
+      NodePath.dirname(NodeModule.createRequire(import.meta.url).resolve("node-pty/package.json")),
+      "prebuilds",
+    );
+    for (const system of NodeFS.readdirSync(built)) {
+      const helper = NodePath.join(built, system, "spawn-helper");
+      if (NodeFS.existsSync(helper)) NodeFS.chmodSync(helper, 0o755);
+    }
+    const brought = NodePath.join(base, "line.mjs");
+    NodeFS.writeFileSync(brought, brings ?? starts);
+    const terminal = NodePty.spawn(process.execPath, [brought, "connect", "P1", "zcp", ...words], {
+      cols: 400,
+      env: { ...process.env, HOME: home, PATH: `${bin}:${process.env["PATH"] ?? ""}` },
+    });
+    let said = "";
+    terminal.onData((words) => (said += words));
+    const ended = new Promise<{ code: number; said: string }>((resolve) =>
+      terminal.onExit(({ exitCode }) => resolve({ code: exitCode, said })),
+    );
+    ends.push(() => terminal.kill("SIGKILL"));
+    const shows = async (text: string) => {
+      for (let tries = 0; tries < 200; tries += 1) {
+        if (said.includes(text)) return;
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+      throw new Error(`The terminal never said: ${text}. It said: ${said}`);
+    };
+    return { shows, presses: () => terminal.write("\r"), ended };
+  };
+  return { home, root, bin, file, workspace, socket, start, stop, link, dialed, pastes, opens };
 };
 const stateOf = (session: Session) => askJson<HostState>(session, "GET", "/state");
 const runs = (session: Session, line: string) =>
@@ -334,7 +369,6 @@ it("YC-FROMMATEONCE: A computer connected before levels gets one program from it
 });
 
 // witness: apps/server/src/zerops/computer/host/way.ts | if (tunnel === undefined || !known()) return undefined; → if (tunnel === undefined) return undefined;
-// witness: apps/server/src/zerops/computer/host/main.ts | if ("words" in got) return end(got.words); → if ("words" in got) { way.forget(); return end(got.words); }
 it.each(["before", "files", "programs"] as const)(
   "YC-STAYSBYVPN: A computer connected by its VPN with %s takes the release that has a way of its own, dials as before, keeps what its person allowed, and only then asks to be let in; breaks: an update cuts off every computer connected before it",
   async (level) => {
@@ -375,12 +409,6 @@ it.each(["before", "files", "programs"] as const)(
     for (const words of dialed) expect(words).toEqual(dialed[0]);
     expect(dialed[0]?.join()).not.toContain("ProxyCommand");
     expect(NodeFS.existsSync(NodePath.join(mac.root, "way/way.json"))).toBe(false);
-    // A line copied long ago is turned down in its terminal, and Switch still works after it.
-    const mate = await address(JSON.stringify({ answer: "unknown" }));
-    const old = await mac.pastes(`${mate}/mate/${"a".repeat(22)}`);
-    expect(old).toMatchObject({ code: 1, said: expect.stringContaining("This line is too old") });
-    // The program that runs still offers that very key.
-    expect(NodeFS.existsSync(NodePath.join(mac.root, "way/key"))).toBe(true);
     expect(
       await askJson(await mac.link(), "PUT", "/way", { way: { peer: { publicKey: key } } }),
     ).toEqual({});
@@ -438,119 +466,108 @@ const overVpn = async (from = (published: string) => published) => {
   };
 };
 
-/** Once `says` heard a line that waits to be let in, as `mark` tells it from the one before. */
-const waits = async (
-  { mac, says }: Pick<Awaited<ReturnType<typeof overVpn>>, "mac" | "says">,
-  before = "",
-): Promise<string> => {
-  const file = NodePath.join(mac.root, "last-word");
-  const heard = says.times;
-  for (let tries = 0; tries < 200; tries += 1) {
-    const mark = NodeFS.existsSync(file) ? NodeFS.readFileSync(file, "utf8") : "";
-    if (mark !== before && says.times > heard) return mark;
-    await new Promise((resolve) => setTimeout(resolve, 50));
-  }
-  throw new Error("The line never waited");
-};
-
-// witness: apps/server/src/zerops/computer/host/main.ts | line, known ? host : undefined, still); → line, undefined, still);
-it("YC-LINECUT: A line with another level on a computer connected by its VPN changes neither the level nor the connection where the new way does not reach the Mate; breaks: a network cut in the middle leaves a working computer cut off, or with less than it had", async () => {
-  const { mac, session, says, way, kept, code } = await overVpn();
-  NodeFS.writeFileSync(NodePath.join(mac.root, "cut"), "");
-  says.now = way;
-  const line = await mac.pastes("files", code);
-  expect(line).toMatchObject({
-    code: 1,
-    said: expect.stringContaining("so nothing changed"),
-  });
-  expect(NodeFS.existsSync(kept)).toBe(false);
-  expect((await stateOf(session)).computer.level).toBe("programs");
-  expect((await output(session, (await runs(session, "echo here")).id)).said).toBe("here");
-});
-
-// witness: apps/server/src/zerops/computer/host/main.ts | if (!isLast() || JSON.stringify(allowsIn(root)) !== JSON.stringify(now)) { → if (false) {
-it.each(["/files-only", "/forget"])(
-  "YC-LATERLESS: %s pressed while a line waits to be let in holds; breaks: the line gives back what the person took from the Mate after they pasted it",
-  async (press) => {
-    const there = await overVpn();
-    const { mac, ended, session, says, way, kept, code } = there;
-    const line = mac.pastes("programs", code);
-    await waits(there);
-    await askJson(session, "POST", press);
-    if (press === "/forget") expect(await ended).toBe(LEFT_FOR_GOOD);
-    says.now = way;
-    expect(await line).toMatchObject({ code: 1, said: expect.stringContaining("that holds") });
-    expect(NodeFS.existsSync(kept)).toBe(false);
-    if (press === "/forget") expect(NodeFS.existsSync(mac.root)).toBe(false);
-    else expect((await stateOf(session)).computer.level).toBe("files");
-  },
-);
-
-// witness: apps/server/src/zerops/computer/host/main.ts | const isLast = lastWord(root); → lastWord(root); const isLast = () => true;
-it("YC-LASTLINE: Of two lines that wait on one computer only the one answered last changes it; breaks: an older line, let in later, gives or takes what the person has chosen since", async () => {
-  const there = await overVpn();
-  const { mac, session, says, way, code } = there;
-  const older = mac.pastes("files", code);
-  const mark = await waits(there);
-  const { id } = await runs(session, "sleep 300");
-  const newer = mac.pastes(code);
-  await waits(there, mark);
-  says.now = way;
-  expect(await older).toMatchObject({ code: 1, said: expect.stringContaining("that holds") });
-  expect(await newer).toMatchObject({ code: 0, said: expect.stringContaining("Connected.") });
-  const { computer: now, runs: left } = await stateOf(session);
-  expect(now.level).toBe("programs");
-  expect(left.map((one) => one.id)).toEqual([id]);
-});
-
-// witness: apps/server/src/zerops/computer/host/main.ts | if (!ends && endsNow()) { → if (false) {
-it("YC-ENDSASKED: What a Mate runs on a computer never ends by a line that did not ask about it; breaks: an hour of work is lost to a line pasted for something else", async () => {
-  const there = await overVpn();
-  const { mac, session, says, way, code } = there;
-  const line = mac.pastes("files", code);
-  await waits(there);
-  const { id } = await runs(session, "sleep 300");
-  says.now = way;
-  expect(await line).toMatchObject({ code: 1, said: expect.stringContaining("asks you first") });
-  const asked = await mac.pastes("files", code);
-  expect(asked).toMatchObject({ code: 1, said: expect.stringContaining("runs here now ends.") });
-  expect(asked.said).toContain("Nothing changed");
-  const { computer: now, runs: left } = await stateOf(session);
-  expect(now.level).toBe("programs");
-  expect(left.map((one) => one.id)).toEqual([id]);
-});
-
-// witness: apps/server/src/zerops/computer/host/main.ts | return byWay && link !== "connected" → return false && link !== "connected"
-it("YC-OLDAWAY: A line on a computer whose program is from before the way, away while its Mate's work runs there, says that this work ends; breaks: Connect again leaves the old program at it, which never finds the way", async () => {
-  const { mac, session, says, way, code } = await overVpn((published) =>
-    published.replaceAll("way.json", "old.json"),
-  );
-  says.now = way;
-  await runs(session, "sleep 300");
-  // Its Mate is there: the line leaves the work alone and asks nothing.
+/** Its Mate is out of its reach from now on, whatever runs there. */
+const goesAway = async ({
+  mac,
+  session,
+}: Pick<Awaited<ReturnType<typeof overVpn>>, "mac" | "session">) => {
   const link = NodePath.join(mac.root, "link.json");
-  expect(JSON.parse(NodeFS.readFileSync(link, "utf8")).state).toBe("connected");
   NodeFS.writeFileSync(NodePath.join(mac.bin, "ssh"), "#!/bin/sh\nexit 255\n", { mode: 0o755 });
   session.destroy();
   NodeChildProcess.spawnSync("sh", ["-c", `kill $(lsof -t '${mac.socket}')`]);
   for (let tries = 0; tries < 200; tries += 1) {
-    if (JSON.parse(NodeFS.readFileSync(link, "utf8")).state !== "connected") break;
+    if (JSON.parse(NodeFS.readFileSync(link, "utf8")).state !== "connected") return;
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
-  expect(await mac.pastes(code)).toMatchObject({
-    code: 1,
-    said: expect.stringContaining("runs here now ends."),
-  });
+  throw new Error("It never went away");
+};
+
+// witness: apps/server/src/zerops/computer/host/main.ts | line, known ? host : undefined); → line, undefined);
+it("YC-LINECUT: A line on a computer that is away changes neither the level nor the connection where the new way does not reach the Mate; breaks: a network cut in the middle leaves a computer with less than it had, and no way back", async () => {
+  const there = await overVpn();
+  const { mac, says, way, kept, code } = there;
+  await goesAway(there);
+  NodeFS.writeFileSync(NodePath.join(mac.root, "cut"), "");
+  says.now = way;
+  const line = await mac.pastes("files", code);
+  expect(line).toMatchObject({ code: 1, said: expect.stringContaining("so nothing changed") });
+  expect(line.said).not.toContain("Press ");
+  expect(NodeFS.existsSync(kept)).toBe(false);
+  expect(levelIn(mac.root)).toBe("programs");
+});
+
+// witness: apps/server/src/zerops/computer/host/main.ts | if (way !== undefined) take = await way(); → if (way !== undefined) take = () => {};
+// witness: apps/server/src/zerops/computer/host/main.ts | if (known && now === undefined) return end(GONE_WORDS); →
+it.each(["Not mine", "Forget"])(
+  "YC-LATERNOHERE: %s pressed in Mate while the question stands holds after Return, and one pressed before the question is no answer; breaks: a computer the person took away comes in by a line they had already left",
+  async (press) => {
+    const there = await overVpn();
+    const { mac, says, way, kept, code } = there;
+    await goesAway(there);
+    // Were it to go on, it would still not touch this machine.
+    NodeFS.mkdirSync(NodePath.join(mac.root, "program.mjs.new"));
+    const line = await mac.opens("files", code);
+    await line.shows("this window open");
+    line.presses();
+    says.now = way;
+    await line.shows("Press ");
+    const { times } = says;
+    await new Promise((resolve) => setTimeout(resolve, 1_000));
+    // It stands there, and nothing is asked or written.
+    expect([says.times, NodeFS.existsSync(kept)]).toEqual([times, false]);
+    if (press === "Not mine") says.now = { answer: "refused" };
+    else NodeFS.rmSync(NodePath.join(mac.root, "settings.json"));
+    line.presses();
+    const { code: ended, said } = await line.ended;
+    expect(ended).toBe(1);
+    expect(said).toContain(
+      press === "Not mine" ? "was turned away, so nothing changed" : "was taken away meanwhile",
+    );
+    expect([
+      NodeFS.existsSync(kept),
+      NodeFS.existsSync(NodePath.join(mac.root, "chosen.json")),
+    ]).toEqual([false, false]);
+  },
+);
+
+// witness: apps/server/src/zerops/computer/host/main.ts | const stays = way === undefined && chosen === undefined → const stays = false
+it("YC-LINEHERE: On a computer that is connected a line waits for nobody: with nothing new chosen it leaves the Mate's work alone, and one that would end it asks first; breaks: an hour of work is lost to a line pasted for something else, or the terminal waits for a press the page does not show", async () => {
+  const { mac, session, says, kept, code } = await overVpn();
+  const { id } = await runs(session, "sleep 300");
+  for (const words of [[code], ["programs", code]]) {
+    expect(await mac.pastes(...words)).toMatchObject({
+      code: 0,
+      said: expect.stringContaining("Connected."),
+    });
+  }
+  const less = await mac.pastes("files", code);
+  expect(less).toMatchObject({ code: 1, said: expect.stringContaining("runs here now ends.") });
+  expect(less.said).toContain("will only exchange files");
+  expect(less.said).toContain("Nothing changed");
+  expect([says.times, NodeFS.existsSync(kept)]).toEqual([0, false]);
+  const { computer: now, runs: left } = await stateOf(session);
+  expect(now.level).toBe("programs");
+  expect(left.map((one) => one.id)).toEqual([id]);
+});
+
+// witness: apps/server/src/zerops/computer/host/main.ts | const stays = way === undefined && chosen === undefined → const stays = chosen === undefined
+it("YC-AWAYENDS: A line that connects a computer again says that what its Mate runs there ends; breaks: the old program is left at its work and never finds the way, or an hour of work ends without a word", async () => {
+  const there = await overVpn();
+  const { mac, session, says, way, kept, code } = there;
+  says.now = way;
+  await runs(session, "sleep 300");
+  await goesAway(there);
+  const line = await mac.pastes(code);
+  expect(line).toMatchObject({ code: 1, said: expect.stringContaining("runs here now ends.") });
+  expect(line.said).toContain("Nothing changed");
+  expect(NodeFS.existsSync(kept)).toBe(false);
 });
 
 // witness: apps/server/src/zerops/computer/host/way.ts | JSON.stringify({ ...way, mate }) → JSON.stringify(way)
-it("YC-LEARNSOFF: A computer that took its way from a line while its Mate's work ran there, and was forgotten while it was off, learns it from outside and removes itself with its key, and nothing of another project's; breaks: a forgotten computer keeps a key and tries for ever, or takes another Mate's connection with it", async () => {
-  const { mac, ended, session, says, way, kept, mate, code } = await overVpn();
+it("YC-LEARNSOFF: A computer that switched to its own way while its Mate's work ran there, and was forgotten while it was off, learns it from outside and removes itself with its key, and nothing of another project's; breaks: a forgotten computer keeps a key and tries for ever, or takes another Mate's connection with it", async () => {
+  const { mac, ended, session, says, way, kept, mate } = await overVpn();
   const { id } = await runs(session, "sleep 300");
-  says.now = way;
-  const line = await mac.pastes(code);
-  expect(line.said).toContain("Connected.");
-  expect(line.code).toBe(0);
+  expect(await askJson(session, "PUT", "/way", { way: way.way, mate })).toEqual({});
   expect(JSON.parse(NodeFS.readFileSync(kept, "utf8"))).toEqual({ ...way.way, mate });
   // It cut nothing off.
   expect((await stateOf(session)).runs.map((one) => one.id)).toEqual([id]);
@@ -709,35 +726,14 @@ it("YC-HERE: Stop pressed on the computer itself ends what runs and holds, and o
   expect((await output(session, (await runs(session, "echo again")).id)).said).toBe("again");
 });
 
-// witness: apps/server/src/zerops/computer/host/connect.ts | return false; → return true;
-it("YC-RETURN: More is allowed only with Return in the computer's own terminal: without one the line changes nothing; breaks: a script pastes the line and allows a Mate the person's programs", () => {
-  const home = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "yc-line-"));
-  ends.push(() => NodeFS.rmSync(home, { recursive: true, force: true }));
-  const file = NodePath.join(home, "program.mjs");
-  NodeFS.writeFileSync(file, program);
-  // In the way of a connector: were the yes taken for given, this machine would still get none.
-  NodeFS.writeFileSync(NodePath.join(home, ".zerops-mate"), "");
-  const said = NodeChildProcess.spawnSync(
-    process.execPath,
-    [
-      "-e",
-      `
-      const { spawnSync } = require("node:child_process");
-      const got = spawnSync(process.execPath, process.argv.slice(1), { input: "\\n", encoding: "utf8", detached: true });
-      console.log(got.stdout + got.stderr);
-      process.exit(got.status);
-    `,
-      file,
-      "connect",
-      "P1",
-      "zcp",
-      "programs",
-      "Juno (project juno-shop)",
-    ],
-    { encoding: "utf8", env: { ...process.env, HOME: home } },
-  );
-  expect(said.status).toBe(1);
-  expect(said.stdout).toContain("Juno (project juno-shop) will be able to use this");
-  expect(said.stdout).toContain("Nothing changed");
-  expect(NodeFS.readdirSync(home)).toEqual([".zerops-mate", "program.mjs"]);
+// witness: apps/server/src/zerops/computer/host/main.ts | if (!(await pressedReturn(SYSTEM, () => console.log(question)))) { → if ((await pressedReturn(SYSTEM, () => console.log(question))) === undefined) {
+it("YC-RETURN: More is allowed only with Return in the computer's own terminal: without one the line changes nothing; breaks: a script pastes the line and allows a Mate the person's programs", async () => {
+  const mac = computer("files", undefined, { bySsh: true });
+  void mac.start();
+  const session = await mac.link();
+  const line = await mac.pastes("programs", "Juno (project juno-shop)");
+  expect(line.code).toBe(1);
+  expect(line.said).toContain("Juno (project juno-shop) will be able to use this");
+  expect(line.said).toContain("Nothing changed");
+  expect((await stateOf(session)).computer.level).toBe("files");
 });

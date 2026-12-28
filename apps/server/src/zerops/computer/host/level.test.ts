@@ -352,7 +352,7 @@ it("YC-CHOICEGARBLED: A choice that cannot be read is taken for the least; break
   expect(levelIn(root)).toBe("files");
 });
 
-// witness: apps/server/src/zerops/computer/host/connect.ts | asks: now?.level !== "programs" || (apps && !now.apps), → asks: now === undefined,
+// witness: apps/server/src/zerops/computer/host/connect.ts | asks: level === "programs" && (now?.level !== "programs" || (apps && !now.apps)), → asks: level === "programs" && now === undefined,
 it("YC-LINEASKS: The line asks for whatever is more than the person allowed, and one that names nothing changes nothing; breaks: a line pasted again gives a Mate more without Return, or takes away what the person allowed", () => {
   const at = (level: "before" | "files" | "programs", apps = false) => ({ level, apps });
   const cases = [
@@ -365,9 +365,11 @@ it("YC-LINEASKS: The line asks for whatever is more than the person allowed, and
     ["programs", at("before"), at("programs"), true],
     ["programs", at("files"), at("programs"), true],
     ["programs", at("programs", true), at("programs"), false],
+    ["files", at("files"), undefined, false],
+    ["programs", at("programs"), undefined, false],
     ["apps", at("programs"), at("programs", true), true],
     ["apps", at("before", true), at("programs", true), true],
-    ["apps", at("programs", true), at("programs", true), false],
+    ["apps", at("programs", true), undefined, false],
   ] as const;
   for (const [choice, now, chosen, asked] of cases) {
     const got = chosenBy(choice, now);
@@ -395,23 +397,33 @@ it("YC-LINEREAD: Only a line as the page writes it is taken, and the question na
     expect(readConnecting(words)).toBeUndefined();
   }
   expect(readConnecting(["P1", "zcp", "files", "\u001b[2Jhi"])?.who).toBe("This project's Mate");
-  const asked = { who, system: "mac", account: "eva" } as const;
-  const question = questionFor({ ...asked, apps: true, more: true, ends: true });
-  expect(question).toContain(`${who} will be able to use this Mac's programs, files and accounts`);
-  expect(question).toContain("Press Return to allow it");
-  const onPc = questionFor({
+  const asked = {
     who,
-    system: "windows",
+    system: "mac",
     account: "eva",
-    apps: false,
-    more: true,
+    workspace: "/Users/eva/ZeropsMate/P1",
+    may: { level: "programs", apps: true },
+    connects: false,
+    ends: true,
+  } as const;
+  expect(questionFor(asked)).toBe(
+    `\n${who} will be able to use this Mac's programs, files and accounts as eva, also while you're away.
+It will also see and use apps: macOS asks you for that itself.
+What it runs here now ends.
+Press Return to allow it, or Ctrl+C to leave everything as it is.`,
+  );
+  const files = questionFor({
+    ...asked,
+    system: "windows",
+    may: { level: "files", apps: false },
+    connects: true,
     ends: false,
   });
-  expect(onPc).toContain("Press Enter to allow it");
-  const less = questionFor({ ...asked, apps: false, more: false, ends: true });
-  expect(less).toBe(
-    `\nWhat ${who} runs here now ends.\nPress Return to go on, or Ctrl+C to leave everything as it is.`,
+  expect(files).toBe(
+    `\n${who} will only exchange files with this PC, in /Users/eva/ZeropsMate/P1. It can't run anything here.
+Press Enter to connect this PC, or Ctrl+C to leave everything as it is.`,
   );
+  expect(questionFor({ ...asked, may: { level: "before", apps: false } })).toContain("as before");
 });
 
 // witness: apps/server/src/zerops/computer/host/confine.ts | : ["--asks"]; → : [];

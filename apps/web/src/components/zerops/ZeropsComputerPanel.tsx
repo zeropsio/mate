@@ -408,7 +408,6 @@ function Computers({
     entry !== undefined ? (
       <ConnectSteps
         code={{ asking, letIn, coming: comesInSteps ? coming : undefined }}
-        asks={level !== "files"}
         choice={{
           what: {
             title: `What should ${mateName} do there?`,

@@ -122,10 +122,14 @@ export const make = (options: EntryOptions) =>
     const shown = (): ReadonlyArray<ZeropsComputerAsk> => {
       const kept = keysKept();
       const { computers, unreadable } = readComputerRecords(paths);
-      for (const { offers } of computers) if (offers !== undefined) kept.add(offers);
+      const askNow = asking();
+      // One that only offers its key stands in its own row, until a line there asks with it.
+      for (const { offers } of computers) {
+        if (offers !== undefined && !askNow.some(({ key }) => key === offers)) kept.add(offers);
+      }
       const isIn = (key: string) => typeof wayIn(lastList, key) === "object";
       return [
-        ...asking().filter(({ key }) => !(isLetIn(decidedOn(paths, key)) && isIn(key))),
+        ...askNow.filter(({ key }) => !(isLetIn(decidedOn(paths, key)) && isIn(key))),
         // One let in stands here until it is a computer of this Mate's.
         ...decided().flatMap(({ key, decided }) =>
           // A record that cannot be read may be the one of this key.

@@ -1,7 +1,7 @@
 /**
  * How a computer gets connected: what the person chooses, then the steps they follow, in order, with
  * the one line to paste in the first. Copying the line moves the steps on. A new computer then asks
- * to be let in, with a code the person compares, and shows up in the page by itself.
+ * to be let in, with a code the person compares, and shows up in the page once they said yes there.
  */
 import type { ComputerLines, ComputerSystem } from "@t3tools/client-runtime/zerops/computers";
 import { listSome } from "@t3tools/shared/listWords";
@@ -41,7 +41,11 @@ export const YOURS: Record<ComputerSystem, string> = {
 };
 
 /** The key that says yes on the computer itself. */
-const RETURN: Record<ComputerSystem, string> = { mac: "Return", windows: "Enter", linux: "Enter" };
+export const RETURN: Record<ComputerSystem, string> = {
+  mac: "Return",
+  windows: "Enter",
+  linux: "Enter",
+};
 
 /** Who else can work in the Mate's project, and the way to where that is changed. */
 export interface Others {
@@ -229,7 +233,9 @@ export function ConnectSteps({
           >
             <Text render={<p />} variant="remark">
               It installs the Zerops Mate Connector.
-              {asks ? ` Then it says what you allow and waits for ${RETURN[system]}.` : null}
+              {asks && code === undefined
+                ? ` Then it says what you allow and waits for ${RETURN[system]}.`
+                : null}
               {code === undefined ? null : " Leave the window open."}
               {system === "mac"
                 ? " macOS adds that the connector can run in the background: that's this."
@@ -253,11 +259,22 @@ export function ConnectSteps({
           )}
           <Step
             n={first + (code === undefined ? 2 : 3)}
-            state={(code === undefined ? waits : letIn && !asking) ? "busy" : "todo"}
+            state={
+              code === undefined ? (waits ? "busy" : "todo") : letIn && !asking ? "current" : "todo"
+            }
             title={
-              again === undefined ? "It shows up here by itself" : "It comes back here by itself"
+              code !== undefined
+                ? `Press ${RETURN[system]} in ${COMPUTER_TERMINAL[system]} on ${where}`
+                : again === undefined
+                  ? "It shows up here by itself"
+                  : "It comes back here by itself"
             }
           >
+            {code === undefined ? null : (
+              <Text render={<p />} variant="remark">
+                It asks there once more, and says what you allow. Then it shows up here by itself.
+              </Text>
+            )}
             {waits || pasted ? (
               <span className="sr-only" role="status">
                 {`Waiting for ${where}`}

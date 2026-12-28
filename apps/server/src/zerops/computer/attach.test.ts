@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off globalTimers:off
+// @effect-diagnostics nodeBuiltinImport:off globalTimers:off globalDate:off
 import * as NodeFS from "node:fs";
 import * as NodeHttp2 from "node:http2";
 import * as NodeNet from "node:net";
@@ -9,6 +9,7 @@ import { ZeropsUserId } from "@t3tools/contracts";
 import { expect, it } from "@effect/vitest";
 
 import { attach, leaveWithPerson, readComputerRecords, writeComputerRecord } from "./attach.ts";
+import { endComputer } from "./client.ts";
 import { decidedOn, endKey, letKeyIn } from "./entry.ts";
 import { type ComputerRecord, computerPaths } from "./record.ts";
 import { ATTACH_ELSEWHERE, ATTACH_FORGOTTEN, type Hello } from "./wire.ts";
@@ -78,6 +79,14 @@ it("YC-WHOSEYES: A computer with a key of its own is the person's who let that k
     const said = () => endKey(paths, MINE);
     expect(await comes(paths, EVA, { said })).toBe(ATTACH_FORGOTTEN);
     expect(kept()).toEqual([]);
+    // Let in while it was away, and forgotten before it came.
+    letKeyIn(paths, MINE, yes);
+    endComputer(paths, RECORD.id);
+    expect(await comes(paths, EVA)).toBe(ATTACH_FORGOTTEN);
+    expect([kept(), decidedOn(paths, MINE)]).toEqual([[], "ended"]);
+    // The person let it in once more since.
+    letKeyIn(paths, MINE, { ...yes, at: Date.now() + 1_000 });
+    expect(await comes(paths, EVA)).toBe("stays");
     // Another person's yes is not hers to end: her computer leaves, and his key stays let in.
     writeComputerRecord(paths, { ...RECORD, key: THEIRS, offers: MINE });
     letKeyIn(paths, MINE, { ...yes, person: JAN });

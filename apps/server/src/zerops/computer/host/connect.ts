@@ -1,14 +1,15 @@
-// @effect-diagnostics nodeBuiltinImport:off
+// @effect-diagnostics nodeBuiltinImport:off globalTimers:off
 /**
  * The line a person pastes in this computer's terminal says what their Mate may do here, and Return in
  * that terminal is their yes: the one place where more is allowed. The program that listens to the Mate
- * has no way to it. Less than before needs no question, and a line that names nothing changes nothing.
+ * has no way to it. A line that had to wait to be let in asks last, so its Return is always the person's
+ * newest word. On a computer that is connected, less than before needs no question, and a line that names
+ * nothing changes nothing.
  *
  * @module computer/host/connect
  */
-import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
-import * as NodePath from "node:path";
+import * as NodeProcess from "node:process";
 import * as NodeTty from "node:tty";
 
 import type { ZeropsComputerLevel, ZeropsComputerSystem } from "@t3tools/contracts";
@@ -69,32 +70,12 @@ export const chosenBy = (
   now: Allows | undefined,
 ): { readonly chosen?: Omit<Chosen, "yes">; readonly asks: boolean } => {
   if (choice === undefined && now !== undefined) return { asks: false };
-  if (choice === "files") return { chosen: { level: "files", apps: false }, asks: false };
+  const level = choice === "files" ? "files" : "programs";
   const apps = choice === "apps";
+  if (now?.level === level && now.apps === apps) return { asks: false };
   return {
-    chosen: { level: "programs", apps },
-    asks: now?.level !== "programs" || (apps && !now.apps),
-  };
-};
-
-const lastWordFile = (root: string) => NodePath.join(root, "last-word");
-
-/**
- * What the person said last about this computer holds: a line once they answered it, Files only and Forget.
- * Whoever says something new leaves a mark of its own here and learns whether it is still the last one. A
- * mark that is missing or cannot be read is another's.
- */
-export const lastWord = (root: string): (() => boolean) => {
-  const mark = NodeCrypto.randomUUID();
-  NodeFS.writeFileSync(lastWordFile(root), mark, { mode: 0o600 });
-  return () => {
-    let there: string | undefined;
-    try {
-      there = NodeFS.readFileSync(lastWordFile(root), "utf8");
-    } catch {
-      // Another's, whoever that is.
-    }
-    return there === mark;
+    chosen: { level, apps },
+    asks: level === "programs" && (now?.level !== "programs" || (apps && !now.apps)),
   };
 };
 
@@ -104,42 +85,59 @@ export const keyOf = (system: ZeropsComputerSystem): string =>
 
 const CALLED = { mac: "Mac", windows: "PC", linux: "computer" } as const;
 
-/** What the person says yes to, in the words of the page they came from. */
+/** The whole of what Return does, in the words of the page the person came from. */
 export const questionFor = (input: {
   readonly who: string;
   readonly system: ZeropsComputerSystem;
   readonly account: string;
-  readonly apps: boolean;
-  /** Whether the line allows more than before. */
-  readonly more: boolean;
-  /** Something of the Mate's runs there now, and the line ends it. */
+  readonly workspace: string;
+  /** What the Mate may do there from then on. */
+  readonly may: Allows;
+  /** It connects the computer, which now is not. */
+  readonly connects: boolean;
+  /** Something of the Mate's runs there now, and Return ends it. */
   readonly ends: boolean;
-}): string =>
-  [
-    ...(input.more
-      ? [
-          `\n${input.who} will be able to use this ${CALLED[input.system]}'s programs, files and accounts as ${input.account}, also while you're away.`,
-          ...(input.apps ? ["It will also see and use apps: macOS asks you for that itself."] : []),
-          ...(input.ends ? ["What it runs here now ends."] : []),
-        ]
-      : [`\nWhat ${input.who} runs here now ends.`]),
-    `Press ${keyOf(input.system)} to ${input.more ? "allow it" : "go on"}, or Ctrl+C to leave everything as it is.`,
+}): string => {
+  const { who, workspace, may } = input;
+  const called = CALLED[input.system];
+  const does = {
+    files: `${who} will only exchange files with this ${called}, in ${workspace}. It can't run anything here.`,
+    programs: `${who} will be able to use this ${called}'s programs, files and accounts as ${input.account}, also while you're away.`,
+    before: `${who} will work here as before, in ${workspace}, with this ${called}'s programs as ${input.account}. That's where it works, not a lock on your other files.`,
+  }[may.level];
+  return [
+    `\n${does}`,
+    ...(may.apps ? ["It will also see and use apps: macOS asks you for that itself."] : []),
+    ...(input.ends ? ["What it runs here now ends."] : []),
+    `Press ${keyOf(input.system)} to ${input.connects ? `connect this ${called}` : "allow it"}, or Ctrl+C to leave everything as it is.`,
   ].join("\n");
+};
 
-/** Whether the person at this terminal pressed Return and nothing else; a script or a pipe never did. */
-export const pressedReturn = (system: ZeropsComputerSystem): boolean => {
+/** What came in before the question was there is no answer to it. */
+const QUIET_MS = 300;
+
+/**
+ * Asks, and says whether the person at this terminal pressed Return and nothing else; a script or a pipe
+ * never did, and neither did a Return pressed before the question was there.
+ */
+export const pressedReturn = async (
+  system: ZeropsComputerSystem,
+  ask: () => void,
+): Promise<boolean> => {
+  if (system === "windows") return pressedEnter(ask);
   const { O_RDONLY, O_NONBLOCK } = NodeFS.constants;
   try {
-    if (system === "windows") return NodeTty.isatty(0) && readLine(0) === "";
-    // A Return pasted with the line is no answer to a question nobody has read yet.
     const early = NodeFS.openSync("/dev/tty", O_RDONLY | O_NONBLOCK);
     try {
       while (NodeFS.readSync(early, Buffer.alloc(1024)) > 0);
-    } catch {
-      // Nothing more waits.
     } finally {
       NodeFS.closeSync(early);
     }
+  } catch {
+    // Nothing more waits, or there is no terminal.
+  }
+  ask();
+  try {
     const terminal = NodeFS.openSync("/dev/tty", "r");
     try {
       return readLine(terminal) === "";
@@ -148,6 +146,37 @@ export const pressedReturn = (system: ZeropsComputerSystem): boolean => {
     }
   } catch {
     return false;
+  }
+};
+
+/** Windows has no way to read only what waits already: it is read until nothing more comes. */
+const pressedEnter = async (ask: () => void): Promise<boolean> => {
+  if (!NodeTty.isatty(0)) {
+    ask();
+    return false;
+  }
+  const { stdin } = NodeProcess;
+  const next = (withinMs?: number) =>
+    new Promise<string | undefined>((resolve) => {
+      const done = (line?: string) => {
+        clearTimeout(late);
+        stdin.off("data", heard);
+        stdin.off("end", done);
+        resolve(line);
+      };
+      const heard = (bytes: Buffer) => done(bytes.toString());
+      const late = withinMs === undefined ? undefined : setTimeout(done, withinMs);
+      stdin.on("data", heard);
+      stdin.once("end", done);
+    });
+  try {
+    // Paused by a question before this one, it would stay so.
+    stdin.resume();
+    while ((await next(QUIET_MS)) !== undefined);
+    ask();
+    return /^\r?\n$/.test((await next()) ?? "");
+  } finally {
+    stdin.pause();
   }
 };
 
