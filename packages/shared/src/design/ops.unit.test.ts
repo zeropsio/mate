@@ -5401,3 +5401,161 @@ it("DSG-OPS-NOBREAK: An agent's write of an element's words keeps the no-break a
     "Friday\u00a08\u00a0January, 16:00\u2009h\u00a0",
   );
 });
+
+describe("a section an agent writes again under its name is that section, wherever it stands", () => {
+  const juno = { seat: "juno", clock: 8 };
+  // Ana's look on an element of the page as it stood before the agent's write.
+  const recolour = (id: string, from: string, to: string, clock = 4) =>
+    step(
+      "ana",
+      clock,
+      { op: "class", id, name: to, to: true, from: false },
+      { op: "class", id, name: from, to: false, from: true },
+    );
+  const folded = (base: IdText, ...steps: ReadonlyArray<OpStep>) => fileNow(FILE, base, steps);
+  const written = (base: IdText, text: string, stamp = juno) =>
+    step(stamp.seat, stamp.clock, ...fileOps(FILE, base, text, stamp));
+  const times = (text: string, name: string) => text.split(`data-name="${name}"`).length - 1;
+  const outline = project(
+    page(
+      '<section data-name="Day and hour" style="min-height:700px" class="bg-paper"></section>',
+      '<section data-name="Your details" class="bg-surface"></section>',
+    ),
+  );
+  const [day] = [...outline.ids.values()];
+  const wrapped = page(
+    '<form data-name="Booking">',
+    '  <section data-name="Day and hour"><h1>Choose your hour</h1></section>',
+    '  <section data-name="Your details"><p>Your name</p></section>',
+    "</form>",
+  );
+
+  // witness: packages/shared/src/design/tree.ts |         if (one === undefined || pairs.has(one)) continue; →         continue;
+  it("DSG-SAMENAME: Juno's agent wraps the page's sections in a form and writes them anew; Ana recoloured Day and hour before that write was taken: one Day and hour stands, in the form, in her colour, with the agent's words; breaks: Day and hour stands twice, or loses her colour", () => {
+    const { text } = folded(
+      outline,
+      recolour(day!, "bg-paper", "bg-[#751734]"),
+      written(outline, wrapped),
+    ).file!;
+    expect([
+      times(text, "Day and hour"),
+      text.includes("bg-[#751734]"),
+      text.includes("Choose your hour"),
+    ]).toEqual([1, true, true]);
+    expect(text.indexOf('data-name="Booking"')).toBeLessThan(
+      text.indexOf('data-name="Day and hour"'),
+    );
+  });
+
+  // witness: packages/shared/src/design/tree.ts |         if (one === undefined || pairs.has(one)) continue; →         continue;
+  it("DSG-SAMENAME-MOVED: the agent writes Day and hour anew below Your details; her colour goes with it; breaks: two Day and hour, or her colour lost", () => {
+    const anew = page(
+      '<section data-name="Your details" class="bg-surface"><p>Your name</p></section>',
+      '<section data-name="Day and hour" class="px-5"><h1>Choose your hour</h1></section>',
+    );
+    const { text } = folded(
+      outline,
+      recolour(day!, "bg-paper", "bg-[#751734]"),
+      written(outline, anew),
+    ).file!;
+    expect([
+      times(text, "Day and hour"),
+      text.includes("bg-[#751734]"),
+      text.indexOf("Your name") < text.indexOf("Choose your hour"),
+    ]).toEqual([1, true, true]);
+  });
+
+  describe("with what Ana did inside it", () => {
+    const held = project(
+      page(
+        '<section data-name="Day and hour" class="bg-paper"><h1>Choose your hour</h1></section>',
+        '<section data-name="Your details"></section>',
+      ),
+    );
+    const [section, heading] = [...held.ids.values()];
+    const hers = (to: string) =>
+      step("ana", 4, { op: "text", id: heading!, to, from: "Choose your hour" });
+    const box = step("ana", 5, {
+      op: "insert",
+      id: "s:ana:5:0",
+      html: '<div data-name="Note" class="h-4 bg-[#ff0000]"></div>',
+      parent: section!,
+      after: heading!,
+    });
+    const inForm = (h1: string) =>
+      page(
+        '<form data-name="Booking">',
+        `  <section data-name="Day and hour" class="px-5"><h1 class="text-title">${h1}</h1><p>Seven days a week</p></section>`,
+        '  <section data-name="Your details"></section>',
+        "</form>",
+      );
+
+    // witness: packages/shared/src/design/tree.ts |         if (one === undefined || pairs.has(one)) continue; →         continue;
+    it("DSG-SAMENAME-INSIDE: her words and the box she drew inside it stand in it, with the agent's new line beside them; breaks: her words or her box stand in a second Day and hour", () => {
+      const { text } = folded(
+        held,
+        hers("Pick your hour"),
+        box,
+        written(held, inForm("Choose your hour")),
+      ).file!;
+      const at = text.indexOf('data-name="Day and hour"');
+      expect([
+        times(text, "Day and hour"),
+        text.indexOf("Pick your hour") > at,
+        text.indexOf('data-name="Note"') > at,
+        text.includes("Seven days a week"),
+      ]).toEqual([1, true, true, true]);
+    });
+  });
+
+  // witness: packages/shared/src/design/tree.ts |           if (inA.length === 1 && inB.length === 1) one = inA[0]; →           void inA;
+  it("DSG-SAMENAME-ROWS: a name that repeats (each card's Title) is found inside its card once the card is found: the agent writes the cards anew in a grid, each Title below its line, and Ana's underline stays on Tea's Title; breaks: her colour goes with the old Title", () => {
+    const cards = project(
+      page(
+        '<div data-name="Tea"><h3 data-name="Title" class="text-xl">Tea</h3><p>Hot</p></div>',
+        '<div data-name="Cake"><h3 data-name="Title" class="text-xl">Cake</h3><p>Sweet</p></div>',
+      ),
+    );
+    const [, title] = [...cards.ids.values()];
+    const anew = page(
+      '<div data-name="Menu" class="grid">',
+      '  <div data-name="Tea" class="p-4"><p>Hot</p><h3 data-name="Title" class="text-2xl">Green tea</h3></div>',
+      '  <div data-name="Cake" class="p-4"><p>Sweet</p><h3 data-name="Title" class="text-2xl">Lemon cake</h3></div>',
+      "</div>",
+    );
+    const { text } = folded(
+      cards,
+      step("ana", 4, { op: "class", id: title!, name: "underline", to: true, from: false }),
+      written(cards, anew),
+    ).file!;
+    expect(text.indexOf("underline")).toBeLessThan(text.indexOf("Green tea"));
+    expect(text.indexOf("underline")).toBeGreaterThan(text.indexOf('data-name="Tea"'));
+  });
+
+  // witness: packages/shared/src/design/tree.ts | return name === undefined || CANVAS_NAME.test(name) ? null : `${node.tag}\u0000${name}`; → return name === undefined ? null : `${node.tag}\u0000${name}`;
+  it("DSG-SAMENAME-NOT: a card taken out and another made with a Title of its own, or a drawn Rectangle deleted and another drawn, are other things: Ana's changes never jump onto them; breaks: her red stands on the new card's Title, or her round corners on the new Rectangle", () => {
+    const cards = project(
+      page(
+        '<div data-name="Cake"><h3 data-name="Title" class="text-xl">Cake</h3></div>',
+        '<div data-name="Rectangle" class="h-10 w-10 bg-[#0000ff]"></div>',
+        '<p data-name="Note">x</p>',
+      ),
+    );
+    const [, title, rectangle] = [...cards.ids.values()];
+    const anew = page(
+      '<p data-name="Note">x</p>',
+      '<div data-name="Pie"><h3 data-name="Title" class="text-2xl">Pie</h3></div>',
+      '<section data-name="Hold"><div data-name="Rectangle" class="h-20 w-20 bg-[#00ff00]"></div></section>',
+    );
+    const { text } = folded(
+      cards,
+      recolour(title!, "text-xl", "text-[#ff0000]"),
+      step("ana", 5, { op: "class", id: rectangle!, name: "rounded-full", to: true, from: false }),
+      written(cards, anew),
+    ).file!;
+    expect([text.includes("text-[#ff0000]"), text.includes("rounded-full")]).toEqual([
+      false,
+      false,
+    ]);
+  });
+});

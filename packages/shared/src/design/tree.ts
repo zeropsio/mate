@@ -1092,6 +1092,13 @@ const wholesOf = (
 };
 
 /**
+ * A name the canvas gives what nobody named: a drawn shape, a joined one (`JOIN_WORDS`), an element
+ * of a component by its kind (`Text 2`). Two of them are no more one thing than two boxes are.
+ */
+const CANVAS_NAME =
+  /^(?:Rectangle|Ellipse|Frame|Polygon|Star|Union|Subtraction|Intersection|Exclusion|Text|Link|Picture|Button|Item|Box)(?: \d+)?$/u;
+
+/**
  * Which element of `after` each of `before` is, by what it is and holds, never by its place alone:
  * what reads like nothing else is itself wherever it stands now; the rest in order between those; a
  * box is the one that holds what it held. `inOrder`: the pairs that did not move.
@@ -1142,6 +1149,56 @@ const pairTrees = (before: ScreenTree, after: ScreenTree) => {
   const pairs = new Map([...found, ...pinned]);
 
   const of = new Map([...pairs].map(([one, two]) => [two, one]));
+  // An element its writer named (`data-name`, never one the canvas gives what it draws) is the one
+  // of that tag and name, wherever it stands now and whatever it holds: a section written again
+  // inside a new form is that section changed. A name that stands once on the whole page on each
+  // side, its holder standing still; one that repeats, only among the children of a holder found on
+  // both sides, once there on each side. One whose holder went goes with it: a card taken out and
+  // another made never pass a colour from one Title to the other.
+  {
+    const named = (node: ScreenNode) => {
+      const name = node.attributes.get("data-name");
+      return name === undefined || CANVAS_NAME.test(name) ? null : `${node.tag}\u0000${name}`;
+    };
+    const [namesA, namesB] = [a.map(named), b.map(named)];
+    const [wholeA, wholeB] = [
+      count(namesA.flatMap((x) => x ?? [])),
+      count(namesB.flatMap((x) => x ?? [])),
+    ];
+    const among = (
+      names: ReadonlyArray<string | null>,
+      indexOf: ReadonlyMap<NodeId, number>,
+      node: ScreenNode,
+      name: string,
+    ) =>
+      node.children
+        .filter((child) => names[indexOf.get(child)!] === name)
+        .map((child) => indexOf.get(child)!);
+    for (let moved = true; moved;) {
+      moved = false;
+      for (let at = 1; at < b.length; at++) {
+        const name = namesB[at] ?? null;
+        if (name === null || of.has(at)) continue;
+        const holderB = b[at]!.parent === null ? undefined : indexOfB.get(b[at]!.parent!);
+        let one: number | undefined;
+        if (wholeA.get(name) === 1 && wholeB.get(name) === 1) {
+          one = namesA.indexOf(name);
+          const holderA = a[one]!.parent;
+          if (holderA === null || !pairs.has(indexOfA.get(holderA)!)) one = undefined;
+        } else if (holderB !== undefined && of.has(holderB)) {
+          const [inA, inB] = [
+            among(namesA, indexOfA, a[of.get(holderB)!]!, name),
+            among(namesB, indexOfB, b[holderB]!, name),
+          ];
+          if (inA.length === 1 && inB.length === 1) one = inA[0];
+        }
+        if (one === undefined || pairs.has(one)) continue;
+        pairs.set(one, at);
+        of.set(at, one);
+        moved = true;
+      }
+    }
+  }
   /** Whether what holds a written box now was read with its start tag: another takes it only so. */
   const asRead = (box: number) => {
     const holder = of.get(box);
