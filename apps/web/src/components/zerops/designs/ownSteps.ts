@@ -12,6 +12,7 @@ import {
   later,
   type Op,
   type OpStep,
+  standingOf,
   valueKeyOf,
 } from "@t3tools/shared/design/ops";
 
@@ -162,15 +163,24 @@ export function stepsToFold(
 
 /**
  * Of others' steps heard, those drawn over a Mate's text, by stamp: one the text holds is in it
- * already; a waiting step of a seat whose later step on the same value the text holds stays
- * waiting, undrawn (drawn, it would stand over the newer value every Mate folds after it: a frame
- * that carried it lost, the text holds the next). Its end (held, let go) is said as before.
+ * already; a waiting step where the text holds a later step on the same value, of its seat, of
+ * another colleague or of this canvas (`own`), stays waiting, undrawn (drawn, it would stand over
+ * the newer value every Mate folds after it: a frame that carried it lost, the text holds the
+ * next; her own typing held before her Mate heard the colleague's older one). Its end (held, let
+ * go) is said as before.
  */
 export function heardToDraw(
   heard: ReadonlyArray<OpStep>,
   holds: (step: OpStep) => boolean,
+  own: ReadonlyArray<OpStep> = [],
 ): ReadonlyArray<OpStep> {
-  const heldLater = heard.filter(holds);
+  // What the text holds of them as it stands there: a held step a held undo took back keeps nothing.
+  const held = [...own, ...heard].filter(holds);
+  const stands = standingOf(held);
+  const heldLater = held.map((step) => ({
+    ...step,
+    ops: step.ops.filter((_, at) => stands(step, at)),
+  }));
   return heard.filter((step) => !holds(step) && !heldLater.some((one) => standsOver(one, step)));
 }
 
@@ -181,16 +191,14 @@ const valuesOf = (step: OpStep) =>
       return key === null ? [] : [key];
     }),
   );
-/** Whether `step` is a later step of `waiting`'s seat on one of its values: it keeps it undrawn. */
+/** Whether `step` is a later step on one of `waiting`'s values, whoever's: it keeps it undrawn. */
 const standsOver = (step: OpStep, waiting: OpStep) =>
-  step.seat === waiting.seat &&
-  later(step, waiting) &&
-  [...valuesOf(step)].some((key) => valuesOf(waiting).has(key));
+  later(step, waiting) && [...valuesOf(step)].some((key) => valuesOf(waiting).has(key));
 
 /**
  * When a heard step goes from the hand (`HEARD_MS` after its Mate knew it, or after its seat
- * left, whichever first): one the Mate knows stays while an earlier step of its seat on the same
- * value still waits, as it is what keeps that one undrawn (`heardToDraw`); its seat leaving still
+ * left, whichever first): one the Mate knows stays while an earlier step on the same value still
+ * waits, as it is what keeps that one undrawn (`heardToDraw`); its seat leaving still
  * takes it.
  */
 export function heardGoesAt(

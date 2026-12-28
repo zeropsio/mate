@@ -2324,7 +2324,7 @@ export function createDesignSession(
       }
       // What the Mate knows of a heard step it no longer shows (the file it was on went, and a
       // file now stands under that name) is only at hand: the Mate's file stands.
-      const drawn = new Set(heardToDraw(others, holds));
+      const drawn = new Set(heardToDraw(others, holds, all));
       return stepsToFold(
         file,
         [

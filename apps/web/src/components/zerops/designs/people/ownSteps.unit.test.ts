@@ -1668,6 +1668,47 @@ it("PPL-HEARDBYSTAMP: A heard step of a seat waits undrawn where the Mate's text
   ]).toEqual([[], [], [26], [26, 27]]);
 });
 
+// witness: apps/web/src/components/zerops/designs/ownSteps.ts |   const held = [...own, ...heard].filter(holds); →   const held = heard.filter(holds);
+it("PPL-HEARDUNDERHELD: A heard step waits undrawn where the Mate's text holds a later step of anybody's on the same value, her own typing or another colleague's colour, and is drawn where a held undo took that later step back; breaks: Fern types over Ana's words, and the moment her Mate's text holds her typing her canvas shows Ana's older words again, until Fern's Mate hears Ana's step", () => {
+  const step = (seat: string, clock: number, op: OpStep["ops"][number]): OpStep => ({
+    seat,
+    clock,
+    file: HOME,
+    ops: [op],
+  });
+  const words = (seat: string, clock: number, to: string) =>
+    step(seat, clock, { op: "runs", id: "c:1", to: [to], from: ["Hello"] });
+  const colour = (seat: string, clock: number, to: string) =>
+    step(seat, clock, {
+      op: "style",
+      id: "c:1",
+      prop: "background-color",
+      to,
+      from: null,
+      add: [`bg-[${to}]`],
+      drop: [],
+    });
+  const ana = words("id-Juno.a", 26, "t29x");
+  const fern = words("id-Hull.f", 135, "t141xxxx");
+  const red = colour("id-Juno.a", 26, "#111111");
+  const ben = colour("id-Mira.b", 30, "#222222");
+  const back: OpStep = {
+    seat: "id-Hull.f",
+    clock: 136,
+    file: HOME,
+    ops: [{ op: "undo", of: { seat: "id-Hull.f", clock: 135 } }],
+  };
+  const held =
+    (...ones: ReadonlyArray<OpStep>) =>
+    (other: OpStep) =>
+      ones.includes(other);
+  expect([
+    heardToDraw([ana], held(fern), [fern]).length,
+    heardToDraw([red, ben], held(ben)).length,
+    heardToDraw([ana], held(fern, back), [fern, back]).length,
+  ]).toEqual([0, 0, 1]);
+});
+
 // witness: apps/web/src/components/zerops/designs/ownSteps.ts |   if (later.some((op, at) => lastOf.has(keys[at]!) && !standsOn(op, lastOf.get(keys[at]!)!))) →   if (false)
 it("PPL-RUNSTANDSON: A held arrow's presses, or a typing's keystrokes, join into one step only while each stands on what the one before wrote: eleven presses alone are one step, and a press after another's move heard over the room starts a step of its own; breaks: Fern's nudge joined across Mira's move writes both places on the box, and at rest it may stand at the one she left", () => {
   const PAGE = `<!doctype html><html><head><title>Home</title></head><body class="relative"><div class="absolute top-0 left-[478px] size-10"></div></body></html>`;
