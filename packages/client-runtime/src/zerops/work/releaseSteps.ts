@@ -5,6 +5,8 @@
  */
 import type { ReleaseRollout, ReleaseStep } from "@t3tools/shared/hqRelease";
 
+import { PROCESS_STEP_WORDS } from "../phaseWords.ts";
+
 /** One step of a release in production as HQ says it (`ReleaseStep`): what surfaces draw. */
 export type RolloutStep = ReleaseStep;
 
@@ -34,4 +36,20 @@ export function releaseMeter(
     done: 1 + own.filter((step) => step.state === "done").length,
     total: 1 + own.length,
   };
+}
+
+/**
+ * What a release on its way does now, as its one bar says it: the step HQ is at, or the one that
+ * comes once the last is done, so between two of them it never falls back to saying nothing;
+ * `null` until HQ takes its first step.
+ */
+export function releaseDoes(steps: ReadonlyArray<RolloutStep> | undefined): string | null {
+  const own = (steps ?? []).flatMap(({ name, state }) =>
+    name === "live" ? [] : [{ name, state }],
+  );
+  const begun = own.some(({ state }) => state !== "next");
+  const at =
+    own.find(({ state }) => state === "now") ??
+    (begun ? (own.find(({ state }) => state === "next") ?? own.at(-1)) : undefined);
+  return at === undefined ? null : PROCESS_STEP_WORDS.rolloutStep(at.name, "now");
 }

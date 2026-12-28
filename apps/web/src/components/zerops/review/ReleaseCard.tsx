@@ -1,8 +1,9 @@
 /**
  * A release as the card its button in the conversation's head opens: the same release the sheet
  * shows (`ZeropsReleaseReview`), read, held and pressed by the same rules, in the room of a
- * popover. Offered, it says what goes live and where and is released by a slide; on its way, its
- * steps; live, what shipped. What the card has no shape of its own for (values production lacks,
+ * popover. Offered, it says what goes live and where and is released by a slide; on its way, the
+ * slid track says what it does and how far, its steps folded over it; live, what shipped. From the
+ * offer until it is live the card keeps its height and its list its place. What the card has no shape of its own for (values production lacks,
  * a refusal, a release that stopped) stands in the sheet's own words and presses.
  */
 import type { ReleaseCardLine } from "@t3tools/client-runtime/zerops/work/mergedGate";
@@ -18,7 +19,7 @@ import { Dot } from "~/components/ui/dot";
 import { ScrollArea } from "~/components/ui/scroll-area";
 import { Separator } from "~/components/ui/separator";
 import { Skeleton } from "~/components/ui/skeleton";
-import { SlideGo } from "~/components/ui/slide-go";
+import { SlideGo, type SlideGoRun } from "~/components/ui/slide-go";
 import { Text } from "~/components/ui/text";
 import { cn } from "~/lib/utils";
 import type { ReleaseAskPress } from "~/zerops/useReleaseAsk";
@@ -45,7 +46,15 @@ export const useReleaseLook = () => use(ReleaseLookContext);
  */
 export const ReleaseTrayContext = createContext<{
   readonly actions: HTMLElement | null;
+  /** Its release was just sent: the head says it runs before HQ's gate does. */
+  readonly onSent: (sent: SentRelease | undefined) => void;
 } | null>(null);
+
+/** A release sent from the card: the version it makes, and what Production runs until it is live. */
+export interface SentRelease {
+  readonly tag: string;
+  readonly runs: string | null;
+}
 
 /**
  * A release's list heading: its changes and what they do, and with the list showing only the
@@ -106,6 +115,8 @@ export const RELEASE_CARD_WORDS = {
   rollBackSlide: (tag: string) => `slide to roll back to ${tag}`,
   rollBackSlideSaid: (tag: string) => `Slide to roll production back to ${tag}`,
   rollBackBusy: "Rolling back…",
+  /** On the slid track while HQ still reads what goes out, past the time that takes. */
+  late: "Taking longer than usual",
   all: "Show all releases",
   /** The card's filter over what goes out: every change, or only the reader's own. */
   whose: "Whose changes",
@@ -237,10 +248,10 @@ export function ReleasersWhere({ onAccess }: { readonly onAccess: () => void }) 
   );
 }
 
-/** The card's way to every release production had. */
+/** The card's way to every release production had, as tall as the slide it follows at the card's foot. */
 export function ReleaseCardAll({ onAll }: { readonly onAll: () => void }) {
   return (
-    <div className="grid shrink-0 p-1.5">
+    <div className="grid min-h-16.75 shrink-0 content-center p-1.5">
       <Button onClick={onAll} variant="ghost">
         {RELEASE_CARD_WORDS.all}
         <ChevronRightIcon aria-hidden="true" />
@@ -347,12 +358,12 @@ export function ReleaseCardReading() {
   );
 }
 
-/** The slide that releases, or rolls back to `tag`, and beside it what it waits on. */
+/** The slide that releases, or rolls back to `tag`, then what it started, and under it what it waits on. */
 export function ReleaseSlide({
   tag,
   rollback = false,
   held,
-  busy,
+  run,
   reading,
   beside,
   onRelease,
@@ -361,7 +372,8 @@ export function ReleaseSlide({
   readonly tag: string;
   readonly rollback?: boolean | undefined;
   readonly held: boolean;
-  readonly busy: boolean;
+  /** Slid: what it does now, in the slide's place until it ends. */
+  readonly run: SlideGoRun | undefined;
   /** What production's review still reads: said in the slide itself. */
   readonly reading?: string | undefined;
   readonly beside?: ReactNode;
@@ -372,9 +384,6 @@ export function ReleaseSlide({
   return (
     <div className="grid gap-4">
       <SlideGo
-        busyLabel={
-          busy ? (rollback ? RELEASE_CARD_WORDS.rollBackBusy : RELEASE_CARD_WORDS.busy) : undefined
-        }
         held={held}
         label={
           rollback ? RELEASE_CARD_WORDS.rollBackSlideSaid(tag) : RELEASE_CARD_WORDS.slideSaid(tag)
@@ -382,6 +391,7 @@ export function ReleaseSlide({
         onGo={onRelease}
         onHeld={onHeld}
         reading={reading}
+        run={run}
         words={rollback ? RELEASE_CARD_WORDS.rollBackSlide(tag) : RELEASE_CARD_WORDS.slide(tag)}
       />
       {beside == null ? null : <div className="flex justify-center">{beside}</div>}

@@ -474,9 +474,10 @@ function ReleasePart({
       )}
     </>
   );
+  const described = [release.said, release.detail].filter(Boolean).join(" · ");
   const press = (
     <Button
-      aria-description={release.said}
+      aria-description={described}
       aria-label={releaseLabel(release)}
       className="group/release [--mark-ground:var(--color-popover)]"
       shape="round"
@@ -487,7 +488,7 @@ function ReleasePart({
   if (opens.kind !== "card")
     return (
       <Button
-        aria-description={release.said}
+        aria-description={described}
         aria-label={releaseLabel(release)}
         className="[--mark-ground:var(--color-popover)]"
         onClick={(event) => onReleaseSheet?.(opens, event.currentTarget)}

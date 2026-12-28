@@ -1,7 +1,7 @@
 import type { ReleaseRollout, ReleaseStep } from "@t3tools/shared/hqRelease";
 import { expect, it } from "vite-plus/test";
 
-import { releaseMeter, rolloutStepsOf } from "./releaseSteps.ts";
+import { releaseDoes, releaseMeter, RELEASE_STEPS_AHEAD, rolloutStepsOf } from "./releaseSteps.ts";
 
 const step = (name: ReleaseStep["name"], state: ReleaseStep["state"]): ReleaseStep => ({
   name,
@@ -40,4 +40,29 @@ it("WSA128: A release on its way is measured by its press and each step before p
   expect(releaseMeter(running)).toEqual({ done: 2, total: 4 });
   expect(releaseMeter([])).toBeNull();
   expect(releaseMeter(undefined)).toBeNull();
+});
+
+// witness: packages/client-runtime/src/zerops/work/releaseSteps.ts | (begun ? (own.find(({ state }) => state === "next") ?? own.at(-1)) : undefined); → undefined;
+it("WSA-RELEASEDOES: A release on its way says the step HQ is at, between two steps the one that comes, and nothing until HQ takes its first; breaks: its bar goes back to Releasing… between Building and Deploying, or says Building before anything builds", () => {
+  const does = (...states: ReadonlyArray<ReleaseStep["state"]>) =>
+    releaseDoes(
+      (["build", "deploy", "check"] as const).map((name, at) => step(name, states[at] ?? "next")),
+    );
+  expect([
+    releaseDoes(undefined),
+    releaseDoes(RELEASE_STEPS_AHEAD),
+    does("now"),
+    does("done"),
+    does("done", "now"),
+    does("done", "done", "now"),
+    does("done", "done", "done"),
+  ]).toEqual([
+    null,
+    null,
+    "Building",
+    "Deploying",
+    "Deploying",
+    "Checking it runs",
+    "Checking it runs",
+  ]);
 });

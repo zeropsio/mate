@@ -70,6 +70,9 @@ A UI change that departs from a line of this guide edits that line in the same c
     and a row that is a press already grows no more. A name no tooltip gives whole wraps instead of being cut. Every bar (the menu's, a page's, Settings') is 56 px and all that
     stands in it 40 px tall, on one line. A press drawn smaller than 44 px takes the room around it (`tap-room`), and keys (`Kbd`, Shortcuts)
     are not shown. An open release takes the lanes' place under the drawing, its slide at the foot.
+- A release says itself on the track it was slid on, at every width: from the slide until it is live the step, the
+  steps done, the clock and the line stand there, late or not, and its steps open from it. The card keeps its height
+  and its list its place; only a release that stopped puts its steps, with the way out, over the list.
 - A change's card is one card at every width and keeps one height from its first Draft until it is live: no state
   adds a row. One press keeps one seat and says on itself what happens: dimmed while it is nobody's to press, turning
   once pressed, then its check or its release with the steps, the clock and the line on it, never on a row beside it.

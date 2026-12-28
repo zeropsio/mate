@@ -7,7 +7,7 @@ const STATES = [
   { label: "at rest", props: {} },
   { label: "held", props: { held: true } },
   { label: "reading", props: { reading: "Reading what production needs" } },
-  { label: 'busyLabel="Releasing…"', props: { busyLabel: "Releasing…" } },
+  { label: "run", props: { run: { words: "Building", beside: "1 of 4 · 0:42", at: 0.25 } } },
 ] as const;
 
 export default defineKitSection({

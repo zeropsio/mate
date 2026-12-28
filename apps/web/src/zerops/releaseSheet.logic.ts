@@ -14,7 +14,11 @@ import type {
 } from "@t3tools/client-runtime/zerops";
 import type { HqJob } from "@t3tools/client-runtime/zerops/hq";
 import type { HqZeropsAnswer } from "@t3tools/shared/hqOperationFailure";
-import type { RolloutStep } from "@t3tools/client-runtime/zerops/work/releaseSteps";
+import {
+  releaseDoes,
+  releaseMeter,
+  type RolloutStep,
+} from "@t3tools/client-runtime/zerops/work/releaseSteps";
 import type { NextReleaseLinks } from "@t3tools/client-runtime/data/projections/work";
 import type { ChangeSites } from "@t3tools/client-runtime/zerops/changeSites";
 import type {
@@ -763,6 +767,29 @@ export function releaseProcessOf(input: {
         ? { failedYours: true }
         : { failedReads: input.failedPresses }),
     ...(input.added === undefined || input.added.length === 0 ? {} : { added: input.added }),
+  };
+}
+
+/**
+ * A release or a roll back on its way as its one bar says it, in the room it was slid in: what it
+ * does now (`busy` until HQ takes its first step), then its step of its steps and how long it has
+ * run, and how far that is.
+ */
+export function releaseRun(input: {
+  readonly steps: ReadonlyArray<RolloutStep>;
+  /** How long it has run, on its clock; none where nobody knows when it began. */
+  readonly ran: string | undefined;
+  readonly busy: string;
+}): { readonly words: string; readonly beside?: string; readonly at?: number } {
+  const meter = releaseMeter(input.steps);
+  const beside = [
+    meter === null ? undefined : `${String(meter.done)} of ${String(meter.total)}`,
+    input.ran,
+  ].filter((part) => part !== undefined);
+  return {
+    words: releaseDoes(input.steps) ?? input.busy,
+    ...(beside.length === 0 ? {} : { beside: beside.join(" · ") }),
+    ...(meter === null ? {} : { at: meter.done / meter.total }),
   };
 }
 

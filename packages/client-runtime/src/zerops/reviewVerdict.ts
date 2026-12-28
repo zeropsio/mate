@@ -274,8 +274,6 @@ export const RELEASE_TAKES = "Takes a minute or two";
 export const RELEASE_READING = "Reading what production needs…";
 /** The same wait once it has lasted: what the review of the release reads. */
 export const RELEASE_READING_WORKING = "Reading each repository and production's services…";
-/** Past the read's own deadline, while it is asked again: beside the way to ask now. */
-export const RELEASE_READING_LATE = "This is taking longer than usual.";
 /** Past this, a release on its way says it takes longer than usual (`releaseOutcomeOf`). */
 export const RELEASE_ESTIMATE_MS = 2 * 60_000;
 

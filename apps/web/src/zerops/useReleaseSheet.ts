@@ -1122,7 +1122,6 @@ export function useReleaseSheetData({
     servicePlan: shownPlan,
     servicePlanPending: planPending,
     servicePlanWait: planWait === "expired" ? undefined : planWait,
-    waitingOn,
     problems: flow.release.problems,
     servicePlanFailure: planFailure,
     servicePlanProblems:
@@ -1698,7 +1697,8 @@ export function useReleaseSeat(
   const viewer = useZeropsSession().activeOrganization ?? undefined;
   const doors = useProjection(
     productionSitesOf,
-    orgId === null || !inProduction ? null : { orgId, appId: groupId },
+    // Read before the press too: its tiles take Stage's place at once, never a moment later.
+    orgId === null ? null : { orgId, appId: groupId },
     NO_SITES,
   );
   const effects = useProjection(

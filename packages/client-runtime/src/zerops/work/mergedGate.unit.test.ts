@@ -75,8 +75,8 @@ it("WSA197: The Merged gate offers Release only where HQ's gate lets the reader 
     nothing: gate({ ...closed, count: 0, says: null }, "nothing-new"),
   }).toEqual({
     open: {
-      head: "Ready to release v0.4.2 · 3 changes",
-      detail: "to Production, which runs v0.4.1",
+      head: "Ready to release v0.4.2",
+      detail: "3 changes",
       presses: ["Release v0.4.2…"],
     },
     refused: {
@@ -127,7 +127,7 @@ it("WSA198: A release on its way outranks the last one that failed; a failed rel
       "first-setup",
     ),
   }).toEqual({
-    going: "v0.4.3 is going to Production · 3 changes",
+    going: "Releasing v0.4.3",
     failed: {
       head: "v0.4.2 didn't go live",
       detail: "Production still runs v0.4.1 · You can release v0.4.3 once it's fixed · 3 changes",
@@ -305,14 +305,14 @@ it("WSA202: Where HQ records nothing some Production part runs, the gate says ev
 });
 
 // witness: packages/client-runtime/src/zerops/work/mergedGate.ts |         detail: withHalves(`${EVERYTHING_GOES} · ${someLive(gate)}`, gate.halves), →         detail: withHalves(`${EVERYTHING_GOES} · ${someLive(gate)}`, null),
-it("WSA-HALVES: HQ's words on a change merged in only some of its repositories stand in the gate's detail wherever its gate is open: beside everything merged going live, and alone on a plain open gate; breaks: an unknown Production drops \"#5 merged in web, not in api\"", () => {
+it("WSA-HALVES: HQ's words on a change merged in only some of its repositories stand in the gate's detail wherever its gate is open: beside everything merged going live, and after how many changes on a plain open gate; breaks: an unknown Production drops \"#5 merged in web, not in api\"", () => {
   const halves = "#5 merged in web, not in api";
   expect({
     unknown: gate({ fromRoot: true, halves })?.detail,
     ready: gate({ halves })?.detail,
   }).toEqual({
     unknown: `Everything merged goes live · some of these 3 changes may be live already · ${halves}`,
-    ready: halves,
+    ready: `3 changes · ${halves}`,
   });
 });
 

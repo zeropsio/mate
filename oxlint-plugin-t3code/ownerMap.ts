@@ -1429,6 +1429,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "releaseOfferRows",
       "releasePlanned",
       "releaseProcessOf",
+      "releaseRun",
       "releaseSeatOf",
       "releaseSheetFix",
       "releaseStopReason",

@@ -7,10 +7,10 @@ import { GitDeliveryStatus } from "../GitDeliveryStatus";
  * Its title names the version; its card is the release's steps (`ProcessLine`), the one timeline:
  * the reader's own block first, holding the values production's vault lacks, a row each, and
  * their press with Change version number beside it, or whom the step waits on; then build, deploy,
- * `v0.1.8 → v0.1.9` at its end, the check and production answering. Pressed, the same steps tick
- * in place, the first saying under it what it added to production's vault, and it ends live, or
- * stopped on the step that stopped with the way out of that failure (S6). A verdict or why is one
- * line under them. While it reads, its places stand in the ready sheet's size.
+ * `v0.1.8 → v0.1.9` at its end, the check and production answering. Pressed, the slide's track says
+ * the step it is at and holds the same steps folded, the first saying under it what it added to
+ * production's vault, and it ends live, or stopped on the step that stopped with the way out of that
+ * failure (S6). A verdict or why is one line under them. While it reads, its places stand in the ready sheet's size.
  *
  * Under the rule, What goes out: one row per change, its number, title and maker. Each opens that
  * change's review in place (`ZeropsReleaseSteps`), with "← Release" back to where the release was.
@@ -34,7 +34,6 @@ import {
   rollbackReview,
   RELEASE_CHECKING,
   RELEASE_READING,
-  RELEASE_READING_LATE,
   RELEASE_READING_WORKING,
   type ReleaseGate,
   type ReleaseOutcome,
@@ -42,8 +41,9 @@ import {
   type ReleaseVersionSuggestion,
   type ReviewPress,
 } from "@t3tools/client-runtime/zerops";
-import { Fragment, useId, useState, type ReactNode } from "react";
+import { Fragment, use, useEffect, useId, useState, type ReactNode } from "react";
 import { Chip } from "~/components/ui/chip";
+import { Collapsible, CollapsiblePanel } from "~/components/ui/collapsible";
 import { Input } from "~/components/ui/input";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import type {
@@ -56,6 +56,7 @@ import {
   RELEASE_STEPS_AHEAD,
   type RolloutStep,
 } from "@t3tools/client-runtime/zerops/work/releaseSteps";
+import { releasingLine } from "@t3tools/client-runtime/zerops/work/mergedGate";
 import { ProcessLine, StepPress } from "../process/ProcessLine";
 import { MateFace } from "../primitives";
 import { GitHubIcon } from "~/components/Icons";
@@ -66,6 +67,7 @@ import {
   UNTOLD_WORDS,
 } from "@t3tools/client-runtime/zerops/phaseWords";
 import { DeployLogDetails } from "../ZeropsDeployLog";
+import { formatElapsed } from "~/components/ui/progress.logic";
 import { Skeleton } from "~/components/ui/skeleton";
 
 import { keyRenewPress, NOT_RENEWING } from "~/zerops/renewDeployKey.logic";
@@ -85,6 +87,7 @@ import {
   ReleaseRowsSkeleton,
   ReleasersWhere,
   ReleaseSlide,
+  ReleaseTrayContext,
   ReleaseVersionMenu,
   useReleaseLook,
 } from "./ReleaseCard";
@@ -101,6 +104,7 @@ import {
   type ReleaseTagLine,
   releasePlanned,
   releaseProcessOf,
+  releaseRun,
   RELEASE_SHEET_WORDS,
   releaseSheetOffers,
   stoppedPressOf,
@@ -275,8 +279,6 @@ export interface ReleaseReviewViewProps {
   readonly servicePlanPending?: boolean | undefined;
   /** How long that read has been waited for, as the person saw it wait; just begun where unsaid. */
   readonly servicePlanWait?: ReleaseSheetPlanWait | undefined;
-  /** The input the release still waits on, for the tab's diagnostics alone: never said to a person. */
-  readonly waitingOn?: string | undefined;
   readonly servicePlanFailure?: string | undefined;
   readonly servicePlanProblems?: ReadonlyArray<ReleaseSheetProblem> | undefined;
   readonly onRetryServicePlan?: () => void;
@@ -645,33 +647,6 @@ const WAIT_WORDS: Record<ReleaseSheetPlanWait, string> = {
 const TRY_AGAIN = "Try again";
 const REVIEW_AGAIN = "Review again";
 
-/** Past the read's own deadline: that it is late, with the way to ask now. */
-function PlanLate({
-  onAgain,
-  waitingOn,
-}: {
-  readonly onAgain: (() => void) | undefined;
-  readonly waitingOn?: string | undefined;
-}) {
-  return (
-    <Text
-      aria-live="polite"
-      className="inline-flex min-w-0 items-center gap-1.5"
-      data-release-plan-state="late"
-      data-release-waiting-on={waitingOn}
-      render={<span />}
-      variant="remark"
-    >
-      {RELEASE_READING_LATE}
-      {onAgain !== undefined ? (
-        <InlineButton data-release-plan-again="" onClick={onAgain}>
-          {TRY_AGAIN}
-        </InlineButton>
-      ) : null}
-    </Text>
-  );
-}
-
 /** One line under the steps: why the press is held, or what stopped; its press after its words. */
 function SheetLine({
   words,
@@ -934,6 +909,8 @@ function ReleaseSheet(props: {
   readonly onReleaseHeld?: (() => void) | undefined;
   /** Its Release pressed while what goes out is read: on its way, it goes once that is read. */
   readonly releaseQueued?: boolean | undefined;
+  /** What goes out is read past the time that takes; `onAgain` asks HQ now. */
+  readonly late?: { readonly onAgain: (() => void) | undefined } | undefined;
   readonly presses: (stopped: StoppedStep | undefined) => ReadonlyArray<ProcessPress>;
   readonly beside?: ReactNode;
   /** What is still read before the press can go (`WAIT_WORDS`): the press spins, nothing beside it. */
@@ -1004,11 +981,48 @@ function ReleaseSheet(props: {
     if (press !== undefined) onPress(press);
   };
   const slideHeld = props.releaseHeld ?? props.writing;
-  const slideBusy = props.pressing === true || props.releaseQueued === true;
   const { outcome } = props;
   const live = outcome.kind === "released";
-  // The steps lead, the changes under them past a rule, while it runs and once it stopped alike.
-  const stepsShown = props.alone === undefined && !live && !slides;
+  // On its way, it is said where it was slid, in that slide's room: nothing else of the card moves.
+  const runs = outcome.kind === "releasing" && props.alone === undefined;
+  const [stepsOpen, setStepsOpen] = useState(false);
+  const busy = props.rollback === true ? RELEASE_CARD_WORDS.rollBackBusy : RELEASE_CARD_WORDS.busy;
+  const run = runs
+    ? {
+        ...releaseRun({
+          steps: props.steps,
+          ran:
+            props.released === undefined
+              ? undefined
+              : formatElapsed(reader.now - Date.parse(props.released.at)),
+          busy,
+        }),
+        steps: { open: stepsOpen, onOpen: setStepsOpen },
+      }
+    : props.pressing !== true && props.releaseQueued !== true
+      ? undefined
+      : props.late === undefined
+        ? { words: busy }
+        : {
+            words: RELEASE_CARD_WORDS.late,
+            action:
+              props.late.onAgain === undefined ? undefined : (
+                <InlineButton data-release-plan-again="" onClick={props.late.onAgain}>
+                  {TRY_AGAIN}
+                </InlineButton>
+              ),
+          };
+  const replaced = props.replaces.kind === "release" ? props.replaces.tag : null;
+  // Under a head of its own, that head says it runs from the press on, before HQ's gate does.
+  const onSent = use(ReleaseTrayContext)?.onSent;
+  const sent = runs && props.rollback !== true ? props.tag : undefined;
+  useEffect(() => {
+    if (onSent === undefined || sent === undefined) return undefined;
+    onSent({ tag: sent, runs: replaced });
+    return () => onSent(undefined);
+  }, [onSent, replaced, sent]);
+  // Once it stopped, the steps lead with its way out, the changes under them past a rule.
+  const stepsShown = props.alone === undefined && !live && !slides && !runs;
   const changesShown = props.children !== undefined;
   const steps = (
     <ProcessLine
@@ -1057,6 +1071,8 @@ function ReleaseSheet(props: {
               {RELEASE_CARD_WORDS.runs(props.replaces.tag)}
             </Text>
           ) : undefined
+        ) : runs ? (
+          <ReleaseCardLineText line={releasingLine(props.tag, replaced)} />
         ) : card.line == null || nothing ? undefined : (
           <ReleaseCardLineText line={card.line} />
         )
@@ -1089,20 +1105,29 @@ function ReleaseSheet(props: {
         {stepsShown && changesShown ? <Separator /> : null}
         {changesShown ? props.children : null}
         {slides ? props.needs : null}
-        {/* Releasing, its steps and the app bar say so: no dead press repeats it under them. A
-            reader HQ does not let release gets no slide either: the line names who can, and
-            under it where who releases is chosen. */}
-        {slides && props.releaser === undefined ? (
-          <ReleaseSlide
-            beside={props.beside}
-            busy={slideBusy}
-            reading={props.reading}
-            held={slideHeld}
-            onHeld={props.onReleaseHeld}
-            onRelease={release}
-            rollback={props.rollback}
-            tag={props.tag}
-          />
+        {/* The slide, then what it started, in one room from the offer until it is live; its steps
+            open over it. A reader HQ does not let release gets no slide: the line names who can,
+            and under it where who releases is chosen. */}
+        {runs || (slides && props.releaser === undefined) ? (
+          <Collapsible
+            className="grid shrink-0"
+            onOpenChange={setStepsOpen}
+            open={runs && stepsOpen}
+          >
+            <CollapsiblePanel>
+              <div className="pb-4">{steps}</div>
+            </CollapsiblePanel>
+            <ReleaseSlide
+              beside={runs ? undefined : props.beside}
+              held={slideHeld}
+              onHeld={props.onReleaseHeld}
+              onRelease={release}
+              reading={props.reading}
+              rollback={props.rollback}
+              run={run}
+              tag={props.tag}
+            />
+          </Collapsible>
         ) : null}
         {card.ask === undefined || props.alone !== undefined ? null : <ReleaseAsk ask={card.ask} />}
         {/* Under the slide: what it says (the version's field once asked for) is set below it. */}
@@ -1114,12 +1139,11 @@ function ReleaseSheet(props: {
 
 /**
  * A release to a Zerops production, from its offer to live, as a change's sheet is drawn: its
- * title, then its steps in the card's line (`ProcessLine`) — the reader's face where the step is
- * theirs, with the slide that releases under the line, whoever may release where it is not, then HQ's steps of it in production
- * (build, deploy, check, live) — ticking in place once pressed, and ending live or stopped at the step that failed
- * with its way out; one line under them says why the press is held or what stopped. Under the
- * rule, What goes out, open. The sheet holds its ready size while it reads: the press stands
- * held, HQ's wait beside it.
+ * title, What goes out, open, and the slide that releases at its foot, or whoever may release where
+ * it is not the reader's; one line under it says why the press is held. Pressed, that slide's track
+ * is the release on its way until it is live (`releaseRun`), HQ's steps of it in production (build,
+ * deploy, check, live) folded over it. Stopped, its steps lead (`ProcessLine`), at the one that
+ * failed with its way out, What goes out under the rule.
  */
 function ProductionReleaseView(props: ReleaseReviewViewProps) {
   const { rows, press, tag, outcome } = props;
@@ -1455,10 +1479,9 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
           <ReleaseValueRows values={{ steps: values.steps, onSave: values.onSave }} />
         )
       }
+      late={planWait === "late" ? { onAgain: props.onRetryServicePlan } : undefined}
       beside={
-        planWait === "late" ? (
-          <PlanLate onAgain={props.onRetryServicePlan} waitingOn={props.waitingOn} />
-        ) : lacking.length > 0 ? (
+        lacking.length > 0 ? (
           // What the held press waits on, beside it: the rows over it are where it is done.
           <Text render={<span />} variant="remark">
             {valuesHoldWords(lacking)}

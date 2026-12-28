@@ -259,9 +259,7 @@ export function mateBarRelease(
     case "ready":
       return {
         look: "offered",
-        said: view.head,
-        // What Production runs is in the panel's drawing, over it: only what splits it is said.
-        ...(gate.halves == null ? {} : { detail: gate.halves }),
+        ...says,
         opens: card,
         waits: { can: true, count: counted(gate.count), ...commitsOf(gate) },
       };

@@ -18,6 +18,7 @@ import {
   type MateTaskGroup,
   type ReleaseOpens,
 } from "@t3tools/client-runtime/zerops/mateBar";
+import { releasingWords } from "@t3tools/client-runtime/zerops/work/mergedGate";
 import { ChevronDownIcon, ChevronRightIcon, XIcon } from "lucide-react";
 import {
   createContext,
@@ -45,7 +46,7 @@ import type { NewTaskAt } from "~/components/zerops/projectAutomation/NewBoardTa
 import { LeaveDialogContext } from "~/components/zerops/gitBrowser/GitBrowserLink";
 import { PressAnswer } from "~/components/zerops/process/ChangeCard";
 import type { PressSaid } from "~/components/zerops/process/ChangeSeat";
-import { ReleaseTrayContext } from "~/components/zerops/review/ReleaseCard";
+import { ReleaseTrayContext, type SentRelease } from "~/components/zerops/review/ReleaseCard";
 import { useReleaseSteps, ZeropsReleaseSteps } from "~/components/zerops/review/ZeropsReleaseSteps";
 import { useReviewSheet, ZeropsReviewDialog } from "~/components/zerops/review/ZeropsReviewDialog";
 import { useWorkWay, type WorkWayFollow } from "~/components/zerops/workWay/useWorkWay";
@@ -390,12 +391,16 @@ function ReleaseTray({
 }) {
   const titleId = useId();
   const [actions, setActions] = useState<HTMLElement | null>(null);
-  const tray = useMemo(() => ({ actions }), [actions]);
-  const { opens, waits, look } = release;
-  const { head: said, detail } = release.production ?? {
-    head: release.said,
-    detail: release.detail,
-  };
+  const [sent, setSent] = useState<SentRelease>();
+  const tray = useMemo(() => ({ actions, onSent: setSent }), [actions]);
+  const { opens, waits } = release;
+  // Sent from its card, it runs here at once, in the words HQ's gate says a moment later.
+  const running = release.look === "offered" ? sent : undefined;
+  const look = running === undefined ? release.look : "releasing";
+  const { head: said, detail } =
+    running !== undefined
+      ? releasingWords(running.tag, running.runs)
+      : (release.production ?? { head: release.said, detail: release.detail });
   const holds = releaseHolds(release);
   const open = asked && holds && opens.kind === "card";
   const marked = look === "releasing" || look === "rollingBack" || look === "failed";

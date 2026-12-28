@@ -636,6 +636,21 @@ function ownReleaserLine(gate: MergedGateState): ReleaseCardLine | null {
   }
 }
 
+/** While a release of `version` runs: Production keeps `runs` until it is live. */
+export const releasingLine = (version: string, runs: string | null): ReleaseCardLine =>
+  said(version, runs === null ? null : staysOn(runs));
+
+/** The same as a head and the line under it, for the gate and for a release just sent. */
+export const releasingWords = (
+  version: string,
+  runs: string | null,
+): { readonly head: string; readonly detail: string } => ({
+  head: `Releasing ${version}`,
+  detail: runs === null ? "Production keeps its version until every step passes" : staysOn(runs),
+});
+
+const staysOn = (runs: string): string => `Your users stay on ${runs} until it's live`;
+
 /** How Production's last release ended, where it did not land. */
 const didntLandWords = (gate: Extract<MergedGateState, { readonly g: "failed" }>): string =>
   gate.unknown === true ? releaseUnknownWords(gate.version) : `${gate.version} didn't go live`;
@@ -649,10 +664,7 @@ export function releaseCardLine(gate: MergedGateState, reads: GateClock): Releas
     case "noProduction":
       return releaserLine(gate, reads);
     case "releasing":
-      return said(
-        gate.version,
-        gate.runs === null ? null : `Your users stay on ${gate.runs} until it's live`,
-      );
+      return releasingLine(gate.version, gate.runs);
     case "failed": {
       // What stopped stays said first; an ask to release again stands beside it.
       const beside =
@@ -753,9 +765,6 @@ const someLive = ({ count, commits }: ReleaseCarried): string => {
     ? "some of it may be live already"
     : `${oneOrMany(count === 0 ? (commits?.count ?? 0) : count, words, `some of these ${words}`)} may be live already`;
 };
-
-const toProduction = (runs: string | null): string | null =>
-  runs === null ? null : `to Production, which runs ${runs}`;
 
 /** How many people the words name whole; past it, the first two and how many others. */
 const NAMED_AT_MOST = 3;
@@ -877,8 +886,8 @@ export function mergedGateView(
     case "ready": {
       const next = gate.next ?? "the next version";
       return {
-        head: withCarried(`Ready to release ${next}`, gate),
-        detail: gate.halves ?? toProduction(gate.runs),
+        head: `Ready to release ${next}`,
+        detail: joined(carriedWords(gate.count, gate.commits), gate.halves),
         tone: "neutral",
         pill: releasePill(next),
         presses: [{ press: "release", label: `Release ${next}…`, primary: true }],
@@ -906,11 +915,7 @@ export function mergedGateView(
       };
     case "releasing":
       return {
-        head: withCarried(`${gate.version} is going to Production`, gate),
-        detail:
-          gate.runs === null
-            ? "Production keeps its version until every step passes"
-            : `Your users stay on ${gate.runs} until it's live`,
+        ...releasingWords(gate.version, gate.runs),
         tone: "info",
         pill: { word: `Releasing ${gate.version}`, tone: "info", pulse: true, press: "log" },
         presses: [{ press: "log", label: "Show the log", primary: false }],
