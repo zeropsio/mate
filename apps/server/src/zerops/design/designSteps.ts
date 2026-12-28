@@ -18,6 +18,7 @@ import {
   keysChanged,
   keyValueOf,
   withKey,
+  placedOf,
   type Id,
   type IdMap,
   idsOf,
@@ -2748,7 +2749,9 @@ export const undoneAgain = (
   const all = known.filter(
     (one) => one.file === step.file && stepFileKey(one) !== stepFileKey(step),
   );
-  const ids = fileNow(step.file, page, all).file?.ids ?? new Map<number, Id>();
+  // Placed once, for the fold and for each undo made again on it.
+  const placed = placedOf(step.file, all);
+  const ids = fileNow(step.file, page, all, { placed }).file?.ids ?? new Map<number, Id>();
   const told: Array<{ readonly op: Op }> = [];
   const ops: Array<Op> = [];
   // A thing that does not stand here and that no step known here took away has not come here
@@ -2772,7 +2775,7 @@ export const undoneAgain = (
       told.push({ op });
       continue;
     }
-    const made = undoOf(named, { steps: all, ids }, step.clock);
+    const made = undoOf(named, { steps: all, ids, placed }, step.clock);
     if ("refused" in made) {
       told.push(...made.refused.filter(sayable));
       // Somebody built on all of it: it stays, and is told. What is refused only because its thing

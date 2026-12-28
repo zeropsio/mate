@@ -440,7 +440,7 @@ describe("a design's steps and saves, as ops on element ids", () => {
     );
   });
 
-  // witness: apps/server/src/zerops/design/designSteps.ts |   const ids = fileNow(step.file, page, all).file?.ids ?? new Map<number, Id>(); →   const ids = page?.ids ?? new Map<number, Id>();
+  // witness: apps/server/src/zerops/design/designSteps.ts |   const ids = fileNow(step.file, page, all, { placed }).file?.ids ?? new Map<number, Id>(); →   const ids = page?.ids ?? new Map<number, Id>();
   it("DG-UNDOFOLD: Ana's undo of her resize of a button is judged on all her Mate knows of the page, as it folds: her other tab's deletion of the button, taken but not yet put down in the folder, has taken it away, so her undo is kept as sent and she is told; breaks: the folder, last given the page with the button, says it stands, and her undo is taken as done without a word while the button is gone", () => {
     const text = `<!doctype html>\n<html>\n<body>\n  <x-button class="w-20">Go</x-button>\n  <p>Open</p>\n</body>\n</html>\n`;
     const ids = idsOf(text, K1);

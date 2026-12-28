@@ -2193,7 +2193,7 @@ const once = (steps: ReadonlyArray<OpStep>) => {
 };
 
 /** The ops of one file's steps in the order, each with whether it stands. */
-function placedOf(file: string, steps: ReadonlyArray<OpStep>): ReadonlyArray<Placed> {
+export function placedOf(file: string, steps: ReadonlyArray<OpStep>): ReadonlyArray<Placed> {
   const all = once(steps);
   const { cancelled, takenBy, held } = cancelledOf(all);
   return all
@@ -4081,7 +4081,12 @@ export function designOps(input: {
  */
 export function undoOf(
   step: OpStep,
-  now: { readonly steps: ReadonlyArray<OpStep>; readonly ids: IdMap },
+  now: {
+    readonly steps: ReadonlyArray<OpStep>;
+    readonly ids: IdMap;
+    /** The steps' ops of the step's file in the order (`placedOf`), where the caller has them. */
+    readonly placed?: ReadonlyArray<Placed>;
+  },
   clock: number,
 ):
   | { readonly step: OpStep; readonly told: ReadonlyArray<LostOp> }
@@ -4096,7 +4101,7 @@ export function undoOf(
   if (brought !== undefined) return undoOf(brought, now, clock);
   const standing = new Set(["body", ...now.ids.values()]);
   const stamp = { clock: step.clock, seat: step.seat };
-  const placed = placedOf(step.file, now.steps);
+  const placed = now.placed ?? placedOf(step.file, now.steps);
   const after = placed.filter((one) => one.live && !saysNothing(one.op) && later(one.stamp, stamp));
   const madeHere = (id: Id) => stepKey(stampOf(id)) === stepKey(stamp);
   /**
@@ -4484,12 +4489,14 @@ export function fileNow(
     /** Whether the project's saves hold a step: where given, the project is the base of a page
      * made again exactly where its saves hold that make and it stood in them. */
     readonly holds?: (step: OpStep) => boolean;
+    /** The steps' ops in the order (`placedOf`), where the caller has them already. */
+    readonly placed?: ReadonlyArray<Placed>;
   } = {},
 ): {
   readonly file: IdText | null;
   readonly lost: ReadonlyArray<LostOp>;
 } {
-  const placed = placedOf(file, steps);
+  const placed = options.placed ?? placedOf(file, steps);
   const life = (op: Op) => op.op === "make" || op.op === "drop";
   const lives = placed.filter((one) => life(one.op));
   const first = lives[0];
