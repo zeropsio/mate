@@ -177,7 +177,7 @@ function TileOpening({
 }
 
 /**
- * An address drawn as a tile for the part it serves, 28 px, a step under the presses beside it:
+ * An address drawn as a tile for the part it serves, 28 px (36 under a finger), a step under the presses beside it:
  * the whole tile is a secondary button that opens it (`TileOpening`), how its part stands said
  * before its ↗ (`words`), and the host is said only in its tooltip; its link is copied from the
  * bar of the browser it opens. With no address yet it is the same button, disabled, with what its
@@ -224,7 +224,7 @@ export function AddressTile({
   readonly children: ReactNode;
 } & { readonly [attribute: `data-${string}`]: string | undefined }) {
   return (
-    <span className="relative flex h-7 max-w-full min-w-0" {...data}>
+    <span className="relative flex h-7 max-w-full min-w-0 pointer-coarse:h-9" {...data}>
       {address === undefined ? (
         <Button
           aria-label={tileLabel(opens, name)}

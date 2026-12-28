@@ -20,7 +20,7 @@ import { SpinnerOver } from "./spinner";
  * `bare` a press whose content is its look.
  * Sizes: `md` by default, `sm` in dense rows, `xs` for a row's verb within its line (a change's
  * Review, everywhere it stands; 24 px), `2xs` a count on a tile's corner, `lg` only for a page's one hero
- * action, `seat` for a press whose words change in place.
+ * action, `seat` for a press whose words change in place; under a finger each is a step taller by itself.
  * `icon-sm` and `icon-md` are the square forms of `sm` and `md`, `icon-xs` a 24 px one in
  * a card's head. `aria-disabled` draws it held as `disabled` does, yet it still takes the press,
  * so a press that cannot go now can say why. A button is a rectangle on the control radius;
@@ -51,9 +51,9 @@ const controlVariants = cva(
         /** A count on a tile's corner (the rail's Waiting count): 20 px, the Badge pill's height. */
         "2xs":
           "h-5 min-w-5 gap-1 px-[calc(--spacing(1.5)-1px)] py-0 text-2xs [&_svg:not([class*='size-'])]:size-3",
-        xs: "h-fit min-h-7 gap-1 px-[calc(--spacing(2)-1px)] py-0 text-line sm:min-h-6 [&_svg:not([class*='size-'])]:size-3",
-        sm: "h-fit min-h-7 gap-1.5 px-[calc(--spacing(2.5)-1px)] py-[calc(--spacing(1)-1px)] text-body [&_svg:not([class*='size-'])]:size-3.5",
-        md: "h-fit min-h-8 gap-1.5 px-[calc(--spacing(3)-1px)] py-[calc(--spacing(1)-1px)] text-body",
+        xs: "h-fit min-h-7 gap-1 px-[calc(--spacing(2)-1px)] py-0 text-line sm:min-h-6 pointer-coarse:min-h-7.5 pointer-coarse:text-body [&_svg:not([class*='size-'])]:size-3",
+        sm: "h-fit min-h-7 gap-1.5 px-[calc(--spacing(2.5)-1px)] py-[calc(--spacing(1)-1px)] text-body pointer-coarse:min-h-8.5 pointer-coarse:px-3 [&_svg:not([class*='size-'])]:size-3.5",
+        md: "h-fit min-h-8 gap-1.5 px-[calc(--spacing(3)-1px)] py-[calc(--spacing(1)-1px)] text-body pointer-coarse:min-h-10 pointer-coarse:px-3.5 pointer-coarse:text-emphasis",
         /**
          * A press that keeps one seat while what it says changes (the change card's): `md` with its
          * words nearer its edges, so a clock fits beside them, and what runs along its foot is cut at
@@ -62,12 +62,12 @@ const controlVariants = cva(
         seat: "h-fit min-h-8 gap-2 overflow-hidden px-[calc(--spacing(2.5)-1px)] py-[calc(--spacing(1)-1px)] text-body duration-200 disabled:opacity-100 pointer-coarse:min-h-10 pointer-coarse:text-emphasis",
         /** The app bar's presses: as tall as the place switch they stand beside, 36 px. */
         bar: "h-9 gap-1.5 px-[calc(--spacing(3.5)-1px)] text-body",
-        lg: "h-fit min-h-10 gap-2 px-[calc(--spacing(4)-1px)] py-[calc(--spacing(1)-1px)] text-body",
+        lg: "h-fit min-h-10 gap-2 px-[calc(--spacing(4)-1px)] py-[calc(--spacing(1)-1px)] text-body pointer-coarse:min-h-11.5 pointer-coarse:text-emphasis",
         /** A glyph press in dense chrome (a tab's close, a table's toggle); a coarse pointer still gets 44 px. */
         "icon-2xs": "size-5 [&_svg:not([class*='size-'])]:size-3",
-        "icon-xs": "size-6 [&_svg:not([class*='size-'])]:size-3.5",
-        "icon-sm": "size-7 [&_svg:not([class*='size-'])]:size-3.5",
-        "icon-md": "size-8",
+        "icon-xs": "size-6 pointer-coarse:size-7.5 [&_svg:not([class*='size-'])]:size-3.5",
+        "icon-sm": "size-7 pointer-coarse:size-8.5 [&_svg:not([class*='size-'])]:size-3.5",
+        "icon-md": "size-8 pointer-coarse:size-10",
         /** `icon-md` that may show its key beside the glyph: the glyph alone makes the square. */
         "icon-md-key": "h-8 min-w-8 gap-1 px-[calc(--spacing(1.5)-1px)]",
       },

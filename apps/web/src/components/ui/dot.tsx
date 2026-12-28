@@ -20,8 +20,8 @@ const dotVariants = cva("inline-flex shrink-0 rounded-full", {
   defaultVariants: { size: "md" },
   variants: {
     size: {
-      sm: "size-1.5",
-      md: "size-2",
+      sm: "size-[round(0.375rem,1px)]",
+      md: "size-[round(0.5rem,1px)]",
     },
     corner: {
       none: "",

@@ -123,7 +123,7 @@ export type Deployment =
 export type SettledDeployment = Exclude<Deployment, { readonly kind: "deploying" }>;
 
 export const NOTHING_DEPLOYED = "Nothing deployed yet";
-export const CHECKING_WHAT_RUNS = "Checking what runs here…";
+export const CHECKING_WHAT_RUNS = "Checking…";
 /** A stop's word for a deploy nobody has reported a build status for. */
 const RUNNING_WORD = "Deployed";
 

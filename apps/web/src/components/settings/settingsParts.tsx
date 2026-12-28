@@ -37,10 +37,11 @@ export function SettingsChoice<T extends string>({
   readonly disabled?: boolean | undefined;
 }) {
   return (
-    // On a phone a choice wider than its card scrolls inside it.
-    <div className="scrollbar-none max-w-full overflow-x-auto">
+    // On a phone three or more fill their card, and one wider than it scrolls inside it.
+    <div className="scrollbar-none max-w-full min-w-0 overflow-x-auto max-sm:flex-auto">
       <ToggleGroup
         aria-label={label}
+        className="max-sm:has-[>:nth-child(3)]:min-w-full"
         disabled={disabled}
         onValueChange={(next) => {
           const picked = options.find((option) => option.value === next[0]);
@@ -50,7 +51,7 @@ export function SettingsChoice<T extends string>({
         value={[value]}
       >
         {options.map((option) => (
-          <Toggle key={option.value} value={option.value}>
+          <Toggle className="max-sm:flex-auto" key={option.value} value={option.value}>
             {option.label}
           </Toggle>
         ))}

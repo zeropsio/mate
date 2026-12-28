@@ -735,8 +735,18 @@ export function AppBarView({
               look={(chevron) => (
                 <PlaceSwitchItem data-app-bar-mate="" place="mate" raised>
                   {mateLook(mate)}
-                  {/* On the narrowest phone its face stands for it, so the chevron keeps its place. */}
-                  <span className="hidden max-w-40 truncate @xs/app-bar:inline">{mate.name}</span>
+                  {/* On the narrowest phone its face stands for it, so the chevron keeps its place;
+                      with no crew after it, its name has room on every phone. */}
+                  <span
+                    className={cn(
+                      "hidden max-w-40 truncate",
+                      crewPlace === null
+                        ? "@min-[14.5rem]/app-bar:inline"
+                        : "@min-[17.5rem]/app-bar:inline",
+                    )}
+                  >
+                    {mate.name}
+                  </span>
                   {chevron}
                 </PlaceSwitchItem>
               )}

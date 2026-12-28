@@ -1375,7 +1375,7 @@ function OpenCard({
 /** The places of its tiles while they are read: they fill them, nothing moves. */
 function TilePlaces() {
   return (
-    <div aria-hidden="true" className="flex h-7 gap-2">
+    <div aria-hidden="true" className="flex h-7 gap-2 pointer-coarse:h-9">
       <Skeleton className="h-full w-20" surface="card" />
       <Skeleton className="h-full w-16" surface="card" />
     </div>

@@ -301,7 +301,7 @@ it("AB-WAYRELEASE: The work's drawing hangs Production from main by a release st
   expect([productionAlone?.first, productionAlone?.awaitsRelease]).toEqual([true, true]);
 });
 
-// witness: apps/web/src/components/zerops/workWay/workWay.logic.ts |   const step = clamp(36, Math.floor((room - lead - trunkGap - toWords - names - 6) / 3), 112); →   const step = 60;
+// witness: apps/web/src/components/zerops/workWay/workWay.logic.ts |     Math.floor((room - lead - trunkGap - toWords - names - 6) / 3), →     60,
 it("AB-WAYPLAN: The work's drawing keeps its marks and type at their size at every width: its places' names get the column their longest line needs, and its steps spread over the rest of the room, closer together on a phone, so the drawing fills its card; breaks: the drawing bunches at its start with the card's right half empty, or on a phone the places' names are cut to a few letters", () => {
   const plan = (width: number, chars: number) => {
     const { width: room, drafts, merged, words, nameRoom, extent } = wayPlan(width, chars);

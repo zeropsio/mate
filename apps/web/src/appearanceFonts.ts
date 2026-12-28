@@ -7,7 +7,6 @@
 
 import {
   DEFAULT_CODE_FONT_SIZE,
-  DEFAULT_INTERFACE_FONT_SIZE,
   DEFAULT_PROMPT_FONT_SIZE,
   MAX_CODE_FONT_SIZE,
   MAX_INTERFACE_FONT_SIZE,
@@ -82,7 +81,8 @@ export interface AppearanceFontPreferences {
   readonly sans: string;
   readonly code: string;
   readonly composer: string;
-  readonly sizeInterface: number;
+  /** `null`: the device's own size, as the stylesheet gives it (`--font-size-interface`). */
+  readonly sizeInterface: number | null;
   readonly sizePrompt: number;
   readonly sizeCode: number;
   /** Grayscale `antialiased` rendering; false keeps the heavier platform default. */
@@ -93,9 +93,10 @@ export interface AppearanceFontPreferences {
  * Apply the preferences to the root element. Unset families remove the
  * override so the stylesheet defaults (and theme changes) stay in charge.
  *
- * Sizes are always written: the interface size drives the root font size (and
- * with it every rem-based dimension), while the prompt and code sizes stay in
- * absolute pixels so they do not scale twice.
+ * The interface size drives the root font size, and with it every rem-based
+ * dimension; one the person never chose is the stylesheet's, which draws a phone
+ * larger. The prompt and code sizes are always written, in absolute pixels, so
+ * they do not scale twice.
  */
 export function applyAppearanceFontVariables(
   root: HTMLElement,
@@ -116,7 +117,11 @@ export function applyAppearanceFontVariables(
     }
   }
 
-  root.style.fontSize = `${clampInterfaceFontSize(preferences.sizeInterface)}px`;
+  if (preferences.sizeInterface === null) {
+    root.style.removeProperty("font-size");
+  } else {
+    root.style.fontSize = `${clampInterfaceFontSize(preferences.sizeInterface)}px`;
+  }
   root.style.setProperty("--font-size-prompt", `${clampPromptFontSize(preferences.sizePrompt)}px`);
   const code = clampCodeFontSize(preferences.sizeCode);
   root.style.setProperty("--font-size-code", `${code}px`);
@@ -140,12 +145,7 @@ function clampFontSize(value: number, minimum: number, maximum: number, fallback
 }
 
 function clampInterfaceFontSize(value: number): number {
-  return clampFontSize(
-    value,
-    MIN_INTERFACE_FONT_SIZE,
-    MAX_INTERFACE_FONT_SIZE,
-    DEFAULT_INTERFACE_FONT_SIZE,
-  );
+  return clampFontSize(value, MIN_INTERFACE_FONT_SIZE, MAX_INTERFACE_FONT_SIZE, 16);
 }
 
 function clampPromptFontSize(value: number): number {

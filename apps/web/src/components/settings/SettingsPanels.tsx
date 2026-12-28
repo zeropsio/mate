@@ -94,6 +94,7 @@ import { searchableSetting } from "./settingsSearch";
 import { Text } from "~/components/ui/text";
 import { Card } from "~/components/ui/card";
 import { List } from "~/components/ui/list";
+import { deviceFontSize } from "~/lib/deviceFontSize";
 import { noticeDoor } from "~/lib/notices";
 import { Version } from "~/components/ui/version";
 import { DEFAULT_PROJECT_ORDER, useMatesBy } from "~/zerops/projectOrderPreference";
@@ -102,7 +103,7 @@ import { DEFAULT_PROJECT_ORDER, useMatesBy } from "~/zerops/projectOrderPreferen
 const ANSWER_CHOICES: ReadonlyArray<SettingsOption<ResponseStreamingMode>> = [
   { value: "paragraph", label: "By paragraph" },
   { value: "turn", label: "When finished" },
-  { value: "token", label: "Word by word" },
+  { value: "token", label: "By word" },
 ];
 
 const TIME_CHOICES = [
@@ -729,6 +730,8 @@ function InterfaceFontRow() {
   const settings = usePrimarySettings();
   const updateSettings = useUpdatePrimarySettings();
   const defaults = useFontDefaultFamilies();
+  // A phone's own size is larger: it is the row's default there, and going back to it keeps none.
+  const deviceSize = deviceFontSize();
   return (
     <FontFamilySettingsRow
       {...searchableSetting("interface-font")}
@@ -746,9 +749,10 @@ function InterfaceFontRow() {
         label: "Size of words",
         min: MIN_INTERFACE_FONT_SIZE,
         max: MAX_INTERFACE_FONT_SIZE,
-        value: settings.fontSizeInterface,
-        defaultValue: DEFAULT_UNIFIED_SETTINGS.fontSizeInterface,
-        onChange: (fontSizeInterface) => updateSettings({ fontSizeInterface }),
+        value: settings.fontSizeInterface ?? deviceSize,
+        defaultValue: deviceSize,
+        onChange: (size) =>
+          updateSettings({ fontSizeInterface: size === deviceSize ? null : size }),
       }}
     />
   );

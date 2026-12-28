@@ -15,6 +15,7 @@
  * @module data/projections/place/placeLine
  */
 import {
+  CHECKING_WHAT_RUNS,
   deployActivatedAt,
   deployBuilding,
   type Deployment,
@@ -596,7 +597,7 @@ function stageStopChip(input: {
     });
   if (serving.kind === "down") return chipOf("stage", "down", { version });
   // Still being made: one word from the press until it runs, never the platform's "Unknown ·
-  // weather Creating", "Not deployed yet" or "Checking what runs here…" (frame walk, 12-20).
+  // weather Creating", "Not deployed yet" or "Checking…" (frame walk, 12-20).
   if (stop.beingMade !== undefined) return chipOf("stage", "creating");
   if (serving.kind === "unknown" && stop.readFailed !== true)
     return serving.blocked === undefined
@@ -609,7 +610,7 @@ function stageStopChip(input: {
       work: movingWord(serving.platform),
     });
   if (stop.state === "checking")
-    return chipOf("stage", "unverified", { readLine: stop.readLine ?? "Checking what runs here…" });
+    return chipOf("stage", "unverified", { readLine: stop.readLine ?? CHECKING_WHAT_RUNS });
   const state = stop.state;
   const chip = (): ChipView => {
     switch (state) {

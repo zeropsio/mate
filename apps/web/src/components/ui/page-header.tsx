@@ -72,7 +72,7 @@ function PageHeader({
   const Title = panel ? "h2" : "h1";
   const lineBelow = given(line) ? (
     <span
-      className={cn("min-w-0 text-muted-foreground text-body", panel && "truncate")}
+      className={cn("min-w-0 text-muted-foreground text-body", panel && "sm:truncate")}
       data-slot="page-header-line"
     >
       {line}

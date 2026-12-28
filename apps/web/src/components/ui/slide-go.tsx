@@ -113,7 +113,8 @@ export function SlideGo({
             style={{ opacity: 1 - position * 1.4 }}
           >
             <span className="text-body whitespace-nowrap">{words}</span>
-            <span className="flex min-w-0 flex-1 items-center justify-evenly overflow-hidden py-1">
+            {/* As many as the words leave room for: a row past the first is out of sight. */}
+            <span className="flex h-3 min-w-0 flex-1 flex-wrap items-center justify-evenly gap-x-2 gap-y-3 overflow-hidden py-1">
               {DOTS.map((dot) => (
                 <span
                   className="size-1 shrink-0 rounded-full bg-current opacity-(--dot-rest) group-data-held/slide-go:animate-none motion-safe:animate-slide-dot"

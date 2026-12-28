@@ -10,7 +10,7 @@ const AT_DEFAULTS = {
   fontFamilyComposer: "",
   fontFamilyCode: "",
   fontFamilyTerminal: "",
-  fontSizeInterface: 16,
+  fontSizeInterface: null,
   fontSizePrompt: 14,
   fontSizeCode: 13,
   fontSizeTerminal: 12,

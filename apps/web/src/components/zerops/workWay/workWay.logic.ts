@@ -254,27 +254,34 @@ const NAME_LETTER = 5.6;
 /**
  * The plan at a width (`WAY.narrowest`..`WAY.widest`) for places whose longest line (a name, or the
  * word under it) is `nameChars` long: the names get the column they need, and the steps spread over
- * the rest of the room, so the drawing fills its card rather than bunching at its start.
+ * the rest of the room, so the drawing fills its card rather than bunching at its start. `type`:
+ * how large its words are drawn against 16 px (a phone's are larger).
  */
-export function wayPlan(width: number, nameChars: number): WayPlan {
+export function wayPlan(width: number, nameChars: number, type = 1): WayPlan {
+  const letter = NAME_LETTER * type;
   const room = Math.min(WAY.widest, Math.max(WAY.narrowest, Math.round(width)));
   const narrow = room < 380;
   // Backlog's ground (60 wide) stands clear of the drawing's edge and of the lead's face beside it.
   const backlog = 30;
-  const lead = backlog + clamp(48, Math.round(room / 10), 64);
+  const lead = backlog + clamp(Math.round(48 / type), Math.round(room / (10 * type)), 64);
   // Clear of main's name under its count, with air before the places: PRs and main stand back
   // from Stage and Production so the places' column reads apart from the work's steps.
-  const trunkGap = clamp(44, Math.floor(room * 0.09), 52);
+  const trunkGap = clamp(Math.round(44 / type), Math.floor((room * 0.09) / type), 52);
   const toWords = narrow ? 25 : 32;
-  const names = Math.ceil(clamp(8, nameChars, 24) * NAME_LETTER);
-  const step = clamp(36, Math.floor((room - lead - trunkGap - toWords - names - 6) / 3), 112);
+  const names = Math.ceil(clamp(8, nameChars, 24) * letter);
+  // Larger words take their room from every gap alike.
+  const step = clamp(
+    Math.round(36 / type),
+    Math.floor((room - lead - trunkGap - toWords - names - 6) / 3),
+    112,
+  );
   const drafts = lead + step;
   const review = drafts + step;
   const merged = review + step;
   const trunk = merged + trunkGap;
   const place = trunk + (narrow ? 12 : 16);
   const words = place + (narrow ? 13 : 16);
-  const nameRoom = Math.max(8, Math.floor((room - words - 6) / NAME_LETTER));
+  const nameRoom = Math.max(8, Math.floor((room - words - 6) / letter));
   return {
     width: room,
     backlog,
@@ -286,7 +293,7 @@ export function wayPlan(width: number, nameChars: number): WayPlan {
     place,
     words,
     nameRoom,
-    extent: Math.min(room, words + Math.ceil(Math.min(nameChars, nameRoom) * NAME_LETTER) + 8),
+    extent: Math.min(room, words + Math.ceil(Math.min(nameChars, nameRoom) * letter) + 8),
   };
 }
 

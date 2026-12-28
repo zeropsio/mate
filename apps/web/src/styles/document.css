@@ -1,6 +1,21 @@
 /* The document's own elements, the platform's scroll bars and the code the highlighters draw:
    no component renders them, so no class can reach them. */
 
+/* What every rem is counted from: the words' size and the controls' with it. A phone, held upright
+   or turned on its side, is read closer and pressed with a finger, and has 18 px; a size the
+   person chose stands over it (`applyAppearanceFontVariables`). */
+:root {
+  --font-size-interface: 16px;
+
+  @media (pointer: coarse) and ((width < 48rem) or (height < 31rem)) {
+    --font-size-interface: 18px;
+  }
+}
+
+html {
+  font-size: var(--font-size-interface);
+}
+
 body {
   /* The theme's token, not a literal stack, so Settings -> Appearance reaches all text. */
   font-family: var(--font-sans);

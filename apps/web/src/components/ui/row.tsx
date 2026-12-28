@@ -182,7 +182,8 @@ interface RowControlProps extends RowLayoutProps, Pick<useRender.ComponentProps<
   readonly control?: ReactNode;
   /**
    * A setting's row on a phone: its control stands on the title's line, and a field (a select,
-   * an input, a slider) takes the row's width under the words, every select one height.
+   * an input, a slider, a choice of three or more) takes the row's width under the words, every
+   * select one height.
    */
   readonly fieldUnder?: boolean;
   /**
@@ -401,6 +402,9 @@ function RowSlots({
                     : "self-start translate-y-[calc((var(--row-head-height)-100%)/2)]",
               fieldUnder &&
                 "max-sm:self-start max-sm:has-[[data-slot=select-trigger],[data-slot=input-control],[data-slot=number-field],input[type=range]]:basis-full max-sm:has-[[data-slot=select-trigger],[data-slot=input-control],[data-slot=number-field],input[type=range]]:translate-y-0 max-sm:**:data-[slot=select-trigger]:min-h-9",
+              // A choice of three or more is a field too: it takes the row's width.
+              fieldUnder &&
+                "max-sm:has-[[data-slot=toggle-group]>:nth-child(3)]:min-w-0 max-sm:has-[[data-slot=toggle-group]>:nth-child(3)]:basis-full max-sm:has-[[data-slot=toggle-group]>:nth-child(3)]:translate-y-0",
             )}
             data-slot="row-control"
           >

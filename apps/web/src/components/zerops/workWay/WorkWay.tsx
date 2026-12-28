@@ -452,21 +452,26 @@ export interface WayLead {
   readonly said: string;
 }
 
-/** The width the drawing stands in, as it is laid out; `undefined` until it is measured. */
-function useFrameWidth() {
+/**
+ * The width the drawing stands in, as it is laid out, and how large its words are drawn against
+ * 16 px; the width is `undefined` until it is measured.
+ */
+function useFrame() {
   const frame = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState<number | undefined>(undefined);
+  const [type, setType] = useState(1);
   useLayoutEffect(() => {
     const node = frame.current;
     if (node === null) return;
     setWidth(node.getBoundingClientRect().width);
+    setType(Number.parseFloat(getComputedStyle(document.documentElement).fontSize) / 16);
     const observer = new ResizeObserver(([entry]) => {
       if (entry !== undefined) setWidth(entry.contentRect.width);
     });
     observer.observe(node);
     return () => observer.disconnect();
   }, []);
-  return { frame, width };
+  return { frame, width, type };
 }
 
 /** What the drawing draws: whose way it is, how many stand at each step, the places main builds. */
@@ -521,7 +526,7 @@ export function WayFrame({
 }: WorkWayProps) {
   const words = MATE_BAR_WORDS.way;
   const { flight } = shown;
-  const { frame, width } = useFrameWidth();
+  const { frame, width, type } = useFrame();
   const layout = useMemo(() => wayLayout(places, merged), [places, merged]);
   // The places' longest line, a name or the word under it, which the names' column holds.
   const nameChars = Math.max(
@@ -546,7 +551,7 @@ export function WayFrame({
           merged={merged ?? mainCount ?? null}
           onPlace={onPlace}
           onStep={onStep}
-          plan={wayPlan(width, nameChars)}
+          plan={wayPlan(width, nameChars, type)}
           review={review}
           shown={shown}
           words={words}

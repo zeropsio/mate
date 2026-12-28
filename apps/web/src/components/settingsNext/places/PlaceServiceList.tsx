@@ -44,7 +44,7 @@ const MARK: Record<Exclude<ServiceMark, "computer">, typeof ServerIcon> = {
  * would leave the mark less room than it is wide and push it onto the name.
  */
 const COLUMNS =
-  "grid-cols-[auto_minmax(0,1fr)_2rem_2rem_2rem_auto] @2xl/services:grid-cols-[auto_minmax(0,1fr)_11rem_4.5rem_4.5rem_4.5rem_auto]";
+  "grid-cols-[auto_minmax(4.75rem,1fr)_repeat(3,minmax(1rem,2rem))_auto] @2xl/services:grid-cols-[auto_minmax(0,1fr)_11rem_4.5rem_4.5rem_4.5rem_auto]";
 
 /** The columns a row's name and how it stands take before its meters: what a head or a foot spans. */
 const BEFORE_METERS = "col-span-2 @2xl/services:col-span-3";

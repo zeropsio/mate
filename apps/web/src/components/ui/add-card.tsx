@@ -35,8 +35,8 @@ export function AddCard({
             <span className="truncate text-emphasis leading-5 font-medium text-foreground">
               {title}
             </span>
-            <Text truncate variant="note">
-              {line}
+            <Text render={<span />} variant="note">
+              <span className="block min-w-0 sm:truncate">{line}</span>
             </Text>
           </span>
         </span>
