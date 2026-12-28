@@ -2,6 +2,7 @@
  * The controls of code that draws: a shader's or a script's inputs as rows, and the shader gallery
  * with a live preview of each, drawn by the same painter a page uses.
  */
+import { themedValue } from "@t3tools/shared/design/tokens";
 import type { DesignToken } from "@t3tools/shared/design/model";
 import { inputAttribute, type CodeInput } from "@t3tools/shared/design/shaders/code";
 import {
@@ -12,7 +13,7 @@ import {
 import { makeShaderPainter, type PainterValue } from "@t3tools/shared/design/shaders/painter";
 import { SHADER_PRELUDE } from "@t3tools/shared/design/shaders/prelude";
 import { readCodeHead } from "@t3tools/shared/design/shaders/code";
-import { useEffect, useRef, useState } from "react";
+import { use, useEffect, useRef, useState } from "react";
 
 import { Button } from "~/components/ui/button";
 import { SelectButton } from "~/components/ui/select";
@@ -27,7 +28,12 @@ import { prefersReducedMotion } from "~/lib/reducedMotion";
 
 import type { InspectedElement } from "../inspector/inspector.logic";
 import { sharedOf, tokenLabel } from "../inspector/inspector.logic";
-import { ChoiceSelect, InspectorRow } from "../inspector/InspectorParts";
+import {
+  ChoiceSelect,
+  InspectorDrawnIn,
+  InspectorRow,
+  variableSwatches,
+} from "../inspector/InspectorParts";
 
 /** An input's value on the selection, as written; null when the selected elements differ. */
 export const inputValueOf = (elements: ReadonlyArray<InspectedElement>, input: CodeInput) =>
@@ -37,13 +43,17 @@ export const inputValueOf = (elements: ReadonlyArray<InspectedElement>, input: C
   );
 
 /** A colour as the design draws it: a variable's value from the theme, else the colour itself. */
-export function drawnColor(value: string, tokens: ReadonlyArray<DesignToken>): string {
+export function drawnColor(
+  value: string,
+  tokens: ReadonlyArray<DesignToken>,
+  drawnIn: Readonly<Record<string, string | null>>,
+): string {
   let text = value.trim();
   for (let depth = 0; depth < 4; depth += 1) {
     const match = /^var\(\s*(--[\w-]+)\s*(?:,\s*(.+))?\)$/su.exec(text);
     if (match === null) break;
     const token = tokens.find((each) => each.name === match[1]);
-    text = (token?.value ?? match[2] ?? "transparent").trim();
+    text = ((token && themedValue(token, drawnIn)) ?? match[2] ?? "transparent").trim();
   }
   return text;
 }
@@ -186,7 +196,8 @@ function CodeColor({
   readonly onSet: (value: string) => void;
   readonly onPreview: (value: string | null) => void;
 }) {
-  const drawn = value === null ? "transparent" : drawnColor(value, tokens);
+  const drawnIn = use(InspectorDrawnIn);
+  const drawn = value === null ? "transparent" : drawnColor(value, tokens, drawnIn);
   const variable = value === null ? null : (/^var\(\s*(--[\w-]+)/u.exec(value)?.[1] ?? null);
   const shown =
     value === null
@@ -218,16 +229,7 @@ function CodeColor({
           onValueChange={onPreview}
           onValueCommit={onSet}
           swatches={[
-            {
-              label: "Variables",
-              colors: tokens
-                .filter((token) => token.kind === "color")
-                .map((token) => ({
-                  value: `var(${token.name})`,
-                  drawn: token.value,
-                  name: tokenLabel(token.name),
-                })),
-            },
+            variableSwatches(tokens, drawnIn),
             { label: "In this design", colors: usedColors.map((used) => ({ value: used })) },
           ]}
           value={drawn}
@@ -256,13 +258,17 @@ const pagePainter = () =>
   makeShaderPainter<OffscreenCanvas | HTMLCanvasElement>(window, SHADER_PRELUDE);
 
 /** Every input's default as the shader takes it, colours from the design's own variables. */
-function valuesFor(text: string, tokens: ReadonlyArray<DesignToken>): Record<string, PainterValue> {
+function valuesFor(
+  text: string,
+  tokens: ReadonlyArray<DesignToken>,
+  drawnIn: Readonly<Record<string, string | null>>,
+): Record<string, PainterValue> {
   const values: Record<string, PainterValue> = {};
   for (const input of readCodeHead("x.glsl", text).inputs) {
     if (input.kind === "number") values[input.name] = Number.parseFloat(input.fallback) || 0;
     else if (input.kind === "choice") values[input.name] = 0;
     else if (input.kind === "color") {
-      const color = parseColor(drawnColor(input.fallback, tokens));
+      const color = parseColor(drawnColor(input.fallback, tokens, drawnIn));
       values[input.name] = color === null ? [0, 0, 0, 1] : [color.r, color.g, color.b, color.a];
     }
   }
@@ -286,6 +292,7 @@ export function ShaderGallery({
   readonly current: string | null;
   readonly onPick: (shader: GalleryShader) => void;
 }) {
+  const drawnIn = use(InspectorDrawnIn);
   const tiles = useRef(new Map<string, HTMLCanvasElement>());
   const [moving, setMoving] = useState<string | null>(null);
   const painter = useRef<ReturnType<typeof pagePainter> | null>(null);
@@ -310,7 +317,7 @@ export function ShaderGallery({
         canvas.height = Math.round(TILE.height * density);
         made.draw(
           { text: shader.text, inputs: readCodeHead("x.glsl", shader.text).inputs },
-          valuesFor(shader.text, tokens),
+          valuesFor(shader.text, tokens, drawnIn),
           {
             pen,
             width: TILE.width,
@@ -329,7 +336,7 @@ export function ShaderGallery({
       made.release();
       painter.current = null;
     };
-  }, [tokens]);
+  }, [tokens, drawnIn]);
 
   useEffect(() => {
     if (moving === null || prefersReducedMotion()) return;
@@ -338,7 +345,7 @@ export function ShaderGallery({
     const pen = canvas?.getContext("2d");
     if (!shader || !canvas || !pen) return;
     const code = { text: shader.text, inputs: readCodeHead("x.glsl", shader.text).inputs };
-    const values = valuesFor(shader.text, tokens);
+    const values = valuesFor(shader.text, tokens, drawnIn);
     const began = performance.now();
     let frame = 0;
     const tick = (now: number) => {
@@ -354,7 +361,7 @@ export function ShaderGallery({
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [moving, tokens]);
+  }, [moving, tokens, drawnIn]);
 
   return (
     <div className="flex max-h-[min(560px,70vh)] w-[436px] flex-col gap-4 overflow-y-auto">

@@ -4,7 +4,7 @@
  */
 import type { DesignToken } from "@t3tools/shared/design/model";
 import { MinusIcon, RotateCwIcon } from "lucide-react";
-import { useRef, useState, type PointerEvent } from "react";
+import { use, useRef, useState, type PointerEvent } from "react";
 
 import { Button } from "~/components/ui/button";
 import { ColorPicker, ColorSwatch } from "~/components/ui/color-picker";
@@ -12,8 +12,8 @@ import { ScrubField } from "~/components/ui/scrub-field";
 import { Text } from "~/components/ui/text";
 
 import { GRADIENT_KINDS, writeGradient, type Gradient, type GradientStop } from "./css.logic";
-import { colorNames, drawnColors, tokenLabel } from "./inspector.logic";
-import { Choices, IconPress } from "./InspectorParts";
+import { colorNames, drawnColors } from "./inspector.logic";
+import { Choices, IconPress, InspectorDrawnIn, variableSwatches } from "./InspectorParts";
 
 const KIND_NAMES = { linear: "Linear", radial: "Radial", conic: "Angular" } as const;
 
@@ -43,9 +43,11 @@ export function GradientEditor({
     return Math.round(Math.min(1, Math.max(0, (event.clientX - box.left) / box.width)) * 100);
   };
   // Its variables are drawn by their values: the card stands outside the page that defines them.
+  const drawnIn = use(InspectorDrawnIn);
   const along = drawnColors(
     writeGradient({ kind: "linear", angle: 90, stops: gradient.stops }),
     tokens,
+    drawnIn,
   );
   return (
     <div className="flex w-60 flex-col gap-3">
@@ -115,7 +117,7 @@ export function GradientEditor({
           >
             <ColorSwatch
               size={index === chosen ? "md" : "sm"}
-              value={drawnColors(each.color, tokens)}
+              value={drawnColors(each.color, tokens, drawnIn)}
             />
           </Button>
         ))}
@@ -158,16 +160,7 @@ export function GradientEditor({
             onValueChange={(color) => onSet(withStop(chosen, { color }), false)}
             onValueCommit={(color) => onSet(withStop(chosen, { color }), true)}
             swatches={[
-              {
-                label: "Variables",
-                colors: tokens
-                  .filter((token) => token.kind === "color")
-                  .map((token) => ({
-                    value: `var(${token.name})`,
-                    drawn: token.value,
-                    name: tokenLabel(token.name),
-                  })),
-              },
+              variableSwatches(tokens, drawnIn),
               { label: "In this design", colors: swatches.map((value) => ({ value })) },
             ]}
             value={stop.color}

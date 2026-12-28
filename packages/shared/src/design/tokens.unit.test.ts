@@ -3,6 +3,7 @@ import { expect, it } from "vite-plus/test";
 import {
   addTheme,
   bringInTheme,
+  chosenAround,
   inlineToken,
   readTokens,
   removeTheme,
@@ -16,6 +17,7 @@ import {
   themeKeyOf,
   tokenUses,
 } from "./tokens.ts";
+import { readScreen } from "./tree.ts";
 
 const THEME = `@import "tailwindcss";
 
@@ -200,4 +202,33 @@ it("DSG-TOKEN-AXES: A second axis is its own blocks, where two meet a block of b
   expect(bringInTheme(THEME, ".dark { --color-surface: #111; }")).toContain(
     '[data-theme="dark"] {\n  --color-surface: #111;',
   );
+});
+
+// witness: packages/shared/src/design/tokens.ts |       chosen[axis] = own; →       chosen[axis] = shown[axis] ?? null;
+it("DSG-TOKEN-DRAWNIN: A variable beside an element is drawn in the theme the element is drawn in: the nearest element around it that sets one, else what the canvas shows; a variable with no value for that theme is its base; breaks: the colour picker of a box on a dark page lists sand as its light beige", () => {
+  const [sand, line] = readTokens(
+    '@theme { --color-sand: #efe6cf; --color-line: #e5e1d7; }\n[data-theme="dark"] { --color-sand: #433c2b; }',
+  ).tokens;
+  const page = (body: string, inner: string) =>
+    readScreen(`<!doctype html><body${body}><section${inner}><p>Hi</p></section><p>Out</p></body>`);
+  const at = (tree: ReturnType<typeof readScreen>, words: string) =>
+    [...tree.nodes.values()].find((node) => node.text === words)!.id;
+  const drawn = (tree: ReturnType<typeof readScreen>, words: string, shown: string | null) =>
+    [sand, line].map((token) =>
+      themedValue(token!, chosenAround(tree, at(tree, words), { theme: shown }, ["theme"])),
+    );
+  const light = page("", "");
+  const dark = page(' data-theme="dark"', "");
+  const island = page("", ' data-theme="dark"');
+  const table: ReadonlyArray<
+    readonly [ReturnType<typeof readScreen>, string, string | null, ReadonlyArray<string>]
+  > = [
+    [light, "Hi", null, ["#efe6cf", "#e5e1d7"]],
+    [light, "Hi", "dark", ["#433c2b", "#e5e1d7"]],
+    [dark, "Hi", null, ["#433c2b", "#e5e1d7"]],
+    [island, "Hi", null, ["#433c2b", "#e5e1d7"]],
+    [island, "Out", null, ["#efe6cf", "#e5e1d7"]],
+  ];
+  for (const [tree, words, shown, values] of table)
+    expect(drawn(tree, words, shown)).toEqual(values);
 });

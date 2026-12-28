@@ -9,7 +9,7 @@ import {
   SHOWN,
   unbindingEdits,
 } from "@t3tools/shared/design/props";
-import { aliasOf, baseThemeWords } from "@t3tools/shared/design/tokens";
+import { aliasOf, baseThemeWords, themedValue } from "@t3tools/shared/design/tokens";
 import type {
   DesignPart,
   NodeId,
@@ -70,10 +70,12 @@ import {
   ChoiceSelect,
   Choices,
   IconPress,
+  InspectorDrawnIn,
   InspectorLooksOnly,
   InspectorRow,
   InspectorSection,
   PlainValue,
+  variableSwatches,
   type InspectorHands,
 } from "./InspectorParts";
 
@@ -339,10 +341,14 @@ function PropColour({
   readonly onChoose: (value: string) => void;
 }) {
   const followed = value === null ? null : (/^var\((--color-[\w-]+)\)$/u.exec(value)?.[1] ?? null);
+  const drawnIn = use(InspectorDrawnIn);
+  const token = hands.tokens.find((each) => each.name === followed);
   const drawn =
     followed === null
       ? (value ?? "transparent")
-      : (hands.tokens.find((token) => token.name === followed)?.value ?? "transparent");
+      : token
+        ? themedValue(token, drawnIn)
+        : "transparent";
   return (
     <span className="flex min-w-0 flex-1 items-center gap-1.5">
       <Popover>
@@ -356,16 +362,7 @@ function PropColour({
           <ColorPicker
             onValueCommit={onChoose}
             swatches={[
-              {
-                label: "The design's colours",
-                colors: hands.tokens
-                  .filter((token) => token.kind === "color")
-                  .map((token) => ({
-                    value: `var(${token.name})`,
-                    drawn: token.value,
-                    name: tokenLabel(token.name),
-                  })),
-              },
+              { ...variableSwatches(hands.tokens, drawnIn), label: "The design's colours" },
               {
                 label: "In this design",
                 colors: hands.usedColors.map((used) => ({ value: used })),

@@ -26,7 +26,12 @@ import {
   type InspectorSelection,
   type LayoutGap,
 } from "./inspector.logic";
-import { InspectorInSheet, InspectorLooksOnly, type InspectorHands } from "./InspectorParts";
+import {
+  InspectorDrawnIn,
+  InspectorInSheet,
+  InspectorLooksOnly,
+  type InspectorHands,
+} from "./InspectorParts";
 import {
   LayerSection,
   PathSection,
@@ -112,6 +117,8 @@ export interface DesignInspectorProps {
   readonly design?: ReactNode;
   /** Where the page of a loose thing chosen stands on the canvas: the thing's X and Y. */
   readonly looseAt?: Point | null;
+  /** What the chosen thing is drawn in (`chosenAround`): its lists of variables draw them so. */
+  readonly drawnIn?: Readonly<Record<string, string | null>>;
 }
 
 export function DesignInspector(props: DesignInspectorProps) {
@@ -239,38 +246,43 @@ export function DesignInspector(props: DesignInspectorProps) {
     }
   };
   return (
-    <aside
-      aria-label="Properties"
-      className="flex max-h-full min-h-0 w-full flex-col text-foreground"
-      data-zerops-surface="design-inspector"
-    >
-      {sections.length === 0 ? (
-        props.design === undefined ? (
-          <div className="p-3">
-            <EmptyState size="line">
-              Select a screen or an element to see its properties.
-            </EmptyState>
-          </div>
+    <InspectorDrawnIn value={props.drawnIn ?? BASE}>
+      <aside
+        aria-label="Properties"
+        className="flex max-h-full min-h-0 w-full flex-col text-foreground"
+        data-zerops-surface="design-inspector"
+      >
+        {sections.length === 0 ? (
+          props.design === undefined ? (
+            <div className="p-3">
+              <EmptyState size="line">
+                Select a screen or an element to see its properties.
+              </EmptyState>
+            </div>
+          ) : (
+            <ScrollArea className="min-h-0 flex-1">
+              <InspectorLooksOnly value={!props.mayEdit}>
+                <div className="flex flex-col">
+                  {props.design}
+                  {props.exportSection}
+                </div>
+              </InspectorLooksOnly>
+            </ScrollArea>
+          )
         ) : (
-          <ScrollArea className="min-h-0 flex-1">
+          <ScrollArea className="min-h-0 flex-1" key={key}>
             <InspectorLooksOnly value={!props.mayEdit}>
               <div className="flex flex-col">
-                {props.design}
+                {sections.map(section)}
                 {props.exportSection}
               </div>
             </InspectorLooksOnly>
           </ScrollArea>
-        )
-      ) : (
-        <ScrollArea className="min-h-0 flex-1" key={key}>
-          <InspectorLooksOnly value={!props.mayEdit}>
-            <div className="flex flex-col">
-              {sections.map(section)}
-              {props.exportSection}
-            </div>
-          </InspectorLooksOnly>
-        </ScrollArea>
-      )}
-    </aside>
+        )}
+      </aside>
+    </InspectorDrawnIn>
   );
 }
+
+/** Nothing chosen in any theme: the base. */
+const BASE: Readonly<Record<string, string | null>> = {};

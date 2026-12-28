@@ -17,7 +17,7 @@ import {
 } from "@t3tools/shared/design/parts";
 import { propBindingsOf } from "@t3tools/shared/design/props";
 import { drawnFrom } from "@t3tools/shared/design/system";
-import { readTokens, themeAxes } from "@t3tools/shared/design/tokens";
+import { chosenAround, readTokens, themeAxes } from "@t3tools/shared/design/tokens";
 import { elementOrder, followNodes, nodeSource, readScreen } from "@t3tools/shared/design/tree";
 import { useMemo, useRef } from "react";
 
@@ -107,12 +107,24 @@ export function SessionInspector() {
       tokens: theme.tokens,
       // The light and dark theme's values: another axis's (brand=kiln) is chosen in Variables.
       themes: themeAxes(theme.themes).find((each) => each.axis === "theme")?.values ?? [],
+      axes: themeAxes(theme.themes).map((each) => each.axis),
       // The design's pictures: its font files are no picture to fill with (1.11).
       assets: [...assets.keys()].filter((file) => !FONT_FILE.test(file)).toSorted(),
       usedColors: used.colors,
       usedFonts: used.fonts,
     };
   }, [files, assets]);
+
+  // What the chosen thing is drawn in: the page, or an element inside a component's use, by the
+  // nearest element around it that sets a theme, else what the canvas shows.
+  const screenTheme = useDesignSession((s) => s.screenTheme);
+  const screenAxes = useDesignSession((s) => s.screenAxes);
+  const drawnIn = useMemo(() => {
+    if (tree === null) return undefined;
+    const [first] = selected ?? [];
+    const node = first === undefined ? tree.body : (first.split("/")[0] ?? tree.body);
+    return chosenAround(tree, node, { ...screenAxes, theme: screenTheme }, design.axes);
+  }, [tree, selected, screenTheme, screenAxes, design.axes]);
 
   // The newest value pulled in a field: a part's preview answered late for an older one is dropped.
   const previewsAsked = useRef(0);
@@ -157,6 +169,7 @@ export function SessionInspector() {
         </>
       }
       mayEdit={mayEdit}
+      {...(drawnIn === undefined ? {} : { drawnIn })}
       looseAt={looseX === null || looseY === null ? null : { x: looseX, y: looseY }}
       onDetach={(nodes: ReadonlyArray<NodeId>) => {
         if (screen === null || tree === null || text === undefined) return;

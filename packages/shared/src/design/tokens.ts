@@ -1,6 +1,6 @@
 /** The variables of `theme.css`: read with their value per theme, written back in place. */
 import { textHash } from "./format.ts";
-import type { DesignToken, TokenKind } from "./model.ts";
+import type { DesignToken, NodeId, ScreenTree, TokenKind } from "./model.ts";
 import { isColorValue } from "./utilities.ts";
 
 /** A rule of the file whose declarations are variables: a theme's, or the base's (`@theme`, `:root`). */
@@ -142,6 +142,32 @@ export const themedValue = (
 ): string => {
   const key = themedKey(token, chosen);
   return key === null ? token.value : token.themes[key]!;
+};
+
+/**
+ * What an element is drawn in, one value per axis (`theme`, `brand`…): the nearest element around
+ * it, itself and the page's body included, that sets the axis (`data-theme="dark"`), else what the
+ * canvas shows (`shown`, its own null for the base). Every list that draws a variable beside the
+ * element draws it in this (`themedValue`): a dark island in a light page is dark.
+ */
+export const chosenAround = (
+  tree: ScreenTree,
+  node: NodeId,
+  shown: Readonly<Record<string, string | null>>,
+  axes: ReadonlyArray<string>,
+): Readonly<Record<string, string | null>> => {
+  const chosen: Record<string, string | null> = { ...shown };
+  const open = new Set(axes);
+  for (let at = tree.nodes.get(node); at !== undefined && open.size > 0;) {
+    for (const axis of open) {
+      const own = at.attributes.get(`data-${axis}`);
+      if (own === undefined) continue;
+      chosen[axis] = own;
+      open.delete(axis);
+    }
+    at = at.parent === null ? undefined : tree.nodes.get(at.parent);
+  }
+  return chosen;
 };
 
 /**

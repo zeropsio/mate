@@ -7,7 +7,7 @@
 import { fontStackWith } from "@t3tools/shared/design/fonts";
 import { THEME_FILE } from "@t3tools/shared/design/format";
 import type { DesignToken } from "@t3tools/shared/design/model";
-import { baseThemeWords, readTokens, themeAxes } from "@t3tools/shared/design/tokens";
+import { baseThemeWords, readTokens, themeAxes, themedValue } from "@t3tools/shared/design/tokens";
 import { useMemo, useState } from "react";
 
 import { Button } from "~/components/ui/button";
@@ -189,7 +189,7 @@ function DesignColour({
     setDragged(next);
     store.getState().previewToken(token.name, theme, next);
   };
-  const value = theme === null ? token.value : (token.themes[theme] ?? token.value);
+  const value = themedValue(token, { theme });
   const name = tokenLabel(token.name);
   const swatch = <ColorSwatch size="md" value={dragged ?? value} />;
   if (!mayEdit) {

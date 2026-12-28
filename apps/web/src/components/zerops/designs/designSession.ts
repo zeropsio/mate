@@ -53,6 +53,7 @@ import {
 } from "@t3tools/shared/design/format";
 import { applyEdit } from "@t3tools/shared/design/edit";
 import { hugsWords, looseThingOf } from "@t3tools/shared/design/loose";
+import { chosenAround } from "@t3tools/shared/design/tokens";
 import { editOps, type IdsApart } from "@t3tools/shared/design/editOps";
 import {
   applyOps,
@@ -3462,7 +3463,7 @@ export function createDesignSession(
       const state = get();
       const tree = state.tree(screen);
       if (tree === null || tokenNow === null) return null;
-      const shown = tree.nodes.get(tree.body)?.attributes.get("data-theme") ?? state.screenTheme;
+      const shown = chosenAround(tree, tree.body, { theme: state.screenTheme }, ["theme"]).theme;
       return shown === tokenNow.theme ? tree.body : null;
     };
     const see = (box: Box) => {

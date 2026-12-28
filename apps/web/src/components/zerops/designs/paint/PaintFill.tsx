@@ -3,6 +3,7 @@
  * its opacity and blend, then the base colour. And what a script draws in it, with its inputs.
  */
 import type { ScreenEdit } from "@t3tools/shared/design/model";
+import { themedValue } from "@t3tools/shared/design/tokens";
 import {
   inputAttribute,
   SCRIPT_ATTRIBUTE,
@@ -26,7 +27,7 @@ import {
   SparklesIcon,
   UploadIcon,
 } from "lucide-react";
-import { useRef, useState, type ReactNode } from "react";
+import { use, useRef, useState, type ReactNode } from "react";
 
 import { Button } from "~/components/ui/button";
 import { ColorPicker, ColorSwatch } from "~/components/ui/color-picker";
@@ -65,9 +66,11 @@ import {
   Choices,
   ColorProp,
   IconPress,
+  InspectorDrawnIn,
   InspectorRow,
   PlainValue,
   InspectorSection,
+  variableSwatches,
   SwitchRow,
   useClearOfChosen,
   type InspectorHands,
@@ -448,6 +451,7 @@ function FillLayers({
   readonly onPickShader: (shader: GalleryShader) => void;
   readonly onAddScript: (id: string) => void;
 }) {
+  const drawnIn = use(InspectorDrawnIn);
   const { elements, mayEdit } = hands;
   const [galleryOpen, setGalleryOpen] = useState(false);
   const gallerySeat = useRef<HTMLSpanElement>(null);
@@ -540,7 +544,7 @@ function FillLayers({
                           )
                         }
                       >
-                        <ColorSwatch value={token.value} />
+                        <ColorSwatch value={themedValue(token, drawnIn)} />
                         {tokenLabel(token.name)}
                       </MenuItem>
                     ))}
@@ -740,6 +744,7 @@ function FillRow({
   readonly index: number;
   readonly onSet: (layers: ReadonlyArray<FillLayer>, final?: boolean) => void;
 }) {
+  const drawnIn = use(InspectorDrawnIn);
   const held = !hands.mayEdit;
   const layerSeat = useRef<HTMLButtonElement>(null);
   const layerClear = useClearOfChosen(hands, 240 + 2 * 12, layerSeat);
@@ -762,7 +767,7 @@ function FillRow({
     return (
       <InspectorRow row="fill.layer">
         <PlainValue
-          label={<ColorSwatch value={drawnColors(fillSwatch(layer.fill), hands.tokens)} />}
+          label={<ColorSwatch value={drawnColors(fillSwatch(layer.fill), hands.tokens, drawnIn)} />}
         >
           {describe(layer.fill)}
           {opacity === null || opacity >= 1 ? "" : ` · ${String(Math.round(opacity * 100))}%`}
@@ -796,7 +801,7 @@ function FillRow({
             ref={layerSeat}
             render={<FieldBarPress aria-label={label} />}
           >
-            <ColorSwatch value={drawnColors(fillSwatch(layer.fill), hands.tokens)} />
+            <ColorSwatch value={drawnColors(fillSwatch(layer.fill), hands.tokens, drawnIn)} />
             <span className="truncate">{describe(layer.fill)}</span>
           </PopoverTrigger>
           <PopoverPopup {...layerClear.place}>
@@ -1039,17 +1044,13 @@ function MeshEditor({
   readonly fill: Extract<Fill, { kind: "mesh" }>;
   readonly onSet: (fill: Fill, final: boolean) => void;
 }) {
+  const drawnIn = use(InspectorDrawnIn);
   const withPoint = (index: number, change: Partial<MeshPoint>): Fill => ({
     ...fill,
     points: fill.points.map((each, at) => (at === index ? { ...each, ...change } : each)),
   });
   const swatches = [
-    {
-      label: "Variables",
-      colors: hands.tokens
-        .filter((token) => token.kind === "color")
-        .map((token) => ({ value: `var(${token.name})`, drawn: token.value, name: token.name })),
-    },
+    variableSwatches(hands.tokens, drawnIn),
     { label: "In this design", colors: hands.usedColors.map((value) => ({ value })) },
   ];
   const last = fill.points.at(-1);

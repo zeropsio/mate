@@ -4,6 +4,7 @@
  * may be variables.
  */
 import type { DesignToken, NodeId, ScreenEdit, ScreenNode } from "@t3tools/shared/design/model";
+import { themedValue } from "@t3tools/shared/design/tokens";
 import { DiamondIcon, UnlinkIcon } from "lucide-react";
 import {
   Children,
@@ -93,6 +94,26 @@ export const InspectorLooksOnly = createContext(false);
  * a text's type (`inspectorSections`), which the card at the right shows under its place.
  */
 export const InspectorInSheet = createContext(false);
+/**
+ * What the chosen thing is drawn in, one value per axis (`chosenAround`): every list of variables
+ * beside it draws them so (`themedValue`). Nothing chosen: the base.
+ */
+export const InspectorDrawnIn = createContext<Readonly<Record<string, string | null>>>({});
+
+/** The design's colour variables as a picker lists them, each drawn as the chosen thing is. */
+export const variableSwatches = (
+  tokens: ReadonlyArray<DesignToken>,
+  drawnIn: Readonly<Record<string, string | null>>,
+) => ({
+  label: "Variables",
+  colors: tokens
+    .filter((token) => token.kind === "color")
+    .map((token) => ({
+      value: `var(${token.name})`,
+      drawn: themedValue(token, drawnIn),
+      name: tokenLabel(token.name),
+    })),
+});
 
 /** A value as one who only looks reads it: its sign or letter, then the value itself. */
 export function PlainValue({
@@ -533,6 +554,7 @@ export function VariableMenu({
   readonly onPick: (token: DesignToken) => void;
   readonly trigger: ReactNode;
 }) {
+  const drawnIn = use(InspectorDrawnIn);
   return (
     <Menu>
       {trigger}
@@ -540,9 +562,9 @@ export function VariableMenu({
         {tokens.map((token) => (
           <MenuItem key={token.name} onClick={() => onPick(token)}>
             {/* A colour is told by its colour first, as Variables shows it. */}
-            {token.kind === "color" ? <ColorSwatch value={token.value} /> : null}
+            {token.kind === "color" ? <ColorSwatch value={themedValue(token, drawnIn)} /> : null}
             <span className="min-w-0 flex-1 truncate">{tokenLabel(token.name)}</span>
-            <Text variant="meta">{token.value}</Text>
+            <Text variant="meta">{themedValue(token, drawnIn)}</Text>
           </MenuItem>
         ))}
       </MenuPopup>
@@ -879,17 +901,12 @@ export function ColorProp({
   const shared =
     open && followed !== null && variable === null && hands.usesOf(followed) > 1 ? followed : null;
   const parsed = value === null ? null : parseColor(value);
+  const drawnIn = use(InspectorDrawnIn);
   const swatches = [
-    {
-      label: "Variables",
-      colors: colorTokens.map((token) => ({
-        value: `var(${token.name})`,
-        drawn: token.value,
-        name: tokenLabel(token.name),
-      })),
-    },
+    variableSwatches(colorTokens, drawnIn),
     { label: "In this design", colors: hands.usedColors.map((used) => ({ value: used })) },
   ];
+  const followedToken = colorTokens.find((token) => token.name === variable);
   const picker = (
     // Under a finger the 24 px swatch keeps a target of its own beside the bar's other presses.
     <span className="flex shrink-0 pointer-coarse:mx-2.5" ref={seat}>
@@ -940,9 +957,7 @@ export function ColorProp({
             swatches={swatches}
             // As it is drawn, in the theme it is shown in: a variable's base value would make the
             // first nudge in dark jump to a colour near its light one.
-            value={
-              value ?? colorTokens.find((token) => token.name === variable)?.value ?? "#000000"
-            }
+            value={value ?? (followedToken && themedValue(followedToken, drawnIn)) ?? "#000000"}
           />
           {shared === null || parsed === null ? null : (
             // This one alone took the new colour: the others that share it are a press away.

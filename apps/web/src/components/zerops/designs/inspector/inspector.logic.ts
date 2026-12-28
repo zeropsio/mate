@@ -7,6 +7,7 @@ import { BROUGHT_ATTRIBUTE } from "@t3tools/shared/design/compose";
 import { isJoinedOutline, joinKindOf } from "@t3tools/shared/design/joined";
 import { partNameOf } from "@t3tools/shared/design/parts";
 import { isTextStyleName } from "@t3tools/shared/design/textStyles";
+import { themedValue } from "@t3tools/shared/design/tokens";
 import type {
   Box,
   DesignPart,
@@ -1064,11 +1065,15 @@ export function fontChoices(
  * A colour or a paint as the card draws it: each design variable it names (`var(--color-brand)`)
  * as that variable's value, for the card stands outside the page that defines them.
  */
-export function drawnColors(css: string, tokens: ReadonlyArray<DesignToken>): string {
-  return css.replace(
-    /var\((--[\w-]+)\s*(?:,[^)]*)?\)/gu,
-    (whole, name: string) => tokens.find((token) => token.name === name)?.value ?? whole,
-  );
+export function drawnColors(
+  css: string,
+  tokens: ReadonlyArray<DesignToken>,
+  drawnIn: Readonly<Record<string, string | null>>,
+): string {
+  return css.replace(/var\((--[\w-]+)\s*(?:,[^)]*)?\)/gu, (whole, name: string) => {
+    const token = tokens.find((each) => each.name === name);
+    return token === undefined ? whole : themedValue(token, drawnIn);
+  });
 }
 
 /** The variables a paint names, as their labels: "brand to page". */
