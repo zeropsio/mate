@@ -4463,7 +4463,15 @@ export function pageMade(
   steps: ReadonlyArray<OpStep>,
   holds?: (step: OpStep) => boolean,
 ): Stamp | "before" | null {
-  const lives = placedOf(file, steps).filter((one) => one.op.op === "make" || one.op.op === "drop");
+  // Where no undo of any file names a make or drop of this one, each stands as made, and the steps
+  // that hold them give them in the order without the whole fold.
+  const life = (op: Op) => op.op === "make" || op.op === "drop";
+  const made = steps.filter((step) => step.file === file && step.ops.some(life));
+  const named = byStamp<true>();
+  for (const step of steps) for (const op of step.ops) if (op.op === "undo") named.set(op.of, true);
+  const lives = placedOf(file, made.some((step) => named.has(step)) ? steps : made).filter((one) =>
+    life(one.op),
+  );
   const { standing } = lifeOf(lives, project, holds);
   return standing === null || standing === "before" ? standing : standing.stamp;
 }
