@@ -4057,9 +4057,30 @@ export function undoOf(
   const placed = placedOf(step.file, now.steps);
   const after = placed.filter((one) => one.live && !saysNothing(one.op) && later(one.stamp, stamp));
   const madeHere = (id: Id) => stepKey(stampOf(id)) === stepKey(stamp);
-  /** Who took it away: its deleter. */
-  const deletedBy = (id: Id) =>
-    after.findLast(({ op }) => op.op === "delete" && (op.id === id || op.ids.includes(id)))?.stamp;
+  /**
+   * Who took it away since the step: the last deletion that found it standing, where that came
+   * after the step. One that found it gone already took nothing: a thing gone before the step
+   * never held the step's change, and its undo loses nothing.
+   */
+  const deletedBy = (id: Id) => {
+    let taker: Placed | undefined;
+    let stands = true;
+    for (const one of placed) {
+      if (!one.live) continue;
+      const { op } = one;
+      if (
+        op.op === "insert"
+          ? insertedIds(op).includes(id)
+          : op.op === "restore" && op.ids.includes(id)
+      )
+        stands = true;
+      else if (op.op === "delete" && (op.id === id || op.ids.includes(id)) && stands) {
+        taker = one;
+        stands = false;
+      }
+    }
+    return taker !== undefined && later(taker.stamp, stamp) ? taker.stamp : undefined;
+  };
   const by = (one: Placed | Stamp | undefined) => {
     const at = one === undefined ? undefined : "stamp" in one ? one.stamp : one;
     return at === undefined ? {} : { by: { seat: at.seat, clock: at.clock } };

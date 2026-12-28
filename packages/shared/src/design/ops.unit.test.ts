@@ -2438,6 +2438,25 @@ describe("structure decided by the order", () => {
     });
   });
 
+  // witness: packages/shared/src/design/ops.ts |       else if (op.op === "delete" && (op.id === id || op.ids.includes(id)) && stands) { →       else if (op.op === "delete" && (op.id === id || op.ids.includes(id))) {
+  it("DSG-OPS-UNDOGONEBEFORE: The undo of a change to a thing deleted before that change, in the order, names no deleter, though a second deletion of the same thing, which took nothing, comes after the change; breaks: Ben reads that his undo was not taken back, when nothing of his resize ever stood", () => {
+    const deleted = (seat: string, clock: number) =>
+      step(seat, clock, {
+        op: "delete",
+        id: li,
+        was: "<li>One</li>",
+        ids: [li],
+        parent: ul,
+        after: null,
+      });
+    const resized = step("mira", 43, { op: "attr", id: li, name: "title", to: "y", from: null });
+    const steps = [deleted("juno.a", 43), resized, deleted("juno.b", 44)];
+    expect(undoOf(resized, { steps, ids: pageNow(FILE, start, steps).ids }, 45)).toEqual({
+      refused: [{ step: resized, op: resized.ops[0] }],
+      keep: [],
+    });
+  });
+
   // witness: packages/shared/src/design/ops.ts | const brought = undone?.ops.length === 1 ? named(undone.ops[0]) : undefined; → const brought = undefined as OpStep | undefined;
   it("DSG-OPS-UNDOREDO: Undoing a redo is undoing what it brought back: an addition somebody changed inside since is kept and said, as for the first undo, and an undo of nothing else is refused; breaks: Ben's undo after his redo takes away the card Ana drew inside meanwhile", () => {
     const made = step("mira", 2, {
