@@ -1,12 +1,17 @@
 # Installs the Zerops Mate Connector, which lets your Mate use this Windows PC as far as you allow. Mate
 # shows the whole line to paste in PowerShell, with what you chose there at its end:
-#   & ([scriptblock]::Create((irm https://mate.zerops.io/computer.ps1))) '<project>' <host> <files|programs> '<Mate>'
+#   $MateLine = '<project>', '<host>', '<files|programs>', '<Mate>'; irm https://mate.zerops.io/computer.ps1 | iex
+# A Mate that is not updated yet shows a line that passes the same words as arguments.
 #
 # It gets what is missing (zcli and WireGuard), signs you in to Zerops in your browser, connects this
 # PC to your project's VPN, and starts the connector. With "files" your Mate can only exchange files with
 # this PC, in one folder. Anything more asks you here first and waits for Enter; it is no lock on your
 # files or accounts, so allow it only to a Mate you trust.
-param([string]$Project, [string]$Mate = 'zcp', [string]$Level = '', [string]$Who = '')
+if ($args) { $MateLine = $args }
+# A block of its own keeps these variables and functions out of the person's PowerShell window.
+& {
+[string]$Project, [string]$Mate, [string]$Level, [string]$Who = $MateLine
+if (-not $Mate) { $Mate = 'zcp' }
 $ErrorActionPreference = 'Stop'
 # Since this version signing in and a new VPN key are approved in the browser.
 $zcliOldest = [version]'1.1.4'
@@ -119,4 +124,5 @@ try {
   Invoke-Program { & $node $program connect @words }
 } finally {
   Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue
+}
 }

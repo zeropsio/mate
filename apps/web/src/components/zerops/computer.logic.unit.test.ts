@@ -176,7 +176,7 @@ it("MN-LINE: The line to paste is put together by the page: its own address, the
     linux:
       "curl -fsSL https://mate.zerops.io/computer.sh | sh -s -- Rw4yXuCE zcp files 'Juno (project juno-shop)'",
     windows:
-      "& ([scriptblock]::Create((irm https://mate.zerops.io/computer.ps1))) 'Rw4yXuCE' zcp files 'Juno (project juno-shop)'",
+      "$MateLine = 'Rw4yXuCE', 'zcp', 'files', 'Juno (project juno-shop)'; irm https://mate.zerops.io/computer.ps1 | iex",
   });
   // Connecting again asks for nothing, so it names no level.
   expect(connectLines(matesOwn, hosted)?.mac).toBe(
@@ -187,7 +187,7 @@ it("MN-LINE: The line to paste is put together by the page: its own address, the
   expect(near?.mac).toContain(
     "http://localhost:5173/computer.sh | MATE_FROM=http://localhost:5173 sh",
   );
-  expect(near?.windows).toMatch(/^\$env:MATE_FROM='http:\/\/localhost:5173'; & /u);
+  expect(near?.windows).toMatch(/^\$env:MATE_FROM='http:\/\/localhost:5173'; \$MateLine = /u);
   expect(connectLines(matesOwn, { ...hosted, projectId: "another" }, "files")).toBeUndefined();
   expect(connectLines(matesOwn, { ...hosted, projectId: undefined }, "files")).toBeUndefined();
   expect(

@@ -95,12 +95,14 @@ export function connectLines(
   const whole = projectName === undefined ? mateName : `${mateName} (project ${projectName})`;
   const named = [whole, mateName].find((who) => WHO.test(who));
   const allows = level === undefined ? "" : ` ${level}${named === undefined ? "" : ` '${named}'`}`;
+  const words = [project, host, level, level && named].filter((word) => word !== undefined);
   const elsewhere = origin !== DEFAULT_HOSTED_APP_URL;
   const unix = `curl -fsSL ${origin}/computer.sh | ${elsewhere ? `MATE_FROM=${origin} ` : ""}sh -s -- ${project} ${host}${allows}`;
   return {
     mac: unix,
     linux: unix,
-    windows: `${elsewhere ? `$env:MATE_FROM='${origin}'; ` : ""}& ([scriptblock]::Create((irm ${origin}/computer.ps1))) '${project}' ${host}${allows}`,
+    // Windows Defender blocks a line that turns the download into a script block, so this one uses `iex`.
+    windows: `${elsewhere ? `$env:MATE_FROM='${origin}'; ` : ""}$MateLine = ${words.map((word) => `'${word}'`).join(", ")}; irm ${origin}/computer.ps1 | iex`,
   };
 }
 
