@@ -3,8 +3,9 @@
  * about it, so the person's step follows what the Mate said of it. A change's card stands at the
  * turn that last left it (opened, pushed or described its Draft): a later turn that works on it
  * again carries it down, talk about something else leaves it where it is. The card of work with no
- * Draft yet stands at the latest turn: the work stays open there until a Draft holds it or it is
- * dropped. A Draft's work began at the earliest turn that changed files after the latest turn
+ * Draft yet stands at the latest turn that was not the crew's to ask for: the work stays open there
+ * until a Draft holds it or it is dropped, and what a crew has its Mate do is no work the person
+ * asked for. A Draft's work began at the earliest turn that changed files after the latest turn
  * before it that left a Draft, from the latest task's opening on: its Worked time counts from
  * there, so a turn that worked on an earlier Draft is never counted to a later one. A setup change
  * is its turn's own proposal: its work is the turn its card stands at alone, and it ends no Draft's
@@ -19,6 +20,8 @@ export interface PlacementTurn {
   readonly changedFiles: boolean;
   /** A task's brief opened it: that task's chapter begins here. */
   readonly opensTask: boolean;
+  /** A crew asked for it, or told of its run: its report opened it, never the person. */
+  readonly ofCrew: boolean;
   /** The keys from `turnChangesByDraft`, in the order the turn left the changes. */
   readonly left: ReadonlyArray<string>;
   /** The setup changes among them: zcp's group-recipe proposed them. */
@@ -30,7 +33,7 @@ export interface WorkPlacement {
   readonly changes: ReadonlyMap<string, string>;
   /** The turn each change's work began, by change: where its Worked time counts from. */
   readonly began: ReadonlyMap<string, string>;
-  /** The turn that holds the card of work with no Draft yet; null with no turns. */
+  /** The turn that holds the card of work with no Draft yet; null where only a crew asked. */
   readonly draftless: string | null;
 }
 
@@ -66,5 +69,5 @@ export function placeWork(turns: ReadonlyArray<PlacementTurn>): WorkPlacement {
     );
     began.set(key, turns[beganIn(left, first)]!.key);
   }
-  return { changes, began, draftless: turns.at(-1)?.key ?? null };
+  return { changes, began, draftless: turns.findLast((turn) => !turn.ofCrew)?.key ?? null };
 }

@@ -3,7 +3,7 @@ import { expect, it } from "vite-plus/test";
 import { placeWork, type PlacementTurn } from "./workPlacement.ts";
 
 const turn = (key: string, changedFiles: boolean, left: ReadonlyArray<string> = []) =>
-  ({ key, changedFiles, left, setup: [], opensTask: false }) satisfies PlacementTurn;
+  ({ key, changedFiles, left, setup: [], opensTask: false, ofCrew: false }) satisfies PlacementTurn;
 /** A turn whose group-recipe proposed the setup changes `left`. */
 const proposes = (key: string, left: ReadonlyArray<string>) =>
   ({ ...turn(key, false, left), setup: left }) satisfies PlacementTurn;
@@ -133,4 +133,16 @@ it("WSA-SETUPOWN: A setup change named again later stands at the later turn with
       ["web#33", "work"],
     ],
   });
+});
+
+// witness: packages/client-runtime/src/zerops/work/workPlacement.ts | turns.findLast((turn) => !turn.ofCrew) → turns.findLast(() => true)
+it("WSA-CREWASKED: Work with no Draft stands at the latest turn that no crew asked for, and nowhere in a conversation only a crew wrote to; breaks: a crew's lead has the Mate start a helper in its spare copy, and the chat shows a second change card for it, then offers the person a Draft of it", () => {
+  const asked = (key: string) => ({ ...turn(key, false), ofCrew: true }) satisfies PlacementTurn;
+  expect(
+    [
+      [turn("fix", true), asked("helper")],
+      [asked("helper"), turn("next", false)],
+      [asked("helper")],
+    ].map((turns) => placeWork(turns).draftless),
+  ).toEqual(["fix", "next", null]);
 });

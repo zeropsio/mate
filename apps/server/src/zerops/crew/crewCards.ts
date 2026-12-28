@@ -429,7 +429,8 @@ const crewArg = (of: { readonly crewName?: string }): string =>
 /** How the Mate gives a crewmate what is closed to it: in words, since git could take a copied file. */
 const MATE_GIVES =
   "Give what it asks: with your platform tools (a variable, a service, a lease, a deploy or a dev server's setup), by reading what it cannot open, or with a tool the person connected for you. " +
-  "A file it only has to look at, such as a picture, never copy for it: open it yourself and say in your answer all its question needs, for a picture its colours, sizes, texts and where each thing sits. ";
+  "A file it only has to look at, such as a picture, never copy for it: open it yourself and say in your answer all its question needs, for a picture its colours, sizes, texts and where each thing sits. " +
+  "Put nothing for the crew into a copy you hold: a changed file there is offered to the person as their own work without a Draft. What must run for the crew goes into a folder outside every checkout. ";
 
 /**
  * The turn that asks the Mate for what is closed to a crewmate or its copy lacks: the Mate's duty,

@@ -2375,6 +2375,7 @@ export function conversationWorkPlacement(
       // A task's brief, delivered, opens its chapter: the task's work begins in its turns.
       opensTask:
         turn.span.opener?.message.task !== undefined && turn.span.opener.message.queued !== true,
+      ofCrew: isCrewReport(turn.span.opener?.message.text ?? ""),
       left: [...left[index]!.keys()],
       setup: [...left[index]!].flatMap(([key, change]) => (change.setup === true ? [key] : [])),
     })),
