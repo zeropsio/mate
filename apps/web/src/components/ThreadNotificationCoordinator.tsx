@@ -21,6 +21,7 @@ import { isTabShown } from "../zerops/browserSignals";
 import { useRingsHere } from "../zerops/bellDevice";
 import { useMateBells } from "../zerops/bellMates";
 import { useBellHere } from "../zerops/bellSettings";
+import { askInFront } from "../zerops/inFront";
 import { crewWaitingNeed } from "../zerops/waiting.logic";
 import { crewAskWords } from "../zerops/waitingKinds";
 import { useAccountOrgId, useProjection } from "../zerops/ZeropsAccountData";
@@ -253,6 +254,7 @@ function MatesNotifications({
       const open = () => {
         if (threadId === null) return;
         void navigate({ to: "/$environmentId/$threadId", params: { environmentId, threadId } });
+        askInFront();
       };
       if (hasNotificationSound(mode)) {
         void playNotificationSound(notice.sound, () =>

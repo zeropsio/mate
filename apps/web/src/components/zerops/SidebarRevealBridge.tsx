@@ -8,11 +8,15 @@
  * answers it. On the settings pages the menu is the settings' own and shows
  * no tree (`showable`).
  *
+ * A phone's menu goes away again for what was asked in front of it (`inFront.ts`): a pressed
+ * notification's conversation opened unseen behind it.
+ *
  * Lives inside the sidebar's provider, beside its toggle, because only there
  * can the menu be opened.
  */
 import { useEffect, useRef } from "react";
 
+import { useFoldsForAsk } from "~/zerops/inFront";
 import { useSidebarReveal } from "~/zerops/sidebarReveal";
 
 import { useSidebar } from "../ui/sidebar";
@@ -21,6 +25,8 @@ export function SidebarRevealBridge() {
   const { isMobile, openMobile, setOpenMobile, open, setOpen } = useSidebar();
   const seq = useSidebarReveal((state) => state.revealing?.seq ?? null);
   const answered = useRef<number | null>(null);
+
+  useFoldsForAsk(isMobile && openMobile, () => setOpenMobile(false));
 
   useEffect(() => {
     if (seq === null || seq === answered.current) return;

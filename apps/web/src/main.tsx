@@ -20,6 +20,7 @@ import { followPhoneKeyboard } from "./lib/phoneKeyboard";
 import { keepChatLinkCode } from "./zerops/chatLinkCode";
 import { githubReturn } from "./components/zerops/github/githubReturn";
 import { takeSightSwitch } from "./zerops/voice/call/callSight";
+import { askInFront } from "./zerops/inFront";
 import { markOpens } from "./zerops/openMarks";
 import { fetchCodeInOrder } from "./firstScreenCode";
 import { hearBrowserErrors, hearCaughtRender } from "./zerops/browserErrors";
@@ -73,7 +74,9 @@ startAppShellWorker(
 if ("serviceWorker" in navigator)
   navigator.serviceWorker.addEventListener("message", ({ data }: MessageEvent<unknown>) => {
     const path = pathToOpen(data);
-    if (path !== null) router.history.push(path);
+    if (path === null) return;
+    router.history.push(path);
+    askInFront();
   });
 
 followPhoneKeyboard();

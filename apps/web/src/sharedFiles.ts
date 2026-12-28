@@ -13,6 +13,7 @@ import { noticeDoor } from "./lib/notices";
 import { shell } from "./shell";
 import { mateRowsAtom } from "./state/zerops";
 import { onAccountLifetimeClose } from "./zerops/accountLifetime";
+import { askInFront } from "./zerops/inFront";
 import { menuTreeStateAtom } from "./zerops/menuRows";
 import { useZeropsSessionOptional } from "./zerops/sessionContext";
 
@@ -24,11 +25,9 @@ interface SharedFilesState {
     readonly projectId: string;
     readonly files: ReadonlyArray<File>;
   }>;
-  /** How many times a composer took them: what stands open over it folds (`useFoldsForFiles`). */
-  readonly landed: number;
 }
 
-const NONE: SharedFilesState = { waiting: null, given: [], landed: 0 };
+const NONE: SharedFilesState = { waiting: null, given: [] };
 
 export const useSharedFiles = create<SharedFilesState>(() => NONE);
 
@@ -113,13 +112,11 @@ export function giveWaitingFiles(projectId: string): void {
   }));
 }
 
-/** What waits for this Mate's composer, handed over once. */
+/** What waits for this Mate's composer, handed over once and seen where it lands. */
 export function takeGivenFiles(projectId: string): ReadonlyArray<File> {
-  const { given, landed } = useSharedFiles.getState();
-  useSharedFiles.setState({
-    given: given.filter((one) => one.projectId !== projectId),
-    landed: landed + 1,
-  });
+  const { given } = useSharedFiles.getState();
+  useSharedFiles.setState({ given: given.filter((one) => one.projectId !== projectId) });
+  askInFront();
   return given.flatMap((one) => (one.projectId === projectId ? one.files : []));
 }
 

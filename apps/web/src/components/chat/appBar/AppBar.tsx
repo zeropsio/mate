@@ -68,7 +68,7 @@ import { MateFace, type MateFaceProps } from "~/components/zerops/primitives";
 import type { MateFaceCue } from "~/zerops/mateMoments.logic";
 import { useMediaQuery } from "~/hooks/useMediaQuery";
 import { cn } from "~/lib/utils";
-import { useFoldsForFiles } from "~/zerops/useGivenFiles";
+import { useFoldsForAsk } from "~/zerops/inFront";
 
 import { RELEASE_MARK } from "./releaseMark";
 import { tasksPanelView } from "./tasksPanel.logic";
@@ -240,7 +240,7 @@ function PlaceMenu({
   const phone = useMediaQuery("max-sm");
   const [shown, setShown] = useState(open);
   const close = () => setShown(false);
-  useFoldsForFiles(shown, close);
+  useFoldsForAsk(shown, close);
   if (menu === null && panelMenu === null)
     return (
       <span aria-current="page" aria-label={label} className="flex min-w-0">
@@ -557,7 +557,7 @@ export function AppBarView({
   const [crewsOpen, setCrewsOpen] = useState(open === "crew");
   const closeCrews = useCallback(() => setCrewsOpen(false), []);
   // Its tasks' New task dialog is written in too: a portal's input reaches the bar all the same.
-  const onInput = useFoldsForFiles(tasksOpen || crewsOpen, () => {
+  const onInput = useFoldsForAsk(tasksOpen || crewsOpen, () => {
     setTasksOpen(false);
     setCrewsOpen(false);
   });

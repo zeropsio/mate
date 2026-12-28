@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { useResizableWidth } from "~/hooks/useResizableWidth";
-import { useFoldsForFiles } from "~/zerops/useGivenFiles";
+import { useFoldsForAsk } from "~/zerops/inFront";
 
 import { RightPanelResizeHandle } from "./RightPanelResizeHandle";
 import { Sheet, SheetDescription, SheetHeader, SheetPopup, SheetTitle } from "./ui/sheet";
@@ -29,7 +29,7 @@ export function RightPanelSheet(props: {
     window.addEventListener("resize", measure);
     return () => window.removeEventListener("resize", measure);
   }, []);
-  const onInput = useFoldsForFiles(props.open, props.onClose);
+  const onInput = useFoldsForAsk(props.open, props.onClose);
   // Opened, the sheet itself takes the keys, never its first press: nobody went to the first tab,
   // which wore a ring and its name's plate at every load. Tab walks on from the sheet.
   const popup = useRef<HTMLDivElement>(null);
