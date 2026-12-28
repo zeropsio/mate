@@ -18,7 +18,14 @@ export interface FrameQuestions {
   readonly answer: (id: number, answer: unknown) => boolean;
   /** The frame's page began anew (its runtime said `ready` again): every question open is sent again. */
   readonly again: () => void;
-  /** The frame goes: every question open is answered by its fallback, and every later one too. */
+  /** What waits for the page to lay the text the canvas shows: run at `caughtUp`, or as the frame goes. */
+  readonly waits: (run: () => void) => void;
+  /** The page has the canvas's text: what waited for it runs. */
+  readonly caughtUp: () => void;
+  /**
+   * The frame goes: every question open is answered by its fallback, and every later one too, also
+   * one that still waited for the page's text.
+   */
   readonly end: () => void;
   readonly ended: () => boolean;
 }
@@ -26,6 +33,12 @@ export interface FrameQuestions {
 export function frameQuestions(): FrameQuestions {
   let nextId = 0;
   let gone = false;
+  let waiting: ReadonlyArray<() => void> = [];
+  const caughtUp = () => {
+    const runs = waiting;
+    waiting = [];
+    for (const run of runs) run();
+  };
   const open = new Map<
     number,
     {
@@ -73,10 +86,15 @@ export function frameQuestions(): FrameQuestions {
     again: () => {
       for (const one of open.values()) one.send();
     },
+    waits: (run) => {
+      waiting = [...waiting, run];
+    },
+    caughtUp,
     end: () => {
       gone = true;
       for (const one of open.values()) one.end();
       open.clear();
+      caughtUp();
     },
     ended: () => gone,
   };

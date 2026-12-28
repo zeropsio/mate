@@ -20,7 +20,7 @@ import type { Piece } from "../stage/closePiece";
 import { followAcross } from "../ownSteps";
 import { PageStillsContext } from "../stage/stillsContext";
 import { htmlDataOf } from "./composeFrame";
-import { frameQuestions } from "./questions";
+import { type FrameQuestions, frameQuestions } from "./questions";
 import {
   frameEnvelope,
   readFrameMessage,
@@ -127,7 +127,7 @@ export const ScreenFrame = memo(function ScreenFrame({
   const posted = useRef(0);
   // What names elements of a text the frame has not been sent yet waits for the morph that sends
   // it: a question about a text just inserted would otherwise find nothing, and never ask again.
-  const behind = useRef<Array<() => void>>([]);
+  const asked = useRef<FrameQuestions | null>(null);
   // The last watch, sent again after each morph with its elements followed into the new text: the
   // frame names elements anew with each page, so a watch left in the old names would measure others.
   const rewatch = useRef<() => void>(() => undefined);
@@ -139,6 +139,7 @@ export const ScreenFrame = memo(function ScreenFrame({
     const frame = frameRef.current;
     if (!frame) return;
     const questions = frameQuestions();
+    asked.current = questions;
     const failedUrls = new Set<string>();
     const post = (message: ToFrame) => {
       if (!ready.current) {
@@ -218,7 +219,7 @@ export const ScreenFrame = memo(function ScreenFrame({
         done = true;
         run();
       };
-      behind.current.push(once);
+      questions.waits(once);
       if (clock) setTimeout(once, ANSWER_WAIT_MS);
     };
     /** Names the canvas uses today, as the frame's last page names them. */
@@ -486,7 +487,7 @@ export const ScreenFrame = memo(function ScreenFrame({
           if (ready.current) {
             sentBody.current = "";
             versions.current.set(posted.current, "");
-            behind.current.push(() => questions.again());
+            questions.waits(() => questions.again());
             setAnew((count) => count + 1);
           }
           ready.current = true;
@@ -601,9 +602,7 @@ export const ScreenFrame = memo(function ScreenFrame({
         ...(landing ? { landing: true as const } : {}),
       });
     }
-    const waiting = behind.current;
-    behind.current = [];
-    for (const run of waiting) run();
+    asked.current?.caughtUp();
     rewatch.current();
   }, [composed, animate, marked, screen, store, text, anew]);
 

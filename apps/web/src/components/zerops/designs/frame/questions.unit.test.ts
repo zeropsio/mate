@@ -34,3 +34,16 @@ it("FRM-AGAIN: A question open when the frame's page begins anew is asked of the
   expect(await by(asked)).toEqual(["n2"]);
   expect(questions.answer(1, ["n3"])).toBe(false);
 });
+
+// witness: apps/web/src/components/zerops/designs/frame/questions.ts |       caughtUp(); →       void caughtUp;
+it("FRM-WAITSEND: A question that waits for its page to lay the text the canvas shows ends as the frame goes (the page deleted, or put to rest as its picture, in between); breaks: the act that asked never ends, and every key after it waits its turn behind it, dead until the page is loaded anew", async () => {
+  const questions = frameQuestions();
+  let answer: unknown = "open";
+  void new Promise<void>((resolve) => questions.waits(resolve))
+    .then(() => questions.ask(() => undefined, null))
+    .then((answered) => (answer = answered));
+  questions.end();
+  // Each step of the chain is one turn of the microtasks.
+  for (let step = 0; step < 6; step++) await Promise.resolve();
+  expect(answer).toBe(null);
+});
