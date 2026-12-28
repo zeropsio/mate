@@ -755,8 +755,37 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
    * the caller holds. A picture it wrote goes into the design's folder as it is, nobody's, and the
    * next pass takes it there.
    */
-  const takeCopy = (conversation: string, name: string) =>
+  const takeCopy = (conversation: string, name: string, final = false) =>
     Effect.gen(function* () {
+      // What a writer that held a file open wrote into it after a put-in moved it aside: a write on
+      // the page the copy held then. Unchanged, it is kept until a message or the turn's end.
+      for (const [at, one] of asides) {
+        if (one.conversation !== conversation || one.name !== name) continue;
+        const bytes = yield* fs.readFile(at).pipe(Effect.option);
+        const changed = Option.isSome(bytes) && contentId(bytes.value) !== one.id;
+        if (changed)
+          yield* tell(
+            name,
+            [
+              {
+                path: one.file,
+                before: one.on.id,
+                was: null,
+                text: decoder.decode(bytes.value),
+                blob: contentId(bytes.value),
+                by: null,
+              },
+            ],
+            false,
+            yield* options.link.live,
+            conversation,
+            { at, on: one.on },
+          );
+        if (changed || final || Option.isNone(bytes)) {
+          asides.delete(at);
+          yield* fs.remove(at).pipe(Effect.ignore);
+        }
+      }
       const record = settledHere(name) ?? (yield* recordOf(name));
       const copy = record.copies?.[conversation];
       if (copy === undefined) return;
@@ -811,7 +840,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       .withPermits(1)(
         Effect.gen(function* () {
           for (let tries = 0; tries < PUT_IN_TRIES; tries++) {
-            yield* takeCopy(conversation, name);
+            yield* takeCopy(conversation, name, true);
             if (yield* putIn(name, conversation)) {
               const held = yield* readFolder(copyFolderOf(conversation, name));
               if (held !== null) copyWatches.add(held.folders);
@@ -1376,6 +1405,8 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
     files: Iterable<string>,
     by?: DesignBy,
     copy?: string,
+    /** A copy's file a put-in moved aside, written into since: a write on the page it held then. */
+    aside?: { readonly at: string; readonly on: Held },
   ): Effect.Effect<DesignRecord, DesignGitError | PlatformError.PlatformError> =>
     Effect.gen(function* () {
       const folder = copy === undefined ? folderOf(name) : copyFolderOf(copy, name);
@@ -1395,11 +1426,15 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       const steps = [...record.log, ...record.theirs, ...record.mine];
       for (const file of new Set(files)) {
         refused.delete(`${name}\n${file}`);
-        const now = yield* readNow(folder, file);
+        const now =
+          aside === undefined
+            ? yield* readNow(folder, file)
+            : yield* readNow(path.dirname(aside.at), path.basename(aside.at));
         // Being written: no step, and the record holds what it held.
         if (now === null) continue;
         let on: ReadonlyArray<Held>;
-        if (was === undefined) {
+        if (aside !== undefined) on = [aside.on];
+        else if (was === undefined) {
           const found = folderFile(againstFolder(name, record), file, now.id);
           if (found._tag !== "written") continue;
           on = fromDisk.has(name) ? found.on : found.on.slice(0, 1);
@@ -1566,6 +1601,8 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           delete before[file];
           if (held === null) delete kept[file];
           else kept[file] = held;
+        } else if (aside !== undefined) {
+          // The copy's file is another now: what its record says of it stands.
         } else if (held === null) {
           delete inCopy[file];
           delete known[file];
@@ -1864,6 +1901,63 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
    * first (`namedApart`); `moved` tells each such file where it was.
    */
   /**
+   * A copy's file a put-in moved aside, by its path there: the page the copy held then, and its
+   * contents as compared. A writer that held the file open writes into it after the put-in: its
+   * next look takes those bytes as a write on that page (`takeCopy`).
+   */
+  const asides = new Map<
+    string,
+    {
+      readonly conversation: string;
+      readonly name: string;
+      readonly file: string;
+      readonly on: Held;
+      readonly id: string;
+    }
+  >();
+  const asideOf = (target: string) =>
+    path.join(path.dirname(target), `.${path.basename(target)}.mate-was`);
+  /**
+   * One file of a copy put in without ever writing over a file there: the copy's file is moved
+   * aside and compared with what the record says it held, then the new one is linked into place,
+   * which fails where its agent made a file there meanwhile. False: its agent wrote first; that is
+   * taken and the put-in tried again. The file moved aside is kept for its next look.
+   */
+  const putFile = (
+    conversation: string,
+    name: string,
+    file: string,
+    bytes: Uint8Array | null,
+    expected: string | null,
+  ) =>
+    Effect.gen(function* () {
+      const target = path.join(copyFolderOf(conversation, name), file);
+      const aside = asideOf(target);
+      yield* fs.makeDirectory(path.dirname(target), { recursive: true });
+      if (expected !== null) {
+        // An aside of an earlier put-in its look found unchanged goes; one it took went already.
+        asides.delete(aside);
+        const moved = yield* fs.rename(target, aside).pipe(Effect.result);
+        if (moved._tag === "Failure") return false;
+        if (contentId(yield* fs.readFile(aside)) !== expected) {
+          // Written since the look: back where it was, unless its agent made another meanwhile.
+          yield* fs.link(aside, target).pipe(Effect.ignore);
+          yield* fs.remove(aside).pipe(Effect.ignore);
+          return false;
+        }
+        const on = (settledHere(name) ?? (yield* recordOf(name))).copies?.[conversation]?.files[
+          file
+        ];
+        if (on !== undefined) asides.set(aside, { conversation, name, file, on, id: expected });
+      }
+      if (bytes === null) return true;
+      const staged = path.join(path.dirname(target), `.${path.basename(target)}.mate-write`);
+      yield* fs.writeFile(staged, bytes, { mode: 0o644 });
+      const placed = yield* fs.link(staged, target).pipe(Effect.result);
+      yield* fs.remove(staged).pipe(Effect.ignore);
+      return placed._tag === "Success";
+    });
+  /**
    * The design as its steps leave it put into a conversation's copy: its text files, the pictures
    * staying in the design's folder, which the copy's pages load them from. The record says what
    * comes before the files are written and what is there once they are, so a stop between finds
@@ -1899,9 +1993,20 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         copies: { ...record.copies, [conversation]: copy(was?.files ?? {}, texts) },
       };
       yield* keepRecord(name, noted);
-      if (edits.length > 0 && (yield* disk.write(folder, edits, "server"))._tag === "conflict") {
-        yield* keepRecord(name, record);
-        return false;
+      const placed: Record<string, Held> = { ...was?.files };
+      for (const { file, bytes } of edits) {
+        const put = yield* putFile(conversation, name, file, bytes, ours.get(file) ?? null);
+        if (!put) {
+          // What went in stands in the record; the rest is the copy's as it was.
+          yield* keepRecord(name, {
+            ...record,
+            copies: { ...record.copies, [conversation]: copy(placed) },
+          });
+          return false;
+        }
+        const now = texts[file];
+        if (now === undefined) delete placed[file];
+        else placed[file] = now;
       }
       yield* keepRecord(name, {
         ...noted,
@@ -4021,6 +4126,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
     live: boolean,
     /** The conversation whose copy was written; none: the design's folder. */
     copy?: string,
+    aside?: { readonly at: string; readonly on: Held },
   ) =>
     Effect.gen(function* () {
       for (const { was, text } of writes)
@@ -4042,6 +4148,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         writes.map(({ path: file }) => file),
         undefined,
         copy,
+        aside,
       );
       if (taken !== record) yield* keepRecord(name, taken);
       // Only a step made here is an act: a canvas's write its steps already took is none again.
