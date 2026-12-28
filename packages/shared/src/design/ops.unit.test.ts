@@ -5616,3 +5616,61 @@ describe("design.json's notes, as people change them at once", () => {
     ]);
   });
 });
+
+// witness: packages/shared/src/design/ops.ts |     const [was, now] = [tokensOf(op.from ?? ""), tokensOf(op.to ?? "")]; →     const [was, now] = [tokensOf(""), tokensOf(op.to ?? "")];
+it("DSG-OPS-WHOLEKEYS: A theme or design.json written whole changes only the tokens or entries it changed: Ana's colour, set before it, between two of them or after it in the order, stands, as does her design's name, and the write's own colours, comments and order stand beside it; taken back, the write's colours go and hers stays; breaks: Juno's agent adds its own colours to the theme by a script while Ana drags the sky to pink, and the sky is blue again", () => {
+  const T = "theme.css";
+  const at = (seat: string, clock: number, file: string, ...ops: ReadonlyArray<Op>): OpStep => ({
+    seat,
+    clock,
+    file,
+    ops,
+  });
+  const base = "@theme {\n  --color-sky: #3b82f6;\n  --color-ink: #111111;\n}\n";
+  const script = (moss: string) =>
+    `@theme {\n  --color-sky: #3b82f6;\n  --color-ink: #111111;\n\n  /* the agent's own colours */\n  --color-moss: ${moss};\n}\n`;
+  const agents = (clock: number, from: string, to: string) =>
+    at("juno", clock, T, { op: "whole", file: T, from, to });
+  const pink = (clock: number) =>
+    at("mira.ana", clock, T, { op: "token", id: "t:--color-sky", to: "#ec4899", from: "#3b82f6" });
+  const theme = (steps: ReadonlyArray<OpStep>) => {
+    const text = fileNow(T, { text: base, ids: new Map() }, steps).file!.text;
+    return [
+      /--color-sky: ([^;]+);/u.exec(text)?.[1],
+      /--color-moss: ([^;]+);/u.exec(text)?.[1] ?? null,
+      text.includes("the agent's own"),
+    ];
+  };
+  const one = agents(5, base, script("#4d7c0f"));
+  const two = agents(8, script("#4d7c0f"), script("#365314"));
+  const back = at("juno", 9, T, { op: "undo", of: { seat: "juno", clock: 5 } });
+  const D = "design.json";
+  const json = (name: string, pages: string) => `{\n  "name": "${name}",\n  "pages": ${pages}\n}\n`;
+  const rename = at("mira.ana", 4, D, {
+    op: "entry",
+    id: "/name",
+    to: "Spring shop",
+    from: "Shop",
+  });
+  const pages = at("juno", 5, D, {
+    op: "whole",
+    file: D,
+    from: json("Shop", "[]"),
+    to: `{"pages": [{"name": "Main"}], "name": "Shop"}\n`,
+  });
+  const design = fileNow(D, { text: json("Shop", "[]"), ids: new Map() }, [rename, pages]).file!
+    .text;
+  expect([
+    theme([pink(4), one]),
+    theme([one, pink(6)]),
+    theme([one, pink(6), two]),
+    theme([pink(4), one, back]),
+    [JSON.parse(design).name, JSON.parse(design).pages.length],
+  ]).toEqual([
+    ["#ec4899", "#4d7c0f", true],
+    ["#ec4899", "#4d7c0f", true],
+    ["#ec4899", "#365314", true],
+    ["#ec4899", null, false],
+    ["Spring shop", 1],
+  ]);
+});

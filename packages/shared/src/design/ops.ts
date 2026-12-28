@@ -4551,35 +4551,94 @@ export function fileNow(
     base = { text: whole.op.to, ids: base.ids };
   }
   if (kind !== "theme" && kind !== "manifest") return { file: base, lost };
+  // A theme or design.json written whole says, of each token or entry, what it changed (its `from`
+  // against its `to`), and is folded key by key with everybody's token and entry ops: a key it did
+  // not change stands as the latest of the others' steps on it has it, whatever their order; the
+  // text's shape (order, comments, imports, fonts) is the latest whole's that stands.
   // Per key the latest that stands; one whose every op is taken back goes to what stood before.
   const keys = new Map<string, { first: Placed; last?: Placed; standing: Placed[] }>();
+  // Whether a key has an op of its own (not only what a whole said): its entries are written anew.
+  const said = new Set<string>();
   for (const one of rest) {
-    if (one.op.op !== "token" && one.op.op !== "entry") continue;
-    if (whole !== undefined && !beforeIn(whole, one)) continue;
-    const at = keys.get(one.op.id) ?? { first: one, standing: [] };
-    keys.set(one.op.id, one.live ? { ...at, last: one, standing: [...at.standing, one] } : at);
+    for (const op of keysChanged(file, one.op)) {
+      if (op.op !== "token" && op.op !== "entry") continue;
+      if (one.op.op !== "whole") said.add(op.id);
+      const placed = { ...one, op };
+      const at = keys.get(op.id) ?? { first: placed, standing: [] };
+      keys.set(op.id, one.live ? { ...at, last: placed, standing: [...at.standing, placed] } : at);
+    }
   }
   let text = base.text;
   // design.json: its entries as the base holds them, each changed by the latest op that stands.
   let entries: Map<Id, unknown> | null = null;
+  let anew = false;
   const away = new Map<Id, unknown>();
   for (const [id, { first: earliest, last, standing }] of keys) {
     const op = (last ?? earliest).op;
     if (op.op === "token") {
-      const [name, theme = null] = id.slice(2).split("@") as [string, string?];
-      text = setToken(text, { name, theme, value: last === undefined ? op.from : op.to });
+      const set = last === undefined ? op.from : op.to;
+      // The text as it stands already says it: its own bytes stay.
+      if ((tokensOf(text).get(id) ?? null) !== set) text = withKey(file, text, id, set);
     } else if (op.op === "entry") {
       entries ??= new Map(entriesOf(readJson(text.trim() === "" ? "{}" : text) ?? {}));
       const item = isItemOf(entries, id) || keys.has(`${id.slice(0, id.lastIndexOf("/"))}${ORDER}`);
       const value = last === undefined ? op.from : item ? fieldsOf(earliest.op, standing) : op.to;
+      if (said.has(id) || !sameJson(entries.get(id) ?? null, value ?? null)) anew = true;
       if (value === null || value === undefined) {
         if (entries.has(id) || op.from !== null) away.set(id, entries.get(id) ?? op.from);
         entries.delete(id);
       } else entries.set(id, value);
     }
   }
-  if (entries !== null) text = `${JSON.stringify(jsonOfEntries(entries, away), null, 2)}\n`;
+  if (entries !== null && anew) text = `${JSON.stringify(jsonOfEntries(entries, away), null, 2)}\n`;
   return { file: { text, ids: base.ids }, lost };
+}
+
+/**
+ * What an op of a theme or design.json changes, key by key, as token or entry ops: a token or entry
+ * op itself; a whole write of the file each token or entry its `from` and `to` say differently (the
+ * fold reads it so, `fileNow`, and so does the law for an agent's write). Nothing for another op
+ * or another file.
+ */
+export function keysChanged(file: string, op: Op): ReadonlyArray<Op> {
+  const kind = designFileKind(file);
+  if (op.op === "token" || op.op === "entry") return [op];
+  if (op.op !== "whole" || (kind !== "theme" && kind !== "manifest")) return [];
+  if (kind === "theme") {
+    const [was, now] = [tokensOf(op.from ?? ""), tokensOf(op.to ?? "")];
+    return [...new Set([...was.keys(), ...now.keys()])].flatMap((id): ReadonlyArray<Op> => {
+      const [from, to] = [was.get(id) ?? null, now.get(id) ?? null];
+      return from === to ? [] : [{ op: "token", id, to, from }];
+    });
+  }
+  const [a, b] = [readJson(op.from ?? "{}"), readJson(op.to ?? "{}")];
+  if (a === null || b === null) return [];
+  const [was, now] = [entriesOf(a), entriesOf(b)];
+  return [...new Set([...was.keys(), ...now.keys()])].flatMap((id): ReadonlyArray<Op> => {
+    const [from, to] = [was.get(id) ?? null, now.get(id) ?? null];
+    return sameJson(from, to) ? [] : [{ op: "entry", id, to, from }];
+  });
+}
+
+/** A theme's text with one token set to `value`, or design.json's with one entry (null: taken away). */
+export function withKey(file: string, text: string, id: Id, value: unknown): string {
+  if (designFileKind(file) === "theme") {
+    const [name, theme = null] = id.slice(2).split("@") as [string, string?];
+    return setToken(text, { name, theme, value: typeof value === "string" ? value : null });
+  }
+  const said = new Map(entriesOf(readJson(text.trim() === "" ? "{}" : text) ?? {}));
+  const away = new Map<Id, unknown>();
+  if (value === null || value === undefined) {
+    if (said.has(id)) away.set(id, said.get(id));
+    said.delete(id);
+  } else said.set(id, value);
+  return `${JSON.stringify(jsonOfEntries(said, away), null, 2)}\n`;
+}
+
+/** A token's value in a theme's text, or an entry's in design.json's; null: none. */
+export function keyValueOf(file: string, text: string, id: Id): unknown {
+  if (designFileKind(file) === "theme") return tokensOf(text).get(id) ?? null;
+  return entriesOf(readJson(text.trim() === "" ? "{}" : text) ?? {}).get(id) ?? null;
 }
 
 /**

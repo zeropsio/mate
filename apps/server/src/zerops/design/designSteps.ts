@@ -15,6 +15,9 @@ import {
   diffOps,
   fileNow,
   fileOps,
+  keysChanged,
+  keyValueOf,
+  withKey,
   type Id,
   type IdMap,
   idsOf,
@@ -1334,6 +1337,23 @@ const putAway = (
   if (ops.length === 0) return lost;
   const left = fileNow(file, page, [{ ...write, file, ops }]).file;
   if (left === null) return lost;
+  // A theme or design.json: her token or entry, set by a step of hers that stands, which `seen`
+  // lacks and the file as it stands holds, and the write sets otherwise.
+  if (isKeyed(file)) {
+    const wrote = new Set(ops.flatMap((op) => keysOf(file, op)));
+    const stands = standingOf(known.map(({ step }) => step));
+    const said = (text: string, id: Id) => JSON.stringify(keyValueOf(file, text, id) ?? null);
+    for (const mine of known)
+      mine.step.ops.forEach((op, place) => {
+        if (mine.by?.kind !== "person" || (op.op !== "token" && op.op !== "entry")) return;
+        if (!stands(mine.step, place) || !wrote.has(op.id)) return;
+        const hers = JSON.stringify(op.to ?? null);
+        if (said(seen.text, op.id) === hers || said(page.text, op.id) !== hers) return;
+        if (said(left.text, op.id) === hers) return;
+        lost.set(op.id, { mine, op, gone: keyValueOf(file, left.text, op.id) === null });
+      });
+    return lost;
+  }
   const shown = (one: IdText): Shown => ({ page: one, ids: new Set(one.ids.values()) });
   const [before, now, then] = [shown(seen), shown(page), shown(left)];
   const written = new Set(ops.flatMap(thingsOf));
@@ -1400,7 +1420,7 @@ type JudgedWrite = AgentWrite & {
  * a bring back after a removal) is left out; `without` null: nothing to judge by. None: null.
  */
 const meetable = (input: JudgedWrite) => {
-  const named = new Set(input.said.flatMap(thingsOf));
+  const named = new Set(input.said.flatMap((op) => [...thingsOf(op), ...keysOf(input.file, op)]));
   const theirs = input.steps.filter(
     ({ step, by }) =>
       by?.kind === "person" &&
@@ -1783,6 +1803,20 @@ export const theirsStand = (input: JudgedWrite): ReadonlyArray<Op> => {
       ),
     );
   };
+  // A theme or design.json: her token or entry that stands keeps its value, whatever op of the
+  // write set it otherwise, inside a whole write too (the rest of the whole stands).
+  if (isKeyed(input.file)) {
+    const kept = standing(input.said);
+    if (kept.size === 0) return input.said;
+    return input.said.flatMap((op): ReadonlyArray<Op> => {
+      if ((op.op === "token" || op.op === "entry") && kept.has(op.id)) return [];
+      if (op.op !== "whole" || op.to === null) return [op];
+      let to = op.to;
+      for (const id of kept.keys())
+        to = withKey(input.file, to, id, keyValueOf(input.file, input.page.text, id));
+      return [{ ...op, to }];
+    });
+  }
   // A line of hers the write takes away and puts in anew at its place, rebuilt (another look, its
   // words broken anew), seen or not: it is her line said again, taking the new start tag's classes
   // and attributes and its words, judged below as any change of it (hers stand where it never saw
@@ -1972,6 +2006,13 @@ const holdsOp = (file: string, { page, ids }: Shown, op: Op): boolean =>
   typeof op.id === "string" &&
   ids.has(op.id) &&
   fileNow(file, page, [{ seat: "again", clock: 1, file, ops: [op] }]).file?.text === page.text;
+/** A theme or design.json: what is in it is said token by token, entry by entry (`keysChanged`). */
+const isKeyed = (file: string) => ["theme", "manifest"].includes(designFileKind(file));
+/** The tokens or entries an op of `file` changes, by id. */
+const keysOf = (file: string, op: Op): ReadonlyArray<Id> =>
+  keysChanged(file, op).flatMap((one) =>
+    "id" in one && typeof one.id === "string" ? [one.id] : [],
+  );
 /** The elements an op says something of. */
 const thingsOf = (op: Op): ReadonlyArray<Id> => [
   ...("id" in op && typeof op.id === "string" ? [op.id] : []),
@@ -2094,8 +2135,15 @@ export const lostNotes = (
             ? "place"
             : op.op === "style" || op.op === "class" || op.op === "attr"
               ? "look"
-              : "all",
-      label: name?.label ?? "",
+              : op.op === "token"
+                ? "variable"
+                : op.op === "entry"
+                  ? op.id.startsWith("/notes/")
+                    ? "note"
+                    : "settings"
+                  : "all",
+      // A variable by its name, as a merge says it.
+      label: op.op === "token" ? (op.id.slice(2).split("@")[0] ?? "") : (name?.label ?? ""),
       ...(name?.tag === undefined ? {} : { tag: name.tag }),
       ...(one.id !== undefined ? { id: one.id } : "id" in op ? { id: op.id } : {}),
       kind:

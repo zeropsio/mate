@@ -3105,6 +3105,73 @@ it("DG-STALEWRITE: A helper's whole write of a page a person changed since it, o
   );
 });
 
+// witness: apps/server/src/zerops/design/designSteps.ts |                 ? "variable" →                 ? "all"
+it("DG-VARIABLETOLD: Ana's colour an agent's write set otherwise is told to her as the variable it is, by its name, beside who changed it after her; breaks: she reads that the agent changed theme.css, and not which colour", () => {
+  const ana = { kind: "person" as const, id: "u-ana", name: "Ana", mate: "mira" };
+  const juno = { kind: "mate" as const, id: "juno", name: "Juno" };
+  const step = {
+    seat: "mira.ana",
+    clock: 17,
+    file: "theme.css",
+    ops: [{ op: "token" as const, id: "t:--color-sky@dark", to: "#ec4899", from: "#3b82f6" }],
+  };
+  const [note] = lostNotes(
+    [{ mine: { step, by: ana }, op: step.ops[0]!, by: { seat: "juno", clock: 20 }, after: "both" }],
+    () => undefined,
+    () => null,
+    () => false,
+    juno,
+  );
+  assert.deepStrictEqual(
+    [note!.of, note!.label, note!.kind, note!.lost],
+    ["variable", "--color-sky", "both", [ana]],
+  );
+});
+
+// witness: apps/server/src/zerops/design/designSteps.ts |     const wrote = new Set(ops.flatMap((op) => keysOf(file, op))); →     const wrote = new Set(ops.flatMap(thingsOf));
+it("DG-THEMESTANDS: Ana's colour that an agent never read (its copy was given it, it wrote the theme whole from its own reading) stands against that agent's write, and so do the write's other colours; a deletion of it stands as her colour; one the agent read and then changed is its change, and Ana is named as overruled; breaks: Juno's agent rewrites the theme with a script and Ana's pink sky, dragged since its last reading, is blue again, nobody told", () => {
+  const T = "theme.css";
+  const ana = { kind: "person" as const, id: "u-ana", name: "Ana", mate: "mira" };
+  const theme = (sky: string | null, moss = false) =>
+    `@theme {\n${sky === null ? "" : `  --color-sky: ${sky};\n`}  --color-ink: #111111;\n${moss ? "\n  /* the agent's own */\n  --color-moss: #4d7c0f;\n" : ""}}\n`;
+  const read = { text: theme("#3b82f6"), ids: new Map() };
+  const hers = {
+    step: {
+      seat: "mira.ana",
+      clock: 17,
+      file: T,
+      ops: [{ op: "token" as const, id: "t:--color-sky", to: "#ec4899", from: "#3b82f6" }],
+    },
+    by: ana,
+  };
+  const page = fileNow(T, read, [hers.step]).file!;
+  const stamp = { seat: "juno", clock: 20 };
+  const left = (saw: number, after: string) => {
+    // Its copy was given the theme as it stands: the write is made on that.
+    const said = fileOps(T, page, after, stamp);
+    const judged = { file: T, page, steps: [hers], after, said, saw };
+    const ops = theirsStand(judged);
+    const text = fileNow(T, page, [{ ...stamp, file: T, ops }]).file!.text;
+    return [
+      /--color-sky: ([^;]+);/u.exec(text)?.[1] ?? null,
+      text.includes("--color-moss"),
+      takenBy({ ...judged, said: ops }).map(({ mine }) => mine.by?.name ?? null),
+    ];
+  };
+  assert.deepStrictEqual(
+    [
+      left(14, theme("#3b82f6", true)),
+      left(14, theme(null, true)),
+      left(18, theme("#3b82f6", true)),
+    ],
+    [
+      ["#ec4899", true, []],
+      ["#ec4899", true, []],
+      ["#3b82f6", true, ["Ana"]],
+    ],
+  );
+});
+
 // witness: apps/server/src/zerops/design/designSteps.ts | one.mine.step.clock > (one.gone ? (input.sawWhole ?? input.saw) : input.saw) || → one.mine.step.clock < (one.gone ? (input.sawWhole ?? input.saw) : input.saw) ||
 it("DG-WORDSSTAND: What a person changed after an agent last saw the page (its own last write there, or its reading) stands against that agent's next whole write of the same thing, words included, also where it breaks them anew; its other changes are taken; an agent that saw her words may change them; breaks: a helper's script writes the page again from its generator and Ana's headline, typed since, is gone", () => {
   const FILE = "home.html";
