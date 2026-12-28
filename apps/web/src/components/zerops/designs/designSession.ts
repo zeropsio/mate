@@ -1956,6 +1956,19 @@ export function createDesignSession(
   };
   const treeOf = (text: string): ScreenTree => sourceOf(text).tree;
   /**
+   * The tree of a file as it stands, kept as long as that text of it is held: the canvas asks every
+   * page for its tree at each move of the view, and a design of more pages than `TREES_HELD` read
+   * all of them again each time.
+   */
+  const fileTrees = new WeakMap<DesignText, ScreenTree>();
+  const treeOfFile = (file: DesignText): ScreenTree => {
+    const known = fileTrees.get(file);
+    if (known !== undefined) return known;
+    const tree = treeOf(file.text);
+    fileTrees.set(file, tree);
+    return tree;
+  };
+  /**
    * A chosen page that is a loose thing (`looseThingOf`) is its thing: however it is chosen
    * (drawn, made, pasted, an undo or a redo, the marquee, the list, ⌘A), nobody chooses the paper
    * of one. Pages chosen with others that are pages stay pages; the same choice stays itself.
@@ -5286,7 +5299,7 @@ export function createDesignSession(
       tree: (screen) => {
         const file = get().files.get(screen);
         if (!file) return null;
-        const tree = treeOf(file.text);
+        const tree = treeOfFile(file);
         return designFileKind(screen) === "part" ? cardOf(screen, tree) : tree;
       },
       registerFrame: (screen, port) => {
