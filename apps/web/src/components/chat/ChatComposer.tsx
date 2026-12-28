@@ -2856,6 +2856,12 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       });
     });
   }, []);
+  // An iPhone brings its keyboard only for a focus made within the press itself, so the box is
+  // drawn open and takes the caret before the press ends.
+  const pressFoldedComposer = useCallback(() => {
+    flushSync(expandMobileComposer);
+    composerEditorRef.current?.focusAtEnd();
+  }, [expandMobileComposer]);
 
   // ------------------------------------------------------------------
   // Prompt history (ArrowUp / ArrowDown)
@@ -3686,7 +3692,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
           <ComposerFoldedAnswerRow
             customAnswer={activePendingProgress?.customAnswer}
             multiSelect={activePendingProgress?.activeQuestion?.multiSelect}
-            onExpand={expandMobileComposer}
+            onExpand={pressFoldedComposer}
             tasksBadge={inlineTasksBadge}
             stashBadge={inlineStashBadge}
             actions={phonePendingAnswerActions}
@@ -3822,7 +3828,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                   placeholder={promptFieldWords}
                   aim={isComposerApprovalState ? undefined : composerDraft.aim}
                   availability={agentAvailability}
-                  onExpand={expandMobileComposer}
+                  onExpand={pressFoldedComposer}
                   tasksBadge={inlineTasksBadge}
                   stashBadge={inlineStashBadge}
                   call={

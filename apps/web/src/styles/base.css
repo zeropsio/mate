@@ -405,6 +405,14 @@
 @utility pr-safe {
   padding-right: max(env(safe-area-inset-right), 0px);
 }
+/* Steps clear of a sideways phone's notch for all it holds: no start inside adds that inset again.
+   A window that draws its own title bar keeps its place for the buttons (`.wco`). */
+@utility pl-safe-held {
+  padding-left: max(env(safe-area-inset-left), 0px);
+  --workspace-controls-left: var(--workspace-controls-inset);
+  --workspace-gutter-start: var(--workspace-gutter);
+  --workspace-bar-start: var(--workspace-bar-inset);
+}
 
 /* Grain texture for chrome surfaces that float above the body (see the
    --surface-grain note). Layered over the element's background-color, so it

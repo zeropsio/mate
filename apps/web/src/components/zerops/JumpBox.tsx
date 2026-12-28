@@ -472,9 +472,10 @@ function JumpFindView({
   }, [best, onChoose, reading, waits]);
   const writing = readJumpQuery(value).mode === "write";
   const asks = sharing === undefined ? undefined : `Which Mate gets ${sharing}?`;
-  const footerKeys = asks ? (
-    groups.length > 0 && <span>It waits in the message until you send it.</span>
-  ) : (
+  const promise = asks !== undefined && groups.length > 0;
+  const footerKeys = promise ? (
+    <span>It waits in the message until you send it.</span>
+  ) : asks !== undefined ? undefined : (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
       <KbdGroup>
         <Kbd>
@@ -511,7 +512,7 @@ function JumpFindView({
       autoHighlight="always"
       footerKeys={footerKeys}
       // A keyboard's own keys mean nothing under a finger.
-      footerKeysOnTouch={asks !== undefined}
+      footerKeysOnTouch={promise}
       inputProps={{
         // As long as a phone's box can show whole.
         placeholder: asks ?? "Mate, project, change or setting",

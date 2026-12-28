@@ -585,10 +585,14 @@ function writeToAnother(
   return [{ kind: "write-to", value: "write-to", title, mate: undefined }];
 }
 
-/** These Mates by the start of a name, the ones free now first. */
+/** Its name or its project's says why it was found. */
+const mateNamed = (mate: Pick<JumpMate, "name" | "projectName">, text: string) =>
+  wordStarts(`${mate.projectName ?? ""} ${mate.name}`, text);
+
+/** These Mates by the start of their name or their project's, the ones free now first. */
 function whichMateGroups(mates: ReadonlyArray<JumpMate>, name: string): ReadonlyArray<JumpGroup> {
   const named = startsFirst(
-    mates.filter((mate) => wordStarts(mate.name, name)),
+    mates.filter((mate) => mateNamed(mate, name)),
     (mate) => mate.name,
     name,
   );
@@ -599,8 +603,8 @@ function whichMateGroups(mates: ReadonlyArray<JumpMate>, name: string): Readonly
 }
 
 /**
- * The Mates files shared to the app can go to, by the start of a name. One whose conversation is not
- * read yet is among them: it opens, and the files wait for it there.
+ * The Mates files shared to the app can go to. One whose conversation is not read yet is among them:
+ * it opens, and the files wait for it there.
  */
 export function jumpSharingGroups(
   index: SidebarJumpIndex,
@@ -612,10 +616,6 @@ export function jumpSharingGroups(
     value.trim(),
   );
 }
-
-/** Its name or its project's says why it was found. */
-const mateNamed = (mate: Pick<JumpMate, "name" | "projectName">, text: string) =>
-  wordStarts(`${mate.projectName ?? ""} ${mate.name}`, text);
 
 /** How far before the words that matched a quote begins, at a word's start. */
 const QUOTE_LEAD = 24;

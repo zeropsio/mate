@@ -456,7 +456,7 @@ function Sidebar({
             <div
               className={cn(
                 "flex h-full w-full flex-col pb-safe pt-safe",
-                side === "left" ? "pl-safe" : "pr-safe",
+                side === "left" ? "pl-safe-held" : "pr-safe",
               )}
               {...props}
             >
@@ -499,7 +499,7 @@ function Sidebar({
             "fixed inset-y-0 z-10 hidden h-svh w-(--sidebar-width) md:flex",
             !layered && "transition-[left,right,width] duration-200 ease-out-strong",
             side === "left"
-              ? "left-0 group-data-[collapsible=offcanvas]:left-[calc(var(--sidebar-width)*-1)]"
+              ? "left-[env(safe-area-inset-left)] group-data-[collapsible=offcanvas]:left-[calc(var(--sidebar-width)*-1)]"
               : "right-0 group-data-[collapsible=offcanvas]:right-[calc(var(--sidebar-width)*-1)]",
             // Adjust the padding for floating and inset variants; the plain menu draws its edge
             // line toward the page in its text at 10 % (`sidebar-edge`), as index.html's boot

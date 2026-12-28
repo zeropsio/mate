@@ -377,7 +377,8 @@ html[data-mobile-composer-route-transition]::view-transition-old(t3-mobile-draft
      page (`--keyboard-inset`, `lib/phoneKeyboard.ts`). */
   --app-height: calc(100dvh - var(--keyboard-inset, 0px));
   --workspace-controls-top: 0px;
-  --workspace-controls-left: calc(env(safe-area-inset-left) + 0.5rem);
+  --workspace-controls-inset: 0.5rem;
+  --workspace-controls-left: calc(env(safe-area-inset-left) + var(--workspace-controls-inset));
   --workspace-controls-right: calc(env(safe-area-inset-right) + 0.75rem);
   --workspace-native-controls-inset: 0px;
   --workspace-titlebar-control-size: 2.5rem;
@@ -388,9 +389,8 @@ html[data-mobile-composer-route-transition]::view-transition-old(t3-mobile-draft
   --workspace-gutter-start: calc(env(safe-area-inset-left) + var(--workspace-gutter));
   --workspace-gutter-end: calc(env(safe-area-inset-right) + var(--workspace-gutter));
   /* The app bar's start: as far from the header's edge as its 34 px place switch stands from its top. */
-  --workspace-bar-start: calc(
-    env(safe-area-inset-left) + (var(--workspace-topbar-height) - 2.125rem) / 2
-  );
+  --workspace-bar-inset: calc((var(--workspace-topbar-height) - 2.125rem) / 2);
+  --workspace-bar-start: calc(env(safe-area-inset-left) + var(--workspace-bar-inset));
   /* The app bar's end: as far from the header's edge as its 32 px presses stand from its top. */
   --workspace-bar-end: calc(
     env(safe-area-inset-right) + (var(--workspace-topbar-height) - 2rem) / 2
@@ -402,16 +402,14 @@ html[data-mobile-composer-route-transition]::view-transition-old(t3-mobile-draft
 
   @variant md {
     --workspace-topbar-height: 4.0625rem;
-    --workspace-controls-left: calc(env(safe-area-inset-left) + 0.75rem);
+    --workspace-controls-inset: 0.75rem;
     --workspace-titlebar-control-size: 1.75rem;
     --workspace-titlebar-control-gap: 0.75rem;
   }
 
   /* Under a finger both are the bar's 40 px. */
   @variant pointer-coarse {
-    --workspace-bar-start: calc(
-      env(safe-area-inset-left) + (var(--workspace-topbar-height) - 2.5rem) / 2
-    );
+    --workspace-bar-inset: calc((var(--workspace-topbar-height) - 2.5rem) / 2);
     --workspace-bar-end: calc(
       env(safe-area-inset-right) + (var(--workspace-topbar-height) - 2.5rem) / 2
     );
@@ -435,7 +433,8 @@ html[data-mobile-composer-route-transition]::view-transition-old(t3-mobile-draft
 .wco {
   --workspace-topbar-height: max(40px, env(titlebar-area-height, 52px));
   --workspace-controls-top: env(titlebar-area-y, 0px);
-  --workspace-controls-left: calc(env(titlebar-area-x, 0px) + 0.75rem);
+  --workspace-controls-inset: calc(env(titlebar-area-x, 0px) + 0.75rem);
+  --workspace-controls-left: var(--workspace-controls-inset);
   --workspace-controls-right: calc(
     100vw - env(titlebar-area-width, 100vw) - env(titlebar-area-x, 0px) + 0.75rem
   );

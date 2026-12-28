@@ -99,9 +99,10 @@ const WHAT_RINGS = {
 
 /** Only an app on the home screen rings on an iPhone, so there the way to it stands for the switch. */
 const HOME_SCREEN_STEPS = [
-  "Tap Share, then Add to Home Screen.",
-  "Turn on Open as Web App and tap Add.",
-  "Open Mate from your Home Screen and turn on notifications here.",
+  "In Safari, tap Share. If you don't see it, tap ••• first.",
+  "Tap View More, then Add to Home Screen.",
+  "Leave Open as Web App on and tap Add.",
+  "Open Mate from your Home Screen, sign in and turn on notifications here.",
 ];
 
 /** This device's row: its switch, or on an iPhone's browser the way to Mate's place on the Home Screen. */

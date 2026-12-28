@@ -217,7 +217,9 @@ export function AppSidebarLayout({
       // The screen under the status bar (or the Mac app's strip) `#root` pads for: a whole screen's height below that
       // padding ran past the bottom by the status bar's height, cutting off the composer's edge
       // where a phone gives the status bar room (an installed app).
-      className="h-[calc(var(--app-height)_-_var(--safe-area-top))]! min-h-0!"
+      // Beside a docked menu the menu and the page step clear of a sideways phone's notch together,
+      // the menu's ground filling the strip.
+      className="h-[calc(var(--app-height)_-_var(--safe-area-top))]! min-h-0! md:pl-safe-held md:before:fixed md:before:inset-y-0 md:before:left-0 md:before:w-[env(safe-area-inset-left)] md:before:bg-sidebar md:before:bg-(image:--surface-grain)"
       data-sidebar-rail=""
       defaultOpen={leftOpen}
       style={sidebarProviderStyle}

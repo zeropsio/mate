@@ -11,6 +11,7 @@ import {
   jumpEnterWaits,
   jumpGroups,
   jumpReads,
+  jumpSharingGroups,
   jumpKey,
   jumpWritePlan,
   changeFoundLine,
@@ -179,6 +180,17 @@ it("MN-JUMPWRITE: Writing to a Mate has one way in, never a row under the one fo
   expect(jumpKey({ ...enter, targeted: false, repeat: false })).toBeUndefined();
   expect(jumpKey({ ...enter, targeted: true, repeat: true })).toBe("hold");
   expect(jumpKey({ ...enter, targeted: true, repeat: false })).toBe("send");
+});
+
+// witness: apps/web/src/components/zerops/JumpBox.logic.ts | mates.filter((mate) => mateNamed(mate, name)), → mates.filter((mate) => wordStarts(mate.name, name)),
+it("MN-JUMPSHARING: The Mate that files shared to the app go to, and one @ writes to, is found by its project's name as by its own, one whose own name fits first; breaks: a person types the project their row shows and reads that no Mate is called so", () => {
+  const shopper = { ...mate("p-shopper", "Shopper", nova.owner), projectName: "Blog" };
+  const menu = { ...index, mates: [nova, noel, shopper] };
+  const sharing = (typed: string) => itemsOf(jumpSharingGroups(menu, typed, othersSignedIn));
+  expect(sharing("sho")).toEqual(["write:p-shopper", "write:p-nova"]);
+  expect(sharing("nov")).toEqual(["write:p-nova"]);
+  expect(sharing("log")).toEqual([]);
+  expect(itemsOf(list("@blo", {}, menu))).toEqual(["write:p-shopper"]);
 });
 
 // witness: apps/web/src/lib/wordStart.ts | !WORD_PART.test(before) → true
