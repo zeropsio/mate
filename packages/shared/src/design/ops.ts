@@ -3358,12 +3358,16 @@ function foldPage(
     lose(one, missing);
   }
   // An undo of a deletion that brings nothing back (what it would bring back went inside
-  // something another deleted since) is lost too, told with who deleted that.
+  // something another deleted since) is lost too, told with who deleted that. Taken-back
+  // deletions by their step, found by its key: once per fold, never per undo.
+  const undoneDeletes = Map.groupBy(
+    placed.filter((each) => each.op.op === "delete" && !each.live),
+    (each) => stepKey(each.stamp),
+  );
   for (const one of placed) {
     if (one.stands !== true || one.op.op !== "undo") continue;
-    const of = stepKey(one.op.of);
-    for (const each of placed) {
-      if (stepKey(each.stamp) !== of || each.op.op !== "delete" || each.live) continue;
+    for (const each of undoneDeletes.get(stepKey(one.op.of)) ?? []) {
+      if (each.op.op !== "delete") continue;
       if (elOf(doc, each.op.id) !== undefined) continue;
       const missing = fallen(each.op.id) ?? each.op.id;
       const by = takerOf(missing);
