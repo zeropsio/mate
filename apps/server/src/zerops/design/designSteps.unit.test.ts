@@ -15,7 +15,7 @@ import {
 
 import { MANIFEST_FILE } from "@t3tools/shared/design/format";
 import { heardSteps } from "./designLive.ts";
-import { idListOf, idsToSay, type Mine } from "./designRecord.ts";
+import { EMPTY_RECORD, idListOf, idsToSay, type Mine, prunedLog } from "./designRecord.ts";
 import { idsLineOf, readSave, saveMessage } from "./designSave.ts";
 import {
   type CameStep,
@@ -49,6 +49,7 @@ import {
   nameNow,
   pageKeyOf,
   takeAwayGoes,
+  judgedSteps,
   copyAsRecorded,
   backSaid,
   whoseStep,
@@ -3168,6 +3169,61 @@ it("DG-THEMESTANDS: Ana's colour that an agent never read (its copy was given it
       ["#ec4899", true, []],
       ["#ec4899", true, []],
       ["#3b82f6", true, ["Ana"]],
+    ],
+  );
+});
+
+// witness: apps/server/src/zerops/design/designSteps.ts |   if (look === null || page === null) return steps; →   if (look !== null || page === null) return steps;
+it("DG-UNSEENSTANDS: What Ana changed after an agent last read the page whole stands against its next write of the same thing also once the log no longer knows her step (taken in more than a day before): what the page holds that the reading did not is judged as a person's, nobody named; breaks: a helper whose conversation came back the next day writes the page again from its generator and Ana's headline, typed since its reading, is gone", () => {
+  const FILE = "home.html";
+  const ana = { kind: "person" as const, id: "u-ana", name: "Ana", mate: "juno" };
+  const pageOf = (words: string) =>
+    `<!doctype html>\n<html>\n<body>\n  <h1 class="hero">${words}</h1>\n</body>\n</html>\n`;
+  // The helper wrote the headline at 14 and read the page whole then; Ana typed hers at 17.
+  const read = { text: pageOf("A floating sauna"), ids: new Map([[0, "s:juno:14:0"]]) };
+  const typed = {
+    seat: "juno.t1",
+    clock: 17,
+    file: FILE,
+    ops: [
+      { op: "runs" as const, id: "s:juno:14:0", to: ["Six seats"], from: ["A floating sauna"] },
+    ],
+  };
+  const page = fileNow(FILE, read, [typed]).file!;
+  const takenIn = Date.UTC(2026, 11, 28, 9);
+  // The page's make, older still, stays in the log whatever its age.
+  const make = {
+    seat: "juno",
+    clock: 3,
+    file: FILE,
+    ops: [{ op: "make" as const, file: FILE, text: read.text }],
+  };
+  const record = {
+    ...EMPTY_RECORD,
+    log: [
+      { step: make, at: takenIn - 60_000 },
+      { step: typed, at: takenIn, by: ana },
+    ],
+  };
+  // Its conversation comes back a day and a minute later: its next write, from its generator.
+  const after = pageOf("Warm water all year");
+  const left = (now: number) => {
+    const kept = prunedLog(record, now);
+    const steps = judgedSteps(FILE, kept.log, { saw: 14, seen: read }, page);
+    const said = fewestChanges(FILE, [read], after, { seat: "juno", clock: 18 }).ops;
+    const ops = theirsStand({ file: FILE, page, steps, after, said, saw: 14 });
+    return [
+      kept.log.filter(({ step }) => step !== make).length,
+      /<h1[\s\S]*?<\/h1>/.exec(
+        fileNow(FILE, page, [{ seat: "juno", clock: 18, file: FILE, ops }]).file!.text,
+      )?.[0],
+    ];
+  };
+  assert.deepStrictEqual(
+    [left(takenIn + 60_000), left(takenIn + 24 * 60 * 60_000 + 60_000)],
+    [
+      [1, '<h1 class="hero">Six seats</h1>'],
+      [0, '<h1 class="hero">Six seats</h1>'],
     ],
   );
 });

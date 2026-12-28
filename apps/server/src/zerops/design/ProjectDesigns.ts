@@ -187,6 +187,8 @@ import {
   takeAwayGoes,
   copyAsRecorded,
   theirsStand,
+  judgedSteps,
+  UNSEEN_SEAT,
   whoseStep,
   wishOf,
   type StaleChange,
@@ -1964,8 +1966,13 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
               : writer === undefined
                 ? -1
                 : writer.saw(there);
+          // Judged by the steps known, and by what the page holds that its last reading did not,
+          // where the log no longer reaches back to that reading (`judgedSteps`).
+          const seen = gone || reading === undefined ? null : yield* idTextOf(file, reading);
+          const law =
+            was === undefined ? steps : judgedSteps(there, steps, seen && { saw, seen }, standing);
           const during = new Map(
-            steps.flatMap(({ step, by: hers }): ReadonlyArray<[string, boolean]> =>
+            law.flatMap(({ step, by: hers }): ReadonlyArray<[string, boolean]> =>
               hers?.kind === "person" &&
               step.file === there &&
               ((was === undefined && writer === undefined) || step.clock > saw)
@@ -1987,7 +1994,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
                   sawWhole: saw,
                   during,
                   page: standing,
-                  steps,
+                  steps: law,
                   after: now.text,
                   said: asked.ops,
                 }
@@ -2097,8 +2104,10 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           const own = yield* options.mate;
           const nameOf = (mate: string) =>
             mate === own.id ? own.name : (matesCalled.get(mate) ?? "Another Mate");
-          const who = standers.map((one) => whoseStep(one, nameOf));
-          const latest = standers.reduce<OpStep | undefined>(
+          // What the log no longer knows the hand of is said without a name.
+          const named = standers.filter(({ step }) => step.seat !== UNSEEN_SEAT);
+          const who = named.map((one) => whoseStep(one, nameOf));
+          const latest = named.reduce<OpStep | undefined>(
             (last, { step }) => (last === undefined || last.clock < step.clock ? step : last),
             undefined,
           );

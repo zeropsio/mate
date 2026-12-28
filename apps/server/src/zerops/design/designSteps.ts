@@ -1766,6 +1766,42 @@ export const takenBy = (input: JudgedWrite): ReadonlyArray<Overwritten> => {
 /** Whether nothing of a person's can be judged against an agent's write (theirsStand keeps all of hers). */
 export const unjudged = (input: JudgedWrite): boolean => meetable(input)?.without === null;
 
+/** The seat of what a page holds that its writer did not see and no step known here says. */
+export const UNSEEN_SEAT = "";
+/** Whose that is: a person nobody can name, as careful a hand as anybody's. */
+const UNSEEN_BY: DesignBy = { kind: "person", id: "unseen", name: "Someone" };
+
+/**
+ * The steps a conversation's write of `file` is judged by (`theirsStand`): those known here, and,
+ * where it last read the page whole (`seen`, at the counter `saw`) and no step known here on the
+ * page but its making is at or before that look (the log no longer reaches back to it), what the
+ * page as it stands holds that `seen` does not, as one step of a person nobody can name, right after the
+ * look. Whose it was is forgotten; a person's change stands against the write all the same, and is
+ * said without a name; another agent's stands too. A page never read whole: the steps known.
+ */
+export function judgedSteps<T extends { readonly step: OpStep; readonly by?: DesignBy }>(
+  file: string,
+  steps: ReadonlyArray<T>,
+  look: { readonly saw: number; readonly seen: IdText } | null,
+  page: IdText | null,
+): ReadonlyArray<T | { readonly step: OpStep; readonly by: DesignBy }> {
+  if (look === null || page === null) return steps;
+  // A page's makes and drops, and undos, are kept whatever their age (`keptAfter`): only another
+  // step at or before the look says the log reaches back to it.
+  const reaches = steps.some(
+    ({ step }) =>
+      step.file === file &&
+      step.clock <= look.saw &&
+      step.ops.some((op) => op.op !== "make" && op.op !== "drop" && op.op !== "undo"),
+  );
+  if (reaches) return steps;
+  const stamp = { seat: UNSEEN_SEAT, clock: look.saw + 1 };
+  const ops = fileOps(file, look.seen, page.text, stamp);
+  return ops.length === 0
+    ? steps
+    : [{ step: { ...stamp, file, ops: [...ops] }, by: UNSEEN_BY }, ...steps];
+}
+
 /**
  * An agent's write (`said`), less what of it would put away a change a person made that stands
  * against it: one its copy never held (her steps later than `saw`, its last put-in), or one made
