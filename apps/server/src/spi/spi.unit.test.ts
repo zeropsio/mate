@@ -14,6 +14,7 @@ import { ProviderService } from "../provider/Services/ProviderService.ts";
 import { claudeThreadToolServers } from "./claudeThreadProfile.ts";
 import { ProviderRuntimeEventBus, ProviderRuntimeEventBusLive } from "./ProviderRuntimeEventBus.ts";
 import { makeInstallSlot, type ThreadTool, type ThreadToolPolicy } from "./threadToolPolicy.ts";
+import { callPrinted } from "./callRecord.ts";
 import { readToolCall } from "./toolCall.ts";
 
 // witness: apps/server/src/spi/ProviderRuntimeEventBus.ts | if (result.kind === "toolCall") { → if (result.kind === "notATool") {
@@ -375,4 +376,64 @@ it("SP-USETOOL: An MCP call Grok makes through its use_tool, naming the tool by 
     server: "zerops",
     arguments: { action: "open-change", branch: "feat/hours", title: "Show opening hours" },
   });
+});
+
+// witness: apps/server/src/spi/callRecord.ts | if (call.name.startsWith("zerops_")) return ""; → if (call.name.startsWith("zerops-")) return "";
+it("SP-PRINTED: What a command printed is kept whole whichever agent ran it, past 16,000 characters as its start and its end with the lines between counted, and nothing is kept of a file a call read, of a Zerops tool's answer or of a print its row says in one line; breaks: a failed test's reason is lost past its first line, or a file's text or the platform's answer is stored a second time", () => {
+  const printed = (provider: string, itemType: string, data: unknown) => {
+    const payload = { itemType, status: "completed", data };
+    const read = readToolCall({
+      eventId: "evt-1",
+      provider,
+      threadId: "thread-1",
+      createdAt: "2026-12-27T21:00:00Z",
+      type: "item.completed",
+      itemId: "call-1",
+      payload,
+    } as unknown as SpiEvent);
+    return callPrinted(data, read.kind === "toolCall" ? read.call : undefined);
+  };
+  const claude = (toolName: string, text: string) => ({
+    toolName,
+    input: {},
+    result: { type: "tool_result", content: [{ type: "text", text }] },
+  });
+  const red = `${String.fromCharCode(27)}[31m1 failing${String.fromCharCode(27)}[0m\n  expected 200, got 302\n`;
+  const kept = { text: "1 failing\n  expected 200, got 302" };
+  expect(printed("claudeAgent", "command_execution", claude("Bash", red))).toEqual(kept);
+  expect(
+    printed("codex", "command_execution", {
+      item: { type: "commandExecution", command: "bun test", aggregatedOutput: red },
+    }),
+  ).toEqual(kept);
+  expect(
+    printed("opencode", "command_execution", {
+      tool: "bash",
+      state: { status: "completed", input: { command: "bun test" }, output: red },
+    }),
+  ).toEqual(kept);
+  expect(
+    printed("cursor", "command_execution", {
+      toolCallId: "call-1",
+      kind: "execute",
+      title: "bun test",
+      rawInput: { command: "bun test" },
+      rawOutput: { exitCode: 1, stdout: "1 failing", stderr: "  expected 200, got 302" },
+    }),
+  ).toEqual(kept);
+
+  const long = Array.from({ length: 4000 }, (_, line) => `line ${line + 1}`);
+  const cut = printed("claudeAgent", "command_execution", claude("Bash", long.join("\n")));
+  const start = cut?.text.split("\n") ?? [];
+  const end = cut?.end?.text.split("\n") ?? [];
+  expect(start[0]).toBe("line 1");
+  expect(end.at(-1)).toBe("line 4000");
+  expect(start.length + (cut?.end?.skippedLines ?? 0) + end.length).toBe(4000);
+  expect(start.join("\n").length + end.join("\n").length).toBeLessThanOrEqual(16_000);
+
+  expect(printed("claudeAgent", "dynamic_tool_call", claude("Read", red))).toBeNull();
+  expect(
+    printed("claudeAgent", "mcp_tool_call", claude("mcp__zerops__zerops_workflow", red)),
+  ).toBeNull();
+  expect(printed("claudeAgent", "command_execution", claude("Bash", "12 passed\n"))).toBeNull();
 });

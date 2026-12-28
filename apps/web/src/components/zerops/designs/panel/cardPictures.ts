@@ -29,6 +29,9 @@ const CARD_WIDTH = 480;
 const BYTES_WAIT_MS = 4000;
 /** How long a picture replaced stays readable: past the fade of the one that took its place. */
 const GONE_AFTER_MS = 1000;
+/** When a card's page drawn before its faces or pictures came is drawn again: then twice as late. */
+const RETAKE_FIRST_MS = 1000;
+const RETAKE_MOST_MS = 30_000;
 /** How long the frames stay once nothing is asked: a list at rest holds none. */
 const RESTS_AFTER_MS = 8000;
 
@@ -39,7 +42,10 @@ interface Ask {
   readonly tailwind: ComposeTailwind;
   readonly pageWidth: number;
   readonly path: string;
-  readonly done: (picture: Blob | null) => void;
+  /** `settled`: drawn with every face and picture of the page in, and so kept. */
+  readonly done: (picture: Blob | null, settled: boolean) => void;
+  /** Also kept under this name, where the asker finds it again before reading the page. */
+  readonly keptAs: string | undefined;
   gone: boolean;
 }
 
@@ -57,8 +63,7 @@ onAccountLifetimeClose(() => {
 let workers: Array<ReturnType<typeof makeWorker>> = [];
 let busy = 0;
 let rest: ReturnType<typeof setTimeout> | undefined;
-/** What each frame's page says it holds, and how tall its frame stands, by the screen it draws. */
-const holds = new Map<string, number>();
+/** How tall each frame stands, by the screen it draws: its device's viewport. */
 const frameHeights = new Map<string, number>();
 
 const frames = () => {
@@ -66,7 +71,8 @@ const frames = () => {
     workers = Array.from({ length: WORKERS }, () =>
       makeWorker(
         (screen) => frameHeights.get(screen) ?? deviceHeight(1440),
-        (screen, height) => holds.set(screen, height),
+        // A card's page is measured with its picture (`FrameStill.holds`).
+        () => undefined,
       ),
     );
   clearTimeout(rest);
@@ -79,7 +85,6 @@ const restLater = () => {
     if (busy > 0 || asked.length > 0) return;
     for (const worker of workers) worker.dispose();
     workers = [];
-    holds.clear();
   }, RESTS_AFTER_MS);
 };
 
@@ -105,6 +110,7 @@ async function draw(worker: ReturnType<typeof makeWorker>, ask: Ask): Promise<vo
   const screen = ask.content;
   frameHeights.set(screen, deviceHeight(ask.pageWidth));
   let picture: Blob | null = null;
+  let settled = false;
   try {
     const inputs = composeInputsOf(ask.design);
     // What the page names from other addresses goes in as bytes the list read once.
@@ -124,28 +130,32 @@ async function draw(worker: ReturnType<typeof makeWorker>, ask: Ask): Promise<vo
       return;
     }
     picture = await encodedPicture(drawn.bitmap, width);
-    const height = holds.get(screen) ?? drawn.page.height;
-    if (picture !== null && drawn.whole)
-      holdPagePicture(ask.content, {
+    settled = drawn.settled === true;
+    // Kept only as drawn with every face and picture in, its height the one measured with it.
+    if (picture !== null && drawn.whole && settled && drawn.holds !== undefined) {
+      const kept = {
         picture,
         width: drawn.bitmap.width,
         page: drawn.page,
-        height,
+        height: drawn.holds,
         design: ask.path,
-      });
+      };
+      holdPagePicture(ask.content, kept);
+      if (ask.keptAs !== undefined) holdPagePicture(ask.keptAs, kept);
+    }
     drawn.bitmap.close();
   } catch {
     picture = null;
   } finally {
-    holds.delete(screen);
     frameHeights.delete(screen);
-    ask.done(picture);
+    ask.done(picture, settled);
   }
 }
 
 /**
  * The page's picture for a card: held or kept, else drawn when a frame is free. Null while it is
- * on its way, or where it could not be drawn (the sheet keeps waiting).
+ * on its way, or where it could not be drawn; `failed` once its first drawing gave none (it is
+ * tried again later all the same).
  */
 export function useCardPicture(
   page: {
@@ -155,8 +165,12 @@ export function useCardPicture(
     readonly path: string;
   } | null,
   tailwind: ComposeTailwind | null,
-): string | null {
+  /** A name the page's picture is kept under besides its content key (`Ask.keptAs`). */
+  keptAs?: string,
+): { readonly url: string | null; readonly failed: boolean } {
   const [url, setUrl] = useState<{ readonly of: string; readonly url: string } | null>(null);
+  // The page whose first drawing gave no picture: its card stands on its quiet ground, not waiting.
+  const [failed, setFailed] = useState<string | null>(null);
   const text = page?.text;
   const design = page?.design;
   const pageWidth = page?.pageWidth;
@@ -178,29 +192,45 @@ export function useCardPicture(
         if (left) return;
         if (known !== null) {
           show(content, known.picture);
+          if (keptAs !== undefined) holdPagePicture(keptAs, known);
           return;
         }
-        ask = {
-          content,
-          text,
-          design,
-          tailwind,
-          pageWidth,
-          path,
-          gone: false,
-          done: (picture) => {
-            if (picture !== null) show(content, picture);
-          },
+        // Drawn before its faces or pictures came: shown for now, drawn again later each time
+        // until it is drawn with them in, however long that takes.
+        const askFor = (times: number) => {
+          const asking: Ask = {
+            content,
+            text,
+            design,
+            tailwind,
+            pageWidth,
+            path,
+            keptAs,
+            gone: false,
+            done: (picture, settled) => {
+              if (picture !== null) show(content, picture);
+              else if (times === 0 && !left) setFailed(text);
+              if (settled || left) return;
+              again = setTimeout(
+                () => askFor(times + 1),
+                Math.min(RETAKE_MOST_MS, RETAKE_FIRST_MS * 2 ** times),
+              );
+            },
+          };
+          ask = asking;
+          asked.push(asking);
+          pump();
         };
-        asked.push(ask);
-        pump();
+        askFor(0);
       },
     );
+    let again: ReturnType<typeof setTimeout> | undefined;
     return () => {
       left = true;
+      clearTimeout(again);
       if (ask !== null) ask.gone = true;
     };
-  }, [design, pageWidth, path, tailwind, text]);
+  }, [design, keptAs, pageWidth, path, tailwind, text]);
   // The picture shown stays until the next one has come and faded in over it: let go after that.
   useEffect(() => {
     if (url === null) return;
@@ -208,5 +238,5 @@ export function useCardPicture(
       setTimeout(() => URL.revokeObjectURL(url.url), GONE_AFTER_MS);
     };
   }, [url]);
-  return url?.url ?? null;
+  return { url: url?.url ?? null, failed: failed !== null && failed === text };
 }

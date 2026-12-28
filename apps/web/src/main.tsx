@@ -19,6 +19,7 @@ import { appBasePath } from "./basePath";
 import { followPhoneKeyboard } from "./lib/phoneKeyboard";
 import { keepChatLinkCode } from "./zerops/chatLinkCode";
 import { githubReturn } from "./components/zerops/github/githubReturn";
+import { takeSightSwitch } from "./zerops/voice/call/callSight";
 import { markOpens } from "./zerops/openMarks";
 import { fetchCodeInOrder } from "./firstScreenCode";
 import { hearBrowserErrors, hearCaughtRender } from "./zerops/browserErrors";
@@ -37,6 +38,9 @@ if (window.location.pathname.replace(/\/+$/u, "") === `${appBasePath()}/chat-lin
 // GitHub's way back (`keep-on-github=`, `connect-seen=`, HQ's `github=`) is read once and leaves the
 // address before the router reads it, whether or not a surface that left for GitHub draws again.
 githubReturn();
+
+// The try of a call that sees a shared window (`call-sees=`) is kept in this browser alone.
+takeSightSwitch();
 
 const router = getRouter(createBrowserHistory());
 // What breaks from here on is told to HQ's log, with nothing of what a person wrote.

@@ -68,12 +68,8 @@ import {
 import { DesignDrawers } from "./DesignDrawers";
 import { heldSession, holdSession } from "../canvas/heldSessions";
 import { DesignInTime } from "./DesignInTime";
-import {
-  DesignPanelView,
-  type DesignCardShown,
-  type DesignStart,
-  type DesignWayIn,
-} from "./DesignPanelView";
+import { DesignPanelView, type DesignStart, type DesignWayIn } from "./DesignPanelView";
+import type { DesignCardShown } from "./DesignRow";
 import { CardPicture, type DesignCardRead } from "./CardPicture";
 import { DesignSign } from "./DesignSign";
 import { useRoomKeys } from "./useRoomKeys";
@@ -117,9 +113,8 @@ import type { MateAwayLine } from "~/zerops/mateRecovery.logic";
 
 import { useDesignVisitedAt } from "../canvas/designVisits";
 import { historyStanding } from "../history/HistoryCard";
-import { designsLastOpenedFirst } from "./designOrder";
+import { designsChangedLastFirst } from "./designOrder";
 import { DesignActDialog, type DesignAct } from "./DesignActs";
-import { useUiStateStore } from "~/uiStateStore";
 import { awayLine } from "../people/awayLine";
 import { MateSettingsLink } from "~/components/settingsNext/mates/MateSettingsLink";
 
@@ -394,8 +389,6 @@ export function DesignPanel(props: DesignPanelProps) {
   // and the tab on its old place becomes its new place's (`designMoved`).
   const [move, setMove] = useState<DesignMove | null>(null);
   const list = useMemo(() => designListMoving(read, move), [move, read]);
-  // The way in lists the design last opened first (`designsLastOpenedFirst`).
-  const visits = useUiStateStore((state) => state.threadLastVisitedAtById);
   // A design whose file did not come is being taken away: the list leaves it out meanwhile, and
   // shows it again the moment taking it away fails.
   const goingAway = useStartsFromFile((state) => (state.failed?.going ? state.failed.path : null));
@@ -405,12 +398,12 @@ export function DesignPanel(props: DesignPanelProps) {
         ? list
         : {
             ...list,
-            designs: designsLastOpenedFirst(
+            // The one changed last first, as the project's page shows them.
+            designs: designsChangedLastFirst(
               list.designs.filter((design) => design.path !== goingAway),
-              (at) => visits[`design:${at}`],
             ),
           },
-    [goingAway, list, visits],
+    [goingAway, list],
   );
   // "Your app's design system" reads the app's own theme while the way in is shown; where the
   // project's system stands already, its card opens that one.

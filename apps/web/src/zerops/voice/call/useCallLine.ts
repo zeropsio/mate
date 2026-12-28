@@ -24,6 +24,7 @@ import {
   endingOf,
 } from "~/zerops/voice/call/callEngine";
 import { callLink } from "~/zerops/voice/call/callLink";
+import { seeingSession } from "~/zerops/voice/call/callSight";
 import { CallRefused, liveCall } from "~/zerops/voice/call/liveCall";
 import { useAccountOrgId, useAccountStoreForAdapters } from "~/zerops/ZeropsAccountData";
 
@@ -82,7 +83,7 @@ export function useCallLine(
       }
     };
     return liveCall({
-      open: async (offer, conversation, takesOver) => {
+      open: async (offer, conversation, takesOver, sees) => {
         if (api === null || projectId === undefined) throw new CallRefused("unreachable");
         const until = Date.now() + READ_WITHIN_MS;
         while (conversation() === null && Date.now() < until) await pause(50);
@@ -97,7 +98,9 @@ export function useCallLine(
           const { id, answer } = await api.openVoiceCall({
             projectId,
             offer,
-            session: built.value.session,
+            session: sees
+              ? seeingSession(built.value.session, whoRef.current.language === "cs")
+              : built.value.session,
             ...(takesOver === null ? {} : { takesOver }),
           });
           return { callId: id, answer };

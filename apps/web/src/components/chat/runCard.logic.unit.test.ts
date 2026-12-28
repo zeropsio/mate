@@ -1,5 +1,7 @@
 import { expect, it } from "vite-plus/test";
+import { foldedPrint } from "./callOutput.logic";
 import { deliveryWords } from "./deliveryWords.logic";
+import { opensOnto, stepOutput } from "./opens.logic";
 import { stepNowWords } from "~/zerops/runSteps/nowWords";
 import { stepOf, type WorkStep } from "~/zerops/runSteps/steps";
 import { joinedOf } from "./timelineRows/record.logic";
@@ -472,4 +474,54 @@ it("CS-SILENT: A live card whose run its engine marks as no longer answering say
     spokeAgain: "Thinking",
     ended: "Thinking",
   });
+});
+
+// witness: apps/web/src/components/chat/opens.logic.ts | label !== "zerops_check_log" → label === "zerops_check_log"
+it("CS-OPENSONTO: A row opens onto what its call printed wherever the server holds more than its one line, and never onto what a Zerops tool told the Mate, except what failed; breaks: a person presses Opened the Draft and reads JSON, or presses a failed command and learns nothing", () => {
+  const opens = (entry: Partial<Parameters<typeof stepOf>[0]>) => {
+    const step = stepOf(
+      {
+        id: "call",
+        toolCallId: "call",
+        createdAt: "2026-12-27T21:00:00.000Z",
+        label: "Command run",
+        tone: "tool",
+        itemType: "command_execution",
+        toolLifecycleStatus: "completed",
+        ...entry,
+      },
+      undefined,
+      false,
+    );
+    return {
+      opens: opensOnto({ control: "step", step, codeCut: false, prints: false }),
+      holds: stepOutput(step).map(({ callId, lines }) => [callId, lines]),
+    };
+  };
+  expect(opens({ command: "bun test", detail: "1 failing", printedLines: 42 })).toEqual({
+    opens: true,
+    holds: [["call", 42]],
+  });
+  expect(opens({ command: "bun test", printedLines: 42 }).opens).toBe(true);
+  expect(opens({ command: "true" }).opens).toBe(false);
+  const told = { itemType: "mcp_tool_call", detail: '{"change":12}' } as const;
+  expect(opens({ ...told, label: "zerops_workflow" }).opens).toBe(false);
+  expect(opens({ ...told, label: "zerops_check_log", detail: "Build failed" }).opens).toBe(true);
+});
+
+// witness: apps/web/src/components/chat/callOutput.logic.ts | const between = all.length - start.length - close.length; → const between = all.length - start.length;
+it("CS-FOLDEDPRINT: A long print stands as its start and its end, and the press between them says how many lines it holds; a short one stands whole; breaks: a person reads a test run's end as all of it, or is told of more lines than there are", () => {
+  const lines = Array.from({ length: 200 }, (_, line) => `line ${line + 1}`);
+  const folded = foldedPrint({ printed: { text: lines.join("\n") }, data: false }, 80);
+  const start = folded?.start.split("\n") ?? [];
+  const end = folded?.end.split("\n") ?? [];
+  expect([start[0], end.at(-1)]).toEqual(["line 1", "line 200"]);
+  expect(folded?.between).toBe(`Show ${200 - start.length - end.length} more lines`);
+  expect(
+    foldedPrint({ printed: { text: lines.slice(0, 20).join("\n") }, data: false }, 80),
+  ).toBeNull();
+  // One line that alone runs past: its own start and end stand, and the rest is offered.
+  const one = foldedPrint({ printed: { text: "a".repeat(9000) }, data: false }, 80);
+  expect(one?.between).toBe("Show all of it");
+  expect((one?.start.length ?? 0) + (one?.end.length ?? 0)).toBeLessThan(9000);
 });

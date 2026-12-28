@@ -1,5 +1,5 @@
 import { MATE_SHAPES, type MateShapeId, type MateTintId } from "@t3tools/shared/brand";
-import { MicIcon, MicOffIcon } from "lucide-react";
+import { MicIcon, MicOffIcon, ScreenShareIcon } from "lucide-react";
 import { type PointerEvent, type ReactNode, useEffect, useRef, useState } from "react";
 
 import { Button, InlineButton } from "~/components/ui/button";
@@ -160,13 +160,56 @@ export function CallMicPress({
   );
 }
 
-/** The call's own presses: end it, and the microphone as it is. */
+/** The window shown to the Mate as it is: shared until pressed again, or stopped in the browser. */
+function CallSharePress({
+  shared,
+  narrow,
+  onShare,
+}: {
+  readonly shared: boolean;
+  readonly narrow: boolean;
+  readonly onShare: (on: boolean) => void;
+}) {
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Button
+            aria-label={shared ? "Stop sharing" : "Share a window"}
+            aria-pressed={shared}
+            // As wide as its longer word: nothing beside it moves.
+            className={narrow ? "max-sm:size-8" : "w-24"}
+            data-call-share=""
+            size={narrow ? "icon-sm" : "sm"}
+            variant={shared ? "secondary" : "ghost"}
+            onPointerDown={keepCaret}
+            onClick={() => onShare(!shared)}
+          >
+            <ScreenShareIcon aria-hidden="true" />
+            {narrow ? null : shared ? "Sharing" : "Share"}
+          </Button>
+        }
+      />
+      <TooltipPopup side="top">
+        {shared
+          ? "Stop sharing"
+          : "Share a window. The call sees it until you stop, and its picture goes to OpenAI."}
+      </TooltipPopup>
+    </Tooltip>
+  );
+}
+
+/** The call's own presses: end it, a window to share, and the microphone as it is. */
 function CallPresses({
   call,
+  narrow,
   onMute,
+  onShare,
   onEnd,
 }: {
   readonly call: Call;
+  readonly narrow: boolean;
+  readonly onShare: (on: boolean) => void;
   readonly onMute: (muted: boolean) => void;
   readonly onEnd: () => void;
 }) {
@@ -181,6 +224,9 @@ function CallPresses({
       >
         End
       </Button>
+      {call.sight === "none" ? null : (
+        <CallSharePress shared={call.sight === "on"} narrow={narrow} onShare={onShare} />
+      )}
       <CallMicPress muted={call.muted} onMute={onMute} />
     </span>
   );
@@ -194,6 +240,7 @@ export interface CallLaneProps {
   readonly shape: MateShapeId;
   readonly from: number | null;
   readonly onMute: (muted: boolean) => void;
+  readonly onShare: (on: boolean) => void;
   readonly onEnd: () => void;
   /** The press beside a line; `null` where this person has no such place. */
   readonly pressOf: (press: CallPress) => (() => void) | null;
@@ -208,6 +255,7 @@ export function CallLane({
   shape,
   from,
   onMute,
+  onShare,
   onEnd,
   pressOf,
 }: CallLaneProps) {
@@ -272,7 +320,15 @@ export function CallLane({
         <div className="flex h-10 min-w-0 flex-1 flex-col justify-end overflow-hidden text-body leading-5 text-foreground [&_a]:pointer-events-auto [&_button]:pointer-events-auto">
           <div className="my-auto">{words}</div>
         </div>
-        {over ? null : <CallPresses call={call} onMute={onMute} onEnd={onEnd} />}
+        {over ? null : (
+          <CallPresses
+            call={call}
+            narrow={narrow === true}
+            onMute={onMute}
+            onShare={onShare}
+            onEnd={onEnd}
+          />
+        )}
       </div>
       <span className="sr-only" role="status">
         {line?.kind === "line"

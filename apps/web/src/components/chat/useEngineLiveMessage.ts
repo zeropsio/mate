@@ -3,7 +3,8 @@
  * thought's record holds what was said when it opened, and the account's live text
  * (`data/engineLive.ts`) holds the rest as it streams. Only the leaf drawing a streaming message
  * reads it, so a delta re-renders that leaf alone; once the record settles it carries the same
- * words and the live text goes, so nothing moves.
+ * words and the live text goes, so nothing moves. A command's output comes the same way, its
+ * newest end.
  *
  * A V1 Mate's message is drawn as it is: the live text never holds its ids.
  */
@@ -12,6 +13,7 @@ import type { ScopedThreadRef } from "@t3tools/contracts";
 import type { TimelineEntry } from "../../session-logic";
 import { messageHasText } from "./runCard.logic";
 import { mateEngineHostAtom } from "@t3tools/client-runtime/data";
+import { standingText } from "@t3tools/shared/terminalText";
 import { use, useCallback, useMemo, useSyncExternalStore } from "react";
 
 import { TimelineRowCtx } from "./timelineContext";
@@ -51,13 +53,17 @@ function liveMessage(message: ChatMessage, live: string | null): ChatMessage {
   return live === message.text ? message : { ...message, text: live };
 }
 
-/** The live text of the streaming message `message`, if the account holds any. */
-function useLiveText(message: ChatMessage | null): string | null {
+/**
+ * What `of` reads of an item's live stream, as it comes and once it goes (`heldRead`); of no item,
+ * or none streamed, of null.
+ */
+function useHeldStream<Read extends string | boolean | null>(
+  id: string | null,
+  stream: "text" | "reasoning" | "output",
+  of: (text: string | null) => Read,
+): Read {
   const environmentId = use(TimelineRowCtx).threadRef?.environmentId ?? null;
-  const host = useAtomValue(mateEngineHostAtom);
-  const live = message?.streaming === true && environmentId !== null ? (host?.live ?? null) : null;
-  const id = message?.id ?? null;
-  const stream = message?.role === "reasoning" ? "reasoning" : "text";
+  const live = useAtomValue(mateEngineHostAtom)?.live ?? null;
   const subscribe = useCallback(
     (listener: () => void) =>
       live === null || environmentId === null || id === null
@@ -66,10 +72,35 @@ function useLiveText(message: ChatMessage | null): string | null {
     [environmentId, id, live],
   );
   const read = () =>
-    live === null || environmentId === null || id === null
-      ? null
-      : heldRead(live, `${environmentId}/${stream}/${id}`, live.read(environmentId, id, stream));
+    of(
+      live === null || environmentId === null || id === null
+        ? null
+        : heldRead(live, `${environmentId}/${stream}/${id}`, live.read(environmentId, id, stream)),
+    );
   return useSyncExternalStore(subscribe, read, read);
+}
+
+const asItCame = (text: string | null) => text;
+const saysSomething = (text: string | null) => text !== null && /\S/u.test(text);
+
+/** The live text of the streaming message `message`, if the account holds any. */
+function useLiveText(message: ChatMessage | null): string | null {
+  return useHeldStream(
+    message?.streaming === true ? message.id : null,
+    message?.role === "reasoning" ? "reasoning" : "text",
+    asItCame,
+  );
+}
+
+/** The end of what a call printed as it ran (`engineLive.ts`'s budget), as its terminal left it. */
+export function useEngineLiveOutput(callId: string | undefined): string | null {
+  const text = useHeldStream(callId ?? null, "output", asItCame);
+  return useMemo(() => (saysSomething(text) ? standingText(text!) : null), [text]);
+}
+
+/** Whether a running call has printed anything yet: its row opens from then on. */
+export function useEnginePrints(callId: string | undefined): boolean {
+  return useHeldStream(callId ?? null, "output", saysSomething);
 }
 
 export function useEngineLiveMessage(message: ChatMessage): ChatMessage {

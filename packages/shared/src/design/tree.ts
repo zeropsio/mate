@@ -921,15 +921,17 @@ export const pagesOfTexts = (
 
 /**
  * What each screen of a design is called among the others (`screenNames`), from the design's
- * files: every surface that lists screens side by side asks here.
+ * files: every surface that lists screens side by side asks here. `titleOf` reads a screen's
+ * title (`screenTitle`), where a reader keeps the titles it has read.
  */
-export const namesOfScreens = (
-  files: Iterable<{ readonly file: string; readonly text: string }>,
+export const namesOfScreens = <File extends { readonly file: string; readonly text: string }>(
+  files: Iterable<File>,
+  titleOf: (screen: File) => string = (screen) => screenTitle(screen.text),
 ): ReadonlyMap<string, string> =>
   screenNames(
     [...files]
       .filter((each) => designFileKind(each.file) === "screen")
-      .map((each) => ({ file: each.file, title: screenTitle(each.text) })),
+      .map((each) => ({ file: each.file, title: titleOf(each) })),
   );
 
 /** `width=1440, height=900`: the numbers it names; `device-width` and the like name none. */

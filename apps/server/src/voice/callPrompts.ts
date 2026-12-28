@@ -132,15 +132,32 @@ const TAKES = {
   stop: {},
   answer: { choice: { type: ["integer", "null"] }, text: { type: ["string", "null"] } },
   here: {},
+  show: { what: { type: "string" }, which: { type: ["string", "null"] } },
   hang_up: {},
 } as const satisfies Record<
   CallWords["functions"][number]["name"],
   Readonly<Record<string, Readonly<Record<string, unknown>>>>
 >;
 
+/** What the call is told of showing; nothing where its page can show nothing. */
+const showingFacts = ({ showing }: CallWords, shows: boolean) => {
+  const { tool, when, rule } = showing;
+  const [asTool, asWhen, asRule] = shows ? [`\n${tool}`, `\n${when}`, `\n${rule}`] : ["", "", ""];
+  return {
+    ukázat: asTool,
+    vidět: asWhen,
+    ukazování: asRule,
+    tool: asTool,
+    when: asWhen,
+    showing: asRule,
+  };
+};
+
 /** What the head may do. The page runs each and answers what really happened. */
-const callTools = ({ functions }: CallWords) =>
-  functions.map(({ name, description, parameters }) => ({
+const callTools = (words: CallWords, shows: boolean) => {
+  const opened = Object.entries(words.shows).map(([word, opens]) => `${word} = ${opens}`);
+  const functions = words.functions.filter(({ name }) => name !== "show" || shows);
+  return functions.map(({ name, description, parameters }) => ({
     type: "function",
     name,
     description,
@@ -149,7 +166,13 @@ const callTools = ({ functions }: CallWords) =>
       properties: Object.fromEntries(
         Object.entries(TAKES[name]).map(([key, takes]) => [
           key,
-          { ...takes, description: parameters[key] ?? "" },
+          key === "what"
+            ? {
+                ...takes,
+                enum: Object.keys(words.shows),
+                description: `${parameters[key]} ${opened.join("; ")}`,
+              }
+            : { ...takes, description: parameters[key] ?? "" },
         ]),
       ),
       required: Object.keys(TAKES[name]),
@@ -157,6 +180,7 @@ const callTools = ({ functions }: CallWords) =>
     },
     strict: true,
   }));
+};
 
 /** What the page may send over the call's own channel; it can change neither the model nor the prompts. */
 const CLIENT_EVENTS = [
@@ -172,7 +196,11 @@ export const callSessionBody = (facts: CallFacts) => {
   const known = about(facts);
   const czech = facts.language === "cs";
   const words = czech ? CZECH : ENGLISH;
-  const by = czech ? czechFacts(known) : englishFacts(known, LANGUAGE_NAMES[facts.language]);
+  const shows = facts.input.shows === true;
+  const by = {
+    ...(czech ? czechFacts(known) : englishFacts(known, LANGUAGE_NAMES[facts.language])),
+    ...showingFacts(words, shows),
+  };
   const start = filled(words.start, by);
   return {
     model: VOICE_CALL_MODEL,
@@ -193,9 +221,10 @@ export const callSessionBody = (facts: CallFacts) => {
       responses: {
         model: VOICE_HEAD_MODEL,
         reasoning: { effort: "low" },
-        service_tier: "priority",
+        // `auto` would follow the setting of the project the key belongs to, `priority` costs double.
+        service_tier: "default",
         instructions: filled(words.head, { ...by, start: start.split("\n")[0]! }),
-        tools: callTools(words),
+        tools: callTools(words, shows),
         tool_choice: "auto",
         parallel_tool_calls: false,
         // Its thinking counts into it: an answer cut short is an order lost.

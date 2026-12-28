@@ -15,6 +15,13 @@ export default {
     { id: "done", label: "It is done and says how it went", group: "On the box" },
     { id: "asks", label: "The Mate waits for your answer", group: "On the box" },
     { id: "muted", label: "You talk while muted", group: "On the box" },
+    { id: "can-share", label: "The try: a window may be shared", group: "On the box" },
+    { id: "shares", label: "The try: a window is shared", group: "On the box" },
+    {
+      id: "share-refused",
+      label: "The computer keeps its screen from the browser",
+      group: "Trouble",
+    },
     { id: "resting", label: "Nobody has spoken for a while", group: "On the box" },
     { id: "waits", label: "The message could not go, and stays in the box", group: "Trouble" },
     { id: "dropped", label: "The line dropped", group: "Trouble" },

@@ -292,6 +292,69 @@ export function changesLeftIn(
   return left.length === 0 ? NO_CHANGES : new Set(left);
 }
 
+/** A copy of the code its Mate works in, as HQ's line of its work names it. */
+export interface WorkCopy {
+  /** Its folder: `/var/www/<name>`. */
+  readonly name: string;
+  readonly change: number;
+  /** This conversation holds it. */
+  readonly held: boolean;
+}
+
+/** A step of a conversation that zcp's calls do not tell of: a shell command, an edit. */
+interface ShellStep {
+  readonly createdAt: string;
+  readonly turnId?: string | null | undefined;
+  readonly command?: string | undefined;
+  readonly changedFiles?: ReadonlyArray<string> | undefined;
+}
+
+export interface WorkedChanges {
+  readonly entries: ReadonlyArray<ZeropsTimelineEntry>;
+  readonly steps: ReadonlyArray<ShellStep>;
+  readonly runningTurnId: string | null;
+  readonly copies: ReadonlyArray<WorkCopy>;
+  /** The Mate's changes, the open ones first: a branch may have carried an older one. */
+  readonly changes: ReadonlyArray<{
+    readonly number: number;
+    readonly branch?: string | undefined;
+  }>;
+}
+
+/** What a shell command commits or pushes: the words after `git`, up to the next command. */
+const GIT_WRITES = /\bgit\s([^\n;&|]*?)\b(commit|push)\b([^\n;&|]*)/gu;
+
+/** The change a step worked on: by the branch it pushed, else by the copy it wrote in. */
+function changeWorkedBy(step: ShellStep, { runningTurnId, copies, changes }: WorkedChanges) {
+  const words = step.command ?? "";
+  const writes = [...words.matchAll(GIT_WRITES)];
+  for (const [, , act, rest] of writes.toReversed()) {
+    const named = act === "push" ? rest!.split(/[\s:"']+/u) : [];
+    const pushed = changes.find(({ branch }) => branch !== undefined && named.includes(branch));
+    if (pushed !== undefined) return pushed.number;
+  }
+  const paths = [...(step.changedFiles ?? []), ...(writes.length === 0 ? [] : [words])];
+  const folders = new Set(paths.flatMap((path) => path.split(/[\s/"']+/u)));
+  // A copy given back is another change's next, so an ended turn tells only of one still held.
+  const now = runningTurnId !== null && step.turnId === runningTurnId;
+  return copies.find(({ name, held }) => (held || now) && folders.has(name))?.change;
+}
+
+/**
+ * The change a conversation worked on last, whichever conversation holds it: the latest its runs
+ * pushed, handed over, were refused on, committed or edited, by zcp's calls or by its shell.
+ */
+export function lastChangeWorkedOn(worked: WorkedChanges): number | undefined {
+  let last: { readonly number: number; readonly at: number } | undefined;
+  const take = (at: string, number: number | null | undefined) => {
+    const time = Date.parse(at);
+    if (number != null && (last === undefined || time >= last.at)) last = { number, at: time };
+  };
+  for (const step of worked.steps) take(step.createdAt, changeWorkedBy(step, worked));
+  for (const entry of worked.entries) take(entry.anchorAt, changeLeftBy(entry, isHandoverCall));
+  return last?.number;
+}
+
 /** A change a call left: its number, with its application where the call named one (a push, none). */
 export interface LeftDraft {
   readonly number: number;

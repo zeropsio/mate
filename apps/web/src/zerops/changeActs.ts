@@ -91,6 +91,8 @@ export function useChangeReviewPress(read: HqChangeMetadata, drawn?: ChangePress
   const [awaiting, setAwaiting] = useState<{
     readonly presses: ReadonlyArray<WritePress>;
     readonly asked: ReadAfresh | undefined;
+    /** HQ has compared the change with main for longer than the press waits. */
+    readonly overdue?: true;
     /** Whom an ask to merge asks. */
     readonly people?: ReadonlyArray<string> | undefined;
   } | null>(null);
@@ -371,12 +373,28 @@ export function useChangeReviewPress(read: HqChangeMetadata, drawn?: ChangePress
     );
     return () => stop.abort();
   }, [asking, readAfresh]);
+  // HQ still compares the change with a main that moved: the press waits for its word, as long as
+  // the read itself may take.
+  const judging = change?.next?.move === "wait-core";
+  const waitsJudged = awaiting !== null && awaiting.asked === "answered" && judging;
+  useEffect(() => {
+    if (!waitsJudged) return;
+    const bound = setTimeout(
+      () => setAwaiting((before) => (before === null ? null : { ...before, overdue: true })),
+      STREAM_POLICY.baselineTimeoutMs,
+    );
+    return () => clearTimeout(bound);
+  }, [waitsJudged]);
   // It goes the moment the record offers it, or says why once the fresh read did not.
   const awaitedOffer = awaiting === null ? undefined : offerAmong(awaiting.presses);
   const awaited =
     awaiting === null
       ? undefined
-      : changePressAwaited(read, { offered: awaitedOffer !== undefined, asked: awaiting.asked });
+      : changePressAwaited(read, {
+          offered: awaitedOffer !== undefined,
+          asked: awaiting.asked,
+          judging: !judging ? "judged" : awaiting.overdue === true ? "overdue" : "judging",
+        });
   const awaitedWhy = awaited?.kind === "held" ? awaited.why : undefined;
   useEffect(() => {
     if (awaiting === null || awaited === undefined || awaited.kind === "wait") return;
@@ -394,8 +412,9 @@ export function useChangeReviewPress(read: HqChangeMetadata, drawn?: ChangePress
   const busy = sent.elsewhere || sent.settling || (sent.sent !== null && !sent.sent.askAgain);
   // The record's hold now, whatever the press: a held press's why is said only while it holds.
   const hold = changePressState(read, { connected, hqAway, underWay: false, offered: true });
+  const lastOffered = last?.press !== undefined && offerAmong([last.press]) !== undefined;
   const outcome: ChangePressOutcome | undefined =
-    last !== undefined && changePressOutcomeStands(last.outcome, hold)
+    last !== undefined && changePressOutcomeStands(last.outcome, hold, lastOffered)
       ? last.outcome
       : answer === "retry"
         ? { kind: "unanswered", reason: answerReason }

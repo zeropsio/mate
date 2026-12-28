@@ -15,24 +15,31 @@ import { Separator } from "~/components/ui/separator";
 // What stopped it, and what merely happened
 // ---------------------------------------------------------------------------
 
+/** A notice's ink: its severity's, or the log's own while its run goes on past it. */
+export function noticeInk(kind: "error" | "warning", quiet: boolean): string {
+  if (quiet) return "text-muted-foreground";
+  return kind === "warning" ? "text-warning-foreground" : "text-status-failed-text";
+}
+
 /**
  * An engine notice keeps its severity, with its real reason available below its words.
  */
 export function NoticeBubble({
   entry,
   kind,
+  quiet,
 }: {
   readonly entry: WorkLogEntry;
   readonly kind: "error" | "warning";
+  /** Its run goes on past it, or ended well: no alarm (`recoveredFailures`). */
+  readonly quiet: boolean;
 }) {
   const disclosure = useDisclosure();
   const { label, detail } = entry;
   const more = detail !== undefined && detail.trim() !== label.trim() ? detail.trim() : null;
   const line = (
     <Headline opens={more !== null}>
-      <span className={kind === "warning" ? "text-warning-foreground" : "text-status-failed-text"}>
-        {label}
-      </span>
+      <span className={noticeInk(kind, quiet)}>{label}</span>
     </Headline>
   );
   return (

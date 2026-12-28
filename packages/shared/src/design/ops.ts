@@ -394,6 +394,12 @@ const indentLines = (html: string, indent: string) =>
     .map((line, index) => (index === 0 || line === "" ? line : `${indent}${line}`))
     .join("\n");
 
+/**
+ * The indentation a parent's children stood at on their own lines, kept as a fold takes them out:
+ * laid back into it emptied they stand there again, never at the file's own step.
+ */
+const emptied = new WeakMap<El, string>();
+
 /** An element taken out of its parent with the blanks its lines leave; its ids leave the page. */
 function cut(doc: Doc, el: El): void {
   const parent = el.parent!;
@@ -401,6 +407,7 @@ function cut(doc: Doc, el: El): void {
   let before = parent.kids[at - 1] as string;
   let after = parent.kids[at + 1] as string;
   if (ownLines(doc, parent, el)) {
+    if (!emptied.has(parent)) emptied.set(parent, leadOf(doc, parent, el)!);
     before = before.replace(/[ \t]*$/u, "");
     after = after.replace(/^[ \t]*\n/u, "");
   } else if (/[ \t]$/u.test(before) && /^\s/u.test(after)) {
@@ -552,7 +559,7 @@ function place(
       const separator = before.length > 0 && !before.endsWith("\n") ? "\n" : "";
       splice = (made) => parent.kids.splice(0, 1, separator, ...joined(made, ""), inner);
     } else if (inner.trim() === "" && inner.includes("\n")) {
-      const indent = lineIndentOf(doc, parent) + doc.unit;
+      const indent = emptied.get(parent) ?? lineIndentOf(doc, parent) + doc.unit;
       piece = indentLines(block, indent);
       splice = (made) => parent.kids.splice(0, 1, `\n${indent}`, ...joined(made, ""), inner);
     } else if (/\n[ \t]*$/u.test(inner) && inner.trim() !== "") {
@@ -1823,6 +1830,20 @@ const NEVER: Stamp = { clock: -Infinity, seat: "" };
 export const later = (a: Stamp, b: Stamp): boolean =>
   a.clock > b.clock || (a.clock === b.clock && a.seat > b.seat);
 
+/** Steps by their stamp, by seat and counter: asked per step without a key made for each. */
+const byStamp = <T>() => {
+  const seats = new Map<string, Map<number, T>>();
+  return {
+    get: (stamp: Stamp): T | undefined => seats.get(stamp.seat)?.get(stamp.clock),
+    set: (stamp: Stamp, value: T) => {
+      const clocks = seats.get(stamp.seat) ?? new Map<number, T>();
+      clocks.set(stamp.clock, value);
+      seats.set(stamp.seat, clocks);
+    },
+    has: (stamp: Stamp): boolean => seats.get(stamp.seat)?.has(stamp.clock) === true,
+  };
+};
+
 /**
  * Which ops are taken back: an op is, exactly when an undo that is itself not taken back names its
  * step and does not keep it. Worked out from the newest back, since an undo is always later than
@@ -1837,7 +1858,10 @@ function cancelledOf(steps: ReadonlyArray<OpStep>): {
 } {
   const taken = new Map<string, ReadonlySet<number> | null>();
   const takenBy = new Map<string, Stamp>();
+  // The counters of the steps an undo names: a step of none is taken back by none, no key made.
+  const clocks = new Set<number>();
   const cancelled = (step: Stamp, at: number) => {
+    if (!clocks.has(step.clock)) return false;
     const kept = taken.get(stepKey(step));
     return kept !== undefined && (kept === null || !kept.has(at));
   };
@@ -1846,6 +1870,7 @@ function cancelledOf(steps: ReadonlyArray<OpStep>): {
       if (op.op !== "undo" || cancelled(step, at)) return;
       const key = stepKey(op.of);
       const before = taken.get(key);
+      clocks.add(op.of.clock);
       if (!takenBy.has(key)) takenBy.set(key, { seat: step.seat, clock: step.clock });
       const keep = op.keep === undefined ? null : new Set(op.keep);
       // Two undos of one step: what either takes back is taken back.
@@ -1873,6 +1898,7 @@ function cancelledOf(steps: ReadonlyArray<OpStep>): {
       );
       if (anew === undefined) return;
       const key = stepKey(step);
+      clocks.add(step.clock);
       taken.set(key, new Set([...(taken.get(key) ?? []), at]));
       held.set(key, { seat: anew.seat, clock: anew.clock });
     });
@@ -2008,7 +2034,7 @@ function heldOf(
     step.ops.flatMap((op, at) =>
       (op.op === "insert" || op.op === "make") && cancelled(step, at) ? [at] : [],
     );
-  const taking = steps.filter((step) => taken.has(stepKey(step)) && putting(step).length > 0);
+  const taking = steps.filter((step) => putting(step).length > 0 && taken.has(stepKey(step)));
   if (taking.length === 0) return held;
   const keys = new Set(taking.map(stepKey));
   const oldest = taking.reduce((one, other) => (later(one, other) ? other : one));
@@ -2269,17 +2295,23 @@ function foldPage(
   steps: ReadonlyArray<OpStep>,
   /** Ops that went with a page before it was made again (`fileNow`, by `placeKey`): never laid on this one. */
   wentBefore: ReadonlySet<string> | null = null,
+  /** The steps' ops in the order (`placedOf`), where the caller has them already. */
+  all: ReadonlyArray<Placed> = placedOf(file, steps),
 ): {
   readonly text: string;
   readonly ids: IdMap;
   readonly lost: ReadonlyArray<LostOp>;
 } {
-  const all = placedOf(file, steps);
   const placed = wentBefore === null ? all : all.filter((one) => !wentBefore.has(placeKey(one)));
   const doc = docOf(base.text, base.ids);
   const lost: Array<LostOp> = [];
-  const shapes = placed.filter((one): one is Placed & { op: Structural } =>
-    STRUCTURE.has(one.op.op),
+  // A page's body is never put in, taken away, brought back or moved (SAVES-OPS §1): an op that
+  // would is lost, laid nowhere. No maker writes one; one on the wire must not empty the page.
+  const onBody = (one: Placed) =>
+    STRUCTURE.has(one.op.op) && "id" in one.op && one.op.id === "body";
+  for (const one of placed) if (one.live && onBody(one)) lost.push({ step: one.step, op: one.op });
+  const shapes = placed.filter(
+    (one): one is Placed & { op: Structural } => STRUCTURE.has(one.op.op) && !onBody(one),
   );
   const moving = new Set(shapes.map(({ op }) => op.id));
   // A deletion that names only the thing itself (an ungroup, an empty frame) dissolves it: what
@@ -2345,16 +2377,29 @@ function foldPage(
   // `seen`: the moment of the page its neighbours are named on, where that is not `said`'s own:
   // a `from` and a deletion's place name the page the whole step was made on.
   const placeOf = new Map<Id, Place & { stamp: Stamp; said: Said; seen?: Said }>();
-  const putAt = (id: Id, at: Place & { stamp: Stamp; said: Said; seen?: Said }) =>
+  // What stands in each holder as `placeOf` has it, so a holder's things are found without a walk.
+  const kidsIn = new Map<Id, Set<Id>>();
+  const putAt = (id: Id, at: Place & { stamp: Stamp; said: Said; seen?: Said }) => {
+    const was = placeOf.get(id);
+    if (was !== undefined) kidsIn.get(was.parent)?.delete(id);
+    const kids = kidsIn.get(at.parent) ?? new Set<Id>();
+    kids.add(id);
+    kidsIn.set(at.parent, kids);
     placeOf.set(id, at);
+  };
   const before = (one: Placed): Said => ({ stamp: one.stamp, at: -1 });
   // Every place an op gave it, taken back or not, in the order: where it stood on the page each
   // later op was made on (an op names its neighbours as its maker saw them).
   const history = new Map<Id, Array<Place & { said: Said }>>();
+  const addHistory = (id: Id, at: Place & { said: Said }) => {
+    const list = history.get(id);
+    if (list === undefined) history.set(id, [at]);
+    else list.push(at);
+  };
   // A deletion: from then on it stood nowhere (parent "").
   for (const one of shapes)
-    history.set(one.op.id, [
-      ...(history.get(one.op.id) ?? []),
+    addHistory(
+      one.op.id,
       one.op.op === "delete"
         ? { parent: "", after: null, said: one }
         : {
@@ -2363,7 +2408,7 @@ function foldPage(
             ...(one.op.among === undefined ? {} : { among: one.op.among }),
             said: one,
           },
-    ]);
+    );
   // Taken back: from its undo on, it stood where it stood before the op (a move's `from`, a
   // deletion's place; nowhere for what the op put in), so an op made after the undo names it
   // where it stood then, not where the taken-back op had put it.
@@ -2380,10 +2425,7 @@ function foldPage(
               ...(op.among === undefined ? {} : { among: op.among }),
             }
           : { parent: "", after: null };
-    history.set(op.id, [
-      ...(history.get(op.id) ?? []),
-      { ...back, said: { stamp: one.undoneBy, at: -1 } },
-    ]);
+    addHistory(op.id, { ...back, said: { stamp: one.undoneBy, at: -1 } });
   }
   // Where a neighbour that does not stand stood: by the base and the steps here alone (its latest
   // delete, else its first move's or put's place), so every Mate reads the same.
@@ -2456,7 +2498,7 @@ function foldPage(
     // knows (another's step it does not hold made it), or only a deletion's piece the page it
     // starts from no longer holds: then where that page has it.
     if (op.op === "move")
-      placeOf.set(op.id, {
+      putAt(op.id, {
         ...(knownHere(op.from.parent) && !onlyDeleted(op.from.parent)
           ? op.from
           : (standsAt(op.id) ?? op.from)),
@@ -2467,7 +2509,7 @@ function foldPage(
     // A deletion's holder that the page it starts from has inside the thing itself: only a step
     // this fold does not hold put the thing there (another's move let go unsaved).
     if (op.op === "delete")
-      placeOf.set(op.id, {
+      putAt(op.id, {
         ...(knownHere(op.parent) && !holdsIn(op.id, op.parent)
           ? { parent: op.parent, after: op.after, ...(op.among ? { among: op.among } : {}) }
           : (standsAt(op.id) ?? { parent: op.parent, after: op.after })),
@@ -2479,7 +2521,7 @@ function foldPage(
   for (const id of unseenKids) {
     if (present.has(id)) continue;
     present.set(id, true);
-    placeOf.set(id, { ...standsAt(id)!, stamp: NEVER, said: BASE });
+    putAt(id, { ...standsAt(id)!, stamp: NEVER, said: BASE });
   }
   // Where each stood before the first op on it (none: put in by an op).
   const originOf = new Map(placeOf);
@@ -2571,6 +2613,7 @@ function foldPage(
     }
     return at === place ? place : { parent: at.parent, after: place.after ?? at.after };
   };
+  const movingAt = new Map([...moving].map((id, n) => [id, n] as const));
   for (const one of shapes) {
     const { op } = one;
     if (op.op === "delete" && (dissolving(op) || one.live)) {
@@ -2598,7 +2641,12 @@ function foldPage(
         return out;
       };
       if (stands || one.live) {
-        for (const id of moving) {
+        // Only what stands in a thing it names can go out of it: those, in the order of `moving`.
+        const inNamed = [...named]
+          .flatMap((holder) => [...(kidsIn.get(holder) ?? [])])
+          .filter((id) => moving.has(id))
+          .toSorted((a, b) => movingAt.get(a)! - movingAt.get(b)!);
+        for (const id of inNamed) {
           const to =
             id !== op.id &&
             !own.has(id) &&
@@ -2620,7 +2668,7 @@ function foldPage(
             };
             putAt(id, out);
             // It stood there from that moment on, as anything an op puts.
-            history.set(id, [...(history.get(id) ?? []), out]);
+            addHistory(id, out);
           }
         }
       }
@@ -3351,12 +3399,16 @@ function foldPage(
     lose(one, missing);
   }
   // An undo of a deletion that brings nothing back (what it would bring back went inside
-  // something another deleted since) is lost too, told with who deleted that.
+  // something another deleted since) is lost too, told with who deleted that. Taken-back
+  // deletions by their step, found by its key: once per fold, never per undo.
+  const undoneDeletes = Map.groupBy(
+    placed.filter((each) => each.op.op === "delete" && !each.live),
+    (each) => stepKey(each.stamp),
+  );
   for (const one of placed) {
     if (one.stands !== true || one.op.op !== "undo") continue;
-    const of = stepKey(one.op.of);
-    for (const each of placed) {
-      if (stepKey(each.stamp) !== of || each.op.op !== "delete" || each.live) continue;
+    for (const each of undoneDeletes.get(stepKey(one.op.of)) ?? []) {
+      if (each.op.op !== "delete") continue;
       if (elOf(doc, each.op.id) !== undefined) continue;
       const missing = fallen(each.op.id) ?? each.op.id;
       const by = takerOf(missing);
@@ -3438,8 +3490,9 @@ export function knownFor(
   fresh: ReadonlyArray<OpStep>,
   project: ReadonlyMap<string, IdText>,
 ): ReadonlyArray<OpStep> {
-  const byKey = new Map(known.map((step) => [stepKey(step), step]));
-  const whole = new Set<string>();
+  const byKey = byStamp<OpStep>();
+  for (const step of known) byKey.set(step, step);
+  const whole = byStamp<true>();
   const named = new Set<Id>();
   // Files whose fold may start elsewhere than the project's page (`fileNow`): one dropped or made
   // more than once, since a page made again starts from its make's text where the saves do not
@@ -3450,12 +3503,12 @@ export function knownFor(
   // somebody's later work on what it made or in it (`heldOf`). Every look on such a thing, or on one
   // standing inside it at any depth, is read. (A page whose make an undo names is kept by any later
   // step on it, and the fold of a file always has a fresh one there.)
-  const takenBack = new Set<string>();
+  const takenBack = byStamp<true>();
   const parentOf = new Map<Id, Id>();
   for (const steps of [known, fresh])
     for (const step of steps)
       for (const op of step.ops)
-        if (op.op === "undo") takenBack.add(stepKey(op.of));
+        if (op.op === "undo") takenBack.set(op.of, true);
         else if (op.op === "insert" || op.op === "move" || op.op === "restore")
           parentOf.set(op.id, op.parent);
         else if (op.op === "drop" || (op.op === "make" && made.has(step.file)))
@@ -3467,10 +3520,9 @@ export function knownFor(
         for (const id of namedBy(op)) named.add(id);
         continue;
       }
-      const key = stepKey(op.of);
-      if (whole.has(key)) continue;
-      whole.add(key);
-      const one = byKey.get(key);
+      if (whole.has(op.of)) continue;
+      whole.set(op.of, true);
+      const one = byKey.get(op.of);
       if (one !== undefined) reach(one);
     }
   };
@@ -3480,13 +3532,12 @@ export function knownFor(
   for (const step of known)
     for (const op of step.ops)
       if (op.op === "undo")
-        for (const one of byKey.get(stepKey(op.of))?.ops ?? [])
-          for (const id of namedBy(one)) named.add(id);
+        for (const one of byKey.get(op.of)?.ops ?? []) for (const id of namedBy(one)) named.add(id);
   const workedOn = new Map<Id, boolean>();
   const worked = (id: Id): boolean => {
     let is = workedOn.get(id);
     if (is === undefined) {
-      is = takenBack.has(stepKey(stampOf(id)));
+      is = takenBack.has(stampOf(id));
       const parent = parentOf.get(id);
       // Asked again inside a placing loop (a move into what it holds): not yet.
       workedOn.set(id, is);
@@ -3506,7 +3557,7 @@ export function knownFor(
     return ids.has(id);
   };
   return known.flatMap((step) => {
-    if (whole.has(stepKey(step))) return [step];
+    if (whole.has(step)) return [step];
     const ops = step.ops.filter(
       (op) =>
         !VALUES.has(op.op) ||
@@ -4332,6 +4383,7 @@ export function fileNow(
       base,
       steps,
       from === undefined || drops.length === 0 ? null : wentWith(placed, drops, from),
+      placed,
     );
     return {
       file: { text: folded.text, ids: folded.ids },

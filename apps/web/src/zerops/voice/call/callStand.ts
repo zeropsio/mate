@@ -3,13 +3,29 @@
  * them. A new conversation's first message moves it to another address, whose view serves them
  * anew; the call goes on there with the hands it has.
  */
+import type { ShowAnswer } from "./callEngine";
 import type { CallBox, CallConversation } from "./callHands";
+
+/** The side panel beside the conversation, as the call may open it. */
+export interface CallPanel {
+  readonly show: (what: string, which: string | null) => ShowAnswer;
+}
 
 export interface CallStand {
   readonly box: CallBox;
   /** `null` while the page has not read it. */
   readonly conversation: () => CallConversation | null;
+  readonly panel: CallPanel;
 }
+
+/** The panel of the conversation the call belongs to; another one's is never touched. */
+export const panelWhile = (isHere: () => boolean, panel: () => CallPanel | null): CallPanel => ({
+  show: (what, which) =>
+    (isHere() ? panel()?.show(what, which) : undefined) ?? {
+      shown: false,
+      why: "their conversation is not on the screen now",
+    },
+});
 
 /** One box and one conversation over whichever view serves them now. */
 export function asItStands(at: () => CallStand): CallStand {
@@ -35,5 +51,6 @@ export function asItStands(at: () => CallStand): CallStand {
       answer: (question, value) => at().box.answer(question, value),
     },
     conversation: () => (here() === null ? null : page),
+    panel: { show: (what, which) => at().panel.show(what, which) },
   };
 }

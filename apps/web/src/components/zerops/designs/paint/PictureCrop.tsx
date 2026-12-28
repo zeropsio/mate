@@ -25,7 +25,7 @@ export function PictureCrop({
   const only = hands.elements.length === 1 ? hands.elements[0] : undefined;
   const node = only?.node.id ?? null;
   const cropping = useCropping(store, screen, node);
-  // The box as laid out: a cropped picture's measured box is its scaled extent.
+  // The box as laid out.
   const size = {
     width: Number.parseFloat(only?.computed.width ?? "") || (only?.box.width ?? 0),
     height: Number.parseFloat(only?.computed.height ?? "") || (only?.box.height ?? 0),
@@ -49,7 +49,8 @@ export function PictureCrop({
       {cropping && hands.mayEdit ? (
         <CropHandles crop={crop ?? NO_CROP} node={node} onSet={set} screen={screen} size={size} />
       ) : null}
-      <InspectorRow label="Crop">
+      {/* Its words above, so its zoom has the room to say 150 %. */}
+      <InspectorRow above="Crop">
         {cropping ? (
           <>
             <ScrubField

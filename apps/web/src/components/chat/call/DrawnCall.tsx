@@ -108,6 +108,7 @@ export function DrawnBox({
             sound={sound}
             from={from}
             onMute={onMute}
+            onShare={ignore}
             onEnd={onEnd}
             pressOf={() => onPress}
           />

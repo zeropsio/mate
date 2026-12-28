@@ -21,17 +21,20 @@ import { cn } from "~/lib/utils";
 import { META, rises } from "./RunBubble";
 import { DidMark, StepMark, RunsNow, type Failure, FailedMark } from "./RunMarks";
 import { CappedBox } from "./RunCappedBox";
-import { DisclosureButton, Headline, OutputBlock, useDisclosure, WELL } from "./RunDisclosure";
+import { DisclosureButton, Headline, useDisclosure, Well, WELL } from "./RunDisclosure";
 import { CallRow } from "./RunCallRow";
 import { CommandScript } from "./CommandScript";
-import { FileWriteDetail } from "./FileWriteDetail";
+import { CallOutput } from "./CallOutput";
+import { FileLine, FileWriteDetail } from "./FileWriteDetail";
 import { stepWriteCalls } from "./fileWrites.logic";
 import { useAssetUrlState } from "../../assets/assetUrls";
 import { formatWorkDuration } from "./conversation.logic";
 import { quickCallsWords, quickCallsSpanMs } from "./quickCalls.logic";
 import { useLineCut } from "./useLineCut";
 import { oneOrMany } from "@t3tools/shared/listWords";
-import { opensOnto, stepOutput } from "./opens.logic";
+import { opensOnto } from "./opens.logic";
+import { useStepPrints } from "./stepPrints";
+import { useRests } from "./useRests";
 import type { ExpandedImagePreview } from "./ExpandedImagePreview";
 import { TimelineRowCtx } from "./timelineContext";
 import { StepRunsNow } from "./StepRunsNow";
@@ -232,16 +235,11 @@ function CodeOnLine({
 /** A command's code opened: all of it in a well, its grammar tinting its ink (`CommandScript`). */
 function CodeWhole({ script }: { readonly script: string }) {
   return (
-    <CappedBox className={cn(WELL, "px-3 py-3")} detail part="code">
-      <code
-        className={cn(
-          "block font-mono whitespace-pre-wrap break-words text-foreground/80 select-text",
-          META,
-        )}
-      >
+    <Well copies="the command" part="code" value={script}>
+      <code className="block font-mono whitespace-pre-wrap break-words text-foreground/80">
         <CommandScript script={script} />
       </code>
-    </CappedBox>
+    </Well>
   );
 }
 
@@ -314,10 +312,13 @@ export function StepBubble({
   );
   const script = step.kind === "command" ? (step.script ?? step.code) : null;
   const disclosure = useDisclosure(false, "open");
-  const outputs = stepOutput(step);
+  const running = step.state === "running";
+  // Asked as the pointer rests on the row: the press then opens onto all of it at once.
+  const [rested, pointer] = useRests();
+  const from = useStepPrints(step, rested || disclosure.open);
+  const { outputs, prints } = from;
   const writeCalls = stepWriteCalls(step);
   const failure: Failure | null = step.state !== "failed" ? null : undone ? "undone" : "broken";
-  const running = step.state === "running";
   // Its job runs on in the background: its row ticks the job's clock, the one place it ticks.
   const job = step.background?.state === "running" ? step.background : null;
   const awaySince = use(MateAwaySinceContext);
@@ -326,16 +327,21 @@ export function StepBubble({
   // Described by nobody, "Ran a command" says nothing its code does not: the line is the code.
   const undescribed = script !== null && step.words !== null && SAYS_ITS_CODE.has(step.words);
   const title = (undescribed ? step.code : step.words) ?? step.code ?? "A command";
-  // Its line says a short command whole; what it cuts of a longer one is behind its press.
-  const [lineCut, watchLine] = useLineCut(`${step.words ?? ""}\n${script ?? ""}`, disclosure.open);
+  // Its line says a short command whole; what it cuts of a longer one is behind its press, and
+  // opened stands in its well in place of the line's: never the same code twice.
+  const [lineCut, watchLine] = useLineCut(`${step.words ?? ""}\n${script ?? ""}`);
   const codeCut = script !== null && (lineCut || script.trimEnd().includes("\n"));
-  const opens = opensOnto({ control: "step", step, codeCut: codeCut || disclosure.open });
+  const inWell = codeCut && disclosure.open;
+  const opens = opensOnto({
+    control: "step",
+    step,
+    codeCut: codeCut || disclosure.open,
+    prints,
+  });
   const headline = (
     <Headline
-      code={
-        script === null || undescribed || disclosure.open ? null : <CodeOnLine script={script} />
-      }
-      line={script === null || (disclosure.open && !undescribed) ? undefined : watchLine}
+      code={script === null || undescribed || inWell ? null : <CodeOnLine script={script} />}
+      line={script === null || (inWell && !undescribed) ? undefined : watchLine}
       now={running && inSlot ? <RunsNow since={step.startedAt} /> : null}
       opens={opens}
       running={running}
@@ -395,7 +401,8 @@ export function StepBubble({
                 className:
                   "after:absolute after:inset-0 after:content-[''] pointer-coarse:after:-inset-y-1",
               })}
-          label={`${title}. ${disclosure.open ? "Hide" : "Show"} ${outputs.length > 0 ? "what it returned" : writeCalls.length > 0 ? "what it wrote" : "all of its code"}`}
+          label={`${title}. ${disclosure.open ? "Hide" : "Show"} ${outputs.length > 0 ? (outputs[0]!.files === undefined ? "what it returned" : "where it is") : writeCalls.length > 0 ? "what it wrote" : "all of its code"}`}
+          pointer={pointer}
           onToggle={disclosure.toggle}
           open={disclosure.open}
         >
@@ -407,7 +414,7 @@ export function StepBubble({
       {inSlot && running && waitsOnPlatform(step.entries[0]?.toolName) ? (
         <StepRunsNow since={step.startedAt} />
       ) : null}
-      {disclosure.open && script !== null ? (
+      {inWell ? (
         <div className={cn("pt-2", rises(disclosure.made))}>
           <CodeWhole script={script} />
         </div>
@@ -420,14 +427,17 @@ export function StepBubble({
           data-chat-detail
           data-chat-detail-rises={disclosure.made ? "" : undefined}
         >
-          {outputs.map((output) => (
-            <OutputBlock
-              key={output.key}
-              label={output.label}
-              part={`detail-end:${output.key}`}
-              text={output.text}
-            />
-          ))}
+          {outputs.map((output) =>
+            output.files === undefined ? (
+              <CallOutput from={from} key={output.key} output={output} />
+            ) : (
+              <div className="grid gap-1" key={output.key}>
+                {output.files.map((file) => (
+                  <FileLine key={file} path={file} />
+                ))}
+              </div>
+            ),
+          )}
         </div>
       ) : null}
       {disclosure.open && writeCalls.length > 0 ? (

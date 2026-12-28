@@ -2,7 +2,8 @@
  * Which of HQ's two records of a change its card stands from. Each is HQ's at its own moment:
  * navigation's row, with the reader's offers, unless the detail's record is newer (`updatedAt`).
  * The card's join (`workReading`) and a Merge's hold read the same answer, so a hold ends only
- * once the record the card draws says what HQ answered.
+ * once the record the card draws says what HQ answered. The change's own read stands beside the
+ * application's list by the same rule (`hqChangeMetadata`).
  *
  * @module data/projections/work/changeRecordDrawn
  */

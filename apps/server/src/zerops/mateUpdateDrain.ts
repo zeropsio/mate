@@ -17,6 +17,10 @@ const MATE_UPDATE_QUIET = Duration.minutes(1);
 
 /** The blocker an automatic update waits on through that quiet minute. */
 const QUIET = "a quiet minute after the last turn";
+/** The same minute, where a person's step on a design came after the last turn. */
+const DRAWN = "a quiet minute after the last step on a design";
+/** A design drawn here that is not saved yet (`Designs.updateFacts`): bounded by the save's pace. */
+export const DESIGN_UNSAVED = "a design not saved yet";
 
 /** A wait's reading: what holds the update, and what of the crew it holds ({@link crewHoldOf}). */
 export interface UpdateWaitFacts extends UpdateIdleFacts {
@@ -27,16 +31,26 @@ export interface UpdateWaitFacts extends UpdateIdleFacts {
 interface UpdateQuietFacts extends UpdateWaitFacts {
   /** When the Mate's last turn ended (epoch ms); absent when it has had none. */
   readonly lastTurnEndedAt: number | undefined;
+  /**
+   * When a person's last step on a design came (epoch ms); absent when none has since the start.
+   * It holds the quiet minute as a turn's end does: a person at work is not restarted under.
+   */
+  readonly lastStepAt?: number | undefined;
 }
 
 /** How long, from `now`, until the Mate has been quiet for `quietMs`: 0 once it has. */
 function quietWaitMs(input: {
   readonly lastTurnEndedAt: number | undefined;
+  readonly lastStepAt?: number | undefined;
   readonly refusedAt: number | undefined;
   readonly now: number;
   readonly quietMs: number;
 }): number {
-  const since = Math.max(input.lastTurnEndedAt ?? -Infinity, input.refusedAt ?? -Infinity);
+  const since = Math.max(
+    input.lastTurnEndedAt ?? -Infinity,
+    input.lastStepAt ?? -Infinity,
+    input.refusedAt ?? -Infinity,
+  );
   return Math.max(0, since + input.quietMs - input.now);
 }
 
@@ -129,12 +143,14 @@ export function drainMateUpdate(
         }
         const wait = quietWaitMs({
           lastTurnEndedAt: read.lastTurnEndedAt,
+          lastStepAt: read.lastStepAt,
           refusedAt,
           now,
           quietMs,
         });
         if (wait === 0) return true;
-        yield* waitOn({ idle: false, blockers: [QUIET] });
+        const drawn = (read.lastStepAt ?? -Infinity) > (read.lastTurnEndedAt ?? -Infinity);
+        yield* waitOn({ idle: false, blockers: [drawn ? DRAWN : QUIET] });
         if (ports.atOnce === true) return false;
         // A timed wake: nothing else may happen before the minute is up.
         yield* Effect.raceFirst(ports.changed, Effect.sleep(Duration.millis(wait)));
@@ -210,6 +226,7 @@ export const awaitUpdateQuiet = (
       const now = yield* Clock.currentTimeMillis;
       const wait = quietWaitMs({
         lastTurnEndedAt: read.lastTurnEndedAt,
+        lastStepAt: read.lastStepAt,
         refusedAt: undefined,
         now,
         quietMs,
@@ -280,6 +297,8 @@ export interface UpdateOwnerFacts {
   readonly terminals: UpdateIdleFacts;
   readonly clients: UpdateIdleFacts;
   readonly logins: UpdateIdleFacts;
+  /** A design drawn here and not saved yet (`Designs.updateFacts`). */
+  readonly designs: UpdateIdleFacts;
 }
 
 /** Every owner's facts as one proof, the engine's first. */
@@ -291,6 +310,7 @@ export const joinUpdateOwners = (owners: UpdateOwnerFacts): UpdateIdleFacts =>
     owners.clients,
     owners.crew,
     owners.logins,
+    owners.designs,
   );
 
 /** A blocker's conversation and reason, by the seam's leading `<id>: `; none for any other. */
@@ -341,7 +361,8 @@ export function crewHoldOf(input: {
 }): CrewHold {
   const { update, owners } = input;
   if (update.automatic && !update.force) return "none";
-  if (!owners.terminals.idle || !owners.clients.idle || !owners.logins.idle) return "reports";
+  if (!owners.terminals.idle || !owners.clients.idle || !owners.logins.idle || !owners.designs.idle)
+    return "reports";
   const crewsAlone = owners.engine.blockers.every((blocker) => {
     const named = conversationBlocker(blocker);
     return named === undefined || input.crew.has(named.id);
@@ -387,7 +408,13 @@ export function updateHeldWhy(
   const asks = held.find(({ reason }) => reason === "open request");
   // Other work, then a session a restart would not resume, named by its crewmate where it has
   // one; neither leads with its id, since no Stop ends a step under way or an idle session.
-  const work = waitedOn.filter((blocker) => !overridableBlocker(blocker) && blocker !== QUIET);
+  const work = waitedOn.filter(
+    (blocker) =>
+      !overridableBlocker(blocker) &&
+      blocker !== QUIET &&
+      blocker !== DRAWN &&
+      blocker !== DESIGN_UNSAVED,
+  );
   const crewmateWork = held
     .filter(({ reason }) => !overridableBlocker(reason))
     .map(({ id }) => nameOf(id))
@@ -405,11 +432,15 @@ export function updateHeldWhy(
             ? `${crewmateWork}'s work hasn't finished`
             : work.length > 0
               ? "Work the Mate started hasn't finished"
-              : waitedOn.some(overridableBlocker)
-                ? resumeName === undefined
-                  ? "The Mate would lose track of a conversation"
-                  : `${resumeName} would lose track of the conversation`
-                : "A turn ended less than a minute ago";
+              : waitedOn.includes(DESIGN_UNSAVED)
+                ? "A design isn't saved yet"
+                : waitedOn.some(overridableBlocker)
+                  ? resumeName === undefined
+                    ? "The Mate would lose track of a conversation"
+                    : `${resumeName} would lose track of the conversation`
+                  : waitedOn.includes(DRAWN)
+                    ? "A design changed less than a minute ago"
+                    : "A turn ended less than a minute ago";
   const bytes = new TextEncoder().encode(words);
   return bytes.length <= UPDATE_WHY_BYTES
     ? words

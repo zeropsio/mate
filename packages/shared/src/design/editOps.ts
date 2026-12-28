@@ -209,43 +209,79 @@ export function editOps(
     switch (edit.kind) {
       case "style":
         // Each property's tokens as the edit writes them on that element alone, off its own page:
-        // what every fold writes, never a value worked out again (SAVES-OPS.md §2).
+        // what every fold writes, never a value worked out again (SAVES-OPS.md §2). Of them only
+        // what the whole set changes: a token one property takes away and a later one keeps
+        // (`padding` cleared, then `padding-inline` as it was) stays, and one a property writes
+        // that a later one takes away never stands. What the whole set changes and no property
+        // writes alone goes to the property that last wrote it, the set written up to each.
         return edit.nodes.flatMap((node) => {
           const at = tree.nodes.get(node)?.range[0];
-          return Object.entries(edit.set).map(([prop, to]) => {
-            const one =
-              at === undefined
-                ? null
-                : applyEdit(
-                    page.text,
-                    {
-                      kind: "style",
-                      nodes: [node],
-                      set: { [prop]: to },
-                      ...(edit.when === undefined ? {} : { when: edit.when }),
-                    },
-                    theme,
-                    ...(reading === undefined ? [] : [reading]),
-                  );
-            return {
+          const entries = Object.entries(edit.set);
+          if (at === undefined)
+            return entries.map(([prop, to]) => ({
               op: "style" as const,
               id: idOf(node),
               prop,
               to,
-              // What stood: as the inspector read it, else as the element declares it inline (its
-              // value is what an undo writes back for a `style:` token), never nothing for a value
-              // that stood before a look was measured.
-              from:
-                valueOf(node, prop) ??
-                (at === undefined
-                  ? null
-                  : (lookIn(startTagFrom(page.text, at)).style.get(prop) ?? null)),
+              from: valueOf(node, prop),
               ...(edit.when === undefined ? {} : { when: edit.when }),
-              ...(at === undefined || one === null
-                ? { add: [], drop: [] }
-                : writtenLook(startTagFrom(page.text, at), startTagFrom(one.text, at))),
+              add: [],
+              drop: [],
+            }));
+          const original = startTagFrom(page.text, at);
+          /** The element's start tag with these properties set, as the edit writes them. */
+          const tagWith = (set: Readonly<Record<string, string | null>>) => {
+            const one = applyEdit(
+              page.text,
+              {
+                kind: "style",
+                nodes: [node],
+                set,
+                ...(edit.when === undefined ? {} : { when: edit.when }),
+              },
+              theme,
+              ...(reading === undefined ? [] : [reading]),
+            );
+            return one === null ? null : startTagFrom(one.text, at);
+          };
+          const whole = writtenLook(original, tagWith(edit.set) ?? original);
+          const own = entries.map(([prop, to]) => {
+            const tag = tagWith({ [prop]: to });
+            const look = tag === null ? { add: [], drop: [] } : writtenLook(original, tag);
+            return {
+              add: look.add.filter((token) => whole.add.includes(token)),
+              drop: look.drop.filter((token) => whole.drop.includes(token)),
             };
           });
+          const unsaid = (kind: "add" | "drop") =>
+            whole[kind].filter((token) => !own.some((one) => one[kind].includes(token)));
+          if (unsaid("add").length + unsaid("drop").length > 0) {
+            const tags = [original];
+            for (const index of entries.keys())
+              tags.push(tagWith(Object.fromEntries(entries.slice(0, index + 1))) ?? tags.at(-1)!);
+            const steps = entries.map((_, index) => writtenLook(tags[index]!, tags[index + 1]!));
+            for (const kind of ["add", "drop"] as const)
+              for (const token of unsaid(kind)) {
+                const by = steps.findLastIndex((one) => one[kind].includes(token));
+                if (by >= 0) own[by] = { ...own[by]!, [kind]: [...own[by]![kind], token] };
+              }
+          }
+          // A token several properties write is the last one's: its own write stands in place.
+          const last = (kind: "add" | "drop", token: string) =>
+            own.findLastIndex((one) => one[kind].includes(token));
+          return entries.map(([prop, to], index) => ({
+            op: "style" as const,
+            id: idOf(node),
+            prop,
+            to,
+            // What stood: as the inspector read it, else as the element declares it inline (its
+            // value is what an undo writes back for a `style:` token), never nothing for a value
+            // that stood before a look was measured.
+            from: valueOf(node, prop) ?? lookIn(original).style.get(prop) ?? null,
+            ...(edit.when === undefined ? {} : { when: edit.when }),
+            add: own[index]!.add.filter((token) => last("add", token) === index),
+            drop: own[index]!.drop.filter((token) => last("drop", token) === index),
+          }));
         });
       case "attribute":
         return edit.nodes.flatMap((node): ReadonlyArray<Op> => {

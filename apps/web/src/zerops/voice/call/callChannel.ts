@@ -6,8 +6,9 @@
  * What the person says is read here for three things only: that they speak, what they said after the
  * head was asked, which goes back to the head with an order made without it, and the end of the talk,
  * which goes back to OpenAI alone when a new session takes a dropped line over. It is never shown or
- * logged.
+ * logged. What was said while a window is shared is kept longer, for the line after a dropped one.
  */
+import { maskSecrets } from "@t3tools/shared/messagePreview";
 import { openAiRefusal } from "@t3tools/shared/openAiRefusal";
 
 import { BROWSER_CLOCK, type CallClock, pauseOn } from "./callClock";
@@ -22,6 +23,8 @@ import {
   endingOf,
   type SendAnswer,
 } from "./callEngine";
+import { FITS, FITS_SHORTER, type Fitting, fitted } from "./callFits";
+import { clock as timeOf } from "./callWork";
 
 /** Quiet this long, they have finished. */
 const FINISHED_MS = 1200;
@@ -42,8 +45,16 @@ const PASSING_FRESH_MS = 8000;
 const TELLS_WITHIN_MS = 2500;
 /** Between two steps of the work made known: a run changes them by the second. */
 const STEPS_APART_MS = 15_000;
+/** Between two pictures of what stands around the call. */
+const PICTURES_APART_MS = 5000;
+/** An unchanged picture is given again: a long call leaves it far behind. */
+const PICTURE_AGAIN_MS = 600_000;
+const IT_IS = {
+  cs: (time: string) => `Teď je ${time}.`,
+  en: (time: string) => `It is ${time} now.`,
+};
 /** An order in the head's hand may still finish after the call's end. */
-const FINISHES_MS = 5000;
+const FINISHES_MS = 8000;
 /** OpenAI has the voice say by itself that it takes the order up, this long after a hand-over. */
 const SAYS_IT_ITSELF_MS = 800;
 /** Its goodbye may still come before the call it was told to end ends. */
@@ -92,14 +103,72 @@ const TALKED = {
   cs: (talk: string) => `Konec dosavadního hovoru: ${talk}`,
   en: (talk: string) => `How the call went until now, its end: ${talk}`,
 };
-/** One text on the line may hold 500 tokens. */
 const TALK_TOLD_CHARS = 1000;
+/** They share a window: told at once, or their first question about it is answered blind. */
+const SHARES = {
+  cs: "Teď ti sdílí okno a vidíš ho živě.",
+  en: "They are sharing a window with you now and you see it live.",
+};
+const SHARES_NO_MORE = {
+  cs: "Přestal sdílet okno. Nevidíš ho a poslední obraz už nemusí platit.",
+  en: "They have stopped sharing the window. You do not see it, and the last picture may be out of date.",
+};
+const ASK_TO_SEND = {
+  cs: 'Přestal sdílet okno. Chtěl-li při tom něco změnit a ještě to neodešlo, zeptej se jednou: "Mám to poslat?" Jinak nic neříkej.',
+  en: 'They have stopped sharing the window. If they wanted something changed meanwhile and it has not left yet, ask once: "Shall I send it?" Otherwise say nothing.',
+};
+/** Clicking elsewhere they do not see that the line fell, and what they said meanwhile is lost. */
+const HEARD_LAST = {
+  cs: "Spojení na chvíli vypadlo a co říkal mezitím, neslyšel jsi. Řekni to jednou krátkou větou i s poslední věcí, kterou od něj máš, a zeptej se, co říkal potom.",
+  en: "The connection was gone for a moment and you did not hear what they said meanwhile. Say so in one short sentence with the last thing you have from them, and ask what they said after it.",
+};
+/** What was said since Share, for the line after a dropped one: its voice and its head begin anew. */
+const WALKED = {
+  cs: (talk: string) =>
+    `Od chvíle, kdy začal sdílet okno, zaznělo tohle a nic z toho ještě neodešlo. Co z toho chtěl, předej s ostatním, až řekne, že je to všechno nebo ať to uděláš: ${talk}`,
+  en: (talk: string) =>
+    `Since they began to share a window this was said, and nothing of it has left yet. Hand over what they wanted of it with the rest, when they say that is all or to do it: ${talk}`,
+};
+/** OpenAI takes this much in one text, the words around it with it. */
+const WALK_PART_CHARS = 600;
+const WALK_KEPT = 60;
+const WALK_KEPT_CHARS = 3_500;
+/** Of a call's shared windows this many answers and hand-overs are counted one by one. */
+const SIGHTS_KEPT = 12;
+/** The Mate speaks this long after their last word, with nothing given to it to say: into their silence. */
+const INTO_SILENCE_MS = 8000;
 const ORDERS_TOLD = 4;
 const ORDER_TOLD_CHARS = 120;
 export const NOT_HANDED_OVER = {
   cs: "Předání se nepovedlo, nic neodešlo. Řekni mu to jednou větou, ať to zopakuje.",
   en: "Handing it over failed, nothing left. Tell them in one sentence and ask them to say it once more.",
 };
+
+/** What came of a hand-over, the least of it first: it counts as the most that was done on it. */
+const CAME = [
+  /** Not answered by the call's end. */
+  "open",
+  /** The head let it be. */
+  "nothing",
+  /** It gave the voice a sentence to say: a question, or that this is not done by voice. */
+  "said",
+  "failed",
+  "looked",
+  "shown",
+  /** What it asked for was not done: an order held back, a Stop or an answer with nothing to take it. */
+  "held",
+  "hungUp",
+  "stopped",
+  "answered",
+  "sent",
+] as const;
+type Came = (typeof CAME)[number];
+/** The head's word that nothing is to be said. */
+const NOTHING_SAID = /^\s*\(?(?:nic|nothing)\)?[.\s]*$/iu;
+/** What is asked for or stopped this soon after an order left is about that order. */
+const RIGHT_AFTER_MS = 30_000;
+/** As many refused texts are told of one by one. */
+const REFUSED_KEPT = 10;
 
 /** One time the voice asked the head. Times are the call's own, in ms from its start. */
 interface HandOver {
@@ -111,6 +180,8 @@ interface HandOver {
   lost: boolean;
   /** It only asked how the work stands. */
   looked: boolean;
+  /** Something opened beside the call on it: that nothing came of it would be false. */
+  shown: boolean;
   /** The send by which it was told that these words left already: a later one goes. */
   toldAlready: number;
   /** The Mate said by itself that it takes it up, and OpenAI's own word of it was called off. */
@@ -118,18 +189,28 @@ interface HandOver {
   /** By the page's clock: their last word before it, when it came, the Mate's first word to it. */
   readonly wordAt: number;
   readonly at: number;
+  /** Of what was said while sharing, all up to here is in its order. */
+  tookAt: number;
   answeredAt: number | null;
   /** The head's answers to it under way. */
   answers: number;
+  came: Came;
   /** The work that ran then, and the question they had heard by their last words. */
   readonly runs: string | null;
   readonly heard: string | null;
+  /** A window was shared as it was asked. */
+  readonly saw: boolean;
+  /** For the call's numbers: the head's tokens in, and when it was through last. */
+  tokensIn: number;
+  throughAt: number | null;
 }
 
 /** An order that left, for the call's numbers. */
 interface Left {
   readonly handOver: HandOver;
   readonly calledAt: number;
+  /** When it left; `at`: when that was known. */
+  readonly leftAt: number;
   readonly at: number;
 }
 
@@ -146,6 +227,8 @@ const textOf = (value: unknown): string => (typeof value === "string" ? value : 
 const numberOf = (value: unknown): number | null =>
   typeof value === "number" && Number.isFinite(value) ? value : null;
 
+const secondsOf = (ms: number): number => Math.round(ms / 1000);
+
 const parsed = (raw: string): Json => {
   try {
     return jsonOf(JSON.parse(raw));
@@ -154,23 +237,49 @@ const parsed = (raw: string): Json => {
   }
 };
 
+/** What the head gave the voice to say, where the item is its answer. */
+const saidIn = ({ type, content }: Json): string =>
+  type !== "message" || !Array.isArray(content)
+    ? ""
+    : content.map((part) => textOf(jsonOf(part).text)).join("");
+
 /** An order that left, or is not known yet to have: `sure`. */
 interface Order {
   readonly text: string;
   readonly sure: boolean;
 }
 
+interface Turn {
+  readonly by: "person" | "mate";
+  readonly text: string;
+}
+
+interface WalkTurn extends Turn {
+  /** When its last word came. */
+  readonly at: number;
+}
+
 /** What a dropped line leaves to the session that takes the call over. */
 export interface CallLeft {
   /** The end of what was said, the newest last. */
-  readonly talk: ReadonlyArray<{ readonly by: "person" | "mate"; readonly text: string }>;
+  readonly talk: ReadonlyArray<Turn>;
+  /** What was said since a window was shared, until an order left; `null` where none was. */
+  readonly walk: {
+    readonly turns: ReadonlyArray<WalkTurn>;
+    /** It was still shared as the line fell. */
+    readonly shared: boolean;
+  } | null;
   readonly went: ReadonlyArray<Order>;
   /** The question the Mate had asked aloud. */
   readonly asked: string | null;
 }
 
 /** `at`: when it came, where that was before this line. */
-export type ToldNews = CallNews & { readonly at?: number };
+export type ToldNews = CallNews & {
+  readonly at?: number;
+  /** OpenAI refused it at its full length: it is told once more, shorter. */
+  readonly shorter?: true;
+};
 
 export interface CallChannel {
   /** One event as it came over the line. */
@@ -187,15 +296,21 @@ export interface CallChannel {
   readonly close: () => Promise<boolean>;
   /** What waits to be told, for the line after this one. */
   readonly untold: () => ReadonlyArray<ToldNews>;
+  /** They share a window, or share it no more. */
+  readonly shares: (on: boolean) => void;
   /** They asked to hang up: it only says goodbye. */
   readonly leaving: () => boolean;
   /** What another session needs to go on with this call. */
   readonly left: () => CallLeft;
   /** The call in numbers, so far. */
-  readonly counts: () => CallCounts;
+  readonly counts: () => Omit<CallCounts, "sight">;
+  /** What went on while a window was shared, in numbers. */
+  readonly sight: () => ChannelSight;
   /** What it costs, so far: each only grows. */
   readonly figures: () => CallFigures;
 }
+
+type ChannelSight = Omit<NonNullable<CallCounts["sight"]>, "taken" | "frames" | "width" | "height">;
 
 export function callChannel({
   on,
@@ -221,9 +336,11 @@ export function callChannel({
 }): CallChannel {
   const pause = pauseOn(clock);
   let events = 0;
-  const send = (event: Json) => {
+  const send = (event: Json): string => {
     events += 1;
-    post({ event_id: `mate_${events}`, ...event });
+    const id = `mate_${events}`;
+    post({ event_id: id, ...event });
+    return id;
   };
 
   /** Its ending was said. */
@@ -239,12 +356,19 @@ export function callChannel({
 
   // Both, as it was said.
   let talk = before?.talk ?? [];
-  const says = (by: "person" | "mate", text: string) => {
-    const last = talk.at(-1);
-    talk =
-      last?.by === by
-        ? [...talk.slice(0, -1), { by, text: (last.text + text).slice(-TALK_TOLD_CHARS) }]
-        : [...talk.slice(-19), { by, text }];
+  let walk = before?.walk?.turns ?? null;
+  const goesOn = <T extends Turn>(turns: ReadonlyArray<T>, turn: T, most: number, joins = true) => {
+    const last = turns.at(-1);
+    return joins && last?.by === turn.by
+      ? [...turns.slice(0, -1), { ...turn, text: (last.text + turn.text).slice(-most) }]
+      : [...turns, turn];
+  };
+  const says = (by: Turn["by"], text: string) => {
+    talk = goesOn(talk, { by, text }, TALK_TOLD_CHARS).slice(-20);
+    if (walk === null) return;
+    // Said after the head was asked, it stands by itself: an order may take only what came before.
+    const joins = (walk.at(-1)?.at ?? 0) > (latest?.tookAt ?? -Infinity);
+    walk = goesOn(walk, { by, text, at: clock.now() }, WALK_KEPT_CHARS, joins).slice(-WALK_KEPT);
   };
 
   // The person.
@@ -293,11 +417,12 @@ export function callChannel({
   let sends = 0;
   /** The one on its way out. */
   let leavesNow: string | null = null;
+  /** When the head was asked for the order on its way. */
+  let leavesFrom = -Infinity;
   /** Left on the line before this one: none leaves again unless they ask for it on this one. */
   let arrived = before?.went ?? [];
   /** How far they had spoken by each Stop: an order made of those words does not leave after it. */
   let stops: ReadonlyArray<number> = [];
-  let takenBack = 0;
   /** Refused or broken as the call ended, with the order's words where the head made one. */
   const unsent = new Map<HandOver, string | null>();
   /** `armed`: an order was turned back, and nothing came of it yet; `asked`: the head looks again. */
@@ -310,13 +435,39 @@ export function callChannel({
   let leaves: (() => void) | undefined;
 
   // What waits to be told.
-  let news: Array<CallNews & { readonly at: number }> = [];
+  let news: Array<ToldNews & { readonly at: number }> = [];
+  /** Given to the voice and not taken by OpenAI yet; `item` where it may be told once more. */
+  const given = new Map<
+    string,
+    {
+      readonly what: string;
+      readonly length: number;
+      readonly item: ToldNews | null;
+      /** What the Mate had said by then: while it says nothing more, this is not said. */
+      readonly lines: number;
+    }
+  >();
   // What the work does now, until it is made known: the newest alone, never a queue.
   let step: CallNews | null = null;
   let stepKnown: string | null = null;
   let stepAt = -Infinity;
   let tellTimer: (() => void) | undefined;
+  /** What stands around the call, the newest alone: told or not, the line after this one needs it. */
+  let picture: ToldNews | null = null;
+  let pictured: { readonly text: string; readonly at: number } | null = null;
+  let pictureTimer: (() => void) | undefined;
   let toldAt = -Infinity;
+
+  // The window they share.
+  let sharing = false;
+  /** The line before this one fell while they shared: how it stands now is told in any case. */
+  let sharedBefore = before?.walk?.shared === true;
+  let sharedFrom = 0;
+  let sharedMs = 0;
+  let sharedTimes = 0;
+  let contextRatio = 0;
+  let intoSilence = 0;
+  let answersSeen: ReadonlyArray<{ readonly ms: number; readonly head: boolean }> = [];
 
   // The call in numbers, for HQ's log and its bill.
   const born = clock.now();
@@ -331,6 +482,9 @@ export function callChannel({
     takenUp: 0,
     said: 0,
     known: 0,
+    /** Orders they took back: on their way out, or by a Stop right after. */
+    takenBack: 0,
+    askedAgain: 0,
     tokensIn: 0,
     tokensCached: 0,
     tokensOut: 0,
@@ -343,6 +497,27 @@ export function callChannel({
   let seconds: number | null = null;
   let lefts: ReadonlyArray<Left> = [];
   let error: CallCounts["error"];
+  let refused: NonNullable<CallCounts["refused"]> = [];
+  /** Neither of them is heard, on a line that costs by the minute. */
+  let silentFrom: number | null = null;
+  let silentMs = 0;
+  let longestSilentMs = 0;
+
+  const soundMoved = () => {
+    const silent = connectedMs !== null && !speaking && !audible;
+    if (silent === (silentFrom !== null)) return;
+    if (silentFrom === null) {
+      silentFrom = clock.now();
+      return;
+    }
+    const lasted = clock.now() - silentFrom;
+    silentMs += lasted;
+    longestSilentMs = Math.max(longestSilentMs, lasted);
+    silentFrom = null;
+  };
+
+  const silentNow = () =>
+    silentFrom === null ? 0 : Math.max(0, (goneAt ?? clock.now()) - silentFrom);
 
   const lastWord = () => pieces.at(-1)?.end ?? 0;
   const handedOver = (heardTo: number): HandOver => ({
@@ -350,15 +525,24 @@ export function callChannel({
     done: false,
     lost: false,
     looked: false,
+    shown: false,
     toldAlready: Infinity,
     takenUp: false,
     wordAt: heardAt,
     at: clock.now(),
+    tookAt: clock.now(),
     answeredAt,
     answers: 0,
+    came: "open",
     runs: hands.running(),
     heard: heardByThen,
+    saw: sharing,
+    tokensIn: 0,
+    throughAt: null,
   });
+  const comes = (handOver: HandOver | null, came: Came) => {
+    if (handOver !== null && CAME.indexOf(came) > CAME.indexOf(handOver.came)) handOver.came = came;
+  };
   const thinks = () => open.size > 0 || running > 0;
   const asks = (handOver: HandOver) => {
     handOver.answers += 1;
@@ -375,7 +559,15 @@ export function callChannel({
   };
 
   const stopTimers = () => {
-    for (const cancel of [quietTimer, doneTimer, tellTimer, lostTimer, netTimer, leaves])
+    for (const cancel of [
+      quietTimer,
+      doneTimer,
+      tellTimer,
+      pictureTimer,
+      lostTimer,
+      netTimer,
+      leaves,
+    ])
       cancel?.();
   };
 
@@ -386,9 +578,98 @@ export function callChannel({
     if (closing === null) on({ kind: "ended", why });
   };
 
+  /** One text for the voice: `say` it is to tell, `know` it only knows. */
+  const give = (
+    kind: CallNews["kind"],
+    what: string,
+    words: Fitting,
+    item: ToldNews | null = null,
+  ) => {
+    const content = fitted(words, item?.shorter === true ? FITS_SHORTER : FITS);
+    const id =
+      kind === "say"
+        ? send({ type: "session.commentary.append", delegation_id: null, content })
+        : send({ type: "session.thinking.append", delegation_id: null, content });
+    given.set(id, { what, length: content.length, item, lines });
+  };
+
+  /** It is not to be told any more, neither now nor once more. */
+  const letBe = (which: (item: ToldNews) => boolean) => {
+    news = news.filter((item) => !which(item));
+    for (const [id, text] of given)
+      if (text.item !== null && which(text.item)) given.set(id, { ...text, item: null });
+  };
+
+  /** Refused, a text is told once more, shorter: else the voice would never know of it. */
+  const notTaken = (of: string, param: unknown) => {
+    // Another error is no word of a text's length: a session that closes says one of each text on its way.
+    if (param !== "content") return;
+    // Where OpenAI does not name the text, the longest on its way is the one too long.
+    const id = of === "" ? [...given].toSorted(([, a], [, b]) => b.length - a.length)[0]?.[0] : of;
+    const text = id === undefined ? undefined : given.get(id);
+    if (id === undefined || text === undefined) return;
+    given.delete(id);
+    const { what, length, item } = text;
+    const again = item?.shorter === true;
+    refused = [...refused, { kind: what, length, ...(again ? { again } : {}) }].slice(
+      -REFUSED_KEPT,
+    );
+    if (what === "picture" && !again && item !== null && item.text === picture?.text) {
+      picture = { ...picture, shorter: true };
+      pictured = null;
+      return flush();
+    }
+    if (item === null || again || over || closing !== null || what === "picture") return;
+    const newer = item.passing === true && news.some(({ kind }) => kind === "say");
+    news.unshift({ ...item, kind: newer ? "know" : item.kind, shorter: true, at: clock.now() });
+    flush();
+  };
+
+  const whatOf = ({ over: ended, asks, waits, passing, kind }: CallNews): string =>
+    ended === true
+      ? "end"
+      : asks !== undefined
+        ? "question"
+        : waits !== undefined
+          ? "press"
+          : passing === true
+            ? "remark"
+            : kind === "say"
+              ? "told"
+              : "known";
+
+  /** What the voice says would be cut or crossed by a text now. */
+  const isTalking = () => !arrives() || line !== null || audible;
+  const isBusy = () => isTalking() || thinks() || speaking;
+
+  /**
+   * The picture that stands, where the voice does not know it or has long had it. It says nothing
+   * aloud, so a person who speaks does not hold it up: they may be asking about it.
+   */
+  const paints = () => {
+    pictureTimer?.();
+    if (picture === null || connectedMs === null || over || closing !== null) return;
+    const now = clock.now();
+    const known = pictured?.text === picture.text;
+    const due =
+      pictured === null || (speaking && !known)
+        ? now
+        : pictured.at + (known ? PICTURE_AGAIN_MS : PICTURES_APART_MS);
+    if (due > now || isTalking()) {
+      pictureTimer = clock.after(known ? Math.max(due - now, 250) : 250, paints);
+      return;
+    }
+    if (!known) counted.known += 1;
+    const text = `${IT_IS[czech ? "cs" : "en"](timeOf(now, now))} ${picture.text}`;
+    give("know", "picture", { text }, picture);
+    pictured = { text: picture.text, at: now };
+    paints();
+  };
+
   /** Tells what waits, once nobody speaks and the head is through. */
   const flush = () => {
     tellTimer?.();
+    paints();
     if (step?.text === stepKnown) step = null;
     // What comes before the session has begun is told after it.
     if (connectedMs === null) return;
@@ -402,15 +683,15 @@ export function callChannel({
     const again = (ms: number) => {
       tellTimer = clock.after(ms, flush);
     };
-    if (!arrives() || thinks() || speaking || line !== null || audible) return again(250);
+    if (isBusy()) return again(250);
     for (const item of news.filter(({ kind }) => kind === "know")) {
-      counted.known += 1;
-      send({ type: "session.thinking.append", delegation_id: null, content: item.text });
+      if (item.shorter !== true) counted.known += 1;
+      give("know", whatOf(item), item, item);
     }
     news = news.filter(({ kind }) => kind === "say");
     if (step !== null && now - stepAt >= STEPS_APART_MS) {
       counted.known += 1;
-      send({ type: "session.thinking.append", delegation_id: null, content: step.text });
+      give("know", "step", step);
       stepKnown = step.text;
       stepAt = now;
       step = null;
@@ -428,9 +709,9 @@ export function callChannel({
     if (wait > 0) return again(Math.min(wait, stepWaits));
     news = news.slice(1);
     toldAt = now;
-    counted.said += 1;
-    const content = next.passing ? next.text + SAY_IN_PASSING[czech ? "cs" : "en"] : next.text;
-    send({ type: "session.commentary.append", delegation_id: null, content });
+    if (next.shorter !== true) counted.said += 1;
+    const text = next.passing ? next.text + SAY_IN_PASSING[czech ? "cs" : "en"] : next.text;
+    give("say", whatOf(next), { ...next, text }, next);
     if (next.asks !== undefined) hands.told(next.asks);
     if (news.length > 0 || step !== null) again(TELLS_WITHIN_MS);
   };
@@ -459,10 +740,11 @@ export function callChannel({
   /** The head's answer broke, or never came: they learn it, unless something was done on it. */
   const notHandedOver = (handOver: HandOver | null) => {
     counted.failed += 1;
+    comes(handOver, "failed");
     orderOver();
     if (handOver?.done === true) return;
     if (closing !== null && handOver !== null) unsent.set(handOver, null);
-    if (over || closing !== null) return;
+    if (over || closing !== null || handOver?.shown === true) return;
     news.push({ kind: "say", text: NOT_HANDED_OVER[czech ? "cs" : "en"], at: clock.now() });
   };
 
@@ -497,9 +779,18 @@ export function callChannel({
     headMoved(was);
   };
 
+  /** One text for the head: it stands in what it reads next. */
+  const headReads = (text: string) =>
+    send({
+      type: "response.item.create",
+      item: { type: "message", role: "user", content: [{ type: "input_text", text }] },
+    });
+
   /** An order was turned back and nothing more came of it: once they are silent the head decides. */
   const lookAgain = () => {
     netTimer?.();
+    // While they share a window, silence means that they click through it.
+    if (sharing) return;
     if (net !== "armed" || latest === null || over || closing !== null || leaving) return;
     const quiet = clock.now() - heardAt;
     if (thinks() || line !== null || audible || quiet < LET_LIE_MS) {
@@ -510,14 +801,7 @@ export function callChannel({
     counted.secondLooks += 1;
     latest.done = false;
     latest.heardTo = Math.max(latest.heardTo, lastWord());
-    send({
-      type: "response.item.create",
-      item: {
-        type: "message",
-        role: "user",
-        content: [{ type: "input_text", text: LOOK_AGAIN[czech ? "cs" : "en"] }],
-      },
-    });
+    headReads(LOOK_AGAIN[czech ? "cs" : "en"]);
     goOn(latest);
   };
 
@@ -553,7 +837,7 @@ export function callChannel({
     if (gone) return "let-lie";
     if (isTakenBack(handOver, stopped))
       return async () => {
-        takenBack += 1;
+        counted.takenBack += 1;
         return SAID_STOP;
       };
     const twin = went.find(
@@ -594,11 +878,12 @@ export function callChannel({
       // Asked at once, an order still being made would come again with every breath they take.
       await hushed(handOver, stopped);
       if (isTakenBack(handOver, stopped)) {
-        takenBack += 1;
+        counted.takenBack += 1;
         return SAID_STOP;
       }
       const since = wordsAfter(handOver.heardTo);
       handOver.heardTo = Math.max(handOver.heardTo, lastWord());
+      handOver.tookAt = clock.now();
       return {
         sent: false,
         why: "he went on speaking",
@@ -625,6 +910,12 @@ export function callChannel({
     if (line !== null && !audible) doneTimer = clock.after(MATE_DONE_MS, mateDone);
   };
 
+  /** Asked for soon after an order left; what one hand-over asks for twice is one request. */
+  const rightAfter = ({ at }: HandOver) => {
+    const left = lefts.at(-1)?.leftAt;
+    return left !== undefined && at >= left && at - left < RIGHT_AFTER_MS;
+  };
+
   const run = async (
     name: string,
     args: Json,
@@ -645,12 +936,15 @@ export function callChannel({
         const stopped = stops.length;
         // What they say from its leaving on may ask for the same once more.
         let saidTo = lastWord();
+        let leftAt = calledAt;
         const going = sending.then(() =>
           hands.send(text, callId, () => {
             const instead = heldBack(handOver, text, stopped, turn);
             if (instead === null) {
               saidTo = lastWord();
+              leftAt = clock.now();
               leavesNow = text;
+              leavesFrom = handOver.tookAt;
             }
             return instead;
           }),
@@ -659,8 +953,13 @@ export function callChannel({
         going.catch(() => (leavesNow = null));
         const answer = await going;
         leavesNow = null;
+        comes(handOver, answer.sent === false ? "held" : "sent");
         if (answer.sent !== false) {
           uses(handOver, text);
+          const rest = walkedSince(handOver.tookAt);
+          walk = sharing || rest.length > 0 ? rest : null;
+          if (rest.length === 0)
+            letBe(({ text: asks }) => asks === ASK_TO_SEND[czech ? "cs" : "en"]);
           arrived = arrived.filter((order) => !sameWords(order.text, text));
           went = [...went, { text, saidTo, sure: answer.sent === true }].slice(-ORDERS_KEPT);
           if (answer.sent === "unknown") {
@@ -668,7 +967,8 @@ export function callChannel({
             return answer;
           }
           counted.sent += 1;
-          lefts = [...lefts, { handOver, calledAt, at: clock.now() }].slice(-ORDERS_KEPT);
+          if (rightAfter(handOver)) counted.askedAgain += 1;
+          lefts = [...lefts, { handOver, calledAt, leftAt, at: clock.now() }].slice(-ORDERS_KEPT);
           return answer;
         }
         if (answer.it_was !== undefined || isTakenBack(handOver, stopped)) return answer;
@@ -687,18 +987,20 @@ export function callChannel({
         orderOver();
         forgets(handOver.heardTo);
         stops = [...stops, handOver.heardTo];
-        const before = takenBack;
+        const before = counted.takenBack;
         await Promise.race([sending, pause(STOP_WAITS_MS)]);
         if (gone) return { stopped: false, why: "the line is gone" };
         const done = await hands.stop(handOver.runs);
         const answer =
-          !done.stopped && takenBack > before && hands.running() === null
+          !done.stopped && counted.takenBack > before && hands.running() === null
             ? { stopped: true, was: "the order on its way was taken back, and nothing else runs" }
             : done;
+        comes(handOver, answer.stopped ? "stopped" : "held");
         if (answer.stopped) {
+          if (counted.takenBack === before && rightAfter(handOver)) counted.takenBack += 1;
           uses(handOver, null);
           // What the stopped work said on its way would sound as if it still went on.
-          news = news.filter(({ passing }) => passing !== true);
+          letBe(({ passing }) => passing === true);
         }
         return answer;
       }
@@ -706,14 +1008,28 @@ export function callChannel({
         const text = typeof args.text === "string" ? args.text : null;
         const choice = numberOf(args.choice);
         const answer = await hands.answer(choice, text, handOver.heard);
+        comes(handOver, answer.answered ? "answered" : "held");
         if (answer.answered) uses(handOver, text ?? String(choice));
         return answer;
       }
       case "here":
         handOver.looked = true;
+        comes(handOver, "looked");
         return hands.here();
+      case "show": {
+        // It gives nothing to the work: their words stay unspent, and an order beside it leaves.
+        if (closing !== null || leaving || gone) return { shown: false, why: "the call is over" };
+        const answer = hands.show(
+          textOf(args.what),
+          typeof args.which === "string" ? args.which : null,
+        );
+        handOver.shown ||= answer.shown;
+        comes(handOver, "shown");
+        return answer;
+      }
       case "hang_up":
         handOver.done = true;
+        comes(handOver, "hungUp");
         leaving = true;
         leaves = clock.after(GOODBYE_MS, () => {
           if (line === null) end("said");
@@ -769,11 +1085,13 @@ export function callChannel({
     heardByThen = askedAloud;
     if (!speaking) {
       speaking = true;
+      soundMoved();
       on({ kind: "you-speak" });
     }
     quietTimer?.();
     quietTimer = clock.after(FINISHED_MS, () => {
       speaking = false;
+      soundMoved();
       on({ kind: "you-spoke" });
       flush();
     });
@@ -784,14 +1102,18 @@ export function callChannel({
     if (handOver.takenUp || closing !== null) return;
     handOver.takenUp = true;
     counted.takenUp += 1;
-    const content = BEING_HANDED_OVER[czech ? "cs" : "en"];
-    send({ type: "session.thinking.append", delegation_id: null, content });
+    give("know", "taken-up", { text: BEING_HANDED_OVER[czech ? "cs" : "en"] });
   };
 
   const mateSays = (delta: string) => {
     if (delta === "") return;
     if (delta.trim() !== "") {
       const now = clock.now();
+      if (sharing && answeredAt === null && heardAt !== -Infinity)
+        answersSeen = [
+          ...answersSeen,
+          { ms: Math.round(now - heardAt), head: latest?.wordAt === heardAt },
+        ].slice(0, SIGHTS_KEPT);
       answeredAt ??= now;
       if (latest !== null) {
         latest.answeredAt ??= now;
@@ -800,6 +1122,8 @@ export function callChannel({
     }
     if (line === null) {
       if (delta.trim() === "") return;
+      const quietSince = Math.max(heardAt, toldAt, latest?.throughAt ?? 0);
+      if (sharing && clock.now() - quietSince > INTO_SILENCE_MS) intoSilence += 1;
       lines += 1;
       line = { id: `said-${lines}`, text: "" };
       says("mate", " ");
@@ -813,6 +1137,57 @@ export function callChannel({
     mateGoesOn();
   };
 
+  /** What they said since the head was asked is in no order yet. */
+  const walkedSince = (asked: number) => walk?.filter(({ at }) => at > asked) ?? [];
+
+  const sharedNow = () => sharedMs + (sharing ? (goneAt ?? clock.now()) - sharedFrom : 0);
+
+  /** Told to both the voice and the head, at once. */
+  const tellsShares = () => {
+    const text = (sharing ? SHARES : SHARES_NO_MORE)[czech ? "cs" : "en"];
+    give("know", sharing ? "shares" : "shares-no-more", { text });
+    headReads(`[${text}]`);
+  };
+
+  const hasRemarks = () => walk?.some(({ by }) => by === "person") === true;
+
+  const shares = (to: boolean) => {
+    if (connectedMs === null || over || closing !== null) return;
+    if (to === sharing && !sharedBefore) return;
+    const isBack = to && sharedBefore;
+    sharedBefore = false;
+    if (to) {
+      sharedFrom = clock.now();
+      sharedTimes += 1;
+      walk ??= [];
+    } else sharedMs = sharedNow();
+    sharing = to;
+    tellsShares();
+    if (isBack && hasRemarks()) {
+      news.push({ kind: "say", text: HEARD_LAST[czech ? "cs" : "en"], at: clock.now() });
+      return flush();
+    }
+    if (sharing) return letBe(({ text }) => text === ASK_TO_SEND[czech ? "cs" : "en"]);
+    if (!hasRemarks()) {
+      walk = null;
+      return lookAgain();
+    }
+    // It asks, so the head is not asked to look again beside it.
+    news.push({ kind: "say", text: ASK_TO_SEND[czech ? "cs" : "en"], at: clock.now() });
+    flush();
+  };
+
+  const talkOf = (turns: ReadonlyArray<Turn>, most: number) => {
+    const names = czech ? { person: "on", mate: "ty" } : { person: "they", mate: "you" };
+    return (
+      turns
+        // Masked before it is cut: past the cut a secret stands without the word that gives it away.
+        .map(({ by, text }) => `${names[by]}: ${maskSecrets(text).replace(/\s+/gu, " ").trim()}`)
+        .join(" / ")
+        .slice(-most)
+    );
+  };
+
   /** Known, never said: the call goes on where it was. */
   const takesOver = ({ went: orders, talk: said }: CallLeft) => {
     const words = czech ? "cs" : "en";
@@ -823,19 +1198,28 @@ export function callChannel({
         .map(({ text }) => `"${text.slice(0, ORDER_TOLD_CHARS)}"`)
         .join(", ");
     const [left, unsure] = [listed(true), listed(false)];
-    const told = [
-      TAKEN_OVER[words](
-        (left === "" ? "" : ARRIVED[words](left)) + (unsure === "" ? "" : UNSURE[words](unsure)),
-      ),
+    const told: ToldNews[] = [
+      {
+        kind: "know",
+        text: TAKEN_OVER[words](
+          (left === "" ? "" : ARRIVED[words](left)) + (unsure === "" ? "" : UNSURE[words](unsure)),
+        ),
+        // Of the orders the latest matter.
+        quote: left === "" ? unsure : left,
+        quoteEnd: true,
+      },
     ];
-    const names = czech ? { person: "on", mate: "ty" } : { person: "they", mate: "you" };
-    const last = said
-      .map(({ by, text }) => `${names[by]}: ${text.replace(/\s+/gu, " ").trim()}`)
-      .join(" / ")
-      .slice(-TALK_TOLD_CHARS);
-    if (last !== "") told.push(TALKED[words](last));
-    for (const content of told)
-      send({ type: "session.thinking.append", delegation_id: null, content });
+    const walked = walk === null ? "" : talkOf(walk, WALK_KEPT_CHARS);
+    const last = walked === "" ? talkOf(said, TALK_TOLD_CHARS) : "";
+    if (last !== "")
+      told.push({ kind: "know", text: TALKED[words](last), quote: last, quoteEnd: true });
+    for (const item of told) give("know", "taken-over", item, item);
+    if (walked === "") return;
+    for (let from = 0; from < walked.length; from += WALK_PART_CHARS)
+      give("know", "walked", {
+        text: WALKED[words](walked.slice(from, from + WALK_PART_CHARS)),
+      });
+    headReads(`[${WALKED[words](walked)}]`);
   };
 
   const hear = (event: Json) => {
@@ -843,11 +1227,11 @@ export function callChannel({
       case "session.started":
         if (connectedMs === null) {
           connectedMs = clock.now() - born;
+          soundMoved();
           // Two things at once are told as one: what waits comes after the greeting.
           toldAt = clock.now();
           if (before === null) {
-            const content = GREET[czech ? "cs" : "en"];
-            send({ type: "session.commentary.append", delegation_id: null, content });
+            give("say", "greeting", { text: GREET[czech ? "cs" : "en"] });
           } else takesOver(before);
           flush();
         }
@@ -873,10 +1257,13 @@ export function callChannel({
       case "response.event": {
         const inner = jsonOf(event.event);
         const handOver = handOvers.get(textOf(event.delegation_id)) ?? latest;
-        if (inner.type === "response.output_item.done")
+        if (inner.type === "response.output_item.done") {
+          const said = saidIn(jsonOf(inner.item));
+          if (said !== "") comes(handOver, NOTHING_SAID.test(said) ? "nothing" : "said");
           return handOver === null && closing !== null
             ? undefined
             : call(jsonOf(inner.item), handOver ?? (latest = handedOver(lastWord())));
+        }
         if (
           inner.type === "response.completed" ||
           inner.type === "response.failed" ||
@@ -884,6 +1271,10 @@ export function callChannel({
         ) {
           const usage = jsonOf(jsonOf(inner.response).usage);
           counted.tokensIn += numberOf(usage.input_tokens) ?? 0;
+          if (handOver !== null) {
+            handOver.tokensIn += numberOf(usage.input_tokens) ?? 0;
+            handOver.throughAt = clock.now();
+          }
           counted.tokensCached += numberOf(jsonOf(usage.input_tokens_details).cached_tokens) ?? 0;
           tokensWritten += numberOf(jsonOf(usage.input_tokens_details).cache_write_tokens) ?? 0;
           counted.tokensOut += numberOf(usage.output_tokens) ?? 0;
@@ -907,21 +1298,29 @@ export function callChannel({
         return;
       }
       case "error": {
-        const { code, type, param, message } = jsonOf(event.error);
-        const refused = openAiRefusal({ code, type });
-        const why = refused === null ? null : endingOf(refused);
+        const { code, type, param, message, client_event_id } = jsonOf(event.error);
+        const refusal = openAiRefusal({ code, type });
+        const why = refusal === null ? null : endingOf(refusal);
         error = {
           code: (textOf(code) || textOf(type)).slice(0, 100),
           ...(typeof param === "string" ? { param: param.slice(0, 200) } : {}),
           // Of a command it refused, the message may hold the words that were in it.
           ...(why === null ? {} : { message: textOf(message).slice(0, 400) }),
         };
-        if (why === null) return;
+        if (why === null) return notTaken(textOf(client_event_id), param);
         gone = true;
         return end(why);
       }
+      case "session.thinking.appended":
+      case "session.commentary.appended":
+        given.delete(textOf(event.client_event_id));
+        return;
       case "session.usage.updated":
         seconds = numberOf(jsonOf(event.usage).seconds) ?? seconds;
+        contextRatio = Math.max(
+          contextRatio,
+          numberOf(jsonOf(event.context_window).usage_ratio) ?? 0,
+        );
         return;
       case "session.closed":
         seconds = numberOf(jsonOf(event.usage).seconds) ?? seconds;
@@ -960,6 +1359,7 @@ export function callChannel({
     gone = true;
     over = true;
     stopTimers();
+    goneAt ??= clock.now();
     send({ type: "session.close" });
     await Promise.race([whenClosed, pause(2000)]);
     // One on its way out of the box still tells what became of it.
@@ -983,6 +1383,7 @@ export function callChannel({
       if (audible === mateAudible) return;
       if (mateAudible) firstSoundMs ??= clock.now() - born;
       audible = mateAudible;
+      soundMoved();
       mateGoesOn();
       if (!audible) flush();
     },
@@ -993,15 +1394,19 @@ export function callChannel({
         flush();
         return;
       }
+      if (item.picture) {
+        picture = item;
+        return paints();
+      }
       if (item.over) {
         step = null;
         stepKnown = null;
       }
       // The work's end says it all: what was said along the way is not told beside it.
       if (item.over || (item.kind === "say" && !item.passing))
-        news = news.filter(({ passing }) => !passing);
+        letBe((each) => each.passing === true);
       // Answered on the screen before it was said, a question is not asked any more.
-      if (item.settled !== undefined) news = news.filter(({ waits }) => waits !== item.settled);
+      if (item.settled !== undefined) letBe(({ waits }) => waits === item.settled);
       // Of two things said along the way only the newer one is told, the older one is known.
       const older = item.passing && news.some(({ kind, passing }) => passing && kind === "say");
       if (older) news = news.map((each) => (each.passing ? { ...each, kind: "know" } : each));
@@ -1014,10 +1419,26 @@ export function callChannel({
       closed();
     },
     close: () => (closing ??= finish()),
-    untold: () => (step === null ? news : [...news, step]),
+    untold: () => [
+      // Sent into a line that was going, it was not said: a finished work would stay untold.
+      ...[...given.values()].flatMap(({ what, item, lines: by }) =>
+        item !== null && what !== "taken-over" && what !== "picture" && by === lines ? [item] : [],
+      ),
+      ...news,
+      ...(step === null ? [] : [step]),
+      ...(picture === null ? [] : [picture]),
+    ],
     leaving: () => leaving,
+    shares,
     left: () => ({
       talk,
+      walk:
+        walk === null
+          ? null
+          : {
+              turns: leavesNow === null ? walk : walkedSince(leavesFrom),
+              shared: sharing || sharedBefore,
+            },
       went: [
         ...arrived,
         ...went.map(({ text, sure }) => ({ text, sure })),
@@ -1036,8 +1457,29 @@ export function callChannel({
       tokensWritten,
       tokensOut: counted.tokensOut,
     }),
+    sight: () => ({
+      shares: sharedTimes,
+      seconds: secondsOf(sharedNow()),
+      contextPercent: Math.round(contextRatio * 100),
+      intoSilence,
+      answers: answersSeen,
+      heads: [...handOvers.values()]
+        .slice(-SIGHTS_KEPT)
+        .map(({ saw, at, throughAt, tokensIn }) => ({
+          saw,
+          ms: throughAt === null ? null : Math.round(throughAt - at),
+          tokensIn,
+        })),
+    }),
     counts: () => ({
       ...counted,
+      notSent: [...handOvers.values()].reduce<Partial<Record<Exclude<Came, "sent">, number>>>(
+        (of, { came }) => (came === "sent" ? of : { ...of, [came]: (of[came] ?? 0) + 1 }),
+        {},
+      ),
+      silentSeconds: secondsOf(silentMs + silentNow()),
+      longestSilentSeconds: secondsOf(Math.max(longestSilentMs, silentNow())),
+      ...(refused.length === 0 ? {} : { refused }),
       connectedMs,
       firstSoundMs,
       seconds,

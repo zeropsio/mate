@@ -28,3 +28,25 @@ Copyright (c) 2024 Adam Platkevič (path-bool); Copyright (c) 2015-2025 Brandon 
 MacKenzie IV (gl-matrix)
 
 Both licensed under the MIT License; the full texts ship with each package.
+
+## Doom engine
+
+The game in `public/doom` runs on a WebAssembly build of doomgeneric with Chocolate Doom's music
+player. It is a program of its own: separate files, fetched only once a person starts the game, in a
+sandboxed frame that trades messages with Mate's page.
+
+- Upstream projects: <https://github.com/ozkl/doomgeneric>, <https://github.com/chocolate-doom/chocolate-doom>
+- Built revisions: the ones in `native/doom/VERSION`, by `scripts/build-doom.sh`
+- License: GPL-2.0, its full text in `public/doom/LICENSE.txt`
+- Changed here: `native/doom/engine.patch` (a finer picture, frames drawn between tics)
+- Source of the shipped build: `public/doom/engine-source.bin`, a tar.gz served beside it
+
+## Freedoom
+
+The game's data, `public/doom/freedoom.bin`, is the first episode of Freedoom: Phase 1, cut from
+the release named in `native/doom/VERSION`. It is changed: one door of the first level is a plain
+wall (`native/doom/trim-wad.py`), and the face in the bar below is drawn anew when the game starts.
+
+- Upstream project: <https://freedoom.github.io/>
+- License: BSD-3-Clause, its full text in `public/doom/FREEDOOM-LICENSE.txt`; its authors in
+  `public/doom/FREEDOOM-CREDITS.txt`

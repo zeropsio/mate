@@ -74,10 +74,10 @@ it("WSA-PRESSAWAITSRECORD: A press drawn from the change's Work can be pressed w
   ]).toEqual(["awaits-record", "awaits-record", "not-offered", "hq-away"]);
 });
 
-// witness: packages/client-runtime/src/zerops/work/changePress.ts |       return offered ? SEND : heldAwaited("not-offered", CHANGE_PRESS_WORDS.notOffered); →       return offered ? SEND : { kind: "wait" };
+// witness: packages/client-runtime/src/zerops/work/changePress.ts |         : heldAwaited("not-offered", CHANGE_PRESS_WORDS.notOffered); →         : { kind: "wait" };
 it("WSA-PRESSAWAITED: A press awaiting the record goes the moment the record is read and offers it, and once a read asked after the press has ended it goes or says why, never left waiting; breaks: a press made on a lagging record left on its way for good", () => {
   const awaited = (read: ChangePressRead, offered: boolean, asked?: "answered" | "unanswered") => {
-    const state = changePressAwaited(read, { offered, asked });
+    const state = changePressAwaited(read, { offered, asked, judging: "judged" });
     return state.kind === "held" ? state.cause : state.kind;
   };
   expect([
@@ -91,6 +91,25 @@ it("WSA-PRESSAWAITED: A press awaiting the record goes the moment the record is 
   ]).toEqual(["wait", "send", "wait", "wait", "not-offered", "send", "not-answering"]);
 });
 
+// witness: packages/client-runtime/src/zerops/work/changePress.ts |       if (judging === "judging") return WAIT; →       if (judging === "judging") return heldAwaited("not-offered", CHANGE_PRESS_WORDS.notOffered);
+it("WSA-PRESSJUDGED: A press made while HQ compares the change with a main that just moved waits for that, past the fresh read, and goes once HQ offers it; compared for too long, it says so until HQ offers it; breaks: Accept and merge pressed the second another change merged is dropped, its why gone before anyone reads it, and nothing happens", () => {
+  const awaited = (offered: boolean, judging: "judged" | "judging" | "overdue") => {
+    const state = changePressAwaited(settled, { offered, asked: "answered", judging });
+    return state.kind === "held" ? state.cause : state.kind;
+  };
+  expect([
+    awaited(false, "judging"),
+    awaited(true, "judged"),
+    awaited(false, "judged"),
+    awaited(false, "overdue"),
+  ]).toEqual(["wait", "send", "not-offered", "judging"]);
+  const overdue = { kind: "held", cause: "judging", why: "Still compared" } as const;
+  expect([
+    changePressOutcomeStands(overdue, changePressState(settled, idle), false),
+    changePressOutcomeStands(overdue, changePressState(settled, idle), true),
+  ]).toEqual([true, false]);
+});
+
 // witness: packages/client-runtime/src/zerops/work/changePress.ts |       return { line: outcome.why, failed: false }; →       return { line: outcome.why, failed: true };
 it("WSA-PRESSHELDSAYS: A held press, pressed, says why it did not go, never as a failure; breaks: Accept pressed while HQ's link is away reported as HQ refusing it", () => {
   expect(changePressSaid({ kind: "held", cause: "hq-away", why: "Reconnecting…" })).toEqual({
@@ -100,17 +119,18 @@ it("WSA-PRESSHELDSAYS: A held press, pressed, says why it did not go, never as a
 });
 
 // witness: packages/client-runtime/src/zerops/work/changePress.ts |   return hold.kind === "held"; →   return true;
-it('WSA-PRESSHELDSTANDS: A held press\'s why is said while its hold lasts, and one HQ no longer offers says so until the next press; breaks: "Reconnecting…" left under Accept after HQ came back', () => {
+it('WSA-PRESSHELDSTANDS: A held press\'s why is said while its hold lasts, and one HQ no longer offers until HQ offers the act again; breaks: "Reconnecting…" left under Accept after HQ came back, or "This is no longer offered" left beside a Merge the card offers', () => {
   const away = changePressState(settled, { ...idle, hqAway: true });
   const back = changePressState(settled, idle);
   const said = { kind: "held", cause: "hq-away", why: "Reconnecting…" } as const;
   const gone = { kind: "held", cause: "not-offered", why: "No longer offered" } as const;
   expect([
-    changePressOutcomeStands(said, away),
-    changePressOutcomeStands(said, back),
-    changePressOutcomeStands(gone, back),
-    changePressOutcomeStands({ kind: "moved" }, back),
-  ]).toEqual([true, false, true, true]);
+    changePressOutcomeStands(said, away, true),
+    changePressOutcomeStands(said, back, true),
+    changePressOutcomeStands(gone, back, false),
+    changePressOutcomeStands(gone, back, true),
+    changePressOutcomeStands({ kind: "moved" }, back, true),
+  ]).toEqual([true, false, true, false, true]);
 });
 
 // witness: packages/client-runtime/src/zerops/work/changePress.ts | !read.unavailable && !offered; → !read.unavailable && offered;
@@ -193,7 +213,11 @@ it("WSA-PRESSLISTED: A press acts on the change as the application's detail list
     changePressRecord({ kind: "unavailable", reason: "No answer came in time." }, KIT_CHANGE).kind,
   ).toBe("read");
   expect(
-    changePressAwaited(listed as ChangePressRead, { offered: true, asked: undefined }).kind,
+    changePressAwaited(listed as ChangePressRead, {
+      offered: true,
+      asked: undefined,
+      judging: "judged",
+    }).kind,
   ).toBe("send");
   for (const read of [{ kind: "gone" }, { kind: "refused", reason: "no" }] as const)
     expect(changePressRecord(read, KIT_CHANGE)).toBe(read);

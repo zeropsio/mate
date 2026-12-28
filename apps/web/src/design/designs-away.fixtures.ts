@@ -47,8 +47,10 @@ const baseline = (scope: Baseline["scope"], rows: ReadonlyArray<Row>): Baseline 
   rows,
 });
 
-/** One answer of HQ's Git browser on the project's setup repository, as its adapter commits it. */
-const browsed = <R extends GitBrowseRead>(
+/** One answer of HQ's Git browser on a project's setup repository, as its adapter commits it. */
+export const browsedIn = <R extends GitBrowseRead>(
+  orgId: string,
+  appId: string,
   read: R,
   params: GitBrowseKey<R>["params"],
   value: GitBrowseValue<R>,
@@ -66,13 +68,30 @@ const browsed = <R extends GitBrowseRead>(
   ]);
 };
 
+const browsed = <R extends GitBrowseRead>(
+  read: R,
+  params: GitBrowseKey<R>["params"],
+  value: GitBrowseValue<R>,
+): Baseline => browsedIn(orgId, appId, read, params, value);
+
 const sha = (digit: string) => digit.repeat(40);
 const CHECKOUT_SHA = sha("c");
 const MAIN_SHA = sha("a");
 const savedAt = "2026-12-24T08:12:00Z";
 
-/** A design's files as HQ's tree and blob reads answer them. */
-const designReads = (name: string, commit: string, files: ReadonlyMap<string, DesignText>) => {
+/** A design's files as HQ's tree and blob reads of a project's setup repository answer them. */
+export const designReadsIn = (
+  orgId: string,
+  appId: string,
+  name: string,
+  commit: string,
+  files: ReadonlyMap<string, DesignText>,
+): ReadonlyArray<Baseline> => {
+  const browsed = <R extends GitBrowseRead>(
+    read: R,
+    params: GitBrowseKey<R>["params"],
+    value: GitBrowseValue<R>,
+  ): Baseline => browsedIn(orgId, appId, read, params, value);
   const folder = `design/${name}`;
   const entries = (under: string) =>
     [...files.keys()].flatMap((file) => {
@@ -181,8 +200,8 @@ const HQ_READS: ReadonlyArray<Baseline> = [
       truncated: false,
     },
   ),
-  ...designReads("checkout", CHECKOUT_SHA, CHECKOUT_FILES),
-  ...designReads("pricing", MAIN_SHA, PRICING_FILES),
+  ...designReadsIn(orgId, appId, "checkout", CHECKOUT_SHA, CHECKOUT_FILES),
+  ...designReadsIn(orgId, appId, "pricing", MAIN_SHA, PRICING_FILES),
 ];
 
 const ACCOUNT_COMMITS: ReadonlyArray<Commit> = [

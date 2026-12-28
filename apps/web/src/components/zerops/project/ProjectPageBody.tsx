@@ -54,6 +54,7 @@ import { OpensRow } from "../place/OpensRow";
 import { automatedMatesLine, linesProductionFirst, productionFirst } from "./projectPage.logic";
 import { LiveSays, NextReleaseSays, type LiveRelease } from "./PlaceSays";
 import { SetupCard } from "./SetupCard";
+import { ProjectDesigns } from "./ProjectDesigns";
 import { StageFollowSays, StageUpdate } from "./StageFollow";
 import { stageRowOf, type StageRowFacts } from "~/zerops/stage.logic";
 import type { ProjectChange } from "~/zerops/useEnvironmentCreation";
@@ -240,6 +241,7 @@ export function ProjectPageBody<T>({
         onAddMate={onAddMate}
         props={props}
       />
+      <ProjectDesigns groupId={entry.group.groupId} onAddMate={onAddMate} />
       <SetupCard>
         {setup.rows({
           access: () => {

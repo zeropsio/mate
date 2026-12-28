@@ -46,6 +46,18 @@ function openWithPanel(panel: unknown) {
   return useRightPanelStore.getState().byThreadKey[threadKey];
 }
 
+// witness: apps/web/src/rightPanelStore.ts | kind: "browser", copy } → kind: "browser" }
+it("RP-BROWSERON: Opened on a change with no address yet, the conversation's one browser tab stands on that change and not on the page it showed before; breaks: an older page is taken for the version just asked for", () => {
+  const before = { id: "browser", kind: "browser", url: "https://old.example/" };
+  openWithPanel({ isOpen: false, activeSurfaceId: null, surfaces: [git, before] });
+  useRightPanelStore.getState().openBrowserOn(ref, { number: 7 });
+  expect(useRightPanelStore.getState().byThreadKey[threadKey]).toEqual({
+    isOpen: true,
+    activeSurfaceId: "browser",
+    surfaces: [git, { id: "browser", kind: "browser", copy: { number: 7 } }],
+  });
+});
+
 // witness: apps/web/src/zerops/openInMatePanel.tsx | useRightPanelStore.getState().openSite(conversation, url); → useRightPanelStore.getState().open(conversation, "browser");
 it("RP11: Opening a site focuses the conversation's one browser tab at that address, and opening another site shows it in the same tab.", () => {
   const draft = "https://draft-copy.example/";

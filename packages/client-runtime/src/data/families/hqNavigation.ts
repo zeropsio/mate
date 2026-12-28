@@ -3,7 +3,8 @@
  * own record with the reader's Mates in no application (`hqOrganization`), how its HQ stands (`hqStatus`, apart: it ticks), its applications (`hqApp`), each one's structure (`hqStructure`), its open changes with the reader's asks (`hqAppChanges`), its release offer, Put live verdict and problems (`hqAppReleases`), its environments and rollouts (`hqAppDeploys`) and its Board revision and task intake (`hqAppBoard`), where HQ places each project and what
  * it computed of the reader for it (`placement`), a Mate's work inventory (`mateInventory`: it moves
  * while the Mate works) and its other parts the reader may see (`mateParts`: who signs it in, what
- * runs for it), both on its `mate:<projectId>` apart from its placement, and its open births in
+ * runs for it), both on its `mate:<projectId>` apart from its placement, an application's designs
+ * touched last (`hqAppDesigns`), and its open births in
  * no application (`hqBirth`). HQ names people by Zerops user id. One delivery commits the scope's
  * records of every family together. A record leaves only by HQ's explicit removal, with its reason; nothing is inferred
  * from a record missing.
@@ -18,6 +19,7 @@ import {
   HqNavigationAppWaits,
   HqNavigationOrgWaits,
   HqNavigationAppTasks,
+  HqNavigationAppDesigns,
   HqNavigationChange,
   HqNavigationPlace,
   HqNavigationStructure,
@@ -108,6 +110,8 @@ const AppDeploys = navigationRecord({
 });
 /** An application's Board revision and task intake (`tasks:<appId>`). */
 const AppTasks = navigationRecord(HqNavigationAppTasks.fields);
+/** An application's designs touched last (`designs:<appId>`). */
+const AppDesigns = navigationRecord(HqNavigationAppDesigns.fields);
 // So do the changes (`readEach`): one whose core HQ kept in an older shape never takes the
 // application's others away, and one section of a change this build cannot read never takes the
 // change away.
@@ -200,6 +204,8 @@ export type HqAppWaitsValue = typeof AppWaits.Type;
 export type HqOrgWaitsValue = typeof OrgWaits.Type;
 /** An application's Board revision and task intake, as its `tasks:<appId>` carries them. */
 export type HqAppBoardValue = typeof AppTasks.Type;
+/** An application's designs touched last and how many it holds, as its `designs:<appId>` carries them. */
+export type HqAppDesignsValue = typeof AppDesigns.Type;
 export type PlacementValue = typeof Project.Type;
 /**
  * A Mate's work inventory as its `mate:<projectId>` carries it (`HqMateParts.inventoryWork`), held
@@ -233,6 +239,7 @@ declare module "../model.ts" {
     readonly hqOrgWaits: HqOrgWaitsValue;
     readonly hqAppDeploys: HqAppDeploysValue;
     readonly hqAppBoard: HqAppBoardValue;
+    readonly hqAppDesigns: HqAppDesignsValue;
     readonly placement: PlacementValue;
     readonly mateInventory: MateInventoryValue;
     readonly mateParts: MatePartsValue;
@@ -245,6 +252,7 @@ const decodeStatus = Schema.decodeUnknownOption(HqNavigationStatus);
 const decodeApp = Schema.decodeUnknownOption(App);
 const decodeAppDeploysRecord = Schema.decodeUnknownOption(AppDeploys);
 const decodeAppTasks = Schema.decodeUnknownOption(AppTasks);
+const decodeAppDesigns = Schema.decodeUnknownOption(AppDesigns);
 const changeName = (change: { readonly number: number }) => String(change.number);
 const readChanges = readEach(HqNavigationChange.from.fields, {
   finish: withoutUnknownStandingOffers,
@@ -435,6 +443,17 @@ export const hqAppBoardFamily: FamilySpec<"hqAppBoard"> = {
     scope: "navigation",
     ...prefixed("tasks"),
     decode: (raw) => Option.getOrNull(decodeAppTasks(raw)),
+  },
+};
+
+export const hqAppDesignsFamily: FamilySpec<"hqAppDesigns"> = {
+  family: "hqAppDesigns",
+  authority: "hq",
+  scope: navigation("hq-app-designs"),
+  hq: {
+    scope: "navigation",
+    ...prefixed("designs"),
+    decode: (raw) => Option.getOrNull(decodeAppDesigns(raw)),
   },
 };
 
@@ -638,6 +657,7 @@ export const hqAppWaitsScope = (orgId: string): ScopeKey => scopeOf(hqAppWaitsFa
 export const hqOrgWaitsScope = (orgId: string): ScopeKey => scopeOf(hqOrgWaitsFamily, orgId);
 export const hqAppDeploysScope = (orgId: string): ScopeKey => scopeOf(hqAppDeploysFamily, orgId);
 export const hqAppBoardScope = (orgId: string): ScopeKey => scopeOf(hqAppBoardFamily, orgId);
+export const hqAppDesignsScope = (orgId: string): ScopeKey => scopeOf(hqAppDesignsFamily, orgId);
 export const placementsScope = (orgId: string): ScopeKey => scopeOf(placementFamily, orgId);
 export const hqBirthsScope = (orgId: string): ScopeKey => scopeOf(hqBirthFamily, orgId);
 export const matePartsScope = (orgId: string): ScopeKey => scopeOf(matePartsFamily, orgId);

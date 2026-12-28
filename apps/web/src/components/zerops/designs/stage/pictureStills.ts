@@ -38,6 +38,8 @@ export function pictureStills(
       width: bitmap.width,
       bitmap,
       page: { width, height: (width * bitmap.height) / bitmap.width },
+      // A picture decoded whole: nothing of it is still to come.
+      settled: true,
     });
     for (const tell of told) tell(screen);
   };

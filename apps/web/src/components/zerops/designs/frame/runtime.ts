@@ -8,6 +8,7 @@
  *
  * `frameRuntime` is sent as its own source text: it must reference nothing outside itself.
  */
+import { deviceHeight } from "@t3tools/shared/design/format";
 import { heardWords } from "./heardWords";
 import * as pictures from "./pictures";
 import { FRAME_PROTOCOL } from "./protocol";
@@ -111,6 +112,7 @@ function frameRuntime(
   picturesFirst: typeof pictures.picturesFirst,
   classLook: typeof pictures.classLook,
   heardOver: typeof heardWords,
+  deviceHeightOf: typeof deviceHeight,
 ) {
   const own = document.currentScript;
   // Every message says which version of the screen's text the page was when it was sent.
@@ -167,6 +169,9 @@ function frameRuntime(
     ":where([data-mate-editing],[data-mate-editing] *){overflow-wrap:inherit}" +
     // A page loaded before its fonts are in shows its ground only, never its words in another face.
     "html[data-mate-fonts-wait] body *{visibility:hidden!important}" +
+    // The page shows whole, never scrolled: no scrollbar takes its width where the system draws
+    // one, so a frame a screen tall (one taking pictures) lays words out as one as tall as the page.
+    ":root{scrollbar-width:none!important}" +
     // A component's empty places, shown as spots while one is dragged or its instance selected.
     // Tailwind's base hides `[hidden]` with a layered `!important` no rule here outranks: a shown
     // spot loses its `hidden` instead (`showPlaces`).
@@ -249,13 +254,33 @@ function frameRuntime(
     return elementsOf(node).filter((element) => !element.parentElement?.closest(selector));
   };
 
+  // A picture cropped in place is scaled round a point and clipped back to its own box: it is
+  // seen in that box, so it is measured as laid out, never at its scaled extent.
+  const seenRect = (element: Element) => {
+    const rect = element.getBoundingClientRect();
+    const style = getComputedStyle(element);
+    const scale = Number.parseFloat(style.scale);
+    if (!(scale > 0) || scale === 1 || !style.clipPath.startsWith("inset(")) return rect;
+    const [x = 0, y = 0] = style.transformOrigin.split(" ").map(Number.parseFloat);
+    const left = rect.left - x * (1 - scale);
+    const top = rect.top - y * (1 - scale);
+    return {
+      left,
+      top,
+      right: left + rect.width / scale,
+      bottom: top + rect.height / scale,
+      width: rect.width / scale,
+      height: rect.height / scale,
+    };
+  };
+
   const boxOf = (elements: Element[]) => {
     let left = Infinity;
     let top = Infinity;
     let right = -Infinity;
     let bottom = -Infinity;
     for (const element of elements) {
-      const rect = element.getBoundingClientRect();
+      const rect = seenRect(element);
       if (rect.width === 0 && rect.height === 0 && element.getClientRects().length === 0) continue;
       left = Math.min(left, rect.left);
       top = Math.min(top, rect.top);
@@ -294,24 +319,143 @@ function frameRuntime(
     return { angle, width, height };
   };
 
-  /** How tall the page is as laid out now, as `measure` says it. */
-  const laidHeight = () =>
-    Math.ceil(
+  // ── The device's height ────────────────────────────────────────────────────────────────────
+  // A page is laid out as on its device: what it sizes by the viewport's height (`100vh`,
+  // `min-h-screen`, `h-screen`, a root's `h-full`) takes the device's height, or the one the page
+  // names, never the height of the box it stands in on the canvas. Else a page at least a screen
+  // tall fills whatever box it stands in and says that box is what it holds: it could never
+  // stand shorter, and a section a screen tall would grow with its box. Each such rule, and each
+  // element's own style, is said again in a style of the runtime's own, the viewport's height
+  // read as the device's. A media query on the viewport's height still reads the box's.
+  const VIEWPORT_HEIGHT = /(-?(?:\d+\.?\d*|\.\d+))(?:d|s|l)?vh\b/giu;
+  /** The root's percentages of height are of the viewport's. */
+  const ROOT_PERCENT = /(-?(?:\d+\.?\d*|\.\d+))%/gu;
+  const ROOT_SIZES = new Set(["height", "min-height", "max-height"]);
+  const ofDevice = (_: string, amount: string) => `calc(${amount} * var(--mate-device-vh))`;
+  /** Read first, whole: a sheet's rules are thousands, and few size by the viewport. */
+  const SIZED_BY_VIEWPORT = /\d(?:d|s|l)?vh\b/iu;
+  const SIZED_BY_PERCENT = /(?:^|[\s;])(?:min-|max-)?height:[^;]*%/u;
+  /** A rule's declarations said at the device's height; `selector`, a top rule's, may be the root's. */
+  const deviceDeclarations = (style: CSSStyleDeclaration, selector?: string) => {
+    const all = style.cssText;
+    let root = false;
+    if (selector !== undefined && SIZED_BY_PERCENT.test(all))
+      try {
+        root = document.documentElement.matches(selector);
+      } catch {
+        // A selector only its nesting reads.
+      }
+    if (!root && !SIZED_BY_VIEWPORT.test(all)) return "";
+    let text = "";
+    for (let at = 0; at < style.length; at += 1) {
+      const name = style.item(at);
+      const value = style.getPropertyValue(name);
+      let sized = value.replace(VIEWPORT_HEIGHT, ofDevice);
+      if (root && ROOT_SIZES.has(name)) sized = sized.replace(ROOT_PERCENT, ofDevice);
+      if (sized !== value) text += `${name}:${sized} !important;`;
+    }
+    return text;
+  };
+  const deviceRuleOf = (rule: CSSRule, top: boolean): string => {
+    if (rule instanceof CSSStyleRule) {
+      const own = deviceDeclarations(rule.style, top ? rule.selectorText : undefined);
+      const inner =
+        rule.cssRules.length === 0
+          ? ""
+          : Array.from(rule.cssRules, (child) => deviceRuleOf(child, false)).join("");
+      return own === "" && inner === "" ? "" : `${rule.selectorText}{${own}${inner}}`;
+    }
+    // Declarations nested in a rule's condition (`md:min-h-screen`).
+    if (rule.constructor.name === "CSSNestedDeclarations")
+      return deviceDeclarations((rule as CSSRule & { style: CSSStyleDeclaration }).style);
+    if (
+      !(rule instanceof CSSMediaRule) &&
+      !(rule instanceof CSSSupportsRule) &&
+      !(rule instanceof CSSLayerBlockRule)
+    )
+      return "";
+    const inner = Array.from(rule.cssRules, (child) => deviceRuleOf(child, top)).join("");
+    if (inner === "") return "";
+    // Said outside its layer: the page's last word either way.
+    if (rule instanceof CSSLayerBlockRule) return inner;
+    return rule instanceof CSSMediaRule
+      ? `@media ${rule.media.mediaText}{${inner}}`
+      : `@supports ${rule.conditionText}{${inner}}`;
+  };
+  /** Each sheet's rules said at the device's height, by the count of rules they were read at. */
+  const deviceRules = new WeakMap<
+    CSSStyleSheet,
+    { readonly count: number; readonly text: string }
+  >();
+  const deviceStyle = document.createElement("style");
+  deviceStyle.setAttribute("data-mate-device", "");
+  let deviceText = "";
+  /** Lays the page out at its device's height, as its rules stand now. */
+  const deviceSized = () => {
+    if (innerWidth < 1) return;
+    const named = /\bheight\s*=\s*(\d+)/u.exec(
+      document.querySelector('meta[name="viewport"]')?.getAttribute("content") ?? "",
+    );
+    let rules = "";
+    for (const sheet of Array.from(document.styleSheets)) {
+      if (sheet.ownerNode === deviceStyle) continue;
+      let list: CSSRuleList;
+      try {
+        list = sheet.cssRules;
+      } catch {
+        // Another site's sheet: its faces, never its sizes.
+        continue;
+      }
+      let said = deviceRules.get(sheet);
+      if (said?.count !== list.length) {
+        // A sheet whose text sizes nothing by the viewport's height is not walked at all.
+        const source =
+          sheet.ownerNode instanceof HTMLStyleElement ? sheet.ownerNode.textContent : null;
+        const sizes =
+          source === null || SIZED_BY_VIEWPORT.test(source) || /height\s*:[^;}]*%/u.test(source);
+        said = {
+          count: list.length,
+          text: sizes ? Array.from(list, (rule) => deviceRuleOf(rule, true)).join("") : "",
+        };
+        deviceRules.set(sheet, said);
+      }
+      rules += said.text;
+    }
+    // An element's own style, by its whole text: the page's elements are left as they are.
+    for (const element of Array.from(document.body?.querySelectorAll('[style*="vh" i]') ?? [])) {
+      if (!(element instanceof HTMLElement)) continue;
+      const own = deviceDeclarations(element.style);
+      if (own !== "")
+        rules += `[style="${CSS.escape(element.getAttribute("style") ?? "")}"]{${own}}`;
+    }
+    const height = named ? Number(named[1]) : deviceHeightOf(innerWidth);
+    const text = rules === "" ? "" : `:root{--mate-device-vh:${height / 100}px}${rules}`;
+    if (text !== deviceText) {
+      deviceText = text;
+      deviceStyle.textContent = text;
+    }
+    if (text !== "" && !deviceStyle.isConnected) document.head.append(deviceStyle);
+  };
+
+  /**
+   * How tall the page is as laid out now, at its device's height: the root's own box holds the
+   * margins its last child lets through the body; the body's scroll height what overflows it.
+   */
+  const laidHeight = () => {
+    deviceSized();
+    return Math.ceil(
       Math.max(
         document.body?.scrollHeight ?? 0,
         document.documentElement.getBoundingClientRect().height,
       ),
     );
+  };
 
   const measure = () => {
     boxesQueued = false;
     const body = document.body;
     if (!body) return;
-    // The root's own box holds the margins its last child lets through the body; the body's
-    // scroll height holds what overflows it.
-    const height = Math.ceil(
-      Math.max(body.scrollHeight, document.documentElement.getBoundingClientRect().height),
-    );
+    const height = laidHeight();
     if (height !== lastHeight) {
       lastHeight = height;
       post({ kind: "height", height });
@@ -677,6 +821,15 @@ function frameRuntime(
   const FONTS_WAIT_MS = 3000;
   /** An `@import` statement, quoted or `url(…)`, with its media and layers (as compose has it). */
   const IMPORT = /@import\s+(?:url\(\s*(?:"[^"]*"|'[^']*'|[^)]*)\s*\)|"[^"]*"|'[^']*')[^;]*;/gu;
+  /**
+   * A page's imports as the styles they stand in: each `@import` its own, and the sheets the app
+   * read and wrote in their place (`pageBytes`), their faces among them, together in one.
+   */
+  const importsOf = (imports: string) => {
+    const statements = imports.match(IMPORT) ?? [];
+    const written = imports.replace(IMPORT, "").trim();
+    return written === "" ? statements : [...statements, written];
+  };
   /** Each import statement the page stands on, and the style it stands in. */
   const importStyles = new Map<string, HTMLStyleElement>();
   /** Each face the theme declares itself, by its descriptors, as held in the font set. */
@@ -754,11 +907,57 @@ function frameRuntime(
         face.status !== "loaded" && face.status !== "error" && covers(face.unicodeRange, letters),
     );
 
+  /**
+   * Whether every face the page's words are set in is in. A face not yet asked for is not in
+   * (the font set says it has nothing loading then), nor one asked for and on its way.
+   */
+  const wordsFacesIn = () => {
+    const body = document.body;
+    if (!body) return true;
+    const fonts = new Map<string, Set<string>>();
+    const seen = new Map<Element, string>();
+    const words = document.createTreeWalker(body, NodeFilter.SHOW_TEXT);
+    for (let node = words.nextNode(); node; node = words.nextNode()) {
+      const parent = node.parentElement;
+      const text = node.nodeValue?.trim();
+      if (!parent || !text || /^(SCRIPT|STYLE|NOSCRIPT)$/u.test(parent.tagName)) continue;
+      let font = seen.get(parent);
+      if (font === undefined) {
+        const style = getComputedStyle(parent);
+        font = `${style.fontStyle} ${style.fontWeight} 16px ${style.fontFamily}`;
+        seen.set(parent, font);
+      }
+      let letters = fonts.get(font);
+      if (!letters) fonts.set(font, (letters = new Set()));
+      for (const letter of text) letters.add(letter);
+    }
+    for (const [font, letters] of fonts) {
+      try {
+        if (!document.fonts.check(font, [...letters].join(""))) return false;
+      } catch {
+        // A font the set cannot read is no face of the page's.
+      }
+    }
+    return true;
+  };
+
   const within = (work: Promise<unknown>) =>
     Promise.race([work, new Promise((done) => setTimeout(done, FONTS_WAIT_MS))]);
 
+  /**
+   * Styles whose imports are asked for and not come yet: a page drawn while one of them stands
+   * stands on faces still to come. One taken away before they came (the page moved on) never
+   * says so, and holds nothing up.
+   */
+  const importsComing = new Set<HTMLStyleElement>();
   /** When a style's imports have come (or failed). */
-  const importsIn = (style: HTMLStyleElement) =>
+  const importsIn = (style: HTMLStyleElement) => {
+    importsComing.add(style);
+    const come = importsCome(style);
+    void come.then(() => importsComing.delete(style));
+    return come;
+  };
+  const importsCome = (style: HTMLStyleElement) =>
     new Promise((done) => {
       let rules: CSSRule[] = [];
       try {
@@ -790,7 +989,7 @@ function frameRuntime(
     if (!tailwind || (styles === fontsStyles && imports === fontsImports)) return null;
     fontsStyles = styles;
     fontsImports = imports;
-    const statements = imports.match(IMPORT) ?? [];
+    const statements = importsOf(imports);
     const faces = facesIn(styles);
     const key = `${imports}\u0000${[...faces.keys()].join("\n")}`;
     if (key === fontsKey) return null;
@@ -843,17 +1042,12 @@ function frameRuntime(
   /** The fonts of the page it loaded with, taken as the runtime's own; its words wait for them. */
   const adoptFonts = () => {
     const tailwind = tailwindStyle();
-    const first = Array.from(document.head.querySelectorAll("style:not([type])")).find(
-      (element): element is HTMLStyleElement =>
-        element instanceof HTMLStyleElement &&
-        (element.textContent ?? "").trimStart().startsWith("@import") &&
-        element.nextElementSibling === tailwind,
-    );
+    // The style compose marked as the page's imports and the sheets read in their place.
+    const first = document.head.querySelector<HTMLStyleElement>("style[data-mate-imports]");
     const imports = first?.textContent ?? "";
     const imported: Promise<unknown>[] = [];
     if (first) {
-      first.setAttribute("data-mate-imports", "");
-      for (const statement of imports.match(IMPORT) ?? []) importStyles.set(statement, first);
+      for (const statement of importsOf(imports)) importStyles.set(statement, first);
       imported.push(importsIn(first));
     }
     const letters = () => (document.body ? lettersOf(document.body) : new Set<number>());
@@ -1029,6 +1223,9 @@ function frameRuntime(
     if (!fontsComing) leaveFonts();
     markMissing();
     if (editing && (!editing.element.isConnected || editing.drawn?.isConnected === false)) {
+      // The field's element went with this page: the field is over, and said so, as a field left
+      // is (what was typed is kept): the canvas takes the keys back.
+      sayTyped("left");
       if (editing.drawn) editing.element.remove();
       editing = null;
     }
@@ -3042,7 +3239,11 @@ function frameRuntime(
     // What stands: its fonts in, its words shown, a change's easing ended. What moves for ever
     // (a loop, a shader) is drawn as it is at that moment.
     await until(() => !root.hasAttribute("data-mate-fonts-wait"), STILL_WAIT_MS);
-    await document.fonts.ready;
+    // A face that never answers holds no picture up: one taken without it stands for now.
+    await Promise.race([
+      document.fonts.ready,
+      new Promise((done) => setTimeout(done, STILL_WAIT_MS)),
+    ]);
     const easing = document
       .getAnimations()
       .filter((animation) => {
@@ -3058,9 +3259,15 @@ function frameRuntime(
     // What it holds, as `measure` says it. A frame not yet as tall (an unseen one, before the
     // canvas knew the height) is drawn whole all the same, the copy as tall as what it holds:
     // the page is never laid out a second time at a new height for its picture.
-    const holds = Math.ceil(
-      Math.max(document.body?.scrollHeight ?? 0, root.getBoundingClientRect().height),
-    );
+    const holds = laidHeight();
+    // Taken with every face its words are set in and every picture it shows in: only such a
+    // picture, and the height it holds then, is the page's to keep. One taken sooner may stand
+    // for now.
+    const settled =
+      !Array.from(importsComing).some((style) => style.isConnected) &&
+      !root.hasAttribute("data-mate-fonts-wait") &&
+      wordsFacesIn() &&
+      Array.from(document.images).every((image) => image.complete);
     // A screen that names its height stands exactly that tall, what it holds cut there.
     const named = /\bheight\s*=\s*\d/u.test(
       document.querySelector('meta[name="viewport"]')?.getAttribute("content") ?? "",
@@ -3143,6 +3350,7 @@ function frameRuntime(
         holds: number;
         version: number;
         whole: boolean;
+        settled: boolean;
       } | null>((resolve) => {
         const limit = setTimeout(() => resolve(null), STILL_WAIT_MS);
         canvas.onpaint = () => {
@@ -3167,7 +3375,7 @@ function frameRuntime(
             return resolve(null);
           }
           createImageBitmap(canvas).then(
-            (bitmap) => resolve({ bitmap, page, holds, version: shown, whole }),
+            (bitmap) => resolve({ bitmap, page, holds, version: shown, whole, settled }),
             () => resolve(null),
           );
         };
@@ -3205,6 +3413,7 @@ function frameRuntime(
         page: drawn?.page ?? null,
         holds: drawn?.holds ?? null,
         whole: drawn?.whole ?? true,
+        settled: drawn?.settled ?? false,
       };
       window.parent.postMessage({ protocol, message }, "*", drawn ? [drawn.bitmap] : []);
     });
@@ -3454,7 +3663,11 @@ function frameRuntime(
   if (drawsItself) stillRoot();
   setTimeout(groundPage, 0);
   window.addEventListener("load", groundPage);
-  const observer = new ResizeObserver(() => queueMeasure());
+  // Before the change is painted: a rule a change brought sizes by the device at once.
+  const observer = new ResizeObserver(() => {
+    deviceSized();
+    queueMeasure();
+  });
   // What is outlined measures again when it alone changes size (shorter words in a block of its own
   // width), not only when the page does.
   const watchedSize = new ResizeObserver(() => queueMeasure());
@@ -3535,10 +3748,12 @@ function frameRuntime(
     if (asked === movesAsked) post({ kind: "moves", moves: said || drawn });
   };
   const whole = async () => {
-    // Laid out first, so every face the words ask for is asked for.
+    // Laid out first, at its device's height, so every face the words ask for is asked for.
+    deviceSized();
     void document.body?.offsetHeight;
-    await document.fonts.ready;
-    // Its fonts in, it is as tall as it will stand unless a picture without a size changes it.
+    await within(document.fonts.ready);
+    // Its fonts in (or long in coming), it is as tall as it will stand unless a picture without
+    // a size changes it.
     post({ kind: "laid", height: laidHeight() });
     const grounds = new Set<string>();
     for (const element of document.querySelectorAll("*"))
@@ -3556,9 +3771,11 @@ function frameRuntime(
     post({ kind: "whole" });
     void tellMoves();
   };
-  if (document.readyState === "complete") void whole();
-  else window.addEventListener("load", () => void whole(), { once: true });
+  // From the page parsed, not loaded: a face or a picture slow to come holds the load event back,
+  // and the page's height waits for neither longer than `within`.
+  if (document.readyState !== "loading") void whole();
+  else document.addEventListener("DOMContentLoaded", () => void whole(), { once: true });
 }
 
 /** The runtime as a page's script. */
-export const FRAME_RUNTIME = `(${frameRuntime.toString()})(${JSON.stringify(FRAME_PROTOCOL)}, ${JSON.stringify(LOOK_PROPERTIES)}, ${pictures.picturesFirst.toString()}, ${pictures.classLook.toString()}, ${heardWords.toString()});`;
+export const FRAME_RUNTIME = `(${frameRuntime.toString()})(${JSON.stringify(FRAME_PROTOCOL)}, ${JSON.stringify(LOOK_PROPERTIES)}, ${pictures.picturesFirst.toString()}, ${pictures.classLook.toString()}, ${heardWords.toString()}, ${deviceHeight.toString()});`;

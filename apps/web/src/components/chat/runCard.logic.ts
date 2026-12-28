@@ -544,6 +544,32 @@ export function footTop(scroll: RunScrollPosition): number {
   return Math.max(0, scroll.scrollHeight - scroll.clientHeight);
 }
 
+/** The air a row brought into view keeps from the edges: past their fade. */
+const SHOWN_AIR_PX = 20;
+
+/**
+ * Where a scroll stands to show a row the person opened: where it is while the row is in view, else
+ * the least move that brings its end in, and never so far that its first line leaves.
+ */
+export function shownTop({
+  top,
+  bottom,
+  scrollTop,
+  viewHeight,
+  foot,
+}: {
+  readonly top: number;
+  readonly bottom: number;
+  readonly scrollTop: number;
+  /** The height it shows, or eases to. */
+  readonly viewHeight: number;
+  /** The furthest it goes. */
+  readonly foot: number;
+}): number {
+  const ends = Math.max(scrollTop, bottom + SHOWN_AIR_PX - viewHeight);
+  return Math.max(0, Math.min(ends, top - SHOWN_AIR_PX, Math.max(foot, scrollTop)));
+}
+
 /** The edges lines are cut past: a fade says so there, and only there. */
 export function cutEdges(scroll: RunScrollPosition): {
   readonly above: boolean;
@@ -1488,7 +1514,8 @@ export function failureStanding(status: RunStatus | null): FailureStanding {
 /**
  * The failures that stand quiet (K9). While its run is at work, every failure of it stands quiet,
  * its mark saying it failed and no red: the Mate is on it, and a refusal it reads and acts on is
- * no alarm for the person. Once the run is over red always means still broken, so a failure turns
+ * no alarm for the person; so does every notice of its agent's (an error it goes on past, a
+ * warning). Once the run is over red always means still broken, so a failure turns
  * quiet once a later step undid it: a command or a call that failed and passed when the Mate ran it
  * again — the same command, or the same words — a platform operation that failed and then went
  * through on the same service, and a dev server found down and then found running. And once its
@@ -1512,6 +1539,8 @@ export function recoveredFailures(
   if (standing === "working")
     return new Set(
       items.flatMap((item) =>
+        item.kind === "error" ||
+        item.kind === "warning" ||
         (item.kind === "step" && item.step.state === "failed") ||
         (item.kind === "operation" && item.operation.phase === "failed") ||
         (item.kind === "strip" && item.strip.failures > 0) ||
@@ -1525,6 +1554,10 @@ export function recoveredFailures(
   const passedLater = new Set<string>();
   for (let index = items.length - 1; index >= 0; index -= 1) {
     const item = items[index]!;
+    if (item.kind === "error" || item.kind === "warning") {
+      if (endedWell) undone.add(item.key);
+      continue;
+    }
     // A background job reporting in that it failed, in a run that ended well.
     if (item.kind === "task") {
       if (endedWell && jobFailed(item)) undone.add(item.key);

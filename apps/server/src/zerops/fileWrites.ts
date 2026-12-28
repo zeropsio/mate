@@ -213,6 +213,7 @@ function toolWrites(name: string, input: CallRecordInput): RawWrite[] {
 }
 
 function rawWrites(record: CallRecord): RawWrite[] {
+  if ("printed" in record) return [];
   if ("item" in record) return codexWrites(record.item.changes);
   if ("content" in record) return acpWrites(record.content, record.rawInput);
   return toolWrites(record.toolName, record.input);

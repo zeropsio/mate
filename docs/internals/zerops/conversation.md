@@ -102,9 +102,11 @@ where a test sentence names that row, and updates the row in the same commit.
   what it acts on is still read (the change's HQ record, or that record lagging behind the Work that
   draws the press; a release's candidate review or plan), the press stands enabled, shows on its way
   at once and goes the moment that is read, if it is still offered; otherwise its outcome says why.
+  While HQ compares the change with a main that just moved it offers no Accept or Merge: a press
+  made then waits for that and goes, or says it is still being compared.
   Held for any other reason (HQ away, no account connection yet, not offered, the release's gate),
   it is drawn held and says nothing until pressed; pressed, it says why, for as long as the hold
-  lasts. Only a press already on its way stands disabled, and a second release is never sent while
+  lasts, or until HQ offers the act again. Only a press already on its way stands disabled, and a second release is never sent while
   one is. The record read again as the change moves holds nothing: the press is pinned to the
   revision it was made on, and HQ refuses one the change moved under. Every press has one visible
   outcome: on its way, done, refused with HQ's reason, unconfirmed, or why it did not go. A press
@@ -114,8 +116,8 @@ where a test sentence names that row, and updates the row in the same commit.
   drawn held while what they act on was read; a request that went through read "HQ could not
   complete the request."; "Reconnecting to HQ…" flashed under the steps, pushing them down, each
   time the record was read again. _Held by:_ WSA-PRESSREADY, WSA-PRESSONITSWAY, WSA-PRESSASKAGAIN,
-  WSA-PRESSSETTLING, WSA-PRESSAWAITSRECORD, WSA-PRESSAWAITED, WSA-PRESSHELDSAYS,
-  WSA-PRESSHELDSTANDS, WSA-PRESSSAID, CDS-RELEASE-WAITS, CDS-RELEASE-ONCE
+  WSA-PRESSSETTLING, WSA-PRESSAWAITSRECORD, WSA-PRESSAWAITED, WSA-PRESSJUDGED, WSA-PRESSHELDSAYS,
+  WSA-PRESSHELDSTANDS, WSA-PRESSSAID, PJ-CHANGENEWER, CDS-RELEASE-WAITS, CDS-RELEASE-ONCE
 - Whether a release is on its way, on the change card, the Board, the project page and the release
   sheet, is HQ's word alone: its release offer's and Work's `inFlight` and its production rollout.
   The web keeps no copy of it from its own request's receipt, nor infers it from what production's

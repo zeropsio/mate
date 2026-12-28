@@ -1,6 +1,8 @@
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { afterEach, expect, it } from "vite-plus/test";
 
+import { BROWSER_CLOCK } from "./callClock";
+import { handClock } from "./callClock.testing";
 import type { CallEvent, CallNews } from "./callEngine";
 import { startCall, useCallStore } from "./callSession";
 import { NOT_BEGUN, type WorkNow } from "./callWork";
@@ -15,34 +17,40 @@ Object.assign(globalThis, {
 });
 
 /** A call whose opening reads the conversation once, as its line does. */
-function called(read: WorkNow | null) {
+function called(read: WorkNow | null, clock = BROWSER_CLOCK) {
   const told: CallNews[] = [];
+  const shares: boolean[] = [];
   const line: { hears: (event: CallEvent) => void } = { hears: () => undefined };
-  startCall({
-    place: {
-      threadRef: { environmentId: EnvironmentId.make("e"), threadId: ThreadId.make("t") },
-      mateName: "Nova",
-      tint: "sky" as never,
-      shape: "round" as never,
-      projectName: null,
+  startCall(
+    {
+      place: {
+        threadRef: { environmentId: EnvironmentId.make("e"), threadId: ThreadId.make("t") },
+        mateName: "Nova",
+        tint: "sky" as never,
+        shape: "round" as never,
+        projectName: null,
+      },
+      from: null,
+      czech: false,
+      box: {} as never,
+      panel: { show: () => ({ shown: false, why: "nothing to show here" }) },
+      conversation: () => (read === null ? null : { now: () => read, unseenSince: () => null }),
+      connect: (hears, _hands, _czech, conversation) => {
+        line.hears = hears;
+        conversation()?.now();
+        return {
+          levels: () => ({ you: 0, mate: 0 }) as never,
+          mute: () => undefined,
+          letSpeak: () => undefined,
+          tell: (news) => void told.push(news),
+          share: (on) => void shares.push(on),
+          end: async () => false,
+        };
+      },
     },
-    from: null,
-    czech: false,
-    box: {} as never,
-    conversation: () => (read === null ? null : { now: () => read, unseenSince: () => null }),
-    connect: (hears, _hands, _czech, conversation) => {
-      line.hears = hears;
-      conversation()?.now();
-      return {
-        levels: () => ({ you: 0, mate: 0 }) as never,
-        mute: () => undefined,
-        letSpeak: () => undefined,
-        tell: (news) => void told.push(news),
-        end: async () => false,
-      };
-    },
-  });
-  return { told, line, session: useCallStore.getState().session! };
+    clock,
+  );
+  return { told, shares, line, session: useCallStore.getState().session! };
 }
 afterEach(() => useCallStore.getState().session?.end());
 
@@ -84,4 +92,22 @@ it("VCH-SCREEN: A call's voice is told which design stands on the person's scree
     ["know", true, false, true],
     ["know", false, false, false],
   ]);
+});
+
+// witness: apps/web/src/zerops/voice/call/callSession.ts | event.kind === "sight" || event.kind === "you-speak" → true
+it("VCH-FORGOTTEN: A shared window is let go after five minutes without a word of its person, whatever the Mate says and works on", async () => {
+  const { clock, pass } = handClock();
+  const call = called(NOT_BEGUN, clock);
+  call.line.hears({ kind: "connected" });
+  call.session.work("works");
+  call.line.hears({ kind: "sight", now: "on" });
+  await pass(200_000);
+  call.line.hears({ kind: "you-speak" });
+  await pass(200_000);
+  call.line.hears({ kind: "mate-says", id: "a", words: ["Hotovo."] });
+  await pass(99_000);
+  expect(call.shares).toEqual([]);
+  await pass(2000);
+  expect(call.shares).toEqual([false]);
+  call.session.end();
 });

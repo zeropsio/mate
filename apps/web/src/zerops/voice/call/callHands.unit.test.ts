@@ -106,6 +106,7 @@ function page({
       ...box,
     },
     conversation: () => conversation,
+    panel: { show: () => ({ shown: false, why: "nothing to show here" }) },
     shows: (message) => shown.push(message),
   });
   /** What a hand answered, once the clock let it. */

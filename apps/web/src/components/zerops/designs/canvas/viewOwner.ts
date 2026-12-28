@@ -1,9 +1,13 @@
 /**
  * Who moves the view, and when: the one decision. The view belongs to the person; only a view
- * they have not touched follows what others draw.
+ * they have not touched, while the design opens, follows what comes in. Once the opening settled
+ * it moves by the person's own hand, a press that asks for it or their following somebody, never
+ * by what anybody else does: a page growing, moved, added or taken away by another person or an
+ * agent leaves it where it stands.
  *
  * Its owner (`ViewOwner`) is a small state machine, kept by the session:
- * - `canvas`: the view the canvas opened at, untouched since. It follows (`viewMove`).
+ * - `canvas`: the view the canvas opened at, untouched since. While the opening settles it
+ *   follows (`viewMove`); after, only a new room is fitted.
  * - `fit`: the person's own fit of the whole (⇧1, a page chosen, a component's card opened),
  *   untouched since. Only pages measuring their height for the first time fit it again, so the
  *   first press is as right as a second one would be.
@@ -35,12 +39,15 @@ export type ViewCause =
 
 /**
  * What asks the canvas's view to follow now, or null: nothing. A design not opened yet is opened by
- * its first pages; a new room is fitted; while anybody draws (every Mate's hands count), the view
- * follows the drawing; only once nobody draws do the turns' new pages take it, so one Mate's end
- * never takes the view away from what another still draws.
+ * its first pages; a new room is fitted; once the opening settled, nothing else; before, while
+ * anybody draws (every Mate's hands count), the view follows the drawing; only once nobody draws
+ * do the turns' new pages take it, so one Mate's end never takes the view away from what another
+ * still draws.
  */
 export function viewCause(input: {
   readonly opened: boolean;
+  /** The opening stood once with nobody drawing: what anybody draws later is theirs, not the view's. */
+  readonly settled: boolean;
   readonly newRoom: boolean;
   readonly drawing: boolean;
   /** Turns that drew new pages ended, and their pages are not shown yet. */
@@ -48,6 +55,7 @@ export function viewCause(input: {
 }): ViewCause | null {
   if (!input.opened) return "firstPages";
   if (input.newRoom) return "room";
+  if (input.settled) return null;
   if (input.drawing) return "drawing";
   return input.made ? "turnEnd" : null;
 }

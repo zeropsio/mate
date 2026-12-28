@@ -3,7 +3,8 @@
  * minted, which keep Zerops refusing their removal. One HQ no longer uses is only deleted; one in use
  * is replaced by the operation HQ starts on the viewer's sign-in (the Mate's hand-over, the
  * environment's deploy key), which goes on without this page and leaves the list once done. A Mate
- * whose owner is the member, or no active member, needs the viewer to pick who gets it.
+ * stays with its owner unless the viewer picks another person, since HQ refuses an owner who can't
+ * work on its project; one whose owner is the member, or no active member, needs the pick.
  */
 import { oneOrMany } from "@t3tools/shared/listWords";
 import type { HqTakeOverItem, HqTakeOverStarted } from "@t3tools/shared/hqTakeOver";
@@ -60,9 +61,10 @@ function TakeOverRow({
   readonly onReplace: (ownerUserId?: string) => void;
 }) {
   const owner = keyGoesTo(item, member, people);
-  const picks = item.kind === "mate-key" && item.inUse && owner === null;
+  const picks = item.kind === "mate-key" && item.inUse;
   const [picked, setPicked] = useState<string | null>(null);
   const candidates = people.filter(({ userId }) => userId !== member);
+  const receiver = candidates.find(({ userId }) => userId === picked) ?? owner;
   const line =
     replacing !== undefined
       ? replacingWords[replacing]
@@ -70,23 +72,26 @@ function TakeOverRow({
         ? "Mate no longer uses it: it is only deleted."
         : item.kind === "deploy-token"
           ? "Replaced by one you mint; the environment deploys with yours."
-          : owner !== null
-            ? `Replaced by one you mint; the Mate stays with ${owner.name}.`
-            : "Its owner is leaving: pick who gets the Mate.";
+          : receiver === null
+            ? "Its owner is leaving: pick who gets the Mate."
+            : receiver === owner
+              ? `Replaced by one you mint; the Mate stays with ${receiver.name}.`
+              : `Replaced by one you mint; the Mate goes to ${receiver.name}.`;
   return (
     <SettingsRow
       control={
         <>
           {picks ? (
-            <Select value={picked ?? ""} onValueChange={(value) => setPicked(value || null)}>
+            <Select
+              value={receiver?.userId ?? ""}
+              onValueChange={(value) => setPicked(value || null)}
+            >
               <SelectTrigger
                 size="sm"
                 className="w-full sm:w-48"
                 aria-label={`New owner of ${item.label}`}
               >
-                <SelectValue>
-                  {candidates.find(({ userId }) => userId === picked)?.name ?? "New owner"}
-                </SelectValue>
+                <SelectValue>{receiver?.name ?? "New owner"}</SelectValue>
               </SelectTrigger>
               <SelectPopup align="end" alignItemWithTrigger={false}>
                 {candidates.map(({ userId, name }) => (
@@ -99,8 +104,8 @@ function TakeOverRow({
           ) : null}
           <Button
             aria-busy={busy || undefined}
-            disabled={busy || replacing !== undefined || (picks && picked === null)}
-            onClick={() => onReplace(picks && picked !== null ? picked : undefined)}
+            disabled={busy || replacing !== undefined || (picks && receiver === null)}
+            onClick={() => onReplace(picks && receiver !== owner ? receiver?.userId : undefined)}
             size="sm"
             variant="secondary"
           >

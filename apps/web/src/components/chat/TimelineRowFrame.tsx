@@ -54,7 +54,7 @@ import { Separator } from "../ui/separator";
 import { prefersReducedMotion } from "~/lib/reducedMotion";
 import { cn } from "~/lib/utils";
 import { isMateStandUpAsk } from "@t3tools/shared/userAsk";
-import { easeRooms } from "./runRoom";
+import { easeRoomFrom } from "./runRoom";
 import { TimelineRowCtx } from "./timelineContext";
 import { PauseBlock, StandUpAskLine } from "./ConversationRows";
 import { PersonaAsk } from "../persona/PersonaAsk";
@@ -291,22 +291,7 @@ export const TimelineRowContent = memo(function TimelineRowContent({ row }: { ro
     const room = roomRef.current;
     if (!roomOpens || room === null) return;
     rooms?.opened(rowId);
-    // Once open it hears nothing more: its observers go.
-    let stopOnceOpen: (() => void) | null = null;
-    const eased = easeRooms({
-      root: room,
-      selector: ":not(*)",
-      eases: () => true,
-      rootClips: true,
-      grows: () => true,
-      afterStep: () => stopOnceOpen?.(),
-    });
-    stopOnceOpen = () => {
-      if (!eased.easing()) eased.stop();
-    };
-    eased.easeFrom(room, 0);
-    stopOnceOpen();
-    return () => eased.stop();
+    return easeRoomFrom(room, 0);
   }, [roomOpens, rooms, rowId]);
   // Its entrance plays once: the list moves a row among its siblings by putting it back in the
   // page, which plays a running entrance again (recheck on 0.15.44: every answer rose in twice).

@@ -112,6 +112,8 @@ export const VoiceCallSessionInput = Schema.Struct({
   messages: Schema.Array(
     Schema.Struct({ by: Schema.Literals(["person", "mate"]), text: VoiceFact }),
   ).check(Schema.isMaxLength(VOICE_CALL_MESSAGES_MAX)),
+  /** The page can show a version or a page of its panel beside the conversation (`show`). */
+  shows: Schema.optionalKey(Schema.Boolean),
 });
 export type VoiceCallSessionInput = typeof VoiceCallSessionInput.Type;
 
@@ -135,6 +137,30 @@ export const VoiceCallTrace = Schema.Struct({
   firstSoundMs: Took,
   /** What OpenAI counted as the length of the call. */
   seconds: Schema.NullOr(Schema.Finite.check(Schema.isBetween({ minimum: 0, maximum: 1_000_000 }))),
+  /** Only from a browser that tries showing the call a window: how that went. */
+  sight: Schema.optionalKey(
+    Schema.Struct({
+      /** OpenAI took the picture into the call. */
+      taken: Schema.Boolean,
+      shares: Count,
+      seconds: Count,
+      frames: Count,
+      width: Count,
+      height: Count,
+      /** How full the voice's memory was at most. */
+      contextPercent: Count,
+      /** Lines the Mate began into the person's silence while a window was shared. */
+      intoSilence: Count,
+      /** From their last word to the voice; `head`: it asked the head behind it first. */
+      answers: Schema.Array(Schema.Struct({ ms: Count, head: Schema.Boolean })).check(
+        Schema.isMaxLength(12),
+      ),
+      /** The last hand-overs; `saw`: a window was shared, `ms`: until the head was through. */
+      heads: Schema.Array(Schema.Struct({ saw: Schema.Boolean, ms: Took, tokensIn: Count })).check(
+        Schema.isMaxLength(12),
+      ),
+    }),
+  ),
   /** Each order that left, from the person's last word before it. */
   orders: Schema.Array(Schema.Struct({ wordMs: Took, callMs: Took, bubbleMs: Took })).check(
     Schema.isMaxLength(40),
@@ -152,6 +178,44 @@ export const VoiceCallTrace = Schema.Struct({
   /** News told, and news only known. */
   said: Count,
   known: Count,
+  /** What came of each hand-over that sent nothing; what none came to stands in no count. */
+  notSent: Schema.optionalKey(
+    Schema.Struct({
+      /** The head let it be. */
+      nothing: Schema.optionalKey(Count),
+      /** It gave a sentence to say instead. */
+      said: Schema.optionalKey(Count),
+      /** It asked how the work stands. */
+      looked: Schema.optionalKey(Count),
+      /** It asked for a page or a version beside the conversation. */
+      shown: Schema.optionalKey(Count),
+      /** Its order was held back, and none left. */
+      held: Schema.optionalKey(Count),
+      answered: Schema.optionalKey(Count),
+      stopped: Schema.optionalKey(Count),
+      hungUp: Schema.optionalKey(Count),
+      failed: Schema.optionalKey(Count),
+      /** Not answered by the call's end. */
+      open: Schema.optionalKey(Count),
+    }),
+  ),
+  /** Orders they took back: on their way out, or by a Stop right after they left. */
+  takenBack: Schema.optionalKey(Count),
+  /** Orders that left on words said right after another order left. */
+  askedAgain: Schema.optionalKey(Count),
+  /** Texts for the voice OpenAI refused: what each told of and its characters; `again`: shorter too. */
+  refused: Schema.optionalKey(
+    Schema.Array(
+      Schema.Struct({
+        kind: Schema.String.check(Schema.isPattern(/^[a-z-]{1,40}$/)),
+        length: Count,
+        again: Schema.optionalKey(Schema.Boolean),
+      }),
+    ).check(Schema.isMaxLength(10)),
+  ),
+  /** While neither voice was heard: all of it, and the longest at once. */
+  silentSeconds: Schema.optionalKey(Count),
+  longestSilentSeconds: Schema.optionalKey(Count),
   tokensIn: Count,
   tokensCached: Count,
   tokensOut: Count,

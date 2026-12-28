@@ -188,3 +188,45 @@ it.effect(
       ]).toEqual([["first-page"], [undefined], [undefined]]);
     }),
 );
+
+// witness: apps/server/src/zerops/engineOverview.ts | return snapshot.crewId === FIRST_CREW_ID && member.lane.state === "missing" → return snapshot.crewId === FIRST_CREW_ID && member.lane.state === "lost"
+it.effect(
+  "HI-OLDCOPY: A copy the Mate's first crew made before branches named their crew is still its crewmate's; breaks: HQ says nobody holds a copy with work that went in nowhere",
+  () =>
+    Effect.gen(function* () {
+      const engine = {
+        conversations: Effect.succeed({ complete: true, views: [] }),
+        leases: Effect.succeed({ complete: true, leases: [] }),
+      } as unknown as Pick<MateEngineService, "conversations" | "leases">;
+      const old = { ...crew, branch: "crew/builder" };
+      const holderOf = (crewId: string, state: string) => {
+        const snapshot = {
+          crewId,
+          run: null,
+          crewmates: [
+            {
+              handle: "builder",
+              displayName: "Builder",
+              host: crew.host,
+              lane: { branch: `crew/${crewId}-builder`, state },
+              conversationId: null,
+              currentThreadId: null,
+              openTaskId: null,
+            },
+          ],
+        } as unknown as CrewSnapshot;
+        return Effect.map(inventoryWritersOf(engine, Effect.succeed([snapshot])), (writers) =>
+          composeInventory(observed(old), writers!).lines.map((line) => line.holder),
+        );
+      };
+      expect([
+        yield* holderOf("main", "missing"),
+        yield* holderOf("main", "ready"),
+        yield* holderOf("crew3", "missing"),
+      ]).toEqual([
+        [{ crewmate: { handle: "builder", name: "Builder" } }],
+        [undefined],
+        [undefined],
+      ]);
+    }),
+);

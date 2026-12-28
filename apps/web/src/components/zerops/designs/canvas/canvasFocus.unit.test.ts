@@ -14,7 +14,8 @@ it("CNV-FIELDUNDO: ⌘Z in a panel field is the field's only while it holds typi
   const field = document.createElement("input");
   stage.append(field);
   document.body.append(stage);
-  const letGo = holdStage({} as DesignSessionStore, stage);
+  const store = { subscribe: () => () => {}, getState: () => ({ editingText: null }) };
+  const letGo = holdStage(store as unknown as DesignSessionStore, stage);
   field.value = "240";
   field.focus();
   const pressed = (): boolean => {

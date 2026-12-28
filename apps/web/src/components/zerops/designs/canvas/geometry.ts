@@ -120,8 +120,9 @@ export function pressable(
  * word of that row, and on the next row that row. The person went in, and stays in. On the empty
  * ground of what holds it the press picks that. `in` is a second press on what is selected: exactly one level
  * in from it, towards the pointer, and nothing when it holds nothing there. `deeper` goes one
- * level in from the selection (a double press), and straight to the words under the pointer when
- * the selection is not on its way to them; `deepest` takes the innermost (⌘).
+ * level in from the selection (a double press): the step that level is, its words only where that
+ * level is words; with nothing on the way chosen, the words under the pointer. `deepest` takes the
+ * innermost (⌘).
  */
 export function pickNode(input: {
   readonly chain: ReadonlyArray<NodeId>;
@@ -151,7 +152,8 @@ export function pickNode(input: {
       return held?.typable === true || held?.mixed === true;
     });
     if (at === -1) return words ?? chain[0]!;
-    if (words && chain.indexOf(words) > at) return words;
+    // One level in from what is chosen, never past it to the words further in (a list's item of a
+    // chosen section, not the item's words): words only where they are that level.
     return chain[at + 1] ?? chain[at]!;
   }
   // Already selected under the pointer: keep it, so a drag takes all of the selection.
@@ -232,75 +234,107 @@ export interface DropPlace {
 }
 
 /**
- * Where a dragged element lands among its siblings: before the first sibling whose middle the
- * pointer has not passed, along the parent's axis. `siblings` excludes the dragged ones but keeps
- * their indexes in the parent.
+ * Where a dragged element lands among its siblings, as Figma puts it: on the line of a row the
+ * pointer is on (else the nearest), before the first sibling whose middle the pointer has not
+ * passed the way the line reads, else after the line's last; down a column (or a row whose every
+ * line holds one thing) by the middles the same way. `siblings` excludes the dragged ones but
+ * keeps their indexes in the parent; `reversed`: its children read the other way along the axis
+ * (right to left, or a reversed row or column).
  */
 export function dropAmong(
   siblings: ReadonlyArray<{ readonly index: number; readonly box: Box }>,
   axis: "row" | "column",
   point: Point,
   parent: Box,
+  reversed = false,
 ): DropPlace {
-  const along = (box: Box) => (axis === "row" ? box.x + box.width / 2 : box.y + box.height / 2);
-  const at = axis === "row" ? point.x : point.y;
-  let chosen = siblings.find((sibling) => at < along(sibling.box));
-  // In a wrapping row, the row the pointer is on decides first.
-  if (axis === "row") {
-    const sameRow = siblings.filter((s) => point.y >= s.box.y && point.y <= s.box.y + s.box.height);
-    if (sameRow.length > 0) chosen = sameRow.find((s) => at < along(s.box)) ?? undefined;
-    if (sameRow.length > 0 && !chosen) {
-      const last = sameRow.at(-1)!;
-      const next = siblings[siblings.indexOf(last) + 1];
-      return {
-        index: next ? next.index : siblings.at(-1)!.index + 1,
-        line: {
-          x: last.box.x + last.box.width + 1,
-          y: last.box.y,
-          width: 2,
-          height: last.box.height,
-        },
-      };
-    }
-  }
   const thick = 2;
-  if (!chosen) {
-    const last = siblings.at(-1);
-    const index = last ? last.index + 1 : 0;
-    if (!last) {
-      return {
-        index,
-        line:
-          axis === "row"
-            ? { x: parent.x + 1, y: parent.y, width: thick, height: parent.height }
-            : { x: parent.x, y: parent.y + 1, width: parent.width, height: thick },
-      };
-    }
+  if (siblings.length === 0) {
     return {
-      index,
+      index: 0,
       line:
         axis === "row"
           ? {
-              x: last.box.x + last.box.width + 1,
-              y: last.box.y,
+              x: reversed ? parent.x + parent.width - 1 - thick : parent.x + 1,
+              y: parent.y,
               width: thick,
-              height: last.box.height,
+              height: parent.height,
             }
           : {
-              x: last.box.x,
-              y: last.box.y + last.box.height + 1,
-              width: last.box.width,
+              x: parent.x,
+              y: reversed ? parent.y + parent.height - 1 - thick : parent.y + 1,
+              width: parent.width,
               height: thick,
             },
     };
   }
-  return {
-    index: chosen.index,
-    line:
-      axis === "row"
-        ? { x: chosen.box.x - 1 - thick, y: chosen.box.y, width: thick, height: chosen.box.height }
-        : { x: chosen.box.x, y: chosen.box.y - 1 - thick, width: chosen.box.width, height: thick },
+  // A row's lines, in their order: a sibling below the middle of the line before starts one.
+  const lines: Array<Array<(typeof siblings)[number]>> = [];
+  for (const sibling of axis === "row" ? siblings : []) {
+    const line = lines.at(-1);
+    const bottom = line ? Math.max(...line.map((one) => one.box.y + one.box.height)) : 0;
+    if (line && sibling.box.y + sibling.box.height / 2 < bottom) line.push(sibling);
+    else lines.push([sibling]);
+  }
+  const down = axis === "column" || (lines.length > 1 && lines.every((line) => line.length === 1));
+  const among = down
+    ? siblings
+    : lines.reduce((best, line) => {
+        const distance = (one: typeof line) => {
+          const top = Math.min(...one.map((each) => each.box.y));
+          const bottom = Math.max(...one.map((each) => each.box.y + each.box.height));
+          return point.y < top ? top - point.y : point.y > bottom ? point.y - bottom : 0;
+        };
+        return distance(line) < distance(best) ? line : best;
+      });
+  // Down a row of one thing a line the page reads top to bottom, whatever the row's direction.
+  const back = reversed && !(axis === "row" && down);
+  const middle = (box: Box) => (down ? box.y + box.height / 2 : box.x + box.width / 2);
+  const at = down ? point.y : point.x;
+  const chosen = among.find((sibling) =>
+    back ? at > middle(sibling.box) : at < middle(sibling.box),
+  );
+  // The line stands at the side of the sibling it goes before, or after the last.
+  const edge = (box: Box, leading: boolean): Box => {
+    const start = leading !== back;
+    return down
+      ? {
+          x: box.x,
+          y: start ? box.y - 1 - thick : box.y + box.height + 1,
+          width: box.width,
+          height: thick,
+        }
+      : {
+          x: start ? box.x - 1 - thick : box.x + box.width + 1,
+          y: box.y,
+          width: thick,
+          height: box.height,
+        };
   };
+  if (chosen) return { index: chosen.index, line: edge(chosen.box, true) };
+  const last = among.at(-1)!;
+  return { index: last.index + 1, line: edge(last.box, false) };
+}
+
+/**
+ * Whether children laid along `axis` read the other way: the first of a line of two or more
+ * stands after its last (right of it, or below it).
+ */
+export function readsReversed(
+  children: ReadonlyArray<{ readonly box: Box }>,
+  axis: "row" | "column",
+): boolean {
+  for (const [at, child] of children.entries()) {
+    const next = children[at + 1];
+    if (!next) break;
+    const sameLine =
+      axis === "column" ||
+      (next.box.y < child.box.y + child.box.height && child.box.y < next.box.y + next.box.height);
+    if (!sameLine) continue;
+    const ahead = axis === "row" ? next.box.x - child.box.x : next.box.y - child.box.y;
+    if (ahead !== 0) return ahead < 0;
+  }
+  return false;
 }
 
 /**
@@ -638,22 +672,35 @@ export function roomOffsets(
   const out: Record<NodeId, readonly [number, number]> = {};
   const start = (box: Box) => (axis === "row" ? box.x : box.y);
   const size = (box: Box) => (axis === "row" ? box.width : box.height);
+  // One line, read either way: forward, or backward (right to left, a reversed row or column),
+  // where each stands before the one ahead of it and the room opens from the far end.
   const oneLine = slots.every(
     (slot, index) => index === 0 || start(slot.box) >= start(slots[index - 1]!.box) - 0.5,
   );
-  if (oneLine && slots.length > 0) {
+  const backward =
+    !oneLine &&
+    slots.every(
+      (slot, index) => index === 0 || start(slot.box) <= start(slots[index - 1]!.box) + 0.5,
+    );
+  if ((oneLine || backward) && slots.length > 0) {
+    const end = (box: Box) => start(box) + size(box);
     const gaps = slots
       .slice(1)
-      .map((slot, index) => start(slot.box) - (start(slots[index]!.box) + size(slots[index]!.box)));
+      .map((slot, index) =>
+        backward
+          ? start(slots[index]!.box) - end(slot.box)
+          : start(slot.box) - end(slots[index]!.box),
+      );
     const gap = gaps.length > 0 ? Math.max(0, gaps.reduce((a, b) => a + b, 0) / gaps.length) : 0;
     const room =
       at === null ? 0 : moving.reduce((sum, slot) => sum + size(slot.box), 0) + gap * moving.length;
-    let cursor = start(slots[0]!.box);
+    const way = backward ? -1 : 1;
+    let cursor = backward ? end(slots[0]!.box) : start(slots[0]!.box);
     staying.forEach((slot, index) => {
-      if (index === before) cursor += room;
-      const shift = cursor - start(slot.box);
+      if (index === before) cursor += way * room;
+      const shift = (backward ? cursor - size(slot.box) : cursor) - start(slot.box);
       if (Math.abs(shift) > 0.5) out[slot.node] = axis === "row" ? [shift, 0] : [0, shift];
-      cursor += size(slot.box) + gap;
+      cursor += way * (size(slot.box) + gap);
     });
     return out;
   }

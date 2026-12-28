@@ -90,7 +90,7 @@ import { keptViewOpens, READ_ZOOM, viewCause, viewMove, type ViewOwner } from ".
 import { innerEdits } from "./canvas/instanceSets";
 import { looseFollow } from "./canvas/loosePages";
 import { viewToSee } from "./canvas/undoSight";
-import { keepMeasured, lastMeasured, measuredFor } from "./pageHeights";
+import { lastMeasured, measuredFor } from "./pageHeights";
 import { screenNameIn } from "./screenName";
 import type {
   FromFrame,
@@ -598,6 +598,13 @@ export interface FrameStill {
   readonly page: { readonly width: number; readonly height: number };
   /** False when a picture it shows could not be read and stands as the ground under it. */
   readonly whole: boolean;
+  /**
+   * Taken with every face and picture of the page in (the frame's `settled`): only such a picture
+   * is kept in the browser, and only its height replaces a guess. Absent: not so taken.
+   */
+  readonly settled?: true;
+  /** The height of what the page holds, as the frame measured it with the picture. */
+  readonly holds?: number;
 }
 
 export interface DesignSessionState {
@@ -960,8 +967,12 @@ export interface DesignSessionActions {
   readonly bringsBackNow: (change: BringBackOffer["change"]) => boolean;
   /** Whether the page standing as `file` is the make whose elements `ids` named (`sameMake`). */
   readonly sameMakeNow: (file: string, ids: ReadonlyArray<string>) => boolean;
+  /** What a live frame measured of its page, laid out at its device's height (`frame/runtime.ts`). */
   readonly setHeight: (screen: string, height: number) => void;
-  /** What several frames measured at once, laid out once: pictures of many pages come together. */
+  /**
+   * What pages measured at a screen's height, laid out once: pictures of many pages come
+   * together. Only those taken with every face and picture in are kept (`pageHeights`).
+   */
   readonly setHeights: (measured: ReadonlyMap<string, number>) => void;
   /** How tall a screen stands on the canvas when its page holds `measured`. */
   readonly standingHeight: (screen: string, measured: number) => number;
@@ -1792,6 +1803,11 @@ export function createDesignSession(
    */
   // The design was opened on what stood in it; one shown empty is opened by its first pages.
   let opened = true;
+  /**
+   * The opening stood, shown, with nobody drawing and no turn's new pages to take in: from then on
+   * the view moves only by the person (`viewCause`). Its one writer is `settle`.
+   */
+  let settled = false;
   const turnScreens: string[] = [];
   /** The screens that stood when the turns under way began: what they draw beside them is new. */
   let turnFound: ReadonlySet<string> | null = null;
@@ -1851,8 +1867,6 @@ export function createDesignSession(
     );
     return waiting.length === 0 ? NO_WAITING_HANDS : waiting;
   };
-  /** Places already shown, so a new screen never moves another. */
-  const held = new Map<string, Point>();
 
   /** A component's card is titled by its name: its file names no title. */
   const cards = new WeakMap<ScreenTree, ScreenTree>();
@@ -2364,7 +2378,7 @@ export function createDesignSession(
                 ] as const;
               }),
             );
-      const laid = layDesign({ screens: heads, manifest, held, heights: roomy });
+      const laid = layDesign({ screens: heads, manifest, heights: roomy });
       const places =
         still === null ? laid.screens : standingStill(laid.screens, still.places, heights);
       // Versions without a place follow their screen: the canvas never holds them.
@@ -2472,6 +2486,13 @@ export function createDesignSession(
       if (state.shown) glide();
       set({ heights, places, livePlaces });
       keepFit(changed);
+    };
+
+    /** The opening settles once it stood shown, opened, with nobody drawing and nothing to take in. */
+    const settle = () => {
+      const state = get();
+      if (settled || !state.shown || !opened) return;
+      settled = !(state.hands.length > 0 && turnScreens.length > 0) && turnMade === null;
     };
 
     /** The pages whose height nobody has measured yet. */
@@ -2697,12 +2718,6 @@ export function createDesignSession(
         heights,
         (extra.working ?? before.working) ? before : null,
       );
-      // A place a person gave stays shown though a design.json comes without it; a screen in its
-      // row moves as the rows above it grow.
-      for (const [file, box] of places) {
-        if (manifest.places[file]) held.set(file, { x: box.x, y: box.y });
-        else held.delete(file);
-      }
       let selection = extra.selection ?? before.selection;
       // The chosen elements' looks go with their names: a choice named anew is the same choice,
       // measured as it was until its frame measures it again (the side sheet never waits on it).
@@ -3340,12 +3355,6 @@ export function createDesignSession(
           ? { undo: rest, redo: [...state.redo, inverse].slice(-HISTORY_HELD) }
           : { redo: rest, undo: [...state.undo, inverse].slice(-HISTORY_HELD) },
       );
-      // A place this takes away is the person's own word: nothing keeps the page there (`held` is
-      // for a design.json that comes without a place they gave).
-      if (files.includes(MANIFEST_FILE)) {
-        const { places } = readManifest(after.get(MANIFEST_FILE)?.text ?? null);
-        for (const file of held.keys()) if (!places[file]) held.delete(file);
-      }
       // What moved is seen where it went; a page taken away leaves the view on what stands.
       const placesBefore = state.places;
       queue(undos.map((one) => ({ ...one, change: inverse.id })));
@@ -4042,13 +4051,10 @@ export function createDesignSession(
       },
       setHeight: (screen, measured) => get().setHeights(new Map([[screen, measured]])),
       setHeights: (measured) => {
-        const { heights, drag, painted, files } = get();
-        const theme = files.get("theme.css")?.text ?? null;
+        const { heights, drag, painted } = get();
         let next: Map<string, number> | null = null;
         let nextPainted: Set<string> | null = null;
         for (const [screen, holds] of measured) {
-          const text = files.get(screen)?.text;
-          if (text !== undefined) keepMeasured(latest.path, screen, text, theme, holds);
           // A frame's own measure: it has drawn. A picture's tells the height alone.
           if (frames.has(screen) && !painted.has(screen))
             (nextPainted ??= new Set(painted)).add(screen);
@@ -4311,6 +4317,10 @@ export function createDesignSession(
       },
       showCanvas: (shown) => {
         if (get().shown !== shown) set(shown ? { shown, openAt: null, openLook: null } : { shown });
+        if (!shown) return;
+        settle();
+        // A held look judged while the canvas stood unseen is taken now: the view is the person's.
+        if (lookHeld !== null && roomKnown && get().heights.has(lookHeld.s)) lookHeld = null;
       },
       showLook: (look) => {
         const state = get();
@@ -4356,8 +4366,11 @@ export function createDesignSession(
         if (!state.shown || state.drag !== null || state.editingText !== null) return;
         // Every Mate's hands are here, another's too (`matesHands`): one's end waits for the rest.
         const drawing = state.hands.length > 0 && turnScreens.length > 0;
-        const cause = viewCause({ opened, newRoom, drawing, made: turnMade !== null });
-        if (cause === null) return;
+        const cause = viewCause({ opened, settled, newRoom, drawing, made: turnMade !== null });
+        if (cause === null) {
+          settle();
+          return;
+        }
         const made = turnMade ?? [];
         if (cause === "turnEnd") turnMade = null;
         const now = state.view;
@@ -4373,6 +4386,7 @@ export function createDesignSession(
         if (cause === "firstPages" && aims.length === 0) return;
         const view = viewMove({ owner: state.viewOwner, cause, aims, now });
         opened = true;
+        settle();
         if (!view) return;
         // The first page comes where the blank page stood: aimed at once, never flown to.
         if (cause === "firstPages") {
@@ -4765,8 +4779,6 @@ export function createDesignSession(
         const flow = options?.flow ?? [];
         const unplace = [...(options?.unplace ?? []), ...flow];
         if (!state.mayEdit || (moves.size === 0 && unplace.length === 0)) return;
-        for (const [file, at] of moves) held.set(file, at);
-        for (const file of unplace) held.delete(file);
         if (options?.glide) glide();
         const at = Date.now();
         // Placed by hand, the rest stands where it stands; a tidy lays them all anew.
@@ -4817,17 +4829,10 @@ export function createDesignSession(
               return text === undefined ? [] : [{ file, head: headOf(file, text) }];
             },
           );
-        // What the canvas held of the places the act puts is the act's, never where they stood.
-        const stood = new Map(
-          [...held].filter(([file]) => after.places[file] === before.places[file]),
+        return keepStanding(
+          { screens: laid(new Map()), manifest: before, heights },
+          { screens: laid(made), manifest: after, heights },
         );
-        const kept = keepStanding(
-          { screens: laid(new Map()), manifest: before, held: stood, heights },
-          { screens: laid(made), manifest: after, held: stood, heights },
-        );
-        for (const [file, at] of Object.entries(kept.places))
-          if (after.places[file] === undefined) held.set(file, at);
-        return kept;
       },
       changeManifest: (change, options) => {
         get().changeDesign({
@@ -5064,9 +5069,10 @@ export function createDesignSession(
   });
   /**
    * Aims the view at the held look; false where it is refused (`keptViewOpens`), judged only once
-   * its page is placed at its measured height in the measured room, and then let go: the design
-   * opens as a fresh one. Until then the view is the look's as far as it is known, the person's,
-   * and nothing else moves it.
+   * its page is placed at its measured height in the measured room, and then let go either way:
+   * refused, the design opens as a fresh one; taken, once the canvas is shown, the view is the
+   * person's, and a page moved later by anybody moves on it, never the view with the page. Until
+   * then the view is the look's as far as it is known, and nothing else moves it.
    */
   function aimHeld(state: DesignSessionState): boolean {
     const look = lookHeld!;
@@ -5080,7 +5086,8 @@ export function createDesignSession(
       if (state.viewOwner !== "person") store.setState({ viewOwner: "person" });
       return true;
     }
-    if (roomKnown && state.heights.has(look.s) && lookOpens(state, look) === null) {
+    const judged = roomKnown && state.heights.has(look.s);
+    if (judged && lookOpens(state, look) === null) {
       lookHeld = null;
       return false;
     }
@@ -5089,6 +5096,7 @@ export function createDesignSession(
       Math.abs(view.x - state.view.x) < 0.5 &&
       Math.abs(view.y - state.view.y) < 0.5;
     heldView = same ? state.view : view;
+    if (judged && state.shown) lookHeld = null;
     if (!same || state.viewOwner !== "person")
       store.setState({ view: heldView, viewOwner: "person" });
     return true;
@@ -5238,7 +5246,7 @@ export function useSheetSession(store: DesignSessionStore): DesignSessionStore {
     let pinned = false;
     const listeners = new Set<(state: DesignSession, previous: DesignSession) => void>();
     let stop: (() => void) | null = null;
-    return {
+    const sheet: DesignSessionStore = {
       getState: () => (stop === null ? store.getState() : shown),
       getInitialState: store.getInitialState,
       setState: store.setState,
@@ -5273,7 +5281,20 @@ export function useSheetSession(store: DesignSessionStore): DesignSessionStore {
         };
       },
     };
+    sheets.set(sheet, store);
+    return sheet;
   }, [store]);
+}
+
+/** Each side sheet's session to the canvas's own. */
+const sheets = new WeakMap<DesignSessionStore, DesignSessionStore>();
+
+/**
+ * The canvas's own session, from it or from its side sheet's reading of it: what is kept by a
+ * session (the canvas's overlay, a crop) is kept by this one, whichever of the two asks.
+ */
+export function sessionOf(store: DesignSessionStore): DesignSessionStore {
+  return sheets.get(store) ?? store;
 }
 
 /** Reads one narrow slice; a component re-renders only when its slice changes. */

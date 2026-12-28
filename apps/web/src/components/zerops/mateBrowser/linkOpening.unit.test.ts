@@ -59,7 +59,7 @@ it("MB-PRODTAB: A chat link to a page of Production opens a new tab at that page
   expect(linkOpening(addresses, `https://elsewhere.example${page}`)).toBeUndefined();
 });
 
-// witness: apps/web/src/components/zerops/mateBrowser/mateBrowser.logic.ts |     (explicit === undefined || !servesCopy(explicit, copy)) →     explicit === undefined
+// witness: apps/web/src/components/zerops/mateBrowser/mateBrowser.logic.ts | (explicit === undefined || !servesCopy(explicit, copy)) → explicit === undefined
 it("MB-COPYFOLLOW: The browser opened on a Draft's copy shows it while its host serves that copy; once the host serves another change, the same change anew, or nothing, it follows the Draft to where its part runs now, or, with nothing of it to show, keeps the Draft and says where it went; breaks: a tab opened on #8 shows #9's Draft or the pool's dev copy after the host is leased again", () => {
   const copy = { number: 8, acquiredAt, part: "appstage" };
   const application = { kind: "application" } as const;

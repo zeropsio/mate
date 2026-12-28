@@ -203,6 +203,12 @@ const EMPTY_TEXT = new Set([
   "dt",
   "dd",
 ]);
+/**
+ * Whether an element emptied of its words is a text of its own (a heading, a paragraph, a label):
+ * left so, it is nothing anyone can see or press. Any other element emptied stays what it draws.
+ */
+export const textWhenEmpty = (tag: string): boolean => HEADINGS.has(tag) || EMPTY_TEXT.has(tag);
+
 /** What an SVG is drawn of: never a layer of the page, always inside its picture. */
 const SVG_SHAPES: Readonly<Record<string, string>> = {
   path: "Path",

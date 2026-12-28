@@ -184,6 +184,8 @@ interface RightPanelStoreState {
    * fragment) and focuses it; `copy` is the Draft copy it opens on (`linkOpening`).
    */
   openSite: (ref: ScopedThreadRef, url: string, copy?: AddressCopy) => void;
+  /** The panel's one browser on a change with no address yet: it says how that stands, and follows it. */
+  openBrowserOn: (ref: ScopedThreadRef, copy: AddressCopy) => void;
   /**
    * Every browser tab at `url` opened on no copy keeps `copy`, the one its address served when it
    * was shown (`tabCopy`), so it follows that Draft once the copy is gone.
@@ -374,6 +376,19 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
           ...(kind === "design"
             ? { chatOverDesign: withChat(state.chatOverDesign, ref, false) }
             : {}),
+        })),
+      openBrowserOn: (ref, copy) =>
+        set((state) => ({
+          byThreadKey: updateThread(state.byThreadKey, scopedThreadKey(ref), (current) => {
+            const surface: RightPanelSurface = { id: "browser", kind: "browser", copy };
+            return {
+              isOpen: true,
+              activeSurfaceId: surface.id,
+              surfaces: current.surfaces.some((entry) => entry.id === surface.id)
+                ? current.surfaces.map((entry) => (entry.id === surface.id ? surface : entry))
+                : [...current.surfaces, surface],
+            };
+          }),
         })),
       openSite: (ref, url, copy) => {
         if (!isBrowsableUrl(url)) return;

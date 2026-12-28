@@ -747,7 +747,7 @@ describe("a page put together of ops on its elements' ids", () => {
     ]);
   });
 
-  // witness: packages/shared/src/design/ops.ts |       if (op.op === "undo") takenBack.add(stepKey(op.of)); →       if (op.op === "undo" && fresh.includes(step)) takenBack.add(stepKey(op.of));
+  // witness: packages/shared/src/design/ops.ts |         if (op.op === "undo") takenBack.set(op.of, true); →         if (op.op === "undo" && fresh.includes(step)) takenBack.set(op.of, true);
   it("DSG-OPS-KNOWNWORK: A thing its maker took back, kept by another's later look on what it made, stays in every later save, also one whose own steps name nothing of it; breaks: Ana takes back her copy of a box after Ben nudged the copy's heading, and Juno's next save of something else takes the copy and all in it away for everybody", () => {
     const start = project(page("<h1>One</h1>"));
     const copy = step("ana", 1, {
@@ -5255,4 +5255,24 @@ it("DSG-OPS-ANEWENDS: Saying a write's misses anew ends for any page written, an
       const said = meaningOf(applyOps(FILE, from.text, from.ids, ops).text) === meaningOf(after);
       expect(said || ops.unsaid !== undefined).toBe(true);
     }
+});
+
+// witness: packages/shared/src/design/ops.ts |       const indent = emptied.get(parent) ?? lineIndentOf(doc, parent) + doc.unit; →       const indent = lineIndentOf(doc, parent) + doc.unit;
+it("DSG-OPS-EMPTIEDINDENT: A parent every child of which a fold takes out and lays back keeps the indentation its children stood at, so an undo gives the page back byte for byte; breaks: Ana pulls each of three items in a row once, undoing each, and the third pull writes the row at the file's own step, a change to everybody and to Git that its undo keeps", () => {
+  const text = `<title>Steps</title>\n<body>\n  <section data-name="Row">\n      <div>One</div>\n      <div>Two</div>\n      <div>Three</div>\n  </section>\n  <section data-name="Next">\n    <p>After</p>\n  </section>\n</body>\n`;
+  const start = project(text);
+  const [row, one, two, three] = ["c:p0:0", "c:p0:1", "c:p0:2", "c:p0:3"];
+  const pull = (clock: number, id: string, after: string | null, from: string | null): OpStep =>
+    step("juno", clock, { op: "move", id, parent: row, after, from: { parent: row, after: from } });
+  const undo = (clock: number) =>
+    step("juno", clock + 1, { op: "undo", of: { seat: "juno", clock } });
+  const pulls = [pull(1, three, null, two), undo(1), pull(3, one, two, null), undo(3)];
+  const last = pull(5, two, null, one);
+  expect(pageNow(FILE, start, [...pulls, last]).text).toBe(
+    text.replace(
+      "      <div>One</div>\n      <div>Two</div>",
+      "      <div>Two</div>\n      <div>One</div>",
+    ),
+  );
+  expect(pageNow(FILE, start, [...pulls, last, undo(5)]).text).toBe(text);
 });

@@ -232,12 +232,55 @@ it("MB-PANELCOPY: A panel switch keeps the chosen Draft even if the pool reassig
   }
 });
 
+// witness: apps/web/src/components/zerops/mateBrowser/mateBrowser.logic.ts | if (copy !== undefined && (explicit → if (url !== undefined && copy !== undefined && (explicit
+it("MB-NOADDRESS: A browser opened on a change that has no address yet says how the change stands and shows its page once it runs, never another version meanwhile; breaks: Stage stands where the asked version should", () => {
+  const on = (follow: Parameters<typeof browserView>[5]) =>
+    browserView([stage, draft], undefined, "ready", application, { number: 4 }, follow);
+  expect(on({ kind: "checking" })).toEqual({ kind: "draft-away", number: 4, where: "checking" });
+  expect(on(undefined)).toEqual({ kind: "reading" });
+  expect(on({ kind: "runs", url: draft.url })).toMatchObject({ kind: "target", target: draft });
+});
+
 // witness: apps/web/src/components/zerops/mateBrowser/mateBrowser.logic.ts | if (address.kind !== "main" && address.change?.number !== copy.number) return { kind: "reading" }; →
 it("MB-STALECOPY: While HQ still reports the old host, the browser waits when the lease already belongs to another Draft.", () => {
   const follow = { kind: "runs", url: poolUrl } as const;
   expect(browserView([nextLease], poolUrl, "ready", application, draft.change, follow)).toEqual({
     kind: "reading",
   });
+});
+
+// witness: apps/web/src/components/zerops/mateBrowser/mateBrowser.logic.ts | if (address.kind === "dev" && address.change === undefined && read === "ready") → if (false)
+it("MB-FREECOPY: A browser on a change whose host HQ still names, while no Draft holds that host any more, says the change runs nowhere now; breaks: it stays empty and loading for good", () => {
+  const { change: _held, ...free } = { ...nextLease, kind: "dev" as const };
+  const follow = { kind: "runs", url: poolUrl } as const;
+  const on = (read: Parameters<typeof browserView>[2]) =>
+    browserView([free], undefined, read, application, { number: 4 }, follow);
+  expect(on("ready")).toEqual({ kind: "draft-away", number: 4, where: "gone" });
+  expect(on("reading")).toEqual({ kind: "reading" });
+});
+
+// witness: apps/web/src/components/zerops/mateBrowser/mateBrowser.logic.ts | follow.kind === "gone" → follow.kind === "closed"
+it("MB-UNREPORTED: A browser on a change HQ's runs do not name yet shows its Draft where the Mate itself says it runs; breaks: a page that runs is said to run nowhere", () => {
+  const on = (number: number) =>
+    browserView([stage, draft], undefined, "ready", application, { number }, { kind: "gone" });
+  expect(on(draft.change!.number)).toMatchObject({ kind: "target", target: draft });
+  expect(on(99)).toEqual({ kind: "draft-away", number: 99, where: "gone" });
+  const { number } = draft.change!;
+  const api = { ...draft, change: { number, part: "api" } };
+  const part = (name: string, address: typeof draft = api) =>
+    browserView(
+      [address],
+      undefined,
+      "ready",
+      application,
+      { number, part: name },
+      { kind: "gone" },
+    );
+  expect(part("api")).toMatchObject({ kind: "target", target: api });
+  // The api's page never opens for the web's.
+  expect(part("web")).toEqual({ kind: "draft-away", number, where: "gone" });
+  const asleep = { ...api, open: false, sleep: { kind: "asleep" } as never };
+  expect(part("api", asleep)).toMatchObject({ kind: "asleep" });
 });
 
 // witness: apps/web/src/components/zerops/mateBrowser/mateBrowser.logic.ts | : addressAtUrl(addresses, url); → : addressAtUrl(addresses, new URL(url).origin);

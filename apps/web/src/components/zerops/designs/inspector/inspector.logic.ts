@@ -403,10 +403,23 @@ export function cornerOf(element: InspectedElement, property: InspectedProperty)
   return Number.isFinite(pixels) && half > 0 && pixels >= half ? FULL_RADIUS : radius;
 }
 
+/**
+ * A style edit of the elements. Its set lists what it takes away before what it sets: a page shows
+ * a held value by laying the set on property by property, and a side taken away after the axis
+ * that sets it (`padding-top` after `padding-block`, `border-radius` after the four corners, the
+ * two gaps after `gap`) would wipe it while the value is held.
+ */
 export const styleEdit = (
   elements: ReadonlyArray<InspectedElement>,
   set: Readonly<Record<string, string | null>>,
-): ScreenEdit => ({ kind: "style", nodes: elements.map((element) => element.node.id), set });
+): ScreenEdit => ({
+  kind: "style",
+  nodes: elements.map((element) => element.node.id),
+  set: Object.fromEntries([
+    ...Object.entries(set).filter(([, value]) => value === null),
+    ...Object.entries(set).filter(([, value]) => value !== null),
+  ]),
+});
 
 export const attributeEdit = (
   elements: ReadonlyArray<InspectedElement>,
@@ -537,6 +550,17 @@ export function keepRatioEdits(
     const round = (value: number) => String(Math.round(value * 100) / 100);
     return [styleEdit([element], { "aspect-ratio": `${round(width)} / ${round(height)}` })];
   });
+}
+
+/**
+ * A width or height as its field says it: a share of its parent where the file writes one
+ * (`w-[50%]` says 50%), else the pixels it stands at. All of it is Fill, which the sizing press
+ * beside the field says; the field then gives its pixels.
+ */
+export function sizeOf(element: InspectedElement, axis: Axis): string {
+  const written = element.declared[axis]?.trim() ?? "";
+  if (/^\d+(?:\.\d+)?%$/u.test(written) && written !== "100%") return written;
+  return `${Math.round(ownBox(element)[axis] * 100) / 100}px`;
 }
 
 /**

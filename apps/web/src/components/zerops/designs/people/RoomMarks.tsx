@@ -10,7 +10,7 @@
  */
 import { runsOf } from "@t3tools/shared/design/edit";
 import type { Box, NodeId, WordRun } from "@t3tools/shared/design/model";
-import { elementOrder, readScreen } from "@t3tools/shared/design/tree";
+import { readScreen } from "@t3tools/shared/design/tree";
 import { clashWords, names, takenWords } from "./clashLines";
 import {
   fileSaid,
@@ -94,6 +94,7 @@ import { formatMateFace } from "@t3tools/shared/mateFaces";
 
 import type { MateHandsHere } from "./matesHands";
 import { SeatFace } from "./SeatFace";
+import { elementOfId, idOfElement } from "../elementIds";
 
 /** The least time between two of the person's own words to the room: about 20 a second. */
 const SAY_EVERY_MS = 50;
@@ -1782,25 +1783,13 @@ function useLooked(
   );
 }
 
-/** An element's id in the screen's text as this canvas holds it now; null where it has none. */
-const idOfNode = (store: DesignSessionStore, screen: string, node: NodeId): string | null => {
-  const state = store.getState();
-  const tree = state.tree(screen);
-  const ids = state.files.get(screen)?.ids;
-  if (!tree || ids === undefined) return null;
-  const order = elementOrder(tree);
-  return order.length === ids.length ? (ids[order.indexOf(node.split("/")[0]!)] ?? null) : null;
-};
+/** An element's lasting id as this canvas holds it now (`elementIds.ts`). */
+const idOfNode = (store: DesignSessionStore, screen: string, node: NodeId): string | null =>
+  idOfElement(store.getState(), screen, node);
 
 /** The element of that id as this canvas names it now; null where it is gone. */
-const nodeOfId = (store: DesignSessionStore, screen: string, id: string): NodeId | null => {
-  const state = store.getState();
-  const tree = state.tree(screen);
-  const ids = state.files.get(screen)?.ids;
-  if (!tree || ids === undefined) return null;
-  const order = elementOrder(tree);
-  return order.length === ids.length ? (order[ids.indexOf(id)] ?? null) : null;
-};
+const nodeOfId = (store: DesignSessionStore, screen: string, id: string): NodeId | null =>
+  elementOfId(store.getState(), screen, id);
 
 /** One person's typing in an element, found again by the element's id in its screen. */
 interface HeardTyping extends Typing {

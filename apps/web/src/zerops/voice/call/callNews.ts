@@ -33,32 +33,51 @@ export const NOTHING_TOLD: ToldOfWork = { at: null };
 
 const quoted = (text: string) => `"${toldText(text)}"`;
 
-const waitWords = (waits: WorkWait, czech: boolean): string => {
+type Words = Pick<CallNews, "text" | "quote" | "quoteEnd">;
+
+const waitWords = (waits: WorkWait, czech: boolean): Words => {
   switch (waits.kind) {
     case "question": {
       const choices = choicesOf(waits).join(" / ");
+      const may = czech ? "Může vybrat" : "They may choose";
+      const quote = `${quoted(waits.text)}${choices === "" ? "" : ` ${may}: ${choices}.`}`;
       if (waits.optional)
-        return czech
-          ? `Práce se ho ptá, ale jede dál i bez odpovědi: ${quoted(waits.text)}${choices === "" ? "" : ` Může vybrat: ${choices}.`} Zeptej se ho na to jako ty.`
-          : `The work asks them, but goes on without the answer: ${quoted(waits.text)}${choices === "" ? "" : ` They may choose: ${choices}.`} Ask it as your own question.`;
-      return czech
-        ? `Práce se ho ptá a čeká na odpověď: ${quoted(waits.text)}${choices === "" ? "" : ` Může vybrat: ${choices}.`} Zeptej se ho na to jako ty.`
-        : `The work asks them and waits for the answer: ${quoted(waits.text)}${choices === "" ? "" : ` They may choose: ${choices}.`} Ask it as your own question.`;
+        return {
+          quote,
+          quoteEnd: true,
+          text: czech
+            ? `Práce se ho ptá, ale jede dál i bez odpovědi: ${quote} Zeptej se ho na to jako ty.`
+            : `The work asks them, but goes on without the answer: ${quote} Ask it as your own question.`,
+        };
+      return {
+        quote,
+        quoteEnd: true,
+        text: czech
+          ? `Práce se ho ptá a čeká na odpověď: ${quote} Zeptej se ho na to jako ty.`
+          : `The work asks them and waits for the answer: ${quote} Ask it as your own question.`,
+      };
     }
     case "questions":
-      return czech
-        ? `Práce má na něj otázky, počet: ${waits.count}.${waits.optional ? " Zatím jede dál." : ""} Jsou na obrazovce, po hlase je nejde zodpovědět. Řekni mu to.`
-        : `The work has ${waits.count} questions for them.${waits.optional ? " It goes on meanwhile." : ""} They are on the screen and cannot be answered by voice. Tell them.`;
-    case "press":
-      return czech
-        ? `Práce čeká, až něco sám potvrdí nebo napíše na obrazovce: ${quoted(waits.words)} Řekni mu, co od něj potřebuješ; po hlase to nejde.`
-        : `The work waits for them to press or write something on the screen: ${quoted(waits.words)} Tell them what you need; it cannot be done by voice.`;
+      return {
+        text: czech
+          ? `Práce má na něj otázky, počet: ${waits.count}.${waits.optional ? " Zatím jede dál." : ""} Jsou na obrazovce, po hlase je nejde zodpovědět. Řekni mu to.`
+          : `The work has ${waits.count} questions for them.${waits.optional ? " It goes on meanwhile." : ""} They are on the screen and cannot be answered by voice. Tell them.`,
+      };
+    case "press": {
+      const quote = quoted(waits.words);
+      return {
+        quote,
+        text: czech
+          ? `Práce čeká, až něco sám potvrdí nebo napíše na obrazovce: ${quote} Řekni mu, co od něj potřebuješ; po hlase to nejde.`
+          : `The work waits for them to press or write something on the screen: ${quote} Tell them what you need; it cannot be done by voice.`,
+      };
+    }
   }
 };
 
 const asking = (waits: WorkWait, czech: boolean): CallNews => ({
   kind: "say",
-  text: waitWords(waits, czech),
+  ...waitWords(waits, czech),
   waits: waits.id,
   ...(waits.kind === "question" ? { asks: waits.id } : {}),
 });
@@ -69,7 +88,7 @@ function endWords(
   now: WorkNow,
   czech: boolean,
   at: number,
-): string | null {
+): Words | null {
   const result = now.messages.find(({ id }) => id === answerId);
   switch (end?.kind) {
     case "stopped":
@@ -78,31 +97,46 @@ function endWords(
     case "failed":
     case "crashed":
       // Its reason may quote what a tool gave, and is read on the screen.
-      return czech
-        ? "Práce se nepovedla a nepokračuje; proč, stojí na obrazovce. Řekni mu to prostě a zeptej se, jestli to máš zkusit znovu."
-        : "The work failed and does not go on; why stands on the screen. Tell them plainly, and ask whether you should try again.";
+      return {
+        text: czech
+          ? "Práce se nepovedla a nepokračuje; proč, stojí na obrazovce. Řekni mu to prostě a zeptej se, jestli to máš zkusit znovu."
+          : "The work failed and does not go on; why stands on the screen. Tell them plainly, and ask whether you should try again.",
+      };
     case "usage-limit": {
       const until = end.resetsAt === null ? null : clock(end.resetsAt, at);
-      return czech
-        ? `Práci zastavil limit používání${until === null ? "" : `, trvá do ${until}`}. Není hotová. Řekni mu to.`
-        : `A usage limit stopped the work${until === null ? "" : `; it lasts until ${until}`}. It is not done. Tell them.`;
+      return {
+        text: czech
+          ? `Práci zastavil limit používání${until === null ? "" : `, trvá do ${until}`}. Není hotová. Řekni mu to.`
+          : `A usage limit stopped the work${until === null ? "" : `; it lasts until ${until}`}. It is not done. Tell them.`,
+      };
     }
     case "cut-by-restart":
-      return czech
-        ? "Práci přerušil restart a sama nepokračuje. Řekni mu to; stačí, když řekne, ať pokračuješ."
-        : "A restart cut the work off and it does not go on by itself. Tell them; it is enough that they tell you to go on.";
-    default:
+      return {
+        text: czech
+          ? "Práci přerušil restart a sama nepokračuje. Řekni mu to; stačí, když řekne, ať pokračuješ."
+          : "A restart cut the work off and it does not go on by itself. Tell them; it is enough that they tell you to go on.",
+      };
+    default: {
       if (result === undefined && answerId !== null)
-        return czech
-          ? "Práce skončila, výsledek stojí na obrazovce. Řekni to jednou větou."
-          : "The work ended and its result stands on the screen. Say so in one sentence.";
-      return result === undefined
-        ? czech
-          ? "Práce skončila, k výsledku nic nenapsala. Řekni to jednou větou."
-          : "The work ended and wrote nothing of its result. Say so in one sentence."
-        : czech
-          ? `Práce skončila. Výsledek: "${toldResult(result.text)}" Řekni nejvýš dvěma krátkými větami, co je hotové a kde to uvidí nebo co má udělat on. Co už od tebe slyšel, neopakuj; celý text má na obrazovce.`
-          : `The work ended. Its result: "${toldResult(result.text)}" Say in two short sentences at most what is done and where they see it or what they should do. Do not repeat what they heard from you already; the whole text is on their screen.`;
+        return {
+          text: czech
+            ? "Práce skončila, výsledek stojí na obrazovce. Řekni to jednou větou."
+            : "The work ended and its result stands on the screen. Say so in one sentence.",
+        };
+      if (result === undefined)
+        return {
+          text: czech
+            ? "Práce skončila, k výsledku nic nenapsala. Řekni to jednou větou."
+            : "The work ended and wrote nothing of its result. Say so in one sentence.",
+        };
+      const quote = toldResult(result.text);
+      return {
+        quote,
+        text: czech
+          ? `Práce skončila. Výsledek: "${quote}" Řekni nejvýš dvěma krátkými větami, co je hotové a kde to uvidí nebo co má udělat on. Co už od tebe slyšel, neopakuj; celý text má na obrazovce.`
+          : `The work ended. Its result: "${quote}" Say in two short sentences at most what is done and where they see it or what they should do. Do not repeat what they heard from you already; the whole text is on their screen.`,
+      };
+    }
   }
 }
 
@@ -126,12 +160,14 @@ export function screenNews(screen: CallScreen | null, czech: boolean): CallNews 
   if (screen === null)
     return {
       kind: "know",
+      picture: true,
       text: czech ? "Žádný návrh teď na obrazovce nemá." : "No design is on their screen now.",
     };
   const design = toldText(screen.design);
   const page = screen.page === null ? null : toldText(screen.page);
   return {
     kind: "know",
+    picture: true,
     text: czech
       ? `Na obrazovce má teď návrh "${design}"${page === null ? "" : `, stránku "${page}"`}.`
       : `On their screen now: the design "${design}"${page === null ? "" : `, its page "${page}"`}.`,
@@ -153,6 +189,7 @@ export function standsNews(
   return [
     {
       kind: "know",
+      ...(last_result === null ? {} : { quote: toldText(last_result) }),
       text: czech
         ? `Jak práce stojí, je známo až teď: ${now}. Naposledy hotové: ${last ?? "nic"}.`
         : `How the work stands is known only now: ${now}. Last finished: ${last ?? "nothing"}.`,
@@ -197,6 +234,7 @@ export function newsOf(
     if (!message.fromCall)
       news.push({
         kind: "know",
+        quote: toldText(message.text),
         text: czech
           ? `Sám napsal do chatu: ${quoted(message.text)}`
           : `They wrote in the chat themselves: ${quoted(message.text)}`,
@@ -222,7 +260,7 @@ export function newsOf(
     }
     const words = endWords(run, now, czech, at);
     if (words === null) continue;
-    news.push({ kind: "say", over: true, text: words });
+    news.push({ kind: "say", over: true, ...words });
     next = { at };
   }
 
@@ -234,6 +272,7 @@ export function newsOf(
     news.push({
       kind: tells ? "say" : "know",
       passing: true,
+      quote: toldText(remark.text),
       text: czech
         ? `Z průběhu práce, ještě není hotová: ${quoted(remark.text)}`
         : `From the work, which is not done yet: ${quoted(remark.text)}`,

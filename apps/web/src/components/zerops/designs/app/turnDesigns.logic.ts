@@ -294,7 +294,6 @@ export function sheetsOf(design: TurnDesign, files: ReadonlyMap<string, DesignTe
   const places = placeScreens({
     screens: all.map((file) => ({ file, head: heads.get(file)! })),
     manifest: readManifest(files.get(MANIFEST_FILE)?.text ?? null),
-    held: new Map(),
   });
   // A page the turn took away is gone for this reply, though a later turn made one of its name.
   const stands = (file: string) => files.has(file) && !design.removed.includes(file);

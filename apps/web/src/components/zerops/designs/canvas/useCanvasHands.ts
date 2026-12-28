@@ -62,6 +62,7 @@ import {
   CONTAINERS,
   laysOut,
   pageLandings,
+  standsIn,
   takesIn,
   type LandingKind,
   type DropTarget,
@@ -83,6 +84,7 @@ import {
   SCREENS_TYPE,
 } from "./screenCopies";
 import { copiedLook, lookArrives, LOOK_TYPE, readLook } from "./carriedLook";
+import { copiedHome, HOME_TYPE, homeEdits, readHome } from "./carriedHome";
 import {
   drawnCorners,
   heldToAngle,
@@ -90,6 +92,7 @@ import {
   boxBetween,
   contains,
   dropAmong,
+  readsReversed,
   placeAmongNow,
   intersects,
   unionOf,
@@ -229,7 +232,8 @@ const gapEdit = (node: NodeId, property: string, value: number): ScreenEdit => (
   nodes: [node],
   set:
     property === "gap"
-      ? { gap: `${String(value)}px`, "row-gap": null, "column-gap": null }
+      ? // What it takes away first, as a held look lays it on (`styleEdit`).
+        { "row-gap": null, "column-gap": null, gap: `${String(value)}px` }
       : { [property]: `${String(value)}px` },
 });
 
@@ -850,7 +854,11 @@ export function useCanvasHands(
         (display.includes("flex") && !direction.startsWith("column")) || display.includes("grid")
           ? "row"
           : "column";
-      const place = dropAmong(siblings, axis, point, own.box);
+      const laid = children.flatMap((node) => {
+        const look = byNode.get(node);
+        return look ? [{ box: look.box }] : [];
+      });
+      const place = dropAmong(siblings, axis, point, own.box, readsReversed(laid, axis));
       // Into another box that lays nothing out (`laysOut`, as a drawn or pasted thing lands):
       // free, where it is seen.
       const flowing = siblings.filter(
@@ -936,8 +944,10 @@ export function useCanvasHands(
 
     /**
      * Which element under the pointer takes the drop: the innermost that can hold others and is
-     * not the dragged one or inside it, nor a component's drawing. Over a sibling's edge the
-     * element stays among its siblings; only well inside one does it go in.
+     * not the dragged one or inside it, nor a component's drawing. Inside its parent's box it
+     * stays among its siblings, as in Figma: it leaves the parent only when the pointer leaves
+     * its box. In a parent that lays nothing out (a page's sections) it goes into a sibling only
+     * well inside one.
      */
     const dropParent = (
       chain: ReadonlyArray<{ node: NodeId; box: Box }>,
@@ -947,17 +957,19 @@ export function useCanvasHands(
       point: Point,
     ): NodeId => {
       const own = screen === move.screen;
-      // Over a sibling, or anything in it, it stays among its siblings; only well inside one that
-      // takes things does it go in: never into a box that only stands round its one thing (a
-      // list's row round its link), which would then hold two.
-      const sibling =
-        own && !move.free && move.originParent !== null
-          ? chain.find((entry) => {
-              const node = tree.nodes.get(entry.node);
-              return node?.parent === move.originParent && !move.nodes.includes(entry.node);
-            })
-          : undefined;
-      if (sibling && move.originParent !== null) {
+      if (
+        own &&
+        !move.free &&
+        move.originParent !== null &&
+        chain.some((entry) => entry.node === move.originParent)
+      ) {
+        const sibling = chain.find((entry) => {
+          const node = tree.nodes.get(entry.node);
+          return node?.parent === move.originParent && !move.nodes.includes(entry.node);
+        });
+        if (!sibling || move.looks[0]?.parentLayout !== "flow") return move.originParent;
+        // Never into a box that only stands round its one thing (a list's row round its link),
+        // which would then hold two.
         const node = tree.nodes.get(sibling.node);
         const roundOne = node?.layer.folded === "wrapper" && node.children.length === 1;
         const inset = { x: sibling.box.width * 0.25, y: sibling.box.height * 0.25 };
@@ -2314,6 +2326,7 @@ export function useCanvasHands(
                   into.axis,
                   inScreen(into.screen, world),
                   into.box,
+                  readsReversed(into.children, into.axis),
                 );
                 drop = {
                   screen: into.screen,
@@ -2354,14 +2367,13 @@ export function useCanvasHands(
             target.screen === gesture.screen &&
             target.parent === gesture.originParent;
           // Over the empty ground it lands nowhere: let go there, it stays where it was.
+          // Its place is where the pointer is, as in Figma, among its own siblings too: past a
+          // neighbour's middle after it, before it short of that.
           if (over && target && target.fits) {
-            const start = gesture.looks[0]!.box;
             judge(gesture, {
               screen: target.screen,
               parent: target.parent,
-              point: home
-                ? { x: start.x + start.width / 2 + dx, y: start.y + start.height / 2 + dy }
-                : inScreen(target.screen, world),
+              point: inScreen(target.screen, world),
               home,
             });
           } else gesture.judged = null;
@@ -3333,19 +3345,60 @@ export function useCanvasHands(
       s().setDrag({ ...drag, points, hover: null });
       // A path whose points are edited: the page's own line goes with the hand, never an older
       // line under the new one.
-      if (drag.editing !== null && penEdit)
+      // Its svg fitted to the line as the hand has it, as the write will fit it: the outline and
+      // the side sheet's X, Y, W, H follow the point in the hand.
+      if (drag.editing !== null && penEdit) {
+        const fit = penFit(penEdit, points.map(ownOfPen(penEdit)), drag.closed);
         s()
           .frame(drag.screen)
           ?.post({
             kind: "preview",
-            nodes: [],
-            set: {},
+            nodes: fit.svg === null ? [] : [fit.svg.node],
+            set: fit.svg === null ? {} : { left: fit.svg.left, top: fit.svg.top },
             attributes: {
-              [drag.editing]: {
-                d: pathData(points.map(ownOfPen(penEdit)), drag.closed, { x: 0, y: 0 }),
-              },
+              [drag.editing]: { d: fit.d },
+              ...(fit.svg === null
+                ? {}
+                : {
+                    [fit.svg.node]: {
+                      width: fit.svg.width,
+                      height: fit.svg.height,
+                      viewBox: fit.svg.viewBox,
+                    },
+                  }),
             },
           });
+      }
+    };
+
+    /**
+     * An edited path's line and, standing free at its own scale, its svg as large as the line
+     * reaches, where it stands, the stroke's half beside: shown while the hand pulls and written
+     * as it ends, the same numbers.
+     */
+    const penFit = (
+      edit: NonNullable<typeof penEdit>,
+      points: ReadonlyArray<PathPoint>,
+      closed: boolean,
+    ) => {
+      const { refit } = edit;
+      if (refit === null) return { d: pathData(points, closed, { x: 0, y: 0 }), svg: null };
+      const bounds = pathBounds(points, closed);
+      const pad = 1;
+      const from = { x: Math.floor(bounds.x) - pad, y: Math.floor(bounds.y) - pad };
+      const width = String(Math.ceil(bounds.x + bounds.width) + pad - from.x);
+      const height = String(Math.ceil(bounds.y + bounds.height) + pad - from.y);
+      return {
+        d: pathData(points, closed, from),
+        svg: {
+          node: refit.svg,
+          width,
+          height,
+          viewBox: `0 0 ${width} ${height}`,
+          left: px(refit.at.x + from.x),
+          top: px(refit.at.y + from.y),
+        },
+      };
     };
 
     /** A pen point on the page, in the edited path's own pixels. */
@@ -3370,45 +3423,32 @@ export function useCanvasHands(
         const points = drag.points.map(ownOfPen(penEdit));
         // What the hand showed stands until the page that holds it comes.
         s().preview(drag.screen, null, true);
-        const { refit } = penEdit;
+        const fit = penFit(penEdit, points, drag.closed);
         penEdit = null;
-        if (refit === null) {
-          session.edit(drag.screen, {
-            kind: "attribute",
-            nodes: [drag.editing],
-            name: "d",
-            value: pathData(points, drag.closed, { x: 0, y: 0 }),
-          });
+        const line: ScreenEdit = {
+          kind: "attribute",
+          nodes: [drag.editing],
+          name: "d",
+          value: fit.d,
+        };
+        if (fit.svg === null) {
+          session.edit(drag.screen, line);
           return;
         }
-        // Its svg as large as its line now, where its line stands, the stroke's half beside: one
-        // change, its line standing where it was let go.
-        const bounds = pathBounds(points, drag.closed);
-        const pad = 1;
-        const from = { x: Math.floor(bounds.x) - pad, y: Math.floor(bounds.y) - pad };
-        const width = Math.ceil(bounds.x + bounds.width) + pad - from.x;
-        const height = Math.ceil(bounds.y + bounds.height) + pad - from.y;
+        const { node, width, height, viewBox, left, top } = fit.svg;
         const sized = (name: string, value: string): ScreenEdit => ({
           kind: "attribute",
-          nodes: [refit.svg],
+          nodes: [node],
           name,
           value,
         });
+        // One change: its line, and its svg as the hand last showed it.
         session.edit(drag.screen, [
-          {
-            kind: "attribute",
-            nodes: [drag.editing],
-            name: "d",
-            value: pathData(points, drag.closed, from),
-          },
-          sized("width", String(width)),
-          sized("height", String(height)),
-          sized("viewBox", `0 0 ${String(width)} ${String(height)}`),
-          {
-            kind: "style",
-            nodes: [refit.svg],
-            set: { left: px(refit.at.x + from.x), top: px(refit.at.y + from.y) },
-          },
+          line,
+          sized("width", width),
+          sized("height", height),
+          sized("viewBox", viewBox),
+          { kind: "style", nodes: [node], set: { left, top } },
         ]);
         return;
       }
@@ -3857,9 +3897,22 @@ export function useCanvasHands(
       const popup = popupEntered(room, event);
       if (popup) {
         lastPopup = popup;
+        // Known as the room's only now, after `onFocusAnywhere` judged the focus: the design is in
+        // hand inside it, and once it goes away with the focus in it (a menu closed by Escape, the
+        // browser says nothing then) the keys come back to the canvas.
+        inHand = true;
         takeKeys(popup, (key) => withModifier(key) && actOfKey(key) !== null && !fieldKeeps(key));
+        popupGone?.disconnect();
+        popupGone = new MutationObserver(() => {
+          if (popup.isConnected) return;
+          popupGone?.disconnect();
+          popupGone = null;
+          if (inHand && focusNowhere(document.activeElement)) stage.focus({ preventScroll: true });
+        });
+        popupGone.observe(document.body, { childList: true, subtree: true });
       }
     };
+    let popupGone: MutationObserver | null = null;
     // The design is in the person's hand from a press or a focus in its room (or a popup of it)
     // until one lands elsewhere. A focus that goes nowhere (the body) leaves it in hand.
     let inHand = ofRoom(room, document.activeElement);
@@ -4122,14 +4175,18 @@ export function useCanvasHands(
     const onBlur = () => s().holdTool(null);
 
     // ── Clipboard ────────────────────────────────────────────────────────────────────────────
-    const copySelection = (event: ClipboardEvent) => {
+    const copySelection = (event: ClipboardEvent, cut = false) => {
       const picked = carriedPicked(s());
       const state = s();
       if (picked) {
         const text = state.files.get(picked.screen)?.text;
         const tree = treeOf(picked.screen);
         if (!text || !tree) return false;
-        const html = picked.nodes.map((node) => nodeSource(text, tree, node).trim()).join("\n");
+        const sources = picked.nodes.map((node) => ({
+          node,
+          html: nodeSource(text, tree, node).trim(),
+        }));
+        const html = sources.map((one) => one.html).join("\n");
         event.clipboardData?.setData("text/html", html);
         event.clipboardData?.setData("text/plain", html);
         // What it needs to look as it looks here, wherever it is pasted (`carriedLook.ts`).
@@ -4137,6 +4194,9 @@ export function useCanvasHands(
           LOOK_TYPE,
           copiedLook(state, html, { screen: picked.screen, node: picked.nodes[0]! }),
         );
+        // Where it came from: pasted with nothing chosen, it goes back there (`carriedHome.ts`).
+        const home = copiedHome(state, picked.screen, sources, cut);
+        if (home !== null) event.clipboardData?.setData(HOME_TYPE, home);
         return true;
       }
       if (state.selection.kind === "screens") {
@@ -4161,7 +4221,7 @@ export function useCanvasHands(
     };
     const onCut = (event: ClipboardEvent) => {
       if (isTyping(event.target) || !s().mayEdit) return;
-      if (!copySelection(event)) return;
+      if (!copySelection(event, true)) return;
       event.preventDefault();
       const picked = carriedPicked(s());
       if (picked) s().edit(picked.screen, { kind: "remove", nodes: picked.nodes });
@@ -4179,6 +4239,17 @@ export function useCanvasHands(
           pasteScreens(store, screens, look);
           return;
         }
+        // With nothing chosen, what was cut or copied in this design goes home, as one change.
+        const home = readHome(transfer.words[HOME_TYPE]);
+        const goHome = () => {
+          const back = home === null ? null : homeEdits(s(), home);
+          if (back !== null && s().edit(back.screen, back.edits)) seeOnceMeasured(back.screen);
+          return back !== null;
+        };
+        if (s().selection.kind === "none" && home !== null && homeEdits(s(), home) !== null) {
+          if (!goHome()) s().say("That cannot be put here.");
+          return;
+        }
         const target = pasteTarget(s().selection, transfer.words["text/html"] ?? "");
         const view = s().view;
         const viewport = s().viewport;
@@ -4189,7 +4260,13 @@ export function useCanvasHands(
         const own = copiedFromSelection(s().selection, transfer.words["text/html"] ?? "");
         // Its own copy, pasted beside what carries it: its copy of the chosen is chosen after.
         const carried = own ? carriedPicked(s()) : null;
-        const place = own ? target : await pasteLanding(target, middle);
+        // Beside the chosen, never into it where one pressed in it (an item into an item).
+        const chosen = s().selection;
+        const beside =
+          target !== null && chosen.kind === "nodes" && !chosen.nodes.includes(target.parent)
+            ? chosen.nodes
+            : [];
+        const place = own ? target : await pasteLanding(target, middle, beside);
         // A reader of what arrived (SVG, a page, a Figma frame) takes it first.
         // Its look lands here once, before the ways it may go in part (`lookArrives`).
         const arrived = lookArrives(s(), transfer, place);
@@ -4198,7 +4275,11 @@ export function useCanvasHands(
           s().say("Select a page or an element to paste into.");
           return;
         }
-        await putIn(place, arrived);
+        // Refused where it was to go, what was cut is never lost: it goes back where it was.
+        if ((await putIn(place, arrived)) === false && home?.cut === true && goHome()) {
+          s().say("That cannot be put there, so it went back where it was.");
+          return;
+        }
         const made = s().selection;
         if (carried && made.kind === "nodes")
           pickCarried(store, made.screen, made.nodes, carried.depths);
@@ -4214,6 +4295,8 @@ export function useCanvasHands(
     const pasteLanding = async (
       target: IncomingPlace | null,
       middle: Point,
+      /** What it goes beside: a press inside one of them is no place for it. */
+      beside: ReadonlyArray<NodeId> = [],
     ): Promise<IncomingPlace | null> => {
       if (!target) return null;
       for (const world of [pastesAt, middle]) {
@@ -4224,7 +4307,8 @@ export function useCanvasHands(
         if (
           landing?.screen !== target.screen ||
           !tree ||
-          !isWithin(tree, landing.parent, target.parent)
+          !isWithin(tree, landing.parent, target.parent) ||
+          beside.some((node) => isWithin(tree, landing.parent, node))
         )
           continue;
         return {
@@ -4442,6 +4526,13 @@ export function useCanvasHands(
               ? ""
               : `<p>${escapeText(text.trim()).replace(/\n/gu, "<br />")}</p>`;
       if (markup === "") return;
+      // What cannot stand in that parent (a row outside a table) is never put in as what is left
+      // of it once a browser reads it: refused, said.
+      const into = treeOf(target.screen)?.nodes.get(target.parent)?.tag;
+      if (into !== undefined && !standsIn(into, markup)) {
+        s().say("That cannot be put here.");
+        return Promise.resolve(false);
+      }
       // What its look brings into this design goes in with it (`lookArrives`).
       const brought = transfer.brought ?? [];
       // Done once it is in: a paste chooses in what it made after.
@@ -4476,6 +4567,7 @@ export function useCanvasHands(
         // view comes just far enough, at its zoom, as for an undo; in sight, nothing moves. Asked
         // once its page has measured it, never by the page's box meanwhile.
         else seeOnceMeasured(target.screen);
+        return done;
       })();
     };
 
@@ -4696,8 +4788,9 @@ export function useCanvasHands(
         // shape pasted into itself stands at twice its place).
         const own = copiedFromSelection(selection, pasted);
         // Into the selected when it takes things in (a section, a frame), as its last; beside a
-        // text, a picture or a drawn shape, after it.
-        if (!own && takesIn(tree, last)) {
+        // text, a picture or a drawn shape, after it. Beside it, too, what cannot stand in it (an
+        // item onto an item, a row onto a cell).
+        if (!own && takesIn(tree, last) && standsIn(node.tag, pasted)) {
           return { screen: selection.screen, parent: last, index: node.children.length };
         }
         // Beside it is beside what carries it (a row round its link): never a second link in it.
@@ -4896,6 +4989,7 @@ export function useCanvasHands(
       document.removeEventListener("focusout", onFocusOut);
       document.removeEventListener("focusin", onFocusAnywhere, true);
       document.removeEventListener("pointerdown", onPressAnywhere, true);
+      popupGone?.disconnect();
       room.removeEventListener("keydown", onRoomKeyCapture, true);
       giveKeysBack();
       letStageGo();

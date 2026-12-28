@@ -3,7 +3,9 @@
  * past the session that measured it: a design opened again lays its rows out from the first
  * frame as they will stay, where a guess at each page's height would move every row under it as
  * the pages measure. A height counts for the page's text and the design's theme it was measured
- * with; the frame measures again anyway and its answer stands. Nothing of it is written anywhere.
+ * with, and only one measured with every face and picture in is kept (`stills.ts`): a guess never
+ * outlives the session that made it. The page measures again anyway and its answer stands.
+ * Nothing of it is written anywhere.
  */
 
 interface Measured {

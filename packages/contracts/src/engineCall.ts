@@ -8,6 +8,7 @@
 import * as Schema from "effect/Schema";
 
 import { ImageOccurrence, PageOccurrence } from "./assetReference.ts";
+import { NonNegativeInt } from "./baseSchemas.ts";
 
 /** The longest input line a call's record keeps, in UTF-16 code units (V1's activity detail). */
 export const CALL_INPUT_MAX = 180;
@@ -116,10 +117,21 @@ export type CallRecordDiff = {
 };
 
 /**
- * A call's own record: what the call wrote, as its driver named it, and nothing
- * else: a Codex `fileChange` item's changes, an ACP agent's diff blocks with its input, or a write,
- * edit, multi-edit, notebook edit or patch tool's input. Never its result, its output or a
- * picture. A call that wrote nothing has none.
+ * What a call printed, as a person reads it: plain text, no terminal codes. Whole where it is
+ * short; else its start, and its end after the lines left out, where a run says how it went.
+ */
+export const CallPrinted = Schema.Struct({
+  text: Schema.String,
+  end: Schema.optionalKey(Schema.Struct({ skippedLines: NonNegativeInt, text: Schema.String })),
+});
+export type CallPrinted = typeof CallPrinted.Type;
+
+/**
+ * A call's own record: what the call wrote, as its driver named it — a Codex `fileChange` item's
+ * changes, an ACP agent's diff blocks with its input, or a write, edit, multi-edit, notebook edit
+ * or patch tool's input — or, of a call that wrote nothing, what it printed past the one line its
+ * row says. Never a picture, a file's text a read handed back, or a Zerops tool's result, which
+ * its item carries. A call with neither has none.
  */
 export type CallRecord =
   | {
@@ -129,7 +141,8 @@ export type CallRecord =
       };
     }
   | { readonly content: ReadonlyArray<CallRecordDiff>; readonly rawInput?: CallRecordInput }
-  | { readonly toolName: string; readonly input: CallRecordInput };
+  | { readonly toolName: string; readonly input: CallRecordInput }
+  | { readonly printed: CallPrinted };
 
 export const CommandClass = Schema.Literals(["lease", "zcp_run", "git", "other"]);
 export type CommandClass = typeof CommandClass.Type;

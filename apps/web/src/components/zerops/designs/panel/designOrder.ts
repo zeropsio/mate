@@ -1,21 +1,26 @@
 import { useState } from "react";
 
 /**
- * The order the way in lists a Mate's designs: by whichever came last of this person having it
- * open and its newest change, so the design just left and the one somebody just made both stand
- * first. Never the alphabet.
+ * The order the way in lists a Mate's designs: the one changed last first, as the project's page
+ * shows its newest (HQ's `designs:<appId>`): by `changedAt`, one with none after the rest, a tie by
+ * the folder's name in byte order. A design just made and not saved yet is changed now (its
+ * newest file's time), so it stands first.
  */
-export function designsLastOpenedFirst<T extends { readonly changedAt: string | null }>(
+export function designsChangedLastFirst<T extends { readonly changedAt: string | null }>(
   designs: ReadonlyArray<T & { readonly path: string }>,
-  openedAt: (path: string) => string | undefined,
 ): ReadonlyArray<T & { readonly path: string }> {
-  const time = (at: string | null | undefined) => {
-    const ms = at == null ? Number.NaN : Date.parse(at);
+  const time = (at: string | null) => {
+    const ms = at === null ? Number.NaN : Date.parse(at);
     return Number.isFinite(ms) ? ms : Number.NEGATIVE_INFINITY;
   };
-  const last = (design: { readonly path: string; readonly changedAt: string | null }) =>
-    Math.max(time(openedAt(design.path)), time(design.changedAt));
-  return designs.toSorted((a, b) => last(b) - last(a));
+  const folder = (path: string) => path.slice(path.lastIndexOf("/") + 1);
+  return designs.toSorted((a, b) => {
+    const by = time(b.changedAt) - time(a.changedAt);
+    if (by !== 0 && !Number.isNaN(by)) return by;
+    const x = folder(a.path);
+    const y = folder(b.path);
+    return x < y ? -1 : x > y ? 1 : 0;
+  });
 }
 
 /**

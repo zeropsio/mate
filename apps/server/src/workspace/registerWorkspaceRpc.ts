@@ -40,6 +40,7 @@ type WorkspaceRpcTag =
   | typeof WS_METHODS.projectsReadFile
   | typeof WS_METHODS.threadsFileWrites
   | typeof WS_METHODS.threadsWrittenFile
+  | typeof WS_METHODS.threadsCallOutput
   | typeof WS_METHODS.projectsWriteFile
   | typeof WS_METHODS.attachmentsCreateUploadUrl
   | typeof WS_METHODS.attachmentsDelete
@@ -235,6 +236,8 @@ export const registerWorkspaceRpc = ({
       withThreadFileWrites((service) => service.fileWrites(input)),
     [WS_METHODS.threadsWrittenFile]: (input) =>
       withThreadFileWrites((service) => service.writtenFile(input)),
+    [WS_METHODS.threadsCallOutput]: (input) =>
+      withThreadFileWrites((service) => service.callOutput(input)),
     [WS_METHODS.projectsWriteFile]: (input) =>
       admit(
         WS_METHODS.projectsWriteFile,

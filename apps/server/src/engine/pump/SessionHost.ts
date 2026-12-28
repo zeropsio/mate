@@ -41,7 +41,7 @@ import type {
   SessionId,
   WorkKey,
 } from "../bridge/spi3.ts";
-import { callRecord } from "../../spi/callRecord.ts";
+import { callPrinted, callRecord } from "../../spi/callRecord.ts";
 import { DRIVER_CAPABILITIES } from "../bridge/capabilities.ts";
 import { type BridgeInput, makeTranslator, type NativeRequest } from "../bridge/translate.ts";
 import type { ConversationsShape } from "../Conversations.ts";
@@ -338,13 +338,18 @@ export const makeSessionHost = Effect.fnUntraced(function* (
     }> = [];
     const pictures = new Map<string, ReadonlyArray<SpiToolCallImage>>();
     for (const next of inputs) {
-      // A call's payload rides its close for the step's own rules; what it wrote, cut from it once,
-      // is the one part of it stored. Its result, output and pictures never are.
+      // A call's payload rides its close for the step's own rules; what it wrote, or printed, cut
+      // from it once, is the one part of it stored. Its pictures never are.
       const data =
         next.kind === "event" && next.event.type === "item.completed"
           ? (next.event.payload as { readonly data?: unknown }).data
           : undefined;
-      const record = data === undefined ? null : callRecord(data);
+      const wrote = data === undefined ? null : callRecord(data);
+      const printed =
+        data === undefined || wrote !== null || next.kind !== "event"
+          ? null
+          : callPrinted(data, next.event.toolCall);
+      const record = wrote ?? (printed === null ? null : { printed });
       for (const signal of translator.step(next)) {
         const step = toCore.step(signal, now, gates.get(signal.session)?.credentialFingerprint);
         if (step.signals.length > 0) {

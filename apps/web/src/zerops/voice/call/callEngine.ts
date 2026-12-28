@@ -64,6 +64,8 @@ const PASSES: ReadonlySet<CallEnding> = new Set(["unreachable", "openai-busy", "
 /** Whether a dropped call is called again after this refusal: it may pass by the next try. */
 export const mayPass = (why: CallEnding): boolean => PASSES.has(why);
 
+export type CallSight = "none" | "ready" | "on" | "refused";
+
 export type CallEvent =
   | { readonly kind: "connected" }
   /** The line dropped and is called again by itself; `connected` when it is back. */
@@ -77,6 +79,11 @@ export type CallEvent =
   | { readonly kind: "you-spoke" }
   /** The Mate thinks over what you said, or is through with it. */
   | { readonly kind: "thinks"; readonly on: boolean }
+  /**
+   * Whether the Mate can be shown a window: `ready` for a press, `on` while one is shared,
+   * `refused` where the computer keeps its screen from the browser. Without the try none comes.
+   */
+  | { readonly kind: "sight"; readonly now: CallSight }
   /** One thing the Mate says: all its words so far. */
   | { readonly kind: "mate-says"; readonly id: string; readonly words: ReadonlyArray<string> }
   /** `cut`: you talked over it. */
@@ -125,6 +132,23 @@ export interface Here {
   readonly waiting: number;
 }
 
+/** A version they may have meant instead. */
+export interface ShownOther {
+  readonly number: number;
+  readonly title: string;
+  readonly where: string;
+}
+
+/** What stands beside the conversation now, or why nothing opened. */
+export type ShowAnswer =
+  | {
+      readonly shown: true;
+      readonly now: string;
+      readonly note?: string;
+      readonly others?: ReadonlyArray<ShownOther>;
+    }
+  | { readonly shown: false; readonly why: string; readonly others?: ReadonlyArray<ShownOther> };
+
 /** What the call may do in the conversation it belongs to. */
 export interface CallHands {
   /**
@@ -155,6 +179,8 @@ export interface CallHands {
     heard: string | null,
   ) => Promise<GivenAnswer>;
   readonly here: () => Here;
+  /** Opens a page or a version beside the conversation, or closes what stands there. */
+  readonly show: (what: string, which: string | null) => ShowAnswer;
   /** The voice was given this question to ask. */
   readonly told: (questionId: string) => void;
   /** The question the voice or the head was given last. */
@@ -165,12 +191,18 @@ export interface CallHands {
 export interface CallNews {
   readonly kind: "say" | "know";
   readonly text: string;
+  /** What in it is quoted: where the whole is too long for one text, this gives way. */
+  readonly quote?: string;
+  /** Of the quote its end matters: a question stands there, with what may be chosen. */
+  readonly quoteEnd?: true;
   /** Something said along the way: fresh or never told, and nothing beside the end of the work. */
   readonly passing?: true;
   /** A work ended: what it said along the way is no more to be told. */
   readonly over?: true;
   /** What the work does now: it takes the place of the one before it. */
   readonly step?: true;
+  /** All that stands around the call now: it takes the place of the one before, and never ages. */
+  readonly picture?: true;
   /** The question it tells. */
   readonly asks?: string;
   /** What the work waits on that it tells of. */
@@ -186,6 +218,8 @@ export interface CallEngine {
   /** Called in a press: the browser lets the sound out. */
   readonly letSpeak: () => void;
   readonly tell: (news: CallNews) => void;
+  /** Called in a press: the browser asks which window, or the shared one is let go. */
+  readonly share: (on: boolean) => void;
   /** What is under way finishes in silence; resolves to whether an order of theirs was lost. */
   readonly end: (why: CallEnding) => Promise<boolean>;
 }

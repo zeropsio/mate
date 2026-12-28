@@ -14,6 +14,7 @@ import { applyEdit, runsOf as wordsInText } from "@t3tools/shared/design/edit";
 import { THEME_FILE } from "@t3tools/shared/design/format";
 import { joinFile } from "@t3tools/shared/design/join";
 import type { Box, NodeId, ScreenEdit, ScreenTree, WordRun } from "@t3tools/shared/design/model";
+import { textWhenEmpty } from "@t3tools/shared/design/naming";
 import { followNodes, readScreen } from "@t3tools/shared/design/tree";
 import { changesWithin, layWords, ownRanges } from "@t3tools/shared/design/words";
 
@@ -433,12 +434,22 @@ function Field({ editing }: { readonly editing: EditingText }) {
     const session = store.getState();
     const element = holding.current;
     // A text the Text tool made for this field and left empty goes: joined to its making, nothing
-    // of it stays, not even a step to take back.
+    // of it stays, not even a step to take back. A text of its own left with no words goes too, as
+    // Figma takes the layer away on leaving: in the step of its emptying, one undo brings it back
+    // with its words; a box that held words stays a box.
     const typed = element ? typedOf(element) : null;
+    const emptied =
+      element !== null &&
+      typed !== null &&
+      typed.trim() === "" &&
+      !node.includes("/") &&
+      element.querySelector("img, svg, picture, video, [data-kept]") === null &&
+      textWhenEmpty(session.tree(screen)?.nodes.get(node)?.tag ?? "");
     if (
       element &&
       !gone &&
-      leftEmpty({ made: editing.made ? NEW_TEXT : undefined, wrote: wrote.current, typed })
+      (emptied ||
+        leftEmpty({ made: editing.made ? NEW_TEXT : undefined, wrote: wrote.current, typed }))
     ) {
       // A loose text goes with its page: no empty paper stays.
       const loose = loosePageOf(session, { screen, nodes: [node] });

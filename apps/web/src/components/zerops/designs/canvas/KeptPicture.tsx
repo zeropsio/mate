@@ -288,7 +288,8 @@ function pictureOf(
     )
       continue;
     const still = stills.now(screen);
-    if (still === undefined) return null;
+    // Kept only of pictures taken with every face and picture in.
+    if (still === undefined || !still.settled) return null;
     pages.push({ box, bitmap: still.bitmap, page: still.page });
     said.push(`${screen}:${String(still.drawn)}:${String(still.width)}:${String(box.height)}`);
   }

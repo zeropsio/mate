@@ -93,7 +93,7 @@ it("DSG-PAGE: The page loads Tailwind with the theme, never naming Tailwind as a
   const head = out.document.slice(out.document.indexOf("<head>"), out.document.indexOf("</head>"));
   expect(head.split("\n").filter((line) => /<(script|style|link)|@import/.test(line))).toEqual([
     '<script src="/tailwind.js"></script>',
-    '<style>@import url("https://fonts.example.test/inter.css");</style>',
+    '<style data-mate-imports>@import url("https://fonts.example.test/inter.css");</style>',
     '<style type="text/tailwindcss">@theme { --color-brand: #f00; }',
     '<link rel="stylesheet" href="/files/extra.css">',
   ]);

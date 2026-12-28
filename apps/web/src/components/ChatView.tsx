@@ -359,9 +359,11 @@ import {
 import { environmentShell } from "../state/shell";
 import { ChatComposer, type ChatComposerHandle } from "./chat/ChatComposer";
 import { DraftHeroHeadline } from "./chat/DraftHeroHeadline";
+import { TourHint } from "./chat/TourHint";
 import { mateSignInNeeded } from "@t3tools/client-runtime/zerops/mateSignIn";
 import { useMateSignIn } from "~/zerops/useMateSignIn";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
+import { useFirstMateUnasked } from "~/zerops/firstRun";
 import {
   engineCompacting,
   engineSendWaiting,
@@ -380,6 +382,7 @@ import { ConversationTranscript } from "./chat/ConversationTranscript";
 import { OpenMateProvider } from "./zerops/MateMessageRow";
 import { OpenDraftHolderProvider } from "./chat/draftHolder";
 import { useStableHandlers } from "../hooks/useStableHandlers";
+import { CallPanelContext, useCallPanel } from "./chat/call/callPanel";
 import {
   ConversationOpeningArrival,
   ConversationOpeningWaits,
@@ -1128,6 +1131,10 @@ function ConversationView(props: ChatViewProps) {
   const zeropsMates = useZeropsMateDirectory();
   const openingMate = zeropsMateAt(zeropsMates, environmentId);
   const chiefConversation = openingMate.kind === "mate" && openingMate.mate.chief === true;
+  const firstMateUnasked = useFirstMateUnasked(
+    environmentId,
+    openingMate.kind === "mate" ? openingMate.mate.projectId : undefined,
+  );
   const toolsRequest = useConversationToolsStore((state) =>
     state.request?.threadKey === activeThreadKey ? state.request : null,
   );
@@ -2991,6 +2998,8 @@ function ConversationView(props: ChatViewProps) {
     browserAddresses,
     read: appAddressesRead,
     from: appAddressesFrom,
+    changes: appChanges,
+    workCopies,
   } = useConversationAddresses(activeThreadRef);
   const designAppService = useMemo(
     () => soleAppService(appAddresses, appAddressesFrom),
@@ -3083,6 +3092,8 @@ function ConversationView(props: ChatViewProps) {
     mate: mateHereName,
     zeropsAvailable: zeropsChrome.projectAvailability === "available",
     chief: chiefConversation,
+    first: firstMateUnasked,
+    phone: isMobileViewport,
     ...(composerAimed ? { aimed: { mate: mateHereName } } : {}),
     ...(activeThreadTask === null ? {} : { task: { mate: mateHereName } }),
   });
@@ -4585,11 +4596,7 @@ function ConversationView(props: ChatViewProps) {
         !shortcutContext.modelPickerOpen &&
         shouldTypeToFocusComposer(event)
       ) {
-        // Under the stage the composer is a stand-in: no key is written anywhere.
-        if (
-          document.querySelector("[data-conversation-footer][inert]") === null &&
-          composerRef.current?.insertTextAtEnd(event.key)
-        ) {
+        if (composerRef.current?.insertTextAtEnd(event.key)) {
           event.preventDefault();
           event.stopPropagation();
           return;
@@ -5643,6 +5650,26 @@ function ConversationView(props: ChatViewProps) {
       rightPanelAvailability,
     ],
   );
+  const callPanel = useCallPanel({
+    thread: activeThreadRef,
+    pages: sidePanel.actions,
+    addresses: browserAddresses,
+    read: appAddressesRead,
+    from: appAddressesFrom,
+    copies: workCopies,
+    changes: appChanges,
+    working: isWorking,
+    runningTurnId: activeRunningTurnId,
+    steps: workLogEntries,
+    entries: zeropsThreadModel.entries,
+    appId: viewGroupId,
+    mates: zeropsMates,
+    covers: {
+      panel: shouldUseRightPanelSheet || panelMaximizedByPerson,
+      design: !designBeside.fits,
+    },
+    close: closePreviewPanel,
+  });
 
   // Empty state: no active thread
   if (!activeThread) {
@@ -6626,6 +6653,11 @@ function ConversationView(props: ChatViewProps) {
                       aria-hidden
                       className="h-[calc(env(safe-area-inset-bottom)+1rem)] in-data-keyboard:h-2! sm:h-[calc(env(safe-area-inset-bottom)+1.25rem)]"
                     />
+                    {isDraftHeroState && composerShown && firstMateUnasked ? (
+                      <div className="absolute inset-x-0 top-full">
+                        <TourHint />
+                      </div>
+                    ) : null}
                   </div>
                 </div>
               </div>
@@ -6682,9 +6714,11 @@ function ConversationView(props: ChatViewProps) {
           <CrewAskSignInContext value={zeropsSignInDialog.openFor}>
             <ScheduleAskContext value={scheduleAsksSetAside}>
               <TurnAppServiceContext value={designAppService}>
-                {/* A call from the box tells its voice the design in sight. */}
+                {/* A call from the box tells its voice the design in sight, and opens the panel. */}
                 <DesignInSightContext value={designInView}>
-                  <LocalPreviewRelease value={releaseLocalPreview}>{page}</LocalPreviewRelease>
+                  <CallPanelContext value={callPanel}>
+                    <LocalPreviewRelease value={releaseLocalPreview}>{page}</LocalPreviewRelease>
+                  </CallPanelContext>
                 </DesignInSightContext>
               </TurnAppServiceContext>
             </ScheduleAskContext>

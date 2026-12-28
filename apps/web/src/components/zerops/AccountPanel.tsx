@@ -28,6 +28,7 @@ import { cn } from "~/lib/utils";
 
 import type { MenuAccountFacts } from "~/zerops/menuAccount";
 import type { OrganizationMutes } from "~/zerops/otherOrganizations";
+import { ZEROPS_DOCS_URL } from "~/zerops/zeropsDocs";
 
 import { NO_KEYS_HERE, type SettingsPage, type SettingsPagePath } from "../settings/settingsRooms";
 import { SETTINGS_PAGE_ICONS } from "../settings/settingsSectionIcons";
@@ -100,7 +101,7 @@ export interface AccountPanelProps {
 
 /** Zerops' help, in the words every Zerops app's menu ends in. */
 const HELP = [
-  ["Documentation", "https://docs.zerops.io"],
+  ["Documentation", ZEROPS_DOCS_URL],
   ["Discord", "https://discord.com/invite/WDvCZ54"],
   ["Support", "mailto:support@zerops.io"],
 ] as const;

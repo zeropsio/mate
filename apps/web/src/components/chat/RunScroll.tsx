@@ -25,6 +25,7 @@ import { followScrollTo } from "~/lib/followScroll";
 import {
   chatOpensAt,
   cutEdges,
+  shownTop,
   followAfter,
   NOTHING_OPENED,
   footTop,
@@ -55,6 +56,7 @@ import {
   PlopsContext,
   RidesContext,
   RunScrollHoldContext,
+  RunScrollShowContext,
 } from "./runCardContext";
 import {
   type ChatEntry,
@@ -310,25 +312,45 @@ export function RunScroll({
      */
     const footOf = (position: RunScrollPosition) =>
       Math.max(0, footTop(position) - Math.max(0, roomRef.current?.pending() ?? 0));
-    // The glide to the foot, while one runs: where it stands (the browser
+    // The row the person opened last, brought into view as what it opened comes, until they move
+    // the scroll themselves.
+    const showing: { row: Element | null } = { row: null };
+    /** Where it glides to: its foot while it follows, the row they opened, or nowhere. */
+    const targetOf = (element: HTMLElement): number | null => {
+      const position = positionOf(element);
+      if (followRef.current.follows) return footOf(position);
+      if (showing.row?.isConnected !== true) return null;
+      const row = showing.row.getBoundingClientRect();
+      const from = position.scrollTop - element.getBoundingClientRect().top;
+      return shownTop({
+        top: row.top + from,
+        bottom: row.bottom + from,
+        scrollTop: position.scrollTop,
+        viewHeight: position.clientHeight + Math.max(0, roomRef.current?.pending() ?? 0),
+        foot: footOf(position),
+      });
+    };
+    // The glide, while one runs: where it stands (the browser
     // rounds what it is given), and the frame it waits for.
     const gliding = { frame: 0, at: 0, last: 0, foot: 0 };
     /**
-     * Glides it to its foot on the room's curve, retargeted each frame as the
-     * foot moves on; a move of the person's up stops it (`followAfter`).
+     * Glides it to its foot, or to the row they opened, on the room's curve, retargeted each frame
+     * as that moves on; a move of the person's stops it (`followAfter`).
      */
     const glide = () => {
       const element = scrollRef.current;
       if (element === null || gliding.frame !== 0) return;
+      const to = targetOf(element);
+      if (to === null) return;
       // Drawn outside a page (a test's renderer), or under reduced motion, it
       // stands there at once.
       if (typeof requestAnimationFrame !== "function" || prefersReducedMotion()) {
-        putAt(element, footOf(positionOf(element)));
+        putAt(element, to);
         return;
       }
       gliding.at = element.scrollTop;
       gliding.last = 0;
-      gliding.foot = footOf(positionOf(element));
+      gliding.foot = to;
       // A way longer than a screen is not watched go by: it stands at its foot at once.
       if (!glidesTo(gliding.foot - gliding.at, element.clientHeight)) {
         putAt(element, gliding.foot);
@@ -337,15 +359,17 @@ export function RunScroll({
       const tick = (now: number) => {
         gliding.frame = 0;
         const element = scrollRef.current;
-        if (element === null || !followRef.current.follows) return;
+        if (element === null) return;
         // Moved since by something else: it glides on from there.
         if (Math.abs(element.scrollTop - gliding.at) > 2) gliding.at = element.scrollTop;
-        const target = footOf(positionOf(element));
+        const target = targetOf(element);
+        if (target === null) return;
         // The foot's own move since — a height easing as it glides — is
-        // taken at once; only the glide's way eases (`glideStep`).
+        // taken at once; only the glide's way eases (`glideStep`). A row they opened is no edge
+        // to ride: what comes under it mid-glide is more of the way.
         gliding.at = glideStep({
           at: gliding.at,
-          lastFoot: gliding.foot,
+          lastFoot: followRef.current.follows ? gliding.foot : target,
           foot: target,
           dtMs: gliding.last === 0 ? 1000 / 60 : now - gliding.last,
         });
@@ -403,8 +427,11 @@ export function RunScroll({
         atFoot: standsAtFoot(position),
         follows: followRef.current.follows,
       });
-      if (person) heard({ kind: "scrolled", position });
-      else heard({ kind: "set", top: position.scrollTop });
+      if (person) {
+        // Their press on the row is an input too: only a move of theirs lets go of it.
+        if (Math.abs(position.scrollTop - followRef.current.stood) > 1) showing.row = null;
+        heard({ kind: "scrolled", position });
+      } else heard({ kind: "set", top: position.scrollTop });
       if (scrollRef.current !== null) noteScrollTop(scrollRef.current);
     };
     // How tall its lines stood at the last keep: lines joining glide it on,
@@ -442,6 +469,10 @@ export function RunScroll({
       });
       if (keeps === "glides" && !lands) glide();
       else if (keeps !== "stays") putAt(element, foot);
+      else {
+        const shown = targetOf(element);
+        if (shown !== null && Math.abs(shown - element.scrollTop) > 0.5) glide();
+      }
       markEdges(element);
       // Its room still growing over a line that joined, it scrolls for a quarter of a second and
       // no longer: its bar would flash beside every step (run-card.css).
@@ -456,6 +487,9 @@ export function RunScroll({
       /** Whether anything of the card moves it this moment: its glide, a room easing in it, beside it or around it. */
       moving: () =>
         gliding.frame !== 0 || (roomRef.current?.easing() ?? false) || slotEases() || heldAbove(),
+      show: (row: Element) => {
+        showing.row = row;
+      },
       hold: (key: string, opens: boolean, landsAs?: string) => {
         if (opens && landsAs !== undefined) {
           landedOpenRef.current.set(key, landsAs);
@@ -467,15 +501,24 @@ export function RunScroll({
         if (element !== null) heard({ kind: "scrolled", position: positionOf(element) });
         heard({ kind: opens ? "opened" : "closed", key });
         if (opens) return;
-        // Once a closing kept what they pressed in place, that keeping is
-        // the page's move, never read as their move up: closing
-        // the last thing they opened, it catches up to its foot; else it
+        showing.row = null;
+        // The last thing they opened: it glides back to its foot, once what they closed is gone from
+        // its lines. Before that its foot is still the old one, further down.
+        if (followRef.current.follows && typeof requestAnimationFrame === "function") {
+          cancelAnimationFrame(gliding.frame);
+          gliding.frame = requestAnimationFrame(() => {
+            gliding.frame = 0;
+            glide();
+          });
+          return;
+        }
+        // Else, once a closing kept what they pressed in place, that keeping is
+        // the page's move, never read as their move up: it
         // stands where the keeping put it.
         queueMicrotask(() => {
           const element = scrollRef.current;
           if (element === null) return;
-          if (followRef.current.follows) putAt(element, footTop(positionOf(element)));
-          else heard({ kind: "set", top: element.scrollTop });
+          heard({ kind: "set", top: element.scrollTop });
           markEdges(element);
         });
       },
@@ -753,75 +796,77 @@ export function RunScroll({
   };
   return (
     <RunScrollHoldContext value={follow.hold}>
-      <ChatShownContext value={shownRef}>
-        <DrawnEarlierContext value={drawingEarlierRef}>
-          <div
-            ref={scrollRef}
-            aria-label={label}
-            // The run's one scroll: everything the run said and did, the newest at its foot, as tall
-            // as a run's usual stretch before it scrolls; it keeps the 2 px its lines' outlines
-            // paint into, its bar in the card's own padding (run-card.css), and scrolls up and down only. A fade
-            // at an edge says there is more past it, over the lines only: the bar's 16 px gutter
-            // stays whole. Focused by keyboard it wears the kit's outline.
-            className="-my-0.5 -ms-0.5 -me-4 max-h-(--run-card-cap) overflow-x-hidden overflow-y-auto py-0.5 ps-0.5 max-sm:-me-3 [overflow-anchor:none] [scrollbar-gutter:stable] focus-visible:rounded-card focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring data-more-above:[mask-image:linear-gradient(to_bottom,transparent,currentColor_24px),linear-gradient(currentColor,currentColor)] data-more-below:[mask-image:linear-gradient(to_top,transparent,currentColor_24px),linear-gradient(currentColor,currentColor)] [&[data-more-above][data-more-below]]:[mask-image:linear-gradient(to_bottom,transparent,currentColor_24px,currentColor_calc(100%-24px),transparent),linear-gradient(currentColor,currentColor)] [&:is([data-more-above],[data-more-below])]:[mask-position:left_top,right_top] [&:is([data-more-above],[data-more-below])]:[mask-repeat:no-repeat] [&:is([data-more-above],[data-more-below])]:[mask-size:calc(100%-16px)_100%,16px_100%]"
-            data-run-scroll=""
-            onScroll={(event) => {
-              // One read of where it stands serves the whole event, and every
-              // read comes before its fades are written: a write between two
-              // reads restyled and laid out the page again, on every tick.
-              const position = positionOf(event.currentTarget);
-              const followed = followRef.current.follows;
-              follow.read(position);
-              redraw();
-              const element = scrollRef.current;
-              if (element !== null) {
-                // Brought back to the foot it set out for, it glides on to
-                // where the foot moved on since — at once under reduced
-                // motion, which moves it: then it is read anew.
-                if (!followed && followRef.current.follows) {
-                  follow.glide();
-                  markEdges(element);
-                } else markEdges(element, position);
-              }
-              drawEarlier(position);
-              readPage(position);
-              layAside();
-              endsOnQuiet();
-            }}
-            onScrollEnd={() => follow.heard({ kind: "ended" })}
-            role="region"
-            tabIndex={0}
-          >
-            <div ref={startRef} aria-hidden="true" data-run-scroll-start="" />
-            <ol
-              ref={listRef}
-              className="flex min-w-0 flex-col gap-2"
-              // The room of the lines set aside over the first one drawn.
-              style={spacer > 0 ? { paddingTop: spacer } : undefined}
-            >
-              {shown.map((entry) =>
-                "calls" in entry ? (
-                  <CallsCard key={entry.key} entry={entry} />
-                ) : (
-                  <LogLine key={entry.key} line={entry} />
-                ),
-              )}
-            </ol>
-            <div ref={endRef} aria-hidden="true" data-run-scroll-end="" />
-          </div>
-          {landedSince > 0 ? (
-            <BackToNow
-              landed={landedSince}
-              onPress={() => {
-                // The press goes with it: the keyboard's place is the log's.
-                scrollRef.current?.focus({ preventScroll: true });
-                follow.heard({ kind: "returned" });
-                follow.glide();
+      <RunScrollShowContext value={follow.show}>
+        <ChatShownContext value={shownRef}>
+          <DrawnEarlierContext value={drawingEarlierRef}>
+            <div
+              ref={scrollRef}
+              aria-label={label}
+              // The run's one scroll: everything the run said and did, the newest at its foot, as tall
+              // as a run's usual stretch before it scrolls; it keeps the 2 px its lines' outlines
+              // paint into, its bar in the card's own padding (run-card.css), and scrolls up and down only. A fade
+              // at an edge says there is more past it, over the lines only: the bar's 16 px gutter
+              // stays whole. Focused by keyboard it wears the kit's outline.
+              className="-my-0.5 -ms-0.5 -me-4 max-h-(--run-card-cap) overflow-x-hidden overflow-y-auto py-0.5 ps-0.5 max-sm:-me-3 [overflow-anchor:none] [scrollbar-gutter:stable] focus-visible:rounded-card focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring data-more-above:[mask-image:linear-gradient(to_bottom,transparent,currentColor_24px),linear-gradient(currentColor,currentColor)] data-more-below:[mask-image:linear-gradient(to_top,transparent,currentColor_24px),linear-gradient(currentColor,currentColor)] [&[data-more-above][data-more-below]]:[mask-image:linear-gradient(to_bottom,transparent,currentColor_24px,currentColor_calc(100%-24px),transparent),linear-gradient(currentColor,currentColor)] [&:is([data-more-above],[data-more-below])]:[mask-position:left_top,right_top] [&:is([data-more-above],[data-more-below])]:[mask-repeat:no-repeat] [&:is([data-more-above],[data-more-below])]:[mask-size:calc(100%-16px)_100%,16px_100%]"
+              data-run-scroll=""
+              onScroll={(event) => {
+                // One read of where it stands serves the whole event, and every
+                // read comes before its fades are written: a write between two
+                // reads restyled and laid out the page again, on every tick.
+                const position = positionOf(event.currentTarget);
+                const followed = followRef.current.follows;
+                follow.read(position);
+                redraw();
+                const element = scrollRef.current;
+                if (element !== null) {
+                  // Brought back to the foot it set out for, it glides on to
+                  // where the foot moved on since — at once under reduced
+                  // motion, which moves it: then it is read anew.
+                  if (!followed && followRef.current.follows) {
+                    follow.glide();
+                    markEdges(element);
+                  } else markEdges(element, position);
+                }
+                drawEarlier(position);
+                readPage(position);
+                layAside();
+                endsOnQuiet();
               }}
-            />
-          ) : null}
-        </DrawnEarlierContext>
-      </ChatShownContext>
+              onScrollEnd={() => follow.heard({ kind: "ended" })}
+              role="region"
+              tabIndex={0}
+            >
+              <div ref={startRef} aria-hidden="true" data-run-scroll-start="" />
+              <ol
+                ref={listRef}
+                className="flex min-w-0 flex-col gap-2"
+                // The room of the lines set aside over the first one drawn.
+                style={spacer > 0 ? { paddingTop: spacer } : undefined}
+              >
+                {shown.map((entry) =>
+                  "calls" in entry ? (
+                    <CallsCard key={entry.key} entry={entry} />
+                  ) : (
+                    <LogLine key={entry.key} line={entry} />
+                  ),
+                )}
+              </ol>
+              <div ref={endRef} aria-hidden="true" data-run-scroll-end="" />
+            </div>
+            {landedSince > 0 ? (
+              <BackToNow
+                landed={landedSince}
+                onPress={() => {
+                  // The press goes with it: the keyboard's place is the log's.
+                  scrollRef.current?.focus({ preventScroll: true });
+                  follow.heard({ kind: "returned" });
+                  follow.glide();
+                }}
+              />
+            ) : null}
+          </DrawnEarlierContext>
+        </ChatShownContext>
+      </RunScrollShowContext>
     </RunScrollHoldContext>
   );
 }

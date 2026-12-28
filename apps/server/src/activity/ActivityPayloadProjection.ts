@@ -1,8 +1,8 @@
-import type { CallRecord, OrchestrationThreadActivity } from "@t3tools/contracts";
+import type { CallRecord, OrchestrationThreadActivity, SpiToolCall } from "@t3tools/contracts";
 import { isWorkspaceImagePreviewPath } from "@t3tools/shared/filePreview";
 
 import { sniffToolCallShape } from "../spi/toolCall.ts";
-import { callRecord } from "../spi/callRecord.ts";
+import { callPrinted, callRecord, printedLines } from "../spi/callRecord.ts";
 import { hasFileWrites, readFileWritePaths } from "../zerops/fileWrites.ts";
 import { projectZeropsToolCall, type ZeropsActivityResult } from "./zeropsActivityResult.ts";
 import { isZeropsToolName } from "../zerops/zeropsToolResult.ts";
@@ -446,6 +446,19 @@ function projectMcpToolCallData(data: Record<string, unknown>): Record<string, u
   return projectedData;
 }
 
+/**
+ * How many lines a call printed, where its row says one of them (`threads.callOutput` has the
+ * rest). A row stored projected keeps the count it has.
+ */
+function printedMark(
+  data: Record<string, unknown>,
+  call: SpiToolCall | undefined,
+): { readonly printed?: number } {
+  if (typeof data.printed === "number") return { printed: data.printed };
+  const printed = callPrinted(data, call);
+  return printed === null ? {} : { printed: printedLines(printed) };
+}
+
 function projectRawOutput(value: unknown): Record<string, unknown> | undefined {
   const direct = asTrimmedString(value);
   if (direct) {
@@ -588,6 +601,7 @@ export function projectActivityPayload(
             ? { toolName }
             : {}),
           ...(zerops === undefined ? {} : { zerops }),
+          ...printedMark(data, call),
         },
       },
     };
@@ -641,6 +655,7 @@ export function projectActivityPayload(
   if (data.wrote === true || (written !== null && hasFileWrites(written))) {
     projectedData.wrote = true;
   }
+  if (written === null) Object.assign(projectedData, printedMark(data, call));
 
   if ("toolCallId" in data) {
     projectedData.toolCallId = data.toolCallId;

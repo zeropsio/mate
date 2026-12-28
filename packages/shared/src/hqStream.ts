@@ -8,6 +8,7 @@ import * as Schema from "effect/Schema";
 import * as SchemaTransformation from "effect/SchemaTransformation";
 import { HqDirectGitTarget, HqEnvironmentIdentity } from "./hqEnvironment.ts";
 import { HqStage } from "./hqStage.ts";
+import { GitDesignHand } from "./hqGitBrowse/designs.ts";
 import { AgentUsageScope, AGENT_USAGE_REPORT_PROTOCOL } from "@t3tools/contracts";
 import { usageCanonical } from "./agentUsage.ts";
 import {
@@ -43,6 +44,7 @@ import {
   HqRemoteUrl,
   RepoListEntry,
   RepoName,
+  Sha,
   withoutUnknownStandingOffers,
 } from "./hqChanges.ts";
 import { EnvironmentBirth, HqDeployOutcome, HqPushOutcome } from "./hqDeploys.ts";
@@ -1283,6 +1285,39 @@ export const HqNavigationAppTasks = Schema.Struct({
   card: Schema.optionalKey(HqBoardCard),
 });
 export type HqNavigationAppTasks = typeof HqNavigationAppTasks.Type;
+/**
+ * One of an application's designs touched last, as HQ keeps it from the saves that reach it
+ * (spec/live.md): what a project's page shows of it without reading its folder. `sha` is the
+ * commit it is read at: its folder is read there, and a picture drawn of it is found again by it,
+ * nothing read. Which page is its first is the web's to say (`designScreens`), never HQ's.
+ */
+export const HqNavigationDesign = Schema.Struct({
+  /** Its folder's name under `design/`. */
+  name: Schema.String,
+  /** Its `design.json` name; null where it names none. */
+  title: Schema.NullOr(Schema.String),
+  /** When its last save that drew was made; null where none did. */
+  at: Schema.NullOr(Schema.String),
+  /** Who drew in that save. */
+  by: Schema.Array(GitDesignHand),
+  /** Only main holds it: its branch went in with a merge. */
+  merged: Schema.Boolean,
+  /** The commit it is read at: its branch's tip, or the last of main's that changed its folder. */
+  sha: Sha,
+});
+export type HqNavigationDesign = typeof HqNavigationDesign.Type;
+/**
+ * An application's designs, as navigation's `designs:<appId>` carries them (spec/live.md), apart
+ * from its `app:<appId>`: served with it and withdrawn `no-access` with it; absent until HQ has
+ * derived them. `recent`: at most five, the last touched first, HQ's order.
+ */
+export const HqNavigationAppDesigns = Schema.Struct({
+  id: Schema.String,
+  /** How many designs the application holds. */
+  count: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+  recent: Schema.Array(HqNavigationDesign),
+});
+export type HqNavigationAppDesigns = typeof HqNavigationAppDesigns.Type;
 /**
  * An application's open changes and the reader's Work asks in it, as navigation's
  * `changes:<appId>` carries them (spec/live.md), apart from its `app:<appId>`: served with it and

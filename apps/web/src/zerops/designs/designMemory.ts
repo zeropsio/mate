@@ -33,7 +33,17 @@ interface Entry extends DesignMemory {
   readonly at: number;
 }
 
-const DATABASE = "mate-design-memory";
+/**
+ * What is kept: pictures taken with every face and picture in, with their heights. A name of its
+ * own, not a new version of the old one: a tab of an older web holds that open and would keep it
+ * from this one until it closes.
+ */
+const DATABASE = "mate-design-pages";
+/**
+ * Its forerunners go: one kept pictures as taken, guesses among them; the next, pictures a frame
+ * took narrower by a scrollbar's width where the system draws one.
+ */
+const FORERUNNERS = ["mate-design-memory", "mate-design-pictures"];
 const STORE = "designs";
 const PAGES = "pages";
 /** About the designs a person moves between, their views' pictures and their pages' together, at most. */
@@ -60,11 +70,11 @@ let opening: Promise<IDBDatabase | null> | null = null;
 function database(): Promise<IDBDatabase | null> {
   opening ??= new Promise((resolve) => {
     try {
-      const request = indexedDB.open(DATABASE, 2);
+      const request = indexedDB.open(DATABASE, 1);
       request.addEventListener("upgradeneeded", () => {
-        const db = request.result;
-        if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE);
-        if (!db.objectStoreNames.contains(PAGES)) db.createObjectStore(PAGES);
+        request.result.createObjectStore(STORE);
+        request.result.createObjectStore(PAGES);
+        for (const name of FORERUNNERS) indexedDB.deleteDatabase(name);
       });
       request.addEventListener("success", () => resolve(request.result));
       request.addEventListener("error", () => resolve(null));

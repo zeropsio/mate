@@ -258,6 +258,7 @@ import {
   submitComposerDraft,
 } from "./composerSubmission";
 import { ComposerPromptLengthValidation } from "./ComposerPromptLengthValidation";
+import { openDoom, writtenCheat } from "../doom/doom";
 import { ComposerCommandMenuLayer } from "./ComposerCommandMenuLayer";
 import { Button } from "../ui/button";
 import { NEED_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
@@ -1899,6 +1900,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   // ------------------------------------------------------------------
   // Callbacks: prompt change
   // ------------------------------------------------------------------
+  const [readCheat] = useState(writtenCheat);
   const onPromptChange = useCallback(
     (
       nextPrompt: string,
@@ -1913,12 +1915,21 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       if (editorContent === "nothing") return;
       if (activePendingProgress?.activeQuestion && pendingUserInputs.length > 0) {
         if (activePendingProgress.activeQuestion.allowCustomAnswer === false) return;
+        const { id: questionId } = activePendingProgress.activeQuestion;
+        const cheat = readCheat(activePendingProgress.customAnswer, nextPrompt);
+        if (cheat !== null) {
+          setComposerCursor(0);
+          setComposerTrigger(null);
+          onChangeActivePendingUserInputCustomAnswer(questionId, "", 0, 0, false);
+          openDoom(cheat);
+          return;
+        }
         setComposerCursor(nextCursor);
         setComposerTrigger(
           cursorAdjacentToMention ? null : detectTrigger(nextPrompt, expandedCursor),
         );
         onChangeActivePendingUserInputCustomAnswer(
-          activePendingProgress.activeQuestion.id,
+          questionId,
           nextPrompt,
           nextCursor,
           expandedCursor,
@@ -1934,6 +1945,15 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       if (healedPrompt !== null) {
         promptRef.current = healedPrompt;
         setPrompt(healedPrompt);
+        return;
+      }
+      const cheat = readCheat(promptRef.current, nextPrompt);
+      if (cheat !== null) {
+        promptRef.current = "";
+        setPrompt("");
+        setComposerCursor(0);
+        setComposerTrigger(null);
+        openDoom(cheat);
         return;
       }
       if (nextPrompt !== promptRef.current) onWriting();
@@ -1961,6 +1981,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       detectTrigger,
       editorContent,
       activePendingProgress?.activeQuestion,
+      activePendingProgress?.customAnswer,
       pendingUserInputs.length,
       onChangeActivePendingUserInputCustomAnswer,
       promptRef,
@@ -1972,6 +1993,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       composerTerminalContexts,
       setComposerDraftTerminalContexts,
       onWriting,
+      readCheat,
     ],
   );
 

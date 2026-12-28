@@ -83,7 +83,7 @@ it("STG-BYTESRELATIVE: Another site's style sheet written into a page names its 
   ).toBeNull();
 });
 
-// witness: packages/shared/src/design/compose.ts | : [`<style>${plainStyles.replace(/<\/style/gi, "<\\/style")}</style>`]), → : [`<style>${plainStyles}</style>`]),
+// witness: packages/shared/src/design/compose.ts | >${plainStyles.replace(/<\/style/gi, "<\\/style")}</style>`, → >${plainStyles}</style>`,
 it("STG-BYTESSTYLEEND: Another site's style sheet written into a page's style element never ends it: what would close the element stays inside it; breaks: a sheet holding '</style>' ends the style there and the rest of its text becomes the page's own markup, a script among it", () => {
   const sheet =
     "@font-face{font-family:A;src:url(data:font/woff2;base64,AA==)}\n/* </style><script>alert(1)</script> */";

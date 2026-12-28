@@ -41,6 +41,7 @@ import { AppSidebarLayout, BrowserOverAppHost } from "../components/AppSidebarLa
 import { Loading } from "../components/ui/loading";
 import { CommandPalette } from "../components/CommandPalette";
 import { ConfirmDialogHost } from "../components/ConfirmDialogHost";
+import { DoomHost } from "../components/doom/DoomHost";
 import { ProviderUpdatePrimaryNotification } from "../components/ProviderUpdatePrimaryNotification";
 import { ThreadNotificationCoordinator } from "../components/ThreadNotificationCoordinator";
 import { ZeropsHostedLanding } from "../components/zerops/landing/ZeropsHostedLanding";
@@ -51,6 +52,7 @@ import { ZeropsNewProjectCleanup } from "../components/zerops/ZeropsNewProjectHo
 import { ChiefSetupHost } from "../components/zerops/chief/ChiefSetupHost";
 import { Button } from "../components/ui/button";
 import { Failure } from "../components/ui/failure";
+import { CallSightNotice } from "../zerops/voice/call/CallSightNotice";
 import { AnchoredToastProvider, ToastProvider } from "../components/ui/toast";
 import { resolveAndPersistPreferredEditor } from "../editorPreferences";
 import { applyAppearanceFontVariables } from "~/appearanceFonts";
@@ -435,6 +437,8 @@ function SignedInRootRouteView() {
         {primaryEnvironmentAuthenticated ? <AuthenticatedTracingBootstrap /> : null}
         <ThreadNotificationCoordinator />
         <ConfirmDialogHost />
+        <DoomHost />
+        <CallSightNotice />
         <HostedStaticEnvironmentBootstrap />
         {primaryEnvironmentAuthenticated ? <EventRouter /> : null}
         {primaryEnvironmentAuthenticated ? <ProviderUpdatePrimaryNotification /> : null}

@@ -52,3 +52,34 @@ it.effect(
       expect((yield* readRecordTexts(ConversationId.make("other"), ["other.png"])).length).toBe(1);
     }).pipe(Effect.provide(sqliteWithEngineTables)),
 );
+
+// witness: apps/server/src/engine/read/recordTexts.ts | substr(data_json, 1, 11) <> '{"printed":' → substr(data_json, 1, 11) <> '{"printed"'
+it.effect(
+  "RS-RECORD-PRINTS: What a command printed is no text a reader of the conversation was shown; breaks: a Read-only watcher opens a picture of the container's files because a command listed or printed its path",
+  () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const call = (id: string, seq: number, data: object) =>
+        Effect.andThen(
+          sql`
+            INSERT INTO engine_item
+              (item_id, conversation_id, run_id, kind, state, by_json, body_json, opened_seq, rev, at)
+            VALUES (${id}, ${mate}, NULL, 'call', 'closed', '{"kind":"mate"}',
+              ${JSON.stringify({ kind: "call", toolName: "bash" })}, ${seq}, 1, ${seq})
+          `,
+          sql`
+            INSERT INTO engine_item_data (item_id, conversation_id, data_json, at)
+            VALUES (${id}, ${mate}, ${JSON.stringify(data)}, ${seq})
+          `,
+        );
+      yield* call("item-print", 1, {
+        printed: { text: "# Handover\n![Plan](/srv/private/plan.png)" },
+      });
+      yield* call("item-write", 2, {
+        toolName: "Write",
+        input: { file_path: "/srv/app/README.md", content: "![Home](/srv/app/home.png)" },
+      });
+      expect(yield* readRecordTexts(mate, ["plan.png"])).toEqual([]);
+      expect((yield* readRecordTexts(mate, ["home.png"])).length).toBe(1);
+    }).pipe(Effect.provide(sqliteWithEngineTables)),
+);

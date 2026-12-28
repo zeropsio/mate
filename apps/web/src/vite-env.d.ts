@@ -11,6 +11,8 @@ interface ImportMetaEnv {
   readonly VITE_DESIGN_HARNESS: string;
   /** The Zerops app every Zerops link and the sign-in hand-over go to; `https://app.zerops.io` when unset. */
   readonly VITE_ZEROPS_APP_URL?: string;
+  /** Zerops' documentation, whose Mate tour plays in a frame; `https://docs.zerops.io` when unset. */
+  readonly VITE_ZEROPS_DOCS_URL?: string;
   /** The Zerops API this build talks to; prg1's when unset. */
   readonly VITE_ZEROPS_API_URL?: string;
   /** Zerops HQ, whose session the web shares (`zerops/zeropsHq.ts`); `https://hq.zerops.io` when unset. */

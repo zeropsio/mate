@@ -4,10 +4,8 @@
  * Mate's data; the kit's flow gives it fixtures.
  */
 import type { DesignListView } from "@t3tools/client-runtime/zerops/designList";
-import { designStanding } from "@t3tools/client-runtime/zerops/designStanding";
 import { failureWords } from "@t3tools/shared/failureWords";
 import { countWords } from "@t3tools/shared/listWords";
-import { agoWords } from "@t3tools/shared/timeWords";
 import {
   AppWindowIcon,
   ChevronDownIcon,
@@ -28,8 +26,8 @@ import {
 } from "react";
 
 import { Button } from "~/components/ui/button";
-import { EllipsisIcon } from "lucide-react";
 import type { DesignAct } from "./DesignActs";
+import { DesignRow, type DesignCardShown } from "./DesignRow";
 import { Card } from "~/components/ui/card";
 import { Failure } from "~/components/ui/failure";
 import { Input } from "~/components/ui/input";
@@ -80,12 +78,6 @@ export type DesignStart = {
 export type DesignWayIn = "list" | "start";
 
 type ListedDesign = Extract<DesignListView, { readonly state: "known" }>["designs"][number];
-
-/** What a design's card in the list is given: the screens the list says it has, and a way to say its pages. */
-export interface DesignCardShown {
-  readonly screens: number;
-  readonly onPages: (pages: number) => void;
-}
 
 export interface DesignPanelViewProps {
   readonly mate: string;
@@ -521,7 +513,7 @@ function WayIn(
             {designs.map((design, index) => (
               <DesignRow
                 design={design}
-                first={index === 0}
+                tall={index === 0}
                 mate={props.mate}
                 drawers={props.drawers(design)}
                 key={design.path}
@@ -774,76 +766,6 @@ function KeysToFirstRow() {
  * the line's end, and under it its screens as a line of sheets. The whole of it opens the design;
  * the first, the one last drawn in, stands taller.
  */
-function DesignRow(props: {
-  readonly design: ListedDesign;
-  readonly mate: string;
-  /** Who drew it last. */
-  readonly drawers: ReactNode;
-  readonly picture: DesignPanelViewProps["picture"];
-  readonly now: number;
-  /** Its Mate's own list is still to come: its acts stand, waiting in their press. */
-  readonly waiting: boolean;
-  /** The list's first: its sheets stand taller. */
-  readonly first: boolean;
-  readonly onOpen: () => void;
-  readonly onAct?: ((act: DesignAct) => void) | undefined;
-}) {
-  const { design } = props;
-  // Where it stands, in its word alone (`designStanding`): a colleague sees which is merged.
-  const standing = designStanding(design, props.mate, false);
-  // Its pages once its card read them: a count of its files would count shapes lying loose.
-  const [pages, setPages] = useState<number | null>(null);
-  const said = [
-    ...(pages === null ? [] : [countWords(pages, "page")]),
-    ...(standing === null || !standing.listed ? [] : [standing.word]),
-  ].join(" · ");
-  return (
-    <Row
-      badges={<Text variant="meta">{said}</Text>}
-      control={
-        props.onAct === undefined ? (
-          props.waiting ? (
-            <Button aria-label={`More for ${design.name}`} disabled size="icon-sm" variant="ghost">
-              <EllipsisIcon />
-            </Button>
-          ) : undefined
-        ) : (
-          <Menu>
-            <MenuTrigger
-              render={
-                <Button aria-label={`More for ${design.name}`} size="icon-sm" variant="ghost" />
-              }
-            >
-              <EllipsisIcon />
-            </MenuTrigger>
-            <MenuPopup align="end">
-              <MenuItem onClick={() => props.onAct?.("rename")}>Rename</MenuItem>
-              <MenuItem onClick={() => props.onAct?.("duplicate")}>Duplicate</MenuItem>
-              <MenuItem onClick={() => props.onAct?.("delete")} variant="destructive">
-                Delete
-              </MenuItem>
-            </MenuPopup>
-          </Menu>
-        )
-      }
-      meta={
-        <span className="flex items-center gap-2">
-          {props.drawers}
-          {agoWords(design.changedAt, props.now, { style: "compact" })}
-        </span>
-      }
-      onPress={props.onOpen}
-      pressable
-      reading={
-        <span className={`mt-2 mb-2 block min-w-0 ${props.first ? "h-40" : "h-28"}`}>
-          {props.picture(design.path, { screens: design.screens, onPages: setPages })}
-        </span>
-      }
-      title={design.name}
-    />
-  );
-}
-
 /** In place of a design that does not stand: why, and the way on. */
 /** The Mate's words while it is away, and its press: in the list's head, beside its name. */
 function AwayLine({ away }: { readonly away: MateAwayLine }) {

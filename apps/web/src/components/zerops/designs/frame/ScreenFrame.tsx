@@ -323,13 +323,19 @@ export const ScreenFrame = memo(function ScreenFrame({
           waitMs: STILL_WAIT_MS,
           read: (value) => {
             const answer = value as Partial<Extract<FromFrame, { readonly kind: "still" }>>;
-            const { bitmap, page, whole } = answer;
+            const { bitmap, page, whole, settled, holds } = answer;
             if (!bitmap || !page) return null;
             if (answer.version !== posted.current || asked !== posted.current) {
               bitmap.close();
               return null;
             }
-            return { bitmap, page, whole: whole !== false };
+            return {
+              bitmap,
+              page,
+              whole: whole !== false,
+              ...(settled === true ? { settled: true as const } : {}),
+              ...(typeof holds === "number" ? { holds } : {}),
+            };
           },
         },
       );

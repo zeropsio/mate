@@ -61,7 +61,18 @@ export default {
       group: real,
       label: "A free group in a hero, a list of rows round links, sections under them",
     },
+    {
+      id: "hands",
+      group: real,
+      label: "Laid-out pages for a hand: a form, a table, steps, cards, a photo",
+    },
     { id: "bench", group: real, label: "An empty bench: three grey boxes for the everyday acts" },
+    {
+      id: "row-hands",
+      group: real,
+      label:
+        "Rows a hand pulls items in and pads: a grid, a flex row, a column, a wrap, right to left",
+    },
     { id: "rows", group: real, label: "Screens that stand in rows, as a Mate drew them" },
     {
       id: "opening",

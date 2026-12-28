@@ -87,6 +87,8 @@ export default defineConfig({
   fmt: {
     ignorePatterns: [
       ".reference",
+      // The game's engine as Emscripten wrote it.
+      "apps/web/public/doom/engine.js",
       ".repos/**",
       // Throwaway agent worktrees hold a whole second copy of the repository,
       // a fetched `.repos` included. CI checks out a clean tree and never sees
@@ -133,6 +135,7 @@ export default defineConfig({
   lint: {
     ignorePatterns: [
       ".repos",
+      "apps/web/public/doom/engine.js",
       ".repos/**",
       ".claude/worktrees/**",
       "dist",

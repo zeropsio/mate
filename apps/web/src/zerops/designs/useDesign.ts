@@ -46,6 +46,7 @@ import { threadEnvironment } from "../../state/threads";
 import { workspaceHostAtom } from "../../state/workspace";
 import { useProjection } from "../accountData";
 import { useMateCommand, useMateOfEnvironment } from "../accountEnvironments";
+import { useAccountOrgId } from "../accountData";
 import { useStopConversation } from "../conversationStop";
 import { useZeropsSessionOptional } from "../ZeropsSessionProvider";
 import { useHqPersonNames, usePersonNames } from "../useZeropsMateOwners";
@@ -98,11 +99,31 @@ export function useDesignsRead(
 }> {
   const reads = useAtomValue(designsRead(JSON.stringify([environmentId, paths])));
   const addresses = useDesignAssetUrls(environmentId);
-  return useMemo(
-    () => reads.map((read) => ({ ...read, assets: addresses([...read.assets.values()]) })),
-    [addresses, reads],
-  );
+  return useMemo(() => {
+    let kept = keptAddresses.get(addresses);
+    if (kept === undefined) {
+      kept = new WeakMap();
+      keptAddresses.set(addresses, kept);
+    }
+    return reads.map((read) => {
+      let assets = kept.get(read.assets);
+      if (assets === undefined) {
+        assets = addresses([...read.assets.values()]);
+        kept.set(read.assets, assets);
+      }
+      return { ...read, assets };
+    });
+  }, [addresses, reads]);
 }
+
+/**
+ * A design's addresses, by where they load from: they stand while its pictures do, so a design read
+ * beside it (the next one `@` reads) leaves its pictures as they are.
+ */
+const keptAddresses = new WeakMap<
+  (assets: ReadonlyArray<DesignAsset>) => ReadonlyMap<string, DesignAssetEntry>,
+  WeakMap<object, ReadonlyMap<string, DesignAssetEntry>>
+>();
 
 /** Where the Mate's design paths start (`app/design/checkout` is under it); null until read. */
 export function useDesignRoot(environmentId: EnvironmentId | null): string | null {
@@ -321,9 +342,11 @@ export function useDrawnBy(
  * them no more. Nobody for a design the project does not hold, or not saved yet.
  */
 export function useDesignDrawers(
+  /** The Mate the designs are listed on; null: the open organization's (a project's page). */
   environmentId: EnvironmentId | null,
 ): (design: Pick<DesignSummary, "saved">) => ReadonlyArray<DesignDrawer> {
-  const orgId = useMateOfEnvironment(environmentId)?.orgId ?? undefined;
+  const accountOrgId = useAccountOrgId();
+  const orgId = useMateOfEnvironment(environmentId)?.orgId ?? accountOrgId ?? undefined;
   const mates = useAtomValue(shownHqMateIdentitiesAtom);
   const people = useHqPersonNames(orgId);
   return useCallback(

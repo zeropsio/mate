@@ -17,6 +17,9 @@ export const DESIGNS_FOLDER = "design";
 
 /** The folder holding the project's designs: a name no service (no dash) and no lease (no number) has. */
 export const PROJECT_HOME = "app-designs";
+/** Where the project's design `name` stands on every Mate of the project: `app-designs/design/<name>`. */
+export const projectDesignPath = (name: string): string =>
+  `${PROJECT_HOME}/${DESIGNS_FOLDER}/${name}`;
 
 /**
  * Where every agent of a Mate draws the project's designs, from the Mate's root, and the guide it
@@ -785,12 +788,12 @@ export const placeScreens = (input: Parameters<typeof layDesign>[0]): ReadonlyMa
  * screen with neither place nor row yet (its row not written) goes on in the last row. A page of
  * the app with no screen stands at its own place, or with none in a line of its own after the
  * rest. A component's card with no place stands in a line of its own under all of it: opening one
- * moves nothing. `held` keeps a place already shown, so a design.json written without it moves nothing.
+ * moves nothing. A place is design.json's alone: its Mate keeps a person's place against an
+ * agent's write made on a copy without it (`fileOps`, by entries).
  */
 export const layDesign = (input: {
   readonly screens: ReadonlyArray<{ readonly file: string; readonly head: ScreenHead }>;
   readonly manifest: DesignManifest;
-  readonly held: ReadonlyMap<string, Point>;
   readonly heights?: ReadonlyMap<string, number>;
 }): { readonly screens: ReadonlyMap<string, Box>; readonly live: ReadonlyMap<string, Box> } => {
   const files = input.screens.map((screen) => screen.file);
@@ -897,7 +900,7 @@ export const layDesign = (input: {
   const own: string[] = [];
   for (const screen of input.screens) {
     if (versions.has(screen.file)) continue;
-    const at = input.manifest.places[screen.file] ?? input.held.get(screen.file);
+    const at = input.manifest.places[screen.file];
     const spot = input.manifest.rows[screen.file];
     if (at) {
       placed.set(screen.file, { ...at, ...sizeOfFile(screen.file) });
@@ -1149,25 +1152,24 @@ const placeVersionRows = (
   }
 };
 
-/** The height of the device a width stands for, as its screen's least height. */
-const DEVICE_HEIGHTS: ReadonlyArray<readonly [width: number, height: number]> = [
-  [1440, 900],
-  [1280, 800],
-  [1024, 768],
-  [768, 1024],
-  [430, 932],
-  [390, 844],
-  [375, 812],
-  [360, 640],
-];
-
 /**
  * The least height a screen without a height of its own shows: its device's (1440 → 900,
  * 768 → 1024, 390 → 844), else a landscape page's for a wide width and a phone's for a narrow
- * one. A half-drawn screen is then a page with room, and does not jump at each write.
+ * one. A half-drawn screen is then a page with room, and does not jump at each write. Whole in
+ * itself: a page's frame runs it as its own, for what the page's `vh` is (`frame/runtime.ts`).
  */
 export const deviceHeight = (width: number): number => {
-  const known = DEVICE_HEIGHTS.find(([each]) => each === width);
+  const devices: ReadonlyArray<readonly [width: number, height: number]> = [
+    [1440, 900],
+    [1280, 800],
+    [1024, 768],
+    [768, 1024],
+    [430, 932],
+    [390, 844],
+    [375, 812],
+    [360, 640],
+  ];
+  const known = devices.find(([each]) => each === width);
   if (known) return known[1];
   if (width >= 1024) return Math.round(width * 0.625);
   if (width >= 600) return Math.round(width * (4 / 3));

@@ -48,9 +48,9 @@ import {
   paddingOf,
   keepRatioEdits,
   keptRatioOf,
-  ownBox,
   placeOf,
   sizeEdit,
+  sizeOf,
   ALIGN_NAMES_BY_SIDE,
   sharedOf,
   variableOf,
@@ -245,7 +245,9 @@ export function PositionSection({
       min={0}
       name={axis === "width" ? "Width" : "Height"}
       property={axis}
-      read={(element) => `${Math.round(ownBox(element)[axis] * 100) / 100}px`}
+      read={(element) => sizeOf(element, axis)}
+      // `auto` lets the thing take the size its content and its layout give it.
+      keywords={SIZE_WORDS}
       variables="length"
       write={(value) => sizeEdit(elements, axis, value)}
     />
@@ -453,6 +455,8 @@ export function LayoutSection({
   );
 }
 
+/** The word a size field takes besides lengths. */
+const SIZE_WORDS = ["auto"] as const;
 const PAD_ROWS = ["top", "middle", "bottom"] as const;
 const PAD_COLUMNS = ["left", "centre", "right"] as const;
 const PAD_ENDS = ["items-start", "items-center", "items-end"] as const;

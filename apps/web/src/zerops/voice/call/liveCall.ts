@@ -23,9 +23,17 @@ import {
   type ToldNews,
 } from "./callChannel";
 import { openDoor } from "./callDoor";
-import { BROWSER_CLOCK } from "./callClock";
+import { BROWSER_CLOCK, type CallClock, pauseOn } from "./callClock";
 import { type CallLevels, SILENCE } from "./callFigure";
 import { beginsHeard } from "./callLink";
+import {
+  askWindow,
+  callSees,
+  giveSound,
+  pictureSent,
+  SEES_NOTHING,
+  takenPicture,
+} from "./callSight";
 
 /** Addresses the browser may still find for its offer. */
 const GATHERS_MS = 1500;
@@ -55,6 +63,14 @@ const AUDIBLE = 0.12;
 /** Speech close to a microphone that is off. */
 const MUTED_TALK = 0.45;
 
+/** They click in another window: only the voice can tell them. */
+const UNHEARD = {
+  cs: "Odpojil se mu mikrofon a neslyšíš ho. Řekni mu, ať se vrátí do okna s Matem, tam se zase zapne.",
+  en: "Their microphone is gone and you do not hear them. Tell them to go back to the window with the Mate, where it comes on again.",
+};
+/** A line that falls keeps its last count of what it was shown. */
+const SIGHT_COUNTED_MS = 5000;
+
 /** Endings by which nothing goes over the line any more. */
 const LINE_GONE: ReadonlySet<CallEnding> = new Set(["not-restored", "locked"]);
 /** As HQ's log has the end of a line another session took over. */
@@ -64,12 +80,14 @@ const DROPPED = "line-dropped";
 export interface LiveLine {
   /**
    * Opens the session for this offer, once, or in place of the call `takesOver`; throws a
-   * `CallRefused` with the ending it means.
+   * `CallRefused` with the ending it means. `sees`: its offer holds a picture, and its words tell
+   * what to do with one.
    */
   readonly open: (
     offer: string,
     conversation: () => CallConversation | null,
     takesOver: string | null,
+    sees: boolean,
   ) => Promise<{ readonly callId: string; readonly answer: string }>;
   /**
    * Listens to the call at HQ and tells why HQ ended it, and tells HQ what it costs as it goes on;
@@ -125,18 +143,17 @@ function earOn(context: AudioContext, stream: MediaStream) {
   };
 }
 
-const gathered = (peer: RTCPeerConnection) =>
+const gathered = (peer: RTCPeerConnection, clock: CallClock) =>
   new Promise<void>((resolve) => {
     if (peer.iceGatheringState === "complete") return resolve();
-    const timer = setTimeout(resolve, GATHERS_MS);
+    const given = clock.after(GATHERS_MS, resolve);
     peer.addEventListener("icegatheringstatechange", () => {
       if (peer.iceGatheringState !== "complete") return;
-      clearTimeout(timer);
+      given();
       resolve();
     });
   });
 
-const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 const isPhone = () => window.matchMedia("(pointer: coarse)").matches;
 const askMicrophone = () =>
   navigator.mediaDevices.getUserMedia({
@@ -149,6 +166,15 @@ interface Session {
   readonly door: ReturnType<typeof openDoor>;
   readonly channel: CallChannel;
   callId: string | null;
+  /** The empty picture its offer holds; `null` without the try. */
+  eye: RTCRtpTransceiver | null;
+  /** OpenAI took the picture, and what left on it. */
+  picture: {
+    readonly taken: boolean;
+    readonly frames: number;
+    readonly width: number;
+    readonly height: number;
+  };
   /** It has begun: OpenAI said so. */
   on: boolean;
   dropped: boolean;
@@ -158,14 +184,16 @@ interface Session {
   /** It called back a line that was lost: how long after the loss it was on. */
   backMs: number | null;
   unwatch: () => void;
-  starts: ReturnType<typeof setTimeout> | undefined;
-  returns: ReturnType<typeof setTimeout> | undefined;
+  /** Each takes its timer back. */
+  starts: (() => void) | undefined;
+  returns: (() => void) | undefined;
 }
 
 export const liveCall =
-  (line: LiveLine): ConnectCall =>
+  (line: LiveLine, clock: CallClock = BROWSER_CLOCK): ConnectCall =>
   (report, hands, czech, conversation): CallEngine => {
     const since = performance.now();
+    const pause = pauseOn(clock);
     let over = false;
     const on = (event: CallEvent) => {
       if (over) return;
@@ -182,6 +210,10 @@ export const liveCall =
     let microphone: MediaStream | null = null;
     let ear: MediaStream | null = null;
     let muted = false;
+    /** Read once: every line of the call offers the same. */
+    const sees = callSees();
+    let shown: MediaStreamTrack | null = null;
+    let asksWindow = false;
     let yours: ReturnType<typeof earOn> | null = null;
     let mates: ReturnType<typeof earOn> | null = null;
 
@@ -199,7 +231,7 @@ export const liveCall =
     let calledBack: ReadonlyArray<number> = [];
 
     const tell = (news: CallNews) => {
-      if (session.dropped || over) held.push({ ...news, at: BROWSER_CLOCK.now() });
+      if (session.dropped || over) held.push({ ...news, at: clock.now() });
       else session.channel.tell(news);
     };
 
@@ -211,6 +243,7 @@ export const liveCall =
         of.callId,
         {
           why: of.finished,
+          ...(sees ? { sight: { ...of.picture, ...of.channel.sight() } } : {}),
           ...of.channel.counts(),
           ...(of.backMs === null ? {} : { backMs: of.backMs }),
         },
@@ -220,8 +253,8 @@ export const liveCall =
     };
 
     const letGoOf = (of: Session) => {
-      clearTimeout(of.starts);
-      clearTimeout(of.returns);
+      of.starts?.();
+      of.returns?.();
     };
 
     const newSession = (before: CallLeft | null): Session => {
@@ -232,11 +265,13 @@ export const liveCall =
         on: (event) => {
           if (!isNow()) return;
           if (event.kind === "connected") {
-            clearTimeout(made.starts);
+            made.starts?.();
             made.on = true;
-            if (silentSince !== null) made.backMs = Math.max(0, Date.now() - silentSince);
+            if (silentSince !== null) made.backMs = Math.max(0, clock.now() - silentSince);
             silentSince = null;
             goneSince = null;
+            on(event);
+            return seesNow(made);
           }
           on(event);
         },
@@ -246,12 +281,15 @@ export const liveCall =
         before,
         arrives: () => made.returns === undefined,
         post: door.post,
+        clock,
       });
       const made: Session = {
         peer,
         door,
         channel,
         callId: null,
+        eye: null,
+        picture: { taken: false, frames: 0, width: 0, height: 0 },
         on: false,
         dropped: false,
         finished: null,
@@ -276,14 +314,14 @@ export const liveCall =
         if (!isNow()) return;
         switch (peer.connectionState) {
           case "disconnected":
-            silentSince ??= Date.now();
+            silentSince ??= clock.now();
             on({ kind: "dropped" });
-            clearTimeout(made.returns);
-            made.returns = setTimeout(() => drops(made), RETURNS_MS);
+            made.returns?.();
+            made.returns = clock.after(RETURNS_MS, () => drops(made));
             return;
           case "connected":
             if (made.returns === undefined) return;
-            clearTimeout(made.returns);
+            made.returns?.();
             made.returns = undefined;
             silentSince = null;
             if (made.on) on({ kind: "connected" });
@@ -299,12 +337,79 @@ export const liveCall =
 
     let session: Session;
 
+    const counts = async (of: Session) => {
+      const sender = takenPicture(of.eye);
+      if (sender === null) return;
+      try {
+        const sent = await pictureSent(sender);
+        if (sent !== null && sent.frames >= of.picture.frames)
+          // Shown nothing, a sender has no size: the last one stands.
+          of.picture = {
+            ...of.picture,
+            frames: sent.frames,
+            width: sent.width || of.picture.width,
+            height: sent.height || of.picture.height,
+          };
+      } catch (cause) {
+        console.warn("The shared window's frames could not be counted.", cause);
+      }
+    };
+    let countedAt = -Infinity;
+
+    /** The line shows what is shared now, or nothing. */
+    const showsOn = (of: Session) => {
+      void takenPicture(of.eye)
+        ?.replaceTrack(shown)
+        .catch(() => {
+          if (of === session && !of.dropped) unshares();
+        });
+    };
+    const unshares = () => {
+      if (shown === null) return;
+      shown.stop();
+      shown = null;
+      showsOn(session);
+      session.channel.shares(false);
+      on({ kind: "sight", now: "ready" });
+    };
+    /** A line has begun: only now may it be shown anything. */
+    const seesNow = (of: Session) => {
+      if (!sees) return;
+      const isTaken = takenPicture(of.eye) !== null;
+      of.picture = { ...of.picture, taken: isTaken };
+      if (!isTaken) unshares();
+      else if (shown !== null) showsOn(of);
+      of.channel.shares(shown !== null);
+      if (!isTaken) of.channel.tell({ kind: "know", text: SEES_NOTHING[czech ? "cs" : "en"] });
+      on({ kind: "sight", now: !isTaken ? "none" : shown === null ? "ready" : "on" });
+    };
+    const shares = async () => {
+      if (!sees || asksWindow || shown !== null || over) return;
+      asksWindow = true;
+      const track = await askWindow();
+      asksWindow = false;
+      if (track === null) return;
+      if (track === "refused") return on({ kind: "sight", now: "refused" });
+      // The call ended, or fell to a line that sees nothing, while the browser asked.
+      if (over || (session.on && !session.dropped && takenPicture(session.eye) === null))
+        return track.stop();
+      shown = track;
+      // The browser's own stop, or the window was closed.
+      track.addEventListener("ended", () => {
+        if (shown === track) unshares();
+      });
+      showsOn(session);
+      session.channel.shares(true);
+      on({ kind: "sight", now: "on" });
+    };
+
     /** Opens it at OpenAI; throws a `CallRefused` with the ending it means. */
     const opens = async (of: Session, stream: MediaStream) => {
       const { peer } = of;
       for (const track of stream.getAudioTracks()) peer.addTrack(track, stream);
+      if (sees) of.eye = peer.addTransceiver("video", { direction: "sendonly" });
       await peer.setLocalDescription(await peer.createOffer());
-      await gathered(peer);
+      await gathered(peer, clock);
       if (over) return;
       // HQ ends the line before this one as it opens this one: that is no word on the call.
       session.unwatch();
@@ -313,6 +418,7 @@ export const liveCall =
         peer.localDescription?.sdp ?? "",
         conversation,
         session.callId,
+        sees,
       );
       of.callId = opened.callId;
       const watched = line.watch(
@@ -333,9 +439,8 @@ export const liveCall =
         return tellHq(of);
       }
       if (!isHeard) throw new CallRefused("unreachable");
-      of.starts = setTimeout(
-        () => (calledBack.length === 0 ? endWith("openai-failed") : drops(of)),
-        STARTS_MS,
+      of.starts = clock.after(STARTS_MS, () =>
+        calledBack.length === 0 ? endWith("openai-failed") : drops(of),
       );
     };
 
@@ -361,13 +466,13 @@ export const liveCall =
     };
 
     const callsBack = async (from: Session) => {
-      goneSince ??= Date.now();
+      goneSince ??= clock.now();
       silentSince ??= goneSince;
       const until = goneSince + CALLS_BACK_MS;
-      calledBack = calledBack.filter((at) => Date.now() - at < OFTEN_MS);
+      calledBack = calledBack.filter((at) => clock.now() - at < OFTEN_MS);
       const tooOften = calledBack.length >= CALLS_BACK_MOST;
       await pause(VERDICT_MS);
-      while (!over && !tooOften && Date.now() < until) {
+      while (!over && !tooOften && clock.now() < until) {
         await hearing;
         if (over || microphone === null) return;
         const next = newSession(from.channel.left());
@@ -379,7 +484,7 @@ export const liveCall =
             return next.peer.close();
           }
           // From here on the call is this one, and the one before it is told as over.
-          calledBack = [...calledBack, Date.now()];
+          calledBack = [...calledBack, clock.now()];
           session = next;
           for (const news of held.splice(0)) next.channel.tell(news);
           from.finished = DROPPED;
@@ -399,7 +504,7 @@ export const liveCall =
     };
 
     session = newSession(null);
-    const longest = setTimeout(() => endWith("longest"), LONGEST_MS);
+    const longest = clock.after(LONGEST_MS, () => endWith("longest"));
 
     const levels = (): CallLevels => {
       if (over) return SILENCE;
@@ -413,24 +518,28 @@ export const liveCall =
     // Whoever draws the voices sleeps while there is none: this wakes it.
     let audibleAt = -Infinity;
     let talksMuted = 0;
-    let listens: ReturnType<typeof setTimeout> | undefined;
-    let ranAt = Date.now();
+    let listens: (() => void) | undefined;
+    let ranAt = clock.now();
     let wokeAt = -Infinity;
     /** The events of a line lost in a sleep may come before the first timer runs. */
-    const slept = () => Date.now() - ranAt > SLEPT_MS || Date.now() - wokeAt < WOKE_MS;
+    const slept = () => clock.now() - ranAt > SLEPT_MS || clock.now() - wokeAt < WOKE_MS;
     const listen = () => {
-      listens = setTimeout(listen, 80);
-      if (Date.now() - ranAt > SLEPT_MS) wokeAt = Date.now();
-      ranAt = Date.now();
+      listens = clock.after(80, listen);
+      if (clock.now() - ranAt > SLEPT_MS) wokeAt = clock.now();
+      ranAt = clock.now();
       const { you, mate } = levels();
       if (muted && yours !== null) {
         talksMuted = yours().loud > MUTED_TALK ? talksMuted + 1 : 0;
         if (talksMuted === 5) on({ kind: "you-speak" });
       }
       if (you > 0.02 || mate > 0.02) on({ kind: "sound" });
-      const now = performance.now();
+      const now = clock.now();
       if (mate > AUDIBLE) audibleAt = now;
       session.channel.heard(now - audibleAt < VOICE_TAIL_MS);
+      if (sees && now - countedAt > SIGHT_COUNTED_MS) {
+        countedAt = now;
+        void counts(session);
+      }
     };
     listen();
 
@@ -440,8 +549,10 @@ export const liveCall =
 
     const letGo = () => {
       over = true;
-      clearTimeout(listens);
-      clearTimeout(longest);
+      listens?.();
+      longest();
+      shown?.stop();
+      shown = null;
       letGoOf(session);
       document.removeEventListener("visibilitychange", seenAgain);
       hush(microphone);
@@ -456,10 +567,10 @@ export const liveCall =
     const seenAgain = () => {
       if (!seen()) return;
       if (microphoneGone) hearing = hearsAgain();
-      setTimeout(() => {
+      clock.after(SEEN_SETTLES_MS, () => {
         const { on: begun, peer } = session;
         if (begun && peer.connectionState !== "connected") drops(session);
-      }, SEEN_SETTLES_MS);
+      });
     };
     document.addEventListener("visibilitychange", seenAgain);
 
@@ -487,14 +598,16 @@ export const liveCall =
           microphoneGone = true;
           // A page nobody sees gets none: it is asked for once it is seen.
           if (seen()) hearing = hearsAgain();
+          else if (shown !== null) tell({ kind: "say", text: UNHEARD[czech ? "cs" : "en"] });
         });
       }
     };
-    const giveMicrophone = async () => {
-      const track = microphone?.getAudioTracks()[0];
-      for (const sender of session.peer.getSenders())
-        if (track !== undefined && sender.track !== track) await sender.replaceTrack(track);
-    };
+    const giveMicrophone = () =>
+      giveSound(
+        session.peer.getSenders(),
+        session.eye?.sender ?? null,
+        microphone?.getAudioTracks()[0],
+      );
     const hearsAgain = async () => {
       microphoneGone = false;
       const [before, earBefore] = [microphone, ear];
@@ -532,7 +645,7 @@ export const liveCall =
       if (!last.door.isOpen() || LINE_GONE.has(why)) last.channel.lost();
       try {
         // An order in its hand may still finish; then the session is closed and the line let go.
-        const [lost] = await Promise.all([last.channel.close(), lettingGo]);
+        const [lost] = await Promise.all([last.channel.close(), lettingGo, counts(last)]);
         return lost || [...held, ...last.channel.untold()].some(({ text }) => text === orderLost);
       } finally {
         tellHq(last);
@@ -551,6 +664,7 @@ export const liveCall =
         void voice.play().catch(() => undefined);
       },
       tell,
+      share: (to) => (to ? void shares() : unshares()),
       end: (why) => (ending ??= finish(why)),
     };
   };

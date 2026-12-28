@@ -24,6 +24,7 @@ import { useCallConnector } from "~/zerops/voice/call/callConnector";
 import { CallAtWork } from "~/zerops/voice/call/CallAtWork";
 import { callBoxOf } from "~/zerops/voice/call/callBox";
 import type { CallBox, CallConversation } from "~/zerops/voice/call/callHands";
+import { CallPanelContext } from "./callPanel";
 import {
   callAgain,
   dismissCall,
@@ -32,6 +33,7 @@ import {
   useCallAt,
   useFinishingAt,
 } from "~/zerops/voice/call/callSession";
+import { type CallPanel, panelWhile } from "~/zerops/voice/call/callStand";
 import { useCallLine } from "~/zerops/voice/call/useCallLine";
 import {
   useMateBuildsCalls,
@@ -104,12 +106,14 @@ export function ComposerCall(box: ComposerCallProps) {
     voicePayer(at.standing) !== null &&
     trouble === undefined &&
     knowsTheCall(at.voice);
+  const panel = use(CallPanelContext);
   const line = useCallLine(environmentId, mate?.projectId, {
     language,
     mateName: mate?.name ?? "",
     personName,
     projectName: mate?.project ?? undefined,
     known: [mate?.name, mate?.project, ...box.names, ...(services ?? []).map(({ name }) => name)],
+    shows: panel !== null,
   });
   const connect = useCallConnector((state) => state.connect) ?? line;
   const here = useCallAt(threadRef);
@@ -129,8 +133,13 @@ export function ComposerCall(box: ComposerCallProps) {
   const atWork = running ? here : finishing;
 
   const boxRef = useRef(box);
+  const panelRef = useRef<CallPanel | null>(panel);
   useLayoutEffect(() => {
     boxRef.current = box;
+    panelRef.current = panel;
+    return () => {
+      panelRef.current = null;
+    };
   });
 
   // The Mate stands on this box: with its conversation left, there is nowhere to see it.
@@ -146,7 +155,14 @@ export function ComposerCall(box: ComposerCallProps) {
       answer: async (question, value) =>
         isHere() && (await boxRef.current.onAnswer(question, value)),
     });
-    return { serves, stand: { box, conversation: () => serves.current } };
+    return {
+      serves,
+      stand: {
+        box,
+        conversation: () => serves.current,
+        panel: panelWhile(isHere, () => panelRef.current),
+      },
+    };
   }, [environmentId, target, threadId]);
   useEffect(() => {
     if (threadId !== undefined) return standAtCall({ environmentId, threadId }, stand);
@@ -281,6 +297,7 @@ export function ComposerCall(box: ComposerCallProps) {
               shape={here.place.shape}
               from={here.from}
               onMute={here.mute}
+              onShare={here.share}
               onEnd={here.end}
               pressOf={pressOf}
             />,

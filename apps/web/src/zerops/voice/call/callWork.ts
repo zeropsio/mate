@@ -16,7 +16,7 @@ import type { Here } from "./callEngine";
 const TOLD_CHARS = VOICE_CALL_FACT_MAX_CHARS;
 /** What its person has to do stands at an answer's end, and is told even where the text is cut. */
 const ASKED_CHARS = 600;
-const ASKED = /^> ?\[!(?:IMPORTANT|WARNING|CAUTION)\]/gmu;
+export const ASKED = /^> ?\[!(?:IMPORTANT|WARNING|CAUTION)\]/gmu;
 
 /** What the work waits on from its person. */
 export type WorkWait =
@@ -86,7 +86,7 @@ export const asksAgain = ({ waits, ...work }: WorkNow): boolean => {
 export const toldText = (text: string): string =>
   maskSecrets(text).trim().slice(0, TOLD_CHARS).trim();
 
-/** A result, and what its person has to do where that stands past the cut: within what one text may hold. */
+/** A result, and what its person has to do where that stands past the cut. */
 export function toldResult(text: string): string {
   const whole = maskSecrets(text).trim();
   const asks = [...whole.matchAll(ASKED)].at(-1)?.index;
