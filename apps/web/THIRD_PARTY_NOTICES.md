@@ -38,14 +38,17 @@ sandboxed frame that trades messages with Mate's page.
 - Upstream projects: <https://github.com/ozkl/doomgeneric>, <https://github.com/chocolate-doom/chocolate-doom>
 - Built revisions: the ones in `native/doom/VERSION`, by `scripts/build-doom.sh`
 - License: GPL-2.0, its full text in `public/doom/LICENSE.txt`
-- Changed here: `native/doom/engine.patch` (a finer picture, frames drawn between tics)
+- Changed here: `native/doom/engine.patch` (a finer picture, frames drawn between tics, the AI mode of
+  `native/doom/ai.c`)
 - Source of the shipped build: `public/doom/engine-source.bin`, a tar.gz served beside it
 
 ## Freedoom
 
 The game's data, `public/doom/freedoom.bin`, is the first episode of Freedoom: Phase 1, cut from
 the release named in `native/doom/VERSION`. It is changed: one door of the first level is a plain
-wall (`native/doom/trim-wad.py`), and the face in the bar below is drawn anew when the game starts.
+wall (`native/doom/trim-wad.py`), the face in the bar below is drawn anew when the game starts, and
+`native/doom/dress-wad.py` adds signs on the walls, the AI mode's characters and where they stand,
+and the sounds of two of them from Freedoom: Phase 2 of the same release.
 
 - Upstream project: <https://freedoom.github.io/>
 - License: BSD-3-Clause, its full text in `public/doom/FREEDOOM-LICENSE.txt`; its authors in

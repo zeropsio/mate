@@ -249,8 +249,8 @@ void DG_SetWindowTitle(const char *title) {}
 #define PAGE_WIDTH (DOOMGENERIC_RESX * VIEW_FINENESS)
 #define PAGE_HEIGHT (DOOMGENERIC_RESY * VIEW_FINENESS)
 #define BAR_TOP 168
-// No picture of the game uses this colour: the finer view shows through it.
-#define SEE_THROUGH 247
+// A colour of the Mate's face alone, which stands under BAR_TOP: above it the finer view shows through.
+#define SEE_THROUGH 208
 
 static byte ViewBuffer[PAGE_WIDTH * PAGE_HEIGHT];
 byte *ViewBufferStart = ViewBuffer;
@@ -278,7 +278,7 @@ void DG_DrawFrame(void)
         for (int x = 0; x < PAGE_WIDTH; ++x)
         {
             byte color = over[x / VIEW_FINENESS];
-            line[x] = palette[color == SEE_THROUGH ? view[x] : color];
+            line[x] = palette[color == SEE_THROUGH && y < BAR_TOP * VIEW_FINENESS ? view[x] : color];
         }
     }
     page_picture(rgba, sizeof(rgba), now_ms);
@@ -380,11 +380,14 @@ void D_Display(void);
 // The last stage of the end: 0 writes its text, 1 stands on its picture.
 extern int finalestage;
 
-EMSCRIPTEN_KEEPALIVE void game_start(int rate)
+extern boolean ai_mode;
+
+EMSCRIPTEN_KEEPALIVE void game_start(int rate, int ai)
 {
     static char *arguments[] = {
         "doom", "-iwad", "/freedoom1.wad", "-warp", "1", "1", "-skill", "3", "-nogui", NULL,
     };
+    ai_mode = ai;
     snd_samplerate = rate;
     // Shift alone would change the letters typed, which the cheats read.
     key_speed = 0xf0;

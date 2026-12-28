@@ -171,4 +171,59 @@ def paint(textures, art, palette):
     put(aqua, 104, 6, logo(17, 20), TEAL, 0.45)
     for x in (109, 114):
         aqua[13:17, x:x + 2] = 4
+
+    # The rooms of the later levels: the old sign goes under what stands beside it, then ours goes on.
+    steel = take("BIGDOOR1")
+    plate, tone = slice(31, 97), steel[50, 34]
+    steel[35:54, plate] = np.vstack([steel[25:35, plate], steel[54:63, plate]])
+    put(steel, 34, 37, word(60, 15), tone, 0.45)
+
+    long = take("CR128LB")
+    long[33:40, 16:39] = long[49:56, 16:39]
+    stencil(long, 14, 33, word(36, 9), BROWN)
+    stencil(long, 55, 23, ring(16, 19), BROWN)
+
+    def under_blood(px, y, below):
+        rows, wood = slice(y - 1, y + 8), px[below:below + 9, 14:42].copy()
+        letters = np.isin(px[rows, 14:42], LETTERS)
+        px[rows, 14:42][letters] = wood[letters]
+        clean = px[y:y + 8, 14:45].copy()
+        stencil(px, 14, y, word(31, 8), BROWN)
+        blood = np.isin(clean, REDS)
+        px[y:y + 8, 14:45][blood] = clean[blood]
+
+    LETTERS = np.unique(textures["CR128LB"][33:40, 16:39][bright[textures["CR128LB"][33:40, 16:39]] < 40])
+    reds = np.array(palette, int)
+    REDS = np.flatnonzero((reds[:, 0] > 80) & (reds[:, 1] < 40))
+    bloody = take("CR64HBBP")
+    under_blood(bloody, 97, 113)
+    written = take("CR64HBRM")
+    under_blood(written, 34, 113)
+    written[97:117, 6:60] = bloody[97:117, 6:60]
+
+    moss = take("MTNT1")
+    moss[54:75, 27:101] = moss[76:97, 27:101]
+    colors = np.array(palette, float)
+    own = np.array([i for i in np.unique(moss) if colors[i][1] > colors[i][2]])
+    for (r, c), a in np.ndenumerate(word(76, 17)):
+        if a >= 0.45:
+            at = 56 + r, 26 + c
+            moss[at] = own[np.argmin(((colors[own] - colors[moss[at]] * 0.3) ** 2).sum(1))]
+
+    panel = take("SHAWN3")
+    for r in (*range(4, 28), *range(38, 66)):
+        ends = STEP[panel[r, 11]], STEP[panel[r, 53]]
+        panel[r, 11:54] = [GRAYS[round(shade)] for shade in np.linspace(*ends, 43)]
+    for top in (5, 41):
+        lighter(panel, 22, top, ring(19, 22), -6)
+
+    glass = take("SMGLASS1")
+    edge = glass[56, 40]
+    for top in (49, 113):
+        glass[top + 1:top + 12, 38:61] = 0
+        put(glass, 50, top - 1, ring(9, 11), edge)
+
+    chart = take("PLANET1")
+    chart[11:27, 10:30] = chart[11:27, 30:31]
+    put(chart, 14, 11, logo(12, 15), TEAL, 0.45)
     return out

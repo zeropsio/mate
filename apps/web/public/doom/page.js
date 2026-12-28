@@ -595,7 +595,9 @@ async function begin(message) {
     loudness.connect(audio.destination);
     void audio.suspend();
   }
-  cheat = message.cheat;
+  // The other mode is chosen before its level is loaded; the other cheats are typed into it.
+  const aiMode = message.cheat === "idkai";
+  cheat = aiMode ? "" : message.cheat;
   const made = await createDoom({
     wasmBinary: message.engine,
     print: () => {},
@@ -608,7 +610,7 @@ async function begin(message) {
   });
   made.FS.writeFile("/freedoom1.wad", wearFaces(message.data, message.faces));
   game = made;
-  game._game_start(audio?.sampleRate ?? 44100);
+  game._game_start(audio?.sampleRate ?? 44100, aiMode);
   openLevel();
   if (touched) showPads(true);
   showState();

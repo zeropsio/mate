@@ -222,9 +222,6 @@ def wright(mode, i):
                  name="quill")
     torso = [body, tie, head, glasses, quill]
 
-    def token(at, mat="brass", turned=None):
-        return Part(tube(at, 3.4, 0.9, mat, turned, picture([" # ", "###", " # "], {"#": "rust"}, 1.2, face="y")), name="token")
-
     if mode == "attack":
         bow = (34, 4, -8, 10)[i]
         hands = [((-15, 27, 4), (-7, 30, 12)), ((-17, 42, 2), (-9, 60, 4)), ((-17, 44, -2), (-9, 62, 0)), ((-16, 34, 8), (-8, 34, 19))][i]
@@ -414,11 +411,6 @@ def edge(mode, i):
                     for k, (x, z) in enumerate(((-9, 4), (-4, 9), (3, 10), (9, 4), (-6, -6), (6, -6)))], melt=1.5, name="collar")
     all_ = [skull, shades, crest, mouth, collar]
 
-    def invoice(at, size, z=0.0):
-        rows = ["         ", " ### $$  ", "         ", " ####### ", " #####   ", " ####### ", "         ", "    $$$$ "]
-        return Part(box(at, (size, size * 1.15, size * 0.16), "white", turn(z=z, x=-12), picture(rows, {"#": "mute", "$": "cherry"}, size / 4.6, back=True)),
-                    name="bill")
-
     if mode == "attack":
         spat = [] if i < 2 else [invoice((0, 24, 26), 6, 10)] if i == 2 else [
             invoice((-4, 22, 34), 9, -12), invoice((9, 33, 30), 5, 25), invoice((-13, 31, 28), 4.4, -30)]
@@ -477,11 +469,6 @@ def sunset(mode, i):
     bone = lambda s, e, h: Part(limb(s, e, 3.2, 2.6, "cloth", patch(1)), limb(e, h, 2.4, 1.8, "cloth", patch(2)), ball(h, 2.6, "beige"), name="arm")
     stand = lambda n, still=False: legs(n, "cloth", "coal", hip=4, high=30, step=9, lift=6, thick=(3, 2.2), foot=(3, 2.2, 6), still=still)
     top = [chest, tails, skull, holes, hat]
-
-    def advert(at, big, z=0.0):
-        rows = ["#############", "#ooooooooooo#", "#ooo#oo##ooo#", "#oo#o#o#o#oo#", "#oo###o#o#oo#", "#oo#o#o##ooo#", "#ooooooooooo#", "#############"]
-        return Part(box(at, (big * 1.35, big * 0.9, 1), "brass", turn(z=z), picture(rows, {"#": "cherry", "o": "glare"}, big * 0.205)),
-                    ball(np.array(at) - [0, 0, 4], (big * 1.2, big, 4), "fire"), name="advert")
 
     if mode == "attack":
         swung = ((-20, 30, 8), (-20, 44, 4), (-19, 46, 6), (-19, 38, 8))[i]
@@ -589,6 +576,30 @@ def tea(mode, i):
 
 # Upsy Downsy: works against gravity and lets helpers loose; dying, it is what gravity remembers first.
 
+def little_helper(eyes="# #", wave=0.0, flame=5.0):
+    """The one she lets go, in its own size, standing on its flame."""
+    return [box((0, 22, 0), (10, 8.5, 7), "orange", None, picture([eyes, "   ", "###"], {"#": "glow"}, 3, (0, -0.5)), soft=3),
+            ball((0, 10, 0), (6.5, 6, 5), "white"), limb((0, 30, 0), (0, 37, 0), 1, 1, "steel"), ball((0, 38, 0), 2.6, "cherry"),
+            limb((-6, 11, 2), (-13, 17 + wave, 7), 2, 2, "steel"), limb((6, 11, 2), (13, 17 - wave, 7), 2, 2, "steel"),
+            ball((0, 1, 0), (3.4, flame, 3.4), "fire")]
+
+
+def helper(mode, i):
+    high = (0, 16, 0)
+    if mode != "death":
+        rush = mode == "attack"
+        body = moved([Part(*little_helper(wave=(5, -5)[i % 2] * (0 if rush else 1), flame=(5, 7)[i % 2] + 3 * rush), name="body")],
+                     turn(x=24 if rush else 0, z=(3, -3)[i % 2]), (0, 16, 0), high)
+        return body
+    if i == 0:
+        return moved([Part(*little_helper("###", 6))], turn(z=14), (0, 16, 0), high)
+    head, chest, stick, knob, left, right, flame = little_helper("# #")
+    pieces = [Part(head, name="head"), Part(chest, name="chest"), Part(stick, knob, name="stick"), Part(left, name="left"), Part(right, name="right")]
+    if i < 3:
+        pieces.append(Part(flame, ball((0, 18, 8), (6 + 4 * i, 5 + 4 * i, 3), "glare"), name="flame"))
+    return fallen(moved(pieces, by=high), (0, 0.5, 1.2, 2.2, 3.4, 4)[i], seed=5, push=4, up=4, rest=3)
+
+
 def upsy(mode, i, helper=True):
     hover = (0, 2, 0, -2)[i % 4]
     kick = (12, 0, -12, 0)[i % 4]
@@ -624,10 +635,7 @@ def upsy(mode, i, helper=True):
     if mode == "attack":
         if i >= 1 and helper:
             size = (0, 0.35, 0.62, 0.85)[i]
-            agent = [Part(box((0, 22, 0), (10, 8.5, 7), "orange", None, picture(["# #", "   ", "###"], {"#": "glow"}, 3, (0, -0.5)), soft=3),
-                          ball((0, 10, 0), (6.5, 6, 5), "white"), limb((0, 30, 0), (0, 37, 0), 1, 1, "steel"), ball((0, 38, 0), 2.6, "cherry"),
-                          limb((-6, 11, 2), (-13, 17, 7), 2, 2, "steel"), limb((6, 11, 2), (13, 17, 7), 2, 2, "steel"),
-                          ball((0, 1, 0), (3.4, 5, 3.4), "fire"))]
+            agent = [Part(*little_helper())]
             for part in agent:
                 for p in part.pieces:
                     p.at, p.size = p.at * size, tuple(np.array(p.size) * size)
@@ -721,3 +729,69 @@ def baron(mode, i):
     if i == 5:
         made.append(sign("$$$$$", (-22, 19, 12), "white", "cherry", post=10))
     return made
+
+
+# What they throw and what falls out of them: two frames on its way, three where it lands.
+
+def token(at, mat="brass", turned=None):
+    return Part(tube(at, 3.4, 0.9, mat, turned, picture([" # ", "###", " # "], {"#": "rust"}, 1.2, face="y")), name="token")
+
+
+def invoice(at, size, z=0.0):
+    rows = ["         ", " ### $$  ", "         ", " ####### ", " #####   ", " ####### ", "         ", "    $$$$ "]
+    return Part(box(at, (size, size * 1.15, size * 0.16), "white", turn(z=z, x=-12), picture(rows, {"#": "mute", "$": "cherry"}, size / 4.6, back=True)),
+                name="bill")
+
+
+def advert(at, big, z=0.0):
+    rows = ["#############", "#ooooooooooo#", "#ooo#oo##ooo#", "#oo#o#o#o#oo#", "#oo###o#o#oo#", "#oo#o#o##ooo#", "#ooooooooooo#", "#############"]
+    return Part(box(at, (big * 1.35, big * 0.9, 1), "brass", turn(z=z), picture(rows, {"#": "cherry", "o": "glare"}, big * 0.205)),
+                ball(np.array(at) - [0, 0, 4], (big * 1.2, big, 4), "fire"), name="advert")
+
+
+def scattered(mats, i, size):
+    """Three frames of something that burst: a flash, then its pieces going out."""
+    dice = np.random.default_rng(8)
+    flash = [Part(ball((0, 0, 0), size * (0.9, 0.5, 0)[i], "glare"))] if i < 2 else []
+    pieces = []
+    for k in range(11):
+        a, far = k * 0.571 + dice.uniform(-0.2, 0.2), size * (0.8, 1.5, 2.1)[i] * dice.uniform(0.6, 1.1)
+        half = size * (0.3, 0.24, 0.15)[i]
+        pieces.append(Part(box((math.cos(a) * far, math.sin(a) * far, 1), (half, half * 0.8, 0.6), mats[k % len(mats)],
+                               turn(z=dice.uniform(0, 90)), soft=0.2)))
+    return flash + pieces
+
+
+def sorry(mode, i):
+    if mode == "burst":
+        return scattered(("white", "cream", "orange"), i, 9)
+    rows = words("SORRY")
+    return [Part(ball((0, 0, 0), (14, 8.6, 7), "orange", paint=picture(rows, {"#": "ink"}, 1.1)),
+                 cone((-7, -8, 0), 0.2, 2.8, 3, "orange", turn(z=(20, 34)[i])), melt=1)]
+
+
+def bill(mode, i):
+    return scattered(("white", "white", "cherry"), i, 9) if mode == "burst" else [invoice((0, 0, 0), 9, (-14, 14)[i])]
+
+
+def dollar(mode, i):
+    if mode == "burst":
+        return scattered(("green", "mint", "glare"), i, 11)
+    rays = [limb((0, 0, -3), (math.cos(a) * 15, math.sin(a) * 15, -6), 3, 0.3, "mint") for a in np.arange(7) * 0.9 + i * 0.45]
+    return [Part(ball((0, 0, 0), 9.5, "green", paint=picture(words("$"), {"#": "glare"}, 2.4))), Part(*rays)]
+
+
+def chaser(mode, i):
+    return scattered(("brass", "cherry", "fire"), i, 12) if mode == "burst" else [advert((0, 0, 4), 10, (-7, 7)[i])]
+
+
+def tokens(mode, i):
+    """In the place of blood: a few tokens drop out."""
+    spots = [[(0, 0)], [(-3, 1), (4, -2)], [(-6, 2), (0, 5), (6, 1), (1, -3)]][i]
+    return [token((x, y, 0), turned=turn(x=70 - 25 * (k % 2), z=30 * k)) for k, (x, y) in enumerate(spots)]
+
+
+def heap(mode, i):
+    dice = np.random.default_rng(3)
+    return [token((dice.uniform(-15, 15) * (1 - k / 40), 1 + k * 0.28, dice.uniform(-5, 5)), turned=turn(x=dice.uniform(-25, 25), z=dice.uniform(-25, 25)))
+            for k in range(26)]

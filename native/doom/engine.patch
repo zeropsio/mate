@@ -40,6 +40,19 @@ index 9012e5f..dfa4497 100644
      wipe_EndScreen(0, 0, SCREENWIDTH, SCREENHEIGHT);
  
      wipestart = I_GetTime () - 1;
+diff --git a/doomgeneric/g_game.c b/doomgeneric/g_game.c
+index 9954d78..2047db6 100644
+--- a/doomgeneric/g_game.c
++++ b/doomgeneric/g_game.c
+@@ -659,7 +659,7 @@ void G_DoLoadLevel (void)
+     
+     // clear cmd building stuff
+ 
+-    memset (gamekeydown, 0, sizeof(gamekeydown));
++    // The page releases every key itself, so a key held into the next level stays held.
+     joyxmove = joyymove = joystrafemove = 0;
+     mousex = mousey = 0;
+     sendpause = sendsave = paused = false;
 diff --git a/doomgeneric/i_video.h b/doomgeneric/i_video.h
 index c8565f4..126a711 100644
 --- a/doomgeneric/i_video.h
@@ -59,10 +72,27 @@ index c8565f4..126a711 100644
  
  // Screen width used for "squash" scale functions
  
+diff --git a/doomgeneric/info.c b/doomgeneric/info.c
+index 9389e84..4b9a2c6 100644
+--- a/doomgeneric/info.c
++++ b/doomgeneric/info.c
+@@ -43,7 +43,10 @@ char *sprnames[] = {
+     "POL3","POL1","POL6","GOR2","GOR3","GOR4","GOR5","SMIT","COL1","COL2",
+     "COL3","COL4","CAND","CBRA","COL6","TRE1","TRE2","ELEC","CEYE","FSKU",
+     "COL5","TBLU","TGRN","TRED","SMBT","SMGT","SMRT","HDB1","HDB2","HDB3",
+-    "HDB4","HDB5","HDB6","POB1","POB2","BRS1","TLMP","TLP2", NULL
++    "HDB4","HDB5","HDB6","POB1","POB2","BRS1","TLMP","TLP2",
++    // The other mode's, in the order of stands_for in ai.c.
++    "REBO","DIFF","WRIG","CHOO","BUZZ","EDGE","SUNS","TRIT","UPSY","BARO",
++    "TOKN","SORR","BILL","DOLR","ADVT","ADVX","HEAP","HLPR", NULL
+ };
+ 
+ 
 diff --git a/doomgeneric/m_cheat.c b/doomgeneric/m_cheat.c
+index 1565f9e..22b7405 100644
 --- a/doomgeneric/m_cheat.c
 +++ b/doomgeneric/m_cheat.c
-@@ -36,6 +36,10 @@
+@@ -36,6 +36,10 @@ cht_CheckCheat
  ( cheatseq_t*	cht,
    char		key )
  {
@@ -72,6 +102,98 @@ diff --git a/doomgeneric/m_cheat.c b/doomgeneric/m_cheat.c
 +
      // if we make a short sequence on a cheat with parameters, this 
      // will not work in vanilla doom.  behave the same.
+ 
+@@ -51,7 +55,8 @@ cht_CheckCheat
+         if (key == cht->sequence[cht->chars_read])
+             ++cht->chars_read;
+         else
+-            cht->chars_read = 0;
++            // The wrong key may itself begin the cheat: idkai ends with the i of the next one.
++            cht->chars_read = key == cht->sequence[0];
+         
+         cht->param_chars_read = 0;
+     }
+diff --git a/doomgeneric/p_enemy.c b/doomgeneric/p_enemy.c
+index f2b44d1..6040658 100644
+--- a/doomgeneric/p_enemy.c
++++ b/doomgeneric/p_enemy.c
+@@ -1442,6 +1442,8 @@ void A_SkullAttack (mobj_t* actor)
+ // A_PainShootSkull
+ // Spawn a lost soul and launch it at the target
+ //
++void AI_LetGo(mobj_t *soul);
++
+ void
+ A_PainShootSkull
+ ( mobj_t*	actor,
+@@ -1487,6 +1489,7 @@ A_PainShootSkull
+     z = actor->z + 8*FRACUNIT;
+ 		
+     newmobj = P_SpawnMobj (x , y, z, MT_SKULL);
++    AI_LetGo(newmobj);
+ 
+     // Check for movements.
+     if (!P_TryMove (newmobj, newmobj->x, newmobj->y))
+diff --git a/doomgeneric/p_inter.c b/doomgeneric/p_inter.c
+index 1eb58cf..81898f8 100644
+--- a/doomgeneric/p_inter.c
++++ b/doomgeneric/p_inter.c
+@@ -662,6 +662,8 @@ P_TouchSpecialThing
+ //
+ // KillMobj
+ //
++void AI_Killed(player_t *by, mobj_t *killed);
++
+ void
+ P_KillMobj
+ ( mobj_t*	source,
+@@ -683,6 +685,7 @@ P_KillMobj
+ 	// count for intermission
+ 	if (target->flags & MF_COUNTKILL)
+ 	    source->player->killcount++;	
++	AI_Killed(source->player, target);
+ 
+ 	if (target->player)
+ 	    source->player->frags[target->player-players]++;
+diff --git a/doomgeneric/p_setup.c b/doomgeneric/p_setup.c
+index 00306e8..616018a 100644
+--- a/doomgeneric/p_setup.c
++++ b/doomgeneric/p_setup.c
+@@ -332,6 +332,10 @@ void P_LoadNodes (int lump)
+ //
+ // P_LoadThings
+ //
++extern boolean ai_mode;
++int AI_Things(int lump);
++void AI_Placed(void);
++
+ void P_LoadThings (int lump)
+ {
+     byte               *data;
+@@ -341,6 +345,7 @@ void P_LoadThings (int lump)
+     int			numthings;
+     boolean		spawn;
+ 
++    lump = AI_Things(lump);
+     data = W_CacheLumpNum (lump,PU_STATIC);
+     numthings = W_LumpLength (lump) / sizeof(mapthing_t);
+ 	
+@@ -350,7 +355,7 @@ void P_LoadThings (int lump)
+ 	spawn = true;
+ 
+ 	// Do not spawn cool, new monsters if !commercial
+-	if (gamemode != commercial)
++	if (gamemode != commercial && !ai_mode)
+ 	{
+ 	    switch (SHORT(mt->type))
+ 	    {
+@@ -381,6 +386,7 @@ void P_LoadThings (int lump)
+ 	P_SpawnMapThing(&spawnthing);
+     }
+ 
++    AI_Placed();
+     W_ReleaseLumpNum(lump);
+ }
  
 diff --git a/doomgeneric/r_defs.h b/doomgeneric/r_defs.h
 index a64ac84..21cc3dd 100644
@@ -252,6 +374,28 @@ index ea1611c..db0e371 100644
  		
  	stop = pl->maxx + 1;
  
+diff --git a/doomgeneric/r_things.c b/doomgeneric/r_things.c
+index 74e7369..cc1415b 100644
+--- a/doomgeneric/r_things.c
++++ b/doomgeneric/r_things.c
+@@ -436,6 +436,8 @@ R_DrawVisSprite
+ 
+ 
+ 
++int AI_Sprite(mobj_t *thing);
++
+ //
+ // R_ProjectSprite
+ // Generates a vissprite for a thing
+@@ -500,7 +502,7 @@ void R_ProjectSprite (mobj_t* thing)
+ 	I_Error ("R_ProjectSprite: invalid sprite number %i ",
+ 		 thing->sprite);
+ #endif
+-    sprdef = &sprites[thing->sprite];
++    sprdef = &sprites[AI_Sprite(thing)];
+ #ifdef RANGECHECK
+     if ( (thing->frame&FF_FRAMEMASK) >= sprdef->numframes )
+ 	I_Error ("R_ProjectSprite: invalid sprite frame %i : %i ",
 diff --git a/doomgeneric/r_things.h b/doomgeneric/r_things.h
 index 256a5eb..6597d03 100644
 --- a/doomgeneric/r_things.h
@@ -266,9 +410,20 @@ index 256a5eb..6597d03 100644
  extern vissprite_t	vissprites[MAXVISSPRITES];
  extern vissprite_t*	vissprite_p;
 diff --git a/doomgeneric/st_stuff.c b/doomgeneric/st_stuff.c
+index e25accc..1f34206 100644
 --- a/doomgeneric/st_stuff.c
 +++ b/doomgeneric/st_stuff.c
-@@ -537,7 +537,8 @@
+@@ -406,6 +406,9 @@ cheatseq_t	cheat_powerup[7] =
+ cheatseq_t cheat_choppers = CHEAT("idchoppers", 0);
+ cheatseq_t cheat_clev = CHEAT("idclev", 2);
+ cheatseq_t cheat_mypos = CHEAT("idmypos", 0);
++cheatseq_t cheat_ai = CHEAT("idkai", 0);
++
++void AI_Switch(void);
+ 
+ 
+ //
+@@ -537,7 +540,8 @@ ST_Responder (event_t* ev)
  	{
  	  musnum = mus_e1m1 + (buf[0]-'1')*9 + (buf[1]-'1');
  	  
@@ -278,7 +433,16 @@ diff --git a/doomgeneric/st_stuff.c b/doomgeneric/st_stuff.c
  	    plyr->message = DEH_String(STSTR_NOMUS);
  	  else
  	    S_ChangeMusic(musnum, 1);
-@@ -635,7 +636,7 @@
+@@ -587,6 +591,8 @@ ST_Responder (event_t* ev)
+ 	plyr->powers[pw_invulnerability] = true;
+ 	plyr->message = DEH_String(STSTR_CHOPPERS);
+       }
++      else if (cht_CheckCheat(&cheat_ai, ev->data2))
++	AI_Switch();
+       // 'mypos' for player position
+       else if (cht_CheckCheat(&cheat_mypos, ev->data2))
+       {
+@@ -635,7 +641,7 @@ ST_Responder (event_t* ev)
  
        // Ohmygod - this is not going to work.
        if ((gamemode == retail)

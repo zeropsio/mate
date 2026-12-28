@@ -12,9 +12,10 @@ describe("doom", () => {
   // witness: apps/web/src/components/doom/doom.ts |   CHEATS.find((cheat) => cheat === text.toLowerCase()) ?? null; →   CHEATS.find((cheat) => text.toLowerCase().includes(cheat)) ?? null;
   it("DOOM-WRITTEN: A cheat typed as the whole message opens the game in any case of letters, and inside a longer message it stays a message; breaks: a message to a Mate vanishes from the box", () => {
     const typed = (text: string) => written(letters(text));
-    expect(["iddqd", "IdKfA", "please iddqd", "iddqdd"].map(typed)).toEqual([
+    expect(["iddqd", "IdKfA", "idkai", "please iddqd", "iddqdd"].map(typed)).toEqual([
       "iddqd",
       "idkfa",
+      "idkai",
       null,
       null,
     ]);

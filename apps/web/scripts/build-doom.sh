@@ -20,6 +20,8 @@ die() {
 
 command -v emcc >/dev/null 2>&1 || die "emcc ${EMSCRIPTEN_VERSION} is needed (emsdk install ${EMSCRIPTEN_VERSION})"
 [[ "$(emcc -dumpversion)" == "${EMSCRIPTEN_VERSION}"* ]] || die "emcc is not ${EMSCRIPTEN_VERSION}"
+command -v rsvg-convert >/dev/null 2>&1 || die "rsvg-convert is needed (brew install librsvg)"
+python3 -c 'import numpy, scipy, PIL' 2>/dev/null || die "python3 needs numpy, scipy and Pillow"
 
 checkout() {
   local url="$1" revision="$2" dir="$3"
@@ -57,7 +59,7 @@ for name in opl/opl.c opl/opl.h opl/opl_internal.h opl/opl_queue.c opl/opl_queue
   opl/opl3.c opl/opl3.h src/i_oplmusic.c src/midifile.c src/midifile.h; do
   cp "${CACHE_DIR}/chocolate-doom/${name}" "${source_dir}/chocolate-doom/"
 done
-cp -R "${VENDOR_DIR}/platform.c" "${VENDOR_DIR}/stubs" "${source_dir}/platform/"
+cp -R "${VENDOR_DIR}/platform.c" "${VENDOR_DIR}/ai.c" "${VENDOR_DIR}/stubs" "${source_dir}/platform/"
 
 (
   cd "${source_dir}"
@@ -81,7 +83,7 @@ for name in doomgeneric/r_*.c; do
 done
 others=()
 for name in doomgeneric/*.c; do [[ "${name}" == doomgeneric/r_* ]] || others+=("${name}"); done
-emcc "${flags[@]}" "${objects}"/*.o "${others[@]}" chocolate-doom/*.c platform/platform.c \
+emcc "${flags[@]}" "${objects}"/*.o "${others[@]}" chocolate-doom/*.c platform/*.c \
   -sMODULARIZE -sEXPORT_NAME=createDoom -sENVIRONMENT=web -sINVOKE_RUN=0 --no-entry \
   -sINITIAL_MEMORY=33554432 -sALLOW_MEMORY_GROWTH -sSTACK_SIZE=1048576 \
   -sFORCE_FILESYSTEM -sEXPORTED_RUNTIME_METHODS=FS,HEAP16 \
@@ -96,7 +98,12 @@ BUILD
 mkdir "${work}/freedoom"
 unzip -q "${freedoom}.zip" -d "${work}/freedoom"
 data="${work}/freedoom/freedoom-${FREEDOOM_VERSION}"
-python3 -I "${VENDOR_DIR}/trim-wad.py" "${data}/freedoom1.wad" "${work}/freedoom.wad"
+python3 -I "${VENDOR_DIR}/trim-wad.py" "${data}/freedoom1.wad" "${work}/trimmed.wad"
+brand="${REPO_DIR}/packages/shared/src/brand.ts"
+node --input-type=module -e 'const { MATE_SHAPES } = await import(process.argv[1]);
+console.log(JSON.stringify(Object.fromEntries(Object.entries(MATE_SHAPES).map(([name, shape]) => [name, shape.d]))))' \
+  "${brand}" >"${work}/shapes.json"
+python3 -B "${VENDOR_DIR}/dress-wad.py" "${work}/trimmed.wad" "${data}/freedoom2.wad" "${work}/freedoom.wad" "${brand}" "${work}/shapes.json"
 
 cp "${work}/engine.js" "${work}/engine.wasm" "${OUT_DIR}/"
 gzip -9 -n -c "${work}/freedoom.wad" >"${OUT_DIR}/freedoom.bin"

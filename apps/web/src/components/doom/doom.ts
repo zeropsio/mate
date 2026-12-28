@@ -1,6 +1,6 @@
 import { create } from "zustand";
 
-const CHEATS = ["iddqd", "idkfa"] as const;
+const CHEATS = ["iddqd", "idkfa", "idkai"] as const;
 export type Cheat = (typeof CHEATS)[number];
 
 const LENGTH = CHEATS[0].length;
