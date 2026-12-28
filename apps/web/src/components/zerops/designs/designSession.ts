@@ -3122,13 +3122,16 @@ export function createDesignSession(
         field.gone === "theirs" &&
         kept !== undefined &&
         (!told.has(field.screen) ||
-          (before.pageHeld === field.screen && told.get(field.screen) === kept))
+          (before.pageHeld === field.screen &&
+            (told.get(field.screen) === kept ||
+              // Another make under its name (an agent's new page): hers stands until she leaves.
+              !sameMake(makeOf(kept.made), makeOf(told.get(field.screen)?.made)))))
           ? field.screen
           : null;
       // Held as it stood, named by the hand that took it away, as its Mate tells it; none known:
       // nobody's name (`changedBy`).
-      // The pages agents are writing stand as their pictures so far (`pictureNow`), never over
-      // the page held under her field.
+      // The pages agents are writing stand as their pictures so far (`pictureNow`); none on the
+      // page under her field, held or not (`personOn`).
       const files = withPictures(
         pageHeld === null
           ? told
@@ -3137,7 +3140,6 @@ export function createDesignSession(
               by: "project",
               who: latest.removedBy?.get(pageHeld)?.who ?? [],
             }),
-        pageHeld,
       );
       const offers = stillOffered(told);
       const manifestNow = heldIn(
@@ -3276,12 +3278,11 @@ export function createDesignSession(
     let shownReal: ReadonlyMap<string, DesignText> = new Map();
     const samePictured = (was: ReadonlySet<string>) =>
       was.size === shownPictures.size && [...was].every((file) => shownPictures.has(file));
-    const withPictures = (real: ReadonlyMap<string, DesignText>, held: string | null) => {
+    const withPictures = (real: ReadonlyMap<string, DesignText>) => {
       if (shownPictures.size === 0) return real;
       const files = new Map(real);
       for (const [file, text] of shownPictures)
-        if (file !== held)
-          files.set(file, { file, text, revision: `picture:${picturing.get(file)?.call ?? ""}` });
+        files.set(file, { file, text, revision: `picture:${picturing.get(file)?.call ?? ""}` });
       return files;
     };
     const withPictureRows = (manifest: DesignManifest): DesignManifest => {
@@ -3302,7 +3303,6 @@ export function createDesignSession(
       (state.selection.kind === "nodes" && state.selection.screen === file) ||
       (state.selection.kind === "screens" && state.selection.screens.includes(file)) ||
       state.editingText?.screen === file ||
-      state.pageHeld === file ||
       (state.drag !== null && "screen" in state.drag && state.drag.screen === file) ||
       pending.some(({ step }) => step.file === file) ||
       [...heard.values()].some(({ step }) => step.file === file) ||

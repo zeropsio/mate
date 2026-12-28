@@ -13,6 +13,8 @@ import {
   type FramePort,
 } from "../designSession";
 import type { FromFrame } from "../frame/protocol";
+import type { PageBeingWritten } from "@t3tools/client-runtime/data";
+
 import type { DesignSource } from "../source";
 import { TextEditor } from "./TextEditor";
 
@@ -28,13 +30,26 @@ const turns = async () => {
  * One person's canvas at a Mate, following what the Mate tells; `removedBy`: whose hand took a
  * file away, as the Mate says it.
  */
-function canvas(mate: DesignMate, person: string, removedBy?: () => DesignSource["removedBy"]) {
+function canvas(
+  mate: DesignMate,
+  person: string,
+  removedBy?: () => DesignSource["removedBy"],
+  /** What its agent writes: the pages its calls are writing, and the files it wrote on disk. */
+  agent?: {
+    readonly writing: NonNullable<DesignSource["writing"]>;
+    readonly wrote: () => ReadonlyMap<string, string>;
+  },
+) {
   const source = (): DesignSource => {
     const removed = removedBy?.();
+    const files = new Map(mate.files());
+    for (const [file, text] of agent?.wrote() ?? [])
+      files.set(file, { file, text, revision: `agent-${text.length}` });
     return {
       path: "app/design/party",
       state: "live",
-      files: mate.files(),
+      files,
+      ...(agent === undefined ? {} : { writing: agent.writing }),
       ...(removed === undefined ? {} : { removedBy: removed }),
       assets: new Map(),
       mayEdit: true,
@@ -48,7 +63,7 @@ function canvas(mate: DesignMate, person: string, removedBy?: () => DesignSource
   store.getState().sync(source());
   store.getState().setPerson(person, person);
   mate.listen(() => store.getState().sync(source()));
-  return store;
+  return Object.assign(store, { again: () => store.getState().sync(source()) });
 }
 
 /** Her field open on a line of a page, its frame saying what she types. */
@@ -149,6 +164,101 @@ it("CNV-PAGEHELDOPEN: Ana types in a line, Ben deletes her whole page, and she t
   expect([held, said, gone, words]).toEqual([
     true,
     "Ben deleted this page. What you write is kept.",
+    true,
+    true,
+  ]);
+});
+
+// witness: apps/web/src/components/zerops/designs/designSession.ts |       state.editingText?.screen === file || →       false ||
+it("CNV-PICTUREHELD: Ana types in a line, Ben deletes her page and an agent starts writing a page under its name: while she types, her page stands as she has it and no picture of the agent's covers it; the agent's page, once it lands, stands; breaks: the agent's growing page replaces the line under her field, and the words she types go nowhere", async () => {
+  const mates = designMates(
+    { [HOME]: page("Home"), [PARTY]: page("Come", "Late") },
+    ["juno", "mira"],
+    {
+      later: (then) => void Promise.resolve().then(then),
+      lateMs: () => 1,
+      twice: () => false,
+    },
+  );
+  let pages: ReadonlyMap<string, PageBeingWritten> = new Map();
+  let wrote: ReadonlyMap<string, string> = new Map();
+  const heard = new Set<() => void>();
+  const ana = canvas(mates.get("juno")!, "Ana", undefined, {
+    writing: {
+      now: () => ({ told: true, pages }),
+      hear: (listener) => {
+        heard.add(listener);
+        return () => heard.delete(listener);
+      },
+    },
+    wrote: () => wrote,
+  });
+  const ben = canvas(mates.get("mira")!, "Ben");
+  const field = await fieldOn(ana, PARTY, "Come");
+  field.type("Come at seven", 1);
+  await act(async () => {
+    ben.getState().removeFiles([PARTY]);
+    await turns();
+  });
+  const anew = `<title>Party</title>\n<body>\n  <h1>A new party</h1>\n  <p>Music</p>\n</body>\n`;
+  await act(async () => {
+    pages = new Map([
+      [PARTY, { call: "c1", text: anew.slice(0, 50), whole: false, ended: null, place: null }],
+    ]);
+    for (const listener of heard) listener();
+    await turns();
+  });
+  const underField = ana.getState().files.get(PARTY)?.text ?? "";
+  const pictured = ana.getState().pictured.has(PARTY);
+  await field.leave();
+  await act(async () => {
+    wrote = new Map([[PARTY, anew]]);
+    pages = new Map([
+      [PARTY, { call: "c1", text: anew, whole: true, ended: "written", place: null }],
+    ]);
+    ana.again();
+    await turns();
+  });
+  expect([
+    underField.includes("Come"),
+    pictured,
+    ana.getState().files.get(PARTY)?.text === anew,
+  ]).toEqual([true, false, true]);
+});
+
+// witness: apps/web/src/components/zerops/designs/designSession.ts |               !sameMake(makeOf(kept.made), makeOf(told.get(field.screen)?.made))))) →               false)))
+it("CNV-HELDANEW: Ana types in a line, Ben deletes her page and an agent makes a new page under its name while she still types: her page stands under her field until she leaves it, then the agent's page does; breaks: the agent's new page takes the place of the one she is typing in, mid-word", async () => {
+  const mates = designMates(
+    { [HOME]: page("Home"), [PARTY]: page("Come", "Late") },
+    ["juno", "mira"],
+    {
+      later: (then) => void Promise.resolve().then(then),
+      lateMs: () => 1,
+      twice: () => false,
+    },
+  );
+  let wrote: ReadonlyMap<string, string> = new Map();
+  const ana = canvas(mates.get("juno")!, "Ana", undefined, {
+    writing: { now: () => ({ told: true, pages: new Map() }), hear: () => () => {} },
+    wrote: () => wrote,
+  });
+  const ben = canvas(mates.get("mira")!, "Ben");
+  const field = await fieldOn(ana, PARTY, "Come");
+  field.type("Come at seven", 1);
+  await act(async () => {
+    ben.getState().removeFiles([PARTY]);
+    await turns();
+  });
+  const anew = `<title>Party</title>\n<body>\n  <h1>A new party</h1>\n</body>\n`;
+  await act(async () => {
+    wrote = new Map([[PARTY, anew]]);
+    ana.again();
+    await turns();
+  });
+  const typing = ana.getState().files.get(PARTY)?.text ?? "";
+  await field.leave();
+  await act(turns);
+  expect([typing.includes("Come"), ana.getState().files.get(PARTY)?.text === anew]).toEqual([
     true,
     true,
   ]);
