@@ -20,7 +20,7 @@ import {
   IncidentBubble,
 } from "./RunOperationBubbles";
 import { HelpersBubble, TaskBubble, PlanBubble } from "./RunHelperBubbles";
-import { NoticeBubble, EventCaption } from "./RunNoticeBubbles";
+import { NoticeBubble, EventCaption, noticeInk } from "./RunNoticeBubbles";
 import { CrewSeamActivity, CrewToldLine, CrewToldMark } from "../zerops/crew/CrewTaskCard";
 import { MateMessageRunLine, MateMessageRunMark } from "../zerops/MateMessageRow";
 import { echoOfMessage } from "./messagePictures.logic";
@@ -280,24 +280,18 @@ export function itemLine(item: RecordItem, undone: ReadonlySet<string>): ChatLin
         across: true,
       };
     case "error":
-    case "warning":
+    case "warning": {
+      const quiet = undone.has(item.key);
+      const Sign = item.kind === "warning" ? TriangleAlertIcon : OctagonAlertIcon;
       return {
         key: item.key,
-        bubble: <NoticeBubble entry={item.entry} kind={item.kind} />,
+        bubble: <NoticeBubble entry={item.entry} kind={item.kind} quiet={quiet} />,
         markLine: "call",
-        mark:
-          item.kind === "warning" ? (
-            <TriangleAlertIcon
-              aria-hidden="true"
-              className="size-4 shrink-0 text-warning-foreground"
-            />
-          ) : (
-            <OctagonAlertIcon
-              aria-hidden="true"
-              className="size-4 shrink-0 text-status-failed-text"
-            />
-          ),
+        mark: (
+          <Sign aria-hidden="true" className={cn("size-4 shrink-0", noticeInk(item.kind, quiet))} />
+        ),
       };
+    }
   }
 }
 
