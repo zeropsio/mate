@@ -9,7 +9,7 @@ import {
   importedRulesOf,
   type HandedViews,
 } from "./handedOn.ts";
-import { siteFiles, siteScreens, TAILWIND_FILE, zipSite } from "./site.ts";
+import { pressScripts, siteFiles, siteScreens, TAILWIND_FILE, zipSite } from "./site.ts";
 import { waysNamed } from "./ways.ts";
 
 /** A picture as the export puts it in a page: its bytes as data. */
@@ -414,4 +414,34 @@ it("DIO-PAGECALLEDINDEX: A page called index.html, in any case, goes out under a
     expect(decode(site.get("index.html"))).toContain(`<a href="${page}"`);
     expect(decode(site.get("design.js"))).toContain(`"${home}":"${page}"`);
   }
+});
+
+// witness: packages/shared/src/design/io/site.ts |   const screen = pageOf(way, (page) => Object.hasOwn(SIZES, page)); →   const screen = Object.hasOwn(SIZES, way) ? way : null;
+it("DIO-WAYSASPLAY: A way in a page of the folder or the link leads where Play leads it: past `./`, a place or a query on the page it names, by an escaped name and without .html; breaks: a button to cart.html#total works in Play and does nothing in the downloaded folder", () => {
+  const pages = ["home.html", "cart.html", "my cart.html"];
+  const { body } = pressScripts({
+    name: "Shop",
+    here: "home.html",
+    pages: pages.map((file) => ({ file, width: 1440, height: null, page: "" })),
+  });
+  // The folder's own reading of a way, as its pages run it, over its pages and their sizes.
+  const reads = body.slice(body.indexOf("const screenOf"), body.indexOf("const designMemory"));
+  const sizes = Object.fromEntries(pages.map((file) => [file, [1440, null]]));
+  // eslint-disable-next-line no-new-func
+  const leadsTo = new Function("SIZES", "ON_DEVICE", "innerWidth", `${reads}\nreturn screenOf;`)(
+    sizes,
+    { always: false, pages: {} },
+    1440,
+  ) as (way: string) => string | null;
+  expect(
+    [
+      "cart.html#total",
+      "cart.html?x=1",
+      "./c%61rt.html",
+      "cart",
+      "my%20cart.html",
+      "constructor",
+      "https://other.example/cart.html",
+    ].map(leadsTo),
+  ).toEqual(["cart.html", "cart.html", "cart.html", "cart.html", "my cart.html", null, null]);
 });

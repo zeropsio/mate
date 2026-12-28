@@ -9,6 +9,7 @@ import { NODE_ATTRIBUTE, PART_CYCLE_ATTRIBUTE } from "../compose.ts";
 import { GRID_ATTRIBUTE } from "../grids.ts";
 import { classReplaces, PART_NODE_ATTRIBUTE } from "../parts.ts";
 import { designLengths, utilitiesFor } from "../utilities.ts";
+import { pageOf } from "./play.ts";
 
 const escapeText = (text: string) =>
   text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
@@ -39,6 +40,11 @@ const HEAD_ONLY = new Set(["style", "title", "meta", "link", "base"]);
  * file (`way`, null where it does not come along: the link is dropped, its look kept).
  */
 function handedBody(body: string, way: (file: string) => string | null): string {
+  // The file of the page a way leads to, read as Play reads it.
+  const fileOf = (address: string) => {
+    const page = pageOf(address, (one) => way(one) !== null);
+    return page === null ? null : way(page);
+  };
   const fragment = parseFragment(
     body.replace(/^\s*<body\b/iu, "<x-body").replace(/<\/body>\s*$/iu, "</x-body>"),
   );
@@ -53,19 +59,16 @@ function handedBody(body: string, way: (file: string) => string | null): string 
         if (!WAYS.has(named.name)) continue;
         const said = named.value.trim().replace(/^\.\//u, "");
         if (said === "" || said === "back" || /^(?:[a-z][\w+.-]*:|\/\/|#)/iu.test(said)) continue;
-        const to = way(said) ?? (/\.html$/iu.test(said) ? null : way(`${said}.html`));
+        const to = fileOf(said);
         if (to === null) child.attrs = child.attrs.filter((a) => a !== named);
         else named.value = to;
       }
       const href = child.nodeName === "a" ? child.attrs.find((a) => a.name === "href") : undefined;
       if (href && !/^(?:[a-z][\w+.-]*:|\/\/|#|$)/iu.test(href.value.trim())) {
-        const [path = "", hash = ""] = href.value
-          .trim()
-          .replace(/^\.\//u, "")
-          .split(/(?=[?#])/u);
-        const to = way(path) ?? (/\.html$/iu.test(path) ? null : way(`${path}.html`));
+        const to = fileOf(href.value);
+        const place = href.value.indexOf("#");
         if (to === null) child.attrs = child.attrs.filter((a) => a !== href);
-        else href.value = `${to}${hash.startsWith("#") ? hash : ""}`;
+        else href.value = `${to}${place < 0 ? "" : href.value.slice(place)}`;
       }
       visit(child);
       if ("content" in child) visit(child.content as DefaultTreeAdapterTypes.DocumentFragment);

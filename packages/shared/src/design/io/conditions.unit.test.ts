@@ -12,6 +12,7 @@ import {
   readMemoryName,
   staysExplained,
 } from "./conditions.ts";
+import { screenOf } from "./play.ts";
 
 const attributes = (record: Record<string, string>) => new Map(Object.entries(record));
 
@@ -176,9 +177,10 @@ it("DIO-PLAYSTAY: A press stays without an otherwise only where the browser says
   expect(staysExplained({ ...plain, not: true }, field("text"))).toBe(false);
 });
 
-// witness: packages/shared/src/design/io/conditions.ts | const plain = written.split(/[?#]/u)[0]!.replace(/^\.\//u, ""); → const plain = written.split(/[?#]/u)[0]!.replace(/^.*\//u, "");
+// witness: packages/shared/src/design/io/play.ts | const plain = address.trim().split(/[?#]/u)[0]!.replace(/^\.\//u, ""); → const plain = address.trim().split(/[?#]/u)[0]!.replace(/^.*\//u, "");
 it("DIO-PLAYKEEP: What was typed goes along only to another page of the design or a place on this one, and back only after a press of the design brought the page; another site, an address of the host, the canvas's index or mail forget it first", () => {
   const screens = ["checkout.html", "order placed.html"];
+  const leads = (way: string) => screenOf(way, screens) !== null;
   for (const way of [
     "checkout.html",
     "./checkout",
@@ -186,7 +188,7 @@ it("DIO-PLAYKEEP: What was typed goes along only to another page of the design o
     "order%20placed.html",
     "#top",
   ])
-    expect(keepsMemory(way, screens, false)).toBe(true);
+    expect(keepsMemory(way, leads, false)).toBe(true);
   for (const way of [
     "https://other.example/checkout.html",
     "//other.example/checkout.html",
@@ -196,9 +198,9 @@ it("DIO-PLAYKEEP: What was typed goes along only to another page of the design o
     "javascript:alert(1)",
     "gone.html",
   ])
-    expect(keepsMemory(way, screens, true)).toBe(false);
-  expect(keepsMemory("back", screens, true)).toBe(true);
-  expect(keepsMemory("back", screens, false)).toBe(false);
+    expect(keepsMemory(way, leads, true)).toBe(false);
+  expect(keepsMemory("back", leads, true)).toBe(true);
+  expect(keepsMemory("back", leads, false)).toBe(false);
 });
 
 // witness: packages/shared/src/design/io/conditions.ts | if (!name.startsWith(prefix)) continue; → if (!name.startsWith(prefix.split(":")[0]!)) continue;

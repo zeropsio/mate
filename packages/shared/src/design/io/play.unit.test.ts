@@ -16,7 +16,7 @@ import {
 const SCREENS = ["home.html", "checkout.html", "menu.html", "order placed.html"];
 const attributes = (record: Record<string, string>) => new Map(Object.entries(record));
 
-// witness: packages/shared/src/design/io/play.ts | return decodeURIComponent(plain); → return plain;
+// witness: packages/shared/src/design/io/play.ts | decoded = decodeURIComponent(plain); → decoded = plain;
 it("DIO-PLAYPRESS: A press leads to a screen of the design by its file, written plainly, relatively, without .html or escaped, through a link's href or any element's data-go; back, open over and close are their own presses; another site, an anchor or mail is no press", () => {
   expect(pressOf("a", attributes({ href: "./checkout.html" }), SCREENS)).toEqual({
     kind: "go",

@@ -57,21 +57,29 @@ export type PlayPress =
   | { readonly kind: "back"; readonly motion: PlayMotion }
   | { readonly kind: "close"; readonly motion: PlayMotion };
 
-/** The design's screen an address names, or null for anything else. */
-export function screenOf(address: string, screens: ReadonlyArray<string>): string | null {
+/**
+ * The page a way leads to, of those `has` holds, or null for anything else: the one it names,
+ * past `./`, with what it says of a place or a query on that page (`#total`, `?x=1`) left aside,
+ * read unescaped (`my%20cart.html`), and named without `.html` too. The one reading of a way:
+ * Play, the folder's and the link's pages (as its text, `pageOf.toString()`), the HTML pages and
+ * what goes along with a way ask it.
+ */
+export function pageOf(address: string, has: (page: string) => boolean): string | null {
   const plain = address.trim().split(/[?#]/u)[0]!.replace(/^\.\//u, "");
   if (plain === "") return null;
-  const decoded = (() => {
-    try {
-      return decodeURIComponent(plain);
-    } catch {
-      return plain;
-    }
-  })();
-  if (screens.includes(decoded)) return decoded;
-  const named = `${decoded}.html`;
-  return screens.includes(named) ? named : null;
+  let decoded = plain;
+  try {
+    decoded = decodeURIComponent(plain);
+  } catch {
+    // Written escaped wrongly: read as it stands.
+  }
+  if (has(decoded)) return decoded;
+  return has(`${decoded}.html`) ? `${decoded}.html` : null;
 }
+
+/** The design's screen an address names, or null for anything else (`pageOf`). */
+export const screenOf = (address: string, screens: ReadonlyArray<string>): string | null =>
+  pageOf(address, (page) => screens.includes(page));
 
 const motionOf = (value: string | undefined): PlayMotion =>
   PLAY_MOTIONS.find((motion) => motion === value?.trim().toLowerCase()) ?? "none";

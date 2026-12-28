@@ -40,6 +40,7 @@ import {
   MOTION_MS,
   MOTION_ROOT,
   MOVE_ATTRIBUTE,
+  pageOf,
 } from "./play.ts";
 
 /** Carries the canvas's view from a page's address to the page it goes to (`?at=`). */
@@ -166,12 +167,12 @@ export const TAILWIND_FILE = "assets/tailwind.js";
  */
 const PRESSES = `const fileOf = (screen) => FILES[screen] || screen;
 const screenOf = (way) => {
-  const name = way.trim().replace(/^[.][/]/, "");
-  const screen = SIZES[name] ? name : SIZES[name + ".html"] ? name + ".html" : null;
+  const screen = pageOf(way, (page) => Object.hasOwn(SIZES, page));
   // On the device being played: from a phone's page, or on a phone's window, a page that has one
   // for the phone goes to that one.
   return screen && (ON_DEVICE.always || innerWidth < ${String(PHONE_WINDOW)}) ? ON_DEVICE.pages[screen] || screen : screen;
 };
+const pageOf = ${pageOf.toString()};
 const designMemory = (() => {
   const keeps = ${keepsMemory.toString()};
   // Handed on by the page before, in the window's name for the step alone: read, then taken
@@ -209,7 +210,9 @@ const designMemory = (() => {
     },
     /** On by a way of the design to one of its own pages: what is remembered goes along. */
     leave(way) {
-      if (mine && keeps(way, [...Object.keys(SIZES), ...Object.values(FILES)], Boolean(history.state && history.state.designOwn)))
+      // The way at the page's foot names a page by its file.
+      const leads = (each) => pageOf(each, (page) => Object.hasOwn(SIZES, page) || Object.values(FILES).includes(page)) !== null;
+      if (mine && keeps(way, leads, Boolean(history.state && history.state.designOwn)))
         window.name = named(memory, false);
     },
     get: () => memory,

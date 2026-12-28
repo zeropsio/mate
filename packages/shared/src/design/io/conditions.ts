@@ -502,18 +502,12 @@ export function readMemoryName(
  */
 export function keepsMemory(
   way: string,
-  screens: ReadonlyArray<string>,
+  /** Whether it leads to a page of the design (`pageOf`). */
+  leads: (way: string) => boolean,
   cameByPress: boolean,
 ): boolean {
   const written = way.trim();
   if (written.toLowerCase() === "back") return cameByPress;
   if (written.startsWith("#")) return true;
-  const plain = written.split(/[?#]/u)[0]!.replace(/^\.\//u, "");
-  let decoded = plain;
-  try {
-    decoded = decodeURIComponent(plain);
-  } catch {
-    // Written escaped wrongly: read as it stands.
-  }
-  return screens.includes(decoded) || screens.includes(`${decoded}.html`);
+  return leads(written);
 }
