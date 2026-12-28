@@ -414,6 +414,10 @@ function mapPermissionToRequestType(
   }
 }
 
+export function openCodePendingPermissionAtTurnEnd(action: string) {
+  return { requestType: mapPermissionToRequestType(action), decision: "cancel" };
+}
+
 function mapPermissionDecision(reply: "once" | "always" | "reject"): string {
   switch (reply) {
     case "once":
@@ -865,7 +869,7 @@ export function makeOpenCodeAdapter(
             raw,
           })),
           type: "request.resolved",
-          payload: { requestType: mapPermissionToRequestType(ask.action) },
+          payload: openCodePendingPermissionAtTurnEnd(ask.action),
         });
       }
       for (const form of forms) {
