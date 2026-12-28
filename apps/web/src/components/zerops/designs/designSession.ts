@@ -61,11 +61,13 @@ import {
   type Id,
   type IdMap,
   type IdText,
+  insertedIds,
   type LostOp,
   meaningOf,
   type Op,
   type OpStep,
   undoOf,
+  worksOn,
 } from "@t3tools/shared/design/ops";
 import { joinFile } from "@t3tools/shared/design/join";
 import { fileWords, titledCard, type PartHeading } from "@t3tools/shared/design/naming";
@@ -2324,12 +2326,44 @@ export function createDesignSession(
       }
       // What the Mate knows of a heard step it no longer shows (the file it was on went, and a
       // file now stands under that name) is only at hand: the Mate's file stands.
-      const drawn = new Set(heardToDraw(others, holds, all));
+      // A colleague's step on a thing her own step made (put in or copied) that the text does not
+      // hold yet, her Mate late with it, is in no text: the Mate may name it held, waiting for her
+      // step, and shows nothing of it. It goes with her step, as does what takes it back.
+      const unheld = all.filter((step) => !holds(step));
+      const made = new Set(
+        unheld.flatMap((step) =>
+          step.ops.flatMap((op) => (op.op === "insert" ? insertedIds(op) : [])),
+        ),
+      );
+      const onMine = new Set<string>();
+      if (made.size > 0) {
+        for (const step of others)
+          if (worksOn(step).some((id) => made.has(id))) onMine.add(stampKey(step));
+        for (let grew = onMine.size > 0; grew;) {
+          grew = false;
+          for (const step of others)
+            if (
+              !onMine.has(stampKey(step)) &&
+              step.ops.some((op) => op.op === "undo" && onMine.has(stampKey(op.of)))
+            ) {
+              onMine.add(stampKey(step));
+              grew = true;
+            }
+        }
+      }
+      const restsOnMine = (step: OpStep) => onMine.has(stampKey(step));
+      // Of the reasons to leave a heard step undrawn, only "held by the Mate's word" is set aside
+      // for those: let go, another make of the file, a later held step on its value still count.
+      const drawn = new Set(heardToDraw(others, (step) => holds(step) && !restsOnMine(step), all));
       return stepsToFold(
         file,
         [
-          ...all.filter((step) => !holds(step)),
-          ...others.filter((step) => drawn.has(step) && !knownToMate(step)),
+          ...unheld,
+          ...others.filter(
+            (step) =>
+              drawn.has(step) &&
+              (restsOnMine(step) ? !letGo(step) && !anotherMake(step) : !knownToMate(step)),
+          ),
         ],
         atHand,
       );

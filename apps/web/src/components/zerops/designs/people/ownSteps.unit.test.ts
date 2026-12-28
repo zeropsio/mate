@@ -1668,6 +1668,116 @@ it("PPL-HEARDBYSTAMP: A heard step of a seat waits undrawn where the Mate's text
   ]).toEqual([[], [], [26], [26, 27]]);
 });
 
+/**
+ * Ana's canvas at a Mate that answers her only once `free` is called (starved), and Ben's at his
+ * own; Ana has just made a text, "Text", her Mate not yet answered.
+ */
+async function anaLateWithNewText() {
+  const mates = designMates({ [HOME]: PAGE }, ["juno", "mira"], {
+    later: (then) => void Promise.resolve().then(then),
+    lateMs: () => 1,
+    twice: () => false,
+  });
+  const juno = mates.get("juno")!;
+  let free = () => {};
+  const gate = new Promise<void>((done) => (free = done));
+  const ana = canvas({
+    ...juno,
+    write: async (edits) => {
+      await gate;
+      return juno.write(edits);
+    },
+  }).store;
+  const ben = canvas(mates.get("mira")!).store;
+  ana.getState().seatsHere(new Set(["ben"]));
+  ben.getState().seatsHere(new Set(["ana"]));
+  ana.getState().tellSteps((steps) => ben.getState().hearSteps(steps, "ana"));
+  ben.getState().tellSteps((steps) => ana.getState().hearSteps(steps, "ben"));
+  const body = readScreen(textOf(ana)).body;
+  ana.getState().changeDesign({
+    screen: {
+      file: HOME,
+      edits: [{ kind: "insert", parent: body, index: 0, html: "<p>Text</p>" }],
+    },
+  });
+  /** The words of her new text on her canvas. */
+  const hers = () =>
+    [...readScreen(textOf(ana)).nodes.values()].find((node) => node.tag === "p")?.text ?? null;
+  /** Ben writes `words` in it as one step, taken at his Mate. */
+  const benTypes = async (words: string) => {
+    const node = [...readScreen(textOf(ben)).nodes.values()].find((one) => one.tag === "p")!.id;
+    ben.getState().changeDesign({
+      screen: { file: HOME, edits: [{ kind: "words", node, runs: [words] }] },
+      typing: 1,
+    });
+    await answered(ben);
+  };
+  /** Once her Mate names Ben's steps, waiting for her text. */
+  const named = () =>
+    until(juno, () =>
+      (juno.files().get(HOME)?.holds ?? []).some(([seat]) => seat.startsWith("mira")),
+    );
+  return { ana, ben, juno, free, hers, benTypes, named };
+}
+
+// witness: apps/web/src/components/zerops/designs/designSession.ts |           step.ops.flatMap((op) => (op.op === "insert" ? insertedIds(op) : [])), →           [],
+it("PPL-ONHERNEW: Ben writes in a text Ana has just made, while her Mate is late with her making: her Mate already names his step held, waiting for her text, and her canvas shows his words in her text all the same, before and after she deletes it and takes the deletion back; breaks: her canvas shows her text without his words until her late Mate answers", async () => {
+  const { ana, juno, free, hers, benTypes, named } = await anaLateWithNewText();
+  await benTypes("Now we Textall");
+  await named();
+  const seen = [hers()];
+  ana.getState().changeDesign({
+    screen: {
+      file: HOME,
+      edits: [
+        {
+          kind: "remove",
+          nodes: [[...readScreen(textOf(ana)).nodes.values()].find((node) => node.tag === "p")!.id],
+        },
+      ],
+    },
+  });
+  ana.getState().undoChange();
+  seen.push(hers());
+  free();
+  await answered(ana);
+  await alike(ana, juno);
+  seen.push(hers());
+  expect(seen).toEqual(["Now we Textall", "Now we Textall", "Now we Textall"]);
+});
+
+// witness: apps/web/src/components/zerops/designs/designSession.ts |               step.ops.some((op) => op.op === "undo" && onMine.has(stampKey(op.of))) →               false
+it("PPL-ONHERNEWBACK: Ben writes in the text Ana has just made and takes it back before her late Mate answers her: his words do not come back on her canvas, though her Mate names both his steps; breaks: his taken-back words stand in her text until her Mate answers", async () => {
+  const { ben, ana, juno, free, hers, benTypes, named } = await anaLateWithNewText();
+  await benTypes("Now we Textall");
+  ben.getState().undoChange();
+  await answered(ben);
+  await named();
+  const seen = [hers()];
+  free();
+  await answered(ana);
+  await alike(ana, juno);
+  seen.push(hers());
+  expect(seen).toEqual(["Text", "Text"]);
+});
+
+// witness: apps/web/src/components/zerops/designs/designSession.ts |       const drawn = new Set(heardToDraw(others, (step) => holds(step) && !restsOnMine(step), all)); →       const drawn = new Set(heardToDraw(others, holds, all));
+it("PPL-ONHERNEWRUN: Ben types N, No, Now in three steps in the text Ana has just made while her Mate is late with it: her canvas shows each as it comes, never an older one after a newer, and Now at rest; breaks: his words vanish from her text, or an older one stands over the last", async () => {
+  const { ana, juno, free, hers, benTypes, named } = await anaLateWithNewText();
+  const seen: Array<string | null> = [];
+  const stop = ana.subscribe(() => {
+    const now = hers();
+    if (now !== seen.at(-1)) seen.push(now);
+  });
+  for (const words of ["N", "No", "Now"]) await benTypes(words);
+  await named();
+  free();
+  await answered(ana);
+  await alike(ana, juno);
+  stop();
+  expect([seen.filter((one) => one !== "Text"), hers()]).toEqual([["N", "No", "Now"], "Now"]);
+});
+
 // witness: apps/web/src/components/zerops/designs/ownSteps.ts |   const held = [...own, ...heard].filter(holds); →   const held = heard.filter(holds);
 it("PPL-HEARDUNDERHELD: A heard step waits undrawn where the Mate's text holds a later step of anybody's on the same value, her own typing or another colleague's colour, and is drawn where a held undo took that later step back; breaks: Fern types over Ana's words, and the moment her Mate's text holds her typing her canvas shows Ana's older words again, until Fern's Mate hears Ana's step", () => {
   const step = (seat: string, clock: number, op: OpStep["ops"][number]): OpStep => ({
