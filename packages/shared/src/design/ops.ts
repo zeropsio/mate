@@ -3990,7 +3990,6 @@ export function designOps(input: {
     }
   }
   const ours = new Set(mine.map(stepKey));
-  const own = (seat: string) => seat === input.seat || seat.startsWith(`${input.seat}.`);
   const waitingIn = new Set(waiting.map(({ file }) => file));
   const see = new Map(input.project);
   const save = new Map(input.project);
@@ -4003,13 +4002,7 @@ export function designOps(input: {
     const shown = fold(file, [...known, ...mine, ...theirs]);
     if (shown.file === null) see.delete(file);
     else see.set(file, shown.file);
-    // An undo of this Mate's own seats whose things another's later work keeps is told saved or
-    // not: that work may come after the save that held the undo.
-    lost.push(
-      ...shown.lost.filter(
-        ({ step, op }) => ours.has(stepKey(step)) || (op.op === "undo" && own(step.seat)),
-      ),
-    );
+    lost.push(...shown.lost.filter(({ step }) => ours.has(stepKey(step))));
     // Nothing of another's and nothing waiting in this file: what is saved is what is seen.
     const same = !waitingIn.has(file) && !theirs.some((step) => step.file === file);
     const saved = (same ? shown : fold(file, [...known, ...ready])).file;

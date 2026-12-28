@@ -1701,7 +1701,7 @@ export const lostNotes = (
                 : "gone",
       ...(one.after === undefined ? {} : { after: true as const }),
       who: who === undefined ? [] : [who],
-      lost: [mine.by ?? handOf(mine.step) ?? mate],
+      lost: [mine.by ?? mate],
       // The step that took it: what a canvas tells one write by, once.
       ...(by === undefined ? {} : { step: { seat: by.seat, clock: by.clock } }),
     };
@@ -1834,13 +1834,6 @@ export function putTogether(input: {
     mine.push(one);
     if (readyKeys.has(key) && !waitingKeys.has(key)) ready.push(one);
   }
-  // An undo of this Mate's own that a save holds, whose things another's later work keeps: told
-  // as one of its own, by its hand where the tell knows it (`lostNotes`).
-  const unsaved = new Set(input.mine.map(({ step }) => stepFileKey(step)));
-  for (const step of input.log)
-    if (!unsaved.has(stepFileKey(step)))
-      for (const { op, by } of lostBy.get(stepFileKey(step)) ?? [])
-        lost.push({ mine: { step }, op, ...(by === undefined ? {} : { by }) });
   // What each text of `see` holds: what the project's saves hold of that file, and the steps of
   // this Mate's and the others' live ones on it that it folded (those let go are not). Steps of a
   // file that shows no text (made and taken back before any text of it) are named with
