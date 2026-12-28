@@ -43,6 +43,7 @@ import {
   keptLeftOut,
   writtenAgain,
   wishOf,
+  refusalSaid,
 } from "./designSteps.ts";
 
 const HOME = "home.html";
@@ -4061,6 +4062,25 @@ describe("a section a writer left out, kept by the law, and written again", () =
     );
     assert.strictEqual(times(twice.page().text), 3);
   });
+// witness: apps/server/src/zerops/design/designSteps.ts | ): boolean => fewestChanges(file, [stands], written, stamp).ops.length > 0; → ): boolean => written !== (stands?.text ?? null);
+it("DG-REFUSALSAID: A refusal is said wherever something Juno wrote does not stand and could be seen, by what is lost, never by the count of ops: words merged with Ana's (her word stands, his goes), a thing, an order; never where nothing seen differs: spacing in the source, the order of attributes or classes; breaks: Juno's word lost in a merged run goes without a word, or a reformatted page says a refusal nobody can see", () => {
+  const html = (body: string) => `<!doctype html>\n<title>Shop</title>\n<body>\n${body}\n</body>\n`;
+  const text = html(`  <h1 class="a b" id="x">Shop</h1>\n  <p>Open nightly and late</p>`);
+  const stands = { text, ids: idsOf(text, K1) };
+  const said = (written: string) => refusalSaid(HOME, stands, written, { seat: "juno", clock: 9 });
+  assert.deepStrictEqual(
+    [
+      said(html(`  <h1 class="a b" id="x">Shop</h1>\n  <p>Open daily and late</p>`)),
+      said(html(`  <h1 class="a b" id="x">Shop</h1>`)),
+      said(html(`  <p>Open nightly and late</p>\n  <h1 class="a b" id="x">Shop</h1>`)),
+      said(html(`    <h1 class="a b" id="x">Shop</h1>\n\n  <p>Open nightly and late</p>`)),
+      said(html(`  <h1 id="x" class="b a">Shop</h1>\n  <p>Open nightly and late</p>`)),
+      said(text),
+    ],
+    [true, true, true, false, false, false],
+  );
+});
+
 /** A page as its copy held it, as its agent last read it, and as the agent wrote it. */
 const wishAsked = (copy: string, reading: string, written: string) => {
   const ids = idsOf(reading, K1);

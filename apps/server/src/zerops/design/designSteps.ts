@@ -1542,6 +1542,18 @@ export const wishOf = (
 };
 
 /**
+ * Whether a refusal is said: something that was written does not stand and could be seen (words, a
+ * value, a thing, an order), judged by what is lost, never by how many ops went through. Nothing is
+ * said where nothing seen differs (spacing in the source, the order of attributes or classes).
+ */
+export const refusalSaid = (
+  file: string,
+  stands: IdText | null,
+  written: string | null,
+  stamp: Stamp,
+): boolean => fewestChanges(file, [stands], written, stamp).ops.length > 0;
+
+/**
  * What an agent's write, as taken, puts away of what a person changed, seen or not: hers to be
  * told of, with the way back, whoever asked for it.
  */

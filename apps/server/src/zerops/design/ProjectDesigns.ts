@@ -180,6 +180,7 @@ import {
   stepFileKey,
   staleWrite,
   takenBy,
+  refusalSaid,
   theirsStand,
   wishOf,
   type StaleChange,
@@ -1658,13 +1659,13 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           // before: kept out, said where its writer is named.
           const cut = ops.length !== asked.ops.length || ops.some((op, at) => op !== asked.ops[at]);
           if (cut || asked.unsaid > 0)
-            return { end: "refused", ...take, said: saidOf(file, take, asked, now.text) };
+            return { end: "refused", ...take, said: saidOf(file, take, now.text) };
           if (ops.length > 0) return { end: "steps", ...take };
           // No step and nothing kept out. In the design's folder, bytes that are not what the steps
-          // hold and that no step carries are kept out whole: no writer is named, so nothing is
-          // said, and the folder is put right.
+          // hold and that no step carries are kept out whole, and the folder is put right; nothing
+          // seen differs, so nothing is said.
           if (was === undefined && now.text !== (standing?.text ?? null))
-            return { end: "refused", ...take, said: null };
+            return { end: "refused", ...take, said: saidOf(file, take, now.text) };
           yield* Effect.logWarning("A write changed nothing of what it was made on", {
             design: name,
             file,
@@ -1673,21 +1674,26 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           });
           return { end: "same", held } satisfies FileEnd;
         });
-      /** What a refusal of a copy's write says, once, with the press that puts its wording in. */
+      /**
+       * What a refusal says, once, with the press that puts the write's wording in: only where
+       * something written does not stand and could be seen (`refusalSaid`), to the people whose
+       * things stood against it.
+       */
       const saidOf = (
         file: string,
         { ops, judged, standing }: Pick<Taken, "ops" | "judged" | "standing">,
-        asked: { readonly ops: ReadonlyArray<Op>; readonly unsaid: number },
         text: string | null,
       ) => {
-        if (judged === null || was === undefined || standing === null) return null;
-        if (ops.length >= asked.ops.length && asked.unsaid === 0) return null;
-        const who = takenBy(judged).flatMap(({ mine: hers }) =>
+        if (standing === null) return null;
+        const stands =
+          ops.length === 0 ? standing : fileNow(file, standing, [{ ...stamp, file, ops }]).file;
+        if (!refusalSaid(file, stands, text, stamp)) return null;
+        const who = (judged === null ? [] : takenBy(judged)).flatMap(({ mine: hers }) =>
           hers.by?.kind === "person" ? [hers.by] : [],
         );
         return {
           who: [...new Map(who.map((one) => [`${one.id}\n${one.mate ?? ""}`, one])).values()],
-          theirs: fileNow(file, standing, [{ ...stamp, file, ops }]).file?.text ?? "",
+          theirs: stands?.text ?? "",
           mine: text ?? "",
         };
       };
