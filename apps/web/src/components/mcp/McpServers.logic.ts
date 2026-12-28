@@ -888,11 +888,28 @@ export interface McpAppRedirect {
   readonly url: string;
 }
 
-/** The redirect each installed agent's own-app sign-in needs registered in the app. */
+interface McpSignInEdit {
+  readonly row: Pick<McpServerRow, "config" | "auth">;
+  readonly fields: McpSignInFields;
+}
+
+function mcpEditAgents(agents: ReadonlyArray<ProviderDriverKind>, { row, fields }: McpSignInEdit) {
+  if (row.config.kind !== "url" || fields.choice !== "oauth-app") return [];
+  const transport: McpServerTransport = {
+    type: row.config.sse ? "sse" : "http",
+    url: row.config.url,
+  };
+  const auth =
+    row.auth?.kind === "oauth-app" && row.auth.secret ? row.auth : readSignIn(fields, true).auth;
+  return mcpAgentSupport(agents, { transport, auth }).eligible;
+}
+
 export function mcpAppRedirects(
   agents: ReadonlyArray<ProviderDriverKind>,
+  edit?: McpSignInEdit,
 ): ReadonlyArray<McpAppRedirect> {
-  return agents.flatMap((driver) => {
+  const eligible = edit === undefined ? agents : mcpEditAgents(agents, edit);
+  return eligible.flatMap((driver) => {
     const redirect = MCP_APP_REDIRECTS[driver];
     return redirect === undefined ? [] : [{ agent: agentDisplayName(driver), url: redirect.url }];
   });

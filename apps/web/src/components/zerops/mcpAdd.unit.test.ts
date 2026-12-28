@@ -1,7 +1,7 @@
 import { ProviderDriverKind } from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
 
-import { BLANK_SIGN_IN, mcpWhere, readMcpAddForm } from "../mcp/McpServers.logic";
+import { BLANK_SIGN_IN, mcpAppRedirects, mcpWhere, readMcpAddForm } from "../mcp/McpServers.logic";
 import { mcpAddInput, mcpProposalView, type McpProposal } from "./proposal/mcpProposal.logic";
 
 const claude = ProviderDriverKind.make("claudeAgent");
@@ -56,6 +56,32 @@ it("MN-MCPREDIRECT: The proposal asks for redirect addresses only for agents tha
   expect(redirects("")).toEqual(["Claude"]);
   expect(redirects("value")).toEqual([]);
   expect(redirects("  ")).toEqual(["Claude"]);
+});
+
+// witness: apps/web/src/components/mcp/McpServers.logic.ts | return eligible.flatMap((driver) => { → return agents.flatMap((driver) => {
+it("MN-MCPEDITREDIRECT: Edit lists redirects only for agents that accept the transport and the app secret", () => {
+  for (const [sse, stored, clientSecret, ports] of [
+    [true, false, "", ["33418"]],
+    [true, false, "value", []],
+    [false, false, "", ["33418", "33419"]],
+    [false, false, "value", ["33419"]],
+    [false, true, "", ["33419"]],
+  ] as const) {
+    const config = {
+      kind: "url",
+      url: "https://mcp.example.com",
+      ...(sse ? { sse: true as const } : {}),
+    } as const;
+    const auth = { kind: "oauth-app", clientId: "client", scopes: [], secret: stored } as const;
+    const fields = {
+      ...BLANK_SIGN_IN,
+      choice: "oauth-app" as const,
+      clientId: "client",
+      clientSecret,
+    };
+    const redirects = mcpAppRedirects([claude, openCode], { row: { config, auth }, fields });
+    expect(redirects.map(({ url }) => new URL(url).port)).toEqual(ports);
+  }
 });
 
 // witness: apps/web/src/components/zerops/proposal/mcpProposal.logic.ts | blocked: input.approveBlocked ?? blocked, → blocked: input.approveBlocked ?? (groups.size > 1 ? null : blocked),

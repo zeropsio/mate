@@ -881,7 +881,7 @@ function ToolRow(props: {
                   editing
                   fields={signInFields}
                   onChange={setSignInFields}
-                  redirects={mcpAppRedirects(props.agents)}
+                  redirects={mcpAppRedirects(props.agents, { row, fields: signInFields })}
                 />
               ) : null}
               <FieldLine
