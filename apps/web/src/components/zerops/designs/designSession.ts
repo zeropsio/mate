@@ -1575,6 +1575,8 @@ export function createDesignSession(
   const pulls = new Map<string, { pages: ReadonlyArray<string>; held: PageHeld }>();
   /** By file, the newest state of the Mate a write's answer gave it in. */
   const answered = new Map<string, number>();
+  /** Files the last read told at an older state than an answer of ours: not told by it. */
+  let readBehind: ReadonlySet<string> = new Set();
   /**
    * Per file the person's typed words wait in: the Mate's file the first of them was made on. The
    * waiting steps are shown on it, never on a newer one: every step it holds was seen before they
@@ -3576,7 +3578,13 @@ export function createDesignSession(
         const settles = get().sourceState === "saved" && next.state !== "saved";
         const first = confirmed.size === 0 || settles;
         const back = get().sourceState !== "live" && next.state === "live";
-        const told = confirmed.size === 0 ? NOTHING_TOLD : latest.files;
+        const toldBefore = confirmed.size === 0 ? NOTHING_TOLD : latest.files;
+        // A file whose read was behind was not told by it: the read that reaches the answer's
+        // state is taken whatever its bytes.
+        const told =
+          readBehind.size === 0
+            ? toldBefore
+            : new Map([...toldBefore].filter(([file]) => !readBehind.has(file)));
         // A file read at an older state than one of our writes was answered with, by the same
         // Mate: the answer's text is the newer (the read can come after the answer of a later
         // write), and it stays until the read reaches that state. A Mate started again numbers
@@ -3588,6 +3596,7 @@ export function createDesignSession(
           const read = next.versions?.get(file);
           if (sameMate && read !== undefined && read < at) behind.set(file, at);
         }
+        readBehind = new Set(behind.keys());
         latest = next;
         // What the answers said is in the read now, but where it is behind them.
         answered.clear();

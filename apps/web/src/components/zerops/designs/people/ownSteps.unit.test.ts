@@ -1376,3 +1376,50 @@ it("PPL-READBEHIND: Ana recolours the heading, takes it back and at once makes t
   expect(textOf(ana)).toBe(agent.get(HOME)?.text);
   ana.getState().leave();
 });
+
+// witness: apps/web/src/components/zerops/designs/designSession.ts |         readBehind = new Set(behind.keys()); →         readBehind = new Set();
+it("PPL-READBEHINDTOLD: Ana recolours the heading and takes it back, her Mate answering each; a late read of the page as it stood with the colour is passed over, and then her Mate's page comes at a newer state with those same bytes, its colour put back by another hand: her canvas shows the colour; breaks: the newer page reads as told already, and her canvas keeps the plain heading for good", async () => {
+  const juno = designMates({ [HOME]: PAGE }, ["juno"], {
+    later: (then) => void Promise.resolve().then(then),
+    lateMs: () => 1,
+    twice: () => false,
+  }).get("juno")!;
+  let read: { files: ReadonlyMap<string, DesignText>; at: number } | null = null;
+  const source = (): DesignSource => ({
+    path: "app/design/shop",
+    state: "live",
+    files: read?.files ?? juno.files(),
+    assets: new Map(),
+    mayEdit: true,
+    hands: [],
+    order: { seat: juno.seat, clock: juno.clock() },
+    ...(read === null ? {} : { versions: new Map([[HOME, read.at]]) }),
+    unsent: accountUnsentSteps,
+    write: (edits) => juno.write(edits),
+    putAsset: () => Promise.reject(new Error("no pictures here")),
+  });
+  const ana = createDesignSession(source());
+  ana.getState().sync(source());
+  juno.listen(() => ana.getState().sync(source()));
+  ana.getState().changeDesign({
+    screen: {
+      file: HOME,
+      edits: [{ kind: "style", nodes: [nodeOf(ana, "Hello")], set: { color: "#e11d48" } }],
+    },
+  });
+  await until(juno, (text) => text.includes("e11d48"));
+  await answered(ana);
+  // The colour's page, with no `holds` said beside it (a Mate that sends none).
+  const { holds: _holds, ...coloured } = juno.files().get(HOME)!;
+  ana.getState().undoChange();
+  await until(juno, (text) => !text.includes("e11d48"));
+  await answered(ana);
+  read = { files: new Map([[HOME, coloured]]), at: 1 };
+  ana.getState().sync(source());
+  expect(textOf(ana)).not.toContain("e11d48");
+  // The same bytes at a newer state: what the Mate holds now.
+  read = { files: new Map([[HOME, coloured]]), at: 1000 };
+  ana.getState().sync(source());
+  expect(textOf(ana)).toBe(coloured.text);
+  ana.getState().leave();
+});
