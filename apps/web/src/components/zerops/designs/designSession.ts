@@ -1023,6 +1023,11 @@ export interface DesignSessionActions {
    * now, so both come in one picture.
    */
   readonly landed: (screen: string) => void;
+  /**
+   * The text a page's frame drew last (its `drawn`, or the page it loaded; unknown: none yet): a
+   * drag let go on that page waits no more once it is the text shown, which holds the let-go's step.
+   */
+  readonly drew: (screen: string, text: string | undefined) => void;
   readonly follow: (hand: string | null) => void;
   /**
    * Moves the view to `to` in one short ease (at once with reduced motion), as a press that shows a
@@ -1842,6 +1847,8 @@ export function createDesignSession(
    * change stands in its frame (`landed`), so it all goes in the frame's next picture.
    */
   const letGoOn = new Map<string, DesignSession["drag"]>();
+  /** The text each page's frame drew last, as it said (`drew`). */
+  const drawnText = new Map<string, string>();
   /** The variable's value dragged now: a page whose frame comes meanwhile shows it too. */
   let tokenNow: {
     readonly name: string;
@@ -2374,6 +2381,16 @@ export function createDesignSession(
      * Taken steps stay while an undo or a redo on the stacks, or an unsent step, names them, also
      * through the undos they are; the rest go.
      */
+    /**
+     * A drag let go on `screen` is owned by its step: it ends once the page's frame has drawn the text
+     * shown (which holds the step, or holds it no more where the step went back), and at once where
+     * no frame shows that page. Nothing else ends it, and it waits for no word that may never come.
+     */
+    const settleLetGo = (screen: string) => {
+      if (!letGoOn.has(screen)) return;
+      if (frames.has(screen) && drawnText.get(screen) !== get().files.get(screen)?.text) return;
+      get().landed(screen);
+    };
     const keepNamed = () => {
       const { undo, redo } = get();
       const named = new Set(
@@ -4215,6 +4232,11 @@ export function createDesignSession(
         set({ drawn: new Map(drawn).set(screen, (drawn.get(screen) ?? 0) + 1) });
       },
       landing: (screen) => letGoOn.has(screen),
+      drew: (screen, text) => {
+        if (text === undefined) drawnText.delete(screen);
+        else drawnText.set(screen, text);
+        settleLetGo(screen);
+      },
       landed: (screen) => {
         if (!letGoOn.has(screen)) return;
         const kept = letGoOn.get(screen);
@@ -4879,6 +4901,7 @@ export function createDesignSession(
         handShows(screen, edit);
         if (letGo) {
           letGoOn.set(screen, get().drag);
+          settleLetGo(screen);
           return;
         }
         letGoOn.delete(screen);
@@ -5083,6 +5106,8 @@ export function createDesignSession(
       registerFrame: (screen, port) => {
         if (port) {
           frames.set(screen, port);
+          // A new frame has drawn nothing yet: it says the page it loaded once it is up.
+          drawnText.delete(screen);
           const body = tokenNow === null ? null : tokenBody(screen);
           if (tokenNow !== null && body !== null && tokenPages?.pages.includes(screen) === true) {
             tokenShown.add(screen);
@@ -5095,6 +5120,9 @@ export function createDesignSession(
           return;
         }
         frames.delete(screen);
+        // Its frame gone, a drag let go there waits for no page of it.
+        drawnText.delete(screen);
+        settleLetGo(screen);
         const painted = new Set(get().painted);
         if (painted.delete(screen)) set({ painted });
         get().setStanding(screen, false);

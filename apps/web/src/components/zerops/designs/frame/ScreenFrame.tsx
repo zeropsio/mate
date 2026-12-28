@@ -491,6 +491,8 @@ export const ScreenFrame = memo(function ScreenFrame({
             setAnew((count) => count + 1);
           }
           ready.current = true;
+          // Up, it has drawn the page it loaded: the first text, unknown once its version went.
+          store.getState().drew(screen, versions.current.get(0));
           const backlog = queued.current;
           queued.current = [];
           for (const item of backlog) post(item);
@@ -505,8 +507,7 @@ export const ScreenFrame = memo(function ScreenFrame({
           break;
         case "drawn":
           store.getState().setDrawn(screen);
-          // A drag let go waits for no page that never says `landed` (one drawn over before it).
-          store.getState().landed(screen);
+          store.getState().drew(screen, versions.current.get(message.version));
           break;
         case "landed":
           store.getState().landed(screen);
