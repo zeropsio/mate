@@ -1,4 +1,5 @@
 /** What an edit or an undo changed is seen: the view that brings it in sight, moved no further than it must. */
+import { designFileKind } from "@t3tools/shared/design/format";
 import type { Box } from "@t3tools/shared/design/model";
 
 export interface ViewRoom {
@@ -36,4 +37,15 @@ export function viewToSee(view: SeenView, room: ViewRoom, box: Box): SeenView | 
     x: view.x + by(left, right, room.left, room.right),
     y: view.y + by(top, bottom, room.top, room.bottom),
   };
+}
+
+/**
+ * The components' cards an undo or a redo opens, of the files what it chooses again stands in: a
+ * choice in a card that is not on the canvas could be changed unseen by the next key.
+ */
+export function cardsToOpen(
+  files: ReadonlyArray<string>,
+  openParts: ReadonlyArray<string>,
+): ReadonlyArray<string> {
+  return files.filter((file) => designFileKind(file) === "part" && !openParts.includes(file));
 }

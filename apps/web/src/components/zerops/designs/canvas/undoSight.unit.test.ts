@@ -1,6 +1,6 @@
 import { expect, it } from "vite-plus/test";
 
-import { viewToSee } from "./undoSight";
+import { cardsToOpen, viewToSee } from "./undoSight";
 
 // witness: apps/web/src/components/zerops/designs/canvas/undoSight.ts |   if (right > room.left && left < room.right && bottom > room.top && top < room.bottom) return null; →   if (false) return null;
 it("CNV-UNDO-SEEN: What an edit or an undo changes is seen without the view jumping: any of it in sight moves nothing, one out of sight comes in by the shortest move, whole where it fits, filling the room where it does not, and the zoom never changes; breaks: an undo on a phone makes the page half as big, or the view slides for a step already in sight", () => {
@@ -21,4 +21,13 @@ it("CNV-UNDO-SEEN: What an edit or an undo changes is seen without the view jump
     y: 0,
     zoom: 0.5,
   });
+});
+
+// witness: apps/web/src/components/zerops/designs/canvas/undoSight.ts |   return files.filter((file) => designFileKind(file) === "part" && !openParts.includes(file)); →   return [];
+it("CNV-UNDO-CARD: An undo or a redo chooses again only what the canvas draws: what it chooses in a component's card that is closed opens that card, as Go to component opens it; breaks: after a card's edit is undone from the page, Backspace takes the words out of every use, unseen", () => {
+  const card = "parts/product-card.html";
+  expect(cardsToOpen([card], [])).toEqual([card]);
+  expect(cardsToOpen([card], [card])).toEqual([]);
+  expect(cardsToOpen(["prices.html", card], [])).toEqual([card]);
+  expect(cardsToOpen(["prices.html"], [])).toEqual([]);
 });

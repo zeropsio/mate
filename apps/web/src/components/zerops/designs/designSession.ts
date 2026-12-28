@@ -89,7 +89,7 @@ import { pagesUsing } from "./system/variables.logic";
 import { keptViewOpens, READ_ZOOM, viewCause, viewMove, type ViewOwner } from "./canvas/viewOwner";
 import { innerEdits } from "./canvas/instanceSets";
 import { looseFollow } from "./canvas/loosePages";
-import { viewToSee } from "./canvas/undoSight";
+import { cardsToOpen, viewToSee } from "./canvas/undoSight";
 import { lastMeasured, measuredFor } from "./pageHeights";
 import { screenNameIn } from "./screenName";
 import type {
@@ -3412,8 +3412,18 @@ export function createDesignSession(
       const placesBefore = state.places;
       queue(undos.map((one) => ({ ...one, change: inverse.id })));
       keepNamed();
-      if (change.chosen !== undefined)
-        set({ selection: thingsChosen(get().files, chosenAgain(change)) });
+      if (change.chosen !== undefined) {
+        const chosen = thingsChosen(get().files, chosenAgain(change));
+        const where =
+          chosen.kind === "screens"
+            ? chosen.screens
+            : chosen.kind === "nodes"
+              ? [chosen.screen, ...(chosen.also ?? []).map((one) => one.screen)]
+              : [];
+        // A card it chooses in opens as Go to component opens it: its Close comes back here.
+        for (const card of cardsToOpen(where, get().openParts)) get().openPart(card);
+        set({ selection: chosen });
+      }
       // What it brings back or takes away again is said to the others at once, as any change of the
       // hand is.
       for (const file of files) {
