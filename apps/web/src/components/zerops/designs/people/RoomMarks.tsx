@@ -1527,14 +1527,17 @@ function PersonBox({ person }: { readonly person: RoomPerson }) {
 
 /**
  * What a person holds: an outline in their colour, the pointer's, never the blue of one's own
- * choice, and their name on it; the text they type, named on it.
+ * choice; the text they type, named on it. Their name stands on what they chose only while their
+ * pointer, which carries it, is out of sight (`named`).
  */
 const PersonElements = memo(function PersonElements({
   person,
   lane,
+  named: nameShown,
 }: {
   readonly person: RoomPerson;
   readonly lane: number;
+  readonly named: boolean;
 }) {
   const place = useScreenBox(person.here.typing?.s ?? person.here.sel?.s ?? null);
   const typing = person.here.typing ?? null;
@@ -1600,7 +1603,7 @@ const PersonElements = memo(function PersonElements({
           person={person}
           words={`${person.name} is typing here`}
         />
-      ) : selPlace && first ? (
+      ) : selPlace && first && nameShown ? (
         <HeldBy
           at={{ x: selPlace.x + first.x, y: selPlace.y + first.y }}
           lane={lane}
@@ -1650,13 +1653,23 @@ export const RoomMarks = memo(function RoomMarks({
   // A step heard over the room stands while the seat that made it is here.
   const store = useDesignSessionStore();
   useEffect(() => store.getState().seatsHere(new Set(people.map(({ id }) => id))), [people, store]);
-  const held = useMemo(() => heldLanes(people), [people]);
+  // Said once: on their pointer where it is in sight, else on what they hold.
+  const named = new Set(
+    people
+      .filter(
+        ({ id, here }) =>
+          here.typing != null || here.p == null || spots.get(personPlate(id))?.away === true,
+      )
+      .map(({ id }) => id),
+  );
+  const held = heldLanes(people.filter(({ id }) => named.has(id)));
   return (
     <HandsContext value={hands}>
       {people.map((person) => (
         <PersonElements
           key={`elements-${person.id}`}
           lane={held.get(person.id) ?? 0}
+          named={named.has(person.id)}
           person={person}
         />
       ))}
