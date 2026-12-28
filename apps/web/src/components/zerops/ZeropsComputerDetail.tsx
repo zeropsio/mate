@@ -73,7 +73,7 @@ const TYPING_PAUSE_MS = 150;
 const STAGE_ASPECT = 16 / 10;
 
 /** A system as it names itself. */
-export const SYSTEM_NAME: Record<ComputerSystem, string> = {
+export const COMPUTER_SYSTEM_NAME: Record<ComputerSystem, string> = {
   mac: "macOS",
   windows: "Windows",
   linux: "Linux",
@@ -979,4 +979,4 @@ export function CanDo({
 
 /** A computer's system and its version, as the system names them: "macOS 26.5.2". */
 export const systemWords = (one: ComputerView): string =>
-  `${SYSTEM_NAME[one.computer.system]} ${one.computer.version}`;
+  `${COMPUTER_SYSTEM_NAME[one.computer.system]} ${one.computer.version}`;

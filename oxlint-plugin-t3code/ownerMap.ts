@@ -372,6 +372,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     owner: [
       `${RUNTIME}/computers.ts`,
       `${WEB}/zerops/computersLinks.tsx`,
+      `${WEB}/zerops/computerEntry.ts`,
       `${WEB}/components/zerops/computer.logic.ts`,
       `${WEB}/components/zerops/useOthersNearComputers.ts`,
     ],
@@ -379,6 +380,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "usePersonComputers",
       "PersonComputers",
       "useOthersNearComputers",
+      "useComputerEntry",
       "ComputersView",
       "ComputerView",
       "PersonsComputer",
@@ -388,6 +390,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "ComputerMade",
       "ComputerPicture",
       "ComputerPress",
+      "ComputerAsk",
       "browserSystem",
       "appPlainName",
       "shownComputer",

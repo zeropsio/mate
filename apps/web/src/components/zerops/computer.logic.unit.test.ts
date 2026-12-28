@@ -197,7 +197,7 @@ it("MN-LINE: The line to paste is put together by the page: its own address, the
 });
 
 // witness: apps/web/src/components/zerops/computer.logic.ts | given = [level ?? "''", → given = [level ?? "",
-it("YC-LINEWORD: The word a new computer asks with stands last in the line, behind the level and the name in their places, and there is no line where the Mate's address can't be told; breaks: the computer takes the word for a level, or its line ends in a refusal the page could have spared", () => {
+it("MN-COMPUTERLINE: The word a new computer asks with stands last in the line, behind the level and the name in their places, and there is no line where the Mate's address can't be told; breaks: the computer takes the word for a level, or its line ends in a refusal the page could have spared", () => {
   const word = "Zk3vQ8mT1xYb6Rc9LpW2dA";
   const at = { ...hosted, mateAddress: "https://juno.example.com/mate/" };
   const asks = `'https://juno.example.com/mate/${word}'`;

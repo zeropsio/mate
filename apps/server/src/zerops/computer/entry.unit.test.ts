@@ -7,7 +7,6 @@ import * as NodePath from "node:path";
 import { expect, it } from "@effect/vitest";
 import { computerKeyWord } from "@t3tools/shared/computerKey";
 import * as Effect from "effect/Effect";
-import * as Fiber from "effect/Fiber";
 import * as Queue from "effect/Queue";
 import { TestClock } from "effect/testing";
 

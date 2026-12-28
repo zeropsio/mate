@@ -104,7 +104,7 @@ it("YC-ADMIT: A computer leaves for good only when its own Mate says its connect
   expect(admit({ ...hello, claim: true }, "P1", undefined, true)).toBe(0);
 });
 
-// witness: apps/server/src/zerops/computer/attach.ts | before === undefined || before === "unreadable" ? undefined → before === undefined || before === "unreadable" ? { id: hello.id, computer }
+// witness: apps/server/src/zerops/computer/attach.ts | return before === undefined || before === "unreadable" → return before === undefined
 it("YC-ARRIVED: A computer that comes back stays its person's, and a record that cannot be read just now is left as it is; breaks: one failed read makes a computer nobody's, and it stays after its person left", () => {
   const evas = { ...kept, person: "eva" };
   const updated = { ...computer, version: "Ubuntu 26.04" };

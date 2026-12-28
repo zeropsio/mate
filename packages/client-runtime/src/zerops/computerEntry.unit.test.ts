@@ -27,7 +27,7 @@ const zerops = (inSudo: boolean, says: "confirmed" | "cancelled") => {
 };
 
 // witness: packages/client-runtime/src/zerops/computerEntry.ts | cause.code !== "notInSudoMode" → cause.code !== ""
-it("YC-LETIN: A computer's key goes to Zerops from the person's own session, asked for once more where its sudo ran out, and never where the person said no; breaks: a press ends in a refusal the person can't answer, or a computer is let in after they closed the question", async () => {
+it("ZV-COMPUTERIN: A computer's key goes to Zerops from the person's own session, asked for once more where its sudo ran out, and never where the person said no; breaks: a press ends in a refusal the person can't answer, or a computer is let in after they closed the question", async () => {
   const ranOut = zerops(false, "confirmed");
   const thought = { sudoAhead: () => Promise.resolve("confirmed" as const), sudo: ranOut.prompt };
   const ended = letComputerIn(ranOut.door, thought, "P1", "KEY=").catch(() => "refused");

@@ -5,7 +5,7 @@ import { liveConnector, nextConnector } from "./release-connector.ts";
 const commit = (sign: string) => sign.repeat(40);
 
 // witness: scripts/release-connector.ts | (live === undefined || olderVersion(live.version, one.version) ? one : live), → one,
-it("RC-LIVE: The next connector follows the highest one published, by number and by no other tag; breaks: a release takes a version that is out, or computers never take it for newer", () => {
+it("GA-CONNECTORNEXT: The next connector follows the highest one published, by number and by no other tag; breaks: a release takes a version that is out, or computers never take it for newer", () => {
   const tags = [
     `${commit("a")}\trefs/tags/connector-v1.0.10`,
     `${commit("b")}\trefs/tags/connector-v1.0.9`,

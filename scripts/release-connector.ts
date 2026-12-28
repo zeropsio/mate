@@ -90,8 +90,15 @@ async function release(out: string | undefined): Promise<void> {
       JSON.parse(
         ask(
           gh,
-          ...["release", "download", `${PREFIX}${live.version}`, "--repo", REPOSITORY],
-          ...["--pattern", "latest.json", "--output", "-"],
+          "release",
+          "download",
+          `${PREFIX}${live.version}`,
+          "--repo",
+          REPOSITORY,
+          "--pattern",
+          "latest.json",
+          "--output",
+          "-",
         ),
       ),
     );
@@ -111,9 +118,19 @@ async function release(out: string | undefined): Promise<void> {
     console.log(
       ask(
         gh,
-        ...["release", "create", tag, "--repo", REPOSITORY, "--target", commit],
-        ...["--prerelease", "--latest=false", "--title", `Zerops Mate Connector ${version}`],
-        ...["--notes", "It updates itself. Mate shows the line that connects a computer."],
+        "release",
+        "create",
+        tag,
+        "--repo",
+        REPOSITORY,
+        "--target",
+        commit,
+        "--prerelease",
+        "--latest=false",
+        "--title",
+        `Zerops Mate Connector ${version}`,
+        "--notes",
+        "It updates itself. Mate shows the line that connects a computer.",
         ...files,
       ),
     );

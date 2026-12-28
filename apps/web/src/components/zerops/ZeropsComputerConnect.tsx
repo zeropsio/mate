@@ -27,7 +27,7 @@ const SYSTEM_CHOICE: Record<ComputerSystem, string> = {
 };
 
 /** Where a system's line is pasted. */
-export const TERMINAL: Record<ComputerSystem, string> = {
+export const COMPUTER_TERMINAL: Record<ComputerSystem, string> = {
   mac: "Terminal",
   windows: "PowerShell",
   linux: "a terminal",
@@ -223,7 +223,7 @@ export function ConnectSteps({
           <Step
             n={first + 1}
             state={pasted ? "done" : waits ? "current" : "todo"}
-            title={`Paste it in ${TERMINAL[system]} on ${where}`}
+            title={`Paste it in ${COMPUTER_TERMINAL[system]} on ${where}`}
           >
             <Text render={<p />} variant="remark">
               It installs the Zerops Mate Connector.
@@ -244,7 +244,7 @@ export function ConnectSteps({
                 <div className="-mx-2.5 flex flex-col">{code.asking}</div>
               ) : letIn ? null : (
                 <Text render={<p />} variant="remark">
-                  {`${system === "linux" ? "The terminal" : TERMINAL[system]} shows a code there, and the same one shows here.`}
+                  {`${system === "linux" ? "The terminal" : COMPUTER_TERMINAL[system]} shows a code there, and the same one shows here.`}
                 </Text>
               )}
             </Step>

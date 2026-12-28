@@ -252,7 +252,10 @@ it("YC-ASBEFORE: A computer connected before levels works as it did and takes it
 
 // witness: apps/server/src/zerops/computer/host/main.ts | if (level.now() !== "before" || RELEASE !== undefined) { → if (level.now() !== "before") {
 it("YC-FROMMATEONCE: A computer connected before levels gets one program from its Mate, which brings the published one, and that one takes none from a Mate again; breaks: the Mate and the published connector replace each other for ever", async () => {
-  const published = await buildComputerProgram(build, repository, { version: "1.0.1", tunnels: {} });
+  const published = await buildComputerProgram(build, repository, {
+    version: "1.0.1",
+    tunnels: {},
+  });
   const mac = computer("before", await address(published));
   aged(mac.file);
   expect(await mac.start()).toBe(0);

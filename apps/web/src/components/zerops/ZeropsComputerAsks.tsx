@@ -15,8 +15,8 @@ import { Row } from "../ui/row";
 import { SpinnerOver } from "../ui/spinner";
 import { Text } from "../ui/text";
 import type { ComputerActed } from "./computer.logic";
-import { TERMINAL } from "./ZeropsComputerConnect";
-import { SYSTEM_NAME } from "./ZeropsComputerDetail";
+import { COMPUTER_TERMINAL } from "./ZeropsComputerConnect";
+import { COMPUTER_SYSTEM_NAME } from "./ZeropsComputerDetail";
 
 /** What a press on one that asks does, by its key; both say what went wrong, if anything did. */
 export interface AskPresses {
@@ -53,16 +53,16 @@ function AskRow({
             <LaptopIcon />
           </LogoTile>
         }
-        line={`${SYSTEM_NAME[ask.system]} · asks to be connected`}
+        line={`${COMPUTER_SYSTEM_NAME[ask.system]} · asks to be connected`}
         title={ask.name}
         titleWraps
       />
       <div className="flex flex-col gap-3 ps-13.5 pe-2.5 pb-2">
-        <Text className="text-title font-medium tracking-widest text-foreground" variant="code">
+        <p className="font-mono text-title leading-5 font-medium tracking-wider">
           {computerKeyWord(ask.key)}
-        </Text>
+        </p>
         <Text render={<p />} variant="remark">
-          {`Connect it only if ${TERMINAL[ask.system]} there shows this same code.`}
+          {`Connect it only if ${COMPUTER_TERMINAL[ask.system]} there shows this same code.`}
         </Text>
         <div className="flex flex-wrap gap-2">
           <Button

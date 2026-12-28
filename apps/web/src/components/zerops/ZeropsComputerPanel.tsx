@@ -1,13 +1,13 @@
 /**
  * The Your computers page: the person's own Macs, Windows PCs and Linux machines, which their Mate
- * uses as far as they allow (`MayDo`; a Mate from before levels has `CanDo`). It opens with the computers themselves, one row each, and
- * shows one computer's work under them (`ComputerActivity`, `CanDo`): the only one where there is
- * one, else the one the person stands on. With none connected the same card invites the first, by the steps
- * that connect it (`ConnectSteps`); another is connected under them. One that asks to be let in stands
- * in its step, or over everything where no steps are open. The page's foot
- * never scrolls away: Stop and Forget stand there, one press each.
+ * uses as far as they allow (`MayDo`; a Mate from before levels has `CanDo`). It opens with the
+ * computers themselves, one row each, and shows one computer's work under them (`ComputerActivity`,
+ * `CanDo`): the only one where there is one, else the one the person stands on. With none connected the
+ * same card invites the first, by the steps that connect it (`ConnectSteps`); another is connected
+ * under them. One that asks to be let in stands in its step, or over everything where no steps are
+ * open. The page's foot never scrolls away: Stop and Forget stand there, one press each, every
+ * computer's in a line under its own name.
  */
-import { letComputerIn } from "@t3tools/client-runtime/zerops/computerEntry";
 import type {
   ComputerPress,
   ComputerSystem,
@@ -16,23 +16,22 @@ import type {
 } from "@t3tools/client-runtime/zerops/computers";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { DEFAULT_HOSTED_APP_URL } from "@t3tools/shared/hostedApp";
-import { failureWords } from "@t3tools/shared/failureWords";
 import { AsyncResult } from "effect/reactivity";
 import { CircleAlertIcon, LaptopIcon, PlusIcon, XIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
 import { appBasePath } from "../../basePath";
 import { isElectron } from "../../env";
-import { usePreparedConnection } from "../../state/session";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { zeropsCommands } from "../../state/zeropsCommands";
+import { useComputerEntry } from "../../zerops/computerEntry";
 import { usePersonComputers } from "../../zerops/computersLinks";
-import { useZeropsSessionOptional } from "../../zerops/ZeropsSessionProvider";
 import { MateSettingsLink } from "../settingsNext/mates/MateSettingsLink";
 import { PanelEmpty, PanelGroup, PanelPageBody, PanelRows } from "../sidePanel/PanelPageParts";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { Card } from "../ui/card";
+import { List } from "../ui/list";
 import { Loading } from "../ui/loading";
 import { LogoTile } from "../ui/logo-tile";
 import { Row } from "../ui/row";
@@ -123,20 +122,7 @@ function MatesComputers({
   const pictureCommand = useAtomCommand(zeropsCommands.computerPicture, "zerops computer picture");
   const { names, access, projectId, projectName } = useOthersNearComputers(environmentId);
   const [firstSystem] = useState(() => browserSystem(navigator.platform));
-  const session = useZeropsSessionOptional();
-  const connection = usePreparedConnection(environmentId);
-  const onLetIn: AskPresses["onLetIn"] = async (key) => {
-    if (session === null || projectId === undefined) {
-      return { took: true, refused: "Zerops isn't reachable from here. Reload the page." };
-    }
-    try {
-      const { client, zeropsHq } = session;
-      const isIn = await letComputerIn(client.door, zeropsHq, projectId, key);
-      return isIn ? { took: true } : { took: true, left: true };
-    } catch (cause) {
-      return { took: true, refused: failureWords(cause, "Zerops didn't take it. Try again.") };
-    }
-  };
+  const { letIn: onLetIn, mateAddress } = useComputerEntry(environmentId, projectId);
   return (
     <ComputersPage
       firstSystem={firstSystem}
@@ -169,7 +155,7 @@ function MatesComputers({
         origin: PAGE_ORIGIN,
         projectId,
         projectName,
-        mateAddress: connection._tag === "Some" ? connection.value.httpBaseUrl : undefined,
+        mateAddress,
       }}
       others={{
         names,
@@ -454,11 +440,10 @@ function Computers({
         title={`${mateName} needs an update`}
       />
     );
-  // Others are stopped from here too while the Mate has work on them.
-  const stoppable =
-    view.stops === true
-      ? computers.filter((one) => one.presence === "here" && (one.id === shown?.id || atWork(one)))
-      : [];
+  // Another one the Mate has work on is stopped from here too, in a line of its own over the shown one's.
+  const footed = computers
+    .filter((one) => one.id === shown?.id || (view.stops === true && atWork(one)))
+    .toSorted((one, other) => Number(one.id === shown?.id) - Number(other.id === shown?.id));
   return (
     <>
       <PanelPageBody>
@@ -571,37 +556,56 @@ function Computers({
           </Fold>
         </div>
       </PanelPageBody>
-      {shown === undefined ? null : (
-        <div
-          className="flex flex-none flex-wrap items-center justify-end gap-2 border-t border-border px-5 py-3"
-          data-zerops-computer-foot=""
-        >
-          <FootButton
-            act={{ kind: "forget" }}
-            doing="Forgetting"
-            id={shown.id}
-            key={`forget-${shown.id}`}
-            mark="forget"
-            onAct={onAct}
-            unheard={`${mateName} did not answer, so it is still connected. Try again.`}
-            variant="outline"
-            words={several ? `Forget ${computerName(shown, computers)}` : "Forget this computer"}
-          />
-          {stoppable.map((one) => (
-            <FootButton
-              act={{ kind: "stop-all" }}
-              done={one.computer.stopped !== undefined}
-              doing={`Stopping ${mateName}`}
-              id={one.id}
-              key={`stop-${one.id}`}
-              mark="stop"
-              onAct={onAct}
-              unheard={`${mateName} did not answer, so it may still work there. Try again.`}
-              variant="secondary"
-              words={`Stop ${mateName} ${several ? `on ${computerName(one, computers)}` : "here"}`}
-            />
+      {footed.length === 0 ? null : (
+        <List className="flex-none" data-zerops-computer-foot="" edges="top">
+          {footed.map((one) => (
+            <div
+              aria-label={several ? computerName(one, computers) : undefined}
+              className="flex flex-wrap items-center justify-end gap-x-2 gap-y-1.5 px-5 py-3"
+              data-zerops-computer-foot-of={one.id === shown?.id ? "shown" : "other"}
+              key={one.id}
+              role="group"
+            >
+              {several ? (
+                <div className="me-auto min-w-0">
+                  <Text render={<p />} truncate variant="heading">
+                    {computerName(one, computers)}
+                  </Text>
+                  <Text render={<p />} truncate variant="remark">
+                    <Glance one={one} />
+                  </Text>
+                </div>
+              ) : null}
+              {one.id === shown?.id ? (
+                <FootButton
+                  act={{ kind: "forget" }}
+                  doing="Forgetting"
+                  id={one.id}
+                  key="forget"
+                  mark="forget"
+                  onAct={onAct}
+                  unheard={`${mateName} did not answer, so it is still connected. Try again.`}
+                  variant="outline"
+                  words={several ? "Forget" : "Forget this computer"}
+                />
+              ) : null}
+              {view.stops === true && one.presence === "here" ? (
+                <FootButton
+                  act={{ kind: "stop-all" }}
+                  done={one.computer.stopped !== undefined}
+                  doing={`Stopping ${mateName}`}
+                  id={one.id}
+                  key="stop"
+                  mark="stop"
+                  onAct={onAct}
+                  unheard={`${mateName} did not answer, so it may still work there. Try again.`}
+                  variant="secondary"
+                  words={several ? `Stop ${mateName}` : `Stop ${mateName} here`}
+                />
+              ) : null}
+            </div>
           ))}
-        </div>
+        </List>
       )}
     </>
   );
