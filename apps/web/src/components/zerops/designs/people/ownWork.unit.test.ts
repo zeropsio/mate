@@ -332,8 +332,8 @@ it("PPL-WORKINLINE: A look I set lately is mine to be told of whatever way the p
 
 const named = mateNamedFiles();
 
-// witness: apps/web/src/components/zerops/designs/designSession.ts | if (lost !== null && !asked && (others.length > 0 || anew || agent)) → if (lost !== null && !asked && (others.length > 0 || anew))
-it("PPL-WORKWHOSE: Another person's, another Mate's or my own Mate's agent's change takes my work, named (the agent by its hand, else as the Mate), whether I asked for it or not: not my own from my other Mate, not a person's change the Mate names nobody for, not an earlier state brought back, which is said whole; breaks: my own Mate's agent rewrites the heading I typed and I read nothing and cannot bring it back, or my own quick changes come back as someone's", async () => {
+// witness: apps/web/src/components/zerops/designs/designSession.ts | if (lost !== null && !asked && (others.length > 0 || anew || nameless)) → if (lost !== null && !asked && (others.length > 0 || anew))
+it("PPL-WORKWHOSE: Another person's, another Mate's or my own Mate's agent's change takes my work, named by the hand the Mate tells, whether I asked for it or not; a change or a page's going the Mate names no hand for (its agent's, a hand outside the canvas, one read after a time away) is offered with no author, never said as the agent's or the Mate's: not my own from my other Mate, not a person's change the Mate names nobody for, not an earlier state brought back, which is said whole; breaks: my own Mate's agent rewrites the heading I typed and I read nothing and cannot bring it back, a colleague's or my own hand outside is blamed on the agent, or my own quick changes come back as someone's", async () => {
   const source = (text: string, told: Partial<DesignText> = {}): DesignSource => ({
     path: "app/design/invite",
     state: "live",
@@ -352,7 +352,7 @@ it("PPL-WORKWHOSE: Another person's, another Mate's or my own Mate's agent's cha
     putAsset: () => Promise.reject(new Error("no pictures here")),
   });
   const person = (id: string, name: string) => ({ kind: "person" as const, id, name });
-  const takenBy = async (told: Partial<DesignText>) => {
+  const takenAfter = async (told: Partial<DesignText>) => {
     const store = createDesignSession(source(start));
     store.getState().sync(source(start));
     store.getState().setPerson("Ben", "ben");
@@ -364,13 +364,29 @@ it("PPL-WORKWHOSE: Another person's, another Mate's or my own Mate's agent's cha
     // The Mate tells the person's own write back, then the other's change over it.
     store.getState().sync(source(store.getState().files.get(HOME)!.text, { by: "person" }));
     store.getState().sync(source(page("Ana evenings", zine, hours), told));
-    return store.getState().taken.map(({ who }) => who.map(({ name }) => name));
+    return store;
   };
+  const takenBy = async (told: Partial<DesignText>) =>
+    (await takenAfter(told)).getState().taken.map(({ who }) => who.map(({ name }) => name));
   expect(await takenBy({ by: "project", who: [person("ana", "Ana")] })).toEqual([["Ana"]]);
   expect(await takenBy({ by: "person" })).toEqual([]);
   expect(await takenBy({ by: "project", who: [person("ben", "Ben")] })).toEqual([]);
-  // Found on disk, nobody's through the Mate: its own agent's, told.
-  expect(await takenBy({})).toEqual([[]]);
+  // Found on disk, nobody's through the Mate: offered, with no author.
+  const nameless = (await takenAfter({})).getState().taken;
+  expect(nameless.map(({ who }) => who)).toEqual([[]]);
+  expect(nameless.some((one) => "agent" in one)).toBe(false);
+  // The page gone, the read naming no hand (as one read anew after a time away holds no
+  // removal): offered, with no author.
+  const store = createDesignSession(source(start));
+  store.getState().sync(source(start));
+  store.getState().setPerson("Ben", "ben");
+  const heading = [...readScreen(start).nodes.values()].find((node) => node.tag === "h1")!.id;
+  store.getState().edit(HOME, { kind: "attribute", nodes: [heading], name: "title", value: "Hi" });
+  for (let tick = 0; tick < 5; tick += 1) await Promise.resolve();
+  store.getState().sync(source(store.getState().files.get(HOME)!.text, { by: "person" }));
+  store.getState().sync({ ...source(start), files: new Map() });
+  expect(store.getState().taken.map(({ file, who }) => [file, who])).toEqual([[HOME, []]]);
+  expect(store.getState().taken.some((one) => "agent" in one)).toBe(false);
   const back = "2026-12-23T10:00:00.000Z";
   expect(await takenBy({ by: "project", who: [person("ana", "Ana")], back })).toEqual([]);
 });
@@ -490,7 +506,7 @@ it("PPL-WORKTYPEDBACK: Ben types into a line, nothing saved yet, Ana deletes it:
 });
 
 // witness: apps/web/src/components/zerops/designs/designSession.ts |           const saved = (text === undefined ? next.removedBy?.get(file)?.who : text.who) ?? []; →           const saved = text?.who ?? [];
-it("PPL-WORKPAGEGONE: Ana deleting the whole page Ben worked on lately takes his work, named by the hand the Mate says took the page away, once, also when her save follows, and so does a removal the Mate names no hand for (its own agent's); his own deletion from his other tab says nothing; breaks: Ben's canvas stands empty and he reads nothing of who took his page", async () => {
+it("PPL-WORKPAGEGONE: Ana deleting the whole page Ben worked on lately takes his work, named by the hand the Mate says took the page away, once, also when her save follows, and so does a removal the Mate names no hand for, with no author; his own deletion from his other tab says nothing; breaks: Ben's canvas stands empty and he reads nothing of who took his page", async () => {
   const ABOUT = "about.html";
   const about = page("About us", hours);
   const person = (id: string, name: string, mate?: string) => ({
