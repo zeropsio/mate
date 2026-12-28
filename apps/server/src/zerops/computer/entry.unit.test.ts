@@ -177,7 +177,8 @@ it.effect(
       expect(yield* asks).toEqual([]);
       expect(yield* ask(MINE, undefined)).toEqual({ answer: "forgotten" });
       const next = yield* word;
-      expect(yield* ask(MINE, next)).toEqual({ answer: "waits" });
+      // The line hears that it is let in anew, so nothing allowed before outlives it.
+      expect(yield* ask(MINE, next)).toEqual({ answer: "waits", ended: true });
       expect(yield* asks).toEqual([ASKS]);
       expect(yield* ask(MINE, undefined)).toEqual({ answer: "waits" });
       expect(yield* service.wayOf(MINE)).toBe(undefined);
@@ -459,7 +460,7 @@ it.effect(
       world.up = true;
       expect(yield* ask(MINE, line)).toEqual({ answer: "refused" });
       const next = yield* word;
-      expect(yield* ask(MINE, next)).toEqual({ answer: "waits" });
+      expect(yield* ask(MINE, next)).toEqual({ answer: "waits", ended: true });
       expect(keys.has(MINE)).toBe(true);
       yield* press(MINE);
       yield* TestClock.adjust("2 hours");

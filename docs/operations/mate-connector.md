@@ -52,8 +52,10 @@ because a Mate's container cannot build it.
   Mate may do as they were.
 - **A pasted line waits first and asks last** (`connect` in `host/main.ts`). A computer that is not connected is let in
   in the page; then the terminal says what the Mate may do there and what ends, and only Return writes anything: the
-  way, the choice and the program, all at once. Right before that it asks its Mate once more, so Not mine, Remove or Forget
-  pressed meanwhile holds, and the line leaves nothing behind. The page says for as long as the computer is not here
+  whole choice in place of any left before, the way and the program, at once and without asking anybody, so the last
+  Return holds. Turned away meanwhile (Remove, Forget), the connector learns it from its Mate and removes itself, and
+  the terminal says so. One taken away while it was off or out of reach never heard of it: the Mate says so to a new
+  line there, which takes the old connection and all it allowed off the computer before its question. The page says for as long as the computer is not here
   that the last step is Return there. **On a connected computer a line only changes what the Mate may do**: it waits for
   nobody and leaves the way alone. Such a computer moves only by Switch.
 - **The way is one file** (`way/way.json`) with one writer (`take` in `host/way.ts`): what Zerops says to this key, and

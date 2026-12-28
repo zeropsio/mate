@@ -115,6 +115,7 @@ import {
 import {
   type AskedAs,
   askOnce,
+  hasWay,
   heldBack,
   LET_IN_AGAIN,
   makeWay,
@@ -1039,16 +1040,39 @@ const end = (words: string, code = 1): never => {
 };
 
 /**
+ * Takes off this computer a connection its Mate ended and it never heard of, since it was away: what a
+ * Return allowed then ends with it, before the same key is let in again. Its key and the tunnel stay, the
+ * line asks with them. One at its work, or connected by another VPN, loses nothing.
+ */
+const takeOff = (root: string, project: string): boolean => {
+  if (!hasWay(root) || (programRuns(root) && linkOf(root)?.state === "connected")) return false;
+  // First: nothing starts a project without them.
+  NodeFS.rmSync(settingsFile(root), { force: true });
+  uninstall(serviceOf(root, project));
+  const gone = (folder: string, stays: ReadonlyArray<string>) => {
+    for (const name of NodeFS.readdirSync(folder)) {
+      if (stays.includes(name)) continue;
+      const options = { recursive: true, force: true, maxRetries: 8, retryDelay: 200 };
+      tryWrite(() => NodeFS.rmSync(NodePath.join(folder, name), options));
+    }
+  };
+  gone(root, ["way", "tunnel"]);
+  gone(NodePath.join(root, "way"), ["key"]);
+  return true;
+};
+
+/**
  * Waits until the Mate has let this computer into the project's network, or ends with why not. Nothing is
  * taken yet: what comes back takes it, after its person's Return.
  */
 const letIn = async (
   root: string,
+  project: string,
   from: string | undefined,
   asks: NonNullable<Connecting["asks"]>,
   /** The Mate's host, where this computer was connected before. */
   over: string | undefined,
-): Promise<() => void> => {
+): Promise<{ readonly take: () => void; readonly tookOff: boolean }> => {
   trustSystem();
   NodeFS.mkdirSync(root, { recursive: true, mode: 0o700 });
   const way = makeWay({ root, system: SYSTEM, from });
@@ -1056,18 +1080,22 @@ const letIn = async (
   const key = await way.ready();
   if (typeof key !== "string") return end(key.words);
   const asked: AskedAs = { key, name, system: SYSTEM, word: asks.word };
+  let tookOff = false;
   const got = await waitForWay({
     asked,
     ask: () => askOnce(asks.mate, asked),
     say: (words) => console.log(words),
+    ended: () => {
+      tookOff = takeOff(root, project) || tookOff;
+    },
   });
   if ("words" in got) return end(got.words);
-  if (!(await way.tries(got, over))) {
+  if (!(await way.tries(got, tookOff ? undefined : over))) {
     return end(
       "This computer could not reach your Mate from this network, so nothing changed. Paste the line again, or try another network, such as a phone's hotspot.",
     );
   }
-  return () => way.take(got, asks.mate);
+  return { take: () => way.take(got, asks.mate), tookOff };
 };
 
 const allowsIn = (root: string): Allows | undefined =>
@@ -1099,14 +1127,14 @@ const connect = async (given: Connecting): Promise<void> => {
   const way =
     connected || line === undefined
       ? undefined
-      : await letIn(root, addressOf(from) && from, line, known ? host : undefined);
+      : await letIn(root, project, addressOf(from) && from, line, known ? host : undefined);
   const account = NodeOS.userInfo().username;
   let answered: string | undefined;
   let ends = false;
   while (true) {
     const now = allowsIn(root);
     // Taken away in Mate while the question stood.
-    if (known && now === undefined) return end(GONE_WORDS);
+    if (known && way?.tookOff !== true && now === undefined) return end(GONE_WORDS);
     const { chosen, asks } = chosenBy(choice, now, choiceWaits(root));
     const may = chosen ?? now;
     if (may === undefined) throw new Error("A line on a new computer always chooses.");
@@ -1138,7 +1166,7 @@ const connect = async (given: Connecting): Promise<void> => {
         ? saidYes({ level: may.level, apps: may.apps }, { by: account, at: Date.now() })
         : chosen;
     if (answered !== undefined || said !== undefined) leaveChosen(root, said);
-    way?.();
+    way?.take();
     return setUp(
       root,
       // One connected before levels stays as it was until its person chooses.

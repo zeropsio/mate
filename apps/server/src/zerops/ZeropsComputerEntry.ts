@@ -177,7 +177,8 @@ export const make = (options: EntryOptions) =>
           const stands = asking().some((ask) => ask.key === key);
           // To a connector that runs it is over; to the line in its terminal it was turned away.
           if (word === undefined) return { answer: stands ? "waits" : "forgotten" };
-          return { answer: heard === "waits" && !stands ? "refused" : heard };
+          if (heard !== "waits") return { answer: heard };
+          return stands ? { answer: "waits", ended: true } : { answer: "refused" };
         }
         if (decided === "unreadable") return { answer: "waits" };
         if (decided === undefined) {

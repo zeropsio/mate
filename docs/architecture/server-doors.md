@@ -82,6 +82,8 @@ acts. Each route is one of:
 - **Public, by HQ's proof:** `POST /hq-key`, the key HQ hands a new Mate before its variables carry
   it. HQ's ticket key signs the proof for that key, that project and 30 s; without it the answer is
   401 whatever the Mate holds (`zerops/hqKeyHttp.ts`, AU-KEY-HANDED, AU-KEY-KEYS).
+- **Public, for a computer to be connected:** `POST /computer/ask`. It gives nothing but the way of a key the
+  Mate's person already let in, and a new key only stands in the page for them to decide (`ZeropsComputerEntry.ts`).
 - **By capability:** signed asset URLs and attachment uploads, valid for one object and a time.
 - **Loopback only:** the Mate update's drain, readiness, cancel, exit, commit and abandon, refused
   with any forwarded header or Origin.

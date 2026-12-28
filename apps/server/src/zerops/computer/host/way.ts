@@ -337,9 +337,11 @@ export const waitForWay = async (input: {
   readonly asked: AskedAs;
   readonly ask: (asked: AskedAs) => Promise<Answer | "old" | undefined>;
   readonly say: (words: string) => void;
+  /** The Mate says its person took this computer away since it was last let in. */
+  readonly ended: () => void;
   readonly wait?: (ms: number) => Promise<unknown>;
 }): Promise<LetIn> => {
-  const { asked, ask, say } = input;
+  const { asked, ask, say, ended } = input;
   const wait = input.wait ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
   let silent = 0;
   let old = 0;
@@ -377,6 +379,7 @@ export const waitForWay = async (input: {
               "This line is too old. Copy a new one from Your computers in Mate. Nothing changed.",
           };
         case "waits":
+          if (said.ended === true) ended();
           if (!told) say(askWords(asked.key));
           told = true;
       }
