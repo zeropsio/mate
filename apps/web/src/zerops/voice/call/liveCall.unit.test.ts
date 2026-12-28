@@ -204,7 +204,7 @@ async function calls(on: boolean) {
     clock,
   )(
     (event) => events.push(event),
-    { running: () => null } as CallHands,
+    { running: () => null, asked: () => null } as CallHands,
     true,
     () => null,
   );
@@ -276,7 +276,8 @@ describe("a call over OpenAI's line", () => {
     expect(call.traces[0]!.sight).toMatchObject({
       taken: true,
       shares: 2,
-      presses: 2,
+      // The second one came while the browser still asked.
+      presses: 3,
       outcome: "shown",
       width: 800,
       codec: "H264 42e01f",
@@ -336,7 +337,7 @@ describe("a call over OpenAI's line", () => {
     await Promise.all([call.engine.end("pressed"), pass(20_000)]);
   });
 
-  // witness: apps/web/src/zerops/voice/call/liveCall.ts | if (!isBlind) on({ kind: "sight", now: picked.why }); →
+  // witness: apps/web/src/zerops/voice/call/liveCall.ts | on({ kind: "sight", now: picked.why }); →
   it("VCH-NOWINDOW: A press that brings no window says why, and the trace names the browser's error", async () => {
     const call = await calls(true);
     asksWindow = () =>
@@ -358,7 +359,95 @@ describe("a call over OpenAI's line", () => {
     });
   });
 
-  // witness: apps/web/src/zerops/voice/call/liveCall.ts | if (over || isBlind) return → if (isBlind) return
+  /** A question the browser answers only once the test says so. */
+  const neverAnswers = () => {
+    const picks = asksWindow;
+    let count = 0;
+    let answer: (stream: unknown) => void = () => undefined;
+    asksWindow = () => {
+      count += 1;
+      return new Promise((resolve) => (answer = resolve));
+    };
+    return { asked: () => count, answers: async () => answer(await picks()) };
+  };
+  const saidAloud = (peer: FakePeer) =>
+    peer.channel.posted.filter(
+      (text) => text.includes("session.commentary.append") && text.includes("úplně ukončí"),
+    ).length;
+
+  // witness: apps/web/src/zerops/voice/call/liveCall.ts | tell({ kind: "say", text: SAYS_UNANSWERED[words] }); →
+  it("VCH-UNANSWERED: A question the browser never answers is said after twenty seconds, in the lane and once aloud, stands on the next line, is asked once however often Share is pressed, and the trace tells how long it stood", async () => {
+    const call = await calls(true);
+    const browser = neverAnswers();
+    call.engine.share(true);
+    await pass(19_000);
+    expect(call.sights()).toEqual(["ready", "asking"]);
+    expect(saidAloud(peers[0]!)).toBe(0);
+    await pass(8000);
+    expect(call.sights()).toEqual(["ready", "asking", "unanswered"]);
+    expect(saidAloud(peers[0]!)).toBe(1);
+    call.engine.share(true);
+    await pass(30_000);
+    expect([browser.asked(), saidAloud(peers[0]!)]).toEqual([1, 1]);
+    peers[0]!.says({ type: "session.output_transcript.delta", delta: "Nic nevidím." });
+    await call.fallsOver();
+    await pass(10_000);
+    expect(call.sights().at(-1)).toBe("unanswered");
+    expect(saidAloud(peers[1]!)).toBe(0);
+    expect(peers[1]!.channel.posted.join("\n")).toContain("nedorazilo");
+    await Promise.all([call.engine.end("pressed"), pass(20_000)]);
+    const { sight } = call.traces.at(-1)!;
+    expect(sight).toMatchObject({ shares: 0, presses: 2, outcome: "unanswered" });
+    expect(sight!.askedSeconds).toBeGreaterThan(60);
+  });
+
+  // witness: apps/web/src/zerops/voice/call/liveCall.ts | asked?.passes(); →
+  it("VCH-ANSWERSLATE: A window that comes after the sentence is shown as any other; one that comes before it leaves nothing to say", async () => {
+    const call = await calls(true);
+    const browser = neverAnswers();
+    call.engine.share(true);
+    await pass(45_000);
+    await browser.answers();
+    await settle();
+    expect(call.sights()).toEqual(["ready", "asking", "unanswered", "opening", "on"]);
+    windows[0]!.dispatchEvent(new Event("ended"));
+    call.engine.share(true);
+    await pass(5000);
+    await browser.answers();
+    await pass(60_000);
+    expect(call.sights().slice(5)).toEqual(["ready", "asking", "opening", "on"]);
+    expect(saidAloud(peers[0]!)).toBe(1);
+    // The wait of an answered question does not end the next one's.
+    for (const wait of [5000, 18_000]) {
+      windows.at(-1)!.dispatchEvent(new Event("ended"));
+      call.engine.share(true);
+      await pass(wait);
+      expect(call.sights().at(-1)).toBe("asking");
+      await browser.answers();
+      await settle();
+    }
+    await Promise.all([call.engine.end("pressed"), pass(20_000)]);
+    expect(call.traces[0]!.sight).toMatchObject({ outcome: "shown", askedSeconds: 18, shares: 4 });
+  });
+
+  // witness: apps/web/src/zerops/voice/call/callChannel.ts | if (to) letBe(isUnanswered); →
+  it("VCH-ANSWEREDINGAP: What was to be said of an unanswered question is let go once the window comes while no line stands", async () => {
+    const call = await calls(true);
+    const browser = neverAnswers();
+    call.engine.share(true);
+    await pass(19_500);
+    peers[0]!.falls();
+    await pass(1000);
+    await browser.answers();
+    await settle();
+    peers[1]!.says({ type: "session.started" });
+    await pass(20_000);
+    expect(call.sights().at(-1)).toBe("on");
+    expect(saidAloud(peers[1]!)).toBe(0);
+    await Promise.all([call.engine.end("pressed"), pass(20_000)]);
+  });
+
+  // witness: apps/web/src/zerops/voice/call/liveCall.ts | if (over || isBlind()) return → if (isBlind()) return
   it("VCH-LATEYES: A window picked after the call ended is let go", async () => {
     const call = await calls(true);
     const picks = asksWindow;
@@ -373,7 +462,7 @@ describe("a call over OpenAI's line", () => {
     await pass(20_000);
   });
 
-  // witness: apps/web/src/zerops/voice/call/liveCall.ts | isBlind = session.on && !session.dropped && → isBlind = session.on &&
+  // witness: apps/web/src/zerops/voice/call/liveCall.ts | isBlind = () => session.on && !session.dropped && → isBlind = () => session.on &&
   it("VCH-YESINGAP: A window picked while the line is gone is shown on the next one", async () => {
     const call = await calls(true);
     peers[0]!.falls();

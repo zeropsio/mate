@@ -20,6 +20,7 @@ import {
   callChannel,
   type CallLeft,
   NOT_HANDED_OVER,
+  SAYS_UNANSWERED,
   type ToldNews,
 } from "./callChannel";
 import { openDoor } from "./callDoor";
@@ -73,6 +74,8 @@ const UNHEARD = {
 };
 /** A line that falls keeps its last count of what it was shown. */
 const SIGHT_COUNTED_MS = 5000;
+/** Asked for this long, the browser may have lost the window that was picked; it may still answer. */
+const UNANSWERED_MS = 20_000;
 /** A window whose first frame has not left by then is let go, and they are told. */
 const FRAME_LEAVES_MS = 10_000;
 const FRAME_LOOKED_MS = 250;
@@ -215,11 +218,14 @@ export const liveCall =
     /** Read once: every line of the call offers the same. */
     const sees = callSees();
     let shown: MediaStreamTrack | null = null;
-    let asksWindow = false;
+    /** The browser's question that waits for its answer; nothing can take it back. */
+    let asked: { readonly at: number; unanswered: boolean; readonly passes: () => void } | null =
+      null;
+    const askedSeconds = (at: number) => Math.round((clock.now() - at) / 1000);
     /** The presses of Share, and how the last one ended: a press without a window leaves no other trace. */
     let pressed: { readonly presses: number } & Pick<
       NonNullable<VoiceCallTrace["sight"]>,
-      "outcome" | "error"
+      "outcome" | "error" | "askedSeconds"
     > = { presses: 0 };
     /** Only the latest wait for a first frame tells how it went. */
     let waits = 0;
@@ -228,8 +234,9 @@ export const liveCall =
 
     /** What happened while no line stood: the next one is told. */
     let held: ToldNews[] = [];
+    const words = czech ? "cs" : "en";
     /** Tells that an order was lost with its line. */
-    const orderLost = NOT_HANDED_OVER[czech ? "cs" : "en"];
+    const orderLost = NOT_HANDED_OVER[words];
     /** Lines let go of, with what they still find out. */
     let lettingGo: Promise<unknown> = Promise.resolve();
     /** Since when no line stands. */
@@ -257,6 +264,12 @@ export const liveCall =
                 sight: {
                   ...of.picture,
                   ...pressed,
+                  ...(asked === null
+                    ? {}
+                    : {
+                        outcome: asked.unanswered ? "unanswered" : "asked",
+                        askedSeconds: askedSeconds(asked.at),
+                      }),
                   browser: browserOf(navigator.userAgent),
                   ...of.channel.sight(),
                 },
@@ -411,12 +424,10 @@ export const liveCall =
     };
     const unshares = (now: "ready" | "unseen" = "ready", error?: string) => {
       if (shown === null) return;
-      if (now === "unseen")
-        pressed = {
-          presses: pressed.presses,
-          outcome: now,
-          ...(error === undefined ? {} : { error }),
-        };
+      if (now === "unseen") {
+        const { error: _, ...press } = pressed;
+        pressed = { ...press, outcome: now, ...(error === undefined ? {} : { error }) };
+      }
       shown.stop();
       shown = null;
       void takenPicture(session.eye)
@@ -433,25 +444,56 @@ export const liveCall =
       if (isTaken && shown !== null) return void showsOn(of);
       unshares();
       of.channel.shares(false);
-      if (!isTaken) of.channel.tell({ kind: "know", text: SEES_NOTHING[czech ? "cs" : "en"] });
-      on({ kind: "sight", now: !isTaken ? "none" : asksWindow ? "asking" : "ready" });
+      of.channel.asksWindow(
+        !isTaken || asked === null ? "over" : asked.unanswered ? "unanswered" : "open",
+      );
+      if (!isTaken) of.channel.tell({ kind: "know", text: SEES_NOTHING[words] });
+      on({
+        kind: "sight",
+        now: !isTaken
+          ? "none"
+          : asked === null
+            ? "ready"
+            : asked.unanswered
+              ? "unanswered"
+              : "asking",
+      });
+    };
+    /** The line that stands takes no picture; it has said so already. */
+    const isBlind = () => session.on && !session.dropped && takenPicture(session.eye) === null;
+    const staysUnanswered = () => {
+      if (asked === null || over) return;
+      asked.unanswered = true;
+      if (isBlind()) return;
+      session.channel.asksWindow("unanswered");
+      tell({ kind: "say", text: SAYS_UNANSWERED[words] });
+      on({ kind: "sight", now: "unanswered" });
     };
     const shares = async () => {
-      if (!sees || asksWindow || shown !== null || over) return;
-      asksWindow = true;
+      if (!sees || shown !== null || over) return;
+      // The browser asks one question at a time: another would only stand beside the lost one.
+      if (asked !== null) {
+        pressed = { ...pressed, presses: pressed.presses + 1 };
+        return;
+      }
+      const at = clock.now();
+      asked = { at, unanswered: false, passes: clock.after(UNANSWERED_MS, staysUnanswered) };
       pressed = { presses: pressed.presses + 1 };
+      if (!isBlind()) session.channel.asksWindow("open");
       on({ kind: "sight", now: "asking" });
       const picked = await askWindow();
-      asksWindow = false;
-      const isBlind = session.on && !session.dropped && takenPicture(session.eye) === null;
+      asked?.passes();
+      asked = null;
+      pressed = { ...pressed, askedSeconds: askedSeconds(at) };
       if ("why" in picked) {
         pressed = { ...pressed, outcome: picked.why, error: picked.error };
-        // A line that sees nothing has said so already.
-        if (!isBlind) on({ kind: "sight", now: picked.why });
+        if (isBlind()) return;
+        session.channel.asksWindow("over");
+        on({ kind: "sight", now: picked.why });
         return;
       }
       // The call ended, or fell to a line that sees nothing, while the browser asked.
-      if (over || isBlind) return picked.stop();
+      if (over || isBlind()) return picked.stop();
       shown = picked;
       // The browser's own stop, or the window was closed.
       picked.addEventListener("ended", () => {

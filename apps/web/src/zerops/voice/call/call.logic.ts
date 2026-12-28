@@ -215,6 +215,8 @@ export interface CallSentence {
   readonly press: CallPress | null;
   /** Something did not work, and is said as every failure is. */
   readonly failed: boolean;
+  /** Chrome darkens the page while it asks for a window: these words are read through that. */
+  readonly veiled?: boolean;
 }
 
 export type CallLine =
@@ -325,6 +327,13 @@ export function voiceCallLine(
     press,
     failed: false,
   });
+  const veiled = (text: string): CallLine => ({
+    kind: "line",
+    words: { text },
+    press: null,
+    failed: false,
+    veiled: true,
+  });
   if (call.link === "ended") {
     const ending = call.ending === null ? null : endingLine(call.ending, who);
     return ending === null ? null : { kind: "line", ...ending };
@@ -335,7 +344,9 @@ export function voiceCallLine(
   if (call.mutedTalk) return line("You’re muted.");
   if (call.turn !== "mate" && call.message?.phase === "waits" && call.message.why !== undefined)
     return line(call.message.why);
-  if (call.sight === "asking") return line(`Pick the window ${mateName} should see.`);
+  if (call.sight === "asking") return veiled(`${mateName} is waiting for the window you pick.`);
+  if (call.sight === "unanswered" && (call.said === null || call.said.quiet))
+    return veiled("No window yet. Picked one? Quit and reopen the browser.");
   const missed = missedOf(call.sight);
   if (call.turn !== "mate" && missed !== null) return line(MISSED[missed](mateName));
   if (call.said !== null) return { kind: "words", said: call.said };

@@ -122,6 +122,29 @@ const SHARES_LOST = {
   cs: "Okno, které vybral, k tobě nedorazilo. Nevidíš ho a už se nesdílí. Sám nic nezastavil.",
   en: "The window they picked did not reach you. You do not see it and it is shared no more. They stopped nothing.",
 };
+/** The browser's own question about a window, which it may never answer. */
+export type WindowQuestion = "open" | "unanswered" | "over";
+const QUESTION = {
+  cs: {
+    open: 'Stiskl Share a prohlížeč se ho ptá, které okno ti chce ukázat. Zatím nevidíš nic. Zeptá-li se, jestli něco vidíš, řekni: "Ještě nevidím, čekám na to okno z prohlížeče." Až ho uvidíš, dozvíš se to.',
+    unanswered:
+      'Stiskl Share, ale z prohlížeče k tobě žádné okno nedorazilo. Buď ještě vybírá, nebo už vybral a okno se cestou ztratilo. Zeptá-li se, jestli něco vidíš, řekni: "Nevidím, žádné okno ke mně nedorazilo. Jestli jsi ho už vybral, prohlížeč úplně ukonči a otevři znovu." O tlačítku Share teď nemluv.',
+    over: "Prohlížeč se už na okno neptá a žádné okno k tobě nepřišlo. Nevidíš nic a nic se nesdílí.",
+  },
+  en: {
+    open: 'They pressed Share and the browser asks them which window to show you. You see nothing yet. If they ask whether you see something, say in the language of the call: "Not yet, I am waiting for that window from the browser." You will be told once you see it.',
+    unanswered:
+      'They pressed Share, but no window has reached you from the browser. Either they are still choosing, or they have picked one and it got lost on the way. If they ask whether you see something, say in the language of the call: "I can\'t, no window has reached me. If you have picked one, quit the browser completely and open it again." Do not speak of the Share button now.',
+    over: "The browser no longer asks for a window and none came to you. You see nothing and nothing is shared.",
+  },
+} satisfies Record<string, Record<WindowQuestion, string>>;
+/** Said aloud: the browser darkens the page under its question, and the lane with it. */
+export const SAYS_UNANSWERED = {
+  cs: "Stiskl Share, ale z prohlížeče k tobě žádné okno nedorazilo. Řekni mu to teď dvěma krátkými větami: že nic nevidíš, a jestli už okno vybral, ať prohlížeč úplně ukončí, znovu otevře a zavolá ti znovu. O tlačítku Share nemluv.",
+  en: "They pressed Share, but no window has reached you from the browser. Tell them now in two short sentences: that you see nothing, and that if they have picked a window already, they should quit the browser completely, open it again and call you again. Do not speak of the Share button.",
+};
+const isUnanswered = ({ text }: CallNews) =>
+  text === SAYS_UNANSWERED.cs || text === SAYS_UNANSWERED.en;
 /** They look at that window, not at the lane that says it too. */
 const SAYS_LOST = {
   cs: "Okno, které vybral, k tobě nedorazilo. Řekni mu to jednou krátkou větou, ať v okně s Matem stiskne znovu Share. Chtěl-li mezitím něco změnit a ještě to neodešlo, zeptej se, jestli to máš poslat i tak.",
@@ -312,6 +335,8 @@ export interface CallChannel {
   readonly untold: () => ReadonlyArray<ToldNews>;
   /** They share a window, share it no more, or its picture never came. */
   readonly shares: (to: boolean | "lost") => void;
+  /** How the browser's question about a window stands. */
+  readonly asksWindow: (now: WindowQuestion) => void;
   /** Whether a frame of the shared window has left on this line. */
   readonly sees: (on: boolean) => void;
   /** They asked to hang up: it only says goodbye. */
@@ -475,6 +500,7 @@ export function callChannel({
   let toldAt = -Infinity;
 
   // The window they share.
+  let question: WindowQuestion = "over";
   let sharing = false;
   let seeing = false;
   /** The line before this one fell while they shared: how it stands now is told in any case. */
@@ -1179,6 +1205,16 @@ export function callChannel({
     tellsShares();
   };
 
+  const asksWindow = (now: WindowQuestion) => {
+    if (over || connectedMs === null || closing !== null) return;
+    if (now !== "unanswered") letBe(isUnanswered);
+    if (now === question) return;
+    question = now;
+    const text = QUESTION[czech ? "cs" : "en"][now];
+    give("know", "window-question", { text });
+    headReads(`[${text}]`);
+  };
+
   const hasRemarks = () => walk?.some(({ by }) => by === "person") === true;
 
   const shares = (now: boolean | "lost") => {
@@ -1187,7 +1223,9 @@ export function callChannel({
     if (to === sharing && !sharedBefore) return;
     const isBack = to && sharedBefore;
     sharedBefore = false;
+    if (to) letBe(isUnanswered);
     if (to) {
+      question = "over";
       sharedFrom = clock.now();
       sharedTimes += 1;
       walk ??= [];
@@ -1468,6 +1506,7 @@ export function callChannel({
       ...(picture === null ? [] : [picture]),
     ],
     leaving: () => leaving,
+    asksWindow,
     shares,
     sees,
     left: () => ({

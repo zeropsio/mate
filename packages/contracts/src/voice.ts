@@ -153,8 +153,10 @@ export const VoiceCallTrace = Schema.Struct({
       /** Presses of Share, how the last one ended, and the browser's name for what stopped it. */
       presses: Schema.optionalKey(Count),
       outcome: Schema.optionalKey(
-        Schema.Literals(["shown", "closed", "refused", "unable", "unseen"]),
+        Schema.Literals(["asked", "unanswered", "shown", "closed", "refused", "unable", "unseen"]),
       ),
+      /** How long the browser's last question stood, until its answer or the end of the call. */
+      askedSeconds: Schema.optionalKey(Count),
       error: Schema.optionalKey(SightWord),
       browser: Schema.optionalKey(SightWord),
       /** What the browser says of the picture it sent, or did not. */

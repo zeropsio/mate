@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { callAfter, lineAtBox, NEW_CALL, voiceCallLine } from "./call.logic";
+import { type Call, callAfter, lineAtBox, NEW_CALL, voiceCallLine } from "./call.logic";
 
 describe("The line over the box", () => {
   // witness: apps/web/src/zerops/voice/call/call.logic.ts | === null ? call.sight : "ready" → === null ? call.sight : call.sight
@@ -20,6 +20,21 @@ describe("The line over the box", () => {
     expect(voiceCallLine(spoken.reduce(callAfter, refused), { mateName: "Mate" })?.kind).toBe(
       "words",
     );
+  });
+
+  // witness: apps/web/src/zerops/voice/call/call.logic.ts | (call.said === null || call.said.quiet) → call.said === null
+  it("VCH-NOANSWER: That no window came stands until the browser answers, and gives way only while the Mate speaks", () => {
+    const text = (call: Call) => JSON.stringify(voiceCallLine(call, { mateName: "Mate" }));
+    const after = (from: Call, ...changes: ReadonlyArray<Parameters<typeof callAfter>[1]>) =>
+      changes.reduce(callAfter, from);
+    const asking = after({ ...NEW_CALL, link: "live" }, { kind: "sight", now: "asking" });
+    expect(text(asking)).toContain("waiting for the window");
+    const unanswered = after(asking, { kind: "sight", now: "unanswered" }, { kind: "you-speak" });
+    expect(text(unanswered)).toContain("Quit and reopen");
+    const speaks = after(unanswered, { kind: "mate-says", id: "a", words: ["Nevidím."] });
+    expect(text(speaks)).toContain("Nevidím.");
+    const said = after(speaks, { kind: "mate-said", cut: false }, { kind: "said-quiet", id: "a" });
+    expect(text(said)).toContain("Quit and reopen");
   });
 
   // witness: apps/web/src/zerops/voice/call/call.logic.ts | return onItsKey && troubled ? "standing" : "call"; → return "call";

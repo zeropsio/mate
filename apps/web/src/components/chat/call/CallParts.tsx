@@ -286,7 +286,7 @@ export function CallLane({
     line === null ? null : line.kind === "words" ? (
       <SaidWords said={line.said} room={ROOM[width]} />
     ) : (
-      <LineWords failed={line.failed}>
+      <LineWords failed={line.failed} veiled={line.veiled === true}>
         <VoiceSentence words={line.words} />
         {line.press === null || press === null ? null : (
           <>
@@ -351,14 +351,16 @@ export function CallLane({
 
 function LineWords({
   failed,
+  veiled,
   children,
 }: {
   readonly failed: boolean;
+  readonly veiled: boolean;
   readonly children: ReactNode;
 }) {
   return failed ? (
     <Failure size="line" cause={children} />
   ) : (
-    <p className="text-pretty">{children}</p>
+    <p className={cn("text-pretty", veiled && "font-semibold")}>{children}</p>
   );
 }

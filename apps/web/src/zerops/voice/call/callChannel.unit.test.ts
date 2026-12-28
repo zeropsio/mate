@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { callChannel, type CallLeft } from "./callChannel";
+import { callChannel, type CallLeft, SAYS_UNANSWERED } from "./callChannel";
 import { handClock } from "./callClock.testing";
 import type { CallEvent, CallHands, SendAnswer } from "./callEngine";
 
@@ -1248,6 +1248,29 @@ describe("a call's line", () => {
     line.channel.shares("lost");
     await line.pass(5000);
     expect(line.told()).toHaveLength(1);
+  });
+
+  // witness: apps/web/src/zerops/voice/call/callChannel.ts | if (now !== "unanswered") letBe(isUnanswered); →
+  it("VCH-NOWINDOWYET: The voice knows at once that the browser asks, and what to say when no window comes; answered before it was said aloud, it is not said", async () => {
+    const line = onTheLine();
+    await line.begins();
+    line.channel.asksWindow("open");
+    line.channel.asksWindow("open");
+    expect(known(line)).toEqual([expect.stringContaining("Ještě nevidím")]);
+    line.mate("Podívám se");
+    line.channel.asksWindow("unanswered");
+    line.channel.tell({ kind: "say", text: SAYS_UNANSWERED.cs });
+    expect(known(line).at(-1)).toContain("prohlížeč úplně ukonči");
+    line.channel.asksWindow("over");
+    expect(known(line).at(-1)).toContain("žádné okno");
+    await line.pass(60_000);
+    expect(line.told()).toEqual([]);
+    line.channel.asksWindow("open");
+    line.mate("Podívám se");
+    line.channel.tell({ kind: "say", text: SAYS_UNANSWERED.cs });
+    line.channel.shares(true);
+    await line.pass(60_000);
+    expect(line.told()).toEqual([]);
   });
 
   // witness: apps/web/src/zerops/voice/call/callChannel.ts | before?.walk?.turns ?? null → null

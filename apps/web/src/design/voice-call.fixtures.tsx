@@ -95,6 +95,7 @@ export const voiceCallScenes = {
   },
   "share-starting": { call: { ...LIVE, sight: "opening" } },
   "share-asking": { call: { ...LIVE, sight: "asking" } },
+  "share-unanswered": { call: { ...LIVE, sight: "unanswered" } },
   "share-unseen": { call: { ...LIVE, sight: "unseen" } },
   "share-closed": { call: { ...LIVE, sight: "closed" } },
   "share-unable": { call: { ...LIVE, sight: "unable" } },

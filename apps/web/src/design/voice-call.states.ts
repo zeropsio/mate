@@ -18,6 +18,11 @@ export default {
     { id: "can-share", label: "The try: a window may be shared", group: "On the box" },
     { id: "shares", label: "The try: a window is shared", group: "On the box" },
     { id: "share-asking", label: "The browser asks for a window", group: "On the box" },
+    {
+      id: "share-unanswered",
+      label: "The browser has not answered in 20 seconds",
+      group: "Trouble",
+    },
     { id: "share-starting", label: "No frame of the window has left yet", group: "On the box" },
     { id: "share-unseen", label: "No frame of the window left in ten seconds", group: "Trouble" },
     { id: "share-closed", label: "No window was picked", group: "Trouble" },
