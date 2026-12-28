@@ -4596,11 +4596,7 @@ function ConversationView(props: ChatViewProps) {
         !shortcutContext.modelPickerOpen &&
         shouldTypeToFocusComposer(event)
       ) {
-        // Under the stage the composer is a stand-in: no key is written anywhere.
-        if (
-          document.querySelector("[data-conversation-footer][inert]") === null &&
-          composerRef.current?.insertTextAtEnd(event.key)
-        ) {
+        if (composerRef.current?.insertTextAtEnd(event.key)) {
           event.preventDefault();
           event.stopPropagation();
           return;
