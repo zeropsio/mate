@@ -26,7 +26,14 @@ import { openDoor } from "./callDoor";
 import { BROWSER_CLOCK, type CallClock, pauseOn } from "./callClock";
 import { type CallLevels, SILENCE } from "./callFigure";
 import { beginsHeard } from "./callLink";
-import { askWindow, callSees, giveSound, pictureSent, takenPicture } from "./callSight";
+import {
+  askWindow,
+  callSees,
+  giveSound,
+  pictureSent,
+  SEES_NOTHING,
+  takenPicture,
+} from "./callSight";
 
 /** Addresses the browser may still find for its offer. */
 const GATHERS_MS = 1500;
@@ -373,6 +380,7 @@ export const liveCall =
       if (!isTaken) unshares();
       else if (shown !== null) showsOn(of);
       of.channel.shares(shown !== null);
+      if (!isTaken) of.channel.tell({ kind: "know", text: SEES_NOTHING[czech ? "cs" : "en"] });
       on({ kind: "sight", now: !isTaken ? "none" : shown === null ? "ready" : "on" });
     };
     const shares = async () => {

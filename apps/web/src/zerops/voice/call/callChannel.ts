@@ -180,6 +180,8 @@ interface HandOver {
   /** By the page's clock: their last word before it, when it came, the Mate's first word to it. */
   readonly wordAt: number;
   readonly at: number;
+  /** Of what was said while sharing, all up to here is in its order. */
+  tookAt: number;
   answeredAt: number | null;
   /** The head's answers to it under way. */
   answers: number;
@@ -356,7 +358,7 @@ export function callChannel({
     talk = goesOn(talk, { by, text }, TALK_TOLD_CHARS).slice(-20);
     if (walk === null) return;
     // Said after the head was asked, it stands by itself: an order may take only what came before.
-    const joins = (walk.at(-1)?.at ?? 0) > (latest?.at ?? -Infinity);
+    const joins = (walk.at(-1)?.at ?? 0) > (latest?.tookAt ?? -Infinity);
     walk = goesOn(walk, { by, text, at: clock.now() }, WALK_KEPT_CHARS, joins).slice(-WALK_KEPT);
   };
 
@@ -515,6 +517,7 @@ export function callChannel({
     takenUp: false,
     wordAt: heardAt,
     at: clock.now(),
+    tookAt: clock.now(),
     answeredAt,
     answers: 0,
     came: "open",
@@ -825,6 +828,7 @@ export function callChannel({
       }
       const since = wordsAfter(handOver.heardTo);
       handOver.heardTo = Math.max(handOver.heardTo, lastWord());
+      handOver.tookAt = clock.now();
       return {
         sent: false,
         why: "he went on speaking",
@@ -885,7 +889,7 @@ export function callChannel({
               saidTo = lastWord();
               leftAt = clock.now();
               leavesNow = text;
-              leavesFrom = handOver.at;
+              leavesFrom = handOver.tookAt;
             }
             return instead;
           }),
@@ -897,7 +901,7 @@ export function callChannel({
         comes(handOver, answer.sent === false ? "held" : "sent");
         if (answer.sent !== false) {
           uses(handOver, text);
-          const rest = walkedSince(handOver.at);
+          const rest = walkedSince(handOver.tookAt);
           walk = sharing || rest.length > 0 ? rest : null;
           if (rest.length === 0)
             letBe(({ text: asks }) => asks === ASK_TO_SEND[czech ? "cs" : "en"]);

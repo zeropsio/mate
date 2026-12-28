@@ -106,8 +106,11 @@ function afterEvent(call: Call, event: CallEvent): Call {
         turn: "you",
         said: call.said === null || call.said.quiet ? null : { ...call.said, passed: true },
       };
-    case "you-spoke":
-      return call.turn === "you" ? { ...call, turn: null } : call;
+    case "you-spoke": {
+      // Read by now, how to allow the screen gives the lane back to the Mate's words.
+      const read: Call = call.sight === "refused" ? { ...call, sight: "ready" } : call;
+      return read.turn === "you" ? { ...read, turn: null } : read;
+    }
     case "thinks":
       return { ...call, thinking: event.on };
     case "mate-says":

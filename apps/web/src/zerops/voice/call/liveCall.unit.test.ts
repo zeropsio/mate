@@ -327,6 +327,7 @@ describe("a call over OpenAI's line", () => {
     expect(windows[0]!.stopped).toBe(true);
     expect(peers[1]!.eyes[0]!.sender.track).toBeNull();
     expect(call.sights().at(-1)).toBe("none");
+    expect(peers[1]!.channel.posted.join("\n")).toContain("okno sdílet nejde");
     await Promise.all([call.engine.end("pressed"), pass(20_000)]);
   });
 });

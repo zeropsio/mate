@@ -1262,6 +1262,25 @@ describe("a call's line", () => {
     expect(next.channel.left().walk).toEqual({ turns: [], shared: true });
   });
 
+  // witness: apps/web/src/zerops/voice/call/callChannel.ts | handOver.tookAt = clock.now(); →
+  it("VCH-WALKTOOK: Remarks an order took along when it came back for them are not told as unsent, nor asked about, once it left", async () => {
+    const line = onTheLine();
+    await line.begins();
+    line.channel.shares(true);
+    line.you("zmenši fotku, to je všechno");
+    await line.pass(100);
+    line.thinks();
+    await line.pass(100);
+    line.you(" a ještě patičku");
+    line.calls("send", { text: "Zmenši fotku." }, "a");
+    await line.pass(1300);
+    line.calls("send", { text: "Zmenši fotku a patičku." }, "b");
+    await line.pass(100);
+    line.you(" a nadpis");
+    expect(line.orders).toEqual(["Zmenši fotku a patičku."]);
+    expect(line.channel.left().walk?.turns.map(({ text }) => text)).toEqual([" a nadpis"]);
+  });
+
   // witness: apps/web/src/zerops/voice/call/callChannel.ts | leavesNow === null ? walk : walkedSince(leavesFrom) → walk
   it("VCH-WALKLEAVES: Remarks in an order on its way as the line falls are not told as unsent; what was said after it is", async () => {
     const line = onTheLine({
