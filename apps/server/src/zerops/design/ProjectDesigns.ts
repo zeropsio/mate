@@ -2268,17 +2268,9 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         ...[...record.mine, ...record.theirs].map((one) => one.step),
         ...earlier,
       ];
-      // What the same write put down before it (a deletion taken back) stands for it already.
-      const before = earlier.filter((one) => one.file === step.file);
-      const ids =
-        before.length === 0
-          ? idMapOf(record.folder[step.file]?.ids ?? [])
-          : (fileNow(
-              step.file,
-              yield* idTextOf(step.file, record.project[step.file]),
-              known.filter((one) => one.file === step.file),
-            ).file?.ids ?? idMapOf(record.folder[step.file]?.ids ?? []));
-      return undoneAgain(step, known, ids);
+      // Judged on the fold of all it knows, the same write's steps before it among them, never on
+      // what the folder was last given: a step taken but not put down yet stands in one, not the other.
+      return undoneAgain(step, known, yield* idTextOf(step.file, record.project[step.file]));
     });
 
   /** By design and seat, what the saves below one commit say they hold of that seat's steps. */

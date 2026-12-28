@@ -439,6 +439,38 @@ describe("a design's steps and saves, as ops on element ids", () => {
     );
   });
 
+  // witness: apps/server/src/zerops/design/designSteps.ts |   const ids = fileNow(step.file, page, all).file?.ids ?? new Map<number, Id>(); →   const ids = page?.ids ?? new Map<number, Id>();
+  it("DG-UNDOFOLD: Ana's undo of her resize of a button is judged on all her Mate knows of the page, as it folds: her other tab's deletion of the button, taken but not yet put down in the folder, has taken it away, so her undo is kept as sent and she is told; breaks: the folder, last given the page with the button, says it stands, and her undo is taken as done without a word while the button is gone", () => {
+    const text = `<!doctype html>\n<html>\n<body>\n  <x-button class="w-20">Go</x-button>\n  <p>Open</p>\n</body>\n</html>\n`;
+    const ids = idsOf(text, K1);
+    const [button] = [...ids.values()];
+    const at = (seat: string, clock: number, ops: OpStep["ops"]): OpStep => ({
+      seat,
+      clock,
+      file: HOME,
+      ops,
+    });
+    const resized = at("juno.a", 46, [
+      { op: "class", id: button!, name: "w-40", to: true, from: false },
+    ]);
+    const deleted = at("juno.b", 63, [
+      {
+        op: "delete",
+        id: button!,
+        was: '<x-button class="w-20 w-40">Go</x-button>',
+        ids: [button!],
+        parent: "body",
+        after: null,
+      },
+    ]);
+    const undo = at("juno.a", 70, [{ op: "undo", of: { seat: "juno.a", clock: 46 } }]);
+    const again = undoneAgain(undo, [resized, deleted], { text, ids });
+    assert.deepStrictEqual(
+      [again.told.length, again.step.ops],
+      [1, [{ op: "undo", of: { seat: "juno.a", clock: 46 } }]],
+    );
+  });
+
   // witness: apps/server/src/zerops/design/designSteps.ts |     standing.has(one.op.id); →     true;
   it("DG-NOTYETHERE: Her undo of her typing in a box another's step made, taken before her Mate has heard that step, says nothing and is kept as sent, to take her typing back when the box comes; a box somebody deleted after her typing is still told as no longer there; breaks: she reads that something was changed after an undo that stood everywhere, because she typed into a colleague's new box seen over the room before her Mate had it", () => {
     const text = page("one");
@@ -456,7 +488,7 @@ describe("a design's steps and saves, as ops on element ids", () => {
       file: HOME,
       ops: [{ op: "undo", of: { seat: "hull.f", clock: 139 } }],
     };
-    const notYet = undoneAgain(undo, [typed], ids);
+    const notYet = undoneAgain(undo, [typed], { text, ids });
     const gone = undoneAgain(
       undo,
       [
@@ -477,7 +509,7 @@ describe("a design's steps and saves, as ops on element ids", () => {
           ],
         },
       ],
-      ids,
+      { text, ids },
     );
     assert.deepStrictEqual(
       [notYet.told.length, notYet.step.ops.length, gone.told.length],
@@ -1112,7 +1144,7 @@ describe("a design's steps and saves, as ops on element ids", () => {
     const shown = (steps: ReadonlyArray<OpStep>) => fileNow(HOME, { text, ids }, steps).file!.text;
     // As the Mate makes it again: on every step it knows, and the page's ids as it shows them.
     const again = (step: OpStep, known: ReadonlyArray<OpStep>) =>
-      undoneAgain(step, known, fileNow(HOME, { text, ids }, known).file!.ids).step;
+      undoneAgain(step, known, { text, ids }).step;
     const xs = (t: string) => [...t.matchAll(/data-x="(\d+)"/gu)].map((m) => m[1]).join(",");
     // Ana aligns three: one Cmd+Z, Shift+Cmd+Z, Cmd+Z again.
     const aligned = [
@@ -2302,7 +2334,7 @@ describe("a design's steps and saves, as ops on element ids", () => {
         of.map((one) => ({ op: "undo" as const, of: { seat, clock: one } })),
       );
     const again = (step: OpStep, known: ReadonlyArray<OpStep>) =>
-      undoneAgain(step, known, fileNow(HOME, { text, ids }, known).file!.ids).step;
+      undoneAgain(step, known, { text, ids }).step;
     const order = (steps: ReadonlyArray<OpStep>) =>
       [...fileNow(HOME, { text, ids }, steps).file!.text.matchAll(/<(h1|div)[^>]*>([^<]*)</gu)]
         .map((m) => m[2])
@@ -2333,11 +2365,10 @@ describe("a design's steps and saves, as ops on element ids", () => {
     const inside = at("mira.b", 43, [
       { op: "attr", id: card, name: "data-x", to: "1", from: null },
     ]);
-    const both = undoneAgain(
-      undo("juno.a", 44, 40, 41),
-      [put, moved, deleted, inside],
-      fileNow(HOME, { text, ids }, [put, moved, deleted, inside]).file!.ids,
-    );
+    const both = undoneAgain(undo("juno.a", 44, 40, 41), [put, moved, deleted, inside], {
+      text,
+      ids,
+    });
     assert.deepStrictEqual(both.step.ops, [{ op: "undo", of: { seat: "juno.a", clock: 41 } }]);
     assert.strictEqual(both.told.length, 2);
   });
@@ -2355,8 +2386,8 @@ describe("a design's steps and saves, as ops on element ids", () => {
       file: HOME,
       ops: [{ op: "undo" as const, of: { seat: "juno.t2", clock: 1 } }],
     };
-    const unheld = undoneAgain(back, [], new Map());
-    const held = undoneAgain(back, [drop], new Map());
+    const unheld = undoneAgain(back, [], null);
+    const held = undoneAgain(back, [drop], null);
     assert.deepStrictEqual(
       [unheld.step.ops, unheld.told, held.step.ops.length, held.told],
       [[], [{ op: back.ops[0] }], 1, []],
@@ -2773,10 +2804,9 @@ describe("a design's steps and saves, as ops on element ids", () => {
       file,
       ops: [{ op: "undo", of: { seat: "mira.ben", clock: 301 } }],
     };
-    const ids = (steps: ReadonlyArray<OpStep>) => fileNow(file, null, steps).file?.ids ?? new Map();
     // Taken where the drawing was heard before, where it was not yet, and where its own undo was too.
     const takes = [[made, drawn], [made], [made, drawn, backed]].map(
-      (known) => undoneAgain(sent, known, ids(known)).step,
+      (known) => undoneAgain(sent, known, null).step,
     );
     for (const undo of takes) {
       const page = fileNow(file, null, [made, drawn, undo]).file;

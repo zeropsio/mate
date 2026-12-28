@@ -2609,12 +2609,14 @@ export function drawnOn(
 export const undoneAgain = (
   step: OpStep,
   known: ReadonlyArray<OpStep>,
-  ids: IdMap,
+  /** The project's page the known steps are laid on: what stands is their fold, one source. */
+  page: IdText | null,
 ): { readonly step: OpStep; readonly told: ReadonlyArray<{ readonly op: Op }> } => {
   if (!step.ops.some((op) => op.op === "undo")) return { step, told: [] };
   const all = known.filter(
     (one) => one.file === step.file && stepFileKey(one) !== stepFileKey(step),
   );
+  const ids = fileNow(step.file, page, all).file?.ids ?? new Map<number, Id>();
   const told: Array<{ readonly op: Op }> = [];
   const ops: Array<Op> = [];
   // A thing that does not stand here and that no step known here took away has not come here
