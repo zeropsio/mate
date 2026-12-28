@@ -213,7 +213,7 @@ it("PPL-BACKSTANDS: A note that Ana deleted things I changed stays while some of
   expect(store.getState().offers).toEqual([]);
 });
 
-// witness: apps/web/src/components/zerops/designs/designSession.ts |         if (standsAgain(offer, get().files) || !bringsBack(offer, get().files)) return; →         if (standsAgain(offer, get().files)) return;
+// witness: apps/web/src/components/zerops/designs/designSession.ts |         if (standsAgain(offer, files) || !bringsBack(offer, files)) return; →         if (standsAgain(offer, files)) return;
 it("PPL-BACKLATELOOK: My change offered back when the page holds it again already (what set it otherwise was taken back before the offer came) is never shown, and an offer still shown goes once the page holds it; breaks: Ben is offered his nudge back though Ana's spread over it was taken back and his value stands (all 116 #u1a)", () => {
   const [mine, theirs] = [page("Mine", "RSVP"), page("Theirs", "RSVP")];
   const offer = {
@@ -232,7 +232,7 @@ it("PPL-BACKLATELOOK: My change offered back when the page holds it again alread
   expect(shown.getState().offers).toEqual([]);
 });
 
-// witness: apps/web/src/components/zerops/designs/designSession.ts |         if (standsAgain(offer, get().files) || !bringsBack(offer, get().files)) return; →         if (false) return;
+// witness: apps/web/src/components/zerops/designs/designSession.ts |         if (standsAgain(offer, files) || !bringsBack(offer, files)) return; →         if (false) return;
 it("PPL-BACKLATE: A note that Ana deleted things I changed, told when she had already brought them back, is never shown; breaks: I am offered to bring back what stands on the page, and the press puts a second one in", () => {
   const store = createDesignSession(named([HEADING, BOX, CARD]));
   store.getState().sync(named([HEADING, BOX, CARD]));

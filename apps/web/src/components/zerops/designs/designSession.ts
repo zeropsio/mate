@@ -705,6 +705,12 @@ export interface DesignSessionState {
   readonly sizing: { readonly screen: string; readonly height: number } | null;
   /** The element whose words are being typed in place. */
   readonly editingText: EditingText | null;
+  /**
+   * A page somebody else took away (a deletion, an undo, an agent, a merge) from under the field
+   * the person writes in: it stands on in her window, field and all, until she leaves the field;
+   * then it goes, and what she wrote is offered back (`show`, `TextEditor`).
+   */
+  readonly pageHeld: string | null;
   /** The person's changes that did not stand, each until they bring it back or let it go. */
   readonly offers: ReadonlyArray<BringBackOffer>;
   /** A field on the stage holds the person's keys (a note, the inspector): the view stays put. */
@@ -1602,6 +1608,34 @@ const samePage = (a: DesignText, b: DesignText): boolean =>
         b.ids !== undefined &&
         a.ids.length === b.ids.length &&
         a.ids.every((id, at) => b.ids![at] === id))));
+
+/**
+ * The design's places with a page held under an open field (`pageHeld`) where it stood: its place,
+ * its row and its canvas page as the design had them, so it stands still while she writes.
+ */
+const heldIn = (
+  manifest: DesignManifest,
+  was: DesignManifest,
+  held: string | null,
+): DesignManifest => {
+  if (held === null) return manifest;
+  const place = was.places[held];
+  const row = was.rows[held];
+  const group = was.pages.find((one) => one.screens.includes(held));
+  return {
+    ...manifest,
+    ...(place === undefined ? {} : { places: { ...manifest.places, [held]: place } }),
+    ...(row === undefined ? {} : { rows: { ...manifest.rows, [held]: row } }),
+    pages:
+      group === undefined || manifest.pages.some((one) => one.screens.includes(held))
+        ? manifest.pages
+        : manifest.pages.some((one) => one.name === group.name)
+          ? manifest.pages.map((one) =>
+              one.name === group.name ? { ...one, screens: [...one.screens, held] } : one,
+            )
+          : [...manifest.pages, { ...group, screens: [held] }],
+  };
+};
 
 /**
  * `whole`: its first view, and the view that follows it, hold every screen however small.
@@ -2997,16 +3031,33 @@ export function createDesignSession(
     };
 
     const show = (
-      files: ReadonlyMap<string, DesignText>,
+      told: ReadonlyMap<string, DesignText>,
       extra: Partial<DesignSessionState> = {},
       /** What changed is the person's own step: a line it takes away is theirs to know of. */
       own = false,
     ) => {
-      for (const file of files.keys()) everNamed.add(file);
+      for (const file of told.keys()) everNamed.add(file);
       const before = get();
-      const typing = followTyping(files, own);
-      const offers = stillOffered(files);
-      const manifestNow = readManifest(files.get("design.json")?.text ?? null);
+      const typing = followTyping(told, own);
+      // The page under her open field taken away by somebody else stands on as it was, until she
+      // leaves the field (`pageHeld`).
+      const field = typing.editingText;
+      const kept = field === null ? undefined : before.files.get(field.screen);
+      const pageHeld =
+        field !== null &&
+        field.gone === "theirs" &&
+        kept !== undefined &&
+        (!told.has(field.screen) ||
+          (before.pageHeld === field.screen && told.get(field.screen) === kept))
+          ? field.screen
+          : null;
+      const files = pageHeld === null ? told : new Map(told).set(pageHeld, kept!);
+      const offers = stillOffered(told);
+      const manifestNow = heldIn(
+        readManifest(files.get("design.json")?.text ?? null),
+        before.manifest,
+        pageHeld,
+      );
       const pages = manifestNow.pages;
       const page = extra.page !== undefined ? extra.page : before.page;
       const screens = [
@@ -3123,6 +3174,7 @@ export function createDesignSession(
         selection,
         looks,
         hover,
+        pageHeld,
       });
     };
 
@@ -3851,6 +3903,7 @@ export function createDesignSession(
       pulled: new Map(),
       sizing: null,
       editingText: null,
+      pageHeld: null,
       offers: [],
       keysHeld: false,
       writeNote: null,
@@ -4394,6 +4447,8 @@ export function createDesignSession(
             editing === null ? null : { ...editing, id, ...(joins ? { made: true } : {}) },
           ...(joins ? { undo: [...undo.slice(0, -1), { ...last, typing: id }] } : {}),
         });
+        // The page held under the field she leaves goes now, before what she wrote is offered.
+        if (get().pageHeld !== null) show(fold().files);
         if (left !== null && left.screen !== editing?.screen) hugWords(left.screen);
       },
       // The offer says it all: what a line said of it a moment ago goes, and an older offer of the
@@ -4401,7 +4456,11 @@ export function createDesignSession(
       offerBack: (offer) => {
         // What it tells was deleted stands again already, or the page holds what it brings back
         // (what took it was taken back before the offer came): it would go the moment it came.
-        if (standsAgain(offer, get().files) || !bringsBack(offer, get().files)) return;
+        // Asked of the pages as they stand, not of one held under a field (`pageHeld`).
+        const { files: shown, pageHeld } = get();
+        const files = new Map(shown);
+        if (pageHeld !== null) files.delete(pageHeld);
+        if (standsAgain(offer, files) || !bringsBack(offer, files)) return;
         // One line per file: the newest holds all the person's recent work in it (`ownWork`).
         const others = get().offers.filter(({ change }) => change.file !== offer.change.file);
         offerMade.set(++givenId, madeOf(offer));

@@ -291,7 +291,9 @@ function keepWords(
   // The page itself gone: theirs is no page at all, so a press brings hers back whole, beside
   // another page that took its name meanwhile.
   const pageGone =
-    now === undefined || (laid.made !== undefined && !session.sameMakeNow(screen, laid.made));
+    now === undefined ||
+    session.pageHeld === screen ||
+    (laid.made !== undefined && !session.sameMakeNow(screen, laid.made));
   session.offerBack({
     who,
     what: words,
@@ -655,7 +657,7 @@ function Field({ editing }: { readonly editing: EditingText }) {
       return;
     }
     const who = changedBy(session, screen) ?? "Someone";
-    const what = session.files.has(screen) ? "line" : "page";
+    const what = session.files.has(screen) && session.pageHeld !== screen ? "line" : "page";
     session.say(`${who} deleted this ${what}. What you write is kept.`);
   }, [gone, screen, store]);
 
