@@ -89,7 +89,7 @@ import { pagesUsing } from "./system/variables.logic";
 import { keptViewOpens, READ_ZOOM, viewCause, viewMove, type ViewOwner } from "./canvas/viewOwner";
 import { innerEdits } from "./canvas/instanceSets";
 import { looseFollow } from "./canvas/loosePages";
-import { cardsToOpen, viewToSee } from "./canvas/undoSight";
+import { choiceOnCanvas, viewToSee } from "./canvas/undoSight";
 import { lastMeasured, measuredFor } from "./pageHeights";
 import { screenNameIn } from "./screenName";
 import type {
@@ -3420,9 +3420,15 @@ export function createDesignSession(
             : chosen.kind === "nodes"
               ? [chosen.screen, ...(chosen.also ?? []).map((one) => one.screen)]
               : [];
-        // A card it chooses in opens as Go to component opens it: its Close comes back here.
-        for (const card of cardsToOpen(where, get().openParts)) get().openPart(card);
-        set({ selection: chosen });
+        // Its place comes onto the canvas: the canvas page it is on is shown, a card it is in opens
+        // as Go to component opens it (its Close comes back here); on none, nothing is chosen.
+        const place = choiceOnCanvas(where, {
+          screens: get().screens,
+          pages: get().manifest.pages,
+        });
+        if (place?.page != null) get().setPage(place.page);
+        for (const card of place?.cards ?? []) get().openPart(card);
+        set({ selection: place === null ? NOTHING_SELECTED : chosen });
       }
       // What it brings back or takes away again is said to the others at once, as any change of the
       // hand is.

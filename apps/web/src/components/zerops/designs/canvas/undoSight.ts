@@ -1,6 +1,6 @@
 /** What an edit or an undo changed is seen: the view that brings it in sight, moved no further than it must. */
-import { designFileKind } from "@t3tools/shared/design/format";
-import type { Box } from "@t3tools/shared/design/model";
+import { designFileKind, screensOnPage } from "@t3tools/shared/design/format";
+import type { Box, DesignPage } from "@t3tools/shared/design/model";
 
 export interface ViewRoom {
   readonly left: number;
@@ -39,13 +39,35 @@ export function viewToSee(view: SeenView, room: ViewRoom, box: Box): SeenView | 
   };
 }
 
+/** What the canvas draws now: the screens of the page shown, beside every open card. */
+export interface CanvasNow {
+  readonly screens: ReadonlyArray<string>;
+  readonly pages: ReadonlyArray<DesignPage>;
+}
+
 /**
- * The components' cards an undo or a redo opens, of the files what it chooses again stands in: a
- * choice in a card that is not on the canvas could be changed unseen by the next key.
+ * Where what an undo or a redo chooses again stands, brought onto the canvas: the canvas page to
+ * show (null: the one shown) and the components' cards to open, of the files the choice stands in.
+ * Null where it stands on no canvas page or on two: it chooses nothing. A choice off the canvas
+ * would be changed unseen by the next key.
  */
-export function cardsToOpen(
+export function choiceOnCanvas(
   files: ReadonlyArray<string>,
-  openParts: ReadonlyArray<string>,
-): ReadonlyArray<string> {
-  return files.filter((file) => designFileKind(file) === "part" && !openParts.includes(file));
+  canvas: CanvasNow,
+): { readonly page: string | null; readonly cards: ReadonlyArray<string> } | null {
+  const cards: Array<string> = [];
+  const pages = new Set<string>();
+  for (const file of files) {
+    if (canvas.screens.includes(file)) continue;
+    if (designFileKind(file) === "part") cards.push(file);
+    else {
+      const page = canvas.pages.find(
+        (each) => screensOnPage([file], canvas.pages, each.name).length > 0,
+      );
+      if (page === undefined) return null;
+      pages.add(page.name);
+    }
+  }
+  if (pages.size > 1) return null;
+  return { page: [...pages][0] ?? null, cards };
 }
