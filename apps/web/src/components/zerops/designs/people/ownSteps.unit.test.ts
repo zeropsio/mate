@@ -653,6 +653,47 @@ it("PPL-AWAYMAKE: Ana recolours a line, her link is lost, and meanwhile Ben dele
   expect(taken.flatMap(({ met }) => met).filter((one) => one.of === "all")).toEqual([]);
 });
 
+// witness: apps/web/src/components/zerops/designs/designSession.ts |         for (const step of others) if (passed(step) || named(step)) heardKnownNow(step); →         for (const step of others) if (passed(step)) heardKnownNow(step);
+it("PPL-NOTEXT: Ben copies a page and takes the copy back while his link is lost; Ana's canvas hears the copy over the room and loses the word of its undo; her Mate takes both together and shows no copy, naming its steps in design.json, and her canvas shows no copy either; breaks: the copy stands on her canvas for good, a page nobody else has", async () => {
+  const mates = designMates({ [HOME]: PAGE, "design.json": "{}" }, ["juno", "mira"], {
+    later: (then) => void Promise.resolve().then(then),
+    lateMs: () => 1,
+    twice: () => false,
+  });
+  const juno = mates.get("juno")!;
+  const ana = canvas(juno).store;
+  const ben = canvas(mates.get("mira")!);
+  ana.getState().seatsHere(new Set(["ben"]));
+  // The room carries his first word and loses the second.
+  let words = 0;
+  ben.store.getState().tellSteps((steps) => {
+    words += 1;
+    if (words === 1) ana.getState().hearSteps(steps, "ben");
+  });
+  ben.link(true);
+  const copy = "page-copy.html";
+  const place = JSON.stringify({ places: { [copy]: { x: 2000, y: 0 } } });
+  ben.store.getState().changeDesign({
+    files: [
+      { file: copy, apply: (text) => (text === null ? PAGE : undefined), refused: "x" },
+      { file: "design.json", apply: () => `${place}\n`, refused: "x" },
+    ],
+  });
+  expect(ana.getState().files.has(copy)).toBe(true);
+  ben.store.getState().undoChange();
+  ben.link(false);
+  await answered(ben.store);
+  await new Promise<void>((done) => {
+    const look = () =>
+      (juno.files().get("design.json")?.holds ?? []).length > 0 &&
+      !juno.files().has(copy) &&
+      done();
+    juno.listen(look);
+    look();
+  });
+  expect(ana.getState().files.has(copy)).toBe(false);
+});
+
 // witness: apps/web/src/components/zerops/designs/ownSteps.ts |           (other.seat === step.seat →           (other.seat !== step.seat
 it("PPL-WORKEDON: Ben draws a box, Ana recolours it, and Ben takes his drawing back before either Mate answers: the box stands on both canvases with her colour, as every Mate keeps a thing somebody worked on since, and her undo of her colour is taken, the box going with it; breaks: both canvases drop the box with his undo and her undo is refused, the box being no longer there", () => {
   const mates = designMates({ [HOME]: PAGE }, ["juno", "mira"], {

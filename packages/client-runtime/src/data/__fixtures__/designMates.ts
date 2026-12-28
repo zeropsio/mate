@@ -5,7 +5,7 @@
  * Mates late, sometimes twice, in any order (SAVES-OPS.md §6b).
  */
 import type { DesignFileEdit } from "@t3tools/contracts";
-import { designFileKind } from "@t3tools/shared/design/format";
+import { designFileKind, MANIFEST_FILE } from "@t3tools/shared/design/format";
 import type { DesignText } from "@t3tools/shared/design/model";
 import { holdsSaid } from "@t3tools/shared/design/holds";
 import {
@@ -85,23 +85,30 @@ export function designMates(
     const names = new Set([...project.keys(), ...steps.map(({ file }) => file)]);
     const before = shown.get(seat) ?? new Map<string, DesignText>();
     const next = new Map<string, DesignText>();
-    for (const file of names) {
-      const own = steps.filter((step) => step.file === file);
-      const done = fileNow(file, project.get(file) ?? null, own).file;
-      if (done === null) continue;
+    const done = new Map(
+      [...names].map((file) => {
+        const own = steps.filter((step) => step.file === file);
+        return [file, fileNow(file, project.get(file) ?? null, own).file] as const;
+      }),
+    );
+    // Steps of a file with no text are named with design.json, as every Mate names them.
+    const named = (file: string) => (step: OpStep) =>
+      step.file === file || (file === MANIFEST_FILE && (done.get(step.file) ?? null) === null);
+    for (const [file, text] of done) {
+      if (text === null) continue;
       const was = before.get(file);
       // The steps the text folds, and those of the file it let go, said beside it as a Mate says them.
-      const gone = [...(letGo.get(seat)?.values() ?? [])].filter((step) => step.file === file);
-      const holds = holdsSaid(own, new Map(), [], gone);
+      const gone = [...(letGo.get(seat)?.values() ?? [])].filter(named(file));
+      const holds = holdsSaid(steps.filter(named(file)), new Map(), [], gone);
       next.set(
         file,
-        was?.text === done.text && JSON.stringify(was.holds) === JSON.stringify(holds)
+        was?.text === text.text && JSON.stringify(was.holds) === JSON.stringify(holds)
           ? was
           : {
               file,
               revision: `ops${String(++revision)}`,
-              text: done.text,
-              ids: [...done.ids.values()],
+              text: text.text,
+              ids: [...text.ids.values()],
               holds,
             },
       );

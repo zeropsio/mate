@@ -2304,7 +2304,12 @@ export function createDesignSession(
               own.ops.some((op) => op.op === "drop") &&
               (own.clock > step.clock || (own.clock === step.clock && own.seat > step.seat)),
           );
-        for (const step of others) if (passed(step)) heardKnownNow(step);
+        // The Mate names the steps of a file it shows no text of with design.json, the index.
+        const index = confirmed.get(MANIFEST_FILE)?.holds;
+        const named = (step: OpStep) =>
+          index !== undefined &&
+          (holdsStep(index, step.seat, step.clock) || letGoStep(index, step.seat, step.clock));
+        for (const step of others) if (passed(step) || named(step)) heardKnownNow(step);
         if (others.every(knownToMate)) return stepsToFold(file, all, kept);
         return stepsToFold(file, [...taken, ...others, ...all], kept);
       }
