@@ -35,6 +35,8 @@ const PROJECT_SOCKET_PING_EVERY = Duration.seconds(15);
 const PROJECT_SOCKET_PONG_DEADLINE = Duration.seconds(8);
 /** The longest a socket may take to greet before it counts as failed. */
 const PROJECT_SOCKET_GREETING_BUDGET = Duration.seconds(15);
+/** Retry after ten minutes because Zerops may accept the same key again. */
+const PROJECT_SOCKET_REFUSAL_WAIT = Duration.minutes(10);
 /** The waits before each reconnect in a row; the last repeats. */
 const PROJECT_SOCKET_RECONNECT_DELAYS: ReadonlyArray<Duration.Duration> = [
   Duration.seconds(1),
@@ -157,14 +159,17 @@ export const processEvents = (input: {
       const post = (op: string, path: string, body: (token: string) => unknown) =>
         requestWithMateKey(input.mateKey, (token) =>
           zeropsPost({ url: `${base}${path}`, token, body: body(token), op, writes: false }),
-        ).pipe(Effect.map(({ response }) => response));
+        );
 
-      /** One connection, until it closes: whether it got as far as its subscriptions. */
+      /** A refused login returns the key it used. Otherwise report whether the socket subscribed. */
       const connection = Effect.gen(function* () {
         const clientId = yield* input.organisation;
         if (clientId === undefined) return false;
         const op = "the websocket login";
-        const login = yield* post(op, "/web-socket/login", (token) => ({ token }));
+        const { response: login, token } = yield* post(op, "/web-socket/login", (key) => ({
+          token: key,
+        }));
+        if (login?.status === 401 || login?.status === 403) return { refused: token };
         if (login?.status !== 200) return false;
         const webSocketToken = recordOf(yield* readJson(login, { op }))?.["webSocketToken"];
         if (typeof webSocketToken !== "string" || webSocketToken.length === 0) return false;
@@ -211,7 +216,7 @@ export const processEvents = (input: {
         const subscription = processSubscription({ clientId, receiverId: receiver });
         if (
           (yield* post("the process subscription", subscription.path, () => subscription.body))
-            ?.status !== 200
+            .response?.status !== 200
         )
           return false;
         yield* Effect.logInfo("zerops project feed: subscribed");
@@ -254,11 +259,25 @@ export const processEvents = (input: {
         Effect.catchTags({ ZeropsApiUnavailableError: () => Effect.succeed(false) }),
       );
 
+      const waitForKeyChange = (refused: string | undefined) =>
+        Effect.gen(function* () {
+          for (;;) {
+            const mark = yield* input.mateKey.revision;
+            if ((yield* input.mateKey.read) !== refused) return;
+            yield* input.mateKey.changedSince(mark);
+          }
+        }).pipe(Effect.timeoutOption(PROJECT_SOCKET_REFUSAL_WAIT));
+
       yield* Effect.forkScoped(
         Effect.gen(function* () {
           let inARow = 0;
           for (;;) {
-            if (yield* connection) inARow = 0;
+            const result = yield* connection;
+            if (typeof result === "object") {
+              yield* waitForKeyChange(result.refused);
+              continue;
+            }
+            if (result) inARow = 0;
             const delays = PROJECT_SOCKET_RECONNECT_DELAYS;
             yield* Effect.sleep(delays[Math.min(inARow, delays.length - 1)]!);
             inARow += 1;
