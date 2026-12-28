@@ -229,6 +229,11 @@ export interface DesignWritersInput {
   readonly path: string;
   /** The Mate's workspace: what an absolute path in a call is read against. */
   readonly root: string | null;
+  /**
+   * The Mate says a call of this conversation writes in the design now (`DesignSummary.writing`),
+   * from its first letters, before the call itself names anything: its turn's writer is here.
+   */
+  readonly writesNow?: boolean;
 }
 
 /** One writer of a conversation at work in the design, not named yet. */
@@ -271,6 +276,7 @@ export function designWriters({
   items: all,
   path,
   root,
+  writesNow = false,
 }: DesignWritersInput): ReadonlyArray<DesignWriter> {
   const live = row.activeRunId !== null;
   const runs = runsAtWork(row.activeRunId, all);
@@ -373,12 +379,15 @@ export function designWriters({
   for (const [writer, { item, screen, own, look, reading }] of last) {
     const helper = writer === "" ? null : subagentOf(writer);
     const run = writer === "" ? row.activeRunId : (helperRun.get(writer) ?? null);
-    const here = handIsIn(path, {
-      wrote: wrote.get(writer) ?? NONE,
-      task: helper?.words ?? null,
-      turnWrote: run === null ? NONE : (runWrote.get(run) ?? NONE),
-      pointed: run === null ? null : (pointed.get(run) ?? null),
-    });
+    const writesHere = writesNow && writer === "";
+    const here =
+      writesHere ||
+      handIsIn(path, {
+        wrote: wrote.get(writer) ?? NONE,
+        task: helper?.words ?? null,
+        turnWrote: run === null ? NONE : (runWrote.get(run) ?? NONE),
+        pointed: run === null ? null : (pointed.get(run) ?? null),
+      });
     if (!here) continue;
     writers.push({
       writer,
@@ -387,7 +396,7 @@ export function designWriters({
       looking: look,
       reading,
       copy: !own,
-      writing: item !== null && item.state === "running" && !look,
+      writing: writesHere || (item !== null && item.state === "running" && !look),
       ...(running.has(writer) ? { step: running.get(writer)! } : {}),
       // Its run waits on them after its turn, or a subagent it started works now: the
       // subagents draw, not it.

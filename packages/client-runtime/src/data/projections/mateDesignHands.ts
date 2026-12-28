@@ -30,6 +30,7 @@ import { sentWordsKey } from "../operations/receipts.ts";
 import { sameValue } from "./equal.ts";
 import { hqMateIdentities } from "./hqMateIdentity.ts";
 import { hqMateOverview } from "./hqMates.ts";
+import { mateFeed } from "./mateFeeds.ts";
 
 /** Someone working on a screen now, in the shape the canvas draws (`DesignHand`). */
 export interface MateDesignHand {
@@ -113,6 +114,16 @@ export const mateDesignHands: Projection<MateDesignHandsKey, ReadonlyArray<MateD
     const crewmates = overview?.crew?.status === "applied" ? overview.crew.crewmates : [];
     const mateFace = mate?.tint ?? recordedMateFace(undefined).tint;
     const hands: Array<MateDesignHand> = [];
+    // The conversations the Mate says write in it now, from their call's first letters.
+    const listed = read.derived(mateFeed("mateDesigns"), {
+      family: "mateDesigns",
+      environmentId,
+      input: {},
+    });
+    const writingNow =
+      listed.state === "known"
+        ? (listed.value.designs.find((design) => design.path === path)?.writing ?? [])
+        : [];
     for (const rowId of read.index("engineRowsOf", engineRowsKey(environmentId))) {
       const row = read.fact("mateEngineRow", rowId);
       if (row.kind !== "known") continue;
@@ -124,7 +135,13 @@ export const mateDesignHands: Projection<MateDesignHandsKey, ReadonlyArray<MateD
         const item = read.fact("mateEngineItem", itemId);
         if (item.kind === "known") items.push(item.value);
       }
-      const writers = designWriters({ row: row.value, items, path, root });
+      const writers = designWriters({
+        row: row.value,
+        items,
+        path,
+        root,
+        writesNow: writingNow.includes(row.value.conversationId),
+      });
       if (writers.length === 0) continue;
       const drew = turnDrew(read, environmentId, runsAtWork(row.value.activeRunId, items), path);
       const profile = row.value.agent?.profile;

@@ -6,7 +6,7 @@ import { emptyAccount, type AccountState } from "../model.ts";
 import { reduceAccount, type AccountInput, type Row } from "../reducer.ts";
 import { readsOfState } from "../store.ts";
 import { recordedMateFace } from "../../zerops/mateTints.ts";
-import { designScreenInCopy, designScreenOf } from "../../zerops/designHands.ts";
+import { designScreenInCopy, designScreenOf, designWriters } from "../../zerops/designHands.ts";
 import { mateDesignHands } from "./mateDesignHands.ts";
 
 const ENV = "env-ada";
@@ -148,7 +148,7 @@ it("PJ-DESIGNSUBAGENT: A subagent's open call shows as a hand of its own on the 
   expect(new Set([mate, ...hands.map((hand) => hand.face)]).size).toBe(3);
 });
 
-// witness: packages/client-runtime/src/zerops/designHands.ts | writing: item !== null && item.state === "running" && !look, → writing: item !== null && item.state === "running",
+// witness: packages/client-runtime/src/zerops/designHands.ts | writing: writesHere || (item !== null && item.state === "running" && !look), → writing: writesHere || (item !== null && item.state === "running"),
 it("PJ-DESIGNSHELL: A shell command naming a screen's file puts its writer's hand there, writing while it runs; a look at a screen's address puts it there looking, not writing; a running turn that named no screen yet is its Mate's hand with no screen where its message pointed at the design", () => {
   const command = (runId: string, ordinal: number, words: string, helperId?: string): Row =>
     itemRow(
@@ -372,4 +372,19 @@ it("PJ-DESIGNSTAYS: A turn that wrote in a design stays at work in it until the 
   expect(names(fern)).toEqual(["Your Mate"]);
   expect(names(cove)).toEqual(["Your Mate"]);
   expect(names(polaris)).toEqual([]);
+});
+
+// witness: packages/client-runtime/src/zerops/designHands.ts | const writesHere = writesNow && writer === ""; → const writesHere = false;
+it("PJ-DESIGNWRITESNOW: A running turn whose call the Mate says writes in the design now is its hand there, writing, before any of its calls names a file of it; without that word a turn that named nothing there has no hand on it; breaks: the agent writes a new design's first page for 20 s and its canvas shows nobody at work", () => {
+  const row = engineRow(ENV, "mine", {
+    activeRunId: RunId.make("mine/r/1"),
+    state: { kind: "working", since: 0, waitsOnHelpers: false },
+  });
+  const path = "app-designs/design/old-pier";
+  expect(designWriters({ row, items: [], path, root: "/var/www" })).toEqual([]);
+  expect(
+    designWriters({ row, items: [], path, root: "/var/www", writesNow: true }).map(
+      ({ writer, screen, writing }) => ({ writer, screen, writing }),
+    ),
+  ).toEqual([{ writer: "", screen: null, writing: true }]);
 });
