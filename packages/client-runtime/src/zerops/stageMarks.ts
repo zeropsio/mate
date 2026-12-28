@@ -28,6 +28,8 @@ export type ChangeStageState = Exclude<BuildState, { readonly kind: "stopped" }>
   readonly job: HqJob;
 };
 
+const SKIPPED_AFTER_FAILURE = "its deploy failed; Run again to retry";
+
 const stagePriority = { live: 0, waiting: 1, building: 2, failed: 3 } as const;
 
 function stageJobState(
@@ -56,6 +58,13 @@ function stageJobState(
     case "refused":
       return { kind: "failed", step, reason: job.reason, job };
     case "skipped":
+      // HQ's older words carry the time in UTC; the surfaces that say when read `failedAt`.
+      return {
+        kind: "failed",
+        step: { part },
+        reason: job.failedAt === undefined ? job.reason : SKIPPED_AFTER_FAILURE,
+        job,
+      };
     case "unresolved":
       return { kind: "failed", step: { part }, reason: job.reason, job };
   }

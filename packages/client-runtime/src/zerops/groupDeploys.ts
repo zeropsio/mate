@@ -29,7 +29,7 @@ import { ProjectId } from "@t3tools/contracts";
 import type { HqEnvironmentIdentity } from "@t3tools/shared/hqEnvironment";
 import type { EnvironmentBirth } from "@t3tools/shared/hqDeploys";
 import type { ReleaseRollout, TierStop } from "@t3tools/shared/hqRelease";
-import type { HqStage } from "@t3tools/shared/hqStage";
+import type { HqStage, HqStageSelection } from "@t3tools/shared/hqStage";
 import { RECIPE_REPO } from "@t3tools/shared/recipeRepo";
 import { stageLacksOf, type StageLacks } from "./stageLacks.ts";
 import type { HqGitNavigationEnvironment } from "@t3tools/shared/hqStream";
@@ -40,6 +40,7 @@ import type { ZeropsEnvironmentRole } from "./groups.ts";
 import {
   type CanonicalHqEnvironment,
   type HqJob,
+  type ServiceJobs,
   type UnreadEnvironment,
   jobFailed,
   jobInFlight,
@@ -279,6 +280,25 @@ export function appRecipeOf(files: {
 }
 
 /**
+ * A service's deploys as its Stage selects them now. A job that ended without a version, of a commit
+ * the Stage has left for a chosen one, says nothing of the Stage any more: the deploy the service
+ * runs stands. An unresolved one stays, because a person must still look at it in Zerops. A Stage
+ * nothing chose a commit for (`migrated`) follows main by itself and has left none.
+ */
+function selectedDeploy(
+  deploy: ServiceJobs | undefined,
+  selected: Pick<HqStageSelection, "sha" | "cause"> | undefined,
+): { readonly deploy: ServiceJobs | undefined; readonly left: boolean } {
+  if (deploy === undefined || selected === undefined || selected.cause === "migrated")
+    return { deploy, left: false };
+  const { latest, live } = deploy;
+  if (latest.sha === null || latest.sha === selected.sha) return { deploy, left: false };
+  if (!jobFailed(latest) && latest.state !== "skipped")
+    return { deploy, left: latest.state === "unresolved" };
+  return { deploy: live === null ? undefined : { latest: live, live }, left: true };
+}
+
+/**
  * Every environment HQ records for an application, in the order they were declared, in the shape
  * `environmentRowDisplay` takes: each service the account lists in its project, with what it runs and the
  * deploys HQ records for it by its hostname, then each service HQ records a deploy of that the
@@ -338,7 +358,10 @@ export function canonicalEnvironmentRowInputsOf(input: {
         const appVersionName = serviceId === undefined ? undefined : input.versions.get(serviceId);
         const activeVersionId =
           serviceId === undefined ? undefined : input.activeVersions?.get(serviceId);
-        const deploy = deploys.get(hostname);
+        const { deploy, left } = selectedDeploy(
+          deploys.get(hostname),
+          environment.stage?.selection.find(({ repo }) => repo === repository),
+        );
         return {
           hostname,
           ...(repository === undefined ? {} : { repository }),
@@ -346,6 +369,7 @@ export function canonicalEnvironmentRowInputsOf(input: {
           ...(serviceId === undefined ? {} : { serviceId }),
           ...(activeVersionId === undefined ? {} : { activeVersionId }),
           ...(deploy === undefined ? {} : { deploy }),
+          ...(left ? { left } : {}),
         };
       };
       // A service HQ deploys stands in the row before the account lists it: how its deploy went

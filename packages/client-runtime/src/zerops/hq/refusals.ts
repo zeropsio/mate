@@ -501,7 +501,7 @@ const STRUCTURE_WORDS: Readonly<Record<string, string>> = {
   // A deploy asked again ("Run again", `mate-hq spec/protocol.md` § Structure, lifecycle, deploys, recipes
   // and Mate observation).
   deploy_not_found: "There is no such deploy.",
-  deploy_superseded: "A newer deploy took this one's place.",
+  deploy_superseded: "Another deploy stands in this one's place now.",
   deploy_running: "It is being deployed now.",
   service_not_declared: "The recipe declares no such service here.",
   // A release rolled back to (`mate-hq spec/protocol.md` § Releases).

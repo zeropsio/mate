@@ -101,6 +101,30 @@ export function stageRuleChoiceWords(
       };
 }
 
+/** What a write to a Stage asked for: the branch it builds from (`null` is main), or when it builds. */
+export type StageAsked =
+  | { readonly what: "source"; readonly branch: string | null }
+  | { readonly what: "rule"; readonly value: HqFollowValue | null };
+
+export interface StageWriteTrouble {
+  readonly words: string;
+  readonly asked: StageAsked;
+}
+
+/** A write's trouble in words, until the Stage shows what the write asked for. */
+export function stageTroubleSaid(
+  trouble: StageWriteTrouble | null,
+  stage: Pick<HqStage, "source" | "follow">,
+): string | null {
+  if (trouble === null) return null;
+  const { asked, words } = trouble;
+  const shown =
+    asked.what === "rule"
+      ? stage.follow.afterMerge === asked.value
+      : (stage.source.kind === "branch" ? stage.source.branch : null) === asked.branch;
+  return shown ? null : words;
+}
+
 /**
  * Why Git would not take `branch` as a branch's name (`git check-ref-format --branch`'s rules a
  * person meets), or `undefined` for a name it takes. HQ checks it again (`bad_branch`).

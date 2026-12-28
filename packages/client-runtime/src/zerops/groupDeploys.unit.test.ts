@@ -147,10 +147,10 @@ const stageCreation = (over: Partial<HqNavigationJob>): HqNavigationJob => ({
   services: ["mailer"],
   ...over,
 });
-const selected = (repo: string, sha: string) => ({
+const selected = (repo: string, sha: string, cause = "merge") => ({
   repo,
   sha,
-  cause: "merge",
+  cause,
   by: null,
   at: "2026-12-23T10:00:00Z",
   sourceSha: sha,
@@ -267,4 +267,53 @@ it("ZV-CREATIONREASONSIGNIN: A creation's reason never shows the sign-in inside 
   expect(row?.stageNotCreated?.[0]?.reason).toBe(
     "Import of mailer failed (https://git.test/mailer)",
   );
+});
+
+// witness: packages/client-runtime/src/zerops/groupDeploys.ts |   return { deploy: live === null ? undefined : { latest: live, live }, left: true }; →   return { deploy, left: false };
+it("ZV-STAGE-LEFT-DEPLOY: A Stage's service whose newest deploy ended without a version, of a commit the Stage no longer selects, stands by what it runs, while one of the selected commit, one where nothing chose the Stage's commit, one under way and one HQ could not follow still show; breaks: after a deploy fails and its Stage goes back, the page offers Run again of a commit the Stage does not want", () => {
+  const deployOf = (id: string, sha: string, state: HqNavigationJob["state"]) =>
+    stageCreation({ id, kind: "deploy", service: "api", services: [], sha, state });
+  const read = (jobs: ReadonlyArray<HqNavigationJob>, selection = [selected("api", "a")]) => {
+    const state = canonicalEnvironmentRowInputsOf({
+      environments: [
+        {
+          id: HqEnvironmentId.make("stage"),
+          target: { kind: "zerops", projectId: ProjectId.make("project") },
+          tier: "stage",
+          name: "stage",
+          sources: ["main"],
+          order: 1,
+          keyHeld: true,
+          keyInvalid: false,
+          jobs,
+          release: null,
+          birth: null,
+          stage: {
+            source: { kind: "main" },
+            follow: { afterMerge: "every-push", may: [] },
+            selection,
+            may: [],
+          },
+        },
+      ],
+      projectNames: new Map(),
+      services: [],
+      versions: new Map(),
+      repositories: new Map([["api", "api"]]),
+    })[0]?.services[0];
+    return [state?.deploy?.latest.id, state?.left];
+  };
+  const live = deployOf("1", "a", "live");
+  for (const state of ["failed", "refused", "skipped"] as const) {
+    expect(read([deployOf("2", "b", state), live])).toEqual(["1", true]);
+    expect(read([deployOf("2", "a", state), live])).toEqual(["2", undefined]);
+    expect(read([deployOf("2", "b", state), live], [])).toEqual(["2", undefined]);
+    expect(read([deployOf("2", "b", state)])).toEqual([undefined, true]);
+    expect(read([deployOf("2", "b", state)], [selected("api", "a", "migrated")])).toEqual([
+      "2",
+      undefined,
+    ]);
+  }
+  expect(read([deployOf("2", "b", "building"), live])).toEqual(["2", undefined]);
+  expect(read([deployOf("2", "b", "unresolved"), live])).toEqual(["2", true]);
 });

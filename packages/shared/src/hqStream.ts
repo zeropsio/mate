@@ -770,6 +770,11 @@ export const HqNavigationJob = Schema.Struct({
    */
   deployKey: Schema.optionalKey(Schema.Literals(["missing", "dead", "widened"])),
   /**
+   * When the same code's deploy failed there before, on a job HQ skipped because of it; ISO 8601.
+   * Absent on every other job.
+   */
+  failedAt: Schema.optionalKey(Schema.String),
+  /**
    * Zerops' own answer to one of the job's asks where Zerops gave a code (a refusal, a 429 or a
    * 5xx), from the moment HQ heard it: for a person and support to read, never to decide on.
    * Absent on every other job.

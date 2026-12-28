@@ -32,7 +32,7 @@ import {
   type HqFollowRequest,
   type HqFollowValue,
 } from "@t3tools/shared/hqFollow";
-import { HqStage, HqStageRule } from "@t3tools/shared/hqStage";
+import { HqStage, HqStageFollow } from "@t3tools/shared/hqStage";
 import { HqOperationFailure } from "@t3tools/shared/hqOperationFailure";
 import { PersonaTemplate, type SavePersonaTemplate } from "@t3tools/shared/personaTemplates";
 import { HqActivityPage } from "@t3tools/shared/hqActivity";
@@ -1214,7 +1214,7 @@ export interface HqApi {
     appId: string,
     name: string,
     value: HqFollowValue | null,
-  ) => Promise<HqStageRule>;
+  ) => Promise<HqStageFollow>;
   /** What a Stage builds from (`PUT …/environments/:name/source`), `null` for `main`. */
   readonly setStageSource: (appId: string, name: string, branch: string | null) => Promise<HqStage>;
   /** A Stage built from its source's head now (`POST …/environments/:name/stage-update`). */
@@ -2075,7 +2075,7 @@ const readActivity = decoded(HqActivityPage, "the organization's activity");
 const readAiKey = decoded(HqAiKeyView, "an AI key");
 const readTierTags = decoded(HqTierTags, "the organization's tier tags");
 const readFollow = decoded(HqFollow, "what rebuilds after Accept and after a merge");
-const readStageRule = decoded(HqStageRule, "a Stage's rule");
+const readStageRule = decoded(HqStageFollow, "a Stage's rule");
 const readStageAnswer = decoded(Schema.Struct({ stage: HqStage }), "a Stage's source");
 const stagePath = (appId: string, name: string, tail: string) =>
   `/api/apps/${encodeURIComponent(appId)}/environments/${encodeURIComponent(name)}/${tail}`;

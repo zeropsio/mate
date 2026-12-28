@@ -8,7 +8,7 @@ import { zeropsErrorMessage } from "@t3tools/client-runtime/zerops/errors";
 import { useCallback, useMemo, useState } from "react";
 
 import { useCompactProjectFlows } from "./projectFlows";
-import type { StageRecord } from "./stage.logic";
+import type { StageAsked, StageRecord, StageWriteTrouble } from "./stage.logic";
 
 import { captureAccountLifetime } from "./accountLifetime";
 import { useAccountOperations } from "./accountOperations";
@@ -20,25 +20,26 @@ export interface StageSettingsWrites {
   readonly saveRule: (value: HqFollowValue | null) => void;
   /** Which write is on its way. */
   readonly saving: "source" | "rule" | null;
-  readonly trouble: string | null;
+  /** What the last write came to, where HQ did not say it took it (`stageTroubleSaid`). */
+  readonly trouble: StageWriteTrouble | null;
 }
 
 export function useStageSettings(appId: string, environment: string): StageSettingsWrites {
   const operations = useAccountOperations();
   const { orgId } = useAccountData();
   const [saving, setSaving] = useState<StageSettingsWrites["saving"]>(null);
-  const [trouble, setTrouble] = useState<string | null>(null);
+  const [trouble, setTrouble] = useState<StageWriteTrouble | null>(null);
   const send = useCallback(
-    async (what: "source" | "rule", write: ZeropsWrite): Promise<boolean> => {
+    async (asked: StageAsked, write: ZeropsWrite): Promise<boolean> => {
       // A sign-out mid-flight must not write state back onto the next account.
       const isCurrent = captureAccountLifetime();
-      setSaving(what);
+      setSaving(asked.what);
       setTrouble(null);
       try {
         await submitZeropsWrite(operations, orgId, write);
         return true;
       } catch (cause) {
-        if (isCurrent()) setTrouble(zeropsErrorMessage(cause));
+        if (isCurrent()) setTrouble({ words: zeropsErrorMessage(cause), asked });
         return false;
       } finally {
         if (isCurrent()) setSaving(null);
@@ -48,12 +49,18 @@ export function useStageSettings(appId: string, environment: string): StageSetti
   );
   const saveSource = useCallback(
     (branch: string | null) =>
-      send("source", { kind: "set-stage-source", appId, name: environment, branch }),
+      send(
+        { what: "source", branch },
+        { kind: "set-stage-source", appId, name: environment, branch },
+      ),
     [appId, environment, send],
   );
   const saveRule = useCallback(
     (value: HqFollowValue | null) => {
-      void send("rule", { kind: "set-stage-rule", appId, name: environment, value });
+      void send(
+        { what: "rule", value },
+        { kind: "set-stage-rule", appId, name: environment, value },
+      );
     },
     [appId, environment, send],
   );

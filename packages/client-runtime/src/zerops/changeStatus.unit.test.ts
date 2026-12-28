@@ -373,3 +373,19 @@ it("ZV474: Stage jobs that HQ skips or leaves unresolved report their own reason
     ).toMatchObject({ kind: "failed", reason });
   }
 });
+
+// witness: packages/client-runtime/src/zerops/stageMarks.ts | job.failedAt === undefined ? job.reason : SKIPPED_AFTER_FAILURE → job.reason
+it("ZV-SKIPPED-CLOCKLESS: A change's status says a skipped deploy's failure without HQ's UTC clock; breaks: a person reads another zone's time", () => {
+  const { failed: change } = stageNoticeEvidence.changes;
+  const { failed: job } = stageNoticeEvidence.jobs;
+  const skipped = {
+    ...job,
+    state: "skipped",
+    reason: "its deploy failed at 2026-12-01 21:14 UTC; Run again to retry",
+    failedAt: "2026-12-01T21:14:00Z",
+  } as const;
+  expect(changeStageDeployment(change, stageNoticePlacement([skipped]))).toMatchObject({
+    kind: "failed",
+    reason: "its deploy failed; Run again to retry",
+  });
+});

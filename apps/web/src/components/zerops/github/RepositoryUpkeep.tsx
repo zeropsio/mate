@@ -790,8 +790,8 @@ function DeleteFromMate({
     <div className="grid gap-2.5">
       <p className="text-body font-medium">Delete {repo}?</p>
       <Text render={<p />} variant="description">
-        Its code and history kept by Mate are deleted: main, its changes, and what releases build
-        from. The files in its Mate's workspace stay.
+        Its code and history kept by Mate are deleted: main, the changes made only in it, and what
+        releases build from. The files in its Mate's workspace stay.
         {keeps === null ? "" : ` ${keeps}`}
       </Text>
       <div className="grid gap-1.5">

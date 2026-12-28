@@ -15,6 +15,7 @@ import {
   stageStartOf,
   stageDeploysOf,
   stageRemovalStands,
+  stageTroubleSaid,
 } from "./stage.logic";
 
 const demo: HqStage = {
@@ -133,7 +134,7 @@ it("CDS-STAGE-START: Adding a Stage sends HQ its name as HQ's slug, its source (
   ]);
 });
 
-// witness: packages/shared/src/hqStage.ts |   afterMerge: Schema.String, →   afterMerge: HqFollowSetting,
+// witness: packages/shared/src/hqStage.ts |   afterMerge: Schema.String, →   afterMerge: Schema.Struct({ value: Schema.String }),
 it("CDS-STAGE-WIRE: A Stage reads as HQ's navigation sends it, its After merge a bare value and a commit's time unknown, so its row and settings draw; breaks: the place page loses every Stage", () => {
   const sent = {
     source: { kind: "main" },
@@ -275,4 +276,20 @@ it("CDS-STAGE-REMOVAL-STANDS: A Stage HQ shows being removed holds its Remove fo
     going: false,
     failed: undefined,
   });
+});
+
+// witness: apps/web/src/zerops/stage.logic.ts |   return shown ? null : words; →   return words;
+it("CDS-STAGE-TROUBLE: A Stage's setting that got no answer says so until the Stage shows what was asked, and a refusal stays while the Stage is as it was; breaks: the page doubts a change it already shows", () => {
+  const words = "No answer. It may have gone through anyway.";
+  const rule = { words, asked: { what: "rule", value: "every-push" } } as const;
+  const source = { words, asked: { what: "source", branch: null } } as const;
+  const followed = { ...demo, follow: { ...demo.follow, afterMerge: "every-push" } };
+  const onMain: HqStage = { ...demo, source: { kind: "main" } };
+  expect([
+    stageTroubleSaid(null, demo),
+    stageTroubleSaid(rule, demo),
+    stageTroubleSaid(rule, followed),
+    stageTroubleSaid(source, demo),
+    stageTroubleSaid(source, onMain),
+  ]).toEqual([null, words, null, words, null]);
 });

@@ -108,7 +108,7 @@ export const stageNoticeEvidence = {
   readonly jobs: Record<string, HqJob>;
 };
 
-export const skippedStageReason = "its deploy failed at 2026-01-15 08:14 UTC; Run again to retry";
+export const skippedStageReason = "its deploy failed; Run again to retry";
 
 export function stageNoticePlacement(jobs: ReadonlyArray<HqJob>) {
   const environments = [

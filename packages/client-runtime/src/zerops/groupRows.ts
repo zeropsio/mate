@@ -181,6 +181,11 @@ export interface EnvironmentServiceState {
   readonly activeVersionId?: string | null | undefined;
   /** Its newest deploy as HQ records it, and the newest that went live. */
   readonly deploy?: ServiceJobs | undefined;
+  /**
+   * The service's newest job in HQ is of a commit its Stage no longer selects, so HQ takes no Run
+   * again there. `deploy` then leaves out a job that ended without a version.
+   */
+  readonly left?: boolean | undefined;
 }
 
 /** How a deploy went, by the state HQ records its job in. */

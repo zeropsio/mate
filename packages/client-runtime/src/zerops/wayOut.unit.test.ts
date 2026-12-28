@@ -210,3 +210,53 @@ it("ZV-SKIPPED-AGAIN: A deploy HQ skipped offers Run again of its service at its
     redeploy: { service: "web", sha: skipped.sha, after: "12" },
   });
 });
+
+// witness: packages/client-runtime/src/zerops/flow/stopDetail.ts | : `its deploy failed ${age(job.failedAt)}; Run again to retry`, → : reason,
+it("ZV-SKIPPED-TIME: A skipped deploy says when its code failed there in the reader's own words for a time; breaks: the line shows HQ's UTC clock", () => {
+  const job = {
+    id: "12",
+    kind: "deploy",
+    service: "web",
+    sha: "a".repeat(40),
+    state: "skipped",
+    cause: "merge",
+    ref: null,
+    reason: "its deploy failed at 2026-12-19 10:00 UTC; Run again to retry",
+    failedAt: "2026-12-19T10:00:00Z",
+    appVersionId: null,
+    processId: null,
+    requestedBy: null,
+    at: "2026-12-19T10:05:00Z",
+    endedAt: "2026-12-19T10:05:00Z",
+    supersededBy: null,
+  } as const;
+  const age = (iso: string) => (iso === job.failedAt ? "6 min ago" : "1 min ago");
+  expect(jobOf(job, age)).toMatchObject({
+    line: "aaaaaaa was skipped 1 min ago",
+    reason: "its deploy failed 6 min ago; Run again to retry",
+  });
+});
+
+// witness: packages/client-runtime/src/zerops/flow/stopDetail.ts | ...(left ? {} : againOf(job, job.sha)), → ...againOf(job, job.sha),
+it("ZV-LEFT-UNRESOLVED: A deploy HQ could not follow, of a commit its Stage has left, is still said and offers no Run again; breaks: the page offers a press HQ refuses", () => {
+  const job = {
+    id: "12",
+    kind: "deploy",
+    service: "web",
+    sha: "a".repeat(40),
+    state: "unresolved",
+    cause: "merge",
+    ref: null,
+    reason: null,
+    appVersionId: null,
+    processId: null,
+    requestedBy: null,
+    at: "2026-12-19T10:05:00Z",
+    endedAt: "2026-12-19T10:05:00Z",
+    supersededBy: null,
+  } as const;
+  const age = () => "1 min ago";
+  expect(jobOf(job, age)?.redeploy).toBeDefined();
+  expect(jobOf(job, age, true)).toMatchObject({ state: "unresolved" });
+  expect(jobOf(job, age, true)?.redeploy).toBeUndefined();
+});

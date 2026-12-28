@@ -510,8 +510,8 @@ export interface StopServiceJob {
 export interface StopServiceDrift {
   readonly line: string;
   /**
-   * HQ's live commit there, deployed again by *Run again*; none where a newer job of another
-   * commit stands for the service, which HQ asks again instead.
+   * HQ's live commit there, deployed again by *Run again*; none where the service's newest job is
+   * of another commit, because HQ refuses the older one.
    */
   readonly redeploy: RunAgain | undefined;
   /** The service's page in Zerops; none while its id is not known. */
@@ -522,10 +522,14 @@ export interface StopServiceDrift {
 const againOf = ({ service, id }: HqJob, sha: string): Pick<StopServiceJob, "redeploy"> =>
   service === null ? {} : { redeploy: { service, sha, after: id } };
 
-/** The service's newest job, said where it is not live (`StopServiceJob`). */
+/**
+ * The service's newest job, said where it is not live (`StopServiceJob`). A job whose commit the
+ * Stage has `left` is not offered again: HQ refuses it.
+ */
 export function jobOf(
   job: HqJob | undefined,
   age: (iso: string) => string,
+  left = false,
 ): StopServiceJob | undefined {
   if (job === undefined || job.sha === null) return undefined;
   const commit = shortCommit(job.sha);
@@ -541,7 +545,7 @@ export function jobOf(
         state: job.state,
         line: `${commit}: ${deployFollowText(job)}`,
         reason: undefined,
-        ...againOf(job, job.sha),
+        ...(left ? {} : againOf(job, job.sha)),
       };
     case "building":
       return { state: job.state, line: `Building ${commit}`, reason: undefined };
@@ -553,7 +557,10 @@ export function jobOf(
       return {
         state: job.state,
         line: `${commit} was skipped ${ended}`,
-        reason,
+        reason:
+          job.failedAt === undefined
+            ? reason
+            : `its deploy failed ${age(job.failedAt)}; Run again to retry`,
         ...againOf(job, job.sha),
       };
     default:
@@ -590,7 +597,7 @@ export function driftOf(state: EnvironmentServiceState): StopServiceDrift | unde
         ? `${state.hostname} runs a version Mate did not deploy`
         : `${state.hostname} runs “${runs}”, which Mate did not deploy`,
     redeploy:
-      newest.sha === live.sha
+      newest.sha === live.sha && state.left !== true
         ? { service: state.hostname, sha: live.sha, after: newest.id }
         : undefined,
     zerops: state.serviceId === undefined ? undefined : serviceDashboardUrl(state.serviceId),
@@ -811,7 +818,7 @@ export function serviceRows(input: {
       offers: input.offers.filter((offer) => offer.service === hostname),
       // The release's refusal stays the service's failed deploy: what `stopFailedDeploys` names.
       failed: failedDeployOf(recorded.deploy?.latest),
-      job: jobOf(state.deploy?.latest, input.age),
+      job: jobOf(state.deploy?.latest, input.age, state.left),
       ...(state.deploy?.latest.kind === "deploy"
         ? { sourceArchive: sourceArchiveLabel(state.deploy.latest.sourceArchiveBytes) }
         : {}),

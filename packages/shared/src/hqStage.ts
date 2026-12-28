@@ -8,7 +8,7 @@
  */
 import * as Schema from "effect/Schema";
 
-import { HqFollowSetting, type HqFollowValue } from "./hqFollow.ts";
+import type { HqFollowValue } from "./hqFollow.ts";
 import { added } from "./hqProblems.ts";
 import { ReleaseVaultGap } from "./hqRelease.ts";
 
@@ -26,7 +26,10 @@ export type HqStageSource = typeof HqStageSource.Type;
 export const HqStageSelection = Schema.Struct({
   repo: Schema.String,
   sha: Schema.String,
-  /** `merge`, `push`, `update`, `source`, `follow`, `added`, `migrated`; read as said, never decided on. */
+  /**
+   * `merge`, `push`, `update`, `source`, `follow`, `added`, or `migrated`: nothing chose it, and it
+   * is what the Stage runs, or main's head.
+   */
   cause: Schema.String,
   /** The person who chose it, `null` where HQ did by the rule. */
   by: Schema.NullOr(Schema.String),
@@ -38,7 +41,10 @@ export const HqStageSelection = Schema.Struct({
 });
 export type HqStageSelection = typeof HqStageSelection.Type;
 
-/** A Stage's After merge as navigation carries it: the value in force and whether the reader may set it. */
+/**
+ * A Stage's After merge: the value in force and whether the reader may set it. Navigation carries it, and
+ * HQ answers it to a read and a write at the Stage's own level (`GET/PUT /api/apps/:appId/environments/:name/follow`).
+ */
 export const HqStageFollow = Schema.Struct({
   /** `every-push`, `manual`; a value HQ adds later is said as HQ names it. */
   afterMerge: Schema.String,
@@ -46,13 +52,6 @@ export const HqStageFollow = Schema.Struct({
   may: Schema.Array(Schema.String),
 });
 export type HqStageFollow = typeof HqStageFollow.Type;
-
-/** A Stage's After merge read at its own level (`GET/PUT /api/apps/:appId/environments/:name/follow`). */
-export const HqStageRule = Schema.Struct({
-  afterMerge: HqFollowSetting,
-  may: Schema.Array(Schema.String),
-});
-export type HqStageRule = typeof HqStageRule.Type;
 
 export const HqStage = Schema.Struct({
   source: HqStageSource,
