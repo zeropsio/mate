@@ -22,6 +22,7 @@ import { Conversations } from "./Conversations.ts";
 import { EngineSignals } from "./EngineSignals.ts";
 import { EffectOutbox } from "./outbox/EffectOutbox.ts";
 import { providerThreadOf, TurnPump } from "./pump/TurnPump.ts";
+import { ConversationRows } from "./store/ConversationRows.ts";
 import { isEngineStoreError } from "./store/EngineStore.ts";
 import {
   engineStateBlockers,
@@ -35,6 +36,7 @@ export const makeEngineUpdateDrain = Effect.gen(function* () {
   const pump = yield* TurnPump;
   const provider = yield* ProviderService;
   const signals = yield* EngineSignals;
+  const conversationStore = yield* ConversationRows;
   const outbox = yield* EffectOutbox;
   const sql = yield* SqlClient.SqlClient;
   const admission = conversations.updateAdmission;
@@ -48,9 +50,7 @@ export const makeEngineUpdateDrain = Effect.gen(function* () {
     ];
     const position = yield* pump.updatePosition ?? Effect.succeed(undefined);
     let sessions: Awaited<Effect.Success<ReturnType<typeof provider.listSessions>>> | undefined;
-    const rows = yield* sql<{
-      readonly conversation_id: string;
-    }>`SELECT conversation_id FROM engine_conversation WHERE owner_kind = 'conversation'`;
+    const rows = yield* conversationStore.conversationIds;
     for (const row of rows) {
       const state = yield* conversations.state(ConversationId.make(row.conversation_id));
       blockers.push(
@@ -140,9 +140,7 @@ export const makeEngineUpdateDrain = Effect.gen(function* () {
 
   const lastTurnEndedAt = Effect.gen(function* () {
     let latest: number | undefined;
-    const rows = yield* sql<{
-      readonly conversation_id: string;
-    }>`SELECT conversation_id FROM engine_conversation WHERE owner_kind = 'conversation'`;
+    const rows = yield* conversationStore.conversationIds;
     for (const row of rows) {
       const ended = lastRunEndedAt(
         yield* conversations.state(ConversationId.make(row.conversation_id)),

@@ -41,6 +41,7 @@ import {
   replyRun as readReplyRun,
 } from "./read/messageRuns.ts";
 import { engineRows, type EngineRows } from "./store/rows.ts";
+import { ConversationRows } from "./store/ConversationRows.ts";
 import { Requests } from "./store/Requests.ts";
 import type { RunEndRow } from "./store/Runs.ts";
 import { Wakes } from "./store/Wakes.ts";
@@ -139,6 +140,7 @@ const makeLiveMateEngine = (options: LiveEngineOptions = {}) =>
     const designWrites = yield* Effect.serviceOption(AgentDesignWrites);
     const sql = yield* SqlClient.SqlClient;
     const stores = yield* engineRows;
+    const conversationStore = yield* ConversationRows;
     const requestStore = yield* Requests;
     const wakeStore = yield* Wakes;
     const pump = yield* TurnPumpModule.TurnPump;
@@ -179,9 +181,7 @@ const makeLiveMateEngine = (options: LiveEngineOptions = {}) =>
     const stopSessionsOn: MateEngineService["stopSessionsOn"] = (instanceIds) =>
       Effect.gen(function* () {
         const now = yield* Clock.currentTimeMillis;
-        const rows = yield* sql<{ readonly conversation_id: string; readonly agent_json: string }>`
-          SELECT conversation_id, agent_json FROM engine_conversation WHERE agent_json IS NOT NULL
-        `;
+        const rows = yield* conversationStore.agents;
         for (const row of rows) {
           const agent = yield* decodeAgent(row.agent_json).pipe(Effect.option);
           if (agent._tag === "None" || !instanceIds.includes(agent.value.instanceId)) continue;
@@ -202,9 +202,7 @@ const makeLiveMateEngine = (options: LiveEngineOptions = {}) =>
     const replaceTools: MateEngineService["replaceTools"] = (generation) =>
       Effect.gen(function* () {
         let every = true;
-        const rows = yield* sql<{ readonly conversation_id: string }>`
-          SELECT DISTINCT conversation_id FROM engine_session WHERE state = 'open'
-        `;
+        const rows = yield* conversationStore.openSessionOwners;
         for (const row of rows) {
           const conversation = ConversationId.make(row.conversation_id);
           // One conversation that cannot take it never keeps the others on the old tools.
@@ -767,10 +765,7 @@ const makeLiveMateEngine = (options: LiveEngineOptions = {}) =>
       assetContext: (thread) => {
         const id = TurnPumpModule.conversationOfThread(thread) ?? ConversationId.make(thread);
         return Effect.gen(function* () {
-          const rows = yield* sql`
-            SELECT 1 FROM engine_conversation
-            WHERE conversation_id = ${id} AND owner_kind = 'conversation' LIMIT 1
-          `;
+          const rows = yield* conversationStore.exists(id);
           if (rows.length === 0) return undefined;
           const workspaceRoot = (yield* workspace.of(id)).cwd;
           // The folder the chat joins a relative picture to: the sole lease's checkout.

@@ -96,6 +96,7 @@ const ENGINE_OWNER_SEAMS: ReadonlySet<string> = new Set([
   "apps/server/src/engine/outbox/EffectWorker.ts",
   "apps/server/src/engine/owners.ts",
   "apps/server/src/engine/pump/TurnPump.ts",
+  "apps/server/src/engine/store/ConversationRows.ts",
 ]);
 export const isEngineOwnerSeam = (file: string, target: string): boolean =>
   ENGINE_OWNER_KIND_DIRS.some((dir) => file.startsWith(dir)) &&

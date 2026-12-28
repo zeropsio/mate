@@ -9,11 +9,11 @@
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
-import * as SqlClient from "effect/sql/SqlClient";
 import { CommandId, ConversationAgent, ConversationId } from "@t3tools/contracts";
 
 import { Conversations } from "./Conversations.ts";
 import type { InstanceUsage, ProviderUsageFeed } from "./ports.ts";
+import { ConversationRows } from "./store/ConversationRows.ts";
 
 const ENGINE = { kind: "engine" } as const;
 const decodeAgent = Schema.decodeUnknownEffect(Schema.fromJsonString(ConversationAgent));
@@ -28,7 +28,7 @@ const keyOf = (report: InstanceUsage): string =>
 export const watchProviderUsage = (feed: ProviderUsageFeed["Service"]) =>
   Effect.gen(function* () {
     const conversations = yield* Conversations;
-    const sql = yield* SqlClient.SqlClient;
+    const conversationStore = yield* ConversationRows;
     const told = new Map<string, string>();
 
     const tellPaused = (reports: ReadonlyArray<InstanceUsage>) =>
@@ -37,16 +37,7 @@ export const watchProviderUsage = (feed: ProviderUsageFeed["Service"]) =>
         const changed = reports.filter((report) => told.get(report.instanceId) !== keyOf(report));
         if (changed.length === 0) return;
         for (const report of changed) told.set(report.instanceId, keyOf(report));
-        const paused = yield* sql<{
-          readonly conversation_id: string;
-          readonly agent_json: string;
-        }>`
-          SELECT DISTINCT c.conversation_id, c.agent_json
-          FROM engine_wake w JOIN engine_conversation c
-            ON c.conversation_id = w.owner_conversation_id
-          WHERE w.state = 'armed' AND w.kind IN ('usage-resume', 'usage-probe')
-            AND c.owner_kind = 'conversation' AND c.agent_json IS NOT NULL
-        `;
+        const paused = yield* conversationStore.pausedAgents;
         for (const row of paused) {
           const agent = yield* decodeAgent(row.agent_json).pipe(Effect.option);
           if (agent._tag === "None") continue;

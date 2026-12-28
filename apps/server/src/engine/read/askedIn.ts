@@ -7,6 +7,8 @@ import { ConversationId } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
 
+import { ConversationRows } from "../store/ConversationRows.ts";
+
 /** The tool a Mate messages another Mate with (zcp's). */
 export const MATE_MESSAGE_TOOL = "zerops_message_mate";
 
@@ -18,10 +20,9 @@ export const MATE_MESSAGE_TOOL = "zerops_message_mate";
  */
 export const readAskedIn = (messageId: string) =>
   Effect.gen(function* () {
+    const conversationStore = yield* ConversationRows;
     const sql = yield* SqlClient.SqlClient;
-    const conversations = yield* sql<{ readonly conversation_id: string }>`
-      SELECT conversation_id FROM engine_conversation
-    `;
+    const conversations = yield* conversationStore.allOwnerIds;
     for (const { conversation_id } of conversations) {
       const [hit] = yield* sql<{ readonly found: number }>`
         SELECT 1 AS found FROM engine_item

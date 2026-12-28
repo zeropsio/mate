@@ -9,6 +9,7 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
 
+import { ConversationRows } from "../store/ConversationRows.ts";
 import { MATE_MESSAGE_TOOL } from "./askedIn.ts";
 
 /** A card of one conversation: its proposal, the asked Mate's project and when it was put. */
@@ -27,11 +28,10 @@ export interface SendCards {
  */
 export const readSendCards = (conversation: ConversationId, after: number) =>
   Effect.gen(function* () {
+    const conversationStore = yield* ConversationRows;
     const sql = yield* SqlClient.SqlClient;
     // The place first: a card committed between the two reads is read again, never missed.
-    const [held] = yield* sql<{ readonly head_seq: number }>`
-      SELECT head_seq FROM engine_conversation WHERE conversation_id = ${conversation}
-    `;
+    const [held] = yield* conversationStore.head(conversation);
     const rows = yield* sql<{ readonly at: number; readonly result: string | null }>`
       SELECT at, json_extract(body_json, '$.result.resultText') AS result
       FROM engine_item INDEXED BY engine_item_by_rev

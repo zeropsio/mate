@@ -71,6 +71,7 @@ import {
   releaseClaimedAttachments,
 } from "../../../orchestration/Services/MessageAttachments.ts";
 import type { Conversations } from "../../../engine/Conversations.ts";
+import { ConversationRows } from "../../../engine/store/ConversationRows.ts";
 import { EngineEffectExtensions } from "../../../engine/effects/index.ts";
 import { conversationOfThread, MateEngine } from "../../../engine/MateEngine.ts";
 import {
@@ -453,6 +454,7 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
     const door = found.value;
     const sql = yield* SqlClient.SqlClient;
     const config = yield* ServerConfig;
+    const conversationStore = yield* ConversationRows;
     const fileSystem = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const home = yield* CrewHome;
@@ -485,7 +487,7 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
     const naming = yield* Semaphore.make(1);
     /** The crews the engine has a record of (`recordedCrewIds`): applied once, removed or not. */
     const recordedIds = recordedCrewIds.pipe(
-      Effect.provideService(SqlClient.SqlClient, sql),
+      Effect.provideService(ConversationRows, conversationStore),
       Effect.orDie,
     );
     /** The crews whose record names a kept copy (`copyKeptCrewIds`). */
@@ -495,7 +497,10 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
     );
     /** Every crew id the Mate has used, by the same rule (`takenCrewIds`). */
     const usedCrewIds = Effect.flatMap(home.list, (homes) =>
-      takenCrewIds(homes).pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.orDie),
+      takenCrewIds(homes).pipe(
+        Effect.provideService(ConversationRows, conversationStore),
+        Effect.orDie,
+      ),
     );
     /** The Mate's crews in their order, each feed naming them all. */
     const crewList = yield* SubscriptionRef.make<ReadonlyArray<string>>([]);

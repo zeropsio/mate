@@ -24,7 +24,6 @@ import * as PubSub from "effect/PubSub";
 import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
-import * as SqlClient from "effect/sql/SqlClient";
 import {
   CommandResult,
   ConversationHeader,
@@ -71,6 +70,7 @@ import {
 } from "@t3tools/contracts";
 
 import { ProviderService } from "../../provider/Services/ProviderService.ts";
+import { ConversationRows } from "../store/ConversationRows.ts";
 import { engineRows } from "../store/rows.ts";
 import { Conversations } from "../Conversations.ts";
 import type { Command } from "../domain/command.ts";
@@ -372,7 +372,7 @@ export const makeEngineWire = (options: EngineWireOptions = {}) =>
   Effect.gen(function* () {
     const conversations = yield* Conversations;
     const live = yield* LiveBus;
-    const sql = yield* SqlClient.SqlClient;
+    const conversationStore = yield* ConversationRows;
     const stores = yield* engineRows;
     const records = yield* makeRecords;
     const sentRuns = yield* makeSentRuns(records);
@@ -946,14 +946,7 @@ export const makeEngineWire = (options: EngineWireOptions = {}) =>
       if (refused !== undefined)
         return Effect.fail(new EngineWireError({ message: refused.message }));
       return Effect.gen(function* () {
-        const ids = yield* sql<{ readonly conversation_id: string; readonly archived_at: number }>`
-          SELECT conversation_id,
-            (SELECT at FROM engine_event e WHERE e.conversation_id = c.conversation_id
-              AND type = 'ConversationArchived' ORDER BY seq DESC LIMIT 1) AS archived_at
-          FROM engine_conversation c WHERE owner_kind = 'conversation'
-            AND EXISTS (SELECT 1 FROM engine_event e WHERE e.conversation_id = c.conversation_id
-              AND type = 'ConversationArchived')
-        `;
+        const ids = yield* conversationStore.archiveCandidates;
         return (yield* Effect.forEach(ids, (row) =>
           readConversationView(row.conversation_id as ConversationId).pipe(
             Effect.provideService(Conversations, conversations),

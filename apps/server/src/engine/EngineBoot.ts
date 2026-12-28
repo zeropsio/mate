@@ -52,6 +52,7 @@ import { makeEffectWorker } from "./outbox/EffectWorker.ts";
 import { OwnerDomains } from "./owners.ts";
 import { RestartEvidence } from "./ports.ts";
 import { bootFolds, type BootFolds, type FoldRead } from "./bootFolds.ts";
+import { ConversationRows } from "./store/ConversationRows.ts";
 import { EngineStoreError, dropOtherSnapshots } from "./store/EngineStore.ts";
 import { TurnPump } from "./pump/TurnPump.ts";
 import { closeUnnamedStarts } from "./unnamedStarts.ts";
@@ -93,15 +94,14 @@ export const bootEngine = (bootId: BootId) =>
     const conversations = yield* Conversations;
     const restart = yield* RestartEvidence;
     const sql = yield* SqlClient.SqlClient;
+    const conversationStore = yield* ConversationRows;
     const facts = yield* restart.read;
     const bootAt = yield* Clock.currentTimeMillis;
     const worker = yield* makeEffectWorker(bootId);
     const scheduler = yield* makeWakeScheduler();
     // The conversation's last commit is its last sign of life before the restart.
     const restartFor = (conversation: ConversationId) =>
-      sql<{ readonly updated_at: number }>`
-        SELECT updated_at FROM engine_conversation WHERE conversation_id = ${conversation}
-      `.pipe(
+      conversationStore.lastActivity(conversation).pipe(
         Effect.map((rows) =>
           restart.explain(facts, { lastActivityAt: rows[0]?.updated_at ?? bootAt, bootAt }),
         ),

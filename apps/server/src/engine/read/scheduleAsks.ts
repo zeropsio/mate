@@ -16,6 +16,8 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
 
+import { ConversationRows } from "../store/ConversationRows.ts";
+
 /** One proposal, by its card's key. */
 export type ScheduleProposal = Omit<MateAttentionSchedule, "threadId" | "id"> & {
   readonly key: string;
@@ -44,11 +46,10 @@ export const NO_PROPOSALS: ScheduleProposals = { open: [], said: new Map(), upTo
  */
 export const readScheduleAsks = (conversation: ConversationId, held: ScheduleProposals) =>
   Effect.gen(function* () {
+    const conversationStore = yield* ConversationRows;
     const sql = yield* SqlClient.SqlClient;
     // The place first: a message committed between the two reads is read again, never missed.
-    const [head] = yield* sql<{ readonly head_seq: number }>`
-      SELECT head_seq FROM engine_conversation WHERE conversation_id = ${conversation}
-    `;
+    const [head] = yield* conversationStore.head(conversation);
     // A long message's body holds its beginning alone, its detail the whole.
     const rows = yield* sql<{
       readonly item_id: string;

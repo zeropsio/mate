@@ -12,7 +12,7 @@ import {
   takenCrewIds,
 } from "./crewIds.ts";
 
-// witness: apps/server/src/zerops/crew/engine/crewIds.ts | SELECT conversation_id FROM engine_conversation WHERE conversation_id LIKE ${"crew/%"} → SELECT conversation_id FROM engine_event WHERE seq = 1 AND conversation_id LIKE ${"crew/%"}
+// witness: apps/server/src/engine/store/ConversationRows.ts | SELECT conversation_id FROM engine_conversation WHERE conversation_id LIKE ${"crew/%"} → SELECT conversation_id FROM engine_event WHERE seq = 1 AND conversation_id LIKE ${"crew/%"}
 it.effect(
   "CD-CREWIDTAKEN: A new crew's id skips every crew the engine holds a record of, a removed crew whose early events a refold pruned included; breaks: Create crew is handed a removed crew's id and refused on it every time",
   () =>

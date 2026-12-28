@@ -37,6 +37,7 @@ import {
 import { userAskOf } from "@t3tools/shared/userAsk";
 
 import { Conversations } from "../Conversations.ts";
+import { ConversationRows } from "../store/ConversationRows.ts";
 import { Requests } from "../store/Requests.ts";
 import type { ViewRunRow } from "../store/Runs.ts";
 import { openValueAsks, originMayAnswer, type OpenValueAsk } from "../domain/decide.asks.ts";
@@ -344,11 +345,10 @@ export const readMateTurn = Effect.gen(function* () {
 export const readConversationView = (conversationId: ConversationId) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
+    const conversationStore = yield* ConversationRows;
     const requestStore = yield* Requests;
     const conversations = yield* Conversations;
-    const [head] = yield* sql<{ readonly head_seq: number; readonly updated_at: number }>`
-      SELECT head_seq, updated_at FROM engine_conversation WHERE conversation_id = ${conversationId}
-    `;
+    const [head] = yield* conversationStore.viewHead(conversationId);
     if (head === undefined) return undefined;
     const state = yield* conversations.state(conversationId);
     const [first] = yield* sql<{ readonly at: number }>`
@@ -622,10 +622,8 @@ export interface ConversationList {
 }
 
 export const conversationIds = Effect.gen(function* () {
-  const sql = yield* SqlClient.SqlClient;
-  const rows = yield* sql<{ readonly conversation_id: string }>`
-    SELECT conversation_id FROM engine_conversation WHERE owner_kind = 'conversation' ORDER BY rowid
-  `;
+  const conversationStore = yield* ConversationRows;
+  const rows = yield* conversationStore.conversationIdsByRowId;
   return rows.map((row) => ConversationId.make(row.conversation_id));
 });
 

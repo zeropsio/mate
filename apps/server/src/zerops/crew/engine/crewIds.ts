@@ -12,14 +12,13 @@ import { crewIdOfOwner, FIRST_CREW_ID } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
 
+import { ConversationRows } from "../../../engine/store/ConversationRows.ts";
 import type { CrewMateVerb } from "../crewSeams.ts";
 
 /** The crew ids the engine holds a record of. */
 export const recordedCrewIds = Effect.gen(function* () {
-  const sql = yield* SqlClient.SqlClient;
-  const rows = yield* sql<{ readonly conversation_id: string }>`
-    SELECT conversation_id FROM engine_conversation WHERE conversation_id LIKE ${"crew/%"}
-  `;
+  const conversationStore = yield* ConversationRows;
+  const rows = yield* conversationStore.recordedCrewOwners;
   return new Set(rows.map((row) => crewIdOfOwner(row.conversation_id)));
 });
 

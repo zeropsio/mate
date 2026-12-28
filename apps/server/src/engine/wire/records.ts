@@ -26,6 +26,7 @@ import {
 import { ITEM_TEXT_LIMIT } from "../pump/toCore.ts";
 import { turnStateOf } from "../read/runState.ts";
 import { dropSentRunOfItem } from "../store/SentRuns.ts";
+import { ConversationRows } from "../store/ConversationRows.ts";
 import type { ItemRow } from "../store/Items.ts";
 import { Requests, type RequestRow } from "../store/Requests.ts";
 import type { WireRunRow } from "../store/Runs.ts";
@@ -200,6 +201,7 @@ const designLooksOf = (tally: RunTally) => {
 
 export const makeRecords = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
+  const conversationStore = yield* ConversationRows;
   const requestStore = yield* Requests;
 
   /** The runs with what they hold counted, as their tallies were folded at commit. */
@@ -331,16 +333,10 @@ export const makeRecords = Effect.gen(function* () {
   const requests = (rows: ReadonlyArray<RequestRow>) => readable(rows, requestOfRow);
 
   /** The sequence space the tables were made in. */
-  const origin = sql<{
-    readonly origin: string;
-  }>`SELECT origin FROM engine_origin WHERE id = 1`.pipe(
-    Effect.map((rows) => rows[0]?.origin ?? "none"),
-  );
+  const origin = conversationStore.origin.pipe(Effect.map((rows) => rows[0]?.origin ?? "none"));
 
   const head = (conversation: ConversationId) =>
-    sql<{ readonly head_seq: number }>`
-      SELECT head_seq FROM engine_conversation WHERE conversation_id = ${conversation}
-    `.pipe(Effect.map((rows) => rows[0]?.head_seq ?? 0));
+    conversationStore.head(conversation).pipe(Effect.map((rows) => rows[0]?.head_seq ?? 0));
 
   /**
    * Run groups, the newest first: a run that joins none roots a group (a person's message, a
@@ -748,13 +744,9 @@ export const makeRecords = Effect.gen(function* () {
     runsById,
     /** How many records changed past a cursor: a resume carries no more than its budget. */
     changedCount: (conversation: ConversationId, after: number) =>
-      sql<{ readonly n: number }>`
-        SELECT
-          (SELECT COUNT(*) FROM engine_run WHERE conversation_id = ${conversation} AND rev > ${after})
-          + (SELECT COUNT(*) FROM engine_item WHERE conversation_id = ${conversation} AND rev > ${after})
-          + (SELECT COUNT(*) FROM engine_request
-             WHERE conversation_id = ${conversation} AND rev > ${after}) AS n
-      `.pipe(Effect.map((rows) => rows[0]?.n ?? 0)),
+      conversationStore
+        .changedCount(conversation, after)
+        .pipe(Effect.map((rows) => rows[0]?.n ?? 0)),
     /**
      * Every record that changed past a cursor, whole, and every run one of whose items did (its
      * summary moved with them).
