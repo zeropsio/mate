@@ -737,6 +737,10 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
   const movesHeard = new Map<string, string>();
   /** The writes since the last save looked at them; null for none. */
   let writing: Writing | null = null;
+  /** The passes saving now: what was drawn here is being saved. */
+  let passing = 0;
+  /** Told as what is drawn here and not saved yet may have changed (`saving`). */
+  const savingChanged = yield* PubSub.sliding<void>(1);
   /** When the latest step was taken here, of any design: whether the designs held still before one. */
   let actedAt: number | null = null;
   /** When the pass now running was decided: a design drawn on since is not saved by it. */
@@ -764,6 +768,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         owed.act === true ? { before: actedAt, begins: owed.begins === true } : null,
       );
       if (owed.act === true) actedAt = owed.wrote;
+      PubSub.publishUnsafe(savingChanged, undefined);
     }
     if (owed.look === true) lookWanted = lookAll = true;
     if (owed.moved !== undefined) {
@@ -3463,9 +3468,18 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       ),
     );
   const guarded = (looking: boolean, midway = false, asked = false) =>
-    run(looking, midway, asked).pipe(
+    Effect.sync(() => {
+      passing++;
+    }).pipe(
+      Effect.andThen(run(looking, midway, asked)),
       Effect.ensuring(
         Effect.suspend(() => (unanswered ? Effect.void : Deferred.succeed(firstKnown, undefined))),
+      ),
+      Effect.ensuring(
+        Effect.sync(() => {
+          passing--;
+          PubSub.publishUnsafe(savingChanged, undefined);
+        }),
       ),
       Effect.catchCause((cause) =>
         Effect.logWarning("The project's designs could not be kept in step", { cause }).pipe(
@@ -4179,6 +4193,15 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
     return ["screen", "part"].includes(designFileKind(file)) ? { name, file } : undefined;
   };
   return {
+    /**
+     * Whether what was drawn here is not saved yet: written since the last pass looked at it, or a
+     * pass saving it now; bounded by the pace (`nextPass`). A save that failed and waits to be tried
+     * again is not counted: it may wait as long as HQ does, and the folder holds it meanwhile.
+     */
+    saving: {
+      unsaved: Effect.sync(() => writing !== null || passing > 0),
+      changes: Stream.fromPubSub(savingChanged),
+    },
     /** The designs' folder made and kept in step from now on. */
     ready: Effect.gen(function* () {
       yield* fs.makeDirectory(designs, { recursive: true });

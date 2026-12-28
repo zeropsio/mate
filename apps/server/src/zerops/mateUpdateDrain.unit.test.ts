@@ -6,6 +6,7 @@ import { expect, it } from "@effect/vitest";
 import type { CrewHold } from "../update/MateUpdateDrain.ts";
 import { forcedUpdateFacts } from "../update/NativeResume.ts";
 import {
+  DESIGN_UNSAVED,
   awaitUpdateQuiet,
   drainMateUpdate,
   crewHoldOf,
@@ -164,6 +165,53 @@ it.effect(
     }),
 );
 
+// witness: apps/server/src/zerops/mateUpdateDrain.ts |     input.lastStepAt ?? -Infinity, →     -Infinity,
+it.effect(
+  "RH-DRAWNQUIET: A person's step on a design holds an automatic update for the same quiet minute a turn's end does, the later of the two, and says so; a design not saved yet holds it and says that; breaks: a Mate restarts for its update under a hand at work on its canvas, and the step typed then is lost",
+  () =>
+    Effect.gen(function* () {
+      const drawn = Effect.succeed({
+        idle: true,
+        blockers: [],
+        crewHold: "crew" as const,
+        lastTurnEndedAt: 0,
+        lastStepAt: 30_000,
+      });
+      const waiter = yield* Effect.forkChild(
+        awaitUpdateQuiet({ changed: Effect.never, quiet: drawn, followCrew: () => Effect.void }),
+      );
+      yield* TestClock.adjust("89 seconds");
+      expect(waiter.pollUnsafe()).toBeUndefined();
+      yield* TestClock.adjust("1 second");
+      yield* Fiber.join(waiter);
+      const busy = yield* drainMateUpdate({
+        ...drainPorts([], []),
+        quiet: Effect.succeed({
+          idle: true,
+          blockers: [],
+          crewHold: "crew" as const,
+          lastTurnEndedAt: 0,
+          lastStepAt: 80_000,
+        }),
+      });
+      expect(busy).toEqual({
+        drained: false,
+        waitedOn: ["a quiet minute after the last step on a design"],
+      });
+      expect(updateHeldWhy(busy.drained ? [] : busy.waitedOn, () => undefined)).toBe(
+        "A design changed less than a minute ago",
+      );
+      expect(updateHeldWhy([DESIGN_UNSAVED], () => undefined)).toBe("A design isn't saved yet");
+      expect(
+        crewHoldOf({
+          update: { automatic: false, force: false },
+          owners: owners({ designs: [DESIGN_UNSAVED] }),
+          crew: new Set(),
+        }),
+      ).toBe("reports");
+    }),
+);
+
 // witness: apps/server/src/zerops/mateUpdateDrain.ts |     handedOver = !drained && ports.atOnce === true; →     handedOver = false;
 it.effect(
   "RH-DRAINHOLD: A busy answer to the loader's drain opens admission but keeps the crew held for the wait behind it, while a drain the server waits out itself lets the crew go when it gives up; breaks: a crew that hands its next turn on as one ends is never quiet, and its Mate never updates",
@@ -228,6 +276,7 @@ const owners = (busy: Partial<Record<keyof UpdateOwnerFacts, ReadonlyArray<strin
     terminals: fact(busy.terminals),
     clients: fact(busy.clients),
     logins: fact(busy.logins),
+    designs: fact(busy.designs),
   };
 };
 

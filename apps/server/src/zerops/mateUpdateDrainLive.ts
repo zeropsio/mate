@@ -11,9 +11,11 @@ import { RpcUpdateAdmission } from "../RpcUpdateAdmission.ts";
 import { ProviderUpdateSafety } from "../spi/ProviderUpdateSafety.ts";
 import { TerminalManager } from "../terminal/Manager.ts";
 import { CrewEngine } from "./crew/CrewEngine.ts";
+import { Designs } from "./design/Designs.ts";
 import { forcedUpdateFacts } from "../update/NativeResume.ts";
 import { loaderAttempt } from "../update/UpdateCandidate.ts";
 import {
+  DESIGN_UNSAVED,
   drainMateUpdate,
   crewHoldOf,
   holdUntilNextDrain,
@@ -40,6 +42,7 @@ const readMateUpdateOwners = Effect.gen(function* () {
   const rpc = Option.getOrUndefined(yield* Effect.serviceOption(RpcUpdateAdmission));
   const crew = Option.getOrUndefined(yield* Effect.serviceOption(CrewEngine));
   const logins = Option.getOrUndefined(yield* Effect.serviceOption(ZeropsAgentLogin));
+  const designs = Option.getOrUndefined(yield* Effect.serviceOption(Designs));
   const unknown = (owner: string) =>
     Effect.succeed({ idle: false, blockers: [`${owner} state unknown`] });
   // The engine first: the provider threads its proof leaves to the restart hold no update.
@@ -65,10 +68,13 @@ const readMateUpdateOwners = Effect.gen(function* () {
             ? ["agent login in progress"]
             : [],
         );
+  // A server that keeps no designs has none unsaved.
+  const unsaved = designs === undefined ? false : (yield* designs.updateFacts).unsaved;
   return {
     engine: proof,
     ...owners,
     logins: { idle: loginBlockers.length === 0, blockers: loginBlockers },
+    designs: { idle: !unsaved, blockers: unsaved ? [DESIGN_UNSAVED] : [] },
   } satisfies UpdateOwnerFacts;
 });
 
@@ -115,6 +121,7 @@ export const makeMateUpdateDrain = Effect.gen(function* () {
       const crew = Option.getOrUndefined(yield* Effect.serviceOption(CrewEngine));
       const logins = Option.getOrUndefined(yield* Effect.serviceOption(ZeropsAgentLogin));
       const rpcAdmission = Option.getOrUndefined(yield* Effect.serviceOption(RpcUpdateAdmission));
+      const designs = Option.getOrUndefined(yield* Effect.serviceOption(Designs));
       const terminalDrain = terminals.updateDrain;
       // Every owner's change wakes a wait: the drain's, and under the loader the wait behind busy.
       const watchChanges = Effect.gen(function* () {
@@ -136,6 +143,11 @@ export const makeMateUpdateDrain = Effect.gen(function* () {
           Stream.runForEach(() => offer),
           Effect.forkChild,
         );
+        if (designs !== undefined)
+          yield* designs.updateChanges.pipe(
+            Stream.runForEach(() => offer),
+            Effect.forkChild,
+          );
         if (rpcAdmission !== undefined)
           yield* (yield* rpcAdmission.subscribeChanges).changes.pipe(
             Stream.runForEach(() => offer),
@@ -180,7 +192,14 @@ export const makeMateUpdateDrain = Effect.gen(function* () {
       const quietFacts = Effect.all([
         facts,
         engineDrain.lastTurnEndedAt ?? Effect.succeed(undefined),
-      ]).pipe(Effect.map(([idle, lastTurnEndedAt]) => ({ ...idle, lastTurnEndedAt })));
+        designs === undefined ? Effect.succeed(undefined) : designs.updateFacts,
+      ]).pipe(
+        Effect.map(([idle, lastTurnEndedAt, drawn]) => ({
+          ...idle,
+          lastTurnEndedAt,
+          lastStepAt: drawn?.lastStepAt,
+        })),
+      );
       // Under the loader a busy answer leaves this wait, the crew held while that helps, to wake it
       // once the Mate is idle (rev 7).
       const whenIdle = (wake: Effect.Effect<void>) =>

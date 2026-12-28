@@ -288,6 +288,16 @@ export interface DesignsShape {
   /** Reads a page of the web with the container's own browser for a change's review; writes nothing. */
   readonly readPage: (input: DesignReadPageInput) => Effect.Effect<DesignPageRead>;
   readonly read: (path: string) => Effect.Effect<DesignRead, DesignError>;
+  /**
+   * What of the designs holds a Mate's update (`readMateUpdateOwners`): whether a design drawn here
+   * is not saved yet, and when a person's last step came (epoch ms; absent before any since the
+   * start); `updateChanges` tells either anew.
+   */
+  readonly updateFacts: Effect.Effect<{
+    readonly unsaved: boolean;
+    readonly lastStepAt: number | undefined;
+  }>;
+  readonly updateChanges: Stream.Stream<void>;
 }
 
 export class Designs extends Context.Service<Designs, DesignsShape>()("t3/zerops/design/Designs") {}
@@ -428,6 +438,9 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
    */
   let shown = 0;
   const nextVersion = () => ++shown;
+  /** When a person's last step came, by a canvas's write; told anew by `stepTold`. */
+  let lastStepAt: number | undefined;
+  const stepTold = yield* PubSub.sliding<void>(1);
   /** The folder a new design goes in: the project's, else the first working copy. */
   const home = Effect.map(options.copies, (copies) => project?.home ?? copies[0]);
   /** Every place a design is looked for, the project's first. */
@@ -1475,6 +1488,11 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
     input: DesignWriteInput,
     by: DesignBy | null,
   ) {
+    // A person at work: an update waits for a quiet minute after this step, as after a turn.
+    if (by?.kind === "person") {
+      lastStepAt = yield* Clock.currentTimeMillis;
+      yield* PubSub.publish(stepTold, undefined);
+    }
     const files = new Set<string>();
     for (const edit of input.edits) {
       if (!isDesignFileName(edit.file))
@@ -2453,6 +2471,16 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
   });
 
   return Designs.of({
+    updateFacts: Effect.gen(function* () {
+      return {
+        unsaved: project === undefined ? false : yield* project.designs.saving.unsaved,
+        lastStepAt,
+      };
+    }),
+    updateChanges:
+      project === undefined
+        ? Stream.fromPubSub(stepTold)
+        : Stream.merge(Stream.fromPubSub(stepTold), project.designs.saving.changes),
     list,
     subscribe,
     write,
