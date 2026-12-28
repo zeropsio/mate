@@ -1582,19 +1582,30 @@ export const nameNow = (
 };
 
 /**
- * Whether a conversation's taking a page away goes: nobody takes away what they have not seen as it
- * is. It does not where anybody else changed the page after the conversation last saw it (`since`,
- * the record's counter then): another conversation, a person or another Mate.
+ * Whether a conversation's taking a page away (an rm by name, an in-place removal) goes. Only
+ * another conversation's change it never saw keeps the page standing (after `since`, the record's
+ * counter when it last saw the page), here (`conversation` named) or at another Mate (`seat` not
+ * this Mate's): nobody sits there to bring the page back. A person's step never does, whenever
+ * made: the page goes, she is told, and she can bring it back; nor does a hand outside any copy.
  */
 export const takeAwayGoes = (
   file: string,
-  steps: ReadonlyArray<{ readonly step: OpStep; readonly conversation?: string }>,
+  steps: ReadonlyArray<{
+    readonly step: OpStep;
+    readonly by?: DesignBy;
+    readonly conversation?: string;
+  }>,
   since: number,
   conversation: string,
+  /** This Mate's seat. */
+  seat: string,
 ): boolean =>
   !steps.some(
-    ({ step, conversation: whose }) =>
-      step.file === file && step.clock > since && whose !== conversation,
+    ({ step, by, conversation: whose }) =>
+      step.file === file &&
+      step.clock > since &&
+      by?.kind !== "person" &&
+      (whose === undefined ? step.seat.split(".")[0] !== seat : whose !== conversation),
   );
 
 /**

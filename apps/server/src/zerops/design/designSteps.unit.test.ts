@@ -4107,22 +4107,33 @@ it("DG-NAMEMEANS: A name in Juno's copy means the page he last saw or wrote unde
   );
 });
 
-// witness: apps/server/src/zerops/design/designSteps.ts |       step.file === file && step.clock > since && whose !== conversation, →       false,
-it("DG-TAKEAWAYGOES: Juno's taking a page away goes only where nobody else changed it after he last saw it: Mira's conversation, Ana or another Mate changing it since keeps it standing; his own later changes, and changes before his look, do not; breaks: Juno's old copy takes away the page Mira just changed, gone without a word", () => {
+// witness: apps/server/src/zerops/design/designSteps.ts |       by?.kind !== "person" && →       true &&
+it("DG-TAKEAWAYGOES: Juno's rm by name of a page goes whenever Ana (or Ben through another Mate) changed it, before his ask or during his turn, looked at or never: she is told and can bring it back; only another conversation's change he never saw, here or at another Mate, keeps it standing, never a hand outside any copy; breaks: Ana asks Juno to delete the Cart page she edited and it stays, or Juno's old copy takes away the page Mira's conversation just changed without a word", () => {
+  const ana = { kind: "person" as const, id: "u-Ana", name: "Ana" };
   const step = (file: string, clock: number) => ({ seat: "opal", clock, file, ops: [] });
-  const steps = [
-    { step: step("p.html", 4), conversation: "mira" },
-    { step: step("p.html", 9), conversation: "juno" },
-    { step: step("q.html", 9), conversation: "mira" },
-  ];
+  const goes = (steps: Parameters<typeof takeAwayGoes>[1], since: number) =>
+    takeAwayGoes("cart.html", steps, since, "juno", "opal");
   assert.deepStrictEqual(
     [
-      takeAwayGoes("p.html", steps, 5, "juno"),
-      takeAwayGoes("p.html", steps, 3, "juno"),
-      takeAwayGoes("p.html", [...steps, { step: step("p.html", 8) }], 5, "juno"),
-      takeAwayGoes("q.html", steps, 5, "juno"),
+      goes([{ step: step("cart.html", 4), by: ana }], 5),
+      goes([{ step: step("cart.html", 7), by: ana }], 5),
+      goes([{ step: step("cart.html", 2), by: ana }], -1),
+      goes([{ step: step("cart.html", 7), conversation: "mira" }], 5),
+      goes([{ step: { ...step("cart.html", 7), seat: "jade" } }], 5),
+      goes([{ step: step("cart.html", 7), conversation: "juno" }], 5),
+      goes([{ step: step("cart.html", 4), conversation: "mira" }], 5),
+      goes([{ step: step("cart.html", 7) }], 5),
+      goes(
+        [
+          {
+            step: { ...step("cart.html", 7), seat: "jade" },
+            by: { ...ana, id: "u-Ben", name: "Ben" },
+          },
+        ],
+        5,
+      ),
     ],
-    [true, false, false, false],
+    [true, true, true, false, false, true, true, true, true],
   );
 });
 

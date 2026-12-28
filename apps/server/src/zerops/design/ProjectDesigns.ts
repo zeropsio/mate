@@ -233,19 +233,18 @@ type Taken = {
  * or all of it kept out: what is let through becomes steps, the rest is said where its writer is
  * named (`said`), and the design's folder is put right.
  */
+type Said = {
+  /** Whose steps stand against it (`whoseStep`), and the latest of them. */
+  readonly who: ReadonlyArray<DesignBy>;
+  readonly step?: DesignStamp;
+  readonly theirs: string;
+  readonly mine: string;
+} | null;
 type FileEnd =
   | { readonly end: "same"; readonly held?: Held | null }
-  | ({ readonly end: "steps" } & Taken)
-  | ({
-      readonly end: "refused";
-      readonly said: {
-        /** Whose steps stand against it (`whoseStep`), and the latest of them. */
-        readonly who: ReadonlyArray<DesignBy>;
-        readonly step?: DesignStamp;
-        readonly theirs: string;
-        readonly mine: string;
-      } | null;
-    } & Taken);
+  /** `said`: a page another conversation took away, made again by the write: said once. */
+  | ({ readonly end: "steps"; readonly said: Said } & Taken)
+  | ({ readonly end: "refused"; readonly said: Said } & Taken);
 /** A file the place's record holds as it is: no end but this one. */
 const UNCHANGED: FileEnd = { end: "same" };
 /** Another Mate's frames a design keeps before its first settle here. */
@@ -1735,7 +1734,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
             was !== undefined &&
             now.text === null &&
             standing !== null &&
-            !takeAwayGoes(there, steps, knownAt[file] ?? -1, copy)
+            !takeAwayGoes(there, steps, knownAt[file] ?? -1, copy, me)
           )
             return {
               end: "refused",
@@ -1745,7 +1744,9 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
                 there,
                 { ...take, ops: [] },
                 null,
-                changedSince(there, knownAt[file] ?? -1),
+                changedSince(there, knownAt[file] ?? -1).filter(
+                  (one) => !takeAwayGoes(there, [one], knownAt[file] ?? -1, copy, me),
+                ),
               ),
             };
           // A page another conversation took away, made again by this one's write: it stands
@@ -1753,7 +1754,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           if (back !== undefined && ops.length > 0) {
             const own = yield* options.mate;
             return {
-              end: "refused",
+              end: "steps",
               ...take,
               said: {
                 who: [own],
@@ -1785,7 +1786,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
               ...take,
               said: yield* saidOf(there, take, now.text, standers),
             };
-          if (ops.length > 0) return { end: "steps", ...take };
+          if (ops.length > 0) return { end: "steps", ...take, said: null };
           // No step and nothing kept out. In the design's folder, bytes that are not what the steps
           // hold and that no step carries are kept out whole, and the folder is put right; nothing
           // seen differs, so nothing is said.
@@ -1930,6 +1931,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
             break;
           case "steps":
             yield* stepOf(now, end, person);
+            if (end.said !== null) keptOut.push({ file: end.there, ...end.said });
             break;
           case "refused":
             // What the law let through is steps as any; the folder is put right for the rest.
