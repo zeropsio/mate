@@ -5389,3 +5389,15 @@ it("DSG-OPS-ATTRORDER: Attributes a fold takes off an element and puts back stan
     text,
   );
 });
+
+// witness: packages/shared/src/design/tree.ts | const BLANKS = /[ \t\n\f\r]+/gu; → const BLANKS = /\s+/gu;
+it("DSG-OPS-NOBREAK: An agent's write of an element's words keeps the no-break and thin spaces it wrote, at its edges too; only the page's own white space reads as one blank; breaks: “Friday 8 January” written with no-break spaces breaks over two lines once the Mate has made its step", () => {
+  const start = project(page("<p>Monday 4 January, 10:00</p>"));
+  const after = page("<p>Friday&nbsp;8&nbsp;January,  16:00&thinsp;h&nbsp;</p>");
+  const now = pageNow(FILE, start, [
+    step("juno", 1, ...fileOps(FILE, start, after, { seat: "juno", clock: 1 })),
+  ]);
+  expect(readScreen(now.text).nodes.get(elementOrder(readScreen(now.text))[0]!)?.text).toBe(
+    "Friday\u00a08\u00a0January, 16:00\u2009h\u00a0",
+  );
+});

@@ -30,6 +30,13 @@ export const standsWide = (node: ScreenNode): boolean =>
 /** The width a screen has when its file names none: a desktop page. */
 export const DEFAULT_SCREEN_WIDTH = 1440;
 
+/**
+ * The page's own white space, as HTML counts it (never JavaScript's `\s`): a no-break space, a
+ * thin space and the like are a word's, written by whoever wrote the words.
+ */
+const BLANKS = /[ \t\n\f\r]+/gu;
+const trimBlanks = (words: string) => words.replace(/^[ \t\n\f\r]+|[ \t\n\f\r]+$/gu, "");
+
 /** Elements that draw nothing on the page: they are the file's, never a node of its tree. */
 export const UNDRAWN = new Set([
   "script",
@@ -702,21 +709,21 @@ const attributeRangesOf = (
 };
 
 /**
- * Its words when it holds only text (and line breaks, read as `\n`). Runs of white space read as
- * one space, as the page shows them.
+ * Its words when it holds only text (and line breaks, read as `\n`). Runs of the page's own white
+ * space read as one space, as the page shows them; a no-break or thin space is a word's.
  */
 export const wordsOf = (element: Element): string | null => {
   let words = "";
   for (const child of element.childNodes) {
     if (child.nodeName === "#text") {
-      words += (child as DefaultTreeAdapterTypes.TextNode).value.replace(/\s+/g, " ");
+      words += (child as DefaultTreeAdapterTypes.TextNode).value.replace(BLANKS, " ");
     } else if (isElement(child)) {
       if (child.tagName !== "br") return null;
       words += "\n";
     }
   }
-  const lines = words.split("\n").map((line) => line.trim());
-  const joined = lines.join("\n").trim();
+  const lines = words.split("\n").map(trimBlanks);
+  const joined = trimBlanks(lines.join("\n"));
   return joined === "" ? null : joined;
 };
 
@@ -862,13 +869,14 @@ const readHead = (document: DefaultTreeAdapterTypes.Document): ScreenHead => {
       if (!isElement(child)) continue;
       if (child.tagName === "svg" || child.tagName === "math") continue;
       if (title === null && child.tagName === "title") {
-        title = child.childNodes
-          .map((node) =>
-            node.nodeName === "#text" ? (node as DefaultTreeAdapterTypes.TextNode).value : "",
-          )
-          .join("")
-          .replace(/\s+/g, " ")
-          .trim();
+        title = trimBlanks(
+          child.childNodes
+            .map((node) =>
+              node.nodeName === "#text" ? (node as DefaultTreeAdapterTypes.TextNode).value : "",
+            )
+            .join("")
+            .replace(BLANKS, " "),
+        );
       }
       if (
         viewport === null &&
