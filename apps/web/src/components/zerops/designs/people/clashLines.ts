@@ -358,7 +358,8 @@ export function clashWords(
   }
   // What somebody took away with the person's change in it, and an undo the Mate did not take
   // because somebody changed it since: told to that person alone, with nothing to bring back.
-  // An undo the Mate did not take, somebody having changed the thing since: told to its maker.
+  // An undo the Mate did not take, somebody having changed the thing since: told to its maker; a
+  // change of her own at another tab is hers, said as hers ("you changed it again").
   const since = clashes.filter((clash) => clash.kind === "since" && clash.lost.some(self));
   for (const file of new Set(since.map((clash) => clash.file)))
     for (const here of byHand(since.filter((clash) => clash.file === file))) {
@@ -368,7 +369,7 @@ export function clashWords(
           label: here.length === 1 ? here[0]!.label : "",
           page: placeOf(file, nameOf),
           gone: false,
-          whose: by.some(self) ? null : names(by),
+          whose: by.some(self) ? "You" : names(by),
         }),
       );
     }
