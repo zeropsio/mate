@@ -48,6 +48,7 @@ import {
   pageKeyOf,
   takeAwayGoes,
   backSaid,
+  whoseStep,
 } from "./designSteps.ts";
 
 const HOME = "home.html";
@@ -4131,6 +4132,27 @@ it("DG-GONEANEW: Juno writing by a name whose page is gone makes the page anew; 
   assert.deepStrictEqual(
     [backSaid({ by: ana }), backSaid({ conversation: "mira" }), backSaid(undefined), backSaid({})],
     [false, true, false, false],
+  );
+});
+
+// witness: apps/server/src/zerops/design/designSteps.ts |   if (one.by?.kind === "person") return one.by; →   if (one.by?.kind !== "person") return one.by!;
+it("DG-WHOSESTEP: A told clash names whose step stands: Mira's conversation at Fern by Fern, Ana here by Ana, Ben through another Mate by Ben with that Mate, another Mate's agent by that Mate; never nobody; breaks: Juno's kept-out write is told as the merged design's, or as a person's who did nothing", () => {
+  const nameOf = (mate: string) => (mate === "id-Fern" ? "Fern" : "Jade");
+  const ana = { kind: "person" as const, id: "u-Ana", name: "Ana", mate: "id-Fern" };
+  const ben = { kind: "person" as const, id: "u-Ben", name: "Ben", mate: "id-Jade" };
+  assert.deepStrictEqual(
+    [
+      whoseStep({ step: { seat: "id-Fern" } }, nameOf),
+      whoseStep({ step: { seat: "id-Fern" }, by: ana }, nameOf),
+      whoseStep({ step: { seat: "id-Jade" }, by: ben }, nameOf),
+      whoseStep({ step: { seat: "id-Jade.2" } }, nameOf),
+    ],
+    [
+      { kind: "mate", id: "id-Fern", name: "Fern" },
+      ana,
+      ben,
+      { kind: "mate", id: "id-Jade", name: "Jade" },
+    ],
   );
 });
 

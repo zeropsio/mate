@@ -187,6 +187,7 @@ import {
   refusalSaid,
   takeAwayGoes,
   theirsStand,
+  whoseStep,
   wishOf,
   type StaleChange,
   onTheirPages,
@@ -238,7 +239,9 @@ type FileEnd =
   | ({
       readonly end: "refused";
       readonly said: {
+        /** Whose steps stand against it (`whoseStep`), and the latest of them. */
         readonly who: ReadonlyArray<DesignBy>;
+        readonly step?: DesignStamp;
         readonly theirs: string;
         readonly mine: string;
       } | null;
@@ -1588,7 +1591,9 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       /** What its conversation drew in a copy, for its run to say (`agentDrew`). */
       const draws: Array<AgentDraw> = [];
       /** What people's changes kept out of a copy's write, said once below. */
-      const keptOut: Array<DesignAside & { readonly who: ReadonlyArray<DesignBy> }> = [];
+      const keptOut: Array<
+        DesignAside & { readonly who: ReadonlyArray<DesignBy>; readonly step?: DesignStamp }
+      > = [];
       const putRight = new Set<string>();
       const steps = [...record.log, ...record.theirs, ...record.mine];
       /** Each name's page in a copy (`DesignCopy.pages`), as this take leaves it. */
@@ -1630,8 +1635,8 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         person: DesignBy | undefined,
         /** The page its name means is gone: the write makes it anew. */
         gone: boolean,
-        /** It was another conversation that took that page away: said once. */
-        back: boolean,
+        /** The step of another conversation that took that page away: said once. */
+        back: { readonly step: OpStep } | undefined,
       ): Effect.Effect<FileEnd, DesignGitError | PlatformError.PlatformError> =>
         Effect.gen(function* () {
           let on: ReadonlyArray<Held>;
@@ -1736,27 +1741,60 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
               end: "refused",
               ...take,
               ops: [],
-              said: saidOf(there, { ...take, ops: [] }, null),
+              said: yield* saidOf(
+                there,
+                { ...take, ops: [] },
+                null,
+                changedSince(there, knownAt[file] ?? -1),
+              ),
             };
           // A page another conversation took away, made again by this one's write: it stands
           // again, and that is said once.
-          if (back && ops.length > 0)
+          if (back !== undefined && ops.length > 0) {
+            const own = yield* options.mate;
             return {
               end: "refused",
               ...take,
-              said: { who: [], theirs: "", mine: now.text ?? "" },
+              said: {
+                who: [own],
+                step: { seat: back.step.seat, clock: back.step.clock },
+                theirs: "",
+                mine: now.text ?? "",
+              },
             };
+          }
           // The law put part of the write aside, or the write set back what its conversation read
           // before: kept out, said where its writer is named.
           const cut = ops.length !== asked.ops.length || ops.some((op, at) => op !== asked.ops[at]);
+          // Whose steps stand: her things the law kept, and what changed the things the write lost
+          // since its conversation last saw the page.
+          const lost = new Set(
+            diffed.flatMap((op) => (ops.includes(op) || !("id" in op) ? [] : [String(op.id)])),
+          );
+          const standers = [
+            ...(judged === null ? [] : takenBy(judged).map(({ mine: hers }) => hers)),
+            ...(was === undefined
+              ? []
+              : changedSince(there, knownAt[file] ?? -1).filter(({ step }) =>
+                  step.ops.some((op) => "id" in op && lost.has(String(op.id))),
+                )),
+          ];
           if (cut || asked.unsaid > 0)
-            return { end: "refused", ...take, said: saidOf(there, take, now.text) };
+            return {
+              end: "refused",
+              ...take,
+              said: yield* saidOf(there, take, now.text, standers),
+            };
           if (ops.length > 0) return { end: "steps", ...take };
           // No step and nothing kept out. In the design's folder, bytes that are not what the steps
           // hold and that no step carries are kept out whole, and the folder is put right; nothing
           // seen differs, so nothing is said.
           if (was === undefined && now.text !== (standing?.text ?? null))
-            return { end: "refused", ...take, said: saidOf(there, take, now.text) };
+            return {
+              end: "refused",
+              ...take,
+              said: yield* saidOf(there, take, now.text, standers),
+            };
           yield* Effect.logWarning("A write changed nothing of what it was made on", {
             design: name,
             file,
@@ -1767,27 +1805,48 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         });
       /**
        * What a refusal says, once, with the press that puts the write's wording in: only where
-       * something written does not stand and could be seen (`refusalSaid`), to the people whose
-       * things stood against it.
+       * something written does not stand and could be seen (`refusalSaid`), naming whose steps
+       * stand against it (`standers`, `whoseStep`) and the latest of them, by which a canvas says
+       * one write once.
        */
       const saidOf = (
         file: string,
-        { ops, judged, standing }: Pick<Taken, "ops" | "judged" | "standing">,
+        { ops, standing }: Pick<Taken, "ops" | "standing">,
         text: string | null,
-      ) => {
-        if (standing === null) return null;
-        const stands =
-          ops.length === 0 ? standing : fileNow(file, standing, [{ ...stamp, file, ops }]).file;
-        if (!refusalSaid(file, stands, text, stamp)) return null;
-        const who = (judged === null ? [] : takenBy(judged)).flatMap(({ mine: hers }) =>
-          hers.by?.kind === "person" ? [hers.by] : [],
+        standers: ReadonlyArray<{ readonly step: OpStep; readonly by?: DesignBy }>,
+      ) =>
+        Effect.gen(function* () {
+          if (standing === null) return null;
+          const stands =
+            ops.length === 0 ? standing : fileNow(file, standing, [{ ...stamp, file, ops }]).file;
+          if (!refusalSaid(file, stands, text, stamp)) return null;
+          const own = yield* options.mate;
+          const nameOf = (mate: string) =>
+            mate === own.id ? own.name : (matesCalled.get(mate) ?? "Another Mate");
+          const who = standers.map((one) => whoseStep(one, nameOf));
+          const latest = standers.reduce<OpStep | undefined>(
+            (last, { step }) => (last === undefined || last.clock < step.clock ? step : last),
+            undefined,
+          );
+          return {
+            who: [
+              ...new Map(
+                who.map((one) => [`${one.kind}\n${one.id}\n${one.mate ?? ""}`, one]),
+              ).values(),
+            ],
+            ...(latest === undefined ? {} : { step: { seat: latest.seat, clock: latest.clock } }),
+            theirs: stands?.text ?? "",
+            mine: text ?? "",
+          };
+        });
+      /** The steps on a design's file after a conversation last saw it, of anybody else. */
+      const changedSince = (there: string, since: number) =>
+        steps.filter(
+          ({ step, ...one }) =>
+            step.file === there &&
+            step.clock > since &&
+            !("conversation" in one && one.conversation === copy),
         );
-        return {
-          who: [...new Map(who.map((one) => [`${one.id}\n${one.mate ?? ""}`, one])).values()],
-          theirs: stands?.text ?? "",
-          mine: text ?? "",
-        };
-      };
       /** What the steps of a take make: this Mate's step, its draw, and her things it took. */
       const stepOf = (
         now: { readonly text: string | null },
@@ -1858,9 +1917,14 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           was === undefined || aside !== undefined || !isPageFile(file)
             ? file
             : yield* nameOf(file, meant, now.text !== null);
-        const gone =
-          there === file && meant !== undefined && nameNow(file, meant, yield* keysNow) === null;
-        const end = yield* endOf(file, there, now, person, gone, gone && backSaid(dropOf(file)));
+        // A page its name means that another conversation took away is made anew by its write;
+        // one a person took away is hers: the law judges the write as any (her change stands).
+        const drop =
+          there === file && meant !== undefined && nameNow(file, meant, yield* keysNow) === null
+            ? dropOf(file)
+            : undefined;
+        const back = backSaid(drop) ? drop : undefined;
+        const end = yield* endOf(file, there, now, person, back !== undefined, back);
         switch (end.end) {
           case "same":
             break;
@@ -1914,13 +1978,14 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         const mate = yield* options.mate;
         yield* PubSub.publish(clashed, {
           name,
-          clashes: keptOut.map(({ file, who }) => ({
+          clashes: keptOut.map(({ file, who, step }) => ({
             file,
             of: "all" as const,
             label: "",
             kind: "both" as const,
             who,
             lost: [mate],
+            ...(step === undefined ? {} : { step }),
           })),
           asides: keptOut.map(({ file, theirs, mine: written }) => ({
             file,

@@ -1608,6 +1608,20 @@ export const backSaid = (
 ) => dropped !== undefined && dropped.by?.kind !== "person" && dropped.conversation !== undefined;
 
 /**
+ * Whom a told clash names for a step that stands: a person's step the person; any other (a
+ * conversation's, another Mate's) its Mate, by its seat and `nameOf`. Nobody is named only for the
+ * merge itself and for what could not be put in place.
+ */
+export const whoseStep = (
+  one: { readonly step: { readonly seat: string }; readonly by?: DesignBy },
+  nameOf: (mate: string) => string,
+): DesignBy => {
+  if (one.by?.kind === "person") return one.by;
+  const mate = one.step.seat.split(".")[0]!;
+  return { kind: "mate", id: mate, name: nameOf(mate) };
+};
+
+/**
  * What an agent's write, as taken, puts away of what a person changed, seen or not: hers to be
  * told of, with the way back, whoever asked for it.
  */
