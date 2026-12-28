@@ -336,7 +336,7 @@ function useCrewRunSurface({
   const whoLivesHere = useZeropsMate(environmentId);
   const mate = whoLivesHere.kind === "mate" ? whoLivesHere.mate : undefined;
   const mateName = mate?.name ?? MATE_WORD;
-  const { snapshot, view, current } = useCrew(environmentId, crewId);
+  const { snapshot, view, current, relayed = null } = useCrew(environmentId, crewId);
   // The crew the feed answered for (by default the one at work): every press names it, since the
   // Mate takes a press that names no crew for its first.
   const shownCrewId = snapshot?.crewId ?? crewId;
@@ -371,8 +371,11 @@ function useCrewRunSurface({
   const nowMs = useNowMs(ownRun !== null && crewRunPhase(ownRun) === "running");
   const clock = useHourClock();
   // A piece's row and a face claim no work the crew denies. A frame that is not current keeps its
-  // words, as it last said them, and no face on it works (`current`).
-  const workingKey = [...crewAtWorkNow({ snapshot, view, current: true })].join("\n");
+  // words, as it last said them, and its faces work as HQ says (`relayed`), else none does (`told`).
+  const told = current || relayed !== null;
+  const workingKey = [
+    ...crewAtWorkNow({ snapshot, view, current: current || !told, relayed }),
+  ].join("\n");
   const working = useMemo(
     () => new Set(workingKey === "" ? [] : workingKey.split("\n")),
     [workingKey],
@@ -393,7 +396,7 @@ function useCrewRunSurface({
     derive({
       crew: snapshot,
       working,
-      current,
+      current: told,
       mateName,
       viewer,
       ready: current && !access.reading,

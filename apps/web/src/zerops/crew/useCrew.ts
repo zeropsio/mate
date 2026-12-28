@@ -54,7 +54,8 @@ import {
 } from "@t3tools/client-runtime/zerops/crew/crews";
 import { crewRunActive } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 import { crewDefaultName } from "@t3tools/client-runtime/zerops/crew/phrases";
-import { zeropsFeeds } from "../../state/zerops";
+import { crewRelayedWho } from "@t3tools/client-runtime/zerops/crew/crewPulse";
+import { hqProjectAtom, zeropsFeeds } from "../../state/zerops";
 import { useAccountEnvironments, useMateHeld } from "../accountEnvironments";
 
 export interface CrewRead {
@@ -64,6 +65,8 @@ export interface CrewRead {
   readonly view: CrewView<EnvironmentThreadShell> | null;
   /** The snapshot is current: a press acts on what is shown. */
   readonly current: boolean;
+  /** Who works as HQ says now, while the snapshot is not current (`crewRelayedWho`). */
+  readonly relayed?: ReadonlyArray<string> | null;
 }
 
 /** A crew thread's live state: the one resolver, its phrase producer and its face. */
@@ -84,6 +87,7 @@ const NO_CREW_VALUE_ATOM = Atom.make<Pick<CrewRead, "status" | "snapshot">>({
   snapshot: null,
 }).pipe(Atom.withLabel("zerops:crew-value-empty"));
 const NOT_CURRENT_ATOM = Atom.make(false).pipe(Atom.withLabel("zerops:crew-current-empty"));
+const NOT_RELAYED_ATOM = Atom.make((): ReadonlyArray<string> | null => null);
 
 /**
  * The crew feed's status and snapshot, the same object while they say the same. The feed is read
@@ -115,6 +119,23 @@ const crewCurrentAtom = Atom.family((environmentId: EnvironmentId) =>
   ),
 );
 
+/**
+ * Who of the crew HQ says works now (`crewRelayedWho`), read only while the crew's own feed is not
+ * current: HQ is reached on its own link, so its word holds while the Mate's is lost.
+ */
+const crewRelayedAtom = Atom.family((environmentId: EnvironmentId) =>
+  Atom.family((crewId: string) =>
+    Atom.make((get): ReadonlyArray<string> | null => {
+      if (get(crewCurrentAtom(environmentId)(crewId))) return null;
+      const { snapshot } = get(crewValueAtom(environmentId)(crewId));
+      const projectId = get(hqProjectAtom(environmentId));
+      return snapshot === null || projectId === null
+        ? null
+        : crewRelayedWho(get(mateCrewAtom(projectId)), snapshot.crewId);
+    }).pipe(Atom.withEquality(sameValue), Atom.withLabel("zerops:crew-relayed")),
+  ),
+);
+
 /** Who is in the Mate's crew at work, for a line that names one of them; `null` while unread. */
 export function useCrewmates(environmentId: EnvironmentId | null): ReadonlyArray<Crewmate> | null {
   const { snapshot } = useAtomValue(
@@ -130,7 +151,7 @@ export function useCrewmates(environmentId: EnvironmentId | null): ReadonlyArray
 export function useCrewValue(
   environmentId: EnvironmentId | null,
   crewId = "",
-): Omit<CrewRead, "current"> {
+): Omit<CrewRead, "current" | "relayed"> {
   const { status, snapshot } = useAtomValue(
     environmentId === null ? NO_CREW_VALUE_ATOM : crewValueAtom(environmentId)(crewId),
   );
@@ -302,7 +323,10 @@ export function useCrew(environmentId: EnvironmentId | null, crewId = ""): CrewR
   const current = useAtomValue(
     environmentId === null ? NOT_CURRENT_ATOM : crewCurrentAtom(environmentId)(crewId),
   );
-  return { ...value, current };
+  const relayed = useAtomValue(
+    environmentId === null ? NOT_RELAYED_ATOM : crewRelayedAtom(environmentId)(crewId),
+  );
+  return { ...value, current, relayed };
 }
 
 /** One of the Mate's crews as the Crew tab stacks them. */
@@ -314,7 +338,7 @@ export interface CrewOfMate {
 const NO_CREWS_OF_MATE = Atom.make(
   (): ReadonlyArray<
     Omit<CrewOfMate, "crew"> & {
-      readonly crew: Pick<CrewRead, "status" | "snapshot" | "current">;
+      readonly crew: Omit<CrewRead, "view">;
     }
   > => [],
 );
@@ -329,6 +353,7 @@ const crewsOfMateAtom = Atom.family((environmentId: EnvironmentId) =>
       crew: {
         ...get(crewValueAtom(environmentId)(ids.length === 0 ? "" : crewId)),
         current: get(crewCurrentAtom(environmentId)(ids.length === 0 ? "" : crewId)),
+        relayed: get(crewRelayedAtom(environmentId)(ids.length === 0 ? "" : crewId)),
       },
     }));
   }).pipe(Atom.withEquality(sameValue), Atom.withLabel("zerops:crews-of-mate")),

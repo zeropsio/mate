@@ -316,6 +316,28 @@ export interface CrewWorkRead {
   } | null;
   /** The frame is current; a lost link or a Mate that sleeps keeps its last one. */
   readonly current: boolean;
+  /** Who works as HQ says now, for a frame that is not current (`crewRelayedWho`). */
+  readonly relayed?: ReadonlyArray<string> | null | undefined;
+}
+
+/**
+ * Who of a crew has a turn running as HQ holds it of its Mate, the menu's own source: what a crew's
+ * frame that is not current is read by, so a page whose link to the Mate is lost says of it what the
+ * menu beside it says. `null` where HQ says nothing of now either: the Mate asleep, or the crew with
+ * no pulse.
+ */
+export function crewRelayedWho(
+  told: {
+    readonly crew: Pick<CrewDigest, "crews"> | null;
+    /** The Mate's overview at HQ is live. */
+    readonly current: boolean;
+  },
+  crewId: string,
+): ReadonlyArray<string> | null {
+  const pulse = told.current
+    ? told.crew?.crews?.find(({ crew }) => crew === crewId)?.pulse
+    : undefined;
+  return pulse === undefined || pulse.kind === "unknown" ? null : pulse.who;
 }
 
 const NOBODY: ReadonlySet<string> = new Set();
@@ -324,11 +346,17 @@ const NOBODY: ReadonlySet<string> = new Set();
  * Who of a crew works now, the one answer every face, row and ring of it reads: whoever has a turn
  * running, as its pulse says, whether its run is on or a person asked one of its builders for a
  * piece themselves; where no pulse stands, as their own conversations say, never as a piece's state
- * does, which stays as it was once its turn is stopped. Nobody while the frame is not current: what
- * the last one said may be over.
+ * does, which stays as it was once its turn is stopped. While the frame is not current, what the
+ * last one said may be over: whoever HQ says works (`relayed`), else nobody.
  */
-export function crewAtWorkNow({ snapshot, view, current }: CrewWorkRead): ReadonlySet<string> {
-  if (snapshot === null || !current) return NOBODY;
+export function crewAtWorkNow({
+  snapshot,
+  view,
+  current,
+  relayed,
+}: CrewWorkRead): ReadonlySet<string> {
+  if (snapshot === null) return NOBODY;
+  if (!current) return relayed == null ? NOBODY : new Set(relayed);
   return (
     crewPulseWho(snapshot) ??
     new Set(view?.crewmates.flatMap((row) => (row.working ? [row.crewmate.handle] : [])))
@@ -384,6 +412,7 @@ export function crewPulsePieces(input: {
   >;
   readonly view: CrewWorkRead["view"];
   readonly current: boolean;
+  readonly relayed?: CrewWorkRead["relayed"];
   readonly mateName: string;
 }): ReadonlyArray<CrewPulsePiece> | null {
   const { snapshot, current, mateName } = input;

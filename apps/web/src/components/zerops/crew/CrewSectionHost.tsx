@@ -145,6 +145,8 @@ interface CrewSectionHostProps {
   readonly view: CrewView<EnvironmentThreadShell> | null;
   /** The snapshot is current: a press acts on what is shown. */
   readonly current: boolean;
+  /** Who works as HQ says now, while the snapshot is not current (`CrewRead.relayed`). */
+  readonly relayed: ReadonlyArray<string> | null;
   /** The Mate who lives here: Fen, in its face. */
   readonly mate:
     | { readonly name: string; readonly tint: MateTintId; readonly shape?: MateShapeId }
@@ -212,6 +214,7 @@ export function CrewSectionHost({
   snapshot,
   view: crew,
   current,
+  relayed,
   mate,
   reader,
   onAskMate,
@@ -343,7 +346,7 @@ export function CrewSectionHost({
   const standing = new Set(snapshot?.crewmates.map((row) => row.handle));
   const tints = crewTints(definition.members, mate?.tint);
   // Whose turn runs: a piece waiting in review spins nobody, nor does a frame that is not current.
-  const working = crewFacesAtWork({ snapshot, view: crew, current });
+  const working = crewFacesAtWork({ snapshot, view: crew, current, relayed });
   const seats = crewCardSeats({
     crewmates: created && snapshot !== null ? snapshot.crewmates : [],
     members: definition.members.map((member) => ({

@@ -88,11 +88,11 @@ export function useCrewReportFaces(
   /** A crewmate's face: its press where `crewSeatOpens` says, as the app bar's crews open it. */
   readonly faceOpens: ((handle: string) => (() => void) | null) | undefined;
 } {
-  const { view, snapshot, current } = useCrew(environmentId, crewId);
+  const { view, snapshot, current, relayed = null } = useCrew(environmentId, crewId);
   const opensCrew = usePanelDraws({ kind: "crew" });
   const navigate = useNavigate();
   const faces = useMemo(() => {
-    const working = crewAtWorkNow({ snapshot, view, current });
+    const working = crewAtWorkNow({ snapshot, view, current, relayed });
     return view === null
       ? []
       : view.crewmates.map((row) => ({
@@ -102,7 +102,7 @@ export function useCrewReportFaces(
           working: working.has(row.crewmate.handle),
           chat: row.shell?.id ?? null,
         }));
-  }, [current, snapshot, view]);
+  }, [current, relayed, snapshot, view]);
   const opens = threadRef !== null && opensCrew ? threadRef : null;
   const openSeat = useOpenCrewSeat(environmentId, opens);
   const faceOpens = useMemo(

@@ -164,7 +164,7 @@ export function useCrewRunOffer({
 }): CrewRunOffer {
   const whoLivesHere = useZeropsMate(environmentId);
   const mate = whoLivesHere.kind === "mate" ? whoLivesHere.mate : undefined;
-  const { snapshot, view, current } = useCrew(environmentId, crewId);
+  const { snapshot, view, current, relayed = null } = useCrew(environmentId, crewId);
   const behind = useCrewAheadOf(environmentId, snapshot?.crewId ?? crewId);
   const commands = useCrewCommand(environmentId, mate?.tint, snapshot?.crewId ?? "");
   const access = useCrewAccess(environmentId, snapshot);
@@ -205,7 +205,7 @@ export function useCrewRunOffer({
           seats: crewProposalSeats({
             standing: {
               crewmates: snapshot.crewmates,
-              working: crewAtWorkNow({ snapshot, view, current }),
+              working: crewAtWorkNow({ snapshot, view, current, relayed }),
             },
             members: [],
             mateTint: mate?.tint,

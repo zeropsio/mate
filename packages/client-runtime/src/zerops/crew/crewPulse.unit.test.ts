@@ -6,6 +6,7 @@ import {
   crewAtWorkNow,
   crewFacesAtWork,
   crewPulsePieces,
+  crewRelayedWho,
   digestCrewPulses,
   mateCrewPulse,
 } from "./crewPulse.ts";
@@ -194,8 +195,8 @@ it("CA-PIECEROWS: The crews card lists a crew's pieces under way, a review among
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/crew/crewPulse.ts |   if (snapshot === null || !current) return NOBODY; →   if (snapshot === null) return NOBODY;
-it("CA-WHOWORKS: Who of a crew works is whoever has a turn running: its pulse's word, else its conversations', and nobody once its frame is not current; a builder whose own piece's turn was stopped works no more, and its piece says it waits; breaks: a face keeps its ring after the link is lost or the turn was stopped", () => {
+// witness: packages/client-runtime/src/zerops/crew/crewPulse.ts |   if (!current) return relayed == null ? NOBODY : new Set(relayed); →   if (!current && relayed != null) return new Set(relayed);
+it("CA-WHOWORKS: Who of a crew works is whoever has a turn running: its pulse's word, else its conversations', and nobody once its frame is not current and HQ says nothing of it; a builder whose own piece's turn was stopped works no more, and its piece says it waits; breaks: a face keeps its ring after the link is lost or the turn was stopped", () => {
   const fixture = crewSnapshotFixture();
   const [first, second] = fixture.crewmates as [
     (typeof fixture.crewmates)[number],
@@ -239,6 +240,42 @@ it("CA-WHOWORKS: Who of a crew works is whoever has a turn running: its pulse's 
     [[true, null]],
     [[false, "Waits for its next turn"]],
     [[false, null]],
+  ]);
+});
+
+// witness: packages/client-runtime/src/zerops/crew/crewPulse.ts |   if (!current) return relayed == null ? NOBODY : new Set(relayed); →   if (!current) return NOBODY;
+it("CA-WHORELAYED: While a page's own link to a Mate is lost, whoever of its crew HQ says works now works on that page too, its piece moving, whatever the last frame said; a Mate that HQ does not hold live, or a crew with no pulse there, has nobody at work; breaks: the bar draws a working crew at rest for minutes while the menu beside it shows who works", () => {
+  const fixture = crewSnapshotFixture();
+  const { owner } = fixture.board.tasks[0]!;
+  const lost = withCrewWork({
+    ...fixture,
+    attention: [],
+    pulse: pulse("works", { who: ["gone"] }),
+    board: { tasks: [{ ...fixture.board.tasks[0]!, state: "working" }] },
+  });
+  const crew = digest([
+    { crew: lost.crewId, name: "Site", pulse: pulse("works", { who: [owner] }) },
+  ]);
+  const read = (told: Parameters<typeof crewRelayedWho>[0]) => {
+    const at = {
+      snapshot: lost,
+      view: null,
+      current: false,
+      relayed: crewRelayedWho(told, lost.crewId),
+    };
+    return [
+      [...crewAtWorkNow(at)],
+      crewPulsePieces({ ...at, mateName: "Lark" })?.map(({ moves }) => moves),
+    ];
+  };
+  expect([
+    read({ crew, current: true }),
+    read({ crew, current: false }),
+    read({ crew: digest([]), current: true }),
+  ]).toEqual([
+    [[owner], [true]],
+    [[], [false]],
+    [[], [false]],
   ]);
 });
 

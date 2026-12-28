@@ -218,7 +218,7 @@ function cardRuns(
     crews.flatMap(({ crewId, crew }) => {
       const snapshot = crew.snapshot;
       if (snapshot === null) return [];
-      const read = crewPulsePieces({ snapshot, view: crew.view, current: crew.current, mateName });
+      const read = crewPulsePieces({ ...crew, snapshot, mateName });
       const line = snapshotCrewPulse({ snapshot, asks: null, mateName, owner });
       const atWork = crewFacesAtWork(crew);
       const now = Object.fromEntries(
@@ -265,7 +265,7 @@ export function useBuilderTurn(
   handle: string | null,
 ): BuilderTurn {
   const read = useCrew(environmentId, crewId);
-  if (!read.current) return "unseen";
+  if (!read.current && read.relayed == null) return "unseen";
   return handle !== null && crewAtWorkNow(read).has(handle) ? "runs" : "none";
 }
 

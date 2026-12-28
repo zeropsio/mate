@@ -346,6 +346,7 @@ export function CrewPanelBody({
       cost={costOf(crew?.snapshot ?? null)}
       crewId={crewId}
       current={crew?.current ?? true}
+      relayed={crew?.relayed ?? null}
       devHosts={devHosts}
       elsewhere={crews
         .filter((row) => row.crewId !== crewId)
