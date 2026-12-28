@@ -106,6 +106,7 @@ const computer = (
   writeSettings(root, {
     project: "P1",
     host: "zcp.zerops",
+    who: "Juno (project juno-shop)",
     id: ID,
     claim: true,
     workspace,
@@ -551,7 +552,7 @@ it("YC-LINEHERE: On a computer that is connected a line waits for nobody: with n
 });
 
 // witness: apps/server/src/zerops/computer/host/main.ts | const stays = way === undefined && chosen === undefined → const stays = chosen === undefined
-it("YC-AWAYENDS: A line that connects a computer again says that what its Mate runs there ends; breaks: the old program is left at its work and never finds the way, or an hour of work ends without a word", async () => {
+it("YC-AWAYENDS: A line that connects a computer again says whose it is and that what its Mate runs there ends; breaks: the old program is left at its work and never finds the way, or an hour of work ends without a word", async () => {
   const there = await overVpn();
   const { mac, session, says, way, kept, code } = there;
   says.now = way;
@@ -559,6 +560,7 @@ it("YC-AWAYENDS: A line that connects a computer again says that what its Mate r
   await goesAway(there);
   const line = await mac.pastes(code);
   expect(line).toMatchObject({ code: 1, said: expect.stringContaining("runs here now ends.") });
+  expect(line.said).toContain("Juno (project juno-shop) will");
   expect(line.said).toContain("Nothing changed");
   expect(NodeFS.existsSync(kept)).toBe(false);
 });

@@ -397,5 +397,8 @@ export const stillLetIn = async (
     if (said === undefined || said === "old" || said.answer === "waits") continue;
     return said.answer === "way" ? said.way : TURNED_AWAY;
   }
-  return { words: "Your Mate does not answer, so nothing changed here. Paste the line again." };
+  return {
+    words:
+      "Your Mate did not say that this computer is still let in, so nothing changed here. Paste the line again.",
+  };
 };

@@ -22,8 +22,8 @@ export interface Connecting {
   readonly host: string;
   /** `apps` is programs and apps; none leaves a computer that is connected already as it is. */
   readonly choice: "files" | "programs" | "apps" | undefined;
-  /** The Mate as the person knows it. */
-  readonly who: string;
+  /** The Mate as the person knows it; none in a line that connects a computer again. */
+  readonly who: string | undefined;
   /** Where the Mate is asked to let this computer in, and the line's word; none in a line from before them. */
   readonly asks?: { readonly mate: string; readonly word: string };
 }
@@ -53,7 +53,7 @@ export const readConnecting = (words: ReadonlyArray<string>): Connecting | undef
     project,
     host: `${host}.zerops`,
     choice,
-    who: WHO.test(who) ? who : "This project's Mate",
+    who: WHO.test(who) ? who : undefined,
     ...(asks === undefined ? {} : { asks }),
   };
 };

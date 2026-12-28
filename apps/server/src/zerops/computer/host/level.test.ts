@@ -399,7 +399,7 @@ it("YC-LINEREAD: Only a line as the page writes it is taken, and the question na
   ]) {
     expect(readConnecting(words)).toBeUndefined();
   }
-  expect(readConnecting(["P1", "zcp", "files", "\u001b[2Jhi"])?.who).toBe("This project's Mate");
+  expect(readConnecting(["P1", "zcp", "files", "\u001b[2Jhi"])?.who).toBeUndefined();
   const asked = {
     who,
     system: "mac",

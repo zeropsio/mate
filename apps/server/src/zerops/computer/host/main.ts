@@ -1077,12 +1077,13 @@ const allowsIn = (root: string): Allows | undefined =>
  * person pressed since stands behind it.
  */
 const connect = async (given: Connecting): Promise<void> => {
-  const { project, host, who, asks: line, choice } = given;
+  const { project, host, asks: line, choice } = given;
   if (choice === "apps" && SYSTEM !== "mac") {
     return end("Seeing and using apps works on a Mac only, for now. Choose programs instead.", 64);
   }
   const root = NodePath.join(NodeOS.homedir(), ".zerops-mate", "computer", project);
   const known = allowsIn(root) !== undefined;
+  const who = given.who ?? (known ? readSettings(root).who : undefined) ?? "This project's Mate";
   const connected =
     hasPlace(root, host) && programRuns(root) && linkOf(root)?.state === "connected";
   const from = NodeProcess.env["MATE_FROM"];

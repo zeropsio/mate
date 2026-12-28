@@ -188,8 +188,9 @@ it("YC-STILLIN: After the person's Return the Mate is asked once more, and only 
   for (const answer of ["refused", "forgotten", "used", "unknown"] as const) {
     expect(await after({ answer })).toContain("turned away, so nothing changed");
   }
-  expect(await after(undefined)).toContain("does not answer, so nothing changed");
-  expect(await after({ answer: "waits" })).toContain("so nothing changed");
+  for (const answer of [undefined, { answer: "waits" }] as const) {
+    expect(await after(answer)).toContain("did not say that this computer is still let in");
+  }
 });
 
 // witness: apps/server/src/zerops/computer/host/connect.ts | if (asks === undefined && rest.some((one) => /^https?:/.test(one))) return undefined; →
