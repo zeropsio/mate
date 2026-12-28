@@ -11,7 +11,8 @@ import type { ConversationId, Item, RunId } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
 
-import { itemsOfRows, type ItemRow } from "../wire/records.ts";
+import type { ItemRow } from "../store/Items.ts";
+import { itemsOfRows } from "../wire/records.ts";
 
 export interface SaidInRun {
   readonly text: string;

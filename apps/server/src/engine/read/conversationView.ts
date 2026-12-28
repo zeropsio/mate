@@ -37,6 +37,7 @@ import {
 import { userAskOf } from "@t3tools/shared/userAsk";
 
 import { Conversations } from "../Conversations.ts";
+import type { ViewRunRow } from "../store/Runs.ts";
 import { openValueAsks, originMayAnswer, type OpenValueAsk } from "../domain/decide.asks.ts";
 import { wasCut } from "../domain/decide.carried.ts";
 import { isUsageWake } from "../domain/evolve.ts";
@@ -220,22 +221,6 @@ const decodeBody = decode(ItemBody);
 const decodeSource = Schema.decodeUnknownEffect(RunEndSource);
 const decodeAbout = decode(RunAbout);
 
-interface RunRow {
-  readonly run_id: string;
-  readonly ordinal: number;
-  readonly state: string;
-  readonly trigger_json: string;
-  readonly principal_json: string;
-  readonly end_json: string | null;
-  readonly end_source: string | null;
-  readonly queued_at: number;
-  readonly admitted_at: number | null;
-  readonly started_at: number | null;
-  readonly ended_at: number | null;
-  readonly unresponsive_since: number | null;
-  readonly stop_asked_json: string | null;
-}
-
 const RUN_STATES: ReadonlySet<string> = new Set([
   "queued",
   "admitted",
@@ -245,7 +230,7 @@ const RUN_STATES: ReadonlySet<string> = new Set([
   "ended",
 ]);
 
-const runOf = (row: RunRow) =>
+const runOf = (row: ViewRunRow) =>
   Effect.gen(function* () {
     const run: ViewRun = {
       id: RunId.make(row.run_id),
@@ -367,14 +352,14 @@ export const readConversationView = (conversationId: ConversationId) =>
     const [first] = yield* sql<{ readonly at: number }>`
       SELECT at FROM engine_event WHERE conversation_id = ${conversationId} ORDER BY seq LIMIT 1
     `;
-    const notEnded = yield* sql<RunRow>`
+    const notEnded = yield* sql<ViewRunRow>`
       SELECT * FROM engine_run WHERE conversation_id = ${conversationId}
         AND state != 'ended' AND NOT (${sql.literal(HOUSEKEEPING)})
       ORDER BY ordinal
     `;
     // Runs brought in from before the engine stand in the rows alone: the newest of those is the last.
     const endedLast = state.endedRuns.findLast((id) => !isHousekeeping(state.runs[id]));
-    const [ended] = yield* sql<RunRow>`
+    const [ended] = yield* sql<ViewRunRow>`
       SELECT * FROM engine_run WHERE conversation_id = ${conversationId} AND state = 'ended'
         AND ${endedLast === undefined ? sql`NOT (${sql.literal(HOUSEKEEPING)})` : sql`run_id = ${endedLast}`}
       ORDER BY ordinal DESC LIMIT 1

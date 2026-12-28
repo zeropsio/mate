@@ -25,7 +25,10 @@ import {
 
 import { ITEM_TEXT_LIMIT } from "../pump/toCore.ts";
 import { turnStateOf } from "../read/runState.ts";
-import { dropSentRunOfItem } from "../store/runSent.ts";
+import { dropSentRunOfItem } from "../store/SentRuns.ts";
+import type { ItemRow } from "../store/Items.ts";
+import type { RequestRow } from "../store/Requests.ts";
+import type { WireRunRow } from "../store/Runs.ts";
 import { EMPTY_TALLY, tallyOf, type RunTally } from "../store/runTally.ts";
 
 const decodeRun = Schema.decodeUnknownEffect(RunRecord);
@@ -60,58 +63,6 @@ const foldedInto = (endJson: string | null): string | null => {
   const into = (parse(endJson) as { readonly into?: unknown } | null)?.into;
   return typeof into === "string" ? into : null;
 };
-
-interface RunRow {
-  readonly run_id: string;
-  readonly conversation_id: string;
-  readonly ordinal: number;
-  readonly seq: number;
-  readonly rev: number;
-  readonly trigger_json: string;
-  readonly joins: string | null;
-  readonly principal_json: string;
-  readonly state: string;
-  readonly maintenance: number;
-  readonly waiting_on: string | null;
-  readonly stop_asked_json: string | null;
-  readonly end_json: string | null;
-  readonly end_source: string | null;
-  readonly session_id: string | null;
-  readonly provider_turn_id: string | null;
-  readonly queued_at: number;
-  readonly admitted_at: number | null;
-  readonly started_at: number | null;
-  readonly ended_at: number | null;
-  readonly unresponsive_since: number | null;
-  readonly agent_json: string | null;
-  readonly about_json: string | null;
-}
-
-export interface ItemRow {
-  readonly item_id: string;
-  readonly conversation_id: string;
-  readonly run_id: string | null;
-  readonly kind: string;
-  readonly by_json: string;
-  readonly body_json: string;
-  readonly opened_seq: number;
-  readonly rev: number;
-  readonly at: number;
-}
-
-interface RequestRow {
-  readonly request_id: string;
-  readonly conversation_id: string;
-  readonly run_id: string;
-  readonly seq: number;
-  readonly rev: number;
-  readonly at: number;
-  readonly ask_json: string;
-  readonly answerable: number;
-  readonly state: string;
-  readonly principal_json: string;
-  readonly answer_json: string | null;
-}
 
 const parse = (text: string | null): unknown => (text === null ? null : JSON.parse(text));
 /** Names as the JSON array SQLite reads with `json_each`. */
@@ -251,7 +202,7 @@ export const makeRecords = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
 
   /** The runs with what they hold counted, as their tallies were folded at commit. */
-  const withSummaries = (rows: ReadonlyArray<RunRow>) =>
+  const withSummaries = (rows: ReadonlyArray<WireRunRow>) =>
     Effect.gen(function* () {
       if (rows.length === 0) return [];
       const stored = yield* sql<{ readonly run_id: string; readonly tally_json: string }>`
@@ -316,7 +267,7 @@ export const makeRecords = Effect.gen(function* () {
   const runsById = (conversation: ConversationId, ids: ReadonlyArray<string>) =>
     ids.length === 0
       ? Effect.succeed([])
-      : sql<RunRow>`
+      : sql<WireRunRow>`
           SELECT * FROM engine_run WHERE +conversation_id = ${conversation}
             AND ${sql.in("run_id", ids)}
           ORDER BY ordinal

@@ -7,7 +7,7 @@
 import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
 
-import type { RunEndRow } from "./messageRuns.ts";
+import type { RunEndRow } from "../store/Runs.ts";
 
 /**
  * One run holds a turn: a message that went into a filed turn takes its row from the run it was

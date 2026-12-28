@@ -10,12 +10,14 @@ import * as Clock from "effect/Clock";
 import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
+import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { Command } from "effect/cli";
 
 import * as ServerConfig from "../config.ts";
+import * as EngineStores from "../engine/stores.ts";
 import { resolveBaseDir } from "../os-jank.ts";
 import * as NodeSqliteClient from "../persistence/NodeSqliteClient.ts";
 import { prefoldMate } from "../zerops/zeropsFeedsLayer.ts";
@@ -44,7 +46,13 @@ export const prefoldCommand = Command.make("prefold", { baseDir: baseDirFlag }).
         // The running server writes the same file: wait out its short transactions.
         yield* sql`PRAGMA busy_timeout = 5000`;
         return yield* prefoldMate;
-      }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: dbPath })));
+      }).pipe(
+        Effect.provide(
+          EngineStores.onMigrated.pipe(
+            Layer.provideMerge(NodeSqliteClient.layer({ filename: dbPath })),
+          ),
+        ),
+      );
       const ms = (yield* Clock.currentTimeMillis) - started;
       yield* printReport({ ...report, ms });
     }),

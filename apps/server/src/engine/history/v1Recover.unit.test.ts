@@ -8,7 +8,8 @@ import { CommandId, ConversationId } from "@t3tools/contracts";
 
 import { runMigrations } from "../../persistence/Migrations.ts";
 import * as NodeSqliteClient from "../../persistence/NodeSqliteClient.ts";
-import { EngineStore, makeEngineStore } from "../store/EngineStore.ts";
+import * as EngineStores from "../stores.ts";
+import { EngineStore } from "../store/EngineStore.ts";
 import { runEngineMigrations } from "../store/migrations.ts";
 import { planOfChain } from "./v1.ts";
 import { readV1Thread } from "./V1Events.ts";
@@ -20,7 +21,7 @@ import {
 } from "./v1Recover.ts";
 
 /** A Mate's store as a release finds it: V1's migrated tables beside the engine's. */
-const mateStore = Layer.effect(EngineStore, makeEngineStore()).pipe(
+const mateStore = EngineStores.onMigrated.pipe(
   Layer.provideMerge(
     Layer.effectDiscard(
       Effect.gen(function* () {

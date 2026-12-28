@@ -1,5 +1,5 @@
 /**
- * A window's finished runs in their wire form, each encoded once and kept (`engine/store/runSent.ts`):
+ * A window's finished runs in their wire form, each encoded once and kept (`engine/store/SentRuns.ts`):
  * an opening reads them as they leave, and decodes, cuts and encodes only what is still moving.
  *
  * A run is made from its records in one transaction with the row that keeps it, and any write to
@@ -20,7 +20,7 @@ import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
 
 import { builtShape } from "../store/builtShapes.ts";
-import { keepSentCards, keepSentRun, readSentRuns } from "../store/runSent.ts";
+import { keepSentCards, keepSentRun, readSentRuns } from "../store/SentRuns.ts";
 import { bytesOf, factsItem, fitItem, fitRun } from "./budget.ts";
 import type { Records, WindowMembership } from "./records.ts";
 import { encodeSentItem, encodeSentRequest, encodeSentRun } from "./sentWindow.ts";

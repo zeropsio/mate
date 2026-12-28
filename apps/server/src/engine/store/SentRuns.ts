@@ -5,7 +5,7 @@
  * as its records are now: whatever writes one of them takes the row away in the same transaction,
  * so none is ever read past a change.
  *
- * @module engine/store/runSent
+ * @module engine/store/SentRuns
  */
 import type * as SqlClient from "effect/sql/SqlClient";
 

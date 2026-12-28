@@ -24,6 +24,7 @@ import { layer as providerInstancesLayer } from "../spi/providerInstances.ts";
 import * as ProcessRunner from "../processRunner.ts";
 import { conversationOfThread, conversationRowOf, MateEngine } from "../engine/MateEngine.ts";
 import { engineLayer, installRequeueVerb, prefoldEngine } from "../engine/layer.ts";
+import * as EngineStores from "../engine/stores.ts";
 import { VcsStatusBroadcaster } from "../vcs/VcsStatusBroadcaster.ts";
 import { CrewEngine } from "./crew/CrewEngine.ts";
 import { crewEngineHooks, crewLayer, crewModeOn } from "./crew/crewLayer.ts";
@@ -202,6 +203,7 @@ const OwnerDomainsLive = Layer.unwrap(
  * runs on it.
  */
 const MateEngineLive = engineLayer.pipe(
+  Layer.provideMerge(EngineStores.layer),
   Layer.provideMerge(
     engineAdaptersLayer.pipe(
       Layer.provide(LoaderStateModule.layer),

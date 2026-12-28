@@ -41,6 +41,7 @@ import type { BridgeDriver } from "../../bridge/spi3.ts";
 import { Conversations } from "../../Conversations.ts";
 import type { Command } from "../../domain/command.ts";
 import { liveEngineLayer } from "../../live.ts";
+import * as EngineStores from "../../stores.ts";
 import { LiveBus } from "../../LiveBus.ts";
 import { MateEngine } from "../../MateEngine.ts";
 import {
@@ -200,6 +201,7 @@ export const makeEngineWorld = (options: WorldOptions) =>
       : Layer.empty;
     const lifeLayer = (scripted: ScriptedProvider) =>
       liveEngineLayer().pipe(
+        Layer.provideMerge(EngineStores.layer),
         Layer.provideMerge(
           Layer.mergeAll(
             scriptedProviderLayer(scripted),

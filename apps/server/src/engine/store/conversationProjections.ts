@@ -11,7 +11,7 @@ import type { KnownEngineEvent, RunId } from "@t3tools/contracts";
 
 import { messageAbout, runAbout, type ConversationState, type RunRecord } from "../domain/state.ts";
 import { releaseTaskTake } from "./takenTaskHolds.ts";
-import { dropSentRun, dropSentRunOfRequest } from "./runSent.ts";
+import { dropSentRun, dropSentRunOfRequest } from "./SentRuns.ts";
 import { tallyDrew, tallyItem } from "./runTally.ts";
 
 const json = (value: unknown): string | null => (value === null ? null : JSON.stringify(value));

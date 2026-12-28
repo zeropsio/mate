@@ -20,20 +20,26 @@ import type { Command, Envelope, ProviderSignal } from "../domain/command.ts";
 import { decide } from "../domain/decide.ts";
 import type { ConversationState } from "../domain/state.ts";
 import type { Committed, EngineStoreShape } from "../store/EngineStore.ts";
+import * as EngineStores from "../stores.ts";
 import { runEngineMigrations } from "../store/migrations.ts";
 
 /**
- * The engine's migrated tables on an in-process SQLite: in memory, or on a file when a case spans a
+ * The engine's stores on its migrated tables on an in-process SQLite: in memory, or on a file when a case spans a
  * restart (each lifetime builds this layer again on the same file).
  */
 export const engineDatabase = (filename = ":memory:") =>
-  Layer.effectDiscard(
-    Effect.gen(function* () {
-      const sql = yield* SqlClient.SqlClient;
-      yield* sql`PRAGMA journal_mode = WAL`;
-      yield* runEngineMigrations();
-    }),
-  ).pipe(Layer.provideMerge(NodeSqliteClient.layer({ filename })));
+  EngineStores.onMigrated.pipe(
+    Layer.provideMerge(
+      Layer.effectDiscard(
+        Effect.gen(function* () {
+          const sql = yield* SqlClient.SqlClient;
+          yield* sql`PRAGMA journal_mode = WAL`;
+          yield* runEngineMigrations();
+        }),
+      ),
+    ),
+    Layer.provideMerge(NodeSqliteClient.layer({ filename })),
+  );
 
 export const sqliteWithEngineTables = engineDatabase();
 

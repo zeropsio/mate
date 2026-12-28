@@ -45,7 +45,7 @@ import { ServerConfig } from "../../config.ts";
 import { callRecord } from "../../spi/callRecord.ts";
 import type { EventDraft } from "../domain/command.ts";
 import { EngineStore } from "../store/EngineStore.ts";
-import { dropSentRun } from "../store/runSent.ts";
+import { dropSentRun } from "../store/SentRuns.ts";
 import { tallyItem } from "../store/runTally.ts";
 import { keepPictures } from "./pictures.ts";
 import { readV1Thread, v1EventThreads, workspaceRootOf, type V1Thread } from "./V1Events.ts";

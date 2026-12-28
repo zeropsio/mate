@@ -39,8 +39,10 @@ import {
   latestMessageRun,
   messageLastWords,
   replyRun as readReplyRun,
-  type RunEndRow,
 } from "./read/messageRuns.ts";
+import { engineRows, type EngineRows } from "./store/rows.ts";
+import type { RunEndRow } from "./store/Runs.ts";
+import { Wakes } from "./store/Wakes.ts";
 import { turnRun } from "./read/turnRun.ts";
 import { makeEngineUpdateDrain } from "./updateDrain.ts";
 import * as ConversationsModule from "./Conversations.ts";
@@ -70,8 +72,6 @@ import { goesOnIn } from "./read/goesOn.ts";
 import * as EffectOutboxModule from "./outbox/EffectOutbox.ts";
 import * as TurnPumpModule from "./pump/TurnPump.ts";
 import * as EngineStoreModule from "./store/EngineStore.ts";
-import { runEngineMigrations } from "./store/migrations.ts";
-import { markLoaderReady, whileWatchdogExtends } from "../update/UpdateCandidate.ts";
 import { recoverV1HistoryAtStart } from "./history/v1Recover.ts";
 import { watchProviderUsage } from "./usageWatch.ts";
 import { watchAgentDesignWrites } from "./designWrites.ts";
@@ -137,6 +137,8 @@ const makeLiveMateEngine = (options: LiveEngineOptions = {}) =>
     const usageFeed = yield* Effect.serviceOption(ProviderUsageFeed);
     const designWrites = yield* Effect.serviceOption(AgentDesignWrites);
     const sql = yield* SqlClient.SqlClient;
+    const stores = yield* engineRows;
+    const wakeStore = yield* Wakes;
     const pump = yield* TurnPumpModule.TurnPump;
     const context = yield* Effect.context<
       | TurnPumpModule.TurnPump
@@ -145,7 +147,7 @@ const makeLiveMateEngine = (options: LiveEngineOptions = {}) =>
       | import("./outbox/EffectWorker.ts").EffectHandlers
       | EngineSignalsModule.EngineSignals
       | import("./ports.ts").RestartEvidence
-      | SqlClient.SqlClient
+      | EngineRows
     >();
 
     const boot: MateEngineService["boot"] = () =>
@@ -272,14 +274,7 @@ const makeLiveMateEngine = (options: LiveEngineOptions = {}) =>
         );
 
     const wakesOf: MateEngineService["wakesOf"] = (kind) =>
-      sql<{
-        readonly wake_id: string;
-        readonly owner_conversation_id: string;
-        readonly principal_json: string;
-      }>`
-        SELECT wake_id, owner_conversation_id, principal_json FROM engine_wake
-        WHERE kind = ${kind} AND state = 'armed'
-      `.pipe(
+      wakeStore.armedOfKind(kind).pipe(
         Effect.flatMap((rows) =>
           Effect.forEach(rows, (row) =>
             Effect.map(decodePrincipal(row.principal_json), (principal) => {
@@ -299,11 +294,7 @@ const makeLiveMateEngine = (options: LiveEngineOptions = {}) =>
       );
 
     const wakeHeld: MateEngineService["wakeHeld"] = (kind, key) =>
-      sql<{ readonly found: number }>`
-        SELECT 1 AS found FROM engine_wake
-        WHERE kind = ${kind} AND wake_id = owner_conversation_id || '/w/' || kind || '/' || ${key}
-        LIMIT 1
-      `.pipe(
+      wakeStore.everArmed(kind, key).pipe(
         Effect.map((rows) => rows.length > 0),
         Effect.mapError(
           (cause) => new EngineStoreModule.EngineStoreError({ operation: "wakes.held", cause }),
@@ -514,16 +505,14 @@ const makeLiveMateEngine = (options: LiveEngineOptions = {}) =>
     const messageWords = (
       find: { readonly conversationId: ConversationId; readonly messageId: string },
       carriers: ReadonlyArray<string>,
-    ) => Effect.provideService(messageLastWords(find, carriers), SqlClient.SqlClient, sql);
+    ) => Effect.provide(messageLastWords(find, carriers), stores);
 
     const askedIn: MateEngineService["askedIn"] = (messageId) =>
-      Effect.provideService(readAskedIn(messageId), SqlClient.SqlClient, sql).pipe(
-        Effect.orElseSucceed(() => undefined),
-      );
+      Effect.provide(readAskedIn(messageId), stores).pipe(Effect.orElseSucceed(() => undefined));
 
     const sendCards: MateEngineService["sendCards"] = (conversationId, after) =>
       readSendCards(conversationId, after).pipe(
-        Effect.provideService(SqlClient.SqlClient, sql),
+        Effect.provide(stores),
         Effect.catch((cause) =>
           Effect.logWarning("engine: the cards to send could not be read", cause).pipe(
             Effect.as({ cards: [], upTo: after }),
@@ -533,7 +522,7 @@ const makeLiveMateEngine = (options: LiveEngineOptions = {}) =>
 
     const scheduleAsks: MateEngineService["scheduleAsks"] = (conversationId, held) =>
       readScheduleAsks(conversationId, held).pipe(
-        Effect.provideService(SqlClient.SqlClient, sql),
+        Effect.provide(stores),
         Effect.catch((cause) =>
           Effect.logWarning("engine: the proposed schedules could not be read", cause).pipe(
             Effect.as(held),
@@ -543,7 +532,7 @@ const makeLiveMateEngine = (options: LiveEngineOptions = {}) =>
 
     const lastDrawn: MateEngineService["lastDrawn"] = (conversationId) =>
       readLastDrawn(conversationId).pipe(
-        Effect.provideService(SqlClient.SqlClient, sql),
+        Effect.provide(stores),
         // Unread, a start names no item and its card stands at the end: said, not swallowed.
         Effect.catch((cause) =>
           Effect.logWarning("engine: the last drawn item could not be read", cause).pipe(
@@ -590,11 +579,7 @@ const makeLiveMateEngine = (options: LiveEngineOptions = {}) =>
       readonly messageId: string;
     }) =>
       Effect.gen(function* () {
-        let row: RunEndRow | undefined = yield* Effect.provideService(
-          latestMessageRun(find),
-          SqlClient.SqlClient,
-          sql,
-        );
+        let row: RunEndRow | undefined = yield* Effect.provide(latestMessageRun(find), stores);
         const carriers: Array<string> = [];
         while (row !== undefined && row.end_json !== null) {
           const asked = yield* sql<{ readonly state: string; readonly by_send: string | null }>`
@@ -627,12 +612,12 @@ const makeLiveMateEngine = (options: LiveEngineOptions = {}) =>
 
     const followUpRuns: MateEngineService["followUpRuns"] = (find) =>
       followUpRunsOf(find).pipe(
-        Effect.provideService(SqlClient.SqlClient, sql),
+        Effect.provide(stores),
         Effect.orElseSucceed(() => []),
       );
 
     const replyRun: MateEngineService["replyRun"] = (find) =>
-      Effect.provideService(readReplyRun(find), SqlClient.SqlClient, sql).pipe(
+      Effect.provide(readReplyRun(find), stores).pipe(
         // Unread is as not run yet: the reply stays owed and is looked at again.
         Effect.catch((cause) =>
           Effect.logWarning("engine: a comment's run could not be read", cause).pipe(
@@ -653,9 +638,8 @@ const makeLiveMateEngine = (options: LiveEngineOptions = {}) =>
             ORDER BY ordinal DESC LIMIT 1
           `
                 : "providerTurnId" in find
-                  ? Effect.map(
-                      Effect.provideService(turnRun(find.providerTurnId), SqlClient.SqlClient, sql),
-                      (row) => (row === undefined ? [] : [row]),
+                  ? Effect.map(Effect.provide(turnRun(find.providerTurnId), stores), (row) =>
+                      row === undefined ? [] : [row],
                     )
                   : sql<RunEndRow>`
             SELECT run_id, end_json, end_source, started_at, principal_json, stop_asked_json FROM engine_run
@@ -753,7 +737,7 @@ const makeLiveMateEngine = (options: LiveEngineOptions = {}) =>
       ),
       leases: readConversationLeases.pipe(
         Effect.provideService(Conversations, conversations),
-        Effect.provideService(SqlClient.SqlClient, sql),
+        Effect.provide(stores),
         Effect.catchCause((cause) =>
           Effect.logWarning(
             "Mate engine: the conversations' leases could not be listed",
@@ -764,7 +748,7 @@ const makeLiveMateEngine = (options: LiveEngineOptions = {}) =>
       originAsks: (repo, url) =>
         readOriginAsks(repo, url).pipe(
           Effect.provideService(Conversations, conversations),
-          Effect.provideService(SqlClient.SqlClient, sql),
+          Effect.provide(stores),
           Effect.catchCause((cause) =>
             Effect.logWarning("Mate engine: the conversations' origin asks could not be listed", {
               repo,
@@ -775,7 +759,7 @@ const makeLiveMateEngine = (options: LiveEngineOptions = {}) =>
       valueAsks: (only) =>
         readValueAsks(only).pipe(
           Effect.provideService(Conversations, conversations),
-          Effect.provideService(SqlClient.SqlClient, sql),
+          Effect.provide(stores),
           Effect.catchCause((cause) =>
             Effect.logWarning(
               "Mate engine: the conversations' asks for a value could not be listed",
@@ -804,7 +788,7 @@ const makeLiveMateEngine = (options: LiveEngineOptions = {}) =>
               (TurnPumpModule.conversationOfThread(owner) ?? owner) === id,
             recordTexts: (needles: ReadonlyArray<string>) =>
               readRecordTexts(id, needles).pipe(
-                Effect.provideService(SqlClient.SqlClient, sql),
+                Effect.provide(stores),
                 Effect.catchCause((cause) =>
                   Effect.logWarning(
                     "Mate engine: a conversation's record could not be read",
@@ -829,7 +813,7 @@ const makeLiveMateEngine = (options: LiveEngineOptions = {}) =>
       changes: Stream.fromPubSub(signals.commits),
       drawingItems: (id) =>
         drawingItems(id).pipe(
-          Effect.provideService(SqlClient.SqlClient, sql),
+          Effect.provide(stores),
           Effect.catchCause((cause) =>
             Effect.logWarning(
               "Mate engine: a conversation's drawing could not be read",
@@ -839,7 +823,7 @@ const makeLiveMateEngine = (options: LiveEngineOptions = {}) =>
         ),
       saidInRun: (id, run) =>
         saidInRun(id, run).pipe(
-          Effect.provideService(SqlClient.SqlClient, sql),
+          Effect.provide(stores),
           Effect.catchCause((cause) =>
             Effect.logWarning(
               "Mate engine: what the person said into a run could not be read",
@@ -851,7 +835,7 @@ const makeLiveMateEngine = (options: LiveEngineOptions = {}) =>
       turnChanges: conversations.turnChanges,
       runEnds: conversations.runEnds,
       turn: readMateTurn.pipe(
-        Effect.provideService(SqlClient.SqlClient, sql),
+        Effect.provide(stores),
         Effect.catchCause((cause) =>
           Effect.logWarning("Mate engine: whether a run works could not be read", cause).pipe(
             Effect.as(undefined),
@@ -889,32 +873,18 @@ const makeLiveMateEngine = (options: LiveEngineOptions = {}) =>
   });
 
 /**
- * The engine's runtime on the server's SQLite, its own migrations first. It needs the provider
- * (ProviderService and the SPI bus), the workspace history and the ports.
+ * The engine's runtime over its stores (`stores.ts`). It needs the provider (ProviderService and
+ * the SPI bus), the workspace history and the ports.
  */
 const engineRuntimeLayer = (options: LiveEngineOptions = {}) =>
   EffectsModule.layer.pipe(
     Layer.provideMerge(TurnPumpModule.layer),
     Layer.provideMerge(
-      Layer.mergeAll(
-        ConversationsModule.layer(options.conversations),
-        EffectOutboxModule.layer,
-        LiveBusModule.layer,
-      ),
+      Layer.mergeAll(ConversationsModule.layer(options.conversations), LiveBusModule.layer),
     ),
     // V1's threads come into the engine whole before any conversation loads (engine/history/v1Recover).
     Layer.provideMerge(Layer.effectDiscard(recoverV1HistoryAtStart)),
-    Layer.provideMerge(Layer.mergeAll(EngineStoreModule.layer, EngineSignalsModule.layer)),
-    // The engine cannot run on tables it could not migrate: the server stops there.
-    Layer.provideMerge(
-      Layer.orDie(
-        Layer.effectDiscard(
-          whileWatchdogExtends(runEngineMigrations()).pipe(
-            Effect.andThen(markLoaderReady("engine-migrations")),
-          ),
-        ),
-      ),
-    ),
+    Layer.provideMerge(EngineSignalsModule.layer),
   );
 
 /** The live `MateEngine` over its runtime. */

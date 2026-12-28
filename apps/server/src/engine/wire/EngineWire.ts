@@ -71,6 +71,7 @@ import {
 } from "@t3tools/contracts";
 
 import { ProviderService } from "../../provider/Services/ProviderService.ts";
+import { engineRows } from "../store/rows.ts";
 import { Conversations } from "../Conversations.ts";
 import type { Command } from "../domain/command.ts";
 import { agentOwes } from "../domain/decide.sessions.ts";
@@ -372,6 +373,7 @@ export const makeEngineWire = (options: EngineWireOptions = {}) =>
     const conversations = yield* Conversations;
     const live = yield* LiveBus;
     const sql = yield* SqlClient.SqlClient;
+    const stores = yield* engineRows;
     const records = yield* makeRecords;
     const sentRuns = yield* makeSentRuns(records);
     const coalesce = Duration.fromInputUnsafe(options.coalesce ?? "50 millis");
@@ -955,7 +957,7 @@ export const makeEngineWire = (options: EngineWireOptions = {}) =>
         return (yield* Effect.forEach(ids, (row) =>
           readConversationView(row.conversation_id as ConversationId).pipe(
             Effect.provideService(Conversations, conversations),
-            Effect.provideService(SqlClient.SqlClient, sql),
+            Effect.provide(stores),
             Effect.map((view) =>
               view?.archived
                 ? [

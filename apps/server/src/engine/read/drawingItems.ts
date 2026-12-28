@@ -9,7 +9,8 @@ import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
 import type { ConversationId } from "@t3tools/contracts";
 
-import { itemsOfRows, type ItemRow } from "../wire/records.ts";
+import type { ItemRow } from "../store/Items.ts";
+import { itemsOfRows } from "../wire/records.ts";
 
 /** A writer's last touch is among a run's newest calls: older ones place no hand. */
 export const DRAWING_ITEMS_MOST = 400;

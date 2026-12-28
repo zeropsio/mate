@@ -12,15 +12,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 
-/** A run's end as `runOf` reads it. */
-export interface RunEndRow {
-  readonly run_id: string;
-  readonly end_json: string | null;
-  readonly end_source: string | null;
-  readonly started_at: number | null;
-  readonly principal_json: string;
-  readonly stop_asked_json: string | null;
-}
+import type { RunEndRow } from "../store/Runs.ts";
 
 /** Where a message ran, by its id. */
 export interface MessageFind {

@@ -13,7 +13,7 @@ import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
 
 import type { RunDrawn } from "../domain/state.ts";
-import { dropSentRun } from "./runSent.ts";
+import { dropSentRun } from "./SentRuns.ts";
 
 export interface RunTally {
   readonly items: number;
@@ -221,7 +221,7 @@ export const tallyOf = (json: string | null | undefined): RunTally =>
 /**
  * Folds one item's change into its run's tally, in the caller's transaction: called before the
  * item's own row is written, so the row as it was is its old contribution. The run's sent form
- * (`runSent.ts`) goes with it.
+ * (`SentRuns.ts`) goes with it.
  */
 export const tallyItem = (
   sql: SqlClient.SqlClient,

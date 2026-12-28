@@ -13,7 +13,6 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import type * as Scope from "effect/Scope";
-import * as SqlClient from "effect/sql/SqlClient";
 import type { ConversationId, WakeId } from "@t3tools/contracts";
 
 import { UPDATE_DRAIN_MESSAGE } from "../updateAdmission.ts";
@@ -21,6 +20,7 @@ import { Conversations } from "../Conversations.ts";
 import { wakeFiredCommandId } from "../domain/ids.ts";
 import { EngineSignals } from "../EngineSignals.ts";
 import { EngineStoreError } from "../store/EngineStore.ts";
+import { Wakes } from "../store/Wakes.ts";
 
 interface DueWake {
   readonly wakeId: WakeId;
@@ -31,32 +31,17 @@ interface DueWake {
   readonly failures: number;
 }
 
-/** A failed fire waits `min(5 min, 1 s · 2^(failures − 1))` before it is tried again. */
-const wakeRetryMs = (failures: number): number =>
-  Math.min(5 * 60_000, 1_000 * 2 ** Math.max(0, failures - 1));
-
 const ENGINE = { kind: "engine" } as const;
 
 /** How many due wakes one `fireDue` fires at most before it yields. */
 const FIRE_BATCH = 100;
 
 export const makeWakeScheduler = Effect.fn("makeWakeScheduler")(function* () {
-  const sql = yield* SqlClient.SqlClient;
+  const wakeStore = yield* Wakes;
   const conversations = yield* Conversations;
   const signals = yield* EngineSignals;
 
-  const earliest = sql<{
-    readonly wake_id: string;
-    readonly owner_conversation_id: string;
-    readonly at: number;
-    readonly armed_seq: number;
-    readonly fire_failures: number;
-  }>`
-    SELECT wake_id, owner_conversation_id, max(due_at, coalesce(retry_at, 0)) AS at, armed_seq,
-      fire_failures
-    FROM engine_wake
-    WHERE state = 'armed' ORDER BY at, wake_id LIMIT 1
-  `.pipe(
+  const earliest = wakeStore.earliest.pipe(
     Effect.map((rows) =>
       Option.map(Option.fromNullishOr(rows[0]), (row): DueWake => ({
         wakeId: row.wake_id as WakeId,
@@ -74,10 +59,9 @@ export const makeWakeScheduler = Effect.fn("makeWakeScheduler")(function* () {
     yield* Effect.logWarning("engine wake fire failed; it backs off", error);
     const now = yield* Clock.currentTimeMillis;
     const failures = wake.failures + 1;
-    yield* sql`
-      UPDATE engine_wake SET fire_failures = ${failures}, retry_at = ${now + wakeRetryMs(failures)}
-      WHERE wake_id = ${wake.wakeId} AND state = 'armed' AND armed_seq = ${wake.armedSeq}
-    `.pipe(Effect.mapError((cause) => new EngineStoreError({ operation: "wakes.retry", cause })));
+    yield* wakeStore
+      .backOff(wake, failures, now)
+      .pipe(Effect.mapError((cause) => new EngineStoreError({ operation: "wakes.retry", cause })));
   });
 
   const fire = Effect.fnUntraced(function* (wake: DueWake) {
@@ -100,10 +84,9 @@ export const makeWakeScheduler = Effect.fn("makeWakeScheduler")(function* () {
     // the same wake has another sequence and stays armed.
     if (result._tag === "Rejected") {
       const now = yield* Clock.currentTimeMillis;
-      yield* sql`
-        UPDATE engine_wake SET state = 'dropped', fired_at = ${now}
-        WHERE wake_id = ${wake.wakeId} AND state = 'armed' AND armed_seq = ${wake.armedSeq}
-      `.pipe(Effect.mapError((cause) => new EngineStoreError({ operation: "wakes.drop", cause })));
+      yield* wakeStore
+        .drop(wake, now)
+        .pipe(Effect.mapError((cause) => new EngineStoreError({ operation: "wakes.drop", cause })));
     }
   });
 

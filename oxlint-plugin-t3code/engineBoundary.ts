@@ -33,10 +33,13 @@ const ENGINE_PUBLIC_FILES: ReadonlySet<string> = new Set([
   "apps/server/src/engine/layer.ts",
   "apps/server/src/engine/ports.ts",
   "apps/server/src/engine/registerEngineRpc.ts",
+  // Its stores, given the database at the composition.
+  "apps/server/src/engine/stores.ts",
 ]);
 
 /** The wiring files and graft layers that reach the engine's public surface. */
 const ENGINE_WIRING_FILES: ReadonlySet<string> = new Set([
+  "apps/server/src/cli/prefold.ts",
   "apps/server/src/engineSessionDirectory.ts",
   // The shared SQLite file's opener: the update snapshot names the engine chain by its known migration.
   "apps/server/src/persistence/Layers/Sqlite.ts",

@@ -6,23 +6,23 @@
  * @module engine/read/heldConversations
  */
 import * as Effect from "effect/Effect";
-import * as SqlClient from "effect/sql/SqlClient";
 
 import { Conversations } from "../Conversations.ts";
 import { EngineSignals } from "../EngineSignals.ts";
+import { engineRows } from "../store/rows.ts";
 import { conversationIds, readConversationView } from "./conversationView.ts";
 import { makeHeldViews } from "./heldViews.ts";
 
 export const makeHeldConversations = Effect.gen(function* () {
   const conversations = yield* Conversations;
-  const sql = yield* SqlClient.SqlClient;
+  const stores = yield* engineRows;
   const signals = yield* EngineSignals;
   return yield* makeHeldViews({
-    ids: conversationIds.pipe(Effect.provideService(SqlClient.SqlClient, sql)),
+    ids: conversationIds.pipe(Effect.provide(stores)),
     view: (conversation) =>
       readConversationView(conversation).pipe(
         Effect.provideService(Conversations, conversations),
-        Effect.provideService(SqlClient.SqlClient, sql),
+        Effect.provide(stores),
       ),
     commits: signals.commits,
   });
