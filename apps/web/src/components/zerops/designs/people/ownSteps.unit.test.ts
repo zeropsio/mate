@@ -621,7 +621,7 @@ it("PPL-TOLDWHILESENT: Ana's recolour of a heading is on its way, its answer lat
   await alike(ana, juno);
 });
 
-// witness: apps/web/src/components/zerops/designs/designSession.ts |         for (const step of others) if (passed(step) || named(step)) heardKnownNow(step); →         for (const step of others) if (passed(step)) heardKnownNow(step);
+// witness: apps/web/src/components/zerops/designs/designSession.ts |         if (others.every((step) => went(step) || passed(step) || named(step))) →         if (others.every((step) => went(step) || passed(step)))
 it("PPL-NOTEXT: Ben copies a page and takes the copy back while his link is lost; Ana's canvas hears the copy over the room and loses the word of its undo; her Mate takes both together and shows no copy, naming its steps in design.json, and her canvas shows no copy either; breaks: the copy stands on her canvas for good, a page nobody else has", async () => {
   const mates = designMates({ [HOME]: PAGE, "design.json": "{}" }, ["juno", "mira"], {
     later: (then) => void Promise.resolve().then(then),
@@ -788,7 +788,7 @@ it("PPL-WORKEDON: Ben draws a box, Ana recolours it, and Ben takes his drawing b
   expect(textOf(ana)).not.toContain(">Box<");
 });
 
-// witness: apps/web/src/components/zerops/designs/designSession.ts | if (holds(step) || letGo(step) || anotherMake(step)) heardKnownNow(step); → if (holds(step) || anotherMake(step)) heardKnownNow(step);
+// witness: apps/web/src/components/zerops/designs/designSession.ts |       const gone = (step: OpStep) => letGo(step) || anotherMake(step) || went(step); →       const gone = (step: OpStep) => anotherMake(step) || went(step);
 it("PPL-HEARDLETGO: Ben's recolour of a heading reaches Ana's canvas over the room, and her Mate lets it go unsaved after his Mate never saves it: her canvas shows the heading as her Mate does; one her Mate never hears waits on her canvas while Ben is in the room; breaks: his colour stands on her canvas for good, over what her Mate tells", async () => {
   const mates = designMates({ [HOME]: PAGE }, ["juno", "mira"], {
     later: (then) => void Promise.resolve().then(then),
@@ -1747,7 +1747,7 @@ it("PPL-HEARDBYSTAMP: A heard step of a seat waits undrawn where the Mate's text
  * Ana's canvas at a Mate that answers her only once `free` is called (starved), and Ben's at his
  * own; Ana has just made a text, "Text", her Mate not yet answered.
  */
-async function anaLateWithNewText() {
+async function anaLateWithNewText(html = "<p>Text</p>") {
   const mates = designMates({ [HOME]: PAGE }, ["juno", "mira"], {
     later: (then) => void Promise.resolve().then(then),
     lateMs: () => 1,
@@ -1772,7 +1772,7 @@ async function anaLateWithNewText() {
   ana.getState().changeDesign({
     screen: {
       file: HOME,
-      edits: [{ kind: "insert", parent: body, index: 0, html: "<p>Text</p>" }],
+      edits: [{ kind: "insert", parent: body, index: 0, html }],
     },
   });
   /** The words of her new text on her canvas. */
@@ -1795,7 +1795,7 @@ async function anaLateWithNewText() {
   return { ana, ben, juno, free, hers, benTypes, named };
 }
 
-// witness: apps/web/src/components/zerops/designs/designSession.ts |           step.ops.flatMap((op) => (op.op === "insert" ? insertedIds(op) : [])), →           [],
+// witness: apps/web/src/components/zerops/designs/ownSteps.ts |         (worksOn(step).some((id) => makers.has(makerOf(id))) || →         (false ||
 it("PPL-ONHERNEW: Ben writes in a text Ana has just made, while her Mate is late with her making: her Mate already names his step held, waiting for her text, and her canvas shows his words in her text all the same, before and after she deletes it and takes the deletion back; breaks: her canvas shows her text without his words until her late Mate answers", async () => {
   const { ana, juno, free, hers, benTypes, named } = await anaLateWithNewText();
   await benTypes("Now we Textall");
@@ -1821,7 +1821,7 @@ it("PPL-ONHERNEW: Ben writes in a text Ana has just made, while her Mate is late
   expect(seen).toEqual(["Now we Textall", "Now we Textall", "Now we Textall"]);
 });
 
-// witness: apps/web/src/components/zerops/designs/designSession.ts |               step.ops.some((op) => op.op === "undo" && onMine.has(stampKey(op.of))) →               false
+// witness: apps/web/src/components/zerops/designs/ownSteps.ts |           step.ops.some((op) => op.op === "undo" && out.has(stampKey(op.of)))) →           false)
 it("PPL-ONHERNEWBACK: Ben writes in the text Ana has just made and takes it back before her late Mate answers her: his words do not come back on her canvas, though her Mate names both his steps; breaks: his taken-back words stand in her text until her Mate answers", async () => {
   const { ben, ana, juno, free, hers, benTypes, named } = await anaLateWithNewText();
   await benTypes("Now we Textall");
@@ -1836,7 +1836,7 @@ it("PPL-ONHERNEWBACK: Ben writes in the text Ana has just made and takes it back
   expect(seen).toEqual(["Text", "Text"]);
 });
 
-// witness: apps/web/src/components/zerops/designs/designSession.ts |       const drawn = new Set(heardToDraw(others, (step) => holds(step) && !restsOnMine(step), all)); →       const drawn = new Set(heardToDraw(others, holds, all));
+// witness: apps/web/src/components/zerops/designs/ownSteps.ts |     ...heardToDraw(waiting, inText, own), →     ...heardToDraw(waiting, holds, own),
 it("PPL-ONHERNEWRUN: Ben types N, No, Now in three steps in the text Ana has just made while her Mate is late with it: her canvas shows each as it comes, never an older one after a newer, and Now at rest; breaks: his words vanish from her text, or an older one stands over the last", async () => {
   const { ana, juno, free, hers, benTypes, named } = await anaLateWithNewText();
   const seen: Array<string | null> = [];
@@ -1851,6 +1851,272 @@ it("PPL-ONHERNEWRUN: Ben types N, No, Now in three steps in the text Ana has jus
   await alike(ana, juno);
   stop();
   expect([seen.filter((one) => one !== "Text"), hers()]).toEqual([["N", "No", "Now"], "Now"]);
+});
+
+// witness: apps/web/src/components/zerops/designs/designSession.ts |         overText(all, others, holds, gone, stepOf, on === undefined ? null : idText(on), [ →         overText(all, others.filter((step) => (heard.get(stampKey(step))?.known ?? null) === null), holds, gone, stepOf, on === undefined ? null : idText(on), [
+it("PPL-WAITINGLINE: Ben types in a line while his Mate is late with his step, and Ana types over his words: his line shows her change from when it comes, never his own older words again, though his Mate's newer text names her step and the text his typing began on does not; breaks: his line goes back to what he saw before her change until his Mate answers", async () => {
+  const one = `<title>Home</title>\n<body>\n  <p>Open at six</p>\n</body>\n`;
+  const mates = designMates({ [HOME]: one }, ["juno", "mira"], {
+    later: (then) => void Promise.resolve().then(then),
+    lateMs: () => 1,
+    twice: () => false,
+  });
+  const juno = mates.get("juno")!;
+  const mira = mates.get("mira")!;
+  let free = () => {};
+  const gate = new Promise<void>((done) => (free = done));
+  const ana = canvas(juno).store;
+  const ben = canvas({
+    ...mira,
+    write: async (edits) => {
+      await gate;
+      return mira.write(edits);
+    },
+  }).store;
+  ana.getState().seatsHere(new Set(["ben"]));
+  ben.getState().seatsHere(new Set(["ana"]));
+  ana.getState().tellSteps((steps) => ben.getState().hearSteps(steps, "ana"));
+  ben.getState().tellSteps((steps) => ana.getState().hearSteps(steps, "ben"));
+  const line = (store: DesignSessionStore) =>
+    [...readScreen(textOf(store)).nodes.values()].find((node) => node.tag === "p")!;
+  const seen: Array<string | null> = [];
+  const stop = ben.subscribe(() => {
+    const words = line(ben).text ?? null;
+    if (seen.at(-1) !== words) seen.push(words);
+  });
+  ben.getState().changeDesign({
+    screen: {
+      file: HOME,
+      edits: [{ kind: "words", node: line(ben).id, runs: ["Now Open at six"] }],
+    },
+    typing: 1,
+  });
+  ana.getState().changeDesign({
+    screen: {
+      file: HOME,
+      edits: [{ kind: "words", node: line(ana).id, runs: ["Now Open at ten"] }],
+    },
+    typing: 2,
+  });
+  await answered(ana);
+  await until(mira, (text) => text.includes("ten"));
+  free();
+  await answered(ben);
+  await alike(ben, mira);
+  stop();
+  expect(seen).toEqual(["Open at six", "Now Open at six", "Now Open at ten"]);
+});
+
+// witness: apps/web/src/components/zerops/designs/ownSteps.ts |   const inText = (step: OpStep) => !out.has(stampKey(step)); →   const inText = (step: OpStep) => !out.has(stampKey(step)) || heard.includes(step);
+it("PPL-OWNHELDTHEIRSNOT: Ana's colour of a heading is held by her Mate while Ben's later colour of it, heard over the room, is not yet: her canvas shows his colour, the later, and so does her Mate once it hears it; breaks: her canvas shows her own colour over his until her Mate hears him", async () => {
+  const mates = designMates({ [HOME]: PAGE }, ["juno", "mira"], {
+    later: (then) => void Promise.resolve().then(then),
+    lateMs: () => 1,
+    twice: () => false,
+  });
+  const juno = mates.get("juno")!;
+  const mira = mates.get("mira")!;
+  let free = () => {};
+  const gate = new Promise<void>((done) => (free = done));
+  const ana = canvas(juno).store;
+  const ben = canvas({
+    ...mira,
+    write: async (edits) => {
+      await gate;
+      return mira.write(edits);
+    },
+  }).store;
+  ana.getState().seatsHere(new Set(["ben"]));
+  ben.getState().seatsHere(new Set(["ana"]));
+  ana.getState().tellSteps((steps) => ben.getState().hearSteps(steps, "ana"));
+  ben.getState().tellSteps((steps) => ana.getState().hearSteps(steps, "ben"));
+  ana.getState().changeDesign({
+    screen: {
+      file: HOME,
+      edits: [{ kind: "style", nodes: [nodeOf(ana, "Hello")], set: { color: "#e11d48" } }],
+    },
+  });
+  await answered(ana);
+  await until(juno, (text) => text.includes("e11d48"));
+  ben.getState().changeDesign({
+    screen: {
+      file: HOME,
+      edits: [{ kind: "style", nodes: [nodeOf(ben, "Hello")], set: { color: "#2563eb" } }],
+    },
+  });
+  const seen = [textOf(ana).includes("2563eb") && !textOf(ana).includes("e11d48")];
+  free();
+  await answered(ben);
+  await until(juno, (text) => text.includes("2563eb"));
+  await alike(ana, juno);
+  seen.push(textOf(ana).includes("2563eb") && !textOf(ana).includes("e11d48"));
+  expect(seen).toEqual([true, true]);
+});
+
+// witness: apps/web/src/components/zerops/designs/ownSteps.ts |     (step) => !ownKeys.has(stampKey(step)) && holds(step), →     () => false,
+it("PPL-ONHERCHAIN: Ben puts a box in the card Ana has just made and colours his box, while her Mate is late with her text and already names both his steps: her canvas shows his box in her card, coloured, and every canvas and Mate the same at rest; breaks: his colour goes from his box on her canvas until her Mate answers, his colour resting on his box that rests on her card", async () => {
+  const { ana, ben, juno, free, named } = await anaLateWithNewText("<div><p>Text</p></div>");
+  const line = [...readScreen(textOf(ben)).nodes.values()].find((one) => one.tag === "div")!.id;
+  ben.getState().changeDesign({
+    screen: { file: HOME, edits: [{ kind: "insert", parent: line, index: 0, html: "<b>Box</b>" }] },
+  });
+  await answered(ben);
+  ben.getState().changeDesign({
+    screen: {
+      file: HOME,
+      edits: [
+        {
+          kind: "style",
+          nodes: [...readScreen(textOf(ben)).nodes.values()].flatMap((one) =>
+            one.tag === "b" ? [one.id] : [],
+          ),
+          set: { color: "#2563eb" },
+        },
+      ],
+    },
+  });
+  await answered(ben);
+  await named();
+  const coloured = () => /<b[^>]*2563eb[^>]*>Box<\/b>/u.test(textOf(ana));
+  const seen = [coloured()];
+  free();
+  await answered(ana);
+  await alike(ana, juno);
+  seen.push(coloured(), /<b[^>]*2563eb[^>]*>Box<\/b>/u.test(textOf(ben)));
+  expect(seen).toEqual([true, true, true]);
+});
+
+// witness: apps/web/src/components/zerops/designs/ownSteps.ts |         (worksOn(step).some((id) => makers.has(makerOf(id))) || →         (worksOn(step).some((id) => makers.has(makerOf(id)) || own.some((one) => !holds(one) && worksOn(one).includes(id))) ||
+it("PPL-TAKENBACKSTAYS: Ana makes a text and writes in it, Ben writes on her words, she takes her text and words back (his words keep it), Ben writes on it again, her Mate holds it all; then, her Mate late, she deletes the text, takes the deletion back and presses undo once more: her canvas shows the text as her Mate does, gone only while deleted; breaks: her taken-back words show inside his until her Mate answers", async () => {
+  const mates = designMates({ [HOME]: PAGE }, ["juno", "mira"], {
+    later: (then) => void Promise.resolve().then(then),
+    lateMs: () => 1,
+    twice: () => false,
+  });
+  const juno = mates.get("juno")!;
+  let late = false;
+  let free = () => {};
+  const gate = new Promise<void>((done) => (free = done));
+  const ana = canvas({
+    ...juno,
+    write: async (edits) => {
+      if (late) await gate;
+      return juno.write(edits);
+    },
+  }).store;
+  const ben = canvas(mates.get("mira")!).store;
+  ana.getState().seatsHere(new Set(["ben"]));
+  ben.getState().seatsHere(new Set(["ana"]));
+  ana.getState().tellSteps((steps) => ben.getState().hearSteps(steps, "ana"));
+  ben.getState().tellSteps((steps) => ana.getState().hearSteps(steps, "ben"));
+  /** Her text on a page: the paragraph that is not the page's own. */
+  const textIn = (page: string) =>
+    [...readScreen(page).nodes.values()].find(
+      (node) => node.tag === "p" && node.text !== "Spring" && node.text !== "Fig",
+    );
+  const text = (store: DesignSessionStore) => textIn(textOf(store));
+  const words = (store: DesignSessionStore, runs: string, typing: number) =>
+    store.getState().changeDesign({
+      screen: { file: HOME, edits: [{ kind: "words", node: text(store)!.id, runs: [runs] }] },
+      typing,
+    });
+  // Her new text and her words in it are one change, as she makes it and types.
+  ana.getState().changeDesign({
+    screen: {
+      file: HOME,
+      edits: [
+        { kind: "insert", parent: readScreen(textOf(ana)).body, index: 0, html: "<p>Text</p>" },
+      ],
+    },
+    typing: 1,
+  });
+  words(ana, "Open at six", 1);
+  await answered(ana);
+  await until(mates.get("mira")!, (one) => one.includes("Open at six"));
+  words(ben, "Now Open at six", 2);
+  await answered(ben);
+  await until(juno, (one) => one.includes("Now Open at six"));
+  ana.getState().undoChange();
+  await answered(ana);
+  await until(mates.get("mira")!, (one) => !one.includes("Open at six"));
+  // His words on what stands of her text: his own words, her taken-back ones gone.
+  words(ben, "Now we Textall", 3);
+  await answered(ben);
+  await until(juno, (one) => one.includes("we Textall"));
+  const held = textIn(juno.files().get(HOME)?.text ?? "")?.text ?? null;
+  // A change of hers elsewhere, taken: her undo presses go on past the text.
+  ana.getState().changeDesign({
+    screen: {
+      file: HOME,
+      edits: [{ kind: "style", nodes: [nodeOf(ana, "Hello")], set: { color: "#e11d48" } }],
+    },
+  });
+  await answered(ana);
+  late = true;
+  const seen = [text(ana)?.text ?? null];
+  ana.getState().changeDesign({
+    screen: { file: HOME, edits: [{ kind: "remove", nodes: [text(ana)!.id] }] },
+  });
+  seen.push(text(ana)?.text ?? null);
+  ana.getState().undoChange();
+  seen.push(text(ana)?.text ?? null);
+  ana.getState().undoChange();
+  seen.push(text(ana)?.text ?? null);
+  free();
+  await answered(ana);
+  await alike(ana, juno);
+  seen.push(text(ana)?.text ?? null);
+  expect([held, seen]).toEqual([
+    "Now we Textall",
+    ["Now we Textall", null, "Now we Textall", "Now we Textall", "Now we Textall"],
+  ]);
+});
+
+// witness: apps/web/src/components/zerops/designs/designSession.ts |                 one.went = true; →                 void one;
+it("PPL-WENTANEW: Ben's box put on a page, heard over the room, then the page taken away by Ana's Mate and made anew under its name: Ana's canvas shows the new page as her Mate does, without his box, though his step is in no text and was never let go; breaks: his box from the page that went stands on the new one, a box nobody else has", () => {
+  const made = (text: string, revision: string, holds: DesignText["holds"] = []): DesignText => ({
+    file: HOME,
+    revision,
+    text,
+    ids: [...idsOf(text, revision).values()],
+    holds,
+  });
+  let files = new Map<string, DesignText>([[HOME, made(PAGE, "r1")]]);
+  const source = (): DesignSource => ({
+    path: "app/design/shop",
+    state: "live",
+    files,
+    assets: new Map(),
+    mayEdit: true,
+    hands: [],
+    order: { seat: "juno", clock: 1 },
+    write: () => new Promise(() => {}),
+    putAsset: () => Promise.reject(new Error("no pictures here")),
+  });
+  const ana = createDesignSession(source());
+  ana.getState().sync(source());
+  ana.getState().seatsHere(new Set(["ben"]));
+  ana.getState().hearSteps(
+    [
+      {
+        seat: "mira.b",
+        clock: 5,
+        file: HOME,
+        ops: [
+          { op: "insert", id: "s:mira.b:5:0", html: "<div>Box</div>", parent: "body", after: null },
+        ],
+      },
+    ],
+    "ben",
+  );
+  const seen = [textOf(ana).includes(">Box<")];
+  files = new Map();
+  ana.getState().sync(source());
+  seen.push(ana.getState().files.has(HOME));
+  files = new Map([[HOME, made(`<title>Home</title>\n<body>\n  <h1>Anew</h1>\n</body>\n`, "r2")]]);
+  ana.getState().sync(source());
+  seen.push(textOf(ana).includes(">Anew<") && !textOf(ana).includes(">Box<"));
+  expect(seen).toEqual([true, false, true]);
 });
 
 // witness: apps/web/src/components/zerops/designs/ownSteps.ts |   const held = [...own, ...heard].filter(holds); →   const held = heard.filter(holds);
@@ -2010,4 +2276,55 @@ it("PPL-HELDATHAND: A heard step the Mate knows stays at hand while an earlier s
     heardGoesAt(held, [held, elsewhere], undefined, 45_000),
     heardGoesAt(held, [held, waiting], 2000, 45_000),
   ]).toEqual([Infinity, 46_000, 46_000, 47_000]);
+});
+
+// witness: apps/web/src/components/zerops/designs/ownSteps.ts |         case "make": →         case "make": return [];
+it("PPL-PAGEUNDONE: Ana makes a page and writes in it, her Mate holds both; then, her Mate late, she takes her words back and then the page: her canvas shows the page with its first words, then no page, as her Mate does once it answers; breaks: the page she took back stands on her canvas with its first words until her Mate answers", async () => {
+  const TWO = "two.html";
+  const MADE = `<title>Two</title>\n<body>\n  <p>Text</p>\n</body>\n`;
+  const mates = designMates({ [HOME]: PAGE }, ["juno"], {
+    later: (then) => void Promise.resolve().then(then),
+    lateMs: () => 1,
+    twice: () => false,
+  });
+  const juno = mates.get("juno")!;
+  let late = false;
+  let free = () => {};
+  const gate = new Promise<void>((done) => (free = done));
+  const ana = canvas({
+    ...juno,
+    write: async (edits) => {
+      if (late) await gate;
+      return juno.write(edits);
+    },
+  }).store;
+  /** Her page's words on her canvas, null where it has no such page. */
+  const words = () => {
+    const text = ana.getState().files.get(TWO)?.text;
+    return text === undefined
+      ? null
+      : ([...readScreen(text).nodes.values()].find((node) => node.tag === "p")?.text ?? null);
+  };
+  ana.getState().changeDesign({
+    files: [{ file: TWO, apply: (now) => (now === null ? MADE : undefined), refused: "Not made." }],
+  });
+  await answered(ana);
+  const line = [...readScreen(ana.getState().files.get(TWO)!.text).nodes.values()].find(
+    (node) => node.tag === "p",
+  )!.id;
+  ana.getState().changeDesign({
+    screen: { file: TWO, edits: [{ kind: "words", node: line, runs: ["Open at six"] }] },
+    typing: 1,
+  });
+  await answered(ana);
+  late = true;
+  const seen = [words()];
+  ana.getState().undoChange();
+  seen.push(words());
+  ana.getState().undoChange();
+  seen.push(words());
+  free();
+  await answered(ana);
+  seen.push(words(), juno.files().has(TWO) ? "at her Mate" : null);
+  expect(seen).toEqual(["Open at six", "Text", null, null, null]);
 });

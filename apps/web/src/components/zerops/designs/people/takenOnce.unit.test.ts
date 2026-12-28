@@ -32,7 +32,7 @@ const textOf = (store: DesignSessionStore) => store.getState().files.get(HOME)?.
 const nodeOf = (store: DesignSessionStore, tag: string) =>
   [...readScreen(textOf(store)).nodes.values()].find((node) => node.tag === tag)!.id;
 
-// witness: apps/web/src/components/zerops/designs/designSession.ts |       const unheld = all.filter((step) => !holds(step)); →       const unheld = all;
+// witness: apps/web/src/components/zerops/designs/ownSteps.ts |   const waiting = own.filter((step) => step.file === file && !holds(step)); →   const waiting = own.filter((step) => step.file === file);
 it("PPL-TAKENONCE: Ana and Ben delete a box at once and Ben takes his deletion back while he types on in another line, his steps taken one by one as his words go on waiting: his canvas shows the box as his Mate does, gone, and his line as he types it; breaks: the box Ana deleted stands on his canvas with its old words for as long as he types, and what he copies from it keeps it", async () => {
   const tasks: Array<() => void> = [];
   const turns = async () => {

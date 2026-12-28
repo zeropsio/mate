@@ -61,13 +61,11 @@ import {
   type Id,
   type IdMap,
   type IdText,
-  insertedIds,
   type LostOp,
   meaningOf,
   type Op,
   type OpStep,
   undoOf,
-  worksOn,
 } from "@t3tools/shared/design/ops";
 import { joinFile } from "@t3tools/shared/design/join";
 import { fileWords, titledCard, type PartHeading } from "@t3tools/shared/design/naming";
@@ -132,8 +130,12 @@ import {
   stepsToFold,
   type PendingStep,
   type StepStamp,
+  broughtBack,
   heardGoesAt as heardWhile,
-  heardToDraw,
+  overText,
+  thingsLetGo,
+  underText,
+  type LastHeld,
 } from "./ownSteps";
 
 // ── Shape ──────────────────────────────────────────────────────────────────────────────────────
@@ -1611,11 +1613,14 @@ export function createDesignSession(
   let pending: PendingStep[] = [];
   /**
    * Others' steps heard over the room, by stamp, the newest of each, with their seat. `known`: since
-   * when the Mate knows the step for good (a text of its held it, or took a step of this person's
-   * on that file stamped after it): from then on it is only at hand (for an undo naming it), never
-   * made again where the file is gone, and goes `HEARD_MS` later.
+   * when the Mate knows the step for good (a text of its held it, it let it go, or it took the file
+   * away): it goes from the hand `HEARD_MS` later. `went`: its file was taken away by the Mate since,
+   * so it is in no text of that file ever again.
    */
-  const heard = new Map<string, { step: OpStep; seat: string; known: number | null }>();
+  const heard = new Map<
+    string,
+    { step: OpStep; seat: string; known: number | null; went?: true }
+  >();
   /** The seats in the room, as it said last (`seatsHere`); null: it has said none. */
   let seatsIn: ReadonlySet<string> | null = null;
   /** Since when each seat of a heard step is out of the room. */
@@ -1641,6 +1646,12 @@ export function createDesignSession(
   const waitingOn = new Map<string, DesignText | undefined>();
   /** Their steps the Mate took that an undo or a redo on the stacks names: what it takes back. */
   const kept = new Map<string, OpStep>();
+  /**
+   * By file, the things the Mate's text let go as they stood in the last text that held them (the
+   * page itself by its file), an entry kept while a waiting step of the person's or one of her undo
+   * and redo entries deletes it (her undo of it brings it back as it stood there).
+   */
+  const lastHeld = new Map<string, Map<string, LastHeld>>();
   /**
    * Steps that went to the Mate once, answered or not, with the file they were folded on then: a
    * file come since may hold them already (the Mate's word of a step can come before its answer).
@@ -2272,12 +2283,17 @@ export function createDesignSession(
       one.known = performance.now();
       letHeardGo();
     };
-    const knownToMate = (step: OpStep) => (heard.get(stampKey(step))?.known ?? null) !== null;
+    /** A heard step whose file the Mate took away since: it is in no text of that file again. */
+    const went = (step: OpStep) => heard.get(stampKey(step))?.went === true;
     /**
-     * The person's steps that go on a text of the Mate's: the ones it does not hold. A text that says
-     * the steps it holds (`holds`) is taken at its word, a step it holds staying at hand for an undo
-     * that names it; one that does not (an older Mate) is judged by what the Mate answered it took
-     * (`took`, only where `answered`) and, for a step sent but not answered, by `mayHold`.
+     * The steps folded over a text of the Mate's, `on`, the one rule (`overText`): every step this
+     * canvas knows, its own (`all`) and others' heard over the room, that `on` does not contain, in
+     * stamp order; one that will never be in any text (let go, another make of the file) is
+     * dropped; a waiting one that would stand over a later step `on` contains on the same value
+     * waits. Always of the text it is folded on. A text that does not say what it holds (an older
+     * Mate) is judged by what the Mate answered it took (`took`, only where `answered`) and, for a
+     * step sent but not answered, by `mayHold`; with no text, the steps make the file from nothing
+     * until the Mate has said all of them (named, let go, or its file taken away).
      */
     const toFoldOn = (
       on: DesignText | undefined,
@@ -2288,9 +2304,6 @@ export function createDesignSession(
       /** Others' steps heard over the room: only on a text that says what it holds. */
       others: ReadonlyArray<OpStep> = [],
     ): ReadonlyArray<OpStep> => {
-      // No text (a page, a loose thing just made, or one that went): while something heard of it
-      // is new to the Mate, it is what every step known of it makes from nothing; once the Mate
-      // knows all of it, the Mate's word stands (gone stays gone).
       if (on === undefined && others.length > 0) {
         const taken = [...kept.values()].filter(
           (own) => own.file === file && heldSteps.has(stampKey(own)),
@@ -2308,7 +2321,8 @@ export function createDesignSession(
           index !== undefined &&
           (holdsStep(index, step.seat, step.clock) || letGoStep(index, step.seat, step.clock));
         for (const step of others) if (passed(step) || named(step)) heardKnownNow(step);
-        if (others.every(knownToMate)) return stepsToFold(file, all, kept);
+        if (others.every((step) => went(step) || passed(step) || named(step)))
+          return stepsToFold(file, all, kept);
         return stepsToFold(file, [...taken, ...others, ...all], kept);
       }
       const said = on?.holds;
@@ -2323,7 +2337,7 @@ export function createDesignSession(
       const atHand = new Map(kept);
       for (const step of all) if (holds(step)) atHand.set(stampKey(step), step);
       // A heard drop of another make of the file (none of its elements is in this text: the file
-      // was made anew since) is known: the Mate's file stands.
+      // was made anew since) is in no text of this one.
       const ids = new Set(on?.ids ?? []);
       const anotherMake = (step: OpStep) =>
         ids.size > 0 &&
@@ -2337,47 +2351,15 @@ export function createDesignSession(
         atHand.set(stampKey(step), step);
         if (holds(step) || letGo(step) || anotherMake(step)) heardKnownNow(step);
       }
-      // What the Mate knows of a heard step it no longer shows (the file it was on went, and a
-      // file now stands under that name) is only at hand: the Mate's file stands.
-      // A colleague's step on a thing her own step made (put in or copied) that the text does not
-      // hold yet, her Mate late with it, is in no text: the Mate may name it held, waiting for her
-      // step, and shows nothing of it. It goes with her step, as does what takes it back.
-      const unheld = all.filter((step) => !holds(step));
-      const made = new Set(
-        unheld.flatMap((step) =>
-          step.ops.flatMap((op) => (op.op === "insert" ? insertedIds(op) : [])),
-        ),
-      );
-      const onMine = new Set<string>();
-      if (made.size > 0) {
-        for (const step of others)
-          if (worksOn(step).some((id) => made.has(id))) onMine.add(stampKey(step));
-        for (let grew = onMine.size > 0; grew;) {
-          grew = false;
-          for (const step of others)
-            if (
-              !onMine.has(stampKey(step)) &&
-              step.ops.some((op) => op.op === "undo" && onMine.has(stampKey(op.of)))
-            ) {
-              onMine.add(stampKey(step));
-              grew = true;
-            }
-        }
-      }
-      const restsOnMine = (step: OpStep) => onMine.has(stampKey(step));
-      // Of the reasons to leave a heard step undrawn, only "held by the Mate's word" is set aside
-      // for those: let go, another make of the file, a later held step on its value still count.
-      const drawn = new Set(heardToDraw(others, (step) => holds(step) && !restsOnMine(step), all));
+      const gone = (step: OpStep) => letGo(step) || anotherMake(step) || went(step);
+      const mine = new Map(all.map((step) => [stampKey(step), step] as const));
+      const stepOf = (stamp: StepStamp) => mine.get(stampKey(stamp)) ?? atHand.get(stampKey(stamp));
       return stepsToFold(
         file,
-        [
-          ...unheld,
-          ...others.filter(
-            (step) =>
-              drawn.has(step) &&
-              (restsOnMine(step) ? !letGo(step) && !anotherMake(step) : !knownToMate(step)),
-          ),
-        ],
+        overText(all, others, holds, gone, stepOf, on === undefined ? null : idText(on), [
+          ...mine.values(),
+          ...[...kept.values()].filter((step) => step.file === file),
+        ]),
         atHand,
       );
     };
@@ -2403,9 +2385,41 @@ export function createDesignSession(
         if (!pending.some(({ step }) => stampKey(step) === key)) madeAgain.delete(key);
       for (const [file] of folds) if (!touched.includes(file)) folds.delete(file);
       for (const file of waitingOn.keys()) if (!touched.includes(file)) waitingOn.delete(file);
+      /** What her waiting undos bring back that the Mate's text of a file took (`broughtBack`). */
+      const backOf = (file: string, said: DesignText["holds"]) => {
+        const store = lastHeld.get(file);
+        if (said === undefined || store === undefined) return undefined;
+        const steps = new Map(
+          [...kept.values(), ...all].map((step) => [stampKey(step), step] as const),
+        );
+        return broughtBack(
+          file,
+          all,
+          (step) => holdsStep(said, step.seat, step.clock),
+          (stamp) => steps.get(stampKey(stamp)),
+          (id) => store.get(id),
+        );
+      };
+      /** A text of the Mate's with what her waiting undos bring back put under it. */
+      const under = (file: string, text: DesignText | undefined): IdText | null => {
+        if (text === undefined) return null;
+        const back = backOf(file, text.holds);
+        return back === undefined ? idText(text) : underText(file, idText(text), back);
+      };
+      /**
+       * Where the Mate shows no text of a file, the page her waiting undo brings back, as the last
+       * text that held it, holding what the index says the Mate holds of the file (`toFoldOn`).
+       */
+      const pageOf = (file: string): DesignText | undefined => {
+        const index = confirmed.get(MANIFEST_FILE)?.holds;
+        const page = backOf(file, index)?.page;
+        return page === undefined
+          ? undefined
+          : { file, revision: "", text: page.html, ids: [...page.ids], holds: index };
+      };
       for (const file of touched) {
         if (!waitingOn.has(file)) waitingOn.set(file, confirmed.get(file));
-        const base = confirmed.get(file);
+        const base = confirmed.get(file) ?? pageOf(file);
         const held = waitingOn.get(file);
         // Sent and folded on another file than now: what stands may hold them (`stepsToFold`).
         const mayHold = (on: DesignText | undefined) =>
@@ -2426,7 +2440,7 @@ export function createDesignSession(
         if (folded !== undefined && folded.base === base && sameSteps(folded.steps, steps)) {
           shown = folded.file;
         } else {
-          shown = foldFile(file, base === undefined ? null : idText(base), steps);
+          shown = foldFile(file, under(file, base), steps);
         }
         folds.set(file, { base, steps, file: shown });
         // The lines the person's words wait in stand as they were typed on (`waitingOn`), the rest
@@ -2442,7 +2456,7 @@ export function createDesignSession(
         else if (held !== base && shown !== null && held !== undefined) {
           const typedOn = foldFile(
             file,
-            idText(held),
+            under(file, held),
             toFoldOn(held, all, file, mayHold, false, theirs),
           );
           if (typedOn !== null) shown = linesFrom(shown, typedOn, lines);
@@ -2553,6 +2567,35 @@ export function createDesignSession(
         return;
       get().landed(screen);
     };
+    /** What the next text of the Mate's lets go of a file, kept as the last text held it. */
+    const noteLetGo = (file: string, was: DesignText | undefined, now: DesignText | undefined) => {
+      if (was?.ids === undefined || was === now) return;
+      const gone = thingsLetGo({ text: was.text, ids: was.ids }, now?.ids ?? []);
+      if (gone.size === 0 && now !== undefined) return;
+      const store = lastHeld.get(file) ?? new Map();
+      for (const [id, thing] of gone) store.set(id, thing);
+      // The page itself, by its file, where the next text has none of it.
+      if (now === undefined) store.set(file, { html: was.text, ids: was.ids });
+      lastHeld.set(file, store);
+      keepLastHeld();
+    };
+    /**
+     * An entry goes once nothing waiting and no undo or redo entry of hers deletes its thing, or
+     * for a page, drops or makes it.
+     */
+    const keepLastHeld = () => {
+      const deleted = new Set(
+        [...pending.map(({ step }) => step), ...kept.values()].flatMap((step) =>
+          step.ops.flatMap((op) =>
+            op.op === "delete" ? op.ids : op.op === "drop" || op.op === "make" ? [step.file] : [],
+          ),
+        ),
+      );
+      for (const [file, store] of lastHeld) {
+        for (const id of store.keys()) if (!deleted.has(id)) store.delete(id);
+        if (store.size === 0) lastHeld.delete(file);
+      }
+    };
     const keepNamed = () => {
       const { undo, redo } = get();
       const named = new Set(
@@ -2574,6 +2617,7 @@ export function createDesignSession(
         if (one !== undefined) reach(one);
       }
       for (const key of kept.keys()) if (!named.has(key)) kept.delete(key);
+      keepLastHeld();
     };
 
     /** Where the screens stand, versions in rows under their screens (`placeScreens`). */
@@ -3344,10 +3388,15 @@ export function createDesignSession(
               .filter((one) => !batch.includes(one) && waitingOn.has(one.step.file))
               .map(({ step }) => step.file),
           );
-          for (const file of answer.files) confirmed.set(file.file, file);
+          for (const file of answer.files) {
+            noteLetGo(file.file, confirmed.get(file.file), file);
+            confirmed.set(file.file, file);
+          }
           if (answer.kind === "written") {
             for (const file of touched) {
-              if (!answer.files.some((f) => f.file === file)) confirmed.delete(file);
+              if (answer.files.some((f) => f.file === file)) continue;
+              noteLetGo(file, confirmed.get(file), undefined);
+              confirmed.delete(file);
             }
             const took = new Set(answer.took.map(stampKey));
             for (const { step } of batch)
@@ -3370,7 +3419,10 @@ export function createDesignSession(
             }
             keepNamed();
           } else {
-            for (const file of answer.removed) confirmed.delete(file);
+            for (const file of answer.removed) {
+              noteLetGo(file, confirmed.get(file), undefined);
+              confirmed.delete(file);
+            }
           }
           const { files } = fold();
           show(files);
@@ -3889,11 +3941,16 @@ export function createDesignSession(
           // What the source tells is the Mate's newest (the read takes each file by its number,
           // never an older over a newer): what the person's steps stand on, whatever its bytes.
           const was = confirmed.get(file);
+          noteLetGo(file, was, text);
           if (text === undefined) confirmed.delete(file);
           else confirmed.set(file, text);
-          // The Mate took the file away: what was heard of it is known to it.
+          // The Mate took the file away: what was heard of it is known to it, and in no text again.
           if (text === undefined)
-            for (const one of heard.values()) if (one.step.file === file) heardKnownNow(one.step);
+            for (const one of heard.values())
+              if (one.step.file === file) {
+                one.went = true;
+                heardKnownNow(one.step);
+              }
           const made = pageMade.get(file);
           showMake(file, text);
           if ((was?.text ?? null) === now) continue;
@@ -4230,10 +4287,12 @@ export function createDesignSession(
           const fits = Number.isSafeInteger(step.clock) && step.clock > 0;
           if (step.seat === own || !fits || step.clock > clockSeen + HEARD_CLOCK_MOST) continue;
           // The newest of a stamp counts; one the Mate knows stays known (it never grows after).
+          const was = heard.get(stampKey(step));
           heard.set(stampKey(step), {
             step,
             seat,
-            known: heard.get(stampKey(step))?.known ?? null,
+            known: was?.known ?? null,
+            ...(was?.went === true ? { went: true as const } : {}),
           });
           // The person's next step is later than every step they saw.
           clockSeen = Math.max(clockSeen, step.clock);

@@ -9,11 +9,13 @@ import { elementOrder, followNodes, readScreen } from "@t3tools/shared/design/tr
 import {
   fileNow,
   type IdText,
+  insertedIds,
   later,
   type Op,
   type OpStep,
   standingOf,
   valueKeyOf,
+  worksOn,
 } from "@t3tools/shared/design/ops";
 
 /** A step's place in every Mate's order: its seat and its counter. */
@@ -121,8 +123,11 @@ export function stepsToFold(
     // Taken back before the Mate's word of it: neither it nor what takes it back reaches the page.
     // An undo of a step the Mate holds, or whose word may have come already (`sent`), stays with all
     // it takes back: folding both gives the page as before it, whether the file holds it or not.
-    const takesHeld = undos.some((undo) =>
-      undoneBy(undo).some((stamp) => !unsent.has(stampKey(stamp)) || sent.has(stampKey(stamp))),
+    // So does one that lays a held step's reverse (`overText`).
+    const takesHeld = undos.some(
+      (undo) =>
+        undo.ops.some((op) => op.op !== "undo") ||
+        undoneBy(undo).some((stamp) => !unsent.has(stampKey(stamp)) || sent.has(stampKey(stamp))),
     );
     if (takesHeld) continue;
     // What it put in stands at every Mate while anybody's later work may stand in it (`heldOf`):
@@ -199,6 +204,280 @@ export function heardToDraw(
   return heard.filter((step) => !holds(step) && !heldLater.some((one) => standsOver(one, step)));
 }
 
+/**
+ * Over a Mate's text T, what is laid: what T lacks, never again what T says. T is right about all
+ * it holds; laid over it are the person's steps it does not hold and others' heard steps it does
+ * not hold (a heard one that will never be in any text, `gone`, dropped; one that would stand over
+ * a later step T holds on the same value waits, `heardToDraw`). A step T holds on a thing that a
+ * step it lacks puts in is in no text either (a colleague's words in her new text her Mate has not
+ * taken), and is laid with it. An undo of a step T holds is laid as that step's reverse (a redo,
+ * the undone step again); a deletion T holds comes back as the thing stood in the last text that
+ * held it (`lastHeld`). What follows from steps T holds but does not show (a colleague's words
+ * keeping what she took back, his words on her text while it was deleted) comes with the Mate's
+ * next text: a colleague's change may show late; nothing of hers is missing, undone or doubled.
+ */
+export function overText(
+  own: ReadonlyArray<OpStep>,
+  heard: ReadonlyArray<OpStep>,
+  holds: (step: OpStep) => boolean,
+  gone: (step: OpStep) => boolean,
+  /** A step by its stamp: hers her undo and redo entries name, and others' heard. */
+  stepOf: (stamp: StepStamp) => OpStep | undefined,
+  /** T as it stands, its elements by their ids: what of a reversed step still stands there. */
+  text: IdText | null,
+  /** The person's steps at hand, taken ones too: her work that keeps a thing another takes back. */
+  mine: ReadonlyArray<OpStep>,
+): ReadonlyArray<OpStep> {
+  const waiting = heard.filter((step) => !gone(step));
+  // What T lacks: its steps it does not hold, and what rests on a thing one of those puts in.
+  const out = new Set([...own, ...waiting].filter((step) => !holds(step)).map(stampKey));
+  const makerOf = (id: string) => (id.startsWith("s:") ? id.slice(2, id.lastIndexOf(":")) : "");
+  const makers = new Set(
+    [...own, ...waiting]
+      .filter((step) => out.has(stampKey(step)) && step.ops.some((op) => op.op === "insert"))
+      .map(stampKey),
+  );
+  // Her taken steps T holds, so on a thing it lacks too (his box in her card, held by his Mate).
+  const ownKeys = new Set(own.map(stampKey));
+  const taken = [...new Map(mine.map((step) => [stampKey(step), step] as const)).values()].filter(
+    (step) => !ownKeys.has(stampKey(step)) && holds(step),
+  );
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const step of [...own, ...taken, ...waiting])
+      if (
+        !out.has(stampKey(step)) &&
+        (worksOn(step).some((id) => makers.has(makerOf(id))) ||
+          step.ops.some((op) => op.op === "undo" && out.has(stampKey(op.of))))
+      ) {
+        out.add(stampKey(step));
+        if (step.ops.some((op) => op.op === "insert")) makers.add(stampKey(step));
+        grew = true;
+      }
+  }
+  const inText = (step: OpStep) => !out.has(stampKey(step));
+  // What of a value T holds still stands as the step set it: another's later change of it stands.
+  let read: { readonly tree: ScreenTree; readonly at: ReadonlyMap<string, NodeId> } | undefined;
+  const nodeOf = (id: string) => {
+    if (text === null) return undefined;
+    read ??= (() => {
+      const tree = readScreen(text.text);
+      const order = elementOrder(tree);
+      return {
+        tree,
+        at: new Map([...text.ids].map(([place, one]) => [one, order[place]!] as const)),
+      };
+    })();
+    const node = read.at.get(id);
+    return node === undefined ? undefined : read.tree.nodes.get(node);
+  };
+  // Each value as the undos laid so far leave it: one undo takes back a whole run of steps on it.
+  const standing = new Map<string, { classes: Set<string>; attrs: Map<string, string | null> }>();
+  const valuesOf = (id: string) => {
+    let values = standing.get(id);
+    if (values === undefined) {
+      const node = nodeOf(id);
+      if (node === undefined) return undefined;
+      values = {
+        classes: new Set((node.attributes.get("class") ?? "").split(/\s+/u)),
+        attrs: new Map(),
+      };
+      for (const [name, value] of node.attributes) values.attrs.set(name, value);
+      standing.set(id, values);
+    }
+    return values;
+  };
+  /** Whether T still has the value as the step set it, and if so, it is set back. */
+  const stillSet = (op: Op): boolean => {
+    if (!("id" in op) || typeof op.id !== "string") return true;
+    const values = valuesOf(op.id);
+    if (values === undefined) return true;
+    switch (op.op) {
+      case "style": {
+        if (!op.add.every((token) => token.startsWith("style:") || values.classes.has(token)))
+          return false;
+        for (const token of op.add) values.classes.delete(token);
+        for (const token of op.drop) values.classes.add(token);
+        return true;
+      }
+      case "class":
+        if (values.classes.has(op.name) !== op.to) return false;
+        if (op.to) values.classes.delete(op.name);
+        else values.classes.add(op.name);
+        return true;
+      case "attr":
+        if ((values.attrs.get(op.name) ?? null) !== op.to) return false;
+        values.attrs.set(op.name, op.from);
+        return true;
+      default:
+        return true;
+    }
+  };
+  /** A step T holds, the other way round: what its undo lays over T. */
+  const reverse = (step: OpStep, keep: ReadonlyArray<number> = []): ReadonlyArray<Op> =>
+    step.ops.flatMap((op, at): ReadonlyArray<Op> => {
+      if (keep.includes(at) || !stillSet(op)) return [];
+      switch (op.op) {
+        case "style":
+          return [{ ...op, to: op.from, from: op.to, add: op.drop, drop: op.add }];
+        case "class":
+        case "attr":
+        case "text":
+        case "runs":
+        case "token":
+        case "entry":
+        case "whole":
+        case "outer":
+        case "head":
+          return [{ ...op, to: op.from, from: op.to } as Op];
+        case "move":
+          return [
+            {
+              ...op,
+              parent: op.from.parent,
+              after: op.from.after,
+              from: { parent: op.parent, after: op.after },
+            },
+          ];
+        case "insert":
+          // Another seat's later work in it keeps it, as every Mate keeps it (`heldOf`): hers at
+          // hand, or one T lacks.
+          if (
+            [...mine, ...own, ...waiting.filter((other) => !holds(other))].some(
+              (other) =>
+                other.seat !== step.seat &&
+                later(other, step) &&
+                worksOn(other).some((id) => insertedIds(op).includes(id)),
+            )
+          )
+            return [];
+          return [
+            {
+              op: "delete",
+              id: op.id,
+              was: op.html,
+              ids: [...insertedIds(op)],
+              parent: op.parent,
+              after: op.after,
+            },
+          ];
+        case "restore":
+          return [{ ...op, op: "delete" }];
+        case "delete":
+          // Brought back under the text before anything is laid (`broughtBack`).
+          return [];
+        case "make":
+          // Another seat's later work in the page keeps it, as for a thing put in.
+          if (
+            [...mine, ...own, ...waiting.filter((other) => !holds(other))].some(
+              (other) =>
+                other.seat !== step.seat &&
+                later(other, step) &&
+                other.file === op.file &&
+                other.ops.some(
+                  (one) => one.op !== "make" && one.op !== "drop" && one.op !== "undo",
+                ),
+            )
+          )
+            return [];
+          return [
+            {
+              op: "drop",
+              file: op.file,
+              was: text?.text ?? op.text,
+              ...(text === null ? {} : { ids: [...text.ids.values()] }),
+            },
+          ];
+        case "drop":
+          // Brought back under the text, as the last text that held it (`broughtBack`).
+          return [];
+        case "undo": {
+          // A redo: the step it took back, again, but what it kept; a page it makes again is
+          // brought back under the text (`broughtBack`), with the ids it had.
+          const undone = stepOf(op.of);
+          return undone === undefined
+            ? []
+            : undone.ops.filter(
+                (one, place) => !(op.keep ?? []).includes(place) && one.op !== "make",
+              );
+        }
+      }
+    });
+  const laid = (step: OpStep): ReadonlyArray<OpStep> => {
+    const ops = step.ops.flatMap((op): ReadonlyArray<Op> => {
+      if (op.op !== "undo") return [op];
+      const undone = stepOf(op.of);
+      if (undone === undefined) return [];
+      // An undo of a step T lacks stays an undo: the two are folded, or go, together.
+      return inText(undone) ? reverse(undone, op.keep) : [op];
+    });
+    return ops.length === 0 ? [] : [{ ...step, ops }];
+  };
+  // In stamp order, as every Mate folds them: his box in her card comes after her card.
+  return [
+    ...[...own, ...taken].filter((step) => !inText(step)),
+    ...heardToDraw(waiting, inText, own),
+  ]
+    .toSorted((a, b) => (later(a, b) ? 1 : later(b, a) ? -1 : 0))
+    .flatMap(laid);
+}
+
+/** A thing as the last text that held it had it: its html and the ids of it and what is in it. */
+export type LastHeld = { readonly html: string; readonly ids: ReadonlyArray<string> };
+
+/**
+ * What the person's waiting undos bring back that T took away, as it stood in the last text that
+ * held it (`lastHeld`, by its id, a page by its file): a thing a held deletion took, a page a held
+ * drop took or a held undo of its making (her redo). Put under T before anything is laid over it
+ * (`overText`), so the steps on it are laid as over a thing that stands. None where a waiting redo
+ * takes the undo back.
+ */
+export function broughtBack(
+  file: string,
+  own: ReadonlyArray<OpStep>,
+  holds: (step: OpStep) => boolean,
+  stepOf: (stamp: StepStamp) => OpStep | undefined,
+  lastHeld: (id: string) => LastHeld | undefined,
+): { readonly page: LastHeld | undefined; readonly restores: ReadonlyArray<OpStep> } {
+  const waiting = own.filter((step) => step.file === file && !holds(step));
+  const redone = new Set(waiting.flatMap(undoneBy).map(stampKey));
+  let page: LastHeld | undefined;
+  const restores = waiting.flatMap((step) => {
+    if (redone.has(stampKey(step))) return [];
+    const ops = step.ops.flatMap((op): ReadonlyArray<Op> => {
+      const undone = op.op === "undo" ? stepOf(op.of) : undefined;
+      if (op.op !== "undo" || undone === undefined || !holds(undone)) return [];
+      return undone.ops.flatMap((one, at): ReadonlyArray<Op> => {
+        if ((op.keep ?? []).includes(at)) return [];
+        const makes = one.op === "undo" && stepOf(one.of)?.ops.some((its) => its.op === "make");
+        if (one.op === "drop" || makes === true) page = lastHeld(file) ?? page;
+        const was = one.op === "delete" ? lastHeld(one.id) : undefined;
+        return was === undefined || one.op !== "delete"
+          ? []
+          : [{ ...one, op: "restore", was: was.html, ids: [...was.ids] }];
+      });
+    });
+    return ops.length === 0 ? [] : [{ ...step, ops }];
+  });
+  return { page, restores };
+}
+
+/** T with what her waiting undos bring back put under it (`broughtBack`): where T lacks the page, that page. */
+export function underText(
+  file: string,
+  text: IdText | null,
+  back: ReturnType<typeof broughtBack>,
+): IdText | null {
+  const base =
+    text ??
+    (back.page === undefined
+      ? null
+      : { text: back.page.html, ids: new Map(back.page.ids.map((id, at) => [at, id] as const)) });
+  return back.restores.length === 0 || base === null
+    ? base
+    : (foldFile(file, base, back.restores) ?? base);
+}
+
 const valuesOf = (step: OpStep) =>
   new Set(
     step.ops.flatMap((op) => {
@@ -226,6 +505,34 @@ export function heardGoesAt(
     one.known !== null &&
     heard.some((other) => other.known === null && standsOver(one.step, other.step));
   return Math.min(keeps ? Infinity : (one.known ?? Infinity), seatLeft ?? Infinity) + while_;
+}
+
+/**
+ * Of a text of the Mate's and the next, the things the next no longer holds, as the first held
+ * them (`lastHeld`): each one's own html and its ids and those of what is in it.
+ */
+export function thingsLetGo(
+  was: { readonly text: string; readonly ids: ReadonlyArray<string> },
+  now: ReadonlyArray<string>,
+): ReadonlyMap<string, { readonly html: string; readonly ids: ReadonlyArray<string> }> {
+  const stays = new Set(now);
+  if (was.ids.every((id) => stays.has(id))) return new Map();
+  const tree = readScreen(was.text);
+  const order = elementOrder(tree).flatMap((node) => {
+    const one = tree.nodes.get(node);
+    return one === undefined ? [] : [one];
+  });
+  const gone = new Map<string, { html: string; ids: ReadonlyArray<string> }>();
+  order.forEach((node, at) => {
+    const id = was.ids[at];
+    if (id === undefined || stays.has(id)) return;
+    const [from, to] = node.range;
+    const inside = order.flatMap((other, place) =>
+      other.range[0] >= from && other.range[1] <= to ? [was.ids[place] ?? ""] : [],
+    );
+    gone.set(id, { html: was.text.slice(from, to), ids: inside.filter((one) => one !== "") });
+  });
+  return gone;
 }
 
 /** A file as shown here: the Mate's (null: none) with `steps` put on it by every Mate's rules. */

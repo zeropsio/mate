@@ -1,13 +1,236 @@
 import { expect, it } from "vite-plus/test";
 
-import type { OpStep } from "@t3tools/shared/design/ops";
+import { holdsSaid, holdsStep } from "@t3tools/shared/design/holds";
+import { fileNow, idsOf, type OpStep } from "@t3tools/shared/design/ops";
+import { readScreen } from "@t3tools/shared/design/tree";
 
-import { stampKey, stepsToFold } from "../ownSteps";
+import {
+  broughtBack,
+  foldFile,
+  overText,
+  stampKey,
+  stepsToFold,
+  thingsLetGo,
+  underText,
+} from "../ownSteps";
 
 const F = "home.html";
+const PAGE = `<title>Home</title>\n<body>\n  <h1>Hello</h1>\n</body>\n`;
+const base = { text: PAGE, ids: idsOf(PAGE, "c0") };
 const ANA = "juno.a";
 const BEN = "mira.b";
 const TEXT = `s:${ANA}:1:0`;
+
+/** The words of the element `id` in a text, and its own html; null where it does not stand. */
+const elementOf = (text: string, ids: ReadonlyMap<number, string>, id: string) => {
+  const tree = readScreen(text);
+  const order = [...tree.nodes.values()]
+    .filter((node) => node.id !== tree.body)
+    .toSorted((a, b) => a.range[0] - b.range[0]);
+  const at = [...ids.entries()].find(([, one]) => one === id)?.[0];
+  const node = at === undefined ? undefined : order[at];
+  return node === undefined
+    ? null
+    : { words: node.text ?? "", html: text.slice(node.range[0], node.range[1]) };
+};
+const orders = <T>(all: ReadonlyArray<T>): ReadonlyArray<ReadonlyArray<T>> =>
+  all.length <= 1
+    ? [all]
+    : all.flatMap((one, at) =>
+        orders([...all.slice(0, at), ...all.slice(at + 1)]).map((rest) => [one, ...rest]),
+      );
+/**
+ * Whether she can make her own steps in this order: her undo takes back her latest change still
+ * standing (W her words, D her delete), and she writes and takes back her words only while the
+ * text stands on her canvas. His words may come in anywhere: he writes on what he has heard.
+ */
+const herOwn = (order: ReadonlyArray<string>) => {
+  const standing: string[] = [];
+  for (const one of order)
+    if (one === "W" || one === "D") {
+      if (one === "W" && standing.includes("D")) return false;
+      standing.push(one);
+    } else if (one === "U" || one === "R") {
+      if (standing.pop() !== (one === "U" ? "W" : "D")) return false;
+    }
+  return true;
+};
+// witness: apps/web/src/components/zerops/designs/ownSteps.ts |       return inText(undone) ? reverse(undone, op.keep) : [op]; →       return [op];
+it("PPL-FOLDTABLE: Every order of her words, a colleague's words, her undo of her words (and of the making), her delete and its undo on one text she made, another new text of hers waiting or none, at her canvas and at his, its Mate silent from any of those steps on, with the poorest hand (her taken steps only where her undo and redo entries name them, his heard ones only where her Mate's text lacks them) and the full one: the canvas shows that text as the fold of every step does, or that fold without some of the other person's steps; breaks: a canvas shows words of hers she took back, or not the ones she wrote, or none, until its Mate answers", () => {
+  const apart: string[] = [];
+  const counts = { poor: { plain: 0, late: 0 }, full: { plain: 0, late: 0 } };
+  for (const order of [
+    ...orders(["W", "C", "U"]),
+    ...orders(["W", "C", "U", "D"]),
+    ...orders(["W", "C", "U", "D", "R"]),
+  ])
+    for (const [alsoMaking, another] of [
+      [false, true],
+      [true, true],
+      [false, false],
+      [true, false],
+    ] as const) {
+      if (!herOwn(order)) continue;
+      const made: OpStep = {
+        seat: ANA,
+        clock: 1,
+        file: F,
+        ops: [{ op: "insert", id: TEXT, html: "<p>Text</p>", parent: "body", after: null }],
+      };
+      const steps: OpStep[] = [made];
+      const at: Record<string, number> = {};
+      for (const [n, one] of order.entries()) {
+        const clock = n + 2;
+        const now = fileNow(F, base, steps).file!;
+        const text = elementOf(now.text, now.ids, TEXT);
+        // He writes on what he sees: where her delete or her undo of the making took the text away
+        // and he had not heard it yet, on the text as it stood without them.
+        const seen =
+          text ??
+          (() => {
+            const before = fileNow(
+              F,
+              base,
+              steps.filter(
+                (one) =>
+                  one.seat !== ANA ||
+                  !one.ops.some(
+                    (op) => op.op === "delete" || (op.op === "undo" && op.of.clock === 1),
+                  ),
+              ),
+            ).file!;
+            return elementOf(before.text, before.ids, TEXT);
+          })();
+        const words = (one === "C" ? seen : text)?.words ?? "Text";
+        const step = (seat: string, ops: OpStep["ops"]): OpStep => ({ seat, clock, file: F, ops });
+        steps.push(
+          one === "W"
+            ? step(ANA, [{ op: "runs", id: TEXT, from: [words], to: ["Open at six"] }])
+            : one === "C"
+              ? step(BEN, [{ op: "runs", id: TEXT, from: [words], to: [`Now ${words}`] }])
+              : one === "U"
+                ? step(ANA, [
+                    { op: "undo", of: { seat: ANA, clock: at.W! } },
+                    ...(alsoMaking ? [{ op: "undo" as const, of: { seat: ANA, clock: 1 } }] : []),
+                  ])
+                : one === "D"
+                  ? step(ANA, [
+                      {
+                        op: "delete",
+                        id: TEXT,
+                        was: text?.html ?? "<p>Text</p>",
+                        ids: [TEXT],
+                        parent: "body",
+                        after: null,
+                      },
+                    ])
+                  : step(ANA, [{ op: "undo", of: { seat: ANA, clock: at.D! } }]),
+        );
+        at[one] = clock;
+      }
+      // Another new text of hers waiting, or nothing more of hers.
+      const other = `s:${ANA}:${String(steps.length + 1)}:0`;
+      if (another)
+        steps.push({
+          seat: ANA,
+          clock: steps.length + 1,
+          file: F,
+          ops: [{ op: "insert", id: other, html: "<p>Two</p>", parent: "body", after: null }],
+        });
+      const words = (text: { text: string; ids: ReadonlyMap<number, string> }) =>
+        `${elementOf(text.text, text.ids, TEXT)?.words ?? "-"}${another && text.text.includes(">Two<") ? "+Two" : ""}`;
+      const truth = words(fileNow(F, base, steps).file!);
+      const undoneBy = (one: OpStep) =>
+        one.ops.flatMap((op) => (op.op === "undo" ? [stampKey(op.of)] : []));
+      for (const [me, them] of [
+        [ANA, BEN],
+        [BEN, ANA],
+      ] as const)
+        for (const hand of ["poor", "full"] as const)
+          for (let silent = 1; silent <= steps.length - (another ? 1 : 0); silent += 1) {
+            const known = steps.slice(0, silent);
+            const text = fileNow(F, base, known).file!;
+            const said = holdsSaid(known);
+            const holds = (one: OpStep) => holdsStep(said, one.seat, one.clock);
+            const mine = steps.filter((one) => one.seat === me);
+            const pending = mine.filter((one) => !holds(one));
+            // The poorest hand: of hers only what waits and what her undo and redo entries name,
+            // of his only what her Mate's text does not hold.
+            const named = mine.filter((one) =>
+              pending.some((wait) => undoneBy(wait).includes(stampKey(one))),
+            );
+            const heard = steps.filter(
+              (one) => one.seat === them && (hand === "full" || !holds(one)),
+            );
+            const atHand = new Map(
+              (hand === "full" ? [...mine, ...heard] : [...named, ...pending, ...heard]).map(
+                (one) => [stampKey(one), one] as const,
+              ),
+            );
+            // The last text that held a thing her held deletion took away, as the session keeps it.
+            const lastHeld = new Map<string, { html: string; ids: ReadonlyArray<string> }>();
+            known.forEach((one, at) => {
+              if (one.seat !== me || !one.ops.some((op) => op.op === "delete")) return;
+              const [was, now] = [known.slice(0, at), known.slice(0, at + 1)].map(
+                (some) => fileNow(F, base, some).file!,
+              );
+              for (const [id, thing] of thingsLetGo(
+                { text: was!.text, ids: [...was!.ids.values()] },
+                [...now!.ids.values()],
+              ))
+                lastHeld.set(id, thing);
+            });
+            const folded = stepsToFold(
+              F,
+              overText(
+                pending,
+                heard,
+                holds,
+                () => false,
+                (stamp) => atHand.get(stampKey(stamp)),
+                text,
+                hand === "full" ? mine : [...named, ...pending],
+              ),
+              atHand,
+            );
+            const under = underText(
+              F,
+              text,
+              broughtBack(
+                F,
+                pending,
+                holds,
+                (stamp) => atHand.get(stampKey(stamp)),
+                (id) => lastHeld.get(id),
+              ),
+            );
+            const shown = words(foldFile(F, under, folded)!);
+            if (shown === truth) {
+              counts[hand].plain += 1;
+              continue;
+            }
+            // Late with a change of the other person's: the fold of all without some of the other's steps.
+            const theirs = steps.filter((one) => one.seat === them);
+            // (His words written in her text show only as his "Now ": her canvas without them.)
+            const late =
+              (them === BEN && truth.replace("Now ", "") === shown) ||
+              Array.from({ length: 2 ** theirs.length }, (_, mask) =>
+                steps.filter((one) => !theirs.some((his, bit) => his === one && (mask >> bit) & 1)),
+              ).some((some) => words(fileNow(F, base, some).file!) === shown);
+            if (late) {
+              counts[hand].late += 1;
+              continue;
+            }
+            apart.push(
+              `${hand} hand, ${me === ANA ? "her" : "his"} canvas ${order.join("")}${alsoMaking ? "+making" : ""}${another ? "" : " alone"} silent from ${String(silent)}: ${shown}, all steps ${truth}`,
+            );
+          }
+    }
+  process.stderr.write(
+    `FOLDTABLE poor plain ${String(counts.poor.plain)} late ${String(counts.poor.late)}, full plain ${String(counts.full.plain)} late ${String(counts.full.late)}, apart ${String(apart.length)}\n`,
+  );
+  expect(apart).toEqual([]);
+});
 
 // witness: apps/web/src/components/zerops/designs/ownSteps.ts |     if (between) continue; →     void between;
 it("PPL-PAIRBETWEEN: Her words and her undo of them, both unsent, with a colleague's words heard between them on the same words, are folded with his, not dropped as a pair; breaks: his words stand on hers, which every Mate takes back under his", () => {
@@ -28,4 +251,195 @@ it("PPL-PAIRBETWEEN: Her words and her undo of them, both unsent, with a colleag
   expect(stepsToFold(F, [hers, his, back], new Map()).map(stampKey)).toEqual(
     [hers, his, back].map(stampKey),
   );
+});
+
+// witness: apps/web/src/components/zerops/designs/ownSteps.ts |         if (one.op === "drop" || makes === true) page = lastHeld(file) ?? page; →         void makes;
+it("PPL-PAGETABLE: Every order of her words in a page she made, a colleague's words in it, her undo of her words (and of the making), the undo of that undo, her drop of the page and its undo, at her canvas and at his, its Mate silent from any of those steps on, with the poorest hand and the full one: the canvas shows the page as the fold of every step does, or that fold without some of the other person's steps; breaks: a page she took back stands on her canvas, at no place of its own, until her Mate answers", () => {
+  const P = "two.html";
+  const MADE = `<title>Two</title>\n<body>\n  <p>Text</p>\n</body>\n`;
+  const made: OpStep = { seat: ANA, clock: 1, file: P, ops: [{ op: "make", file: P, text: MADE }] };
+  const first = fileNow(P, null, [made]).file!;
+  const LINE = [...first.ids.values()].find(
+    (id) => elementOf(first.text, first.ids, id)?.html.startsWith("<p") === true,
+  )!;
+  const apart: string[] = [];
+  const counts = { poor: { plain: 0, late: 0 }, full: { plain: 0, late: 0 } };
+  /** What a page shows: its line's words, "-" where the page stands nowhere. */
+  const shownOf = (page: { text: string; ids: ReadonlyMap<number, string> } | null) =>
+    page === null ? "-" : (elementOf(page.text, page.ids, LINE)?.words ?? "(no line)");
+  /** Whether she can make her own steps in this order, on her canvas as it stands. */
+  const hersCan = (order: ReadonlyArray<string>, alsoMaking: boolean) => {
+    const done: string[] = [];
+    const redo: string[] = [];
+    let page = true;
+    for (const one of order) {
+      if (one === "C") continue;
+      if (one === "W" || one === "D") {
+        if (!page) return false;
+        done.push(one);
+        redo.length = 0;
+        if (one === "D") page = false;
+      } else if (one === "U") {
+        if (done.pop() !== "W") return false;
+        redo.push("U");
+        if (alsoMaking) page = false;
+      } else if (one === "Y") {
+        if (redo.pop() !== "U") return false;
+        done.push("W");
+        page = true;
+      } else if (one === "R") {
+        if (done.pop() !== "D") return false;
+        redo.push("R");
+        page = true;
+      }
+    }
+    return true;
+  };
+  for (const order of [
+    ...orders(["W", "C", "U"]),
+    ...orders(["W", "C", "U", "Y"]),
+    ...orders(["W", "C", "D"]),
+    ...orders(["W", "C", "D", "R"]),
+    ...orders(["W", "C", "U", "D", "R"]),
+  ].flatMap((order) => [order, order.filter((one) => one !== "C")]))
+    for (const alsoMaking of [false, true]) {
+      if (!hersCan(order, alsoMaking)) continue;
+      const steps: OpStep[] = [made];
+      const at: Record<string, number> = {};
+      for (const [n, one] of order.entries()) {
+        const clock = n + 2;
+        const now = fileNow(P, null, steps).file;
+        // He writes on what he sees: where her undo of the making or her drop took the page away
+        // and he had not heard it yet, on the page as it stood without them.
+        const seen =
+          now ??
+          fileNow(
+            P,
+            null,
+            steps.filter(
+              (one) =>
+                one.seat !== ANA ||
+                !one.ops.some((op) => op.op === "drop" || (op.op === "undo" && op.of.clock === 1)),
+            ),
+          ).file;
+        const words = (on: typeof now) =>
+          on === null ? "Text" : (elementOf(on.text, on.ids, LINE)?.words ?? "Text");
+        const step = (seat: string, ops: OpStep["ops"]): OpStep => ({ seat, clock, file: P, ops });
+        steps.push(
+          one === "W"
+            ? step(ANA, [{ op: "runs", id: LINE, from: [words(now)], to: ["Open at six"] }])
+            : one === "C"
+              ? step(BEN, [
+                  { op: "runs", id: LINE, from: [words(seen)], to: [`Now ${words(seen)}`] },
+                ])
+              : one === "U"
+                ? step(ANA, [
+                    { op: "undo", of: { seat: ANA, clock: at.W! } },
+                    ...(alsoMaking ? [{ op: "undo" as const, of: { seat: ANA, clock: 1 } }] : []),
+                  ])
+                : one === "Y"
+                  ? step(ANA, [{ op: "undo", of: { seat: ANA, clock: at.U! } }])
+                  : one === "D"
+                    ? step(ANA, [
+                        { op: "drop", file: P, was: now!.text, ids: [...now!.ids.values()] },
+                      ])
+                    : step(ANA, [{ op: "undo", of: { seat: ANA, clock: at.D! } }]),
+        );
+        at[one] = clock;
+      }
+      const truth = shownOf(fileNow(P, null, steps).file);
+      const theirsOf = (them: string) => steps.filter((one) => one.seat === them);
+      for (const [me, them] of [
+        [ANA, BEN],
+        [BEN, ANA],
+      ] as const)
+        for (const hand of ["poor", "full"] as const)
+          for (let silent = 1; silent <= steps.length; silent += 1) {
+            const known = steps.slice(0, silent);
+            const text = fileNow(P, null, known).file;
+            const said = holdsSaid(known);
+            const holds = (one: OpStep) => holdsStep(said, one.seat, one.clock);
+            const mine = steps.filter((one) => one.seat === me);
+            const pending = mine.filter((one) => !holds(one));
+            // The poorest hand: of hers only what waits and what her waiting undos name, through
+            // undos of undos; of his only what her Mate's text does not hold.
+            const byKey = new Map(steps.map((one) => [stampKey(one), one] as const));
+            const named = new Set<string>();
+            const reach = (one: OpStep) => {
+              for (const op of one.ops)
+                if (op.op === "undo" && !named.has(stampKey(op.of))) {
+                  named.add(stampKey(op.of));
+                  const next = byKey.get(stampKey(op.of));
+                  if (next !== undefined) reach(next);
+                }
+            };
+            for (const one of pending) reach(one);
+            const heard = steps.filter(
+              (one) => one.seat === them && (hand === "full" || !holds(one)),
+            );
+            const atHand = new Map(
+              (hand === "full"
+                ? [...mine, ...heard]
+                : [...mine.filter((one) => named.has(stampKey(one))), ...pending, ...heard]
+              ).map((one) => [stampKey(one), one] as const),
+            );
+            // The last text that held a thing (an element of the page, or the page) her held
+            // steps took away, as the session keeps it.
+            const lastHeld = new Map<string, { html: string; ids: ReadonlyArray<string> }>();
+            for (let end = 1; end < known.length; end += 1) {
+              const [was, now] = [known.slice(0, end), known.slice(0, end + 1)].map(
+                (some) => fileNow(P, null, some).file,
+              );
+              if (was === null || was === undefined) continue;
+              const wasIds = [...was.ids.values()];
+              for (const [id, thing] of thingsLetGo(
+                { text: was.text, ids: wasIds },
+                now === null || now === undefined ? [] : [...now.ids.values()],
+              ))
+                lastHeld.set(id, thing);
+              if (now === null || now === undefined)
+                lastHeld.set(P, { html: was.text, ids: wasIds });
+            }
+            const stepOf = (stamp: { seat: string; clock: number }) => atHand.get(stampKey(stamp));
+            const back = broughtBack(P, pending, holds, stepOf, (id) => lastHeld.get(id));
+            // Where her Mate's text lacks the page, what is laid stands on the page brought back.
+            const on = text ?? underText(P, null, { page: back.page, restores: [] });
+            const folded = stepsToFold(
+              P,
+              overText(
+                pending,
+                heard,
+                holds,
+                () => false,
+                stepOf,
+                on,
+                hand === "full" ? mine : [...atHand.values()].filter((one) => one.seat === me),
+              ),
+              atHand,
+            );
+            const under = underText(P, text, back);
+            const shown = shownOf(foldFile(P, under, folded));
+            if (shown === truth) {
+              counts[hand].plain += 1;
+              continue;
+            }
+            const theirs = theirsOf(them);
+            const late =
+              (them === BEN && truth.replace("Now ", "") === shown) ||
+              Array.from({ length: 2 ** theirs.length }, (_, mask) =>
+                steps.filter((one) => !theirs.some((his, bit) => his === one && (mask >> bit) & 1)),
+              ).some((some) => shownOf(fileNow(P, null, some).file) === shown);
+            if (late) {
+              counts[hand].late += 1;
+              continue;
+            }
+            apart.push(
+              `${hand} hand, ${me === ANA ? "her" : "his"} canvas ${order.join("")}${alsoMaking ? "+making" : ""} silent from ${String(silent)}: ${shown}, all steps ${truth}`,
+            );
+          }
+    }
+  process.stderr.write(
+    `PAGETABLE poor plain ${String(counts.poor.plain)} late ${String(counts.poor.late)}, full plain ${String(counts.full.plain)} late ${String(counts.full.late)}, apart ${String(apart.length)}\n${apart.slice(0, 40).join("\n")}\n`,
+  );
+  expect(apart).toEqual([]);
 });
