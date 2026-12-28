@@ -17,7 +17,7 @@ it("TI-ENV-CLEARED-ROW: A new environment variable row whose value was typed and
   ).toEqual([{ name: "API_BASE", value: "https://example.test", sensitive: false }]);
 });
 
-// witness: apps/web/src/components/settings/providerEnvironment.logic.ts | row.valueRedacted !== true && row.secret === undefined && !asksValue(row), → row.valueRedacted !== true && !asksValue(row),
+// witness: apps/web/src/components/settings/providerEnvironment.logic.ts | row.valueRedacted !== true && row.secret === undefined && !asksValue(row); → row.valueRedacted !== true && !asksValue(row);
 it("TI-ENV-RENAMED-SECRET: A stored secret renamed or made plain in the editor asks for its value again, and none of its edits is saved with the plain variables; breaks: renaming a provider's API key saves it empty and its stored value is deleted", () => {
   const stored = { id: "a", name: "OPENAI_KEY", value: "", sensitive: true, valueRedacted: true };
   const renamed = editedRow(stored, { name: "OPENAI_API_KEY" });

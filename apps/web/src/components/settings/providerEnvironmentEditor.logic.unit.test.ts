@@ -64,8 +64,8 @@ function rig(first: ReadonlyArray<Variable>, agent = "claudeAgent") {
   };
   const next = () => {
     const save = asked.shift();
-    if (save === undefined) throw new Error("no save was sent");
-    return save;
+    expect(save, "no save was sent").toBeDefined();
+    return save!;
   };
   return {
     editor,
