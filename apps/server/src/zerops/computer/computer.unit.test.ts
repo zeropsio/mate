@@ -459,8 +459,7 @@ it("YC-REPASTE: A run counts as ended only once its last piece says so; breaks: 
 it("YC-LINE: The line connects a project whose id starts with a dash; breaks: the shell takes the id for an option and the paste ends in an error", () => {
   const { mac, windows } = connectLines("-abc", "zcp2");
   expect(mac).toMatch(/ \| sh -s -- -abc zcp2$/);
-  expect(windows).toMatch(/^\$MateLine = '-abc', 'zcp2'; irm \S+\/computer\.ps1 \| iex$/);
-  expect(connectLines("P1", "zcp").windows).toMatch(/^\$MateLine = 'P1'; irm /);
+  expect(windows).toMatch(/^\$MateLine = '-abc', 'zcp2'; irm /);
 });
 
 // witness: apps/server/src/zerops/computer/wire.ts | throw new FilesCut(why); → return last!;

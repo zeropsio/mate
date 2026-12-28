@@ -303,7 +303,7 @@ const SILENT_TIMES = 4;
 const OLD_TIMES = 4;
 
 export const askWords = (key: string): string =>
-  `\nIn Mate, under Your computers, this computer now asks to be connected. It shows this code:\n\n    ${computerKeyWord(key)}\n\nIf Mate shows the same one, press Connect there. Leave this window open.`;
+  `\nIn Mate, under Your computers, this computer now asks to be connected. It shows this code:\n\n    ${computerKeyWord(key)}\n\nIf Mate shows the same one, press “Same code, connect” there. Leave this window open.`;
 
 export type LetIn = Way | "again" | NoWay;
 

@@ -203,7 +203,7 @@ it("YC-LINEWORD: The word a new computer asks with stands last in the line, behi
   const asks = `'https://juno.example.com/mate/${word}'`;
   const whole = connectLines(matesOwn, at, "files", word);
   expect(whole?.mac).toMatch(new RegExp(` zcp files 'Juno \\(project juno-shop\\)' ${asks}$`, "u"));
-  expect(whole?.windows).toContain(` zcp files 'Juno (project juno-shop)' ${asks}`);
+  expect(whole?.windows).toContain(` 'zcp', 'files', 'Juno (project juno-shop)', ${asks}; irm `);
   expect(connectLines(matesOwn, at, undefined, word)?.linux).toContain(` zcp '' '' ${asks}`);
   const nameless = connectLines(matesOwn, { ...at, mateName: "Ju'no" }, "apps", word);
   expect(nameless?.mac).toContain(` zcp apps '' ${asks}`);
@@ -212,6 +212,7 @@ it("YC-LINEWORD: The word a new computer asks with stands last in the line, behi
   // The word changes by itself; what the person copied is still the line shown.
   const later = connectLines(matesOwn, at, "files", "another-word-0123456789");
   expect(sameLine(whole?.mac ?? "", later?.mac ?? "")).toBe(true);
+  expect(sameLine(whole?.windows ?? "", later?.windows ?? "")).toBe(true);
   expect(sameLine(whole?.mac ?? "", connectLines(matesOwn, at, "apps", word)?.mac ?? "")).toBe(
     false,
   );

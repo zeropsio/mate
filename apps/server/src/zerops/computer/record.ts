@@ -74,8 +74,8 @@ export const connectLines = (project: string, hostname: string): ZeropsComputerC
   return {
     mac: unix,
     linux: unix,
-    // Windows Defender blocks a line that turns the download into a script block, so this one uses `iex`.
-    windows: `$MateLine = ${words.map((word) => `'${word}'`).join(", ")}; irm ${DEFAULT_HOSTED_APP_URL}/computer.ps1 | iex`,
+    // The plain form: Windows Defender takes a download made into a script block by hand for malware.
+    windows: `$MateLine = '${project}'${hostname === "zcp" ? "" : `, '${hostname}'`}; irm ${DEFAULT_HOSTED_APP_URL}/computer.ps1 | iex`,
   };
 };
 

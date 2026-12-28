@@ -4,7 +4,7 @@
 # A Mate that is not updated yet shows a line that passes the same words as arguments.
 #
 # It starts the connector, which asks your Mate to let this PC in: Mate shows it with the same code as
-# here, and you press Connect there. The connector carries its own way into your project, so nothing else
+# here, and you say there that it is the same. The connector carries its own way into your project, so nothing else
 # is installed and this PC's network stays as it is. With "files" your Mate can only exchange files with
 # this PC, in one folder. Anything more asks you here first and waits for Enter; it is no lock on your
 # files or accounts, so allow it only to a Mate you trust.
