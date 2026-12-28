@@ -417,12 +417,17 @@ function PictureTile({
               waiting={status === "loading"}
             />
           ) : (
-            // The tile is the press's content: its corners, edge and fill are the picture's.
+            // The tile is the press's content: its corners, edge and fill are the picture's. The
+            // press holds the shape: iOS draws a shaped tile inside a press without one 0 px wide.
             <Button
               aria-label={`${said}. Open ${more > 0 ? "the pictures" : "the picture"}`}
-              className="block max-w-full shrink-0 cursor-zoom-in"
+              className={cn(
+                "block cursor-zoom-in",
+                compact ? TILE_COMPACT_CLASS_NAME : TILE_CLASS_NAME,
+              )}
               {...intent}
               onClick={onOpen}
+              style={shape}
               variant="bare"
             />
           )
@@ -432,9 +437,8 @@ function PictureTile({
           content
         ) : (
           <PictureFrame
-            className={compact ? TILE_COMPACT_CLASS_NAME : TILE_CLASS_NAME}
+            className="size-full"
             data-result-picture={status}
-            style={shape}
             tone={failed ? "failed" : "default"}
             waiting={status === "loading"}
           >
