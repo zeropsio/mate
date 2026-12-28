@@ -1432,8 +1432,9 @@ const meetable = (input: JudgedWrite) => {
  *   read is a wish; one it read is a wish where the second says something of that same property,
  *   else it stands as read. Where both the copy and the write changed it since the reading, the
  *   copy's stands (word runs that line up are merged run by run) and the write's goes unsaid;
- * - a thing taken away is a wish where it was read, by its id alone; one it never read stays, and
- *   the words of the thing it stands in, written without it, go unsaid;
+ * - a thing taken away is a wish, read or not: it was in the copy (what came to the design since
+ *   its last put-in is not in the diff, and stands); a person's thing is the law's to keep
+ *   (`theirsStand`: only one wholly seen since her last change goes, told with the way back);
  * - a thing put in is matched by its html, as often as the second has it, never by its place.
  * `unsaid`: how many of its wishes went, to be said.
  */
@@ -1499,13 +1500,6 @@ export const wishOf = (
     }
     return merged;
   };
-  // Things it never read, inside a thing: their parent's words, written without them, are no
-  // wish to take them away; that write of words cannot stand beside them.
-  const holdUnread = new Set(
-    onCopy.flatMap((op) =>
-      (op.op === "delete" || op.op === "restore") && !read.has(op.id) ? [op.parent] : [],
-    ),
-  );
   let unsaid = 0;
   const ops = onCopy.flatMap((op): ReadonlyArray<Op> => {
     if (op.op === "insert") {
@@ -1514,7 +1508,7 @@ export const wishOf = (
       inserts.set(op.html, left - 1);
       return [op];
     }
-    if (op.op === "delete" || op.op === "restore") return read.has(op.id) ? [op] : [];
+    if (op.op === "delete" || op.op === "restore") return [op];
     const property = propertyOf(op);
     if (property === null) {
       const at = rest.indexOf(whole(op));
@@ -1523,10 +1517,6 @@ export const wishOf = (
       return [op];
     }
     const id = (op as Op & { readonly id: string }).id;
-    if (property.startsWith("words\n") && holdUnread.has(id)) {
-      unsaid++;
-      return [];
-    }
     if (!read.has(id)) return [op];
     const asked = second.get(property);
     if (asked === undefined) return [];

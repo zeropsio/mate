@@ -4307,16 +4307,78 @@ it("DG-WISHSETBACK: An agent's write from an older reading puts in what it chang
   assert.include(page, "Open nightly");
 });
 
-// witness: apps/server/src/zerops/design/designSteps.ts |     if (op.op === "delete" || op.op === "restore") return read.has(op.id) ? [op] : []; →     if (op.op === "delete" || op.op === "restore") return [op];
-it("DG-WISHUNREAD: A thing its agent never read stays when the agent's whole write leaves it out; breaks: Mira's box, put into the copy after the agent's last look, goes when it writes the page from that look", () => {
-  const read = shop("Open daily");
-  const { page } = wishAsked(
-    shop("Open daily", '  <div class="box">Mira</div>\n'),
-    read,
-    read.replace("<h1>Shop</h1>", "<h1>Bakery</h1>"),
+// witness: apps/server/src/zerops/design/designSteps.ts |     if (op.op === "delete" || op.op === "restore") return [op]; →     if (op.op === "delete" || op.op === "restore") return read.has(op.id) ? [op] : [];
+it("DG-INCOPY: A whole write takes away what it leaves out of its copy, read or not, where the thing is an agent's or nobody's (a skeleton section, another helper's section); what came to the design after the copy's last put-in stands; Ana's box keeps the law: never read, it stands; read since her change, it goes, hers to be offered back; breaks: a generator's page stands beside the skeleton it replaced, twice over, or her box goes unread", () => {
+  const FILE = "home.html";
+  const ana = { kind: "person" as const, id: "u-ana", name: "Ana", mate: "juno" };
+  const copyPage = `<!doctype html>\n<html>\n<body>\n  <h1>Hours</h1>\n  <section>Skeleton</section>\n  <section>Helper</section>\n  <div class="rect">Hers</div>\n</body>\n</html>\n`;
+  const page = {
+    text: copyPage,
+    ids: new Map([
+      [0, "s:seed:1:0"],
+      [1, "s:seed:1:1"],
+      [2, "s:juno:3:0"],
+      [3, "s:juno.t1:7:0"],
+    ]),
+  };
+  const hers = {
+    step: {
+      seat: "juno.t1",
+      clock: 7,
+      file: FILE,
+      ops: [
+        {
+          op: "insert" as const,
+          id: "s:juno.t1:7:0",
+          parent: "body",
+          after: "s:juno:3:0",
+          html: '<div class="rect">Hers</div>',
+        },
+      ],
+    },
+    by: ana,
+  };
+  const helper = { step: { seat: "juno", clock: 3, file: FILE, ops: [] }, conversation: "h1" };
+  // Another helper's section, come to the design after this copy's last put-in.
+  const later = {
+    seat: "juno",
+    clock: 9,
+    file: FILE,
+    ops: [
+      {
+        op: "insert" as const,
+        id: "s:juno:9:0",
+        parent: "body",
+        after: "s:juno.t1:7:0",
+        html: "<section>Later</section>",
+      },
+    ],
+  };
+  const after = `<!doctype html>\n<html>\n<body>\n  <h1>Hours</h1>\n  <section>Drawn</section>\n</body>\n</html>\n`;
+  const stamp = { seat: "juno", clock: 10 };
+  const said = fewestChanges(FILE, [page], after, stamp).ops;
+  const end = (read: ReadonlySet<string>) => {
+    const sawWhole = read.size === 0 ? -1 : 8;
+    const judged = { file: FILE, page, steps: [hers, helper], after, saw: sawWhole, sawWhole };
+    const ops = theirsStand({ ...judged, said: wishOf(said, said, read).ops });
+    const left = fileNow(FILE, page, [later, { ...stamp, file: FILE, ops }]).file!.text;
+    return [
+      ["Skeleton", "Helper", "Hers", "Later", "Drawn"].filter((one) => left.includes(`>${one}<`)),
+      takenBy({ ...judged, said: ops }).map(({ op }) => op.id),
+    ];
+  };
+  assert.deepStrictEqual(
+    [
+      // Never read: a generator.
+      end(new Set()),
+      // Read whole after her change.
+      end(new Set(page.ids.values())),
+    ],
+    [
+      [["Hers", "Later", "Drawn"], []],
+      [["Later", "Drawn"], ["s:juno.t1:7:0"]],
+    ],
   );
-  assert.include(page, "Mira");
-  assert.include(page, "<h1>Bakery</h1>");
 });
 
 // witness: apps/server/src/zerops/design/designSteps.ts |     if (same("from" in op ? op.from : null, "from" in asked ? asked.from : null)) return [op]; →     return [op];
