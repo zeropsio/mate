@@ -17,11 +17,12 @@ import {
   type CallWork,
   NEW_CALL,
 } from "./call.logic";
+import { type CallAround, changesTold, stillTrue } from "./callChanges";
 import type { CallEnding, CallEngine, CallEvent, CallNews, ConnectCall } from "./callEngine";
 import { BROWSER_CLOCK, type CallClock } from "./callClock";
 import { type CallLevels, SILENCE } from "./callFigure";
 import { callHands } from "./callHands";
-import { type CallScreen, newsOf, NOTHING_TOLD, screenNews, standsNews } from "./callNews";
+import { newsOf, NOTHING_TOLD, standsNews } from "./callNews";
 import { playCallSound } from "./callSounds";
 import { asItStands, type CallStand } from "./callStand";
 import { lastRun, type WorkNow } from "./callWork";
@@ -71,8 +72,8 @@ export interface CallSession extends CallStart {
   readonly work: (work: CallWork) => void;
   /** The conversation as the page has it now: what is new in it is told. */
   readonly sees: (work: WorkNow) => void;
-  /** What stands on their screen beside the conversation now: told where it changed. */
-  readonly looks: (screen: CallScreen | null) => void;
+  /** What stands around the call now: told where it changed, and what became of a change said once. */
+  readonly looks: (around: CallAround) => void;
   /** Another view draws its conversation now. */
   readonly movesTo: (stand: CallStand) => void;
   /** What happened in the work: said or known once nobody speaks. */
@@ -109,9 +110,10 @@ export function startCall(start: CallStart, clock: CallClock = BROWSER_CLOCK): v
   let stand: CallStand = start;
   let seen: WorkNow | null = null;
   let told = NOTHING_TOLD;
-  /** What stands on their screen, and what the voice was told of it: nothing at first. */
-  let screen: CallScreen | null = null;
-  let looked = JSON.stringify(null);
+  /** What stands around, and what the voice was told of it: nothing at first. */
+  let around: CallAround | null = null;
+  let looked: string | null = null;
+  const becameOf = changesTold(start.czech);
   /** The work its opening told it of; `null`: the page had not read it by then. */
   let openedWith: WorkNow | null = null;
   /** Until its last order has left: the link and the reading of the work go on in a hidden tab. */
@@ -185,7 +187,7 @@ export function startCall(start: CallStart, clock: CallClock = BROWSER_CLOCK): v
       case "connected":
         clear("slow");
         standsNow();
-        tellScreen();
+        tellAround();
         return;
       case "mate-says":
         clear("said");
@@ -201,12 +203,17 @@ export function startCall(start: CallStart, clock: CallClock = BROWSER_CLOCK): v
     }
   };
 
-  /** Once it is live, the voice is told what stands on their screen where that changed. */
-  const tellScreen = () => {
-    const shown = JSON.stringify(screen);
-    if (now().link !== "live" || shown === looked) return;
-    looked = shown;
-    engine?.tell(screenNews(screen, start.czech));
+  /** While the line is down nothing is compared: what came meanwhile is told once it is back. */
+  const tellAround = () => {
+    if (around === null || now().link !== "live") return;
+    const { app, changes, text } = around;
+    const still = changes === null ? {} : { still: stillTrue(app, changes) };
+    const shown = JSON.stringify([text, still]);
+    if (shown !== looked) {
+      looked = shown;
+      engine?.tell({ kind: "know", picture: true, text, ...still });
+    }
+    for (const news of changes === null ? [] : becameOf(app, changes)) engine?.tell(news);
   };
 
   /** Begun before the work was read, it is told how it stands once it is. */
@@ -254,9 +261,9 @@ export function startCall(start: CallStart, clock: CallClock = BROWSER_CLOCK): v
       told = after.told;
       for (const news of after.news) engine?.tell(news);
     },
-    looks: (shows) => {
-      screen = shows;
-      tellScreen();
+    looks: (stands) => {
+      around = stands;
+      tellAround();
     },
     movesTo: (to) => {
       stand = to;
@@ -274,6 +281,7 @@ export function startCall(start: CallStart, clock: CallClock = BROWSER_CLOCK): v
     shows: (message) => apply({ kind: "message", message }),
     tell: (news) => engine?.tell(news),
     czech: start.czech,
+    around: () => around?.head() ?? null,
   });
   try {
     engine = start.connect(hear, hands, start.czech, () => {

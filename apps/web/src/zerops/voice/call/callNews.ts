@@ -149,31 +149,6 @@ const stoppedWords = (another: boolean, czech: boolean): string =>
 const workOf = (work: WorkNow, card: string | null): WorkRun | null =>
   work.runs.findLast((run) => run.card === card) ?? lastRun(work);
 
-/** What stands on their screen beside the conversation: a design, and its page in view where one is. */
-export interface CallScreen {
-  readonly design: string;
-  readonly page: string | null;
-}
-
-/** What they have on their screen, told as it begins to stand there and as it changes. */
-export function screenNews(screen: CallScreen | null, czech: boolean): CallNews {
-  if (screen === null)
-    return {
-      kind: "know",
-      picture: true,
-      text: czech ? "Žádný návrh teď na obrazovce nemá." : "No design is on their screen now.",
-    };
-  const design = toldText(screen.design);
-  const page = screen.page === null ? null : toldText(screen.page);
-  return {
-    kind: "know",
-    picture: true,
-    text: czech
-      ? `Na obrazovce má teď návrh "${design}"${page === null ? "" : `, stránku "${page}"`}.`
-      : `On their screen now: the design "${design}"${page === null ? "" : `, its page "${page}"`}.`,
-  };
-}
-
 /**
  * The work as it stands, for a call that began before the page had read it: known, and only what
  * waits on its person is said.

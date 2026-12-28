@@ -652,7 +652,7 @@ export function callChannel({
     const now = clock.now();
     const known = pictured?.text === picture.text;
     const due =
-      pictured === null || (speaking && !known)
+      pictured === null || (!known && (speaking || news.some(({ change }) => change !== undefined)))
         ? now
         : pictured.at + (known ? PICTURE_AGAIN_MS : PICTURES_APART_MS);
     if (due > now || isTalking()) {
@@ -1396,6 +1396,10 @@ export function callChannel({
       }
       if (item.picture) {
         picture = item;
+        letBe(({ change }) => {
+          const now = item.still?.find(({ of }) => of === change?.of);
+          return change !== undefined && now?.are.includes(change.is) === false;
+        });
         return paints();
       }
       if (item.over) {
@@ -1403,8 +1407,9 @@ export function callChannel({
         stepKnown = null;
       }
       // The work's end says it all: what was said along the way is not told beside it.
-      if (item.over || (item.kind === "say" && !item.passing))
+      if (item.over || (item.kind === "say" && !item.passing && item.change === undefined))
         letBe((each) => each.passing === true);
+      if (item.change !== undefined) letBe(({ change }) => change?.of === item.change?.of);
       // Answered on the screen before it was said, a question is not asked any more.
       if (item.settled !== undefined) letBe(({ waits }) => waits === item.settled);
       // Of two things said along the way only the newer one is told, the older one is known.

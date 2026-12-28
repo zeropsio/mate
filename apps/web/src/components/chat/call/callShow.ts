@@ -98,7 +98,7 @@ const refused = (why: string, others: ReadonlyArray<ShownOther> = []): ShowPlan 
 
 const COVERS = "it covers the conversation, and closing it brings the conversation back";
 const WAKING = "it slept and is asked to wake, and opens there once it runs";
-const WHERE = {
+export const WHERE = {
   draft: "its Draft",
   dev: "its Draft",
   crew: "its Draft",
@@ -246,25 +246,49 @@ function showNamed(now: ShowNow, which: string, own: ReadonlyArray<ShowChange>):
     : refused("several versions fit that name", othersOf(now, fit));
 }
 
-function showVersion(now: ShowNow, which: string | null): ShowPlan {
-  const { from } = now;
-  const own = (now.changes ?? [])
+/** This Mate's changes, the latest first. */
+const ownOf = ({ changes, from }: Pick<ShowNow, "changes" | "from">): ReadonlyArray<ShowChange> =>
+  (changes ?? [])
     .filter(
       ({ mateProjectId }) => from.kind === "conversation" && mateProjectId === from.mateProjectId,
     )
     .toSorted((one, other) => Date.parse(other.updatedAt) - Date.parse(one.updatedAt));
+
+/** The version made here now; `begun`: a run goes on that has none yet. */
+export type InWork =
+  | { readonly is: "change"; readonly change: ShowChange }
+  | { readonly is: "begun" | "none" | "unread" };
+
+/** Which change "this one" is: the one answer to what opens and to what a call says is made here. */
+export function changeInWork(
+  now: Pick<ShowNow, "changes" | "from" | "making" | "worked" | "working">,
+): InWork {
+  if (now.changes === undefined) return { is: "unread" };
+  const own = ownOf(now);
+  const worked = own.find(({ number }) => number === now.worked);
+  const held = own.find((each) => now.making.includes(each.number) && isOpen(each));
+  const change =
+    worked !== undefined && isOpen(worked)
+      ? worked
+      : (held ??
+        (worked !== undefined && changeEnding(worked) === "merged" && !now.working
+          ? worked
+          : undefined));
+  if (change !== undefined) return { is: "change", change };
+  return { is: now.working ? "begun" : "none" };
+}
+
+function showVersion(now: ShowNow, which: string | null): ShowPlan {
+  const { from } = now;
+  const own = ownOf(now);
   // A Mate in no application has no versions, and its browser still opens its own address.
   const unread = now.changes === undefined;
   if (unread && now.read === "reading") return refused("the versions are still being read");
   if (which !== null)
     return unread ? refused("no versions can be read for this Mate") : showNamed(now, which, own);
-  const worked = own.find(({ number }) => number === now.worked);
-  if (worked !== undefined && isOpen(worked)) return showChange(now, worked, own);
-  const held = own.find((each) => now.making.includes(each.number) && isOpen(each));
-  if (held !== undefined) return showChange(now, held, own);
-  if (worked !== undefined && changeEnding(worked) === "merged" && !now.working)
-    return showChange(now, worked, own);
-  if (now.working && !unread)
+  const made = changeInWork(now);
+  if (made.is === "change") return showChange(now, made.change, own);
+  if (made.is === "begun")
     return refused(
       "the work has only begun, and no version of it runs yet; the merged app or Stage opens when asked for",
     );

@@ -12,13 +12,14 @@ import { createContext, useMemo } from "react";
 
 import { useStableHandlers } from "~/hooks/useStableHandlers";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
-import { useRightPanelStore } from "~/rightPanelStore";
+import { type RightPanelSurface, useRightPanelStore } from "~/rightPanelStore";
 import { useAccountOrgId, useAccountStoreForAdapters } from "~/zerops/ZeropsAccountData";
 import type { ZeropsMateDirectory } from "~/zerops/mateIdentities";
 import { pressAddress } from "~/zerops/pressedAddress";
 import { useCloseReview } from "~/zerops/review";
 import type { AppAddressesRead } from "~/zerops/useAppAddresses";
 
+import { type DesignTab, pageInSight } from "~/components/zerops/designs/panel/designInSight";
 import type { ShowAnswer } from "~/zerops/voice/call/callEngine";
 import { type PanelPage, planShow, type ShowNow } from "./callShow";
 import type { CallPanel } from "~/zerops/voice/call/callStand";
@@ -40,12 +41,27 @@ export interface PanelBeside {
   readonly mates: ZeropsMateDirectory;
   readonly covers: ShowNow["covers"];
   readonly close: () => void;
+  /** The page in sight; `null` while the panel is closed or stepped aside. */
+  readonly surface: RightPanelSurface | null;
+  readonly design: DesignTab | null;
+}
+
+/** The panel as it stands, read when asked. */
+export interface PanelNow {
+  readonly now: ShowNow;
+  readonly appId: string | undefined;
+  readonly surface: RightPanelSurface | null;
+  readonly design: { readonly name: string; readonly page: string | null } | null;
+}
+
+export interface SeenPanel extends CallPanel {
+  readonly seen: () => PanelNow;
 }
 
 /** The panel beside the conversation, for a call from its box; `null` where a box has none. */
-export const CallPanelContext = createContext<CallPanel | null>(null);
+export const CallPanelContext = createContext<SeenPanel | null>(null);
 
-export function useCallPanel(beside: PanelBeside): CallPanel {
+export function useCallPanel(beside: PanelBeside): SeenPanel {
   const { thread, pages, appId, from, mates, close } = beside;
   const store = useAccountStoreForAdapters();
   const orgId = useAccountOrgId();
@@ -77,17 +93,28 @@ export function useCallPanel(beside: PanelBeside): CallPanel {
           (one, other) => Number(isActiveChange(other.state)) - Number(isActiveChange(one.state)),
         ),
     });
+  const now = (): ShowNow => ({
+    ...beside,
+    making: beside.copies.flatMap(({ held, change }) => (held ? [change] : [])),
+    worked: worked(),
+    follow,
+    mergedDoor,
+    mateName: (projectId) =>
+      [...mates.values()].find((mate) => mate?.projectId === projectId)?.name,
+  });
+  const seen = (): PanelNow => {
+    const { design, surface } = beside;
+    const page = thread === null || design === null ? null : pageInSight(thread, design);
+    return {
+      now: now(),
+      appId,
+      surface,
+      design: design === null ? null : { name: design.name, page: page?.title ?? null },
+    };
+  };
   const show = (what: string, which: string | null): ShowAnswer => {
     if (thread === null) return { shown: false, why: "that page is not offered here" };
-    const { opens, answer } = planShow(what, which, {
-      ...beside,
-      making: beside.copies.flatMap(({ held, change }) => (held ? [change] : [])),
-      worked: worked(),
-      follow,
-      mergedDoor,
-      mateName: (projectId) =>
-        [...mates.values()].find((mate) => mate?.projectId === projectId)?.name,
-    });
+    const { opens, answer } = planShow(what, which, now());
     // An open review lies over the panel.
     if (opens !== null) closeReview();
     const panel = useRightPanelStore.getState();
@@ -110,6 +137,6 @@ export function useCallPanel(beside: PanelBeside): CallPanel {
     }
     return answer;
   };
-  const { shows } = useStableHandlers({ shows: show });
-  return useMemo(() => ({ show: shows }), [shows]);
+  const { shows, sees } = useStableHandlers({ shows: show, sees: seen });
+  return useMemo(() => ({ show: shows, seen: sees }), [sees, shows]);
 }

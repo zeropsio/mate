@@ -206,6 +206,9 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       `${WEB}/components/chat/call/ComposerCall.tsx`,
       `${WEB}/components/chat/call/callShow.ts`,
       `${WEB}/components/chat/call/callPanel.ts`,
+      `${WEB}/components/chat/call/callPicture.ts`,
+      `${WEB}/components/chat/call/CallLooks.tsx`,
+      `${WEB}/zerops/voice/call/callChanges.ts`,
       `${WEB}/zerops/voice/call/played/usePlayedCall.ts`,
     ],
     answer: [
@@ -220,6 +223,11 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "useVoiceUsage",
       "planShow",
       "useCallPanel",
+      "changeInWork",
+      "CallLooks",
+      "CallPanelContext",
+      "aroundWords",
+      "changesTold",
       "VoiceStanding",
       "VoiceTrouble",
       "VoiceAsk",
@@ -553,14 +561,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     // the Mate.
     concept: "the design a person has in sight",
     owner: [`${WEB}/components/zerops/designs/panel/designInSight.ts`],
-    answer: [
-      "designSeen",
-      "designInSightNow",
-      "designInSightNote",
-      "pageInSight",
-      "DesignInSightContext",
-      "DesignTab",
-    ],
+    answer: ["designSeen", "designInSightNow", "designInSightNote", "pageInSight", "DesignTab"],
     derive: [],
   },
   {
@@ -1752,9 +1753,17 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     // What a change's card says of it, for the card and for who says it without drawing it: a call.
     concept: "change card's facts",
     owner: [`${PROJECTIONS}/changeCardOf.ts`, `${PROJECTIONS}/work/changeMoment.ts`],
-    answer: ["changeCardOf", "changeCardFacts", "changeMomentOf", "ChangeCardRead", "ChangeMoment"],
+    answer: [
+      "changeCardOf",
+      "changeCardFacts",
+      "cardsAround",
+      "CardsAround",
+      "changeMomentOf",
+      "ChangeCardRead",
+      "ChangeMoment",
+    ],
     derive: [],
-    read: "`changeCardOf` from `@t3tools/client-runtime/data/projections/changeCardOf`, worded by `changeCard`; the card on screen, which has the moment, reads `changeCardFacts`",
+    read: "`changeCardOf`, or `cardsAround` for a whole application, from `@t3tools/client-runtime/data/projections/changeCardOf`, worded by `changeCard`; the card on screen, which has the moment, reads `changeCardFacts`",
   },
   {
     concept: "work sheet facts",

@@ -153,6 +153,13 @@ const showingFacts = ({ showing }: CallWords, shows: boolean) => {
   };
 };
 
+/** Without a picture the voice asks how the work stands, as it did before pages told it. */
+const picturedFacts = ({ picture }: CallWords, pictures: boolean) => {
+  const told = pictures ? `\n${picture.told}` : "";
+  const asks = pictures ? "" : picture.asks;
+  return { obraz: told, stojí: asks, picture: told, stands: asks };
+};
+
 /** What the head may do. The page runs each and answers what really happened. */
 const callTools = (words: CallWords, shows: boolean) => {
   const opened = Object.entries(words.shows).map(([word, opens]) => `${word} = ${opens}`);
@@ -200,6 +207,7 @@ export const callSessionBody = (facts: CallFacts) => {
   const by = {
     ...(czech ? czechFacts(known) : englishFacts(known, LANGUAGE_NAMES[facts.language])),
     ...showingFacts(words, shows),
+    ...picturedFacts(words, facts.input.pictures === true),
   };
   const start = filled(words.start, by);
   return {

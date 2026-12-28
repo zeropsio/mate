@@ -6,7 +6,6 @@
  */
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { folderInWords } from "@t3tools/shared/design/format";
-import { createContext } from "react";
 
 import type { RightPanelSurface } from "~/rightPanelStore";
 import { designGuideNow } from "~/zerops/designs/useDesign";
@@ -63,6 +62,3 @@ export function designInSightNow(ref: ScopedThreadRef, design: DesignTab): strin
     guide: designGuideNow(ref.environmentId),
   });
 }
-
-/** The design in sight beside the conversation (`designSeen`), for a call from its box. */
-export const DesignInSightContext = createContext<DesignTab | null>(null);

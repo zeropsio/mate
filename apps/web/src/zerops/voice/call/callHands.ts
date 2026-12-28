@@ -138,6 +138,7 @@ export function callHands({
   shows,
   tell,
   czech,
+  around,
   clock = BROWSER_CLOCK,
 }: {
   readonly box: CallBox;
@@ -149,6 +150,8 @@ export function callHands({
   /** Tells what came out only after a hand had answered. */
   readonly tell: (news: CallNews) => void;
   readonly czech: boolean;
+  /** What stands around the call, as the head is asked with it. */
+  readonly around?: () => string | null;
   readonly clock?: CallClock;
 }): CallHands {
   const pause = pauseOn(clock);
@@ -375,8 +378,11 @@ export function callHands({
     const page = conversation();
     const work = page?.now();
     if (work?.waits?.kind === "question") asked = work.waits.id;
+    const told = around?.() ?? null;
+    const stands = told === null ? {} : { around: told };
     return page === null || work === undefined
       ? {
+          ...stands,
           work: "not read yet",
           last_remark: null,
           last_remark_said: null,
@@ -385,7 +391,7 @@ export function callHands({
           needs_press: null,
           waiting: 0,
         }
-      : hereOf(work, clock.now(), page.unseenSince());
+      : { ...hereOf(work, clock.now(), page.unseenSince()), ...stands };
   };
 
   return {

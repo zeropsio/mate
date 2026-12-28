@@ -8,7 +8,7 @@ import { ORG } from "../__fixtures__/account.ts";
 import { seedHqNavigation } from "../__fixtures__/hqNavigation.ts";
 import { hqAppDetailScope } from "../families/hqAppDetail.ts";
 import { makeAccountStore } from "../store.ts";
-import { changeCardOf } from "./changeCardOf.ts";
+import { cardsAround, changeCardOf } from "./changeCardOf.ts";
 import { handedReading } from "./work/__fixtures__/handedWork.ts";
 import { changeMomentOf } from "./work/changeMoment.ts";
 import { draftMark } from "./work/index.ts";
@@ -99,5 +99,43 @@ it("PJ-CARDOF: By its number alone a change reads as its card says it, an open D
   expect([draft?.status?.wrong, draft?.status?.says].join(" ")).toContain(mark?.word);
   expect(said(9)?.at).toBe("merged");
   expect(said(40)).toBeUndefined();
+  registry.dispose();
+});
+
+// witness: packages/client-runtime/src/data/projections/changeCardOf.ts | number == null || own.includes(number) || → number == null ||
+it("PJ-CARDSAROUND: Around a conversation stand its own changes as asked and the application's others where something goes on, whose step is the reader's first, the rest counted; breaks: a call tells the change made here a second time as somebody else's, or none that waits for its person", () => {
+  const registry = AtomRegistry.make();
+  const store = makeAccountStore(registry);
+  const project = (projectId: string, name: string) =>
+    ({ projectId, name, kind: "mate", mate: { face: "" } }) as const;
+  const row = (number: number, standing: keyof typeof standingLiterals, mateProjectId: string) => ({
+    ...navigationStandingLiteral(number, `Change ${number}`, standingLiterals[standing] as never),
+    mateProjectId,
+  });
+  seedHqNavigation(store, ORG, {
+    structure: {
+      apps: [
+        { id: appId, name: "Shop", projects: [project(WREN, "Wren"), project("lark", "Lark")] },
+      ],
+      ungrouped: [],
+    },
+    changes: {
+      [appId]: [
+        row(3, "ready", WREN),
+        row(4, "acceptingBuildingReader", "lark"),
+        row(5, "ready", "lark"),
+        row(6, "acceptingBuildingReader", "lark"),
+      ],
+    },
+  });
+  const around = registry.get(
+    store.data.project(cardsAround, { orgId: ORG, appId, viewer: undefined, own: [3], most: 2 }),
+  );
+  expect(around.own.map(({ number }) => number)).toEqual([3]);
+  expect(around.others.map(({ number, mate }) => [number, mate.name])).toEqual([
+    [5, "Lark"],
+    [6, "Lark"],
+  ]);
+  expect(around.more).toBe(1);
   registry.dispose();
 });

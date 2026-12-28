@@ -92,6 +92,8 @@ export interface CallWho {
   readonly known: ReadonlyArray<string | null | undefined>;
   /** The page can show a version or a page of its panel beside the conversation. */
   readonly shows: boolean;
+  /** The page tells what stands around the call as it changes. */
+  readonly pictures: boolean;
 }
 
 const factsOf = (here: Here): Pick<VoiceCallSessionInput, "work" | "lastResult" | "waits"> => {
@@ -111,7 +113,7 @@ const NOT_READ = "not read yet";
 
 /** What the session is built from; `work` is absent where the page had not read it in time. */
 export function openingOf(
-  { language, mateName, personName, projectName, known, shows }: CallWho,
+  { language, mateName, personName, projectName, known, shows, pictures }: CallWho,
   work: WorkNow | undefined,
   now: number,
 ): VoiceCallSessionInput {
@@ -131,6 +133,7 @@ export function openingOf(
   return {
     language,
     ...(shows ? { shows } : {}),
+    ...(pictures ? { pictures } : {}),
     ...told(names, VOICE_NAME_MAX_CHARS),
     ...told(facts, VOICE_CALL_FACT_MAX_CHARS),
   };

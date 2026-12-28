@@ -309,7 +309,7 @@ describe("a call's line", () => {
     expect(line.told()).toContain("Hotovo.");
   });
 
-  // witness: apps/web/src/zerops/voice/call/callChannel.ts | if (item.over || (item.kind === "say" && !item.passing)) → if (item.over)
+  // witness: apps/web/src/zerops/voice/call/callChannel.ts | if (item.over || (item.kind === "say" && !item.passing && item.change === undefined)) → if (item.over)
   it("VCH-ENDSAYSALL: A remark along the way is not told beside the end of the work", async () => {
     const line = onTheLine();
     await line.begins();
@@ -1371,7 +1371,7 @@ describe("a call's line", () => {
     expect(known(line).slice(3)).toEqual([expect.stringContaining("sloučený")]);
   });
 
-  // witness: apps/web/src/zerops/voice/call/callChannel.ts | pictured === null || (speaking && !known) → pictured === null || false
+  // witness: apps/web/src/zerops/voice/call/callChannel.ts | (!known && (speaking || news.some( → (!known && (false || news.some(
   it("VCH-PICTUREASKED: What moved around the call is known while the person still speaks, five seconds passed or not; breaks: asked how it stands, the voice answers from the picture before", async () => {
     const line = onTheLine();
     await line.begins();
@@ -1381,6 +1381,50 @@ describe("a call's line", () => {
     line.channel.tell(stands("Košík: kontrola neprošla."));
     await line.pass(300);
     expect(known(line).slice(1)).toEqual([expect.stringContaining("neprošla")]);
+  });
+
+  const became = (is: string, of = "shop#7") =>
+    ({ kind: "say", change: { of, is }, text: `Změna ${of}: ${is}.` }) as const;
+  const still = (text: string, ...are: ReadonlyArray<string>) => ({
+    ...stands(text),
+    still: [{ of: "shop#7", are }],
+  });
+
+  // witness: apps/web/src/zerops/voice/call/callChannel.ts | if (item.change !== undefined) letBe(({ change }) => change?.of === item.change?.of); →
+  it("VCH-BECAMEONCE: Of what became of a change while the voice spoke only the newest that still holds is said, after the picture it stands in, and what was said along the work is not lost for it; breaks: the voice says a check failed that has passed since, or tells a merge its picture does not know", async () => {
+    const line = onTheLine();
+    await line.begins();
+    line.channel.tell(still("Kontrola běží."));
+    await line.pass(100);
+    line.mate("Podívám se.");
+    line.channel.tell({ kind: "say", passing: true, text: "Z průběhu: hledám." });
+    line.channel.tell(still("Neprošla.", "failed"));
+    line.channel.tell(became("failed"));
+    line.channel.tell(became("merged", "shop#8"));
+    line.channel.tell(still("Prošla.", "passed"));
+    line.channel.tell(became("passed"));
+    line.channel.tell(still("Sloučená.", "passed", "merged"));
+    line.channel.tell(became("merged"));
+    const waiting = line.channel
+      .untold()
+      .flatMap(({ change, passing }) =>
+        passing ? ["passing"] : change === undefined ? [] : [`${change.of} ${change.is}`],
+      );
+    expect(waiting).toEqual(["passing", "shop#8 merged", "shop#7 merged"]);
+  });
+
+  // witness: apps/web/src/zerops/voice/call/callChannel.ts | (speaking || news.some(({ change }) => change !== undefined)) → speaking
+  it("VCH-BECAMESEEN: The picture is known before what became of a change in it is said, five seconds passed or not; breaks: the voice says it merged and, asked, answers that its check still runs", async () => {
+    const line = onTheLine();
+    await line.begins();
+    line.channel.tell(still("Kontrola běží."));
+    await line.pass(100);
+    line.channel.tell(still("Sloučená.", "merged"));
+    line.channel.tell(became("merged"));
+    await line.pass(500);
+    const texts = JSON.stringify(line.posted);
+    expect(texts).toContain("Sloučená.");
+    expect(texts.indexOf("Sloučená.")).toBeLessThan(texts.indexOf("Změna shop#7"));
   });
 
   // witness: apps/web/src/zerops/voice/call/callChannel.ts | ...(picture === null ? [] : [picture]), →

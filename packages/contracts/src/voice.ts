@@ -114,6 +114,8 @@ export const VoiceCallSessionInput = Schema.Struct({
   ).check(Schema.isMaxLength(VOICE_CALL_MESSAGES_MAX)),
   /** The page can show a version or a page of its panel beside the conversation (`show`). */
   shows: Schema.optionalKey(Schema.Boolean),
+  /** The page tells the voice what stands around the call, as it changes. */
+  pictures: Schema.optionalKey(Schema.Boolean),
 });
 export type VoiceCallSessionInput = typeof VoiceCallSessionInput.Type;
 

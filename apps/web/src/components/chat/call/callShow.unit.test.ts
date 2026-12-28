@@ -87,7 +87,7 @@ const opened = ({ opens }: ReturnType<typeof planShow>) =>
           : opens.kind;
 
 describe("what a call shows beside the conversation", () => {
-  // witness: apps/web/src/components/chat/call/callShow.ts | if (worked !== undefined && isOpen(worked)) return showChange(now, worked, own); →
+  // witness: apps/web/src/components/chat/call/callShow.ts | worked !== undefined && isOpen(worked) → worked === null
   it("VSH-SHOWN: Asked for the version being made, the call opens the one this conversation worked on last, else one it still holds, else the last one merged, else what the browser opens on first, and says which, never Stage for a work only begun; breaks: they are shown another version than the one being worked on", () => {
     const stage = address("stage", "stage.example", { frontDoor: true });
     const dev = address("dev", "dev.example");

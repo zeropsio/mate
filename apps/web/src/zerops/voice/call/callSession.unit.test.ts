@@ -3,6 +3,7 @@ import { afterEach, expect, it } from "vite-plus/test";
 
 import { BROWSER_CLOCK } from "./callClock";
 import { handClock } from "./callClock.testing";
+import type { ChangeTruth } from "./callChanges";
 import type { CallEvent, CallNews } from "./callEngine";
 import { startCall, useCallStore } from "./callSession";
 import { NOT_BEGUN, type WorkNow } from "./callWork";
@@ -70,28 +71,29 @@ it("VCH-FIRSTREAD: Work the page read only after its call began is told as it st
   expect(before.told).toEqual([]);
 });
 
-// witness: apps/web/src/zerops/voice/call/callSession.ts | if (now().link !== "live" || shown === looked) return; → if (shown === looked) return;
-it("VCH-SCREEN: A call's voice is told which design stands on the person's screen once the call is live, again only when it changes, and when none stands there any more; breaks: on a call with the Guestbook design open the voice writes a message that changes the app", () => {
+// witness: apps/web/src/zerops/voice/call/callSession.ts | if (around === null || now().link !== "live") return; → if (around === null) return;
+it("VCH-SCREEN: A call's voice is told what stands around it once the call is live, again only when it changes, the picture before what became of a change, and while it is not known how they stand nothing is told of them; breaks: on a call with the Guestbook design open the voice writes a message that changes the app", () => {
   const call = called(NOT_BEGUN);
-  const guestbook = { design: "Guestbook", page: "Home" };
-  call.session.looks(guestbook);
-  expect(call.told).toEqual([]);
+  const looks = (text: string, truths: ReadonlyArray<ChangeTruth> | null = []) =>
+    call.session.looks({
+      app: "shop",
+      text,
+      head: () => text,
+      changes: truths === null ? null : [{ number: 7, title: "Cart", truths }],
+    });
+  const told = () =>
+    call.told.splice(0).map(({ change, picture, text }) => change?.is ?? (picture && text));
+  looks("The design Guestbook.");
+  expect(told()).toEqual([]);
   call.line.hears({ kind: "connected" });
-  call.session.looks(guestbook);
-  call.session.looks({ design: "Guestbook", page: "Sign in" });
-  call.session.looks(null);
-  expect(
-    call.told.map(({ kind, text }) => [
-      kind,
-      text.includes("Guestbook"),
-      text.includes("Home"),
-      text.includes("Sign in"),
-    ]),
-  ).toEqual([
-    ["know", true, true, false],
-    ["know", true, false, true],
-    ["know", false, false, false],
-  ]);
+  looks("The design Guestbook.");
+  looks("The design Menu.");
+  looks("The design Menu.");
+  expect(told()).toEqual(["The design Guestbook.", "The design Menu."]);
+  looks("Not known.", null);
+  expect(told()).toEqual(["Not known."]);
+  looks("Merged.", [{ is: "merged" }]);
+  expect(told()).toEqual(["Merged.", "merged"]);
 });
 
 // witness: apps/web/src/zerops/voice/call/callSession.ts | event.kind === "sight" || event.kind === "you-speak" → true

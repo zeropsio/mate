@@ -15,7 +15,6 @@ import type { ComposerThreadTarget } from "~/composerDraftStore";
 import { mateTintStyle } from "~/components/zerops/mateTint";
 import { YOUR_VOICE } from "~/components/voice/voicePlaces";
 import { knowsTheCall, voicePayer, voiceTrouble } from "~/zerops/voice/voiceStanding";
-import { DesignInSightContext, pageInSight } from "~/components/zerops/designs/panel/designInSight";
 import { useProjectServices } from "~/zerops/accountData";
 import { useViewerCalled } from "~/zerops/useZeropsMateOwners";
 import { useKnownMate } from "~/zerops/useZeropsMates";
@@ -44,6 +43,7 @@ import {
 import type { SpokenLanguage } from "~/zerops/voice/voice.logic";
 
 import { CallEntry, CallLane } from "./CallParts";
+import { CallLooks } from "./CallLooks";
 import { tintLanded } from "./landedTint";
 import { VoiceAtBox } from "./VoiceAtBox";
 
@@ -114,18 +114,10 @@ export function ComposerCall(box: ComposerCallProps) {
     projectName: mate?.project ?? undefined,
     known: [mate?.name, mate?.project, ...box.names, ...(services ?? []).map(({ name }) => name)],
     shows: panel !== null,
+    pictures: panel !== null,
   });
   const connect = useCallConnector((state) => state.connect) ?? line;
   const here = useCallAt(threadRef);
-  // The design in sight beside the conversation, with its page in view read when asked.
-  const design = use(DesignInSightContext);
-  const screen = useCallback(
-    () =>
-      design === null || threadRef === null
-        ? null
-        : { design: design.name, page: pageInSight(threadRef, design)?.title ?? null },
-    [design, threadRef],
-  );
   const link = here?.call.link ?? null;
   const message = here?.call.message ?? null;
   const running = link !== null && link !== "ended";
@@ -282,9 +274,11 @@ export function ComposerCall(box: ComposerCallProps) {
           session={atWork}
           begun={typeof target !== "string"}
           serves={serves}
-          screen={screen}
         />
       )}
+      {running && here !== null && panel !== null ? (
+        <CallLooks session={here} panel={panel} />
+      ) : null}
       {here === null || lineBy !== "call" || lane === null
         ? null
         : createPortal(

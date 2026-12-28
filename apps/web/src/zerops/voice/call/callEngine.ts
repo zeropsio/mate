@@ -130,6 +130,8 @@ export interface Here {
   readonly needs_press: string | null;
   /** How many messages wait for their turn. */
   readonly waiting: number;
+  /** What stands around the call: their screen, the changes, the places. */
+  readonly around?: string;
 }
 
 /** A version they may have meant instead. */
@@ -203,6 +205,10 @@ export interface CallNews {
   readonly step?: true;
   /** All that stands around the call now: it takes the place of the one before, and never ages. */
   readonly picture?: true;
+  /** With a picture: what is true of each change now; waiting news of one that is so no more is let be. */
+  readonly still?: ReadonlyArray<{ readonly of: string; readonly are: ReadonlyArray<string> }>;
+  /** What became of a change made here: newer news of the same one takes its place. */
+  readonly change?: { readonly of: string; readonly is: string };
   /** The question it tells. */
   readonly asks?: string;
   /** What the work waits on that it tells of. */

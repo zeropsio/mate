@@ -10,7 +10,6 @@ import { type RefObject, useEffect, useLayoutEffect, useMemo, useRef } from "rea
 import type { ChatMessage } from "~/types";
 import { useMateWrite } from "~/zerops/useMateWrite";
 import type { CallConversation } from "~/zerops/voice/call/callHands";
-import type { CallScreen } from "~/zerops/voice/call/callNews";
 import type { CallSession } from "~/zerops/voice/call/callSession";
 import { NOT_BEGUN, type WorkNow, workNow } from "~/zerops/voice/call/callWork";
 
@@ -20,14 +19,11 @@ export function CallAtWork({
   session,
   begun,
   serves,
-  screen,
 }: {
   readonly session: CallSession;
   /** The conversation has had its first message: the Mate has it, or is about to. */
   readonly begun: boolean;
   readonly serves: RefObject<CallConversation | null>;
-  /** What stands on their screen beside the conversation now, read when asked. */
-  readonly screen: () => CallScreen | null;
 }) {
   const { threadRef, mateName } = session.place;
   const { detail, live, requests } = useMateWrite(
@@ -84,11 +80,5 @@ export function CallAtWork({
   useEffect(() => {
     if (work !== null) sees(work);
   }, [sees, work]);
-
-  // What stands on their screen, read again as the work moves along: its page in view may change.
-  const { looks } = session;
-  useEffect(() => {
-    if (work !== null) looks(screen());
-  }, [looks, screen, work]);
   return null;
 }

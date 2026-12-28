@@ -76,6 +76,28 @@ it("VC-SHOWS: A call from a page that can show is offered every word of it, the 
   }
 });
 
+// witness: apps/server/src/voice/callPrompts.ts | const asks = pictures ? "" : picture.asks; → const asks = picture.asks;
+it("VC-PICTURES: A call from a page that tells what stands around is told to answer from it and not to ask how the work stands, and one from an older page is told to ask, and nothing of a picture; breaks: the voice waits for an answer it already has, or trusts a picture nobody sends", () => {
+  for (const language of ["cs", "en"] as const) {
+    const told = (pictures?: boolean) =>
+      callSessionBody({
+        input: { ...calling, ...(pictures === undefined ? {} : { pictures }) },
+        language,
+        sound: "marin",
+        persona: undefined,
+      }).instructions;
+    const asks = /- ptá se, jak práce stojí, proč|- they ask how the work stands, why/u;
+    expect(told(true)).toMatch(/v obraze od aplikace|the picture from the app/u);
+    expect(told(true)).not.toMatch(asks);
+    expect(told(true)).not.toMatch(/\{\p{Ll}+\}/u);
+    for (const older of [told(), told(false)]) {
+      expect(older).toMatch(asks);
+      expect(older).not.toMatch(/v obraze|in the picture/u);
+      expect(older).not.toMatch(/\{\p{Ll}+\}/u);
+    }
+  }
+});
+
 // witness: apps/server/src/voice/callPrompts.ts | service_tier: "default", → service_tier: "priority",
 it("VC-CHEAP: The one behind the voice runs at the ordinary price, and what it is told begins the same whatever the work and its names; breaks: a call's thinking costs double", () => {
   for (const language of ["cs", "en"] as const) {

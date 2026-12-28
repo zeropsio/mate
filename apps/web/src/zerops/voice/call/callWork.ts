@@ -234,7 +234,7 @@ const lasts = (since: number, now: number) => {
   const seconds = Math.max(0, Math.floor((now - since) / 1000));
   return seconds < 60 ? `${seconds} s` : `${Math.floor(seconds / 60)} min`;
 };
-const ago = (since: number, now: number) => `${lasts(since, now)} ago`;
+export const ago = (since: number, now: number) => `${lasts(since, now)} ago`;
 
 /**
  * How the work stands, for the head. `unseenSince`: since when the page has had no word of it, so
