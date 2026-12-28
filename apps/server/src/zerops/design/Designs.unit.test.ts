@@ -775,7 +775,9 @@ it("DG-TURNENDS: A conversation's turn ends for the designs however it ends, don
   const of = Designs.agentCall((thread) => (thread === "t1" ? "c1" : undefined));
   for (const type of ["turn.completed", "turn.aborted", "session.exited"])
     assert.deepStrictEqual(of(event(type)), [{ _tag: "turned", conversation: "c1" }], type);
-  for (const type of ["turn.started", "session.started", "runtime.error"])
+  // A turn's start begins it, ending nothing.
+  assert.deepStrictEqual(of(event("turn.started")), [{ _tag: "begun", conversation: "c1" }]);
+  for (const type of ["session.started", "runtime.error"])
     assert.deepStrictEqual(of(event(type)), [], type);
 });
 

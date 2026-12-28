@@ -693,6 +693,13 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       readonly named: Set<string>;
     }
   >();
+  /** A conversation's turn begins: what each design stands at now is what it saw of it. */
+  const beginsWork = (conversation: string) =>
+    atWork.set(conversation, {
+      at: new Map([...recorded].map(([name, record]) => [name, record.clock])),
+      shown: new Map(),
+      named: new Set(),
+    });
   /**
    * Who wrote in a design's folder as far as this Mate can say: the conversations at work that named
    * it, else every conversation at work (a script that writes it by a path its command does not
@@ -5277,14 +5284,8 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
     copyFor: (conversation: string, names: ReadonlyArray<string>, steer: boolean) =>
       Effect.gen(function* () {
         // Its turn begins at its words (a steer goes on in it): what each design stood at now.
-        if (!steer || !atWork.has(conversation))
-          atWork.set(conversation, {
-            at: new Map([...recorded].map(([name, record]) => [name, record.clock])),
-            shown: new Map(),
-            named: new Set(names.filter(isDesignName)),
-          });
-        else
-          for (const name of names.filter(isDesignName)) atWork.get(conversation)!.named.add(name);
+        if (!steer || !atWork.has(conversation)) beginsWork(conversation);
+        for (const name of names.filter(isDesignName)) atWork.get(conversation)!.named.add(name);
         // Copies unused too long, and folders no record holds, go as words come.
         const now = yield* Clock.currentTimeMillis;
         if (!steer)
@@ -5463,10 +5464,28 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
      * A conversation's turn ended: what it wrote in each of its copies is taken, and each is given
      * the design as it stands, so its next turn begins on what people did meanwhile.
      */
+    /**
+     * A conversation's turn began, as its driver says: one without words before it (a wake, a turn
+     * its agent starts itself) is at work from now; words that came first stand.
+     */
+    turnBegan: (conversation: string) =>
+      Effect.sync(() => {
+        if (!atWork.has(conversation)) beginsWork(conversation);
+      }),
     turnEnded: (conversation: string) =>
-      Effect.flatMap(Clock.currentTimeMillis, (now) => {
+      Effect.gen(function* () {
+        // What it wrote in a design's folder and still lies untaken (its last act, a slow watch)
+        // is its own: taken before it leaves the conversations at work.
+        const working = atWork.get(conversation);
+        if (working !== undefined)
+          yield* Effect.forEach(
+            working.named.size > 0 ? [...working.named] : [...recorded.keys()],
+            (name) => takeWatched(name),
+            { discard: true },
+          );
         atWork.delete(conversation);
-        return Effect.forEach(
+        const now = yield* Clock.currentTimeMillis;
+        yield* Effect.forEach(
           [...recorded].flatMap(([name, record]) =>
             record.copies?.[conversation] === undefined ? [] : [name],
           ),

@@ -2136,14 +2136,16 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
       Stream.runForEach((one) =>
         (one._tag === "turned"
           ? project.designs.turnEnded(one.conversation)
-          : Effect.andThen(
-              Effect.forEach(
-                one.names,
-                ({ name }) => project.designs.drawingIn(name, one.conversation, one.wrote),
-                { discard: true },
-              ),
-              project.designs.callEnded(one.conversation, one.looks),
-            )
+          : one._tag === "begun"
+            ? project.designs.turnBegan(one.conversation)
+            : Effect.andThen(
+                Effect.forEach(
+                  one.names,
+                  ({ name }) => project.designs.drawingIn(name, one.conversation, one.wrote),
+                  { discard: true },
+                ),
+                project.designs.callEnded(one.conversation, one.looks),
+              )
         ).pipe(
           // One end that fails is said and left out: a conversation's later looks and turn ends
           // are never lost with it.
@@ -2663,7 +2665,9 @@ export type AgentCall =
       readonly wrote: boolean;
       readonly looks: ReadonlyMap<string, DesignLooks>;
     }
-  | { readonly _tag: "turned"; readonly conversation: string };
+  | { readonly _tag: "turned"; readonly conversation: string }
+  /** A turn begins, with words or without (a wake, a turn its agent starts itself). */
+  | { readonly _tag: "begun"; readonly conversation: string };
 
 /**
  * The designs a call named in its words, with those its commands named against the folder they ran
@@ -2699,10 +2703,11 @@ export const agentCall = (of: (thread: string) => string | undefined) => {
       event.type === "turn.aborted" ||
       event.type === "session.exited";
     if (event.type === "session.exited") shells.delete(event.threadId);
-    if (event.type !== "item.completed" && !ends) return [];
+    if (event.type !== "item.completed" && event.type !== "turn.started" && !ends) return [];
     const conversation = of(event.threadId);
     if (conversation === undefined) return [];
     if (ends) return [{ _tag: "turned", conversation }];
+    if (event.type === "turn.started") return [{ _tag: "begun", conversation }];
     const { looks, leftIn } = designLooksIn(
       event.fileUse,
       shells.get(event.threadId),
