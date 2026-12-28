@@ -938,12 +938,10 @@ export function ColorProp({
               hands.preview(null);
             }}
             swatches={swatches}
+            // As it is drawn, in the theme it is shown in: a variable's base value would make the
+            // first nudge in dark jump to a colour near its light one.
             value={
-              variable === null
-                ? (value ?? "#000000")
-                : (colorTokens.find((token) => token.name === variable)?.value ??
-                  value ??
-                  "#000000")
+              value ?? colorTokens.find((token) => token.name === variable)?.value ?? "#000000"
             }
           />
           {shared === null || parsed === null ? null : (
