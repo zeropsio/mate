@@ -424,6 +424,52 @@ describe("a design's steps and saves, as ops on element ids", () => {
     );
   });
 
+  // witness: apps/server/src/zerops/design/designSteps.ts |     standing.has(one.op.id); →     true;
+  it("DG-NOTYETHERE: Her undo of her typing in a box another's step made, taken before her Mate has heard that step, says nothing and is kept as sent, to take her typing back when the box comes; a box somebody deleted after her typing is still told as no longer there; breaks: she reads that something was changed after an undo that stood everywhere, because she typed into a colleague's new box seen over the room before her Mate had it", () => {
+    const text = page("one");
+    const ids = idsOf(text, K1);
+    const box = "s:juno.b:135:0";
+    const typed: OpStep = {
+      seat: "hull.f",
+      clock: 139,
+      file: HOME,
+      ops: [{ op: "runs", id: box, to: ["t148xx"], from: ["k85"] }],
+    };
+    const undo: OpStep = {
+      seat: "hull.f",
+      clock: 141,
+      file: HOME,
+      ops: [{ op: "undo", of: { seat: "hull.f", clock: 139 } }],
+    };
+    const notYet = undoneAgain(undo, [typed], ids);
+    const gone = undoneAgain(
+      undo,
+      [
+        typed,
+        {
+          seat: "juno.b",
+          clock: 140,
+          file: HOME,
+          ops: [
+            {
+              op: "delete",
+              id: box,
+              was: "<div>k85</div>",
+              ids: [box],
+              parent: "body",
+              after: null,
+            },
+          ],
+        },
+      ],
+      ids,
+    );
+    assert.deepStrictEqual(
+      [notYet.told.length, notYet.step.ops.length, gone.told.length],
+      [0, 1, 1],
+    );
+  });
+
   // witness: apps/server/src/zerops/design/designSteps.ts | const said = (seat: string) => liveSeats.has(seat) || (input.saidOf?.(seat, file) ?? true); → const said = (seat: string) => liveSeats.has(seat) || true;
   it("DG-HOLDSLATELY: What a text holds names the saves of a seat only where that seat drew on the file lately, or has a live step on it, never every seat that ever drew; breaks: a design worked on for weeks sends hundreds of seats with every page", () => {
     const text = page("one");

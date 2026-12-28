@@ -2233,6 +2233,15 @@ export const undoneAgain = (
   );
   const told: Array<{ readonly op: Op }> = [];
   const ops: Array<Op> = [];
+  // A thing that does not stand here and that no step known here took away has not come here
+  // yet (made by another's step this Mate has not heard: a canvas shows it over the room first).
+  // Nothing of it is said: the undo is kept as sent and takes it back when it comes.
+  const standing = new Set(["body", ...ids.values()]);
+  const sayable = (one: { readonly op: Op; readonly by?: unknown }) =>
+    one.by !== undefined ||
+    !("id" in one.op) ||
+    typeof one.op.id !== "string" ||
+    standing.has(one.op.id);
   for (const op of step.ops) {
     if (op.op !== "undo") {
       ops.push(op);
@@ -2247,7 +2256,7 @@ export const undoneAgain = (
     }
     const made = undoOf(named, { steps: all, ids }, step.clock);
     if ("refused" in made) {
-      told.push(...made.refused);
+      told.push(...made.refused.filter(sayable));
       // Somebody built on all of it: it stays, and is told. What is refused only because its thing
       // does not stand now (deleted, maybe not for good) is kept as sent: it changes nothing while
       // the thing is gone, and takes it back should it return.
@@ -2259,7 +2268,7 @@ export const undoneAgain = (
         });
       continue;
     }
-    told.push(...made.told);
+    told.push(...made.told.filter(sayable));
     ops.push(...made.step.ops);
   }
   return { step: { ...step, ops }, told };
