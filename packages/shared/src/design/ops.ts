@@ -1865,7 +1865,9 @@ function cancelledOf(steps: ReadonlyArray<OpStep>): {
     const kept = taken.get(stepKey(step));
     return kept !== undefined && (kept === null || !kept.has(at));
   };
-  for (const step of steps.toSorted((a, b) => (later(a, b) ? -1 : later(b, a) ? 1 : 0)))
+  // Only a step with an undo takes anything back: those, the newest first.
+  const undoing = steps.filter((step) => step.ops.some((op) => op.op === "undo"));
+  for (const step of undoing.toSorted((a, b) => (later(a, b) ? -1 : later(b, a) ? 1 : 0)))
     step.ops.forEach((op, at) => {
       if (op.op !== "undo" || cancelled(step, at)) return;
       const key = stepKey(op.of);
@@ -4323,7 +4325,16 @@ export function fileNow(
     const holds = options.holds;
     const saved = (): Stamp | null => {
       if (holds === undefined) return null;
-      const kept = placedOf(file, steps.filter(holds)).filter((one) => life(one.op));
+      const held = steps.filter(holds);
+      // A make or drop stands unless an undo names its step: where no held undo names one, each
+      // stands, and the steps that hold them give them in the order without the whole fold.
+      const lives = once(held).filter((step) => step.file === file && step.ops.some(life));
+      const named = byStamp<true>();
+      for (const step of held)
+        for (const op of step.ops) if (op.op === "undo") named.set(op.of, true);
+      const kept = placedOf(file, lives.some((step) => named.has(step)) ? held : lives).filter(
+        (one) => life(one.op),
+      );
       // From where every fold of the file starts: before its first make or drop.
       let at: Placed | "before" | null =
         (project !== null && first?.op.op !== "make") || first?.op.op === "drop" ? "before" : null;
