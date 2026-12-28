@@ -2268,8 +2268,8 @@ function frameRuntime(
     walk(element);
     return count;
   };
-  /** The caret put after `letters` letters of the element written in. */
-  const caretTo = (element: HTMLElement, letters: number) => {
+  /** The place after `letters` letters of the element written in. */
+  const pointIn = (element: HTMLElement, letters: number): [Node, number] => {
     let left = letters;
     let place: [Node, number] | null = null;
     const walk = (node: Node) => {
@@ -2286,43 +2286,89 @@ function frameRuntime(
       }
     };
     walk(element);
-    const selection = window.getSelection();
-    if (!selection) return;
     // Set inside the walk: read as what it may be.
     const found = place as [Node, number] | null;
-    const [container, offset] = found ?? [element, element.childNodes.length];
-    selection.removeAllRanges();
-    const range = document.createRange();
-    range.setStart(container, offset);
-    selection.addRange(range);
+    return found ?? [element, element.childNodes.length];
+  };
+  /** The caret put after `letters` letters, what is chosen reaching back to `anchor` where given. */
+  const caretTo = (element: HTMLElement, letters: number, anchor?: number) => {
+    const selection = window.getSelection();
+    if (!selection) return;
+    const [container, offset] = pointIn(element, letters);
+    const [from, at] = anchor === undefined ? [container, offset] : pointIn(element, anchor);
+    selection.setBaseAndExtent(from, at, container, offset);
   };
   /** How many times the element's holding was said: a change laid from an older one is refused. */
   let typedSeq = 0;
+  /** Where its caret and the other end of what is chosen were said last, in letters. */
+  let saidAt: { caret?: number; anchor?: number } = {};
+  /** Letters she is composing (an input method, a dead key): a take waits for their end. */
+  let composing = false;
+  let heldTake: { html: string; caret: number; seq: number; anchor?: number } | null = null;
+  /** Where the caret and the other end of what is chosen stand, in letters of the element. */
+  const placesNow = (): { caret?: number; anchor?: number } => {
+    const selection = window.getSelection();
+    if (!editing || !selection) return {};
+    const element = editing.element;
+    const focus = selection.focusNode;
+    const anchor = selection.anchorNode;
+    return {
+      ...(focus !== null && element.contains(focus)
+        ? { caret: lettersBefore(element, focus, selection.focusOffset) }
+        : {}),
+      ...(!selection.isCollapsed && anchor !== null && element.contains(anchor)
+        ? { anchor: lettersBefore(element, anchor, selection.anchorOffset) }
+        : {}),
+    };
+  };
   const sayTyped = (done: "key" | "left" | null, took = false) => {
     if (!editing) return;
     typedSeq += 1;
-    const selection = window.getSelection();
-    const focus = selection?.focusNode ?? null;
+    saidAt = placesNow();
     post({
       kind: "typed",
       laid: editing.version,
       // The words as a person wrote them: the browser's own break at their end is none of them.
       html: serialize(editing.element, fillerOf(editing.element)),
       seq: typedSeq,
-      ...(focus !== null && editing.element.contains(focus)
-        ? { caret: lettersBefore(editing.element, focus, selection!.focusOffset) }
-        : {}),
+      ...saidAt,
       ...(took ? { took: true } : {}),
       ...(done === null ? {} : { done }),
     });
   };
+  /** The caret or what is chosen moved with no letter typed (an arrow, a press): said, so a take lays it there. */
+  const onEditSelection = () => {
+    if (!editing || composing) return;
+    const now = placesNow();
+    if (now.caret === undefined || (now.caret === saidAt.caret && now.anchor === saidAt.anchor))
+      return;
+    sayTyped(null);
+  };
+  const onCompositionStart = () => {
+    composing = true;
+  };
+  /** The composition ended: a take held meanwhile comes now, once, or the canvas lays it again. */
+  const onCompositionEnd = () => {
+    composing = false;
+    const held = heldTake;
+    heldTake = null;
+    if (held !== null && held.seq === typedSeq)
+      takeTyped(held.html, held.caret, held.seq, held.anchor);
+    else if (held !== null) sayTyped(null);
+  };
+
   /**
    * The page's words changed under the field, laid with what was typed by the canvas: they stand
    * in it, its inline elements and things the very ones it holds, the caret at the letter it stood
    * at. Laid from an older holding than the last said, it is refused: the canvas lays it again.
    */
-  const takeTyped = (html: string, caret: number, seq: number) => {
+  const takeTyped = (html: string, caret: number, seq: number, anchor?: number) => {
     if (!editing || seq !== typedSeq) return;
+    // Laid at the composition's end, once: replaced now, the letters she composes would break.
+    if (composing) {
+      heldTake = { html, caret, seq, ...(anchor === undefined ? {} : { anchor }) };
+      return;
+    }
     const element = editing.element;
     const own = new Map<string, Element>();
     for (const one of Array.from(element.querySelectorAll("*"))) {
@@ -2351,7 +2397,7 @@ function frameRuntime(
       });
     element.replaceChildren(...rebuilt(template.content));
     if (whole) window.getSelection()?.selectAllChildren(element);
-    else caretTo(element, caret);
+    else caretTo(element, caret, anchor);
     sayTyped(null, true);
     queueMeasure();
   };
@@ -2523,6 +2569,11 @@ function frameRuntime(
       element.removeEventListener("input", onEditInput);
       element.removeEventListener("beforeinput", onEditFormat);
       element.removeEventListener("blur", onEditBlur);
+      element.removeEventListener("compositionstart", onCompositionStart);
+      element.removeEventListener("compositionend", onCompositionEnd);
+      document.removeEventListener("selectionchange", onEditSelection);
+      composing = false;
+      heldTake = null;
       element.removeAttribute("contenteditable");
       element.removeAttribute("spellcheck");
       element.removeAttribute("data-mate-editing");
@@ -2574,6 +2625,9 @@ function frameRuntime(
       element.addEventListener("input", onEditInput);
       element.addEventListener("beforeinput", onEditFormat);
       element.addEventListener("blur", onEditBlur);
+      element.addEventListener("compositionstart", onCompositionStart);
+      element.addEventListener("compositionend", onCompositionEnd);
+      document.addEventListener("selectionchange", onEditSelection);
       applyHeard();
     }
     element.focus({ preventScroll: true });
@@ -3668,7 +3722,12 @@ function frameRuntime(
           typeof message.caret === "number" &&
           typeof message.seq === "number"
         )
-          takeTyped(message.html, message.caret, message.seq);
+          takeTyped(
+            message.html,
+            message.caret,
+            message.seq,
+            typeof message.anchor === "number" ? message.anchor : undefined,
+          );
         break;
       case "text-insert":
         if (editing && typeof message.words === "string") {

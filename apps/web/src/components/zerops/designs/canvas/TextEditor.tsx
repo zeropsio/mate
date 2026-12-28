@@ -145,12 +145,15 @@ function layIn(
   tree: ScreenTree,
   node: NodeId,
   caret: number | null,
+  /** The other end of what she chose, where it is not the caret: carried through as the caret is. */
+  anchor: number | null = null,
 ): {
   readonly laid: Laid;
   readonly runs: ReadonlyArray<WordRun>;
   /** The field's inline elements and things by their names in the field: undefined, new to it. */
   readonly fieldRuns: ReadonlyArray<WordRun>;
   readonly caret: number | null;
+  readonly anchor: number | null;
   readonly page: ReadonlyArray<WordRun>;
   readonly before: ReadonlyArray<WordRun>;
   /** What the field held, as the page names its elements now. */
@@ -187,6 +190,8 @@ function layIn(
     runs: renamed(laid.runs, now),
     fieldRuns: renamed(laid.runs, (one) => wasOf.get(one)),
     caret: laid.caret,
+    anchor:
+      anchor === null || anchor === caret ? null : layWords(before, mine, theirs, anchor).caret,
     page,
     before,
     mine: renamed(mine, (one) => follow.get(one)),
@@ -322,7 +327,11 @@ function Field({ editing }: { readonly editing: EditingText }) {
   const laid = useRef<Laid | null>(null);
   // What the element holds, as the frame last said it, and the how-many-th saying with its caret.
   const holding = useRef<HTMLElement | null>(null);
-  const said = useRef<{ readonly seq: number; readonly caret: number | null }>({
+  const said = useRef<{
+    readonly seq: number;
+    readonly caret: number | null;
+    readonly anchor?: number | null;
+  }>({
     seq: 0,
     caret: null,
   });
@@ -368,7 +377,15 @@ function Field({ editing }: { readonly editing: EditingText }) {
       };
       return;
     }
-    const taken = layIn(was, element, text, tree, typing.node, said.current.caret);
+    const taken = layIn(
+      was,
+      element,
+      text,
+      tree,
+      typing.node,
+      said.current.caret,
+      said.current.anchor ?? null,
+    );
     if (taken === null) return;
     const frameOf = new Map([...(names.current ?? [])].map(([frame, field]) => [field, frame]));
     pending.current = { seq: said.current.seq, laid: taken.laid };
@@ -376,6 +393,7 @@ function Field({ editing }: { readonly editing: EditingText }) {
       kind: "text-take",
       html: takeHtml(taken.fieldRuns, (field) => frameOf.get(field)),
       caret: taken.caret ?? lettersOf(taken.fieldRuns).length,
+      ...(taken.anchor === null ? {} : { anchor: taken.anchor }),
       seq: said.current.seq,
     });
     // Words this field typed, changed by somebody else meanwhile: theirs stand, the person's offered back.
@@ -542,7 +560,11 @@ function Field({ editing }: { readonly editing: EditingText }) {
       }
       const element = holdingOf(message.html, names.current);
       holding.current = element;
-      said.current = { seq: message.seq, caret: message.caret ?? null };
+      said.current = {
+        seq: message.seq,
+        caret: message.caret ?? null,
+        anchor: message.anchor ?? null,
+      };
       // The frame took the page's change in (or refused it: it is laid again from this holding).
       if (pending.current !== null) {
         if (message.took === true) laid.current = pending.current.laid;

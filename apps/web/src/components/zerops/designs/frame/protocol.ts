@@ -145,12 +145,14 @@ export type ToFrame =
   /**
    * The page's words under the element written in changed: `html` (tags and words as `typed` says
    * them) is what it holds now, laid with what was typed, and the caret stands after `caret`
-   * letters; refused where the holding said last is not `seq`.
+   * letters, what she chose reaching back to `anchor` letters where she chose some; refused where
+   * the holding said last is not `seq`.
    */
   | {
       readonly kind: "text-take";
       readonly html: string;
       readonly caret: number;
+      readonly anchor?: number;
       readonly seq: number;
     }
   /** Words typed before the element written in had the keys: they go in at its caret. */
@@ -372,6 +374,8 @@ export type FromFrame =
       readonly took?: true;
       /** Letters before the caret (a line break one), where it stands in the element. */
       readonly caret?: number;
+      /** Letters before the other end of what is chosen, where some is. */
+      readonly anchor?: number;
       readonly done?: "key" | "left";
     }
   /** A key of the canvas's own pressed while writing (its zoom): the canvas does what it does. */
@@ -440,6 +444,7 @@ export function readFrameMessage(data: unknown): FromFrame | null {
             seq: message.seq,
             ...(message.took === true ? { took: true as const } : {}),
             ...(isNumber(message.caret) ? { caret: message.caret } : {}),
+            ...(isNumber(message.anchor) ? { anchor: message.anchor } : {}),
             ...(message.done === "key" || message.done === "left" ? { done: message.done } : {}),
           }
         : null;
