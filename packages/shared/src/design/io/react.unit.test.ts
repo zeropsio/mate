@@ -134,3 +134,30 @@ it("DIO-REACTIF: A screen's conditions copied as React are decided in its own st
   expect(module).toContain('{saved === "" && <p>Not saved</p>}');
   expect(module).not.toContain("data-if");
 });
+
+// witness: packages/shared/src/design/io/reactConditions.ts | return kind === "check" && fields.length > 1 ? "boxes" : kind; → return kind;
+it("DIO-REACTBOXES: Check boxes of one name copied as React hold the values ticked, each box ticked by its own, and a condition on the name holds as in Play: on a value one of them sends, or on any ticked; breaks: ticking one box of a form ticks them all, and a line shown for another's value appears", async () => {
+  const module = toReact({
+    name: "Plans",
+    markup: `<body><input type="checkbox" name="plan" value="free" checked><input type="checkbox" name="plan" value="pro"><p data-if="plan=PRO">Pro terms</p><p data-if="plan">Chosen</p></body>`,
+    parts: new Map(),
+    theme: null,
+  });
+  await expect(transformWithOxc(module, "plans.tsx", { lang: "tsx" })).resolves.toBeDefined();
+  expect(module).toContain('const [plan, setPlan] = useState<string[]>(["free"]);');
+  expect(module).toContain('checked={plan.includes("free")}');
+  expect(module).toContain('checked={plan.includes("pro")}');
+  expect(module).toContain('{plan.includes("pro") && <p>Pro terms</p>}');
+  expect(module).toContain("{plan.length > 0 && <p>Chosen</p>}");
+});
+
+// witness: packages/shared/src/design/io/reactConditions.ts |     if (name.kind === "text" || name.kind === "prop") →     if (name.kind === "text")
+it("DIO-REACTCASE: A condition on a value another screen holds copied as React reads it as Play does, in any case and past blanks; breaks: a line Play shows for a plan of Pro stays hidden in React when the plan comes as pro", async () => {
+  const module = toReact({
+    name: "Terms",
+    markup: `<body><p data-if="plan=PRO">Pro terms</p></body>`,
+    parts: new Map(),
+    theme: null,
+  });
+  expect(module).toContain('{plan.trim().toLowerCase() === "pro" && <p>Pro terms</p>}');
+});

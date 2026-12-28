@@ -60,8 +60,11 @@ const RESERVED =
 interface Held {
   readonly variable: string;
   readonly setter: string;
-  /** `text` a field to type in, `check` a box, `choice` a select or radios, `button` pressed, `prop` another screen's. */
-  readonly kind: "text" | "check" | "choice" | "button" | "prop";
+  /**
+   * `text` a field to type in, `check` a box, `boxes` several boxes of the name (the values
+   * ticked), `choice` a select or radios, `button` pressed, `prop` another screen's.
+   */
+  readonly kind: "text" | "check" | "boxes" | "choice" | "button" | "prop";
   readonly initial: string;
   /** The values the screen's own fields of this name can hold, as written. */
   readonly values: ReadonlyArray<string>;
@@ -189,7 +192,11 @@ export function reactConditions(fragment: ParentNode): ReactConditions {
       continue;
     const fields = fieldsNamed(condition.name);
     const first = fields[0];
-    const kind = first === undefined ? "prop" : fieldKind(first)!;
+    const kind = ((): Held["kind"] => {
+      if (first === undefined) return "prop";
+      const kind = fieldKind(first)!;
+      return kind === "check" && fields.length > 1 ? "boxes" : kind;
+    })();
     const values =
       first === undefined
         ? []
@@ -203,6 +210,11 @@ export function reactConditions(fragment: ParentNode): ReactConditions {
     const initial = (() => {
       if (first === undefined) return quote("");
       if (kind === "check") return String(attributeOf(first, "checked") !== null);
+      if (kind === "boxes")
+        return `[${fields
+          .filter((each) => attributeOf(each, "checked") !== null)
+          .map((each) => quote(attributeOf(each, "value") ?? "on"))
+          .join(", ")}]`;
       if (kind === "button") return quote("");
       if (first.tagName === "textarea") return quote(textOf(first));
       if (first.tagName === "select") {
@@ -258,13 +270,19 @@ export function reactConditions(fragment: ParentNode): ReactConditions {
         wanted === null || name.values.some((each) => each.toLowerCase() === wanted.toLowerCase());
       return holds ? `${not ? "!" : ""}${v}` : String(not);
     }
+    if (name.kind === "boxes") {
+      if (wanted === null) return `${v}.length ${not ? "===" : ">"} 0`;
+      const exact = name.values.find((each) => each.toLowerCase() === wanted.toLowerCase());
+      return exact === undefined ? String(not) : `${not ? "!" : ""}${v}.includes(${quote(exact)})`;
+    }
     if (wanted === null)
       return name.kind === "text" ? `${v}.trim() ${is} ""` : `${v} ${not ? "===" : "!=="} ""`;
-    if (name.kind === "text")
+    // Read as Play reads what another screen holds or what is typed: past blanks, in any case.
+    if (name.kind === "text" || name.kind === "prop")
       return `${v}.trim().toLowerCase() ${is} ${quote(wanted.toLowerCase())}`;
     const exact = name.values.find((each) => each.toLowerCase() === wanted.toLowerCase());
-    return exact !== undefined || name.kind === "prop"
-      ? `${v} ${is} ${quote(exact ?? wanted)}`
+    return exact !== undefined
+      ? `${v} ${is} ${quote(exact)}`
       : `${v}.toLowerCase() ${is} ${quote(wanted.toLowerCase())}`;
   };
 
@@ -315,6 +333,17 @@ export function reactConditions(fragment: ParentNode): ReactConditions {
       } else if (state.kind === "check") {
         drop.add("checked");
         add.push(["checked", `{${v}}`], ["onChange", `{(event) => ${set}(event.target.checked)}`]);
+      } else if (state.kind === "boxes") {
+        // Each box ticks its own value in the list.
+        const value = quote(attributeOf(element, "value") ?? "on");
+        drop.add("checked");
+        add.push(
+          ["checked", `{${v}.includes(${value})}`],
+          [
+            "onChange",
+            `{(event) => ${set}((now) => (event.target.checked ? [...now, ${value}] : now.filter((one) => one !== ${value})))}`,
+          ],
+        );
       } else if (element.tagName === "input" && type === "radio") {
         const value = attributeOf(element, "value") ?? "on";
         drop.add("checked");
@@ -355,7 +384,10 @@ export function reactConditions(fragment: ParentNode): ReactConditions {
   const state = [
     ...[...held.values()]
       .filter((each) => each.kind !== "prop")
-      .map((each) => `  const [${each.variable}, ${each.setter}] = useState(${each.initial});`),
+      .map(
+        (each) =>
+          `  const [${each.variable}, ${each.setter}] = useState${each.kind === "boxes" ? "<string[]>" : ""}(${each.initial});`,
+      ),
     ...[...filled.entries()].map(
       ([form, each]) =>
         `  const [${each.variable}, ${each.setter}] = useState(${String(completeAsWritten(form))});`,
