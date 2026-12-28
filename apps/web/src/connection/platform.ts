@@ -95,7 +95,11 @@ let mateTicketHq: (orgId: string) => Pick<HqApi, "mateTicket" | "webFailure"> | 
  * The web's one Mate ticket issuer: every connection attempt's, and the account door's ticket
  * asked for ahead (`primeMateTicket`).
  */
-const mateTickets = mateTicketIssuer((orgId) => mateTicketHq(orgId));
+const mateTickets = mateTicketIssuer(
+  (orgId) => mateTicketHq(orgId),
+  Date.now,
+  () => typeof navigator === "undefined" || navigator.onLine,
+);
 const webFailures = webFailureReporter((orgId) => mateTicketHq(orgId));
 
 /** Only `zerops/browserErrors.ts` calls it: that module says what may be told. */

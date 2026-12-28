@@ -113,7 +113,7 @@ it.effect(
     }),
 );
 
-// witness: packages/client-runtime/src/data/adapters/hqMateTicket.ts | now() - silence.sinceMs < SILENCE_TOLD_MS → true
+// witness: packages/client-runtime/src/data/adapters/hqMateTicket.ts | now() - told.sinceMs < SILENCE_TOLD_MS → true
 it.effect(
   "AD-SILENCE: An ask for a Mate's ticket that Zerops or HQ left unanswered for a minute, extensions counted, says whose silence it is and since its first ask, and any answer of HQ's ends it; breaks: a page paused by a silent Zerops counts seconds as if its Mate were down",
   () =>
@@ -138,5 +138,41 @@ it.effect(
       answer = new HqError({ kind: "unavailable", code: "network", message: "v3" });
       expect(yield* said(70_000, "issue")).toBeUndefined();
       expect(yield* said(130_000, "issue")).toEqual({ by: "hq", sinceMs: 70_000 });
+      // Hours with nobody asking are no silence: the next failure begins one of its own.
+      expect(yield* said(36_000_000, "issue")).toBeUndefined();
+      expect(yield* said(36_060_000, "issue")).toEqual({ by: "hq", sinceMs: 36_000_000 });
+    }),
+);
+
+// witness: packages/client-runtime/src/data/adapters/hqMateTicket.ts | (cause.code === "network" && !online) → false
+it.effect(
+  "AD-SILENCE-OFFLINE: An ask that never left a browser offline is nobody's silence, and one HQ left to time out is counted from when it was asked; breaks: a person's own lost Wi-Fi is told as Mate's servers not answering",
+  () =>
+    Effect.gen(function* () {
+      let nowMs = 0;
+      let online = false;
+      let takesMs = 0;
+      const issuer = mateTicketIssuer(
+        () => ({
+          mateTicket: () => {
+            nowMs += takesMs;
+            return Promise.reject(
+              new HqError({ kind: "unavailable", code: "network", message: "v3" }),
+            );
+          },
+        }),
+        () => nowMs,
+        () => online,
+      );
+      const said = (atMs: number) =>
+        Effect.suspend(() => {
+          nowMs = atMs;
+          return Effect.flip(issuer.issue({ orgId: "v1", projectId: "v2" }));
+        }).pipe(Effect.map((error) => ("unanswered" in error ? error.unanswered : undefined)));
+      expect(yield* said(1_000)).toBeUndefined();
+      expect(yield* said(90_000)).toBeUndefined();
+      online = true;
+      takesMs = 70_000;
+      expect(yield* said(100_000)).toEqual({ by: "hq", sinceMs: 100_000 });
     }),
 );

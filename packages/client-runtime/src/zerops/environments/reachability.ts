@@ -100,10 +100,14 @@ const TERMINAL: ReadonlySet<Reachability["kind"]> = new Set([
   "update-unavailable",
 ]);
 
-/** Whether the verdict's words count seconds down to its next try, so its surface ticks. */
+/**
+ * Whether the verdict's words move with the clock, so its surface ticks: they count down to its next
+ * try, or name a time that midnight makes yesterday's.
+ */
 export const reachabilityCountsDown = (verdict: Reachability | null): boolean =>
   verdict?.kind === "retrying" ||
-  (verdict?.kind === "reconnecting" && verdict.retryAtMs !== undefined);
+  (verdict?.kind === "reconnecting" && verdict.retryAtMs !== undefined) ||
+  (verdict?.kind === "unanswered" && verdict.sinceMs !== undefined);
 
 export const isTerminalReachability = (verdict: Reachability): boolean =>
   TERMINAL.has(verdict.kind);

@@ -91,9 +91,19 @@ function extensionErrorOf(cause: unknown): ConnectionAttemptError {
  */
 const SILENCE_TOLD_MS = 60_000;
 
-/** Whose silence left an ask open; null where HQ answered it, or nobody was asked. */
-const silentOf = (cause: unknown): Unanswered["by"] | null =>
-  !(cause instanceof HqError) || cause.kind === "refused" || cause.code === "no_session"
+/**
+ * How long after its last ask a silence still goes on: past it nobody was asking (the page was away
+ * or asleep), so the next failure starts one of its own. Over the longest wait between two asks: the
+ * supervisor's 300 s in the background and a ticket's own 70 s timeout.
+ */
+const SILENCE_HOLDS_MS = 400_000;
+
+/** Whose silence left an ask open; null where HQ answered it, or it never left a browser offline. */
+const silentOf = (cause: unknown, online: boolean): Unanswered["by"] | null =>
+  !(cause instanceof HqError) ||
+  cause.kind === "refused" ||
+  cause.code === "no_session" ||
+  (cause.code === "network" && !online)
     ? null
     : cause.code === "zerops_unanswered"
       ? "zerops"
@@ -171,6 +181,7 @@ const issuedOf = (issued: HqMateTicket): IssuedMateTicket => ({
 export function mateTicketIssuer(
   hqOf: (orgId: string) => Pick<HqApi, "mateTicket"> | null,
   now: () => number = Date.now,
+  online: () => boolean = () => true,
 ): MateTicketPrimer {
   type Ask = Pick<HqApi, "mateTicket">;
   /** Each project's ticket minted ahead: by whose HQ, when. */
@@ -185,22 +196,32 @@ export function mateTicketIssuer(
   /** The answer the latest of those attempts awaits, by project. */
   const askingAnswer = new Map<string, Promise<HqMateTicket>>();
   const keyOf = (orgId: string, projectId: string) => JSON.stringify([orgId, projectId]);
-  /** Since when each project's asks, extensions included, go unanswered, and by whom. */
-  const silences = new Map<string, Unanswered>();
-  /** The failure of an ask, with the silence it belongs to once that has lasted. */
-  const failed = (key: string, cause: unknown, verdict: ConnectionAttemptError) => {
-    const by = silentOf(cause);
-    if (by === null) silences.delete(key);
-    else if (silences.get(key)?.by !== by) silences.set(key, { by, sinceMs: now() });
-    const silence = silences.get(key);
-    return silence === undefined ||
-      verdict._tag === "ConnectionBlockedError" ||
-      now() - silence.sinceMs < SILENCE_TOLD_MS
+  /** Each project's asks going unanswered, extensions included: by whom, since when, last failed when. */
+  const silences = new Map<string, { readonly told: Unanswered; readonly failedMs: number }>();
+  /** The failure of an ask made at `askedMs`, with the silence it belongs to once that has lasted. */
+  const failed = (
+    key: string,
+    askedMs: number,
+    cause: unknown,
+    verdict: ConnectionAttemptError,
+  ): ConnectionAttemptError => {
+    const by = silentOf(cause, online());
+    if (by === null) {
+      silences.delete(key);
+      return verdict;
+    }
+    const held = silences.get(key);
+    const told =
+      held?.told.by === by && askedMs - held.failedMs < SILENCE_HOLDS_MS
+        ? held.told
+        : { by, sinceMs: askedMs };
+    silences.set(key, { told, failedMs: now() });
+    return verdict._tag === "ConnectionBlockedError" || now() - told.sinceMs < SILENCE_TOLD_MS
       ? verdict
       : new ConnectionTransientError({
           reason: verdict.reason,
           detail: verdict.detail,
-          unanswered: silence,
+          unanswered: told,
         });
   };
   /** A ticket minted ahead by this HQ, fresh: taken once; else none. */
@@ -223,9 +244,11 @@ export function mateTicketIssuer(
     );
   };
   return {
-    issue: ({ orgId, projectId }) =>
-      Effect.tryPromise({
+    issue: ({ orgId, projectId }) => {
+      let askedMs = now();
+      return Effect.tryPromise({
         try: async (signal) => {
+          askedMs = now();
           const hq = hqOf(orgId);
           if (hq === null) throw NO_HQ;
           const key = keyOf(orgId, projectId);
@@ -242,23 +265,27 @@ export function mateTicketIssuer(
             } else asking.set(key, left);
           }
         },
-        catch: (cause) => failed(keyOf(orgId, projectId), cause, attemptErrorOf(cause)),
+        catch: (cause) => failed(keyOf(orgId, projectId), askedMs, cause, attemptErrorOf(cause)),
       }).pipe(
         Effect.tap(() => Effect.sync(() => silences.delete(keyOf(orgId, projectId)))),
         Effect.map(issuedOf),
-      ),
-    extend: ({ orgId, projectId }) =>
-      Effect.tryPromise({
+      );
+    },
+    extend: ({ orgId, projectId }) => {
+      let askedMs = now();
+      return Effect.tryPromise({
         try: (signal) => {
+          askedMs = now();
           const hq = hqOf(orgId);
           if (hq === null) throw NO_HQ;
           return hq.mateTicket(projectId, signal, { extend: true });
         },
-        catch: (cause) => failed(keyOf(orgId, projectId), cause, extensionErrorOf(cause)),
+        catch: (cause) => failed(keyOf(orgId, projectId), askedMs, cause, extensionErrorOf(cause)),
       }).pipe(
         Effect.tap(() => Effect.sync(() => silences.delete(keyOf(orgId, projectId)))),
         Effect.map(issuedOf),
-      ),
+      );
+    },
     prime: ({ orgId, projectId }) => {
       const hq = hqOf(orgId);
       const key = keyOf(orgId, projectId);

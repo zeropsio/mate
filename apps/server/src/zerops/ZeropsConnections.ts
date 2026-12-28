@@ -9,9 +9,8 @@
  * A connection lives only as long as its grant: until `grantSeconds` after the Mate asked HQ
  * about the ticket that opened or last extended it, then it ends (4401) unless a fresh ticket came
  * first, so HQ re-reads the person's role at Zerops at least once per grant. One whose fresh ticket
- * is out at HQ when its grant runs out waits for that one answer (bounded by the redeem). While the Mate's link
- * to HQ is down nothing ends for its grant; when the link returns, a grant that ran out meanwhile
- * or runs out within a minute gets that minute to be extended.
+ * is out at HQ when its grant runs out waits for that one answer (bounded by the redeem). The Mate's
+ * link to HQ being down changes nothing of this: the browser's ticket reaches HQ on a call of its own.
  */
 import type { ZeropsUserId } from "@t3tools/contracts";
 import type { MateTicketRole } from "@t3tools/shared/mateLink";
@@ -54,7 +53,7 @@ interface ConnectionInput {
   readonly id: string;
   readonly userId: ZeropsUserId;
   readonly sessionId: string;
-  /** What the last ticket that named an admission gave it: what authorization reads. */
+  /** What the last ticket gave it: what authorization reads. */
   admission: TicketAdmission;
   /** Completed, and replaced, each time a ticket replaces `admission`. */
   admissionMoved: Deferred.Deferred<void>;
