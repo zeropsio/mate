@@ -113,6 +113,12 @@ export const makeDesignDisk = Effect.gen(function* () {
       return staged;
     });
 
+  /** Whether what stands in a file is what its edit was made on. */
+  const standsOn = (edit: DiskEdit, now: Option.Option<Uint8Array>) =>
+    edit.base === null
+      ? Option.isNone(now)
+      : Option.isSome(now) && revisionOf(now.value) === edit.base;
+
   /** All of `edits` or none; asked under the folder's lock. */
   const write = (
     folder: string,
@@ -128,12 +134,7 @@ export const makeDesignDisk = Effect.gen(function* () {
           return { edit, target, before };
         }),
       );
-      const stale = planned.some(({ edit, before }) =>
-        edit.base === null
-          ? Option.isSome(before)
-          : Option.isNone(before) || revisionOf(before.value) !== edit.base,
-      );
-      if (stale)
+      if (planned.some(({ edit, before }) => !standsOn(edit, before)))
         return {
           _tag: "conflict",
           standing: new Map(
@@ -168,18 +169,24 @@ export const makeDesignDisk = Effect.gen(function* () {
         ),
       );
 
-      // Then each takes its place; one that fails puts back every one before it.
+      // Then each takes its place, looked at once more right before it: what somebody outside the
+      // lock (this Mate's agent) wrote while the new files were staged stands, and the write is a
+      // conflict. One that fails puts back every one before it.
       const done: Array<(typeof planned)[number]> = [];
       for (const step of planned) {
         const staged = stagedFiles.get(step.target);
-        const moved = yield* (
-          staged !== undefined
-            ? fs.rename(staged, step.target)
-            : Option.isSome(step.before)
-              ? fs.remove(step.target)
-              : Effect.void
-        ).pipe(Effect.result);
-        if (moved._tag === "Success") {
+        const now = yield* readCurrent(step.target).pipe(Effect.result);
+        const stands = now._tag === "Success" && standsOn(step.edit, now.success);
+        const moved = !stands
+          ? null
+          : yield* (
+              staged !== undefined
+                ? fs.rename(staged, step.target)
+                : Option.isSome(step.before)
+                  ? fs.remove(step.target)
+                  : Effect.void
+            ).pipe(Effect.result);
+        if (moved?._tag === "Success") {
           stagedFiles.delete(step.target);
           done.push(step);
           continue;
@@ -192,6 +199,18 @@ export const makeDesignDisk = Effect.gen(function* () {
           ).pipe(Effect.ignore);
         }
         yield* dropStaged;
+        if (now._tag === "Success" && !stands)
+          return {
+            _tag: "conflict",
+            standing: new Map(
+              yield* Effect.forEach(planned, ({ edit, target }) =>
+                Effect.map(
+                  readCurrent(target),
+                  (one) => [edit.file, Option.getOrNull(one)] as const,
+                ),
+              ),
+            ),
+          } satisfies DiskWrite;
         return yield* failure("unwritable", "The design could not be written");
       }
       for (const { file, bytes } of edits)

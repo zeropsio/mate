@@ -51,7 +51,7 @@ const run = <A, E>(
   effect: Effect.Effect<A, E, FileSystem.FileSystem | Path.Path | AssetSigningKey | Scope.Scope>,
 ) => effect.pipe(Effect.scoped, Effect.provide(Layer.merge(NodeServices.layer, signingKey)));
 
-// witness: apps/server/src/zerops/design/designDisk.ts | const stale = planned.some( → const stale = planned.every(
+// witness: apps/server/src/zerops/design/designDisk.ts | Option.isSome(now) && revisionOf(now.value) === edit.base; → Option.isSome(now);
 it.effect(
   "DG-CONFLICT: A write whose base for one file is no longer the file's revision answers conflict with the files as they stand and writes none of its edits; breaks: a canvas edit made on an old copy overwrites what an agent wrote meanwhile",
   () =>
@@ -91,6 +91,41 @@ it.effect(
         assert.strictEqual(yield* fs.readFileString(`${root}/design/demo/home.html`), SCREEN);
       }),
     ),
+);
+
+// witness: apps/server/src/zerops/design/designDisk.ts |         const stands = now._tag === "Success" && standsOn(step.edit, now.success); →         const stands = now._tag === "Success";
+it.effect(
+  "DG-NOOVERWRITE: A write of a design's file that somebody else writes between its look and its place never goes over theirs: theirs stands and the write is refused as a conflict; breaks: an agent's box written while Ana's step is put down is gone at HQ, at both Mates and on the canvas",
+  () =>
+    Effect.gen(function* () {
+      const real = yield* FileSystem.FileSystem;
+      const theirs = "<title>Theirs</title>";
+      // Somebody writes the page just after the write looked at it and staged its own.
+      const racing = FileSystem.FileSystem.of({
+        ...real,
+        writeFile: (file, data, options) =>
+          Effect.tap(real.writeFile(file, data, options), () =>
+            file.endsWith(".home.html.mate-write")
+              ? real.writeFileString(file.replace(".home.html.mate-write", "home.html"), theirs)
+              : Effect.void,
+          ),
+      });
+      const { fs, root, designs } = yield* workspace({ "home.html": SCREEN }).pipe(
+        Effect.provideService(FileSystem.FileSystem, racing),
+      );
+      yield* Effect.result(
+        designs.write(
+          {
+            path: "design/demo",
+            edits: [
+              { file: "home.html", base: revisionOf(encode(SCREEN)), text: "<title>Mine</title>" },
+            ],
+          },
+          null,
+        ),
+      );
+      assert.strictEqual(yield* fs.readFileString(`${root}/design/demo/home.html`), theirs);
+    }).pipe(run),
 );
 
 // witness: apps/server/src/zerops/design/designDisk.ts | for (const back of done.toReversed()) { → for (const back of done.slice(0, 0)) {
