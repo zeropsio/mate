@@ -46,6 +46,7 @@ import {
   askJson,
   ComputerAnswer,
   filesOnly,
+  endKeysOf,
   forgetComputer,
   openCurrentLink,
   packedDigest,
@@ -83,7 +84,7 @@ export interface ComputerLink {
 
 export interface ZeropsComputersOptions {
   readonly connect: ZeropsComputerConnect;
-  readonly entry: Pick<ZeropsComputerEntry["Service"], "shown" | "changes" | "refuse">;
+  readonly entry: Pick<ZeropsComputerEntry["Service"], "shown" | "changes" | "letIn" | "refuse">;
   readonly readKept: Effect.Effect<KeptComputers>;
   /** Notes the key a computer offers, before a press can let it in: Forget then takes it off Zerops. */
   readonly noteKey: (id: string, key: string) => Effect.Effect<void>;
@@ -403,11 +404,13 @@ export const make = (options: ZeropsComputersOptions) =>
           const app = heard.get(computer)?.app;
           const frame = frames.get(computer);
           const seen = app === undefined || frame === undefined ? undefined : { app, frame };
-          // One that only asks is none of those kept.
+          // A key, not one of those kept.
           const acted: Effect.Effect<ZeropsComputerActed> =
-            act.kind === "refuse"
-              ? options.entry.refuse(computer)
-              : options.act(computer, act, seen);
+            act.kind === "let-in"
+              ? options.entry.letIn(computer)
+              : act.kind === "refuse"
+                ? options.entry.refuse(computer)
+                : options.act(computer, act, seen);
           const before = stops.get(computer) ?? 0;
           if (act.kind === "stop-all" || act.kind === "files-only") stops.set(computer, before + 1);
           // Only what the person does in the app waits: a Stop never does, behind anything.
@@ -473,6 +476,7 @@ const FILES_ONLY_UNSAVED =
 const GO_ON_UNKNOWN = "The computer did not answer. Try again.";
 /** Under a computer that is to get a way of its own. */
 const MOVE_UNKNOWN = "The computer did not answer, so nothing changed. Try again.";
+const MOVE_UNREAD = "Zerops did not say whether this computer is let in. Try again.";
 const MOVE_NOT_IN = "Zerops has not let this computer in yet, so nothing changed. Try again.";
 const NO_ANSWER: Pressed = {
   refused: "The computer did not answer. Look at the window before you try again.",
@@ -579,8 +583,8 @@ export const layer = Layer.effect(
     const noteKey = (id: string, key: string) =>
       Effect.sync(() => {
         const record = readComputerRecords(paths).computers.find((one) => one.id === id);
-        if (record !== undefined && record.key !== key) {
-          writeComputerRecord(paths, { ...record, key });
+        if (record !== undefined && record.key !== key && record.offers !== key) {
+          writeComputerRecord(paths, { ...record, offers: key });
         }
       });
     return yield* make({
@@ -622,9 +626,15 @@ export const layer = Layer.effect(
           Effect.suspend((): Effect.Effect<ZeropsComputerActed> => {
             switch (act.kind) {
               case "forget":
-                return Effect.asVoid(Effect.promise(() => forgetComputer(paths, id)));
+                return Effect.asVoid(
+                  Effect.promise(() => {
+                    endKeysOf(paths, id);
+                    return forgetComputer(paths, id);
+                  }),
+                );
+              case "let-in":
               case "refuse":
-                // One that only asks is none of those kept: `make` answered it.
+                // Of a key: `make` answered it.
                 return Effect.void;
               case "move":
                 return Effect.gen(function* () {
@@ -635,7 +645,8 @@ export const layer = Layer.effect(
                   const waiting = read.answer.entry;
                   if (!waiting?.waiting) return undefined;
                   const way = yield* entry.wayOf(waiting.key);
-                  if (way === undefined || way === "unreadable") return { refused: MOVE_NOT_IN };
+                  if (way === "unreadable") return { refused: MOVE_UNREAD };
+                  if (way === undefined) return { refused: MOVE_NOT_IN };
                   yield* noteKey(id, waiting.key);
                   const moved = yield* once(id, (session) =>
                     askJson<Pressed>(session, "PUT", "/way", {

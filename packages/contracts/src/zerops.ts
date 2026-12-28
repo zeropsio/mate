@@ -1328,7 +1328,8 @@ const ComputerPressedOn = Schema.optionalKey(
  * the Stop the person saw. `files-only` ends everything and leaves the Mate only its folder there;
  * more is allowed again only at the computer. `apps` asks on the computer to let the Mate see and use apps (or takes that
  * back), `move` puts it on a way of its own, whose key the person has let in; `forget` ends the
- * connection from both sides. `refuse` turns away one that asks: `computer` is then its key.
+ * connection from both sides. `let-in` and `refuse` are of a key, which `computer` then is: the person
+ * lets it in, before Zerops gets it, or turns it away, also after they let it in.
  */
 export const ZeropsComputerAct = Schema.Union([
   Schema.Struct({
@@ -1353,6 +1354,7 @@ export const ZeropsComputerAct = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("go-on"), stopped: Schema.Number }),
   Schema.Struct({ kind: Schema.Literal("files-only") }),
   Schema.Struct({ kind: Schema.Literal("move") }),
+  Schema.Struct({ kind: Schema.Literal("let-in") }),
   Schema.Struct({ kind: Schema.Literal("refuse") }),
   Schema.Struct({ kind: Schema.Literal("forget") }),
 ]);

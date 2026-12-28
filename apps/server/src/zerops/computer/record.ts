@@ -26,6 +26,8 @@ export const ComputerRecord = Schema.Struct({
   person: Schema.optionalKey(Schema.NullOr(Schema.String)),
   /** The public half of the key it enters the project with; absent on one that comes over a VPN. */
   key: Schema.optionalKey(Schema.String),
+  /** The one it could enter with instead, once its person presses Switch: it does not come by it yet. */
+  offers: Schema.optionalKey(Schema.String),
 });
 export type ComputerRecord = typeof ComputerRecord.Type;
 
@@ -60,7 +62,7 @@ export const computerPaths = (baseDir: string) => {
     copies: (id: string) => `${dir}/copies/${id}`,
     /** There once its connection was ended here: a missing record alone never sends a computer away. */
     ended: (id: string) => `${dir}/${id}.ended`,
-    /** The keys of computers forgotten here, each until Zerops no longer has it and after. */
+    /** What the person decided about each computer's key: let in, or taken back (`entry.ts`). */
     keys: `${dir}/keys`,
   };
 };

@@ -243,7 +243,7 @@ it.effect(
         takeHeard: Ref.getAndSet(heard, {}),
         computers: {
           kept: Ref.get(kept),
-          leave: (id) =>
+          leave: ({ id }) =>
             Effect.flatMap(Ref.get(stuck), (full) =>
               full
                 ? Effect.die("the disk is full")

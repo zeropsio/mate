@@ -1,23 +1,25 @@
 // @effect-diagnostics nodeBuiltinImport:off globalDate:off
 /**
  * How a computer is let into the project's private network with a key of its own. Its program makes
- * the key and asks the Mate with the word from the line the person pasted; the person lets the public
- * half in at Zerops, from the page; and Zerops' own list of keys, never the Mate's memory, says that it
- * happened. A key of a computer that was forgotten is kept here until Zerops no longer has it.
+ * the key and asks the Mate with the word from the line the person pasted. What the person decided about
+ * the key is kept in one file of this Mate, from before Zerops gets it; whether Zerops has it, only
+ * Zerops' own list says. It is in when both say so.
  *
  * @module computer/entry
  */
 import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
 
-import type { ZeropsComputerAsk, ZeropsComputerSystem } from "@t3tools/contracts";
+import { type ZeropsComputerAsk, ZeropsComputerSystem } from "@t3tools/contracts";
 import { isComputerKey } from "@t3tools/shared/computerKey";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 
 import type { ComputerPaths } from "./record.ts";
 
 /** How long a line shows one word, and how long a word opens anything. */
 const SHOWN_MS = 15 * 60_000;
-const TAKEN_MS = 30 * 60_000;
+export const TAKEN_MS = 30 * 60_000;
 const NAME_MAX = 60;
 
 /** What a computer sends: `word` from the line, none from one that only asks whether it was forgotten. */
@@ -34,7 +36,7 @@ export type Answer =
   | { readonly answer: "unknown" }
   /** Another computer asked with this word already. */
   | { readonly answer: "used" }
-  /** This key was forgotten here. */
+  /** This key was taken back here. */
   | { readonly answer: "forgotten" }
   | { readonly answer: "way"; readonly way: Way };
 
@@ -65,17 +67,17 @@ interface Word {
   readonly word: string;
   readonly madeAt: number;
   /** The one computer it is good for. */
-  ask?: ZeropsComputerAsk & { stands: "waits" | "refused" | "in" };
+  ask?: ZeropsComputerAsk;
 }
 
-/** The words the lines carry and who asked with them; gone with the process, and then the line is copied again. */
+/**
+ * The words the lines carry and who asked with them; gone with the process, and then the line is copied
+ * again. What the person decided about one is never here.
+ */
 export const makeAsks = (now: () => number = Date.now) => {
   let words: Word[] = [];
   const fresh = () => {
-    words = words.filter(
-      // One let in stands until it came or was taken back: its key is in Zerops, however old its line.
-      ({ madeAt, ask }) => ask?.stands === "in" || now() - madeAt < TAKEN_MS,
-    );
+    words = words.filter(({ madeAt }) => now() - madeAt < TAKEN_MS);
   };
   return {
     /** The word for a line shown now. */
@@ -97,29 +99,16 @@ export const makeAsks = (now: () => number = Date.now) => {
       if (found.ask === undefined) {
         // Its line pasted twice: it asks once.
         words = words.filter((one) => one.ask?.key !== key);
-        found.ask = { key, name, system, stands: "waits" };
+        found.ask = { key, name, system };
       }
       return found.ask.key === key ? "waits" : "used";
     },
-    /** How the one with this key stands now, and whether there is one. */
-    stands: (key: string, stands: "refused" | "in"): boolean => {
-      const asked = words.flatMap(({ ask }) => (ask?.key === key ? [ask] : []));
-      for (const ask of asked) ask.stands = stands;
-      return asked.length > 0;
-    },
-    /** Whether it was turned away on this very line; on a later one it comes as new. */
-    refused: ({ key, word }: Asking): boolean =>
-      words.some(
-        (one) => one.word === word && one.ask?.key === key && one.ask.stands === "refused",
-      ),
-    /** Those the person has yet to decide about, and those they let in. */
-    shown: (): ReadonlyArray<ZeropsComputerAsk> => {
+    /** Whether this key asked on this very line. */
+    askedOn: ({ key, word }: Asking): boolean =>
+      words.some((one) => one.word === word && one.ask?.key === key),
+    asking: (): ReadonlyArray<ZeropsComputerAsk> => {
       fresh();
-      return words.flatMap(({ ask }) => {
-        if (ask === undefined || ask.stands === "refused") return [];
-        const { stands, ...asked } = ask;
-        return [stands === "in" ? { ...asked, in: true as const } : asked];
-      });
+      return words.flatMap(({ ask }) => ask ?? []);
     },
   };
 };
@@ -141,40 +130,77 @@ export const wayIn = (body: unknown, key: string): Way | "unreadable" | undefine
   return { project: body["project"], peer: { publicKey, ipv4, ipv6 } };
 };
 
-/** A key as a file's name. */
+/** The person let a computer in with this key. */
+const LetIn = Schema.Struct({
+  name: Schema.String,
+  system: ZeropsComputerSystem,
+  /** Whose computer it is, as in its record: the Mate's owner at the press, `null` where HQ named none. */
+  person: Schema.NullOr(Schema.String),
+  at: Schema.Number,
+});
+export type LetIn = typeof LetIn.Type;
+const decodeLetIn = Schema.decodeUnknownOption(Schema.fromJsonString(LetIn));
+
+/**
+ * What the person last decided about a key: let in; `"ended"`, and then Zerops is to have it no more; or
+ * nothing. `"unreadable"` is a file that cannot be opened just now: neither a yes nor an end.
+ */
+export type Decided = LetIn | "ended" | "unreadable" | undefined;
+
 const nameOfKey = (key: string) => Buffer.from(key, "base64").toString("base64url");
-const LEFT = "left";
+const fileOf = (paths: ComputerPaths, key: string) => `${paths.keys}/${nameOfKey(key)}`;
 
-/** Whether this key was forgotten here. */
-export const keyForgotten = (paths: ComputerPaths, key: string): boolean =>
-  NodeFS.existsSync(`${paths.keys}/${nameOfKey(key)}`);
-
-/** Writes down that this key is to leave Zerops: whoever forgets a computer does no more than this. */
-export const forgetKey = (paths: ComputerPaths, key: string) => {
-  NodeFS.mkdirSync(paths.keys, { recursive: true, mode: 0o700 });
-  const file = `${paths.keys}/${nameOfKey(key)}`;
-  if (!NodeFS.existsSync(file)) NodeFS.writeFileSync(file, "", { mode: 0o600 });
+export const decidedOn = (paths: ComputerPaths, key: string): Decided => {
+  let text: string;
+  try {
+    text = NodeFS.readFileSync(fileOf(paths, key), "utf8");
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "ENOENT" ? undefined : "unreadable";
+  }
+  // Cut short or garbled, it is no yes.
+  return Option.getOrElse(decodeLetIn(text), () => "ended" as const);
 };
 
-/** The keys that are to leave Zerops and have not yet. */
-export const keysToRemove = (paths: ComputerPaths): ReadonlyArray<string> => {
+export const isLetIn = (decided: Decided): decided is LetIn => typeof decided === "object";
+
+/** Every key somebody decided about here. */
+export const decidedKeys = (
+  paths: ComputerPaths,
+): ReadonlyArray<{ readonly key: string; readonly decided: Decided }> => {
   let names: ReadonlyArray<string>;
   try {
     names = NodeFS.readdirSync(paths.keys);
-  } catch {
-    return [];
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
+    throw error;
   }
   return names.flatMap((name) => {
     const key = Buffer.from(name, "base64url").toString("base64");
-    if (!isComputerKey(key)) return [];
-    try {
-      return NodeFS.readFileSync(`${paths.keys}/${name}`, "utf8") === LEFT ? [] : [key];
-    } catch {
-      return [];
-    }
+    return isComputerKey(key) && nameOfKey(key) === name
+      ? [{ key, decided: decidedOn(paths, key) }]
+      : [];
   });
 };
 
-/** Zerops no longer has this key. It stays known as forgotten, for its computer that was away then. */
-export const keyRemoved = (paths: ComputerPaths, key: string) =>
-  NodeFS.writeFileSync(`${paths.keys}/${nameOfKey(key)}`, LEFT, { mode: 0o600 });
+/** The person lets this key in: the last word on it, whatever was decided before. */
+export const letKeyIn = (paths: ComputerPaths, key: string, yes: LetIn) => {
+  NodeFS.mkdirSync(paths.keys, { recursive: true, mode: 0o700 });
+  const file = fileOf(paths, key);
+  NodeFS.writeFileSync(`${file}.new`, JSON.stringify(yes), { mode: 0o600 });
+  NodeFS.renameSync(`${file}.new`, file);
+};
+
+/**
+ * This key is let in no more and is to leave Zerops, which the server sees to for as long as the file is
+ * here. Emptied in place, so that a full disk never keeps a yes.
+ */
+export const endKey = (paths: ComputerPaths, key: string) => {
+  NodeFS.mkdirSync(paths.keys, { recursive: true, mode: 0o700 });
+  NodeFS.writeFileSync(fileOf(paths, key), "", { mode: 0o600 });
+};
+
+/** Ends `person`'s yes to this key; who owns the Mate now may have given their own meanwhile. */
+export const endYesOf = (paths: ComputerPaths, key: string, person: string | null | undefined) => {
+  const decided = decidedOn(paths, key);
+  if (isLetIn(decided) && decided.person === person) endKey(paths, key);
+};

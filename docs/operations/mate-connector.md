@@ -41,6 +41,12 @@ because a Mate's container cannot build it.
   shows who asks, with the same code, and the press adds the key to the project from the person's own session, which
   Zerops takes only after they confirmed it is them. The words lie in the Mate's memory: after its restart the page has
   a new line. An address stays the same for as long as the key is listed.
+- **What the person decided about a key is one file** (`computers/keys/`, `computer/entry.ts`): let in, by whom, or taken
+  back. The Mate writes it before Zerops gets the key, and only Zerops' list says whether the key is there; a computer is
+  in when both say so. Not mine, Remove, Forget and a hand-over all end the key there, and the Mate takes it off Zerops
+  for as long as the file says so. **A Mate in a new container has lost these files**, as it has its computers: they are
+  turned away until their line is pasted again, and a key taken back moments before, while Zerops did not answer, stays
+  in the project's VPN until somebody removes it in Zerops.
 - **A computer connected over the computer's VPN stays on it** until its person presses Switch in the page. It takes the new
   way only once that reached the Mate, so a failed switch leaves the connection as it was.
 - **The connector is published as one version**: the program and its tunnel for each kind of computer

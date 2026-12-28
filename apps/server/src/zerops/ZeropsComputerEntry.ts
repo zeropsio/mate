@@ -2,14 +2,18 @@
 /**
  * Lets the person's computers into the project's private network, each with a key of its own
  * (`computer/entry.ts`): the words their lines carry, who asks, the way in once Zerops lists the key,
- * and the keys of forgotten computers taken off Zerops. Only a person's own session can add a key
+ * and the keys the person took back taken off Zerops. Only a person's own session can add a key
  * there; the Mate's key reads the list and removes.
  *
  * @module ZeropsComputerEntry
  */
 import * as NodeUtil from "node:util";
 
-import type { ZeropsComputersState } from "@t3tools/contracts";
+import type {
+  ZeropsComputerActed,
+  ZeropsComputerAsk,
+  ZeropsComputersState,
+} from "@t3tools/contracts";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -21,14 +25,17 @@ import { HttpClient } from "effect/http";
 
 import { ServerConfig } from "../config.ts";
 import { readComputerRecords } from "./computer/attach.ts";
+import { forgetComputer } from "./computer/client.ts";
 import {
   type Answer,
   type Asking,
-  keyForgotten,
-  keyRemoved,
-  keysToRemove,
-  forgetKey,
+  decidedKeys,
+  decidedOn,
+  endKey,
+  isLetIn,
+  letKeyIn,
   makeAsks,
+  TAKEN_MS,
   type Way,
   wayIn,
 } from "./computer/entry.ts";
@@ -37,17 +44,32 @@ import { watchFolder, type WatchFiles } from "./fileWatch.ts";
 import { readJson, zeropsGet } from "./zeropsApiRead.ts";
 import { zeropsDelete } from "./zeropsApiWrite.ts";
 import { requestWithMateKey, ZeropsMateKey } from "./ZeropsMateKey.ts";
+import { type MateOwner, ZeropsMateOwner } from "./ZeropsMateOwner.ts";
 
 /** Several computers that ask at once are answered from one read of Zerops. */
 const LIST_KEPT_MS = 2_000;
-const REMOVE_AGAIN = "1 minute";
+/** A list that said nothing, or a key that stays there, is looked at again by then. */
+const LOOK_AGAIN = "1 minute";
+/**
+ * When Zerops' list is read after something was decided. Then hourly, for as long as a key was ever
+ * decided about: the browser adds a key by itself, and one that slept before that may do it any time later.
+ */
+const LOOKS = ["5 seconds", "1 minute"] as const;
+const LOOK_LATER = "1 hour";
+
+const NOT_ASKING = "It no longer asks. Paste a new line on that computer.";
+const NO_OWNER_YET = "The Mate doesn't know yet whose it is. Try again in a moment.";
+const NOT_KEPT = "The Mate could not write it down, so nothing changed. Try again.";
 
 export interface EntryOptions {
   readonly paths: ComputerPaths;
   /** Zerops' list of the project's keys, as it answers it; nothing where it did not. */
   readonly list: Effect.Effect<unknown>;
-  /** Whether Zerops has the key no longer. */
-  readonly remove: (key: string) => Effect.Effect<boolean>;
+  /** Asks Zerops to drop the key; whether it is gone, its list says. */
+  readonly remove: (key: string) => Effect.Effect<void>;
+  readonly owner: Effect.Effect<MateOwner>;
+  /** Ends a computer that came with a key taken back. */
+  readonly forget: (id: string) => Effect.Effect<void>;
   readonly watch: WatchFiles;
   readonly now?: () => number;
 }
@@ -60,8 +82,11 @@ export class ZeropsComputerEntry extends Context.Service<
     /** Somebody asks, or no longer does. */
     readonly changes: Stream.Stream<void>;
     readonly answer: (asking: Asking) => Effect.Effect<Answer>;
+    /** The person lets this key in. Only after this the page gives it to Zerops. */
+    readonly letIn: (key: string) => Effect.Effect<ZeropsComputerActed>;
+    /** The person takes a key back, or never let it in. */
     readonly refuse: (key: string) => Effect.Effect<void>;
-    /** The way of a key the person has let in. */
+    /** The way of a key that is in, as Zerops says now. */
     readonly wayOf: (key: string) => Effect.Effect<Way | "unreadable" | undefined>;
   }
 >()("t3/zerops/ZeropsComputerEntry") {}
@@ -69,93 +94,203 @@ export class ZeropsComputerEntry extends Context.Service<
 export const make = (options: EntryOptions) =>
   Effect.gen(function* () {
     const { paths } = options;
-    const asks = makeAsks(options.now);
+    const now = options.now ?? Date.now;
+    const asks = makeAsks(now);
     const changed = yield* PubSub.sliding<void>(1);
     const reading = yield* Semaphore.make(1);
+    /** A yes and a removal never cross: a key let in again is not taken off by an end from before. */
+    const deciding = yield* Semaphore.make(1);
     let listed: { readonly at: number; readonly body: unknown } | undefined;
-    const wayOf = (key: string) =>
-      reading.withPermits(1)(
-        Effect.gen(function* () {
-          const now = yield* Clock.currentTimeMillis;
-          if (listed === undefined || now - listed.at >= LIST_KEPT_MS) {
-            listed = { at: now, body: yield* options.list };
-          }
-          return wayIn(listed.body, key);
+    /** The last list that was one: what the page shows never waits for Zerops. */
+    let lastList: unknown;
+
+    /** For the page: what cannot be read just now is no yes to show. */
+    const decided = () => {
+      try {
+        return decidedKeys(paths);
+      } catch {
+        return [];
+      }
+    };
+    const shown = (): ReadonlyArray<ZeropsComputerAsk> => {
+      const kept = keysKept();
+      const { computers, unreadable } = readComputerRecords(paths);
+      for (const { offers } of computers) if (offers !== undefined) kept.add(offers);
+      const isIn = (key: string) => typeof wayIn(lastList, key) === "object";
+      return [
+        ...asks.asking().filter(({ key }) => {
+          const decided = decidedOn(paths, key);
+          return decided !== "ended" && !(isLetIn(decided) && isIn(key));
         }),
-      );
+        // One let in stands here until it is a computer of this Mate's.
+        ...decided().flatMap(({ key, decided }) =>
+          // A record that cannot be read may be the one of this key.
+          isLetIn(decided) && isIn(key) && !kept.has(key) && !unreadable
+            ? [{ key, name: decided.name, system: decided.system, in: true as const }]
+            : [],
+        ),
+      ];
+    };
+    let said: ReadonlyArray<ZeropsComputerAsk> = [];
+    /** Tells the page where what it shows is another. */
+    const say = Effect.suspend(() => {
+      const next = shown();
+      if (NodeUtil.isDeepStrictEqual(said, next)) return Effect.void;
+      said = next;
+      return Effect.asVoid(PubSub.publish(changed, undefined));
+    });
+
+    const read = (keptMs: number) =>
+      reading
+        .withPermits(1)(
+          Effect.gen(function* () {
+            const at = yield* Clock.currentTimeMillis;
+            if (listed === undefined || at - listed.at >= keptMs) {
+              const body = yield* options.list;
+              listed = { at, body };
+              if (wayIn(body, "") !== "unreadable") lastList = body;
+            }
+            return listed.body;
+          }),
+        )
+        .pipe(Effect.tap(() => say));
+    /** The keys computers of this Mate's came with; the ones they only offer stand in their rows. */
     const keysKept = () =>
       new Set(readComputerRecords(paths).computers.flatMap(({ key }) => key ?? []));
+
     const answer = (asking: Asking): Effect.Effect<Answer> =>
       Effect.gen(function* () {
         const { key } = asking;
-        if (keyForgotten(paths, key)) {
+        const decided = decidedOn(paths, key);
+        if (decided === "ended") {
           // To the line in its terminal it was turned away; to a connector that runs it is over.
-          return { answer: asks.refused(asking) ? "refused" : "forgotten" };
+          return { answer: asks.askedOn(asking) ? "refused" : "forgotten" };
         }
-        const before = asks.shown();
-        const said = asks.ask(asking);
-        // A computer this Mate has may read its way again; a stranger's word costs Zerops no read.
-        const ours = keysKept().has(key);
-        if (said !== "waits" && !ours) return { answer: said };
-        const way = yield* wayOf(key);
-        if (way === undefined || way === "unreadable") {
-          // Only now: one that is in already never stands before the person as one that asks.
-          if (!NodeUtil.isDeepStrictEqual(before, asks.shown())) {
-            yield* PubSub.publish(changed, undefined);
-          }
-          // Zerops said nothing of a computer this Mate has: that is no word against its key.
-          return { answer: ours && way === "unreadable" ? "waits" : said };
+        if (decided === "unreadable") return { answer: "waits" };
+        if (decided === undefined) {
+          // Nobody let it in: Zerops' list is no yes, and a stranger's word costs Zerops no read.
+          const heard = asks.ask(asking);
+          yield* say;
+          return { answer: heard };
         }
-        asks.stands(key, "in");
-        yield* PubSub.publish(changed, undefined);
-        return { answer: "way", way };
+        const way = wayIn(yield* read(LIST_KEPT_MS), key);
+        // Taken back, or let in anew, while Zerops was asked.
+        const since = decidedOn(paths, key);
+        if (since === "ended") return yield* answer(asking);
+        if (way === "unreadable") return { answer: "waits" };
+        if (way !== undefined) return { answer: "way", way };
+        const heard = asks.ask(asking);
+        yield* say;
+        // The page is on its way to Zerops with it.
+        return { answer: isLetIn(since) && now() - since.at < TAKEN_MS ? "waits" : heard };
       });
 
-    /** Takes forgotten computers' keys off Zerops, again until each is gone, also after a restart. */
+    /** One look at Zerops' list; says whether it is worth another one soon. */
+    const look = Effect.gen(function* () {
+      if (decidedKeys(paths).length === 0) return false;
+      let body = yield* read(0);
+      const kept = keysKept();
+      let again = false;
+      for (const { key } of decidedKeys(paths)) {
+        if (wayIn(body, "") === "unreadable") return true;
+        // Read anew: a removal before this one may have taken a while, and the person pressed meanwhile.
+        const decided = decidedOn(paths, key);
+        if (decided === "unreadable") again = true;
+        const listedNow = wayIn(body, key) !== undefined;
+        // A press that never reached Zerops lets nobody in later.
+        if (isLetIn(decided) && !listedNow && !kept.has(key) && now() - decided.at >= TAKEN_MS) {
+          yield* Effect.sync(() => endKey(paths, key));
+        }
+        if (decided !== "ended" || !listedNow) continue;
+        again = true;
+        body = yield* deciding.withPermits(1)(
+          Effect.gen(function* () {
+            if (decidedOn(paths, key) !== "ended") return body;
+            yield* options.remove(key);
+            // The next yes to this key is not to show by the list from before.
+            lastList = undefined;
+            return yield* read(0);
+          }),
+        );
+      }
+      return again;
+    });
     const sweep = Effect.scoped(
       Effect.gen(function* () {
         const changes = yield* options.watch;
+        let looks = 0;
         while (true) {
-          const left = keysToRemove(paths);
-          for (const key of left) {
-            if (yield* options.remove(key)) yield* Effect.sync(() => keyRemoved(paths, key));
+          const again = yield* look;
+          yield* say;
+          if (decidedKeys(paths).length === 0) {
+            yield* changes.next;
+            continue;
           }
-          yield* keysToRemove(paths).length === 0 ? changes.next : Effect.sleep(REMOVE_AGAIN);
+          const wait = again ? LOOK_AGAIN : (LOOKS[looks] ?? LOOK_LATER);
+          const woken = yield* Effect.raceFirst(
+            Effect.as(changes.next, true),
+            Effect.as(Effect.sleep(wait), false),
+          );
+          looks = woken ? 0 : looks + 1;
         }
       }),
     ).pipe(
       Effect.catchCause((why) =>
-        Effect.logWarning("zerops computers: a key's removal failed", why),
+        Effect.logWarning("zerops computers: a look at the project's keys failed", why),
       ),
-      Effect.andThen(Effect.sleep(REMOVE_AGAIN)),
+      Effect.andThen(Effect.sleep(LOOK_AGAIN)),
       Effect.forever,
     );
     yield* Effect.forkScoped(sweep);
 
     return {
-      shown: Effect.sync(() => {
-        const kept = keysKept();
-        return {
-          word: asks.word(),
-          // One let in stands here until it is a computer of this Mate's, or was one.
-          asks: asks
-            .shown()
-            .filter(
-              (ask) => ask.in !== true || !(kept.has(ask.key) || keyForgotten(paths, ask.key)),
-            ),
-        };
-      }),
+      shown: Effect.sync(() => ({ word: asks.word(), asks: shown() })),
       changes: Stream.fromPubSub(changed),
       answer,
-      refuse: (key) =>
-        Effect.andThen(
-          Effect.sync(() => {
-            // It may have been let in before, and the press alone knows: its key leaves Zerops either way.
-            if (asks.stands(key, "refused")) forgetKey(paths, key);
+      letIn: (key) =>
+        deciding.withPermits(1)(
+          Effect.gen(function* () {
+            const owner = yield* options.owner;
+            // Its computer is nobody's then, and no hand-over would ever end it.
+            if (owner === undefined) return { refused: NO_OWNER_YET };
+            const before = decidedOn(paths, key);
+            // One that asks, one that offers it beside its VPN, or a yes given already: never any key.
+            const known =
+              asks.asking().find((ask) => ask.key === key) ??
+              readComputerRecords(paths).computers.find(
+                (one) => one.key === key || one.offers === key,
+              )?.computer ??
+              (isLetIn(before) ? before : undefined);
+            if (known === undefined) return { refused: NOT_ASKING };
+            const { name, system } = known;
+            const kept = yield* Effect.sync(() => {
+              try {
+                letKeyIn(paths, key, { name, system, person: owner, at: now() });
+                return true;
+              } catch {
+                return false;
+              }
+            });
+            yield* say;
+            return kept ? undefined : { refused: NOT_KEPT };
           }),
-          Effect.asVoid(PubSub.publish(changed, undefined)),
         ),
-      wayOf,
+      refuse: (key) =>
+        Effect.gen(function* () {
+          const decided = decidedOn(paths, key);
+          if (decided === undefined && !asks.asking().some((ask) => ask.key === key)) return;
+          yield* Effect.sync(() => endKey(paths, key));
+          yield* say;
+          // It came just as it was taken back.
+          for (const { id, key: with_ } of readComputerRecords(paths).computers) {
+            if (with_ === key) yield* options.forget(id);
+          }
+        }),
+      wayOf: (key) =>
+        Effect.gen(function* () {
+          if (!isLetIn(decidedOn(paths, key))) return undefined;
+          return wayIn(yield* read(0), key);
+        }),
     } satisfies ZeropsComputerEntry["Service"];
   });
 
@@ -169,11 +304,13 @@ export const layer = Layer.effect(
         shown: Effect.undefined,
         changes: Stream.empty,
         answer: () => Effect.succeed<Answer>({ answer: "unknown" }),
+        letIn: () => Effect.undefined,
         refuse: () => Effect.void,
         wayOf: () => Effect.undefined,
       } satisfies ZeropsComputerEntry["Service"];
     }
     const mateKey = yield* ZeropsMateKey;
+    const { owner } = yield* ZeropsMateOwner;
     const http = yield* HttpClient.HttpClient;
     const url = `${zerops.apiBaseUrl}/project/${encodeURIComponent(zerops.projectId)}/vpn`;
     const paths = computerPaths(config.baseDir);
@@ -191,6 +328,8 @@ export const layer = Layer.effect(
     );
     return yield* make({
       paths,
+      owner,
+      forget: (id) => Effect.asVoid(Effect.promise(() => forgetComputer(paths, id))),
       watch: watchFolder(paths.keys),
       list,
       remove: (key) =>
@@ -199,19 +338,10 @@ export const layer = Layer.effect(
           const { response } = yield* requestWithMateKey(mateKey, (token) =>
             zeropsDelete({ url, token, body: { publicKey: key }, op }),
           );
-          if (response?.status !== 200) return false;
+          if (response?.status !== 200) return;
           yield* Effect.logInfo("zerops computers: a forgotten computer's key left Zerops");
-          return true;
         }).pipe(
-          Effect.catch((error) =>
-            Effect.as(Effect.logWarning(`zerops computers: ${error.reason}`), false),
-          ),
-          // Its answer may be lost, or say only that there was no such key: the list decides.
-          Effect.flatMap((gone) =>
-            gone
-              ? Effect.succeed(true)
-              : Effect.map(list, (body) => wayIn(body, key) === undefined),
-          ),
+          Effect.catch((error) => Effect.logWarning(`zerops computers: ${error.reason}`)),
           Effect.provideService(HttpClient.HttpClient, http),
         ),
     });

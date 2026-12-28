@@ -5,15 +5,26 @@ import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 
 import { expect, it } from "@effect/vitest";
+import { ZeropsUserId } from "@t3tools/contracts";
 import { computerKeyWord } from "@t3tools/shared/computerKey";
+import * as Clock from "effect/Clock";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as Queue from "effect/Queue";
 import { TestClock } from "effect/testing";
 
 import { make } from "../ZeropsComputerEntry.ts";
-import { arrived, writeComputerRecord } from "./attach.ts";
-import { endComputer } from "./client.ts";
-import { type Asking, keysToRemove, readAsking } from "./entry.ts";
+import type { MateOwner } from "../ZeropsMateOwner.ts";
+import {
+  arrived,
+  computersOfPeople,
+  leaveWithPerson,
+  readComputerRecords,
+  writeComputerRecord,
+} from "./attach.ts";
+import { endComputer, endKeysOf } from "./client.ts";
+import { type Asking, decidedOn, letKeyIn, readAsking } from "./entry.ts";
 import { type ComputerRecord, computerPaths } from "./record.ts";
 
 const keyOf = (seed: number) => {
@@ -30,172 +41,377 @@ const computer: ComputerRecord["computer"] = {
   apps: "none",
   missing: [],
 };
-const HOUR = 3_600_000;
 
-/** A Mate's entry over a Zerops of the test's own: `keys` is what Zerops lists. */
-const entryOver = (options: { readonly removes?: () => boolean } = {}) =>
+const EVA = ZeropsUserId.make("eva");
+const RECORD: ComputerRecord = { id: "0123456789abcdef", computer, person: EVA, key: MINE };
+
+/** Zerops of the test's own: `keys` is what it lists, and it answers while it is `up`. */
+const zerops = () => {
+  const keys = new Set<string>();
+  const world = { keys, up: true, reads: 0, owner: EVA as MateOwner, silentAfterRemoval: false };
+  return world;
+};
+
+/** A Mate's entry over that Zerops; one more over the same `paths` is the Mate after a restart. */
+const entryOver = (
+  world = zerops(),
+  before?: ReturnType<typeof computerPaths>,
+  removing: Effect.Effect<void> = Effect.void,
+) =>
   Effect.gen(function* () {
     const dir = yield* Effect.acquireRelease(
       Effect.sync(() => NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "entry-"))),
       (made) => Effect.sync(() => NodeFS.rmSync(made, { recursive: true, force: true })),
     );
-    const paths = computerPaths(dir);
+    const paths = before ?? computerPaths(dir);
     NodeFS.mkdirSync(paths.dir, { recursive: true });
-    const keys = new Set<string>();
+    const { keys } = world;
     const changes = yield* Queue.unbounded<void>();
-    let now = 0;
-    let reads = 0;
+    // The one clock of all, a machine's own time of day behind it.
+    const clock = yield* Clock.Clock;
     const service = yield* make({
       paths,
-      now: () => now,
+      now: () => clock.currentTimeMillisUnsafe(),
+      owner: Effect.sync(() => world.owner),
       list: Effect.sync(() => {
-        reads += 1;
+        world.reads += 1;
+        if (!world.up) return undefined;
         return {
           project: { publicKey: keyOf(9) },
           peers: [...keys].map((publicKey) => ({ publicKey, ipv4: {}, setup: "a whole config" })),
         };
       }),
       remove: (key) =>
-        Effect.sync(() => {
-          if (options.removes?.() === false) return false;
-          keys.delete(key);
-          return true;
-        }),
+        Effect.andThen(
+          removing,
+          Effect.sync(() => {
+            if (world.up && keys.delete(key) && world.silentAfterRemoval) world.up = false;
+          }),
+        ),
+      forget: (id) => Effect.sync(() => endComputer(paths, id)),
       watch: Effect.succeed({ next: Queue.take(changes) }),
     });
     const word = Effect.map(service.shown, (shown) => shown?.word);
     const ask = (key: string, said: string | undefined, name = "Studio") =>
       service.answer({ key, word: said, name, system: "linux" });
+    const changed = Queue.offer(changes, undefined);
+    /** The page's press: the Mate hears it, then Zerops gets the key. */
+    const press = (key: string) =>
+      Effect.gen(function* () {
+        const said = yield* service.letIn(key);
+        if (said?.refused === undefined) keys.add(key);
+        yield* changed;
+        return said;
+      });
+    yield* Effect.yieldNow;
     return {
       service,
       paths,
       keys,
       word,
       ask,
-      changed: Queue.offer(changes, undefined),
-      later: (ms: number) => {
-        now += ms;
-      },
-      reads: () => reads,
+      press,
+      changed,
+      asks: Effect.map(service.shown, (now) => now?.asks),
     };
   });
 
+const ASKS = { key: MINE, name: "Studio", system: "linux" } as const;
+const COMING = { ...ASKS, in: true } as const;
+const WAY = {
+  answer: "way",
+  way: { project: { publicKey: keyOf(9) }, peer: { publicKey: MINE, ipv4: {} } },
+} as const;
+
 // witness: apps/server/src/zerops/computer/entry.ts | return found.ask.key === key ? "waits" : "used"; → found.ask.key = key; return "waits";
 it.effect(
-  "YC-ONEKEY: A line lets in the one computer that asked with it first, and only once Zerops lists its key; breaks: whoever saw the line asks in place of the person's computer after they compared the words",
+  "YC-ONEKEY: A line lets in the one computer that asked with it first, once the person let it in and Zerops lists its key; breaks: whoever saw the line asks in place of the person's computer after they compared the words",
   () =>
     Effect.gen(function* () {
-      const { service, keys, word, ask } = yield* entryOver();
+      const { word, ask, asks, press } = yield* entryOver();
       const line = yield* word;
       expect(yield* ask(MINE, line)).toEqual({ answer: "waits" });
       expect(yield* ask(THEIRS, line, "Studio")).toEqual({ answer: "used" });
-      expect((yield* service.shown)?.asks).toEqual([
-        { key: MINE, name: "Studio", system: "linux" },
-      ]);
+      expect(yield* asks).toEqual([ASKS]);
       // The line shown from now on is for another computer.
       expect(yield* word).not.toBe(line);
-      keys.add(MINE);
+      yield* press(MINE);
       yield* TestClock.adjust("5 seconds");
-      const let_ = yield* ask(MINE, line);
-      expect(let_).toEqual({
-        answer: "way",
-        way: { project: { publicKey: keyOf(9) }, peer: { publicKey: MINE, ipv4: {} } },
-      });
+      expect(yield* ask(MINE, line)).toEqual(WAY);
       // Let in, and not here yet.
-      expect((yield* service.shown)?.asks).toEqual([
-        { key: MINE, name: "Studio", system: "linux", in: true },
-      ]);
+      expect(yield* asks).toEqual([COMING]);
     }),
 );
 
-// witness: apps/server/src/zerops/computer/entry.ts | ({ madeAt, ask }) => ask?.stands === "in" || now() - madeAt < TAKEN_MS, → () => true,
+// witness: apps/server/src/zerops/computer/entry.ts | words = words.filter(({ madeAt }) => now() - madeAt < TAKEN_MS); → void words;
 it.effect(
   "YC-SHORTLIFE: A line from an hour ago lets nobody ask, and the page has shown a new one since; breaks: a line left in a chat puts a stranger before the person months later",
   () =>
     Effect.gen(function* () {
-      const { service, word, ask, later, reads } = yield* entryOver();
+      const world = zerops();
+      const { asks, word, ask } = yield* entryOver(world);
       const line = yield* word;
-      later(HOUR);
+      yield* TestClock.adjust("1 hour");
       expect(yield* word).not.toBe(line);
       expect(yield* ask(MINE, line)).toEqual({ answer: "unknown" });
       expect(yield* ask(MINE, undefined)).toEqual({ answer: "unknown" });
-      expect((yield* service.shown)?.asks).toEqual([]);
+      expect(yield* asks).toEqual([]);
       // Nor does a stranger's word cost Zerops anything.
-      expect(reads()).toBe(0);
+      expect(world.reads).toBe(0);
     }),
 );
 
-// witness: apps/server/src/zerops/ZeropsComputerEntry.ts | asks.refused(asking) ? "refused" : "forgotten" → "forgotten"
+// witness: apps/server/src/zerops/ZeropsComputerEntry.ts | asks.askedOn(asking) ? "refused" : "forgotten" → "forgotten"
 it.effect(
   "YC-NOTMINE: One the person turned away is told so and asks no more; breaks: it stands before them again until they press the wrong button",
   () =>
     Effect.gen(function* () {
-      const { service, word, ask } = yield* entryOver();
+      const { service, word, ask, asks } = yield* entryOver();
       const line = yield* word;
       yield* ask(MINE, line);
       yield* service.refuse(MINE);
       expect(yield* ask(MINE, line)).toEqual({ answer: "refused" });
-      expect((yield* service.shown)?.asks).toEqual([]);
+      expect(yield* asks).toEqual([]);
       // A new line is a new try, with a new key.
       expect(yield* ask(MINE, yield* word)).toEqual({ answer: "forgotten" });
     }),
 );
 
-// witness: apps/server/src/zerops/ZeropsComputerEntry.ts | if (asks.stands(key, "refused")) forgetKey(paths, key); → asks.stands(key, "refused");
+// witness: apps/server/src/zerops/ZeropsComputerEntry.ts | if (decided === undefined) { → if (decided === undefined && wayIn(yield* read(0), key) === undefined) {
 it.effect(
-  "YC-COMING: One let in that never came stays before the person, however long, and Remove takes its key off Zerops; breaks: its window was closed right after the press, and its key into the project stays where nobody sees it",
+  "YC-ONLYYES: Zerops listing a key lets nobody in and no press on a key that never asked does; a press the Mate did not keep is no yes; breaks: a key somebody added to the project by other means gets a Mate's computer in",
   () =>
     Effect.gen(function* () {
-      const { service, paths, keys, word, ask, later, changed } = yield* entryOver();
-      const shown = Effect.map(service.shown, (now) => now?.asks);
-      const line = yield* word;
-      yield* ask(MINE, line);
+      const world = zerops();
+      const { service, paths, keys, word, ask, asks } = yield* entryOver(world);
       keys.add(MINE);
-      yield* TestClock.adjust("5 seconds");
-      yield* ask(MINE, line);
-      const coming = { key: MINE, name: "Studio", system: "linux", in: true };
-      later(HOUR);
-      expect(yield* shown).toEqual([coming]);
-      // Here, it stands among the Mate's computers alone.
-      const record = { id: "0123456789abcdef", computer, key: MINE };
-      writeComputerRecord(paths, record);
-      expect(yield* shown).toEqual([]);
-      NodeFS.rmSync(paths.record(record.id));
-      expect(yield* shown).toEqual([coming]);
-      yield* service.refuse(MINE);
-      expect(yield* shown).toEqual([]);
-      yield* changed;
-      yield* TestClock.adjust("1 second");
-      expect(keys.has(MINE)).toBe(false);
-      // Its connector, if it runs, learns that it is over.
-      expect(yield* ask(MINE, undefined)).toEqual({ answer: "forgotten" });
-      // A press names one that asks, never any key.
+      expect(yield* ask(MINE, undefined)).toEqual({ answer: "unknown" });
+      const line = yield* word;
+      expect(yield* ask(MINE, line)).toEqual({ answer: "waits" });
+      expect(yield* service.wayOf(MINE)).toBe(undefined);
+      expect(yield* service.letIn(THEIRS)).toMatchObject({ refused: expect.any(String) });
       yield* service.refuse(THEIRS);
-      expect(yield* ask(THEIRS, undefined)).toEqual({ answer: "unknown" });
+      expect(decidedOn(paths, THEIRS)).toBe(undefined);
+      // Nobody's yet: no hand-over would ever end what is let in now.
+      world.owner = undefined;
+      expect(yield* service.letIn(MINE)).toMatchObject({ refused: expect.any(String) });
+      world.owner = EVA;
+      // Where it cannot be written, it did not happen.
+      NodeFS.writeFileSync(paths.keys, "");
+      expect(yield* service.letIn(MINE)).toMatchObject({ refused: expect.any(String) });
+      NodeFS.rmSync(paths.keys);
+      expect(yield* asks).toEqual([ASKS]);
     }),
 );
 
-// witness: apps/server/src/zerops/computer/client.ts | if (key !== undefined) forgetKey(paths, key); → if (key === "") forgetKey(paths, key);
+// witness: apps/server/src/zerops/ZeropsComputerEntry.ts | return decided !== "ended" && !(isLetIn(decided) && isIn(key)); → return decided === undefined;
+it.effect(
+  "YC-HALFWAY: One let in whose key never reached Zerops still asks, is let in by pressing again, and after half an hour its yes is over; breaks: a press Zerops did not take shows it as let in, or opens the project a week later",
+  () =>
+    Effect.gen(function* () {
+      const { service, paths, keys, word, ask, asks, press, changed } = yield* entryOver();
+      const line = yield* word;
+      yield* ask(MINE, line);
+      expect(yield* service.letIn(MINE)).toBe(undefined);
+      yield* changed;
+      yield* TestClock.adjust("10 seconds");
+      expect(yield* asks).toEqual([ASKS]);
+      expect(yield* ask(MINE, line)).toEqual({ answer: "waits" });
+      expect(yield* service.wayOf(MINE)).toBe(undefined);
+      yield* press(MINE);
+      expect(yield* service.wayOf(MINE)).toEqual(WAY.way);
+      keys.clear();
+      yield* TestClock.adjust("3 hours");
+      expect(decidedOn(paths, MINE)).toBe("ended");
+      expect(yield* asks).toEqual([]);
+      // The browser slept with the key in its hand.
+      keys.add(MINE);
+      yield* TestClock.adjust("1 hour");
+      expect(keys.has(MINE)).toBe(false);
+    }),
+);
+
+// witness: apps/server/src/zerops/ZeropsComputerEntry.ts | isLetIn(decided) && isIn(key) && !kept.has(key) → isLetIn(decided) && isIn(key) && asks.asking().some((ask) => ask.key === key)
+it.effect(
+  "YC-COMING: One let in that never came stays before the person, however long and over a restart of the Mate, and Remove takes its key off Zerops; breaks: its window was closed right after the press, and its key into the project stays where nobody sees it",
+  () =>
+    Effect.gen(function* () {
+      const world = zerops();
+      const first = yield* entryOver(world);
+      yield* first.ask(MINE, yield* first.word);
+      // Its window is closed now: it never asks again.
+      yield* first.press(MINE);
+      yield* TestClock.adjust("5 seconds");
+      expect(yield* first.asks).toEqual([COMING]);
+      yield* TestClock.adjust("3 hours");
+      const { service, paths, keys, ask, asks, changed } = yield* entryOver(world, first.paths);
+      expect(yield* asks).toEqual([COMING]);
+      // Its line's word went with the old process, not its yes.
+      expect(yield* ask(MINE, "w".repeat(22))).toEqual(WAY);
+      // Here, it stands among the Mate's computers alone.
+      writeComputerRecord(paths, RECORD);
+      expect(yield* asks).toEqual([]);
+      NodeFS.rmSync(paths.record(RECORD.id));
+      expect(yield* asks).toEqual([COMING]);
+      // It came just as Remove was pressed.
+      writeComputerRecord(paths, RECORD);
+      yield* service.refuse(MINE);
+      expect(readComputerRecords(paths).computers).toEqual([]);
+      yield* changed;
+      yield* TestClock.adjust("1 second");
+      expect(keys.has(MINE)).toBe(false);
+      expect(yield* asks).toEqual([]);
+      // Its connector, if it runs, learns that it is over.
+      expect(yield* ask(MINE, undefined)).toEqual({ answer: "forgotten" });
+    }),
+);
+
+// witness: apps/server/src/zerops/ZeropsComputerEntry.ts | decidedOn(paths, key) !== "ended" → decided !== "ended"
+it.effect(
+  "YC-LASTWORD: What the person pressed last about a key holds: let in after Not mine it comes in, also while Zerops is taking the key off, and turned away before Zerops has it, it leaves when it gets there; breaks: Switch on a computer turned away once never works again, or a key taken back stays in",
+  () =>
+    Effect.gen(function* () {
+      const world = zerops();
+      const taking = yield* Deferred.make<void>();
+      const { service, paths, keys, ask, press, changed } = yield* entryOver(
+        world,
+        undefined,
+        Deferred.await(taking),
+      );
+      // Over a VPN they offer their keys: the page can let them in, and they ask with no word.
+      const { key: _, ...overVpn } = RECORD;
+      writeComputerRecord(paths, { ...overVpn, offers: MINE });
+      writeComputerRecord(paths, { ...overVpn, id: "fedcba9876543210", offers: THEIRS });
+      yield* press(MINE);
+      yield* press(THEIRS);
+      yield* TestClock.adjust("5 seconds");
+      yield* service.refuse(MINE);
+      yield* service.refuse(THEIRS);
+      // Not mine is about the key alone: it goes on over its VPN, and Switch stands there still.
+      expect(readComputerRecords(paths).computers).toHaveLength(2);
+      yield* changed;
+      yield* TestClock.adjust("1 second");
+      // One removal is on its way to Zerops and the other is next: a yes waits for the first alone.
+      const again = [yield* Effect.forkChild(press(MINE)), yield* Effect.forkChild(press(THEIRS))];
+      yield* TestClock.adjust("1 second");
+      expect([decidedOn(paths, MINE), decidedOn(paths, THEIRS)]).toEqual(["ended", "ended"]);
+      yield* Deferred.succeed(taking, undefined);
+      for (const one of again) yield* Fiber.join(one);
+      yield* TestClock.adjust("2 minutes");
+      expect([keys.has(MINE), keys.has(THEIRS)]).toEqual([true, true]);
+      expect(yield* ask(MINE, undefined)).toEqual(WAY);
+      // In another window, between the Mate's answer and Zerops.
+      keys.delete(MINE);
+      yield* service.letIn(MINE);
+      yield* service.refuse(MINE);
+      yield* changed;
+      yield* TestClock.adjust("2 seconds");
+      keys.add(MINE);
+      yield* TestClock.adjust("5 seconds");
+      expect(keys.has(MINE)).toBe(false);
+    }),
+);
+
+// witness: apps/server/src/zerops/ZeropsComputerEntry.ts | lastList = undefined; → void lastList;
+it.effect(
+  "YC-NOTYETBACK: One let in again after its key was taken off Zerops is not shown as let in before Zerops has the key once more; breaks: the page says a computer is in while the press on it failed",
+  () =>
+    Effect.gen(function* () {
+      const world = zerops();
+      const { service, keys, word, ask, asks, press, changed } = yield* entryOver(world);
+      world.silentAfterRemoval = true;
+      yield* ask(MINE, yield* word);
+      yield* press(MINE);
+      yield* TestClock.adjust("5 seconds");
+      expect(yield* asks).toEqual([COMING]);
+      yield* service.refuse(MINE);
+      yield* changed;
+      yield* TestClock.adjust("1 second");
+      expect(keys.has(MINE)).toBe(false);
+      yield* service.letIn(MINE);
+      expect(yield* asks).toEqual([ASKS]);
+    }),
+);
+
+// witness: apps/server/src/zerops/ZeropsComputerEntry.ts | if (way === "unreadable") return { answer: "waits" }; → if (way === "unreadable") return { answer: "unknown" };
+it.effect(
+  "YC-NOLIST: While Zerops does not answer, nobody turns into one let in or taken off, and one let in is told to wait; breaks: an outage tells a connected computer to be connected again",
+  () =>
+    Effect.gen(function* () {
+      const world = zerops();
+      const { keys, word, ask, asks, press } = yield* entryOver(world);
+      const line = yield* word;
+      yield* ask(MINE, line);
+      world.up = false;
+      yield* press(MINE);
+      yield* TestClock.adjust("5 seconds");
+      expect(yield* asks).toEqual([ASKS]);
+      expect(yield* ask(MINE, line)).toEqual({ answer: "waits" });
+      world.up = true;
+      yield* TestClock.adjust("1 minute");
+      expect(yield* asks).toEqual([COMING]);
+      world.up = false;
+      yield* TestClock.adjust("2 hours");
+      expect(yield* asks).toEqual([COMING]);
+      expect(yield* ask(MINE, undefined)).toEqual({ answer: "waits" });
+      // Taken off at Zerops by hand: it is let in no more, and hears it.
+      world.up = true;
+      keys.clear();
+      expect(yield* ask(MINE, undefined)).toEqual({ answer: "waits" });
+      yield* TestClock.adjust("5 seconds");
+      expect(yield* ask(MINE, undefined)).toEqual({ answer: "unknown" });
+    }),
+);
+
+// witness: apps/server/src/zerops/computer/client.ts | if (key !== undefined) endKey(paths, key); → if (key === "") endKey(paths, key);
 it.effect(
   "YC-KEYGONE: A forgotten computer's key leaves Zerops, tried again until it has, and that computer learns it was forgotten; breaks: a computer the person took away still enters their project",
   () =>
     Effect.gen(function* () {
-      let up = false;
-      const { paths, keys, ask, changed } = yield* entryOver({ removes: () => up });
-      keys.add(MINE);
-      const record = { id: "0123456789abcdef", computer, key: MINE };
-      writeComputerRecord(paths, record);
-      yield* Effect.yieldNow;
-      endComputer(paths, record.id);
+      const world = zerops();
+      const { paths, keys, ask, press, changed } = yield* entryOver(world);
+      writeComputerRecord(paths, RECORD);
+      yield* press(MINE);
+      yield* TestClock.adjust("5 seconds");
+      world.up = false;
+      endKeysOf(paths, RECORD.id);
       yield* changed;
-      yield* TestClock.adjust("1 second");
-      expect([keysToRemove(paths), keys.has(MINE)]).toEqual([[MINE], true]);
-      up = true;
+      yield* TestClock.adjust("10 seconds");
+      expect(keys.has(MINE)).toBe(true);
+      world.up = true;
       yield* TestClock.adjust("2 minutes");
-      expect([keysToRemove(paths), keys.has(MINE)]).toEqual([[], false]);
+      expect(keys.has(MINE)).toBe(false);
       expect(yield* ask(MINE, undefined)).toEqual({ answer: "forgotten" });
     }),
 );
+
+// witness: apps/server/src/zerops/computer/attach.ts | isLetIn(decided) ? [{ id: key, person: decided.person }] : [], → [],
+it("YC-YESLEAVES: A key let in is its person's, before any computer came with it, and ends when they are no longer the Mate's; breaks: a hand-over before the first connection leaves the last owner's key in the project", async () => {
+  const dir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "yes-"));
+  const paths = computerPaths(dir);
+  try {
+    letKeyIn(paths, MINE, { name: "Studio", system: "linux", person: EVA, at: 0 });
+    letKeyIn(paths, THEIRS, { name: "Studio", system: "linux", person: EVA, at: 0 });
+    writeComputerRecord(paths, { ...RECORD, key: THEIRS });
+    const all = computersOfPeople(paths);
+    expect(all.map(({ id, person }) => [id, person])).toEqual([
+      [RECORD.id, EVA],
+      [MINE, EVA],
+      [THEIRS, EVA],
+    ]);
+    for (const one of all) await leaveWithPerson(paths, one);
+    expect(computersOfPeople(paths)).toEqual([]);
+    expect([decidedOn(paths, MINE), decidedOn(paths, THEIRS)]).toEqual(["ended", "ended"]);
+    // A yes cut short is none.
+    NodeFS.writeFileSync(
+      `${paths.keys}/${Buffer.from(MINE, "base64").toString("base64url")}`,
+      '{"na',
+    );
+    expect(decidedOn(paths, MINE)).toBe("ended");
+  } finally {
+    NodeFS.rmSync(dir, { recursive: true, force: true });
+  }
+});
 
 // witness: apps/server/src/zerops/computer/attach.ts | entry === undefined || entry.waiting ? {} : { key: entry.key } → entry === undefined ? {} : { key: entry.key }
 it("YC-KEYKEPT: The Mate notes the key a computer comes with, not one it only offers, and keeps it while a computer says none; breaks: Forget leaves the key at Zerops, or takes away one that was never let in", () => {

@@ -48,8 +48,7 @@ import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 
 import * as ServerConfig from "../config.ts";
-import { readComputerRecords } from "./computer/attach.ts";
-import { forgetComputer } from "./computer/client.ts";
+import { computersOfPeople, leaveWithPerson } from "./computer/attach.ts";
 import { computerPaths, type ComputerRecord } from "./computer/record.ts";
 import { KNOWN_AGENT_IDS, ZeropsAgentAuth } from "./ZeropsAgentAuth.ts";
 import { ZeropsAgentLogin } from "./ZeropsAgentLogin.ts";
@@ -129,10 +128,10 @@ export const make = (options: {
   readonly endSignInsOf: ZeropsAgentLogin["Service"]["endSignInsOf"];
   /** Take the standings HQ answered since the last pass, the later heard winning per person. */
   readonly takeHeard?: Effect.Effect<SignerStandings>;
-  /** The computers connected here, whose each is, and the end of one's connection. */
+  /** The computers connected or let in here, whose each is, and the end of one's connection. */
   readonly computers?: {
-    readonly kept: Effect.Effect<ReadonlyArray<ComputerRecord>>;
-    readonly leave: (id: string) => Effect.Effect<void>;
+    readonly kept: Effect.Effect<ReadonlyArray<Pick<ComputerRecord, "id" | "person">>>;
+    readonly leave: (one: Pick<ComputerRecord, "id" | "person">) => Effect.Effect<void>;
   };
 }) =>
   Effect.gen(function* () {
@@ -197,7 +196,7 @@ export const make = (options: {
               ((now === undefined || person === now) &&
                 !(person !== null && gone(ZeropsUserId.make(person))));
             if (stays) continue;
-            yield* options.computers.leave(id).pipe(
+            yield* options.computers.leave({ id, person }).pipe(
               Effect.andThen(
                 Effect.logInfo("zerops offboarding: a connected computer left with its person"),
               ),
@@ -248,8 +247,8 @@ export const layer = Layer.effect(
       endSignInsOf: (yield* ZeropsAgentLogin).endSignInsOf,
       takeHeard: Ref.getAndSet(pending, {}),
       computers: {
-        kept: Effect.sync(() => readComputerRecords(computers).computers),
-        leave: (id) => Effect.asVoid(Effect.promise(() => forgetComputer(computers, id))),
+        kept: Effect.sync(() => computersOfPeople(computers)),
+        leave: (one) => Effect.promise(() => leaveWithPerson(computers, one)),
       },
     });
     if (config.zerops !== undefined) {

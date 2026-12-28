@@ -104,7 +104,7 @@ it("YC-ADMIT: A computer leaves for good only when its own Mate says its connect
   expect(admit({ ...hello, claim: true }, "P1", undefined, true)).toBe(0);
 });
 
-// witness: apps/server/src/zerops/computer/attach.ts | return before === undefined || before === "unreadable" → return before === undefined
+// witness: apps/server/src/zerops/computer/attach.ts | if (before === undefined || before === "unreadable") → if (before === undefined)
 it("YC-ARRIVED: A computer that comes back stays its person's, and a record that cannot be read just now is left as it is; breaks: one failed read makes a computer nobody's, and it stays after its person left", () => {
   const evas = { ...kept, person: "eva" };
   const updated = { ...computer, version: "Ubuntu 26.04" };
@@ -973,7 +973,12 @@ it.effect(
         connect: connectLines("P1", "zcp"),
         readKept: Effect.succeed({ computers: [kept], unreadable: false }),
         noteKey: () => Effect.void,
-        entry: { shown: Effect.undefined, changes: Stream.empty, refuse: () => Effect.undefined },
+        entry: {
+          shown: Effect.undefined,
+          changes: Stream.empty,
+          letIn: () => Effect.undefined,
+          refuse: () => Effect.undefined,
+        },
         watch: Effect.succeed({ next: Effect.never }),
         openLink: () => Effect.succeed(undefined),
         act: (_id, act) =>
@@ -1090,7 +1095,12 @@ it.effect(
         connect: connectLines("P1", "zcp"),
         readKept: Effect.succeed({ computers: [here], unreadable: false }),
         noteKey: () => Effect.void,
-        entry: { shown: Effect.undefined, changes: Stream.empty, refuse: () => Effect.undefined },
+        entry: {
+          shown: Effect.undefined,
+          changes: Stream.empty,
+          letIn: () => Effect.undefined,
+          refuse: () => Effect.undefined,
+        },
         watch: Effect.succeed({ next: Effect.never }),
         openLink: () =>
           Effect.succeed({
@@ -1155,6 +1165,13 @@ it.effect(
       const service = yield* make({
         connect: connectLines("P1", "zcp"),
         readKept: Effect.succeed({ computers: [here], unreadable: false }),
+        noteKey: () => Effect.void,
+        entry: {
+          shown: Effect.undefined,
+          changes: Stream.empty,
+          letIn: () => Effect.undefined,
+          refuse: () => Effect.undefined,
+        },
         watch: Effect.succeed({ next: Effect.never }),
         openLink: () =>
           Effect.succeed({

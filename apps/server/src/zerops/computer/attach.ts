@@ -11,7 +11,10 @@ import * as NodeHttp2 from "node:http2";
 import * as NodeNet from "node:net";
 import type * as NodeStream from "node:stream";
 
-import { askJson, endComputer } from "./client.ts";
+import { isComputerKey } from "@t3tools/shared/computerKey";
+
+import { askJson, endComputer, forgetComputer } from "./client.ts";
+import { decidedKeys, decidedOn, endYesOf, isLetIn } from "./entry.ts";
 import {
   type ComputerPaths,
   type ComputerRecord,
@@ -60,6 +63,25 @@ export const readComputerRecords = (paths: ComputerPaths): KeptComputers => {
   );
 };
 
+/** Whose each of the Mate's computers is, and whose each key let in, which may have no computer yet. */
+export const computersOfPeople = (
+  paths: ComputerPaths,
+): ReadonlyArray<Pick<ComputerRecord, "id" | "person">> => [
+  ...readComputerRecords(paths).computers,
+  ...decidedKeys(paths).flatMap(({ key, decided }) =>
+    isLetIn(decided) ? [{ id: key, person: decided.person }] : [],
+  ),
+];
+
+/** The person of one of `computersOfPeople` is no longer the Mate's: it ends with them. */
+export const leaveWithPerson = async (
+  paths: ComputerPaths,
+  { id, person }: Pick<ComputerRecord, "id" | "person">,
+): Promise<void> => {
+  if (isComputerKey(id)) endYesOf(paths, id, person);
+  else await forgetComputer(paths, id);
+};
+
 /**
  * Whether this computer is let in, by what is kept under its id: 0, or how `attach` ends. Another
  * project's Mate never judges it, and one whose record is gone or cannot be read leaves for good only
@@ -100,23 +122,24 @@ export const ownerKept = (stateDir: string): string | null | undefined => {
 };
 
 /**
- * What to keep of a computer that is here now: claimed, it is `owner`'s; come back, still its person's.
+ * What to keep of a computer that is here now. With a key of its own it is `person`'s, who let that key
+ * in. Over a VPN, claimed it is `person`'s, who owns the Mate; come back, still the one's it was.
  * Nothing to write over a file that cannot be read just now: it may name its person.
  */
 export const arrived = (
   hello: Hello,
   computer: ComputerRecord["computer"],
   before: KeptComputer,
-  owner: string | null | undefined,
+  person: string | null | undefined,
   entry?: HostState["entry"],
 ): ComputerRecord | undefined => {
   const key = entry === undefined || entry.waiting ? {} : { key: entry.key };
-  if (hello.claim) {
-    return { id: hello.id, computer, ...(owner === undefined ? {} : { person: owner }), ...key };
-  }
-  return before === undefined || before === "unreadable"
-    ? undefined
-    : { ...before, computer, ...key };
+  const whose = person === undefined ? {} : { person };
+  if (hello.claim) return { id: hello.id, computer, ...whose, ...key };
+  if (before === undefined || before === "unreadable") return undefined;
+  if (!("key" in key)) return { ...before, computer };
+  const { offers: _, ...kept } = before;
+  return { ...kept, computer, ...whose, ...key };
 };
 
 /**
@@ -127,8 +150,9 @@ export const arrived = (
 export const linkOut = (): NodeStream.Writable => new NodeNet.Socket({ fd: 1, readable: false });
 
 /**
- * Serves the link until it ends; resolves with how to exit. A claimed computer is `owner`'s, as HQ
- * named them when it came; one that comes back is still its person's. Once somebody else is named, it leaves.
+ * Serves the link until it ends; resolves with how to exit. A computer is the person's who let its key
+ * in, and one over a VPN `owner`'s, as HQ named them when it was claimed. Once somebody else is named, it
+ * leaves; so does one whose key nobody let in, or was taken back.
  */
 export const attach = async (
   hello: Hello,
@@ -172,17 +196,27 @@ export const attach = async (
   };
   // Forgotten while its link came up: it stays forgotten.
   if (!hello.claim && before === undefined) return leave();
+  const own = entry === undefined || entry.waiting ? undefined : entry.key;
+  const yes = own === undefined ? undefined : decidedOn(paths, own);
+  // Only a key somebody took back sends it away for good.
+  if (yes === "ended") endComputer(paths, hello.id);
+  if (own !== undefined && !isLetIn(yes)) return leave();
   // Before the record is there: from then on an end is a new one.
   if (hello.claim) NodeFS.rmSync(paths.ended(hello.id), { force: true });
-  const record = arrived(hello, computer, before, claimedFor, entry);
+  const record = arrived(hello, computer, before, isLetIn(yes) ? yes.person : claimedFor, entry);
   if (record !== undefined) writeComputerRecord(paths, record);
   const person = record?.person;
   // Read after the record is there: a hand-over from now on finds it, one before shows here.
   const owns = owner();
   if (person !== undefined && owns !== undefined && owns !== person) {
+    if (own !== undefined) endYesOf(paths, own, person);
     endComputer(paths, hello.id);
     return leave();
   }
+  const still = own === undefined ? undefined : decidedOn(paths, own);
+  // Taken back while the record was written, and whoever did found no record to end.
+  if (still === "ended") endComputer(paths, hello.id);
+  if (own !== undefined && !isLetIn(still)) return leave();
   // Ended while the record was written: it is not back.
   if (!hello.claim && wasEnded(paths, hello.id)) {
     NodeFS.rmSync(paths.record(hello.id), { force: true });

@@ -1,7 +1,8 @@
 /**
- * The person lets a computer into their Mate's project: Zerops takes the public half of the key the
- * computer made for itself. Zerops takes a new key only from a session in sudo mode, so the person
- * confirms it's them first; the press is theirs alone and no Mate can make it.
+ * The person lets a computer into their Mate's project. Their Mate writes that down first, and only then
+ * Zerops takes the public half of the key the computer made for itself: a key at Zerops that no Mate
+ * knows of would be nobody's to take back. Zerops takes a new key only from a session in sudo mode, so
+ * the person confirms it's them before both.
  */
 import type { ZeropsDoor } from "./api.ts";
 import { ZeropsApiError } from "./errors.ts";
@@ -20,21 +21,30 @@ const addKey = (door: ZeropsDoor, projectId: string, key: string) =>
     { clearSessionOnUnauthorized: false, operationKind: "project-write" },
   );
 
-/** Whether the computer's key is in; it is not where the person closed Zerops' prompt. */
+/** What came of it: `left` where the person closed Zerops' prompt, a sentence where the Mate said no. */
+export type LetIn = "in" | "left" | { readonly refused: string };
+
+/** `yes` has the Mate write the person's yes down; it says why where it did not. */
 export async function letComputerIn(
   door: ZeropsDoor,
   prompts: SudoPrompts,
   projectId: string,
   key: string,
-): Promise<boolean> {
-  if ((await prompts.sudoAhead()) === "cancelled") return false;
-  try {
+  yes: () => Promise<string | undefined>,
+): Promise<LetIn> {
+  const press = async (): Promise<LetIn> => {
+    const refused = await yes();
+    if (refused !== undefined) return { refused };
     await addKey(door, projectId, key);
+    return "in";
+  };
+  if ((await prompts.sudoAhead()) === "cancelled") return "left";
+  try {
+    return await press();
   } catch (cause) {
     if (!(cause instanceof ZeropsApiError) || cause.code !== "notInSudoMode") throw cause;
-    // The session was thought to be in sudo and is not any more.
-    if ((await prompts.sudo()) === "cancelled") return false;
-    await addKey(door, projectId, key);
+    // The session was thought to be in sudo and is not any more. The prompt may stand for long.
+    if ((await prompts.sudo()) === "cancelled") return "left";
+    return await press();
   }
-  return true;
 }
