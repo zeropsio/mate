@@ -1706,3 +1706,61 @@ it("PPL-RUNSTANDSON: A held arrow's presses, or a typing's keystrokes, join into
     runOn([words("Hello", "t1")], [words("Ana's", "t14")]),
   ]).toEqual([1, null, 1, null]);
 });
+
+// witness: apps/web/src/components/zerops/designs/designSession.ts | : record({ ...act, steps: steps.map(({ seat, clock }) => ({ seat, clock })) }, goesOn); → : record({ ...act, steps: steps.map(({ seat, clock }) => ({ seat, clock })) }, joined === null ? undefined : goesOn);
+it("PPL-RUNUNDOACROSSMOVE: Ana holds an arrow on a box while Ben's move of the same box is heard over the room between her presses; her presses after it are a step of their own, and one undo takes her whole run back: the box stands where Ben put it and nothing of hers is left on it; breaks: one undo leaves her later presses standing, or her first place beside Ben's", async () => {
+  const PAGE = `<title>Home</title>\n<body class="relative">\n  <div class="absolute top-0 left-[643px] size-10"></div>\n</body>\n`;
+  const mates = designMates({ [HOME]: PAGE }, ["juno", "hearth"], {
+    later: (then) => void Promise.resolve().then(then),
+    lateMs: () => 1,
+    twice: () => false,
+  });
+  const ana = canvas(mates.get("juno")!);
+  const ben = canvas(mates.get("hearth")!);
+  // The room: Ben's steps reach Ana's canvas as he makes them.
+  ben.store
+    .getState()
+    .tellSteps((steps) => ana.store.getState().hearSteps(steps, "u-ben\u0000hearth"));
+  const boxOf = (store: DesignSessionStore) =>
+    [...readScreen(textOf(store)).nodes.values()].find((node) => node.tag === "div")!.id;
+  const press = (left: string) =>
+    ana.store
+      .getState()
+      .edit(HOME, [{ kind: "style", nodes: [boxOf(ana.store)], set: { left } }], "nudge:box");
+  // Where the box stands, in pixels, whichever spelling the page uses (`left-225` is 900px).
+  const pixels = (token: string) =>
+    token.startsWith("left-[") ? Number.parseFloat(token.slice(6)) : Number(token.slice(5)) * 4;
+  const lefts = (store: DesignSessionStore) =>
+    /<div class="([^"]*)"/u
+      .exec(textOf(store))?.[1]
+      ?.split(" ")
+      .filter((t) => /^left-/u.test(t))
+      .map(pixels);
+
+  press("653px");
+  press("663px");
+  ben.store
+    .getState()
+    .edit(HOME, [{ kind: "style", nodes: [boxOf(ben.store)], set: { left: "900px" } }]);
+  press("910px");
+  press("920px");
+
+  ana.store.getState().undoChange();
+  expect(lefts(ana.store)).toEqual([900]);
+  // Settled at every Mate: her presses gone, his move standing, one place on the box.
+  await new Promise<void>((done) => {
+    const look = () =>
+      [...mates.values()].every((mate) => {
+        const text = mate.files().get(HOME)?.text ?? "";
+        const tokens =
+          /<div class="([^"]*)"/u
+            .exec(text)?.[1]
+            ?.split(" ")
+            .filter((t) => /^left-/u.test(t)) ?? [];
+        return tokens.length === 1 && pixels(tokens[0]!) === 900;
+      }) && done();
+    for (const mate of mates.values()) mate.listen(look);
+    look();
+  });
+  expect(lefts(ana.store)).toEqual([900]);
+});
