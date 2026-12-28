@@ -11,7 +11,7 @@
  */
 import { DesignBy, DesignHolds, DesignOp } from "@t3tools/contracts";
 import { designFileKind } from "@t3tools/shared/design/format";
-import { holdsStep, type HoldsSaid, letGoStep } from "@t3tools/shared/design/holds";
+import type { HoldsSaid } from "@t3tools/shared/design/holds";
 import { type Id, type IdText, idsOf, keptAfter, type OpStep } from "@t3tools/shared/design/ops";
 import { AFTER_MS, HOLDS_SAID_MS, stepFileKey } from "./designSteps.ts";
 import * as Effect from "effect/Effect";
@@ -554,27 +554,36 @@ export const sameTextNamed = (
   );
 
 /** Whether `said` names a step, held or let go, that `was` does not name so. */
-const namesMore = (said: HoldsSaid, was: HoldsSaid): boolean =>
-  said.some(([seat, held, letGo]) =>
-    (
-      [
-        [held, holdsStep],
-        [letGo, letGoStep],
-      ] as const
-    ).some(
-      ([runs, named]) =>
-        runs !== undefined &&
-        runs
-          .split(",")
-          .filter((run) => run !== "")
-          .some((run) => {
-            const [from = 0, end = from] = run.split("-").map(Number);
-            for (let clock = from; clock <= end; clock += 1)
-              if (!named(was, seat, clock)) return true;
-            return false;
-          }),
-    ),
-  );
+const namesMore = (said: HoldsSaid, was: HoldsSaid): boolean => {
+  const runsOf = (ranges: string | undefined): ReadonlyArray<readonly [number, number]> =>
+    (ranges ?? "")
+      .split(",")
+      .filter((run) => run !== "")
+      .map((run) => {
+        const [from = 0, end = from] = run.split("-").map(Number);
+        return [from, end] as const;
+      });
+  // Whether `known`'s runs name every counter of a run: walked run by run, never counter by counter.
+  const covered = (
+    known: ReadonlyArray<readonly [number, number]>,
+    [from, end]: readonly [number, number],
+  ) => {
+    if (!(from <= end)) return true;
+    let at = from;
+    for (const [low, high] of known.toSorted((a, b) => a[0] - b[0])) {
+      if (at > end || low > at) break;
+      if (high >= at) at = high + 1;
+    }
+    return at > end;
+  };
+  return said.some(([seat, held, letGo]) => {
+    const known = was.find(([one]) => one === seat);
+    return (
+      runsOf(held).some((run) => !covered(runsOf(known?.[1]), run)) ||
+      runsOf(letGo).some((run) => !covered(runsOf(known?.[2]), run))
+    );
+  });
+};
 
 /**
  * The ids a save says, whole, so whoever reads it knows each element so: of every page and part it

@@ -171,7 +171,7 @@ describe("a design's record beside its folder", () => {
       ["juno.a 1", "juno.a 3", "juno.a 4", "mira.b 2"],
     );
   });
-  // witness: apps/server/src/zerops/design/designRecord.ts |               if (!named(was, seat, clock)) return true; →               if (!named(was, seat, clock)) return false;
+  // witness: apps/server/src/zerops/design/designRecord.ts |       runsOf(held).some((run) => !covered(runsOf(known?.[1]), run)) || →       runsOf(held).some((run) => covered(runsOf(known?.[1]), run)) ||
   it("DG-NAMEDTOLD: A file whose text stands while its holds newly name a step, held or let go, is told to the open canvases again, unlike one whose steps were named already, whose holds name fewer, or whose text changed; breaks: a colleague's step this Mate took with a save that changed no byte is never named, and a canvas that heard it lays its old value over the text for good", () => {
     const held = (id: string | null, clocks: string, letGo?: string) => ({
       id,
