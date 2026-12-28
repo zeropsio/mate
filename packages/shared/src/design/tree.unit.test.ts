@@ -1,7 +1,7 @@
 import { expect, it } from "vite-plus/test";
 
 import { applyEdit } from "./edit.ts";
-import { copyName, layerChildren } from "./naming.ts";
+import { copyName, layerChildren, titledCard } from "./naming.ts";
 import type { ScreenEdit } from "./model.ts";
 import {
   carriedSource,
@@ -232,6 +232,24 @@ it("DSG-NAME-PAINTED: A box whose ground a prop's value chooses (data-[tone=moss
     "Rectangle",
     "Spacer",
     "Spacer",
+  ]);
+});
+
+// witness: packages/shared/src/design/naming.ts |   nodes.set(root.id, { ...root, label: title }); →   nodes.set(root.id, root);
+it("DSG-NAME-CARD: A component's card is titled by the component's name and its root is called by it too; a heading's prop place names nothing inside it either, the prop's default does; breaks: the product card's root reads {name} in the sheet's head and the path above it", () => {
+  const card = titledCard(
+    "parts/product-card.html",
+    readScreen(
+      '<template name="Plant" price="24"><article><div><section><h3>{name}</h3></section><p>{price}</p></div></article></template>',
+    ),
+  );
+  expect(card.head.title).toBe("Product card");
+  expect([...card.nodes.values()].slice(1).map((node) => node.label)).toEqual([
+    "Product card",
+    expect.any(String),
+    "Plant",
+    "Plant",
+    "24",
   ]);
 });
 

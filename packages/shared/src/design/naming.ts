@@ -733,7 +733,7 @@ const headingIn = (node: ScreenNode, source: NamingSource, depth: number): PartH
     const child = source.node(id);
     if (child === undefined) continue;
     if (HEADINGS.has(child.tag) && source.words(child) !== "")
-      return { tag: child.tag, words: source.words(child) };
+      return { tag: child.tag, words: propWords(source.words(child), source) };
     if (isPart(child)) {
       const drawn = source.partHeading?.(child) ?? null;
       if (drawn !== null) return drawn;
@@ -976,4 +976,20 @@ export const copyName = (name: string, taken: ReadonlySet<string>): string => {
     const candidate = `${base} ${String(n)}`;
     if (!taken.has(candidate)) return candidate;
   }
+};
+
+/**
+ * A component's card as every surface reads it: titled by the component's name, which its file
+ * names, and its root (the one element its template holds) called by that name too, never by the
+ * prop place a heading in it shows (`{name}`).
+ */
+export const titledCard = (file: string, tree: ScreenTree): ScreenTree => {
+  const title = partWords(file.slice(file.lastIndexOf("/") + 1).replace(/\.html?$/iu, ""));
+  const head = { ...tree.head, title };
+  const body = tree.nodes.get(tree.body);
+  const root = body?.children.length === 1 ? tree.nodes.get(body.children[0]!) : undefined;
+  if (root === undefined) return { ...tree, head };
+  const nodes = new Map(tree.nodes);
+  nodes.set(root.id, { ...root, label: title });
+  return { ...tree, head, nodes };
 };

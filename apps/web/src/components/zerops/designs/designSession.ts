@@ -68,8 +68,7 @@ import {
   undoOf,
 } from "@t3tools/shared/design/ops";
 import { joinFile } from "@t3tools/shared/design/join";
-import { fileWords, type PartHeading } from "@t3tools/shared/design/naming";
-import { partWords } from "@t3tools/shared/design/parts";
+import { fileWords, titledCard, type PartHeading } from "@t3tools/shared/design/naming";
 import { cardEdits } from "@t3tools/shared/design/props";
 import {
   carriedSource,
@@ -1922,13 +1921,12 @@ export function createDesignSession(
     return waiting.length === 0 ? NO_WAITING_HANDS : waiting;
   };
 
-  /** A component's card is titled by its name: its file names no title. */
+  /** A component's card is titled by its name (`titledCard`), read once per tree. */
   const cards = new WeakMap<ScreenTree, ScreenTree>();
-  const titledCard = (file: string, tree: ScreenTree): ScreenTree => {
+  const cardOf = (file: string, tree: ScreenTree): ScreenTree => {
     const known = cards.get(tree);
     if (known) return known;
-    const title = partWords(file.slice(file.lastIndexOf("/") + 1).replace(/\.html?$/iu, ""));
-    const titled = { ...tree, head: { ...tree.head, title } };
+    const titled = titledCard(file, tree);
     cards.set(tree, titled);
     return titled;
   };
@@ -5080,7 +5078,7 @@ export function createDesignSession(
         const file = get().files.get(screen);
         if (!file) return null;
         const tree = treeOf(file.text);
-        return designFileKind(screen) === "part" ? titledCard(screen, tree) : tree;
+        return designFileKind(screen) === "part" ? cardOf(screen, tree) : tree;
       },
       registerFrame: (screen, port) => {
         if (port) {

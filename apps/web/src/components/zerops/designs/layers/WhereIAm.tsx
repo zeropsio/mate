@@ -4,6 +4,7 @@
  * line always: a long way is cut in its middle, the screen and the nearest two kept (on a phone
  * the nearest one).
  */
+import { designFileKind } from "@t3tools/shared/design/format";
 import { Fragment } from "react";
 
 import { InlineButton } from "~/components/ui/button";
@@ -24,10 +25,13 @@ export function WhereIAm() {
     const node = tree?.nodes.get(selection.nodes[0]!);
     if (!tree || !node) return null;
     const parts: string[] = [];
+    // A component's card and its root are called by one name (`titledCard`): said once, the card.
+    const card = designFileKind(selection.screen) === "part";
     for (let at = node.parent; at !== null && at !== tree.body;) {
       const parent = tree.nodes.get(at);
       if (!parent) break;
-      parts.unshift(`${parent.id}\u0001${parent.label}`);
+      if (!(card && parent.parent === tree.body))
+        parts.unshift(`${parent.id}\u0001${parent.label}`);
       at = parent.parent;
     }
     return [`\u0001${s.screenName(selection.screen)}`, ...parts].join("\u0000");
