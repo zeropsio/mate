@@ -6,7 +6,7 @@
  * projects never share a table of addresses, since each has a program and a folder of its own.
  *
  * The key is made here and its private half never leaves the folder. The Mate brings the rest of the way
- * once the person let the key in (`computer/entry.ts`).
+ * once the person let the key in (`computer/entry.ts`). There is one key for as long as the connector is here.
  *
  * @module computer/host/way
  */
@@ -160,9 +160,11 @@ export const makeWay = ({ root, system, from, tunnel = ownTunnel() }: WayOptions
   };
 
   const known = (): boolean => NodeFS.existsSync(wayFile(root));
-  const keep = (way: Way) => {
-    NodeFS.writeFileSync(`${wayFile(root)}.new`, JSON.stringify(way), { mode: 0o600 });
-    NodeFS.renameSync(`${wayFile(root)}.new`, wayFile(root));
+  const write = (way: Way, mate: string | undefined) => {
+    // The line and the program that runs may both write it.
+    const next = `${wayFile(root)}.${NodeProcess.pid}`;
+    NodeFS.writeFileSync(next, JSON.stringify({ ...way, mate }), { mode: 0o600 });
+    NodeFS.renameSync(next, wayFile(root));
   };
 
   /** Whether the Mate's ssh answers by the way that is tried. */
@@ -191,17 +193,32 @@ export const makeWay = ({ root, system, from, tunnel = ownTunnel() }: WayOptions
   return {
     ready,
     known,
-    keep,
-    /** Takes a way in place of the computer's own VPN, and only one that reaches the Mate. */
-    take: async (way: Way, host: string): Promise<boolean> => {
-      if (key === undefined) return false;
-      NodeFS.writeFileSync(nextFile(root), JSON.stringify(way), { mode: 0o600 });
-      if (await reaches(host)) {
-        NodeFS.renameSync(nextFile(root), wayFile(root));
-        return true;
+    /** The Mate's public address, asked when the project's network no longer lets this computer in. */
+    mate: (): string | undefined => {
+      try {
+        const { mate } = JSON.parse(NodeFS.readFileSync(wayFile(root), "utf8"));
+        return mateAddress(mate);
+      } catch {
+        return undefined;
       }
-      NodeFS.rmSync(nextFile(root), { force: true });
-      return false;
+    },
+    /**
+     * Takes the way, whoever brings it. In place of the VPN a computer was connected by (`over`: its Mate's
+     * host there) only one that reaches the Mate; else nothing changed.
+     */
+    take: async (
+      way: Way,
+      { mate, over }: { readonly mate: string | undefined; readonly over?: string | undefined },
+    ): Promise<boolean> => {
+      if (over !== undefined && !known()) {
+        NodeFS.writeFileSync(nextFile(root), JSON.stringify(way), { mode: 0o600 });
+        const reached = await reaches(over);
+        NodeFS.rmSync(nextFile(root), { force: true });
+        // Another taker of the same way may have been faster.
+        if (!reached && !known()) return false;
+      }
+      write(way, mate);
+      return true;
     },
     /** What the Mate is told of it. */
     entry: () =>
@@ -312,7 +329,7 @@ const OLD_TIMES = 4;
 export const askWords = (key: string): string =>
   `\nIn Mate, under Your computers, this computer now asks to be connected. It shows this code:\n\n    ${computerKeyWord(key)}\n\nIf Mate shows the same one, press “Same code, connect” there. Leave this window open.`;
 
-export type LetIn = Way | "again" | NoWay;
+export type LetIn = Way | NoWay;
 
 /** Asks until the person let this computer in, turned it away, or the line is no longer good. */
 export const waitForWay = async (input: {
@@ -346,9 +363,8 @@ export const waitForWay = async (input: {
         case "way":
           return said.way;
         case "forgotten":
-          return "again";
         case "refused":
-          return { words: "In Mate this computer was turned away, so nothing was set up here." };
+          return { words: "In Mate this computer was turned away, so nothing changed here." };
         case "used":
           return {
             words:

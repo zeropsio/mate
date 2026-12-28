@@ -10,7 +10,7 @@ import * as NodeFS from "node:fs";
 import * as NodeHttp2 from "node:http2";
 import * as NodeNet from "node:net";
 
-import { decidedOn, endKey } from "./entry.ts";
+import { endKey } from "./entry.ts";
 import { type ComputerPaths, decodeComputerRecord } from "./record.ts";
 import type { HostState } from "./wire.ts";
 import { WINDOW } from "./wire.ts";
@@ -162,13 +162,13 @@ export const endComputer = (paths: ComputerPaths, id: string) => {
   NodeFS.rmSync(paths.record(id), { force: true });
 };
 
-/** The person takes this computer away: what it enters the project with leaves Zerops, which the server sees to. */
-export const endKeysOf = (paths: ComputerPaths, id: string) => {
+/** What this computer enters the project with, or offers to: it leaves Zerops, which the server sees to. */
+const endKeysOf = (paths: ComputerPaths, id: string, at: number) => {
   try {
     const record = decodeComputerRecord(NodeFS.readFileSync(paths.record(id), "utf8"));
     const { key, offers } = record ?? {};
-    if (key !== undefined) endKey(paths, key);
-    if (offers !== undefined && decidedOn(paths, offers) !== undefined) endKey(paths, offers);
+    if (key !== undefined) endKey(paths, key, at);
+    if (offers !== undefined) endKey(paths, offers, at);
   } catch {
     // No record to read a key from, or no room to write one down.
   }
@@ -178,7 +178,7 @@ export const endKeysOf = (paths: ComputerPaths, id: string) => {
  * Ends a computer's connection from both sides: on this one first, so whatever comes after finds
  * it no longer this Mate's; one that is here removes its connector now. Says whether it was here.
  */
-export const forgetComputer = async (paths: ComputerPaths, id: string): Promise<boolean> => {
+export const sendAway = async (paths: ComputerPaths, id: string): Promise<boolean> => {
   endComputer(paths, id);
   const session = await openLink(paths.socket(id));
   if (session === undefined) return false;
@@ -192,6 +192,16 @@ export const forgetComputer = async (paths: ComputerPaths, id: string): Promise<
     clearTimeout(late);
     session.close();
   }
+};
+
+/** The person forgets this computer, wherever they press it: its key ends with it. */
+export const forgetComputer = (
+  paths: ComputerPaths,
+  id: string,
+  at = Date.now(),
+): Promise<boolean> => {
+  endKeysOf(paths, id, at);
+  return sendAway(paths, id);
 };
 
 const UPDATE_WAIT_MS = 20_000;

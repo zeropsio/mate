@@ -35,6 +35,7 @@ import {
   STOPPED_WORDS,
 } from "../wire.ts";
 import { keepYes } from "./level.ts";
+import { LEFT_FOR_GOOD } from "./service.ts";
 import { writeSettings } from "./settings.ts";
 import { partsIn } from "./sign.ts";
 import { digestOf } from "./update.ts";
@@ -82,6 +83,10 @@ const computer = (
   const asked = NodePath.join(base, "asked");
   if (bySsh) {
     NodeFS.mkdirSync(bin);
+    // The machine's own lists of what starts are nobody's here.
+    for (const lists of ["launchctl", "systemctl"]) {
+      NodeFS.writeFileSync(NodePath.join(bin, lists), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+    }
     NodeFS.writeFileSync(NodePath.join(bin, "mate.mjs"), MATE_END(base));
     const ssh = `#!/bin/sh\nprintf '%s\\n' "$@" >> '${asked}'\nexec '${process.execPath}' '${bin}/mate.mjs' "$@"\n`;
     NodeFS.writeFileSync(NodePath.join(bin, "ssh"), ssh, { mode: 0o755 });
@@ -95,7 +100,7 @@ const computer = (
   }
   writeSettings(root, {
     project: "P1",
-    host: "zcp",
+    host: "zcp.zerops",
     id: ID,
     claim: true,
     workspace,
@@ -112,6 +117,8 @@ const computer = (
       env: { ...process.env, HOME: home, PATH: `${bin}:${process.env["PATH"] ?? ""}` },
       stdio: "ignore",
     });
+    // As what starts it notes it, so that a line knows it runs.
+    NodeFS.writeFileSync(NodePath.join(root, "run.pid"), `${child.pid} ${Date.now()}`);
     return new Promise<number | null>((resolve) => child?.on("exit", resolve));
   };
   const stop = async () => {
@@ -141,7 +148,24 @@ const computer = (
       .split(/^-F$/mu)
       .slice(1)
       .map((words) => words.trim().split("\n").slice(0, -1));
-  return { home, root, file, workspace, socket, start, stop, link, dialed };
+  /** A line pasted in this computer's terminal: what it said and how it ended. */
+  const pastes = async (...words: ReadonlyArray<string>) => {
+    const line = NodeChildProcess.spawn(
+      process.execPath,
+      [file, "connect", "P1", "zcp", ...words],
+      {
+        env: { ...process.env, HOME: home, PATH: `${bin}:${process.env["PATH"] ?? ""}` },
+        stdio: ["ignore", "pipe", "pipe"],
+      },
+    );
+    let said = "";
+    for (const from of [line.stdout, line.stderr]) {
+      from.on("data", (bytes: Buffer) => (said += bytes.toString()));
+    }
+    const code = await new Promise((resolve) => line.on("close", resolve));
+    return { code, said };
+  };
+  return { home, root, bin, file, workspace, socket, start, stop, link, dialed, pastes };
 };
 const stateOf = (session: Session) => askJson<HostState>(session, "GET", "/state");
 const runs = (session: Session, line: string) =>
@@ -304,24 +328,12 @@ it("YC-FROMMATEONCE: A computer connected before levels gets one program from it
 });
 
 // witness: apps/server/src/zerops/computer/host/way.ts | if (tunnel === undefined || !known()) return undefined; → if (tunnel === undefined) return undefined;
-// witness: apps/server/src/zerops/computer/host/main.ts | if (!known && !way.known()) way.forget(); → if (!way.known()) way.forget();
+// witness: apps/server/src/zerops/computer/host/main.ts | if ("words" in got) return end(got.words); → if ("words" in got) { way.forget(); return end(got.words); }
 it.each(["before", "files", "programs"] as const)(
   "YC-STAYSBYVPN: A computer connected by its VPN with %s takes the release that has a way of its own, dials as before, keeps what its person allowed, and only then asks to be let in; breaks: an update cuts off every computer connected before it",
   async (level) => {
-    const key = Buffer.alloc(32, 7).toString("base64");
-    const tunnel = `#!/bin/sh
-case "$1" in
-  key) mkdir -p "$2" && echo '${key}' ;;
-  try) [ -d "$2" ] && printf 'SSH-2.0-test' && sleep 5 ;;
-esac
-`;
-    const digest = digestOf(Buffer.from(tunnel));
-    const targets = ["darwin-arm64", "darwin-amd64", "linux-arm64", "linux-amd64"];
-    const published = await buildComputerProgram(build, repository, {
-      version: "1.0.1",
-      tunnels: Object.fromEntries(targets.map((target) => [target, digest])),
-    });
-    const mac = computer(level, await address(published, tunnel), { bySsh: true });
+    const published = await withTunnel();
+    const mac = computer(level, await address(published, TUNNEL), { bySsh: true });
     void mac.start();
     const runsHere = async (session: Session) =>
       level === "files"
@@ -341,6 +353,7 @@ esac
       await new Promise((resolve) => setTimeout(resolve, 100));
       state = await stateOf(session);
     }
+    const key = state.entry?.key ?? "";
     expect(state).toMatchObject({ release: "1.0.1", entry: { key, waiting: true } });
     expect(state.computer.level).toBe(level);
     expect(await runsHere(session)).toEqual(ran);
@@ -355,22 +368,117 @@ esac
     expect(NodeFS.existsSync(NodePath.join(mac.root, "way/way.json"))).toBe(false);
     // A line copied long ago is turned down in its terminal, and Switch still works after it.
     const mate = await address(JSON.stringify({ answer: "unknown" }));
-    const line = NodeChildProcess.spawn(
-      process.execPath,
-      [mac.file, "connect", "P1", "zcp", `${mate}/mate/${"a".repeat(22)}`],
-      { env: { ...process.env, HOME: mac.home }, stdio: ["ignore", "ignore", "pipe"] },
-    );
-    let words = "";
-    line.stderr.on("data", (bytes: Buffer) => (words += bytes.toString()));
-    expect(await new Promise((resolve) => line.on("close", resolve))).toBe(1);
-    expect(words).toContain("This line is too old");
-    expect(NodeFS.existsSync(NodePath.join(mac.root, "way"))).toBe(true);
+    const old = await mac.pastes(`${mate}/mate/${"a".repeat(22)}`);
+    expect(old).toMatchObject({ code: 1, said: expect.stringContaining("This line is too old") });
+    // The program that runs still offers that very key.
+    expect(NodeFS.existsSync(NodePath.join(mac.root, "way/key"))).toBe(true);
     expect(
       await askJson(await mac.link(), "PUT", "/way", { way: { peer: { publicKey: key } } }),
     ).toEqual({});
     expect(NodeFS.existsSync(NodePath.join(mac.root, "way/way.json"))).toBe(true);
   },
 );
+
+/** A tunnel that makes one key, and takes only a way of that key; nothing reaches the Mate while `cut` is there. */
+const TUNNEL = `#!/bin/sh
+case "$1" in
+  key) mkdir -p "$2"; [ -e "$2/key" ] || head -c 32 /dev/urandom | base64 > "$2/key"; cat "$2/key" ;;
+  try) [ ! -e "$2/../cut" ] && grep -qF "$(cat "$2/key")" "$2/next.json" && printf 'SSH-2.0-test' && sleep 5 ;;
+esac
+`;
+const withTunnel = () => {
+  const digest = digestOf(Buffer.from(TUNNEL));
+  const targets = ["darwin-arm64", "darwin-amd64", "linux-arm64", "linux-amd64"];
+  return buildComputerProgram(build, repository, {
+    version: "1.0.1",
+    tunnels: Object.fromEntries(targets.map((target) => [target, digest])),
+  });
+};
+/** A computer connected by its VPN whose program has a tunnel, and its Mate from outside, which answers `says`. */
+const overVpn = async () => {
+  const published = await withTunnel();
+  const mac = computer("programs", await address(published, TUNNEL), {
+    bySsh: true,
+    starts: published,
+  });
+  const ended = mac.start();
+  const session = await mac.link();
+  let state = await stateOf(session);
+  for (let tries = 0; tries < 100 && state.entry === undefined; tries += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    state = await stateOf(session);
+  }
+  const says = { now: { answer: "waits" } as unknown, times: 0 };
+  const mate = await answering(() => {
+    says.times += 1;
+    return JSON.stringify(says.now);
+  });
+  const key = state.entry?.key;
+  const way = { answer: "way", way: { peer: { publicKey: key } } };
+  const kept = NodePath.join(mac.root, "way/way.json");
+  return {
+    mac,
+    ended,
+    session,
+    says,
+    way,
+    kept,
+    mate: `${mate}/mate`,
+    code: `${mate}/mate/${"a".repeat(22)}`,
+  };
+};
+
+// witness: apps/server/src/zerops/computer/host/main.ts | line, known ? host : undefined); → line, undefined);
+it("YC-LINECUT: A line with another level on a computer connected by its VPN changes neither the level nor the connection where the new way does not reach the Mate; breaks: a network cut in the middle leaves a working computer cut off, or with less than it had", async () => {
+  const { mac, session, says, way, kept, code } = await overVpn();
+  NodeFS.writeFileSync(NodePath.join(mac.root, "cut"), "");
+  says.now = way;
+  const line = await mac.pastes("files", code);
+  expect(line).toMatchObject({
+    code: 1,
+    said: expect.stringContaining("stays connected as before"),
+  });
+  expect(NodeFS.existsSync(kept)).toBe(false);
+  expect((await stateOf(session)).computer.level).toBe("programs");
+  expect((await output(session, (await runs(session, "echo here")).id)).said).toBe("here");
+});
+
+// witness: apps/server/src/zerops/computer/host/main.ts | since.level !== now.level || → false ||
+it("YC-LATERLESS: Files only pressed while a line waits to be let in holds; breaks: the line gives back what the person took from the Mate after they pasted it", async () => {
+  const { mac, session, says, way, code } = await overVpn();
+  const line = mac.pastes("programs", code);
+  for (let tries = 0; tries < 200 && says.times === 0; tries += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  expect(says.times).toBeGreaterThan(0);
+  await askJson(session, "POST", "/files-only");
+  says.now = way;
+  expect(await line).toMatchObject({ code: 1, said: expect.stringContaining("that change stays") });
+  expect((await stateOf(session)).computer.level).toBe("files");
+});
+
+// witness: apps/server/src/zerops/computer/host/way.ts | JSON.stringify({ ...way, mate }) → JSON.stringify(way)
+it("YC-LEARNSOFF: A computer that took its way from a line while its Mate's work ran there, and was forgotten while it was off, learns it from outside and removes itself with its key, and nothing of another project's; breaks: a forgotten computer keeps a key and tries for ever, or takes another Mate's connection with it", async () => {
+  const { mac, ended, session, says, way, kept, mate, code } = await overVpn();
+  const { id } = await runs(session, "sleep 300");
+  says.now = way;
+  const line = await mac.pastes(code);
+  expect(line.said).toContain("Connected.");
+  expect(line.code).toBe(0);
+  expect(JSON.parse(NodeFS.readFileSync(kept, "utf8"))).toEqual({ ...way.way, mate });
+  // It cut nothing off.
+  expect((await stateOf(session)).runs.map((one) => one.id)).toEqual([id]);
+  const other = NodePath.join(mac.root, "../P2/way");
+  NodeFS.mkdirSync(other);
+  NodeFS.writeFileSync(NodePath.join(other, "key"), "theirs");
+  await mac.stop();
+  await ended;
+  NodeFS.writeFileSync(NodePath.join(mac.bin, "ssh"), "#!/bin/sh\nexit 255\n", { mode: 0o755 });
+  says.now = { answer: "forgotten" };
+  expect(await mac.start()).toBe(LEFT_FOR_GOOD);
+  expect(NodeFS.existsSync(mac.root)).toBe(false);
+  expect(NodeFS.readFileSync(NodePath.join(other, "key"), "utf8")).toBe("theirs");
+});
 
 // witness: apps/server/src/zerops/computer/wire.ts | far.on("data", (bytes: Buffer) => writable.write(bytes)); → far.pipe(writable, { end: false });
 it("YC-BOTHWAYS: A file goes to the computer while another comes from it; breaks: both stop for good, and the link with everything on it is cut", async () => {
@@ -416,17 +524,14 @@ it("YC-UPDATEFILE: A next version waits for a file on its way, says so, and goes
   expect(NodeFS.readFileSync(mac.file, "utf8")).toBe(next);
 });
 
-const address = async (next: string, tunnel = "") => {
+const address = (next: string, tunnel = "") => {
   const latest = JSON.stringify({ version: "1.0.1", program: digestOf(Buffer.from(next)) });
-  const server = NodeHttp.createServer((asked, answer) =>
-    answer.end(
-      asked.url?.endsWith("/latest.json")
-        ? latest
-        : asked.url?.endsWith(".gz")
-          ? NodeZlib.gzipSync(tunnel)
-          : next,
-    ),
+  return answering((url) =>
+    url.endsWith("/latest.json") ? latest : url.endsWith(".gz") ? NodeZlib.gzipSync(tunnel) : next,
   );
+};
+const answering = async (said: (url: string) => string | Buffer) => {
+  const server = NodeHttp.createServer((asked, answer) => answer.end(said(asked.url ?? "")));
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   ends.push(() => server.close());
   return `http://127.0.0.1:${(server.address() as { port: number }).port}`;

@@ -36,7 +36,7 @@ export type Answer =
   | { readonly answer: "unknown" }
   /** Another computer asked with this word already. */
   | { readonly answer: "used" }
-  /** This key was taken back here. */
+  /** This key was taken back here, and nobody at its computer asked with a new line since. */
   | { readonly answer: "forgotten" }
   | { readonly answer: "way"; readonly way: Way };
 
@@ -63,11 +63,16 @@ export const readAsking = (body: unknown): Asking | undefined => {
   };
 };
 
+export interface Asked {
+  readonly ask: ZeropsComputerAsk;
+  readonly at: number;
+}
+
 interface Word {
   readonly word: string;
   readonly madeAt: number;
-  /** The one computer it is good for. */
-  ask?: ZeropsComputerAsk;
+  /** The one computer it is good for, and when that asked first. */
+  asked?: Asked;
 }
 
 /**
@@ -84,7 +89,7 @@ export const makeAsks = (now: () => number = Date.now) => {
     word: (): string => {
       fresh();
       const last = words.findLast(
-        ({ ask, madeAt }) => ask === undefined && now() - madeAt < SHOWN_MS,
+        ({ asked, madeAt }) => asked === undefined && now() - madeAt < SHOWN_MS,
       );
       if (last !== undefined) return last.word;
       const made = { word: NodeCrypto.randomBytes(16).toString("base64url"), madeAt: now() };
@@ -96,19 +101,16 @@ export const makeAsks = (now: () => number = Date.now) => {
       fresh();
       const found = words.find((one) => one.word === word);
       if (found === undefined) return "unknown";
-      if (found.ask === undefined) {
+      if (found.asked === undefined) {
         // Its line pasted twice: it asks once.
-        words = words.filter((one) => one.ask?.key !== key);
-        found.ask = { key, name, system };
+        words = words.filter((one) => one.asked?.ask.key !== key);
+        found.asked = { ask: { key, name, system }, at: now() };
       }
-      return found.ask.key === key ? "waits" : "used";
+      return found.asked.ask.key === key ? "waits" : "used";
     },
-    /** Whether this key asked on this very line. */
-    askedOn: ({ key, word }: Asking): boolean =>
-      words.some((one) => one.word === word && one.ask?.key === key),
-    asking: (): ReadonlyArray<ZeropsComputerAsk> => {
+    asking: (): ReadonlyArray<Asked> => {
       fresh();
-      return words.flatMap(({ ask }) => ask ?? []);
+      return words.flatMap(({ asked }) => asked ?? []);
     },
   };
 };
@@ -161,6 +163,17 @@ export const decidedOn = (paths: ComputerPaths, key: string): Decided => {
   return Option.getOrElse(decodeLetIn(text), () => "ended" as const);
 };
 
+/** When this key was taken back last; nothing where it is not. */
+export const endedAt = (paths: ComputerPaths, key: string): number | undefined => {
+  if (decidedOn(paths, key) !== "ended") return undefined;
+  try {
+    return Math.round(NodeFS.statSync(fileOf(paths, key)).mtimeMs);
+  } catch {
+    // Later than anything asked: what cannot be read gives nothing back.
+    return Number.POSITIVE_INFINITY;
+  }
+};
+
 export const isLetIn = (decided: Decided): decided is LetIn => typeof decided === "object";
 
 /** Every key somebody decided about here. */
@@ -192,11 +205,12 @@ export const letKeyIn = (paths: ComputerPaths, key: string, yes: LetIn) => {
 
 /**
  * This key is let in no more and is to leave Zerops, which the server sees to for as long as the file is
- * here. Emptied in place, so that a full disk never keeps a yes.
+ * here. Emptied in place, so that a full disk never keeps a yes; the file's own time is the end's.
  */
-export const endKey = (paths: ComputerPaths, key: string) => {
+export const endKey = (paths: ComputerPaths, key: string, at = Date.now()) => {
   NodeFS.mkdirSync(paths.keys, { recursive: true, mode: 0o700 });
   NodeFS.writeFileSync(fileOf(paths, key), "", { mode: 0o600 });
+  NodeFS.utimesSync(fileOf(paths, key), at / 1_000, at / 1_000);
 };
 
 /** Ends `person`'s yes to this key; who owns the Mate now may have given their own meanwhile. */

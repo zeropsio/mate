@@ -46,7 +46,6 @@ import {
   askJson,
   ComputerAnswer,
   filesOnly,
-  endKeysOf,
   forgetComputer,
   openCurrentLink,
   packedDigest,
@@ -626,12 +625,7 @@ export const layer = Layer.effect(
           Effect.suspend((): Effect.Effect<ZeropsComputerActed> => {
             switch (act.kind) {
               case "forget":
-                return Effect.asVoid(
-                  Effect.promise(() => {
-                    endKeysOf(paths, id);
-                    return forgetComputer(paths, id);
-                  }),
-                );
+                return Effect.asVoid(Effect.promise(() => forgetComputer(paths, id)));
               case "let-in":
               case "refuse":
                 // Of a key: `make` answered it.

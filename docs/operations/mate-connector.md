@@ -34,8 +34,8 @@ because a Mate's container cannot build it.
   its other VPN and the other projects never meet it, it asks for no administrator's password, and nothing has to be
   installed beside it. It ends with its ssh; the connector's own waiting and trying again is what brings it back.
 - **Its key is that connection's own.** The computer makes it, the private half never leaves it and stands in a file only
-  its person reads, never in an argument or a log. One key goes to one project and one computer, so ending the
-  connection takes away that key and no other.
+  its person reads, never in an argument or a log. There is one for each project on a computer, made once and gone only
+  with the connector itself, so ending the connection takes away that key and no other.
 - **The person lets a computer in, no Mate can** (`ZeropsComputerEntry.ts`). The line carries a word of the page's, shown
   15 minutes and good for 30. The computer asks with it and shows a code made of its key (`computerKeyWord`); the page
   shows who asks, with the same code, and the press adds the key to the project from the person's own session, which
@@ -44,11 +44,16 @@ because a Mate's container cannot build it.
 - **What the person decided about a key is one file** (`computers/keys/`, `computer/entry.ts`): let in, by whom, or taken
   back. The Mate writes it before Zerops gets the key, and only Zerops' list says whether the key is there; a computer is
   in when both say so. Not mine, Remove, Forget and a hand-over all end the key there, and the Mate takes it off Zerops
-  for as long as the file says so. **A Mate in a new container has lost these files**, as it has its computers: they are
+  for as long as the file says so. Such a key asks again only with a line pasted after that, and it comes in only by the
+  person's new yes. **A Mate in a new container has lost these files**, as it has its computers: they are
   turned away until their line is pasted again, and a key taken back moments before, while Zerops did not answer, stays
   in the project's VPN until somebody removes it in Zerops.
-- **A computer connected over the computer's VPN stays on it** until its person presses Switch in the page. It takes the new
-  way only once that reached the Mate, so a failed switch leaves the connection as it was.
+- **A computer connected over the computer's VPN stays on it** until its person presses Switch in the page or pastes a
+  line there. It takes the new way only once that reached the Mate, so a failed one leaves the connection and what the
+  Mate may do as they were.
+- **The way is one file** (`way/way.json`) with one writer (`take` in `host/way.ts`): what Zerops says to this key, and
+  the Mate's address outside the project, which the computer asks when the project no longer lets it in. That is how one
+  forgotten while it was off learns it and removes itself.
 - **The connector is published as one version**: the program and its tunnel for each kind of computer
   (`scripts/release-connector.ts`). Every green commit of main whose connector is another than the live one makes the next
   pre-release `connector-vX.Y.Z` in CI, and get.zerops.io serves it as `mate-connector`

@@ -31,6 +31,7 @@ import {
   type Asking,
   decidedKeys,
   decidedOn,
+  endedAt,
   endKey,
   isLetIn,
   letKeyIn,
@@ -112,16 +113,19 @@ export const make = (options: EntryOptions) =>
         return [];
       }
     };
+    /** Who asks. A key taken back asks again only with a line pasted since. */
+    const asking = (): ReadonlyArray<ZeropsComputerAsk> =>
+      asks.asking().flatMap(({ ask, at }) => {
+        const end = endedAt(paths, ask.key);
+        return end === undefined || at > end ? [ask] : [];
+      });
     const shown = (): ReadonlyArray<ZeropsComputerAsk> => {
       const kept = keysKept();
       const { computers, unreadable } = readComputerRecords(paths);
       for (const { offers } of computers) if (offers !== undefined) kept.add(offers);
       const isIn = (key: string) => typeof wayIn(lastList, key) === "object";
       return [
-        ...asks.asking().filter(({ key }) => {
-          const decided = decidedOn(paths, key);
-          return decided !== "ended" && !(isLetIn(decided) && isIn(key));
-        }),
+        ...asking().filter(({ key }) => !(isLetIn(decidedOn(paths, key)) && isIn(key))),
         // One let in stands here until it is a computer of this Mate's.
         ...decided().flatMap(({ key, decided }) =>
           // A record that cannot be read may be the one of this key.
@@ -158,28 +162,33 @@ export const make = (options: EntryOptions) =>
     const keysKept = () =>
       new Set(readComputerRecords(paths).computers.flatMap(({ key }) => key ?? []));
 
-    const answer = (asking: Asking): Effect.Effect<Answer> =>
+    const answer = (asked: Asking): Effect.Effect<Answer> =>
       Effect.gen(function* () {
-        const { key } = asking;
+        const { key, word } = asked;
         const decided = decidedOn(paths, key);
         if (decided === "ended") {
-          // To the line in its terminal it was turned away; to a connector that runs it is over.
-          return { answer: asks.askedOn(asking) ? "refused" : "forgotten" };
+          // Until the person lets it in anew, all it can do is ask, and only with another line than before.
+          const heard = asks.ask(asked);
+          yield* say;
+          const stands = asking().some((ask) => ask.key === key);
+          // To a connector that runs it is over; to the line in its terminal it was turned away.
+          if (word === undefined) return { answer: stands ? "waits" : "forgotten" };
+          return { answer: heard === "waits" && !stands ? "refused" : heard };
         }
         if (decided === "unreadable") return { answer: "waits" };
         if (decided === undefined) {
           // Nobody let it in: Zerops' list is no yes, and a stranger's word costs Zerops no read.
-          const heard = asks.ask(asking);
+          const heard = asks.ask(asked);
           yield* say;
           return { answer: heard };
         }
         const way = wayIn(yield* read(LIST_KEPT_MS), key);
         // Taken back, or let in anew, while Zerops was asked.
         const since = decidedOn(paths, key);
-        if (since === "ended") return yield* answer(asking);
+        if (since === "ended") return yield* answer(asked);
         if (way === "unreadable") return { answer: "waits" };
         if (way !== undefined) return { answer: "way", way };
-        const heard = asks.ask(asking);
+        const heard = asks.ask(asked);
         yield* say;
         // The page is on its way to Zerops with it.
         return { answer: isLetIn(since) && now() - since.at < TAKEN_MS ? "waits" : heard };
@@ -199,7 +208,7 @@ export const make = (options: EntryOptions) =>
         const listedNow = wayIn(body, key) !== undefined;
         // A press that never reached Zerops lets nobody in later.
         if (isLetIn(decided) && !listedNow && !kept.has(key) && now() - decided.at >= TAKEN_MS) {
-          yield* Effect.sync(() => endKey(paths, key));
+          endKey(paths, key, now());
         }
         if (decided !== "ended" || !listedNow) continue;
         again = true;
@@ -247,16 +256,20 @@ export const make = (options: EntryOptions) =>
       shown: Effect.sync(() => ({ word: asks.word(), asks: shown() })),
       changes: Stream.fromPubSub(changed),
       answer,
-      letIn: (key) =>
-        deciding.withPermits(1)(
+      letIn: Effect.fnUntraced(function* (key: string) {
+        const pressedAt = now();
+        return yield* deciding.withPermits(1)(
           Effect.gen(function* () {
             const owner = yield* options.owner;
             // Its computer is nobody's then, and no hand-over would ever end it.
             if (owner === undefined) return { refused: NO_OWNER_YET };
             const before = decidedOn(paths, key);
+            // Taken back while this press waited: the later word holds.
+            const end = endedAt(paths, key);
+            if (end !== undefined && end >= pressedAt) return { refused: NOT_ASKING };
             // One that asks, one that offers it beside its VPN, or a yes given already: never any key.
             const known =
-              asks.asking().find((ask) => ask.key === key) ??
+              asking().find((ask) => ask.key === key) ??
               readComputerRecords(paths).computers.find(
                 (one) => one.key === key || one.offers === key,
               )?.computer ??
@@ -274,12 +287,13 @@ export const make = (options: EntryOptions) =>
             yield* say;
             return kept ? undefined : { refused: NOT_KEPT };
           }),
-        ),
+        );
+      }),
       refuse: (key) =>
         Effect.gen(function* () {
           const decided = decidedOn(paths, key);
-          if (decided === undefined && !asks.asking().some((ask) => ask.key === key)) return;
-          yield* Effect.sync(() => endKey(paths, key));
+          if (decided === undefined && !asking().some((ask) => ask.key === key)) return;
+          yield* Effect.sync(() => endKey(paths, key, now()));
           yield* say;
           // It came just as it was taken back.
           for (const { id, key: with_ } of readComputerRecords(paths).computers) {

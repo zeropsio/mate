@@ -13,7 +13,7 @@ import type * as NodeStream from "node:stream";
 
 import { isComputerKey } from "@t3tools/shared/computerKey";
 
-import { askJson, endComputer, forgetComputer } from "./client.ts";
+import { askJson, endComputer, sendAway } from "./client.ts";
 import { decidedKeys, decidedOn, endYesOf, isLetIn } from "./entry.ts";
 import {
   type ComputerPaths,
@@ -73,13 +73,13 @@ export const computersOfPeople = (
   ),
 ];
 
-/** The person of one of `computersOfPeople` is no longer the Mate's: it ends with them. */
+/** The person of one of `computersOfPeople` is no longer the Mate's: it ends with them, and no other person's yes does. */
 export const leaveWithPerson = async (
   paths: ComputerPaths,
   { id, person }: Pick<ComputerRecord, "id" | "person">,
 ): Promise<void> => {
   if (isComputerKey(id)) endYesOf(paths, id, person);
-  else await forgetComputer(paths, id);
+  else await sendAway(paths, id);
 };
 
 /**
@@ -133,11 +133,11 @@ export const arrived = (
   person: string | null | undefined,
   entry?: HostState["entry"],
 ): ComputerRecord | undefined => {
-  const key = entry === undefined || entry.waiting ? {} : { key: entry.key };
+  const key = entry === undefined ? {} : entry.waiting ? { offers: entry.key } : { key: entry.key };
   const whose = person === undefined ? {} : { person };
   if (hello.claim) return { id: hello.id, computer, ...whose, ...key };
   if (before === undefined || before === "unreadable") return undefined;
-  if (!("key" in key)) return { ...before, computer };
+  if (!("key" in key)) return { ...before, computer, ...key };
   const { offers: _, ...kept } = before;
   return { ...kept, computer, ...whose, ...key };
 };

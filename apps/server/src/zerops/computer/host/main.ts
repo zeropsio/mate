@@ -568,8 +568,8 @@ const run = async (root: string): Promise<void> => {
   /** Asks the Mate from outside, by this computer's key alone, why its network does not let it in. */
   const forgotten = async (): Promise<boolean> => {
     const key = way.key();
-    const mate = mateAddress(settings.mate);
-    if (key === undefined || mate === undefined || !way.known()) return false;
+    const mate = way.mate();
+    if (key === undefined || mate === undefined) return false;
     if (Date.now() - askedAt < FORGOTTEN_EVERY_MS) return false;
     askedAt = Date.now();
     const said = await askOnce(mate, { key, name: about.name, system: SYSTEM });
@@ -577,7 +577,7 @@ const run = async (root: string): Promise<void> => {
     keyGone = said.answer === "unknown";
     if (keyGone) away = LET_IN_AGAIN;
     // The project's end of it may have moved.
-    if (said.answer === "way") way.keep(said.way);
+    if (said.answer === "way") await way.take(said.way, { mate });
     return said.answer === "forgotten";
   };
   let lookedAt = 0;
@@ -708,14 +708,13 @@ const run = async (root: string): Promise<void> => {
     }
     if (route === "PUT /way") {
       const given = await readJson<{ way: Way; mate?: string }>(stream);
-      if (!(await way.take(given.way, settings.host))) {
+      const mate = mateAddress(given.mate);
+      if (!(await way.take(given.way, { mate, over: settings.host }))) {
         return answer(stream, {
           refused:
             "This computer could not reach the Mate that way, so it stays connected as before.",
         });
       }
-      const mate = mateAddress(given.mate);
-      if (mate !== undefined) change({ mate });
       moved = true;
       changed();
       return answer(stream, {});
@@ -916,7 +915,7 @@ const linkOf = (root: string): { state: string; words: string } | undefined =>
  */
 const setUp = async (
   root: string,
-  given: Pick<Settings, "project" | "host" | "through" | "levels" | "from" | "who" | "mate">,
+  given: Pick<Settings, "project" | "host" | "through" | "levels" | "from" | "who">,
   chosen?: Chosen,
 ): Promise<void> => {
   const program = NodePath.join(root, "program.mjs");
@@ -1005,50 +1004,53 @@ const allowedNow = (root: string, workspace: string, chosen: Chosen | undefined)
     : `Your Mate works in ${workspace}, with this computer's programs and graphics card. That's where it works, not a lock on your other files.`;
 };
 
-/** Has the Mate let this computer into the project's network, or ends with why not. */
+const end = (words: string): never => {
+  console.error(`\n${words}`);
+  NodeProcess.exit(1);
+};
+
+/** Has the Mate let this computer into the project's network, or ends with why not and nothing changed. */
 const getWay = async (
   root: string,
   from: string | undefined,
   asks: NonNullable<Connecting["asks"]>,
-  /** Connected here before: the program that runs may still wait to be let in with this key. */
-  known: boolean,
+  /** The Mate's host, where this computer is connected already. */
+  over: string | undefined,
 ): Promise<void> => {
-  const end = (words: string): never => {
-    console.error(`\n${words}`);
-    NodeProcess.exit(1);
-  };
   trustSystem();
   const way = makeWay({ root, system: SYSTEM, from });
   const { name } = describe();
-  while (true) {
-    const key = await way.ready();
-    if (typeof key !== "string") return end(key.words);
-    const got = await waitForWay({
-      asked: { key, name, system: SYSTEM, word: asks.word },
-      ask: (asked: AskedAs) => askOnce(asks.mate, asked),
-      say: (words) => console.log(words),
-    });
-    if (got === "again") {
-      // Forgotten in Mate since: it comes as a new computer.
-      way.forget();
-      continue;
-    }
-    if ("words" in got) {
-      if (!known && !way.known()) way.forget();
-      return end(got.words);
-    }
-    way.keep(got);
-    return;
+  const key = await way.ready();
+  if (typeof key !== "string") return end(key.words);
+  const got = await waitForWay({
+    asked: { key, name, system: SYSTEM, word: asks.word },
+    ask: (asked: AskedAs) => askOnce(asks.mate, asked),
+    say: (words) => console.log(words),
+  });
+  if ("words" in got) return end(got.words);
+  // The connector that ran here removed itself while the line waited, and its key with it.
+  if ((await way.ready()) !== key) {
+    return end(
+      "This computer was forgotten in Mate meanwhile. Copy a new line from Your computers in Mate.",
+    );
+  }
+  if (!(await way.take(got, { mate: asks.mate, over }))) {
+    return end(
+      "This computer could not reach your Mate from this network, so nothing changed and it stays connected as before. Paste the line again, or try another network, such as a phone's hotspot.",
+    );
   }
 };
+
+const allowsIn = (root: string): Allows => ({
+  level: levelIn(root),
+  apps: makeAllowed(root).now(),
+});
 
 /** The line from the page: asks the person here for whatever is more than they allowed before. */
 const connect = async (given: Connecting): Promise<void> => {
   const root = NodePath.join(NodeOS.homedir(), ".zerops-mate", "computer", given.project);
   const known = NodeFS.existsSync(settingsFile(root));
-  const now: Allows | undefined = known
-    ? { level: levelIn(root), apps: makeAllowed(root).now() }
-    : undefined;
+  const now = known ? allowsIn(root) : undefined;
   const { chosen, asks } = chosenBy(given.choice, now);
   const works = known && programRuns(root) && anyRuns(NodePath.join(root, "runs"));
   const account = NodeOS.userInfo().username;
@@ -1071,8 +1073,20 @@ const connect = async (given: Connecting): Promise<void> => {
   NodeFS.mkdirSync(root, { recursive: true, mode: 0o700 });
   const from = NodeProcess.env["MATE_FROM"];
   const { project, host, who, asks: line } = given;
-  if (line !== undefined) await getWay(root, addressOf(from) && from, line, known);
-  else if (!known) {
+  if (line !== undefined) {
+    await getWay(root, addressOf(from) && from, line, known ? host : undefined);
+    // The later word holds: they took something back while the line waited.
+    const since = allowsIn(root);
+    if (
+      chosen?.level === "programs" &&
+      now &&
+      (since.level !== now.level || since.apps !== now.apps)
+    ) {
+      end(
+        "What your Mate may do here was changed while this line waited, and that change stays. To allow something else, copy a new line from Your computers in Mate.",
+      );
+    }
+  } else if (!known) {
     console.error(
       "\nThis line has no code to connect a new computer with. Update your Mate, then copy the line again from Your computers in Mate.",
     );
@@ -1086,7 +1100,6 @@ const connect = async (given: Connecting): Promise<void> => {
       host,
       who,
       from: addressOf(from) && from,
-      ...(line && { mate: line.mate }),
       ...(known ? {} : { levels: true }),
     },
     chosen && (asks ? { ...chosen, yes: { by: account, at: Date.now() } } : chosen),

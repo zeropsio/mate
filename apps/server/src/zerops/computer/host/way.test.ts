@@ -57,27 +57,33 @@ it("YC-TUNNELWHOLE: The connector starts only the very tunnel it names; breaks: 
   expect(own.way.entry()).toEqual({ key: KEY, waiting: true });
 });
 
-// witness: apps/server/src/zerops/computer/host/way.ts | if (await reaches(host)) { → if ((await reaches(host)) || true) {
-it("YC-MOVEREACHES: A computer leaves the way it has only for one that reaches its Mate; breaks: moving over cuts off a computer that worked", async () => {
+// witness: apps/server/src/zerops/computer/host/way.ts | if (!reached && !known()) return false; → void reached;
+it("YC-MOVEREACHES: A computer leaves its VPN only for a way that reaches its Mate, and the Mate's address comes and stays with the way; breaks: moving over cuts off a computer that worked, or one forgotten while it was off never learns it", async () => {
   const { root, way: own } = await computer(Buffer.from(TUNNEL));
   await own.ready();
-  expect(await own.take(way("lost"), "zcp.zerops")).toBe(false);
-  expect(own.proxy()).toBeUndefined();
-  expect(await own.take(way("reaches"), "zcp.zerops")).toBe(true);
+  const over = { mate: "https://a.example/mate", over: "zcp.zerops" };
+  expect(await own.take(way("lost"), over)).toBe(false);
+  expect([own.proxy(), own.mate()]).toEqual([undefined, undefined]);
+  expect(await own.take(way("reaches"), over)).toBe(true);
   // While it was only tried, nothing else here could dial by it.
   expect(NodeFS.existsSync(NodePath.join(root, "way/taken"))).toBe(false);
-  const kept = own.proxy();
-  expect(kept).toBeDefined();
-  expect(await own.take(way("lost"), "zcp.zerops")).toBe(false);
-  expect(own.proxy()).toBe(kept);
-  expect(own.entry()).toEqual({ key: KEY });
+  expect(own.proxy()).toBeDefined();
+  expect([own.entry(), own.mate()]).toEqual([{ key: KEY }, over.mate]);
+  // Asked from outside, the Mate said where the project's end moved to.
+  expect(await own.take(way("moved"), { mate: own.mate() })).toBe(true);
+  expect(NodeFS.readFileSync(NodePath.join(root, "way/way.json"), "utf8")).toContain("moved");
+  expect(own.mate()).toBe(over.mate);
+  // A first connection has nothing to lose, and keeps trying.
+  const first = await computer(Buffer.from(TUNNEL));
+  await first.way.ready();
+  expect(await first.way.take(way("lost"), { mate: over.mate })).toBe(true);
 });
 
 // witness: apps/server/src/zerops/computer/host/way.ts | const project = `.${NodePath.sep}${NodePath.basename(root)}${NodePath.sep}`; → const project = `${root}${NodePath.sep}`;
 it("YC-WAYNAMED: ssh is told the way with nothing of the person's folder in it and nothing secret; breaks: a folder with a space in its name never connects, or the key stands in the list of processes", async () => {
   const { base, way: own } = await computer(Buffer.from(TUNNEL));
   await own.ready();
-  own.keep(way("reaches"));
+  await own.take(way("reaches"), { mate: undefined });
   const told = sshArguments("zcp.zerops", "hello", own.proxy()).join("\n");
   expect(told).toMatch(
     /\nProxyCommand=\.\/P1\/tunnel\/[0-9a-f]{16}\/mate-tunnel dial \.\/P1\/way %h %p\n/,
@@ -150,8 +156,7 @@ it("YC-COMPARES: While it waits the terminal shows once the code the page shows 
   const done = await letIn([waits, undefined, waits, { answer: "way", way: way("reaches") }]);
   expect(done.got).toEqual(way("reaches"));
   expect(done.said.split(computerKeyWord(KEY))).toHaveLength(2);
-  expect((await letIn([{ answer: "forgotten" }])).got).toBe("again");
-  for (const answer of ["refused", "used", "unknown"] as const) {
+  for (const answer of ["forgotten", "refused", "used", "unknown"] as const) {
     expect((await letIn([waits, { answer }])).got).toHaveProperty("words");
   }
   // A Mate being updated answers so for a moment.
