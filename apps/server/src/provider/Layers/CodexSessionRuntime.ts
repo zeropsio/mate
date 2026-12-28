@@ -44,6 +44,7 @@ import { makeCodexCompaction } from "./codexCompaction.ts";
 import { makeCodexMcpLogins } from "./codexMcpLogins.ts";
 import { codexStoppedMail } from "./codexStoppedMail.ts";
 import { codexModelEffort } from "./codexTurnEffort.ts";
+import { THREAD_VARIABLE } from "../../providerThread.ts";
 import { expandHomePath } from "../../pathExpansion.ts";
 import type { CodexFileChange, CodexThreadSetup } from "../../spi/codexThreadProfile.ts";
 import {
@@ -1478,6 +1479,7 @@ export const makeCodexSessionRuntime = (
     const resolvedHomePath = options.homePath ? expandHomePath(options.homePath) : undefined;
     const env = {
       ...options.environment,
+      [THREAD_VARIABLE]: options.threadId,
       ...(resolvedHomePath ? { CODEX_HOME: resolvedHomePath } : {}),
     };
     const extendEnv = options.environment === undefined;

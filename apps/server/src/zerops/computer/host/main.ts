@@ -32,6 +32,8 @@ import {
   ENDED_HERE_WORDS,
   FILES_ONLY_WORDS,
   forward,
+  type HandsAnswer,
+  type HandsAsked,
   type HostMade,
   type HostState,
   MORE_THERE_WORDS,
@@ -43,6 +45,7 @@ import {
 } from "../wire.ts";
 import { allowedIn, makeAllowed } from "./allowed.ts";
 import { type Apps, makeApps, somebodyAtIt } from "./apps.ts";
+import { makeGoAhead } from "./goAhead.ts";
 import { lowered, makeBeside } from "./beside.ts";
 import {
   canConfine,
@@ -311,6 +314,7 @@ const run = async (root: string): Promise<void> => {
   const about = describe();
   const way = makeWay({ root, system: SYSTEM, from: settings.from });
   const stop = makeStop(root);
+  const goAhead = makeGoAhead();
   const screen = screenOf(settings.project);
   let made: ReadonlyArray<HostMade> = [];
   let inUse = false;
@@ -406,12 +410,12 @@ const run = async (root: string): Promise<void> => {
       ? makeApps({
           root,
           workspace: place.workspace,
-          node: NodeProcess.execPath,
           path: settings.path,
           listedAs: listedName(listedAs),
           version: about.version,
           allowed: allowed.now(),
           screen,
+          goAhead,
           stopped: () => stop.held() !== undefined,
           keep: allowed.set,
           changed,
@@ -453,6 +457,7 @@ const run = async (root: string): Promise<void> => {
       runs: runs.running(),
       made,
       inUse,
+      ...(apps === undefined ? {} : { hands: true as const }),
       ...(seen?.app === undefined ? {} : { app: seen.app }),
       ...(newAppWaits() || next ? { appWaits: true } : {}),
       // Until it dials by the way it was given, it is here by the computer's VPN.
@@ -781,9 +786,13 @@ const run = async (root: string): Promise<void> => {
       return answer(stream, apps !== undefined);
     }
     if (route === "POST /open" || route === "POST /device") {
-      const asked = await readJson<{ copy?: string; app?: string; words?: ReadonlyArray<string> }>(
-        stream,
-      );
+      const asked = await readJson<{
+        copy?: string;
+        app?: string;
+        words?: ReadonlyArray<string>;
+        pictures?: boolean;
+        by?: string;
+      }>(stream);
       if (!may()) return refuse();
       stream.respond({ ":status": 200 });
       if (apps === undefined) {
@@ -794,8 +803,28 @@ const run = async (root: string): Promise<void> => {
         return;
       }
       return first === "open"
-        ? apps.open(folderOf(asked.copy), asked.app ?? "", stream, may)
-        : apps.device(asked.words ?? [], stream, may);
+        ? apps.open(folderOf(asked.copy), asked.app ?? "", stream, may, asked.by)
+        : apps.device(
+            asked.words ?? [],
+            folderOf(asked.copy),
+            asked.pictures === true,
+            stream,
+            may,
+            asked.by,
+          );
+    }
+    if (route === "POST /hands") {
+      const asked = await readJson<HandsAsked>(stream);
+      // Ended also while the Mate is stopped; nothing starts then.
+      if (asked.seconds > 0 && !may()) return refuse();
+      // Nothing there clicks or types while apps are not allowed, so no word lets it.
+      const held =
+        (asked.seconds === 0 || apps?.state().apps === "on") && goAhead.asked(asked) === true;
+      await apps?.heard();
+      return answer(stream, {
+        held,
+        quietMs: Math.min(apps?.quietMs() ?? 0, asked.ago),
+      } satisfies HandsAnswer);
     }
     if (route === "POST /press") {
       const press = await readJson<Press>(stream);
@@ -860,6 +889,10 @@ const run = async (root: string): Promise<void> => {
     },
     said: (link, words) => {
       if (link === "connected" && settings.claim) change({ claim: false });
+      if (link !== "connected") {
+        goAhead.away();
+        void apps?.heard();
+      }
       if (link === "connected") keyGone = moved = false;
       away = link !== "unreachable" ? undefined : keyGone ? LET_IN_AGAIN : heldBack(words)?.short;
       if (`${link} ${words}` === linked) return;

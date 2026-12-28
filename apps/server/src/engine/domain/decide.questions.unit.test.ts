@@ -618,8 +618,11 @@ it("ED-CALLEDANSWER: An answer said on a call reaches the agent with what speech
   expect(heard?.["1"]).toMatch(/^api\nweb\n\n<zerops-note>They said this on a voice call/);
   const chose = play([...running, waitedAsk, { ...answer, answer: { answers: { "0": "pnpm" } } }]);
   expect(given(chose)?.answer.answers).toEqual({ "0": "pnpm" });
-  expect(waited.events.find((e) => e._tag === "RequestAnswered")).toMatchObject(said);
+  // The record says the voice wrote it, so nobody takes it for their own typed word.
+  const record = { ...said, call: true };
+  expect(waited.events.find((e) => e._tag === "RequestAnswered")).toMatchObject(record);
   const byWord = play([...afterTurn, answer]);
+  expect(byWord.events.find((e) => e._tag === "RequestAnswered")).toMatchObject(record);
   const text = "Which package manager?\npnpm\n\nWhat should it be named?\napi\nweb";
   expect(byWord.events.find((e) => e._tag === "ItemOpened")).toMatchObject({ body: { text } });
   expect(byWord.state.runs[r(2)]?.text).toContain("on a voice call");

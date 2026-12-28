@@ -17,6 +17,7 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import { Argument, Command } from "effect/cli";
 
+import { conversationIn } from "../providerThread.ts";
 import { resolveBaseDir } from "../os-jank.ts";
 import {
   admit,
@@ -66,6 +67,7 @@ import {
   makePieceReader,
   NOT_ALLOWED_EXIT,
   parseEnd,
+  PICTURE,
   readFiles,
   type RunEnd,
   STOPPED_CODE,
@@ -148,15 +150,33 @@ const linkTo = async ({ record, socket }: Target) => {
 };
 const connected = async (target: Target): Promise<Session> => (await linkTo(target)).session;
 
+/** Keeps a picture where the Mate can look at it, and says where. */
+const keepPicture = (bytes: Uint8Array, out: string): void => {
+  const path = NodePath.resolve(out.replace(/\.(png|jpe?g)$/i, "") + ".jpg");
+  NodeFS.mkdirSync(NodePath.dirname(path), { recursive: true });
+  NodeFS.writeFileSync(path, bytes);
+  console.log(path);
+};
+let kept = 0;
+const pictureName = (): string => {
+  kept += 1;
+  return `/tmp/computer-screenshots/${Date.now()}-${kept}.jpg`;
+};
+
 /** Prints pieces as they come; the run's end when the stream carried it. */
 const print = async (
   asked: Asked,
   reader: ReturnType<typeof makePieceReader>,
+  out?: string,
 ): Promise<RunEnd | undefined> => {
   try {
     for await (const chunk of asked as AsyncIterable<Uint8Array>) {
       for (const { kind, bytes } of reader.push(chunk)) {
         if (kind === END) return parseEnd(bytes);
+        if (kind === PICTURE) {
+          keepPicture(bytes, out ?? pictureName());
+          continue;
+        }
         const to = kind === ERR ? process.stderr : process.stdout;
         if (!to.write(bytes)) await new Promise((resolve) => to.once("drain", resolve));
       }
@@ -435,10 +455,7 @@ const screenshot = async (target: Target, out: string): Promise<number> => {
     for (const message of reader.push(chunk)) {
       if (message.type !== "frame") continue;
       clearTimeout(timer);
-      const path = NodePath.resolve(out.replace(/\.(png|jpe?g)$/i, "") + ".jpg");
-      NodeFS.mkdirSync(NodePath.dirname(path), { recursive: true });
-      NodeFS.writeFileSync(path, message.bytes);
-      console.log(path);
+      keepPicture(message.bytes, out);
       return 0;
     }
   }
@@ -447,11 +464,29 @@ const screenshot = async (target: Target, out: string): Promise<number> => {
   throw new ComputerFailure("The app shows no window now.", 66);
 };
 
-const app = async (target: Target, route: string, body: object): Promise<number> => {
+const app = async (target: Target, route: string, body: object, out?: string): Promise<number> => {
   const session = await connected(target);
-  const asked = await ask(session, "POST", route, (stream) => stream.end(JSON.stringify(body)));
-  const end = await print(asked, makePieceReader());
-  return end?.code ?? AWAY_EXIT;
+  // Each conversation's steps stay in the app it opened itself, and go by what its person said in it:
+  // its agent's shell names it, also after the agent's own session was replaced.
+  const by = conversationIn(process.env);
+  const asked = await ask(session, "POST", route, (stream) =>
+    stream.end(JSON.stringify({ ...body, by })),
+  );
+  const end = await print(asked, makePieceReader(), out);
+  if (end !== undefined) return end.code;
+  throw new ComputerFailure(
+    "The computer dropped off in the middle of this, and what was under way there stopped. How far the last step got is unknown: look before you do it again.",
+    AWAY_EXIT,
+  );
+};
+
+/** One picture of the open app's window: with the steps where the computer takes them, else as its tab has it. */
+const picture = async (target: Target, out: string): Promise<number> => {
+  const { session, state } = await linkTo(target);
+  session.close();
+  return state.hands === true
+    ? app(target, "/device", { words: ["screenshot"], pictures: true }, out)
+    : screenshot(target, out);
 };
 
 /** What was on its way is cut when the person stops the Mate there: that is why, not a bad link. */
@@ -517,12 +552,13 @@ const runComputer = async (args: ReadonlyArray<string>, baseDir: string): Promis
       const meant = target();
       return app(meant, "/open", { app: command.app, copy: meant.copy() });
     }
-    case "device":
-      return app(target(), "/device", { words: command.words });
+    case "device": {
+      const meant = target();
+      return app(meant, "/device", { words: command.words, copy: meant.copy(), pictures: true });
+    }
     case "screenshot": {
       const meant = target();
-      const out = command.out ?? `/tmp/computer-screenshots/${Date.now()}.jpg`;
-      return unlessStopped(meant, screenshot(meant, out));
+      return unlessStopped(meant, picture(meant, command.out ?? pictureName()));
     }
     case "forget": {
       const { record } = target();

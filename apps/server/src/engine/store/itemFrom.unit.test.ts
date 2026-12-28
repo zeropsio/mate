@@ -159,10 +159,13 @@ it("ES-FROM-SEND: A send from the web says its source in the keys it has always 
 });
 
 // witness: apps/server/src/engine/domain/itemFrom.ts |             ...(from.board === true ? { board: true as const } : {}), →             ...{},
-it("ES-FROM-STEER: A message steered into a sleeping turn keeps of its source what a steer into a running one keeps: a task's brief whole, the Draft it is about, a Board press's mark, of a word on a task only its task; a page's mark is not kept; breaks: a steered page message draws a panel header it never drew, or a Board message steered in loses what it was for", () => {
+it("ES-FROM-STEER: A message steered into a sleeping turn keeps of its source what a steer into a running one keeps: a task's brief whole, the Draft it is about, a page's or a Board press's mark, of a word on a task only its task; breaks: words a page wrote read as typed by the person, or a Board message steered in loses what it was for", () => {
   const rows: ReadonlyArray<readonly [ItemFrom, ItemFrom]> = [
     [{ kind: "person" }, { kind: "person" }],
-    [{ kind: "aimed", panel: true }, { kind: "person" }],
+    [
+      { kind: "aimed", panel: true },
+      { kind: "aimed", panel: true },
+    ],
     [
       { kind: "aimed", board: true, about },
       { kind: "aimed", board: true, about },

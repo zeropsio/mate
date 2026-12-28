@@ -196,6 +196,7 @@ const projectWith = (
             summary: event.summary,
             // The run whose message carries it: where the asking run's work goes on (`goesOnIn`).
             ...(event.bySend === undefined ? {} : { bySend: event.bySend }),
+            ...(event.call === undefined ? {} : { call: event.call }),
             ...(event.answers === undefined ? {} : { answers: event.answers }),
             ...(event.attachmentsByQuestionId === undefined
               ? {}

@@ -30,6 +30,7 @@ import {
   ImageIcon,
   ClockIcon,
   MoonIcon,
+  MousePointerClickIcon,
   RouteIcon,
   UsersIcon,
 } from "lucide-react";
@@ -252,6 +253,7 @@ function AppRow({
   refusal,
   sending,
   onAgain,
+  onAct,
 }: {
   readonly one: ComputerView;
   readonly mateName: string;
@@ -259,7 +261,11 @@ function AppRow({
   /** What was typed is on its way again. */
   readonly sending: boolean;
   readonly onAgain: () => void;
+  readonly onAct: ComputerAct;
 }) {
+  const letting = useComputerPress(onAct, `${mateName} did not answer. Try again.`);
+  const goesOn = one.goAhead !== undefined;
+  const waits = one.inUse && !goesOn;
   return (
     <Row
       control={
@@ -275,6 +281,8 @@ function AppRow({
               Send what you typed
             </SpinnerOver>
           </Button>
+        ) : waits && one.takesGoAhead === true ? (
+          <LetItClick letting={letting} mateName={mateName} />
         ) : undefined
       }
       data-zerops-computer-app=""
@@ -289,7 +297,10 @@ function AppRow({
           : refusal !== undefined
             ? refusal.words
             : one.inUse
-              ? `${mateName}'s clicks wait while you use ${YOURS[one.computer.system]}. Yours here go through.`
+              ? goesOn
+                ? "Click or type in it to use it yourself."
+                : (letting.refused ??
+                  `${mateName}'s clicks wait while you use ${YOURS[one.computer.system]}. Yours here go through.`)
               : "Click or type in it to use it yourself."
       }
       lineWraps
@@ -384,7 +395,14 @@ function OpenApp({
   };
   return (
     <>
-      <AppRow mateName={mateName} onAgain={again} one={one} refusal={refusal} sending={sending} />
+      <AppRow
+        mateName={mateName}
+        onAct={onAct}
+        onAgain={again}
+        one={one}
+        refusal={refusal}
+        sending={sending}
+      />
       <AppStage
         onClick={(x, y, bounds) => void input.click(onAct, x, y, bounds)}
         onPause={() => void input.flush(onAct)}
@@ -501,10 +519,111 @@ function MoveRow({ mateName, onAct }: { readonly mateName: string; readonly onAc
   );
 }
 
+/** While the person uses the computer the Mate's clicks wait: the press that lets it click now. */
+function LetItClick({
+  mateName,
+  letting,
+}: {
+  readonly mateName: string;
+  readonly letting: ReturnType<typeof useComputerPress>;
+}) {
+  return (
+    <Button
+      aria-busy={letting.busy || undefined}
+      disabled={letting.busy}
+      onClick={() => letting.press({ kind: "go-ahead", on: true })}
+      size="sm"
+      variant="secondary"
+    >
+      <SpinnerOver waitsFor={letting.busy ? `Letting ${mateName} click` : undefined}>
+        Let it click now
+      </SpinnerOver>
+    </Button>
+  );
+}
+
+/** The same with no app open: they can let it before it opens one, as a call asks them to. */
+function ClicksWaitRow({
+  one,
+  mateName,
+  onAct,
+}: {
+  readonly one: ComputerView;
+  readonly mateName: string;
+  readonly onAct: ComputerAct;
+}) {
+  const letting = useComputerPress(onAct, `${mateName} did not answer. Try again.`);
+  return (
+    <Row
+      control={<LetItClick letting={letting} mateName={mateName} />}
+      data-zerops-computer-clicks-wait=""
+      lead={
+        <LogoTile>
+          <MousePointerClickIcon />
+        </LogoTile>
+      }
+      line={
+        letting.refused ??
+        `${mateName} only looks at apps while you use ${YOURS[one.computer.system]}.`
+      }
+      lineWraps
+      title="Clicks wait now"
+    />
+  );
+}
+
+/** The person let the Mate click and type while they use the computer: their words, until when, and End. */
+function GoAheadRow({
+  goAhead: { said },
+  mateName,
+  onAct,
+}: {
+  readonly goAhead: NonNullable<ComputerView["goAhead"]>;
+  readonly mateName: string;
+  readonly onAct: ComputerAct;
+}) {
+  const { busy, refused, press } = useComputerPress(
+    onAct,
+    `${mateName} did not answer. Try again.`,
+  );
+  const ends =
+    said === undefined
+      ? `It ends once ${mateName} has left apps alone for ten minutes.`
+      : "It ends with this turn.";
+  return (
+    <Row
+      control={
+        <Button
+          aria-busy={busy || undefined}
+          aria-label={`End, and ${mateName}'s clicks wait again`}
+          disabled={busy}
+          onClick={() => press({ kind: "go-ahead", on: false })}
+          size="sm"
+          variant="secondary"
+        >
+          <SpinnerOver waitsFor={busy ? "Ending it" : undefined}>End</SpinnerOver>
+        </Button>
+      }
+      controlStays
+      data-zerops-computer-go-ahead={said === undefined ? "pressed" : "said"}
+      lead={
+        <LogoTile>
+          <MousePointerClickIcon />
+        </LogoTile>
+      }
+      line={refused ?? (said === undefined ? ends : `You said “${said}” ${ends}`)}
+      lineWraps
+      title={`${mateName} may click now`}
+    />
+  );
+}
+
 /**
  * What goes on there right now, in one card: each thing running with its Stop, then the open app,
- * live. Stopped by the person, it says so first, with the press that lets the Mate go on. With nothing going on its one row says so; for a computer that is away it says when it
- * comes back, with the way to connect it again; while the Mate still looks for it, its shape.
+ * live. Stopped by the person, it says so first, with the press that lets the Mate go on; let to
+ * click while they use the computer, it says that, with the press that ends it. With nothing going on
+ * its one row says so; for a computer that is away it says when it comes back, with the way to connect
+ * it again; while the Mate still looks for it, its shape.
  */
 function RightNow({
   one,
@@ -555,6 +674,24 @@ function RightNow({
               system={one.computer.system}
             />
           )}
+        </Fold>
+        <Fold show={here && one.goAhead !== undefined}>
+          {one.goAhead === undefined ? null : (
+            <GoAheadRow goAhead={one.goAhead} mateName={mateName} onAct={onAct} />
+          )}
+        </Fold>
+        <Fold
+          show={
+            here &&
+            stopped === undefined &&
+            one.app === undefined &&
+            one.computer.apps === "on" &&
+            one.inUse &&
+            one.takesGoAhead === true &&
+            one.goAhead === undefined
+          }
+        >
+          <ClicksWaitRow mateName={mateName} onAct={onAct} one={one} />
         </Fold>
         {/* One of these rows stands at a time, or the rows of what runs: they trade places. */}
         <Fold show={one.presence === "asking"}>
@@ -817,7 +954,7 @@ function FolderRow() {
 
 /** What an opened app is, and when the Mate clicks in it. */
 const YOUR_APPS =
-  "Opened apps are your own, with your files and accounts. Clicks wait while you use the Mac.";
+  "Opened apps are your own, with your files and accounts. Clicks wait while you use the Mac, until you say they may go on.";
 
 /** Seeing and using apps on a Mac: how it stands, what the system still wants, and the press for it. */
 export function useAppsAsk(one: ComputerView, onAct: ComputerAct) {

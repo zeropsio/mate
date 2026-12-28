@@ -137,7 +137,7 @@ const shownAs = (
 
 /** Every press of that page is theirs, and what it allows is said yes to at the computer itself. */
 const COMPUTERS_THERE =
-  "only when they ask how to connect one: they choose there what you may do and the computer's system, copy the line, paste it into that computer's terminal, then do what the page and that computer ask, and it shows up there by itself; what you may do on one, stopping you and letting you go on are theirs to press there too";
+  "looking at apps works there at any time, and where your clicks wait because they use the computer, Let it click now on it lets you go on; only when they ask how to connect one: they choose there what you may do and the computer's system, copy the line, paste it into that computer's terminal, then do what the page and that computer ask, and it shows up there by itself; what you may do on one, stopping you and letting you go on are theirs to press there too";
 
 const siteNotes = (address: AppAddress) => [
   address.sleep !== undefined && WAKING,

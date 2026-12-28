@@ -82,6 +82,7 @@ import { conversationCodeFolder } from "@t3tools/client-runtime/zerops/gitTab";
 import { readAskedIn } from "./read/askedIn.ts";
 import { readLastDrawn } from "./read/lastDrawn.ts";
 import { drawingItems } from "./read/drawingItems.ts";
+import { saidInRun } from "./read/saidInRun.ts";
 import { readScheduleAsks } from "./read/scheduleAsks.ts";
 import { readSendCards } from "./read/sendCards.ts";
 
@@ -834,6 +835,16 @@ const makeLiveMateEngine = (options: LiveEngineOptions = {}) =>
               "Mate engine: a conversation's drawing could not be read",
               cause,
             ).pipe(Effect.as<ReadonlyArray<Item>>([])),
+          ),
+        ),
+      saidInRun: (id, run) =>
+        saidInRun(id, run).pipe(
+          Effect.provideService(SqlClient.SqlClient, sql),
+          Effect.catchCause((cause) =>
+            Effect.logWarning(
+              "Mate engine: what the person said into a run could not be read",
+              cause,
+            ).pipe(Effect.as([])),
           ),
         ),
       inventoryChanges: conversations.inventoryChanges,

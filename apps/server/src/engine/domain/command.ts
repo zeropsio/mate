@@ -411,6 +411,8 @@ export type Command =
       readonly attachments?: ReadonlyArray<ChatImageAttachment | ChatFileAttachment>;
       /** As `Send`'s: the run it steers into works on it until it ends. */
       readonly about?: MessageAbout;
+      /** A page wrote it for the person: its item keeps it, as a send's does. */
+      readonly panel?: true;
       /** Sent to be put on the Board (`/board`): its item keeps it, as a send's does. */
       readonly board?: true;
       /** Sent for the person on a voice call: its item keeps it, as a send's does. */

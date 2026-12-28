@@ -16,6 +16,7 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Layer from "effect/Layer";
+import * as Result from "effect/Result";
 import * as Stream from "effect/Stream";
 import { CommandId, ConversationId, ThreadId } from "@t3tools/contracts";
 
@@ -38,8 +39,10 @@ import * as ZeropsAgentAuth from "./ZeropsAgentAuth.ts";
 import * as ZeropsAgentFlagModule from "./ZeropsAgentFlag.ts";
 import * as ZeropsAgentLoginModule from "./ZeropsAgentLogin.ts";
 import * as ZeropsAutomationModule from "./ZeropsAutomation.ts";
+import { goAheadVerb } from "./computer/goAheadVerb.ts";
 import * as ZeropsBrowserStreamModule from "./ZeropsBrowserStream.ts";
 import * as ZeropsComputerEntryModule from "./ZeropsComputerEntry.ts";
+import { ThreadToolPolicyRegistry } from "../spi/threadToolPolicy.ts";
 import * as ZeropsComputersModule from "./ZeropsComputers.ts";
 import * as ZeropsHqLinkModule from "./ZeropsHqLink.ts";
 import * as ZeropsCliModule from "./ZeropsCli.ts";
@@ -386,6 +389,44 @@ const ZeropsLifecycleLive = Layer.unwrap(
 
 const RequeueVerbLive = Layer.effectDiscard(installRequeueVerb).pipe(Layer.provide(MateEngineLive));
 
+/** The person's word on their computer, handed on by the agent and ended with the run it was said for. */
+const GoAheadVerbLive = Layer.effectDiscard(
+  Effect.gen(function* () {
+    const engine = yield* MateEngine;
+    const policies = yield* ThreadToolPolicyRegistry;
+    const computers = yield* ZeropsComputersModule.ZeropsComputers;
+    const runOf = (conversation: string) =>
+      Effect.result(engine.conversation(ConversationId.make(conversation)));
+    // Nobody knows what runs where it cannot be read, so the word said for the work is over too.
+    const settle = (conversation: string) =>
+      Effect.flatMap(runOf(conversation), (view) =>
+        computers.workEnded(
+          conversation,
+          Result.isFailure(view) ? undefined : view.success?.activeRun?.id,
+        ),
+      );
+    yield* policies.verbs.install({
+      toolsFor: ({ threadId }) => [
+        goAheadVerb({
+          conversation: conversationOfThread(threadId),
+          run: (conversation) =>
+            Effect.gen(function* () {
+              const view = yield* runOf(conversation);
+              if (Result.isFailure(view)) return "unread" as const;
+              const id = view.success?.activeRun?.id;
+              if (id === undefined || engine.saidInRun === undefined) return undefined;
+              return { id, said: yield* engine.saidInRun(ConversationId.make(conversation), id) };
+            }),
+          give: computers.goAhead,
+          takeBack: computers.takeBack,
+          settle,
+        }),
+      ],
+    });
+    yield* engine.runEnds.pipe(Stream.runForEach(settle), Effect.forkScoped);
+  }),
+).pipe(Layer.provide(MateEngineLive));
+
 /**
  * Who of the Mate draws in each design, told to the design's rooms while the link to HQ tells
  * hands: the link's own `DesignLink` instance (memoized by reference).
@@ -499,7 +540,10 @@ const liveLayer = Layer.mergeAll(
     }),
   ).pipe(Layer.provide(MateEngineLive)),
   // With who asks to be let into the project's network, which the public route answers too.
-  ZeropsComputersModule.layer.pipe(Layer.provideMerge(ZeropsComputerEntryModule.layer)),
+  GoAheadVerbLive.pipe(
+    Layer.provideMerge(ZeropsComputersModule.layer),
+    Layer.provideMerge(ZeropsComputerEntryModule.layer),
+  ),
   ZeropsMateUpdateLive,
   LoaderStateLive,
   LoaderZcpFollowLive,

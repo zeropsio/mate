@@ -1870,6 +1870,8 @@ export const RequestAnswered = event("RequestAnswered", {
    */
   answers: Schema.optionalKey(ProviderUserInputAnswers),
   attachmentsByQuestionId: Schema.optionalKey(UserInputAttachments),
+  /** Said on a voice call: the voice wrote the words it carries. */
+  call: Schema.optionalKey(Schema.Literal(true)),
   /** Work proposed for the Board, put: HQ's id of the task the person's client put there. */
   taskId: Schema.optionalKey(Schema.String),
   /** A plan proposed for the Board, put: HQ's ids of its tasks, in the plan's order. */

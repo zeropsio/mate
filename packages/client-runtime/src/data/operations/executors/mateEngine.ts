@@ -151,6 +151,8 @@ export interface EngineCallWire {
           readonly context?: ReadonlyArray<string>;
           readonly attachments?: ReadonlyArray<ChatImageAttachment | ChatFileAttachment>;
           readonly about?: MessageAbout;
+          /** A press on a page sent it: never the person's own words. */
+          readonly fromPanel?: true;
           /** Sent to be put on the Board (`/board`): the item keeps that mark. */
           readonly forBoard?: true;
           /** Sent for the person on a voice call: its bubble says so. */
@@ -291,6 +293,7 @@ export function makeEngineCallWire(
               ...(command.context === undefined ? {} : { context: command.context }),
               ...(command.attachments === undefined ? {} : { attachments: command.attachments }),
               ...(command.about === undefined ? {} : { about: command.about }),
+              ...(command.fromPanel === true ? { fromPanel: true as const } : {}),
               ...(command.forBoard === true ? { forBoard: true as const } : {}),
               ...(command.fromCall === true ? { fromCall: true as const } : {}),
               ...(command.settings === undefined ? {} : { settings: command.settings }),
@@ -769,6 +772,8 @@ export function makeMateEngineOperations(options: {
         readonly commandId?: string;
         /** What a page wrote it about: the run it steers into works on it until it ends. */
         readonly about?: MessageAbout;
+        /** A press on a page sent it: never the person's own words. */
+        readonly fromPanel?: true;
         /** Sent to be put on the Board (`/board`): the item keeps that mark. */
         readonly forBoard?: true;
         /** Sent for the person on a voice call: its bubble says so. */
@@ -794,6 +799,7 @@ export function makeMateEngineOperations(options: {
           ...(target.context === undefined ? {} : { context: target.context }),
           ...(target.attachments === undefined ? {} : { attachments: target.attachments }),
           ...(target.about === undefined ? {} : { about: target.about }),
+          ...(target.fromPanel === undefined ? {} : { fromPanel: target.fromPanel }),
           ...(target.forBoard === undefined ? {} : { forBoard: target.forBoard }),
           ...(target.fromCall === undefined ? {} : { fromCall: target.fromCall }),
           ...(target.settings === undefined ? {} : { settings: target.settings }),

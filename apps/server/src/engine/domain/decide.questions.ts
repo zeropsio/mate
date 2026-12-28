@@ -173,6 +173,7 @@ export const answer = (b: StepBuilder, command: Extract<Command, { _tag: "Answer
     summary,
     effectId: effect,
     ...(request.kind === "question" ? questionAnswer(command.answer) : {}),
+    ...(command.call === true ? { call: true as const } : {}),
   });
   b.result = { ...b.result, requestId: request.id, runId: request.runId };
   resumeIfAnswered(b, request.runId);
@@ -242,6 +243,7 @@ const answerByMessage = (
     by: b.envelope.principal,
     summary: command.summary,
     ...given,
+    ...(command.call === true ? { call: true as const } : {}),
   } as const;
   const asking = b.state.runs[request.runId];
   const session = b.state.session;

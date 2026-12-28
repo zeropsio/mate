@@ -45,6 +45,7 @@ import * as Ref from "effect/Ref";
 import * as Stream from "effect/Stream";
 
 import { ServerConfig } from "../../config.ts";
+import { THREAD_VARIABLE } from "../../providerThread.ts";
 import { makeUnreadMessages, servingFileOf } from "../../mateServing.ts";
 import {
   applyClaudeQueryOptionsPatch,
@@ -525,6 +526,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
         // its tools were gone and then back, and it spent a round loading them again.
         env: {
           ...claudeEnvironment,
+          [THREAD_VARIABLE]: threadId,
           CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS: "1",
           MCP_CONNECTION_NONBLOCKING: "false",
           // The CLI offers its plan tools (TaskCreate…) only to older models unless this is set; the plan bubble reads them.

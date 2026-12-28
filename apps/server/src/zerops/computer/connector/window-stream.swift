@@ -77,7 +77,10 @@ func resolve() -> (status: String?, pick: Pick?) {
     let onscreen = (window[kCGWindowIsOnscreen as String] as? Bool) ?? false
     usable.append((Pick(id: CGWindowID(number), bounds: bounds), onscreen))
   }
-  let pick = usable.first(where: { $0.onscreen })?.pick ?? usable.first?.pick
+  // A bar the app floats over the screen ("sharing your screen") is no window to work in.
+  let whole = usable.filter { $0.pick.bounds.width >= 160 && $0.pick.bounds.height >= 100 }
+  let among = whole.isEmpty ? usable : whole
+  let pick = among.first(where: { $0.onscreen })?.pick ?? among.first?.pick
   return pick == nil ? ("no-window", nil) : (nil, pick)
 }
 

@@ -257,6 +257,7 @@ export const engineStartTurn =
           ...context,
           ...(attachments.length === 0 ? {} : { attachments }),
           ...(input.about === undefined ? {} : { about: input.about }),
+          ...(input.fromPanel === true ? { fromPanel: true as const } : {}),
           ...(input.forBoard === true ? { forBoard: true as const } : {}),
           ...(input.fromCall === true ? { fromCall: true as const } : {}),
           ...(settings === undefined ? {} : { settings }),

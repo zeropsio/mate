@@ -183,6 +183,19 @@ describe("what stands around a call", () => {
     expect(told([stopped])).not.toMatch(/you may use|you see/u);
     expect(told([stopped], "cs")).toContain("zastavil tě tam a nic tam nesmíš");
     expect(told([stopped], "cs")).not.toMatch(/smíš používat|vidíš a ovládáš/u);
+    // Their word that it may click now is told while it holds, and never of a computer that stopped it.
+    const takes = { takesGoAhead: true };
+    const goesOn = { ...takes, goAhead: {} };
+    expect(told([mac(takes, { apps: "on" })])).toContain(
+      "you can look there at any time; while they use it your clicks and typing wait, until they press Let it click now on that page",
+    );
+    expect(told([mac(takes, { apps: "on" })], "cs")).toContain(
+      "dokud na té stránce nestiskne Let it click now",
+    );
+    expect(told([mac(takes, { apps: "asking" })])).not.toContain("Let it click now");
+    expect(told([mac(goesOn, { apps: "on" })])).not.toContain("clicks and typing wait");
+    expect(told([mac(goesOn, { apps: "on" })])).toContain("you may click and type there now");
+    expect(told([mac(goesOn, { apps: "on", stopped: 1 })])).not.toContain("click and type");
     // Asked for is not allowed yet.
     const asked = told([mac({}, { apps: "asking" })]);
     expect(asked).toContain(`${programs}, apps wait there for their yes`);

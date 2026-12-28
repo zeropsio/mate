@@ -317,7 +317,24 @@ export const yourComputerFixtures: Record<
   "stopped-windows": computersPage(view(one("pc", { ...studioPc, stopped: NOW }))),
   "app-waiting": computersPage(view(mac({ app: blender.app }, "on"))),
   "app-live": computersPage(view(mac({ ...blender, made: madeThere }, "on"))),
-  "app-in-use": computersPage(view(mac({ ...blender, inUse: true }, "on"))),
+  "app-in-use": computersPage(view(mac({ ...blender, inUse: true, takesGoAhead: true }, "on"))),
+  "app-goes-on": computersPage(
+    view(
+      mac(
+        {
+          ...blender,
+          inUse: true,
+          takesGoAhead: true,
+          goAhead: { said: "Yes, click on my Mac now, even while I'm at it." },
+        },
+        "on",
+      ),
+    ),
+  ),
+  "app-goes-on-pressed": computersPage(
+    view(mac({ ...blender, inUse: true, takesGoAhead: true, goAhead: {} }, "on")),
+  ),
+  "clicks-wait": computersPage(view(mac({ inUse: true, takesGoAhead: true }, "on"))),
   "app-kept-back": computersPage(view(mac(blender, "on")), { onAct: keptBack }),
   "app-tall": computersPage(
     view(

@@ -95,11 +95,8 @@ const parseCommand = (
         ? usage("computer open takes one app: a .app in the copy, a bundle id or a name.")
         : { _tag: "open", app: first };
     case "device":
-      return rest.length === 0
-        ? usage(
-            "computer device needs agent-device arguments, for example: computer device open <app>, then snapshot -i",
-          )
-        : { _tag: "device", words: rest };
+      // Without a step the Mac itself says which there are.
+      return { _tag: "device", words: rest.length === 0 ? ["help"] : rest };
     case "screenshot":
       return rest.length > 1
         ? usage("computer screenshot takes at most one output path.")
@@ -155,10 +152,16 @@ export const COMPUTER_HELP = `computer - work on the person's own computers: a M
   On a Mac, once the person allowed it in Your computers:
   computer open <app>        Open an app behind the person's windows and show it live in their side
                              panel: a .app in the copy (build/Counter.app), a bundle id or a name.
-  computer device <args>     Look at and operate an app with agent-device: open <app> first,
-                             then snapshot -i and press @e3.
-                             Raises the app, so it waits while the person works (exit 75);
-                             --while-in-use as the first word goes ahead with their say-so.
+  computer device <steps>    See and operate an app, several steps in one command, joined by then:
+                             computer device open "Google Chrome" https://example.com then snapshot -i
+                             computer device fill @e5 "Hello" then key enter then screenshot
+                             It stops at the first step that fails and says which and why.
+                             computer device help lists the steps: press, type, fill, key (also
+                             shortcuts, and keys held for a game), scroll, read, wait, windows.
+                             Looking works any time, also while the person works. Clicking, typing
+                             and opening a page in their browser waits while they use the Mac
+                             (exit 75), until they say you may go on: ask them right away, and take
+                             that word with your tool use_their_computer_now.
   computer screenshot [to]   A picture of the open app's window; silent, any time.
   An opened app is the person's own, with their files and accounts. Before each piece of work in an
   app, tell the person which app and what for, and ask them.

@@ -15,14 +15,14 @@ because a Mate's container cannot build it.
   in them, until the person turns it on again, which asks them on the Mac. The no holds first, and only then is anything
   written or told. The yes is a file `apps-allowed` beside the settings (`host/allowed.ts`), so no file means no. If
   the disk refuses its removal, the page says so and the program tries again every minute. Apps that do not start on
-  an allowed Mac (`agent-device` did not install or answer) are such a no too: a Mac never turns them on unasked after
+  an allowed Mac (`app-hands` did not start) are such a no too: a Mac never turns them on unasked after
   the page said off.
 - **A Mac has one app and one service**, however many projects it is connected to. macOS starts the app, the app
   starts the keeper (`host/keeper.ts`, in `~/.zerops-mate/computer/keeper`), and that keeps a program running for each
   project. Every project brings its own copy of both as it updates, and the newest stays: `build.sh` stamps the app
   with its time, `KEEPER_VERSION` in `host/service.ts` numbers the keeper. A newer keeper waits for the next sign-in;
   a newer app restarts with it whatever every Mate runs on that Mac, so it waits until none runs anything there.
-- **Build the tools** (`connector/build-tools.sh` writes `tools.tgz`) when one of them or `AGENT_DEVICE_VERSION`
+- **Build the tools** (`connector/build-tools.sh` writes `tools.tgz`) when one of them
   changes. They are signed with the same key. They lie beside the app and run under its permission, so a new build asks
   nobody. One of them, `Zerops Mate` (`own.c`), does the
   opposite: it starts what the Mate runs (`computer run`) without that permission, so only `computer device` sees
@@ -97,8 +97,18 @@ because a Mate's container cannot build it.
 - **The sign** (`host/sign.ts`) stands in the Mac's menu bar and beside the clock on Windows, one for all projects: what each Mate
   may do, what runs, Stop and "Let … go on". Windows may keep it under the arrow. Linux has no such place, so
   `mate-connector` in a terminal says and does the same.
-- **An opened app is the person's own**, with their files and accounts. The Mate's clicks wait while the person uses the
-  Mac; a run without a window goes on beside their work.
+- **An opened app is the person's own**, with their files and accounts. A run without a window goes on beside
+  their work.
+- **Looking waits for nobody; clicking, typing and opening a page waits for the person.** While they use the Mac the Mate's hands wait,
+  until the person's own word lets them go on: a yes in a message of theirs, which the Mate's server
+  finds there itself and which lets that conversation alone, or the button on the page, which lets every one. The hands
+  ask this themselves, right before each key and click, and nothing else decides it: the Mate's server and
+  `host/goAhead.ts` only carry the word and its end to them. An end counts, and leaves the page, once they said they go by it.
+  Every touch that is not one of their own events is the person's. A word holds until the turn it was written into ends, a press until the Mate has left the apps there alone for ten minutes. It
+  is seen on the page, and ends there, when they say so, with Stop, and with Stop Sharing. The computer keeps it for 90 seconds at a time.
+- **The Mate's hands in an app are a program of our own** (`connector/app-hands.swift`): keys go to that app alone, behind
+  the person's windows, and a text is read back before it counts as typed. A shortcut and a click at a point need the
+  app in front for a moment; it gives the front back.
 - **Only the Mate's owner writes to it**, but others who work in the project reach the computer through the Mate's
   terminal. Read only in Zerops keeps them from it.
 - **A connected computer is its person's.** The Mate's record of it names the owner who connected it. The pass that ends

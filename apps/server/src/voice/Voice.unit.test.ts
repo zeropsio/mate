@@ -77,6 +77,24 @@ it("VC-SHOWS: A call from a page that can show is offered every word of it, the 
   }
 });
 
+// witness: apps/server/src/voice/callWords.ts | - When they let you click and type on their computer while they are at it, → - When they let you click and type on their computer,
+it("VC-CLICKS: Told by voice that it may click while the person uses their computer, a call says what works now and which button lets it; breaks: the Mate promises clicks that do not come, or the person hunts for the button", () => {
+  for (const language of ["cs", "en"] as const) {
+    const { delegation } = callSessionBody({
+      input: { ...calling, shows: true },
+      language,
+      sound: "marin",
+      persona: undefined,
+    });
+    const line = delegation.responses.instructions
+      .split("\n")
+      .find((one) => one.includes("Let it click now"));
+    expect(line).toMatch(/i když u něj sedí|while they are at it, or ask/u);
+    expect(line).toMatch(/dívat se tam můžeš hned|you can look there right away/u);
+    expect(line).toMatch(/show s computers|show with computers/u);
+  }
+});
+
 // witness: apps/server/src/voice/callPrompts.ts | shows ? signs.opened : signs.own → signs.own
 it("VC-SIGNS: Asked to accept, merge or release, a call opens what holds the button and may do no more, and one from an older page says it is done on the screen; breaks: a call signs for its person, or says it did", () => {
   for (const language of ["cs", "en"] as const) {

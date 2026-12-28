@@ -7,7 +7,7 @@ import * as NodePath from "node:path";
 import { expect, it } from "@effect/vitest";
 
 import { commandWords } from "./service.ts";
-import { here, signPart, writePart } from "./sign.ts";
+import { here, signPart, takeSign, writePart } from "./sign.ts";
 
 const facts = {
   who: "Juno (project shop)",
@@ -78,4 +78,17 @@ it("YS-COMMANDKNOWS: The command on a Linux computer asks a program that knows i
   NodeFS.writeFileSync(file, commandWords(process.execPath, folder));
   const said = NodeChildProcess.spawnSync("/bin/sh", [file, "stop"], { encoding: "utf8" });
   expect(said.stdout).toBe(`mate-connector go-on|here|${folder}|stop\n`);
+});
+
+// witness: apps/server/src/zerops/computer/host/sign.ts | holder !== undefined && → true &&
+it("YS-SIGNBACK: A program that starts again takes the sign its last one left, and never one that lives has; breaks: after an update the menu bar has no sign and no Stop until the Mac restarts", () => {
+  const folder = folderOf({ P1: "", P2: "" });
+  const lock = NodePath.join(folder, "sign.lock");
+  // This program's own project, beside the number of its last start, which nobody has now.
+  NodeFS.writeFileSync(NodePath.join(folder, "P1", "run.pid"), `${process.pid} ${Date.now()}`);
+  const { pid: gone } = NodeChildProcess.spawnSync("/usr/bin/true");
+  NodeFS.writeFileSync(lock, `${gone} ${Date.now()}`);
+  expect(takeSign(folder)).toBe(true);
+  NodeFS.writeFileSync(lock, `${process.ppid} ${Date.now()}`);
+  expect(takeSign(folder)).toBe(false);
 });

@@ -23,6 +23,7 @@ import { allowedIn, makeAllowed } from "./host/allowed.ts";
 import { ruleIn } from "./host/macApp.ts";
 import { placeTools, toolsIn } from "./host/macTools.ts";
 import { labelOf, makeRuns, powershellFile } from "./host/runs.ts";
+import { makeGoAhead } from "./host/goAhead.ts";
 import { makeScreen } from "./host/screen.ts";
 import {
   isFront,
@@ -582,7 +583,7 @@ it("YC-OWNSIGNALS: What the Mate runs on a Mac signals only what it started; bre
   ]);
 });
 
-// witness: apps/server/src/zerops/computer/host/apps.ts | did not install or start."); → did not install or start."); return say("off");
+// witness: apps/server/src/zerops/computer/host/apps.ts | uses the apps did not start."); → uses the apps did not start."); return say("off");
 it("YC-NOTSTARTED: Apps that do not start on an allowed Mac are off until the person turns them on; breaks: the page says the Mac asks first, and the next start turns them on without asking", () =>
   withFolder(async (root) => {
     NodeFS.mkdirSync(toolsIn(root), { recursive: true });
@@ -596,13 +597,13 @@ it("YC-NOTSTARTED: Apps that do not start on an allowed Mac are off until the pe
       const apps = makeApps({
         root,
         workspace: root,
-        // Neither installs nor starts anything.
-        node: "/usr/bin/false",
+        // What uses the apps is not there, so it cannot start.
         path: "/usr/bin:/bin",
         listedAs: "Zerops Mate Connector",
         version: "26.0",
         allowed: true,
         screen: { take: async () => true, done: () => {}, driven: () => 0 },
+        goAhead: makeGoAhead(),
         stopped: () => false,
         keep: (allowed) => answers.push(allowed),
         changed: () => {
@@ -988,6 +989,7 @@ it.effect(
             return undefined;
           }),
         picture: () => Effect.succeed({}),
+        tellHands: () => Effect.succeed("away"),
       });
       const act = (one: ZeropsComputerAct) =>
         service.act({ computer: kept.id, act: one, readsAnswer: true });
@@ -1124,6 +1126,7 @@ it.effect(
             return undefined;
           }),
         picture: () => Effect.succeed({}),
+        tellHands: () => Effect.succeed("away"),
       });
       const seen = yield* Queue.unbounded<string>();
       yield* (yield* service.subscribe({})).pipe(
@@ -1198,6 +1201,7 @@ it.effect(
           }),
         act: () => Effect.succeed(undefined),
         picture: () => Effect.succeed({}),
+        tellHands: () => Effect.succeed("away"),
       });
       const heard = yield* Queue.unbounded<string>();
       yield* (yield* service.subscribe({ wordsOnly: true })).pipe(

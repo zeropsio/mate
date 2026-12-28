@@ -35,6 +35,8 @@ export interface HostState {
   readonly inUse: boolean;
   /** The app the Mate opened last; `GET /window` follows it. */
   readonly app?: string | undefined;
+  /** It takes several steps in one command, makes pictures among them, and hears the go-ahead (`/hands`). */
+  readonly hands?: true | undefined;
   /** A newer connector is there and waits for what runs on that computer to end. */
   readonly appWaits?: true | undefined;
   /** The digest of the program that runs there, or of the one the Mate offered it and it did not take. */
@@ -46,6 +48,28 @@ export interface HostState {
    * over the computer's own VPN and the key only waits to be let in.
    */
   readonly entry?: { readonly key: string; readonly waiting?: true } | undefined;
+}
+
+/**
+ * What `POST /hands` takes: the person's word that the Mate may click and type while they use the
+ * computer, at its start and each time it is said again.
+ */
+export interface HandsAsked {
+  /** The go-ahead's own id. */
+  readonly id: string;
+  /** Seconds it holds without another word; 0 ends it. */
+  readonly seconds: number;
+  /** Milliseconds since the person said it. */
+  readonly ago: number;
+  /** The conversation it was said in, as `/device` names who asks; none where it is for all. */
+  readonly conversation?: string | undefined;
+}
+/** Answered only once the hands there go by it. */
+export interface HandsAnswer {
+  /** Whether it holds now: never where the person stopped the Mate after they said it. */
+  readonly held: boolean;
+  /** How long the Mate has left the apps there alone since. */
+  readonly quietMs?: number | undefined;
 }
 
 /** What the program says of itself when it attaches, as one base64url word on the command line. */
@@ -85,6 +109,8 @@ export const OUT = 1;
 export const ERR = 2;
 /** The last piece: `{"code": number, "stopped"?: true}`. */
 export const END = 3;
+/** A JPEG, only to who asked with `pictures`: one from before would print its bytes. */
+export const PICTURE = 4;
 const PIECE_HEADER = 5;
 
 export const piece = (kind: number, bytes: Uint8Array): Buffer => {

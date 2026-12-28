@@ -1406,6 +1406,7 @@ export const makeEngineWire = (options: EngineWireOptions = {}) =>
                       >,
                     }),
                 ...(input.about === undefined ? {} : { about: input.about }),
+                ...(input.fromPanel === true ? { panel: true as const } : {}),
                 ...(input.forBoard === true ? { board: true as const } : {}),
                 ...(input.fromCall === true ? { call: true as const } : {}),
               }),

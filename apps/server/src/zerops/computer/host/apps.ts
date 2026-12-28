@@ -1,7 +1,8 @@
 // @effect-diagnostics nodeBuiltinImport:off globalDate:off globalConsole:off globalTimers:off
 /**
- * Seeing and using apps on a Mac: opening one behind the person's windows, clicking and typing in it
- * through agent-device, and its window, live.
+ * Seeing and using apps on a Mac: opening one behind the person's windows, looking at it, clicking and
+ * typing in it (`hands.ts`), and its window, live. Looking waits for nobody. Clicking and typing waits
+ * while the person uses the Mac, until their own word lets it go on (`goAhead.ts`).
  *
  * Off until the person allows it on the Mac itself: turning it on asks there, never only in Mate, so
  * nothing in the container can allow it. An opened app is the person's own app, not held to the
@@ -21,29 +22,39 @@ import { ADDED_BY_HAND, askToAllow } from "@t3tools/shared/macAccess";
 
 import {
   END,
+  ENDED_HERE_WORDS,
   ERR,
   IN_USE_EXIT,
   NOT_ALLOWED_EXIT,
   OUT,
+  PICTURE,
   piece,
   type Press,
   type Pressed,
   STOPPED_CODE,
   STOPPED_WORDS,
 } from "../wire.ts";
-import { NO_DEBUGGER } from "./confine.ts";
+import {
+  DEVICE_HELP,
+  isHands,
+  readSteps,
+  stepName,
+  type Said,
+  type Step,
+  type Target,
+  Unread,
+} from "../steps.ts";
+import type { GoAhead } from "./goAhead.ts";
+import { type Done, makeHands } from "./hands.ts";
 import { APP_NAME, appIcon } from "./macApp.ts";
 import { toolsIn } from "./macTools.ts";
 import type { Screen } from "./screen.ts";
-import { appNow, type HostWindow, pickWindow } from "./window.ts";
+import { appNow, type HostWindow, pickWindow, pictureOf } from "./window.ts";
 
-export const AGENT_DEVICE_VERSION = "0.21.24";
 /** Seconds since the last keyboard or mouse input after which the Mac counts as free. */
 const IDLE_SECONDS = 60;
-/** The word that goes ahead while the person works, with their say-so. */
-export const WHILE_IN_USE = "--while-in-use";
-
-const TURNED_OFF = "The person turned seeing and using apps off meanwhile, so this did not finish.";
+/** What a Mate of before says to go ahead while the person works: its own word, which counts for nothing. */
+const WHILE_IN_USE = "--while-in-use";
 
 /** What an app needs: `control` reads and presses its window, `screen` pictures it. */
 type Permission = "control" | "screen";
@@ -60,17 +71,6 @@ export const listOf = (permission: Permission, version: string): string => {
   return major === 27 && minor < 3 ? "Device Control and Data Access" : ADDED_BY_HAND;
 };
 
-/** agent-device commands that move nothing on screen, so they run while the person works. */
-const MOVES_NOTHING = new Set([
-  "apps",
-  "devices",
-  "doctor",
-  "help",
-  "--help",
-  "--version",
-  "close",
-  "logs",
-]);
 const BUNDLE_ID = /^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$/;
 
 const quote = (value: string): string => `'${value.replaceAll("'", `'\\''`)}'`;
@@ -101,7 +101,7 @@ export const idleSeconds = (ioreg: string): number | undefined => {
 
 /**
  * Whether someone is working on the Mac: input inside the last minute, or `within`, that came after
- * the Mate's own last click, which is input too.
+ * the Mate's own last click or key, which is input too.
  */
 export const personWorking = (
   idle: number | undefined,
@@ -113,10 +113,14 @@ export const personWorking = (
 /** How long after their last touch a Mac still counts as somebody's: they may be reading. */
 const AT_IT_SECONDS = 5 * 60;
 
-const workingWithin = async (lastDrive: number, within?: number): Promise<boolean> => {
-  const { stdout } = await output("/usr/sbin/ioreg", ["-c", "IOHIDSystem"]);
-  return personWorking(idleSeconds(stdout), Math.floor(Date.now() / 1000), lastDrive, within);
-};
+const untouched = async (): Promise<number | undefined> =>
+  idleSeconds((await output("/usr/sbin/ioreg", ["-c", "IOHIDSystem"])).stdout);
+const workingWithin = async (
+  lastDrive: number,
+  within?: number,
+  touched = untouched,
+): Promise<boolean> =>
+  personWorking(await touched(), Math.floor(Date.now() / 1000), lastDrive, within);
 /** Whether somebody is at this Mac, so what runs beside them keeps back. */
 export const somebodyAtIt = (screen: Screen): Promise<boolean> =>
   workingWithin(screen.driven(), AT_IT_SECONDS);
@@ -148,13 +152,19 @@ const QUIT =
  * activates itself on launch gets the front taken back for the app the person was in. Prints what the
  * window follows: the app's real path, or the bundle id or name as given.
  */
-export const openScript = (cwd: string, app: string, quits: ReadonlyArray<number>): string => {
+export const openScript = (
+  cwd: string,
+  app: string,
+  quits: ReadonlyArray<number>,
+  url?: string,
+): string => {
+  const page = url === undefined ? "" : ` ${quote(url)}`;
   const isPath = app.includes("/") || app.endsWith(".app");
   const [open, key] = isPath
-    ? [`open -g "$app"`, "bundlepath"]
+    ? [page === "" ? `open -g "$app"` : `open -g -a "$app"${page}`, "bundlepath"]
     : BUNDLE_ID.test(app)
-      ? [`open -g -b "$app"`, "bundleid"]
-      : [`open -g -a "$app"`, "name"];
+      ? [`open -g -b "$app"${page}`, "bundleid"]
+      : [`open -g -a "$app"${page}`, "name"];
   return [
     // Newer macOS answers `-only` as a whole record with the other values left out.
     `front() { lsappinfo info -only "$1" "$(lsappinfo front 2>/dev/null)" 2>/dev/null | sed -n -e 's/^"[^"]*"="\\(.*\\)"$/\\1/p' -e 's/^ *bundle[^=]*="\\(.*\\)" *$/\\1/p' -e 's/^"\\([^"]*\\)" ASN:.*/\\1/p'; }`,
@@ -180,19 +190,15 @@ export const openScript = (cwd: string, app: string, quits: ReadonlyArray<number
   ].join("; ");
 };
 
-/** agent-device flags of `open` that take the next word as their value. */
-const OPEN_VALUE_FLAGS = new Set(["--platform", "--surface", "--device", "--session", "--udid"]);
+/** What a Mate does about a click or a key that waits for the person's word. */
+const ASK_THEM =
+  "Looking works meanwhile. Do not try again in a loop: ask them now whether you may go on while they use it, and once they wrote yes, take their word with use_their_computer_now, which holds until this turn ends; or they press Let it click now in Your computers. Only if they are away or say no, wait until they step away.";
 
-/** The app `device open …` opens, which the window then follows; none for any other command. */
-export const openedApp = (args: ReadonlyArray<string>): string | undefined => {
-  if (args[0] !== "open") return undefined;
-  for (let index = 1; index < args.length; index++) {
-    const arg = args[index]!;
-    if (OPEN_VALUE_FLAGS.has(arg)) index++;
-    else if (!arg.startsWith("-")) return arg;
-  }
-  return undefined;
-};
+/** How long one step may take, with the wait for the person's hands to rest. */
+const ASK_SECONDS = 40;
+/** How often a wait looks again: between two looks the person's own click in the tab gets its turn. */
+const LOOKS_AGAIN_MS = 300;
+const rest = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 const LENT_WORDS =
   "Another Zerops Mate is using apps on this Mac right now, and only one can at a time. Wait a minute, then try again.";
@@ -253,7 +259,6 @@ export interface AppsOptions {
   readonly root: string;
   /** The Mate's folder there: what lies in it is its own build. */
   readonly workspace: string;
-  readonly node: string;
   readonly path: string;
   /** What macOS calls the program in its questions and lists. */
   readonly listedAs: string;
@@ -262,6 +267,10 @@ export interface AppsOptions {
   readonly allowed: boolean;
   /** Held while something here moves on it, so two Mates never do at once. */
   readonly screen: Screen;
+  /** The person's word that it may go on while they use the Mac. */
+  readonly goAhead: GoAhead;
+  /** Seconds since anybody touched the Mac; macOS says it where this is left out. */
+  readonly untouched?: () => Promise<number | undefined>;
   /** The person's Stop holds: nothing that drives apps runs. */
   readonly stopped: () => boolean;
   /** Keeps the person's answer. */
@@ -273,22 +282,13 @@ export interface AppsOptions {
 
 export const makeApps = (options: AppsOptions) => {
   const dir = NodePath.join(options.root, "apps");
-  const state = NodePath.join(dir, "state");
-  const modules = NodePath.join(dir, "node_modules", "agent-device");
-  const cli = NodePath.join(modules, "bin", "agent-device.mjs");
   const tools = toolsIn(options.root);
   const streamer = NodePath.join(tools, "window-stream");
-  const env: NodeJS.ProcessEnv = {
-    ...process.env,
-    PATH: options.path,
-    AGENT_DEVICE_STATE_DIR: state,
-    AGENT_DEVICE_MACOS_APP_BACKEND: "native",
-    AGENT_DEVICE_MACOS_HELPER_BIN: NodePath.join(tools, "agent-device-macos-helper"),
-  };
+  const hands = makeHands(NodePath.join(tools, "app-hands"), options.goAhead.table);
+  const env: NodeJS.ProcessEnv = { ...process.env, PATH: options.path };
   // Until macOS answers, it is not taken to have let it.
   let status: ZeropsComputerApps | "setting-up" = options.allowed ? "blocked" : "off";
   let missing: ReadonlyArray<Permission> = options.allowed ? PERMISSIONS : [];
-  let daemon: NodeChildProcess.ChildProcess | undefined;
   /** The app the Mate opened last, when it last did something in it, and whether that work goes on. */
   let app: string | undefined;
   /** What the Mate opened of its own builds and nobody took over: this alone it may quit. */
@@ -311,66 +311,28 @@ export const makeApps = (options: AppsOptions) => {
     commands.add(child);
     child.on("exit", () => commands.delete(child));
   };
-  /** What was asked before the person turned it off never acts after it, also once it is on again. */
+  /** What was asked before the person ended it or turned it off never acts after it, also once it goes on again. */
   let offs = 0;
   const until = (may: () => boolean): (() => boolean) => {
     const at = offs;
     return () => at === offs && may();
   };
 
-  const daemonFile = NodePath.join(modules, "dist", "src", "internal", "daemon.js");
-  /**
-   * Every one of this project, with all it runs: one whose program crashed lives on, keeps the next one
-   * from starting and would act on. Unasked, for it would first finish what it types.
-   */
-  const stopDaemon = () => {
-    const found = NodeChildProcess.spawnSync("/usr/bin/pgrep", ["-f", daemonFile], {
-      encoding: "utf8",
-      timeout: 5_000,
-    });
-    const pids = new Set((found.stdout ?? "").split("\n").filter(Boolean).map(Number));
-    if (daemon?.pid !== undefined) pids.add(daemon.pid);
-    daemon = undefined;
-    for (const pid of pids) {
-      // The group it leads, or it alone: one from an older connector leads none.
-      for (const which of [-pid, pid]) {
-        try {
-          process.kill(which, "SIGKILL");
-        } catch {
-          // It ended already.
-        }
-      }
+  /** What drove the apps before this did it: it ends, and nothing of it stays on the person's Mac. */
+  const clearOld = () => {
+    const old = NodePath.join(dir, "node_modules");
+    if (!NodeFS.existsSync(old)) return;
+    NodeChildProcess.spawnSync("/usr/bin/pkill", ["-9", "-f", NodePath.join(old, "agent-device")]);
+    for (const left of [
+      old,
+      NodePath.join(dir, "state"),
+      NodePath.join(dir, "package.json"),
+      NodePath.join(dir, "package-lock.json"),
+      NodePath.join(tools, "agent-device-macos-helper"),
+      NodePath.join(tools, "agent-device-LICENSE"),
+    ]) {
+      NodeFS.rmSync(left, { recursive: true, force: true });
     }
-  };
-
-  const startDaemon = () => {
-    if (daemon !== undefined || options.stopped()) return;
-    stopDaemon();
-    NodeFS.rmSync(NodePath.join(state, "daemon.json"), { force: true });
-    const child = NodeChildProcess.spawn(options.node, [NO_DEBUGGER, daemonFile], {
-      env: { ...env, AGENT_DEVICE_DAEMON_SERVER_MODE: "http" },
-      stdio: "ignore",
-      // A process group of its own, which ends as one.
-      detached: true,
-    });
-    daemon = child;
-    child.on("error", () => {});
-    child.on("exit", () => {
-      if (daemon !== child) return;
-      daemon = undefined;
-      setTimeout(() => {
-        if (status !== "off") startDaemon();
-      }, 5_000).unref();
-    });
-  };
-
-  const daemonUp = async (): Promise<boolean> => {
-    // A Mac just started is slow, and giving up takes the person's yes back.
-    for (let tries = 0; tries < 120 && installed(); tries++) {
-      if (NodeFS.existsSync(NodePath.join(state, "daemon.json"))) return true;
-      await sleep(500);
-    }
-    return false;
   };
 
   /** What macOS withholds now; with `asked`, the person is asked for that one first. */
@@ -388,63 +350,12 @@ export const makeApps = (options: AppsOptions) => {
    */
   const closeQuestion = () => output("/usr/bin/killall", ["universalAccessAuthWarn"]);
 
-  /** Whether this version is here whole: npm writes its list last, so an install cut short has none. */
-  const installed = (): boolean => {
-    try {
-      const list = NodeFS.readFileSync(
-        NodePath.join(dir, "node_modules", ".package-lock.json"),
-        "utf8",
-      );
-      const { packages } = JSON.parse(list) as {
-        packages: Record<string, { readonly version: string } | undefined>;
-      };
-      return packages["node_modules/agent-device"]?.version === AGENT_DEVICE_VERSION;
-    } catch {
-      return false;
-    }
-  };
-  let installing: Promise<unknown> | undefined;
-  /** What drives the apps comes from the network the first time, one install at a time. */
-  const install = async () => {
-    if (installed()) return;
-    const npm = NodePath.join(
-      NodePath.dirname(options.node),
-      "..",
-      "lib",
-      "node_modules",
-      "npm",
-      "bin",
-      "npm-cli.js",
-    );
-    installing ??= output(
-      options.node,
-      [
-        NO_DEBUGGER,
-        npm,
-        "install",
-        "--silent",
-        "--no-audit",
-        "--no-fund",
-        "--prefix",
-        dir,
-        `agent-device@${AGENT_DEVICE_VERSION}`,
-      ],
-      env,
-      300_000,
-    ).finally(() => {
-      installing = undefined;
-    });
-    await installing;
-  };
-
   /**
    * Brings it up for an allowed Mac. With `waits` the person is at it: macOS asks them for one
-   * permission after the other, each beside its list. Without, what is missing is only said. The
-   * install runs meanwhile: a slow network holds back no question.
+   * permission after the other, each beside its list. Without, what is missing is only said.
    */
   const bringUp = async (mine: number, waits: boolean) => {
-    NodeFS.mkdirSync(state, { recursive: true });
-    const first = install();
+    clearOld();
     let lacking = await withheld();
     let asked: Permission | undefined;
     const until = waits ? Date.now() + PERMISSION_WAIT_MS : 0;
@@ -469,20 +380,14 @@ export const makeApps = (options: AppsOptions) => {
     if (mine !== turn) return;
     if (lacking.length > 0) return say("blocked", lacking);
     options.granted();
-    say("setting-up");
-    await first;
-    // An install that failed while the person answered is tried once more.
-    await install();
-    if (mine !== turn) return;
     // Allowed and ready as far as it goes: the rest starts once the person lets the Mate go on.
     if (options.stopped()) return say("on");
-    startDaemon();
-    const up = await daemonUp();
+    say("setting-up");
+    const { code } = await hands.ask({ do: "apps" }, 30);
     if (mine !== turn) return;
-    if (options.stopped()) return say("on");
-    if (up) return say("on");
+    if (code === 0 || options.stopped()) return say("on");
     // The page now says that this Mac asks before it turns on, so no later start may turn it on unasked.
-    console.error("agent-device did not install or start.");
+    console.error("What uses the apps did not start.");
     turnOff();
   };
 
@@ -526,9 +431,21 @@ export const makeApps = (options: AppsOptions) => {
     working = false;
   };
 
+  /** The app each conversation opened last: its next command goes on there, never in another's. */
+  const opened = new Map<string, string>();
+  /** When the Mate last made input here, by the clock. */
+  let droveAt = 0;
+  /** Clicks and keys under way. */
+  let moving = 0;
+  /** Commands that have the screen, a wait between their clicks included. */
+  let lending = 0;
+
   const endWork = () => {
+    offs += 1;
+    opened.clear();
     for (const child of commands) child.kill();
-    stopDaemon();
+    options.goAhead.end();
+    void hands.end();
     mine.clear();
   };
   /** What the Mate does in apps ends, and the apps are the person's. */
@@ -544,7 +461,6 @@ export const makeApps = (options: AppsOptions) => {
    */
   const turnOff = () => {
     turn += 1;
-    offs += 1;
     status = "off";
     missing = [];
     endWork();
@@ -571,9 +487,13 @@ export const makeApps = (options: AppsOptions) => {
 
   if (options.allowed) void bringUp(turn, false);
 
+  /** For the page and for what runs beside them: whether a click may be made only the hands decide. */
   const inUse = async (): Promise<boolean> => {
     if (status !== "on") return false;
-    return workingWithin(options.screen.driven());
+    // One of its own commands that only waits hides nobody.
+    const last =
+      moving === 0 && lending > 0 ? Math.floor(droveAt / 1_000) : options.screen.driven();
+    return workingWithin(last, undefined, options.untouched);
   };
 
   const lists = () => missing.map((permission) => listOf(permission, options.version));
@@ -605,7 +525,6 @@ export const makeApps = (options: AppsOptions) => {
       let stdout = "";
       child.stdout.on("data", (bytes: Buffer) => {
         stdout = (stdout + bytes.toString("utf8")).slice(-4_000);
-        to.write(piece(OUT, bytes));
       });
       child.stderr.on("data", (bytes: Buffer) => to.write(piece(ERR, bytes)));
       child.on("error", () => resolve({ code: 127, stdout }));
@@ -632,6 +551,211 @@ export const makeApps = (options: AppsOptions) => {
     return isFront((await output("/usr/bin/lsappinfo", ["info", front])).stdout, name);
   };
 
+  const refusedNow = (may: () => boolean, notStopped: () => boolean): string | undefined =>
+    notStopped() ? (refused() ?? (may() ? undefined : ENDED_HERE_WORDS)) : STOPPED_WORDS;
+
+  /** Opens an app, or a page in one, and says why where it did not. */
+  const openApp = async (
+    cwd: string,
+    name: string,
+    url: string | undefined,
+    to: NodeStream.Writable,
+    may: () => boolean,
+    /** Asks the hands, right before it opens. */
+    asks?: () => Promise<Done>,
+  ): Promise<{ readonly code: number; readonly words?: string; readonly opened?: string }> => {
+    const path = NodePath.resolve(cwd, name);
+    const place = NodeFS.existsSync(path) ? NodeFS.realpathSync(path) : "";
+    const build = place.startsWith(options.workspace + NodePath.sep) ? place : undefined;
+    const { own, others } = await running(build);
+    // What it opened itself is quit to open the new one, unless the person is in it just now.
+    if (build !== undefined && own.length > 0 && (await inUse()) && (await inFront(build))) {
+      return {
+        code: IN_USE_EXIT,
+        words:
+          "The person is using this app right now, and opening it again would quit it. Ask them, or wait until they step away.",
+      };
+    }
+    if (!(await options.screen.take())) return { code: IN_USE_EXIT, words: LENT_WORDS };
+    if (others.length > 0) {
+      to.write(
+        piece(
+          ERR,
+          Buffer.from(
+            "This app is open there already and may hold the person's work, so it was not quit: you see the build it was started from. For the new one, ask them to quit it, then open it again.\n",
+          ),
+        ),
+      );
+    }
+    const script = openScript(cwd, name, own, url);
+    const asked = await asks?.();
+    if (asked !== undefined && asked.code !== 0) {
+      options.screen.done(false);
+      return { code: asked.code, words: asked.said };
+    }
+    const { code, stdout } = await tell(may, "/bin/sh", ["-c", script], to, env);
+    options.screen.done(false);
+    const opened = stdout.trim().split("\n").at(-1);
+    const now = code === 0 && opened ? (await running(build)).others : [];
+    if (!may()) return { code: STOPPED_CODE, words: refused() ?? STOPPED_WORDS };
+    if (code === 0 && opened) {
+      for (const pid of now) if (!others.includes(pid)) mine.add(pid);
+      work(opened);
+      return { code, opened };
+    }
+    return { code };
+  };
+
+  /** The last picture of an app each conversation got: its press at x y counts in its pixels. */
+  const taken = new Map<
+    string,
+    {
+      readonly window: number;
+      readonly width: number;
+      readonly height: number;
+      readonly scale: number;
+    }
+  >();
+
+  const pictureFor = (by: string, of: string) => `${by}\n${of}`;
+
+  /** One command as its steps run. */
+  interface Course {
+    /** The conversation that asks. */
+    readonly by: string;
+    readonly cwd: string;
+    readonly pictures: boolean;
+    readonly to: NodeStream.Writable;
+    readonly may: () => boolean;
+    /** The app its steps are in, whatever another command opens meanwhile. */
+    app: string | undefined;
+    readonly open: (app: string | undefined) => void;
+    /** The same, and no word of the person's that let it click ended since it began. */
+    readonly mayClick: () => boolean;
+    /** What a step asks of the app: a click or a key only once this Mac's screen is lent to it. */
+    readonly act: (step: object, seconds: number, moves: boolean) => Promise<Done>;
+  }
+
+  const takePicture = async ({ act, app: of, by, may, to }: Course): Promise<Done> => {
+    const {
+      window,
+      width = 0,
+      height = 0,
+      ...place
+    } = await act({ do: "place", app: of }, ASK_SECONDS, false);
+    if (place.code !== 0 || window === undefined || of === undefined) return place;
+    const made = await pictureOf(window, Math.max(width, height));
+    if (made === undefined)
+      return { code: 66, said: "macOS made no picture of that window. Try again." };
+    if (!may()) return { code: STOPPED_CODE, said: "" };
+    taken.set(pictureFor(by, of), { window, width, height, scale: made.width / width });
+    to.write(piece(PICTURE, made.bytes));
+    return {
+      code: 0,
+      said: `It is ${made.width} by ${made.height}: press x y counts from its top left.`,
+    };
+  };
+
+  const aim = (target: Target, picture: string): object => {
+    const aimed = "x" in target ? taken.get(picture) : undefined;
+    if (!("x" in target) || aimed === undefined) return target;
+    const { window, width, height, scale } = aimed;
+    return { x: target.x / scale, y: target.y / scale, window, width, height };
+  };
+
+  /** Does one step; what it needs from the Mac's own ways first, the rest in the app itself. */
+  const doStep = async (step: Step, course: Course): Promise<Done> => {
+    const { act, by, cwd, may, to } = course;
+    if (step.do === "apps") return act(step, ASK_SECONDS, false);
+    if (step.do === "open") {
+      const clicks = isHands(step);
+      const {
+        code,
+        opened,
+        words = "It did not open.",
+      } = await openApp(
+        cwd,
+        step.app,
+        step.url,
+        to,
+        clicks ? course.mayClick : may,
+        clicks ? () => act({ do: "may" }, ASK_SECONDS, true) : undefined,
+      );
+      if (code !== 0) {
+        // The person took their word back in the moment before it opened.
+        return may() && clicks && !course.mayClick()
+          ? { code: IN_USE_EXIT, said: `It was not opened: they ended their yes. ${ASK_THEM}` }
+          : { code, said: words };
+      }
+      course.open(opened);
+      if (opened !== undefined) taken.delete(pictureFor(by, opened));
+      // A page opens in whichever of the browser's windows was used last, not in the one chosen before.
+      const page = step.url !== undefined;
+      return act({ do: "ready", app: opened, page }, ASK_SECONDS, false);
+    }
+    const until = Date.now() + (step.do === "wait" ? (step.seconds ?? 0) : 0) * 1_000;
+    if (step.do === "wait" && step.text === undefined) {
+      while (may() && Date.now() < until) await rest(Math.min(LOOKS_AGAIN_MS, until - Date.now()));
+      return { code: 0, said: "" };
+    }
+    const { app: of } = course;
+    if (of === undefined) {
+      return {
+        code: 66,
+        said: 'No app is open. Open one first: computer device open "Google Chrome".',
+      };
+    }
+    switch (step.do) {
+      case "close":
+        if (app === of) leaveApp();
+        course.open(undefined);
+        return { code: 0, said: "" };
+      case "screenshot":
+        return course.pictures
+          ? takePicture(course)
+          : { code: 64, said: "Take it with computer screenshot." };
+      case "wait":
+        for (;;) {
+          const seen = await act({ do: "wait", app: of, text: step.text }, ASK_SECONDS, false);
+          if (seen.code === 0 || !may() || Date.now() >= until) return seen;
+          await rest(LOOKS_AGAIN_MS);
+        }
+      case "key": {
+        for (const key of step.keys) {
+          const done = await act(
+            { do: "key", app: of, ...key },
+            ASK_SECONDS + (key.seconds ?? 0),
+            true,
+          );
+          if (done.code !== 0) return done;
+        }
+        return { code: 0, said: `Pressed ${step.keys.map(({ name }) => name).join(", ")}.` };
+      }
+      default: {
+        const { target, ...what } = step as Step & { readonly target?: Target };
+        if (target !== undefined && "x" in target && !taken.has(pictureFor(by, of))) {
+          return {
+            code: 66,
+            said: "There is no picture of this app yet, so x y names no place in it. Take a screenshot first.",
+          };
+        }
+        const long = step.do === "type" || step.do === "fill" ? step.text.length / 50 : 0;
+        return act(
+          { ...what, app: of, ...(target === undefined ? {} : aim(target, pictureFor(by, of))) },
+          ASK_SECONDS + long,
+          isHands(step),
+        );
+      }
+    }
+  };
+  /** Where newer macOS keeps an app from us, the person allows each one by hand. */
+  const unseen = ({ said, withheld: kept }: Done): string =>
+    kept !== true
+      ? said
+      : listOf("control", options.version) === ADDED_BY_HAND
+        ? `macOS may be keeping this app from you: the person allows each one. Ask them to answer the question on their Mac, or to add the app in System Settings > Privacy & Security > ${ADDED_BY_HAND} > ${options.listedAs}. Then try again.`
+        : `${said} Try again in a moment; if it stays so, look at a picture.`;
+
   return {
     state: () => ({
       ...(status === "setting-up"
@@ -657,6 +781,8 @@ export const makeApps = (options: AppsOptions) => {
       return now;
     },
     work: () => work(),
+    /** How long the Mate has left the apps alone. */
+    quietMs: (): number => Date.now() - workedAt,
     /** A press in the tab: into the window its picture showed, or nowhere. */
     press: async (press: Press, notStopped: () => boolean): Promise<Pressed> => {
       const may = until(notStopped);
@@ -669,8 +795,7 @@ export const makeApps = (options: AppsOptions) => {
         return answer;
       };
       const shown = working ? app : undefined;
-      const { bundle, windows } =
-        shown === press.app ? await appNow(shown) : { bundle: undefined, windows: [] };
+      const { windows } = shown === press.app ? await appNow(shown) : { windows: [] };
       const window = pickWindow(windows.filter((one) => one.onscreen));
       const gone = pressRefused(press, shown, window, picturedWindow);
       if (!may()) {
@@ -678,129 +803,156 @@ export const makeApps = (options: AppsOptions) => {
         return back({ refused: `${why}, so nothing was pressed.`, drop: true });
       }
       if (gone !== undefined) return back({ refused: gone, drop: true });
-      if (bundle === undefined) {
-        return back({
-          refused: "Another copy of this app runs there too, so nothing was pressed.",
-        });
-      }
-      const words =
+      const into = { app: shown, window: window?.number, now: true };
+      const { x, y } = press.bounds;
+      const { code, said, sent } = await hands.ask(
         press.at === undefined
-          ? ["type", "--text", press.text ?? ""]
-          : ["press", "--x", String(press.at.x), "--y", String(press.at.y), "--surface", "app"];
-      const { ok } = await output(
-        NodePath.join(tools, "agent-device-macos-helper"),
-        [...words, "--bundle-id", bundle],
-        env,
-        undefined,
-        runsNow,
+          ? { do: "type", text: press.text ?? "", ...into }
+          : { do: "press", x: press.at.x - x, y: press.at.y - y, ...into },
+        ASK_SECONDS,
+        may,
       );
-      options.screen.done(true);
+      await hands.ask({ do: "back" }, ASK_SECONDS);
+      if (sent === true) droveAt = Date.now();
+      options.screen.done(sent === true);
       if (may()) work();
-      return ok
-        ? {}
-        : {
-            refused: "macOS did not take it. Look at the window before you try again.",
-            drop: true,
-          };
+      return code === 0 ? {} : { refused: said, drop: true };
     },
     shows: (window: number) => {
       picturedWindow = window;
     },
     streamer: () => (NodeFS.existsSync(streamer) ? streamer : undefined),
-    open: async (cwd: string, name: string, to: NodeStream.Writable, notStopped: () => boolean) => {
-      const may = until(notStopped);
-      if (!may()) return finish(to, NOT_ALLOWED_EXIT, STOPPED_WORDS);
-      const no = refused();
-      if (no !== undefined) return finish(to, NOT_ALLOWED_EXIT, no);
-      const path = NodePath.resolve(cwd, name);
-      const place = NodeFS.existsSync(path) ? NodeFS.realpathSync(path) : "";
-      const build = place.startsWith(options.workspace + NodePath.sep) ? place : undefined;
-      const { own, others } = await running(build);
-      // What it opened itself is quit to open the new one, unless the person is in it just now.
-      if (build !== undefined && own.length > 0 && (await inUse()) && (await inFront(build))) {
-        return finish(
-          to,
-          IN_USE_EXIT,
-          "The person is using this app right now, and opening it again would quit it. Ask them, or wait until they step away.",
-        );
-      }
-      if (!(await options.screen.take())) return finish(to, IN_USE_EXIT, LENT_WORDS);
-      if (others.length > 0) {
-        to.write(
-          piece(
-            ERR,
-            Buffer.from(
-              "This app is open there already and may hold the person's work, so it was not quit: you see the build it was started from. For the new one, ask them to quit it, then open it again.\n",
-            ),
-          ),
-        );
-      }
-      const { code, stdout } = await tell(
-        may,
-        "/bin/sh",
-        ["-c", openScript(cwd, name, own)],
-        to,
-        env,
-      );
-      options.screen.done(false);
-      const opened = stdout.trim().split("\n").at(-1);
-      const now = code === 0 && opened ? (await running(build)).others : [];
-      if (!notStopped()) return finish(to, STOPPED_CODE, STOPPED_WORDS);
-      if (!may()) return finish(to, NOT_ALLOWED_EXIT, refused() ?? TURNED_OFF);
-      if (code === 0 && opened) {
-        for (const pid of now) if (!others.includes(pid)) mine.add(pid);
-        work(opened);
-      }
-      finish(to, code);
-    },
-    device: async (
-      words: ReadonlyArray<string>,
+    /** `by`: the conversation that asks. */
+    open: async (
+      cwd: string,
+      name: string,
       to: NodeStream.Writable,
       notStopped: () => boolean,
+      by = "",
     ) => {
       const may = until(notStopped);
-      if (!may()) return finish(to, NOT_ALLOWED_EXIT, STOPPED_WORDS);
-      const no = refused();
+      const no = refusedNow(may, notStopped);
       if (no !== undefined) return finish(to, NOT_ALLOWED_EXIT, no);
-      const goesAhead = words[0] === WHILE_IN_USE;
-      const args = goesAhead ? words.slice(1) : words;
-      const moves = !MOVES_NOTHING.has(args[0] ?? "");
-      if (moves && !goesAhead && (await inUse())) {
-        return finish(
-          to,
-          IN_USE_EXIT,
-          `The person is working on this Mac right now, so this did not take over their screen. Ask them, or wait until they step away; with their go-ahead, add ${WHILE_IN_USE}.`,
-        );
+      const { code, words, opened: theirs } = await openApp(cwd, name, undefined, to, may);
+      if (theirs !== undefined) opened.set(by, theirs);
+      if (code === 0) to.write(piece(OUT, Buffer.from(`${app}\n`)));
+      finish(to, code, words);
+    },
+    /**
+     * The steps of one command, until one fails. `pictures`: who asked takes a picture among the
+     * pieces; one from before gets none.
+     */
+    device: async (
+      given: ReadonlyArray<string>,
+      cwd: string,
+      pictures: boolean,
+      to: NodeStream.Writable,
+      notStopped: () => boolean,
+      by = "",
+    ) => {
+      const words = given[0] === WHILE_IN_USE ? given.slice(1) : given;
+      if (words.length === 0 || ["help", "--help", "-h"].includes(words[0]!)) {
+        to.write(piece(OUT, Buffer.from(`${DEVICE_HELP}\n`)));
+        return finish(to, 0);
       }
-      if (moves && !(await options.screen.take())) return finish(to, IN_USE_EXIT, LENT_WORDS);
-      const platform = args.some((arg) => arg.startsWith("--platform"))
-        ? []
-        : ["--platform", "macos"];
-      const { code, stdout } = await tell(
-        may,
-        options.node,
-        [NO_DEBUGGER, cli, ...args, ...platform],
+      let steps: ReadonlyArray<Said>;
+      try {
+        steps = readSteps(words);
+      } catch (error) {
+        if (!(error instanceof Unread)) throw error;
+        return finish(to, 64, error.message);
+      }
+      const may = until(notStopped);
+      const no = refusedNow(may, notStopped);
+      if (no !== undefined) return finish(to, NOT_ALLOWED_EXIT, no);
+      let lent = false;
+      let drove = false;
+      // Whoever asked is gone, so what is left of it is not wanted.
+      let gone = false;
+      /** A click or a text of this command is being made. */
+      let underWay = false;
+      to.on("close", () => {
+        gone = true;
+        if (underWay) void hands.end();
+      });
+      /** The person's word that ends while it runs ends its clicks for good. */
+      const ends = options.goAhead.ends(by);
+      const wanted = () => !gone && may();
+      const kept = async (): Promise<Done | undefined> => {
+        if (lent) return undefined;
+        lent = await options.screen.take();
+        if (lent) lending += 1;
+        return lent ? undefined : { code: IN_USE_EXIT, said: LENT_WORDS };
+      };
+      const course: Course = {
+        by,
+        cwd,
+        pictures,
         to,
-        env,
-      );
-      if (moves) options.screen.done(true);
+        may: wanted,
+        mayClick: () => wanted() && ends === options.goAhead.ends(by),
+        app: opened.get(by),
+        open: (next) => {
+          course.app = next;
+          if (next === undefined) opened.delete(by);
+          else opened.set(by, next);
+        },
+        act: async (step, seconds, moves) => {
+          if (moves) moving += 1;
+          const done = await hands.ask(
+            { ...step, ...(by === "" ? {} : { who: by }), ends },
+            seconds,
+            wanted,
+            moves
+              ? async () => {
+                  const no = await kept();
+                  underWay = no === undefined;
+                  return no;
+                }
+              : undefined,
+          );
+          underWay = false;
+          if (moves) moving -= 1;
+          if (done.sent === true) {
+            droveAt = Date.now();
+            drove = true;
+          }
+          return done.waits === true ? { ...done, said: `${done.said} ${ASK_THEM}` } : done;
+        },
+      };
+      let failed: { readonly at: number; readonly code: number; readonly why: string } | undefined;
+      for (const [at, one] of steps.entries()) {
+        if (!wanted()) break;
+        const done = await doStep(one.step, course);
+        if (!may()) break;
+        if (done.code !== 0) {
+          failed = { at, code: done.code, why: unseen(done) };
+          break;
+        }
+        if (course.app !== undefined) work(course.app);
+        if (done.said === "") continue;
+        const which = steps.length === 1 ? "" : `[${at + 1} ${stepName(one)}] `;
+        to.write(piece(OUT, Buffer.from(`${which}${done.said}\n`)));
+      }
+      if (lent) {
+        lending -= 1;
+        await hands.ask({ do: "back" }, ASK_SECONDS);
+        options.screen.done(drove);
+      }
       if (!notStopped()) return finish(to, STOPPED_CODE, STOPPED_WORDS);
-      if (!may()) return finish(to, NOT_ALLOWED_EXIT, refused() ?? TURNED_OFF);
-      // Also where nothing answered to it: the Mate is done with the app either way.
-      if (args[0] === "close") leaveApp();
-      else if (code === 0 && moves) work(openedApp(args));
-      const unseen =
-        listOf("control", options.version) === ADDED_BY_HAND &&
-        stdout.includes("Snapshot: 0 nodes");
-      finish(
-        to,
-        code,
-        unseen
-          ? `macOS may be keeping this app from you: the person allows each one. Ask them to answer the question on their Mac, or to add the app in System Settings > Privacy & Security > ${ADDED_BY_HAND} > ${options.listedAs}. Then try again.`
-          : undefined,
-      );
+      if (!may()) return finish(to, NOT_ALLOWED_EXIT, refused() ?? ENDED_HERE_WORDS);
+      if (failed === undefined) return finish(to, 0);
+      const { at, code, why } = failed;
+      const left = steps.length - at - 1;
+      const where =
+        steps.length === 1
+          ? ""
+          : `Stopped at step ${at + 1} of ${steps.length} (${stepName(steps[at]!)})${left > 0 ? ", the rest was not done" : ""}: `;
+      finish(to, code, `${where}${why}`);
     },
     halt,
+    /** The person's word changed: answers once the hands go by it, or are gone. */
+    heard: hands.say,
     /** Why it may not be used now, in words for the Mate. */
     refused,
     /** What `halt` ended starts again, once the person let the Mate go on. */
@@ -812,7 +964,9 @@ export const makeApps = (options: AppsOptions) => {
     },
     stop: () => {
       turn += 1;
-      stopDaemon();
+      // What still waits for its turn starts no hands anew.
+      offs += 1;
+      void hands.end();
     },
   };
 };

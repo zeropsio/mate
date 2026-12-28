@@ -152,6 +152,7 @@ export interface AntigravityAdapterOptions {
   /** `runtimeMode` full access spawns agy approving every tool request itself. */
   readonly makeRuntime: (
     input: Omit<AntigravityAcpRuntimeInput, "spawn" | "childProcessSpawner"> & {
+      readonly threadId: ThreadId;
       readonly runtimeMode: RuntimeMode;
       readonly temporaryDirectory?: string;
     },
@@ -981,6 +982,7 @@ export const makeAntigravityAdapter = Effect.fn("makeAntigravityAdapter")(functi
           // at the paths ProviderService injects into the turn text. It is
           // a leaf directory holding only uploads.
           const runtime = yield* options.makeRuntime({
+            threadId: input.threadId,
             cwd: ownFolder ?? cwd,
             ...(ownFolder === undefined ? {} : { temporaryDirectory: ownFolder }),
             runtimeMode,

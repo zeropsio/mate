@@ -46,11 +46,12 @@ export const steer = (b: StepBuilder, command: Extract<Command, { _tag: "Steer" 
   // in a run another Mate's message started, that the turn's end still goes back to that Mate.
   // The note names the message by its item, which the agent's `queue_after_this` moves behind the turn.
   // A Board send keeps its mark, as a send's item does: its words go back with `/board`. So does
-  // one sent on a call.
+  // one sent on a call, and one a page wrote.
   const from: ItemFrom =
-    command.board === true || command.call === true
+    command.panel === true || command.board === true || command.call === true
       ? {
           kind: "aimed",
+          ...(command.panel === true ? { panel: true as const } : {}),
           ...(command.board === true ? { board: true as const } : {}),
           ...(command.call === true ? { call: true as const } : {}),
           ...(command.about === undefined ? {} : { about: command.about }),

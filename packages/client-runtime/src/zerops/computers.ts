@@ -82,7 +82,7 @@ export function foldComputersEvent(
 /** What is still known once the Mate itself is not heard: which computers, never how they are now. */
 export const computersUnheard = (view: ComputersView): ComputersView => ({
   ...view,
-  computers: view.computers.map(({ frame: _frame, app: _app, ...computer }) => ({
+  computers: view.computers.map(({ frame: _frame, app: _app, goAhead: _goAhead, ...computer }) => ({
     ...computer,
     presence: "asking" as const,
     runs: [],

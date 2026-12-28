@@ -50,6 +50,21 @@ export default {
     { id: "app-live", label: "An app open, live", group: "At work" },
     { id: "app-in-use", label: "An app open while the person uses the computer", group: "At work" },
     {
+      id: "app-goes-on",
+      label: "The person wrote that the Mate may click while they use the computer",
+      group: "At work",
+    },
+    {
+      id: "app-goes-on-pressed",
+      label: "The person let the Mate click while they use the computer, by a press",
+      group: "At work",
+    },
+    {
+      id: "clicks-wait",
+      label: "The person uses the computer and the Mate has no app open",
+      group: "At work",
+    },
+    {
       id: "app-kept-back",
       label: "An app open while another Mate uses the Mac: type in it",
       group: "At work",

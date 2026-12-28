@@ -35,6 +35,9 @@ const WORDS = {
       before: "spouštíš tam programy; co tam smíš, ještě nevybral",
       unknown: "co tam smíš, se nedá přečíst",
     },
+    waits:
+      "dívat se tam můžeš kdykoli; když u něj pracuje, klikání a psaní čeká, dokud na té stránce nestiskne Let it click now",
+    now: "řekl, že tam teď můžeš klikat a psát, i když u něj pracuje",
     apps: {
       on: "vidíš a ovládáš tam aplikace",
       asking: "na aplikace se tam čeká na jeho ano",
@@ -62,6 +65,9 @@ const WORDS = {
       before: "you run programs there; what you may do they have not chosen yet",
       unknown: "what you may do there can't be read",
     },
+    waits:
+      "you can look there at any time; while they use it your clicks and typing wait, until they press Let it click now on that page",
+    now: "they said you may click and type there now, also while they use it",
     apps: {
       on: "you see and use apps there",
       asking: "apps wait there for their yes",
@@ -103,6 +109,11 @@ function computerWords(
           ...(level === "files" || level === "unknown" || asks === "none" || asks === "off"
             ? []
             : [words.apps[asks]]),
+          ...(one.goAhead !== undefined
+            ? [words.now]
+            : asks === "on" && one.takesGoAhead === true
+              ? [words.waits]
+              : []),
         ].join(", ");
   return [
     `"${short(computerName(one, all))}" (${SYSTEMS[system]})`,

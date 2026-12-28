@@ -15,6 +15,7 @@ import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 
 import { ServerConfig } from "../../config.ts";
+import { THREAD_VARIABLE } from "../../providerThread.ts";
 import { ServerSettingsService } from "../../serverSettings.ts";
 import { ClaudeThreadExtensionRegistry } from "../../spi/claudeThreadProfile.ts";
 import { codexServingConfig } from "../../mateServing.ts";
@@ -617,6 +618,8 @@ it.effect(
           alwaysLoad: true,
           env: { ZCP_SERVING_FILE: expect.stringMatching(new RegExp(`/mate-serving/${thread}$`)) },
         });
+        // What its shell runs says which conversation asks (YC-WHOASKS).
+        expect(options?.env?.[THREAD_VARIABLE]).toBe(thread);
       }
       expect(queryOptions[1]?.mcpServers?.crew).toMatchObject({ type: "sdk", name: "crew" });
     }).pipe(

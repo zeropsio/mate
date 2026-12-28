@@ -684,6 +684,8 @@ export const EngineSteerInput = Schema.Struct({
   ),
   /** As `EngineSendInput`'s: the run it steers into works on it until it ends. */
   about: Schema.optionalKey(MessageAbout),
+  /** As `EngineSendInput`'s: a press on a page sent it for the person; the item keeps it. */
+  fromPanel: Schema.optionalKey(Schema.Literal(true)),
   /** As `EngineSendInput`'s: sent to be put on the Board (`/board`); the item keeps it. */
   forBoard: Schema.optionalKey(Schema.Literal(true)),
   /** Sent on a voice call with the Mate, for the person: its bubble says so. */

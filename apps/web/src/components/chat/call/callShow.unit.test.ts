@@ -288,7 +288,9 @@ describe("what a call shows beside the conversation", () => {
     );
     expect(planShow("computers", null, now({ pages })).answer).toMatchObject({
       now: "Your computers",
-      note: expect.stringMatching(/^only when they ask how to connect one: .*copy the line/u),
+      note: expect.stringMatching(
+        /^looking at apps works there at any time, .*Let it click now.*; only when they ask how to connect one: .*copy the line/u,
+      ),
     });
   });
 

@@ -576,7 +576,7 @@ it("ED-LATE-PICKUP: If the agent reports a late pickup, the message closes when 
   expect(play([...runningWithSteer, steer, turnEnded] as never).state.items[into]).toBeUndefined();
 });
 
-// witness: apps/server/src/engine/domain/decide.steer.ts |     command.board === true || command.call === true →     command.board !== true && command.call === true
+// witness: apps/server/src/engine/domain/decide.steer.ts | command.panel === true || command.board === true || command.call === true → command.board !== true && command.call === true
 it("ED-STEER-BOARD: A message sent to be put on the Board and steered into the running turn keeps its Board mark on its item, as a send's does, with the Draft it is about; one typed keeps none; breaks: a Board message steered in loses what it was for, and its words go back without `/board`", () => {
   const steer = { _tag: "Steer", runId: r(1), text: "a login page" } as const;
   const into = `${r(1)}/i/2`;
@@ -587,6 +587,9 @@ it("ED-STEER-BOARD: A message sent to be put on the Board and steered into the r
   });
   const called = play([...runningWithSteer, { ...steer, call: true }] as never).state;
   expect(called.items[into]?.body).toMatchObject({ from: { kind: "aimed", call: true } });
+  // A page's words are not the person's own, also steered in.
+  const page = play([...runningWithSteer, { ...steer, panel: true }] as never).state;
+  expect(page.items[into]?.body).toMatchObject({ from: { kind: "aimed", panel: true } });
   const typed = play([...runningWithSteer, steer] as never).state;
   expect(typed.items[into]?.body).toMatchObject({ from: { kind: "person" } });
 });

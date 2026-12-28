@@ -1225,6 +1225,16 @@ export type ZeropsComputerConnect = typeof ZeropsComputerConnect.Type;
 export const ZeropsComputerPresence = Schema.Literals(["asking", "here", "away"]);
 export type ZeropsComputerPresence = typeof ZeropsComputerPresence.Type;
 
+/**
+ * The person's word that the Mate may click and type while they use the computer. `said`: their own
+ * message, and it ends with the turn they said it for; absent where they pressed it on the page, and then
+ * it ends once the Mate has left the apps alone a while.
+ */
+export const ZeropsComputerGoAhead = Schema.Struct({
+  said: Schema.optional(Schema.String),
+});
+export type ZeropsComputerGoAhead = typeof ZeropsComputerGoAhead.Type;
+
 /** One of this Mate's computers as it is now; `runs`, `inUse` and `app` are of one that is `here`. */
 export const ZeropsConnectedComputer = Schema.Struct({
   id: Schema.String,
@@ -1233,6 +1243,10 @@ export const ZeropsConnectedComputer = Schema.Struct({
   runs: Schema.Array(ZeropsComputerRun),
   /** Someone is working on the computer now, so the Mate's clicks wait. */
   inUse: Schema.Boolean,
+  /** The person can let the Mate click and type while they use it; one from before it does not say so. */
+  takesGoAhead: Schema.optional(Schema.Literal(true)),
+  /** They did, and it holds now. */
+  goAhead: Schema.optional(ZeropsComputerGoAhead),
   /** A newer connector is ready and starts once nothing of the person's Mates runs there. */
   updateWaits: Schema.optional(Schema.Literal(true)),
   /** The app the Mate opened last, whose window the frames show. */
@@ -1326,7 +1340,8 @@ const ComputerPressedOn = Schema.optionalKey(
  * What the person presses in the tab, on one computer. `click` and `text` go to the open app,
  * `stop` ends a run, `stop-all` ends everything and lets nothing start until `go-on`, which names
  * the Stop the person saw. `files-only` ends everything and leaves the Mate only its folder there;
- * more is allowed again only at the computer. `apps` asks on the computer to let the Mate see and use apps (or takes that
+ * more is allowed again only at the computer. `go-ahead` lets it click and type while the person uses the
+ * computer, or ends that. `apps` asks on the computer to let the Mate see and use apps (or takes that
  * back), `move` puts it on a way of its own, whose key the person has let in; `forget` ends the
  * connection from both sides. `let-in` and `refuse` are of a key, which `computer` then is: the person
  * lets it in, before Zerops gets it, or turns it away, also after they let it in.
@@ -1352,6 +1367,7 @@ export const ZeropsComputerAct = Schema.Union([
   }),
   Schema.Struct({ kind: Schema.Literal("stop-all") }),
   Schema.Struct({ kind: Schema.Literal("go-on"), stopped: Schema.Number }),
+  Schema.Struct({ kind: Schema.Literal("go-ahead"), on: Schema.Boolean }),
   Schema.Struct({ kind: Schema.Literal("files-only") }),
   Schema.Struct({ kind: Schema.Literal("move") }),
   Schema.Struct({ kind: Schema.Literal("let-in") }),

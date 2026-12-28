@@ -71,6 +71,7 @@ import { ServerConfig } from "../../config.ts";
 import { makeUnreadMessages, servingFileOf, type UnreadMessages } from "../../mateServing.ts";
 import { makePersonaReader } from "../../personaInstructions.ts";
 import { withoutPictureOriginals } from "../../providerPictures.ts";
+import { THREAD_VARIABLE } from "../../providerThread.ts";
 import { ServerSettingsService } from "../../serverSettings.ts";
 import { mcpSessionId, openCodeMcpControl, type OpenCodeMcpClient } from "../../spi/mcpControl.ts";
 import {
@@ -1816,11 +1817,15 @@ export function makeOpenCodeAdapter(
             ? threadSetup.permission
             : buildOpenCodePermissionRules(input.runtimeMode);
           // On a Mate, zcp hears which HQ message the thread's turn serves: the session's own server
-          // passes its environment to zcp's local server (mateServing.ts).
+          // passes its environment to zcp's local server (mateServing.ts) and to its shell, which names
+          // the conversation with it.
           const serving =
             serverConfig.zerops === undefined
               ? undefined
-              : { ZCP_SERVING_FILE: servingFileOf(serverConfig.stateDir, input.threadId) };
+              : {
+                  ZCP_SERVING_FILE: servingFileOf(serverConfig.stateDir, input.threadId),
+                  [THREAD_VARIABLE]: input.threadId,
+                };
           // The runtime binds the server's lifetime to the scope provided below.
           const server = yield* openCodeRuntime.connectToOpenCodeServer({
             binaryPath: openCodeSettings.binaryPath,

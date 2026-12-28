@@ -26,6 +26,7 @@ import type {
   ZeropsComputersState,
   ZeropsConnectedComputer,
 } from "@t3tools/contracts";
+import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -41,6 +42,7 @@ import * as SubscriptionRef from "effect/SubscriptionRef";
 
 import { ServerConfig } from "../config.ts";
 import { readComputerRecords, writeComputerRecord } from "./computer/attach.ts";
+import { type GoAheadGiven, type HandsHeard, makeGoAheads } from "./computer/goAheads.ts";
 import {
   ask,
   askJson,
@@ -55,12 +57,15 @@ import {
   stopComputer,
 } from "./computer/client.ts";
 import {
+  chooseComputer,
   computerPaths,
   type ComputerRecord,
   connectLines,
   type KeptComputers,
 } from "./computer/record.ts";
 import {
+  type HandsAnswer,
+  type HandsAsked,
   type HostMade,
   type HostState,
   type Press,
@@ -93,11 +98,13 @@ export interface ZeropsComputersOptions {
   readonly watch: WatchFiles;
   readonly act: (
     id: string,
-    act: ZeropsComputerAct,
+    act: Exclude<ZeropsComputerAct, { readonly kind: "go-ahead" }>,
     /** The app whose window the tab shows, and its picture. */
     seen: { readonly app: string; readonly frame: ZeropsComputerFrame } | undefined,
   ) => Effect.Effect<ZeropsComputerActed>;
   readonly picture: (input: ZeropsComputerPictureInput) => Effect.Effect<ZeropsComputerPicture>;
+  /** Hands one computer the person's word that the Mate may click and type while they use it. */
+  readonly tellHands: (id: string, asked: HandsAsked) => Effect.Effect<HandsHeard>;
 }
 
 export class ZeropsComputers extends Context.Service<
@@ -110,6 +117,18 @@ export class ZeropsComputers extends Context.Service<
     /** What the person presses in the tab; a no-op while that computer is not here. */
     readonly act: (input: ZeropsComputerActInput) => Effect.Effect<ZeropsComputerActed>;
     readonly picture: (input: ZeropsComputerPictureInput) => Effect.Effect<ZeropsComputerPicture>;
+    /**
+     * What the person said lets the Mate click and type while they use the computer `named`, or the
+     * only one; answered in words for the agent.
+     */
+    readonly goAhead: (
+      named: string | undefined,
+      given: Omit<GoAheadGiven, "computer">,
+    ) => Effect.Effect<{ readonly text: string; readonly isError: boolean }>;
+    /** The person took their word back: clicking and typing waits for them again everywhere. */
+    readonly takeBack: Effect.Effect<boolean>;
+    /** A run ended; `run` is the one its conversation is on now. */
+    readonly workEnded: (conversation: string, run: string | undefined) => Effect.Effect<void>;
   }
 >()("t3/zerops/ZeropsComputers") {}
 
@@ -138,13 +157,18 @@ export const computersState = (
   kept: KeptComputers,
   heard: ReadonlyMap<string, Heard>,
   connect: ZeropsComputerConnect,
+  goAhead: (id: string) => ZeropsConnectedComputer["goAhead"] = () => undefined,
   entry?: ZeropsComputersState["entry"],
 ): ZeropsComputersState => ({
   type: "state",
-  computers: kept.computers.map(({ id, computer }) => ({
-    id,
-    ...(heard.get(id) ?? quiet(computer, "asking")),
-  })),
+  computers: kept.computers.map(({ id, computer }) => {
+    const holds = goAhead(id);
+    return {
+      id,
+      ...(heard.get(id) ?? quiet(computer, "asking")),
+      ...(holds === undefined ? {} : { goAhead: holds }),
+    };
+  }),
   connect,
   unreadable: kept.unreadable,
   stops: true,
@@ -177,10 +201,14 @@ export const make = (options: ZeropsComputersOptions) =>
     const say = Effect.gen(function* () {
       const entry = yield* options.entry.shown;
       if (kept === undefined) return;
-      const event = computersState(kept, heard, options.connect, entry);
+      const event = computersState(kept, heard, options.connect, goAheads.shown, entry);
       if (NodeUtil.isDeepStrictEqual(said, event)) return;
       said = event;
       yield* PubSub.publish(events, { kind: "state", event });
+    });
+    const goAheads = yield* makeGoAheads({
+      tell: options.tellHands,
+      changed: Effect.suspend(() => say),
     });
     const hear = (id: string, now: Heard) =>
       Effect.suspend(() => {
@@ -252,6 +280,10 @@ export const make = (options: ZeropsComputersOptions) =>
           yield* Stream.runForEach(link.states, (state) =>
             Effect.gen(function* () {
               const app = state.computer.apps === "on" ? state.app : undefined;
+              // Stopped at the computer itself, or its apps turned off there, no word holds any more.
+              if (state.computer.stopped !== undefined || state.computer.apps !== "on") {
+                yield* goAheads.over(id);
+              }
               // First, so that no picture of the app before stands under this one.
               const before = window;
               if (before !== undefined && before.app !== app) {
@@ -266,6 +298,7 @@ export const make = (options: ZeropsComputersOptions) =>
                 runs: state.runs,
                 inUse: state.inUse,
                 ...(updateWaits(state, packedDigest()) ? { updateWaits: true } : {}),
+                ...(state.hands === true ? { takesGoAhead: true } : {}),
                 ...(app === undefined || windowless.has(id) ? {} : { app }),
                 ...(state.entry?.waiting ? { moves: state.entry.key } : {}),
               });
@@ -391,6 +424,20 @@ export const make = (options: ZeropsComputersOptions) =>
       );
     });
 
+    const pressGoAhead = (computer: string, on: boolean): Effect.Effect<ZeropsComputerActed> =>
+      on
+        ? Clock.currentTimeMillis.pipe(
+            Effect.flatMap((at) => goAheads.give({ computer, at })),
+            Effect.map((heard) =>
+              typeof heard !== "string" && heard.held
+                ? undefined
+                : { refused: heard === "away" ? GO_ON_UNKNOWN : NO_GO_AHEAD },
+            ),
+          )
+        : goAheads
+            .end(computer)
+            .pipe(Effect.map((ended) => (ended ? undefined : { refused: GO_ON_UNKNOWN })));
+
     // Clicks and text reach the app in the order the person made them.
     const order = yield* Semaphore.make(1);
     /** How often each was stopped: what still waited for its turn then is never made. */
@@ -403,13 +450,22 @@ export const make = (options: ZeropsComputersOptions) =>
           const app = heard.get(computer)?.app;
           const frame = frames.get(computer);
           const seen = app === undefined || frame === undefined ? undefined : { app, frame };
+          if (act.kind === "go-ahead") return pressGoAhead(computer, act.on);
+          // Whatever ends the Mate's work there ends the word it worked on; it never waits for that.
+          const ends =
+            act.kind === "stop-all" ||
+            act.kind === "files-only" ||
+            act.kind === "forget" ||
+            (act.kind === "apps" && !act.on);
           // A key, not one of those kept.
           const acted: Effect.Effect<ZeropsComputerActed> =
             act.kind === "let-in"
               ? options.entry.letIn(computer)
               : act.kind === "refuse"
                 ? options.entry.refuse(computer)
-                : options.act(computer, act, seen);
+                : ends
+                  ? Effect.andThen(goAheads.over(computer), options.act(computer, act, seen))
+                  : options.act(computer, act, seen);
           const before = stops.get(computer) ?? 0;
           if (act.kind === "stop-all" || act.kind === "files-only") stops.set(computer, before + 1);
           // Only what the person does in the app waits: a Stop never does, behind anything.
@@ -421,6 +477,23 @@ export const make = (options: ZeropsComputersOptions) =>
           );
         }).pipe(Effect.map((acted) => (readsAnswer === true ? acted : undefined))),
       picture: options.picture,
+      goAhead: (named, given) =>
+        Effect.gen(function* () {
+          const { computers } = yield* options.readKept;
+          const meant = chooseComputer(computers, named);
+          if ("refused" in meant) {
+            const names = computers.map(({ computer }) => `"${computer.name}"`).join(", ");
+            return {
+              text:
+                names === "" ? meant.refused : `Say which of their computers you mean: ${names}.`,
+              isError: true,
+            };
+          }
+          const heard = yield* goAheads.give({ ...given, computer: meant.id });
+          return goAheadWords(heard, meant.computer.name);
+        }),
+      takeBack: goAheads.endAll,
+      workEnded: goAheads.workEnded,
     } satisfies ZeropsComputers["Service"];
   });
 
@@ -477,6 +550,28 @@ const GO_ON_UNKNOWN = "The computer did not answer. Try again.";
 const MOVE_UNKNOWN = "The computer did not answer, so nothing changed. Try again.";
 const MOVE_UNREAD = "Zerops did not say whether this computer is let in. Try again.";
 const MOVE_NOT_IN = "Zerops has not let this computer in yet, so nothing changed. Try again.";
+const NO_GO_AHEAD = "Your Mate can't click there now, so nothing changed.";
+/** What the agent is told once it handed on the person's word. */
+const goAheadWords = (heard: HandsHeard, name: string) => {
+  if (heard === "away") {
+    return { text: `${name} does not answer now, so nothing changed.`, isError: true };
+  }
+  if (heard === "too-old") {
+    return {
+      text: `The connector on ${name} is from before this and updates itself once nothing runs there. Until it has, their yes holds for this turn: put --while-in-use as the first word after computer device where you click or type.`,
+      isError: false,
+    };
+  }
+  return heard.held
+    ? {
+        text: `You may click and type on ${name} while they use it, until this turn ends or they end it. They see it in Your computers.`,
+        isError: false,
+      }
+    : {
+        text: `Not taken on ${name}: after they said this they ended it, or apps are not allowed there now. Ask them again.`,
+        isError: true,
+      };
+};
 const NO_ANSWER: Pressed = {
   refused: "The computer did not answer. Look at the window before you try again.",
   drop: true,
@@ -733,6 +828,23 @@ export const layer = Layer.effect(
               }
             }
           }),
+        ),
+      tellHands: (id, asked) =>
+        whenKept<HandsHeard>(
+          id,
+          { held: false },
+          Effect.map(
+            once(id, (session) =>
+              askJson<HandsAnswer>(session, "POST", "/hands", asked).catch(
+                (error: unknown): HandsHeard => {
+                  if (!(error instanceof ComputerAnswer) || error.status === 503) return "away";
+                  // Stopped there, or only files.
+                  return error.status === 404 ? "too-old" : { held: false };
+                },
+              ),
+            ),
+            (read) => (read === "not-answered" ? "away" : read.answer),
+          ),
         ),
       picture: ({ computer, path }) =>
         whenKept(

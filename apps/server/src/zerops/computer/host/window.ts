@@ -97,7 +97,10 @@ export const pickWindow = (windows: ReadonlyArray<HostWindow>): HostWindow | und
       window.bounds.height > 40 &&
       (window.alpha ?? 1) > 0,
   );
-  return usable.find((window) => window.onscreen) ?? usable[0];
+  // A bar the app floats over the screen ("sharing your screen") is no window to work in.
+  const whole = usable.filter(({ bounds }) => bounds.width >= 160 && bounds.height >= 100);
+  const among = whole.length > 0 ? whole : usable;
+  return among.find((window) => window.onscreen) ?? among[0];
 };
 
 /** A JPEG's pixel size from its own header; undefined for anything else. */
@@ -129,6 +132,29 @@ const step = (file: string, args: ReadonlyArray<string>) =>
     );
   });
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+let pictures = 0;
+/**
+ * A window as it looks now, whatever stands before it: silent, and it raises nothing. Its longest side
+ * is `longest` where that is less than the most a picture has.
+ */
+export const pictureOf = async (
+  window: number,
+  longest = LONGEST_SIDE,
+): Promise<
+  { readonly bytes: Buffer; readonly width: number; readonly height: number } | undefined
+> => {
+  pictures += 1;
+  const file = NodePath.join(NodeOS.tmpdir(), `zerops-mate-window-${process.pid}-${pictures}.jpg`);
+  const shot = ["-x", "-o", "-l", String(window), "-t", "jpg", file];
+  const taken = await step("/usr/sbin/screencapture", shot);
+  const side = String(Math.round(Math.min(LONGEST_SIDE, longest)));
+  if (taken !== undefined) await step("/usr/bin/sips", ["-Z", side, file]);
+  const bytes = NodeFS.existsSync(file) ? NodeFS.readFileSync(file) : undefined;
+  NodeFS.rmSync(file, { force: true });
+  const size = bytes === undefined ? undefined : jpegSize(bytes);
+  return bytes === undefined || size === undefined ? undefined : { bytes, ...size };
+};
 
 /** The app as it runs now; `bundle` only where that id names this very copy of it. */
 export const appNow = async (
@@ -279,10 +305,6 @@ export const streamWindow = async (
     to.write(`${JSON.stringify(bytes === undefined ? head : { ...head, size: bytes.length })}\n`);
     if (bytes !== undefined) to.write(bytes);
   };
-  const file = NodePath.join(
-    NodeOS.tmpdir(),
-    `zerops-mate-window-${process.pid}-${Date.now()}.jpg`,
-  );
   let window: Awaited<ReturnType<typeof windowOf>> = "no-app";
   let resolvedAt = 0;
   let failures = 0;
@@ -312,20 +334,8 @@ export const streamWindow = async (
       resolvedAt = 0;
       continue;
     }
-    const taken = await step("/usr/sbin/screencapture", [
-      "-x",
-      "-o",
-      "-l",
-      String(window.number),
-      "-t",
-      "jpg",
-      file,
-    ]);
-    if (taken !== undefined) await step("/usr/bin/sips", ["-Z", String(LONGEST_SIDE), file]);
-    const bytes = NodeFS.existsSync(file) ? NodeFS.readFileSync(file) : undefined;
-    NodeFS.rmSync(file, { force: true });
-    const size = bytes === undefined ? undefined : jpegSize(bytes);
-    if (bytes === undefined || size === undefined) {
+    const made = await pictureOf(window.number);
+    if (made === undefined) {
       failures += 1;
       resolvedAt = 0;
       const refused = failures >= 3 && said !== "no-capture";
@@ -337,6 +347,7 @@ export const streamWindow = async (
     } else {
       failures = 0;
       said = "";
+      const { bytes, ...size } = made;
       const taken = { bytes, window: JSON.stringify([window.number, window.bounds]) };
       // Moved, the same picture is pressed at another place.
       if (last?.window === taken.window && last.bytes.equals(bytes)) say({ type: "tick" });
