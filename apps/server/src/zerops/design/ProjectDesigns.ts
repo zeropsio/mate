@@ -4546,9 +4546,11 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       const took = taken.clock !== record.clock;
       if (took) yield* drawnNow(name, yield* Clock.currentTimeMillis);
       // What a canvas is told is the fold of the steps, never the bytes as written. A copy's steps
-      // are put down in the design's folder; a refusal (`FileEnd`) puts the folder right for what
-      // it kept out (her thing the law keeps against a named writer's write, bytes no step
-      // carries), now, under the lock the caller holds, before anybody reads it.
+      // are put down in the design's folder as its Mate's own agent's write, as one in the folder
+      // is told (no hand: a canvas offers back what it took of hers); a refusal (`FileEnd`) puts
+      // the folder right for what it kept out (her thing the law keeps against a named writer's
+      // write, bytes no step carries), now, under the lock the caller holds, before anybody reads
+      // it.
       if (took || putRight.size > 0) {
         const folder = folderOf(name);
         const held = yield* readFolder(folder);
@@ -4560,7 +4562,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           { unread: held?.unread ?? NO_NAMES },
           (edits, _, moved) =>
             Effect.map(
-              disk.write(folder, edits, "project", moved),
+              disk.write(folder, edits, copy === undefined ? "project" : null, moved),
               (wrote) => wrote._tag === "written",
             ),
         );

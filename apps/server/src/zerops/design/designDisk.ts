@@ -30,9 +30,9 @@ export type DiskWrite =
 
 /** What else a change of a project's file says: what save it came in with, what it was called here. */
 export type Told = Pick<DesignFile, "who" | "back" | "was">;
-/** Who wrote a file through the server, as a change of it says. */
+/** Who wrote a file through the server, as a change of it says; no `by`: this Mate's own agent. */
 interface Hand extends Told {
-  readonly by: DesignHandOrigin;
+  readonly by?: DesignHandOrigin;
 }
 const NOTHING: ReadonlyMap<string, Told> = new Map();
 
@@ -123,7 +123,8 @@ export const makeDesignDisk = Effect.gen(function* () {
   const write = (
     folder: string,
     edits: ReadonlyArray<DiskEdit>,
-    by: DesignHandOrigin,
+    /** Null: this Mate's own agent, as a conversation's write in its copy put down here is. */
+    by: DesignHandOrigin | null,
     told: ReadonlyMap<string, Told> = NOTHING,
   ) =>
     Effect.gen(function* () {
@@ -216,7 +217,7 @@ export const makeDesignDisk = Effect.gen(function* () {
       for (const { file, bytes } of edits)
         written.set(path.join(folder, file), {
           revision: bytes === null ? null : revisionOf(bytes),
-          hand: { by, ...told.get(file) },
+          hand: { ...(by === null ? {} : { by }), ...told.get(file) },
         });
       for (const [file, { was }] of told)
         if (was !== undefined) renamed.set(path.join(folder, was), file);

@@ -70,7 +70,7 @@ const mate = Effect.gen(function* () {
       }),
     )({ writes: true, moves: true, hands: false }),
   );
-  return { designs, told, toldFiles, project, ws };
+  return { designs, told, toldFiles, project, ws, link };
 });
 
 const layer = Layer.mergeAll(
@@ -169,6 +169,80 @@ it.live(
       assert.deepStrictEqual(
         [yield* fs.exists(kept), toldFiles.includes("cart-2.html")],
         [true, true],
+      );
+    }).pipe(Effect.scoped, Effect.provide(layer)),
+  20_000,
+);
+
+// witness: apps/server/src/zerops/design/ProjectDesigns.ts |               disk.write(folder, edits, copy === undefined ? "project" : null, moved), →               disk.write(folder, edits, "project", moved),
+it.live(
+  "DG-COPYHAND: A conversation's write in its copy that takes Ana's boxes away (the page written whole without them, a removal in place, the page removed) is told to her canvas as its Mate's own agent's write, as one in the design's folder is, so she is offered them back; breaks: she reads that the agent deleted her boxes and finds no Bring it back",
+  () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const { designs, project, ws } = yield* mate;
+      const changes: Array<{ readonly by: unknown; readonly gone: boolean }> = [];
+      yield* designs.write(
+        {
+          path: PATH,
+          edits: [
+            {
+              file: "design.json",
+              base: null,
+              text: `${JSON.stringify({ name: "Kettle", pages: [{ name: "Main", screens: ["home.html", "plans.html", "cart.html"] }] })}\n`,
+            },
+            ...["home.html", "plans.html", "cart.html"].map((file) => ({
+              file,
+              base: null,
+              text: page(`<p>${file}</p>\n${BOX}\n`),
+            })),
+          ],
+        } as never,
+        ANA as never,
+      );
+      yield* Effect.forkScoped(
+        Stream.runForEach(designs.subscribe(PATH), (event) =>
+          Effect.sync(() => {
+            if (event._tag !== "changed") return;
+            for (const file of event.files)
+              if (file.file.endsWith(".html") && !file.text.includes('data-k="k1"'))
+                changes.push({ by: file.by ?? "agent", gone: false });
+            for (const one of event.removedBy ?? []) changes.push({ by: one.by, gone: true });
+            for (const file of event.removed)
+              if (!(event.removedBy ?? []).some((one) => one.file === file))
+                changes.push({ by: "agent", gone: true });
+          }),
+        ),
+      );
+      yield* Effect.sleep("2500 millis");
+      yield* project.copyFor("c1", ["kettle"], false);
+      // Its agent reads the three pages whole first: what it then takes away of hers is lawful.
+      yield* project.callEnded(
+        "c1",
+        new Map([
+          [
+            "kettle",
+            {
+              named: [],
+              whole: ["home.html", "plans.html", "cart.html"],
+              wholeAny: false,
+              part: [],
+              partAny: false,
+            },
+          ],
+        ]),
+      );
+      const copy = `${ws}/app-designs/.drawing/c1/design/kettle`;
+      // Whole, without her box; her box removed in place; the page removed.
+      yield* fs.writeFileString(`${copy}/home.html.new`, page("<p>home.html</p>\n"));
+      yield* fs.rename(`${copy}/home.html.new`, `${copy}/home.html`);
+      yield* fs.writeFileString(`${copy}/plans.html`, page("<p>plans.html</p>\n"));
+      yield* fs.remove(`${copy}/cart.html`);
+      yield* project.turnEnded("c1");
+      yield* Effect.sleep("1500 millis");
+      assert.deepStrictEqual(
+        changes.map(({ by, gone }) => `${String(by)}${gone ? " gone" : ""}`).toSorted(),
+        ["agent", "agent", "agent gone"],
       );
     }).pipe(Effect.scoped, Effect.provide(layer)),
   20_000,

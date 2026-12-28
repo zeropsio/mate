@@ -773,7 +773,7 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
       const removalsOf = (folder: string, removed: ReadonlyArray<string>) => {
         const removedBy = removed.flatMap((file) => {
           const hand = disk.handOf(folder, file, null);
-          return hand === undefined
+          return hand?.by === undefined
             ? []
             : [{ file, by: hand.by, ...(hand.who === undefined ? {} : { who: hand.who }) }];
         });
