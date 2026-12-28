@@ -679,6 +679,39 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
   const pushing = new Map<string, string>();
   /** The conversation that last drew each design: its Draft takes the design along. */
   const drawnIn = new Map<string, string>();
+  /**
+   * The conversations at work, from their words to their turn's end: the clock each design stood at
+   * as the words came, the clock at which each page was since shown it whole, and the designs it
+   * named since (in its words or a call's end). Its write in a design's folder is judged as one in
+   * its copy, against what it saw (`writerOf`).
+   */
+  const atWork = new Map<
+    string,
+    {
+      readonly at: ReadonlyMap<string, number>;
+      readonly shown: Map<string, Map<string, number>>;
+      readonly named: Set<string>;
+    }
+  >();
+  /**
+   * Who wrote in a design's folder as far as this Mate can say: the conversations at work that named
+   * it, else every conversation at work (a script that writes it by a path its command does not
+   * hold, or before its call's end names it). What it saw of a page is the clock it was last shown
+   * whole at, else its turn's start; of several, the earliest, so a person's change stands too
+   * often rather than too seldom. Undefined while no turn runs here: an outside write (a hand in
+   * the shell).
+   */
+  const writerOf = (name: string) => {
+    const named = [...atWork].filter(([, one]) => one.named.has(name));
+    const at = named.length > 0 ? named : [...atWork];
+    if (at.length === 0) return undefined;
+    return {
+      conversation: at.length === 1 ? at[0]![0] : undefined,
+      conversations: new Set(at.map(([conversation]) => conversation)),
+      saw: (file: string) =>
+        Math.min(...at.map(([, one]) => one.shown.get(name)?.get(file) ?? one.at.get(name) ?? -1)),
+    };
+  };
   /** The Mate's Drafts and landings as HQ last said them; null before it did. */
   let changes: DesignChanges | null = null;
 
@@ -1629,6 +1662,8 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       const kept = { ...record.folder };
       const before = { ...record.before };
       const was = copy === undefined ? undefined : record.copies?.[copy];
+      // A write in the design's folder by a conversation at work, judged as one in its copy.
+      const writer = copy === undefined && by === undefined ? writerOf(name) : undefined;
       const inCopy: Record<string, Held> = { ...was?.files, ...was?.coming };
       const known: Record<string, Held> = { ...was?.read };
       const knownAt: Record<string, number> = { ...was?.readAt };
@@ -1702,10 +1737,37 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
             ];
           }
           const page = on[0]!;
-          const texts = yield* Effect.forEach(
-            on.filter(({ id }, _, all) => id !== null || all.every((one) => one.id === null)),
-            (held) => idTextOf(file, held),
-          );
+          // A conversation's write in the design's folder is on the page as it saw it: the steps
+          // up to then, and its own since (as its copy would hold them).
+          const own = ({ step, ...one }: (typeof steps)[number]) =>
+            "conversation" in one && one.conversation !== undefined
+              ? writer!.conversations.has(one.conversation)
+              : writer!.conversation === undefined &&
+                step.seat === me &&
+                !("by" in one && one.by !== undefined);
+          const texts =
+            was === undefined && writer !== undefined && person === undefined && aside === undefined
+              ? [
+                  fileNow(
+                    there,
+                    yield* idTextOf(there, record.project[there]),
+                    [
+                      ...record.log.filter(({ aside: set }) => set !== true),
+                      ...record.theirs,
+                      ...record.mine,
+                    ]
+                      .filter(
+                        (one) =>
+                          one.step.file === there &&
+                          (one.step.clock <= writer.saw(there) || own(one)),
+                      )
+                      .map(({ step }) => step),
+                  ).file,
+                ].flatMap((one) => (one === null ? [] : [one]))
+              : yield* Effect.forEach(
+                  on.filter(({ id }, _, all) => id !== null || all.every((one) => one.id === null)),
+                  (held) => idTextOf(file, held),
+                );
           const standing = yield* idTextOf(there, record.folder[there]);
           const first = fewestChanges(there, texts, now.text, stamp);
           // A write in the design's folder that changed nothing of what it was made on, while the
@@ -1765,22 +1827,27 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           // whole or written by it), or any where it never knew the page, it never saw: setting
           // words on her thing goes through only after a look since her change, and a put-in is
           // no look. Nothing of the write takes or sets that step.
-          const saw = was === undefined ? -1 : (knownAt[file] ?? -1);
+          const saw =
+            was !== undefined
+              ? (knownAt[file] ?? -1)
+              : writer === undefined
+                ? -1
+                : writer.saw(there);
           const during = new Map(
             steps.flatMap(({ step, by: hers }): ReadonlyArray<[string, boolean]> =>
               hers?.kind === "person" &&
               step.file === there &&
-              (was === undefined || step.clock > saw)
+              ((was === undefined && writer === undefined) || step.clock > saw)
                 ? [[stepFileKey(step), true]]
                 : [],
             ),
           );
-          // The law judges a conversation's write in its copy. A write in the design's folder is an
-          // outside one (a hand in the shell, an agent that wrote there all the same): taken whole
-          // as it stands, nothing of it refused, unless it changed nothing of what it was made on.
+          // The law judges a conversation's write, in its copy or in the design's folder. One there
+          // nobody can be named for is an outside one (a hand in the shell): taken whole as it
+          // stands, nothing of it refused, unless it changed nothing of what it was made on.
           const judged =
             person === undefined &&
-            (was !== undefined || fromFold) &&
+            (was !== undefined || writer !== undefined || fromFold) &&
             standing !== null &&
             now.text !== null
               ? {
@@ -1940,7 +2007,12 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
               how: now.text === null ? "removed" : page.id === null ? "added" : "changed",
               at: yield* Clock.currentTimeMillis,
             });
-          if (judged !== null && standing !== null && now.text !== null && was !== undefined) {
+          if (
+            judged !== null &&
+            standing !== null &&
+            now.text !== null &&
+            (was !== undefined || writer !== undefined)
+          ) {
             // A take whose record was not kept (a frame told again) is made again with the same
             // stamp: what it took of hers is waiting to be told already, and is told once.
             const overKey = ({ mine: hers, op, by: one }: LostHere) =>
@@ -1961,7 +2033,9 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           mine.push({
             step,
             ...(person === undefined ? {} : { by: { ...person, mate: me } }),
-            ...(copy === undefined ? {} : { conversation: copy }),
+            ...((copy ?? writer?.conversation) === undefined
+              ? {}
+              : { conversation: copy ?? writer!.conversation! }),
             at: yield* Clock.currentTimeMillis,
           });
         });
@@ -5202,6 +5276,15 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
      */
     copyFor: (conversation: string, names: ReadonlyArray<string>, steer: boolean) =>
       Effect.gen(function* () {
+        // Its turn begins at its words (a steer goes on in it): what each design stood at now.
+        if (!steer || !atWork.has(conversation))
+          atWork.set(conversation, {
+            at: new Map([...recorded].map(([name, record]) => [name, record.clock])),
+            shown: new Map(),
+            named: new Set(names.filter(isDesignName)),
+          });
+        else
+          for (const name of names.filter(isDesignName)) atWork.get(conversation)!.named.add(name);
         // Copies unused too long, and folders no record holds, go as words come.
         const now = yield* Clock.currentTimeMillis;
         if (!steer)
@@ -5264,6 +5347,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
      */
     drawingIn: (name: string, conversation: string, wrote: boolean) =>
       Effect.sync(() => {
+        atWork.get(conversation)?.named.add(name);
         if (wrote || touchedNames.has(name)) drawnIn.set(name, conversation);
       }),
     /** Whether `at` is a design's page or part here. */
@@ -5330,6 +5414,14 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
             Effect.gen(function* () {
               const record = recorded.get(name);
               const copy = record?.copies?.[conversation];
+              // Shown a page in the design's folder: what its writes there are judged against.
+              const working = atWork.get(conversation);
+              if (record !== undefined && copy === undefined && working !== undefined) {
+                const seen = working.shown.get(name) ?? new Map<string, number>();
+                for (const file of one.wholeAny ? Object.keys(record.folder) : one.whole)
+                  seen.set(file, record.clock);
+                working.shown.set(name, seen);
+              }
               if (record === undefined || copy === undefined) return;
               const shown = one.wholeAny ? Object.keys(copy.files) : one.whole;
               const read = { ...copy.read };
@@ -5372,15 +5464,16 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
      * the design as it stands, so its next turn begins on what people did meanwhile.
      */
     turnEnded: (conversation: string) =>
-      Effect.flatMap(Clock.currentTimeMillis, (now) =>
-        Effect.forEach(
+      Effect.flatMap(Clock.currentTimeMillis, (now) => {
+        atWork.delete(conversation);
+        return Effect.forEach(
           [...recorded].flatMap(([name, record]) =>
             record.copies?.[conversation] === undefined ? [] : [name],
           ),
           (name) => givenNow(conversation, name, now + PUT_IN_AT_TURN_END_MS),
           { discard: true },
-        ),
-      ),
+        );
+      }),
     /**
      * A person wrote `files` of a design by hand, null for one removed; the rest is the Mate's.
      * Asked under the folder's lock as the write is taken: the step and its person are in the
