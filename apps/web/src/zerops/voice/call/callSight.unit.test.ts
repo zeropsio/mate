@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { giveSound, readSightSwitch, seeingSession } from "./callSight";
+import {
+  answerForPicture,
+  askWindow,
+  giveSound,
+  readSightSwitch,
+  seeingSession,
+} from "./callSight";
 
 const SESSION = JSON.stringify({
   model: "voice",
@@ -41,6 +47,35 @@ describe("a call that sees a shared window", () => {
     }).toEqual(JSON.parse(SESSION));
     expect(JSON.parse(seeingSession(SESSION, false)).instructions).toContain("Shared screen:");
     expect(() => seeingSession("{}", true)).toThrow();
+  });
+
+  // witness: apps/web/src/zerops/voice/call/callSight.ts | width: { max: LONGEST_SIDE }, →
+  it("VCH-BOUND: A window is asked for no larger than an H.264 encoder takes", async () => {
+    let asked: DisplayMediaStreamOptions | undefined;
+    Object.assign(navigator, {
+      mediaDevices: {
+        getDisplayMedia: async (options: DisplayMediaStreamOptions) => {
+          asked = options;
+          return { getVideoTracks: () => [{ contentHint: "" }] };
+        },
+      },
+    });
+    await askWindow();
+    expect(asked?.video).toMatchObject({ width: { max: 1920 }, height: { max: 1920 } });
+  });
+
+  // witness: apps/web/src/zerops/voice/call/callSight.ts | gmu)].reduce( → gmu)].slice(9).reduce(
+  it("VCH-QUICK: OpenAI's answer is applied with a faster start for H.264 alone", () => {
+    const answer = [
+      "a=rtpmap:111 opus/48000/2",
+      "a=fmtp:111 minptime=10",
+      "a=rtpmap:102 H264/90000",
+      "a=fmtp:102 packetization-mode=1;profile-level-id=42e01f",
+      "",
+    ].join("\r\n");
+    expect(answerForPicture(answer)).toBe(
+      answer.replace("42e01f", "42e01f;x-google-start-bitrate=2000"),
+    );
   });
 
   // witness: apps/web/src/zerops/voice/call/callSight.ts | sender !== picture && →

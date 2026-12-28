@@ -8,6 +8,8 @@ import { isElectron } from "~/env";
 import { writeBrowserStorage } from "~/lib/storage";
 import { storedValue } from "~/lib/storedState";
 
+import type { SightMiss } from "./callEngine";
+
 const PARAM = "call-sees";
 const KEY = "mate:call-sees";
 const switchPreference = storedValue.browserText(KEY, Schema.Literals(["on", "off"]), "off");
@@ -129,41 +131,113 @@ export async function giveSound(
 export const takenPicture = (eye: RTCRtpTransceiver | null): RTCRtpSender | null =>
   eye?.currentDirection === "sendonly" ? eye.sender : null;
 
-/** What left on the picture's sender, in numbers alone. */
-export async function pictureSent(sender: Pick<RTCRtpSender, "getStats">) {
-  for (const stat of (await sender.getStats()).values()) {
-    const { type, framesSent, frameWidth, frameHeight } = stat as {
-      readonly type?: string;
-      readonly framesSent?: number;
-      readonly frameWidth?: number;
-      readonly frameHeight?: number;
-    };
-    if (type === "outbound-rtp")
-      return { frames: framesSent ?? 0, width: frameWidth ?? 0, height: frameHeight ?? 0 };
+/**
+ * OpenAI's answer as this browser applies it. From the browser's own first guess of the line the
+ * first frame of a full window takes seconds, and none follows it meanwhile.
+ */
+export const answerForPicture = (answer: string): string =>
+  [...answer.matchAll(/^a=rtpmap:(\d+) H264\//gmu)].reduce(
+    (sdp, [, payload]) =>
+      sdp.replace(
+        new RegExp(`^(a=fmtp:${payload} [^\\r\\n]*)`, "mu"),
+        `$1;x-google-start-bitrate=${STARTS_KBPS}`,
+      ),
+    answer,
+  );
+
+/** What left on the picture's sender, and why nothing did: numbers and the browser's own words. */
+export async function pictureSent(sender: Pick<RTCRtpSender, "getStats" | "getParameters">) {
+  const [codec] = sender.getParameters().codecs ?? [];
+  const profile = /profile-level-id=([0-9a-f]{6})/iu.exec(codec?.sdpFmtpLine ?? "")?.[1];
+  const stats = [...(await sender.getStats()).values()] as ReadonlyArray<
+    Readonly<Record<string, unknown>>
+  >;
+  const sent = stats.find(({ type }) => type === "outbound-rtp");
+  if (sent === undefined) return null;
+  const source = stats.find(({ type }) => type === "media-source");
+  const count = (value: unknown) => (typeof value === "number" ? Math.round(value) : 0);
+  const word = (value: unknown) =>
+    typeof value === "string" ? value.replace(/[^\w .()-]/gu, "").slice(0, 40) : "";
+  return {
+    frames: count(sent.framesSent),
+    width: count(sent.frameWidth),
+    height: count(sent.frameHeight),
+    keyFrames: count(sent.keyFramesEncoded),
+    bytes: count(sent.bytesSent),
+    asksAgain: count(sent.pliCount),
+    limit: word(sent.qualityLimitationReason),
+    encoder: word(sent.encoderImplementation),
+    codec: word([codec?.mimeType.replace("video/", ""), profile].filter(Boolean).join(" ")),
+    sourceFrames: count(source?.frames),
+    sourceWidth: count(source?.width),
+    sourceHeight: count(source?.height),
+  };
+}
+export type PictureSent = NonNullable<Awaited<ReturnType<typeof pictureSent>>>;
+
+/** The browser's family and version, for HQ's log. */
+export function browserOf(agent: string): string {
+  const families = [
+    ["electron", /Electron\/(\d+)/u],
+    ["edge", /Edg\/(\d+)/u],
+    ["firefox", /Firefox\/(\d+)/u],
+    ["chrome", /Chrome\/(\d+)/u],
+    ["safari", /Version\/(\d+).*Safari/u],
+  ] as const;
+  for (const [family, pattern] of families) {
+    const version = pattern.exec(agent)?.[1];
+    if (version !== undefined) return `${family} ${version}`;
   }
-  return null;
+  return "other";
 }
 
-/** Asks the browser for a window; only a press may. `refused`: the computer keeps its screen from it. */
-export async function askWindow(): Promise<MediaStreamTrack | "refused" | null> {
+/** An H.264 encoder takes no picture wider than about 4096 px, and a window on a 5K screen is. */
+const LONGEST_SIDE = 1920;
+/** Kilobits a second, until the browser has measured the line. */
+const STARTS_KBPS = 2000;
+/** Nobody closes the browser's question this fast: the browser never asked it. */
+const NOT_ASKED_MS = 300;
+
+/** Why no window came; `error` is the browser's name for it. */
+export interface ShareRefusal {
+  readonly why: Exclude<SightMiss, "unseen">;
+  readonly error: string;
+}
+
+/** Asks the browser for a window; only a press may. */
+export async function askWindow(): Promise<MediaStreamTrack | ShareRefusal> {
+  const askedAt = performance.now();
   try {
     const stream = await navigator.mediaDevices.getDisplayMedia({
       // OpenAI samples the picture: more frames only take from its sharpness.
-      video: { displaySurface: "window", frameRate: { max: 10 } },
+      video: {
+        displaySurface: "window",
+        frameRate: { max: 10 },
+        width: { max: LONGEST_SIDE },
+        height: { max: LONGEST_SIDE },
+      },
       audio: false,
       // Chrome and Edge let another tab take the shared one's place.
       surfaceSwitching: "include",
     } as DisplayMediaStreamOptions);
-    const track = stream.getVideoTracks()[0] ?? null;
-    if (track !== null) track.contentHint = "detail";
+    const track = stream.getVideoTracks()[0];
+    if (track === undefined) return { why: "unable", error: "NoTrack" };
+    track.contentHint = "detail";
     return track;
   } catch (cause) {
-    const { name, message } = cause instanceof DOMException ? cause : new DOMException();
+    const { name, message } =
+      cause instanceof Error || cause instanceof DOMException ? cause : new Error();
+    const error = name.replace(/\W/gu, "").slice(0, 40);
     // Closing the browser's question is a NotAllowedError too, with no word of the system.
-    return name === "NotReadableError" ||
+    if (
+      name === "NotReadableError" ||
       name === "NotFoundError" ||
       (name === "NotAllowedError" && /system/iu.test(message))
-      ? "refused"
-      : null;
+    )
+      return { why: "refused", error };
+    const isClosed =
+      (name === "NotAllowedError" || name === "AbortError") &&
+      performance.now() - askedAt > NOT_ASKED_MS;
+    return { why: isClosed ? "closed" : "unable", error };
   }
 }

@@ -5,7 +5,7 @@
 import type { VoiceLimit } from "@t3tools/contracts";
 
 import { voiceSpentWords, type VoiceWords } from "../voice.logic";
-import type { CallEnding, CallEvent, CallSight } from "./callEngine";
+import type { CallEnding, CallEvent, CallSight, SightMiss } from "./callEngine";
 import type { CallPose } from "./callFigure";
 
 /** The message agreed on the call. */
@@ -87,6 +87,16 @@ export type CallAct =
   | { readonly kind: "sound-out" }
   | { readonly kind: "work"; readonly work: CallWork };
 
+/** Why a press of Share showed nothing, and what helps. */
+const MISSED: Record<SightMiss, (mateName: string) => string> = {
+  closed: () => "No window was shared. Press Share to pick one.",
+  refused: () => "Allow screen recording in your computer’s settings.",
+  unable: () => "This browser can’t share a window. Try Chrome.",
+  unseen: (mateName) => `${mateName} can’t see the window. Press Share again.`,
+};
+const missedOf = (sight: CallSight): SightMiss | null =>
+  sight in MISSED ? (sight as SightMiss) : null;
+
 const speaks = (call: Call): Call => ({ ...call, greeted: true, slow: false, resting: false });
 
 function afterEvent(call: Call, event: CallEvent): Call {
@@ -94,7 +104,14 @@ function afterEvent(call: Call, event: CallEvent): Call {
     case "connected":
       return { ...call, link: "live", slow: false };
     case "dropped":
-      return { ...call, link: "dropped", turn: null, thinking: false, moment: null };
+      return {
+        ...call,
+        link: "dropped",
+        sight: call.sight === "on" ? "opening" : call.sight,
+        turn: null,
+        thinking: false,
+        moment: null,
+      };
     case "ended":
       return { ...NEW_CALL, link: "ended", ending: event.why };
     case "sound-held":
@@ -107,8 +124,8 @@ function afterEvent(call: Call, event: CallEvent): Call {
         said: call.said === null || call.said.quiet ? null : { ...call.said, passed: true },
       };
     case "you-spoke": {
-      // Read by now, how to allow the screen gives the lane back to the Mate's words.
-      const read: Call = call.sight === "refused" ? { ...call, sight: "ready" } : call;
+      // Read by now, why no window was shared gives the lane back to the Mate's words.
+      const read: Call = missedOf(call.sight) === null ? call : { ...call, sight: "ready" };
       return read.turn === "you" ? { ...read, turn: null } : read;
     }
     case "thinks":
@@ -319,8 +336,9 @@ export function voiceCallLine(
   if (call.mutedTalk) return line("You’re muted.");
   if (call.turn !== "mate" && call.message?.phase === "waits" && call.message.why !== undefined)
     return line(call.message.why);
-  if (call.turn !== "mate" && call.sight === "refused")
-    return line("Allow screen recording for your browser in your computer’s settings.");
+  if (call.sight === "asking") return line(`Pick the window ${mateName} should see.`);
+  const missed = missedOf(call.sight);
+  if (call.turn !== "mate" && missed !== null) return line(MISSED[missed](mateName));
   if (call.said !== null) return { kind: "words", said: call.said };
   return call.greeted ? null : line(`${mateName} is listening. Say what you want done.`);
 }

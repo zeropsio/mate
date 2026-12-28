@@ -12,6 +12,7 @@ const settle = async () => {
 
 class FakeTrack extends EventTarget {
   enabled = true;
+  muted = false;
   stopped = false;
   contentHint = "";
   readonly kind: string;
@@ -32,6 +33,8 @@ const streamOf = (track: FakeTrack) => ({
 
 /** What OpenAI answers to a picture. */
 let takes: "sendonly" | "inactive" = "sendonly";
+/** Whether frames of a shown window leave. */
+let leaves = true;
 let peers: FakePeer[] = [];
 
 class FakeSender {
@@ -44,10 +47,17 @@ class FakeSender {
     this.track = track;
     this.given.push(track);
   }
+  /** Frames of every window this sender was given, one more by each read. */
+  sent = 0;
   async getStats() {
+    if (this.track !== null && leaves) this.sent += 1;
     return new Map([
-      ["a", { type: "outbound-rtp", framesSent: 7, frameWidth: 800, frameHeight: 600 }],
+      ["a", { type: "outbound-rtp", framesSent: this.sent, frameWidth: 800, frameHeight: 600 }],
+      ["b", { type: "media-source", frames: 9, width: 1920, height: 992 }],
     ]);
+  }
+  getParameters() {
+    return { codecs: [{ mimeType: "video/H264", sdpFmtpLine: "profile-level-id=42e01f" }] };
   }
 }
 class FakeChannel extends EventTarget {
@@ -130,7 +140,7 @@ afterEach(() => {
 
 beforeEach(() => {
   ({ clock, pass } = handClock());
-  [peers, microphones, windows, takes] = [[], [], [], "sendonly"];
+  [peers, microphones, windows, takes, leaves] = [[], [], [], "sendonly", true];
   const kept = new Map<string, string>();
   const page = Object.assign(new EventTarget(), {
     localStorage: {
@@ -249,13 +259,93 @@ describe("a call over OpenAI's line", () => {
     call.engine.share(true);
     await settle();
     expect(sender.track).toBe(windows[1]);
-    expect(call.sights()).toEqual(["ready", "on", "ready", "on"]);
+    expect(call.sights()).toEqual([
+      "ready",
+      "asking",
+      "opening",
+      "on",
+      "ready",
+      "asking",
+      "opening",
+      "on",
+    ]);
     await Promise.all([call.engine.end("pressed"), pass(20_000)]);
     expect(windows[1]!.stopped).toBe(true);
-    expect(call.traces[0]!.sight).toMatchObject({ taken: true, shares: 2, frames: 7, width: 800 });
+    expect(call.traces[0]!.sight).toMatchObject({
+      taken: true,
+      shares: 2,
+      presses: 2,
+      outcome: "shown",
+      width: 800,
+      codec: "H264 42e01f",
+      sourceWidth: 1920,
+    });
   });
 
-  // witness: apps/web/src/zerops/voice/call/liveCall.ts | if (over || (session.on → if ((session.on
+  // witness: apps/web/src/zerops/voice/call/liveCall.ts | if (of.picture.frames > before && !track.muted) { → if (true) {
+  it("VCH-NOFRAME: A window no frame of which leaves is never called shared: it is let go, they are told, and the trace says so", async () => {
+    const call = await calls(true);
+    leaves = false;
+    call.engine.share(true);
+    await settle();
+    expect(call.sights()).toEqual(["ready", "asking", "opening"]);
+    await pass(11_000);
+    expect(call.sights().at(-1)).toBe("unseen");
+    expect(windows[0]!.stopped).toBe(true);
+    expect(peers[0]!.channel.posted.join("\n")).not.toContain("Teď ti sdílí okno");
+    leaves = true;
+    call.engine.share(true);
+    await settle();
+    expect(call.sights().at(-1)).toBe("on");
+    expect(peers[0]!.channel.posted.join("\n")).toContain("Teď ti sdílí okno");
+    leaves = false;
+    await call.fallsOver();
+    expect(call.sights().at(-1)).toBe("opening");
+    expect(peers[1]!.channel.posted.join("\n")).not.toContain("Teď ti sdílí okno");
+    await pass(11_000);
+    expect(call.sights().at(-1)).toBe("unseen");
+    await Promise.all([call.engine.end("pressed"), pass(20_000)]);
+    expect(call.traces.at(-1)!.sight).toMatchObject({ presses: 2, outcome: "unseen" });
+  });
+
+  // witness: apps/web/src/zerops/voice/call/liveCall.ts | && !track.muted) { → ) {
+  it("VCH-BLACK: A window whose picture stops is not called shared until it comes again", async () => {
+    const call = await calls(true);
+    call.engine.share(true);
+    await settle();
+    windows[0]!.muted = true;
+    windows[0]!.dispatchEvent(new Event("mute"));
+    await pass(3000);
+    expect(call.sights().at(-1)).toBe("opening");
+    windows[0]!.muted = false;
+    await pass(1000);
+    expect(call.sights().at(-1)).toBe("on");
+    await Promise.all([call.engine.end("pressed"), pass(20_000)]);
+  });
+
+  // witness: apps/web/src/zerops/voice/call/liveCall.ts | if (!isBlind) on({ kind: "sight", now: picked.why }); →
+  it("VCH-NOWINDOW: A press that brings no window says why, and the trace names the browser's error", async () => {
+    const call = await calls(true);
+    asksWindow = () =>
+      Promise.reject(new DOMException("Permission denied by system", "NotAllowedError"));
+    call.engine.share(true);
+    await settle();
+    expect(call.sights()).toEqual(["ready", "asking", "refused"]);
+    // Refused at once: no person answers that fast.
+    asksWindow = () => Promise.reject(new DOMException("Not allowed", "NotAllowedError"));
+    call.engine.share(true);
+    await settle();
+    expect(call.sights().at(-1)).toBe("unable");
+    await Promise.all([call.engine.end("pressed"), pass(20_000)]);
+    expect(call.traces[0]!.sight).toMatchObject({
+      shares: 0,
+      presses: 2,
+      outcome: "unable",
+      error: "NotAllowedError",
+    });
+  });
+
+  // witness: apps/web/src/zerops/voice/call/liveCall.ts | if (over || isBlind) return → if (isBlind) return
   it("VCH-LATEYES: A window picked after the call ended is let go", async () => {
     const call = await calls(true);
     const picks = asksWindow;
@@ -270,7 +360,7 @@ describe("a call over OpenAI's line", () => {
     await pass(20_000);
   });
 
-  // witness: apps/web/src/zerops/voice/call/liveCall.ts | if (over || (session.on && !session.dropped && → if (over || (session.on &&
+  // witness: apps/web/src/zerops/voice/call/liveCall.ts | isBlind = session.on && !session.dropped && → isBlind = session.on &&
   it("VCH-YESINGAP: A window picked while the line is gone is shown on the next one", async () => {
     const call = await calls(true);
     peers[0]!.falls();
@@ -317,7 +407,7 @@ describe("a call over OpenAI's line", () => {
     await Promise.all([call.engine.end("pressed"), pass(20_000)]);
   });
 
-  // witness: apps/web/src/zerops/voice/call/liveCall.ts | if (!isTaken) unshares(); → if (!isTaken) void 0;
+  // witness: apps/web/src/zerops/voice/call/liveCall.ts | if (isTaken && shown !== null) → if (shown !== null)
   it("VCH-REFUSED: A line that takes no picture is shown none: the window is let go and Share is gone", async () => {
     const call = await calls(true);
     call.engine.share(true);

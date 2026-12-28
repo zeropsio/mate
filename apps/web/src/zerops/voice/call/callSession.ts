@@ -180,8 +180,9 @@ export function startCall(start: CallStart, clock: CallClock = BROWSER_CLOCK): v
     if (event.kind === "ended") return over(event.why);
     apply(event);
     stir();
-    if (now().sight !== "on") clear("shared");
-    else if (event.kind === "sight" || event.kind === "you-speak")
+    // Opened again after a lost line, a window keeps the time it was given.
+    if (now().sight !== "on" && now().sight !== "opening") clear("shared");
+    else if (event.kind === "you-speak" || !timers.has("shared"))
       later("shared", SHARED_QUIET_MS, () => engine?.share(false));
     switch (event.kind) {
       case "connected":

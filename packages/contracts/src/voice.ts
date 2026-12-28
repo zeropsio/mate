@@ -125,6 +125,7 @@ export type VoiceCallSession = typeof VoiceCallSession.Type;
 
 const Count = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 1_000_000_000 }));
 const Took = Schema.NullOr(Count);
+const SightWord = Schema.String.check(Schema.isPattern(/^[\w .()-]{0,40}$/));
 
 /**
  * What a page tells of its call as it ends, for HQ's log: numbers, and the error OpenAI ended
@@ -149,6 +150,23 @@ export const VoiceCallTrace = Schema.Struct({
       frames: Count,
       width: Count,
       height: Count,
+      /** Presses of Share, how the last one ended, and the browser's name for what stopped it. */
+      presses: Schema.optionalKey(Count),
+      outcome: Schema.optionalKey(
+        Schema.Literals(["shown", "closed", "refused", "unable", "unseen"]),
+      ),
+      error: Schema.optionalKey(SightWord),
+      browser: Schema.optionalKey(SightWord),
+      /** What the browser says of the picture it sent, or did not. */
+      codec: Schema.optionalKey(SightWord),
+      encoder: Schema.optionalKey(SightWord),
+      limit: Schema.optionalKey(SightWord),
+      keyFrames: Schema.optionalKey(Count),
+      bytes: Schema.optionalKey(Count),
+      asksAgain: Schema.optionalKey(Count),
+      sourceFrames: Schema.optionalKey(Count),
+      sourceWidth: Schema.optionalKey(Count),
+      sourceHeight: Schema.optionalKey(Count),
       /** How full the voice's memory was at most. */
       contextPercent: Count,
       /** Lines the Mate began into the person's silence while a window was shared. */

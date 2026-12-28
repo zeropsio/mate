@@ -96,7 +96,7 @@ it("VCH-SCREEN: A call's voice is told what stands around it once the call is li
   expect(told()).toEqual(["Merged.", "merged"]);
 });
 
-// witness: apps/web/src/zerops/voice/call/callSession.ts | event.kind === "sight" || event.kind === "you-speak" → true
+// witness: apps/web/src/zerops/voice/call/callSession.ts | event.kind === "you-speak" || !timers.has("shared") → true
 it("VCH-FORGOTTEN: A shared window is let go after five minutes without a word of its person, whatever the Mate says and works on", async () => {
   const { clock, pass } = handClock();
   const call = called(NOT_BEGUN, clock);
@@ -107,7 +107,11 @@ it("VCH-FORGOTTEN: A shared window is let go after five minutes without a word o
   call.line.hears({ kind: "you-speak" });
   await pass(200_000);
   call.line.hears({ kind: "mate-says", id: "a", words: ["Hotovo."] });
+  call.line.hears({ kind: "dropped" });
+  call.line.hears({ kind: "sight", now: "opening" });
   await pass(99_000);
+  call.line.hears({ kind: "connected" });
+  call.line.hears({ kind: "sight", now: "on" });
   expect(call.shares).toEqual([]);
   await pass(2000);
   expect(call.shares).toEqual([false]);

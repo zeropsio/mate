@@ -64,7 +64,9 @@ const PASSES: ReadonlySet<CallEnding> = new Set(["unreachable", "openai-busy", "
 /** Whether a dropped call is called again after this refusal: it may pass by the next try. */
 export const mayPass = (why: CallEnding): boolean => PASSES.has(why);
 
-export type CallSight = "none" | "ready" | "on" | "refused";
+/** How a press of Share ended without a window: see `ShareRefusal` and, for `unseen`, liveCall.ts. */
+export type SightMiss = "closed" | "refused" | "unable" | "unseen";
+export type CallSight = "none" | "ready" | "asking" | "opening" | "on" | SightMiss;
 
 export type CallEvent =
   | { readonly kind: "connected" }
@@ -80,8 +82,10 @@ export type CallEvent =
   /** The Mate thinks over what you said, or is through with it. */
   | { readonly kind: "thinks"; readonly on: boolean }
   /**
-   * Whether the Mate can be shown a window: `ready` for a press, `on` while one is shared,
-   * `refused` where the computer keeps its screen from the browser. Without the try none comes.
+   * Whether the Mate can be shown a window: `ready` for a press, `asking` while the browser asks
+   * for one, `opening` until its first frame has left and `on` from then on. `closed`: none was
+   * picked, `refused`: the computer keeps its screen from the browser, `unable`: the browser shares
+   * none, `unseen`: no frame of it left. Without the try none comes.
    */
   | { readonly kind: "sight"; readonly now: CallSight }
   /** One thing the Mate says: all its words so far. */

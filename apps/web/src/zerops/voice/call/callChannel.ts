@@ -109,6 +109,11 @@ const SHARES = {
   cs: "Teď ti sdílí okno a vidíš ho živě.",
   en: "They are sharing a window with you now and you see it live.",
 };
+/** What they say meanwhile is a remark on that window already. */
+const SHARES_UNSEEN = {
+  cs: "Vybral okno, které ti chce sdílet, ale zatím ho nevidíš. Co chce, sbírej, jako když sdílí. Až ho uvidíš, dozvíš se to.",
+  en: "They picked a window to share with you, but you do not see it yet. Collect what they want as while they share. You will be told once you see it.",
+};
 const SHARES_NO_MORE = {
   cs: "Přestal sdílet okno. Nevidíš ho a poslední obraz už nemusí platit.",
   en: "They have stopped sharing the window. You do not see it, and the last picture may be out of date.",
@@ -298,6 +303,8 @@ export interface CallChannel {
   readonly untold: () => ReadonlyArray<ToldNews>;
   /** They share a window, or share it no more. */
   readonly shares: (on: boolean) => void;
+  /** Whether a frame of the shared window has left on this line. */
+  readonly sees: (on: boolean) => void;
   /** They asked to hang up: it only says goodbye. */
   readonly leaving: () => boolean;
   /** What another session needs to go on with this call. */
@@ -460,6 +467,7 @@ export function callChannel({
 
   // The window they share.
   let sharing = false;
+  let seeing = false;
   /** The line before this one fell while they shared: how it stands now is told in any case. */
   let sharedBefore = before?.walk?.shared === true;
   let sharedFrom = 0;
@@ -1144,9 +1152,16 @@ export function callChannel({
 
   /** Told to both the voice and the head, at once. */
   const tellsShares = () => {
-    const text = (sharing ? SHARES : SHARES_NO_MORE)[czech ? "cs" : "en"];
+    const words = !sharing ? SHARES_NO_MORE : seeing ? SHARES : SHARES_UNSEEN;
+    const text = words[czech ? "cs" : "en"];
     give("know", sharing ? "shares" : "shares-no-more", { text });
     headReads(`[${text}]`);
+  };
+
+  const sees = (to: boolean) => {
+    if (!sharing || to === seeing || over || closing !== null) return;
+    seeing = to;
+    tellsShares();
   };
 
   const hasRemarks = () => walk?.some(({ by }) => by === "person") === true;
@@ -1162,6 +1177,7 @@ export function callChannel({
       walk ??= [];
     } else sharedMs = sharedNow();
     sharing = to;
+    seeing = false;
     tellsShares();
     if (isBack && hasRemarks()) {
       news.push({ kind: "say", text: HEARD_LAST[czech ? "cs" : "en"], at: clock.now() });
@@ -1436,6 +1452,7 @@ export function callChannel({
     ],
     leaving: () => leaving,
     shares,
+    sees,
     left: () => ({
       talk,
       walk:

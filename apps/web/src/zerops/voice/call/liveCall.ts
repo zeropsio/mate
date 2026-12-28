@@ -27,9 +27,12 @@ import { BROWSER_CLOCK, type CallClock, pauseOn } from "./callClock";
 import { type CallLevels, SILENCE } from "./callFigure";
 import { beginsHeard } from "./callLink";
 import {
+  answerForPicture,
   askWindow,
+  browserOf,
   callSees,
   giveSound,
+  type PictureSent,
   pictureSent,
   SEES_NOTHING,
   takenPicture,
@@ -70,6 +73,9 @@ const UNHEARD = {
 };
 /** A line that falls keeps its last count of what it was shown. */
 const SIGHT_COUNTED_MS = 5000;
+/** A window whose first frame has not left by then is let go, and they are told. */
+const FRAME_LEAVES_MS = 10_000;
+const FRAME_LOOKED_MS = 250;
 
 /** Endings by which nothing goes over the line any more. */
 const LINE_GONE: ReadonlySet<CallEnding> = new Set(["not-restored", "locked"]);
@@ -169,12 +175,8 @@ interface Session {
   /** The empty picture its offer holds; `null` without the try. */
   eye: RTCRtpTransceiver | null;
   /** OpenAI took the picture, and what left on it. */
-  picture: {
-    readonly taken: boolean;
-    readonly frames: number;
-    readonly width: number;
-    readonly height: number;
-  };
+  picture: { readonly taken: boolean } & Pick<PictureSent, "frames" | "width" | "height"> &
+    Partial<PictureSent>;
   /** It has begun: OpenAI said so. */
   on: boolean;
   dropped: boolean;
@@ -214,6 +216,13 @@ export const liveCall =
     const sees = callSees();
     let shown: MediaStreamTrack | null = null;
     let asksWindow = false;
+    /** The presses of Share, and how the last one ended: a press without a window leaves no other trace. */
+    let pressed: { readonly presses: number } & Pick<
+      NonNullable<VoiceCallTrace["sight"]>,
+      "outcome" | "error"
+    > = { presses: 0 };
+    /** Only the latest wait for a first frame tells how it went. */
+    let waits = 0;
     let yours: ReturnType<typeof earOn> | null = null;
     let mates: ReturnType<typeof earOn> | null = null;
 
@@ -243,7 +252,16 @@ export const liveCall =
         of.callId,
         {
           why: of.finished,
-          ...(sees ? { sight: { ...of.picture, ...of.channel.sight() } } : {}),
+          ...(sees
+            ? {
+                sight: {
+                  ...of.picture,
+                  ...pressed,
+                  browser: browserOf(navigator.userAgent),
+                  ...of.channel.sight(),
+                },
+              }
+            : {}),
           ...of.channel.counts(),
           ...(of.backMs === null ? {} : { backMs: of.backMs }),
         },
@@ -324,8 +342,9 @@ export const liveCall =
             made.returns?.();
             made.returns = undefined;
             silentSince = null;
-            if (made.on) on({ kind: "connected" });
-            return;
+            if (!made.on) return;
+            on({ kind: "connected" });
+            return void showsOn(made);
           case "failed":
             return drops(made);
           default:
@@ -346,7 +365,7 @@ export const liveCall =
           // Shown nothing, a sender has no size: the last one stands.
           of.picture = {
             ...of.picture,
-            frames: sent.frames,
+            ...sent,
             width: sent.width || of.picture.width,
             height: sent.height || of.picture.height,
           };
@@ -356,51 +375,94 @@ export const liveCall =
     };
     let countedAt = -Infinity;
 
-    /** The line shows what is shared now, or nothing. */
-    const showsOn = (of: Session) => {
-      void takenPicture(of.eye)
-        ?.replaceTrack(shown)
-        .catch(() => {
-          if (of === session && !of.dropped) unshares();
-        });
+    /** Puts the shared window on the line, and calls it shared once a frame of it has left. */
+    const showsOn = async (of: Session) => {
+      const [track, sender] = [shown, takenPicture(of.eye)];
+      if (track === null || sender === null) return;
+      const wait = (waits += 1);
+      const isNow = () =>
+        !over && wait === waits && shown === track && session === of && !of.dropped;
+      of.channel.shares(true);
+      of.channel.sees(false);
+      on({ kind: "sight", now: "opening" });
+      await counts(of);
+      if (!isNow()) return;
+      const before = of.picture.frames;
+      try {
+        await sender.replaceTrack(track);
+      } catch (cause) {
+        if (isNow()) unshares("unseen", cause instanceof Error ? cause.name : undefined);
+        return;
+      }
+      const until = clock.now() + FRAME_LEAVES_MS;
+      while (isNow()) {
+        await counts(of);
+        if (!isNow()) return;
+        // A muted track sends black frames.
+        if (of.picture.frames > before && !track.muted) {
+          pressed = { ...pressed, outcome: "shown" };
+          of.channel.sees(true);
+          return on({ kind: "sight", now: "on" });
+        }
+        if (clock.now() >= until) return unshares("unseen", track.muted ? "Muted" : undefined);
+        await pause(FRAME_LOOKED_MS);
+      }
     };
-    const unshares = () => {
+    const unshares = (now: "ready" | "unseen" = "ready", error?: string) => {
       if (shown === null) return;
+      if (now === "unseen")
+        pressed = {
+          presses: pressed.presses,
+          outcome: now,
+          ...(error === undefined ? {} : { error }),
+        };
       shown.stop();
       shown = null;
-      showsOn(session);
+      void takenPicture(session.eye)
+        ?.replaceTrack(null)
+        .catch(() => undefined);
       session.channel.shares(false);
-      on({ kind: "sight", now: "ready" });
+      on({ kind: "sight", now });
     };
     /** A line has begun: only now may it be shown anything. */
     const seesNow = (of: Session) => {
       if (!sees) return;
       const isTaken = takenPicture(of.eye) !== null;
       of.picture = { ...of.picture, taken: isTaken };
-      if (!isTaken) unshares();
-      else if (shown !== null) showsOn(of);
-      of.channel.shares(shown !== null);
+      if (isTaken && shown !== null) return void showsOn(of);
+      unshares();
+      of.channel.shares(false);
       if (!isTaken) of.channel.tell({ kind: "know", text: SEES_NOTHING[czech ? "cs" : "en"] });
-      on({ kind: "sight", now: !isTaken ? "none" : shown === null ? "ready" : "on" });
+      on({ kind: "sight", now: !isTaken ? "none" : asksWindow ? "asking" : "ready" });
     };
     const shares = async () => {
       if (!sees || asksWindow || shown !== null || over) return;
       asksWindow = true;
-      const track = await askWindow();
+      pressed = { presses: pressed.presses + 1 };
+      on({ kind: "sight", now: "asking" });
+      const picked = await askWindow();
       asksWindow = false;
-      if (track === null) return;
-      if (track === "refused") return on({ kind: "sight", now: "refused" });
+      const isBlind = session.on && !session.dropped && takenPicture(session.eye) === null;
+      if ("why" in picked) {
+        pressed = { ...pressed, outcome: picked.why, error: picked.error };
+        // A line that sees nothing has said so already.
+        if (!isBlind) on({ kind: "sight", now: picked.why });
+        return;
+      }
       // The call ended, or fell to a line that sees nothing, while the browser asked.
-      if (over || (session.on && !session.dropped && takenPicture(session.eye) === null))
-        return track.stop();
-      shown = track;
+      if (over || isBlind) return picked.stop();
+      shown = picked;
       // The browser's own stop, or the window was closed.
-      track.addEventListener("ended", () => {
-        if (shown === track) unshares();
+      picked.addEventListener("ended", () => {
+        if (shown === picked) unshares();
       });
-      showsOn(session);
-      session.channel.shares(true);
-      on({ kind: "sight", now: "on" });
+      // As a minimised window may be: it has to be seen anew.
+      picked.addEventListener("mute", () => {
+        if (shown === picked) void showsOn(session);
+      });
+      // Without a line it waits for the next one.
+      if (session.on && !session.dropped) void showsOn(session);
+      else on({ kind: "sight", now: "opening" });
     };
 
     /** Opens it at OpenAI; throws a `CallRefused` with the ending it means. */
@@ -431,7 +493,8 @@ export const liveCall =
       );
       of.unwatch = watched.stop;
       const isHeard = await beginsHeard(watched.heard, async () => {
-        if (!over) await peer.setRemoteDescription({ type: "answer", sdp: opened.answer });
+        const sdp = sees ? answerForPicture(opened.answer) : opened.answer;
+        if (!over) await peer.setRemoteDescription({ type: "answer", sdp });
       });
       // Ended while it was opened: HQ closes its session.
       if (over) {

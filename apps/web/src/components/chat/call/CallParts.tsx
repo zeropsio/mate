@@ -162,14 +162,15 @@ export function CallMicPress({
 
 /** The window shown to the Mate as it is: shared until pressed again, or stopped in the browser. */
 function CallSharePress({
-  shared,
+  sight,
   narrow,
   onShare,
 }: {
-  readonly shared: boolean;
+  readonly sight: Call["sight"];
   readonly narrow: boolean;
   readonly onShare: (on: boolean) => void;
 }) {
+  const shared = sight === "on" || sight === "opening";
   return (
     <Tooltip>
       <TooltipTrigger
@@ -186,7 +187,7 @@ function CallSharePress({
             onClick={() => onShare(!shared)}
           >
             <ScreenShareIcon aria-hidden="true" />
-            {narrow ? null : shared ? "Sharing" : "Share"}
+            {narrow ? null : sight === "on" ? "Sharing" : shared ? "Starting" : "Share"}
           </Button>
         }
       />
@@ -225,7 +226,7 @@ function CallPresses({
         End
       </Button>
       {call.sight === "none" ? null : (
-        <CallSharePress shared={call.sight === "on"} narrow={narrow} onShare={onShare} />
+        <CallSharePress sight={call.sight} narrow={narrow} onShare={onShare} />
       )}
       <CallMicPress muted={call.muted} onMute={onMute} />
     </span>

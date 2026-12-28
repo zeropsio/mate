@@ -17,6 +17,11 @@ export default {
     { id: "muted", label: "You talk while muted", group: "On the box" },
     { id: "can-share", label: "The try: a window may be shared", group: "On the box" },
     { id: "shares", label: "The try: a window is shared", group: "On the box" },
+    { id: "share-asking", label: "The browser asks for a window", group: "On the box" },
+    { id: "share-starting", label: "No frame of the window has left yet", group: "On the box" },
+    { id: "share-unseen", label: "No frame of the window left in ten seconds", group: "Trouble" },
+    { id: "share-closed", label: "No window was picked", group: "Trouble" },
+    { id: "share-unable", label: "The browser shares no window", group: "Trouble" },
     {
       id: "share-refused",
       label: "The computer keeps its screen from the browser",

@@ -1221,8 +1221,10 @@ describe("a call's line", () => {
     await line.begins();
     line.channel.shares(true);
     line.channel.shares(true);
-    expect(known(line)).toEqual([expect.stringContaining("Teď ti sdílí okno")]);
-    expect(line.looks()).toBe(1);
+    expect(known(line)).toEqual([expect.stringContaining("zatím ho nevidíš")]);
+    line.channel.sees(true);
+    expect(known(line).at(-1)).toContain("Teď ti sdílí okno");
+    expect(line.looks()).toBe(2);
     line.channel.shares(false);
     await line.pass(5000);
     expect(line.told()).toEqual([]);
@@ -1252,7 +1254,7 @@ describe("a call's line", () => {
     const words = voice.join("\n");
     expect(words).toContain("v galerii zmenši fotku");
     expect(words).toContain("konec");
-    expect(voice.at(-1)).toContain("Teď ti sdílí okno");
+    expect(voice.at(-1)).toContain("zatím ho nevidíš");
     const head = JSON.stringify(next.posted.filter(({ type }) => type === "response.item.create"));
     expect(head).toContain("v galerii zmenši fotku");
     next.thinks();
