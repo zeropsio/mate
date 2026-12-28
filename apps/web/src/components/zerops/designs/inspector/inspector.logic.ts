@@ -269,7 +269,11 @@ export function inspectorSections(
   if (every((e) => e.node.tag === first && partOf(e.node, parts) !== undefined)) {
     sections.push("component");
   }
-  const words = every((e) => e.node.text !== null || WORDS.has(e.node.tag) || isInstance(e.node));
+  // A use's words are its component's: they are changed by going in. On the use itself a type set
+  // reaches only the words that set nothing of their own, so a use offers no Type.
+  const words = every(
+    (e) => !isInstance(e.node) && (e.node.text !== null || WORDS.has(e.node.tag)),
+  );
   if (words && wordsFirst) sections.push("type");
   sections.push("position");
   // A drawing's shapes lay nothing out: their places are the drawing's coordinates.
