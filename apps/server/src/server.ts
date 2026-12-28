@@ -51,6 +51,7 @@ import * as ModelManifest from "./provider/ModelManifest.ts";
 import * as ResetCreditCoordinator from "./provider/Layers/resetCreditCoordinator.ts";
 import * as ProviderEventLoggers from "./provider/Layers/ProviderEventLoggers.ts";
 import * as DesignWriteGuardModule from "./spi/designWriteGuard.ts";
+import * as DesignCopiesModule from "./spi/designCopies.ts";
 import { ProviderServiceLive } from "./provider/Layers/ProviderService.ts";
 import { ProviderStatusTriggersLive } from "./provider/Layers/ProviderStatusTriggers.ts";
 import { ProviderUsageLimitsIngestionLive } from "./provider/Layers/ProviderUsageLimitsIngestion.ts";
@@ -373,6 +374,8 @@ const makeRuntimeCoreDependencies = (options: ServerLayerOptions) =>
           ResetCreditCoordinator.layer,
           // Asked by Claude's sessions, answered by the designs: one instance for both.
           DesignWriteGuardModule.layer,
+          // Asked by the engine before words go, answered by the designs.
+          DesignCopiesModule.layer,
         ),
       ),
       // `OpenCodeDriver.create()` yields `OpenCodeRuntime`; previously the old

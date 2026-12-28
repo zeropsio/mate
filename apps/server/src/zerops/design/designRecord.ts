@@ -147,6 +147,21 @@ const Reads = Schema.Struct({
 });
 export type Reads = typeof Reads.Type;
 
+/**
+ * A conversation's own copy of the design, where its agent draws (`<home>/.drawing/<conversation>/design/<name>`):
+ * `files`, its text files as this Mate last put them in or took them from it; `read`, each page as
+ * the conversation last knew it whole (it wrote it, or was shown it whole); `at`, the record's
+ * counter at the last put-in, after which nothing of anybody else's is in it; `coming`, during a
+ * put-in, what goes in: a stop between the record and the files finds one or the other there.
+ */
+const DesignCopy = Schema.Struct({
+  files: Schema.Record(Schema.String, Held),
+  read: Schema.Record(Schema.String, Held),
+  at: Schema.Number,
+  coming: Schema.optionalKey(Schema.Record(Schema.String, Held)),
+});
+export type DesignCopy = typeof DesignCopy.Type;
+
 export const DesignRecord = Schema.Struct({
   /** The project commit the folder was last brought to; null: the project holds no such design. */
   brought: Schema.NullOr(Schema.String),
@@ -183,6 +198,8 @@ export const DesignRecord = Schema.Struct({
       }),
     ),
   ),
+  /** Each conversation's own copy, by the conversation; absent: none. */
+  copies: Schema.optionalKey(Schema.Record(Schema.String, DesignCopy)),
 });
 export type DesignRecord = typeof DesignRecord.Type;
 

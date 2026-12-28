@@ -27,7 +27,10 @@ import {
   type DesignStamp,
 } from "@t3tools/contracts";
 import {
+  COPIES_FOLDER,
+  copyFolderName,
   designFileKind,
+  DESIGNS_FOLDER,
   MANIFEST_FILE,
   readManifest,
   withNotesOf,
@@ -436,6 +439,9 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
   const { disk } = options;
   const designs = path.join(options.home, "design");
   const folderOf = (name: string) => path.join(designs, name);
+  /** A conversation's own copy of a design, where its agent draws. */
+  const copyFolderOf = (conversation: string, name: string) =>
+    path.join(options.home, COPIES_FOLDER, copyFolderName(conversation), DESIGNS_FOLDER, name);
 
   const standings = new Map<string, DesignSaved>();
   const told = yield* PubSub.sliding<void>(1);
@@ -2542,6 +2548,86 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
    * here under a name another's took first (a save, or an earlier make heard) goes to a free one
    * first (`namedApart`); `moved` tells each such file where it was.
    */
+  /**
+   * The design as its steps leave it put into a conversation's copy: its text files, the pictures
+   * staying in the design's folder, which the copy's pages load them from. The record says what
+   * comes before the files are written and what is there once they are, so a stop between finds
+   * one or the other. Under the design's lock. False where the copy holds what its record does not
+   * say: a write of its conversation not taken yet, which is taken first.
+   */
+  const putIn = (name: string, conversation: string) =>
+    Effect.gen(function* () {
+      const record = settledHere(name) ?? (yield* recordOf(name));
+      const folder = copyFolderOf(conversation, name);
+      const was = record.copies?.[conversation];
+      const there = yield* readFolder(folder);
+      const ours = new Map(
+        [...(there?.files ?? NO_FILES)].filter(([file]) => isDesignTextFile(file)),
+      );
+      const { shown } = yield* foldOf(record, Object.keys(record.folder));
+      const texts = Object.fromEntries(
+        Object.entries(shown).flatMap(([file, held]) =>
+          isDesignTextFile(file) ? [[file, { id: held.id, ids: held.ids }] as const] : [],
+        ),
+      );
+      const edits = yield* editsTo(folder, ours, filesOf(texts));
+      if (edits === null) return false;
+      // A new copy's conversation was shown none of it whole yet.
+      const copy = (files: Record<string, Held>, coming?: Record<string, Held>) => ({
+        files,
+        read: was?.read ?? {},
+        at: record.clock,
+        ...(coming === undefined ? {} : { coming }),
+      });
+      const noted = {
+        ...record,
+        copies: { ...record.copies, [conversation]: copy(was?.files ?? {}, texts) },
+      };
+      yield* keepRecord(name, noted);
+      if (edits.length > 0 && (yield* disk.write(folder, edits, "server"))._tag === "conflict") {
+        yield* keepRecord(name, record);
+        return false;
+      }
+      yield* keepRecord(name, {
+        ...noted,
+        copies: { ...noted.copies, [conversation]: copy(texts) },
+      });
+      return true;
+    });
+  /**
+   * The design as its steps leave it: what its folder is put down as, and what a conversation's
+   * copy is given. `files`: those the folder holds, which a page named apart keeps clear of.
+   */
+  const foldOf = (held: DesignRecord, files: Iterable<string>) =>
+    Effect.gen(function* () {
+      const project = yield* projectOf(held);
+      const apart = namedApart(
+        project,
+        held.mine,
+        new Set([...files, ...Object.keys(held.project)]),
+        held.theirs.map(({ step }) => step),
+        laidOf(held.log),
+      );
+      const record = { ...held, mine: apart.mine };
+      const now = yield* Clock.currentTimeMillis;
+      const put = putTogether({
+        seat: (yield* options.mate).id,
+        project,
+        mine: record.mine,
+        theirs: record.theirs,
+        log: laidOf(record.log),
+        letGo: (record.dropped ?? []).map(({ step }) => step),
+        now,
+        within: OTHERS_SAVE_WITHIN_MS,
+        saidOf: saidLately(record.log, now),
+      });
+      const shown: Record<string, Held> = {};
+      for (const [file, it] of put.see) {
+        const holds = put.holds.get(file);
+        shown[file] = { ...(yield* heldOf(file, it)), ...(holds === undefined ? {} : { holds }) };
+      }
+      return { record, apart, put, shown };
+    });
   const putDown = (
     name: string,
     ours: DesignFiles,
@@ -2560,36 +2646,10 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
   ) =>
     Effect.gen(function* () {
       const { unread, refill = false } = folder;
-      const project = yield* projectOf(held);
-      const apart = namedApart(
-        project,
-        held.mine,
-        new Set([...ours.keys(), ...Object.keys(held.project)]),
-        held.theirs.map(({ step }) => step),
-        laidOf(held.log),
-      );
-      const record = { ...held, mine: apart.mine };
+      const { record, apart, put, shown } = yield* foldOf(held, ours.keys());
       const moved = new Map<string, Told>(
         [...apart.renamed].map(([was, file]) => [file, { was }] as const),
       );
-      const { mine, theirs } = record;
-      const now = yield* Clock.currentTimeMillis;
-      const put = putTogether({
-        seat: (yield* options.mate).id,
-        project,
-        mine,
-        theirs,
-        log: laidOf(record.log),
-        letGo: (record.dropped ?? []).map(({ step }) => step),
-        now,
-        within: OTHERS_SAVE_WITHIN_MS,
-        saidOf: saidLately(record.log, now),
-      });
-      const shown: Record<string, Held> = {};
-      for (const [file, it] of put.see) {
-        const holds = put.holds.get(file);
-        shown[file] = { ...(yield* heldOf(file, it)), ...(holds === undefined ? {} : { holds }) };
-      }
       /**
        * What the folder holds of a file now, as the record knows it, with its ids; null for bytes
        * nobody took (written since the take read the folder): no entry is ever made of those.
@@ -5042,6 +5102,38 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
      * A conversation draws this design now, on its canvas or by a tool call. `wrote` false: the call
      * named it and may only have read it, so it counts where the folder moved since the last pass.
      */
+    /**
+     * Before words reach the agent of `conversation`: its own copy of each design they name, made
+     * where it has none. A copy not made is said; the words go all the same.
+     */
+    copyFor: (conversation: string, names: ReadonlyArray<string>) =>
+      Effect.forEach(
+        names.filter(
+          (name) => isDesignName(name) && recorded.get(name)?.copies?.[conversation] === undefined,
+        ),
+        (name) =>
+          disk
+            .lockOf(folderOf(name))
+            .withPermits(1)(putIn(name, conversation))
+            .pipe(
+              Effect.flatMap((made) =>
+                made
+                  ? Effect.void
+                  : Effect.logWarning("A conversation's copy of a design was not made", {
+                      design: name,
+                      conversation,
+                    }),
+              ),
+              Effect.catchCause((cause) =>
+                Effect.logWarning("A conversation's copy of a design was not made", {
+                  design: name,
+                  conversation,
+                  cause,
+                }),
+              ),
+            ),
+        { discard: true },
+      ),
     drawingIn: (name: string, conversation: string, wrote: boolean) =>
       Effect.sync(() => {
         if (wrote || touchedNames.has(name)) drawnIn.set(name, conversation);

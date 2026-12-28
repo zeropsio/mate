@@ -24,6 +24,7 @@ import type {
 } from "@t3tools/contracts";
 
 import { ProviderService } from "../../provider/Services/ProviderService.ts";
+import { DesignCopies } from "../../spi/designCopies.ts";
 import type { SendMode, SessionId } from "../bridge/spi3.ts";
 import type { EffectHandler } from "../outbox/EffectWorker.ts";
 import type { EffectRow } from "../outbox/EffectOutbox.ts";
@@ -80,6 +81,7 @@ export const makeDeliver = Effect.gen(function* () {
   const provider = yield* ProviderService;
   const pump = yield* TurnPump;
   const serving = yield* Effect.serviceOption(MateServing);
+  const copies = yield* Effect.serviceOption(DesignCopies);
   return Effect.fnUntraced(function* (
     row: EffectRow,
     input: {
@@ -112,6 +114,11 @@ export const makeDeliver = Effect.gen(function* () {
     if (serving._tag === "Some" && input.serving !== undefined) {
       const told = yield* serving.value.tell({ thread: host.thread, ...input.serving });
       if (!told) return { live: false as const, words: SERVING_UNWRITTEN };
+    }
+    // Its copy of each design the words name stands before they go: the agent draws there.
+    if (copies._tag === "Some") {
+      const answer = yield* copies.value.answer;
+      if (answer !== undefined) yield* answer.beforeWords(row.conversationId, input.text);
     }
     const evidence = yield* host.beginSend(input.turn, input.mode);
     const trimmed = input.text.trim();

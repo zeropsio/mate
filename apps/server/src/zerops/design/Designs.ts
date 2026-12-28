@@ -77,6 +77,7 @@ import { signFolderAddress } from "../../assets/AssetAccess.ts";
 import { readFontFile } from "./designFonts.ts";
 import type { NamedFiles } from "./designRecord.ts";
 import { type PageMoved, seatTail, type StaleChange } from "./designSteps.ts";
+import { DesignCopies } from "../../spi/designCopies.ts";
 import { DesignWriteGuard } from "../../spi/designWriteGuard.ts";
 import {
   findOpenFonts,
@@ -2225,6 +2226,14 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
         ),
     });
 
+  // Before words go to a conversation's agent, its own copy of each design they name stands.
+  const copies = yield* Effect.serviceOption(DesignCopies);
+  if (project !== undefined && Option.isSome(copies))
+    yield* copies.value.answering({
+      beforeWords: (conversation, words) =>
+        project.designs.copyFor(conversation, designNamesIn(words)),
+    });
+
   if (project !== undefined)
     yield* project.designs.clashes.pipe(
       Stream.runForEach(
@@ -2619,6 +2628,21 @@ const designsNamed = (
   }
   return found;
 };
+
+/** A project's design named in words by its folder, with or without a file of it after. */
+const NAMED_DESIGN = new RegExp(
+  `${PROJECT_HOME}/${DESIGNS_FOLDER}/([^/\\s"'\\\\\`<>|;&(),]+)`,
+  "gu",
+);
+
+/** The project's designs words name by their folder: those a message to an agent tells it of. */
+export const designNamesIn = (words: string): ReadonlyArray<string> => [
+  ...new Set(
+    [...words.slice(0, CALL_TEXT).matchAll(NAMED_DESIGN)].map((match) =>
+      match[1]!.replace(/[.,:]+$/u, ""),
+    ),
+  ),
+];
 
 /**
  * The project's designs a tool call names in what it was given or answered, whoever's tool it is,

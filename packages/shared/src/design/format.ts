@@ -22,6 +22,16 @@ export const projectDesignPath = (name: string): string =>
   `${PROJECT_HOME}/${DESIGNS_FOLDER}/${name}`;
 
 /**
+ * Beside the project's designs, each conversation's own copies of those it names or opens:
+ * `<copies>/<conversation>/design/<name>`. Its agent draws there; nobody else writes there.
+ */
+export const COPIES_FOLDER = ".drawing";
+
+/** A conversation's folder among the copies: its id, safe as one name of a path. */
+export const copyFolderName = (conversation: string) =>
+  encodeURIComponent(conversation).replaceAll(".", "%2E");
+
+/**
  * Where every agent of a Mate draws the project's designs, from the Mate's root, and the guide it
  * reads first: a file beside them, since a crewmate's commands run where the server's address is not.
  */
