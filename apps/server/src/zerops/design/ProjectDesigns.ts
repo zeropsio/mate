@@ -4568,13 +4568,30 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       }
       // Taken as this Mate's own either way; told live only where HQ carries it.
       if (!live || !isLiveName(name)) return;
-      // The steps of the files this write left; those of a file it did not change (a put not
-      // written, a step that waits on another's) go with the write that changes it.
+      // The steps of the files this write left go with its texts. A step taken is told because it
+      // was taken (`untold`), not because a text moved: one of a file the write did not name (a
+      // copy's page kept apart or called another name now, a put not written) goes now, with that
+      // file's text as the folder holds it. The others fold what they hear by its stamp.
       const paths = new Set(writes.map(({ path: file }) => file));
       const steps = (untold.get(name) ?? []).filter(({ file }) => paths.has(file));
       const rest = (untold.get(name) ?? []).filter(({ file }) => !paths.has(file));
-      if (rest.length === 0) untold.delete(name);
-      else untold.set(name, rest);
+      untold.delete(name);
+      if (rest.length > 0) {
+        const kept = yield* recordOf(name);
+        const see = new Map<string, IdText>();
+        for (const file of new Set(rest.map((step) => step.file))) {
+          const it = yield* idTextOf(file, kept.folder[file]);
+          if (it !== null) see.set(file, it);
+        }
+        yield* tellSteps(
+          name,
+          rest.map(
+            (step) =>
+              kept.mine.find((one) => stepFileKey(one.step) === stepFileKey(step)) ?? { step },
+          ),
+          see,
+        );
+      }
       if (steps.length === 0) return;
       const seq = Math.max(...steps.map(({ clock }) => clock));
       const { files, whole } = liveFiles(

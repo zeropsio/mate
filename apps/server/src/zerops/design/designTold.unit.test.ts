@@ -58,16 +58,19 @@ const mate = Effect.gen(function* () {
     project: { home: "app-designs", designs: project, link },
   } as unknown as Parameters<typeof Designs.make>[0]);
   const told: Array<string> = [];
+  const toldFiles: Array<string> = [];
   yield* Effect.forkScoped(
     link.relay((frame) =>
       Effect.sync(() => {
         if (frame.type === "design-change")
-          for (const file of frame.files)
+          for (const file of frame.files) {
+            if ((file.ops ?? []).length > 0) toldFiles.push(file.path);
             for (const step of file.ops ?? []) told.push(`${step.seat}:${String(step.clock)}`);
+          }
       }),
     )({ writes: true, moves: true, hands: false }),
   );
-  return { designs, told };
+  return { designs, told, toldFiles, project, ws };
 });
 
 const layer = Layer.mergeAll(
@@ -120,6 +123,52 @@ it.live(
       assert.deepStrictEqual(
         [...new Set(told.filter((stamp) => stamp.startsWith(`${SEAT}:`)))].toSorted(),
         [`${SEAT}:1`, `${SEAT}:2`],
+      );
+    }).pipe(Effect.scoped, Effect.provide(layer)),
+  20_000,
+);
+
+// witness: apps/server/src/zerops/design/ProjectDesigns.ts |       if (rest.length > 0) { →       if (false) {
+it.live(
+  "DG-TOLDCOPY: A conversation's write in its copy whose step lands on another page of the design (its new Cart kept apart as cart-2.html, Ana's Cart came first) is told to the other Mates as it is taken; breaks: a colleague's canvas lacks the agent's page until the next save",
+  () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const { designs, toldFiles, project, ws } = yield* mate;
+      yield* designs.write(
+        {
+          path: PATH,
+          edits: [
+            {
+              file: "design.json",
+              base: null,
+              text: `${JSON.stringify({ name: "Kettle", pages: [{ name: "Main", screens: ["home.html"] }] })}\n`,
+            },
+            { file: "home.html", base: null, text: page("") },
+          ],
+        } as never,
+        ANA as never,
+      );
+      yield* Effect.forkScoped(Stream.runDrain(designs.subscribe(PATH)));
+      yield* Effect.sleep("2500 millis");
+      yield* project.copyFor("c1", ["kettle"], false);
+      yield* designs.write(
+        { path: PATH, edits: [{ file: "cart.html", base: null, text: page(BOX) }] } as never,
+        ANA as never,
+      );
+      yield* Effect.sleep("500 millis");
+      // Its agent makes its own Cart in its copy, never having seen Ana's.
+      yield* fs.writeFileString(
+        `${ws}/app-designs/.drawing/c1/design/kettle/cart.html`,
+        page("<p>Agent cart</p>\n"),
+      );
+      const kept = `${ws}/app-designs/design/kettle/cart-2.html`;
+      for (let waited = 0; waited < 5000 && !(yield* fs.exists(kept)); waited += 20)
+        yield* Effect.sleep("20 millis");
+      yield* Effect.sleep("100 millis");
+      assert.deepStrictEqual(
+        [yield* fs.exists(kept), toldFiles.includes("cart-2.html")],
+        [true, true],
       );
     }).pipe(Effect.scoped, Effect.provide(layer)),
   20_000,
