@@ -2357,16 +2357,29 @@ function foldPage(
   // `seen`: the moment of the page its neighbours are named on, where that is not `said`'s own:
   // a `from` and a deletion's place name the page the whole step was made on.
   const placeOf = new Map<Id, Place & { stamp: Stamp; said: Said; seen?: Said }>();
-  const putAt = (id: Id, at: Place & { stamp: Stamp; said: Said; seen?: Said }) =>
+  // What stands in each holder as `placeOf` has it, so a holder's things are found without a walk.
+  const kidsIn = new Map<Id, Set<Id>>();
+  const putAt = (id: Id, at: Place & { stamp: Stamp; said: Said; seen?: Said }) => {
+    const was = placeOf.get(id);
+    if (was !== undefined) kidsIn.get(was.parent)?.delete(id);
+    const kids = kidsIn.get(at.parent) ?? new Set<Id>();
+    kids.add(id);
+    kidsIn.set(at.parent, kids);
     placeOf.set(id, at);
+  };
   const before = (one: Placed): Said => ({ stamp: one.stamp, at: -1 });
   // Every place an op gave it, taken back or not, in the order: where it stood on the page each
   // later op was made on (an op names its neighbours as its maker saw them).
   const history = new Map<Id, Array<Place & { said: Said }>>();
+  const addHistory = (id: Id, at: Place & { said: Said }) => {
+    const list = history.get(id);
+    if (list === undefined) history.set(id, [at]);
+    else list.push(at);
+  };
   // A deletion: from then on it stood nowhere (parent "").
   for (const one of shapes)
-    history.set(one.op.id, [
-      ...(history.get(one.op.id) ?? []),
+    addHistory(
+      one.op.id,
       one.op.op === "delete"
         ? { parent: "", after: null, said: one }
         : {
@@ -2375,7 +2388,7 @@ function foldPage(
             ...(one.op.among === undefined ? {} : { among: one.op.among }),
             said: one,
           },
-    ]);
+    );
   // Taken back: from its undo on, it stood where it stood before the op (a move's `from`, a
   // deletion's place; nowhere for what the op put in), so an op made after the undo names it
   // where it stood then, not where the taken-back op had put it.
@@ -2392,10 +2405,7 @@ function foldPage(
               ...(op.among === undefined ? {} : { among: op.among }),
             }
           : { parent: "", after: null };
-    history.set(op.id, [
-      ...(history.get(op.id) ?? []),
-      { ...back, said: { stamp: one.undoneBy, at: -1 } },
-    ]);
+    addHistory(op.id, { ...back, said: { stamp: one.undoneBy, at: -1 } });
   }
   // Where a neighbour that does not stand stood: by the base and the steps here alone (its latest
   // delete, else its first move's or put's place), so every Mate reads the same.
@@ -2468,7 +2478,7 @@ function foldPage(
     // knows (another's step it does not hold made it), or only a deletion's piece the page it
     // starts from no longer holds: then where that page has it.
     if (op.op === "move")
-      placeOf.set(op.id, {
+      putAt(op.id, {
         ...(knownHere(op.from.parent) && !onlyDeleted(op.from.parent)
           ? op.from
           : (standsAt(op.id) ?? op.from)),
@@ -2479,7 +2489,7 @@ function foldPage(
     // A deletion's holder that the page it starts from has inside the thing itself: only a step
     // this fold does not hold put the thing there (another's move let go unsaved).
     if (op.op === "delete")
-      placeOf.set(op.id, {
+      putAt(op.id, {
         ...(knownHere(op.parent) && !holdsIn(op.id, op.parent)
           ? { parent: op.parent, after: op.after, ...(op.among ? { among: op.among } : {}) }
           : (standsAt(op.id) ?? { parent: op.parent, after: op.after })),
@@ -2491,7 +2501,7 @@ function foldPage(
   for (const id of unseenKids) {
     if (present.has(id)) continue;
     present.set(id, true);
-    placeOf.set(id, { ...standsAt(id)!, stamp: NEVER, said: BASE });
+    putAt(id, { ...standsAt(id)!, stamp: NEVER, said: BASE });
   }
   // Where each stood before the first op on it (none: put in by an op).
   const originOf = new Map(placeOf);
@@ -2583,6 +2593,7 @@ function foldPage(
     }
     return at === place ? place : { parent: at.parent, after: place.after ?? at.after };
   };
+  const movingAt = new Map([...moving].map((id, n) => [id, n] as const));
   for (const one of shapes) {
     const { op } = one;
     if (op.op === "delete" && (dissolving(op) || one.live)) {
@@ -2610,7 +2621,12 @@ function foldPage(
         return out;
       };
       if (stands || one.live) {
-        for (const id of moving) {
+        // Only what stands in a thing it names can go out of it: those, in the order of `moving`.
+        const inNamed = [...named]
+          .flatMap((holder) => [...(kidsIn.get(holder) ?? [])])
+          .filter((id) => moving.has(id))
+          .toSorted((a, b) => movingAt.get(a)! - movingAt.get(b)!);
+        for (const id of inNamed) {
           const to =
             id !== op.id &&
             !own.has(id) &&
@@ -2632,7 +2648,7 @@ function foldPage(
             };
             putAt(id, out);
             // It stood there from that moment on, as anything an op puts.
-            history.set(id, [...(history.get(id) ?? []), out]);
+            addHistory(id, out);
           }
         }
       }
