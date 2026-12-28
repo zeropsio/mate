@@ -227,9 +227,11 @@ export function memoryMate(
         continue;
       }
       let one = held.get(edit.file);
-      if (one === undefined || one.made === null || now === undefined)
+      // A page its own steps took away keeps them, as a Mate's log does: the undo of its drop names
+      // the drop. One that went or came from outside starts anew.
+      if (one === undefined || (one.made === null) !== (now === undefined))
         one = { from: now === undefined ? null : idText(now), steps: [], made: null };
-      else if (one.made.text !== now.text) {
+      else if (one.made !== null && now !== undefined && one.made.text !== now.text) {
         // Changed under it from outside since (an agent's write): logged as a step of its own
         // after the others, as a Mate logs it (SAVES-OPS.md §5), so an undo of a step before it
         // still finds that step and takes back exactly it.
