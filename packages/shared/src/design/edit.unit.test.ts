@@ -1114,3 +1114,19 @@ it("DSG-ONE-LINE: Grouping, ungrouping, moving, moving into a box, duplicating a
   }
   expect(wrong.slice(0, 3)).toEqual([]);
 });
+
+// witness: packages/shared/src/design/edit.ts | textHtml(run, kept) → textHtml(run)
+it("DSG-EDIT-KEPTBLANKS: Words typed in what keeps its blanks (a pre, a class that says so) are written with their blanks and line breaks as typed; breaks: a person who indents a line of code on the canvas sees it fall back", () => {
+  const page = (inner: string) => `<title>Home</title>\n<body>\n  ${inner}\n</body>\n`;
+  for (const [tag, open] of [
+    ["pre", "<pre>"],
+    ["p", '<p class="whitespace-pre-wrap">'],
+  ] as const)
+    for (const typed of ["One   two", "One\n  two"]) {
+      const text = page(`${open}One two</${tag}>`);
+      const node = [...readScreen(text).nodes.values()].find((one) => one.tag === tag)!;
+      expect(applyEdit(text, { kind: "words", node: node.id, runs: [typed] })?.text).toBe(
+        page(`${open}${typed}</${tag}>`),
+      );
+    }
+});

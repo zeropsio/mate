@@ -21,6 +21,7 @@ import { dedent } from "./parts.ts";
 import {
   INLINE_ELEMENTS,
   isElement,
+  keepsBlanks,
   readScreenSource,
   readViewport,
   VOID_ELEMENTS,
@@ -1169,13 +1170,27 @@ const splitTopLevel = (value: string, separator: string): string[] => {
 const escapeText = (text: string) =>
   text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
-/** Words as the file writes them: escaped, a line break as `<br>`. */
-export const textHtml = (text: string) => text.split("\n").map(escapeText).join("<br>");
+/**
+ * Words as the file writes them: escaped, a line break as `<br>`; where blanks are the words' own
+ * (`kept`, `keepsBlanks`) a line break as it is.
+ */
+export const textHtml = (text: string, kept = false) =>
+  kept ? escapeText(text) : text.split("\n").map(escapeText).join("<br>");
 
 /** The page's own white space, as HTML counts it: a no-break space somebody typed is a word's. */
 export const leadOf = (raw: string) => /^[ \t\n\f\r]*/u.exec(raw)![0];
 export const trailOf = (raw: string) => /[ \t\n\f\r]*$/u.exec(raw)![0];
 const blanksAsOne = (words: string) => words.replace(/[ \t\n\f\r]+/gu, " ");
+/** Whether a node or one around it keeps its blanks (`keepsBlanks`). */
+export const blanksKeptOn = (tree: ScreenTree, id: NodeId): boolean => {
+  for (let at: NodeId | null = id; at !== null;) {
+    const node = tree.nodes.get(at);
+    if (node === undefined) return false;
+    if (keepsBlanks(node.tag, node.attributes)) return true;
+    at = node.parent;
+  }
+  return false;
+};
 
 /**
  * What a person typed in a typable element, written over what it held. Each inline element that
@@ -1187,6 +1202,8 @@ const wordsEdit = (context: Context, id: NodeId, runs: ReadonlyArray<WordRun>): 
   const { text, tree, source } = context;
   const node = tree.nodes.get(id);
   if (!node || !writesWords(tree, id) || VOID_ELEMENTS.has(node.tag)) return null;
+  // Its blanks and line breaks are its words': read and written as they are, no edges of layout.
+  const kept = blanksKeptOn(tree, id);
   const inside = new Set<NodeId>();
   const gather = (at: NodeId) => {
     for (const child of tree.nodes.get(at)!.children) {
@@ -1244,6 +1261,7 @@ const wordsEdit = (context: Context, id: NodeId, runs: ReadonlyArray<WordRun>): 
         : null;
       const same = (a: string, b: string) => {
         const read = (words: string) => {
+          if (kept) return words;
           const one = blanksAsOne(words);
           const from = top && previous === "^" ? leadOf(one).length : 0;
           return one.slice(
@@ -1257,13 +1275,13 @@ const wordsEdit = (context: Context, id: NodeId, runs: ReadonlyArray<WordRun>): 
         out += before.raw;
       } else {
         const written = pending
-          .map((run) => (typeof run === "string" ? textHtml(run) : "<br>"))
+          .map((run) => (typeof run === "string" ? textHtml(run, kept) : "<br>"))
           .join("");
         // The edges' own white space (the agent's line breaks and indentation) stays.
         const edges = segments.get(`^|${owner.children[0] ?? "$"}`)?.raw ?? "";
-        const lead = top && previous === "^" ? leadOf(edges) : "";
+        const lead = top && previous === "^" && !kept ? leadOf(edges) : "";
         const last = segments.get(`${owner.children.at(-1) ?? "^"}|$`)?.raw ?? "";
-        const trail = top && next === "$" ? trailOf(last) : "";
+        const trail = top && next === "$" && !kept ? trailOf(last) : "";
         out += `${lead}${written}${trail}`;
       }
       pending = [];
@@ -1483,13 +1501,14 @@ const decoded = (raw: string) =>
 export function runsOf(text: string, tree: ScreenTree, node: NodeId): ReadonlyArray<WordRun> {
   const found = tree.nodes.get(node);
   if (!found) return [];
+  const kept = blanksKeptOn(tree, node);
   const runs: WordRun[] = [];
   const words = (from: number, to: number) => {
     // A comment, style or script among the words is none of them (it is a part of its own).
     const raw = text
       .slice(from, to)
       .replace(/<!--[\s\S]*?-->|<(script|style)\b[\s\S]*?<\/\1\s*>/giu, "");
-    const plain = decoded(blanksAsOne(raw));
+    const plain = decoded(kept ? raw : blanksAsOne(raw));
     if (plain !== "") runs.push(plain);
   };
   let at = found.startTag[1];
@@ -1507,7 +1526,8 @@ export function runsOf(text: string, tree: ScreenTree, node: NodeId): ReadonlyAr
     at = one.range[1];
   }
   words(at, found.endTag?.[0] ?? found.range[1]);
-  // The edges' own white space is the page's layout, not its words.
+  // The edges' own white space is the page's layout, not its words (but where they keep it).
+  if (kept) return runs.filter((run) => run !== "");
   const first = runs[0];
   if (typeof first === "string") runs[0] = first.slice(leadOf(first).length);
   const last = runs.at(-1);

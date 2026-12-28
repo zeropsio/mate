@@ -37,6 +37,28 @@ export const DEFAULT_SCREEN_WIDTH = 1440;
 const BLANKS = /[ \t\n\f\r]+/gu;
 const trimBlanks = (words: string) => words.replace(/^[ \t\n\f\r]+|[ \t\n\f\r]+$/gu, "");
 
+/**
+ * Whether an element's blanks and line breaks are its words' own, as a browser shows them, never
+ * the page's layout: a `pre` or a `textarea`, or one whose class or style says `white-space: pre`,
+ * `pre-wrap`, `pre-line` or `break-spaces`. What stands inside one keeps them too.
+ */
+/** Whether an element or one around it keeps its blanks (`keepsBlanks`). */
+const blanksKeptIn = (element: Element): boolean => {
+  for (let at: ParentNode | null = element; at !== null && isElement(at); at = at.parentNode)
+    if (keepsBlanks(at.tagName, new Map(at.attrs.map(({ name, value }) => [name, value]))))
+      return true;
+  return false;
+};
+export const keepsBlanks = (tag: string, attributes: ReadonlyMap<string, string>): boolean =>
+  tag === "pre" ||
+  tag === "textarea" ||
+  /(?:^|\s)(?:\S+:)?whitespace-(?:pre|pre-wrap|pre-line|break-spaces)(?=\s|$)/u.test(
+    attributes.get("class") ?? "",
+  ) ||
+  /(?:^|;)\s*white-space\s*:\s*(?:pre|pre-wrap|pre-line|break-spaces)\s*(?:;|$)/iu.test(
+    attributes.get("style") ?? "",
+  );
+
 /** Elements that draw nothing on the page: they are the file's, never a node of its tree. */
 export const UNDRAWN = new Set([
   "script",
@@ -713,6 +735,18 @@ const attributeRangesOf = (
  * space read as one space, as the page shows them; a no-break or thin space is a word's.
  */
 export const wordsOf = (element: Element): string | null => {
+  if (blanksKeptIn(element)) {
+    // Its blanks and line breaks are its words', as written.
+    let words = "";
+    for (const child of element.childNodes) {
+      if (child.nodeName === "#text") words += (child as DefaultTreeAdapterTypes.TextNode).value;
+      else if (isElement(child)) {
+        if (child.tagName !== "br") return null;
+        words += "\n";
+      }
+    }
+    return words === "" ? null : words;
+  }
   let words = "";
   for (const child of element.childNodes) {
     if (child.nodeName === "#text") {

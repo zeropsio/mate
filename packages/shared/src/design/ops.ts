@@ -11,6 +11,7 @@ import type { DesignAmong, DesignOp } from "@t3tools/contracts";
 import {
   amongWordsOf,
   applyEdit,
+  blanksKeptOn,
   blockOf,
   editDeclarations,
   readDeclarations,
@@ -26,6 +27,7 @@ import { readTokens, setToken } from "./tokens.ts";
 import {
   followNodes,
   INLINE_ELEMENTS,
+  keepsBlanks,
   readScreen,
   UNDRAWN,
   VOID_ELEMENTS,
@@ -752,12 +754,30 @@ const classesWith = (list: string, name: string, there: boolean): string | null 
   return next.length === 0 ? null : next.join(" ");
 };
 
+/** Whether an element or one around it keeps its blanks (`keepsBlanks`). */
+const blanksKeptAt = (el: El): boolean => {
+  for (let at: El | null = el; at !== null; at = at.parent)
+    if (keepsBlanks(at.tag, at.attributes)) return true;
+  return false;
+};
+
 /**
  * An element's whole words written over what it held, as the canvas's `text` edit does. Elements
  * it holds stay (one brought back inside it after the words were set): only words are written.
  */
 function writeText(el: El, words: string): boolean {
   if (el.open === "" || VOID_ELEMENTS.has(el.tag)) return false;
+  if (blanksKeptAt(el)) {
+    // Its blanks are its words': written as they are, with no layout of the page's around them.
+    let first = true;
+    el.kids = el.kids.map((kid) => {
+      if (typeof kid !== "string") return kid;
+      const written = first ? textHtml(words, true) : "";
+      first = false;
+      return written;
+    });
+    return true;
+  }
   const html = textHtml(words);
   /** Raw text with its words taken out: the blanks before and after them stay. */
   const blanks = (raw: string) => raw.replace(/\S(?:[\s\S]*\S)?/u, "");
@@ -3185,7 +3205,9 @@ function foldPage(
       case "text": {
         // Its words, the elements it holds left out (they stay when words are set).
         const words = el.kids.filter((kid) => typeof kid === "string").join("");
-        return words.trim() === textHtml(op.to);
+        return blanksKeptAt(el)
+          ? words === textHtml(op.to, true)
+          : words.trim() === textHtml(op.to);
       }
       default:
         return true;
@@ -4855,7 +4877,7 @@ function diffPage(
     runs.map((run) =>
       typeof run === "string" || "break" in run ? run : { ...run, node: name(run.node) ?? "" },
     );
-  const shallow = (runs: ReadonlyArray<WordRun>, both: (id: Id) => boolean) => {
+  const shallow = (runs: ReadonlyArray<WordRun>, both: (id: Id) => boolean, kept: boolean) => {
     const out: Array<string> = [];
     for (const run of runs) {
       const said =
@@ -4871,7 +4893,9 @@ function diffPage(
       if (!said.startsWith("<") && last >= 0 && !out[last]!.startsWith("<")) out[last] += said;
       else out.push(said);
     }
-    return out.map((one) => (one.startsWith("<") ? one : one.replace(/[ \t]+/gu, " ").trim()));
+    return out.map((one) =>
+      one.startsWith("<") || kept ? one : one.replace(/[ \t]+/gu, " ").trim(),
+    );
   };
   const named = (runs: ReadonlyArray<WordRun>, name: (node: NodeId) => Id | undefined) =>
     runs.map((run): WordRun =>
@@ -4895,7 +4919,9 @@ function diffPage(
       rb.flatMap((run) => (typeof run === "object" && "node" in run ? [run.node] : [])),
     );
     const both = (id: Id) => aIds.has(id) && bIds.has(id);
-    if (JSON.stringify(shallow(ra, both)) === JSON.stringify(shallow(rb, both))) continue;
+    const kept = blanksKeptOn(now, node);
+    if (JSON.stringify(shallow(ra, both, kept)) === JSON.stringify(shallow(rb, both, kept)))
+      continue;
     lines.add(node);
     ops.push({
       op: "runs",
@@ -5227,12 +5253,63 @@ const entriesOf = (json: Record<string, unknown>): ReadonlyMap<Id, unknown> =>
  */
 export type FileOps = ReadonlyArray<Op> & { readonly unsaid?: string };
 
+/** A blank of what keeps them (`keepsBlanks`) as a mark of its own, which no `\s` reads. */
+const BLANK_MARKS: Readonly<Record<string, string>> = {
+  " ": "\ue000",
+  "\t": "\ue001",
+  "\n": "\ue002",
+  "\r": "\ue003",
+  "\f": "\ue004",
+};
+const TAG = /<(\/?)([a-z][\w:-]*)\b([^>]*)>/giu;
+const ATTRIBUTE_OF = (name: string) =>
+  new RegExp(`\\s${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`, "iu");
 /**
- * A page as a reader and the inspector take it: blanks as one, none beside a block's tags (that is
+ * A page's text with the blanks of the words that keep them (`keepsBlanks`, and what stands inside
+ * one) as marks of their own, so reading blanks as one leaves them as they are written.
+ */
+const blanksMarked = (text: string): string => {
+  if (!/<(?:pre|textarea)\b|whitespace-|white-space/iu.test(text)) return text;
+  let out = "";
+  let at = 0;
+  const open: Array<{ readonly tag: string; readonly kept: boolean }> = [];
+  for (const found of text.matchAll(TAG)) {
+    const between = text.slice(at, found.index);
+    out +=
+      open.at(-1)?.kept === true
+        ? between.replace(/[ \t\n\r\f]/gu, (blank) => BLANK_MARKS[blank]!)
+        : between;
+    out += found[0];
+    at = found.index + found[0].length;
+    const [, close, name, rest = ""] = found;
+    const tag = name!.toLowerCase();
+    if (close === "/") {
+      const last = open.findLastIndex((one) => one.tag === tag);
+      if (last >= 0) open.length = last;
+      continue;
+    }
+    if (VOID_ELEMENTS.has(tag) || rest.endsWith("/")) continue;
+    const valueOf = (attribute: string) => {
+      const value = ATTRIBUTE_OF(attribute).exec(rest);
+      return value === null ? null : (value[1] ?? value[2] ?? value[3] ?? "");
+    };
+    const attributes = new Map<string, string>();
+    for (const attribute of ["class", "style"]) {
+      const value = valueOf(attribute);
+      if (value !== null) attributes.set(attribute, value);
+    }
+    open.push({ tag, kept: open.at(-1)?.kept === true || keepsBlanks(tag, attributes) });
+  }
+  return out + text.slice(at);
+};
+
+/**
+ * A page as a reader and the inspector take it: blanks as one (but where they are the words' own,
+ * `keepsBlanks`), none beside a block's tags (that is
  * the page's layout), classes in any order.
  */
 export const meaningOf = (text: string) =>
-  text
+  blanksMarked(text)
     // A character as an entity is that character (`&nbsp;`, `&rsquo;`, `&#8217;`); those that
     // would make markup stay as written.
     .replace(/&(#x[\da-f]+|#\d+|[a-z]+\d*);/giu, (whole, name: string) => {

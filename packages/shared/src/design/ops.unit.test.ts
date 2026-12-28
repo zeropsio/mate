@@ -3669,7 +3669,7 @@ it("DSG-OPS-LOOKSAYSNOTHING: A look op that writes nothing and takes nothing awa
     expect(pageNow(FILE, base, steps).text).toContain("left-[43px]");
 });
 
-// witness: packages/shared/src/design/ops.ts | if (JSON.stringify(shallow(ra, both)) === JSON.stringify(shallow(rb, both))) continue; → continue;
+// witness: packages/shared/src/design/ops.ts | if (JSON.stringify(shallow(ra, both, kept)) === JSON.stringify(shallow(rb, both, kept))) → if (true)
 it("DSG-OPS-FILEOPS-SAYS: A page written whole is said as ops that, put on the page before, give the page after: a line's words typed beside its bold word, a line break typed, the bold word moved in its line, things reordered, the page's title, loose words in a box with a button; where its ops could not say it, it would say so; breaks: words typed in a line with a bold word, saved whole while somebody else drew, reach no Mate", () => {
   const line = (inner: string, title = "Guestbook") =>
     `<title>${title}</title>\n<body>\n  <h1>Fresh bread</h1>\n  <p class="text-lg">${inner}</p>\n  <div class="flex"><a href="#">One</a><a href="#">Two</a></div>\n</body>\n`;
@@ -3689,6 +3689,8 @@ it("DSG-OPS-FILEOPS-SAYS: A page written whole is said as ops that, put on the p
   for (const after of changed) {
     const ops = fileOps(FILE, { text: before, ids }, after, { seat: "eva", clock: 3 });
     expect(ops.unsaid).toBeUndefined();
+    // Said as what changed, never as an element taken out and written anew.
+    expect(ops.filter(({ op }) => op === "delete")).toEqual([]);
     expect(meaning(pageNow(FILE, { text: before, ids }, [step("eva", 3, ...ops)]).text)).toBe(
       meaning(after),
     );
@@ -5673,4 +5675,22 @@ it("DSG-OPS-WHOLEKEYS: A theme or design.json written whole changes only the tok
     ["#ec4899", null, false],
     ["Spring shop", 1],
   ]);
+});
+
+// witness: packages/shared/src/design/tree.ts |   tag === "pre" || →   tag === "code" ||
+it("DSG-OPS-KEPTBLANKS: A write that changes only the blanks or line breaks of words that keep them (a pre, a textarea, a class that says so) is said as a change of those words, which keep their element, and gives the page after; breaks: an agent's new indentation of a code listing is dropped without a word", () => {
+  const page = (inner: string) =>
+    `<title>Home</title>\n<body>\n  <h1>Hi</h1>\n  ${inner}\n</body>\n`;
+  for (const [was, now] of [
+    ["<pre>if (a) {\nb();\n}</pre>", "<pre>if (a) {\n    b();\n}</pre>"],
+    ["<pre>One two</pre>", "<pre>One\ntwo</pre>"],
+    ["<textarea>One  two</textarea>", "<textarea>One   two</textarea>"],
+    ['<p class="whitespace-pre-wrap">One two</p>', '<p class="whitespace-pre-wrap">One   two</p>'],
+  ] as const) {
+    const before = { text: page(was), ids: idsOf(page(was), "p0") };
+    const ops = fileOps(FILE, before, page(now), { seat: "eva", clock: 1 });
+    expect(ops.unsaid).toBeUndefined();
+    expect(ops.map(({ op }) => op)).toEqual(["text"]);
+    expect(pageNow(FILE, before, [step("eva", 1, ...ops)]).text).toBe(page(now));
+  }
 });
