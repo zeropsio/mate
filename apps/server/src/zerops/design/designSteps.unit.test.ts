@@ -6,9 +6,11 @@ import {
   fileOps,
   idsOf,
   type IdText,
+  keptAfter,
   madeIds,
   type Op,
   type OpStep,
+  pageMade,
 } from "@t3tools/shared/design/ops";
 
 import { MANIFEST_FILE } from "@t3tools/shared/design/format";
@@ -4091,7 +4093,7 @@ it("DG-REFUSALSAID: A refusal is said wherever something Juno wrote does not sta
 });
 
 // witness: apps/server/src/zerops/design/designSteps.ts |     : `${made.seat}:${String(made.clock)}:${contentId(new TextEncoder().encode(make.text)).slice(0, 12)}`; →     : `${made.seat}:${String(made.clock)}`;
-it("DG-PAGEKEY: Each page is one page across names: Home and Plans that one take of Juno's made are two pages, Plans kept apart as plans-2 is still Plans, the project's own page is its name's; breaks: Juno is told home.html was not deleted when he removed plans.html, or his write of plans.html, gone since, lands on home.html", () => {
+it("DG-PAGEKEY: Each page is one page across names: Home and Plans that one take of Juno's made are two pages, Plans kept apart as plans-2 is still Plans, the project's own page is its name's, and Home made two days ago is still Home once the log forgets its older steps; breaks: Juno is told home.html was not deleted when he removed plans.html, or his write of plans.html, gone since, lands on home.html", () => {
   const take = (file: string, text: string) => ({
     seat: "opal",
     clock: 3,
@@ -4102,14 +4104,24 @@ it("DG-PAGEKEY: Each page is one page across names: Home and Plans that one take
   const stamp = { seat: "opal", clock: 3 };
   const home = pageKeyOf("home.html", stamp, steps);
   const plans = pageKeyOf("plans-2.html", stamp, steps);
+  // Home made two days ago and changed since, the log trimmed to its last day as the record trims it.
+  const day = 24 * 60 * 60_000;
+  const log = [
+    { step: steps[0]!, at: 0 },
+    { step: { seat: "opal", clock: 4, file: "home.html", ops: [] }, at: day / 2 },
+    { step: { seat: "opal", clock: 5, file: "home.html", ops: [] }, at: 2 * day },
+  ];
+  const trimmed = keptAfter(log, day).map(({ step }) => step);
   assert.deepStrictEqual(
     [
       home === plans,
       plans === pageKeyOf("plans.html", stamp, [take("plans.html", "<h1>Plans</h1>")]),
       pageKeyOf("home.html", "before", []),
       pageKeyOf("home.html", null, steps),
+      trimmed.length < log.length &&
+        pageKeyOf("home.html", pageMade("home.html", null, trimmed), trimmed) === home,
     ],
-    [false, true, "before:home.html", null],
+    [false, true, "before:home.html", null, true],
   );
 });
 
