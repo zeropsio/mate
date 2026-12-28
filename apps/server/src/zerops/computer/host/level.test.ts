@@ -12,7 +12,7 @@ import { filesOf, listOf, plan, reached, receive } from "./files.ts";
 import { makeAllowed } from "./allowed.ts";
 import { chosenBy, questionFor, readConnecting } from "./connect.ts";
 import {
-  chosenWaits,
+  chosenLost,
   dropYes,
   keepYes,
   leaveChosen,
@@ -91,15 +91,58 @@ it("YC-LEVELBEFORE: A computer from before that is set to files only stays so ov
   expect(levelIn(root)).toBe("files");
 });
 
-// witness: apps/server/src/zerops/computer/host/level.ts | if (readChosen(root)?.level === "programs") NodeFS.rmSync(chosenFile(root), { force: true }); →
-it("YC-NOAFTERYES: A yes the full disk kept waiting is gone once the person says files only; breaks: the disk frees up and the Mate has the programs again, against the person's last word", () => {
-  const root = newFolder();
-  writeSettings(root, settings);
-  leaveChosen(root, { level: "programs", apps: true, yes });
-  makeLevel(root).lower();
+/** A start of the program, as it reads what the person said. */
+const start = (root: string) => {
   const allowed = makeAllowed(root);
-  takeChosen(root, makeLevel(root), allowed);
-  expect([levelIn(root), allowed.now(), chosenWaits(root)]).toEqual(["files", false, false]);
+  const level = makeLevel(root);
+  takeChosen(root, level, allowed);
+  return { level, allowed };
+};
+
+// witness: apps/server/src/zerops/computer/host/level.ts | level.waiting.refuse(); →
+it("YC-NOAFTERYES: A yes that could not be kept is not tried again after any later no; breaks: the disk frees up and the Mate has the apps or the programs again, against the person's last word", () => {
+  const more = { level: "programs", apps: true, yes } as const;
+  const allows = (root: string) => {
+    const { level, allowed } = start(root);
+    return [level.now(), allowed.now()];
+  };
+  // The disk has no room for the yes: a folder stands where it is written.
+  const full = newFolder();
+  writeSettings(full, settings);
+  const blocked = NodePath.join(full, "programs-allowed.new");
+  NodeFS.mkdirSync(blocked);
+  leaveChosen(full, more);
+  expect(allows(full)).toEqual(["before", false]);
+  expect(chosenLost(full, more)).toBe(true);
+  NodeFS.rmdirSync(blocked);
+  expect(allows(full)).toEqual(["before", false]);
+  // The disk gives nothing up: the yes is not taken, and each no ends it once the disk does.
+  for (const no of ["files", "apps"] as const) {
+    const root = newFolder();
+    asks(root);
+    leaveChosen(root, more);
+    NodeFS.chmodSync(root, 0o500);
+    const { level, allowed } = start(root);
+    expect([level.now(), allowed.now()]).toEqual(["files", false]);
+    if (no === "files") level.lower();
+    else allowed.set(false);
+    const said = no === "files" ? level : allowed;
+    expect(said.unkept()).toBe(true);
+    NodeFS.chmodSync(root, 0o700);
+    said.settle();
+    expect(said.unkept()).toBe(false);
+    expect(allows(root)).toEqual(["files", false]);
+  }
+});
+
+// witness: apps/server/src/zerops/computer/host/allowed.ts | waiting.refuse(); →
+it("YC-NOAPPSAFTERYES: A no to apps ends a yes to them that no start has taken yet; breaks: the person switches apps off and the next start switches them on", () => {
+  const root = newFolder();
+  asks(root);
+  const { allowed } = start(root);
+  leaveChosen(root, { level: "programs", apps: true, yes });
+  allowed.set(false);
+  expect(start(root).allowed.now()).toBe(false);
 });
 
 const serve = async (answers: Readonly<Record<string, string>>) => {
@@ -260,7 +303,11 @@ it("YC-CHOICETAKEN: What the person chose at the computer is there after the sta
       leaveChosen(root, choice);
       const allowed = makeAllowed(root);
       const asksMac = takeChosen(root, makeLevel(root), allowed);
-      expect([levelIn(root), allowed.now(), chosenWaits(root)]).toEqual([level, sees, false]);
+      expect([levelIn(root), allowed.now(), chosenLost(root, choice)]).toEqual([
+        level,
+        sees,
+        false,
+      ]);
       expect(asksMac).toBe(sees && !apps);
       // Once a Mate could run something here, that stays said.
       expect(ranIn(root)).toBe(was !== "files" || level !== "files");

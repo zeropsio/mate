@@ -77,8 +77,9 @@ export const askFromNowOn = (root: string): void => {
 
 /** Keeps the yes said in this computer's terminal, whole or not at all. */
 export const keepYes = (root: string, yes: Yes): void => {
-  askFromNowOn(root);
+  // Where the disk has no room for it, a computer from before stays as it was.
   NodeFS.writeFileSync(`${fileOf(root)}.new`, JSON.stringify(yes), { mode: 0o600 });
+  askFromNowOn(root);
   NodeFS.renameSync(`${fileOf(root)}.new`, fileOf(root));
 };
 
@@ -103,23 +104,22 @@ export const makeLevel = (root: string) => {
     }
     if (levelIn(root) === "files") taken = undefined;
   };
+  const waiting = makeWaiting(root);
   return {
+    waiting,
     now: (): ZeropsComputerLevel => (holds() ? "files" : levelIn(root)),
     yes: (): Yes | undefined => (holds() ? undefined : yesOf(wordsIn(root))),
     /** The person's no holds, but the next start would not know it. */
-    unkept: () => holds(),
+    unkept: () => holds() || waiting.unkept(),
     lower: () => {
       taken = { words: wordsIn(root) };
       settle();
-      // A yes said before this no, which a full disk kept from being taken, never comes after it.
-      try {
-        if (readChosen(root)?.level === "programs")
-          NodeFS.rmSync(chosenFile(root), { force: true });
-      } catch (error) {
-        console.error(error);
-      }
+      waiting.refuse();
     },
-    settle,
+    settle: () => {
+      settle();
+      waiting.settle();
+    },
   };
 };
 export type Level = ReturnType<typeof makeLevel>;
@@ -137,6 +137,8 @@ export interface Chosen {
 const chosenFile = (root: string) => NodePath.join(root, "chosen.json");
 
 export const leaveChosen = (root: string, chosen: Chosen): void => {
+  // One left before never outlives this one, also where the disk has no room for it.
+  NodeFS.rmSync(chosenFile(root), { force: true });
   NodeFS.writeFileSync(`${chosenFile(root)}.new`, JSON.stringify(chosen), { mode: 0o600 });
   NodeFS.renameSync(`${chosenFile(root)}.new`, chosenFile(root));
 };
@@ -155,35 +157,77 @@ const readChosen = (root: string): Chosen | undefined => {
   }
 };
 
-/** Whether what was chosen still waits for the program to take it. */
-export const chosenWaits = (root: string): boolean => NodeFS.existsSync(chosenFile(root));
+/** Whether what was chosen still waits, or its yes was not kept. */
+export const chosenLost = (root: string, chosen: Chosen | undefined): boolean =>
+  NodeFS.existsSync(chosenFile(root)) ||
+  (chosen?.yes !== undefined && yesOf(wordsIn(root))?.at !== chosen.yes.at);
+
+const waitingWords = (root: string): string | undefined => {
+  try {
+    return NodeFS.readFileSync(chosenFile(root), "utf8");
+  } catch {
+    return undefined;
+  }
+};
 
 /**
- * Takes what was chosen over, once; cut short, the next start does it again to the same end. Says
- * whether the person just allowed apps, which macOS then has to be asked for.
+ * A yes that no start has taken yet, which every no of the person's ends too. What the disk refuses is
+ * tried again; one left meanwhile is another, and stays.
+ */
+export const makeWaiting = (root: string) => {
+  let refused: string | undefined;
+  const settle = () => {
+    if (refused === undefined) return;
+    try {
+      if (waitingWords(root) === refused) NodeFS.rmSync(chosenFile(root), { force: true });
+      refused = undefined;
+    } catch (error) {
+      console.error(error);
+    }
+  };
+  return {
+    refuse: () => {
+      if (readChosen(root)?.yes !== undefined) refused = waitingWords(root);
+      settle();
+    },
+    settle,
+    /** The next start could still take it. */
+    unkept: () => refused !== undefined,
+  };
+};
+
+/**
+ * Takes what was chosen over. Less is tried until it holds; more has this one try, taken off the disk
+ * first, so that none comes up after a later no. Says whether the person just allowed apps, which macOS
+ * then has to be asked for.
  */
 export const takeChosen = (
   root: string,
   level: Level,
   allowed: { readonly now: () => boolean; readonly set: (apps: boolean) => void },
 ): boolean => {
-  const chosen = readChosen(root);
+  let chosen = readChosen(root);
   // Ahead of a lowering: written then, a full disk could lose it.
   if (level.now() !== "files") noteRan(root);
-  try {
-    if (chosen?.level === "files") level.lower();
-    if (chosen?.yes !== undefined) keepYes(root, chosen.yes);
-  } catch (error) {
-    console.error(error);
+  if (chosen?.level === "files") level.lower();
+  if (chosen?.yes !== undefined) {
+    level.waiting.refuse();
+    try {
+      if (level.waiting.unkept()) chosen = undefined;
+      else keepYes(root, chosen.yes);
+    } catch (error) {
+      console.error(error);
+      chosen = undefined;
+    }
   }
   // Apps are a part of programs: alone they allow nothing, and an old yes never comes back with them.
   const before = allowed.now();
-  const apps = level.now() !== "files" && (chosen?.apps ?? before);
+  const wants = chosen === undefined ? before : chosen.apps && (before || chosen.yes !== undefined);
+  const apps = level.now() !== "files" && wants;
   if (apps !== before) allowed.set(apps);
   if (level.now() !== "files") noteRan(root);
-  const taken = chosen?.level === level.now() && !level.unkept();
   try {
-    if (taken) NodeFS.rmSync(chosenFile(root), { force: true });
+    if (chosen !== undefined && !level.unkept()) NodeFS.rmSync(chosenFile(root), { force: true });
   } catch (error) {
     console.error(error);
   }

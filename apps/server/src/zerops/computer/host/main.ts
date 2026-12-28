@@ -62,7 +62,7 @@ import {
 import { inside, type Reach, serveFiles } from "./files.ts";
 import { keep } from "./keeper.ts";
 import {
-  chosenWaits,
+  chosenLost,
   type Chosen,
   leaveChosen,
   levelIn,
@@ -624,6 +624,8 @@ const run = async (root: string): Promise<void> => {
         answer(stream, true);
         return look();
       }
+      // As above: cut short, it is no version to take.
+      next = false;
       NodeFS.writeFileSync(NodePath.join(root, NEXT), bytes);
       next = true;
       handed = true;
@@ -866,7 +868,7 @@ const setUp = async (
     const link = linkOf(root);
     if (link?.state !== "connected") continue;
     console.log(`\nConnected. The ${APP_NAME} is running.`);
-    console.log(allowedNow(root, workspace));
+    console.log(allowedNow(root, workspace, chosen));
     if (!kept) {
       console.log("After a restart, connect this computer again from Your computers in Mate.");
     }
@@ -893,8 +895,8 @@ const setUp = async (
 };
 
 /** What the Mate may do here, told from what the program goes by, not from what was asked for. */
-const allowedNow = (root: string, workspace: string): string => {
-  if (chosenWaits(root)) {
+const allowedNow = (root: string, workspace: string, chosen: Chosen | undefined): string => {
+  if (chosenLost(root, chosen)) {
     return "This computer couldn't save what you chose, so nothing more is allowed than before. Its disk may be full. Paste the line again.";
   }
   const level = levelIn(root);

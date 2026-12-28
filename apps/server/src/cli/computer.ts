@@ -350,7 +350,7 @@ const list = async (target: Target, path: string, after: string): Promise<number
   }
   if (found.length === 0) console.log("Nothing is there.");
   if (next !== undefined) {
-    console.log(`There is more. The rest: computer list ${quoted(at)} ${quoted(next)}`);
+    console.log(`There is more. The rest: computer list${target.on} ${quoted(at)} ${quoted(next)}`);
   }
   return 0;
 };

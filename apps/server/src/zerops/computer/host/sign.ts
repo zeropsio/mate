@@ -156,8 +156,9 @@ export const here = async (folder: string, words: ReadonlyArray<string>): Promis
   const who = rest.join(" ").toLowerCase();
   const all = partsIn(folder);
   const id = (part: (typeof all)[number]) => NodePath.basename(part.root);
-  /** What names this one alone in a terminal: its project where two are called the same. */
+  /** What names this one alone in a terminal: its project where two are called the same or a shell reads the name. */
   const named = (part: (typeof all)[number]) =>
+    /[^\p{L}\p{N} ()._-]/u.test(part.who) ||
     all.some((one) => one !== part && one.who.toLowerCase() === part.who.toLowerCase())
       ? id(part)
       : `'${part.who}'`;
@@ -215,12 +216,14 @@ const takeSign = (folder: string): boolean => {
   const mine = `${file}.${process.pid}`;
   NodeFS.writeFileSync(mine, `${process.pid} ${Date.now()}`);
   try {
+    const stood = NodeFS.existsSync(file);
     const holder = runningPid(file);
     // Its number may be another program's by now: only a Mate's own program here holds it.
     const lives = connectedIn(folder).some(
       (project) => runningPid(NodePath.join(folder, project, "run.pid")) === holder,
     );
-    if (holder === undefined || !lives) NodeFS.rmSync(file, { force: true });
+    // Where none stood, one there now is another's, taken this moment.
+    if (stood && !lives) NodeFS.rmSync(file, { force: true });
     // Fails where another took it: a link never writes over what stands there.
     NodeFS.linkSync(mine, file);
     return true;

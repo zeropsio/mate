@@ -318,7 +318,7 @@ it("YC-COPYLINK: A folder that takes the place of a link comes whole; breaks: th
     expect(await plan(folder, "app", [inV1, cased])).toEqual([cased.to]);
   }));
 
-// witness: apps/server/src/zerops/computer/host/allowed.ts | unkept = allowedIn(root); → unkept = false;
+// witness: apps/server/src/zerops/computer/host/allowed.ts | unkept = allowedIn(root) || waiting.unkept(); → unkept = false;
 it("YC-ANSWER: A yes to apps from before is carried over once, a no takes it off the disk, and one the disk refuses is said and tried again; breaks: the person is asked again after an update, or what they switched off is on again after a restart", () =>
   withFolder(async (folder) => {
     const before = {

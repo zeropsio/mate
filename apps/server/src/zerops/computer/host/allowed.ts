@@ -8,6 +8,7 @@
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 
+import { makeWaiting } from "./level.ts";
 import { readSettings, writeSettings } from "./settings.ts";
 
 const fileOf = (root: string) => NodePath.join(root, "apps-allowed");
@@ -57,6 +58,7 @@ const tried = (write: () => void) => {
 export const makeAllowed = (root: string) => {
   let yes = allowedIn(root);
   let unkept = false;
+  const waiting = makeWaiting(root);
   if (yes) {
     tried(() => {
       if (!NodeFS.existsSync(fileOf(root))) keepYes(root);
@@ -67,7 +69,8 @@ export const makeAllowed = (root: string) => {
   const settle = () => {
     if (yes) return;
     tried(() => dropYes(root));
-    unkept = allowedIn(root);
+    waiting.settle();
+    unkept = allowedIn(root) || waiting.unkept();
   };
   return {
     now: () => yes,
@@ -77,7 +80,10 @@ export const makeAllowed = (root: string) => {
       yes = allowed;
       unkept = false;
       if (allowed) tried(() => keepYes(root));
-      else settle();
+      else {
+        waiting.refuse();
+        settle();
+      }
     },
     settle,
   };
