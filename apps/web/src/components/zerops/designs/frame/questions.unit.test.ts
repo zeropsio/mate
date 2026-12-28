@@ -22,3 +22,15 @@ it("FRM-ENDS: Every question to a page's frame ends: the frame's answer where it
   // Its answer coming after all is nobody's.
   expect(questions.answer(sent[1]!, { page: "late" })).toBe(false);
 });
+
+// witness: apps/web/src/components/zerops/designs/frame/questions.ts |       for (const one of open.values()) one.send(); →       void open;
+it("FRM-AGAIN: A question open when the frame's page begins anew is asked of the new page and answered by it, once; breaks: a press asked of a page that was drawn anew waits for an answer nobody will give, and the press does nothing", async () => {
+  const questions = frameQuestions();
+  const sent: number[] = [];
+  const asked = questions.ask((id) => sent.push(id), [] as ReadonlyArray<string>);
+  questions.again();
+  expect(sent).toEqual([1, 1]);
+  questions.answer(1, ["n2"]);
+  expect(await by(asked)).toEqual(["n2"]);
+  expect(questions.answer(1, ["n3"])).toBe(false);
+});

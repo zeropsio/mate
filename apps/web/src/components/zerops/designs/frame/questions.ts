@@ -16,6 +16,8 @@ export interface FrameQuestions {
   ) => Promise<T>;
   /** The frame's answer to question `id`; false where nobody waits for it any more. */
   readonly answer: (id: number, answer: unknown) => boolean;
+  /** The frame's page began anew (its runtime said `ready` again): every question open is sent again. */
+  readonly again: () => void;
   /** The frame goes: every question open is answered by its fallback, and every later one too. */
   readonly end: () => void;
   readonly ended: () => boolean;
@@ -26,7 +28,11 @@ export function frameQuestions(): FrameQuestions {
   let gone = false;
   const open = new Map<
     number,
-    { readonly answer: (value: unknown) => void; readonly end: () => void }
+    {
+      readonly answer: (value: unknown) => void;
+      readonly end: () => void;
+      readonly send: () => void;
+    }
   >();
   return {
     ask: (send, fallback, options) =>
@@ -53,6 +59,7 @@ export function frameQuestions(): FrameQuestions {
             clearTimeout(timer);
             resolve(fallback);
           },
+          send: () => send(id),
         });
         send(id);
       }),
@@ -62,6 +69,9 @@ export function frameQuestions(): FrameQuestions {
       open.delete(id);
       one.answer(value);
       return true;
+    },
+    again: () => {
+      for (const one of open.values()) one.send();
     },
     end: () => {
       gone = true;

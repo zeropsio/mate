@@ -1153,8 +1153,18 @@ export function useCanvasHands(
       };
       if (gesture === press) gesture = settled;
       else if (gesture?.kind === "waiting" && gesture.press === press) {
-        void startFor(settled, gesture);
+        // Let go before the page answered, never pulled: it ends now as the press it was.
+        if (gesture.released !== null && gesture.last === null) {
+          const { local, keys } = gesture.released;
+          gesture = settled;
+          release(local, keys);
+        } else void startFor(settled, gesture);
       }
+    };
+    /** A press answered by an act of its own (a path's points, a crop, words written): it ends. */
+    const endPress = (press: Extract<Gesture, { kind: "press" }>) => {
+      if (gesture === press || (gesture?.kind === "waiting" && gesture.press === press))
+        gesture = null;
     };
 
     /**
@@ -2012,7 +2022,7 @@ export function useCanvasHands(
           const svg = path ? (tree.nodes.get(path)?.parent ?? null) : null;
           if (path && (wasSelected.includes(node) || (svg !== null && wasSelected.includes(svg)))) {
             {
-              if (gesture === press) gesture = null;
+              endPress(press);
               void editPath(at.file, path);
               return;
             }
@@ -2026,7 +2036,7 @@ export function useCanvasHands(
             wasSelected[0] === node &&
             crop?.can(s())
           ) {
-            if (gesture === press) gesture = null;
+            endPress(press);
             runAct(store, crop, {});
             return;
           }
@@ -2058,7 +2068,7 @@ export function useCanvasHands(
             if (found && mode === "deeper" && found.writable && s().mayEdit) {
               s().select({ kind: "nodes", screen: at.file, nodes: [composite] });
               s().setEditingText({ screen: at.file, node: composite, at: pressedAt });
-              if (gesture === press) gesture = null;
+              endPress(press);
               return;
             }
             if (found) {
@@ -2079,7 +2089,7 @@ export function useCanvasHands(
           ) {
             s().select({ kind: "nodes", screen: at.file, nodes: [node] });
             s().setEditingText({ screen: at.file, node, at: pressedAt });
-            if (gesture === press) gesture = null;
+            endPress(press);
             return;
           }
           // ⇧ on a selected element takes it out only once the press ends without a drag: a ⇧ or
@@ -2224,7 +2234,8 @@ export function useCanvasHands(
       if (!gesture || stillHeld() === "ended") return;
       lastHand = { local, keys };
       if (gesture.kind === "waiting") {
-        gesture.last = { local, keys };
+        // Let go already: where the pointer wanders after it changes nothing.
+        if (gesture.released === null) gesture.last = { local, keys };
         return;
       }
       const zoom = s().view.zoom;
@@ -2557,6 +2568,16 @@ export function useCanvasHands(
     };
     /** The pointer let go: a drag still waiting on its frame ends when that answers, there. */
     const lift = (local: Point, keys: Keys) => {
+      // A press let go before its page said what lies under it waits for that answer: what was
+      // under the pointer when she pressed decides how it ends (`settlePress`), never a guess.
+      if (gesture?.kind === "press" && gesture.then === "unknown")
+        gesture = {
+          kind: "waiting",
+          from: gesture.from,
+          press: gesture,
+          last: null,
+          released: null,
+        };
       if (gesture?.kind === "waiting") {
         gesture.released = { local, keys };
         return;

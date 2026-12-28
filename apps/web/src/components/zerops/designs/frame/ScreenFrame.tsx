@@ -35,7 +35,7 @@ import {
 /** How long a page's picture stands over its coming frame at most, waiting for it to be whole. */
 const WHOLE_WAIT_MS = 8000;
 
-/** How long a question may wait on a frame before it counts as unanswered. */
+/** How long a look waits for the frame to take today's text before it asks on the one it has. */
 const ANSWER_WAIT_MS = 800;
 
 /** How long a page may take to draw its picture: its fonts and easing are waited for first. */
@@ -149,8 +149,14 @@ export const ScreenFrame = memo(function ScreenFrame({
       }
       frame.contentWindow?.postMessage(frameEnvelope(message), "*");
     };
+    /**
+     * What a hand asks the page (what lies under a point, how things look) is waited for until the
+     * page answers, however busy it is drawing a text that came in: a press, a pull's start or a
+     * handle is answered by what she pressed on, never dropped to nothing by a clock. The page
+     * begun anew is asked again (`again`); only a frame that goes answers the fallback.
+     */
     const ask = <T,>(make: (id: number) => ToFrame, fallback: T): Promise<T> =>
-      questions.ask((id) => post(make(id)), fallback, { waitMs: ANSWER_WAIT_MS });
+      questions.ask((id) => post(make(id)), fallback);
     const trees = new Map<string, ScreenTree>();
     const treeOfText = (of: string): ScreenTree => {
       const known = trees.get(of);
@@ -469,6 +475,8 @@ export const ScreenFrame = memo(function ScreenFrame({
       if (!message) return;
       switch (message.kind) {
         case "ready": {
+          // Its page began anew under an open question (sent to the page before): asked again.
+          if (ready.current) questions.again();
           ready.current = true;
           const backlog = queued.current;
           queued.current = [];
