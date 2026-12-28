@@ -1015,12 +1015,19 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         PlatformError: (error) => Effect.succeed(isNotFound(error) ? null : ("unread" as const)),
       }),
     );
-  /** A design's files as they stand on disk, by their contents; null for no such folder. */
+  /**
+   * A design's files as they stand on disk, by their contents; null for no such folder. A page or
+   * part of the design's folder that this Mate's record holds with elements and that now holds none
+   * does not read: it is being written in place (opened for writing, its text still to come), and
+   * is neither taken nor written over until it reads (`unfinishedWrite`).
+   */
   const readFolder = (
     folder: string,
   ): Effect.Effect<FolderRead | null, PlatformError.PlatformError> =>
     Effect.gen(function* () {
       const lookedAt = yield* Clock.currentTimeMillis;
+      const held =
+        path.dirname(folder) === designs ? recorded.get(path.basename(folder)) : undefined;
       const files = new Map<string, string>();
       const folders: Array<string> = [];
       const unread = new Set<string>();
@@ -1083,7 +1090,12 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
             }
             const bytes = yield* settledBytes(absolute);
             if (bytes === null) continue;
-            if (bytes === "unread") {
+            if (
+              bytes === "unread" ||
+              (held !== undefined &&
+                isDesignTextFile(file) &&
+                unfinishedWrite(file, decoder.decode(bytes), held.folder[file]))
+            ) {
               unread.add(file);
               continue;
             }
@@ -1539,19 +1551,10 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
                 ? [...hand.by.values()].findLast((one) => one.kind === "person")
                 : undefined));
         const page = on[0]!;
-        // A page left with nothing in it is an unfinished write: no step, and the page is put as
-        // the steps leave it once the writer is done (its turn's end, or the next pass).
-        if (person === undefined && now.text !== null && unfinishedWrite(file, now.text, page)) {
-          yield* Effect.logWarning("A write left a page empty: it is put down again", {
-            design: name,
-            file,
-          });
-          if (was === undefined) {
-            delete before[file];
-            kept[file] = { id: now.id, ids: [] };
-          }
+        // A page left with nothing in it is being written in place: it does not read yet, as in
+        // `readFolder`. Not taken and never written over: its writer's text is still to come.
+        if (person === undefined && now.text !== null && unfinishedWrite(file, now.text, page))
           continue;
-        }
         const texts = yield* Effect.forEach(
           on.filter(({ id }, _, all) => id !== null || all.every((one) => one.id === null)),
           (held) => idTextOf(file, held),
@@ -4222,22 +4225,15 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       // Only a step made here is an act: a canvas's write its steps already took is none again.
       const took = taken.clock !== record.clock;
       if (took) yield* drawnNow(name, yield* Clock.currentTimeMillis);
-      // A page this write left empty that the take settled as unfinished (no step) is put down too.
-      const unfinished = writes.some(
-        ({ path: file, text }) =>
-          text !== null &&
-          unfinishedWrite(file, text, record.folder[file]) &&
-          taken.folder[file]?.id !== record.folder[file]?.id,
-      );
       // What the law put aside of an agent's write, in part or whole.
       const putAside = writes.filter(({ path: file }) => refused.delete(`${name}\n${file}`));
       // What a canvas is told is the fold of the steps, never the bytes as written: where they
       // leave out what the steps keep (a box drawn since the agent's read, her thing the law keeps
-      // against a named writer's write, a page an unfinished write left empty), the folder is put
+      // against a named writer's write), the folder is put
       // right now, under the lock the caller holds, before anybody reads it. Its agent, reading the
       // page again while its command runs, finds the page as the steps leave it. Nothing else is
       // put right: a write no step was made of for any other reason stands as written.
-      if (took || unfinished || putAside.length > 0) {
+      if (took || putAside.length > 0) {
         const folder = folderOf(name);
         const held = yield* readFolder(folder);
         const ours = held?.files ?? NO_FILES;
