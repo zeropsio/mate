@@ -29,7 +29,7 @@ import { changedBy } from "../people/whoWrote";
 import { focusCanvas, stageOf } from "./canvasFocus";
 import { componentFieldOf } from "./componentField";
 import { namesInField } from "./fieldNames";
-import { fieldWordsStand } from "./fieldWords";
+import { fieldHolds, fieldWordsStand } from "./fieldWords";
 import { loosePageOf } from "./loosePages";
 import { toWorld } from "./geometry";
 import { leftEmpty, NEW_TEXT } from "./newText";
@@ -361,9 +361,13 @@ function Field({ editing }: { readonly editing: EditingText }) {
     const tree = session.tree(screen);
     const port = session.frame(screen);
     if (text === undefined || text === was.text || !tree || !port) return;
-    // Its own words and their marks as the field was laid on them: only the newer page is noted, so
-    // the next save stands on it; the field, its caret, what she chose and composes stay as they are.
-    if (fieldWordsStand(was.text, was.node, text, typing.node)) {
+    // Its own words and their marks as the field was laid on them, or the very words the field
+    // holds already (heard, shown before her step came): only the newer page is noted, so the next
+    // save stands on it; the field, its caret, what she chose and composes stay as they are.
+    const tagOf = (name: NodeId) =>
+      element.querySelector(`[data-node="${CSS.escape(name)}"]`)?.tagName.toLowerCase() ?? "";
+    const stand = fieldWordsStand(was.text, was.node, text, typing.node);
+    if (stand || fieldHolds(runsOf(element), tagOf, text, typing.node)) {
       const inside = [...element.querySelectorAll("[data-node]")].flatMap((each) => {
         const name = was.named(each.getAttribute("data-node")!);
         return name === undefined ? [] : [name];
@@ -371,6 +375,7 @@ function Field({ editing }: { readonly editing: EditingText }) {
       const followed = namesInField(was.text, text, typing.node, inside);
       laid.current = {
         ...was,
+        ...(stand ? {} : { words: typedOf(element) }),
         text,
         node: typing.node,
         named: (inline) => followed.get(was.named(inline) ?? ""),

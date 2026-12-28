@@ -11,7 +11,7 @@ const lineOf = (text: string) =>
     node.attributes.get("class")?.includes("text-xl"),
   )!.id;
 
-// witness: apps/web/src/components/zerops/designs/canvas/fieldWords.ts |             tag: `${tree.nodes.get(run.node)?.tag ?? ""}${run.kept === true ? ":kept" : ""}`, →             tag: "",
+// witness: apps/web/src/components/zerops/designs/canvas/fieldWords.ts |           : { tag: tagOf(run.node), runs: marked(run.runs, tagOf) }, →           : { tag: "", runs: marked(run.runs, tagOf) },
 it("CNV-FIELDWORDS: An open field's words are laid anew only where its element's words or their marks changed: a change elsewhere, another text, the element's own colour or place, a bold's colour inside it leave them standing; its words, a bold among them, a break, or the element gone or made anew do not; breaks: a colleague's nudge of another box resets the field, and her chosen word, her composition or her caret are lost", () => {
   const was = page("left-0", "Hello <b>bold</b> world");
   const stands = (now: string, node = lineOf(now)) => fieldWordsStand(was, lineOf(was), now, node);
