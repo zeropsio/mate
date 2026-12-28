@@ -137,6 +137,30 @@ export const VoiceCallTrace = Schema.Struct({
   firstSoundMs: Took,
   /** What OpenAI counted as the length of the call. */
   seconds: Schema.NullOr(Schema.Finite.check(Schema.isBetween({ minimum: 0, maximum: 1_000_000 }))),
+  /** Only from a browser that tries showing the call a window: how that went. */
+  sight: Schema.optionalKey(
+    Schema.Struct({
+      /** OpenAI took the picture into the call. */
+      taken: Schema.Boolean,
+      shares: Count,
+      seconds: Count,
+      frames: Count,
+      width: Count,
+      height: Count,
+      /** How full the voice's memory was at most. */
+      contextPercent: Count,
+      /** Lines the Mate began into the person's silence while a window was shared. */
+      intoSilence: Count,
+      /** From their last word to the voice; `head`: it asked the head behind it first. */
+      answers: Schema.Array(Schema.Struct({ ms: Count, head: Schema.Boolean })).check(
+        Schema.isMaxLength(12),
+      ),
+      /** The last hand-overs; `saw`: a window was shared, `ms`: until the head was through. */
+      heads: Schema.Array(Schema.Struct({ saw: Schema.Boolean, ms: Took, tokensIn: Count })).check(
+        Schema.isMaxLength(12),
+      ),
+    }),
+  ),
   /** Each order that left, from the person's last word before it. */
   orders: Schema.Array(Schema.Struct({ wordMs: Took, callMs: Took, bubbleMs: Took })).check(
     Schema.isMaxLength(40),

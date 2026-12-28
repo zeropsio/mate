@@ -297,6 +297,7 @@ export function ComposerCall(box: ComposerCallProps) {
               shape={here.place.shape}
               from={here.from}
               onMute={here.mute}
+              onShare={here.share}
               onEnd={here.end}
               pressOf={pressOf}
             />,

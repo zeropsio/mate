@@ -116,6 +116,8 @@ const ALLOWED_MODULES: ReadonlySet<string> = new Set([
   // Which organizations this browser opened last, by membership: what the person did here.
   "apps/web/src/zerops/organizationsOpened.ts",
   "apps/web/src/zerops/diagnostics.ts",
+  // The person turned on, by an address, a call that sees a window they share.
+  "apps/web/src/zerops/voice/call/callSight.ts",
 ]);
 
 const ledger = loadExceptionLedger(RULE_NAME, globalThis.process.env[LEDGER_DIRECTORY_ENV]);

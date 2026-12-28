@@ -6,7 +6,7 @@
  * What the person says is read here for three things only: that they speak, what they said after the
  * head was asked, which goes back to the head with an order made without it, and the end of the talk,
  * which goes back to OpenAI alone when a new session takes a dropped line over. It is never shown or
- * logged.
+ * logged. What was said while a window is shared is kept longer, for the line after a dropped one.
  */
 import { maskSecrets } from "@t3tools/shared/messagePreview";
 import { openAiRefusal } from "@t3tools/shared/openAiRefusal";
@@ -95,6 +95,39 @@ const TALKED = {
   en: (talk: string) => `How the call went until now, its end: ${talk}`,
 };
 const TALK_TOLD_CHARS = 1000;
+/** They share a window: told at once, or their first question about it is answered blind. */
+const SHARES = {
+  cs: "Teď ti sdílí okno a vidíš ho živě.",
+  en: "They are sharing a window with you now and you see it live.",
+};
+const SHARES_NO_MORE = {
+  cs: "Přestal sdílet okno. Nevidíš ho a poslední obraz už nemusí platit.",
+  en: "They have stopped sharing the window. You do not see it, and the last picture may be out of date.",
+};
+const ASK_TO_SEND = {
+  cs: 'Přestal sdílet okno. Chtěl-li při tom něco změnit a ještě to neodešlo, zeptej se jednou: "Mám to poslat?" Jinak nic neříkej.',
+  en: 'They have stopped sharing the window. If they wanted something changed meanwhile and it has not left yet, ask once: "Shall I send it?" Otherwise say nothing.',
+};
+/** Clicking elsewhere they do not see that the line fell, and what they said meanwhile is lost. */
+const HEARD_LAST = {
+  cs: "Spojení na chvíli vypadlo a co říkal mezitím, neslyšel jsi. Řekni to jednou krátkou větou i s poslední věcí, kterou od něj máš, a zeptej se, co říkal potom.",
+  en: "The connection was gone for a moment and you did not hear what they said meanwhile. Say so in one short sentence with the last thing you have from them, and ask what they said after it.",
+};
+/** What was said since Share, for the line after a dropped one: its voice and its head begin anew. */
+const WALKED = {
+  cs: (talk: string) =>
+    `Od chvíle, kdy začal sdílet okno, zaznělo tohle a nic z toho ještě neodešlo. Co z toho chtěl, předej s ostatním, až řekne, že je to všechno nebo ať to uděláš: ${talk}`,
+  en: (talk: string) =>
+    `Since they began to share a window this was said, and nothing of it has left yet. Hand over what they wanted of it with the rest, when they say that is all or to do it: ${talk}`,
+};
+/** OpenAI takes this much in one text, the words around it with it. */
+const WALK_PART_CHARS = 600;
+const WALK_KEPT = 60;
+const WALK_KEPT_CHARS = 3_500;
+/** Of a call's shared windows this many answers and hand-overs are counted one by one. */
+const SIGHTS_KEPT = 12;
+/** The Mate speaks this long after their last word, with nothing given to it to say: into their silence. */
+const INTO_SILENCE_MS = 8000;
 const ORDERS_TOLD = 4;
 const ORDER_TOLD_CHARS = 120;
 export const NOT_HANDED_OVER = {
@@ -154,6 +187,11 @@ interface HandOver {
   /** The work that ran then, and the question they had heard by their last words. */
   readonly runs: string | null;
   readonly heard: string | null;
+  /** A window was shared as it was asked. */
+  readonly saw: boolean;
+  /** For the call's numbers: the head's tokens in, and when it was through last. */
+  tokensIn: number;
+  throughAt: number | null;
 }
 
 /** An order that left, for the call's numbers. */
@@ -200,10 +238,26 @@ interface Order {
   readonly sure: boolean;
 }
 
+interface Turn {
+  readonly by: "person" | "mate";
+  readonly text: string;
+}
+
+interface WalkTurn extends Turn {
+  /** When its last word came. */
+  readonly at: number;
+}
+
 /** What a dropped line leaves to the session that takes the call over. */
 export interface CallLeft {
   /** The end of what was said, the newest last. */
-  readonly talk: ReadonlyArray<{ readonly by: "person" | "mate"; readonly text: string }>;
+  readonly talk: ReadonlyArray<Turn>;
+  /** What was said since a window was shared, until an order left; `null` where none was. */
+  readonly walk: {
+    readonly turns: ReadonlyArray<WalkTurn>;
+    /** It was still shared as the line fell. */
+    readonly shared: boolean;
+  } | null;
   readonly went: ReadonlyArray<Order>;
   /** The question the Mate had asked aloud. */
   readonly asked: string | null;
@@ -231,15 +285,21 @@ export interface CallChannel {
   readonly close: () => Promise<boolean>;
   /** What waits to be told, for the line after this one. */
   readonly untold: () => ReadonlyArray<ToldNews>;
+  /** They share a window, or share it no more. */
+  readonly shares: (on: boolean) => void;
   /** They asked to hang up: it only says goodbye. */
   readonly leaving: () => boolean;
   /** What another session needs to go on with this call. */
   readonly left: () => CallLeft;
   /** The call in numbers, so far. */
-  readonly counts: () => CallCounts;
+  readonly counts: () => Omit<CallCounts, "sight">;
+  /** What went on while a window was shared, in numbers. */
+  readonly sight: () => ChannelSight;
   /** What it costs, so far: each only grows. */
   readonly figures: () => CallFigures;
 }
+
+type ChannelSight = Omit<NonNullable<CallCounts["sight"]>, "taken" | "frames" | "width" | "height">;
 
 export function callChannel({
   on,
@@ -285,12 +345,19 @@ export function callChannel({
 
   // Both, as it was said.
   let talk = before?.talk ?? [];
-  const says = (by: "person" | "mate", text: string) => {
-    const last = talk.at(-1);
-    talk =
-      last?.by === by
-        ? [...talk.slice(0, -1), { by, text: (last.text + text).slice(-TALK_TOLD_CHARS) }]
-        : [...talk.slice(-19), { by, text }];
+  let walk = before?.walk?.turns ?? null;
+  const goesOn = <T extends Turn>(turns: ReadonlyArray<T>, turn: T, most: number, joins = true) => {
+    const last = turns.at(-1);
+    return joins && last?.by === turn.by
+      ? [...turns.slice(0, -1), { ...turn, text: (last.text + turn.text).slice(-most) }]
+      : [...turns, turn];
+  };
+  const says = (by: Turn["by"], text: string) => {
+    talk = goesOn(talk, { by, text }, TALK_TOLD_CHARS).slice(-20);
+    if (walk === null) return;
+    // Said after the head was asked, it stands by itself: an order may take only what came before.
+    const joins = (walk.at(-1)?.at ?? 0) > (latest?.at ?? -Infinity);
+    walk = goesOn(walk, { by, text, at: clock.now() }, WALK_KEPT_CHARS, joins).slice(-WALK_KEPT);
   };
 
   // The person.
@@ -339,6 +406,8 @@ export function callChannel({
   let sends = 0;
   /** The one on its way out. */
   let leavesNow: string | null = null;
+  /** When the head was asked for the order on its way. */
+  let leavesFrom = -Infinity;
   /** Left on the line before this one: none leaves again unless they ask for it on this one. */
   let arrived = before?.went ?? [];
   /** How far they had spoken by each Stop: an order made of those words does not leave after it. */
@@ -373,6 +442,17 @@ export function callChannel({
   let stepAt = -Infinity;
   let tellTimer: (() => void) | undefined;
   let toldAt = -Infinity;
+
+  // The window they share.
+  let sharing = false;
+  /** The line before this one fell while they shared: how it stands now is told in any case. */
+  let sharedBefore = before?.walk?.shared === true;
+  let sharedFrom = 0;
+  let sharedMs = 0;
+  let sharedTimes = 0;
+  let contextRatio = 0;
+  let intoSilence = 0;
+  let answersSeen: ReadonlyArray<{ readonly ms: number; readonly head: boolean }> = [];
 
   // The call in numbers, for HQ's log and its bill.
   const born = clock.now();
@@ -440,6 +520,9 @@ export function callChannel({
     came: "open",
     runs: hands.running(),
     heard: heardByThen,
+    saw: sharing,
+    tokensIn: 0,
+    throughAt: null,
   });
   const comes = (handOver: HandOver | null, came: Came) => {
     if (handOver !== null && CAME.indexOf(came) > CAME.indexOf(handOver.came)) handOver.came = came;
@@ -638,9 +721,18 @@ export function callChannel({
     headMoved(was);
   };
 
+  /** One text for the head: it stands in what it reads next. */
+  const headReads = (text: string) =>
+    send({
+      type: "response.item.create",
+      item: { type: "message", role: "user", content: [{ type: "input_text", text }] },
+    });
+
   /** An order was turned back and nothing more came of it: once they are silent the head decides. */
   const lookAgain = () => {
     netTimer?.();
+    // While they share a window, silence means that they click through it.
+    if (sharing) return;
     if (net !== "armed" || latest === null || over || closing !== null || leaving) return;
     const quiet = clock.now() - heardAt;
     if (thinks() || line !== null || audible || quiet < LET_LIE_MS) {
@@ -651,14 +743,7 @@ export function callChannel({
     counted.secondLooks += 1;
     latest.done = false;
     latest.heardTo = Math.max(latest.heardTo, lastWord());
-    send({
-      type: "response.item.create",
-      item: {
-        type: "message",
-        role: "user",
-        content: [{ type: "input_text", text: LOOK_AGAIN[czech ? "cs" : "en"] }],
-      },
-    });
+    headReads(LOOK_AGAIN[czech ? "cs" : "en"]);
     goOn(latest);
   };
 
@@ -800,6 +885,7 @@ export function callChannel({
               saidTo = lastWord();
               leftAt = clock.now();
               leavesNow = text;
+              leavesFrom = handOver.at;
             }
             return instead;
           }),
@@ -811,6 +897,10 @@ export function callChannel({
         comes(handOver, answer.sent === false ? "held" : "sent");
         if (answer.sent !== false) {
           uses(handOver, text);
+          const rest = walkedSince(handOver.at);
+          walk = sharing || rest.length > 0 ? rest : null;
+          if (rest.length === 0)
+            letBe(({ text: asks }) => asks === ASK_TO_SEND[czech ? "cs" : "en"]);
           arrived = arrived.filter((order) => !sameWords(order.text, text));
           went = [...went, { text, saidTo, sure: answer.sent === true }].slice(-ORDERS_KEPT);
           if (answer.sent === "unknown") {
@@ -960,6 +1050,11 @@ export function callChannel({
     if (delta === "") return;
     if (delta.trim() !== "") {
       const now = clock.now();
+      if (sharing && answeredAt === null && heardAt !== -Infinity)
+        answersSeen = [
+          ...answersSeen,
+          { ms: Math.round(now - heardAt), head: latest?.wordAt === heardAt },
+        ].slice(0, SIGHTS_KEPT);
       answeredAt ??= now;
       if (latest !== null) {
         latest.answeredAt ??= now;
@@ -968,6 +1063,8 @@ export function callChannel({
     }
     if (line === null) {
       if (delta.trim() === "") return;
+      const quietSince = Math.max(heardAt, toldAt, latest?.throughAt ?? 0);
+      if (sharing && clock.now() - quietSince > INTO_SILENCE_MS) intoSilence += 1;
       lines += 1;
       line = { id: `said-${lines}`, text: "" };
       says("mate", " ");
@@ -979,6 +1076,57 @@ export function callChannel({
     says("mate", glued ? ` ${delta}` : delta);
     on({ kind: "mate-says", id: line.id, words: line.text.trim().split(/\s+/u) });
     mateGoesOn();
+  };
+
+  /** What they said since the head was asked is in no order yet. */
+  const walkedSince = (asked: number) => walk?.filter(({ at }) => at > asked) ?? [];
+
+  const sharedNow = () => sharedMs + (sharing ? (goneAt ?? clock.now()) - sharedFrom : 0);
+
+  /** Told to both the voice and the head, at once. */
+  const tellsShares = () => {
+    const text = (sharing ? SHARES : SHARES_NO_MORE)[czech ? "cs" : "en"];
+    give("know", sharing ? "shares" : "shares-no-more", { text });
+    headReads(`[${text}]`);
+  };
+
+  const hasRemarks = () => walk?.some(({ by }) => by === "person") === true;
+
+  const shares = (to: boolean) => {
+    if (connectedMs === null || over || closing !== null) return;
+    if (to === sharing && !sharedBefore) return;
+    const isBack = to && sharedBefore;
+    sharedBefore = false;
+    if (to) {
+      sharedFrom = clock.now();
+      sharedTimes += 1;
+      walk ??= [];
+    } else sharedMs = sharedNow();
+    sharing = to;
+    tellsShares();
+    if (isBack && hasRemarks()) {
+      news.push({ kind: "say", text: HEARD_LAST[czech ? "cs" : "en"], at: clock.now() });
+      return flush();
+    }
+    if (sharing) return letBe(({ text }) => text === ASK_TO_SEND[czech ? "cs" : "en"]);
+    if (!hasRemarks()) {
+      walk = null;
+      return lookAgain();
+    }
+    // It asks, so the head is not asked to look again beside it.
+    news.push({ kind: "say", text: ASK_TO_SEND[czech ? "cs" : "en"], at: clock.now() });
+    flush();
+  };
+
+  const talkOf = (turns: ReadonlyArray<Turn>, most: number) => {
+    const names = czech ? { person: "on", mate: "ty" } : { person: "they", mate: "you" };
+    return (
+      turns
+        // Masked before it is cut: past the cut a secret stands without the word that gives it away.
+        .map(({ by, text }) => `${names[by]}: ${maskSecrets(text).replace(/\s+/gu, " ").trim()}`)
+        .join(" / ")
+        .slice(-most)
+    );
   };
 
   /** Known, never said: the call goes on where it was. */
@@ -1002,15 +1150,17 @@ export function callChannel({
         quoteEnd: true,
       },
     ];
-    const names = czech ? { person: "on", mate: "ty" } : { person: "they", mate: "you" };
-    const last = said
-      // Masked before it is cut: past the cut a secret stands without the word that gives it away.
-      .map(({ by, text }) => `${names[by]}: ${maskSecrets(text).replace(/\s+/gu, " ").trim()}`)
-      .join(" / ")
-      .slice(-TALK_TOLD_CHARS);
+    const walked = walk === null ? "" : talkOf(walk, WALK_KEPT_CHARS);
+    const last = walked === "" ? talkOf(said, TALK_TOLD_CHARS) : "";
     if (last !== "")
       told.push({ kind: "know", text: TALKED[words](last), quote: last, quoteEnd: true });
     for (const item of told) give("know", "taken-over", item, item);
+    if (walked === "") return;
+    for (let from = 0; from < walked.length; from += WALK_PART_CHARS)
+      give("know", "walked", {
+        text: WALKED[words](walked.slice(from, from + WALK_PART_CHARS)),
+      });
+    headReads(`[${WALKED[words](walked)}]`);
   };
 
   const hear = (event: Json) => {
@@ -1062,6 +1212,10 @@ export function callChannel({
         ) {
           const usage = jsonOf(jsonOf(inner.response).usage);
           counted.tokensIn += numberOf(usage.input_tokens) ?? 0;
+          if (handOver !== null) {
+            handOver.tokensIn += numberOf(usage.input_tokens) ?? 0;
+            handOver.throughAt = clock.now();
+          }
           counted.tokensCached += numberOf(jsonOf(usage.input_tokens_details).cached_tokens) ?? 0;
           tokensWritten += numberOf(jsonOf(usage.input_tokens_details).cache_write_tokens) ?? 0;
           counted.tokensOut += numberOf(usage.output_tokens) ?? 0;
@@ -1104,6 +1258,10 @@ export function callChannel({
         return;
       case "session.usage.updated":
         seconds = numberOf(jsonOf(event.usage).seconds) ?? seconds;
+        contextRatio = Math.max(
+          contextRatio,
+          numberOf(jsonOf(event.context_window).usage_ratio) ?? 0,
+        );
         return;
       case "session.closed":
         seconds = numberOf(jsonOf(event.usage).seconds) ?? seconds;
@@ -1207,8 +1365,16 @@ export function callChannel({
       ...(step === null ? [] : [step]),
     ],
     leaving: () => leaving,
+    shares,
     left: () => ({
       talk,
+      walk:
+        walk === null
+          ? null
+          : {
+              turns: leavesNow === null ? walk : walkedSince(leavesFrom),
+              shared: sharing || sharedBefore,
+            },
       went: [
         ...arrived,
         ...went.map(({ text, sure }) => ({ text, sure })),
@@ -1226,6 +1392,20 @@ export function callChannel({
       tokensCached: counted.tokensCached,
       tokensWritten,
       tokensOut: counted.tokensOut,
+    }),
+    sight: () => ({
+      shares: sharedTimes,
+      seconds: secondsOf(sharedNow()),
+      contextPercent: Math.round(contextRatio * 100),
+      intoSilence,
+      answers: answersSeen,
+      heads: [...handOvers.values()]
+        .slice(-SIGHTS_KEPT)
+        .map(({ saw, at, throughAt, tokensIn }) => ({
+          saw,
+          ms: throughAt === null ? null : Math.round(throughAt - at),
+          tokensIn,
+        })),
     }),
     counts: () => ({
       ...counted,

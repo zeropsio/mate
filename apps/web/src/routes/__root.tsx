@@ -52,6 +52,7 @@ import { ZeropsNewProjectCleanup } from "../components/zerops/ZeropsNewProjectHo
 import { ChiefSetupHost } from "../components/zerops/chief/ChiefSetupHost";
 import { Button } from "../components/ui/button";
 import { Failure } from "../components/ui/failure";
+import { CallSightNotice } from "../zerops/voice/call/CallSightNotice";
 import { AnchoredToastProvider, ToastProvider } from "../components/ui/toast";
 import { resolveAndPersistPreferredEditor } from "../editorPreferences";
 import { applyAppearanceFontVariables } from "~/appearanceFonts";
@@ -437,6 +438,7 @@ function SignedInRootRouteView() {
         <ThreadNotificationCoordinator />
         <ConfirmDialogHost />
         <DoomHost />
+        <CallSightNotice />
         <HostedStaticEnvironmentBootstrap />
         {primaryEnvironmentAuthenticated ? <EventRouter /> : null}
         {primaryEnvironmentAuthenticated ? <ProviderUpdatePrimaryNotification /> : null}

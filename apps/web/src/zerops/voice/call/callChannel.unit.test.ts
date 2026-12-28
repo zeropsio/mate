@@ -855,7 +855,7 @@ describe("a call's line", () => {
   it("VCH-LEFTBEFORE: An order that left on the dropped line does not leave again by itself, however often it is asked for", async () => {
     const line = onTheLine(
       {},
-      { talk: [], went: [{ text: "Zmenši nadpis.", sure: true }], asked: null },
+      { talk: [], went: [{ text: "Zmenši nadpis.", sure: true }], walk: null, asked: null },
     );
     line.thinks();
     line.calls("send", { text: "zmenši nadpis" }, "a");
@@ -871,7 +871,7 @@ describe("a call's line", () => {
   it("VCH-ASKEDANEW: Asked for once more after they spoke on the new line, the head is told that it left before, and what it sends then goes, once", async () => {
     const line = onTheLine(
       {},
-      { talk: [], went: [{ text: "Nasaď to.", sure: true }], asked: null },
+      { talk: [], went: [{ text: "Nasaď to.", sure: true }], walk: null, asked: null },
     );
     line.says({ type: "session.started" });
     line.you("nasaď to znovu");
@@ -894,7 +894,7 @@ describe("a call's line", () => {
 
   // witness: apps/web/src/zerops/voice/call/callChannel.ts | if (connectedMs === null) return; → if (false) return;
   it("VCH-NOTBEFORE: What happens before the session has begun is told after its beginning", async () => {
-    const line = onTheLine({}, { talk: [], went: [], asked: null });
+    const line = onTheLine({}, { talk: [], went: [], walk: null, asked: null });
     line.channel.tell({ kind: "say", text: "Hotovo." });
     await line.pass(5000);
     expect(line.posted).toEqual([]);
@@ -1155,5 +1155,171 @@ describe("a call's line", () => {
     await line.pass(1200);
     await line.pass(6000);
     expect(line.channel.counts()).toMatchObject({ silentSeconds: 36, longestSilentSeconds: 20 });
+  });
+
+  // witness: apps/web/src/zerops/voice/call/callChannel.ts | if (sharing) return; → if (false) return;
+  it("VCH-CLICKS: While a window is shared the head is not asked to look again in their silence; without one it is", async () => {
+    const looksIn = async (shared: boolean) => {
+      const line = onTheLine();
+      await line.begins();
+      if (shared) line.channel.shares(true);
+      line.you("tohle zmenši");
+      line.thinks();
+      line.you(" a tady");
+      line.calls("send", { text: "Zmenši to." }, "a");
+      await line.pass(1300);
+      line.through();
+      line.through();
+      const before = line.looks();
+      await line.pass(60_000);
+      return line.looks() - before;
+    };
+    expect(await looksIn(false)).toBe(1);
+    expect(await looksIn(true)).toBe(0);
+  });
+
+  // witness: apps/web/src/zerops/voice/call/callChannel.ts | return lookAgain(); → return;
+  it("VCH-BEFORESHARE: An order turned back just before Share is looked at again once nothing is shared", async () => {
+    const line = onTheLine();
+    await line.begins();
+    line.you("smaž ten nadpis");
+    line.thinks();
+    line.you(" a ještě");
+    line.calls("send", { text: "Smaž nadpis." }, "a");
+    await line.pass(1300);
+    line.through();
+    line.through();
+    line.channel.shares(true);
+    await line.pass(10_000);
+    const before = line.looks();
+    line.channel.shares(false);
+    await line.pass(10_000);
+    // That it is shared no more, and the look.
+    expect(line.looks() - before).toBe(2);
+  });
+
+  // witness: apps/web/src/zerops/voice/call/callChannel.ts | if (rest.length === 0) → if (false)
+  it("VCH-SENTMEANWHILE: The question whether to send is dropped once the order has left", async () => {
+    const line = onTheLine();
+    await line.begins();
+    line.channel.shares(true);
+    line.you("zmenši fotku, to je všechno");
+    line.thinks();
+    line.channel.shares(false);
+    line.calls("send", { text: "Zmenši fotku." }, "a");
+    await line.pass(1300);
+    line.through();
+    line.through();
+    await line.pass(20_000);
+    expect(line.orders).toEqual(["Zmenši fotku."]);
+    expect(line.told().filter((text) => String(text).includes("Mám to poslat?"))).toEqual([]);
+  });
+
+  // witness: apps/web/src/zerops/voice/call/callChannel.ts | walk?.some(({ by }) => by === "person") === true → false
+  it("VCH-ASKSONCE: Both learn at once that a window is shared and that it is no more; then the voice asks once whether to send, and only where something was said", async () => {
+    const line = onTheLine();
+    await line.begins();
+    line.channel.shares(true);
+    line.channel.shares(true);
+    expect(known(line)).toEqual([expect.stringContaining("Teď ti sdílí okno")]);
+    expect(line.looks()).toBe(1);
+    line.channel.shares(false);
+    await line.pass(5000);
+    expect(line.told()).toEqual([]);
+    line.channel.shares(true);
+    line.you("tohle zmenši");
+    line.channel.shares(false);
+    line.channel.shares(false);
+    await line.pass(60_000);
+    expect(line.told()).toEqual([expect.stringContaining("Mám to poslat?")]);
+  });
+
+  // witness: apps/web/src/zerops/voice/call/callChannel.ts | before?.walk?.turns ?? null → null
+  it("VCH-WALKED: What was said while a window was shared stands on the next line, for the voice and for the head, until an order leaves", async () => {
+    const line = onTheLine();
+    await line.begins();
+    line.you("to neplatí");
+    line.channel.shares(true);
+    line.you("v galerii zmenši fotku");
+    line.mate("Galerie, fotka.");
+    line.you(` a v patičce ${"smaž rok ".repeat(200)}konec`);
+    const next = onTheLine({}, line.channel.left());
+    next.says({ type: "session.started" });
+    next.channel.shares(true);
+    await next.pass(5000);
+    expect(next.told()).toEqual([expect.stringContaining("co říkal potom")]);
+    const voice = known(next);
+    const words = voice.join("\n");
+    expect(words).toContain("v galerii zmenši fotku");
+    expect(words).toContain("konec");
+    expect(voice.at(-1)).toContain("Teď ti sdílí okno");
+    const head = JSON.stringify(next.posted.filter(({ type }) => type === "response.item.create"));
+    expect(head).toContain("v galerii zmenši fotku");
+    next.thinks();
+    next.calls("send", { text: "V galerii zmenši fotku." }, "a");
+    await next.pass(3000);
+    expect(next.orders).toHaveLength(1);
+    expect(next.channel.left().walk).toEqual({ turns: [], shared: true });
+  });
+
+  // witness: apps/web/src/zerops/voice/call/callChannel.ts | leavesNow === null ? walk : walkedSince(leavesFrom) → walk
+  it("VCH-WALKLEAVES: Remarks in an order on its way as the line falls are not told as unsent; what was said after it is", async () => {
+    const line = onTheLine({
+      send: (_text, _callId, heldBack) => {
+        heldBack();
+        return new Promise(() => undefined);
+      },
+    });
+    await line.begins();
+    line.channel.shares(true);
+    line.you("zmenši fotku");
+    line.thinks();
+    line.calls("send", { text: "Zmenši fotku." }, "a");
+    await line.pass(1300);
+    line.you("a ještě patičku");
+    const { walk } = line.channel.left();
+    expect(walk?.turns.map(({ text }) => text)).toEqual(["a ještě patičku"]);
+  });
+
+  // witness: apps/web/src/zerops/voice/call/callChannel.ts | if (to === sharing && !sharedBefore) return; → if (to === sharing) return;
+  it("VCH-STOPPEDINGAP: A window let go while no line stood is told on the next one, which asks whether to send", async () => {
+    const line = onTheLine();
+    await line.begins();
+    line.channel.shares(true);
+    line.you("tohle zmenši");
+    const next = onTheLine({}, line.channel.left());
+    next.says({ type: "session.started" });
+    next.channel.shares(false);
+    await next.pass(5000);
+    expect(known(next).join("\n")).toContain("Přestal sdílet okno");
+    expect(next.told()).toEqual([expect.stringContaining("Mám to poslat?")]);
+  });
+
+  // witness: apps/web/src/zerops/voice/call/callChannel.ts | if (connectedMs === null || over → if (over
+  it("VCH-SIGHTCOUNTS: The shared time, the voice's answers and the fullest memory are counted, and nothing of it is a word", async () => {
+    const line = onTheLine();
+    line.channel.shares(true);
+    expect(line.posted).toEqual([]);
+    await line.begins();
+    line.channel.shares(true);
+    line.you("co tu vidíš?");
+    await line.pass(700);
+    line.mate("Galerii.");
+    line.says({
+      type: "session.usage.updated",
+      usage: { seconds: 5 },
+      context_window: { usage_ratio: 0.42 },
+    });
+    await line.pass(20_000);
+    line.mate("Ještě něco?");
+    line.channel.shares(false);
+    expect(line.channel.sight()).toEqual({
+      shares: 1,
+      seconds: 21,
+      contextPercent: 42,
+      intoSilence: 1,
+      answers: [{ ms: 700, head: false }],
+      heads: [],
+    });
   });
 });

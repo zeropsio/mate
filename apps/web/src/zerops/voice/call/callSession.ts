@@ -18,6 +18,7 @@ import {
   NEW_CALL,
 } from "./call.logic";
 import type { CallEnding, CallEngine, CallEvent, CallNews, ConnectCall } from "./callEngine";
+import { BROWSER_CLOCK, type CallClock } from "./callClock";
 import { type CallLevels, SILENCE } from "./callFigure";
 import { callHands } from "./callHands";
 import { type CallScreen, newsOf, NOTHING_TOLD, screenNews, standsNews } from "./callNews";
@@ -31,6 +32,8 @@ const RESTS_MS = 20_000;
 const QUIET_END_MS = 300_000;
 /** While the Mate works its person stays on the line for the end of it. */
 const QUIET_WORK_END_MS = 1_800_000;
+/** A window shared and forgotten: without a word of theirs for this long it is let go. */
+const SHARED_QUIET_MS = 300_000;
 const MOMENT_MS = { cut: 350, done: 1000 } as const;
 /** The marks go home and the face sinks before the lane closes. */
 const LEAVES_MS = 350;
@@ -63,6 +66,8 @@ export interface CallSession extends CallStart {
   readonly mute: (muted: boolean) => void;
   readonly end: () => void;
   readonly letSpeak: () => void;
+  /** In a press: a window is shown to the Mate, or no more. */
+  readonly share: (on: boolean) => void;
   readonly work: (work: CallWork) => void;
   /** The conversation as the page has it now: what is new in it is told. */
   readonly sees: (work: WorkNow) => void;
@@ -91,13 +96,14 @@ const LOST_FIRST: ReadonlySet<CallEnding> = new Set([
   "longest",
 ]);
 
-type Timer = "slow" | "said" | "rests" | "quiet" | "moment" | "leaves";
+type Timer = "shared" | "slow" | "said" | "rests" | "quiet" | "moment" | "leaves";
 
 /** Calls a Mate; a call already on ends first: a person has one voice. */
-export function startCall(start: CallStart): void {
+export function startCall(start: CallStart, clock: CallClock = BROWSER_CLOCK): void {
   const before = useCallStore.getState().session;
   before?.end();
-  const timers = new Map<Timer, ReturnType<typeof setTimeout>>();
+  /** Each takes its timer back. */
+  const timers = new Map<Timer, () => void>();
   const listeners = new Set<() => void>();
   let engine: CallEngine | null = null;
   let stand: CallStand = start;
@@ -112,12 +118,12 @@ export function startCall(start: CallStart): void {
   const wentAway = attend();
 
   const clear = (name: Timer) => {
-    clearTimeout(timers.get(name));
+    timers.get(name)?.();
     timers.delete(name);
   };
   const later = (name: Timer, ms: number, then: () => void) => {
     clear(name);
-    timers.set(name, setTimeout(then, ms));
+    timers.set(name, clock.after(ms, then));
   };
   const now = () => session.call;
   const apply = (change: CallEvent | CallLapse | CallAct) => {
@@ -172,6 +178,9 @@ export function startCall(start: CallStart): void {
     if (event.kind === "ended") return over(event.why);
     apply(event);
     stir();
+    if (now().sight !== "on") clear("shared");
+    else if (event.kind === "sight" || event.kind === "you-speak")
+      later("shared", SHARED_QUIET_MS, () => engine?.share(false));
     switch (event.kind) {
       case "connected":
         clear("slow");
@@ -204,7 +213,8 @@ export function startCall(start: CallStart): void {
   const standsNow = () => {
     if (openedWith !== null || seen === null) return;
     openedWith = seen;
-    for (const news of standsNews(seen, { czech: start.czech, at: Date.now() })) engine?.tell(news);
+    for (const news of standsNews(seen, { czech: start.czech, at: clock.now() }))
+      engine?.tell(news);
   };
 
   let session: CallSession = {
@@ -224,6 +234,7 @@ export function startCall(start: CallStart): void {
       engine?.letSpeak();
       apply({ kind: "sound-out" });
     },
+    share: (on) => engine?.share(on),
     work: (work) => {
       if (work === now().work || now().link === "ended") return;
       apply({ kind: "work", work });
@@ -239,7 +250,7 @@ export function startCall(start: CallStart): void {
         if (now().link === "live") standsNow();
         return;
       }
-      const after = newsOf(before, work, told, { czech: start.czech, at: Date.now() });
+      const after = newsOf(before, work, told, { czech: start.czech, at: clock.now() });
       told = after.told;
       for (const news of after.news) engine?.tell(news);
     },

@@ -64,6 +64,8 @@ const PASSES: ReadonlySet<CallEnding> = new Set(["unreachable", "openai-busy", "
 /** Whether a dropped call is called again after this refusal: it may pass by the next try. */
 export const mayPass = (why: CallEnding): boolean => PASSES.has(why);
 
+export type CallSight = "none" | "ready" | "on" | "refused";
+
 export type CallEvent =
   | { readonly kind: "connected" }
   /** The line dropped and is called again by itself; `connected` when it is back. */
@@ -77,6 +79,11 @@ export type CallEvent =
   | { readonly kind: "you-spoke" }
   /** The Mate thinks over what you said, or is through with it. */
   | { readonly kind: "thinks"; readonly on: boolean }
+  /**
+   * Whether the Mate can be shown a window: `ready` for a press, `on` while one is shared,
+   * `refused` where the computer keeps its screen from the browser. Without the try none comes.
+   */
+  | { readonly kind: "sight"; readonly now: CallSight }
   /** One thing the Mate says: all its words so far. */
   | { readonly kind: "mate-says"; readonly id: string; readonly words: ReadonlyArray<string> }
   /** `cut`: you talked over it. */
@@ -209,6 +216,8 @@ export interface CallEngine {
   /** Called in a press: the browser lets the sound out. */
   readonly letSpeak: () => void;
   readonly tell: (news: CallNews) => void;
+  /** Called in a press: the browser asks which window, or the shared one is let go. */
+  readonly share: (on: boolean) => void;
   /** What is under way finishes in silence; resolves to whether an order of theirs was lost. */
   readonly end: (why: CallEnding) => Promise<boolean>;
 }

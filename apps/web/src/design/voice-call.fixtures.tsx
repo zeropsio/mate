@@ -83,6 +83,17 @@ export const voiceCallScenes = {
     },
   },
   muted: { call: { ...LIVE, muted: true, mutedTalk: true } },
+  "can-share": { call: { ...LIVE, sight: "ready" } },
+  shares: {
+    call: {
+      ...LIVE,
+      sight: "on",
+      turn: "mate",
+      said: said("Galerie, ta druhá fotka. Až to budeš mít všechno, řekni a pošlu to."),
+    },
+    voices: MATE_VOICE,
+  },
+  "share-refused": { call: { ...LIVE, sight: "refused" } },
   resting: { call: { ...LIVE, resting: true } },
   dropped: { call: { ...LIVE, link: "dropped" } },
   "no-sound": { call: { ...LIVE, soundHeld: true } },

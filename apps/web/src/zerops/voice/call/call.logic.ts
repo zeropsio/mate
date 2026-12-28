@@ -5,7 +5,7 @@
 import type { VoiceLimit } from "@t3tools/contracts";
 
 import { voiceSpentWords, type VoiceWords } from "../voice.logic";
-import type { CallEnding, CallEvent } from "./callEngine";
+import type { CallEnding, CallEvent, CallSight } from "./callEngine";
 import type { CallPose } from "./callFigure";
 
 /** The message agreed on the call. */
@@ -42,6 +42,7 @@ export interface Call {
   /** You talk while you are muted. */
   readonly mutedTalk: boolean;
   readonly soundHeld: boolean;
+  readonly sight: CallSight;
   readonly turn: "you" | "mate" | null;
   /** The Mate thinks over what was said. */
   readonly thinking: boolean;
@@ -62,6 +63,7 @@ export const NEW_CALL: Call = {
   muted: false,
   mutedTalk: false,
   soundHeld: false,
+  sight: "none",
   turn: null,
   thinking: false,
   said: null,
@@ -121,6 +123,8 @@ function afterEvent(call: Call, event: CallEvent): Call {
         said: call.said === null ? null : { ...call.said, cut: event.cut },
         moment: event.cut ? "cut" : call.moment,
       };
+    case "sight":
+      return { ...call, sight: event.now };
     case "sound":
       return call;
   }
@@ -312,6 +316,8 @@ export function voiceCallLine(
   if (call.mutedTalk) return line("You’re muted.");
   if (call.turn !== "mate" && call.message?.phase === "waits" && call.message.why !== undefined)
     return line(call.message.why);
+  if (call.turn !== "mate" && call.sight === "refused")
+    return line("Allow screen recording for your browser in your computer’s settings.");
   if (call.said !== null) return { kind: "words", said: call.said };
   return call.greeted ? null : line(`${mateName} is listening. Say what you want done.`);
 }

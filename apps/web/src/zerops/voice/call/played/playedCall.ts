@@ -148,6 +148,7 @@ export const playedCall =
       },
       mute: () => undefined,
       letSpeak: () => undefined,
+      share: () => undefined,
       tell: (news) => {
         if (news.kind === "say") later(1100, () => say("mate_done", () => undefined));
       },
