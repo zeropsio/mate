@@ -2588,6 +2588,8 @@ function foldPage(
     return false;
   };
   const deleter = new Map<Id, Placed>();
+  // The standing undos by the step each names, the last in the order kept: made at the first ask.
+  let undosOf: Map<string, Stamp> | undefined;
   /**
    * Who took away what an op needed: its deleter, or the standing undo of the step that made it,
    * that step among these or saved already. Another's change keeps a thing its maker took back
@@ -2596,13 +2598,12 @@ function foldPage(
   const undoOfMaking = (missing: Id): Stamp | undefined => {
     const made = /^s:(.+):(\d+):\d+$/u.exec(missing);
     if (made === null) return undefined;
-    return placed.findLast(
-      (one) =>
-        one.stands === true &&
-        one.op.op === "undo" &&
-        one.op.of.seat === made[1] &&
-        one.op.of.clock === Number(made[2]),
-    )?.stamp;
+    if (undosOf === undefined) {
+      undosOf = new Map();
+      for (const one of placed)
+        if (one.stands === true && one.op.op === "undo") undosOf.set(stepKey(one.op.of), one.stamp);
+    }
+    return undosOf.get(stepKey({ seat: made[1]!, clock: Number(made[2]) }));
   };
   const takerOf = (missing: Id): Stamp | undefined =>
     deleter.get(missing)?.stamp ?? undoOfMaking(missing);
