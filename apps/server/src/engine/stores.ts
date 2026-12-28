@@ -18,6 +18,7 @@ import * as Requests from "./store/Requests.ts";
 import * as Runs from "./store/Runs.ts";
 import * as SentRuns from "./store/SentRuns.ts";
 import * as Wakes from "./store/Wakes.ts";
+import * as WindowItems from "./store/WindowItems.ts";
 import { runEngineMigrations } from "./store/migrations.ts";
 
 /** Over a file whose engine tables stand. */
@@ -32,6 +33,7 @@ export const onMigrated = Layer.mergeAll(EngineStore.layer, EffectOutbox.layer).
       Runs.layer,
       SentRuns.layer,
       Wakes.layer,
+      WindowItems.layer,
       Transaction.layer,
     ),
   ),

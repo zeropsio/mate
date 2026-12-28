@@ -48,6 +48,7 @@ const sentRunCode = [
   "apps/server/src/engine/store/Requests.ts",
   "apps/server/src/engine/store/Runs.ts",
   "apps/server/src/engine/store/SentRuns.ts",
+  "apps/server/src/engine/store/WindowItems.ts",
   "apps/server/src/engine/store/runTally.ts",
   "apps/server/src/engine/wire/budget.ts",
   "apps/server/src/engine/wire/records.ts",

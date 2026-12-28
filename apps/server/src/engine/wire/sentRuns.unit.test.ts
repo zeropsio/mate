@@ -215,7 +215,7 @@ it.effect(
     }),
 );
 
-// witness: apps/server/src/engine/wire/records.ts | AND said.opened_seq > asked.opened_seq → AND said.opened_seq < asked.opened_seq
+// witness: apps/server/src/engine/store/WindowItems.ts | AND said.opened_seq > asked.opened_seq → AND said.opened_seq < asked.opened_seq
 it.effect(
   "EW-ANSWERED: An opening sends, of a finished run, the Mate's words that answered each message sent into it, and none of its other words but its last; breaks: a question asked while the Mate worked stands without its answer once the page is loaded again",
   () =>

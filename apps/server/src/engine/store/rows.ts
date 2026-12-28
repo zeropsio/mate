@@ -18,6 +18,7 @@ import { Requests } from "./Requests.ts";
 import { Runs } from "./Runs.ts";
 import { SentRuns } from "./SentRuns.ts";
 import { Wakes } from "./Wakes.ts";
+import { WindowItems } from "./WindowItems.ts";
 
 const services = [
   ConversationRows,
@@ -30,6 +31,7 @@ const services = [
   SentRuns,
   SqlClient.SqlClient,
   Wakes,
+  WindowItems,
 ] as const;
 
 export type EngineRows = (typeof services)[number]["Identifier"];
