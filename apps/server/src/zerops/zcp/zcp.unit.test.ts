@@ -10,6 +10,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
+import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { Command } from "effect/cli";
@@ -521,6 +522,52 @@ it.effect(
       );
       expect(old.calls.some((args) => args[0] === "lease")).toBe(false);
     }),
+);
+
+// witness: apps/server/src/zerops/ZeropsCli.ts | if (read !== undefined) yield* leaseAnswered; → if (read !== undefined) yield* noteLeaseAnswer;
+it.effect(
+  "ZC-ROOM: An acquire zcp refuses for a full pool reads as full, another refusal does not, and only a release says a copy may be free, never an acquire; breaks: a crew waiting for a copy asks again on its own refusal, for ever",
+  () =>
+    Effect.gen(function* () {
+      // zcp refuses every acquire with `code` (exit 3) and releases what it is asked to.
+      const refusing = (code: string) =>
+        ZeropsCli.make({ command: "zcp", baseArgs: [], cwd: "/var/www" }).pipe(
+          Effect.provide(
+            Layer.succeed(ProcessRunner.ProcessRunner, {
+              run: (input) =>
+                Effect.succeed(
+                  input.args[0] === "version"
+                    ? ranOut({ stdout: "zcp v9.429.0 (0869cf51a, 2026-12-13)\n" })
+                    : input.args[1] === "acquire"
+                      ? ranOut({
+                          stdout: JSON.stringify({
+                            refused: { code, message: "All 3 copies are taken.", suggestion: "" },
+                          }),
+                          code: 3,
+                        })
+                      : ranOut({ stdout: '{"released":[]}' }),
+                ),
+            }),
+          ),
+        );
+      const seat = { pool: "apppool", branch: "crewtree/crew2-bo" };
+      const other = yield* (yield* refusing("API_ERROR")).leaseAcquire(seat);
+      const cli = yield* refusing("LEASE_POOL_FULL");
+      const signals = yield* Ref.make(0);
+      yield* cli.roomMayBeMade.pipe(
+        Stream.runForEach(() => Ref.update(signals, (n) => n + 1)),
+        Effect.forkScoped,
+      );
+      yield* Effect.yieldNow;
+      const full = yield* cli.leaseAcquire(seat);
+      yield* cli.leaseReleaseHeld(seat);
+      yield* Effect.yieldNow;
+      expect([other, full, yield* Ref.get(signals)]).toEqual([
+        { outcome: "refused", detail: "All 3 copies are taken." },
+        { outcome: "refused", detail: "All 3 copies are taken.", full: true },
+        1,
+      ]);
+    }).pipe(Effect.scoped),
 );
 
 // witness: apps/server/src/zerops/ZeropsCli.ts | leased ? ableToReadLeaseHolds : ableToReadServiceHolds → ableToReadLeaseHolds

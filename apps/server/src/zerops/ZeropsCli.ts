@@ -90,6 +90,8 @@ const NODE_HEAP_TIMEOUT = Duration.seconds(6);
 const NODE_HEAP_MAX_OUTPUT_BYTES = 8 * 1024;
 /** zcp reserved or released nothing. */
 const LEASE_REFUSED_EXIT = 3;
+/** An acquire's refusal of a pool with no free copy (DP-39). */
+const LEASE_POOL_FULL = "LEASE_POOL_FULL";
 
 /** `zcp version` prints one line and reads nothing. */
 const VERSION_TIMEOUT = Duration.seconds(15);
@@ -313,7 +315,9 @@ type LeaseAcquireResult =
       /** The container's private hostname, `node-id-<n>.runtime.<pool>.zerops`. */
       readonly container: string;
     }
-  | { readonly outcome: "refused" | "failed"; readonly detail: string };
+  /** `full`: the pool has no free copy (zcp's `LEASE_POOL_FULL`); an older zcp never says it. */
+  | { readonly outcome: "refused"; readonly detail: string; readonly full?: true }
+  | { readonly outcome: "failed"; readonly detail: string };
 
 /** zcp's answer: the last line of its stdout that reads as one, past any notice printed before. */
 const lastAnswer = <A>(stdout: string, decode: (line: string) => Option.Option<A>) => {
@@ -425,7 +429,16 @@ export class ZeropsCli extends Context.Service<
     readonly nodeHeap: (host: string) => Effect.Effect<ServiceNodeHeap | null>;
     /** A lease answer consumed here or by the provider tool result reader. */
     readonly leaseAnswers: Stream.Stream<void>;
+    /**
+     * A lease answer read outside this service: the agent's own `zerops_lease` call or a lease list
+     * that moved. Like a release here, it may leave a pool a free copy (`roomMayBeMade`).
+     */
     readonly noteLeaseAnswer: Effect.Effect<void>;
+    /**
+     * A pool may have a free copy: a release answered, or `noteLeaseAnswer`. Never an acquire, so a
+     * writer that asks again on it and is refused asks no more until a copy is given back.
+     */
+    readonly roomMayBeMade: Stream.Stream<void>;
     /** DP-39: acquire or reuse the pool's default repository on this branch without a session. */
     readonly leaseAcquire: (input: {
       readonly pool: string;
@@ -838,7 +851,11 @@ export const make = (options: ZeropsCliOptions) =>
       });
 
     const leaseAnswers = yield* PubSub.unbounded<void>();
-    const noteLeaseAnswer = PubSub.publish(leaseAnswers, undefined).pipe(Effect.asVoid);
+    const room = yield* PubSub.unbounded<void>();
+    const leaseAnswered = PubSub.publish(leaseAnswers, undefined).pipe(Effect.asVoid);
+    const noteLeaseAnswer = Effect.andThen(leaseAnswered, PubSub.publish(room, undefined)).pipe(
+      Effect.asVoid,
+    );
     const leaseAcquire: ZeropsCli["Service"]["leaseAcquire"] = ({ pool, branch }) =>
       Effect.gen(function* (): Effect.fn.Return<LeaseAcquireResult> {
         const acquiring = yield* Effect.result(ableToAcquire);
@@ -862,7 +879,7 @@ export const make = (options: ZeropsCliOptions) =>
         if (result._tag === "Failure") return { outcome: "failed", detail: result.failure.message };
         const { stdout, code, stderr } = result.success;
         const read = Option.getOrUndefined(lastAnswer(stdout, decodeLeaseAcquireAnswer));
-        if (read !== undefined) yield* noteLeaseAnswer;
+        if (read !== undefined) yield* leaseAnswered;
         if (
           code === 0 &&
           read &&
@@ -882,6 +899,7 @@ export const make = (options: ZeropsCliOptions) =>
           return {
             outcome: "refused",
             detail: [read.refused.message, read.refused.suggestion].filter(Boolean).join(" "),
+            ...(read.refused.code === LEASE_POOL_FULL ? { full: true as const } : {}),
           };
         }
         return {
@@ -1250,6 +1268,7 @@ export const make = (options: ZeropsCliOptions) =>
       nodeHeap,
       leaseAnswers: Stream.fromPubSub(leaseAnswers),
       noteLeaseAnswer,
+      roomMayBeMade: Stream.fromPubSub(room),
       leaseAcquire,
       gitFetch,
       gitFetchBranches,
