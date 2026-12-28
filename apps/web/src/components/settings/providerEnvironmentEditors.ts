@@ -67,7 +67,7 @@ export function useEnvironmentEditor(key: string, stored: StoredEnvironment) {
     };
   }, [editor, key]);
   useEffect(() => editor.arrived(stored), [editor, stored]);
-  return { ...state, edit: editor.edit };
+  return { ...state, add: editor.add, edit: editor.edit, remove: editor.remove };
 }
 
 /** One coding agent's variables: the editor they are edited in, and its way to the Mate. */

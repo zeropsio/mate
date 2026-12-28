@@ -6,6 +6,8 @@ import { Input, type InputProps } from "./input";
 type DraftInputProps = Omit<InputProps, "value" | "onChange" | "defaultValue"> & {
   readonly value: string;
   readonly onCommit: (next: string) => void;
+  /** Enter commits the value also unchanged: it was refused, and may be sent again. */
+  readonly enterRepeats?: boolean;
 };
 
 /**
@@ -15,7 +17,7 @@ type DraftInputProps = Omit<InputProps, "value" | "onChange" | "defaultValue"> &
  * round-trip, which otherwise makes fields backed by a server-hydrated
  * value feel laggy.
  */
-export function DraftInput({ value, onCommit, ...rest }: DraftInputProps) {
-  const bag = useCommitOnBlur(value, onCommit);
+export function DraftInput({ value, onCommit, enterRepeats, ...rest }: DraftInputProps) {
+  const bag = useCommitOnBlur(value, onCommit, enterRepeats);
   return <Input {...rest} {...bag} />;
 }

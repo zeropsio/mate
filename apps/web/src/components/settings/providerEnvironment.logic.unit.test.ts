@@ -1,9 +1,9 @@
 import { expect, it } from "vite-plus/test";
 
 import {
-  afterSave,
   editedRow,
   environmentToPublish,
+  rowsAfterSave,
   rowsAfterSettings,
 } from "./providerEnvironment.logic";
 
@@ -17,40 +17,31 @@ it("TI-ENV-CLEARED-ROW: A new environment variable row whose value was typed and
   ).toEqual([{ name: "API_BASE", value: "https://example.test", sensitive: false }]);
 });
 
-// witness: apps/web/src/components/settings/providerEnvironment.logic.ts | return losesHiddenValue ? { ...next, value: "", valueRedacted: false, valueAsked: true } : next; → return next;
-it("TI-ENV-RENAMED-SECRET: A stored secret renamed in the editor asks for its value again and saves nothing until it is typed, while a secret left as it is keeps its stored value; breaks: renaming a provider's API key saves it empty and its stored value is deleted", () => {
+// witness: apps/web/src/components/settings/providerEnvironment.logic.ts | row.valueRedacted !== true && row.secret === undefined && !asksValue(row), → row.valueRedacted !== true && !asksValue(row),
+it("TI-ENV-RENAMED-SECRET: A stored secret renamed or made plain in the editor asks for its value again, and none of its edits is saved with the plain variables; breaks: renaming a provider's API key saves it empty and its stored value is deleted", () => {
   const stored = { id: "a", name: "OPENAI_KEY", value: "", sensitive: true, valueRedacted: true };
   const renamed = editedRow(stored, { name: "OPENAI_API_KEY" });
-  expect(environmentToPublish([renamed])).toBeNull();
-  expect(environmentToPublish([editedRow(stored, { sensitive: false })])).toBeNull();
-  expect(environmentToPublish([editedRow(renamed, { value: "sk-new" })])).toEqual([
-    { name: "OPENAI_API_KEY", value: "sk-new", sensitive: true, valueRedacted: false },
-  ]);
-  expect(environmentToPublish([editedRow(stored, { name: "OPENAI_KEY" })])).toEqual([
-    { name: "OPENAI_KEY", value: "", sensitive: true, valueRedacted: true },
-  ]);
+  const plain = editedRow(stored, { sensitive: false });
+  for (const row of [renamed, plain]) {
+    expect(row).toMatchObject({ value: "", valueAsked: true, secret: "OPENAI_KEY" });
+  }
+  expect(editedRow(stored, { name: "OPENAI_KEY" })).toEqual(stored);
+  for (const row of [stored, renamed, plain, editedRow(renamed, { value: "sk-new" })]) {
+    expect(environmentToPublish([row])).toEqual([]);
+  }
 });
 
 const key = { name: "API_KEY", value: "", sensitive: true, valueRedacted: true };
 const region = { name: "REGION", value: "eu", sensitive: false };
 
-// witness: apps/web/src/components/settings/providerEnvironment.logic.ts | return variable === undefined ? row : rowOf(variable, row.id); → return row;
-it("TI-ENVLETGO: A secret's value leaves its row once saved, but not one typed over it meanwhile; breaks: the next edit of another variable sends the old value again over a key someone stored since", () => {
+// witness: apps/web/src/components/settings/providerEnvironment.logic.ts | if (row === saved || row.valueRedacted === true) return rowOf(variable, row.id); →
+it("TI-ENVLETGO: A secret's value leaves its row once saved, but not one typed over it meanwhile, which is then an edit of the saved one; breaks: a later edit sends the old value again over a key someone stored since", () => {
   const typed = editedRow({ id: "a", ...key }, { value: "mine" });
   const plain = { id: "b", ...region };
-  const sent = [typed, plain];
-  expect(afterSave(sent, sent)).toEqual({
-    rows: [{ id: "a", ...key }, plain],
-    stored: [key, region],
-  });
-  const retyped = editedRow(
-    editedRow(editedRow({ id: "a", ...key }, { sensitive: false }), { sensitive: true }),
-    { value: "mine" },
-  );
-  const after = afterSave([retyped, plain], [retyped, plain]);
-  expect(environmentToPublish(after.rows)).toEqual([key, region]);
-  const later = editedRow(typed, { value: "mine too" });
-  expect(afterSave([later, plain], sent).rows).toEqual([later, plain]);
+  expect(rowsAfterSave([typed, plain], [typed])).toEqual([{ id: "a", ...key }, plain]);
+  const added = { id: "c", name: "TOKEN", value: "first", sensitive: true };
+  const later = editedRow(added, { value: "second" });
+  expect(rowsAfterSave([later, plain], [added])).toEqual([{ ...later, secret: "TOKEN" }, plain]);
 });
 
 // witness: apps/web/src/components/settings/providerEnvironment.logic.ts | if (sameVariables(rows, previous)) return storedRows(stored, rows); → return storedRows(stored, rows);
@@ -60,6 +51,11 @@ it("TI-ENVDRAFT: While a row is not saved, settings changed elsewhere reach the 
   const rows = [typed, { id: "b", ...region }, twin];
   const moved = { ...region, value: "us" };
   const mode = { name: "MODE", value: "1", sensitive: false };
+  const { secret: _gone, ...asNew } = typed;
+  // Removed elsewhere, then stored again: the row typed over the first is not an edit of the second.
+  const gone = rowsAfterSettings([typed], [key], []);
+  expect(gone).toEqual([asNew]);
+  expect(rowsAfterSettings(gone, [], [key])).toEqual([asNew, { id: expect.any(String), ...key }]);
   expect(rowsAfterSettings(rows, [key, region], [key, moved, mode])).toEqual([
     typed,
     { id: "b", ...moved },
@@ -87,6 +83,6 @@ it("TI-ENVFILLED: A secret stored elsewhere under the name of a row being rename
   const rows = rowsAfterSettings([renamed], [blank], [key]);
   expect(rows).toEqual([renamed, { id: expect.any(String), ...key }]);
   const named = editedRow(renamed, { name: "NEW_API_KEY" });
-  expect(environmentToPublish([named, rows[1]!])).toContainEqual(key);
+  expect(environmentToPublish([named, rows[1]!])?.map(({ name }) => name)).toEqual(["NEW_API_KEY"]);
   expect(environmentToPublish([editedRow(renamed, { name: "API_KEY" }), rows[1]!])).toBeNull();
 });

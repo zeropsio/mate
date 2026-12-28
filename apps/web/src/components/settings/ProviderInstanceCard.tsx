@@ -46,10 +46,9 @@ import { ProviderAccentColorPicker } from "./ProviderAccentColorPicker";
 import { RedactedSensitiveText } from "./RedactedSensitiveText";
 import { environmentBesideKeys } from "./openCodeKeys.logic";
 import {
-  editedRow,
+  asksValue,
   environmentRowBlocksPublish,
   type EnvironmentDraftRow,
-  nextRowId,
   sharedEnvironmentName,
   sharedNameWords,
 } from "./providerEnvironment.logic";
@@ -123,39 +122,19 @@ function ProviderEnvironmentSection({
   readonly stored: StoredEnvironment;
   readonly variables: AgentVariables;
 }) {
-  const { rows, reason, edit } = useEnvironmentEditor(variables.key, stored);
+  const { rows, reason, add, edit, remove } = useEnvironmentEditor(variables.key, stored);
   const shared = sharedEnvironmentName(rows, stored.keyNames);
-  const trouble = reason ?? sharedNameWords(shared);
-  const setRows = (next: ReadonlyArray<EnvironmentDraftRow>) => void edit(next, variables.door);
+  const refused = rows.find((row) => row.refused !== undefined)?.refused;
+  const trouble = reason ?? refused ?? sharedNameWords(shared);
 
-  const updateVariable = (id: string, patch: Partial<Omit<EnvironmentDraftRow, "id">>) => {
-    setRows(rows.map((row) => (row.id === id ? editedRow(row, patch) : row)));
-  };
-
-  const removeVariable = (id: string) => {
-    setRows(rows.filter((row) => row.id !== id));
-  };
+  const updateVariable = (id: string, patch: Partial<Omit<EnvironmentDraftRow, "id">>) =>
+    void edit(id, patch, variables.door);
 
   return (
     <div className="grid gap-2">
       <div className="flex items-center justify-between gap-3">
         <span className="text-caption font-medium text-foreground">Environment variables</span>
-        <Button
-          type="button"
-          size="sm"
-          variant="secondary"
-          onClick={() =>
-            setRows([
-              ...rows,
-              {
-                id: nextRowId(),
-                name: "",
-                value: "",
-                sensitive: true,
-              },
-            ])
-          }
-        >
+        <Button type="button" size="sm" variant="secondary" onClick={add}>
           <PlusIcon />
           Add
         </Button>
@@ -198,6 +177,7 @@ function ProviderEnvironmentSection({
                     <DraftInput
                       value={variable.valueRedacted ? "" : variable.value}
                       onCommit={(value) => updateVariable(variable.id, { value })}
+                      enterRepeats={variable.refused !== undefined}
                       type={variable.sensitive ? "password" : undefined}
                       autoComplete="off"
                       placeholder={
@@ -209,22 +189,18 @@ function ProviderEnvironmentSection({
                       }
                       spellCheck={false}
                       aria-label={`Environment variable value ${index + 1}`}
-                      aria-invalid={(variable.valueAsked && variable.value === "") || undefined}
+                      aria-invalid={
+                        asksValue(variable) || variable.refused !== undefined || undefined
+                      }
                     />
                   </TableCell>
                   <TableCell className="w-20">
                     <div className="flex h-8 items-center justify-center">
                       <Checkbox
                         checked={variable.sensitive}
-                        onCheckedChange={(checked) => {
-                          const sensitive = Boolean(checked);
-                          updateVariable(variable.id, {
-                            sensitive,
-                            ...(sensitive && variable.valueRedacted === undefined
-                              ? {}
-                              : { valueRedacted: sensitive ? variable.valueRedacted : false }),
-                          });
-                        }}
+                        onCheckedChange={(checked) =>
+                          updateVariable(variable.id, { sensitive: Boolean(checked) })
+                        }
                         aria-label={`Mark environment variable ${variable.name || index + 1} as sensitive`}
                       />
                     </div>
@@ -236,7 +212,7 @@ function ProviderEnvironmentSection({
                         size="icon-sm"
                         variant="ghost"
                         className="size-8"
-                        onClick={() => removeVariable(variable.id)}
+                        onClick={() => void remove(variable.id, variables.door)}
                         aria-label={`Remove environment variable ${variable.name || index + 1}`}
                       >
                         <XIcon />

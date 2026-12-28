@@ -30,7 +30,8 @@ const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
 type EnvironmentChange = NonNullable<ProviderInstanceChange["environment"]>;
 type Environment = NonNullable<ProviderInstanceConfig["environment"]>;
 
-const isStoredSecret = (variable: Environment[number]) =>
+/** A variable whose value is a secret, also where the settings hide it. */
+export const isStoredSecret = (variable: Environment[number]) =>
   variable.sensitive && (variable.valueRedacted === true || variable.value !== "");
 
 const variableOf = ({
@@ -42,7 +43,7 @@ const variableOf = ({
  * A variable added in the same change as one removed takes its place, so a renamed one stays put.
  * A name changed or `kept` ends with one variable, for a `kept` one its stored secret.
  */
-function changedEnvironment(
+export function changedEnvironment(
   current: Environment,
   changes: EnvironmentChange,
   kept: ReadonlySet<string>,

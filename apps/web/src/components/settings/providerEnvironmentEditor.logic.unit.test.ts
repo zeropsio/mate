@@ -10,7 +10,7 @@ import * as Result from "effect/Result";
 import { expect, it } from "vite-plus/test";
 
 import { environmentBesideKeys } from "./openCodeKeys.logic";
-import { editedRow, type EnvironmentDraftRow } from "./providerEnvironment.logic";
+import type { EnvironmentDraftRow } from "./providerEnvironment.logic";
 import {
   type EnvironmentDoor,
   type EnvironmentSaved,
@@ -69,6 +69,7 @@ function rig(first: ReadonlyArray<Variable>, agent = "claudeAgent") {
   };
   return {
     editor,
+    door,
     asked,
     unseen,
     take: next,
@@ -87,17 +88,13 @@ function rig(first: ReadonlyArray<Variable>, agent = "claudeAgent") {
     hear: () => editor.arrived(stored()),
     row: (name: string) => editor.state().rows.find((row) => row.name === name)!,
     type: (id: string, patch: Partial<Omit<EnvironmentDraftRow, "id">>) =>
-      void editor.edit(
-        editor.state().rows.map((row) => (row.id === id ? editedRow(row, patch) : row)),
-        door,
-      ),
-    add: (variable: Variable) =>
-      void editor.edit([...editor.state().rows, { id: `new-${variable.name}`, ...variable }], door),
+      void editor.edit(id, patch, door),
+    add: ({ name, value, sensitive }: Variable) => {
+      editor.add();
+      void editor.edit(editor.state().rows.at(-1)!.id, { name, value, sensitive }, door);
+    },
     remove: (name: string) =>
-      void editor.edit(
-        editor.state().rows.filter((row) => row.name !== name),
-        door,
-      ),
+      void editor.remove(editor.state().rows.find((row) => row.name === name)!.id, door),
     /** The Mate applies the oldest save and answers it. */
     answer: async () => {
       const { change, answer } = next();
@@ -156,6 +153,7 @@ it("TI-ENVTYPEDSINCE: What a person types while a save runs goes out after its a
   await r.answer();
   expect(r.asked).toHaveLength(1);
   await r.answer();
+  await r.answer();
   expect(r.asked).toEqual([]);
   expect(r.values()).toEqual({ API_KEY: "second", REGION: "us" });
   expect(r.row("API_KEY")).toMatchObject({ value: "", valueRedacted: true });
@@ -179,7 +177,7 @@ it("TI-ENVOWNSECRET: A secret that arrives with the settings before the answer o
   expect(r.editor.unsaved()).toBe(false);
 });
 
-// witness: apps/web/src/components/settings/providerEnvironmentEditor.logic.ts | if (!typedSince || taken.some → if (taken.some
+// witness: apps/web/src/components/settings/providerEnvironmentEditor.logic.ts | const change = refusedAt === edits ? null : difference(); → const change = difference();
 it("TI-ENVREFUSED: A refused save leaves the typed value in its row with the reason and is not sent again by itself, and says itself aloud when nobody has the editor open; breaks: the value vanishes, or the refusal repeats without end", async () => {
   const r = rig([]);
   r.add(secret("API_KEY", "mine"));
@@ -224,7 +222,7 @@ it("TI-ENVLOSTSECRET: A new secret found stored after a lost answer is not overw
   expect(r.values()).toEqual({ API_KEY: "theirs" });
 });
 
-// witness: apps/web/src/components/settings/providerEnvironmentEditor.logic.ts | base = { ...base, shown: after.stored }; →
+// witness: apps/web/src/components/settings/providerEnvironmentEditor.logic.ts | base = { ...base, shown: now.map(asStored) }; →
 it("TI-ENVKEYLINE: An OpenCode key saved from a row, masked or not, leaves the rows for its key line, and another change arriving first holds back nothing; breaks: every later edit says the name is already set", async () => {
   const name = OPENCODE_KEY_PROVIDERS[0]!.variable;
   for (const saved of [secret(name, "k"), plain(name, "k")]) {
@@ -250,7 +248,7 @@ it("TI-ENVDROPPED: Once a coding agent is removed, what was typed for it is not 
   expect(r.editor.unsaved()).toBe(false);
 });
 
-// witness: apps/web/src/components/settings/providerEnvironmentEditor.logic.ts | askAgain(taken); →
+// witness: apps/web/src/components/settings/providerEnvironmentEditor.logic.ts | const asks = askAgain(acts); → const asks = false;
 it("TI-ENVTAKENONCE: A stored secret replaced or removed by a save with no answer is not taken again by the page: its row is as stored and one sentence says what to do again, while plain variables go out by themselves; breaks: a key another tab stored meanwhile is overwritten or removed", async () => {
   const taken = [
     {
@@ -288,7 +286,7 @@ it("TI-ENVTAKENONCE: A stored secret replaced or removed by a save with no answe
   }
 });
 
-// witness: apps/web/src/components/settings/providerEnvironmentEditor.logic.ts | if (showsAsDone(change, next)) stood(sent); →
+// witness: apps/web/src/components/settings/providerEnvironmentEditor.logic.ts | if (done) stood(save); →
 it("TI-ENVTAKENDONE: A removal or a rename of a secret that the settings show as done after a lost answer says nothing, and a value typed over the new name since is asked for again; breaks: the renamed key is listed twice, or the page asks for what is already done", async () => {
   const removed = rig([secret("API_KEY", "old")]);
   removed.remove("API_KEY");
@@ -312,7 +310,7 @@ it("TI-ENVTAKENDONE: A removal or a rename of a secret that the settings show as
   }
 });
 
-// witness: apps/web/src/components/settings/providerEnvironment.logic.ts | if (asksValue(row) || !held → if (!held
+// witness: apps/web/src/components/settings/providerEnvironment.logic.ts | if (edited || !held → if (!held
 it("TI-ENVASKEDSTAYS: A renamed secret still asked for its value never takes a variable stored under its new name, and the secret it was stays until the new one is saved; breaks: the next save of any other variable removes the secret", async () => {
   const r = rig([secret("API_KEY", "old"), plain("REGION", "eu")]);
   const { id } = r.row("API_KEY");
@@ -325,19 +323,97 @@ it("TI-ENVASKEDSTAYS: A renamed secret still asked for its value never takes a v
   expect(r.editor.unsaved()).toBe(true);
 });
 
-// witness: apps/web/src/components/settings/providerEnvironmentEditor.logic.ts | if (!typedSince || taken.some(({ name }) => names.has(name))) return; → if (!typedSince) return;
-it("TI-ENVREFUSEDTAKE: A refused save that took a stored secret is not sent again by what was typed since, and a secret refused its removal is back in its row; breaks: the page takes the secret again without a press", async () => {
+// witness: apps/web/src/components/settings/providerEnvironmentEditor.logic.ts | if (act !== null && row !== undefined) refuse(door, row, answer.reason); → if (row === null) return;
+it("TI-ENVREFUSEDTAKE: A refused replacement stays in its row with the reason and goes again only from that row, while the other variables are saved, and a secret refused its removal is back; breaks: an edit of another variable replaces the secret", async () => {
   const r = rig([secret("API_KEY", "old"), plain("REGION", "eu")]);
-  r.type(r.row("API_KEY").id, { value: "mine" });
+  const { id } = r.row("API_KEY");
+  const reason = "The key store is full.";
+  r.type(id, { value: "mine" });
+  await r.refuse(reason);
   r.type(r.row("REGION").id, { value: "us" });
-  await r.refuse("The key store is full.");
+  await r.answer();
   expect(r.asked).toEqual([]);
-  expect(r.row("API_KEY").value).toBe("mine");
-  expect(r.editor.state().reason).toBe("The key store is full.");
-  const removing = rig([secret("API_KEY", "old")]);
-  removing.remove("API_KEY");
-  await removing.refuse("The key store is full.");
-  expect(removing.row("API_KEY")).toMatchObject({ valueRedacted: true });
-  expect(removing.editor.state().reason).toBe("The key store is full.");
-  expect(removing.editor.unsaved()).toBe(false);
+  expect(r.values()).toEqual({ API_KEY: "old", REGION: "us" });
+  expect(r.row("API_KEY")).toMatchObject({ value: "mine", refused: reason });
+  expect(r.editor.unsaved()).toBe(true);
+  r.type(id, { value: "mine" });
+  await r.answer();
+  expect(r.values()).toEqual({ API_KEY: "mine", REGION: "us" });
+  expect(r.row("API_KEY").refused).toBeUndefined();
+  r.remove("API_KEY");
+  await r.refuse(reason);
+  expect(r.row("API_KEY")).toMatchObject({ valueRedacted: true });
+  expect(r.editor.state().reason).toBe(reason);
+  expect(r.editor.unsaved()).toBe(false);
+});
+
+// witness: apps/web/src/components/settings/providerEnvironmentEditor.logic.ts | if (row?.valueRedacted === true) press(row.name, null); →
+it("TI-ENVACTATONCE: A stored secret is replaced or removed at the press though another row holds the plain variables back, and is used up by that; breaks: the act waits for the other row and then takes a key another tab stored since", async () => {
+  for (const act of ["remove", "replace"] as const) {
+    const r = rig([secret("API_KEY", "old"), plain("REGION", "eu")]);
+    r.add(plain("REGION", "x"));
+    if (act === "remove") r.remove("API_KEY");
+    else r.type(r.row("API_KEY").id, { value: "mine" });
+    expect(r.asked).toHaveLength(1);
+    await r.answer();
+    expect(r.values()).toEqual({ ...(act === "replace" && { API_KEY: "mine" }), REGION: "eu" });
+    r.elsewhere([secret("API_KEY", "theirs"), plain("REGION", "eu")]);
+    r.type(r.editor.state().rows.find((row) => row.value === "x")!.id, { name: "ZONE" });
+    await r.answer();
+    expect(r.asked).toEqual([]);
+    expect(r.values()).toEqual({ API_KEY: "theirs", REGION: "eu", ZONE: "x" });
+  }
+});
+
+// witness: apps/web/src/components/settings/providerEnvironmentEditor.logic.ts | edited(withStoredSecret(state.rows, secret, base.shown) ?? others); → edited(others);
+it("TI-ENVUNRENAMED: Removing the row of a secret renamed and not saved brings the secret back, and typing its value sends the removal and the new name as one act, unless the name is taken; breaks: the row's removal deletes the stored secret", async () => {
+  const r = rig([secret("API_KEY", "old")]);
+  const { id } = r.row("API_KEY");
+  r.type(id, { name: "NEXT" });
+  r.elsewhere([secret("API_KEY", "old"), secret("NEXT", "theirs")]);
+  r.type(id, { value: "mine" });
+  expect(r.asked).toEqual([]);
+  expect(r.unseen[0]).toBe(
+    "NEXT is already set. Use another name, or free it and enter the value again.",
+  );
+  void r.editor.remove(id, r.door);
+  expect(r.asked).toEqual([]);
+  expect(r.values()).toEqual({ API_KEY: "old", NEXT: "theirs" });
+  expect(r.row("API_KEY")).toMatchObject({ id, valueRedacted: true });
+  expect(r.editor.unsaved()).toBe(false);
+  r.type(id, { name: "TOKEN" });
+  r.type(id, { value: "new" });
+  await r.answer();
+  expect(r.asked).toEqual([]);
+  expect(r.values()).toEqual({ TOKEN: "new", NEXT: "theirs" });
+});
+
+// witness: apps/web/src/components/settings/providerEnvironmentEditor.logic.ts | const asks = askAgain(acts); → const asks = askAgain(act === null ? [] : [act]);
+it("TI-ENVACTNOTKEPT: A removal pressed behind a save with no answer is given up though another row holds the plain variables back; breaks: correcting that row later removes a key another tab stored since", async () => {
+  const r = rig([secret("API_KEY", "old"), plain("REGION", "eu")]);
+  r.type(r.row("REGION").id, { value: "us" });
+  r.remove("API_KEY");
+  r.add(plain("BAD-NAME", "x"));
+  r.unheard([secret("API_KEY", "theirs"), plain("REGION", "us")]);
+  await r.lose(false);
+  expect(r.row("API_KEY")).toMatchObject({ valueRedacted: true });
+  r.type(r.row("BAD-NAME").id, { name: "GOOD" });
+  await r.answer();
+  expect(r.asked).toEqual([]);
+  expect(r.values()).toEqual({ API_KEY: "theirs", REGION: "us", GOOD: "x" });
+});
+
+// witness: apps/web/src/components/settings/providerEnvironmentEditor.logic.ts | if (since?.valueRedacted !== true) press(secret, since ?? null); →
+it("TI-ENVPRESSEDSINCE: A new secret removed or typed again while its save runs is removed or replaced after the answer; breaks: what the person pressed is forgotten", async () => {
+  for (const act of ["remove", "replace"] as const) {
+    const r = rig([]);
+    r.add(secret("API_KEY", "first"));
+    if (act === "remove") r.remove("API_KEY");
+    else r.type(r.row("API_KEY").id, { value: "second" });
+    await r.answer();
+    await r.answer();
+    expect(r.asked).toEqual([]);
+    expect(r.values()).toEqual(act === "remove" ? {} : { API_KEY: "second" });
+    expect(r.editor.unsaved()).toBe(false);
+  }
 });

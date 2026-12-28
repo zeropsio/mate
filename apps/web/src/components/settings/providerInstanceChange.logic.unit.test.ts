@@ -17,20 +17,21 @@ import {
   configChange,
   customModelsChange,
   environmentChange,
+  secretChange,
 } from "./providerInstanceChange.logic";
 
 const key = { name: "API_KEY", value: "", sensitive: true, valueRedacted: true };
 const region = { name: "REGION", value: "eu", sensitive: false };
 
-// witness: apps/web/src/components/settings/providerInstanceChange.logic.ts | .filter((variable) => variable.valueRedacted !== true && !unchanged(variable)) → .filter((variable) => !unchanged(variable))
+// witness: apps/web/src/components/settings/providerInstanceChange.logic.ts | ...published.filter((variable) => !unchanged(variable)), → ...published,
 it("TI-ENVCHANGE: The variables editor sends only what the person changed: never a stored secret it cannot see, and a renamed variable as one gone and one new; breaks: saving one variable empties a stored key or drops one added in another tab", () => {
   const kept = ["API_KEY"];
-  expect(environmentChange([key, region], [key, region])).toBeNull();
-  expect(environmentChange([key, { ...region, value: "us" }], [key, region])).toEqual({
+  expect(environmentChange([region], [key, region])).toBeNull();
+  expect(environmentChange([{ ...region, value: "us" }], [key, region])).toEqual({
     environment: [{ ...region, value: "us" }],
     environmentKept: kept,
   });
-  expect(environmentChange([key, { ...region, name: "ZONE" }], [key, region])).toEqual({
+  expect(environmentChange([{ ...region, name: "ZONE" }], [key, region])).toEqual({
     environment: [
       { name: "REGION", remove: true },
       { ...region, name: "ZONE" },
@@ -44,15 +45,21 @@ const saved = (
   stored: ReadonlyArray<typeof key | typeof region>,
   rows: ReadonlyArray<EnvironmentDraftRow>,
 ) => {
+  const published = environmentToPublish(rows);
+  return written(stored, published === null ? null : environmentChange(published, stored));
+};
+
+const written = (
+  stored: ReadonlyArray<typeof key | typeof region>,
+  change: ReturnType<typeof environmentChange>,
+) => {
+  if (change === null) return stored;
   const driver = ProviderDriverKind.make("claudeAgent");
   const instanceId = ProviderInstanceId.make("claude_work");
   const settings: ServerSettings = {
     ...DEFAULT_SERVER_SETTINGS,
     providerInstances: { [instanceId]: { driver, environment: stored } },
   };
-  const published = environmentToPublish(rows);
-  const change = published === null ? null : environmentChange(published, stored);
-  if (change === null) return stored;
   const write = { providerInstance: { kind: "change", instanceId, driver, change } } as const;
   const result = applyServerSettingsWrite(settings, write);
   return Result.isFailure(result)
@@ -79,42 +86,36 @@ it("TI-ENVSECRETKEPT: A stored secret stays through every edit of another variab
   expect(environmentToPublish([editedRow(added, { name: "API_KEY" })], ["API_KEY"])).toBeNull();
 });
 
-// witness: apps/web/src/components/settings/providerInstanceChange.logic.ts | (secrets.has(name) ? { replaces: true as const } : {}); → ({});
-it("TI-ENVREPLACE: A value typed over a stored secret, or its removal, says it is meant for it, and an edit of a variable whose secret the editor has not seen does not; breaks: a provider's key can no longer be changed, or one stored in another tab is overwritten", () => {
+// witness: apps/web/src/components/settings/providerInstanceChange.logic.ts | value.name === secret ? [{ ...value, replaces }] → value.name === secret ? [value]
+it("TI-ENVREPLACE: Only a press on a stored secret's row says it is meant for the secret, alone and with the others kept; breaks: a provider's key can no longer be changed, or a save of other variables takes it", () => {
   const typed = { name: "API_KEY", value: "new", sensitive: true };
-  expect(environmentChange([typed, region], [key, region])).toEqual({
+  const gone = { name: "API_KEY", remove: true, replaces: true };
+  const other = { ...key, name: "TOKEN" };
+  const stored = [key, region, other];
+  const environmentKept = ["TOKEN"];
+  expect(secretChange("API_KEY", typed, stored)).toEqual({
     environment: [{ ...typed, replaces: true }],
-    environmentKept: [],
+    environmentKept,
   });
-  expect(environmentChange([typed, region], [region])).toEqual({
-    environment: [typed],
-    environmentKept: [],
+  expect(secretChange("API_KEY", null, stored)).toEqual({ environment: [gone], environmentKept });
+  const renamed = { ...typed, name: "NEXT" };
+  expect(secretChange("API_KEY", renamed, stored)).toEqual({
+    environment: [gone, renamed],
+    environmentKept,
   });
-  expect(environmentChange([region], [key, region])).toEqual({
-    environment: [{ name: "API_KEY", remove: true, replaces: true }],
-    environmentKept: [],
-  });
-  expect(environmentChange([region], [{ ...typed, value: "" }, region])).toEqual({
+  expect(environmentChange([region], stored)).toBeNull();
+  expect(environmentChange([], [{ ...typed, value: "" }])).toEqual({
     environment: [{ name: "API_KEY", remove: true }],
     environmentKept: [],
   });
-  expect(
-    saved(
-      [key, region],
-      [
-        { id: "a", ...typed },
-        { id: "b", ...region },
-      ],
-    ),
-  ).toEqual([typed, region]);
 });
 
-// witness: apps/web/src/components/settings/providerInstanceChange.logic.ts | if (environment.length === 0 && !kept.some((name) => sharedNames.has(name))) return null; → if (environment.length === 0) return null;
+// witness: apps/web/src/components/settings/providerInstanceChange.logic.ts | if (environment.length === 0 && !removed.some((name) => kept.includes(name))) return null; → if (environment.length === 0) return null;
 it("TI-ENVTWINS: Of a stored secret and a plain variable of one name, removing either leaves the other alone; breaks: the removed one comes back or takes the secret with it", () => {
   const twin = { ...region, name: "API_KEY" };
   expect(saved([key, twin], [{ id: "a", ...key }])).toEqual([key]);
   expect(saved([twin, key], [{ id: "a", ...key }])).toEqual([key]);
-  expect(saved([key, twin], [{ id: "b", ...twin }])).toEqual([twin]);
+  expect(written([key, twin], secretChange("API_KEY", null, [key, twin]))).toEqual([twin]);
 });
 
 // witness: apps/web/src/components/settings/providerInstanceChange.logic.ts | .map((key) => [key, after[key] ?? null]), → .map((key) => [key, after[key]]),

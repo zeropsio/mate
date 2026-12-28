@@ -3,6 +3,7 @@ import type {
   ProviderInstanceEnvironmentVariable,
 } from "@t3tools/contracts";
 import { type CustomModelDefinition, toCustomModelSetting } from "@t3tools/shared/model";
+import { isStoredSecret } from "@t3tools/shared/serverSettingsEdits";
 import * as Equal from "effect/Equal";
 
 /** One coding agent's edit: only what the person changed on it. */
@@ -41,53 +42,59 @@ export function customModelsChange(
   ];
 }
 
+type Variable = ProviderInstanceEnvironmentVariable;
+type EnvironmentChange = Required<Pick<AgentChange, "environment" | "environmentKept">>;
+
+const secretNames = (stored: ReadonlyArray<Variable>) =>
+  stored.filter(isStoredSecret).map(({ name }) => name);
+
 /**
- * What the editor's variables change on the stored ones it was given. A secret still hidden is said
- * as kept, by its name. `null` where nothing changed.
+ * What the plain variables and new names change on the stored ones. Every stored secret is said as
+ * kept, by its name. `null` where nothing changed.
  */
 export function environmentChange(
-  published: ReadonlyArray<ProviderInstanceEnvironmentVariable>,
-  stored: ReadonlyArray<ProviderInstanceEnvironmentVariable>,
-): Pick<AgentChange, "environment" | "environmentKept"> | null {
-  const names = new Set(published.map((variable) => variable.name));
-  const storedNames = stored.map((variable) => variable.name);
-  const removed = new Set(storedNames.filter((name) => !names.has(name)));
-  const sharedNames = new Set(
-    storedNames.filter((name, index) => storedNames.indexOf(name) !== index),
-  );
-  // Secrets the person had before them: an edit of one of these names is meant for the secret.
-  const secrets = new Set(
-    stored
-      .filter(
-        (variable) =>
-          variable.sensitive && (variable.valueRedacted === true || variable.value !== ""),
-      )
-      .map((variable) => variable.name),
-  );
-  const replacing = (name: string) => (secrets.has(name) ? { replaces: true as const } : {});
-  const unchanged = ({ name, value, sensitive }: ProviderInstanceEnvironmentVariable) =>
-    !sharedNames.has(name) &&
-    stored.some(
-      (known) =>
-        known.name === name &&
-        known.valueRedacted !== true &&
-        known.value === value &&
-        known.sensitive === sensitive,
-    );
+  published: ReadonlyArray<Variable>,
+  stored: ReadonlyArray<Variable>,
+): EnvironmentChange | null {
+  const kept = secretNames(stored);
+  const plain = stored.filter((variable) => !isStoredSecret(variable));
+  const names = new Set(published.map(({ name }) => name));
+  const removed = [...new Set(plain.map(({ name }) => name))].filter((name) => !names.has(name));
+  const unchanged = ({ name, value, sensitive }: Variable) => {
+    const known = plain.filter((variable) => variable.name === name);
+    return known.length === 1 && known[0]!.value === value && known[0]!.sensitive === sensitive;
+  };
   const environment = [
-    ...[...removed].map((name) => ({ name, remove: true as const, ...replacing(name) })),
-    ...published
-      .filter((variable) => variable.valueRedacted !== true && !unchanged(variable))
-      .map(({ name, value, sensitive }) => ({
-        name,
-        value,
-        sensitive,
-        ...replacing(name),
-      })),
+    ...removed
+      .filter((name) => !kept.includes(name))
+      .map((name) => ({ name, remove: true as const })),
+    ...published.filter((variable) => !unchanged(variable)),
   ];
-  const kept = published.flatMap(({ name, valueRedacted }) =>
-    valueRedacted === true ? [name] : [],
-  );
-  if (environment.length === 0 && !kept.some((name) => sharedNames.has(name))) return null;
+  // Keeping a secret removes a plain variable of its name.
+  if (environment.length === 0 && !removed.some((name) => kept.includes(name))) return null;
   return { environment, environmentKept: kept };
+}
+
+/** What a person's press on the row of a stored `secret` does to it: `typed` over it, or removed. */
+export function secretChange(
+  secret: string,
+  typed: Variable | null,
+  stored: ReadonlyArray<Variable>,
+): EnvironmentChange {
+  const twin = stored.find((variable) => variable.name === secret && !isStoredSecret(variable));
+  const replaces = true as const;
+  const gone =
+    twin === undefined
+      ? { name: secret, remove: true as const, replaces }
+      : { name: secret, value: twin.value, sensitive: twin.sensitive, replaces };
+  const value = typed && {
+    name: typed.name.trim(),
+    value: typed.value,
+    sensitive: typed.sensitive,
+  };
+  return {
+    environment:
+      value === null ? [gone] : value.name === secret ? [{ ...value, replaces }] : [gone, value],
+    environmentKept: secretNames(stored).filter((name) => name !== secret),
+  };
 }

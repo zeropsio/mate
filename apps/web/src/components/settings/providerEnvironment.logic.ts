@@ -1,4 +1,5 @@
 import type { ProviderInstanceEnvironmentVariable } from "@t3tools/contracts";
+import { isStoredSecret } from "@t3tools/shared/serverSettingsEdits";
 
 const ENVIRONMENT_VARIABLE_NAME_PATTERN = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
 
@@ -10,33 +11,33 @@ export type EnvironmentDraftRow = {
   readonly valueRedacted?: boolean;
   /** Its hidden value stays with the stored name only: renamed or made plain, it is typed again. */
   readonly valueAsked?: boolean;
+  /** The stored secret this row was before the person edited it, by name, until that is saved. */
+  readonly secret?: string;
+  /** Why the person's edit of that secret is not saved. It goes again only from this row. */
+  readonly refused?: string;
 };
 
 /**
  * A row with one edit. A stored secret's value is never in the editor, so a new name, or a value
- * made plain, takes no value from it: the row asks for its value and holds back saving until it
- * is typed, and the stored secret stays as it was meanwhile.
+ * made plain, takes no value from it: the row asks for its value, and until that is typed the stored
+ * secret stays as it was.
  */
 export function editedRow(
   row: EnvironmentDraftRow,
   patch: Partial<Omit<EnvironmentDraftRow, "id">>,
 ): EnvironmentDraftRow {
-  const next = {
-    ...row,
-    ...patch,
-    ...(patch.value !== undefined ? { valueRedacted: false } : {}),
-  };
-  const losesHiddenValue =
-    row.valueRedacted === true &&
-    patch.value === undefined &&
-    ((patch.name !== undefined && patch.name !== row.name) || patch.sensitive === false);
-  return losesHiddenValue ? { ...next, value: "", valueRedacted: false, valueAsked: true } : next;
+  const { refused: _refused, ...standing } = row;
+  const next = { ...standing, ...patch };
+  if (row.valueRedacted !== true) return next;
+  if (patch.value !== undefined) return { ...next, valueRedacted: false, secret: row.name };
+  return next.name !== row.name || !next.sensitive
+    ? { ...next, value: "", valueRedacted: false, valueAsked: true, secret: row.name }
+    : next;
 }
 
-const asksValue = (row: EnvironmentDraftRow) => row.valueAsked === true && row.value === "";
+export const asksValue = (row: EnvironmentDraftRow) => row.valueAsked === true && row.value === "";
 
-// A blank row is skipped; any other row with a bad name, or a stored secret with no name, holds
-// back every edit.
+// A blank row is skipped; any other new row with a bad name holds back the plain variables.
 export function environmentRowBlocksPublish(row: EnvironmentDraftRow): boolean {
   if (asksValue(row)) return true;
   const name = row.name.trim();
@@ -71,24 +72,25 @@ export function sharedNameWords(shared: ReturnType<typeof sharedEnvironmentName>
     : `${shared.name} is listed twice. Rename or remove one to save.`;
 }
 
-/** The variables to save from the editor's rows, or null while a row holds every edit back. */
+type Variable = ProviderInstanceEnvironmentVariable;
+
+/**
+ * The plain variables and new names the rows say, or null while one holds them back. A row of a
+ * stored secret is not among them: only a press on it replaces or removes the secret.
+ */
 export function environmentToPublish(
   rows: ReadonlyArray<EnvironmentDraftRow>,
   elsewhere: ReadonlyArray<string> = [],
-): ReadonlyArray<Omit<EnvironmentDraftRow, "id">> | null {
+): ReadonlyArray<Variable> | null {
   if (sharedEnvironmentName(rows, elsewhere) !== null) return null;
-  const published: Array<Omit<EnvironmentDraftRow, "id">> = [];
-  for (const row of rows) {
-    if (environmentRowBlocksPublish(row)) return null;
-    const name = row.name.trim();
-    if (!ENVIRONMENT_VARIABLE_NAME_PATTERN.test(name)) continue;
-    const { id: _id, valueAsked: _asked, ...rest } = row;
-    published.push({ ...rest, name });
-  }
-  return published;
+  const open = rows.filter(
+    (row) => row.valueRedacted !== true && row.secret === undefined && !asksValue(row),
+  );
+  if (open.some(environmentRowBlocksPublish)) return null;
+  return open
+    .map(({ name, value, sensitive }) => ({ name: name.trim(), value, sensitive }))
+    .filter(({ name }) => name !== "");
 }
-
-type Variable = ProviderInstanceEnvironmentVariable;
 
 let rowId = 0;
 export const nextRowId = () => `provider-env-${rowId++}`;
@@ -124,9 +126,11 @@ const sameVariable = (left: Variable, right: Omit<EnvironmentDraftRow, "id">) =>
   (left.valueRedacted === true) === (right.valueRedacted === true);
 
 /** A variable as the settings give it back: a secret's value stays on the server. */
-export const asStored = ({ name, value, sensitive, valueRedacted }: Variable): Variable => {
-  const secret = sensitive && (valueRedacted === true || value !== "");
-  return { name, value: secret ? "" : value, sensitive, ...(secret && { valueRedacted: true }) };
+export const asStored = (variable: Variable): Variable => {
+  const { name, value, sensitive } = variable;
+  return isStoredSecret(variable)
+    ? { name, value: "", sensitive, valueRedacted: true }
+    : { name, value, sensitive };
 };
 
 export const sameVariables = (
@@ -146,10 +150,14 @@ export const rowsDiffer = (
     stored,
   );
 
+const isSecretOf = (variable: Variable, name: string | undefined) =>
+  variable.name === name && isStoredSecret(variable);
+
 /**
  * The rows once the stored variables moved from `previous` to `stored`. A row the person edited
  * stays as typed and only the others follow the settings. A variable whose row they edited,
  * renamed or removed stays away, unless it changed meanwhile: then it has a row of its own again.
+ * An edited secret that is stored no more leaves its row a new variable's.
  */
 export function rowsAfterSettings(
   rows: ReadonlyArray<EnvironmentDraftRow>,
@@ -160,8 +168,13 @@ export function rowsAfterSettings(
   const held = [...previous, ...stored];
   const unclaimed = [...stored];
   const standing = rows.flatMap((row) => {
-    // A row still asked for its value is the person's, whatever is stored under its new name.
-    if (asksValue(row) || !held.some((variable) => sameVariable(variable, row))) return [row];
+    if (row.secret !== undefined && !stored.some((one) => isSecretOf(one, row.secret))) {
+      const { secret: _gone, ...asNew } = row;
+      return [asNew];
+    }
+    // An edited secret's row is the person's, whatever is stored under its new name.
+    const edited = row.secret !== undefined || asksValue(row);
+    if (edited || !held.some((variable) => sameVariable(variable, row))) return [row];
     const match = unclaimed.findIndex((variable) => variable.name === row.name);
     return unclaimed.splice(match, match < 0 ? 0 : 1).map((variable) => rowOf(variable, row.id));
   });
@@ -171,41 +184,39 @@ export function rowsAfterSettings(
   return [...standing, ...storedRows(arrived)];
 }
 
-/** The rows with `variable` as it is stored, in place of what was typed over it. */
-export function withStoredRow(
+/** The rows with the stored `secret` in place of what was typed over it, or `null` if it is gone. */
+export function withStoredSecret(
   rows: ReadonlyArray<EnvironmentDraftRow>,
-  variable: Variable,
-  place: number,
-): ReadonlyArray<EnvironmentDraftRow> {
-  const typed = rows.findIndex((row) => row.name.trim() === variable.name);
-  const others = rows.filter((row) => row.name.trim() !== variable.name);
-  const stored = rowOf(variable, rows[typed]?.id ?? nextRowId());
+  secret: string,
+  stored: ReadonlyArray<Variable>,
+): ReadonlyArray<EnvironmentDraftRow> | null {
+  const place = stored.findIndex((variable) => isSecretOf(variable, secret));
+  if (place < 0) return null;
+  const variable = stored[place]!;
+  const typed = rows.findIndex((row) => row.secret === secret);
+  const others = rows.filter((row) => row.secret !== secret);
+  if (others.some((row) => sameVariable(variable, row))) return others;
   const at = typed < 0 ? place : typed;
-  return [...others.slice(0, at), stored, ...others.slice(at)];
+  return [
+    ...others.slice(0, at),
+    rowOf(variable, rows[typed]?.id ?? nextRowId()),
+    ...others.slice(at),
+  ];
 }
 
 /**
- * What a confirmed save of the rows `sent` leaves: those variables stored, and each row nobody
- * edited since as its stored one. A secret's row lets go of its value: kept, it would be sent
- * again with a later edit and undo what another person stored since.
+ * The rows once the rows `sent` are stored. A secret's row lets go of its value: kept, it would be
+ * sent again and undo what another person stored since. One edited since is an edit of that secret.
  */
-export function afterSave(
+export function rowsAfterSave(
   rows: ReadonlyArray<EnvironmentDraftRow>,
   sent: ReadonlyArray<EnvironmentDraftRow>,
-): {
-  readonly rows: ReadonlyArray<EnvironmentDraftRow>;
-  readonly stored: ReadonlyArray<Variable>;
-} {
-  const saved = new Map(
-    sent
-      .filter((row) => row.name.trim() !== "")
-      .map((row) => [row, asStored({ ...row, name: row.name.trim() })]),
-  );
-  return {
-    rows: rows.map((row) => {
-      const variable = saved.get(row);
-      return variable === undefined ? row : rowOf(variable, row.id);
-    }),
-    stored: [...saved.values()],
-  };
+): ReadonlyArray<EnvironmentDraftRow> {
+  return rows.map((row) => {
+    const saved = sent.find(({ id }) => id === row.id);
+    if (saved === undefined) return row;
+    const variable = asStored({ ...saved, name: saved.name.trim() });
+    if (row === saved || row.valueRedacted === true) return rowOf(variable, row.id);
+    return isStoredSecret(variable) ? { ...row, secret: variable.name } : row;
+  });
 }
