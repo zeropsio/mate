@@ -758,7 +758,8 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
   const takeCopy = (conversation: string, name: string, final = false) =>
     Effect.gen(function* () {
       // What a writer that held a file open wrote into it after a put-in moved it aside: a write on
-      // the page the copy held then. Unchanged, it is kept until a message or the turn's end.
+      // the page the copy held then, and each next one on what was taken of it. It is kept until a
+      // message or the turn's end: the writer may write again, or be halfway.
       for (const [at, one] of asides) {
         if (one.conversation !== conversation || one.name !== name) continue;
         const bytes = yield* fs.readFile(at).pipe(Effect.option);
@@ -781,7 +782,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
             conversation,
             { at, on: one.on },
           );
-        if (changed || final || Option.isNone(bytes)) {
+        if (final || Option.isNone(bytes)) {
           asides.delete(at);
           yield* fs.remove(at).pipe(Effect.ignore);
         }
@@ -1379,11 +1380,12 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
     );
   /**
    * A folder's file as it stands now: its text (a picture: its name in git) and its name in git;
-   * null for a file that is there but did not read, which is no removal.
+   * null for a file that is there but did not read, which is no removal. `at`: where it stands
+   * under another name (a copy's file a put-in moved aside), its kind still the file's.
    */
-  const readNow = (folder: string, file: string) =>
+  const readNow = (folder: string, file: string, at = path.join(folder, file)) =>
     Effect.gen(function* () {
-      const bytes = yield* settledBytes(path.join(folder, file));
+      const bytes = yield* settledBytes(at);
       if (bytes === "unread") return null;
       if (bytes === null) return { id: null, text: null };
       const id = contentId(bytes);
@@ -1426,10 +1428,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       const steps = [...record.log, ...record.theirs, ...record.mine];
       for (const file of new Set(files)) {
         refused.delete(`${name}\n${file}`);
-        const now =
-          aside === undefined
-            ? yield* readNow(folder, file)
-            : yield* readNow(path.dirname(aside.at), path.basename(aside.at));
+        const now = yield* readNow(folder, file, aside?.at);
         // Being written: no step, and the record holds what it held.
         if (now === null) continue;
         let on: ReadonlyArray<Held>;
@@ -1602,7 +1601,11 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           if (held === null) delete kept[file];
           else kept[file] = held;
         } else if (aside !== undefined) {
-          // The copy's file is another now: what its record says of it stands.
+          // The copy's file is another now: what its record says of it stands, and the aside's
+          // next write is on what was taken here.
+          const one = asides.get(aside.at);
+          if (one !== undefined && held !== null)
+            asides.set(aside.at, { ...one, on: held, id: held.id });
         } else if (held === null) {
           delete inCopy[file];
           delete known[file];
