@@ -40,6 +40,35 @@ export const projectDesignsIn = (root: string) => ({
   guide: `${root}/${PROJECT_HOME}/guide.md`,
 });
 
+const DESIGN_PATH = new RegExp(
+  `(?:^|/)${PROJECT_HOME}/(?:\\${COPIES_FOLDER}/([^/]+)/)?${DESIGNS_FOLDER}/([^/]+)(?:/(.*))?$`,
+  "u",
+);
+
+/**
+ * The project's design a path is in, and the file of it (`""`: the design's folder), whether in the
+ * design's own folder or in a conversation's copy of it (`conversation`): every reader that turns a
+ * path into a design reads it here, so a copy is never a design of its own.
+ */
+export const designPathOf = (
+  path: string,
+): { readonly name: string; readonly file: string; readonly conversation?: string } | undefined => {
+  const found = DESIGN_PATH.exec(path);
+  if (found === null) return undefined;
+  const [, folder, name, file] = found;
+  let conversation: string | undefined;
+  try {
+    conversation = folder === undefined ? undefined : decodeURIComponent(folder);
+  } catch {
+    return undefined;
+  }
+  return {
+    name: name!,
+    file: file ?? "",
+    ...(conversation === undefined ? {} : { conversation }),
+  };
+};
+
 export const MANIFEST_FILE = "design.json";
 export const THEME_FILE = "theme.css";
 export const PARTS_FOLDER = "parts/";

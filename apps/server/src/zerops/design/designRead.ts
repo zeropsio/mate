@@ -89,13 +89,6 @@ export const identityOf = (absolute: string): Effect.Effect<FileIdentity | null>
     ),
   );
 
-/**
- * When a file was last written, by its inode change time in whole ms as events are stamped: a
- * write or a rename over it moves it, copying with its times or `touch` does not forge it.
- */
-export const changedAtOf = (identity: FileIdentity | null): number | null =>
-  identity === null ? null : Number(identity.ctimeNs / 1_000_000n);
-
 /** A file as a look at `lookedAt` (ms) saw it. */
 export const seenAt = (identity: FileIdentity, lookedAt: number): FileSeen => {
   const changed = identity.ctimeNs > identity.mtimeNs ? identity.ctimeNs : identity.mtimeNs;

@@ -11,8 +11,16 @@ import * as Ref from "effect/Ref";
 import type * as Scope from "effect/Scope";
 
 export interface DesignCopiesAnswer {
-  /** Before `words` reach the agent of `conversation`: its copy of each design they name stands. */
-  readonly beforeWords: (conversation: string, words: string) => Effect.Effect<void>;
+  /**
+   * Before `words` reach the agent of `conversation`, steered into its running turn or not: its
+   * copy of each design they name stands; answers the words naming each copy where they named the
+   * design.
+   */
+  readonly beforeWords: (
+    conversation: string,
+    words: string,
+    steer: boolean,
+  ) => Effect.Effect<string>;
 }
 
 export class DesignCopies extends Context.Service<

@@ -81,6 +81,5 @@ export const inertMateEngine: MateEngineService = {
   eventsAfter: () => Effect.succeed([]),
   owner: () => Option.none(),
   generation: () => Effect.succeed(undefined),
-  personRunStartedAt: () => Effect.succeed(undefined),
   wire: unservedWire,
 };

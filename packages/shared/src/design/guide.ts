@@ -5,7 +5,7 @@
  */
 export const DESIGN_GUIDE = `# Drawing a design in Mate
 
-A design is a folder of screens, and the project's: every Mate of the project opens the same one; the person sees it on a canvas in the Design tab while you draw, and changes it by hand. Write plain files with your own file tools, in \`/var/www/app-designs/design/<name>/\`; a few seconds after you stop, the Mate saves the design to the project. Never use git on it or copy it into a service's code. People and other Mates may draw in it meanwhile: read a file again before you edit it. The addresses below are on this guide's origin.
+A design is a folder of screens, and the project's: every Mate of the project opens the same one; the person sees it on a canvas in the Design tab while you draw, and changes it by hand. Write plain files with your own file tools, in your own copy of the design: the folder your message names, \`/var/www/app-designs/.drawing/<conversation>/design/<name>/\`, or \`/var/www/app-designs/design/<name>/\` for a design nobody named yet. The person sees each file you write as you write it; a few seconds after you stop, the Mate saves the design to the project. Never use git on it or copy it into a service's code. What people change meanwhile comes into your copy with their next message or when your turn ends: read a file again after a message before you edit it. The addresses below are on this guide's origin.
 
 ## The folder
 

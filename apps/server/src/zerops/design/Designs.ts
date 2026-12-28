@@ -47,7 +47,6 @@ import {
   type DesignSummary,
   type DesignWriteInput,
   type DesignWriteResult,
-  isToolLifecycleItemType,
   type SpiEvent,
 } from "@t3tools/contracts";
 import * as Clock from "effect/Clock";
@@ -92,6 +91,8 @@ import { pageAddress, pageName, pageScreenText, type DesignBrowserShape } from "
 import { AssetSigningKey } from "../../assets/AssetSigningKey.ts";
 import { resolveListeningPort } from "../../startupAccess.ts";
 import {
+  COPIES_FOLDER,
+  copyFolderName,
   DESIGNS_FOLDER,
   MANIFEST_FILE,
   PROJECT_HOME,
@@ -145,8 +146,7 @@ import { vectorise as traceToSvg } from "./designVectorise.ts";
 import { makeWatches } from "./designWatch.ts";
 import { makeDesignHq } from "./designHq.ts";
 import * as ProjectDesignsModule from "./ProjectDesigns.ts";
-import { writtenOf } from "./ProjectDesigns.ts";
-import type { CallBegun, DesignAsk, DesignRemoteRead, ProjectDesigns } from "./ProjectDesigns.ts";
+import type { DesignRemoteRead, ProjectDesigns } from "./ProjectDesigns.ts";
 import {
   type DesignState,
   diffDesign,
@@ -2127,92 +2127,24 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
     );
   });
 
-  /** Drivers whose turn was told after its first call: said once each. */
-  const lateTold = new Set<string>();
-  /** An agent's event whose time does not read is that event's trouble alone: said once. */
-  let untimedSaid = false;
-  const untimed = Effect.suspend(() => {
-    if (untimedSaid) return Effect.void;
-    untimedSaid = true;
-    return Effect.logWarning(
-      "An agent's event came with a time that does not read: it is not heard",
-    );
-  });
-  if (project !== undefined && options.drawing !== undefined) {
-    // Each event is noted the moment it comes (a call's start and end, a turn's ask and end, its own
-    // time, what it names), so a take meanwhile knows who is at work; the slow work of an end (what
-    // it read, what it left written) and a turn's letting go of its calls follow, in their order.
-    const work = yield* Queue.unbounded<AgentCall>();
+  if (project !== undefined && options.drawing !== undefined)
+    // A call's end says what it showed its agent and which designs it drew in; a turn's end takes
+    // what it wrote in its copies and brings them to the designs as they stand.
     yield* options.drawing.pipe(
       Stream.runForEach((one) =>
-        !Number.isFinite(one.at)
-          ? untimed
+        one._tag === "turned"
+          ? project.designs.turnEnded(one.conversation)
           : Effect.andThen(
-              one._tag === "asked" && one.lateFrom !== undefined && !lateTold.has(one.lateFrom)
-                ? Effect.andThen(
-                    Effect.sync(() => lateTold.add(one.lateFrom!)),
-                    Effect.andThen(
-                      Effect.logWarning(
-                        "A turn was told after its first call: what a person did in it all counts as made during the work",
-                        { driver: one.lateFrom },
-                      ),
-                      project.designs.turnStarted(one.conversation, one.at, one.turn),
-                    ),
-                  )
-                : one._tag === "asked"
-                  ? project.designs.turnStarted(one.conversation, one.at, one.turn)
-                  : one._tag === "started"
-                    ? project.designs.callStarted(
-                        one.conversation,
-                        one.call,
-                        one.write,
-                        one.works,
-                        one.at,
-                        one.agent,
-                      )
-                    : one._tag === "turned"
-                      ? project.designs.turnEnding(one.conversation, one.at)
-                      : one.call === undefined
-                        ? Effect.void
-                        : project.designs.callEnding(
-                            one.conversation,
-                            one.call,
-                            one.names,
-                            one.looks,
-                            one.at,
-                          ),
-              one._tag === "ended" || one._tag === "turned" ? Queue.offer(work, one) : Effect.void,
+              Effect.forEach(
+                one.names,
+                ({ name }) => project.designs.drawingIn(name, one.conversation, one.wrote),
+                { discard: true },
+              ),
+              project.designs.callEnded(one.conversation, one.looks),
             ),
       ),
       Effect.forkScoped,
     );
-    yield* Stream.fromQueue(work).pipe(
-      Stream.runForEach((one) =>
-        one._tag === "turned"
-          ? project.designs.turnEnded(one.conversation)
-          : one._tag !== "ended"
-            ? Effect.void
-            : Effect.andThen(
-                Effect.forEach(
-                  one.names,
-                  ({ name }) => project.designs.drawingIn(name, one.conversation, one.wrote),
-                  { discard: true },
-                ),
-                one.call === undefined
-                  ? Effect.void
-                  : project.designs.callEnded(
-                      one.conversation,
-                      one.call,
-                      one.names,
-                      one.wrote,
-                      one.looks,
-                      one.at,
-                    ),
-              ),
-      ),
-      Effect.forkScoped,
-    );
-  }
 
   // An agent's write that would put away a person's change since it read the page is refused
   // before it is made (a driver asks: Claude's PreToolUse), saying what she changed.
@@ -2230,8 +2162,10 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
   const copies = yield* Effect.serviceOption(DesignCopies);
   if (project !== undefined && Option.isSome(copies))
     yield* copies.value.answering({
-      beforeWords: (conversation, words) =>
-        project.designs.copyFor(conversation, designNamesIn(words)),
+      beforeWords: (conversation, words, steer) =>
+        Effect.map(project.designs.copyFor(conversation, designNamesIn(words), steer), (copied) =>
+          inCopies(words, conversation, copied),
+        ),
     });
 
   if (project !== undefined)
@@ -2598,7 +2532,7 @@ const PROJECT_STATE = "project-designs";
 const CALL_TEXT = 20_000;
 const CALL_DEPTH = 5;
 const NAMED = new RegExp(
-  `${PROJECT_HOME}/${DESIGNS_FOLDER}/([^/\\s"'\\\\]+)/([^\\s"'\\\\\`<>|;&()]*)`,
+  `${PROJECT_HOME}/(?:\\${COPIES_FOLDER}/[^/\\s"'\\\\]+/)?${DESIGNS_FOLDER}/([^/\\s"'\\\\]+)/([^\\s"'\\\\\`<>|;&()]*)`,
   "gu",
 );
 
@@ -2645,6 +2579,23 @@ export const designNamesIn = (words: string): ReadonlyArray<string> => [
 ];
 
 /**
+ * Words with each design whose copy the conversation has named by that copy: what its agent is
+ * told is where it draws.
+ */
+export const inCopies = (
+  words: string,
+  conversation: string,
+  copied: ReadonlyArray<string>,
+): string => {
+  const has = new Set(copied);
+  return words.replaceAll(NAMED_DESIGN, (whole, name: string) =>
+    has.has(name.replace(/[.,:]+$/u, ""))
+      ? `${PROJECT_HOME}/${COPIES_FOLDER}/${copyFolderName(conversation)}/${DESIGNS_FOLDER}/${name}`
+      : whole,
+  );
+};
+
+/**
  * The project's designs a tool call names in what it was given or answered, whoever's tool it is,
  * each with the paths of it named, or `any` where it named the design, a folder or a glob in it.
  */
@@ -2654,55 +2605,19 @@ export const designsNamedIn = (
   [...designsNamed(value)].map(([name, { files, any }]) => ({ name, files: [...files], any }));
 
 /**
- * A start or an end of a conversation's agent's call (`call`: the thread's item; absent where the
- * driver names none), or the end of its turn. `write`: it can write files, a command or a file change; `names`: the
- * project's designs its end names in what it was given or answered; `wrote`: a file change. `at`:
- * when it happened, as its driver stamped the event (`createdAt`), however late the designs hear it:
- * Claude's as the server reads it from the CLI, a turn's as it is sent; OpenCode's its own where it
- * gives one; Codex's, Grok's, Antigravity's and the rest of OpenCode's as the server receives it, so
- * a call's start may lie a moment after its tool began.
+ * The end of a conversation's agent's call, or of its turn. `names`: the project's designs its end
+ * names in what it was given or answered; `wrote`: a file change; `looks`: what it showed its agent
+ * of each design, whole or in part (`designLooksIn`).
  */
-export type AgentCall = (
-  | {
-      readonly _tag: "started";
-      readonly conversation: string;
-      readonly call: string;
-      readonly write: boolean;
-      /**
-       * By each design its start names, what it works on there, from what it was given: the files it
-       * changes in place (`DesignLooks.inPlace`) and the paths it takes away by name (none: named
-       * only). Anything else: not known.
-       */
-      readonly works: ReadonlyMap<string, CallBegun>;
-      /**
-       * Which of the conversation's agents made it, where its driver tells each helper's calls
-       * apart: `""` its main agent, else the helper. Absent: not told, any agent of it.
-       */
-      readonly agent?: string;
-    }
+export type AgentCall =
   | {
       readonly _tag: "ended";
       readonly conversation: string;
-      readonly call: string | undefined;
-      /** The designs, with the paths of each it named (`any`: the design, a folder or a glob). */
       readonly names: ReadonlyArray<{ readonly name: string } & NamedFiles>;
       readonly wrote: boolean;
-      /** What it showed its agent of each design, whole or in part (`designLooksIn`). */
       readonly looks: ReadonlyMap<string, DesignLooks>;
     }
-  | { readonly _tag: "turned"; readonly conversation: string }
-  /**
-   * A turn of the conversation began: what its agents do from now is work it was asked for.
-   * `lateFrom`: the driver told it after a call of the turn began; `turn`: its provider turn, by
-   * which the engine says whose ask it is.
-   */
-  | {
-      readonly _tag: "asked";
-      readonly conversation: string;
-      readonly lateFrom?: string;
-      readonly turn?: string;
-    }
-) & { readonly at: number };
+  | { readonly _tag: "turned"; readonly conversation: string };
 
 /**
  * The designs a call named in its words, with those its commands named against the folder they ran
@@ -2725,21 +2640,12 @@ const namedWith = (
 };
 
 /**
- * Drivers that tell every call a helper makes by its helper (`agentId`, else the call that launched
- * it), so a call that names none is the main agent's: Claude. Others tag a helper's items too, not
- * known to be every one.
- */
-const HELPERS_TOLD: ReadonlySet<string> = new Set(["claudeAgent"]);
-
-/**
  * A provider's event as an agent's call, for the conversation `of` its thread names. Where a driver
  * keeps one shell per thread, the folder each thread's shell was left in is kept here, from its
  * commands' `cd`s; its process gone, nothing is known of it.
  */
 export const agentCall = (of: (thread: string) => string | undefined) => {
   const shells = new Map<string, string>();
-  /** Threads with a call begun since their turn last ended or began. */
-  const calling = new Set<string>();
   return (event: SpiEvent): ReadonlyArray<AgentCall> => {
     // A turn ends however it ends: done, stopped by the person, or with its agent's process.
     const ends =
@@ -2747,55 +2653,10 @@ export const agentCall = (of: (thread: string) => string | undefined) => {
       event.type === "turn.aborted" ||
       event.type === "session.exited";
     if (event.type === "session.exited") shells.delete(event.threadId);
-    const late = event.type === "turn.started" && calling.has(event.threadId);
-    if (ends || event.type === "turn.started") calling.delete(event.threadId);
-    if (event.type === "item.started" && isToolLifecycleItemType(event.payload.itemType))
-      calling.add(event.threadId);
-    const asked = event.type === "turn.started";
-    if (event.type !== "item.started" && event.type !== "item.completed" && !ends && !asked)
-      return [];
+    if (event.type !== "item.completed" && !ends) return [];
     const conversation = of(event.threadId);
     if (conversation === undefined) return [];
-    const at = Date.parse(event.createdAt);
-    if (ends) return [{ _tag: "turned", conversation, at }];
-    if (asked)
-      return [
-        {
-          _tag: "asked",
-          conversation,
-          at,
-          ...(late ? { lateFrom: event.provider } : {}),
-          ...(event.turnId === undefined ? {} : { turn: event.turnId }),
-        },
-      ];
-    const call = event.itemId === undefined ? undefined : `${event.threadId} ${event.itemId}`;
-    const { itemType } = event.payload;
-    if (event.type === "item.started") {
-      if (call === undefined || !isToolLifecycleItemType(itemType)) return [];
-      const { looks: begun } = designLooksIn(event.fileUse, shells.get(event.threadId), undefined);
-      const works = new Map(
-        [...begun].map(
-          ([name, { inPlace, removed, named, whole, part }]) =>
-            [name, { inPlace, removed, written: writtenOf({ named, whole, part }) }] as const,
-        ),
-      );
-      const { agentId, parentToolUseId } = event.payload;
-      const agent =
-        agentId ??
-        (parentToolUseId === undefined ? undefined : `under ${parentToolUseId}`) ??
-        (HELPERS_TOLD.has(event.provider) ? "" : undefined);
-      return [
-        {
-          _tag: "started",
-          conversation,
-          at,
-          call,
-          write: itemType === "command_execution" || itemType === "file_change",
-          works,
-          ...(agent === undefined ? {} : { agent }),
-        },
-      ];
-    }
+    if (ends) return [{ _tag: "turned", conversation }];
     const { looks, leftIn } = designLooksIn(
       event.fileUse,
       shells.get(event.threadId),
@@ -2809,10 +2670,8 @@ export const agentCall = (of: (thread: string) => string | undefined) => {
       {
         _tag: "ended",
         conversation,
-        at,
-        call,
         names: namedWith(designsNamedIn(event.payload), looks),
-        wrote: itemType === "file_change",
+        wrote: event.payload.itemType === "file_change",
         looks,
       },
     ];
@@ -2855,14 +2714,6 @@ export interface DesignConversations {
   readonly of: (providerThread: string) => string | undefined;
   /** The branch a conversation works on now, by the copy of the code it holds; null for none. */
   readonly branchOf: (conversation: string) => Effect.Effect<string | null>;
-  /**
-   * Whose ask the run a provider turn belongs to has: the person's own, or the crew run she asked
-   * for and when; undefined where it is not known (a wake, another Mate's message, a task).
-   */
-  readonly askOf: (
-    providerTurn: string,
-    conversation: string,
-  ) => Effect.Effect<DesignAsk | undefined>;
 }
 
 /** The project's designs of a Mate in a project's container: its key, project and name, as HQ says. */
@@ -2872,7 +2723,6 @@ const projectDesigns = Effect.fn("Designs.project")(function* (
   zerops: ZeropsEnvironment,
   disk: DesignDisk,
   branchOf: DesignConversations["branchOf"],
-  askOf: DesignConversations["askOf"],
 ) {
   const path = yield* Path.Path;
   const fs = yield* FileSystem.FileSystem;
@@ -2929,7 +2779,6 @@ const projectDesigns = Effect.fn("Designs.project")(function* (
       remote,
       hq,
       branchOf,
-      askOf,
       agentDrew: draws.offer,
       link,
       mate: Effect.sync(() => ({
@@ -2989,7 +2838,6 @@ export const layer = (conversations: DesignConversations) =>
               config.zerops,
               disk,
               conversations.branchOf,
-              conversations.askOf,
             );
       // HQ says to nobody that a Draft was opened, returned or handed over: a turn does each.
       if (project !== undefined)

@@ -115,18 +115,20 @@ export const makeDeliver = Effect.gen(function* () {
       const told = yield* serving.value.tell({ thread: host.thread, ...input.serving });
       if (!told) return { live: false as const, words: SERVING_UNWRITTEN };
     }
-    // Its copy of each design the words name stands before they go: the agent draws there.
-    if (copies._tag === "Some") {
-      const answer = yield* copies.value.answer;
-      if (answer !== undefined) yield* answer.beforeWords(row.conversationId, input.text);
-    }
+    // Its copy of each design the words name stands before they go, and the words name the copy:
+    // the agent draws there.
+    const answer = copies._tag === "Some" ? yield* copies.value.answer : undefined;
+    const text =
+      answer === undefined
+        ? input.text
+        : yield* answer.beforeWords(row.conversationId, input.text, input.mode === "steer");
     const evidence = yield* host.beginSend(input.turn, input.mode);
-    const trimmed = input.text.trim();
+    const trimmed = text.trim();
     const call = yield* host.forkInSession(
       provider
         .sendTurn({
           threadId: host.thread,
-          ...(trimmed === "" ? {} : { input: input.text }),
+          ...(trimmed === "" ? {} : { input: text }),
           ...(input.attachments.length === 0 ? {} : { attachments: input.attachments }),
           ...(input.modelSelection === undefined ? {} : { modelSelection: input.modelSelection }),
           ...(input.interactionMode === undefined

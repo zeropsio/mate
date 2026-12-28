@@ -12,9 +12,7 @@
  * (`ZeropsLogins`) are one instance the same way: the login walker re-checks
  * them, their sign-out cancels its sessions, and the turn gate reads them.
  */
-import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
-import * as Option from "effect/Option";
 import * as Layer from "effect/Layer";
 import * as Result from "effect/Result";
 import * as Stream from "effect/Stream";
@@ -31,7 +29,6 @@ import { CrewEngine } from "./crew/CrewEngine.ts";
 import { crewEngineHooks, crewLayer, crewModeOn } from "./crew/crewLayer.ts";
 import { crewDomain } from "./crew/engine/CrewOwner.ts";
 import { crewEngineLinkLayer } from "./crew/engine/CrewEngineLayer.ts";
-import { CrewThreadDirectory } from "./crew/crewSeams.ts";
 import { CrewPlatformProcesses } from "./crew/crewDeployState.ts";
 import { engineAdaptersLayer } from "./engineAdapters.ts";
 import { ownerDomainsLayer } from "./work/WorkOwner.ts";
@@ -216,9 +213,6 @@ const MateEngineLive = engineLayer.pipe(
   Layer.provide(CrewEngineHooksLive),
   Layer.provide(OwnerDomainsLive),
 );
-
-/** How long a take waits for whose ask a turn has before taking it as not known. */
-const ASK_READ_BOUND = Duration.seconds(2);
 
 const ZeropsCrewLive = crewLayer.pipe(
   Layer.provide(ZeropsCliModule.layer),
@@ -559,7 +553,6 @@ const liveLayer = Layer.mergeAll(
   Layer.unwrap(
     Effect.gen(function* () {
       const engine = yield* MateEngine;
-      const crews = yield* CrewThreadDirectory;
       return DesignsModule.layer({
         of: conversationOfThread,
         branchOf: (conversation) =>
@@ -568,37 +561,10 @@ const liveLayer = Layer.mergeAll(
             ({ leases }) =>
               leases.find((held) => held.conversationId === conversation)?.lease.branch ?? null,
           ),
-        // Whose a turn's run is, as the engine holds its principal: a person's own; a crewmate's, the
-        // crew run the person asked for, when she asked it (the run of the conversation that started
-        // it where that was hers, else its start); what neither can say is not known.
-        askOf: (providerTurn, conversation) =>
-          Effect.gen(function* () {
-            const run = yield* engine.runOf({ providerTurnId: providerTurn });
-            if (run === undefined) return undefined;
-            if (run.principal.kind === "person") return { by: "person" } as const;
-            if (run.principal.kind !== "crew") return undefined;
-            const crewRun = yield* crews.runOf(conversation);
-            if (crewRun === undefined) return undefined;
-            const asked =
-              crewRun.from === undefined
-                ? undefined
-                : yield* engine.personRunStartedAt(
-                    ConversationId.make(crewRun.from),
-                    crewRun.startedAt,
-                  );
-            return { by: "crew", at: asked ?? crewRun.startedAt } as const;
-          }).pipe(
-            // Asked at a take, never at a turn's start; an engine or crew log that does not answer
-            // within the bound leaves the ask not known.
-            Effect.timeoutOption(ASK_READ_BOUND),
-            Effect.map(Option.getOrUndefined),
-            Effect.catchCause(() => Effect.succeed(undefined)),
-          ),
       });
     }),
   ).pipe(
     Layer.provide(MateEngineLive),
-    Layer.provide(ZeropsCrewLive),
     Layer.provide(agentDrawsLayer),
     Layer.provide(designLinkLayer),
   ),

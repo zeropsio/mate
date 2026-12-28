@@ -771,15 +771,11 @@ it.effect(
 
 // witness: apps/server/src/zerops/design/Designs.ts |       event.type === "turn.aborted" || →       false ||
 it("DG-TURNENDS: A conversation's turn ends for the designs however it ends, done, stopped by the person, or with its agent's process, and by nothing else; breaks: a turn stopped with Stop stays open until the server starts again, and every later write of a page it deleted is put back while the design says saved", () => {
-  const createdAt = "2026-12-27T10:00:00.000Z";
-  const at = Date.parse(createdAt);
-  const event = (type: string) => ({ type, threadId: "t1", createdAt }) as unknown as SpiEvent;
+  const event = (type: string) => ({ type, threadId: "t1" }) as unknown as SpiEvent;
   const of = Designs.agentCall((thread) => (thread === "t1" ? "c1" : undefined));
   for (const type of ["turn.completed", "turn.aborted", "session.exited"])
-    assert.deepStrictEqual(of(event(type)), [{ _tag: "turned", conversation: "c1", at }], type);
-  // A turn's start is its ask, no end.
-  assert.deepStrictEqual(of(event("turn.started")), [{ _tag: "asked", conversation: "c1", at }]);
-  for (const type of ["session.started", "runtime.error"])
+    assert.deepStrictEqual(of(event(type)), [{ _tag: "turned", conversation: "c1" }], type);
+  for (const type of ["turn.started", "session.started", "runtime.error"])
     assert.deepStrictEqual(of(event(type)), [], type);
 });
 
@@ -788,9 +784,9 @@ it("DG-DRIVERS: Every driver's read of a page, read of some of its lines, edit, 
   const D = "/var/www/app-designs/design/shop";
   const H = `${D}/home.html`;
   const none: Array<string> = [];
-  const whole = { whole: ["home.html"], part: ["home.html"], inPlace: none };
-  const part = { whole: none, part: ["home.html"], inPlace: none };
-  const edited = { whole: none, part: none, inPlace: ["home.html"] };
+  const whole = { whole: ["home.html"], part: ["home.html"] };
+  const part = { whole: none, part: ["home.html"] };
+  const edited = null;
   const of = Designs.agentCall(() => "c1");
   let n = 0;
   /** What one completed call of `provider` in `thread` showed of the design `shop`. */
@@ -805,11 +801,9 @@ it("DG-DRIVERS: Every driver's read of a page, read of some of its lines, edit, 
     const [ended] = of(enrichedEvent(event).event);
     const one = ended?._tag === "ended" ? ended.looks.get("shop") : undefined;
     return one === undefined ||
-      (one.whole.length + one.part.length + one.inPlace.length === 0 &&
-        !one.wholeAny &&
-        !one.partAny)
+      (one.whole.length + one.part.length === 0 && !one.wholeAny && !one.partAny)
       ? null
-      : { whole: [...one.whole], part: [...one.part], inPlace: [...one.inPlace] };
+      : { whole: [...one.whole], part: [...one.part] };
   };
   const rows: ReadonlyArray<readonly [string, ReturnType<typeof shown>, ReturnType<typeof shown>]> =
     [
@@ -1171,121 +1165,6 @@ it("DG-NAMEDCWD: A command that writes a page by a name relative to the folder i
     files: ["notes.html"],
     any: false,
   });
-});
-
-// witness: apps/server/src/zerops/design/Designs.ts |             [name, { inPlace, removed, written: writtenOf({ named, whole, part }) }] as const, →             [name, { inPlace: [], removed, written: writtenOf({ named, whole, part }) }] as const,
-it("DG-WORKS: A call says as it starts which pages it takes as they stand and writes back, by an edit tool, sed -i, perl -i, a patch or a script that reads the page and writes it back, and which it takes away by name, by rm, mv or a delete; a page written whole says neither; breaks: a generator's re-run that leaves out a box she drew while it worked is taken as her asked removal of it, or an edit she asked for is taken as a page put down unread", () => {
-  const D = "/var/www/app-designs/design/shop";
-  const H = `${D}/home.html`;
-  const of = Designs.agentCall(() => "c1");
-  let n = 0;
-  const works = (provider: string, itemType: string, data: unknown) => {
-    const event = {
-      type: "item.started",
-      provider,
-      threadId: "t1",
-      itemId: `i${++n}`,
-      payload: { itemType, status: "inProgress", data },
-    } as unknown as Parameters<typeof enrichedEvent>[0];
-    const [started] = of(enrichedEvent(event).event);
-    const one = started?._tag === "started" ? started.works.get("shop") : undefined;
-    // A design it only names is said with nothing worked on: neither.
-    return one === undefined || one.inPlace.length + one.removed.length === 0
-      ? null
-      : { inPlace: [...one.inPlace], removed: [...one.removed] };
-  };
-  const bash = (command: string) =>
-    works("claudeAgent", "command_execution", { toolName: "Bash", input: { command } });
-  const inPlace = { inPlace: ["home.html"], removed: [] };
-  const removed = { inPlace: [], removed: ["home.html"] };
-  const rows: ReadonlyArray<readonly [string, ReturnType<typeof works>, ReturnType<typeof works>]> =
-    [
-      [
-        "an edit tool",
-        works("claudeAgent", "file_change", {
-          toolName: "Edit",
-          input: { file_path: H, old_string: "a", new_string: "b" },
-        }),
-        inPlace,
-      ],
-      ["sed -i", bash(`cd ${D} && sed -i 's/a/b/' home.html`), inPlace],
-      ["perl -i", bash(`cd ${D} && perl -pi -e 's/a/b/' home.html`), inPlace],
-      [
-        "a patch",
-        works("opencode", "file_change", {
-          tool: "apply_patch",
-          state: {
-            status: "running",
-            input: {
-              patchText: `*** Begin Patch\n*** Update File: ${H}\n@@\n-a\n+b\n*** End Patch`,
-            },
-          },
-        }),
-        inPlace,
-      ],
-      [
-        "a script that reads and writes",
-        bash(`cd ${D}\npython3 - <<'E'\np='home.html'; s=open(p).read()\nopen(p,'w').write(s)\nE`),
-        inPlace,
-      ],
-      [
-        "a page written whole",
-        works("claudeAgent", "file_change", {
-          toolName: "Write",
-          input: { file_path: H, content: "x" },
-        }),
-        null,
-      ],
-      ["rm by name", bash(`cd ${D} && rm home.html`), removed],
-      ["mv away", bash(`cd ${D} && mv home.html old.html`), removed],
-      ["the whole design", bash(`rm -rf ${D}`), { inPlace: [], removed: [""] }],
-      [
-        "a Codex delete",
-        works("codex", "file_change", {
-          item: {
-            type: "fileChange",
-            id: "x",
-            changes: [{ path: H, kind: { type: "delete" }, diff: "" }],
-            status: "inProgress",
-          },
-        }),
-        removed,
-      ],
-      [
-        "a patch's delete",
-        works("opencode", "file_change", {
-          tool: "apply_patch",
-          state: {
-            status: "running",
-            input: { patchText: `*** Begin Patch\n*** Delete File: ${H}\n*** End Patch` },
-          },
-        }),
-        removed,
-      ],
-    ];
-  for (const [label, got, want] of rows) assert.deepStrictEqual(got, want, label);
-});
-
-// witness: apps/server/src/zerops/design/Designs.ts |     const late = event.type === "turn.started" && calling.has(event.threadId); →     const late = false;
-it("DG-LATEASK: A turn its driver tells only after a call of it began is said as late, with the driver's name, and one told before its first call is not; breaks: a driver that tells its turns late makes all a person did count as made during the work, every asked removal mixed with other work is dropped, and nothing in the log says why", () => {
-  const of = Designs.agentCall(() => "c1");
-  const createdAt = "2026-12-27T10:00:00.000Z";
-  const at = Date.parse(createdAt);
-  const event = (type: string, itemType?: string) =>
-    ({
-      type,
-      provider: "grok",
-      threadId: "t1",
-      itemId: "i1",
-      createdAt,
-      payload: itemType === undefined ? {} : { itemType },
-    }) as unknown as SpiEvent;
-  assert.deepStrictEqual(of(event("turn.started")), [{ _tag: "asked", conversation: "c1", at }]);
-  of(event("turn.completed"));
-  of(event("item.started", "command_execution"));
-  assert.deepStrictEqual(of(event("turn.started")), [
-    { _tag: "asked", conversation: "c1", at, lateFrom: "grok" },
-  ]);
 });
 
 // witness: apps/server/src/zerops/design/Designs.ts |   event.type === "turn.started" || →   false ||

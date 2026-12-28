@@ -1387,8 +1387,6 @@ type JudgedWrite = AgentWrite & {
    * `true`, made after the writer's known ask, none sets their values otherwise either but in place.
    */
   readonly during?: ReadonlyMap<string, boolean>;
-  /** The write was its call's own edit of the page in place: asked. */
-  readonly inPlace?: boolean;
 };
 
 /**
@@ -1559,18 +1557,16 @@ export const unjudged = (input: JudgedWrite): boolean => meetable(input)?.withou
 
 /**
  * An agent's write (`said`), less what of it would put away a change a person made that stands
- * against it: one made after that agent last saw the page (her steps later than `saw`, the latest
- * version its own conversation read: `lastSaw`), or one it saw but sets back to what
- * stood before it among other changes of its own (a whole write from an old copy). Of the same
- * thing her words, or a look of hers, stand; the rest of the write (its other values, its things
- * and their places) is taken. One that saw her change and changes it otherwise, or does nothing
- * but set hers back (asked to), stands: the later. Of the agent's ops on that thing, the first
- * whose leaving out keeps hers goes; where none alone does, all its values on that thing go.
+ * against it: one its copy never held (her steps later than `saw`, its last put-in), or one made
+ * during the work (`during`). Of the same thing her words, or a look of hers, stand; the rest of
+ * the write (its other values, its things and their places) is taken. One that its copy held and
+ * the write changes otherwise stands: the later. Of the agent's ops on that thing, the first whose
+ * leaving out keeps hers goes; where none alone does, all its values on that thing go.
  */
 export const theirsStand = (input: JudgedWrite): ReadonlyArray<Op> => {
   const met = meetable(input);
   if (met === null) return input.said;
-  const { theirs, undone, without } = met;
+  const { theirs, without } = met;
   // Nothing can be judged (no case known reaches it; the take says it once): all of hers stands.
   if (without === null) {
     const hers = new Set(theirs.flatMap(({ step }) => step.ops.flatMap(thingsOf)));
@@ -1587,34 +1583,12 @@ export const theirsStand = (input: JudgedWrite): ReadonlyArray<Op> => {
   // What of hers the write puts away and stands against it.
   const standing = (ops: ReadonlyArray<Op>) => {
     const met = [...putAway({ ...input, said: ops }, without, true)];
-    const left = fileNow(input.file, input.page, [{ ...undone, file: input.file, ops }]).file;
-    const back = (op: Op) => {
-      const it = turned(op);
-      return (
-        it !== null &&
-        left !== null &&
-        holdsOp(input.file, { page: left, ids: new Set(left.ids.values()) }, it)
-      );
-    };
-    const old = met.filter(([, { mine, op }]) => mine.step.clock <= input.saw && back(op));
-    const backs = new Set(old.map(([, { op }]) => op.id));
-    const only = ops.every(
-      (op) => "id" in op && backs.has(String(op.id)) && values(op, String(op.id)),
-    );
-    // A write that does nothing but take her things away, made in place, was asked to: it takes
-    // them. A whole write put down without reading the page was not.
-    const gone = new Set(met.flatMap(([, { op, gone }]) => (gone ? [op.id] : [])));
-    const takesOnly =
-      input.inPlace === true && ops.every((op) => op.op === "delete" && gone.has(op.id));
     return new Map(
       met.filter(
         ([, one]) =>
           one.mine.step.clock > (one.gone ? (input.sawWhole ?? input.saw) : input.saw) ||
-          (one.gone && !takesOnly && input.during?.has(stepFileKey(one.mine.step)) === true) ||
-          (!one.gone &&
-            input.inPlace !== true &&
-            input.during?.get(stepFileKey(one.mine.step)) === true) ||
-          (!only && old.some(([, x]) => x === one)),
+          (one.gone && input.during?.has(stepFileKey(one.mine.step)) === true) ||
+          (!one.gone && input.during?.get(stepFileKey(one.mine.step)) === true),
       ),
     );
   };
@@ -1652,8 +1626,7 @@ export const theirsStand = (input: JudgedWrite): ReadonlyArray<Op> => {
         ? { to: root.text, from: mine.text }
         : null;
     const seen =
-      change.step.clock <= input.saw &&
-      (input.inPlace === true || input.during?.get(stepFileKey(change.step)) !== true);
+      change.step.clock <= input.saw && input.during?.get(stepFileKey(change.step)) !== true;
     if (seen && words === null) continue;
     const classes = (one: typeof root) =>
       new Set((one.attributes.get("class") ?? "").split(/\s+/u).filter(Boolean));

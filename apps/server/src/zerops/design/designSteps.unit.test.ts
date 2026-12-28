@@ -3103,46 +3103,6 @@ it("DG-WORDSSTAND: What a person changed after an agent last saw the page (its o
   assert.strictEqual(left(17), '<h1 class="hero big">Warm water<br />all year</h1>');
 });
 
-// witness: apps/server/src/zerops/design/designSteps.ts | (!only && old.some(([, x]) => x === one)), → (old.some(([, x]) => x === one)),
-it("DG-OLDCOPY: A change of a person's that an agent read still stands against its whole write where that write sets it back to what stood before it among changes of its own (an old copy from its generator); a write that does nothing but set it back, or sets another value, stands; breaks: Ana colours the helper's card, the helper reads the page, writes it anew from its generator and her colour is gone; or asked to put the old colour back it can never do so", () => {
-  const FILE = "home.html";
-  const ana = { kind: "person" as const, id: "u-ana", name: "Ana", mate: "juno" };
-  const pageOf = (look: string, more = "") =>
-    `<!doctype html>\n<html>\n<body>\n  <div class="${look}">A</div>\n${more}</body>\n</html>\n`;
-  const wrote = { text: pageOf("card"), ids: new Map([[0, "s:juno:14:0"]]) };
-  const coloured = {
-    step: {
-      seat: "juno.t1",
-      clock: 17,
-      file: FILE,
-      ops: [
-        {
-          op: "style" as const,
-          id: "s:juno:14:0",
-          prop: "background-color",
-          to: "#ff0000",
-          from: null,
-          add: ["bg-[#ff0000]"],
-          drop: [],
-        },
-      ],
-    },
-    by: ana,
-  };
-  const page = fileNow(FILE, wrote, [coloured.step]).file!;
-  // It read the page with her colour (saw 17), then wrote.
-  const look = (after: string) => {
-    const said = fewestChanges(FILE, [page], after, { seat: "juno", clock: 18 }).ops;
-    const ops = theirsStand({ file: FILE, page, steps: [coloured], after, said, saw: 17 });
-    return /<div class="([^"]*)">A/.exec(
-      fileNow(FILE, page, [{ seat: "juno", clock: 18, file: FILE, ops }]).file!.text,
-    )?.[1];
-  };
-  assert.strictEqual(look(pageOf("card", "  <p>More of its own</p>\n")), "card bg-[#ff0000]");
-  assert.strictEqual(look(pageOf("card")), "card");
-  assert.strictEqual(look(pageOf("card bg-[#0000ff]")), "card bg-[#0000ff]");
-});
-
 // witness: apps/server/src/zerops/design/designSteps.ts |       if (touched && made.has(op) && now.ids.has(op.id) && !then.ids.has(op.id)) { →       if (false) {
 it("DG-HERTHINGHELD: A thing a person made or changed is hers while it stands on the page, whatever was set on it since, so a whole write that may not take it does not: one she drew and a helper restyled, a helper's box she coloured and another then coloured otherwise, a paragraph she typed in and a helper reworded; breaks: Ana draws a box, a helper restyles every box on the page, another write of it from a generator takes her box, and nobody is told", () => {
   const FILE = "home.html";
@@ -3314,8 +3274,8 @@ it("DG-NOTHELD: What a person took back is not hers to keep: a box she deleted h
   assert.include(left, '<p class="note">Done</p>');
 });
 
-// witness: apps/server/src/zerops/design/designSteps.ts |             input.during?.get(stepFileKey(one.mine.step)) === true) || →             false) ||
-it("DG-SETDURING: What a person set after the writer's known ask, words or a colour on a helper's thing, stands against a whole write of that work, whatever it looked at since; set before the ask, or with the ask not known, or against a call that edits the page in place, the look rule judges it and an asked change goes through; breaks: Ana types the heading and colours a section while the helpers work, a helper greps the page, its generator writes the page again and both are gone", () => {
+// witness: apps/server/src/zerops/design/designSteps.ts |           (!one.gone && input.during?.get(stepFileKey(one.mine.step)) === true), →           false,
+it("DG-SETDURING: What a person set after the writer's known ask, words or a colour on a helper's thing, stands against a whole write of that work, whatever it looked at since; set before the ask, or with the ask not known, the look rule judges it and an asked change goes through; breaks: Ana types the heading and colours a section while the helpers work, a helper greps the page, its generator writes the page again and both are gone", () => {
   const FILE = "home.html";
   const ana = { kind: "person" as const, id: "u-ana", name: "Ana", mate: "juno" };
   const pageOf = (h2: string, section: string) =>
@@ -3383,7 +3343,7 @@ it("DG-SETDURING: What a person set after the writer's known ask, words or a col
     steps.map(({ step }) => step),
   ).file!;
   const after = pageOf("How the sixty minutes go", "px-16 grid");
-  const left = (during: ReadonlyMap<string, boolean>, inPlace = false) => {
+  const left = (during: ReadonlyMap<string, boolean>) => {
     const said = fewestChanges(FILE, [page], after, { seat: "juno", clock: 41 }).ops;
     const ops = theirsStand({
       file: FILE,
@@ -3394,7 +3354,6 @@ it("DG-SETDURING: What a person set after the writer's known ask, words or a col
       saw: 33,
       sawWhole: 6,
       during,
-      inPlace,
     });
     return fileNow(FILE, page, [{ seat: "juno", clock: 41, file: FILE, ops }]).file!.text;
   };
@@ -3407,16 +3366,16 @@ it("DG-SETDURING: What a person set after the writer's known ask, words or a col
   const kept = left(both(true));
   assert.include(kept, ">Ana46 headline</h2>");
   assert.include(kept, "bg-[#3454bc]");
-  // Set before the ask, or with the ask not known, or against an edit in place: the look rule judges
-  // it, and the generator's words and look, looked at since, go through.
-  for (const looked of [left(new Map()), left(both(false)), left(both(true), true)]) {
+  // Set before the ask, or with the ask not known: the look rule judges it, and the generator's
+  // words and look, looked at since, go through.
+  for (const looked of [left(new Map()), left(both(false))]) {
     assert.include(looked, ">How the sixty minutes go</h2>");
     assert.notInclude(looked, "#3454bc");
   }
 });
 
-// witness: apps/server/src/zerops/design/designSteps.ts |           (one.gone && !takesOnly && input.during?.has(stepFileKey(one.mine.step)) === true) || →           false ||
-it("DG-DURINGWORK: A thing a person made while the work ran stands against a whole write of that work even where the writer was shown it whole since; one she made before the ask and it was shown goes; a write that does nothing but take her thing away takes it where it was made in place (an edit, sed -i) or by a removal, never where a whole page was put down; breaks: Ana draws a box while the helpers work, a helper cats the page and writes it from its generator, and her box is gone", () => {
+// witness: apps/server/src/zerops/design/designSteps.ts |           (one.gone && input.during?.has(stepFileKey(one.mine.step)) === true) || →           false ||
+it("DG-DURINGWORK: A thing a person made while the work ran stands against a whole write of that work even where the writer was shown it whole since; one she made before the ask and it was shown goes; a whole page put down does not take it away; breaks: Ana draws a box while the helpers work, a helper cats the page and writes it from its generator, and her box is gone", () => {
   const FILE = "home.html";
   const ana = { kind: "person" as const, id: "u-ana", name: "Ana", mate: "juno" };
   const pageOf = (more = "") =>
@@ -3441,7 +3400,7 @@ it("DG-DURINGWORK: A thing a person made while the work ran stands against a who
     by: ana,
   };
   const page = fileNow(FILE, wrote, [drew.step]).file!;
-  const left = (after: string, during: ReadonlyMap<string, boolean>, inPlace = false) => {
+  const left = (after: string, during: ReadonlyMap<string, boolean>) => {
     const said = fewestChanges(FILE, [page], after, { seat: "juno", clock: 9 }).ops;
     const ops = theirsStand({
       file: FILE,
@@ -3451,7 +3410,6 @@ it("DG-DURINGWORK: A thing a person made while the work ran stands against a who
       said,
       saw: 8,
       during,
-      inPlace,
     });
     return fileNow(FILE, page, [{ seat: "juno", clock: 9, file: FILE, ops }]).file!.text;
   };
@@ -3462,8 +3420,7 @@ it("DG-DURINGWORK: A thing a person made while the work ran stands against a who
   assert.include(left(generated, work), '<p class="lead">Done</p>');
   // Made before the ask, and shown: it goes.
   assert.notInclude(left(generated, new Map()), "Hers");
-  // Asked to take it away, and nothing else, in place: it goes; the same page put down whole: it stands.
-  assert.notInclude(left(pageOf(), work, true), "Hers");
+  // The same page put down whole: it stands.
   assert.include(left(pageOf(), work), '<div class="rect">Hers</div>');
 });
 
@@ -3538,71 +3495,18 @@ it("DG-OLDPAGE: What a person changed since an agent last saw a page stands agai
     const ops = theirsStand({ file: FILE, page: shown, steps, after, said, saw });
     return fileNow(FILE, shown, [{ seat: "juno", clock: 10, file: FILE, ops }]).file!.text;
   };
-  // Her make is left out; her words, her box and (seen, set back from an old copy) her colour stand.
+  // Her make is left out; her words and her box stand, and her colour it saw before its write goes
+  // with that write: the write is judged, never all of hers kept for want of judging.
   const kept = judged([made, gold, typed, drew]);
   assert.include(kept, '<h1 class="hero">Six seats</h1>');
   assert.include(kept, '<div class="rect">Hers</div>');
-  assert.include(kept, '<p class="lead gold">By the lake, all year</p>');
+  assert.notInclude(kept, "lead gold");
   // The page removed and brought back after the helper read it: the make is newer, and left out
-  // all the same; what the page held when it read it, it saw (her colour stands as an old copy's).
+  // all the same.
   const again = { ...made, step: { ...made.step, clock: 7 } };
-  assert.include(
-    judged([gold, again, typed, drew]),
-    '<p class="lead gold">By the lake, all year</p>',
-  );
-});
-
-// witness: apps/server/src/zerops/design/designSteps.ts |     if (seen && words === null) continue; →     if (seen) continue;
-it("DG-REBUILTBACK: A line of a person's that an agent read and puts in anew at its place (the same parent, after the same thing), rebuilt in another look, is her line: written with the words from before hers, her words stand; with other words, the agent's; a line inside a section the write rebuilds too has no place of its own and goes with it, a line put in elsewhere is another; breaks: Ana types the hour's headline, the helper reads the page and writes it anew from its generator with the old headline restyled, and her words are gone", () => {
-  const FILE = "home.html";
-  const ana = { kind: "person" as const, id: "u-ana", name: "Ana", mate: "juno" };
-  const pageOf = (line: string, more = "By the lake") =>
-    `<!doctype html>\n<html>\n<body>\n  <section data-name="The hour">\n    ${line}\n    <p>${more}</p>\n  </section>\n</body>\n</html>\n`;
-  const wrote = {
-    text: pageOf('<h2 class="text-title">The hour</h2>'),
-    ids: new Map([
-      [0, "s:juno:8:3"],
-      [1, "s:juno:8:4"],
-      [2, "s:juno:8:5"],
-    ]),
-  };
-  // The helper wrote the section at 8; Ana typed the headline at 12; the helper read it after.
-  const typed = {
-    step: {
-      seat: "juno.t1",
-      clock: 12,
-      file: FILE,
-      ops: [{ op: "runs" as const, id: "s:juno:8:4", to: ["Six seats"], from: ["The hour"] }],
-    },
-    by: ana,
-  };
-  const page = fileNow(FILE, wrote, [typed.step]).file!;
-  const left = (after: string) => {
-    const said = fewestChanges(FILE, [page], after, { seat: "juno", clock: 13 }).ops;
-    const ops = theirsStand({ file: FILE, page, steps: [typed], after, said, saw: 12 });
-    return /<h2[\s\S]*?<\/h2>/.exec(
-      fileNow(FILE, page, [{ seat: "juno", clock: 13, file: FILE, ops }]).file!.text,
-    )?.[0];
-  };
-  // Its generator's old words, restyled, among changes of its own: hers stand in the new look.
-  assert.strictEqual(
-    left(pageOf('<h2 class="display">The hour</h2>', "By the lake, all year")),
-    '<h2 class="display">Six seats</h2>',
-  );
-  // Other words: its own.
-  assert.strictEqual(
-    left(pageOf('<h2 class="display">An hour on the water</h2>', "By the lake, all year")),
-    '<h2 class="display">An hour on the water</h2>',
-  );
-  // Put in after the paragraph: not at its place, another line; hers goes (she is told).
-  const moved = pageOf("<p>By the lake, all year</p>", "").replace(
-    "<p></p>",
-    '<h2 class="display">The hour</h2>',
-  );
-  assert.strictEqual(left(moved), '<h2 class="display">The hour</h2>');
-  // The section rebuilt around it: no place of its own, it goes with the section.
-  const rebuilt = `<!doctype html>\n<html>\n<body>\n  <article data-name="Hours" class="grid">\n    <h2 class="display">The hour</h2>\n    <p>All year</p>\n  </article>\n</body>\n</html>\n`;
-  assert.strictEqual(left(rebuilt), '<h2 class="display">The hour</h2>');
+  const back = judged([gold, again, typed, drew]);
+  assert.include(back, '<h1 class="hero">Six seats</h1>');
+  assert.notInclude(back, "lead gold");
 });
 
 // witness: apps/server/src/zerops/design/designSteps.ts | ops = ops.filter((op) => op !== taking); → ops = [...ops];

@@ -30,6 +30,7 @@ import {
   COPIES_FOLDER,
   copyFolderName,
   designFileKind,
+  designPathOf,
   DESIGNS_FOLDER,
   MANIFEST_FILE,
   readManifest,
@@ -47,7 +48,6 @@ import {
   pageMade,
   type IdText,
   needsMadeBy,
-  insertedIds,
   type Op,
   type OpStep,
 } from "@t3tools/shared/design/ops";
@@ -78,11 +78,10 @@ import {
   isDesignTextFile,
   revisionOf,
 } from "./designFiles.ts";
-import { holdsSaid, type HoldsSaid } from "@t3tools/shared/design/holds";
+import { holdsSaid } from "@t3tools/shared/design/holds";
 import {
   type FileIdentity,
   type FileSeen,
-  changedAtOf,
   identityOf,
   READ_CONCURRENCY,
   readSettled,
@@ -138,7 +137,6 @@ import {
   EMPTY_RECORD,
   firstSight,
   folderFile,
-  folderFiles,
   type Held,
   type Logged,
   idListOf,
@@ -147,26 +145,12 @@ import {
   type Mine,
   prunedLog,
   laidOf,
-  clearedInWork,
-  lastSaw,
-  shownWholeBefore,
-  withLooks,
-  type NamedFiles,
-  readFrom,
-  type Reads,
-  readsAfter,
-  readSeen,
-  readsFor,
-  writtenOn,
-  readsOf,
-  readVersions,
   sameTextNamed,
   sameTextOtherIds,
   stepsKept,
   type Theirs,
   toldNow,
   unfinishedWrite,
-  writesAnew,
 } from "./designRecord.ts";
 import {
   bookOf,
@@ -195,34 +179,15 @@ import {
   staleWrite,
   takenBy,
   theirsStand,
-  unjudged,
+  wishOf,
   type StaleChange,
   onTheirPages,
   takeSave,
   undoneAgain,
-  versionWithOwn,
-  keptLeftOut,
-  writtenAgain,
 } from "./designSteps.ts";
 import { makeDesignHistory } from "./designHistory.ts";
-import type { CallWorks, DesignLooks } from "./designLooks.ts";
+import type { DesignLooks } from "./designLooks.ts";
 
-/**
- * What a call works on in a design where it stands (`CallWorks`), and the files of it its own
- * command names other than to show them: it writes them (`cat > f`, a write tool), as `cat f`
- * only reads.
- */
-export interface CallBegun extends CallWorks {
-  readonly written: ReadonlyArray<string>;
-}
-
-/** The files a call's command names other than to show them (`DesignLooks.named`, a design's `""` aside). */
-export const writtenOf = ({
-  named,
-  whole,
-  part,
-}: Pick<DesignLooks, "named" | "whole" | "part">): ReadonlyArray<string> =>
-  named.filter((file) => file !== "" && !whole.includes(file) && !part.includes(file));
 import { makeDesignTexts, screensOf } from "./designTexts.ts";
 import { makeWatches } from "./designWatch.ts";
 
@@ -232,8 +197,6 @@ import { makeWatches } from "./designWatch.ts";
  * that Mate's save, if that Mate still has it.
  */
 const OTHERS_SAVE_WITHIN_MS = 45_000;
-/** How many nameless steps' workers are kept (`namelessAt`): a page's writing, many times over. */
-const NAMELESS_KEPT = 4096;
 /** A design that says saving this long with no save is said in the log, with what waits for what. */
 const SAVING_TOO_LONG_MS = 45_000;
 /**
@@ -248,6 +211,10 @@ const RETRY_FIRST_MS = 30_000;
 const RETRY_LONGEST_MS = 5 * 60_000;
 /** A save another Mate got in first for is made again on theirs, this often before it waits. */
 const MERGE_TRIES = 4;
+/** How often a copy is taken and put in again when its conversation writes in between. */
+const PUT_IN_TRIES = 3;
+/** Between a conversation and a design in a take owed by a copy's watch. */
+const COPY_KEY = "\u0000";
 /**
  * How many of the branches that moved a look brings in at once after those somebody waits for: one
  * waited for meanwhile waits for one such group, not for all of them.
@@ -283,7 +250,6 @@ export type Landed = (
  * Whose ask a turn has: the person's own (the turn's start is the work's start), or the crew run she
  * asked for (`at`: when she asked it, by the press or by the run that pressed it).
  */
-export type DesignAsk = { readonly by: "person" } | { readonly by: "crew"; readonly at: number };
 
 export interface ProjectDesignsOptions {
   /** The folder holding `design/<name>`; absolute, canonical, its parent there. */
@@ -299,14 +265,6 @@ export interface ProjectDesignsOptions {
   readonly hq: Pick<DesignHq, "changes" | "standing" | "open" | "close" | "handOverAgain">;
   /** The branch a conversation works on now; null for none. */
   readonly branchOf: (conversation: string) => Effect.Effect<string | null>;
-  /**
-   * Whose ask the run a provider turn belongs to has (`DesignAsk`); undefined where that is not
-   * known.
-   */
-  readonly askOf: (
-    providerTurn: string,
-    conversation: string,
-  ) => Effect.Effect<DesignAsk | undefined>;
   /** The other Mates that have a design open, through HQ. */
   readonly link: Pick<DesignLink["Service"], "hearing" | "tell" | "live">;
   /** Told what this Mate's own agents drew, as a pass finds it. */
@@ -391,44 +349,6 @@ type Outcome =
   /** The folder or the branch moved meanwhile: looked at again at once. */
   | { readonly _tag: "again"; readonly look: boolean };
 
-/** How many of a person's steps this Mate remembers the arrival of (`madeAt`). */
-const MADE_KEPT = 4096;
-/**
- * How many changes of a design's folder are kept with their time (`stood`): where a call that began
- * before the oldest stood is not known.
- */
-const STOOD_KEPT = 256;
-
-/**
- * How long after a file's change a call may be told begun and still be its writer: most drivers
- * stamp a call's start as the server receives it (`AgentCall.at`), a moment after its tool began.
- */
-const CALL_TOLD_LATE_MS = 1000;
-
-/** How far a file's change time may lie before the moment it was written: a tick of its clock. */
-const CTIME_EARLY_MS = 2;
-
-/**
- * How many ended calls that can write are kept, whatever they named (`endedLately`): a write heard
- * after its call ended is found by its own change time among them.
- */
-const ENDED_KEPT = 64;
-
-/** An open call's end, not come yet: nothing it named there. */
-const NO_ENDS: ReadonlyMap<string, ReadonlySet<string>> = new Map();
-
-/** An agent's event told without its own time (`AgentCall.at`): its caller's mistake, never guessed. */
-const untimed = Effect.die(new Error("An agent's event came without the time it happened"));
-
-/**
- * A turn's ask: when it was asked (-Infinity: not known), and its provider turn until the engine
- * was asked whose ask it is. Changed in place once that is known, for every call of the turn.
- */
-interface Ask {
-  at: number;
-  turn: string | undefined;
-}
-
 export const make = Effect.fn("ProjectDesigns.make")(function* (options: ProjectDesignsOptions) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
@@ -499,8 +419,6 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
   };
 
   const records = yield* makeDesignRecords(options.state);
-  /** When this start began: what stood in a design before it is not known here. */
-  const begunAt = yield* Clock.currentTimeMillis;
   /** This Mate's seat, the prefix of its canvases' seats: its project's id. */
   const seat = (yield* options.mate).id;
   /** Each design's record as it stands, read from disk the first time; changed under its folder's lock. */
@@ -523,188 +441,14 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       recorded.set(name, record);
       return record;
     });
-  /**
-   * Agents' tool calls running now, by call: whose they are, when they began and the ask of their
-   * turn then, and the designs an agent's write was taken in meanwhile, whose call it may have been.
-   */
-  const calls = new Map<
-    string,
-    {
-      readonly conversation: string;
-      /** When it began, as its driver stamped it: what stood in a design then is `stoodAt`'s. */
-      readonly startedAt: number;
-      /**
-       * Its turn's ask (`asks` as it began; at -Infinity: not known): its write, taken after the turn
-       * is over, is still work of that ask.
-       */
-      readonly asked: Ask;
-      /**
-       * By each design its start names, what it works on there (`CallWorks`), from what it was
-       * given: the designs it has business in as it runs.
-       */
-      readonly works: ReadonlyMap<string, CallBegun>;
-      readonly wrote: Set<string>;
-      /** It can write: a command or a file change. */
-      readonly write: boolean;
-      /** Which of its conversation's agents made it (`AgentCall.agent`); none: not told. */
-      readonly agent: string | undefined;
-    }
-  >();
-  /** Pages whose agent writes could judge nothing of a person's, said once each (`unjudged`). */
-  const unjudgedSaid = new Set<string>();
-  /**
-   * The ask of each conversation's turn running now (`turnStarted`): when it was asked, as its
-   * driver stamped it (told only after a call of the turn began: not known, -Infinity), and the
-   * provider turn it came with, until the engine was asked whose it is (`askOf`): a person's ask is
-   * the work's start; a crewmate's, the start of the crew run the person asked for; a wake's,
-   * another Mate's or a task's, or one the engine cannot say, is not known. One cell, shared with
-   * every call of the turn, so the answer holds for a write taken after the turn is over.
-   */
-  const asks = new Map<string, Ask>();
-  /** Conversations with a call begun since their turn last ended. */
-  const calling = new Set<string>();
-  /**
-   * When each of a person's steps came to this Mate (`stepFileKey`), by the clock: a saved step's
-   * `at` says when it was saved, not made. The newest `MADE_KEPT`.
-   */
-  const madeAt = new Map<string, number>();
-  /**
-   * By design, what its reads' version and the record's counter were until each of the newest
-   * `STOOD_KEPT` changes of its folder, and when that change was kept: where a call stood as it
-   * began, however late its start was heard.
-   */
-  const stood = new Map<
-    string,
-    ReadonlyArray<{ readonly until: number; readonly at: number; readonly clock: number }>
-  >();
-  /** By design, since when `stood` holds every change: this start, or the newest change let go. */
-  const stoodSince = new Map<string, number>();
-  /**
-   * The version and counter design `name` stood at, at `time`: none where it is unchanged since;
-   * null where that is not known (before this start, or before the oldest change kept): a look then
-   * shows nothing, and what a call read is the page as it stands, so hers stands.
-   */
-  const stoodAt = (name: string, time: number) =>
-    time < (stoodSince.get(name) ?? begunAt)
-      ? null
-      : (stood.get(name) ?? []).find(({ until }) => until >= time);
-  /** The version a call began at in design `name`, for its reading: not known, the page now. */
-  const startOf = (name: string, startedAt: number, reads: Reads) =>
-    stoodAt(name, startedAt)?.at ?? reads.at;
-  /** Calls that can write begun or ended: whether one was open since a design's last look. */
-  let writeActs = 0;
-  /** By design, `writeActs` at its last look. */
-  const lookedAtWrites = new Map<string, number>();
-  /** Whether an agent's call that can write was open at some moment since the design's last look. */
-  const writerSince = (name: string) =>
-    [...calls.values()].some((one) => one.write) || (lookedAtWrites.get(name) ?? 0) !== writeActs;
-  /**
-   * By design, the calls that can write that ended since its last agent's write was taken: that
-   * write may be theirs, made on what stood as they began.
-   */
-  const endedSince = new Map<
-    string,
-    ReadonlyArray<{
-      readonly conversation: string;
-      readonly startedAt: number;
-      readonly asked: Ask;
-      readonly works: ReadonlyMap<string, CallBegun>;
-      readonly agent: string | undefined;
-      /** When it ended, as its driver stamped it. */
-      readonly endedAt: number;
-      /** The designs its end named or showed, beside those its start named (`works`). */
-      readonly named: ReadonlySet<string>;
-      /** By design, the files its end named other than to show them, or edited: it wrote them. */
-      readonly ends: ReadonlyMap<string, ReadonlySet<string>>;
-    }>
-  >();
-  /**
-   * By conversation, when it last named, looked at or changed each design (by its name) and each
-   * page (`pageKey`), by its calls' own times: whose business a design or a page is, among calls
-   * that may each have written there.
-   */
-  const lastNamed = new Map<string, Map<string, number>>();
-  const noteNamed = (conversations: Iterable<string>, names: Iterable<string>, at: number) => {
-    for (const conversation of conversations) {
-      const of = lastNamed.get(conversation) ?? new Map<string, number>();
-      for (const name of names) of.set(name, Math.max(of.get(name) ?? -Infinity, at));
-      lastNamed.set(conversation, of);
-    }
-  };
-  /**
-   * By design, when the last take that took an agent's writes there began: a call ended before it
-   * wrote nothing there that waits untaken.
-   */
-  const takenFrom = new Map<string, number>();
-  const pageKey = (name: string, file: string) => `${name}\n${file}`;
-  /** The calls that can write ended lately, the newest `ENDED_KEPT`, whatever they named. */
-  let endedLately: NonNullable<ReturnType<typeof endedSince.get>> = [];
-  /**
-   * By call, when it ended, noted the moment its end or its turn's end was heard: its slow work
-   * (what it read, what it left written) comes after, in order, and a take meanwhile knows it over.
-   */
-  const endsNoted = new Map<string, number>();
-  /**
-   * By conversation, for each turn end noted and not yet worked, the calls it found open: what its
-   * `turnEnded` lets go, and no other, in their order.
-   */
-  const turnLetsGo = new Map<string, Array<ReadonlyArray<string>>>();
-  /** By design, the files those calls' ends found written and not taken yet. */
-  const untaken = new Map<string, Set<string>>();
-  /**
-  /**
-   * By step (`stepFileKey`), the conversations whose calls held the change time of the file of an
-   * agent's step no writer was chosen for: it is no other's against a writer when none of them is
-   * another. The newest `NAMELESS_KEPT`.
-   */
-  const namelessAt = new Map<string, ReadonlySet<string>>();
-  /**
-   * Whether a step of this Mate's agent that names no conversation is `writers`' own: where it was
-   * taken here, when they were at work then and nobody else (with nobody at work it may be a
-   * person's own hand outside the canvas, and stands); taken before this start, when `writers`
-   * wrote in the design and no other conversation of this Mate did.
-   */
-  const namelessOwn = (
-    step: OpStep,
-    writers: ReadonlySet<string>,
-    record: DesignRecord,
-    me: string,
-  ) => {
-    const at = namelessAt.get(stepFileKey(step));
-    if (at !== undefined)
-      return at.size > 0 && [...at].every((conversation) => writers.has(conversation));
-    const agents = [...record.log, ...record.mine].filter(
-      (one) => one.step.seat === me && one.by?.kind !== "person" && one.conversation !== undefined,
-    );
-    return (
-      agents.some((one) => writers.has(one.conversation!)) &&
-      agents.every((one) => writers.has(one.conversation!))
-    );
-  };
-  /**
-   * Conversations whose agent began a call that can write since this start: it may have read any
-   * design, in a folder it named nowhere, so each design's next change counts its reading as begun.
-   */
-  const opening = new Set<string>();
-  /**
-   * Where the open calls began in a design, and those whose write there waits untaken: the versions
-   * their writing may be made on are kept.
-   */
-  const openStarts = (name: string, reads: Reads) =>
-    [...calls.values(), ...(endedSince.get(name) ?? [])].map((call) =>
-      startOf(name, call.startedAt, reads),
-    );
   /** The record as it stands now, on disk before anything is written of what it says. */
   const keepRecord = (
     name: string,
     wanted: DesignRecord,
-    readsNow?: Reads,
     /** What is told now (`tellLost`'s alone): every other write keeps what was. */
     saidNow?: DesignRecord["told"],
     /** Steps let go on purpose (`stepFileKey`): the others' past their while, a design gone. */
     letGo: ReadonlySet<string> = NO_NAMES,
-    /** Pages this change named apart: by the name each had, the name it went to. */
-    renamed?: ReadonlyMap<string, string>,
     /** Steps let go that the record does not hold: those the save that took the design carries. */
     gone: ReadonlyArray<OpStep> = [],
   ) =>
@@ -724,34 +468,10 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         });
       const { dropped: _, ...rest } = steady.record;
       const record = dropped.length === 0 ? rest : { ...rest, dropped };
-      // What agents may have read is the record's own: every change of the folder passes here.
-      const was = readsNow ?? readsOf(last);
-      const reads = readsAfter({
-        reads: was,
-        before: last.folder,
-        after: record.folder,
-        opening,
-        open: openStarts(name, was),
-        clocks: [last.clock, record.clock],
-        ...(renamed === undefined ? {} : { renamed }),
-      });
-      if (reads.at !== was.at) {
-        const all = [
-          ...(stood.get(name) ?? []),
-          { until: yield* Clock.currentTimeMillis, at: was.at, clock: last.clock },
-        ];
-        const gone = all.length - STOOD_KEPT;
-        if (gone > 0) stoodSince.set(name, all[gone - 1]!.until + 1);
-        stood.set(name, gone > 0 ? all.slice(gone) : all);
-      }
-      const withReads =
-        readsNow === undefined && last.reads === undefined && reads === was
-          ? record
-          : { ...record, reads };
       // What was told is the record's own too: only `tellLost` changes it.
       const told = saidNow ?? last.told;
       const kept = prunedLog(
-        told === undefined || told === withReads.told ? withReads : { ...withReads, told },
+        told === undefined || told === record.told ? record : { ...record, told },
         yield* Clock.currentTimeMillis,
       );
       recorded.set(name, kept);
@@ -1023,15 +743,89 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
     owedTakes.add(name);
     Queue.offerUnsafe(watched, name);
   };
+  /** The copies' folders, each change taken as its conversation's (`takeCopy`). */
+  const copyWatches = makeWatches((folder) => {
+    const found = designPathOf(folder);
+    if (found?.conversation !== undefined)
+      takeAgain(`${found.conversation}${COPY_KEY}${found.name}`);
+  });
+  yield* Effect.addFinalizer(() => Effect.sync(copyWatches.close));
+  /**
+   * What a conversation wrote in its copy of a design, taken as its steps, under the design's lock
+   * the caller holds. A picture it wrote goes into the design's folder as it is, nobody's, and the
+   * next pass takes it there.
+   */
+  const takeCopy = (conversation: string, name: string) =>
+    Effect.gen(function* () {
+      const record = settledHere(name) ?? (yield* recordOf(name));
+      const copy = record.copies?.[conversation];
+      if (copy === undefined) return;
+      const held = yield* readFolder(copyFolderOf(conversation, name));
+      if (held === null) return;
+      copyWatches.add(held.folders);
+      const shared = yield* readFolder(folderOf(name));
+      for (const [file, id] of held.files) {
+        if (isDesignTextFile(file) || shared?.files.get(file) === id) continue;
+        yield* fs.makeDirectory(path.dirname(path.join(folderOf(name), file)), { recursive: true });
+        yield* fs.copyFile(
+          path.join(copyFolderOf(conversation, name), file),
+          path.join(folderOf(name), file),
+        );
+        owe({ wrote: yield* Clock.currentTimeMillis });
+      }
+      const changed = [...new Set([...held.files.keys(), ...Object.keys(copy.files)])].filter(
+        (file) =>
+          isDesignTextFile(file) &&
+          !held.unread.has(file) &&
+          (held.files.get(file) ?? null) !== (copy.files[file]?.id ?? null),
+      );
+      if (changed.length === 0) return;
+      yield* tell(
+        name,
+        yield* writesOf(name, record, changed, conversation),
+        false,
+        yield* options.link.live,
+        conversation,
+      );
+    });
+  /**
+   * A conversation's copy of a design brought to the design as it stands: what it wrote there is
+   * taken first, then the design put in (made, where it has none). A write landing between the two
+   * is taken and the put-in tried again.
+   */
+  const givenNow = (conversation: string, name: string) =>
+    disk
+      .lockOf(folderOf(name))
+      .withPermits(1)(
+        Effect.gen(function* () {
+          for (let tries = 0; tries < PUT_IN_TRIES; tries++) {
+            yield* takeCopy(conversation, name);
+            if (yield* putIn(name, conversation)) {
+              const held = yield* readFolder(copyFolderOf(conversation, name));
+              if (held !== null) copyWatches.add(held.folders);
+              return;
+            }
+          }
+          yield* Effect.logWarning("A conversation's copy of a design was not brought up to date", {
+            design: name,
+            conversation,
+          });
+        }),
+      )
+      .pipe(
+        Effect.catchCause((cause) =>
+          Effect.logWarning("A conversation's copy of a design was not brought up to date", {
+            design: name,
+            conversation,
+            cause,
+          }),
+        ),
+      );
   /**
    * Designs whose take left a write untaken (a file being written, a write no known call has
    * business with yet): owed again at the next start or end of a call, and taken by the save.
    */
   const leftUntaken = new Set<string>();
-  const takeLeft = () => {
-    for (const name of leftUntaken) takeAgain(name);
-    leftUntaken.clear();
-  };
   /** The folders no watch tells of that the log has said so of. */
   const saidBlind = new Set<string>();
   /** Every folder was watched once since the start (`watchAll`). */
@@ -1506,13 +1300,11 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         name,
         { ...EMPTY_RECORD, brought: tip },
         undefined,
-        undefined,
         new Set(
           [...(was?.mine ?? []), ...(was?.theirs ?? []), ...(was?.log ?? [])].map(({ step }) =>
             stepFileKey(step),
           ),
         ),
-        undefined,
         carried,
       );
       return true;
@@ -1558,674 +1350,183 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
     });
 
   /**
-   * What the folder holds that its record does not say is a step of this Mate's own (SAVES-OPS.md
-   * §5b), taken once: a person's here (`by`, or the hand known on the file), else its agent's,
-   * made on the version its reading may have seen that explains it with the fewest changes, so
-   * what a person drew or deleted since stands on whatever it wrote.
-   * `files`: the files to look at.
+   * What was written in a design's folder, or in a conversation's own copy of it (`copy`), taken as
+   * steps. A write in a copy is its conversation's, whatever wrote it there: diffed against the page
+   * the copy held and asked again against the conversation's last reading of it (`wishOf`). A write
+   * in the design's folder is a person's where the canvas wrote it, else nobody's (a hand outside the
+   * canvas, an agent that wrote there all the same): diffed against the page the folder held, it
+   * takes and sets nothing of anybody's. What a person changed since the copy was last put in stands
+   * against the write, and what that kept out is said once, with what puts the write's wording in.
    */
   const takeOwn = (
     name: string,
     record: DesignRecord,
     files: Iterable<string>,
     by?: DesignBy,
+    copy?: string,
   ): Effect.Effect<DesignRecord, DesignGitError | PlatformError.PlatformError> =>
     Effect.gen(function* () {
-      const folder = folderOf(name);
+      const folder = copy === undefined ? folderOf(name) : copyFolderOf(copy, name);
       const me = (yield* options.mate).id;
       const stamp = { seat: me, clock: record.clock + 1 };
       const mine: Array<Mine> = [...record.mine];
       const kept = { ...record.folder };
       const before = { ...record.before };
+      const was = copy === undefined ? undefined : record.copies?.[copy];
+      const inCopy: Record<string, Held> = { ...was?.files, ...was?.coming };
+      const known: Record<string, Held> = { ...was?.read };
       const made: Array<OpStep> = [];
-      let agents = false;
-      const takeBegan = yield* Clock.currentTimeMillis;
-      /** Files of the folder settled by this take: taken as an agent's, or not written since. */
-      const looked: Array<string> = [];
-      const looking = [...new Set(files)];
-      // Each file is looked at before it is read: whether it may have been written since it was read
-      // here, and when. Looked at together; once a file was read whole, each later one is looked at
-      // again at its turn, as a write and its call's end may come while one is taken.
-      const firstLooks = yield* Effect.forEach(
-        looking,
-        (file) => identityOf(path.join(folder, file)),
-        { concurrency: READ_CONCURRENCY },
-      );
-      let readOne = false;
-      for (const [index, file] of looking.entries()) {
+      /** What its conversation drew in a copy, for its run to say (`agentDrew`). */
+      const draws: Array<AgentDraw> = [];
+      /** What people's changes kept out of a copy's write, said once below. */
+      const keptOut: Array<DesignAside & { readonly who: ReadonlyArray<DesignBy> }> = [];
+      const steps = [...record.log, ...record.theirs, ...record.mine];
+      for (const file of new Set(files)) {
         refused.delete(`${name}\n${file}`);
-        const lookNow = readOne ? yield* identityOf(path.join(folder, file)) : firstLooks[index]!;
-        // The disk shows it as it was read here: that read's contents, and only the record's answer
-        // for them is asked.
-        const readAs = idAsSeen(path.join(folder, file), lookNow);
-        if (
-          readAs !== null &&
-          folderFile(againstFolder(name, record), file, readAs)._tag !== "written"
-        ) {
-          looked.push(file);
-          continue;
-        }
-        readOne = true;
-        // When it was written, by the kernel, asked before its bytes under the lock: what names its
-        // writer, never when the watch woke. A write landing between the two is seen at the next look.
-        const changed = changedAtOf(lookNow);
         const now = yield* readNow(folder, file);
         // Being written: no step, and the record holds what it held.
         if (now === null) continue;
-        const found = folderFile(againstFolder(name, record), file, now.id);
-        if (found._tag !== "written") {
-          looked.push(file);
-          continue;
+        let on: ReadonlyArray<Held>;
+        if (was === undefined) {
+          const found = folderFile(againstFolder(name, record), file, now.id);
+          if (found._tag !== "written") continue;
+          on = fromDisk.has(name) ? found.on : found.on.slice(0, 1);
+        } else {
+          const held = inCopy[file];
+          if ((held?.id ?? null) === now.id) continue;
+          // What was coming when the Mate stopped is there: put in, no write.
+          if (was.coming?.[file]?.id === now.id) continue;
+          on = [held ?? { id: null, ids: [] }];
         }
         const hand = drawn.get(name)?.get(file);
         const person =
-          by ??
-          (hand?.id === now.id
-            ? [...hand.by.values()].findLast((one) => one.kind === "person")
-            : undefined);
-        // An agent's write is made on a version its reading may have seen, whose texts are at hand.
-        // What it wrote itself it knows: each version with that agent's own steps on it, so only
-        // what people and other agents did since is in doubt.
-        // A writer nobody knows (no call told, a restart in its midst): every agent's step here is
-        // its own, as a doubled page is met daily and two agents rewriting one page from old copies hardly.
-        // Who can have written it: the calls that can write whose own start (told at most
-        // `CALL_TOLD_LATE_MS` late) and end hold the file's change time, asked by page (`rungs`);
-        // a change no call held is nobody's.
-        // One possible writer: its steps are its own. Several: none, so another agent's piece
-        // stands, at worst doubled.
-        // A deliberate limit: a conversation that never looked and writes the page by an unnamed
-        // script while one that did look runs something is taken for the looker; what goes is then
-        // what the looker was shown, and she is told, with the way back.
-        const open = [...calls].flatMap(([key, one]) =>
-          one.write
-            ? [
-                {
-                  ...one,
-                  endedAt: endsNoted.get(key) ?? Number.POSITIVE_INFINITY,
-                  named: new Set(one.works.keys()),
-                  ends: NO_ENDS,
-                },
-              ]
-            : [],
-        );
-        const endedCalls = endedSince.get(name) ?? [];
-        const candidates = [...open, ...new Set([...endedLately, ...endedCalls])];
-        /** Its own command writes this page: names it other than to show it, or edits it. */
-        const writes = (call: (typeof candidates)[number]) => {
-          const works = call.works.get(name);
-          return (
-            works?.written.includes(file) === true ||
-            works?.inPlace.includes(file) === true ||
-            call.ends.get(name)?.has(file) === true
-          );
-        };
-        /** Its own command takes this page, or a folder it is in, away by name. */
-        const removes = (call: (typeof candidates)[number]) =>
-          (call.works.get(name)?.removed ?? []).some(
-            (gone) => gone === "" || gone === file || file.startsWith(`${gone}/`),
-          );
-        /** Its conversation named, looked at or changed `key` since this call's ask. */
-        const seenBy = (call: (typeof candidates)[number], key: string) => {
-          const at = lastNamed.get(call.conversation)?.get(key);
-          return at !== undefined && at >= call.asked.at;
-        };
-        // A file taken away has no change time of its own: the call that takes it away by name;
-        // else the change time of the folder it stood in, unless this Mate's own put-down was that
-        // folder's last change (then not known).
-        // Calls that may have written since the last take here: open, or ended since it began.
-        const since = takenFrom.get(name) ?? -Infinity;
-        const takers =
-          now.text === null
-            ? candidates.filter((call) => call.endedAt >= since && removes(call))
-            : [];
-        let at = changed;
-        if (now.text === null && takers.length === 0) {
-          let dir = path.dirname(path.join(folder, file));
-          let dirAt = changedAtOf(yield* identityOf(dir));
-          while (dirAt === null && dir.length > folder.length) {
-            dir = path.dirname(dir);
-            dirAt = changedAtOf(yield* identityOf(dir));
-          }
-          at = dirAt === null || disk.putHere(dir, dirAt) ? null : dirAt;
-        }
-        const spanning = (slack: number) =>
-          candidates.filter(
-            ({ startedAt, endedAt }) => at !== null && startedAt - slack <= at && at <= endedAt,
-          );
-        const late = spanning(CALL_TOLD_LATE_MS);
-        const strict = spanning(CTIME_EARLY_MS);
-        // The first of these that finds anybody names the writer; more than one conversation there
-        // names nobody, and hers stands.
-        const rungs = [
-          takers,
-          // A call whose own command writes this very page, its start told up to the slack late.
-          late.filter(writes),
-          // Calls whose own times hold the change: those whose conversation was shown or changed
-          // this page since their ask; else all of them.
-          strict.filter((call) => seenBy(call, pageKey(name, file))),
-          strict,
-          // Within the slack, those with business in the design: named by their command, or by
-          // their conversation since their ask.
-          late.filter((call) => call.named.has(name) || call.works.has(name) || seenBy(call, name)),
-          // A change no call held is nobody's (a person's hand outside the canvas, which must
-          // stand; a background process writing after its call ended stays nameless too). Only a
-          // page taken away with no time at all asks every call that may have.
-          at === null ? [...open, ...endedCalls] : [],
-        ];
-        const chosen = rungs.find((one) => one.length > 0) ?? [];
-        const possible =
-          person !== undefined
-            ? new Set<string>()
-            : new Set(chosen.map(({ conversation }) => conversation));
-        const writers = possible.size <= 1 ? possible : null;
-        if (writers !== null && at !== null) noteNamed(writers, [name, pageKey(name, file)], at);
-        // What its readers saw: what its own conversation read, in any turn; where it read nothing
-        // of this file, any.
-        const reads = readsOf(recorded.get(name) ?? record);
-        const its = readsFor(reads, writers);
-        // Where its calls began: those of its own conversation, where that is known.
-        const starts =
-          writers === null || writers.size === 0
-            ? openStarts(name, reads)
-            : [...calls.values(), ...(endedSince.get(name) ?? [])].flatMap((call) =>
-                writers.has(call.conversation) ? [startOf(name, call.startedAt, reads)] : [],
-              );
-        // A write of a name whose page was named apart after its reading of it ended belongs to
-        // the page where it went (`drawnOn`); one never read, or read after, to the page the name
-        // has now. The name's own page is then written back as the steps leave it.
-        const target = person === undefined && now.text !== null ? writtenOn(its, file) : file;
-        let on = target === file ? found.on : [record.folder[target] ?? { id: null, ids: [] }];
-        // A page an agent left with nothing in it is an unfinished write: while calls that can
-        // write run and none has ended since (its write may be between its open and its write),
-        // nothing is taken; once one has ended or none runs, no step either, and the page is put
-        // down again as the steps leave it.
-        if (
-          person === undefined &&
-          now.text !== null &&
-          unfinishedWrite(target, now.text, record.folder[target])
-        ) {
-          const ended = (endedSince.get(name) ?? []).length > 0;
-          if (!ended && [...calls.values()].some((call) => call.write)) continue;
-          yield* Effect.logWarning("An agent's write left a page empty: it is put down again", {
+          was !== undefined
+            ? undefined
+            : (by ??
+              (hand?.id === now.id
+                ? [...hand.by.values()].findLast((one) => one.kind === "person")
+                : undefined));
+        const page = on[0]!;
+        // A page left with nothing in it is an unfinished write: no step, and the page is put as
+        // the steps leave it once the writer is done (its turn's end, or the next pass).
+        if (person === undefined && now.text !== null && unfinishedWrite(file, now.text, page)) {
+          yield* Effect.logWarning("A write left a page empty: it is put down again", {
             design: name,
-            file: target,
+            file,
           });
-          looked.push(file);
-          delete before[file];
-          kept[file] = { id: now.id, ids: [] };
+          if (was === undefined) {
+            delete before[file];
+            kept[file] = { id: now.id, ids: [] };
+          }
           continue;
         }
-        // Its agents' steps are this Mate's seat's with no person's hand (logged under its Mate):
-        // another Mate's agent's steps come with no hand here either, carried in that Mate's save.
-        // Where its writer is known, a step of no known conversation (a shell write while two calls
-        // ran) is nobody's own.
-        const own = [...record.log, ...record.mine].filter(
-          (one) =>
-            writers !== null &&
-            one.step.seat === me &&
-            one.by?.kind !== "person" &&
-            one.step.file === target &&
-            (writers.size === 0 ||
-              (one.conversation === undefined
-                ? namelessOwn(one.step, writers, record, me)
-                : writers.has(one.conversation))),
+        const texts = yield* Effect.forEach(
+          on.filter(({ id }, _, all) => id !== null || all.every((one) => one.id === null)),
+          (held) => idTextOf(file, held),
         );
-        const read: Array<IdText | null> = [];
-        /** Of each of `read`, the version of the design it was held from. */
-        const readAt: Array<number> = [];
-        /** What each text the write may have been made on holds, where that is known. */
-        const holdsOn = new Map<IdText, HoldsSaid>();
-        /** A version's text with its own steps it does not hold yet; none where it has no text. */
-        const versionText = (held: Held & { readonly clock?: number | undefined }) =>
-          Effect.gen(function* () {
-            const text = yield* Effect.option(idTextOf(file, held));
-            if (Option.isNone(text) || text.value === null) return undefined;
-            // Its own steps the version does not hold yet: made after the record's counter then.
-            const later = own.flatMap(({ step }) =>
-              held.clock !== undefined && step.clock > held.clock ? [step] : [],
-            );
-            // A version its own later steps took the page away from holds no page.
-            const version = versionWithOwn(file, text.value, later);
-            if (version !== null && held.holds !== undefined)
-              holdsOn.set(version, holdsSaid(later, new Map(), held.holds));
-            return version;
-          });
-        if (person === undefined)
-          for (const held of readVersions(
-            its,
-            file,
-            starts,
-            own.length === 0 ? undefined : Math.max(...own.map(({ step }) => step.clock)),
-          ).filter(({ id }, _, all) => id !== null || all.every((one) => one.id === null))) {
-            const version = yield* versionText(held);
-            if (version === undefined) continue;
-            read.push(version);
-            readAt.push(held.at);
-          }
-        // A file the folder should not hold, written: a page made anew only where nothing of
-        // that name is known; else a change of what is known of it (the project's, or as somebody
-        // took it away), so a deletion stands against it rather than a copy being made.
-        const known: Array<Held> = [];
-        // Gone as the steps here have it, whatever the disk still holds (a drop taken here and
-        // not yet put down, or heard): what is written there now is a page made anew.
-        let droppedHere =
-          now.text !== null &&
-          ["screen", "part"].includes(designFileKind(target)) &&
-          fileNow(
-            target,
-            yield* idTextOf(target, record.project[target]),
-            [
-              ...laidOf(record.log),
-              ...[...record.mine, ...record.theirs].map(({ step }) => step),
-            ].filter((step) => step.file === target),
-          ).file === null;
-        // When the work this write is part of began: the ask of the call that can have made it, a
-        // turn's last write taken after the next turn began being its own turn's; of several, the
-        // earliest. None, or one without an ask known: not known (-Infinity). Whose each ask is
-        // (the person's, or the crew run she asked for) is asked of the engine once, when first
-        // needed: by then the engine holds the turn's run.
-        const asked: Array<number> = [];
-        for (const call of chosen) {
-          const ask = call.asked;
-          if (ask.turn !== undefined) {
-            const turn = ask.turn;
-            ask.turn = undefined;
-            const whose = yield* options.askOf(turn, call.conversation);
-            if (whose?.by !== "person") ask.at = whose === undefined ? -Infinity : whose.at;
-          }
-          asked.push(ask.at);
-        }
-        const began = asked.length === 0 ? -Infinity : Math.min(...asked);
-        // A page its agent took away during this work and makes again, as a generator clears
-        // first: a whole write over the page as it stood before the removal, the removal taken
-        // back in the same step, as one call's rm and write is. Not where she took the page away
-        // herself, nor where the work's ask is not known: then the page is simply new.
-        const cleared =
-          person === undefined &&
-          now.text !== null &&
-          (droppedHere || on.every(({ id }) => id === null)) &&
-          Number.isFinite(began)
-            ? clearedInWork(record, target, me, began)
-            : undefined;
-        if (cleared !== undefined)
-          on = [{ id: yield* idOf(target, cleared.was), ids: cleared.ids }];
-        if (cleared !== undefined) droppedHere = false;
-        const gone = droppedHere || on.every(({ id }) => id === null);
-        // A page this Mate took away itself and is written again is made again.
-        const ownDrop = record.mine.some(
-          ({ step }) => step.file === target && step.ops.some((op) => op.op === "drop"),
-        );
-        if (!ownDrop && gone) {
-          const held = record.project[target];
-          if (held !== undefined) known.push(held);
-          // Taken away by somebody else: a page this Mate took away and makes again is new.
-          const [dropped] = [...record.theirs, ...record.log]
-            .flatMap(({ step }) =>
-              step.file === target && step.seat !== me && !step.seat.startsWith(`${me}.`)
-                ? step.ops.flatMap((op) => (op.op === "drop" ? [{ op, clock: step.clock }] : []))
-                : [],
-            )
-            .toSorted((a, b) => b.clock - a.clock);
-          if (dropped !== undefined && dropped.op.op === "drop")
-            known.push({ id: yield* idOf(target, dropped.op.was), ids: dropped.op.ids ?? [] });
-        }
-        // What the folder held then: the record's, or where a write it announced may not have
-        // reached the folder before a stop, what it held before (only the first look after a start).
-        // A file it did not hold then is no base where one it did is: a page is never made twice.
-        const bases = (fromDisk.has(name) ? on : on.slice(0, 1)).filter(
-          ({ id }, _, all) => id !== null || all.every((one) => one.id === null),
-        );
-        // A cleared page is written over as it stood before its removal, never over its reading of
-        // it gone.
-        const onWhat =
-          cleared !== undefined
-            ? [yield* idTextOf(target, on[0]!)]
-            : read.length > 0
-              ? read
-              : yield* Effect.forEach(known.length > 0 ? known : bases, (held) =>
-                  Effect.map(idTextOf(target, held), (it) => {
-                    if (it !== null && held.holds !== undefined) holdsOn.set(it, held.holds);
-                    return it;
-                  }),
-                );
-        // A page somebody took away, written by an agent whose call began after (nothing changed
-        // here since it began, or it began where no page stood): made anew, never a change of
-        // what was taken away, which that deletion would take too. One that began while the page
-        // stood is a change of what it saw, and the deletion stands against it.
-        // The calls that can write and are running, and those ended whose write waits untaken.
-        const writing = [
-          ...[...calls.values()].filter((call) => call.write),
-          ...(endedSince.get(name) ?? []),
-        ].filter(
-          (call) => writers === null || writers.size === 0 || writers.has(call.conversation),
-        );
-        const anew =
-          person === undefined &&
-          cleared === undefined &&
-          // One whose start is not known wrote over the page as it stands: her taking it away stands.
-          writing.every((call) => stoodAt(name, call.startedAt) !== null) &&
-          writesAnew(
-            reads,
-            target,
-            gone,
-            writing.map((call) => stoodAt(name, call.startedAt)?.at),
-          );
-        // What the write was made on: a call that takes the page as it stands and writes it back (an
-        // edit, sed -i, a script that reads it) edits it as the folder held it when the call began,
-        // whatever it read, unless that would take away a thing its agent was never shown whole (a
-        // script may put back more than it read). Else the version that explains the write with the
-        // fewest changes, of those from the newest its agent was shown whole by a look that ended
-        // before the call began on: that look proves it wrote from nothing older, never from it.
-        const versions = reads.files[file] ?? [];
-        const inPlaceCalls = chosen.filter(
-          (call) => call.works.get(name)?.inPlace.includes(file) === true,
-        );
-        // The one agent that made it, where its driver tells its helpers apart: only its own look
-        // shows it anything; any agent's of the conversation proves nothing.
-        const agentOf =
-          writers?.size === 1 &&
-          chosen.length > 0 &&
-          chosen.every(({ agent }) => agent !== undefined && agent === chosen[0]!.agent)
-            ? { conversation: [...writers][0]!, agent: chosen[0]!.agent! }
-            : undefined;
-        const firstStart = Math.min(...chosen.map(({ startedAt }) => startedAt));
-        const shownBefore =
-          agentOf === undefined
-            ? -1
-            : shownWholeBefore(reads, agentOf.conversation, agentOf.agent, file, firstStart);
-        const inPlaceBase =
-          person !== undefined ||
-          cleared !== undefined ||
-          anew ||
-          now.text === null ||
-          inPlaceCalls.length === 0
-            ? undefined
-            : (versions.findLast(
-                ({ at }) =>
-                  at <=
-                  (stoodAt(name, Math.min(...inPlaceCalls.map(({ startedAt }) => startedAt)))?.at ??
-                    reads.at),
-              ) ?? versions[0]);
-        const inPlaceText = inPlaceBase === undefined ? undefined : yield* versionText(inPlaceBase);
-        // The version its agent was last shown whole: the floor of what it wrote from.
-        const floor =
-          shownBefore < 0
-            ? undefined
-            : versions.findLast(({ clock }) => clock !== undefined && clock <= shownBefore);
-        const shownIds = new Set(floor?.ids ?? []);
-        const ownThing = (id: string) =>
-          own.some(({ step }) => id.startsWith(`s:${me}:${String(step.clock)}:`));
-        const takesUnshown =
-          inPlaceText != null &&
-          now.text !== null &&
-          fewestChanges(target, [inPlaceText], now.text, stamp).ops.some(
-            (op) =>
-              op.op === "delete" &&
-              [op.id, ...op.ids].some((id) => !shownIds.has(id) && !ownThing(id)),
-          );
-        // Of what it read, nothing older than the floor; the floor itself where no reading kept it.
-        const floored = floor !== undefined && cleared === undefined && read.length > 0;
-        const floorText =
-          !floored || readAt.includes(floor.at) ? undefined : yield* versionText(floor);
-        const fromFloor = floored
-          ? [
-              ...(floorText === undefined ? [] : [floorText]),
-              ...read.filter((_, place) => readAt[place]! >= floor.at),
-            ]
-          : onWhat;
-        const texts = anew
-          ? [null]
-          : inPlaceText !== undefined && !takesUnshown
-            ? [inPlaceText]
-            : fromFloor;
-        const seen = read.length > 0 ? readSeen(its, file, starts) : undefined;
-        // A file removed whole goes as the folder held it then: an rm reads nothing, so its drop
-        // names every thing that stood there, never only what a reading once saw (SAVES-OPS §3).
-        const removed =
-          now.text === null ? yield* Effect.forEach(bases, (held) => idTextOf(file, held)) : null;
-        // What stands of the file as the record holds it: the fold of the steps.
-        const folded = yield* idTextOf(target, on[0]!);
-        const diffOn = (from: ReadonlyArray<IdText | null>) =>
-          fewestChanges(
-            target,
-            from,
-            now.text,
-            stamp,
-            seen === undefined
-              ? undefined
-              : { has: (id) => seen.has(id) || id.startsWith(`s:${me}:`) },
-            // Its own things: what its agent's steps here made, never a person's through this Mate.
-            ownThing,
-            // What stands of the page as the record holds it, which every change is laid on.
-            ["screen", "part"].includes(designFileKind(target))
-              ? {
-                  page: on[0]!.id !== null && !droppedHere,
-                  has: (id) => on[0]!.ids.includes(id),
-                  text: folded,
-                }
-              : undefined,
-          );
-        const first = diffOn(removed ?? texts);
-        // No difference against what it was made on, while the bytes are not what the steps hold
-        // (it wrote again a text of its own the law put aside, or one the folder held untaken, or
-        // the page as it read it): a take never ends without a step there. The difference against
-        // what the steps hold is the write, and the law judges it whoever wrote it: a write that
-        // changed nothing of what it was made on wished nothing, so what a person made since
-        // stands.
+        const standing = yield* idTextOf(file, record.folder[file]);
+        const first = fewestChanges(file, texts, now.text, stamp);
+        // A write in the design's folder that changed nothing of what it was made on, while the
+        // bytes are not what the steps hold: a take never ends without a step there. The difference
+        // against what the steps hold is the write, and the law judges it.
         const fromFold =
+          was === undefined &&
           first.ops.length === 0 &&
           now.text !== null &&
-          folded !== null &&
-          folded.text !== now.text;
-        // What a person changed after its agent last saw the page stands against the write: of all
-        // that could have written it (one running call or not), the least any had read.
-        // A page its agent cleared said "all of it away": only what she made during the work stands.
-        const { part: saw, whole: sawWhole } =
-          cleared === undefined
-            ? lastSaw(reads, possible, file)
-            : { part: record.clock, whole: record.clock };
-        const diffs = fromFold ? diffOn([folded]) : first;
-        // A thing the last take kept of what this writer left out, which it now writes again: on
-        // the page as the writer was given it, the steps up to its base folded, a person's only
-        // where it saw them.
-        const leftOut = keptLeftOut(target, diffs.on, folded, now.text);
-        const again =
-          leftOut === null || diffs.on === null || now.text === null
-            ? null
-            : writtenAgain(
-                target,
-                diffs.on,
-                fileNow(
-                  target,
-                  yield* idTextOf(target, record.project[target]),
-                  [
-                    ...record.log.filter(({ aside }) => aside !== true),
-                    ...record.mine,
-                    ...record.theirs,
-                  ]
-                    .filter(
-                      ({ step, by }) =>
-                        step.file === target &&
-                        step.clock <= leftOut.until &&
-                        (by?.kind !== "person" || step.clock <= saw),
-                    )
-                    .map(({ step }) => step),
-                ).file,
-                leftOut.ids,
-                now.text,
-                stamp,
-              );
-        const { on: base, ops: diffed } = again ?? diffs;
-        // Her things the writer was last shown whole (the floor) and its write leaves out go with
-        // it, though it was diffed on an older page of its own that never held them: diffed on the
-        // floor, their deletions join the write, as do hers inside a thing it takes away whole.
-        // Nothing else of that diff does: what another agent did since that older page stands as the
-        // base has it.
-        const lookedText =
-          person !== undefined ||
-          now.text === null ||
-          cleared !== undefined ||
-          floor === undefined ||
-          floor.id === null
-            ? null
-            : Option.getOrNull(yield* Effect.option(idTextOf(file, floor)));
-        const herThings = new Set(
-          [...record.log, ...record.theirs, ...record.mine].flatMap(({ step, by }) =>
-            by?.kind === "person" && step.file === target
-              ? step.ops.flatMap((op) => (op.op === "insert" ? insertedIds(op) : []))
+          standing !== null &&
+          standing.text !== now.text;
+        const { on: base, ops: diffed } = fromFold
+          ? fewestChanges(file, [standing], now.text, stamp)
+          : first;
+        // A copy's write, asked again against its conversation's last reading: what only sets a
+        // thing back to how it read it is no wish. A page taken away whole is its, as it stood.
+        const reading = known[file];
+        const asked =
+          was === undefined || now.text === null
+            ? { ops: diffed, unsaid: 0 }
+            : reading === undefined || reading.id === page.id
+              ? wishOf(diffed, diffed, new Set(reading === undefined ? [] : reading.ids))
+              : wishOf(
+                  diffed,
+                  fewestChanges(file, [yield* idTextOf(file, reading)], now.text, stamp).ops,
+                  new Set(reading.ids),
+                );
+        // A person's step after the copy was last put in never reached it: nothing of the write
+        // takes or sets it.
+        const during = new Map(
+          steps.flatMap(({ step, by: hers }): ReadonlyArray<[string, boolean]> =>
+            hers?.kind === "person" &&
+            step.file === file &&
+            (was === undefined || step.clock > was.at)
+              ? [[stepFileKey(step), true]]
               : [],
           ),
         );
-        const takes = (one: Op, id: string) =>
-          one.op === "delete" && (one.id === id || one.ids.includes(id));
-        const shownOps =
-          lookedText === null || now.text === null || lookedText.text === base?.text
-            ? []
-            : fewestChanges(target, [lookedText], now.text, stamp).ops;
-        // A thing it takes away whole that held hers on the page it was shown: it takes hers too.
-        const holding = new Map(
-          shownOps.flatMap((op) =>
-            op.op === "delete" ? [[op.id, op.ids.filter((id) => herThings.has(id))] as const] : [],
-          ),
-        );
-        const written: ReadonlyArray<Op> =
-          shownOps.length === 0
-            ? diffed
-            : [
-                ...diffed.map((op) => {
-                  const more = op.op === "delete" ? (holding.get(op.id) ?? []) : [];
-                  return op.op !== "delete" || more.every((id) => op.ids.includes(id))
-                    ? op
-                    : { ...op, ids: [...new Set([...op.ids, ...more])] };
-                }),
-                ...shownOps.filter(
-                  (op) =>
-                    op.op === "delete" &&
-                    herThings.has(op.id) &&
-                    !diffed.some((one) => takes(one, op.id)) &&
-                    !diffed.some(
-                      (one) => one.op === "delete" && holding.get(one.id)?.includes(op.id),
-                    ),
-                ),
-              ];
-        // What a person made or changed while the work ran: since it was asked, or heard live from
-        // another Mate or with no ask known (when is not known: then too).
-        // The write was a call's own edit of this page in place, by one that can have written it:
-        // an asked taking. Any other write (a page put down whole, made anew after a removal): not
-        // known. A page removed whole is no write judged here.
-        const inPlace = [...calls.values(), ...(endedSince.get(name) ?? [])].some(
-          (call) =>
-            possible.has(call.conversation) &&
-            call.works.get(name)?.inPlace.includes(target) === true,
-        );
-        // Made after the writer's KNOWN ask (true): nothing of that work takes it or sets it
-        // otherwise. Counted as made during it for want of knowing (false: the ask not known, a step
-        // heard live from another Mate): nothing takes it, and setting it is judged by the looks.
-        // Made before a known ask: the looks judge it, on any page, whoever made the page.
-        const askKnown = began > -Infinity;
-        // When she made it: as it came here, else (a saved step from before) when it was saved.
-        const madeWhen = (step: OpStep, saved?: number) => madeAt.get(stepFileKey(step)) ?? saved;
-        const hers = (step: OpStep, made: number | undefined): ReadonlyArray<[string, boolean]> =>
-          askKnown && made !== undefined && made >= began
-            ? [[stepFileKey(step), true]]
-            : !askKnown || made === undefined
-              ? [[stepFileKey(step), false]]
-              : [];
-        const during = new Map<string, boolean>([
-          ...record.log.flatMap(({ step, by, at }) =>
-            by?.kind === "person" && step.file === target ? hers(step, madeWhen(step, at)) : [],
-          ),
-          ...record.mine.flatMap(({ step, by }) =>
-            by?.kind === "person" && step.file === target ? hers(step, madeWhen(step)) : [],
-          ),
-          ...record.theirs.flatMap(({ step, by }): ReadonlyArray<[string, boolean]> =>
-            by?.kind === "person" && step.file === target ? [[stepFileKey(step), false]] : [],
-          ),
-        ]);
-        // The law judges an agent's write: one that no call of a running turn can have made (a
-        // hand in the shell, a command left running past its turn's end) is an outside write,
-        // taken whole as it stands, nothing of it refused, unless it changed nothing of what it
-        // was made on (`fromFold`).
+        const saw = was?.at ?? -1;
+        // The law judges a conversation's write in its copy. A write in the design's folder is an
+        // outside one (a hand in the shell, an agent that wrote there all the same): taken whole as it
+        // stands, nothing of it refused, unless it changed nothing of what it was made on.
         const judged =
           person === undefined &&
-          (writers?.size !== 0 || fromFold) &&
-          folded !== null &&
+          (was !== undefined || fromFold) &&
+          standing !== null &&
           now.text !== null
             ? {
-                file: target,
+                file,
                 saw,
-                sawWhole,
+                sawWhole: saw,
                 during,
-                inPlace,
-                page: folded,
-                steps: [...record.log, ...record.theirs, ...record.mine],
+                page: standing,
+                steps,
                 after: now.text,
-                said: written,
+                said: asked.ops,
               }
             : null;
-        if (judged !== null && unjudged(judged) && !unjudgedSaid.has(`${name}/${target}`)) {
-          unjudgedSaid.add(`${name}/${target}`);
-          yield* Effect.logWarning(
-            "Nothing of a person's could be judged against an agent's write",
-            {
-              design: name,
-              file: target,
-              steps: judged.steps.filter(({ step }) => step.file === target).length,
-            },
+        const ops = judged === null ? asked.ops : theirsStand(judged);
+        // What the law put aside of the write is put right in the folder at once (`tell`).
+        if (ops.length !== asked.ops.length || ops.some((op, at) => op !== asked.ops[at]))
+          refused.add(`${name}\n${file}`);
+        if (
+          judged !== null &&
+          was !== undefined &&
+          (ops.length < asked.ops.length || asked.unsaid > 0)
+        ) {
+          const who = takenBy(judged).flatMap(({ mine: hers }) =>
+            hers.by?.kind === "person" ? [hers.by] : [],
           );
+          keptOut.push({
+            file,
+            who: [...new Map(who.map((one) => [`${one.id}\n${one.mate ?? ""}`, one])).values()],
+            theirs: fileNow(file, standing, [{ ...stamp, file, ops }]).file?.text ?? "",
+            mine: now.text ?? "",
+          });
         }
-        const stood = judged === null ? written : theirsStand(judged);
-        const ops: ReadonlyArray<Op> =
-          cleared === undefined ? stood : [{ op: "undo", of: cleared.step }, ...stood];
-        // A write of an agent's conversation put aside, wholly or in part, was taken: the folder is
-        // put down from the record at the next pass, at once, never left showing the agent's bytes
-        // over hers until another; a take that tells it puts it right at once (`refused`). Bytes of
-        // no known writer (a page the settle moved apart) wait for their pass as ever.
-        if (stood !== written) refused.add(`${name}\n${file}`);
-        if (ops !== written && writers !== null && writers.size > 0) owe({ look: true });
-        // The calls that may have made it wrote here; one whose end was noted before the file was
-        // written did not, though its end's work is still to come.
-        if (person === undefined && ops.length > 0)
-          for (const [key, call] of calls) {
-            const ended = endsNoted.get(key);
-            if (ended === undefined || at === null || ended >= at) call.wrote.add(name);
-          }
-        // Written, yet the same as a version it may have been made on: nothing of it is a step, and
-        // the folder is put down as the steps leave it. Said, as that sets the bytes written back.
         if (ops.length === 0)
           yield* Effect.logWarning("A write changed nothing of what it was made on", {
             design: name,
             file,
             on: base === null ? null : contentId(encoder.encode(base.text)),
-            hand: person === undefined ? "agent" : "person",
+            hand: person === undefined ? (copy === undefined ? "nobody" : "agent") : "person",
           });
         if (ops.length > 0) {
-          const step = { ...stamp, file: target, ops };
+          const step = { ...stamp, file, ops };
           made.push(step);
-          const page = yield* idTextOf(target, on[0]);
-          if (
-            person === undefined &&
-            page !== null &&
-            now.text !== null &&
-            isDesignTextFile(file)
-          ) {
+          if (copy !== undefined && file !== MANIFEST_FILE)
+            draws.push({
+              design: name,
+              file,
+              how: now.text === null ? "removed" : page.id === null ? "added" : "changed",
+              at: yield* Clock.currentTimeMillis,
+            });
+          if (person === undefined && standing !== null && now.text !== null && was !== undefined) {
             // A take whose record was not kept (a frame told again) is made again with the same
             // stamp: what it took of hers is waiting to be told already, and is told once.
-            const overKey = ({ mine: hers, op, by }: LostHere) =>
-              `${stepFileKey(hers.step)}\n${String(hers.step.ops.indexOf(op))}\n${by?.seat}:${String(by?.clock)}`;
+            const overKey = ({ mine: hers, op, by: one }: LostHere) =>
+              `${stepFileKey(hers.step)}\n${String(hers.step.ops.indexOf(op))}\n${one?.seat}:${String(one?.clock)}`;
             const waiting = new Set((untoldOver.get(name) ?? []).map(overKey));
             untoldOver.set(name, [
               ...(untoldOver.get(name) ?? []),
-              ...takenBy({
-                file: target,
-                page,
-                steps: [...record.log, ...record.theirs, ...record.mine],
-                after: now.text,
-                said: ops,
-                saw,
-                sawWhole,
-                during,
-              })
+              ...takenBy({ ...judged!, said: ops })
                 .flatMap(({ mine: hers, op, gone }): ReadonlyArray<LostHere> =>
                   // A person at another Mate is told there, by this step's coming (`changedAfter`).
                   hers.by?.mate === me
@@ -2235,58 +1536,52 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
                 .filter((one) => !waiting.has(overKey(one))),
             ]);
           }
-          // Whose agent's it is, where that is one conversation alone.
-          const [writer] = writers?.size === 1 ? writers : [];
-          if (person === undefined && writer === undefined) {
-            namelessAt.set(
-              stepFileKey(step),
-              new Set(late.map(({ conversation }) => conversation)),
-            );
-            if (namelessAt.size > NAMELESS_KEPT) namelessAt.delete(namelessAt.keys().next().value!);
-          }
           mine.push({
             step,
             ...(person === undefined ? {} : { by: { ...person, mate: me } }),
-            ...(writer === undefined ? {} : { conversation: writer }),
+            ...(copy === undefined ? {} : { conversation: copy }),
             at: yield* Clock.currentTimeMillis,
           });
         }
-        if (person === undefined) {
-          agents = true;
-          looked.push(file);
-        }
-        delete before[file];
-        if (now.id === null || now.text === null) {
-          delete kept[file];
-          continue;
-        }
-        // What these bytes hold: the version they were made on and this step, where folding the
-        // step on it gives them exactly; else they are no fold of steps, and say nothing.
-        const asStep = ops.length === 0 ? [] : [{ ...stamp, file: target, ops }];
-        const madeOn = base === null ? [] : holdsOn.get(base);
-        const holds =
-          target === file &&
-          madeOn !== undefined &&
-          fileNow(target, base, asStep).file?.text === now.text
-            ? holdsSaid(asStep, new Map(), madeOn)
-            : undefined;
-        kept[file] = {
-          id: now.id,
-          ids: idListOf(idsAfter(file, base, written, now.text, stamp)),
-          ...(holds === undefined ? {} : { holds }),
-        };
         if (now.text !== null && isDesignTextFile(file)) remember(now.text);
+        // What the place holds now: the folder's, these bytes; a copy's, these bytes too, which
+        // its conversation knows whole, as it wrote them.
+        const held =
+          now.id === null || now.text === null
+            ? null
+            : { id: now.id, ids: idListOf(idsAfter(file, base, diffed, now.text, stamp)) };
+        if (was === undefined) {
+          delete before[file];
+          if (held === null) delete kept[file];
+          else kept[file] = held;
+        } else if (held === null) {
+          delete inCopy[file];
+          delete known[file];
+        } else {
+          inCopy[file] = held;
+          known[file] = held;
+        }
       }
       if (made.length > 0) untold.set(name, [...(untold.get(name) ?? []), ...made]);
-      // The calls whose write waited untaken are done with once every file it left untaken is
-      // taken: one call writes several (a page and its entry in design.json), which a watch may
-      // tell, and this take, one by one, each read against those calls.
-      const left = untaken.get(name);
-      for (const file of looked) left?.delete(file);
-      if (left === undefined ? agents : left.size === 0) {
-        endedSince.delete(name);
-        untaken.delete(name);
-        takenFrom.set(name, takeBegan);
+      if (draws.length > 0) yield* options.agentDrew(draws);
+      if (keptOut.length > 0) {
+        const mate = yield* options.mate;
+        yield* PubSub.publish(clashed, {
+          name,
+          clashes: keptOut.map(({ file, who }) => ({
+            file,
+            of: "all" as const,
+            label: "",
+            kind: "both" as const,
+            who,
+            lost: [mate],
+          })),
+          asides: keptOut.map(({ file, theirs, mine: written }) => ({
+            file,
+            theirs,
+            mine: written,
+          })),
+        });
       }
       return {
         ...record,
@@ -2294,6 +1589,14 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         folder: kept,
         before,
         clock: made.length > 0 ? stamp.clock : record.clock,
+        ...(copy === undefined || was === undefined
+          ? {}
+          : {
+              copies: {
+                ...record.copies,
+                [copy]: { files: inCopy, read: known, at: was.at },
+              },
+            }),
       };
     });
   /**
@@ -2693,7 +1996,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       // The others' steps past their while go on purpose (`dropped`).
       const letGo = new Set(put.dropped.map(({ step }) => stepFileKey(step)));
       const announced = Effect.gen(function* () {
-        yield* keepRecord(name, next, undefined, undefined, letGo, apart.renamed);
+        yield* keepRecord(name, next, undefined, letGo);
         // What is no longer this Mate's own unsaved work is not told as such; a step on a page that
         // moved is told where it stands now.
         const telling = (untold.get(name) ?? []).flatMap((step) =>
@@ -2726,7 +2029,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         else folderNow[file] = held;
       const wrote = yield* announcedWrite(
         announced,
-        keepRecord(name, { ...next, folder: folderNow, before: {} }, undefined, undefined, letGo),
+        keepRecord(name, { ...next, folder: folderNow, before: {} }, undefined, letGo),
       );
       if (!wrote) return null;
       fromDisk.delete(name);
@@ -2913,7 +2216,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         Effect.gen(function* () {
           if (clashes.length > 0) yield* PubSub.publish(clashed, { name, clashes, asides: [] });
           if (told.size === Object.keys(toldBefore).length) return;
-          yield* keepRecord(name, kept, undefined, toldNow(told, toldBefore, kept.mine, at));
+          yield* keepRecord(name, kept, toldNow(told, toldBefore, kept.mine, at));
         }),
       );
     });
@@ -2982,9 +2285,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           const refill =
             known.length > 0 &&
             (held === null ||
-              known.every((file) => !held.files.has(file) && !held.unread.has(file))) &&
-            !writerSince(name);
-          lookedAtWrites.set(name, writeActs);
+              known.every((file) => !held.files.has(file) && !held.unread.has(file)));
           if (!refill) yield* tellDraws(name, ours, recordedFiles(name), theirs);
           if (
             tip !== null &&
@@ -3366,7 +2667,6 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           const theirs = filesOf(record.project);
           if (theirs.size === 0) return null;
           unknown.delete(name);
-          lookedAtWrites.set(name, writeActs);
           const down = yield* putDown(
             name,
             NO_FILES,
@@ -4620,13 +3920,22 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
    * any canvas is told the write: a text goes out only with the ids its steps gave it.
    */
   /** What `files` of a design hold now against its record: a write to take and tell (`tell`). */
-  const writesOf = (name: string, record: DesignRecord, files: Iterable<string>) =>
+  const writesOf = (
+    name: string,
+    record: DesignRecord,
+    files: Iterable<string>,
+    /** The conversation whose copy was written; none: the design's folder. */
+    copy?: string,
+  ) =>
     Effect.gen(function* () {
       const writes: Array<Omit<LiveWrite, "steps">> = [];
       for (const file of files) {
-        const now = yield* readNow(folderOf(name), file);
+        const now = yield* readNow(
+          copy === undefined ? folderOf(name) : copyFolderOf(copy, name),
+          file,
+        );
         if (now === null) continue;
-        const held = record.folder[file];
+        const held = copy === undefined ? record.folder[file] : record.copies?.[copy]?.files[file];
         const was =
           held === undefined
             ? null
@@ -4698,6 +4007,8 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
     writes: ReadonlyArray<Omit<LiveWrite, "steps">>,
     pictures: boolean,
     live: boolean,
+    /** The conversation whose copy was written; none: the design's folder. */
+    copy?: string,
   ) =>
     Effect.gen(function* () {
       for (const { was, text } of writes)
@@ -4717,6 +4028,8 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         name,
         record,
         writes.map(({ path: file }) => file),
+        undefined,
+        copy,
       );
       if (taken !== record) yield* keepRecord(name, taken);
       // Only a step made here is an act: a canvas's write its steps already took is none again.
@@ -5016,7 +4329,20 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
     Effect.flatMap((name) =>
       Effect.suspend(() => {
         owedTakes.delete(name);
-        return takeWatched(name);
+        const [conversation, design] = name.split(COPY_KEY);
+        return design === undefined
+          ? takeWatched(name)
+          : disk
+              .lockOf(folderOf(design))
+              .withPermits(1)(takeCopy(conversation!, design))
+              .pipe(
+                Effect.catchCause((cause) =>
+                  Effect.logWarning("A conversation's write in its copy was not taken", {
+                    design,
+                    cause,
+                  }),
+                ),
+              );
       }),
     ),
     Effect.forever,
@@ -5099,49 +4425,32 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
     bringBack: (name: string, id: string, by: DesignBy | null, landed: Landed) =>
       inLine(bringBack(name, id, by, landed)),
     /**
+     * Before words reach the agent of `conversation`: its own copy of each design they name, made
+     * where it has none; at a new turn (not `steer`), each copy it has takes what it wrote and is
+     * given the design as it stands, so its agent sees people's changes at the message. Answers the
+     * designs whose copy stands. A copy not made is said; the words go all the same.
+     */
+    copyFor: (conversation: string, names: ReadonlyArray<string>, steer: boolean) =>
+      Effect.gen(function* () {
+        const held = [...recorded].flatMap(([name, record]) =>
+          record.copies?.[conversation] === undefined ? [] : [name],
+        );
+        const wanted = [...new Set([...names.filter(isDesignName), ...(steer ? [] : held)])].filter(
+          (name) => !steer || !held.includes(name),
+        );
+        yield* Effect.forEach(wanted, (name) => givenNow(conversation, name), { discard: true });
+        return [...recorded].flatMap(([name, record]) =>
+          record.copies?.[conversation] === undefined ? [] : [name],
+        );
+      }),
+    /**
      * A conversation draws this design now, on its canvas or by a tool call. `wrote` false: the call
      * named it and may only have read it, so it counts where the folder moved since the last pass.
      */
-    /**
-     * Before words reach the agent of `conversation`: its own copy of each design they name, made
-     * where it has none. A copy not made is said; the words go all the same.
-     */
-    copyFor: (conversation: string, names: ReadonlyArray<string>) =>
-      Effect.forEach(
-        names.filter(
-          (name) => isDesignName(name) && recorded.get(name)?.copies?.[conversation] === undefined,
-        ),
-        (name) =>
-          disk
-            .lockOf(folderOf(name))
-            .withPermits(1)(putIn(name, conversation))
-            .pipe(
-              Effect.flatMap((made) =>
-                made
-                  ? Effect.void
-                  : Effect.logWarning("A conversation's copy of a design was not made", {
-                      design: name,
-                      conversation,
-                    }),
-              ),
-              Effect.catchCause((cause) =>
-                Effect.logWarning("A conversation's copy of a design was not made", {
-                  design: name,
-                  conversation,
-                  cause,
-                }),
-              ),
-            ),
-        { discard: true },
-      ),
     drawingIn: (name: string, conversation: string, wrote: boolean) =>
       Effect.sync(() => {
         if (wrote || touchedNames.has(name)) drawnIn.set(name, conversation);
       }),
-    /**
-     * An agent's tool call began: what the folders hold from now on is what it may read. `write`: it
-     * can write (a command, a file change), in any design, named or not.
-     */
     /** Whether `at` is a design's page or part here. */
     holds: (at: string) => pageAt(at) !== undefined,
     /**
@@ -5163,12 +4472,15 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         const { name, file } = found;
         const record = settledHere(name);
         if (record === undefined) return undefined;
-        // The version it saw, by its bytes: as the folder, the project or a reading kept it.
+        // The version it saw, by its bytes: as the folder, the project or a copy held it.
         const id = contentId(encoder.encode(seen));
         const held = [
           record.folder[file],
           record.project[file],
-          ...(readsOf(record).files[file] ?? []),
+          ...Object.values(record.copies ?? {}).flatMap((copy) => [
+            copy.files[file],
+            copy.read[file],
+          ]),
         ].find((one) => one?.id === id);
         if (held === undefined) return undefined;
         const page = yield* idTextOf(file, record.folder[file]);
@@ -5189,285 +4501,51 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           ),
         ),
       ),
-    callStarted: (
-      conversation: string,
-      call: string,
-      write: boolean,
-      works: ReadonlyMap<string, CallBegun>,
-      /** When it began, as its driver stamped it. */
-      startedAt: number,
-      /** Which of the conversation's agents made it (`AgentCall.agent`); none: not told. */
-      agent?: string,
-    ) =>
-      !Number.isFinite(startedAt)
-        ? untimed
-        : Effect.sync(() => {
-            takeLeft();
-            calling.add(conversation);
-            if (write) {
-              opening.add(conversation);
-              writeActs++;
-            }
-            noteNamed(
-              [conversation],
-              [...works].flatMap(([name, { written, inPlace }]) => [
-                name,
-                ...[...written, ...inPlace].map((file) => pageKey(name, file)),
-              ]),
-              startedAt,
-            );
-            calls.set(call, {
-              conversation,
-              startedAt,
-              asked: asks.get(conversation) ?? { at: -Infinity, turn: undefined },
-              works,
-              wrote: new Set(),
-              write,
-              agent,
-            });
-          }),
     /**
-     * An agent's tool call ended, naming `names` in what it was given or answered, each with the
-     * paths of it named. Where it did not write a design it named, it read it between its start and
-     * now: a reading of each file named, or of any where it named no file, beside the conversation's
-     * other readings of the turn.
+     * An agent's tool call ended, showing `looks`: a page it was shown whole in its conversation's
+     * copy is one it knows as the copy holds it, which is what its later writes are asked against.
      */
-    callEnded: (
-      conversation: string,
-      call: string,
-      names: ReadonlyArray<{ readonly name: string } & NamedFiles>,
-      wrote: boolean,
-      looks: ReadonlyMap<string, DesignLooks>,
-      /** When it ended, as its driver stamped it: what it read stood until then, never later. */
-      endedAt: number,
-    ) => {
-      if (!Number.isFinite(endedAt)) return untimed;
-      const shownOrNamed = new Set([...names.map((one) => one.name), ...looks.keys()]);
-      /** By design, the files it wrote: named other than to show them, or edited. */
-      const ends = new Map(
-        [...looks].map(
-          ([name, one]) => [name, new Set([...writtenOf(one), ...one.inPlace])] as const,
+    callEnded: (conversation: string, looks: ReadonlyMap<string, DesignLooks>) =>
+      Effect.forEach(
+        [...looks].filter(
+          ([name, one]) => isDesignName(name) && (one.whole.length > 0 || one.wholeAny),
         ),
-      );
-      /** Designs whose folder holds a write nobody took yet as this call ends: it may be its. */
-      const untakenIn = new Set<string>();
-      return Effect.gen(function* () {
-        const ended = calls.get(call);
-        if (ended === undefined) return;
-        for (const name of shownOrNamed) {
-          if (!isDesignName(name)) continue;
-          const given = names.find((one) => one.name === name);
-          const shown = looks.get(name);
-          yield* disk.lockOf(folderOf(name)).withPermits(1)(
+        ([name, one]) =>
+          disk.lockOf(folderOf(name)).withPermits(1)(
             Effect.gen(function* () {
-              // Read before the design's first settle since this start (just started, HQ not
-              // answering yet): its reading stands on the record as kept, which the folder holds.
-              const record = settledHere(name) ?? (yield* recordOf(name));
-              const before = readsOf(record);
-              let reads = before;
-              // What it showed its agent, at the record's counter as the call began (each page as
-              // it stood then): the page it took and wrote back in one call shown in part.
-              const then = stoodAt(name, ended.startedAt);
-              if (shown !== undefined && then !== null) {
-                const began = then?.clock ?? record.clock;
-                for (const file of new Set([
-                  ...shown.whole,
-                  ...shown.part,
-                  ...shown.inPlace,
-                  ...(shown.partAny ? [""] : []),
-                ]))
-                  reads = withLooks(
-                    reads,
-                    conversation,
-                    began,
-                    {
-                      whole:
-                        shown.whole.includes(file) || (file === "" && shown.wholeAny) ? [file] : [],
-                      part: [file],
-                    },
-                    endedAt,
-                    ended.agent,
-                  );
+              const record = recorded.get(name);
+              const copy = record?.copies?.[conversation];
+              if (record === undefined || copy === undefined) return;
+              const shown = one.wholeAny ? Object.keys(copy.files) : one.whole;
+              const read = { ...copy.read };
+              for (const file of shown) {
+                const held = copy.files[file];
+                if (held !== undefined) read[file] = held;
               }
-              // A design it named or showed: what it left written there is its, taken below.
-              const read = yield* readFolder(folderOf(name));
-              if (read !== null) {
-                const files = folderFiles(againstFolder(name, record), read.files);
-                // Written by its end: its work is done after, and a file written since (by the next
-                // command, by a hand) is no write of its.
-                const written: Array<string> = [];
-                for (const [file, { _tag }] of files) {
-                  if (_tag !== "written") continue;
-                  const changed = changedAtOf(yield* identityOf(path.join(folderOf(name), file)));
-                  if (changed === null || changed <= endedAt) written.push(file);
-                }
-                if (written.length > 0) {
-                  untakenIn.add(name);
-                  untaken.set(name, new Set([...(untaken.get(name) ?? []), ...written]));
-                }
-              }
-              if (given !== undefined && read !== null) {
-                // A call that could write, and wrote here or whose write may wait untaken: it adds
-                // no reading, what it wrote from is one of those before, or what it began at
-                // (`endedSince`). A call that cannot write read, whoever else wrote meanwhile.
-                if (!(ended.write && (wrote || ended.wrote.has(name) || untakenIn.has(name)))) {
-                  // What it read stood between its own start and now: a reading beside the others
-                  // of its turn, never instead of one.
-                  const at = startOf(name, ended.startedAt, reads);
-                  // A path names the file it is, or each file in the folder it is.
-                  const named = Object.keys(record.folder).filter((file) =>
-                    given.files.some((path) => file === path || file.startsWith(`${path}/`)),
-                  );
-                  // Read until its end, as the version then: a change heard before its end was
-                  // (a busy folder) is never one it read.
-                  reads = {
-                    ...readFrom(
-                      { ...reads, at: stoodAt(name, endedAt)?.at ?? reads.at },
-                      conversation,
-                      at,
-                      { files: named, any: given.any },
-                      openStarts(name, reads),
-                    ),
-                    at: reads.at,
-                  };
-                }
-              }
-              if (reads !== before) yield* keepRecord(name, record, reads);
-            }),
-          );
-        }
-      }).pipe(
-        Effect.catchCause((cause) =>
-          Effect.logWarning("What an agent's call read was not kept", { call, cause }),
-        ),
-        Effect.ensuring(
-          Effect.sync(() => {
-            const ended = calls.get(call);
-            calls.delete(call);
-            endsNoted.delete(call);
-            if (!ended?.write) return;
-            writeActs++;
-            // A call that ended may have written only what is still untaken there: a design it named,
-            // read here; one it did not name, as its folder's watch says.
-            const unnamed = [...touchedNames].filter(
-              (name) => !names.some((one) => one.name === name),
-            );
-            const one = { ...ended, endedAt, named: shownOrNamed, ends };
-            endedLately = [...endedLately.slice(1 - ENDED_KEPT), one];
-            for (const name of [...untakenIn, ...unnamed])
-              endedSince.set(name, [...(endedSince.get(name) ?? []), one]);
-          }),
-        ),
-        // What the call left written and untaken is taken now, as its agent's steps, whether a
-        // canvas has the design open here or not: each write a step of its own, told live, and
-        // never said saved untaken. A write no call is known for stays with the watch and the save.
-        Effect.andThen(
-          Effect.suspend(() =>
-            Effect.forEach(
-              // What the call's read above found written, known only once it has run.
-              [...untakenIn],
-              (name) =>
-                disk.lockOf(folderOf(name)).withPermits(1)(
-                  Effect.gen(function* () {
-                    const record = settledHere(name) ?? (yield* recordOf(name));
-                    const writes = yield* writesOf(name, record, untaken.get(name) ?? []);
-                    if (writes.length > 0)
-                      yield* tell(name, writes, false, yield* options.link.live);
-                  }),
-                ),
-              { discard: true },
-            ),
-          ).pipe(
-            Effect.catchCause((cause) =>
-              Effect.logWarning("An agent's write was not taken at its call's end", {
-                call,
-                cause,
-              }),
-            ),
-          ),
-        ),
-      );
-    },
-    /**
-     * An agent's tool call ended at `endedAt`, as its driver stamped it, naming `names` and showing
-     * `looks`: noted the moment it is heard, before `callEnded` does its work, so no take meanwhile
-     * counts it as running or misses what its conversation named.
-     */
-    callEnding: (
-      conversation: string,
-      call: string,
-      names: ReadonlyArray<{ readonly name: string } & NamedFiles>,
-      looks: ReadonlyMap<string, DesignLooks>,
-      endedAt: number,
-    ) =>
-      !Number.isFinite(endedAt)
-        ? untimed
-        : Effect.sync(() => {
-            noteNamed(
-              [conversation],
-              [
-                ...names.map((one) => one.name),
-                ...looks.keys(),
-                ...[...looks].flatMap(([name, one]) =>
-                  [...one.whole, ...one.part, ...one.inPlace, ...writtenOf(one)].map((file) =>
-                    pageKey(name, file),
-                  ),
-                ),
-              ],
-              endedAt,
-            );
-            if (calls.has(call) && !endsNoted.has(call)) endsNoted.set(call, endedAt);
-            // A write left untaken for want of a known call's business is owed again now.
-            takeLeft();
-          }),
-    /**
-     * A conversation's turn ended at `at`: noted the moment it is heard. Its ask is over and its
-     * calls still open ended then; `turnEnded`, in order after their ends' work, lets them go.
-     */
-    turnEnding: (conversation: string, at: number) =>
-      !Number.isFinite(at)
-        ? untimed
-        : Effect.sync(() => {
-            asks.delete(conversation);
-            calling.delete(conversation);
-            opening.delete(conversation);
-            const open = [...calls].flatMap(([call, one]) =>
-              one.conversation === conversation && !endsNoted.has(call) ? [call] : [],
-            );
-            for (const call of open) endsNoted.set(call, at);
-            turnLetsGo.set(conversation, [...(turnLetsGo.get(conversation) ?? []), open]);
-          }),
-    /**
-     * A turn of `conversation` was asked at `at`, as its driver stamped it, with its provider turn:
-     * its work began then.
-     */
-    turnStarted: (conversation: string, at: number, providerTurn?: string) =>
-      !Number.isFinite(at)
-        ? untimed
-        : Effect.sync(() => {
-            if (!asks.has(conversation))
-              asks.set(conversation, {
-                at: calling.has(conversation) ? -Infinity : at,
-                turn: providerTurn,
+              yield* keepRecord(name, {
+                ...record,
+                copies: { ...record.copies, [conversation]: { ...copy, read } },
               });
-          }),
+            }),
+          ),
+        { discard: true },
+      ).pipe(
+        Effect.catchCause((cause) =>
+          Effect.logWarning("What an agent's call was shown was not kept", { cause }),
+        ),
+      ),
     /**
-     * A conversation's turn ended (`turnEnding` noted it): its calls are over, after their ends'
-     * work. What its agent read stays in the record, as the page stays in its memory: a later
-     * turn's write from it is made on what it read.
+     * A conversation's turn ended: what it wrote in each of its copies is taken, and each is given
+     * the design as it stands, so its next turn begins on what people did meanwhile.
      */
     turnEnded: (conversation: string) =>
-      Effect.sync(() => {
-        // Only those its end found open: a call of the next turn, begun since, is not this turn's.
-        const ends = turnLetsGo.get(conversation) ?? [];
-        for (const call of ends.shift() ?? []) {
-          const one = calls.get(call);
-          calls.delete(call);
-          endsNoted.delete(call);
-          if (one?.write === true) writeActs++;
-        }
-        if (ends.length === 0) turnLetsGo.delete(conversation);
-      }),
+      Effect.forEach(
+        [...recorded].flatMap(([name, record]) =>
+          record.copies?.[conversation] === undefined ? [] : [name],
+        ),
+        (name) => givenNow(conversation, name),
+        { discard: true },
+      ),
     /**
      * A person wrote `files` of a design by hand, null for one removed; the rest is the Mate's.
      * Asked under the folder's lock as the write is taken: the step and its person are in the
@@ -5587,12 +4665,6 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         if (emptied.length > 0) {
           untold.set(name, [...(untold.get(name) ?? []), ...emptied]);
           lookNow(name);
-        }
-        if (made.length > 0) {
-          const came = yield* Clock.currentTimeMillis;
-          for (const step of made) madeAt.set(stepFileKey(step), came);
-          for (const key of [...madeAt.keys()].slice(0, Math.max(0, madeAt.size - MADE_KEPT)))
-            madeAt.delete(key);
         }
         if (made.length > 0) {
           untold.set(name, [...(untold.get(name) ?? []), ...made]);
