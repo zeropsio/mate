@@ -15,6 +15,7 @@ import {
   idsOf,
   type IdText,
   type OpStep,
+  pageMade,
 } from "@t3tools/shared/design/ops";
 
 import type { MateDesignWriteAnswer } from "../operations/mateDesignWrite.ts";
@@ -33,6 +34,19 @@ export interface DesignMate {
 
 const keyOf = (step: { readonly seat: string; readonly clock: number; readonly file: string }) =>
   `${step.seat}:${String(step.clock)}:${step.file}`;
+
+/** Which make a page or component is as its steps leave it, told as every Mate tells it (`made`). */
+const madeOf = (
+  file: string,
+  project: IdText | null,
+  steps: ReadonlyArray<OpStep>,
+): Pick<DesignText, "made"> => {
+  if (designFileKind(file) !== "screen" && designFileKind(file) !== "part") return {};
+  const made = pageMade(file, project, steps);
+  return made === null
+    ? {}
+    : { made: made === "before" ? made : { seat: made.seat, clock: made.clock } };
+};
 
 /** Mates of one design, by their seats, over the project's `files`. */
 export function designMates(
@@ -100,9 +114,16 @@ export function designMates(
       // The steps the text folds, and those of the file it let go, said beside it as a Mate says them.
       const gone = [...(letGo.get(seat)?.values() ?? [])].filter(named(file));
       const holds = holdsSaid(steps.filter(named(file)), new Map(), [], gone);
+      const made = madeOf(
+        file,
+        project.get(file) ?? null,
+        steps.filter((step) => step.file === file),
+      );
       next.set(
         file,
-        was?.text === text.text && JSON.stringify(was.holds) === JSON.stringify(holds)
+        was?.text === text.text &&
+          JSON.stringify(was.holds) === JSON.stringify(holds) &&
+          JSON.stringify(was.made) === JSON.stringify(made.made)
           ? was
           : {
               file,
@@ -110,6 +131,7 @@ export function designMates(
               text: text.text,
               ids: [...text.ids.values()],
               holds,
+              ...made,
             },
       );
     }
@@ -353,6 +375,7 @@ export function memoryMate(
           text: done.text,
           ids: [...done.ids.values()],
           holds,
+          ...madeOf(edit.file, one.from, one.steps),
         };
         next.set(edit.file, shown);
         written.push(shown);
@@ -376,16 +399,24 @@ export function toldAfter(
 ): DesignText {
   if (designFileKind(file) !== "screen" && designFileKind(file) !== "part")
     return { file, revision, text, ids: [] };
+  // A page told for the first time is a make of its own; told again, the same make.
   if (before === undefined || before.ids === undefined)
-    return { file, revision, text, ids: [...idsOf(text, revision).values()] };
-  if (before.text === text) return { file, revision, text, ids: before.ids };
+    return {
+      file,
+      revision,
+      text,
+      ids: [...idsOf(text, revision).values()],
+      made: { seat: `made~${revision}`, clock: 0 },
+    };
+  const made = before.made === undefined ? {} : { made: before.made };
+  if (before.text === text) return { file, revision, text, ids: before.ids, ...made };
   const held: IdText = {
     text: before.text,
     ids: new Map(before.ids.map((id, at) => [at, id] as const)),
   };
   const outside = { seat: `outside~${revision}`, clock: 0 };
   const ids = applyOps(file, held.text, held.ids, diffOps(held, text, outside)).ids;
-  return { file, revision, text, ids: [...ids.values()] };
+  return { file, revision, text, ids: [...ids.values()], ...made };
 }
 
 /** `toldAfter` with each file's last told text kept: a case's Mate over a page it changes. */

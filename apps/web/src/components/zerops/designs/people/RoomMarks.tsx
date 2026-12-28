@@ -9,7 +9,7 @@
  * (`useMatesDrawing`), and are drawn as the canvas's own hands are.
  */
 import { runsOf } from "@t3tools/shared/design/edit";
-import type { Box, NodeId, WordRun } from "@t3tools/shared/design/model";
+import type { Box, DesignText, NodeId, WordRun } from "@t3tools/shared/design/model";
 import type { OpStep } from "@t3tools/shared/design/ops";
 import { readScreen } from "@t3tools/shared/design/tree";
 import { clashWords, names, takenWords } from "./clashLines";
@@ -1812,15 +1812,15 @@ export function useWordsKept(people: ReadonlyArray<RoomPerson>, room: DesignRoom
   }, [people]);
   useEffect(() => {
     /**
-     * The person's words per file, with the elements of the page they were typed into, and whether
-     * that page was seen taken away since.
+     * The person's words per file, with the make of the page they were typed into as its Mate told
+     * it, and whether that page was seen taken away since.
      */
     const own = new Map<
       string,
       {
         text: string;
         words: OwnWords;
-        ids: ReadonlyArray<string> | undefined;
+        made: DesignText["made"];
         gone?: true;
       }
     >();
@@ -2081,7 +2081,7 @@ export function useWordsKept(people: ReadonlyArray<RoomPerson>, room: DesignRoom
         own.set(file, {
           text,
           words: wordsAfterOwn(own.get(file), prior, text),
-          ids: state.files.get(file)?.ids,
+          made: state.files.get(file)?.made,
         });
       }
       for (const [file, mine] of own) {
@@ -2093,7 +2093,7 @@ export function useWordsKept(people: ReadonlyArray<RoomPerson>, room: DesignRoom
         if (now === mine.text || now === state.ownTexts.get(file)) continue;
         // Their page taken away, and another made under its name since: what went with their page
         // is its deletion's to tell (Bring it back), never a second line.
-        if (mine.gone && mine.ids !== undefined && !state.sameMakeNow(file, mine.ids)) {
+        if (mine.gone && mine.made !== undefined && !state.sameMakeNow(file, mine.made)) {
           own.delete(file);
           continue;
         }
@@ -2104,7 +2104,7 @@ export function useWordsKept(people: ReadonlyArray<RoomPerson>, room: DesignRoom
           state.screenName(file),
         );
         if (kept.size === 0) own.delete(file);
-        else own.set(file, { text: now, words: kept, ids: state.files.get(file)?.ids });
+        else own.set(file, { text: now, words: kept, made: state.files.get(file)?.made });
         // An earlier state brought back is said as that, once for the whole design.
         if (state.files.get(file)?.back !== undefined) continue;
         if (offered.some((one) => one.file === file)) continue;

@@ -40,28 +40,50 @@ const takenAfter = (first: DesignText, next: DesignText) => {
     .taken.map(({ file, met }) => ({ file, met: met.map(({ kind }) => kind) }));
 };
 
-// witness: apps/web/src/components/zerops/designs/designSession.ts |     if (made.size === 0 || now.length === 0) return true; →     if (false) return true;
+// witness: apps/web/src/components/zerops/designs/designSession.ts |     made !== undefined && made === other; →     made !== undefined;
 it("PPL-SAMEMAKE: Ben draws a box on a page that holds nothing yet, as Ana's box on it comes from her Mate, or on a page whose last box Ana then deletes: nothing is told taken from him; a page taken away and made anew under its name in the same read still is told gone; breaks: Ben reads that somebody deleted Home with his work, and its press would put an older page over the newer one", () => {
-  const empty = { file: HOME, revision: "r0", text: page(), ids: [] };
+  // Its Mate tells which make each page is: the project's (`before`) or the step that made it.
+  const empty = { file: HOME, revision: "r0", text: page(), ids: [], made: "before" as const };
   const anas = {
     file: HOME,
     revision: "r1",
     text: page("Ana1 box"),
     ids: ["s:juno.ana:3:0"],
+    made: "before" as const,
     by: "project" as const,
     who: [ana],
   };
   expect(takenAfter(empty, anas)).toEqual([]);
   expect(
     takenAfter(
-      { file: HOME, revision: "r0", text: page("Ana1 box"), ids: ["s:juno.ana:3:0"] },
-      { file: HOME, revision: "r1", text: page(), ids: [], by: "project", who: [ana] },
+      {
+        file: HOME,
+        revision: "r0",
+        text: page("Ana1 box"),
+        ids: ["s:juno.ana:3:0"],
+        made: "before",
+      },
+      {
+        file: HOME,
+        revision: "r1",
+        text: page(),
+        ids: [],
+        made: "before",
+        by: "project",
+        who: [ana],
+      },
     ),
   ).toEqual([]);
   expect(
     takenAfter(
-      { file: HOME, revision: "r0", text: page("Menu"), ids: ["c:c1:0"] },
-      { file: HOME, revision: "r1", text: page("Agent's"), ids: ["s:juno.agent:4:0"] },
+      { file: HOME, revision: "r0", text: page("Menu"), ids: ["c:c1:0"], made: "before" },
+      {
+        file: HOME,
+        revision: "r1",
+        text: page("Agent's"),
+        ids: ["s:juno.agent:4:0"],
+        made: { seat: "juno.agent", clock: 4 },
+      },
     ),
   ).toEqual([{ file: HOME, met: ["gone"] }]);
 });
