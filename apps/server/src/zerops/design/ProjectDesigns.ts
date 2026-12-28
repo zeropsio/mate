@@ -1742,14 +1742,14 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
               ? null
               : { id: now.id, ids: idListOf(idsAfter(there, base, diffed, now.text, stamp)) };
           const take: Taken = { there, ops, held, judged, standing, page };
-          // Its taking a page away goes only where nobody else changed the page after it last saw
-          // it: else the page stands, said once.
+          // Its taking a page away goes only where nobody else changed the page after the last
+          // put-in brought it to its copy: else the page stands, said once.
           if (
             copy !== undefined &&
             was !== undefined &&
             now.text === null &&
             standing !== null &&
-            !takeAwayGoes(there, steps, knownAt[file] ?? -1, copy, me)
+            !takeAwayGoes(there, steps, was, copy, me)
           )
             return {
               end: "refused",
@@ -1759,8 +1759,8 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
                 there,
                 { ...take, ops: [] },
                 null,
-                changedSince(there, knownAt[file] ?? -1).filter(
-                  (one) => !takeAwayGoes(there, [one], knownAt[file] ?? -1, copy, me),
+                changedSince(there, was.at).filter(
+                  (one) => !takeAwayGoes(there, [one], was, copy, me),
                 ),
               ),
             };
@@ -2344,25 +2344,31 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       if (edits === null) return false;
       // A new copy's conversation was shown none of it whole yet.
       const named = yield* Clock.currentTimeMillis;
-      const copy = (files: Record<string, Held>, coming?: Record<string, Held>) => ({
+      // Its counter moves only with a put-in done: nothing of anybody else's after the last one is
+      // in it (`takeAwayGoes`), and one stopped halfway brought what it placed, not all.
+      const before = was?.at ?? -1;
+      const copy = (files: Record<string, Held>, at: number, coming?: Record<string, Held>) => ({
         files,
         read: was?.read ?? {},
         readAt: was?.readAt ?? {},
         ...(was?.pages === undefined ? {} : { pages: was.pages }),
         ...(was?.kept === undefined ? {} : { kept: was.kept }),
-        at: record.clock,
+        at,
         named,
         ...(coming === undefined ? {} : { coming }),
       });
       const noted = {
         ...record,
-        copies: { ...record.copies, [conversation]: copy(was?.files ?? {}, texts) },
+        copies: { ...record.copies, [conversation]: copy(was?.files ?? {}, before, texts) },
       };
       yield* keepRecord(name, noted);
       const placed: Record<string, Held> = { ...was?.files };
       // What went in stands in the record; the rest is the copy's as it was.
       const stopped = Effect.suspend(() =>
-        keepRecord(name, { ...record, copies: { ...record.copies, [conversation]: copy(placed) } }),
+        keepRecord(name, {
+          ...record,
+          copies: { ...record.copies, [conversation]: copy(placed, before) },
+        }),
       );
       for (const { file, bytes } of edits) {
         const target = path.join(folder, file);
@@ -2386,7 +2392,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       }
       yield* keepRecord(name, {
         ...noted,
-        copies: { ...noted.copies, [conversation]: copy(texts) },
+        copies: { ...noted.copies, [conversation]: copy(texts, record.clock) },
       });
       return true;
     });

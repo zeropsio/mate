@@ -35,7 +35,7 @@ import {
   worksOn,
 } from "@t3tools/shared/design/ops";
 
-import type { Mine, Theirs } from "./designRecord.ts";
+import type { DesignCopy, Mine, Theirs } from "./designRecord.ts";
 import { type DesignSaveRecord, saveHolds } from "./designSave.ts";
 
 /** A step's place in the order: its counter and its seat. */
@@ -1599,10 +1599,11 @@ export const copyAsRecorded = (
   );
 
 /**
- * Whether a conversation's taking a page away (an rm by name, an in-place removal) goes. Only
- * another conversation's change it never saw keeps the page standing (after `since`, the record's
- * counter when it last saw the page), here (`conversation` named) or at another Mate (`seat` not
- * this Mate's): nobody sits there to bring the page back. A person's step never does, whenever
+ * Whether a conversation's taking a page away (an rm by name, an in-place removal) goes. Only a
+ * change that is not in its copy keeps the page standing: another conversation's, here
+ * (`conversation` named) or at another Mate (`seat` not this Mate's), made after the last put-in
+ * brought the page there (the copy's `at`); nobody sits there to bring the page back. What was in
+ * its copy when it took the page away goes, read or not. A person's step never keeps it, whenever
  * made: the page goes, she is told, and she can bring it back; nor does a hand outside any copy.
  */
 export const takeAwayGoes = (
@@ -1612,7 +1613,7 @@ export const takeAwayGoes = (
     readonly by?: DesignBy;
     readonly conversation?: string;
   }>,
-  since: number,
+  inCopy: DesignCopy,
   conversation: string,
   /** This Mate's seat. */
   seat: string,
@@ -1620,7 +1621,7 @@ export const takeAwayGoes = (
   !steps.some(
     ({ step, by, conversation: whose }) =>
       step.file === file &&
-      step.clock > since &&
+      step.clock > inCopy.at &&
       by?.kind !== "person" &&
       (whose === undefined ? step.seat.split(".")[0] !== seat : whose !== conversation),
   );
@@ -1671,7 +1672,8 @@ export const keptLines = (
     const names = who.join(" and ");
     const read = "Read the page again before you say what it holds.";
     const lines: Array<string> = [];
-    if (removal) lines.push(`${page} was not deleted: ${names} changed it after you last read it.`);
+    if (removal)
+      lines.push(`${page} was not deleted: ${names} changed it since it last came into your copy.`);
     if (cut)
       lines.push(
         who.length === 0

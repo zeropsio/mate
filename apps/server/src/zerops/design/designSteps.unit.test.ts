@@ -4111,33 +4111,27 @@ it("DG-NAMEMEANS: A name in Juno's copy means the page he last saw or wrote unde
   );
 });
 
-// witness: apps/server/src/zerops/design/designSteps.ts |       by?.kind !== "person" && →       true &&
-it("DG-TAKEAWAYGOES: Juno's rm by name of a page goes whenever Ana (or Ben through another Mate) changed it, before his ask or during his turn, looked at or never: she is told and can bring it back; only another conversation's change he never saw keeps it standing, here or at another Mate (another Mate's step that is no person's, its agent or a hand there alike), never a hand outside any copy here; breaks: Ana asks Juno to delete the Cart page she edited and it stays, or Juno's old copy takes away the page Mira's conversation just changed without a word", () => {
+// witness: apps/server/src/zerops/design/designSteps.ts |       step.clock > inCopy.at && →       step.clock > (inCopy.readAt[file] ?? -1) &&
+it("DG-TAKEAWAYGOES: Juno's rm by name of a page goes when what changed it was in his copy, read or not (a page another Mate's agent made and changed before the last put-in brought it, never opened), and whenever Ana (or Ben through another Mate) changed it, before or after that put-in: she is told and can bring it back; only another conversation's change that is not in his copy (made after the last put-in) keeps it standing, here or at another Mate (another Mate's step that is no person's, its agent or a hand there alike), never a hand outside any copy here; breaks: Ana asks Juno to delete the Cart page Jade's agent made last week and it stays, or Juno's old copy takes away the page Mira's conversation just changed without a word", () => {
   const ana = { kind: "person" as const, id: "u-Ana", name: "Ana" };
-  const step = (file: string, clock: number) => ({ seat: "opal", clock, file, ops: [] });
-  const goes = (steps: Parameters<typeof takeAwayGoes>[1], since: number) =>
-    takeAwayGoes("cart.html", steps, since, "juno", "opal");
+  const step = (clock: number, seat = "opal") => ({ seat, clock, file: "cart.html", ops: [] });
+  // The last put-in brought Cart at 5; Juno last read it whole at 2.
+  const copy = { files: {}, read: {}, readAt: { "cart.html": 2 }, at: 5, named: 0 };
+  const goes = (steps: Parameters<typeof takeAwayGoes>[1]) =>
+    takeAwayGoes("cart.html", steps, copy, "juno", "opal");
   assert.deepStrictEqual(
     [
-      goes([{ step: step("cart.html", 4), by: ana }], 5),
-      goes([{ step: step("cart.html", 7), by: ana }], 5),
-      goes([{ step: step("cart.html", 2), by: ana }], -1),
-      goes([{ step: step("cart.html", 7), conversation: "mira" }], 5),
-      goes([{ step: { ...step("cart.html", 7), seat: "jade" } }], 5),
-      goes([{ step: step("cart.html", 7), conversation: "juno" }], 5),
-      goes([{ step: step("cart.html", 4), conversation: "mira" }], 5),
-      goes([{ step: step("cart.html", 7) }], 5),
-      goes(
-        [
-          {
-            step: { ...step("cart.html", 7), seat: "jade" },
-            by: { ...ana, id: "u-Ben", name: "Ben" },
-          },
-        ],
-        5,
-      ),
+      goes([{ step: step(3, "jade") }, { step: step(4, "jade") }]),
+      goes([{ step: step(4), conversation: "mira" }]),
+      goes([{ step: step(7), conversation: "mira" }]),
+      goes([{ step: step(7, "jade") }]),
+      goes([{ step: step(4), by: ana }]),
+      goes([{ step: step(7), by: ana }]),
+      goes([{ step: step(7, "jade"), by: { ...ana, id: "u-Ben", name: "Ben" } }]),
+      goes([{ step: step(7), conversation: "juno" }]),
+      goes([{ step: step(7) }]),
     ],
-    [true, true, true, false, false, true, true, true, true],
+    [true, true, false, false, true, true, true, true, true],
   );
 });
 
@@ -4219,7 +4213,7 @@ it("DG-KEPTLINES: Juno is told at his next words, once a page, in the past tense
     ),
     [
       `Part of what you wrote on home.html did not go in: Ana and Ben's changes there stand. ${read}`,
-      `cart-2.html was not deleted: Ana and another conversation of yours changed it after you last read it.`,
+      `cart-2.html was not deleted: Ana and another conversation of yours changed it since it last came into your copy.`,
       `Part of what you wrote on cart-2.html did not go in: Ana and another conversation of yours changed it there. ${read}`,
       `Part of what you wrote on plans.html did not go in: it would have set back what changed after you read the page. ${read}`,
     ],
