@@ -555,6 +555,11 @@ export { mateDesignAtom, mateDesignsAtom } from "./mateDesignReads.ts";
 export { makeMateDesigns, type MateDesigns, type PictureBoxes } from "./adapters/mateDesignHost.ts";
 export { type MateDesignKey } from "./families/mateDesign.ts";
 export { type MateDesignRead } from "./projections/mateDesign.ts";
+export { mateDesignWriting, type MateDesignWritingRead } from "./projections/mateDesignWriting.ts";
+export {
+  type MateDesignWritingValue,
+  type PageBeingWritten,
+} from "./families/mateDesignWriting.ts";
 export {
   mateDesignHands,
   turnDesignFolders,

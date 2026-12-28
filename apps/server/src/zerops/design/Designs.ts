@@ -31,6 +31,7 @@ import {
   type DesignVectoriseInput,
   type DesignEvent,
   type DesignFile,
+  type DesignWriting,
   type DesignFileEdit,
   type DesignHandOrigin,
   type DesignHistory,
@@ -239,6 +240,11 @@ export interface DesignsShape {
   readonly listEvents: Stream.Stream<DesignListEvent>;
   /** One design: first whole, then only what changed. */
   readonly subscribe: (path: string) => Stream.Stream<DesignEvent, DesignError>;
+  /**
+   * The pages of one design agents' calls are writing now, as far as each has come
+   * (`DesignWriting`): a picture of the work under way, from the moment of asking.
+   */
+  readonly writing: (path: string) => Stream.Stream<DesignWriting, DesignError>;
   /** `by`: whose hand wrote it. */
   readonly write: (
     input: DesignWriteInput,
@@ -648,6 +654,8 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
    * here only, never in a record.
    */
   let writingCalls: WritingCalls = new Map();
+  /** Each file a call writes as it grows, and each call's end, for the canvases that look. */
+  const beingWritten = yield* PubSub.sliding<WritingNow>(1024);
   /**
    * Designs whose last writing call ended, by name, with who wrote and until when the list still
    * says so (`writingMarks`).
@@ -1147,6 +1155,26 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
       };
 
       return {
+        /**
+         * The row a page this design does not hold yet would get if it came now: the same rule its
+         * write is placed by (`placeArrivals`), nothing written. Null for a page it holds, one
+         * whose design.json is being written, or one with a place of its own.
+         */
+        spotFor: (file: string): Effect.Effect<RowSpot | null> =>
+          Effect.gen(function* () {
+            const files = state?.files ?? new Map<string, DesignFile>();
+            if (files.has(file)) return null;
+            const manifestFile = files.get(MANIFEST_FILE);
+            if (manifestFile !== undefined && !readsAsJson(manifestFile.text)) return null;
+            const screens = [...files.keys()].filter((one) => designFileKind(one) === "screen");
+            const arrived = rowArrivals({
+              files: [...screens, file],
+              manifest: readManifest(manifestFile?.text ?? null),
+              open: openRow,
+              now: yield* Clock.currentTimeMillis,
+            });
+            return arrived.rows[file] ?? null;
+          }),
         /**
          * The design whole as it stands, then each change: taken together under its lock. A design
          * of the project's goes out only once this Mate settled it, so even its first read carries
@@ -1990,6 +2018,68 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
       }),
     );
 
+  /**
+   * The pages and the theme of one of the project's designs that agents' calls are writing now, as
+   * far as each has come: from the moment of asking, each call's file whole at its first word, then
+   * only what it grew by; its end, failed or not. Nothing for a design of no project.
+   */
+  const writing = (designPath: string): Stream.Stream<DesignWriting, DesignError> =>
+    Stream.unwrap(
+      Effect.gen(function* () {
+        const name = projectName(designPath);
+        if (project === undefined || name === null) return Stream.empty;
+        const { folder } = yield* locate(designPath);
+        const design = yield* RcMap.get(designs, folder);
+        const home = `${path.join(root, project.home)}/`;
+        /** What this asker was told of each call's file, by call and file. */
+        const told = new Map<
+          string,
+          { readonly thread: string; readonly call: string; readonly file: string; text: string }
+        >();
+        const tell = (one: WritingNow) =>
+          Effect.gen(function* (): Effect.fn.Return<ReadonlyArray<DesignWriting>> {
+            if (one._tag === "ended") {
+              const ended = [...told].filter(([, was]) =>
+                one.call === null ? was.thread === one.thread : was.call === one.call,
+              );
+              for (const [key] of ended) told.delete(key);
+              return ended.map(([, { call, file }]) => ({
+                call,
+                file,
+                at: 0,
+                text: null,
+                ...(one.failed ? { failed: true as const } : {}),
+              }));
+            }
+            const found = designPathOf(one.path);
+            if (found === undefined || found.home !== home || found.name !== name) return [];
+            const kind = designFileKind(found.file);
+            if (kind !== "screen" && kind !== "theme") return [];
+            const key = `${one.call}\u0000${found.file}`;
+            const was = told.get(key);
+            const grows = was !== undefined && one.text.startsWith(was.text);
+            if (grows && one.text.length === was.text.length && !one.whole) return [];
+            const place =
+              was === undefined && kind === "screen" ? yield* design.spotFor(found.file) : null;
+            told.set(key, { thread: one.thread, call: one.call, file: found.file, text: one.text });
+            return [
+              {
+                call: one.call,
+                file: found.file,
+                at: grows ? was.text.length : 0,
+                text: grows ? one.text.slice(was.text.length) : one.text,
+                ...(one.whole ? { whole: true as const } : {}),
+                ...(place === null ? {} : { place: { at: place.at, n: place.n } }),
+              },
+            ];
+          });
+        return Stream.fromPubSub(beingWritten).pipe(
+          Stream.mapEffect(tell),
+          Stream.flatMap((told) => Stream.fromIterable(told)),
+        );
+      }),
+    );
+
   const list: Stream.Stream<DesignList> = Stream.unwrap(
     Effect.flatMap(RcMap.get(lists, "all"), (hub) => hub.join),
   );
@@ -2202,6 +2292,7 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
     yield* options.writing.pipe(
       Stream.runForEach((one) =>
         Effect.gen(function* () {
+          yield* PubSub.publish(beingWritten, one);
           const next = writingNow(writingCalls, one, home);
           if (next === writingCalls) return;
           const before = writersNow();
@@ -2630,6 +2721,7 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
     list,
     listEvents,
     subscribe,
+    writing,
     write,
     putAsset,
     findFonts,
@@ -2863,12 +2955,22 @@ export const pathWritten = (
   return joined(file.cd === null ? start : joined(start, file.cd), file.path);
 };
 
-/** The end a provider's event is of a call, or of every call of its thread's turn. */
+/**
+ * The end a provider's event is of a call, or of every call of its thread's turn: a call its turn's
+ * end finds still open never wrote what it was writing.
+ */
 export const writingEnded = (event: SpiEvent): ReadonlyArray<WritingNow> =>
   event.type === "item.completed" && event.itemId !== undefined
-    ? [{ _tag: "ended", thread: event.threadId, call: event.itemId }]
+    ? [
+        {
+          _tag: "ended",
+          thread: event.threadId,
+          call: event.itemId,
+          failed: event.payload.status !== "completed",
+        },
+      ]
     : THREAD_ENDS.has(event.type)
-      ? [{ _tag: "ended", thread: event.threadId, call: null }]
+      ? [{ _tag: "ended", thread: event.threadId, call: null, failed: true }]
       : [];
 
 /** The events after which no call of the thread's turn writes any more. */
@@ -2910,7 +3012,7 @@ export const writingMarks = (input: {
   return { writing, over, late };
 };
 
-/** A file a conversation's call begins to write, or the end of a call or of a thread's turn. */
+/** A file a conversation's call writes, as far as it has come, or the end of a call or a turn. */
 export type WritingNow =
   | {
       readonly _tag: "file";
@@ -2919,9 +3021,20 @@ export type WritingNow =
       readonly call: string;
       /** Absolute. */
       readonly path: string;
+      readonly text: string;
+      /** The call's input closed it. */
+      readonly whole: boolean;
     }
-  /** `call` null: the thread's turn ended, or its session, with every call in it. */
-  | { readonly _tag: "ended"; readonly thread: string; readonly call: string | null };
+  /**
+   * `call` null: the thread's turn ended, or its session, with every call in it. `failed`: what it
+   * was writing was not written (refused, failed, stopped).
+   */
+  | {
+      readonly _tag: "ended";
+      readonly thread: string;
+      readonly call: string | null;
+      readonly failed: boolean;
+    };
 
 /** The calls writing in the project's designs now, by call: whose they are and which designs. */
 export type WritingCalls = ReadonlyMap<
@@ -3153,6 +3266,8 @@ export const layer = (conversations: DesignConversations) =>
                           call: file.call,
                           conversation,
                           path,
+                          text: file.text,
+                          whole: file.whole,
                         },
                       ],
                 );

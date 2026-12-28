@@ -566,6 +566,25 @@ export const DesignEvent = Schema.Union([
 ]);
 export type DesignEvent = typeof DesignEvent.Type;
 
+/**
+ * A page or the theme an agent's call is writing in the design now, before it is on disk: a
+ * picture of the work under way for whoever has the design open, never a file, a step or a save.
+ * The call's text of the file so far grows by `text` at `at` (0: whole anew); `whole`: the call's
+ * input has closed it. `text` null: the call ended, its file to come, or not where `failed`. `place`:
+ * for a page the design does not hold yet, the row its Mate would give it now (`rowArrivals`), told
+ * with its first text.
+ */
+export const DesignWriting = Schema.Struct({
+  call: TrimmedNonEmptyString,
+  file: DesignFileName,
+  at: NonNegativeInt,
+  text: Schema.NullOr(Schema.String),
+  whole: Schema.optionalKey(Schema.Literal(true)),
+  failed: Schema.optionalKey(Schema.Literal(true)),
+  place: Schema.optionalKey(Schema.Struct({ at: Schema.Number, n: NonNegativeInt })),
+});
+export type DesignWriting = typeof DesignWriting.Type;
+
 export const DesignSubscribeInput = Schema.Struct({ path: DesignPath });
 export type DesignSubscribeInput = typeof DesignSubscribeInput.Type;
 

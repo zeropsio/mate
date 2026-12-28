@@ -1,8 +1,9 @@
 /**
  * Files an agent's call is writing now, before they are on disk: told by a driver that streams its
- * calls' input (Claude's partial messages) from the first letters of each file's name, read by the
- * designs, which open a design being made at once. Nothing here is kept or saved: the file the call
- * writes is the record; the call's end is the provider's own event. A service of its own, since
+ * calls' input (Claude's partial messages) from the first letters of each file's name, with its
+ * text so far, read by the designs, which open a design being made at once and show its pages as
+ * they grow. Nothing here is kept or saved: the file the call writes is the record; the call's end
+ * is the provider's own event. A service of its own, since
  * the designs read the drivers' events and a driver tells the designs: neither reaches the other.
  * One of the inbound SPI files (`spi.md` §1a): it imports nothing but packages.
  */
@@ -12,7 +13,7 @@ import * as Layer from "effect/Layer";
 import * as PubSub from "effect/PubSub";
 import * as Stream from "effect/Stream";
 
-/** One file a call has begun to write. */
+/** One file a call is writing, as far as it has come. */
 export interface FileBeingWritten {
   /** The provider's thread the call runs in. */
   readonly thread: string;
@@ -32,6 +33,10 @@ export interface FileBeingWritten {
   readonly inShell: boolean;
   /** The folder the session began in; null where the driver does not say. */
   readonly began: string | null;
+  /** Its text so far. */
+  readonly text: string;
+  /** Its text is whole: the call's input closed it (the string, the heredoc's end line). */
+  readonly whole: boolean;
 }
 
 export class FilesBeingWritten extends Context.Service<

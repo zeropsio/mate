@@ -1,6 +1,8 @@
 import { expect, it } from "vite-plus/test";
 
 import { createDesignSession } from "../designSession";
+import type { PageBeingWritten } from "@t3tools/client-runtime/data";
+
 import type { DesignHand, DesignSource } from "../source";
 
 const outline = (name: string) =>
@@ -209,4 +211,76 @@ it("CNV-HANDOFTEXT: Each page a told change brings is walked by the hand of the 
     "juno",
     "juno",
   ]);
+});
+
+// witness: apps/web/src/components/zerops/designs/designSession.ts | if (page.ended === "failed" || personOn(state, file)) { → if (personOn(state, file)) {
+it("CNV-PICTURE: A page an agent's call is writing shows on the canvas as its picture so far, a new page too, in the row its Mate tells, nothing of it written; the file that lands stands in its place, a failed call takes a new page away at once, and nothing of a new page can be chosen meanwhile; breaks: the page is seen only when its whole file lands, or a refused write leaves a page on the canvas that is in no file", () => {
+  const files: DesignSource["files"] = new Map([
+    ["home.html", { file: "home.html", text: whole("Home"), revision: "r0" }],
+  ]);
+  let pages: ReadonlyMap<string, PageBeingWritten> = new Map();
+  const heard = new Set<() => void>();
+  const tell = (next: ReadonlyMap<string, PageBeingWritten>) => {
+    pages = next;
+    for (const listener of heard) listener();
+  };
+  const writes: unknown[] = [];
+  let source: DesignSource = {
+    path: "app/design/pier",
+    state: "live",
+    files,
+    assets: new Map(),
+    mayEdit: true,
+    order: { seat: "juno", clock: 0 },
+    hands: [],
+    writing: {
+      now: () => ({ told: true, pages }),
+      hear: (listener) => {
+        heard.add(listener);
+        return () => heard.delete(listener);
+      },
+    },
+    write: (edits) => {
+      writes.push(edits);
+      return Promise.reject(new Error("nothing is written here"));
+    },
+    putAsset: () => Promise.reject(new Error("no pictures here")),
+  };
+  const store = createDesignSession(source);
+  const page = (call: string, text: string, ended: PageBeingWritten["ended"] = null) => ({
+    call,
+    text,
+    whole: false,
+    ended,
+    place: { at: 5, n: 1 },
+  });
+  tell(
+    new Map([
+      ["rooms.html", page("c1", "<title>Rooms</title>\n<body>\n  <h1>Rooms</h1>\n  <p>Sea")],
+    ]),
+  );
+  expect(store.getState().files.get("rooms.html")?.text).toBe(
+    "<title>Rooms</title>\n<body>\n  <h1>Rooms</h1>",
+  );
+  expect(store.getState().manifest.rows["rooms.html"]).toEqual({ at: 5, n: 1 });
+  store.getState().select({ kind: "screens", screens: ["rooms.html"] });
+  expect(store.getState().selection.kind).toBe("none");
+  // Its call refused: the page goes at once.
+  tell(new Map([["rooms.html", page("c1", "<body><h1>Rooms</h1>", "failed")]]));
+  expect(store.getState().files.has("rooms.html")).toBe(false);
+  // Another call writes it, and its file lands: the file stands where the picture stood.
+  tell(new Map([["rooms.html", page("c2", "<title>Rooms</title>\n<body>\n  <h1>Rooms</h1>")]]));
+  expect(store.getState().pictured.has("rooms.html")).toBe(true);
+  source = {
+    ...source,
+    files: new Map(files).set("rooms.html", {
+      file: "rooms.html",
+      text: whole("Rooms"),
+      revision: "r1",
+    }),
+  };
+  store.getState().sync(source);
+  expect(store.getState().files.get("rooms.html")?.text).toBe(whole("Rooms"));
+  expect(store.getState().pictured.size).toBe(0);
+  expect(writes).toEqual([]);
 });

@@ -46,6 +46,7 @@ export type EnvironmentSubscriptionRpcTag =
   | typeof WS_METHODS.subscribeDesigns
   | typeof WS_METHODS.subscribeDesignList
   | typeof WS_METHODS.subscribeDesign
+  | typeof WS_METHODS.subscribeDesignWriting
   | typeof WS_METHODS.terminalAttach;
 
 export type EnvironmentStreamRpcTag = EnvironmentSubscriptionRpcTag;

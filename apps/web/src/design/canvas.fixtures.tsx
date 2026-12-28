@@ -32,7 +32,8 @@ import { Button } from "~/components/ui/button";
 import type { ToldHand } from "@t3tools/shared/design/toldHands";
 
 import { loopRoom } from "./peopleRoom.fixtures";
-import type { DesignHand, DesignSource } from "~/components/zerops/designs/source";
+import type { PageBeingWritten } from "@t3tools/client-runtime/data";
+import type { DesignHand, DesignSource, PagesWriting } from "~/components/zerops/designs/source";
 
 export const DESIGN_PATH = "app/design/checkout";
 
@@ -776,6 +777,9 @@ const BACK_MANIFEST = `{
 }
 `;
 
+/** How often a Mate tells a call's text so far. */
+const WRITING_TOLD_MS = 300;
+
 /** When each helper writes its page whole, after the canvas stands; when they start. */
 const HELPERS_START_MS = 2500;
 const HELPER_WRITES_MS = [5000, 8000, 11000] as const;
@@ -1431,6 +1435,9 @@ export function canvasScene(kind: CanvasSceneKind): DesignCanvasProps {
     appFile: async (file) => appCode[file] ?? null,
     hands,
     removedBy,
+    ...(new URLSearchParams(globalThis.location?.search ?? "").get("writing") === "1"
+      ? { writing }
+      : {}),
   });
   /** A page the scripted agent wrote, named as its Mate names it: what it finds again keeps its id. */
   const agentWrote = (file: string, text: string) =>
@@ -1614,6 +1621,41 @@ export function canvasScene(kind: CanvasSceneKind): DesignCanvasProps {
       }, 600);
     }, 1200);
   };
+  /** The pages Juno's calls are writing now, as a Mate tells them (`writing=1`). */
+  let pagesWriting: ReadonlyMap<string, PageBeingWritten> = new Map();
+  const writingHeard = new Set<() => void>();
+  const writing: PagesWriting = {
+    now: () => ({ told: true, pages: pagesWriting }),
+    hear: (listener) => {
+      writingHeard.add(listener);
+      return () => writingHeard.delete(listener);
+    },
+  };
+  /**
+   * A call writes `text` into `file` at a model's pace (`pace`, letters a second), told a few times
+   * a second as a Mate tells it; its file is written once the call's input is whole and the call
+   * ended: `done` then.
+   */
+  const streamWrite = (file: string, call: string, text: string, done: () => void) => {
+    const pace = Number(
+      new URLSearchParams(globalThis.location?.search ?? "").get("pace") ?? "300",
+    );
+    const began = performance.now();
+    const tell = (page: PageBeingWritten) => {
+      pagesWriting = new Map(pagesWriting).set(file, page);
+      for (const listener of writingHeard) listener();
+    };
+    const timer = setInterval(() => {
+      const length = Math.round(((performance.now() - began) / 1000) * pace);
+      if (length < text.length) {
+        tell({ call, text: text.slice(0, length), whole: false, ended: null, place: null });
+        return;
+      }
+      clearInterval(timer);
+      tell({ call, text, whole: true, ended: "written", place: null });
+      setTimeout(done, 120);
+    }, WRITING_TOLD_MS);
+  };
   /**
    * Juno starts three helpers, one per outlined page ("Draw Lumi Rooms page"), and waits for
    * them; each writes its page whole in one write that no call of its names (a shell write), a
@@ -1682,11 +1724,26 @@ export function canvasScene(kind: CanvasSceneKind): DesignCanvasProps {
         session?.getState().sync(sourceNow());
       }, 1600);
     }, HELPERS_START_MS + thinks);
+    // `writing=1`: each page is told as its call writes it, the file written at its end; `new=1`:
+    // into a page of a new name, which the design does not hold yet.
+    const streams = asked.get("writing") === "1";
+    const fresh = asked.get("new") === "1";
     for (const [at, page] of HELPER_PAGES.entries()) {
       setTimeout(() => {
-        const next = new Map(files).set(page.file, agentWrote(page.file, page.whole));
-        if (helperPhones())
-          next.set(phoneOf(page.file), agentWrote(phoneOf(page.file), phoneWhole(page)));
+        const pages: Array<[string, string]> = [
+          [fresh ? page.file.replace(".html", "-new.html") : page.file, page.whole],
+        ];
+        if (helperPhones()) pages.push([phoneOf(page.file), phoneWhole(page)]);
+        if (streams) {
+          for (const [file, text] of pages)
+            streamWrite(file, `${page.file}-call`, text, () => {
+              files = new Map(files).set(file, agentWrote(file, text));
+              session?.getState().sync(sourceNow());
+            });
+          return;
+        }
+        const next = new Map(files);
+        for (const [file, text] of pages) next.set(file, agentWrote(file, text));
         files = next;
         session?.getState().sync(sourceNow());
       }, HELPER_WRITES_MS[at]! + thinks);
@@ -1696,7 +1753,15 @@ export function canvasScene(kind: CanvasSceneKind): DesignCanvasProps {
         hands = [];
         session?.getState().sync(sourceNow());
       },
-      HELPER_WRITES_MS[HELPER_WRITES_MS.length - 1]! + HELPERS_END_MS + thinks,
+      HELPER_WRITES_MS[HELPER_WRITES_MS.length - 1]! +
+        HELPERS_END_MS +
+        thinks +
+        // Streamed, the last page's call takes its length at the model's pace first.
+        (streams
+          ? (Math.max(...HELPER_PAGES.map((page) => page.whole.length)) /
+              Number(asked.get("pace") ?? "300")) *
+            1000
+          : 0),
     );
   };
   /**

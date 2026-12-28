@@ -4,7 +4,7 @@
  */
 import type { DesignAppWrites } from "@t3tools/shared/design/model";
 
-import type { DesignRead, useDesignHands } from "~/zerops/designs/useDesign";
+import type { DesignRead, DesignWritingRead, useDesignHands } from "~/zerops/designs/useDesign";
 
 /**
  * Someone working on a screen now: a Mate, a crewmate, a subagent; another Mate's (`mate`), as
@@ -27,6 +27,15 @@ export interface DesignLibrary extends Pick<DesignRead, "state" | "files" | "ass
   readonly path: string;
 }
 
+/**
+ * The pages agents' calls are writing now, by file, heard as they grow: a picture of the work under
+ * way, never one of the design's files. `now` reads them; `hear` is told each change.
+ */
+export interface PagesWriting {
+  readonly now: () => DesignWritingRead;
+  readonly hear: (listener: () => void) => () => void;
+}
+
 export interface DesignSource extends DesignRead {
   /** The design's folder: `app/design/checkout`. */
   readonly path: string;
@@ -35,6 +44,8 @@ export interface DesignSource extends DesignRead {
   /** False for a person who may only look. */
   readonly mayEdit: boolean;
   readonly hands: ReadonlyArray<DesignHand>;
+  /** The pages agents are writing now; absent: none are told here (`PagesWriting`). */
+  readonly writing?: PagesWriting;
   /**
    * The files of the app the conversation's last turn wrote, once it ended: a linked component's
    * file or the theme's stylesheet among them is read again where it shows. Absent or null: none.

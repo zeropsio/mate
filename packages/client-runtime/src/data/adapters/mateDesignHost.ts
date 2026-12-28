@@ -30,6 +30,7 @@ import { liveOrHeld } from "../streamMachine.ts";
 import { designWriteSend } from "../operations/executors/mateDesignWrite.ts";
 import type { AccountStore } from "../store.ts";
 import { makeMateDesignWire, startMateDesign } from "./mateDesign.ts";
+import { startMateDesignWriting } from "./mateDesignWriting.ts";
 import { makeDesignHistoryReads } from "./mateDesignHistory.ts";
 import {
   designAssetSend,
@@ -121,9 +122,15 @@ export function makeMateDesigns(options: {
       unlinger(id);
       let entry = held.get(id);
       if (entry === undefined) {
+        // The pages agents are writing in it are told while it is held, and stop with it.
+        const design = startMateDesign({ key, store, wire: makeMateDesignWire({ registry, key }) });
+        const writing = startMateDesignWriting({ key, store, registry });
         entry = {
           count: 0,
-          ...startMateDesign({ key, store, wire: makeMateDesignWire({ registry, key }) }),
+          stop: () => {
+            writing.stop();
+            design.stop();
+          },
         };
         held.set(id, entry);
       }

@@ -572,6 +572,10 @@
       "types": "./src/design/list.ts",
       "import": "./src/design/list.ts"
     },
+    "./design/pageSoFar": {
+      "types": "./src/design/pageSoFar.ts",
+      "import": "./src/design/pageSoFar.ts"
+    },
     "./design/format": {
       "types": "./src/design/format.ts",
       "import": "./src/design/format.ts"

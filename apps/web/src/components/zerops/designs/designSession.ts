@@ -24,6 +24,7 @@ import type {
   DesignText,
   NodeId,
   Point,
+  RowSpot,
   ScreenEdit,
   ScreenNode,
   ScreenTree,
@@ -114,7 +115,9 @@ import {
   toldLinesAfter,
 } from "./people/toldOnce";
 import { pageNamedBy, whoWrote, writerOfText } from "./people/whoWrote";
-import type { DesignEdit, DesignHand, DesignLibrary, DesignSource } from "./source";
+import type { DesignEdit, DesignHand, DesignLibrary, DesignSource, PagesWriting } from "./source";
+import { pageSoFar } from "@t3tools/shared/design/pageSoFar";
+import { pictureOver } from "./pictureOver";
 import type { Piece } from "./stage/closePiece";
 import type { RoomView } from "~/zerops/designs/designRoom";
 
@@ -516,6 +519,18 @@ const walkLength = (walk: FrameWalk): number => {
   return last ? last.at + last.span : 0;
 };
 
+/** How often a picture of a page being written is drawn anew, at most. */
+const PICTURE_EVERY_MS = 400;
+/** How long a picture whose call wrote its file waits for that file before it goes. */
+const PICTURE_ENDED_WAITS_MS = 5_000;
+/** No page being written: what a source that tells none reads as. */
+const NO_PAGES = new Map<string, never>();
+/** A new page's head with an empty body, once its body has begun: a picture before its first element. */
+const shellOf = (text: string): string | null => {
+  const body = /<body\b[^>]*>/iu.exec(text);
+  return body === null ? null : `${text.slice(0, body.index + body[0].length)}</body>`;
+};
+
 /** The pages drawn in at a canvas's first read, in this window, by design, file and text. */
 const drawnAtFirst = new Set<string>();
 /** Whether this page, as `revision` names its text, is drawn in at a first read now: once a window. */
@@ -742,6 +757,12 @@ export interface DesignSessionState {
    * stands over its picture until the walk ends, and the page counts drawn again then.
    */
   readonly walkingIn: ReadonlySet<string>;
+  /**
+   * Pages (and the theme) an agent's call is writing now, shown as their picture so far: a picture of
+   * the work under way among `files`, never saved, never a step; gone once the file lands, or the
+   * person sets to work on the page. Nobody draws on a page while it is a picture.
+   */
+  readonly pictured: ReadonlySet<string>;
   /** The selected elements' computed look, for the inspector. */
   readonly looks: ReadonlyArray<NodeLook>;
   /**
@@ -1918,6 +1939,29 @@ export function createDesignSession(
   } | null = null;
   /** Pages a hand wrote while they had no frame, by the text they stood at (`drawnFrom`). */
   const unseen = new Map<string, string>();
+  /** The pages agents are writing, as the source tells them (`DesignSource.writing`). */
+  let writingHeard: PagesWriting | null = null;
+  let stopHearing: (() => void) | null = null;
+  /**
+   * Each page shown as a picture: its call, the file's text as the picture began (its file coming
+   * ends it), when its call ended, its cut last drawn and when, the row a new page stands in, and
+   * its hold on the page's frame.
+   */
+  const picturing = new Map<
+    string,
+    {
+      readonly call: string;
+      readonly fileAt: string | null;
+      endedAt: number | null;
+      cut: string | null;
+      at: number;
+      readonly place: RowSpot | null;
+      readonly release: () => void;
+    }
+  >();
+  /** The pictures that ended, by call and file: never shown again. */
+  const picturesDone = new Set<string>();
+  let pictureTimer: ReturnType<typeof setTimeout> | undefined;
   /**
    * The screens the turns under way have drawn, in the order they first did: the view that
    * follows holds them (`openingView`). Forgotten once no hand is left.
@@ -2145,7 +2189,7 @@ export function createDesignSession(
   /** Whether the canvas's room was measured once: before, its size is a guess. */
   let roomKnown = false;
 
-  const store = createStore<DesignSession>()((set, get) => {
+  const store = createStore<DesignSession>()((set, get, api) => {
     /**
      * A fit is the person's own of the pages as they stood: a page moved since, by anybody's hand,
      * ends it, and the view stays where it is (a view moves by its own person's hand only).
@@ -3065,6 +3109,7 @@ export function createDesignSession(
       /** What changed is the person's own step: a line it takes away is theirs to know of. */
       own = false,
     ) => {
+      shownReal = told;
       for (const file of told.keys()) everNamed.add(file);
       const before = get();
       const typing = followTyping(told, own);
@@ -3082,14 +3127,18 @@ export function createDesignSession(
           : null;
       // Held as it stood, named by the hand that took it away, as its Mate tells it; none known:
       // nobody's name (`changedBy`).
-      const files =
+      // The pages agents are writing stand as their pictures so far (`pictureNow`), never over
+      // the page held under her field.
+      const files = withPictures(
         pageHeld === null
           ? told
           : new Map(told).set(pageHeld, {
               ...kept!,
               by: "project",
               who: latest.removedBy?.get(pageHeld)?.who ?? [],
-            });
+            }),
+        pageHeld,
+      );
       const offers = stillOffered(told);
       const manifestNow = heldIn(
         readManifest(files.get("design.json")?.text ?? null),
@@ -3109,7 +3158,8 @@ export function createDesignSession(
         // An open component stands beside the screens as a card: drawn, placed and edited as one.
         ...(extra.openParts ?? before.openParts).filter((file) => files.has(file)),
       ];
-      const manifest = manifestNow;
+      // A new page being written stands in the row its Mate would give it (`DesignWriting.place`).
+      const manifest = withPictureRows(manifestNow);
       // A screen that names its height stands exactly that tall, at once and for everyone: its
       // frame would measure no less than it stood before. One that stops naming it measures anew.
       const heights = new Map(before.heights);
@@ -3213,8 +3263,172 @@ export function createDesignSession(
         looks,
         hover,
         pageHeld,
+        ...(samePictured(before.pictured) ? {} : { pictured: new Set(shownPictures.keys()) }),
       });
     };
+
+    /**
+     * Each page an agent's call is writing, as it is shown now: its text so far cut after its last
+     * whole element (`pageSoFar`), over the page it rewrites (`pictureOver`); the theme once whole.
+     */
+    let shownPictures = new Map<string, string>();
+    /** The files as they really stand, last shown: what the pictures stand over. */
+    let shownReal: ReadonlyMap<string, DesignText> = new Map();
+    const samePictured = (was: ReadonlySet<string>) =>
+      was.size === shownPictures.size && [...was].every((file) => shownPictures.has(file));
+    const withPictures = (real: ReadonlyMap<string, DesignText>, held: string | null) => {
+      if (shownPictures.size === 0) return real;
+      const files = new Map(real);
+      for (const [file, text] of shownPictures)
+        if (file !== held)
+          files.set(file, { file, text, revision: `picture:${picturing.get(file)?.call ?? ""}` });
+      return files;
+    };
+    const withPictureRows = (manifest: DesignManifest): DesignManifest => {
+      const rows = [...picturing].flatMap(([file, held]) =>
+        held.place === null ||
+        !shownPictures.has(file) ||
+        manifest.rows[file] !== undefined ||
+        manifest.places[file] !== undefined
+          ? []
+          : [[file, held.place] as const],
+      );
+      return rows.length === 0
+        ? manifest
+        : { ...manifest, rows: { ...manifest.rows, ...Object.fromEntries(rows) } };
+    };
+    /** Whether the person works on a page now, or has things of theirs on it: no picture covers it. */
+    const personOn = (state: DesignSessionState, file: string): boolean =>
+      (state.selection.kind === "nodes" && state.selection.screen === file) ||
+      (state.selection.kind === "screens" && state.selection.screens.includes(file)) ||
+      state.editingText?.screen === file ||
+      state.pageHeld === file ||
+      (state.drag !== null && "screen" in state.drag && state.drag.screen === file) ||
+      pending.some(({ step }) => step.file === file) ||
+      [...heard.values()].some(({ step }) => step.file === file) ||
+      work.holds(file);
+    /**
+     * The pictures as the pages being written, the files and the person's work stand now; true
+     * where what is shown changed. A picture begins with its call's first words of a page the
+     * person is not on, grows a few times a second at most, and ends where its file stands anew
+     * (no dip: the file stands where the picture stood), its call failed, the person set to work
+     * on the page, or its call ended a while ago and its file never came.
+     */
+    const pictureNow = (): boolean => {
+      clearTimeout(pictureTimer);
+      pictureTimer = undefined;
+      const state = get();
+      const told = writingHeard?.now();
+      const pages = told?.told === true ? told.pages : NO_PAGES;
+      if (pages.size === 0 && picturing.size === 0) return false;
+      const now = performance.now();
+      let wake = Infinity;
+      const next = new Map<string, string>();
+      const end = (file: string, done: boolean) => {
+        const held = picturing.get(file);
+        if (held === undefined) return;
+        held.release();
+        picturing.delete(file);
+        if (done) picturesDone.add(`${held.call}\u0000${file}`);
+      };
+      for (const file of picturing.keys()) if (!pages.has(file)) end(file, false);
+      for (const [file, page] of pages) {
+        const kind = designFileKind(file);
+        const real = confirmed.get(file)?.text ?? null;
+        let held = picturing.get(file);
+        if (held !== undefined && held.call !== page.call) {
+          end(file, false);
+          held = undefined;
+        }
+        if (picturesDone.has(`${page.call}\u0000${file}`)) continue;
+        // Its file came: the file stands where the picture stood.
+        if (held !== undefined && real !== held.fileAt) {
+          end(file, true);
+          continue;
+        }
+        if (page.ended === "failed" || personOn(state, file)) {
+          end(file, true);
+          continue;
+        }
+        if (held === undefined) {
+          if (page.ended !== null) continue;
+          if (kind === "screen") {
+            // Its frame opens on the page as it stands (a new one on its empty body) and draws
+            // the picture in; its writer's hand walks it, as it walks the file.
+            const opensOn = real ?? shellOf(page.text);
+            if (opensOn !== null && !state.framed.includes(file) && !unseen.has(file))
+              unseen.set(file, opensOn);
+            const writer = whoWrote(latest.hands, file);
+            if (writer !== null) {
+              lastWriter.set(file, writer.id);
+              if (writer.screen !== file)
+                claims.set(writer.id, { screen: file, over: writer.screen });
+            }
+          }
+          held = {
+            call: page.call,
+            fileAt: real,
+            endedAt: null,
+            cut: null,
+            at: -Infinity,
+            place: real === null ? page.place : null,
+            release: kind === "screen" ? state.keepAwake(file) : () => {},
+          };
+          picturing.set(file, held);
+        }
+        if (page.ended === "written") {
+          held.endedAt ??= now;
+          if (now - held.endedAt >= PICTURE_ENDED_WAITS_MS) {
+            console.warn("design: a page written by an agent did not come in time", {
+              design: latest.path,
+              file,
+              waitedMs: PICTURE_ENDED_WAITS_MS,
+            });
+            end(file, true);
+            continue;
+          }
+          wake = Math.min(wake, held.endedAt + PICTURE_ENDED_WAITS_MS);
+        }
+        // A few times a second at most: each is a page drawn anew in its frame.
+        if (now - held.at >= PICTURE_EVERY_MS) {
+          const cut =
+            kind === "theme"
+              ? page.whole
+                ? page.text
+                : null
+              : real === null
+                ? (pageSoFar(page.text) ?? shellOf(page.text))
+                : ((soFar) => (soFar === null ? null : pictureOver(soFar, real)))(
+                    pageSoFar(page.text),
+                  );
+          if (cut !== null && cut !== held.cut) {
+            held.cut = cut;
+            held.at = now;
+          }
+        } else wake = Math.min(wake, held.at + PICTURE_EVERY_MS);
+        if (held.cut !== null) next.set(file, held.cut);
+      }
+      const changed =
+        next.size !== shownPictures.size ||
+        [...next].some(([file, cut]) => shownPictures.get(file) !== cut);
+      shownPictures = next;
+      if (wake !== Infinity) pictureTimer = setTimeout(drawPictures, Math.max(0, wake - now));
+      return changed;
+    };
+    /** The pictures drawn anew where they changed. */
+    const drawPictures = () => {
+      if (pictureNow()) show(shownReal);
+    };
+    // The person setting to work on a page takes its picture away at once.
+    api.subscribe((now, before) => {
+      if (
+        now.pictured.size > 0 &&
+        (now.selection !== before.selection ||
+          now.drag !== before.drag ||
+          now.editingText !== before.editingText)
+      )
+        drawPictures();
+    });
 
     /** Records a change for undo; answers its id. */
     /** The pages a choice is named in, as the canvas shows them now (`chosenOn`). */
@@ -3951,6 +4165,7 @@ export function createDesignSession(
       looks: [],
       drawn: new Map(),
       walkingIn: new Set(),
+      pictured: new Set(),
       following: null,
       editAsked: 0,
       libraryAsked: false,
@@ -3989,6 +4204,12 @@ export function createDesignSession(
         mark?.release();
         mark = null;
         clearTimeout(againTimer);
+        stopHearing?.();
+        stopHearing = null;
+        writingHeard = null;
+        clearTimeout(pictureTimer);
+        for (const held of picturing.values()) held.release();
+        picturing.clear();
       },
       hearMates: (mates) => {
         matesTold = mates;
@@ -4021,6 +4242,11 @@ export function createDesignSession(
         readBehind = new Set(behind.keys());
         const stoodAt = latest.order;
         latest = next;
+        if ((next.writing ?? null) !== writingHeard) {
+          stopHearing?.();
+          writingHeard = next.writing ?? null;
+          stopHearing = writingHeard?.hear(drawPictures) ?? null;
+        }
         // What the answers said is in the read now, but where it is behind them.
         answered.clear();
         for (const [file, at] of behind) answered.set(file, at);
@@ -4198,6 +4424,8 @@ export function createDesignSession(
         // nothing (an id stands once), and a step it never took goes again.
         if (next.order !== undefined && next.order !== null)
           clockSeen = Math.max(clockSeen, next.order.clock);
+        // A file that came ends the picture that stood for it, in this same drawing.
+        pictureNow();
         const { files } = fold();
         const placed = placeHands(
           theirs.length === 0 ? next.hands : [...next.hands, ...theirs],
@@ -4389,6 +4617,13 @@ export function createDesignSession(
         });
       },
       select: (selection) => {
+        // A new page an agent is writing is only its picture: nothing of it is there to choose.
+        const drawn = (screen: string) => get().pictured.has(screen) && !confirmed.has(screen);
+        if (
+          (selection.kind === "nodes" && drawn(selection.screen)) ||
+          (selection.kind === "screens" && selection.screens.some(drawn))
+        )
+          return;
         fitWaiting = null;
         set({ selection: thingsChosen(get().files, selection), editingText: null });
       },

@@ -1333,6 +1333,8 @@ it("DG-WRITINGNOW: A file a conversation's call begins to write counts for its d
     conversation: "c-juno",
     call,
     path,
+    text: "<body>",
+    whole: false,
   });
   const names = (calls: Designs.WritingCalls) =>
     Object.fromEntries([...calls].map(([call, { names }]) => [call, [...names].toSorted()]));
@@ -1346,9 +1348,17 @@ it("DG-WRITINGNOW: A file a conversation's call begins to write counts for its d
   const outside = Designs.writingNow(calls, file("w3", "/var/www/api/src/home.html"), home);
   assert.strictEqual(outside, calls);
   assert.deepStrictEqual(names(calls), { w1: ["old-pier"], w2: ["kiln-days"] });
-  calls = Designs.writingNow(calls, { _tag: "ended", thread: "t-juno", call: "w1" }, home);
+  calls = Designs.writingNow(
+    calls,
+    { _tag: "ended", thread: "t-juno", call: "w1", failed: false },
+    home,
+  );
   assert.deepStrictEqual(names(calls), { w2: ["kiln-days"] });
-  calls = Designs.writingNow(calls, { _tag: "ended", thread: "t-juno", call: null }, home);
+  calls = Designs.writingNow(
+    calls,
+    { _tag: "ended", thread: "t-juno", call: null, failed: true },
+    home,
+  );
   assert.deepStrictEqual(names(calls), {});
 });
 

@@ -494,6 +494,9 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "useDesign",
       "DesignHold",
       "useDesignHands",
+      // The pages agents are writing in it now, a picture of the work under way.
+      "useDesignWriting",
+      "DesignWritingRead",
       "useStopDesignHand",
       "DesignHandStop",
       "DesignRead",

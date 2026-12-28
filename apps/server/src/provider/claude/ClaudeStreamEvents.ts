@@ -47,26 +47,28 @@ export const makeClaudeStreamEvents = (
   },
 ) => {
   const { makeEventStamp, offerRuntimeEvent } = kit;
-  /** By call: when its input was last read for files, and the files told of it. */
-  const filesRead = new Map<string, { at: number; readonly told: Set<string> }>();
+  /** By call: when its input was last read for files, and how far each file was told. */
+  const filesRead = new Map<string, { at: number; readonly told: Map<string, number> }>();
   /**
-   * Tells each file a call begins to write, once, from the first letters of its name; `whole`: its
-   * input is complete, read now, and the call forgotten here.
+   * Tells each file a call writes, from the first letters of its name, with its text so far, again
+   * as it grows; `whole`: its input is complete, read now, and the call forgotten here.
    */
   const tellFiles = (context: ClaudeSessionContext, tool: ToolInFlight, whole: boolean) =>
     Effect.gen(function* () {
       const files = parts.filesBeingWritten;
       if (files === undefined || (tool.toolName !== "Write" && tool.toolName !== "Bash")) return;
       const now = yield* Clock.currentTimeMillis;
-      const read = filesRead.get(tool.itemId) ?? { at: -Infinity, told: new Set<string>() };
+      const read = filesRead.get(tool.itemId) ?? { at: -Infinity, told: new Map<string, number>() };
       if (whole) filesRead.delete(tool.itemId);
       else if (now - read.at < FILES_READ_EVERY_MS) return;
       else filesRead.set(tool.itemId, { ...read, at: now });
       // Told as the call names it: where its shell stands is known only to who follows its calls.
       for (const file of filesSoFar(tool.toolName, tool.partialInputJson)) {
+        // Told again only as it grows, or once whole.
         const key = `${file.cwd ?? ""}\u0000${file.path}`;
-        if (read.told.has(key)) continue;
-        read.told.add(key);
+        const size = file.text.length + (file.done ? 1 : 0);
+        if (read.told.get(key) === size) continue;
+        read.told.set(key, size);
         yield* files.offer({
           thread: context.session.threadId,
           call: tool.itemId,
@@ -74,6 +76,8 @@ export const makeClaudeStreamEvents = (
           cd: file.cwd,
           inShell: tool.toolName === "Bash",
           began: context.session.cwd ?? null,
+          text: file.text,
+          whole: file.done,
         });
       }
     });

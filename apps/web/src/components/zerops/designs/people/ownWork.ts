@@ -237,6 +237,9 @@ export function ownWork() {
     return one;
   };
   return {
+    /** Whether the person has made or changed a thing of the file here that still stands. */
+    holds: (file: string): boolean =>
+      [...(things.get(file)?.values() ?? [])].some((thing) => !thing.deleted),
     /** The person changes a file: how it stood and stands; null: not there. */
     changed: (file: string, before: string | null, after: string | null, now: number) => {
       if (after === null) return files.delete(file);

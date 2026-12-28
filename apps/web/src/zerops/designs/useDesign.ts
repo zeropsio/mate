@@ -5,6 +5,8 @@
 import { useAtomValue } from "@effect/atom-react";
 import {
   mateDesignAtom,
+  mateDesignWriting,
+  type MateDesignWritingRead,
   mateDesignHands,
   designAppWrites,
   turnDesignFolders,
@@ -45,7 +47,7 @@ import { usePreparedConnection } from "../../state/session";
 import { serverEnvironment } from "../../state/server";
 import { threadEnvironment } from "../../state/threads";
 import { workspaceHostAtom } from "../../state/workspace";
-import { useProjection } from "../accountData";
+import { useAccountDataOptional, useProjection } from "../accountData";
 import { useMateCommand, useMateOfEnvironment } from "../accountEnvironments";
 import { useAccountOrgId } from "../accountData";
 import { useStopConversation } from "../conversationStop";
@@ -750,4 +752,32 @@ export function useDesignHands(
     [environmentId, orgId, path, projectId, root],
   );
   return useProjection(mateDesignHands, key, NO_HANDS);
+}
+
+/** What the Mate told of the pages agents' calls are writing in a design (`useDesignWriting`). */
+export type DesignWritingRead = MateDesignWritingRead;
+
+/**
+ * The pages of a design agents' calls are writing now, read and heard without a render of their
+ * own: the canvas draws each as a picture of the work under way (`DesignSession`). Undefined
+ * outside an account.
+ */
+export function useDesignWriting(
+  environmentId: EnvironmentId | null,
+  path: string | null,
+):
+  | {
+      readonly now: () => DesignWritingRead;
+      readonly hear: (listener: () => void) => () => void;
+    }
+  | undefined {
+  const data = useAccountDataOptional()?.data;
+  return useMemo(() => {
+    if (data === undefined || environmentId === null || path === null) return undefined;
+    const atom = data.project(mateDesignWriting, { environmentId, path });
+    return {
+      now: () => appAtomRegistry.get(atom),
+      hear: (listener) => appAtomRegistry.subscribe(atom, listener),
+    };
+  }, [data, environmentId, path]);
 }

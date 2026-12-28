@@ -243,6 +243,7 @@ import {
   DesignReadPageInput,
   DesignPageRead,
   DesignSubscribeInput,
+  DesignWriting,
   DesignWriteInput,
   DesignWriteResult,
 } from "./design.ts";
@@ -268,6 +269,7 @@ export const WS_METHODS = {
   subscribeDesigns: "subscribeDesigns",
   subscribeDesignList: "subscribeDesignList",
   subscribeDesign: "subscribeDesign",
+  subscribeDesignWriting: "subscribeDesignWriting",
   designsWrite: "designs.write",
   designsPutAsset: "designs.putAsset",
   designsFindFonts: "designs.findFonts",
@@ -1136,6 +1138,13 @@ const WsSubscribeDesignRpc = Rpc.make(WS_METHODS.subscribeDesign, {
   stream: true,
 });
 
+const WsSubscribeDesignWritingRpc = Rpc.make(WS_METHODS.subscribeDesignWriting, {
+  payload: DesignSubscribeInput,
+  success: DesignWriting,
+  error: Schema.Union([DesignError, EnvironmentAuthorizationError]),
+  stream: true,
+});
+
 const WsDesignsWriteRpc = Rpc.make(WS_METHODS.designsWrite, {
   payload: DesignWriteInput,
   success: DesignWriteResult,
@@ -1492,6 +1501,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsSubscribeDesignsRpc,
   WsSubscribeDesignListRpc,
   WsSubscribeDesignRpc,
+  WsSubscribeDesignWritingRpc,
   WsDesignsWriteRpc,
   WsDesignsPutAssetRpc,
   WsDesignsFindFontsRpc,
