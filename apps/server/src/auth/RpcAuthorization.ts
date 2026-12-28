@@ -129,6 +129,8 @@ const RPC_ACCESS = {
   // thread itself. Nothing is read from disk.
   [WS_METHODS.threadsFileWrites]: { scope: AuthOrchestrationReadScope, door: "read" },
   [WS_METHODS.threadsWrittenFile]: { scope: AuthOrchestrationReadScope, door: "read" },
+  // What a command printed may be a workspace file's text: the door those files have.
+  [WS_METHODS.threadsCallOutput]: { scope: AuthOrchestrationReadScope, door: "work" },
   [WS_METHODS.subscribeResourceTelemetry]: { scope: AuthOrchestrationReadScope, door: "read" },
   // Every Zerops feed method is a READ. Mutating the project stays the
   // agent's job through MCP, never a client RPC.

@@ -246,6 +246,8 @@ import {
   DesignWriteResult,
 } from "./design.ts";
 import {
+  ThreadCallOutputInput,
+  ThreadCallOutputResult,
   ThreadFileWritesError,
   ThreadFileWritesInput,
   ThreadFileWritesResult,
@@ -364,6 +366,7 @@ export const WS_METHODS = {
   zeropsCrewTaskPage: "zerops.crew.taskPage",
   threadsFileWrites: "threads.fileWrites",
   threadsWrittenFile: "threads.writtenFile",
+  threadsCallOutput: "threads.callOutput",
   engineGetArchivedShellSnapshot: "engine.getArchivedShellSnapshot",
   engineReadEarlier: "engine.readEarlier",
   engineReadRun: "engine.readRun",
@@ -1253,6 +1256,13 @@ const WsThreadsWrittenFileRpc = Rpc.make(WS_METHODS.threadsWrittenFile, {
   error: Schema.Union([ThreadFileWritesError, EnvironmentAuthorizationError]),
 });
 
+/** What a thread's calls printed, from the thread's record (`threadFileWrites.ts`). */
+const WsThreadsCallOutputRpc = Rpc.make(WS_METHODS.threadsCallOutput, {
+  payload: ThreadCallOutputInput,
+  success: ThreadCallOutputResult,
+  error: Schema.Union([ThreadFileWritesError, EnvironmentAuthorizationError]),
+});
+
 /** The console child process's own lifecycle — idle/starting/ready/unavailable — so the panel can show a spawn/degrade state without polling. */
 const WsSubscribeZeropsDataConsoleRpc = Rpc.make(WS_METHODS.subscribeZeropsDataConsole, {
   payload: Schema.Struct({}),
@@ -1543,6 +1553,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsZeropsMatePeersRpc,
   WsThreadsFileWritesRpc,
   WsThreadsWrittenFileRpc,
+  WsThreadsCallOutputRpc,
   WsSubscribeZeropsDataConsoleRpc,
   WsSubscribeZeropsCrewRpc,
   WsZeropsCrewFilesGetRpc,

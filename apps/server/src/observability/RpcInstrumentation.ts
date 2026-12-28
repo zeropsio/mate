@@ -80,6 +80,7 @@ const RPC_AGGREGATES = {
   [WS_METHODS.zeropsMatePeers]: "zerops",
   [WS_METHODS.threadsFileWrites]: "orchestration",
   [WS_METHODS.threadsWrittenFile]: "orchestration",
+  [WS_METHODS.threadsCallOutput]: "orchestration",
   [WS_METHODS.subscribeResourceTelemetry]: "server",
   [WS_METHODS.zeropsStandUpRetry]: "zerops",
   [WS_METHODS.subscribeZeropsLifecycle]: "zerops",

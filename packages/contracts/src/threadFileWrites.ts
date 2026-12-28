@@ -1,6 +1,6 @@
 /**
- * What a thread's agent wrote, from the thread's own record — never from
- * disk, and never what the agent only read or found in a file.
+ * What a thread's agent wrote and what its commands printed, from the
+ * thread's own record — never from disk.
  *
  * - `threads.fileWrites` — a written or edited file's row opens onto what the
  *   call wrote: a write's content, an edit's new text. Drawn from the call's
@@ -10,12 +10,16 @@
  *   that exact path, as it wrote it. A thread reader gets only the call's recorded
  *   write payload; an arbitrary disk read could reveal adjacent secrets or later content
  *   the agent never wrote.
+ * - `threads.callOutput` — a command's row opens onto what it printed, past the
+ *   one line every reader of the thread is given. It may say what a file of the
+ *   workspace says, so it is asked by whoever may read those files.
  *
  * @module threadFileWrites
  */
 import * as Schema from "effect/Schema";
 
 import { IsoDateTime, NonNegativeInt, ThreadId, TrimmedNonEmptyString } from "./baseSchemas.ts";
+import { CallPrinted } from "./engineCall.ts";
 
 /** The longest path a written file is asked by. */
 export const THREAD_WRITTEN_FILE_PATH_MAX_LENGTH = 4096;
@@ -54,7 +58,7 @@ export const FileWrite = Schema.Struct({
 });
 export type FileWrite = typeof FileWrite.Type;
 
-/** At most this many calls in one ask: a step of edits one after another is a handful. */
+/** At most this many calls in one ask: a row of calls one after another is a handful. */
 export const THREAD_FILE_WRITES_MAX_CALLS = 64;
 
 export const ThreadFileWritesInput = Schema.Struct({
@@ -75,6 +79,20 @@ export const ThreadFileWritesResult = Schema.Struct({
   ),
 });
 export type ThreadFileWritesResult = typeof ThreadFileWritesResult.Type;
+
+export const ThreadCallOutputInput = Schema.Struct({
+  threadId: ThreadId,
+  toolCallIds: Schema.Array(TrimmedNonEmptyString).check(
+    Schema.isMaxLength(THREAD_FILE_WRITES_MAX_CALLS),
+  ),
+});
+export type ThreadCallOutputInput = typeof ThreadCallOutputInput.Type;
+
+export const ThreadCallOutputResult = Schema.Struct({
+  /** Each asked call that printed more than its row says, in the order asked. */
+  calls: Schema.Array(Schema.Struct({ toolCallId: TrimmedNonEmptyString, printed: CallPrinted })),
+});
+export type ThreadCallOutputResult = typeof ThreadCallOutputResult.Type;
 
 export const ThreadWrittenFileInput = Schema.Struct({
   threadId: ThreadId,

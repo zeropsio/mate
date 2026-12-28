@@ -1,10 +1,10 @@
 /**
- * What a thread's agent wrote, from the thread's own record: the stored
- * records of its calls (`CallRecord`), read by `fileWrites.ts`. Nothing is read from disk,
- * and nothing the agent only read or found in a file is sent — a reader sees
- * exactly what the agent wrote in its calls. A disk read could reveal adjacent
- * secrets or content changed since the call; only recorded completed writes are
- * served to thread readers:
+ * What a thread's agent wrote and what its commands printed, from the thread's
+ * own record: the stored records of its calls (`CallRecord`). Nothing is read from disk. A
+ * thread's reader sees exactly what the agent wrote in its calls: a disk read could reveal
+ * adjacent secrets or content changed since the call, so only recorded completed writes are
+ * served to thread readers. What a command printed may be a file's text, so its door is the
+ * workspace files' own (`RpcAuthorization`):
  *
  * - `fileWrites` — a write's or an edit's row opens onto what its call wrote;
  * - `writtenFile` — the Files tab's view of a file written outside the
@@ -13,7 +13,8 @@
  *   declined or never-returned call wrote nothing;
  * - to a caller who may read the thread (`orchestration:read`), at most
  *   {@link FILE_WRITES_RESPONSE_MAX_CHARS} of
- *   text in one answer.
+ *   text in one answer;
+ * - `callOutput` — a command's row opens onto what it printed, whatever way it ended.
  *
  * @module ThreadFileWrites
  */
@@ -21,6 +22,8 @@ import {
   type CallRecord,
   ConversationId,
   type FileWrite,
+  type ThreadCallOutputInput,
+  type ThreadCallOutputResult,
   ThreadFileWritesError,
   type ThreadFileWritesInput,
   type ThreadFileWritesResult,
@@ -71,6 +74,7 @@ export class ThreadFileWrites extends Context.Service<
     readonly writtenFile: (
       input: ThreadWrittenFileInput,
     ) => Effect.Effect<ThreadWrittenFileResult, ThreadFileWritesError>;
+    readonly callOutput: (input: ThreadCallOutputInput) => Effect.Effect<ThreadCallOutputResult>;
   }
 >()("t3/zerops/ThreadFileWrites") {}
 
@@ -154,7 +158,20 @@ export const make = (store: ThreadFileWritesStore): ThreadFileWrites["Service"] 
       return { write, writtenAt: newest.completedAt };
     });
 
-  return ThreadFileWrites.of({ fileWrites, writtenFile });
+  const callOutput: ThreadFileWrites["Service"]["callOutput"] = (input) =>
+    Effect.gen(function* () {
+      const asked = [...new Set(input.toolCallIds)];
+      const rows = yield* store.callRecords(input.threadId, asked);
+      const calls = asked.flatMap((toolCallId) => {
+        const record = rows.find((row) => row.callId === toolCallId)?.record;
+        return record !== undefined && "printed" in record
+          ? [{ toolCallId, printed: record.printed }]
+          : [];
+      });
+      return { calls };
+    });
+
+  return ThreadFileWrites.of({ fileWrites, writtenFile, callOutput });
 };
 
 /**
@@ -177,7 +194,7 @@ const makeEngineStore = (engine: MateEngineService): ThreadFileWritesStore => ({
     ),
 });
 
-/** What the thread's agent wrote: from the engine's record. */
+/** What the thread's agent wrote and printed: from the engine's record. */
 export const layer = Layer.effect(
   ThreadFileWrites,
   Effect.gen(function* () {

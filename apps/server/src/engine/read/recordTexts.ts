@@ -18,8 +18,9 @@ export interface RecordText {
  * The stored texts of a conversation's record, its items and its calls' data (as JSON), and the
  * whole text of an item the chat shows beyond its preview (a long answer, as written), that hold
  * any of `needles`: what a reader of the conversation was shown
- * (`assets/assetUrl.ts`, readerMayOpen). A scan of this conversation's rows' bytes, never a
- * parse of every record.
+ * (`assets/assetUrl.ts`, readerMayOpen). What a command printed is not one of them: only who may
+ * open the workspace's files reads it (`threads.callOutput`), so a picture it names was shown to no
+ * reader. A scan of this conversation's rows' bytes, never a parse of every record.
  */
 export const readRecordTexts = Effect.fn("readRecordTexts")(function* (
   conversationId: ConversationId,
@@ -41,7 +42,7 @@ export const readRecordTexts = Effect.fn("readRecordTexts")(function* (
       AND ${sql.or(inner.map((needle) => sql`instr(body_json, ${needle}) > 0`))}
     UNION ALL
     SELECT data_json AS text, 0 AS words, 0 AS plain FROM engine_item_data
-    WHERE conversation_id = ${conversationId}
+    WHERE conversation_id = ${conversationId} AND substr(data_json, 1, 11) <> '{"printed":'
       AND ${sql.or(inner.map((needle) => sql`instr(data_json, ${needle}) > 0`))}
     UNION ALL
     SELECT engine_item_detail.body AS text, engine_item.kind IN ('person', 'note') AS words,
