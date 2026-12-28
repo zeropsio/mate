@@ -2506,9 +2506,14 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
     /**
      * `unread`: files there that do not read: the folder is never written there, the record keeps
      * them. `refill`: the folder went with everything around it, so what it lacks was not taken
-     * away and is written again.
+     * away and is written again. `over`: pages there that have not read for `UNREAD_WAITED_MS`, by
+     * their contents now: no write, written over from the steps (`ours` holds them so).
      */
-    folder: { readonly unread: ReadonlySet<string>; readonly refill?: boolean },
+    folder: {
+      readonly unread: ReadonlySet<string>;
+      readonly refill?: boolean;
+      readonly over?: ReadonlyMap<string, string>;
+    },
     write: (
       edits: ReadonlyArray<DiskEdit>,
       see: DesignFiles,
@@ -2527,6 +2532,10 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
        */
       const heldNow = (file: string): Held | null => {
         const id = ours.get(file) ?? null;
+        // A page written over is, to the record, the page it last knew there: what it falls back to
+        // if the write does not land, never the bytes that did not read (no ids: a take on them
+        // would find the whole page new).
+        if (id !== null && folder.over?.get(file) === id) return record.folder[file] ?? null;
         for (const one of [record.folder[file], againstFolder(name, record).before[file]])
           if (one !== undefined && one.id === id) return one;
         // Not there: nothing, where the record says it is not there (never known, or taken away
@@ -2977,11 +2986,35 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
             }
           } else if (!refill) record = (yield* takeOwn(name, record, namedIn(record, ours))).record;
           record = yield* bringUp(name, record, source);
+          // A page that has not read for UNREAD_WAITED_MS (a writer that died, leaving it empty) is
+          // no write: put down as the steps hold it, where it still does not read now; a person's
+          // step on it is then in what her canvas is told.
+          const over = new Map<string, string>();
+          for (const file of held?.unread ?? NO_NAMES) {
+            const bytes = yield* settledBytes(path.join(folder, file));
+            if (
+              bytes === null ||
+              bytes === "unread" ||
+              record.folder[file] === undefined ||
+              !unfinishedWrite(file, decoder.decode(bytes), record.folder[file])
+            )
+              continue;
+            over.set(file, contentId(bytes));
+            yield* Effect.logInfo("A page that did not read is put down from the steps", {
+              design: name,
+              file,
+              bytes: bytes.length,
+            });
+          }
           const put = yield* putDown(
             name,
-            ours,
+            over.size === 0 ? ours : new Map([...ours, ...over]),
             record,
-            { unread: held?.unread ?? NO_NAMES, refill },
+            {
+              unread: new Set([...(held?.unread ?? NO_NAMES)].filter((file) => !over.has(file))),
+              refill,
+              over,
+            },
             (edits, see, moved) =>
               Effect.gen(function* () {
                 yield* fs.makeDirectory(folder, { recursive: true });
