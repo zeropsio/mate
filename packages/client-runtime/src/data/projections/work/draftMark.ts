@@ -1,20 +1,19 @@
 /**
  * A Draft's mark, joined from its Mate's work reading by the same derivations its card draws from:
- * its standing line and moment (`changeStandingLine`, `changeWorkProcess`), where the card stands
+ * its standing line and moment (`changeMomentOf`), where the card stands
  * (`cardStanding`) and, while it is open, the card's word (`changeCard`), else the step's own; none
  * where the step is the reader's and the card says it with a press alone. The work door's
  * `draftMark` reads it.
  *
  * @module data/projections/work/draftMark
  */
-import { changeStandingLine } from "../../../zerops/mateNextStep.ts";
 import { workPhaseLine } from "../../../zerops/phaseWords.ts";
 import { changeCard } from "../../../zerops/work/changeCard.ts";
 import { changeNow } from "../../../zerops/work/changeNow.ts";
-import { changeWorkProcess } from "../../../zerops/work/changeWork.ts";
 import { cardStanding } from "../../../zerops/work/workCard.ts";
 import { changeHoldRepo, sharedHold } from "../../../zerops/work/workStep.ts";
 import { standingRungTone } from "../../../zerops/work/workLadder.ts";
+import { changeMomentOf } from "./changeMoment.ts";
 import type { DraftMark, WorkReading } from "./index.ts";
 
 /**
@@ -27,29 +26,9 @@ const numbered = ({ number }: { readonly number: number }) => `#${String(number)
 
 /** One Draft's mark in its Mate's reading; `undefined` where HQ lists it nowhere or it has no steps. */
 export function draftMarkOf(reading: WorkReading, own: number): DraftMark | undefined {
-  const change = reading.changes.find(({ number }) => number === own);
-  if (change === undefined) return undefined;
-  const reader = {
-    mateName: reading.mate.name,
-    mate: reading.mate,
-    userId: reading.userId,
-    person: (userId: string) => reading.people[userId],
-    clock: UNTOLD,
-  };
-  const { releases, ...facts } = change;
-  const line = changeStandingLine(
-    { ...facts, liveTag: releases?.live?.tag },
-    reader,
-    reading.placement,
-  );
-  if (line === undefined) return undefined;
-  const { process } = changeWorkProcess(
-    change,
-    { step: line.step, people: line.people, presses: line.presses },
-    reader,
-    { ladder: reading.placement.ladder, atWork: change.atWork, crew: change.crew },
-  );
-  if (process === null) return undefined;
+  const moment = changeMomentOf(reading, own);
+  if (moment === undefined) return undefined;
+  const { change, line, process } = moment;
   // Neither the card's standing nor an open card's word reads the time.
   const cardReader = { person: line.people.reader, now: 0, clock: UNTOLD };
   const standing = cardStanding(process);

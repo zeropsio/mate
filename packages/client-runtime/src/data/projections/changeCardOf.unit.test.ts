@@ -1,0 +1,103 @@
+import { AtomRegistry } from "effect/reactivity";
+import { expect, it } from "vite-plus/test";
+
+import { automaticChangeRecords } from "../../zerops/__fixtures__/changeNotices.ts";
+import { navigationStandingLiteral, standingLiterals } from "../../zerops/standingLiterals.ts";
+import { changeCard } from "../../zerops/work/changeCard.ts";
+import { ORG } from "../__fixtures__/account.ts";
+import { seedHqNavigation } from "../__fixtures__/hqNavigation.ts";
+import { hqAppDetailScope } from "../families/hqAppDetail.ts";
+import { makeAccountStore } from "../store.ts";
+import { changeCardOf } from "./changeCardOf.ts";
+import { handedReading } from "./work/__fixtures__/handedWork.ts";
+import { changeMomentOf } from "./work/changeMoment.ts";
+import { draftMark } from "./work/index.ts";
+
+const WREN = "wren";
+const appId = "shop";
+const record = automaticChangeRecords.merged;
+
+// witness: packages/client-runtime/src/data/projections/work/changeMoment.ts | merging: change.ending, →
+it("PJ-CARDENDING: A change whose record HQ has ended before its row says so stands as merging, as its card says; breaks: whoever reads the change beside its card still waits for a Merge already pressed", () => {
+  const reading = handedReading({
+    rows: [navigationStandingLiteral(3, "Pay by card", standingLiterals.sendingPending)],
+    mate: { id: WREN, name: "Wren", tint: "violet" },
+  });
+  const ending = reading.changes.map((change) => ({ ...change, ending: true as const }));
+  expect(changeMomentOf(reading, 3)?.process).not.toHaveProperty("merging", true);
+  expect(changeMomentOf({ ...reading, changes: ending }, 3)?.process).toHaveProperty(
+    "merging",
+    true,
+  );
+});
+
+// witness: packages/client-runtime/src/data/projections/work/workKeyOfChange.ts | rows.find(same) ?? read.derived(hqAppDetail, { orgId, appId }).changes?.find(same) → rows.find(same)
+it("PJ-CARDOF: By its number alone a change reads as its card says it, an open Draft with its mark's word, a merged one past its merge, and one HQ lists nowhere not at all; breaks: a call names a Draft's state in other words than its card, or knows nothing of the change once it is merged", () => {
+  const registry = AtomRegistry.make();
+  const store = makeAccountStore(registry);
+  seedHqNavigation(store, ORG, {
+    structure: {
+      apps: [
+        {
+          id: appId,
+          name: "Shop",
+          projects: [{ projectId: WREN, name: "Wren", kind: "mate", mate: { face: "" } }],
+        },
+      ],
+      ungrouped: [],
+    },
+    changes: {
+      [appId]: [
+        {
+          ...navigationStandingLiteral(3, "Pay by card", standingLiterals.failed),
+          mateProjectId: WREN,
+        },
+      ],
+    },
+  });
+  const scope = hqAppDetailScope(ORG, appId);
+  for (const event of [
+    { kind: "demand", demanded: true },
+    { kind: "attempt" },
+    { kind: "handshake" },
+  ] as const)
+    store.dispatch({ kind: "stream", key: scope, event, now: 0 });
+  store.dispatch({ kind: "baseline-begin", scope, generation: 1 });
+  store.dispatch({
+    kind: "baseline-commit",
+    scope,
+    generation: 1,
+    via: "hq-stream",
+    members: [`${appId}/changes`],
+    rows: [
+      {
+        family: "hqAppDetail",
+        id: `${appId}/changes`,
+        revision: { kind: "hq", incarnation: "i", revision: 1 },
+        value: {
+          kind: "changes",
+          value: [{ ...record, number: 9, appId, mateProjectId: WREN, open: null }],
+          unread: 0,
+        },
+      },
+    ],
+  });
+  store.dispatch({ kind: "stream", key: scope, event: { kind: "baseline-committed" }, now: 0 });
+  const said = (number: number) => {
+    const read = registry.get(
+      store.data.project(changeCardOf, { orgId: ORG, appId, number, viewer: undefined }),
+    );
+    if (read === undefined) return undefined;
+    const { process, person, facts, title } = read;
+    const card = changeCard(process, { person, now: 0, clock: (iso) => iso }, facts);
+    return { title, at: process.at, app: facts.app, status: card.status };
+  };
+  const mark = registry.get(store.data.project(draftMark, { orgId: ORG, appId, number: 3 }));
+  const draft = said(3);
+  expect(draft?.title).toBe("Pay by card");
+  expect(draft?.app).toBe("Shop");
+  expect([draft?.status?.wrong, draft?.status?.says].join(" ")).toContain(mark?.word);
+  expect(said(9)?.at).toBe("merged");
+  expect(said(40)).toBeUndefined();
+  registry.dispose();
+});

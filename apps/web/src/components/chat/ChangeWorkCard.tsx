@@ -16,13 +16,9 @@ import { useNowMs } from "~/zerops/useNowMs";
 import { useOpenNextRelease } from "~/zerops/putLive";
 import { useCheckGithub } from "~/zerops/useCheckGithub";
 import { changeWaitsOnYou } from "@t3tools/client-runtime/data";
-import {
-  changeCardLinksOf,
-  previewCheckUsual,
-} from "@t3tools/client-runtime/data/projections/work";
+import { changeCardFacts } from "@t3tools/client-runtime/data/projections/changeCardOf";
 import { changeReviewActions } from "@t3tools/client-runtime/zerops";
 import { changeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
-import type { ChangeCardLinks } from "@t3tools/client-runtime/zerops/changeSites";
 import { CHANGE_CARD_WORDS, type CardFacts } from "@t3tools/client-runtime/zerops/work/changeCard";
 import { actPress, pressRoute } from "@t3tools/client-runtime/zerops/work/actPresses";
 import { changePressSaid } from "@t3tools/client-runtime/zerops/work/changePress";
@@ -65,11 +61,7 @@ import {
   githubSettingsOf,
   repoPageLocation,
 } from "../zerops/gitMirror.logic";
-import {
-  projectProduction,
-  projectRepositories,
-} from "@t3tools/client-runtime/data/projections/project";
-import type { AppProduction } from "@t3tools/client-runtime/zerops/phaseWords";
+import { projectRepositories } from "@t3tools/client-runtime/data/projections/project";
 import { UNREAD_REPOSITORIES } from "~/zerops/projectDoor";
 import {
   ChangeCard,
@@ -78,14 +70,10 @@ import {
   type PressStanding,
 } from "../zerops/process/ChangeCard";
 import { useChangeReviewRead } from "~/zerops/useChangeSheet";
-import { useMergedGate, useProjectName } from "../../zerops/projectDoor";
 import type { ResultRow } from "./runResult.logic";
 import { TimelineRowCtx, type TimelineRowSharedState } from "./timelineContext";
 import { ChangeOnCanvas } from "../zerops/designs/review/ChangeOnCanvas";
-import {
-  mainPreviewBuilding,
-  matesWaitingForSignIn,
-} from "@t3tools/client-runtime/data/projections/mate";
+import { matesWaitingForSignIn } from "@t3tools/client-runtime/data/projections/mate";
 import { useMateSettingsLocation } from "~/components/settingsNext/mates/useMateSettingsLocation";
 
 type ChangeOfRow = NonNullable<ResultRow["change"]>;
@@ -93,9 +81,6 @@ type ChangeOfRow = NonNullable<ResultRow["change"]>;
 type ChangeTarget = Extract<ReviewTarget, { readonly kind: "change" }>;
 
 const NOT_WAITING = Atom.make(false);
-const NOT_TIMED = Atom.make<number | undefined>(undefined);
-const UNTOLD_PRODUCTION = Atom.make<AppProduction | undefined>(undefined);
-const NO_LINKS = Atom.make<ChangeCardLinks | undefined>(undefined);
 
 export interface ChangeWorkCardProps {
   readonly change: ChangeOfRow;
@@ -405,7 +390,14 @@ function ChatChangeCard({
     waitsOrgId === null ? null : { orgId: waitsOrgId, appId, number },
     NOT_WAITING,
   );
-  const facts = useChangeCardFacts(change, mateProjectId);
+  const { reviewed } = change;
+  // Outside an account its stops' tips name its repository.
+  const noFacts = useMemo(() => Atom.make<CardFacts>({ app: reviewed ?? "" }), [reviewed]);
+  const facts = useProjection(
+    changeCardFacts,
+    waitsOrgId === null ? null : { orgId: waitsOrgId, appId, number, mateProjectId, reviewed },
+    noFacts,
+  );
   const drawn = (crew: CrewOnCard | undefined, crewActions: CrewCardActions | undefined) => {
     const props = {
       card,
@@ -502,58 +494,6 @@ interface ChatCardProps {
   readonly crew: CrewOnCard | undefined;
   /** What its crew's line does when pressed: its pieces open their review. */
   readonly crewActions: CrewCardActions | undefined;
-}
-
-/**
- * What the change card reads beside its moment: the application's name for its phase tips, how
- * long its check usually takes there, for the bar of a running one, and whether its Mate's main
- * preview builds main, which a queued build waits for.
- */
-function useChangeCardFacts(change: ChangeOfRow, mateProjectId: string | undefined): CardFacts {
-  const { link } = change;
-  const app = useProjectName(link.appId) ?? change.reviewed ?? "";
-  const orgId = useAccountOrgId();
-  const checkUsualMs = useProjection(
-    previewCheckUsual,
-    orgId === null || change.reviewed === undefined
-      ? null
-      : { orgId, appId: link.appId, repo: change.reviewed },
-    NOT_TIMED,
-  );
-  const appProduction = useProjection(
-    projectProduction,
-    orgId === null ? null : { orgId, appId: link.appId },
-    UNTOLD_PRODUCTION,
-  );
-  const buildingKey = useMemo(
-    () =>
-      orgId === null || mateProjectId === undefined
-        ? null
-        : { orgId, appId: link.appId, mateProjectId },
-    [link.appId, mateProjectId, orgId],
-  );
-  const mainBuilding = useProjection(mainPreviewBuilding, buildingKey, NOT_WAITING);
-  const sitesKey = useMemo(
-    () =>
-      orgId === null || mateProjectId === undefined
-        ? null
-        : { orgId, appId: link.appId, mateProjectId, number: link.number },
-    [link.appId, link.number, mateProjectId, orgId],
-  );
-  const links = useProjection(changeCardLinksOf, sitesKey, NO_LINKS);
-  // Its way to its release stands only where HQ's offer lets the reader release (`releasePress`).
-  const releaseGate = useMergedGate(link.appId);
-  return useMemo(
-    () => ({
-      app,
-      ...(appProduction === undefined ? {} : { appProduction }),
-      ...(checkUsualMs === undefined ? {} : { checkUsualMs }),
-      ...(mainBuilding ? { mainBuilding: true as const } : {}),
-      ...(links === undefined ? {} : { links }),
-      ...(releaseGate.g === "unread" ? {} : { releaseGate }),
-    }),
-    [releaseGate, app, appProduction, checkUsualMs, mainBuilding, links],
-  );
 }
 
 /**

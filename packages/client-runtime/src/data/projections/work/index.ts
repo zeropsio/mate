@@ -120,6 +120,7 @@ import { draftMarkOf } from "./draftMark.ts";
 import type { ChangeFold } from "../../../zerops/work/changeFold.ts";
 import { noticeQuoteOf } from "./noticeQuote.ts";
 import { siteBuildsDemand, sitesWithBuilds, turnPartsWithBuilds } from "./siteBuilds.ts";
+import { workKeyOfChange } from "./workKeyOfChange.ts";
 import { setupChangeOf, workChangesOf, workFoldsOf, workUnreadOf } from "./workReading.ts";
 import {
   changeSheetSourcesOf,
@@ -1362,22 +1363,9 @@ export const draftReading: Projection<DraftKey, WorkReading | undefined> = {
   name: "draftReading",
   keyOf: ({ orgId, appId, number }) => JSON.stringify([orgId, appId, number]),
   derive: (read, { orgId, appId, number }) => {
-    const rows = read.derived(appOpenChanges, { orgId, appId });
-    // Its Mate's reading is none until HQ lists the application's changes.
-    if (rows === undefined) return undefined;
-    const same = (change: { readonly number: number }) => change.number === number;
-    const listed =
-      rows.find(same) ?? read.derived(hqAppDetail, { orgId, appId }).changes?.find(same);
-    if (listed === undefined) return undefined;
-    return read.derived(workReading, {
-      orgId,
-      appId,
-      mateProjectId: listed.mateProjectId,
-      changes: [number],
-      userId: zeropsViewerId(read, orgId),
-      // The organization as the reader sees it names a live Draft's release, which no mark says.
-      viewer: undefined,
-    });
+    // The organization as the reader sees it names a live Draft's release, which no mark says.
+    const key = workKeyOfChange(read, { orgId, appId, number }, undefined);
+    return key === undefined ? undefined : read.derived(workReading, key);
   },
   equals: sameValue,
   demand: (read, { orgId, appId }) => nextRelease.demand?.(read, { orgId, appId }) ?? [],

@@ -1736,6 +1736,14 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     read: "a picture HQ keeps is read as the person through `useProjectedHqPicture`; whether a description's picture is HQ's comes from `descriptionPicture`",
   },
   {
+    // What a change's card says of it, for the card and for who says it without drawing it: a call.
+    concept: "change card's facts",
+    owner: [`${PROJECTIONS}/changeCardOf.ts`, `${PROJECTIONS}/work/changeMoment.ts`],
+    answer: ["changeCardOf", "changeCardFacts", "changeMomentOf", "ChangeCardRead", "ChangeMoment"],
+    derive: [],
+    read: "`changeCardOf` from `@t3tools/client-runtime/data/projections/changeCardOf`, worded by `changeCard`; the card on screen, which has the moment, reads `changeCardFacts`",
+  },
+  {
     concept: "work sheet facts",
     owner: [`${WEB}/components/zerops/board/taskLife.logic.ts`],
     answer: ["SheetFacts", "SheetSubject", "pullRequestLink", "sheetFacts", "taskSheetPath"],

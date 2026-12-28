@@ -509,6 +509,10 @@
       "types": "./src/data/projections/mate/mateState.ts",
       "default": "./src/data/projections/mate/mateState.ts"
     },
+    "./data/projections/changeCardOf": {
+      "types": "./src/data/projections/changeCardOf.ts",
+      "default": "./src/data/projections/changeCardOf.ts"
+    },
     "./data/projections/mate": {
       "types": "./src/data/projections/mate/index.ts",
       "default": "./src/data/projections/mate/index.ts"
