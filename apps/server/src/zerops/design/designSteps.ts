@@ -305,8 +305,9 @@ export function keptLeftOut(
  * things in it as the writer was given them (`given`, the page folded up to `until`), so the same
  * diff and pin as a page pair them with the write's: each moves where the write puts it and takes
  * what the write changed of it, never put in a second time beside it; what a person did in it since
- * is no change of the write's and stands untouched. Null where the given page does not hold one
- * of them (a log that no longer reaches back): the write as it is.
+ * is no change of the write's and stands untouched. `seen`: those things and all they held as
+ * given, looked at for taking away by the write that gives their insides anew. Null where the
+ * given page does not hold one of them (a log that no longer reaches back): the write as it is.
  */
 export function writtenAgain(
   file: string,
@@ -315,7 +316,7 @@ export function writtenAgain(
   kept: ReadonlyArray<Id>,
   after: string,
   stamp: Stamp,
-): { readonly on: IdText; readonly ops: ReadonlyArray<Op> } | null {
+): { readonly on: IdText; readonly ops: ReadonlyArray<Op>; readonly seen: ReadonlySet<Id> } | null {
   if (given === null) return null;
   const tree = readScreen(given.text);
   const order = elementOrder(tree);
@@ -325,6 +326,7 @@ export function writtenAgain(
     const id = given.ids.get(order.indexOf(node));
     return id !== undefined && baseIds.has(id) ? id : undefined;
   };
+  const seen = new Set<Id>();
   const restores: Array<Op> = [];
   for (const id of kept) {
     const at = [...given.ids].find(([, one]) => one === id)?.[0];
@@ -337,6 +339,7 @@ export function writtenAgain(
         tree.nodes.get(one)!.range[1] <= element.range[1],
     );
     const ids = inside.map((one) => given.ids.get(order.indexOf(one))!);
+    for (const one of ids) seen.add(one);
     const holder = idOf(element.parent);
     const siblings = element.parent === null ? [] : tree.nodes.get(element.parent)!.children;
     const before = siblings
@@ -354,7 +357,7 @@ export function writtenAgain(
   }
   const on = fileNow(file, base, [{ ...stamp, file, ops: restores }]).file;
   if (on === null || kept.some((id) => ![...on.ids.values()].includes(id))) return null;
-  return { on, ops: fileOps(file, on, after, stamp) };
+  return { on, ops: fileOps(file, on, after, stamp), seen };
 }
 
 /** A save as one commit holds it. */

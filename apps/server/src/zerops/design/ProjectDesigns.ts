@@ -198,6 +198,8 @@ import {
   onTheirPages,
   takeSave,
   undoneAgain,
+  keptLeftOut,
+  writtenAgain,
 } from "./designSteps.ts";
 import { makeDesignHistory } from "./designHistory.ts";
 import type { DesignLooks } from "./designLooks.ts";
@@ -1686,13 +1688,34 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
             now.text !== null &&
             standing !== null &&
             standing.text !== now.text;
-          const { on: base, ops: diffed } = fromFold
-            ? fewestChanges(there, [standing], now.text, stamp)
-            : first;
+          const chosen = fromFold ? fewestChanges(there, [standing], now.text, stamp) : first;
+          // A thing the last take kept of what this writer left out, which it now writes again:
+          // on the page as the writer was given it, the steps folded up to then.
+          const kept = keptLeftOut(there, chosen.on, standing, now.text, was?.at);
+          const again =
+            kept === null || chosen.on === null || now.text === null
+              ? null
+              : writtenAgain(
+                  there,
+                  chosen.on,
+                  fileNow(
+                    there,
+                    yield* idTextOf(there, record.project[there]),
+                    [
+                      ...laidOf(record.log),
+                      ...record.theirs.map(({ step }) => step),
+                      ...record.mine.map(({ step }) => step),
+                    ].filter((one) => one.file === there && one.clock <= kept.until),
+                  ).file,
+                  kept.ids,
+                  now.text,
+                  stamp,
+                );
+          const { on: base, ops: diffed } = again ?? chosen;
           // A copy's write, asked again against its conversation's last reading: what only sets a
           // thing back to how it read it is no wish. A page taken away whole is its, as it stood.
           const reading = known[file];
-          const madeWith = new Set(was?.madeWith?.[file] ?? []);
+          const madeWith = new Set([...(was?.madeWith?.[file] ?? []), ...(again?.seen ?? [])]);
           const asked =
             was === undefined || now.text === null || gone
               ? { ops: diffed, unsaid: 0 }
