@@ -646,7 +646,11 @@ export function useOthersAtWork(
     if (projectId === undefined) return undefined;
     const view = projectPeople({ ...base, projects });
     if (view.kind === "reading") return undefined;
-    if (view.kind === "unreadable") return "unreadable";
+    // Without this project's own grants the list could leave out who has only those.
+    if (view.kind === "unreadable" || base.grants[projectId]?.status === "failed") {
+      return "unreadable";
+    }
+    if (base.grants[projectId]?.grants === undefined) return undefined;
     return view.people
       .filter(
         ({ you, pending, level }) => !you && !pending && (level === "full" || level === "basic"),

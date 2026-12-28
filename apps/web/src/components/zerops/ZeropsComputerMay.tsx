@@ -74,7 +74,7 @@ export function MayDo({
   /** As a press left it: its boxes open, or more ticked and the line for it shown. */
   readonly opened?: { readonly changing?: boolean; readonly raising?: ComputerLevel } | undefined;
 }) {
-  const { allowed, apps, name, system } = one.computer;
+  const { allowed, apps, appsOffUnkept, name, system } = one.computer;
   const may = computerLevelOf(one.computer);
   const levels = levelsOn(system);
   const level = may === "before" || may === "unknown" ? undefined : may;
@@ -180,18 +180,33 @@ export function MayDo({
                 </LogoTile>
               }
               line={
-                level === "files"
-                  ? open
-                    ? undefined
-                    : `Everything else stays closed. ${closing}`.trim()
-                  : allowed === undefined
-                    ? undefined
-                    : `Allowed on that computer on ${dayWords(allowed.at, "dayYear")} by ${allowed.by}.`
+                one.presence === "away"
+                  ? "As it said when it was last here. You may have taken some of it back since."
+                  : level === "files"
+                    ? open
+                      ? undefined
+                      : `Everything else stays closed. ${closing}`.trim()
+                    : allowed === undefined
+                      ? undefined
+                      : `Allowed on that computer on ${dayWords(allowed.at, "dayYear")} by ${allowed.by}.`
               }
               lineWraps
               title={allOf(system, level)}
               titleWraps
             />
+            {level === "programs" && appsOffUnkept === true && here ? (
+              <Row
+                data-zerops-computer-unkept=""
+                lead={
+                  <LogoTile>
+                    <CircleAlertIcon />
+                  </LogoTile>
+                }
+                line={ask.line}
+                lineWraps
+                title="See and use apps"
+              />
+            ) : null}
             <Fold show={open}>
               <LevelRows
                 apps={wants ? { line: ask.line, control: ask.again } : undefined}

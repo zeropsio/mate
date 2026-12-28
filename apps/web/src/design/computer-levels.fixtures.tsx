@@ -108,6 +108,7 @@ export const computerLevelsFixtures: Record<(typeof states.states)[number]["id"]
       ),
       { opened: { computer: "pc" } },
     ),
+    "programs-unkept": page(levels(mac({ ...programs, apps: "off", appsOffUnkept: true }))),
     "before-mac": page(levels(mac({ level: "before", confined: true, apps: "on" }))),
     "before-mac-allow": page(levels(mac({ level: "before", confined: true })), {
       opened: { may: { raising: "programs" } },

@@ -523,6 +523,8 @@ const run = async (root: string): Promise<void> => {
     const bytes = await nextProgram(settings.from, digest);
     if (bytes === undefined) return;
     const file = NodePath.join(root, NEXT);
+    // Cut short, it is no version to take, also where one waited there whole before.
+    next = false;
     NodeFS.writeFileSync(file, bytes);
     next = startsWell(NodeProcess.execPath, file);
     takeNext();

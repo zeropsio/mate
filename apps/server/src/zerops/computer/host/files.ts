@@ -105,20 +105,35 @@ const outOfReach = (error: NodeJS.ErrnoException): undefined =>
 /** One time, as a disk gives back the one it was told: a few ten-thousandths of a millisecond away. */
 const sameTime = (a: number, b: number): boolean => Math.abs(a - b) < 0.01;
 
-/** The files of a copy that are not here as they are there: a size or a time that differs. */
+/** What of a file's mode a copy leaves: what only came as a file does not start by a click. */
+const bitsOf = (reach: Reach): number => (reach === "plain" ? 0o666 : 0o777);
+
+/** The files of a copy that are not here as they are there: a size, a time or the right to start. */
 export const wanted = (
   sent: ReadonlyArray<FileHead>,
-  here: (
-    to: string,
-  ) => { readonly size: number; readonly at: number; readonly link?: string } | undefined,
+  here: (to: string) =>
+    | {
+        readonly size: number;
+        readonly at: number;
+        readonly mode?: number;
+        readonly link?: string;
+      }
+    | undefined,
+  reach: Reach = "held",
 ): ReadonlyArray<string> =>
   sent
     .filter((file) => {
       const mine = here(file.to);
       if (mine === undefined) return true;
-      return file.link === undefined
-        ? mine.link !== undefined || mine.size !== file.size || !sameTime(mine.at, file.at)
-        : mine.link !== file.link;
+      if (file.link !== undefined) return mine.link !== file.link;
+      // One that came while only files were allowed starts nothing until it comes again.
+      const starts = mine.mode === undefined ? 0 : file.mode & bitsOf(reach) & 0o111 & ~mine.mode;
+      return (
+        mine.link !== undefined ||
+        mine.size !== file.size ||
+        !sameTime(mine.at, file.at) ||
+        starts !== 0
+      );
     })
     .map((file) => file.to);
 
@@ -162,6 +177,8 @@ const standing = async (path: string) => {
         folder: stat.isDirectory(),
         size: stat.size,
         at: stat.mtimeMs,
+        // Windows keeps no such right with a file.
+        ...(NodeProcess.platform === "win32" ? {} : { mode: stat.mode }),
         ...(stat.isSymbolicLink() ? { link: await fs.readlink(path) } : {}),
       };
 };
@@ -205,7 +222,7 @@ export const plan = async (
       if (mine !== undefined && !mine.folder && !goes.has(mine.file)) here.set(to, mine);
     }),
   );
-  return wanted(sent, (to) => here.get(to));
+  return wanted(sent, (to) => here.get(to), reach);
 };
 
 /** What came of a copy: the files changed or made here that stood in its way, and where they are now. */
@@ -248,9 +265,10 @@ const lay = async (
   const kept: string[] = [];
   const stands = new Map(brought);
   const old: Array<{ readonly to: string; readonly at: string }> = [];
+  /** By its bytes and its time: one that came without its right to start is no change of the person's. */
   const asBrought = (to: string, mine: NonNullable<Awaited<ReturnType<typeof standing>>>) => {
     const was = brought.get(to);
-    return was !== undefined && !mine.folder && wanted([was], () => mine).length === 0;
+    return was !== undefined && !mine.folder && wanted([was], () => mine, "plain").length === 0;
   };
   const asideOf = async (to: string) => {
     const away = NodePath.join(folder, aside, to);
@@ -378,8 +396,7 @@ export const receive = async (
       const staged = NodePath.join(staging, String(came.size));
       came.set(head.to, { path, staged, head });
       if (head.link !== undefined) return nowhere;
-      // What only came as a file does not start by a click.
-      const mode = head.mode & (plain ? 0o666 : 0o777);
+      const mode = head.mode & bitsOf(reach);
       const file = await fs.open(staged, "w", mode);
       return {
         // The whole piece: a plain write may take only a part of it and say so in its answer.
@@ -501,7 +518,9 @@ export const reached = async (
   const from = reach === "full" ? anywhere(folder, path) : inside(folder, path);
   if (from === undefined || !NodeFS.existsSync(from)) return undefined;
   if (reach !== "plain") return from;
-  return plainName(path) && (await straight(folder, from)) ? from : undefined;
+  return plainName(NodePath.relative(folder, from)) && (await straight(folder, from))
+    ? from
+    : undefined;
 };
 
 const send = async (
@@ -529,23 +548,36 @@ export interface Listed {
   readonly size: number;
   readonly at: number;
 }
+/** A folder's entries, a thousand at a time. */
+export interface ListedIn {
+  /** The folder's whole path there: a name alone could be a file of the copy too. */
+  readonly folder: string;
+  readonly found: ReadonlyArray<Listed>;
+  /** The name to read on after, where there is more. */
+  readonly next?: string;
+}
 const LISTED = 1_000;
 export const listOf = async (
   folder: string,
   path: string,
   reach: Reach,
-): Promise<ReadonlyArray<Listed> | undefined> => {
+  after = "",
+): Promise<ListedIn | undefined> => {
   const from = await reached(folder, path, reach);
   if (from === undefined || !(await fs.stat(from)).isDirectory()) return undefined;
   const found: Listed[] = [];
   for (const name of (await fs.readdir(from)).sort()) {
-    if (name.startsWith(".") || found.length === LISTED) continue;
+    if (name.startsWith(".") || (after !== "" && name <= after)) continue;
+    const last = found.at(-1);
+    if (last !== undefined && found.length === LISTED) {
+      return { folder: from, found, next: last.name };
+    }
     const stat = await fs.lstat(NodePath.join(from, name)).catch(outOfReach);
     if (stat === undefined || (!stat.isFile() && !stat.isDirectory())) continue;
     const about = { name, size: stat.isFile() ? stat.size : 0, at: stat.mtimeMs };
     found.push(stat.isDirectory() ? { ...about, folder: true } : about);
   }
-  return found;
+  return { folder: from, found };
 };
 
 const made = async (folder: string): Promise<ReadonlyArray<HostMade>> => {
@@ -621,7 +653,7 @@ export const serveFiles = async (folder: string, reach: Reach): Promise<void> =>
             stream,
           );
         case "GET /list": {
-          const found = await listOf(folder, path, reach);
+          const found = await listOf(folder, path, reach, url.searchParams.get("after") ?? "");
           if (found !== undefined) return answer(stream, found);
           stream.respond({ ":status": 404 });
           return stream.end(`There is no folder ${path} there.`);

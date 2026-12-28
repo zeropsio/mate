@@ -397,21 +397,27 @@ const commandIsOurs = () =>
 export const placeCommand = (service: Service): void => {
   if (service.system !== "linux") return;
   if (NodeFS.existsSync(commandFile()) && !commandIsOurs()) return;
+  NodeFS.mkdirSync(NodePath.dirname(commandFile()), { recursive: true });
+  const words = commandWords(service.node, NodePath.dirname(service.root));
+  NodeFS.writeFileSync(commandFile(), words, { mode: 0o755 });
+};
+
+/** What stands in a program that knows the command: one from before it, not updated yet, is left out. */
+const KNOWS_COMMAND = "mate-connector go-on";
+export const commandWords = (node: string, folder: string): string => {
   const quoted = (word: string) => `'${word.replaceAll("'", "'\\''")}'`;
-  const [node, folder] = [quoted(service.node), quoted(NodePath.dirname(service.root))];
-  const lines = [
+  return [
     "#!/bin/sh",
     COMMAND_MARK,
     // Any project's program does: one of them may leave this computer meanwhile.
-    `for program in ${folder}/*/program.mjs; do`,
-    `  [ -f "$program" ] && exec ${node} "$program" here ${folder} "$@"`,
+    `for program in ${quoted(folder)}/*/program.mjs; do`,
+    `  grep -qF '${KNOWS_COMMAND}' "$program" 2>/dev/null || continue`,
+    `  exec ${quoted(node)} "$program" here ${quoted(folder)} "$@"`,
     "done",
-    "echo 'This computer is connected to no Mate.' >&2",
+    "echo 'No Mate here can be asked this way. Stop it in Your computers in Mate.' >&2",
     "exit 1",
     "",
-  ];
-  NodeFS.mkdirSync(NodePath.dirname(commandFile()), { recursive: true });
-  NodeFS.writeFileSync(commandFile(), lines.join("\n"), { mode: 0o755 });
+  ].join("\n");
 };
 
 /** Goes with the last project. */

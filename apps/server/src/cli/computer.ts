@@ -39,7 +39,7 @@ import {
   readProgram,
   type Session,
 } from "../zerops/computer/client.ts";
-import type { Received } from "../zerops/computer/host/files.ts";
+import type { ListedIn, Received } from "../zerops/computer/host/files.ts";
 import { COMPUTER_HELP, parseComputerCall } from "../zerops/computer/command.ts";
 import {
   chooseComputer,
@@ -62,6 +62,7 @@ import {
   FilesCut,
   headLine,
   type HostState,
+  landsAt,
   makePieceReader,
   NOT_ALLOWED_EXIT,
   parseEnd,
@@ -70,7 +71,6 @@ import {
   STOPPED_CODE,
   STOPPED_WORDS,
 } from "../zerops/computer/wire.ts";
-import type { Listed } from "../zerops/computer/host/files.ts";
 import { copyName } from "../zerops/computer/copyName.ts";
 import { openWhole } from "../zerops/computer/whole.ts";
 import { makeWindowReader } from "../zerops/computer/windowWire.ts";
@@ -335,23 +335,35 @@ const copy = async (target: Target): Promise<number> => {
   return 0;
 };
 
-const list = async (target: Target, path: string): Promise<number> => {
+const list = async (target: Target, path: string, after: string): Promise<number> => {
   const session = await connected(target);
-  const asked = `/list?path=${encodeURIComponent(path)}`;
-  const found = await askJson<ReadonlyArray<Listed>>(session, "GET", asked);
+  const asked = `/list?path=${encodeURIComponent(path)}&after=${encodeURIComponent(after)}`;
+  const { folder, found, next } = await askJson<ListedIn>(session, "GET", asked);
   session.close();
-  for (const { name, folder, size } of found) {
-    console.log(folder ? `${name}/` : `${name}  ${size} B`);
+  // Whole paths: computer get looks for a bare name in the copy first. Windows takes / as well.
+  const at = (/^[A-Za-z]:\\/u.test(folder) ? folder.replaceAll("\\", "/") : folder).replace(
+    /\/$/u,
+    "",
+  );
+  for (const { name, folder: holds, size } of found) {
+    console.log(holds ? `${at}/${name}/` : `${at}/${name}  ${size} B`);
   }
   if (found.length === 0) console.log("Nothing is there.");
+  if (next !== undefined) {
+    console.log(`There is more. The rest: computer list ${quoted(at)} ${quoted(next)}`);
+  }
   return 0;
 };
+const quoted = (word: string) => `'${word.replaceAll("'", "'\\''")}'`;
+
+/** A path that names its place by itself, as `computer list` says them. */
+const WHOLE = /^(?:[/\\]|~(?:[/\\]|$)|[A-Za-z]:[/\\])/u;
 
 const get = async (target: Target, from: string, to: string | undefined): Promise<number> => {
   const session = await connected(target);
   const ofCopy = `${target.copy()}/${from}`;
   const fetch = (path: string) => ask(session, "GET", `/get?path=${encodeURIComponent(path)}`);
-  const asked = await fetch(ofCopy)
+  const asked = await (WHOLE.test(from) ? fetch(from) : fetch(ofCopy))
     .catch((error: unknown) => {
       if (error instanceof ComputerAnswer && error.status === 404) return fetch(from);
       throw error;
@@ -367,7 +379,6 @@ const get = async (target: Target, from: string, to: string | undefined): Promis
     to === undefined ||
     to.endsWith("/") ||
     NodeFS.statSync(place, { throwIfNoEntry: false })?.isDirectory() === true;
-  const root = NodePath.basename(from.replace(/\/+$/, ""));
   let count = 0;
   let part: Awaited<ReturnType<typeof openWhole>> | undefined;
   for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) {
@@ -377,12 +388,9 @@ const get = async (target: Target, from: string, to: string | undefined): Promis
     });
   }
   await readFiles(asked as AsyncIterable<Uint8Array>, async (head) => {
-    const rest = head.to === root ? "" : head.to.slice(root.length + 1);
-    const base = into ? NodePath.join(place, root) : place;
-    const path = NodePath.resolve(base, rest);
+    const path = landsAt(place, into, head.to);
     // The computer answers with names, and a name never leads out of where the files were asked to go.
-    if (path !== base && !path.startsWith(base + NodePath.sep))
-      throw new ComputerFailure(`Refused ${head.to}.`);
+    if (path === undefined) throw new ComputerFailure(`Refused ${head.to}.`);
     NodeFS.mkdirSync(NodePath.dirname(path), { recursive: true });
     count += 1;
     if (head.link !== undefined) {
@@ -490,7 +498,7 @@ const runComputer = async (args: ReadonlyArray<string>, baseDir: string): Promis
       return unlessStopped(meant, get(meant, command.from, command.to));
     }
     case "list":
-      return list(target(), command.path);
+      return list(target(), command.path, command.after);
     case "run":
       return run(target(), command.line, command.label);
     case "runs": {

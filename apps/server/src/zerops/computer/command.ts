@@ -8,7 +8,7 @@ export type ComputerCommand =
   | { readonly _tag: "status"; readonly json: boolean }
   | { readonly _tag: "copy" }
   | { readonly _tag: "get"; readonly from: string; readonly to: string | undefined }
-  | { readonly _tag: "list"; readonly path: string }
+  | { readonly _tag: "list"; readonly path: string; readonly after: string }
   | { readonly _tag: "run"; readonly line: string; readonly label: string | undefined }
   | { readonly _tag: "runs" }
   | { readonly _tag: "wait"; readonly id: string }
@@ -82,9 +82,9 @@ const parseCommand = (
         ? usage("computer get takes a path there, and where to put it here.")
         : { _tag: "get", from: first, to: second };
     case "list":
-      return rest.length > 1
-        ? usage("computer list takes at most one folder there.")
-        : { _tag: "list", path: first ?? "" };
+      return rest.length > 2
+        ? usage("computer list takes one folder there, and the name to read on after.")
+        : { _tag: "list", path: first ?? "", after: second ?? "" };
     case "wait":
     case "stop":
       return first === undefined || rest.length > 1
@@ -125,6 +125,8 @@ export const COMPUTER_HELP = `computer - work on the person's own computers: a M
                              before the command names it for the person, who sees it and can stop it.
   computer get <path> [to]   Bring a file or a folder back from there.
   computer list [folder]     What the Mate's folder there holds: also what the person put in for you.
+                             Give computer get the path as it stands there, in quotes: a bare name
+                             is looked for in the copy first.
   computer runs              What runs there now. computer wait <id> reads on, computer stop <id> ends it.
                              What a run leaves going behind it stays in that list until it ends or is
                              stopped, and an update of the connector waits for it; on Windows it is
@@ -158,7 +160,8 @@ export const COMPUTER_HELP = `computer - work on the person's own computers: a M
                              Raises the app, so it waits while the person works (exit 75);
                              --while-in-use as the first word goes ahead with their say-so.
   computer screenshot [to]   A picture of the open app's window; silent, any time.
-  An opened app is the person's own, with their files and accounts.
+  An opened app is the person's own, with their files and accounts. Before each piece of work in an
+  app, tell the person which app and what for, and ask them.
 
   The person can stop you on a computer. What ran there ends with 130 and is not finished, whatever
   it printed (on Windows, what a run left in the background may go on); everything else is refused with 77 until they let you go on in Your computers. Do not

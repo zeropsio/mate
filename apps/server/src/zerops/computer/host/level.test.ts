@@ -91,6 +91,17 @@ it("YC-LEVELBEFORE: A computer from before that is set to files only stays so ov
   expect(levelIn(root)).toBe("files");
 });
 
+// witness: apps/server/src/zerops/computer/host/level.ts | if (readChosen(root)?.level === "programs") NodeFS.rmSync(chosenFile(root), { force: true }); →
+it("YC-NOAFTERYES: A yes the full disk kept waiting is gone once the person says files only; breaks: the disk frees up and the Mate has the programs again, against the person's last word", () => {
+  const root = newFolder();
+  writeSettings(root, settings);
+  leaveChosen(root, { level: "programs", apps: true, yes });
+  makeLevel(root).lower();
+  const allowed = makeAllowed(root);
+  takeChosen(root, makeLevel(root), allowed);
+  expect([levelIn(root), allowed.now(), chosenWaits(root)]).toEqual(["files", false, false]);
+});
+
 const serve = async (answers: Readonly<Record<string, string>>) => {
   const server = NodeHttp.createServer((asked, answer) => {
     const body = answers[asked.url ?? ""];
@@ -185,7 +196,38 @@ it("YC-FILESSTRAIGHT: With only files allowed nothing goes through a link the pe
     return { write: async () => {}, end: async () => {} };
   });
   expect(names).toEqual([]);
-  expect(await listOf(folder, "shop", "plain")).toEqual([]);
+  expect((await listOf(folder, "shop", "plain"))?.found).toEqual([]);
+});
+
+// witness: apps/server/src/zerops/computer/host/files.ts | file.mode & bitsOf(reach) & 0o111 & ~mine.mode → 0
+it("YC-FILESTHENPROGRAMS: What came with only files allowed can start after the person allowed programs and it is copied again; breaks: a build script is refused there for ever", async () => {
+  const folder = newFolder();
+  const file = NodePath.join(folder, "shop/run.sh");
+  const copy = () => sent({ "run.sh": "hi" }, []);
+  await receive(folder, "shop", copy(), never, "plain");
+  expect(await plan(folder, "shop", [head("run.sh", 2)], "plain")).toEqual([]);
+  expect(await plan(folder, "shop", [head("run.sh", 2)], "full")).toEqual(["run.sh"]);
+  // It is the Mate's own from before, not a change of the person's to keep aside.
+  expect((await receive(folder, "shop", copy(), never, "full")).kept).toEqual([]);
+  expect(NodeFS.statSync(file).mode & 0o111).toBe(0o111);
+  expect(await plan(folder, "shop", [head("run.sh", 2)], "full")).toEqual([]);
+});
+
+// witness: apps/server/src/zerops/computer/host/files.ts | return { folder: from, found, next: last.name }; → return { folder: from, found };
+it("YC-LISTWHOLE: A folder's list says where each file is, and that there is more; breaks: the Mate gets its own copy's file for the person's, or never hears of the thousand and first", async () => {
+  const folder = newFolder();
+  for (let one = 0; one < 1_001; one += 1) {
+    NodeFS.writeFileSync(NodePath.join(folder, `frame-${1_000 + one}.png`), "");
+  }
+  NodeFS.mkdirSync(NodePath.join(folder, "shop"));
+  NodeFS.writeFileSync(NodePath.join(folder, "shop/frame-1000.png"), "the copy's");
+  const first = await listOf(folder, "", "plain");
+  expect([first?.found.length, first?.next]).toEqual([1_000, "frame-1999.png"]);
+  const rest = await listOf(folder, "", "plain", first?.next);
+  expect(rest?.found.map(({ name }) => name)).toEqual(["frame-2000.png", "shop"]);
+  expect(rest?.next).toBeUndefined();
+  const whole = NodePath.join(first?.folder ?? "", "frame-1000.png");
+  expect(await reached(folder, whole, "plain")).toBe(NodePath.join(folder, "frame-1000.png"));
 });
 
 // witness: apps/server/src/zerops/computer/host/files.ts | const from = reach === "full" ? anywhere(folder, path) : inside(folder, path); → const from = anywhere(folder, path);

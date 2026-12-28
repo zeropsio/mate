@@ -1,6 +1,13 @@
+// @effect-diagnostics nodeBuiltinImport:off globalDate:off
+import * as NodeChildProcess from "node:child_process";
+import * as NodeFS from "node:fs";
+import * as NodeOS from "node:os";
+import * as NodePath from "node:path";
+
 import { expect, it } from "@effect/vitest";
 
-import { signPart } from "./sign.ts";
+import { commandWords } from "./service.ts";
+import { here, signPart, writePart } from "./sign.ts";
 
 const facts = {
   who: "Juno (project shop)",
@@ -32,4 +39,42 @@ it("YS-SIGNWORDS: The sign says what the Mate may do here, what it runs, and tha
     line: "Nothing new starts here. What it changed or sent stays. What it left in the background may still run.",
     presses: [{ pressed: { act: "go-on", stopped: 5 } }],
   });
+});
+
+const folderOf = (projects: Readonly<Record<string, string>>) => {
+  const folder = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "yc-sign-"));
+  for (const [project, program] of Object.entries(projects)) {
+    const root = NodePath.join(folder, project);
+    NodeFS.mkdirSync(root);
+    NodeFS.writeFileSync(NodePath.join(root, "program.mjs"), program);
+    NodeFS.writeFileSync(NodePath.join(root, "settings.json"), "{}");
+    NodeFS.writeFileSync(NodePath.join(root, "run.pid"), `${process.ppid} ${Date.now()}`);
+    writePart(root, signPart({ ...facts, who: "Juno", stopped: 5 }));
+  }
+  return folder;
+};
+
+// witness: apps/server/src/zerops/computer/host/sign.ts | act === "go-on" && waiting.length > 1 → act === ""
+it("YS-GOONONE: In a terminal only the Mate that is named goes on; breaks: a person lets one go on and every other one they stopped works again", async () => {
+  const folder = folderOf({ P1: "", P2: "" });
+  const pressed = (project: string) =>
+    NodeFS.existsSync(NodePath.join(folder, project, "pressed.json"));
+  expect([await here(folder, ["go-on"]), pressed("P1"), pressed("P2")]).toEqual([64, false, false]);
+  expect([await here(folder, ["go-on", "Juno"]), pressed("P1")]).toEqual([64, false]);
+  const going = here(folder, ["go-on", "p2"]);
+  expect([pressed("P1"), pressed("P2")]).toEqual([false, true]);
+  writePart(NodePath.join(folder, "P2"), signPart({ ...facts, who: "Juno" }));
+  expect(await going).toBe(0);
+});
+
+// witness: apps/server/src/zerops/computer/host/service.ts | || continue` → || true`
+it("YS-COMMANDKNOWS: The command on a Linux computer asks a program that knows it; breaks: one connector not updated yet comes first and nobody can be stopped there", () => {
+  const folder = folderOf({
+    A: "process.exit(64);",
+    B: 'console.log(["mate-connector go-on", ...process.argv.slice(2)].join("|"));',
+  });
+  const file = NodePath.join(folder, "mate-connector");
+  NodeFS.writeFileSync(file, commandWords(process.execPath, folder));
+  const said = NodeChildProcess.spawnSync("/bin/sh", [file, "stop"], { encoding: "utf8" });
+  expect(said.stdout).toBe(`mate-connector go-on|here|${folder}|stop\n`);
 });

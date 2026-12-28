@@ -206,6 +206,17 @@ interface FilesEnd {
 export const headLine = (head: FileHead | FilesEnd): Buffer =>
   Buffer.from(`${JSON.stringify(head)}\n`, "utf8");
 
+/**
+ * Where a file that came lands: what was asked for is the first part of each name, so nothing depends
+ * on how its computer writes a path. `into` puts it in `place` under its own name. Nothing for a name
+ * that leads out of `place`.
+ */
+export const landsAt = (place: string, into: boolean, to: string): string | undefined => {
+  const path = NodePath.resolve(place, into ? to : to.split("/").slice(1).join("/"));
+  if (path === place) return into ? undefined : path;
+  return path.startsWith(place === "/" ? place : place + NodePath.sep) ? path : undefined;
+};
+
 /** Files that did not all arrive, with why. */
 export class FilesCut extends Error {}
 

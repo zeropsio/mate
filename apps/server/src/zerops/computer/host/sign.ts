@@ -155,13 +155,21 @@ export const here = async (folder: string, words: ReadonlyArray<string>): Promis
   const [act = "", ...rest] = words;
   const who = rest.join(" ").toLowerCase();
   const all = partsIn(folder);
+  const id = (part: (typeof all)[number]) => NodePath.basename(part.root);
+  /** What names this one alone in a terminal: its project where two are called the same. */
+  const named = (part: (typeof all)[number]) =>
+    all.some((one) => one !== part && one.who.toLowerCase() === part.who.toLowerCase())
+      ? id(part)
+      : `'${part.who}'`;
   if (act !== "" && act !== "stop" && act !== "go-on") {
     console.error("mate-connector                shows what your Mate may do here and has running");
     console.error("mate-connector stop [Mate]    stops it here");
     console.error("mate-connector go-on [Mate]   lets it go on");
     return 64;
   }
-  const meant = all.filter((part) => who === "" || part.who.toLowerCase() === who);
+  const meant = all.filter(
+    (part) => who === "" || part.who.toLowerCase() === who || id(part).toLowerCase() === who,
+  );
   if (meant.length === 0) {
     console.error(
       all.length === 0
@@ -170,8 +178,15 @@ export const here = async (folder: string, words: ReadonlyArray<string>): Promis
     );
     return 1;
   }
+  // Stop takes from all; what gives back is said for one.
+  const waiting = meant.filter(({ presses }) => presses.some((one) => one.pressed.act === "go-on"));
+  if (act === "go-on" && waiting.length > 1) {
+    console.error("More than one is stopped here. Say which one goes on:");
+    for (const part of waiting) console.error(`  mate-connector go-on ${named(part)}`);
+    return 64;
+  }
   let left = 0;
-  for (const part of meant) {
+  for (const part of act === "go-on" && waiting.length === 1 ? waiting : meant) {
     const pressed = part.presses.find((one) => one.pressed.act === act)?.pressed;
     if (pressed !== undefined) press(part.root, pressed);
     let now: SignPart = part;
@@ -185,7 +200,9 @@ export const here = async (folder: string, words: ReadonlyArray<string>): Promis
     }
     console.log(`${now.title}\n  ${now.line}`);
     if (now.presses.some((one) => one.pressed.act === "go-on")) {
-      console.log("  To let it go on: mate-connector go-on");
+      console.log(
+        `  To let it go on: mate-connector go-on${all.length > 1 ? ` ${named(part)}` : ""}`,
+      );
     }
   }
   if (left > 0) console.error("The connector did not answer, so this may not have changed.");
@@ -198,7 +215,12 @@ const takeSign = (folder: string): boolean => {
   const mine = `${file}.${process.pid}`;
   NodeFS.writeFileSync(mine, `${process.pid} ${Date.now()}`);
   try {
-    if (NodeFS.existsSync(file) && runningPid(file) === undefined) NodeFS.rmSync(file);
+    const holder = runningPid(file);
+    // Its number may be another program's by now: only a Mate's own program here holds it.
+    const lives = connectedIn(folder).some(
+      (project) => runningPid(NodePath.join(folder, project, "run.pid")) === holder,
+    );
+    if (holder === undefined || !lives) NodeFS.rmSync(file, { force: true });
     // Fails where another took it: a link never writes over what stands there.
     NodeFS.linkSync(mine, file);
     return true;

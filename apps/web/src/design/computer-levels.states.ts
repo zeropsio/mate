@@ -17,6 +17,7 @@ export default {
     { id: "mac-asking", label: "A Mac: apps allowed, macOS asks", group: "Connected" },
     { id: "mac-blocked", label: "A Mac: macOS withholds two permissions", group: "Connected" },
     { id: "mac-apps", label: "A Mac: all three, Blender runs", group: "Connected" },
+    { id: "programs-unkept", label: "A Mac: apps off, not saved there", group: "Connected" },
     { id: "windows", label: "A Windows PC: AutoCAD runs", group: "Connected" },
     { id: "linux", label: "A Linux machine: the graphics card works", group: "Connected" },
     { id: "shared", label: "Another can work in the project", group: "Connected" },

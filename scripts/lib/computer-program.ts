@@ -1,17 +1,32 @@
 // @effect-diagnostics nodeBuiltinImport:off -- A build's own step, before any Effect runtime.
 import * as NodePath from "node:path";
-import { build } from "vite-plus";
+import type { build as viteBuild } from "vite-plus";
 
 /** The program's source and what it carries: every repository file its bundle is made of starts here. */
 export const COMPUTER_PROGRAM_SOURCE = "apps/server/src/zerops/computer/host/main.ts";
 
-/** The program a person's own computer runs, as the one file it is downloaded as. */
-export async function buildComputerProgram(repositoryRoot: string): Promise<string> {
+/**
+ * The program a person's own computer runs, as the one file it is downloaded as. Zerops builds the web
+ * with the web's packages alone, so the builder is the caller's and nothing here is found through the
+ * server's own packages.
+ */
+export async function buildComputerProgram(
+  build: typeof viteBuild,
+  repositoryRoot: string,
+): Promise<string> {
   const server = NodePath.join(repositoryRoot, "apps/server");
   const built = await build({
     configFile: false,
     logLevel: "warn",
     root: server,
+    resolve: {
+      alias: [
+        {
+          find: /^@t3tools\/shared\/(.+)$/u,
+          replacement: NodePath.join(repositoryRoot, "packages/shared/src/$1.ts"),
+        },
+      ],
+    },
     ssr: { noExternal: true, target: "node" },
     build: {
       ssr: NodePath.join(repositoryRoot, COMPUTER_PROGRAM_SOURCE),

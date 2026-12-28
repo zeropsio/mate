@@ -45,6 +45,7 @@ import {
   forward,
   hasEnd,
   headLine,
+  landsAt,
   makeSilence,
   makePieceReader,
   OUT,
@@ -1146,4 +1147,25 @@ it("YC-PRINTS: What a run on Windows lists is printed before it ends, and its ex
   expect(file).toContain("\nGet-ChildItem\n");
   expect(file).not.toMatch(/\bexit \S/);
   expect(file.trimEnd().endsWith("$host.SetShouldExit($LASTEXITCODE)")).toBe(true);
+});
+
+// witness: apps/server/src/zerops/computer/wire.ts | into ? to : to.split("/").slice(1).join("/") → to
+it("YC-LANDSAT: A folder that comes keeps its layout, whatever system it comes from, and no name leads out of its place; breaks: a folder from Windows arrives as one file and its conflicts", () => {
+  const lands = (into: boolean, ...names: ReadonlyArray<string>) =>
+    names.map((to) => landsAt("/w/plans", into, to));
+  expect(lands(false, "Plans/a.dwg", "Plans/x/b.dwg", "one.dwg")).toEqual([
+    "/w/plans/a.dwg",
+    "/w/plans/x/b.dwg",
+    "/w/plans",
+  ]);
+  expect(lands(true, "Plans/a.dwg", "one.dwg")).toEqual([
+    "/w/plans/Plans/a.dwg",
+    "/w/plans/one.dwg",
+  ]);
+  expect([...lands(true, "../a", "..", "."), ...lands(false, "Plans/../../a")]).toEqual([
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+  ]);
 });

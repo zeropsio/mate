@@ -111,6 +111,13 @@ export const makeLevel = (root: string) => {
     lower: () => {
       taken = { words: wordsIn(root) };
       settle();
+      // A yes said before this no, which a full disk kept from being taken, never comes after it.
+      try {
+        if (readChosen(root)?.level === "programs")
+          NodeFS.rmSync(chosenFile(root), { force: true });
+      } catch (error) {
+        console.error(error);
+      }
     },
     settle,
   };

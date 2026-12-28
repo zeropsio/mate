@@ -468,7 +468,10 @@ const COMPUTER_DIGEST = "computer/program.sha256";
  */
 function computerProgramPlugin(): Plugin {
   const files = async () => {
-    const program = await buildComputerProgram(NodePath.resolve(import.meta.dirname, "../.."));
+    const program = await buildComputerProgram(
+      viteBuild,
+      NodePath.resolve(import.meta.dirname, "../.."),
+    );
     const digest = NodeCrypto.createHash("sha256").update(program).digest("hex");
     return { [COMPUTER_PROGRAM]: program, [COMPUTER_DIGEST]: `${digest}\n` };
   };

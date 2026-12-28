@@ -9,6 +9,7 @@ import * as NodeURL from "node:url";
 
 import { afterEach, beforeAll, expect, it } from "@effect/vitest";
 import type { ZeropsComputerLevel } from "@t3tools/contracts";
+import { build } from "vite-plus";
 
 import { buildComputerProgram } from "../../../../../../scripts/lib/computer-program.ts";
 import { ask, askJson, filesOnly, openLink, readAll, type Session } from "../client.ts";
@@ -32,7 +33,7 @@ import { digestOf } from "./update.ts";
 const repository = NodeURL.fileURLToPath(new URL("../../../../../../", import.meta.url));
 let program = "";
 beforeAll(async () => {
-  program = await buildComputerProgram(repository);
+  program = await buildComputerProgram(build, repository);
 });
 
 const ends: Array<() => void> = [];
