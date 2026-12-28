@@ -15,7 +15,7 @@
 import { PROCESS_STEP_WORDS, WORK_CARD_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import { useEffect, useMemo } from "react";
 
-import { useOpenReview } from "~/zerops/review";
+import type { OpenReview } from "~/zerops/review";
 
 import { Button } from "../ui/button";
 import { Loading } from "../ui/loading";
@@ -117,19 +117,20 @@ export function DraftlessWorkSheet({
 export function DraftlessWorkReview({
   target,
   onClose,
+  onDraft,
 }: {
   readonly target: { readonly key: string };
   readonly onClose: () => void;
+  readonly onDraft: OpenReview;
 }) {
   const read = useDraftlessPanel(target.key);
-  const openReview = useOpenReview();
   const draft = useDraftOfPanel(read);
   const groupId = read?.groupId;
   // Its Mate opened its Draft: the panel goes on as that Draft's, where it stands.
   useEffect(() => {
     if (draft === undefined || groupId === undefined) return;
-    openReview({ kind: "change", groupId, number: draft });
-  }, [draft, groupId, openReview]);
+    onDraft({ kind: "change", groupId, number: draft });
+  }, [draft, groupId, onDraft]);
   if (read === null) return <Loading label="The work" shape="room" />;
   return <DraftlessWorkSheet onClose={onClose} read={read} />;
 }

@@ -23,6 +23,7 @@ import {
 import { useLocation } from "@tanstack/react-router";
 import { XIcon } from "lucide-react";
 
+import { closedByPress, pressClosed } from "./closedByPress";
 import { useReviewSheet, ZeropsReviewDialog } from "./ZeropsReviewDialog";
 import { Button } from "~/components/ui/button";
 import { Loading } from "~/components/ui/loading";
@@ -107,6 +108,20 @@ interface ShownReview {
   readonly asksMerge?: true | undefined;
 }
 
+/** One key per look a door asks for: another version or fold of the same change is another look. */
+function lookKey(
+  target: ReviewTarget,
+  look: Pick<OpenReviewOptions, "version" | "openFold" | "confirmDrop" | "asksMerge">,
+): string {
+  return JSON.stringify([
+    reviewTargetKey(target),
+    look.version,
+    look.openFold,
+    look.confirmDrop,
+    look.asksMerge,
+  ]);
+}
+
 export function ZeropsReviewProvider({ children }: { readonly children: ReactNode }) {
   const [shown, setShown] = useState<ShownReview | null>(null);
   const [open, setOpen] = useState(false);
@@ -116,6 +131,7 @@ export function ZeropsReviewProvider({ children }: { readonly children: ReactNod
   }, [open]);
 
   const openReview = useCallback<OpenReview>((target, options) => {
+    if (pressClosed(lookKey(target, options ?? {}))) return;
     setShown((current) => {
       const from = options?.from ?? null;
       const queue = options?.queue;
@@ -197,6 +213,14 @@ export function ZeropsReviewProvider({ children }: { readonly children: ReactNod
     if (open) setOpen(false);
   }
 
+  // A Draft that comes while the sheet closes never opens it again.
+  const drafted = useCallback<OpenReview>(
+    (target) => {
+      if (isOpen.current) openReview(target);
+    },
+    [openReview],
+  );
+
   const showing = open && shown !== null;
   const sheet = useReviewSheet(showing);
   const titleId = useId();
@@ -218,12 +242,17 @@ export function ZeropsReviewProvider({ children }: { readonly children: ReactNod
         onClosed={() => {
           setShown(null);
         }}
-        onOpenChange={setOpen}
+        onOpenChange={(next, beside) => {
+          if (beside === true && shown !== null) closedByPress(lookKey(shown.target, shown));
+          setOpen(next);
+        }}
         open={showing}
         sheet={sheet}
       >
         <ReviewQueueContext.Provider value={queueControl}>
-          {shown === null ? null : <ReviewBody close={close} shown={shown} titleId={titleId} />}
+          {shown === null ? null : (
+            <ReviewBody close={close} drafted={drafted} shown={shown} titleId={titleId} />
+          )}
         </ReviewQueueContext.Provider>
       </ZeropsReviewDialog>
     </ReviewContext.Provider>
@@ -234,8 +263,11 @@ function ReviewBody({
   shown,
   titleId,
   close,
+  drafted,
 }: {
   readonly shown: ShownReview;
+  /** The work it shows got its Draft: the review goes on as that Draft's. */
+  readonly drafted: OpenReview;
   readonly titleId: string;
   readonly close: () => void;
 }) {
@@ -266,21 +298,12 @@ function ReviewBody({
       case "crew-run":
         return <CrewRunReview onClose={close} target={target} />;
       case "making":
-        return <DraftlessWorkReview onClose={close} target={target} />;
+        return <DraftlessWorkReview onClose={close} onDraft={drafted} target={target} />;
     }
   })();
   return (
     // Keyed by what it shows, so another review starts from its own state.
-    <div
-      className="contents"
-      key={JSON.stringify([
-        reviewTargetKey(target),
-        shown.version,
-        shown.openFold,
-        shown.confirmDrop,
-        shown.asksMerge,
-      ])}
-    >
+    <div className="contents" key={lookKey(target, shown)}>
       <Suspense
         fallback={
           <div className="relative h-96">

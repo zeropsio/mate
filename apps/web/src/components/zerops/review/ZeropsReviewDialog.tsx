@@ -176,7 +176,8 @@ export function ZeropsReviewDialog({
   readonly place?: Exclude<keyof typeof SHEET, "wide"> | undefined;
   /** Its width (`useReviewSheet`): the opener's. */
   readonly sheet: ReviewSheet;
-  readonly onOpenChange: (open: boolean) => void;
+  /** `beside`: a press beside it closed it, and still acts on what it landed on. */
+  readonly onOpenChange: (open: boolean, beside?: boolean) => void;
   /** Once it has finished closing: what it showed can go. */
   readonly onClosed: () => void;
   /** What was pressed to open it: it grows from there, and focus goes back to it. */
@@ -293,7 +294,7 @@ export function ZeropsReviewDialog({
           details.cancel();
           return;
         }
-        onOpenChange(next);
+        onOpenChange(next, !next && details.reason === "outside-press");
       }}
       onOpenChangeComplete={(next) => {
         if (!next) onClosed();

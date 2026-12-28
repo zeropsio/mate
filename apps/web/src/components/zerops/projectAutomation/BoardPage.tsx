@@ -358,6 +358,7 @@ export function BoardPageView({
     });
   };
   useRevealPicked(body, row?.id);
+  const page = useRef<HTMLDivElement | null>(null);
   // The task's sheet is the one it opens as (`TaskWorkSheet`); a change no task made, its own.
   const made = row === undefined ? change : taskSheetChange(row);
   const sheetKey = made === undefined ? row?.id : `#${String(made.number)}`;
@@ -381,22 +382,9 @@ export function BoardPageView({
   useLayoutEffect(() => {
     heading.current?.focus({ preventScroll: true });
   }, [row?.id]);
+  useLeaveSheet(page, sheet !== null, close, onClose);
   return (
-    <div
-      className="min-w-0"
-      data-zerops-surface="board-page"
-      onKeyDown={(event) => {
-        if (event.key !== "Escape" || sheet === null || event.defaultPrevented) return;
-        // Escape in a field or a menu is theirs.
-        if (
-          event.target instanceof HTMLElement &&
-          event.target.closest("input, textarea, [role=menu]")
-        )
-          return;
-        event.preventDefault();
-        close();
-      }}
-    >
+    <div className="min-w-0" data-zerops-surface="board-page" ref={page}>
       <div className={`mx-auto flex w-full min-w-0 flex-col ${COLUMN}`}>
         <div className="flex min-w-0 flex-col" ref={body}>
           {list}
@@ -405,6 +393,53 @@ export function BoardPageView({
       {sheet}
     </div>
   );
+}
+
+/** A press on one of these acts, and the sheet stays: another row shows its own work in it. */
+const ACTS = "a, button, input, textarea, select, label, [role=option], [role=button], [tabindex]";
+/** What stands over the page and answers its own keys and presses. */
+const OVER = "[role=dialog], [role=menu], [role=listbox], [data-base-ui-portal]";
+
+/**
+ * The page's sheet closed from the page itself: Escape wherever the keyboard stands, since a sheet
+ * its address opened holds no focus, and a press on the page's bare ground.
+ */
+function useLeaveSheet(
+  page: React.RefObject<HTMLElement | null>,
+  open: boolean,
+  onEscape: () => void,
+  onBeside: () => void,
+) {
+  const escaped = useEffectEvent((event: KeyboardEvent) => {
+    if (event.key !== "Escape" || event.defaultPrevented) return;
+    // Escape in a field or in what stands over the page is theirs.
+    if (event.target instanceof Element && event.target.closest(`input, textarea, ${OVER}`)) return;
+    event.preventDefault();
+    onEscape();
+  });
+  const pressed = useEffectEvent((event: MouseEvent) => {
+    const { target } = event;
+    if (!(target instanceof Element) || event.defaultPrevented) return;
+    const ground = page.current?.closest("[data-slot=sidebar-inset]") ?? page.current;
+    if (ground?.contains(target) !== true) return;
+    if (target.closest(`[data-board-sheet], ${OVER}`) !== null) return;
+    const acts = target.closest(ACTS);
+    if (acts !== null && ground !== acts && ground.contains(acts)) return;
+    // Words selected on the page are read beside the sheet.
+    if (window.getSelection()?.isCollapsed === false) return;
+    onBeside();
+  });
+  useEffect(() => {
+    if (!open) return undefined;
+    const onKey = (event: KeyboardEvent) => escaped(event);
+    const onClick = (event: MouseEvent) => pressed(event);
+    document.addEventListener("keydown", onKey);
+    document.addEventListener("click", onClick);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.removeEventListener("click", onClick);
+    };
+  }, [open]);
 }
 
 /** The picked task's row, brought into view once as the page opens at it (a link, a reload). */

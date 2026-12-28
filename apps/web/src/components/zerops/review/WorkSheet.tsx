@@ -107,7 +107,8 @@ export function conversationLeft(): number {
 /**
  * The sheet standing on a page that hosts it itself (the Board's page): fixed at its place over
  * the page, which never moves for it, at the right edge or wide as its reader asks (`wide`, the
- * host's). The page stays in use around it: another row picked shows that work in it. It arrives
+ * host's). The page stays in use around it: another row picked shows that work in it, and a press
+ * on the page's bare ground closes it (`BoardPage`). It arrives
  * as the review's dialog does, a few pixels from the right and a fade (only the fade under reduced
  * motion), at the same place (`WORK_SHEET_PLACE`). On a phone it rises over the page under a scrim,
  * as that dialog does, over the whole app rather than inside its page.
@@ -136,6 +137,7 @@ export function WorkSheetCard({
         WORK_SHEET_PHONE,
         WORK_SHEET_PHONE_TALL,
       )}
+      data-board-sheet=""
       role="region"
       style={
         wide.wide

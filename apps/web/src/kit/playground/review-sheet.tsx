@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 
 import { Button } from "~/components/ui/button";
 import { ScrollArea } from "~/components/ui/scroll-area";
+import { closedByPress, pressClosed } from "~/components/zerops/review/closedByPress";
 import { useReviewSheet, ZeropsReviewDialog } from "~/components/zerops/review/ZeropsReviewDialog";
 
 import { definePlayground, jsxCode, jsxElement } from "../kitPlayground";
@@ -23,20 +24,30 @@ function Opener({
   readonly line: string;
   readonly length: (typeof LENGTHS)[number];
 }) {
+  const titleId = useId();
   const [open, setOpen] = useState(false);
   // What opened it, held as state: the sheet grows from it once it is drawn.
   const [from, setFrom] = useState<HTMLButtonElement | null>(null);
   const sheet = useReviewSheet(open);
   return (
     <>
-      <Button onClick={() => setOpen(true)} ref={setFrom} variant="secondary">
+      <Button
+        onClick={() => {
+          if (!pressClosed(titleId)) setOpen(true);
+        }}
+        ref={setFrom}
+        variant="secondary"
+      >
         Review a change
       </Button>
       <ZeropsReviewDialog
         from={from}
         labelledBy="kit-review-play-title"
         onClosed={() => {}}
-        onOpenChange={setOpen}
+        onOpenChange={(next, beside) => {
+          if (beside === true) closedByPress(titleId);
+          setOpen(next);
+        }}
         open={open}
         sheet={sheet}
       >
