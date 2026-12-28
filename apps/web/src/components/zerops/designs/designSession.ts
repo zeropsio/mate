@@ -1733,6 +1733,8 @@ export function createDesignSession(
     {
       readonly base: DesignText | undefined;
       readonly steps: ReadonlyArray<OpStep>;
+      /** What her waiting undos brought back under the base (`broughtBack`), as it was said. */
+      readonly back: string;
       readonly file: IdText | null;
     }
   >();
@@ -2542,13 +2544,28 @@ export function createDesignSession(
         const theirs = others.filter((step) => step.file === file);
         const steps = toFoldOn(base, all, file, mayHold, true, theirs);
         const folded = folds.get(file);
+        // An undo of a deletion her Mate holds lays no step over it: what it brings back under the
+        // text (`broughtBack`) is asked anew each time, so the fold is never kept without it.
+        const back = base === undefined ? undefined : backOf(file, base.holds);
+        const brought = JSON.stringify(back ?? null);
         let shown: IdText | null;
-        if (folded !== undefined && folded.base === base && sameSteps(folded.steps, steps)) {
+        if (
+          folded !== undefined &&
+          folded.base === base &&
+          sameSteps(folded.steps, steps) &&
+          folded.back === brought
+        ) {
           shown = folded.file;
         } else {
-          shown = foldFile(file, under(file, base), steps);
+          const on =
+            base === undefined
+              ? null
+              : back === undefined
+                ? idText(base)
+                : underText(file, idText(base), back);
+          shown = foldFile(file, on, steps);
         }
-        folds.set(file, { base, steps, file: shown });
+        folds.set(file, { base, steps, back: brought, file: shown });
         // The lines the person's words wait in stand as they were typed on (`waitingOn`), the rest
         // of the page as the Mate tells it now.
         const lines = new Set(

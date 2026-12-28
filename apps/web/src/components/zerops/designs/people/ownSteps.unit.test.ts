@@ -2328,3 +2328,69 @@ it("PPL-PAGEUNDONE: Ana makes a page and writes in it, her Mate holds both; then
   seen.push(words(), juno.files().has(TWO) ? "at her Mate" : null);
   expect(seen).toEqual(["Open at six", "Text", null, null, null]);
 });
+
+// witness: apps/web/src/components/zerops/designs/designSession.ts |           folded.back === brought →           true
+it("PPL-UNDOATONCE: Ana cuts a box her Mate takes, pastes it, and presses undo twice before her Mate answers the paste: her canvas shows the box back where it stood and no pasted one at once, as every Mate does once it answers; the same for a move and a colour taken and then one more change of hers on its way; breaks: the cut box is missing from her canvas, or the pasted one stands off its place, until her Mate answers", async () => {
+  const BOXES = `<title>Home</title>\n<body class="relative">\n  <div class="absolute top-86 left-[505px] size-10">A</div>\n  <div class="absolute top-87 left-[888px] size-10">B</div>\n</body>\n`;
+  const scene = async (taken: (ana: DesignSessionStore, box: string) => void) => {
+    const mates = designMates({ [HOME]: BOXES }, ["juno"], {
+      later: (then) => void Promise.resolve().then(then),
+      lateMs: () => 1,
+      twice: () => false,
+    });
+    const juno = mates.get("juno")!;
+    let late = false;
+    let free = () => {};
+    const gate = new Promise<void>((done) => (free = done));
+    const ana = canvas({
+      ...juno,
+      write: async (edits) => {
+        if (late) await gate;
+        return juno.write(edits);
+      },
+    }).store;
+    const boxA = () =>
+      [...readScreen(textOf(ana)).nodes.values()].find((one) => one.text === "A")?.id;
+    taken(ana, boxA()!);
+    await answered(ana);
+    late = true;
+    // One more change of hers, on its way: a box put in.
+    ana.getState().changeDesign({
+      screen: {
+        file: HOME,
+        edits: [
+          {
+            kind: "insert",
+            parent: readScreen(textOf(ana)).body,
+            index: 2,
+            html: `<div class="absolute top-90 left-[700px] size-10">C</div>`,
+          },
+        ],
+      },
+    });
+    ana.getState().undoChange();
+    ana.getState().undoChange();
+    const shown = textOf(ana);
+    free();
+    await answered(ana);
+    await alike(ana, juno);
+    return [shown === BOXES, textOf(ana) === BOXES];
+  };
+  expect([
+    await scene((ana, box) =>
+      ana
+        .getState()
+        .changeDesign({ screen: { file: HOME, edits: [{ kind: "remove", nodes: [box] }] } }),
+    ),
+    await scene((ana, box) =>
+      ana.getState().edit(HOME, [{ kind: "style", nodes: [box], set: { left: "600px" } }]),
+    ),
+    await scene((ana, box) =>
+      ana.getState().edit(HOME, [{ kind: "style", nodes: [box], set: { color: "#e11d48" } }]),
+    ),
+  ]).toEqual([
+    [true, true],
+    [true, true],
+    [true, true],
+  ]);
+});
