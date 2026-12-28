@@ -13,7 +13,14 @@ import { memo, useEffect, useRef, useState, type MouseEvent } from "react";
 import { applyEdit, runsOf as wordsInText } from "@t3tools/shared/design/edit";
 import { THEME_FILE } from "@t3tools/shared/design/format";
 import { joinFile } from "@t3tools/shared/design/join";
-import type { Box, NodeId, ScreenEdit, ScreenTree, WordRun } from "@t3tools/shared/design/model";
+import type {
+  Box,
+  DesignText,
+  NodeId,
+  ScreenEdit,
+  ScreenTree,
+  WordRun,
+} from "@t3tools/shared/design/model";
 import { textWhenEmpty } from "@t3tools/shared/design/naming";
 import { followNodes, readScreen } from "@t3tools/shared/design/tree";
 import { changesWithin, layWords, ownRanges } from "@t3tools/shared/design/words";
@@ -87,6 +94,8 @@ interface Laid {
   readonly named: (node: NodeId) => NodeId | undefined;
   /** The component's field the words are the default of. */
   readonly field: { readonly template: NodeId; readonly name: string } | null;
+  /** The make of the page as the words were laid on it: another make under its name is it gone. */
+  readonly made: DesignText["made"];
 }
 
 const runsNamed = (runs: ReadonlyArray<WordRun>, named: Laid["named"]): ReadonlyArray<WordRun> =>
@@ -186,6 +195,7 @@ function layIn(
       node,
       named: (name) => follow.get(was.named(name) ?? ""),
       field: was.field,
+      made: was.made,
     },
     runs: renamed(laid.runs, now),
     fieldRuns: renamed(laid.runs, (one) => wasOf.get(one)),
@@ -278,13 +288,19 @@ function keepWords(
     session.say(`This page was drawn anew while you wrote. Your words were: ${words}`);
     return false;
   }
+  // The page itself gone: theirs is no page at all, so a press brings hers back whole, beside
+  // another page that took its name meanwhile.
+  const pageGone =
+    now === undefined || (laid.made !== undefined && !session.sameMakeNow(screen, laid.made));
   session.offerBack({
     who,
     what: words,
-    line: away
-      ? `${who} deleted the line you wrote in: ${words}`
-      : `${who} changed the same words, and theirs stand. You wrote: ${words}`,
-    change: { file: screen, theirs: both?.text ?? laid.text, mine: own },
+    line: pageGone
+      ? `${who} deleted the page you wrote in: ${words}`
+      : away
+        ? `${who} deleted the line you wrote in: ${words}`
+        : `${who} changed the same words, and theirs stand. You wrote: ${words}`,
+    change: { file: screen, theirs: pageGone ? "" : (both?.text ?? laid.text), mine: own },
   });
   return false;
 }
@@ -595,6 +611,7 @@ function Field({ editing }: { readonly editing: EditingText }) {
           node: at,
           named: (inline) => inline,
           field: named && { template: named.template, name: named.name },
+          made: now.files.get(screen)?.made,
         };
         opened.current = typedOf(element);
       } else if (typedOf(element) !== opened.current) wrote.current = true;
@@ -638,7 +655,8 @@ function Field({ editing }: { readonly editing: EditingText }) {
       return;
     }
     const who = changedBy(session, screen) ?? "Someone";
-    session.say(`${who} deleted this line. What you write is kept.`);
+    const what = session.files.has(screen) ? "line" : "page";
+    session.say(`${who} deleted this ${what}. What you write is kept.`);
   }, [gone, screen, store]);
 
   // Somebody else's change of the page comes into the field as it comes; a save held while the
