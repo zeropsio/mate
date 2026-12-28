@@ -2244,6 +2244,8 @@ export interface LostOp {
   readonly step: OpStep;
   readonly op: Op;
   readonly by?: { readonly seat: string; readonly clock: number };
+  /** An undo whose things `by`, later work of another seat, keeps standing (`heldOf`). */
+  readonly kept?: true;
 }
 
 const STRUCTURE = new Set(["insert", "delete", "restore", "move"]);
@@ -3990,6 +3992,7 @@ export function designOps(input: {
     }
   }
   const ours = new Set(mine.map(stepKey));
+  const own = (seat: string) => seat === input.seat || seat.startsWith(`${input.seat}.`);
   const waitingIn = new Set(waiting.map(({ file }) => file));
   const see = new Map(input.project);
   const save = new Map(input.project);
@@ -4002,7 +4005,15 @@ export function designOps(input: {
     const shown = fold(file, [...known, ...mine, ...theirs]);
     if (shown.file === null) see.delete(file);
     else see.set(file, shown.file);
-    lost.push(...shown.lost.filter(({ step }) => ours.has(stepKey(step))));
+    // An undo of this Mate's own seats whose things another seat's later work keeps (`kept`) is told
+    // saved or not: that work may come after the save that held the undo. Never one whose thing a
+    // later step took away again: that undo was taken back.
+    lost.push(
+      ...shown.lost.filter(
+        ({ step, op, kept }) =>
+          ours.has(stepKey(step)) || (op.op === "undo" && own(step.seat) && kept === true),
+      ),
+    );
     // Nothing of another's and nothing waiting in this file: what is saved is what is seen.
     const same = !waitingIn.has(file) && !theirs.some((step) => step.file === file);
     const saved = (same ? shown : fold(file, [...known, ...ready])).file;
@@ -4383,6 +4394,7 @@ export function fileNow(
         step: one.step,
         op: one.op,
         by: { seat: one.heldBy.seat, clock: one.heldBy.clock },
+        kept: true,
       });
   let base: IdText | null = null;
   let from: Placed | undefined;

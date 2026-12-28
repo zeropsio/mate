@@ -224,6 +224,106 @@ describe("a design's steps and saves, as ops on element ids", () => {
     assert.deepStrictEqual(put.holds.get(HOME), [["mira.m", "41-42"]]);
   });
 
+  // witness: packages/shared/src/design/ops.ts | ours.has(stepKey(step)) || (op.op === "undo" && own(step.seat) && kept === true), → ours.has(stepKey(step)),
+  it("DG-HELDUNDO: Her undo of a card she drew, saved here before another seat's earlier-stamped work in the card comes, is told to her as not taken back by that work, since the card stays for it; breaks: the undo's card stands again on every canvas and nobody says why", () => {
+    const text = page("one");
+    const ids = idsOf(text, K1);
+    const made = "s:mira.m:337:0";
+    const draw: OpStep = {
+      seat: "mira.m",
+      clock: 337,
+      file: HOME,
+      ops: [
+        {
+          op: "insert",
+          id: made,
+          parent: "body",
+          after: null,
+          html: '<div class="absolute left-[40px]">k448</div>',
+        },
+      ],
+    };
+    const undo: OpStep = {
+      seat: "mira.m",
+      clock: 346,
+      file: HOME,
+      ops: [{ op: "undo", of: { seat: "mira.m", clock: 337 } }],
+    };
+    const align: OpStep = {
+      seat: "juno.j",
+      clock: 344,
+      file: HOME,
+      ops: [
+        {
+          op: "style",
+          id: made,
+          prop: "left",
+          to: "588px",
+          from: null,
+          add: ["left-[588px]"],
+          drop: ["left-[40px]"],
+        },
+      ],
+    };
+    const put = putTogether({
+      seat: "mira",
+      project: new Map([[HOME, { text, ids }]]),
+      mine: [],
+      theirs: [
+        {
+          step: align,
+          at: 90_000,
+          from: "juno\nrun\nshop",
+          by: { kind: "person" as const, id: "u-ana", name: "Ana" },
+        },
+      ],
+      log: [draw, undo],
+      now: 100_000,
+      within: 45_000,
+    });
+    assert.ok(put.see.get(HOME)?.text.includes("k448"));
+    assert.deepStrictEqual(
+      put.lost.map(({ mine, op, by }) => [mine.step.clock, op.op, by?.seat, by?.clock]),
+      [[346, "undo", "juno.j", 344]],
+    );
+  });
+
+  // witness: packages/shared/src/design/ops.ts | (op.op === "undo" && own(step.seat) && kept === true) → (op.op === "undo" && own(step.seat))
+  it("DG-UNDOTAKEN: Her earlier tab's undo of a deletion, saved, that brought a box back is never told as not taken back when her later tab deletes the box again: it was taken back, and only what another's later work keeps is so told; breaks: one person alone reads that something was changed after her undo, which worked", () => {
+    const text = page("one");
+    const ids = idsOf(text, K1);
+    const card = [...ids.values()][1]!;
+    const was = '<div class="card">one</div>';
+    const del = (seat: string, clock: number): OpStep => ({
+      seat,
+      clock,
+      file: HOME,
+      ops: [{ op: "delete", id: card, was, ids: [card], parent: "body", after: null }],
+    });
+    const undo = (seat: string, clock: number, of: number): OpStep => ({
+      seat,
+      clock,
+      file: HOME,
+      ops: [{ op: "undo", of: { seat, clock: of } }],
+    });
+    const put = putTogether({
+      seat: "mira",
+      project: new Map([[HOME, { text, ids }]]),
+      mine: [
+        { step: del("mira.b", 51), by: { kind: "person" as const, id: "u-ana", name: "Ana" } },
+      ],
+      theirs: [],
+      log: [del("mira.a", 20), undo("mira.a", 21, 20)],
+      now: 100_000,
+      within: 45_000,
+    });
+    assert.ok(![...(put.see.get(HOME)?.ids.values() ?? [])].includes(card));
+    assert.deepStrictEqual(
+      put.lost.map(({ mine, op }) => [mine.step.seat, mine.step.clock, op.op]),
+      [],
+    );
+  });
+
   // witness: apps/server/src/zerops/design/designSteps.ts | const said = (seat: string) => liveSeats.has(seat) || (input.saidOf?.(seat, file) ?? true); → const said = (seat: string) => liveSeats.has(seat) || true;
   it("DG-HOLDSLATELY: What a text holds names the saves of a seat only where that seat drew on the file lately, or has a live step on it, never every seat that ever drew; breaks: a design worked on for weeks sends hundreds of seats with every page", () => {
     const text = page("one");
@@ -2556,7 +2656,7 @@ describe("a design's steps and saves, as ops on element ids", () => {
     assert.isNotNull(now.file);
     const lost = now.lost.filter(({ step }) => step === undo);
     assert.deepStrictEqual(lost, [
-      { step: undo, op: undo.ops[0]!, by: { seat: "juno.ana", clock: 335 } },
+      { step: undo, op: undo.ops[0]!, by: { seat: "juno.ana", clock: 335 }, kept: true },
     ]);
     const ana = { kind: "person" as const, id: "u-ana", name: "Ana" };
     const ben = { kind: "person" as const, id: "u-ben", name: "Ben" };
@@ -2623,7 +2723,7 @@ describe("a design's steps and saves, as ops on element ids", () => {
       assert.include(now.file?.text ?? "", "<p>Pot</p>");
       assert.deepStrictEqual(
         now.lost.filter(({ step }) => step === undo),
-        [{ step: undo, op: undo.ops[0]!, by: { seat: "juno.ana", clock: 325 } }],
+        [{ step: undo, op: undo.ops[0]!, by: { seat: "juno.ana", clock: 325 }, kept: true }],
       );
     }
     const gone = fileNow(file, project, [drew, words, undo, back]);

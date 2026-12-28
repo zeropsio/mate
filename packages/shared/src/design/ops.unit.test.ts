@@ -1660,7 +1660,9 @@ describe("a page put together of ops on its elements' ids", () => {
       const undo = step("ana", clock, { op: "undo", of: { seat: "ana", clock: 5 } });
       const now = fileNow(FILE, old, [drop, make, undo]);
       expect(now.file?.text).toBe(page("<h1>Back again</h1>"));
-      expect(now.lost).toEqual([{ step: undo, op: undo.ops[0], by: { seat: "juno", clock: 6 } }]);
+      expect(now.lost).toEqual([
+        { step: undo, op: undo.ops[0], by: { seat: "juno", clock: 6 }, kept: true },
+      ]);
       const back = step("juno", 8, { op: "undo", of: { seat: "juno", clock: 6 } });
       const again = fileNow(FILE, old, [drop, make, undo, back]);
       expect(again.file?.text).toBe(old.text);

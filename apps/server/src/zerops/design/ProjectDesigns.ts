@@ -2789,8 +2789,14 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         );
       const over = untoldOver.get(name) ?? [];
       untoldOver.delete(name);
+      // A saved step taken in longer than its while before tells nothing (`changedAfter`'s rule):
+      // a told loss is kept as told only that long, so its undo is told once.
+      const takenAt = new Map(record.log.map(({ step, at }) => [stepFileKey(step), at]));
+      const recent = put.lost.filter(
+        ({ mine }) => (takenAt.get(stepFileKey(mine.step)) ?? at) + AFTER_MS > at,
+      );
       const fresh = [
-        ...untoldLost(put.lost, told, wasHeard),
+        ...untoldLost(recent, told, wasHeard),
         ...cameAfter(name, record, at, mate.id, told),
         ...over,
       ];
