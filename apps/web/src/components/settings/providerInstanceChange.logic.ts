@@ -59,6 +59,15 @@ export function environmentChange(
   const sharedNames = new Set(
     storedNames.filter((name, index) => storedNames.indexOf(name) !== index),
   );
+  // Secrets the person had before them: a value typed under one of these names replaces it.
+  const secrets = new Set(
+    [...stored, ...sent]
+      .filter(
+        (variable) =>
+          variable.sensitive && (variable.valueRedacted === true || variable.value !== ""),
+      )
+      .map((variable) => variable.name),
+  );
   const unchanged = ({ name, value, sensitive }: ProviderInstanceEnvironmentVariable) => {
     const same = (known: ProviderInstanceEnvironmentVariable) =>
       known.valueRedacted !== true && known.value === value && known.sensitive === sensitive;
@@ -72,11 +81,16 @@ export function environmentChange(
     ...[...removed].map((name) => ({ name, remove: true as const })),
     ...published
       .filter((variable) => variable.valueRedacted !== true && !unchanged(variable))
-      .map(({ name, value, sensitive }) => ({ name, value, sensitive })),
+      .map(({ name, value, sensitive }) => ({
+        name,
+        value,
+        sensitive,
+        ...(secrets.has(name) ? { replaces: true as const } : {}),
+      })),
   ];
   const kept = published.flatMap(({ name, valueRedacted }) =>
     valueRedacted === true ? [name] : [],
   );
   if (environment.length === 0 && !kept.some((name) => sharedNames.has(name))) return null;
-  return { environment, ...(kept.length === 0 ? {} : { environmentKept: kept }) };
+  return { environment, environmentKept: kept };
 }

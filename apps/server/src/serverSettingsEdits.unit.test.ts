@@ -111,11 +111,12 @@ it.effect(
         driver: CLAUDE,
         change: {
           environment: [
-            plain,
+            { ...plain, replaces: true },
             { name: "BACKUP_KEY", remove: true },
-            empty,
+            { ...empty, replaces: true },
             { name: "BACKUP_TOKEN", remove: true },
           ],
+          environmentKept: [],
         },
       });
       expect(yield* fs.readDirectory(secretsDir)).toEqual([]);

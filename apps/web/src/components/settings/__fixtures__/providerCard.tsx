@@ -31,6 +31,6 @@ export const ChangedProviderCard = ({
     onFavoriteModelsChange={ignore}
     onHiddenModelsChange={ignore}
     onModelOrderChange={ignore}
-    onChange={ignore}
+    onChange={() => Promise.resolve(true)}
   />
 );

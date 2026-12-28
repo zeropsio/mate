@@ -838,13 +838,16 @@ export const ProviderInstanceChange = Schema.Struct({
           name: ProviderInstanceEnvironmentVariableName,
           value: Schema.String,
           sensitive: Schema.Boolean,
+          /** The person saw this name's stored secret and typed over it. */
+          replaces: Schema.optionalKey(Schema.Literal(true)),
         }),
       ]),
     ),
   ),
   /**
-   * Stored secrets the person saw hidden and left alone: each stays its name's only variable. It
-   * stands beside `environment` because a Mate that does not know it must ignore it.
+   * Stored secrets the person saw hidden and left alone: each stays its name's only variable. With
+   * it, a value for any other stored secret is refused unless it `replaces` it. It stands beside
+   * `environment` because a Mate that does not know it must ignore it.
    */
   environmentKept: Schema.optionalKey(Schema.Array(ProviderInstanceEnvironmentVariableName)),
   /** Keys of the driver's own settings; `null` returns one to its default. */

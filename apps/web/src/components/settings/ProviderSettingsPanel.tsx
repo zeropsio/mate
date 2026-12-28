@@ -542,7 +542,8 @@ function EnvironmentProviderSettingsBody({
 
   const editProviderInstance = async (edit: AgentEdit, failed: string) => {
     const result = await editSettings({ providerInstance: edit });
-    if (result._tag !== "Failure" || isAtomCommandInterrupted(result)) return;
+    if (result._tag !== "Failure") return true;
+    if (isAtomCommandInterrupted(result)) return false;
     noticeDoor.add(
       noticeDoor.stacked({
         type: "error",
@@ -550,10 +551,11 @@ function EnvironmentProviderSettingsBody({
         description: failureWords(squashAtomCommandFailure(result), "Try again."),
       }),
     );
+    return false;
   };
 
   const changeProviderInstance = ({ instanceId, driver }: InstanceRow, change: AgentChange) =>
-    void editProviderInstance(
+    editProviderInstance(
       { kind: "change", instanceId, driver, change },
       "Could not save the coding agent",
     );

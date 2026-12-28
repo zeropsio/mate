@@ -1,3 +1,5 @@
+import type { ProviderInstanceEnvironmentVariable } from "@t3tools/contracts";
+
 const ENVIRONMENT_VARIABLE_NAME_PATTERN = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
 
 export type EnvironmentDraftRow = {
@@ -75,3 +77,86 @@ export function environmentToPublish(
   }
   return published;
 }
+
+type Variable = ProviderInstanceEnvironmentVariable;
+
+let rowId = 0;
+export const nextRowId = () => `provider-env-${rowId++}`;
+
+const rowOf = (variable: Variable, id: string): EnvironmentDraftRow => ({
+  id,
+  name: variable.name,
+  value: variable.value,
+  sensitive: variable.sensitive,
+  ...(variable.valueRedacted !== undefined ? { valueRedacted: variable.valueRedacted } : {}),
+});
+
+/**
+ * The rows of the stored variables. Each keeps the id of the first unclaimed row with its name, so
+ * another tab's edit does not remount the row someone is typing in.
+ */
+export function storedRows(
+  environment: ReadonlyArray<Variable>,
+  previousRows: ReadonlyArray<EnvironmentDraftRow> = [],
+): ReadonlyArray<EnvironmentDraftRow> {
+  const unclaimed = [...previousRows];
+  return environment.map((variable) => {
+    const match = unclaimed.findIndex((row) => row.name === variable.name);
+    const [previous] = match < 0 ? [] : unclaimed.splice(match, 1);
+    return rowOf(variable, previous?.id ?? nextRowId());
+  });
+}
+
+const sameVariable = (left: Variable, right: Omit<EnvironmentDraftRow, "id">) =>
+  left.name === right.name &&
+  left.value === right.value &&
+  left.sensitive === right.sensitive &&
+  left.valueRedacted === right.valueRedacted;
+
+export const sameVariables = (
+  left: ReadonlyArray<Variable>,
+  right: ReadonlyArray<Variable>,
+): boolean =>
+  left.length === right.length &&
+  left.every((variable, index) => sameVariable(variable, right[index]!));
+
+/**
+ * The rows once the stored variables moved from `previous` to `stored`. `sent` are those the
+ * editor saved last. While a row is unfinished nothing it holds is saved yet, so every row the
+ * person edited stays as typed and only the others follow the settings.
+ */
+export function rowsAfterSettings(
+  rows: ReadonlyArray<EnvironmentDraftRow>,
+  previous: ReadonlyArray<Variable>,
+  stored: ReadonlyArray<Variable>,
+  sent: ReadonlyArray<Variable> = [],
+  elsewhere: ReadonlyArray<string> = [],
+): ReadonlyArray<EnvironmentDraftRow> {
+  const unfinished =
+    environmentToPublish(rows, elsewhere) === null || rows.some((row) => row.name.trim() === "");
+  if (!unfinished) return storedRows(stored, rows);
+  const known = [...previous, ...sent];
+  const held = [...known, ...stored];
+  const unclaimed = [...stored];
+  const standing = rows.flatMap((row) => {
+    if (!held.some((variable) => sameVariable(variable, row))) return [row];
+    const match = unclaimed.findIndex((variable) => variable.name === row.name);
+    return unclaimed.splice(match, match < 0 ? 0 : 1).map((variable) => rowOf(variable, row.id));
+  });
+  const knownNames = new Set(known.map((variable) => variable.name));
+  return [...standing, ...storedRows(unclaimed.filter(({ name }) => !knownNames.has(name)))];
+}
+
+/**
+ * The rows once `sent` was saved: a secret's value is stored now, so its row lets go of it. Kept,
+ * it would be sent again with every later edit and undo what another person stored since.
+ */
+export const rowsAfterSave = (
+  rows: ReadonlyArray<EnvironmentDraftRow>,
+  sent: ReadonlyArray<Variable>,
+): ReadonlyArray<EnvironmentDraftRow> =>
+  rows.map((row) =>
+    row.sensitive && row.value !== "" && sent.some((variable) => sameVariable(variable, row))
+      ? { ...row, value: "", valueRedacted: true }
+      : row,
+  );

@@ -51,7 +51,12 @@ import {
   environmentRowBlocksPublish,
   environmentToPublish,
   type EnvironmentDraftRow,
+  nextRowId,
+  rowsAfterSave,
+  rowsAfterSettings,
+  sameVariables,
   sharedEnvironmentName,
+  storedRows,
 } from "./providerEnvironment.logic";
 import {
   type AgentChange,
@@ -68,55 +73,6 @@ import {
 import { Text } from "~/components/ui/text";
 import { Card } from "~/components/ui/card";
 import { Separator } from "~/components/ui/separator";
-
-let environmentVariableDraftId = 0;
-const nextEnvironmentVariableDraftId = () => `provider-env-${environmentVariableDraftId++}`;
-
-function makeEnvironmentDraftRow(
-  variable: ProviderInstanceEnvironmentVariable,
-  id: string,
-): EnvironmentDraftRow {
-  return {
-    id,
-    name: variable.name,
-    value: variable.value,
-    sensitive: variable.sensitive,
-    ...(variable.valueRedacted !== undefined ? { valueRedacted: variable.valueRedacted } : {}),
-  };
-}
-
-// Each saved variable keeps the id of the first unclaimed row with its name, so another tab's
-// edit does not remount the row someone is typing in.
-function toEnvironmentDraftRows(
-  environment: ReadonlyArray<ProviderInstanceEnvironmentVariable>,
-  previousRows: ReadonlyArray<EnvironmentDraftRow>,
-): ReadonlyArray<EnvironmentDraftRow> {
-  const unclaimed = [...previousRows];
-  return environment.map((variable) => {
-    const match = unclaimed.findIndex((row) => row.name === variable.name);
-    const [previous] = match < 0 ? [] : unclaimed.splice(match, 1);
-    return makeEnvironmentDraftRow(variable, previous?.id ?? nextEnvironmentVariableDraftId());
-  });
-}
-
-function providerEnvironmentsEqual(
-  left: ReadonlyArray<ProviderInstanceEnvironmentVariable>,
-  right: ReadonlyArray<ProviderInstanceEnvironmentVariable>,
-): boolean {
-  return (
-    left.length === right.length &&
-    left.every((variable, index) => {
-      const other = right[index];
-      return (
-        other !== undefined &&
-        variable.name === other.name &&
-        variable.value === other.value &&
-        variable.sensitive === other.sensitive &&
-        variable.valueRedacted === other.valueRedacted
-      );
-    })
-  );
-}
 
 /**
  * Read `customModels` from the opaque config blob. The concrete driver
@@ -172,10 +128,11 @@ function ProviderEnvironmentSection(props: {
   readonly environment: ReadonlyArray<ProviderInstanceEnvironmentVariable>;
   /** Names the instance holds a key under that these rows leave out. */
   readonly keyNames: ReadonlyArray<string>;
-  readonly onChange: (change: AgentChange) => void;
+  /** Whether it was saved. */
+  readonly onChange: (change: AgentChange) => Promise<boolean>;
 }) {
   const [rows, setRows] = useState<ReadonlyArray<EnvironmentDraftRow>>(() =>
-    toEnvironmentDraftRows(props.environment, []),
+    storedRows(props.environment),
   );
   const shared = sharedEnvironmentName(rows, props.keyNames);
   const previousEnvironmentRef = useRef(props.environment);
@@ -185,28 +142,31 @@ function ProviderEnvironmentSection(props: {
   >(undefined);
 
   useEffect(() => {
-    const previousEnvironment = previousEnvironmentRef.current;
-    const lastPublishedEnvironment = lastPublishedEnvironmentRef.current;
+    const previous = previousEnvironmentRef.current;
+    const sent = lastPublishedEnvironmentRef.current;
     previousEnvironmentRef.current = props.environment;
     lastPublishedEnvironmentRef.current = undefined;
-    // A key saved from a row here has its own line from now on, so its row goes.
     const arrived = props.keyNames.filter((name) => !previousKeyNamesRef.current.includes(name));
     previousKeyNamesRef.current = props.keyNames;
     if (arrived.length > 0) {
-      setRows((previousRows) => previousRows.filter((row) => !arrived.includes(row.name)));
+      // A key saved from a row here has its own line from now on, so its row goes.
+      const moved = arrived.filter((name) => sent?.some((variable) => variable.name === name));
+      setRows((rows) =>
+        rows.filter(
+          (row) => !arrived.includes(row.name) || !(row.valueRedacted || moved.includes(row.name)),
+        ),
+      );
     }
     if (
-      previousEnvironment === props.environment ||
-      providerEnvironmentsEqual(previousEnvironment, props.environment) ||
-      (lastPublishedEnvironment !== undefined &&
-        providerEnvironmentsEqual(lastPublishedEnvironment, props.environment))
+      sameVariables(previous, props.environment) ||
+      (sent && sameVariables(sent, props.environment))
     ) {
       return;
     }
-    setRows((previousRows) => toEnvironmentDraftRows(props.environment, previousRows));
+    setRows((rows) => rowsAfterSettings(rows, previous, props.environment, sent, props.keyNames));
   }, [props.environment, props.keyNames]);
 
-  const publishRows = (nextRows: ReadonlyArray<EnvironmentDraftRow>) => {
+  const publishRows = async (nextRows: ReadonlyArray<EnvironmentDraftRow>) => {
     const published = environmentToPublish(nextRows, props.keyNames);
     if (published === null) return;
     const change = environmentChange(
@@ -215,19 +175,25 @@ function ProviderEnvironmentSection(props: {
       lastPublishedEnvironmentRef.current,
     );
     lastPublishedEnvironmentRef.current = published;
-    if (change !== null) props.onChange(change);
+    if (change === null) return;
+    if (await props.onChange(change)) {
+      setRows((rows) => rowsAfterSave(rows, published));
+    } else if (lastPublishedEnvironmentRef.current === published) {
+      // What was not saved is no secret the person has: the next edit is held against the settings.
+      lastPublishedEnvironmentRef.current = undefined;
+    }
   };
 
   const updateVariable = (id: string, patch: Partial<Omit<EnvironmentDraftRow, "id">>) => {
     const nextRows = rows.map((row) => (row.id === id ? editedRow(row, patch) : row));
     setRows(nextRows);
-    publishRows(nextRows);
+    void publishRows(nextRows);
   };
 
   const removeVariable = (id: string) => {
     const nextRows = rows.filter((row) => row.id !== id);
     setRows(nextRows);
-    publishRows(nextRows);
+    void publishRows(nextRows);
   };
 
   return (
@@ -242,7 +208,7 @@ function ProviderEnvironmentSection(props: {
             setRows([
               ...rows,
               {
-                id: nextEnvironmentVariableDraftId(),
+                id: nextRowId(),
                 name: "",
                 value: "",
                 sensitive: true,
@@ -369,7 +335,8 @@ interface ProviderInstanceCardProps {
   readonly selected?: boolean | undefined;
   readonly onSelect?: (() => void) | undefined;
   readonly readOnly?: boolean | undefined;
-  readonly onChange: (change: AgentChange) => void;
+  /** Whether it was saved. */
+  readonly onChange: (change: AgentChange) => Promise<boolean>;
   /**
    * Pass `undefined` to hide the delete button entirely. Built-in default
    * instance slots use `undefined` — they can't be deleted without losing
@@ -499,25 +466,25 @@ export function ProviderInstanceCard({
 
   const updateDisplayName = (value: string) => {
     const trimmed = value.trim();
-    onChange({ displayName: trimmed.length > 0 ? trimmed : null });
+    void onChange({ displayName: trimmed.length > 0 ? trimmed : null });
   };
 
   const updateEnabled = (value: boolean) => {
-    onChange({ enabled: value });
+    void onChange({ enabled: value });
   };
 
   const updateAccentColor = (value: string) => {
-    onChange({ accentColor: normalizeProviderAccentColor(value) ?? null });
+    void onChange({ accentColor: normalizeProviderAccentColor(value) ?? null });
   };
 
   const updateConfig = (nextConfig: Record<string, unknown> | undefined) => {
     const config = configChange(instance.config, nextConfig);
-    if (Object.keys(config).length > 0) onChange({ config });
+    if (Object.keys(config).length > 0) void onChange({ config });
   };
 
   const updateCustomModels = (next: ReadonlyArray<CustomModelDefinition>) => {
     const changed = customModelsChange(customModels, next);
-    if (changed.length > 0) onChange({ customModels: changed });
+    if (changed.length > 0) void onChange({ customModels: changed });
   };
 
   const titleIconNode = driverKind ? (

@@ -33,6 +33,11 @@ type Environment = NonNullable<ProviderInstanceConfig["environment"]>;
 const isStoredSecret = (variable: Environment[number]) =>
   variable.sensitive && (variable.valueRedacted === true || variable.value !== "");
 
+const variableOf = ({
+  replaces: _replaces,
+  ...variable
+}: Environment[number] & { readonly replaces?: true }): Environment[number] => variable;
+
 /**
  * A variable added in the same change as one removed takes its place, so a renamed one stays put.
  * A name changed or `kept` ends with one variable, for a `kept` one its stored secret.
@@ -45,7 +50,7 @@ function changedEnvironment(
   const byName = new Map(changes.map((change) => [change.name, change] as const));
   const known = new Set(current.map((variable) => variable.name));
   const added = [...byName.values()].flatMap((change) =>
-    "remove" in change || known.has(change.name) ? [] : [change],
+    "remove" in change || known.has(change.name) ? [] : [variableOf(change)],
   );
   const secrets = new Map(
     current.flatMap((variable) =>
@@ -58,7 +63,8 @@ function changedEnvironment(
     if (change === undefined) return [variable];
     if (placed.has(variable.name)) return [];
     placed.add(variable.name);
-    return "remove" in change ? added.splice(0, 1) : [change];
+    if ("remove" in change) return added.splice(0, 1);
+    return [variableOf(change)];
   });
   return [...standing, ...added];
 }
@@ -83,6 +89,34 @@ function changedConfig(current: unknown, change: ProviderInstanceChange): Record
     config.set("customModels", [...models.values()]);
   }
   return Object.fromEntries(config);
+}
+
+/**
+ * The change without what would take a stored secret its person did not see: refused, or left out
+ * where the editor cannot say what it saw and sends no value, as one does for a new name.
+ */
+function withoutUnseenSecrets(
+  current: Environment,
+  change: ProviderInstanceChange,
+): Edited<ProviderInstanceChange> {
+  const { environment, environmentKept } = change;
+  if (environment === undefined) return Result.succeed(change);
+  const kept = new Set(environmentKept);
+  const secrets = new Set(current.filter(isStoredSecret).map((variable) => variable.name));
+  const unseen = (entry: EnvironmentChange[number]) =>
+    !("remove" in entry) && entry.replaces !== true && secrets.has(entry.name);
+  if (environmentKept === undefined) {
+    return Result.succeed({
+      ...change,
+      environment: environment.filter(
+        (entry) => "remove" in entry || !entry.sensitive || entry.value !== "" || !unseen(entry),
+      ),
+    });
+  }
+  const taken = environment.find((entry) => kept.has(entry.name) || unseen(entry));
+  return taken === undefined
+    ? Result.succeed(change)
+    : refused(`${taken.name} is already stored as a secret. Use another name.`);
 }
 
 function changedInstance(
@@ -138,10 +172,6 @@ export function applyProviderInstanceEdit(
     const { [instanceId]: _removed, ...rest } = instances;
     return Result.succeed(rest);
   }
-  const kept = new Set(edit.change.environmentKept);
-  const taken = edit.change.environment?.find(({ name }) => kept.has(name));
-  if (taken !== undefined)
-    return refused(`${taken.name} is already stored as a secret. Use another name.`);
   // Only a built-in driver's default agent runs without an entry of its own.
   const standing =
     current ??
@@ -150,7 +180,10 @@ export function applyProviderInstanceEdit(
       : undefined);
   return standing === undefined
     ? refused("This coding agent was removed.")
-    : Result.succeed({ ...instances, [instanceId]: changedInstance(standing, edit.change) });
+    : Result.map(withoutUnseenSecrets(standing.environment ?? [], edit.change), (change) => ({
+        ...instances,
+        [instanceId]: changedInstance(standing, change),
+      }));
 }
 
 /** The project's actions after one edit, or why it does not fit them. */

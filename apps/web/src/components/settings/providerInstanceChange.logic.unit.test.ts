@@ -82,6 +82,28 @@ it("TI-ENVSECRETKEPT: A stored secret stays through every edit of another variab
   expect(environmentToPublish([editedRow(added, { name: "API_KEY" })], ["API_KEY"])).toBeNull();
 });
 
+// witness: apps/web/src/components/settings/providerInstanceChange.logic.ts | ...(secrets.has(name) ? { replaces: true as const } : {}), →
+it("TI-ENVREPLACE: A value typed over a stored secret says it replaces it, and a variable new to the editor does not; breaks: a provider's key can no longer be changed, or one stored in another tab is overwritten", () => {
+  const typed = { name: "API_KEY", value: "new", sensitive: true };
+  expect(environmentChange([typed, region], [key, region])).toEqual({
+    environment: [{ ...typed, replaces: true }],
+    environmentKept: [],
+  });
+  expect(environmentChange([typed, region], [region])).toEqual({
+    environment: [typed],
+    environmentKept: [],
+  });
+  expect(
+    saved(
+      [key, region],
+      [
+        { id: "a", ...typed },
+        { id: "b", ...region },
+      ],
+    ),
+  ).toEqual([typed, region]);
+});
+
 // witness: apps/web/src/components/settings/providerInstanceChange.logic.ts | if (environment.length === 0 && !kept.some((name) => sharedNames.has(name))) return null; → if (environment.length === 0) return null;
 it("TI-ENVTWINS: Of a stored secret and a plain variable of one name, removing either leaves the other alone; breaks: the removed one comes back or takes the secret with it", () => {
   const twin = { ...region, name: "API_KEY" };

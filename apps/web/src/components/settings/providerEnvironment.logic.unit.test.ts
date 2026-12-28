@@ -1,6 +1,11 @@
 import { expect, it } from "vite-plus/test";
 
-import { editedRow, environmentToPublish } from "./providerEnvironment.logic";
+import {
+  editedRow,
+  environmentToPublish,
+  rowsAfterSave,
+  rowsAfterSettings,
+} from "./providerEnvironment.logic";
 
 // witness: apps/web/src/components/settings/providerEnvironment.logic.ts | row.valueRedacted === true; → row.valueRedacted !== undefined;
 it("TI-ENV-CLEARED-ROW: A new environment variable row whose value was typed and cleared again does not hold back saving the provider's other variables; breaks: every later edit of the variables is silently not saved", () => {
@@ -23,5 +28,45 @@ it("TI-ENV-RENAMED-SECRET: A stored secret renamed in the editor asks for its va
   ]);
   expect(environmentToPublish([editedRow(stored, { name: "OPENAI_KEY" })])).toEqual([
     { name: "OPENAI_KEY", value: "", sensitive: true, valueRedacted: true },
+  ]);
+});
+
+const key = { name: "API_KEY", value: "", sensitive: true, valueRedacted: true };
+const region = { name: "REGION", value: "eu", sensitive: false };
+
+// witness: apps/web/src/components/settings/providerEnvironment.logic.ts | ? { ...row, value: "", valueRedacted: true } → ? row
+it("TI-ENVLETGO: A secret's value leaves its row once saved, but not one typed over it meanwhile; breaks: the next edit of another variable sends the old value again over a key someone stored since", () => {
+  const typed = editedRow({ id: "a", ...key }, { value: "mine" });
+  const plain = { id: "b", ...region };
+  const sent = environmentToPublish([typed, plain])!;
+  expect(rowsAfterSave([typed, plain], sent)).toEqual([{ id: "a", ...key }, plain]);
+  const later = editedRow(typed, { value: "mine too" });
+  expect(rowsAfterSave([later, plain], sent)).toEqual([later, plain]);
+});
+
+// witness: apps/web/src/components/settings/providerEnvironment.logic.ts | if (!unfinished) return storedRows(stored, rows); → return storedRows(stored, rows);
+it("TI-ENVDRAFT: While a row is unfinished, settings changed elsewhere reach the other rows and leave what the person typed; breaks: a key typed beside a duplicate name vanishes without a word", () => {
+  const typed = editedRow({ id: "a", ...key }, { value: "mine" });
+  const twin = { id: "c", ...region, value: "x" };
+  const rows = [typed, { id: "b", ...region }, twin];
+  const moved = { ...region, value: "us" };
+  const mode = { name: "MODE", value: "1", sensitive: false };
+  expect(rowsAfterSettings(rows, [key, region], [key, moved, mode])).toEqual([
+    typed,
+    { id: "b", ...moved },
+    twin,
+    { id: expect.any(String), ...mode },
+  ]);
+  const blank = { id: "d", name: "", value: "", sensitive: true };
+  expect(rowsAfterSettings([{ id: "b", ...region }, blank], [region], [])).toEqual([blank]);
+  expect(
+    rowsAfterSettings(
+      [{ id: "a", ...key }, { id: "b", ...region }, blank],
+      [region],
+      [region, key],
+    ).map(({ id }) => id),
+  ).toEqual(["a", "b", "d"]);
+  expect(rowsAfterSettings([{ id: "b", ...region }], [region], [moved])).toEqual([
+    { id: "b", ...moved },
   ]);
 });

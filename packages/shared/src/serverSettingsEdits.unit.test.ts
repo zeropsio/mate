@@ -91,7 +91,7 @@ it("SH-CHANGE: A change of one field, variable, setting or model keeps the agent
   });
 });
 
-// witness: packages/shared/src/serverSettingsEdits.ts | if (taken !== undefined) → if (taken === null)
+// witness: packages/shared/src/serverSettingsEdits.ts | kept.has(entry.name) || unseen(entry) → unseen(entry)
 it("SH-KEPT: A secret an edit says it kept is refused a new value or a removal, stands alone under its name, and is not brought back once gone; breaks: an edit of another variable replaces a key its editor never saw", () => {
   const [secret, region] = work.environment!;
   const change = (value: Extract<ProviderInstanceEdit, { kind: "change" }>["change"]) =>
@@ -116,6 +116,29 @@ it("SH-KEPT: A secret an edit says it kept is refused a new value or a removal, 
     ]?.environment;
   expect(after([{ ...region!, name: secret!.name }, secret!, region!])).toEqual([secret, region]);
   expect(after([region!])).toEqual([region]);
+});
+
+// witness: packages/shared/src/serverSettingsEdits.ts | "remove" in entry || !entry.sensitive || entry.value !== "" || !unseen(entry) → "remove" in entry || true
+it("SH-UNSEEN: A new variable named like a secret stored meanwhile leaves it: refused from an editor that says what it kept, passed over from an older one, while a value said to replace it does; breaks: a key saved in another tab is deleted by naming a variable", () => {
+  const [secret, region] = work.environment!;
+  const change = (
+    value: Partial<NonNullable<ProviderInstanceEdit & { kind: "change" }>["change"]>,
+  ) => ({ kind: "change", instanceId: id("claude_work"), driver: CLAUDE, change: value }) as const;
+  const settings = holding({ claude_work: work });
+  const blank = { name: secret!.name, value: "", sensitive: true };
+  const moved = { ...region!, value: "us" };
+  expect(
+    refusal(settings, { providerInstance: change({ environment: [blank], environmentKept: [] }) }),
+  ).toBe("ANTHROPIC_API_KEY is already stored as a secret. Use another name.");
+  expect(
+    agents(settings, change({ environment: [blank, moved] }))[id("claude_work")]?.environment,
+  ).toEqual([secret, moved]);
+  const typed = { ...blank, value: "new" };
+  expect(
+    agents(settings, change({ environment: [{ ...typed, replaces: true }], environmentKept: [] }))[
+      id("claude_work")
+    ]?.environment,
+  ).toEqual([typed, region]);
 });
 
 // witness: packages/shared/src/serverSettingsEdits.ts | ? defaultProviderInstanceConfig(edit.driver) → ? undefined
