@@ -43,8 +43,8 @@ const trimBlanks = (words: string) => words.replace(/^[ \t\n\f\r]+|[ \t\n\f\r]+$
  * `pre-wrap`, `pre-line` or `break-spaces`. What stands inside one keeps them too.
  */
 /** Whether an element or one around it keeps its blanks (`keepsBlanks`). */
-const blanksKeptIn = (element: Element): boolean => {
-  for (let at: ParentNode | null = element; at !== null && isElement(at); at = at.parentNode)
+export const blanksKeptIn = (node: ParentNode): boolean => {
+  for (let at: ParentNode | null = node; at !== null && isElement(at); at = at.parentNode)
     if (keepsBlanks(at.tagName, new Map(at.attrs.map(({ name, value }) => [name, value]))))
       return true;
   return false;

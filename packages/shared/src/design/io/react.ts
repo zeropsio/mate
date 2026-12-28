@@ -8,6 +8,7 @@ import { GRID_ATTRIBUTE } from "../grids.ts";
 import { parseFragment, type DefaultTreeAdapterTypes } from "parse5";
 
 import { deviceHeight } from "../format.ts";
+import { blanksKeptIn } from "../tree.ts";
 import { partFileOf, partNameOf, readPart } from "../parts.ts";
 import { MASK_ATTRIBUTE } from "../naming.ts";
 import { MOTION_CSS, MOTION_ROOT, MOVE_ATTRIBUTE } from "./play.ts";
@@ -160,6 +161,10 @@ function write(node: ChildNode, indent: string, writing: Writing, inLine = false
 function writeNode(node: ChildNode, indent: string, writing: Writing, inLine: boolean): string {
   if (node.nodeName === "#text") {
     const text = (node as DefaultTreeAdapterTypes.TextNode).value;
+    // Its blanks and line breaks are its words' (`keepsBlanks`): as a string, which JSX keeps.
+    const parent = (node as DefaultTreeAdapterTypes.TextNode).parentNode;
+    if (parent !== null && blanksKeptIn(parent))
+      return text === "" ? "" : `${indent}{${JSON.stringify(text)}}`;
     if (text.trim() === "") return inLine && text !== "" ? " " : "";
     const collapsed = text.replace(/\s+/gu, " ");
     const words = inLine ? collapsed : collapsed.trim();

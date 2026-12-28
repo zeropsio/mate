@@ -161,3 +161,16 @@ it("DIO-REACTCASE: A condition on a value another screen holds copied as React r
   });
   expect(module).toContain('{plan.trim().toLowerCase() === "pro" && <p>Pro terms</p>}');
 });
+
+// witness: packages/shared/src/design/io/react.ts |     if (parent !== null && blanksKeptIn(parent)) →     if (false)
+it("DIO-REACTPRE: Words that keep their blanks (a pre, a class that says so) copied as React keep their blanks and line breaks; breaks: a code listing Play shows indented comes out of React on one line", async () => {
+  const module = toReact({
+    name: "Code",
+    markup: `<body><pre>if (a) {\n    b();\n}</pre><p class="whitespace-pre-wrap">One   two</p></body>`,
+    parts: new Map(),
+    theme: null,
+  });
+  await expect(transformWithOxc(module, "code.tsx", { lang: "tsx" })).resolves.toBeDefined();
+  expect(module).toContain('{"if (a) {\\n    b();\\n}"}');
+  expect(module).toContain('{"One   two"}');
+});
