@@ -4736,37 +4736,46 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       toldAgain.set(name, new Set(ready.map(({ step }) => stepFileKey(step))));
       yield* tellSteps(name, again, see);
     });
-  /** `steps` of this Mate's own told live as one change, with the files as `see` holds them. */
+  /**
+   * `steps` of this Mate's own told live, with the files as `see` holds them: one change for each
+   * run of them by one hand, in their order, as a change names one hand a file.
+   */
   const tellSteps = (name: string, again: ReadonlyArray<Mine>, see: ReadonlyMap<string, IdText>) =>
     Effect.gen(function* () {
       if (again.length === 0 || !isLiveName(name)) return;
-      const writes = yield* Effect.forEach(
-        [...new Set(again.map(({ step }) => step.file))],
-        (file) =>
-          Effect.gen(function* () {
-            const text = see.get(file)?.text ?? null;
-            const blob = yield* idOf(file, text);
-            const of = again.filter(({ step }) => step.file === file);
-            const by = of.at(-1)?.by;
-            return {
-              path: file,
-              before: blob,
-              was: text,
-              text,
-              blob,
-              by: by?.kind === "person" ? { userId: by.id, name: by.name } : null,
-              steps: of.map(({ step }) => step),
-            };
-          }),
-      );
-      const { files } = liveFiles(writes);
-      if (files.some(({ ops }) => ops !== undefined))
-        yield* options.link.tell({
-          type: "design-change",
-          design: name,
-          seq: Math.max(...again.map(({ step }) => step.clock)),
-          files,
-        });
+      const handOf = ({ by }: Mine) => (by?.kind === "person" ? by.id : "");
+      const runs: Array<Array<Mine>> = [];
+      for (const one of again)
+        if (runs.length > 0 && handOf(runs.at(-1)![0]!) === handOf(one)) runs.at(-1)!.push(one);
+        else runs.push([one]);
+      for (const run of runs) {
+        const by = run[0]!.by;
+        const writes = yield* Effect.forEach(
+          [...new Set(run.map(({ step }) => step.file))],
+          (file) =>
+            Effect.gen(function* () {
+              const text = see.get(file)?.text ?? null;
+              const blob = yield* idOf(file, text);
+              return {
+                path: file,
+                before: blob,
+                was: text,
+                text,
+                blob,
+                by: by?.kind === "person" ? { userId: by.id, name: by.name } : null,
+                steps: run.filter(({ step }) => step.file === file).map(({ step }) => step),
+              };
+            }),
+        );
+        const { files } = liveFiles(writes);
+        if (files.some(({ ops }) => ops !== undefined))
+          yield* options.link.tell({
+            type: "design-change",
+            design: name,
+            seq: Math.max(...run.map(({ step }) => step.clock)),
+            files,
+          });
+      }
     });
 
   /**
