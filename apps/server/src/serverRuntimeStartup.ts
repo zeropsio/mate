@@ -15,7 +15,6 @@ import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 
-import { ProjectionProjectRepositoryLive } from "./persistence/Layers/ProjectionProjects.ts";
 import { ProjectionProjectRepository } from "./persistence/Services/ProjectionProjects.ts";
 import * as ServerConfig from "./config.ts";
 import { MateEngine, type EngineStoreError, type MateEngineService } from "./engine/MateEngine.ts";
@@ -392,8 +391,6 @@ export const make = (options?: StartupOptions) =>
   });
 
 export const layerWithOptions = (options?: StartupOptions) =>
-  Layer.effect(ServerRuntimeStartup, make(options)).pipe(
-    Layer.provide(ProjectionProjectRepositoryLive),
-  );
+  Layer.effect(ServerRuntimeStartup, make(options));
 
 export const layer = layerWithOptions();

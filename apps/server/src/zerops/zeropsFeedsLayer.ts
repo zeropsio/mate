@@ -19,7 +19,7 @@ import * as Stream from "effect/Stream";
 import { CommandId, ConversationId, ThreadId } from "@t3tools/contracts";
 
 import { ServerConfig } from "../config.ts";
-import * as ZeropsThreadLifecycle from "../persistence/ZeropsThreadLifecycle.ts";
+import { layerConfig as SqlitePersistenceLayerLive } from "../persistence/Layers/Sqlite.ts";
 import { layer as providerInstancesLayer } from "../spi/providerInstances.ts";
 import * as ProcessRunner from "../processRunner.ts";
 import { conversationOfThread, conversationRowOf, MateEngine } from "../engine/MateEngine.ts";
@@ -28,6 +28,7 @@ import * as EngineStores from "../engine/stores.ts";
 import { VcsStatusBroadcaster } from "../vcs/VcsStatusBroadcaster.ts";
 import { CrewEngine } from "./crew/CrewEngine.ts";
 import { crewEngineHooks, crewLayer, crewModeOn } from "./crew/crewLayer.ts";
+import * as CrewStore from "./crew/CrewStore.ts";
 import { crewDomain, crewProjection } from "./crew/engine/CrewOwner.ts";
 import * as CrewRecords from "./crew/engine/CrewRecords.ts";
 import { crewEngineLinkLayer } from "./crew/engine/CrewEngineLayer.ts";
@@ -131,13 +132,23 @@ const ZeropsAgentAuthLive = ZeropsAgentAuth.layer.pipe(Layer.provide(providerIns
 const ZeropsLoginsLive = ZeropsLoginsModule.layer.pipe(Layer.provide(providerInstancesLayer));
 
 /**
+ * The stores of the crew and of the work HQ hands the Mate, over the server's one database (the
+ * same client as every other store, memoized by reference). No feed is given its SQL client.
+ */
+const ZeropsStoresLive = Layer.mergeAll(
+  CrewRecords.layer,
+  CrewStore.layer,
+  WorkMessages.layer,
+).pipe(Layer.provide(SqlitePersistenceLayerLive));
+
+/**
  * D6's one gate, over the same agent-auth and signers instances the branches
  * below build (memoized by reference): ws.ts and the HTTP dispatch route
  * admit every turn through it, and so does the crew engine. It asks HQ the
  * signer standing through the same instance offboarding hears it from.
  */
 const ZeropsTurnAdmissionLive = ZeropsTurnAdmissionModule.layer.pipe(
-  Layer.provide(WorkMessages.layer),
+  Layer.provide(ZeropsStoresLive),
   Layer.provide(ZeropsAgentLoginModule.layer),
   Layer.provide(ZeropsAgentAuthLive),
   Layer.provide(ZeropsLoginsLive),
@@ -177,6 +188,7 @@ const CrewPlatformProcessesLive = Layer.effect(
  * the crew's front completes (memoized by reference).
  */
 const CrewEngineHooksLive = crewEngineHooks.pipe(
+  Layer.provide(ZeropsStoresLive),
   Layer.provide(ZeropsCliModule.layer),
   Layer.provide(crewEngineLinkLayer),
   Layer.provide(CrewPlatformProcessesLive),
@@ -207,7 +219,7 @@ const OwnerDomainsLive = Layer.unwrap(
       ]),
     );
   }),
-).pipe(Layer.provide(WorkMessages.layer), Layer.provide(CrewRecords.layer));
+).pipe(Layer.provide(ZeropsStoresLive));
 
 /**
  * The Mate engine (`engine/`, reached only from here, ws.ts and the startup). Its ports are
@@ -217,7 +229,7 @@ const OwnerDomainsLive = Layer.unwrap(
  * runs on it.
  */
 const MateEngineLive = engineLayer.pipe(
-  Layer.provideMerge(EngineStores.layer),
+  Layer.provideMerge(EngineStores.layer.pipe(Layer.provide(SqlitePersistenceLayerLive))),
   Layer.provideMerge(
     engineAdaptersLayer.pipe(
       Layer.provide(LoaderStateModule.layer),
@@ -231,7 +243,7 @@ const MateEngineLive = engineLayer.pipe(
 );
 
 const ZeropsCrewLive = crewLayer.pipe(
-  Layer.provide(CrewRecords.layer),
+  Layer.provide(ZeropsStoresLive),
   Layer.provide(ZeropsCliModule.layer),
   Layer.provide(MateEngineLive),
   Layer.provide(crewEngineLinkLayer),
@@ -392,11 +404,7 @@ const ZeropsLifecycleLive = Layer.unwrap(
           ),
     });
   }),
-).pipe(
-  Layer.provide(ZeropsThreadLifecycle.layer),
-  Layer.provide(MateEngineLive),
-  Layer.provide(ZeropsZcpStatusModule.layer),
-);
+).pipe(Layer.provide(MateEngineLive), Layer.provide(ZeropsZcpStatusModule.layer));
 
 const RequeueVerbLive = Layer.effectDiscard(installRequeueVerb).pipe(Layer.provide(MateEngineLive));
 

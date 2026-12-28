@@ -34,7 +34,6 @@ import {
   type CrewToolText,
 } from "./crewSeams.ts";
 import * as CrewShell from "./CrewShell.ts";
-import * as CrewStore from "./CrewStore.ts";
 import { installCrewThreadPolicy } from "./CrewThreadPolicy.ts";
 import * as CrewWorkspace from "./CrewWorkspace.ts";
 import { crewEngineHooksLayer, engineCrewLayer } from "./engine/CrewEngineLayer.ts";
@@ -62,11 +61,7 @@ const crewServicesLayer = Layer.mergeAll(
   CrewReads.layer,
   CrewHome.layer,
   CrewRuntime.layer,
-).pipe(
-  Layer.provideMerge(CrewChecks.layer),
-  Layer.provideMerge(CrewShell.layer),
-  Layer.provideMerge(CrewStore.layer),
-);
+).pipe(Layer.provideMerge(CrewChecks.layer), Layer.provideMerge(CrewShell.layer));
 
 /** A crew tool's answer while crew mode is off. */
 const notYet = (tool: string): Effect.Effect<CrewToolText> =>

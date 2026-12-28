@@ -46,7 +46,6 @@ import { ClaudeThreadExtensionRegistry } from "./spi/claudeThreadProfile.ts";
 import { ServerCommandReadiness } from "./spi/serverCommandReadiness.ts";
 import { ThreadToolPolicyRegistry } from "./spi/threadToolPolicy.ts";
 import { ProviderSessionDirectoryLive } from "./provider/Layers/ProviderSessionDirectory.ts";
-import * as ProviderSessionRuntime from "./persistence/ProviderSessionRuntime.ts";
 import { ProviderAdapterRegistryLive } from "./provider/Layers/ProviderAdapterRegistry.ts";
 import * as ModelManifest from "./provider/ModelManifest.ts";
 import * as ResetCreditCoordinator from "./provider/Layers/resetCreditCoordinator.ts";
@@ -146,9 +145,10 @@ const PtyAdapterLive = Layer.unwrap(
   }),
 );
 
+// The database opens first: a server its file refuses stops before it reads its settings.
 const ServerSettingsLayerLive = ServerSettings.layer.pipe(
   Layer.provide(ServerSecretStore.layer),
-  Layer.provideMerge(SqlitePersistenceLayerLive),
+  Layer.provide(SqlitePersistenceLayerLive),
 );
 
 const NativeTelemetryLayerLive = NativeTelemetryClient.layer.pipe(
@@ -245,10 +245,6 @@ const PlatformServicesLive = Layer.unwrap(
   }),
 );
 
-const ProviderSessionDirectoryLayerLive = ProviderSessionDirectoryLive.pipe(
-  Layer.provideMerge(ProviderSessionRuntime.layer),
-);
-
 // `ProviderAdapterRegistryLive` is now a facade that resolves kind → adapter
 // by looking up the default `ProviderInstance` per driver in the instance
 // registry. Adapter construction itself moved inside each driver's
@@ -257,10 +253,11 @@ const ProviderSessionDirectoryLayerLive = ProviderSessionDirectoryLive.pipe(
 // `ProviderService` and the per-instance drivers read the same logger pair.
 const ProviderLayerLive = ProviderServiceLive.pipe(
   Layer.provide(ProviderAdapterRegistryLive),
-  Layer.provideMerge(ProviderSessionDirectoryLayerLive),
+  Layer.provideMerge(ProviderSessionDirectoryLive),
 );
 
-const PersistenceLayerLive = Stores.layer.pipe(Layer.provideMerge(SqlitePersistenceLayerLive));
+/** The SQL client goes no further than the stores: whoever else asks for it does not compile. */
+const PersistenceLayerLive = Stores.layer.pipe(Layer.provide(SqlitePersistenceLayerLive));
 
 const VcsDriverRegistryLayerLive = VcsDriverRegistry.layer.pipe(
   Layer.provide(VcsProjectConfig.layer),
