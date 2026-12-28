@@ -138,10 +138,13 @@ export function TaskSheet({
   const wide = useReviewWide();
   const face = faceOfRow(row, board);
   const words = verbs?.wordsOf(row.id) ?? READING;
+  // Its words' mark as the sheet opened: what is added while it is open is said beside its Accept.
+  const [openedMark] = useState(row.wordsMark);
   // Its words' own fields say where their save stands; the foot says nothing of it meanwhile.
-  const press = words.kind === "editing" ? RESTS : (verbs?.pressOf(row.id) ?? RESTS);
+  const pressed = words.kind === "editing" ? RESTS : (verbs?.pressOf(row.id) ?? RESTS);
   const offer = verbs?.offerOf(row.id);
-  const can = taskVerbs({ row, offer, press });
+  const can = taskVerbs({ row, offer, press: pressed, openedMark });
+  const press = can.press;
   const { life, holder } = useTaskLife(row, face, null, undefined, board.crewOnOf?.(row));
   // A crew of its Mate that works it: who it is, and what of its run waits on the reader.
   const crewOn = useCrewOnTaskSheet(row);

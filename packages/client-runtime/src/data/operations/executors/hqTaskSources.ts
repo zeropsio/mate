@@ -9,6 +9,7 @@ import type { HqGithubManifestView } from "@t3tools/shared/hqGithub";
 import { boardPutRequestId, type HqAppTask, type HqWebhookView } from "@t3tools/shared/hqIntake";
 import { briefWithPictures } from "@t3tools/shared/taskPictures";
 import { HqError, type HqApi } from "../../../zerops/hq/client.ts";
+import { ASK_CHANGED_WORDS } from "../../../zerops/hq/refusals.ts";
 import type { OperationExecutor } from "../coordinator.ts";
 import type { TaskSourceWrite } from "../hqTaskSources.ts";
 
@@ -114,6 +115,7 @@ function boardRefusal(cause: HqError, write: TaskSourceWrite["kind"]): string | 
   if (cause.reason === "answers") return "The Mate that proposed this is no longer in Mate.";
   if (cause.reason === "need_not_found") return "That task no longer waits for it.";
   if (cause.reason === "task_not_held") return "This task waits for no other task now.";
+  if (cause.reason === "ask_changed") return ASK_CHANGED_WORDS;
   if (cause.reason === "task_not_awaiting") return "This task no longer waits for approval.";
   if (cause.reason === "not_owner_or_admin")
     return "Only an owner or admin accepts or dismisses a task from outside the team.";
@@ -318,7 +320,7 @@ export function makeTaskSourceExecutor(options: {
                 options.answeredTask(requestId, task);
               });
             case "task-approve":
-              return api.approveAppTask(appId, write.taskId).then((task) => {
+              return api.approveAppTask(appId, write.taskId, write.wordsMark).then((task) => {
                 options.answeredTask(requestId, task);
               });
             case "task-dismiss":

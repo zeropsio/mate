@@ -540,8 +540,8 @@ function useTaskBoard(
             onDone: (taskId) => {
               void writes?.done(taskId);
             },
-            onApprove: (taskId) => {
-              void writes?.approve(taskId);
+            onApprove: (taskId, wordsMark) => {
+              void writes?.approve(taskId, wordsMark);
             },
             onDismiss: (taskId) => {
               void writes?.dismiss(taskId);

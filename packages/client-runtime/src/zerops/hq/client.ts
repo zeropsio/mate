@@ -1360,8 +1360,15 @@ export interface HqApi {
   readonly releaseAppTask: (appId: string, taskId: string) => Promise<HqAppTask>;
   /** A taken task marked done by its taker (`POST …/tasks/:taskId/done`). */
   readonly doneAppTask: (appId: string, taskId: string) => Promise<HqAppTask>;
-  /** A task held for approval accepted by an Owner or Admin (`POST …/tasks/:taskId/approve`): queued. */
-  readonly approveAppTask: (appId: string, taskId: string) => Promise<HqAppTask>;
+  /**
+   * A task held for approval accepted by an Owner or Admin (`POST …/tasks/:taskId/approve`):
+   * queued, or refused `ask_changed` where its words are no longer those `wordsMark` marks.
+   */
+  readonly approveAppTask: (
+    appId: string,
+    taskId: string,
+    wordsMark?: string,
+  ) => Promise<HqAppTask>;
   /** A task held for approval dismissed by an Owner or Admin (`POST …/tasks/:taskId/dismiss`): stopped. */
   readonly dismissAppTask: (appId: string, taskId: string) => Promise<HqAppTask>;
   /**
@@ -3558,12 +3565,12 @@ export function makeHqApi(input: {
           ),
         )
       ).task,
-    approveAppTask: async (appId, taskId) =>
+    approveAppTask: async (appId, taskId, wordsMark) =>
       (
         await readTaskAnswer(
           await authorized(
             `/api/apps/${encodeURIComponent(appId)}/tasks/${encodeURIComponent(taskId)}/approve`,
-            { method: "POST", body: JSON.stringify({}) },
+            { method: "POST", body: JSON.stringify({ wordsMark }) },
             true,
           ),
         )

@@ -344,7 +344,7 @@ export function VerbPress({
         <Button
           aria-label={`Accept “${row.title}”`}
           onClick={() => {
-            verbs.onApprove(row.id);
+            verbs.onApprove(row.id, row.wordsMark);
           }}
           size={size}
           variant={variant}

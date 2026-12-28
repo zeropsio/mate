@@ -85,8 +85,15 @@ export type TaskSourceWrite =
   | { readonly kind: "task-release"; readonly taskId: string }
   /** A taken task marked done by its taker. */
   | { readonly kind: "task-done"; readonly taskId: string }
-  /** A task held for approval accepted by an Owner or Admin (HQ's `approve` ask): it is queued. */
-  | { readonly kind: "task-approve"; readonly taskId: string }
+  /**
+   * A task held for approval accepted by an Owner or Admin (HQ's `approve` ask): it is queued.
+   * `wordsMark`: HQ's mark of the words the person read (`HqAppTask.wordsMark`).
+   */
+  | {
+      readonly kind: "task-approve";
+      readonly taskId: string;
+      readonly wordsMark?: string | undefined;
+    }
   /** A task held for approval dismissed by an Owner or Admin: it ends stopped. */
   | { readonly kind: "task-dismiss"; readonly taskId: string }
   /** A failed standalone task's Mate asked by its putter to try it again (HQ's `retry` ask). */

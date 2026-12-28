@@ -487,6 +487,11 @@ export const HqAppTask = Schema.Struct({
    * conversation's first message, and what the Board shows every member.
    */
   brief: Schema.optionalKey(Schema.String),
+  /**
+   * While it waits for approval, HQ's mark of its title and brief as answered here: an Accept says
+   * it back (`approveAppTask`), so HQ takes it only for the words the person read.
+   */
+  wordsMark: Schema.optionalKey(Schema.String),
   /** Who has it; `null`: nobody (queued, or ended). */
   taker: Schema.optionalKey(Schema.NullOr(HqTaskTaker)),
   /** When a person took it, while `taken` (ISO). */

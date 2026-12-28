@@ -587,6 +587,10 @@ const CHANGE_ACT_WORDS: Readonly<Record<string, string>> = {
 /** What a refusal says when this build has no words for HQ's code or reason: never the bare code. */
 const HQ_REFUSED_UNWORDED = "This was refused for a reason this version of Mate cannot name yet.";
 
+/** What an Accept says where the ask's words are no longer the ones the person read. */
+export const ASK_CHANGED_WORDS =
+  "The request changed since you opened it. Read it again before you accept.";
+
 /**
  * Why HQ refused a setting of automated Mates' sources — an intake, the organization's Slack app or
  * Discord application, its GitHub app, an application's channel, webhooks and schedules, the limits
@@ -595,6 +599,8 @@ const HQ_REFUSED_UNWORDED = "This was refused for a reason this version of Mate 
  * in words: what is wrong, and what the person does.
  */
 const AUTOMATION_WORDS = {
+  // An Accept of a task that waits for approval.
+  ask_changed: ASK_CHANGED_WORDS,
   // An intake (GitHub).
   repo_not_connected: "Connect this repository to the project first.",
   repo: "That is no GitHub repository. Name it as owner/name.",

@@ -14,6 +14,7 @@ import {
   WORK_PHASE_WORDS,
   type WorkStop,
 } from "@t3tools/client-runtime/zerops/phaseWords";
+import { ASK_CHANGED_WORDS } from "@t3tools/client-runtime/zerops/hq";
 import { MATE_BAR_WORDS } from "@t3tools/client-runtime/zerops/mateBar";
 import { taskInHand, taskWorkStep } from "@t3tools/client-runtime/zerops/work/taskWork";
 import {
@@ -331,6 +332,8 @@ export interface BoardRow {
   readonly need?: WorkAskKind | undefined;
   /** Its brief, as its Mate gets it; `null` where HQ answered none. */
   readonly brief: string | null;
+  /** HQ's mark of its title and brief while it waits for approval (`HqAppTask.wordsMark`). */
+  readonly wordsMark?: string | undefined;
   /** What its Mate said it did once it was done, for everyone; `null`: it said nothing, or not yet. */
   readonly result: string | null;
   /** What happened to it so far, oldest first (`historyOf`). */
@@ -784,6 +787,7 @@ export function boardOf(
       broken,
       waiters: waiters.get(task.id) ?? [],
       brief: task.brief ?? null,
+      ...(task.wordsMark === undefined ? {} : { wordsMark: task.wordsMark }),
       result: task.result ?? null,
       history: historyOf(task, status, holder, holderName, nowMs, context),
       crew:
@@ -1614,7 +1618,11 @@ export function taskVerbs(input: {
   /** The task's verbs as the rules offer them (`boardOffers`); `undefined`: none. */
   readonly offer: BoardTaskOffer | undefined;
   readonly press: RowPress;
+  /** Its row's mark as its sheet opened; absent on a row, which opens nothing (`sheetPress`). */
+  readonly openedMark?: string | undefined;
 }): {
+  /** What stands under the presses: the reader's own press, else that its words changed. */
+  readonly press: RowPress;
   readonly primary: TaskVerb | null;
   readonly release: boolean;
   readonly done: boolean;
@@ -1632,9 +1640,11 @@ export function taskVerbs(input: {
    */
   readonly putBack: boolean;
 } {
-  const { row, offer, press } = input;
+  const { row, offer } = input;
+  const press = sheetPress(input.press, row, input.openedMark);
   if (offer === undefined || press.kind === "working")
     return {
+      press,
       primary: null,
       release: false,
       done: false,
@@ -1662,6 +1672,7 @@ export function taskVerbs(input: {
                 ? "answer"
                 : null;
   return {
+    press,
     primary,
     release: offer.release,
     done: offer.done && primary !== "done",
@@ -1814,6 +1825,24 @@ export function taskRowPress(input: {
   if (action?.kind === "failed" || action?.kind === "unresolved")
     return { kind: "refused", words: action.words };
   return { kind: "idle" };
+}
+
+/**
+ * A sheet's press on a task that waits for approval: at rest over words that changed since the
+ * sheet opened (`openedMark`, its row's mark then), it says so where a refusal stands, as HQ's
+ * refusal of an Accept that came before the change was read does.
+ */
+export function sheetPress(
+  press: RowPress,
+  row: Pick<BoardRow, "status" | "wordsMark">,
+  openedMark: string | undefined,
+): RowPress {
+  return press.kind === "idle" &&
+    row.status === "approval" &&
+    openedMark !== undefined &&
+    row.wordsMark !== openedMark
+    ? { kind: "refused", words: ASK_CHANGED_WORDS }
+    : press;
 }
 
 /** A row's own words on the Board. */

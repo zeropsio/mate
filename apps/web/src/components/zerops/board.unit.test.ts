@@ -20,6 +20,7 @@ import {
   mainHistoryLinks,
   rowLead,
   rowLook,
+  sheetPress,
   taskConversationRoute,
   taskSheetChange,
   taskVerbs,
@@ -27,6 +28,7 @@ import {
 import { poolMateMark, type RowPress } from "./projectAutomation/projectAutomation.logic.ts";
 import { takeMenu } from "./projectAutomation/takeMenu.logic.ts";
 import type { TakeCrew } from "../../zerops/crew/useBoardCrewGive.ts";
+import { ASK_CHANGED_WORDS } from "@t3tools/client-runtime/zerops/hq";
 import {
   APPROVAL_WORDS,
   sheetFacts,
@@ -1283,6 +1285,20 @@ it("MN559: A task from outside the team held for approval stands in Backlog and,
       asker: true,
     },
   });
+});
+
+// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts |     row.wordsMark !== openedMark → row.wordsMark === openedMark
+it("MN-ASK-CHANGED: The sheet of a task that waits for approval says beside its Accept that the request changed once its words are no longer those it opened on, never over a write under way, nor where HQ marks no words or the task waits no more; breaks: an Owner accepts what was added under their eyes without a word that it is new", () => {
+  const rest: RowPress = { kind: "idle" };
+  const working: RowPress = { kind: "working", words: "Accepting…" };
+  const waits = (wordsMark?: string) => ({ status: "approval" as const, wordsMark });
+  expect([
+    sheetPress(rest, waits("new"), "old"),
+    sheetPress(rest, waits("old"), "old"),
+    sheetPress(working, waits("new"), "old"),
+    sheetPress(rest, waits("new"), undefined),
+    sheetPress(rest, { status: "queued" }, "old"),
+  ]).toEqual([{ kind: "refused", words: ASK_CHANGED_WORDS }, rest, working, rest, rest]);
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/takeMenu.logic.ts |       off: stopped ? MATE_STOP_WORDS.stopped : null, →       off: null,

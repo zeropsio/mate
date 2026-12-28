@@ -11,8 +11,8 @@ import {
   type PlacementValue,
 } from "../families/hqNavigation.ts";
 import { settingId, settingScope } from "../families/hqTaskSources.ts";
-import { hqRefusalWords } from "../../zerops/hq/refusals.ts";
-import { taskSourceSetting } from "../projections/hqTaskSources.ts";
+import { ASK_CHANGED_WORDS, hqRefusalWords } from "../../zerops/hq/refusals.ts";
+import { appTaskWrites, taskSourceSetting } from "../projections/hqTaskSources.ts";
 import { streamOf } from "../reducer.ts";
 import { makeAccountStore, readsOfState, type AccountStore } from "../store.ts";
 import { boardVersion } from "./hqTaskBoardRefresh.ts";
@@ -165,6 +165,54 @@ it("AD120: A Take receipt replaces its queued task on the Board, preserving need
     earlier.resolve([queued, other]);
     await laterStarted.promise;
     expect(board()).toEqual(expected);
+  } finally {
+    release();
+    sources.close();
+    store.close();
+  }
+});
+
+// witness: packages/client-runtime/src/data/operations/executors/hqTaskSources.ts | if (cause.reason === "ask_changed") return ASK_CHANGED_WORDS; → if (cause.reason === "ask_changed") return undefined;
+it("AD-ACCEPT-READ: An Accept says back HQ's mark of the words the person read; where HQ refuses it because they changed, the press says so and the Board is read again with the new words; breaks: an Owner accepts words they never saw, or is refused beside the old ones", async () => {
+  const store = makeAccountStore(AtomRegistry.make());
+  let held: HqAppTask = { ...task("a", "approval", 1), brief: "old", wordsMark: "m-old" };
+  const said: Array<string | undefined> = [];
+  const sources = makeTaskSourceSettings({
+    store,
+    api: hqOf({
+      appTasks: () => Promise.resolve([held]),
+      approveAppTask: (_app, _task, mark) => {
+        said.push(mark);
+        held = { ...held, brief: "new", wordsMark: "m-new" };
+        return Promise.reject(
+          new HqError({
+            kind: "refused",
+            code: "conflict",
+            reason: "ask_changed",
+            status: 409,
+            message: "v5",
+          }),
+        );
+      },
+    }),
+    makeId: () => "accept",
+  });
+  const brief = () => {
+    const fact = readsOfState(store.state()).fact("hqAppTasks", '["v1","v2"]');
+    return fact.kind === "known" ? fact.value[0]?.brief : undefined;
+  };
+  const release = sources.demandApp("hqAppTasks", APP);
+  try {
+    await until(store, () => brief() === "old");
+    await sources.approveTask(APP, "a", "m-old");
+    await until(store, () => brief() === "new");
+    const action = appTaskWrites.derive(readsOfState(store.state()), { ...APP, taskIds: ["a"] })[
+      "a"
+    ];
+    expect({ said, action }).toEqual({
+      said: ["m-old"],
+      action: { kind: "failed", words: ASK_CHANGED_WORDS },
+    });
   } finally {
     release();
     sources.close();

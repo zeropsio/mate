@@ -570,9 +570,9 @@ export function makeTaskSourceSettings(options: {
     releaseTask: (key: AppSettingKey, taskId: string) =>
       taskAnswer(key, { kind: "task-release", taskId }),
     doneTask: (key: AppSettingKey, taskId: string) => taskWrite(key, { kind: "task-done", taskId }),
-    /** Accepts a task held for approval: the task queued, or `null`. */
-    approveTask: (key: AppSettingKey, taskId: string) =>
-      taskWrite(key, { kind: "task-approve", taskId }),
+    /** Accepts a task held for approval, in the words marked `wordsMark`: it queued, or `null`. */
+    approveTask: (key: AppSettingKey, taskId: string, wordsMark?: string) =>
+      taskWrite(key, { kind: "task-approve", taskId, wordsMark }),
     /** Dismisses a task held for approval: the task stopped, or `null`. */
     dismissTask: (key: AppSettingKey, taskId: string) =>
       taskWrite(key, { kind: "task-dismiss", taskId }),
