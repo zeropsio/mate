@@ -1595,15 +1595,19 @@ export const nameNow = (
  * Whether a conversation's copy holds what its record says and nothing else: each text file as the
  * record last left it (`files`) or, a put-in under way, as it said is coming (`coming`). Any other
  * text there, or one gone, is a write of its conversation not taken yet, which a put-in never moves
- * aside as if it were known.
+ * aside as if it were known. A page left with nothing in it (`emptied`: `unfinishedWrite`, which no
+ * take ever takes) counts as recorded: a script that died there would hold every later put-in
+ * back; the put-in moves it aside, where a writer still at it is taken from.
  */
 export const copyAsRecorded = (
   files: Readonly<Record<string, { readonly id: string | null }>>,
   coming: Readonly<Record<string, { readonly id: string | null }>> | undefined,
   folder: ReadonlyMap<string, string>,
+  emptied: ReadonlySet<string>,
 ): boolean =>
   [...new Set([...Object.keys(files), ...Object.keys(coming ?? {}), ...folder.keys()])].every(
     (file) =>
+      emptied.has(file) ||
       (folder.get(file) ?? null) === (files[file]?.id ?? null) ||
       (coming !== undefined && (folder.get(file) ?? null) === (coming[file]?.id ?? null)),
   );

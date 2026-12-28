@@ -2336,7 +2336,23 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       // A write or removal its conversation made since the copy was last taken (a process it left
       // running, a turn its agent opened itself while words are on their way), or a page it is
       // still writing: taken first. A copy gone as a whole is made anew.
-      if (was !== undefined && !anew && !copyAsRecorded(was.files, was.coming, ours)) return false;
+      const emptied = new Set<string>();
+      for (const [file, id] of ours)
+        if (
+          was !== undefined &&
+          id !== (was.files[file]?.id ?? null) &&
+          unfinishedWrite(
+            file,
+            Option.match(yield* fs.readFile(path.join(folder, file)).pipe(Effect.option), {
+              onNone: () => "x",
+              onSome: (bytes) => decoder.decode(bytes),
+            }),
+            was.files[file],
+          )
+        )
+          emptied.add(file);
+      if (was !== undefined && !anew && !copyAsRecorded(was.files, was.coming, ours, emptied))
+        return false;
       const { shown } = yield* foldOf(record, Object.keys(record.folder));
       const texts = Object.fromEntries(
         Object.entries(shown).flatMap(([file, held]) =>

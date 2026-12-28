@@ -4161,26 +4161,45 @@ it("DG-TAKEAWAYGOES: Juno's rm by name of a page goes when what changed it was i
   );
 });
 
+// witness: apps/server/src/zerops/design/designSteps.ts |       emptied.has(file) || →       false ||
+it("DG-COPYEMPTIED: A page Juno's script left with nothing in it (it died between its open and its write, or wrote a missing file's nothing) never holds his copy's put-ins back: it counts as what the record says, the put-in moves it aside; a page he wrote with something in it still does; breaks: one failed script leaves his copy apart from the design for good, and nobody is told", () => {
+  const files = { "home.html": { id: "h1" }, "cart.html": { id: "c1" } };
+  const there = new Map([
+    ["home.html", "e0"],
+    ["cart.html", "c1"],
+  ]);
+  assert.deepStrictEqual(
+    [
+      copyAsRecorded(files, undefined, there, new Set(["home.html"])),
+      copyAsRecorded(files, undefined, there, new Set()),
+    ],
+    [true, false],
+  );
+});
+
 // witness: apps/server/src/zerops/design/designSteps.ts |   [...new Set([...Object.keys(files), ...Object.keys(coming ?? {}), ...folder.keys()])].every( →   [...folder.keys()].every(
 it("DG-COPYASRECORDED: A put-in goes only where Juno's copy holds what its record says, each page as last left there or as a put-in under way said is coming; a page he wrote, made or removed since the last take holds it back until taken; breaks: a sed, a cat > or an rm of Juno's that lands between the take and the put-in is moved aside as known and lost without a word", () => {
   const files = { "home.html": { id: "h1" }, "cart.html": { id: "c1" } };
   const folder = (...pages: Array<[string, string]>) => new Map(pages);
+  const asRecorded: (
+    ...args: [typeof files, Parameters<typeof copyAsRecorded>[1], Map<string, string>]
+  ) => boolean = (one, coming, there) => copyAsRecorded(one, coming, there, new Set());
   assert.deepStrictEqual(
     [
-      copyAsRecorded(files, undefined, folder(["home.html", "h1"], ["cart.html", "c1"])),
-      copyAsRecorded(files, undefined, folder(["home.html", "h2"], ["cart.html", "c1"])),
-      copyAsRecorded(files, undefined, folder(["home.html", "h1"])),
-      copyAsRecorded(
+      asRecorded(files, undefined, folder(["home.html", "h1"], ["cart.html", "c1"])),
+      asRecorded(files, undefined, folder(["home.html", "h2"], ["cart.html", "c1"])),
+      asRecorded(files, undefined, folder(["home.html", "h1"])),
+      asRecorded(
         files,
         undefined,
         folder(["home.html", "h1"], ["cart.html", "c1"], ["about.html", "a1"]),
       ),
-      copyAsRecorded(
+      asRecorded(
         files,
         { "home.html": { id: "h3" } },
         folder(["home.html", "h3"], ["cart.html", "c1"]),
       ),
-      copyAsRecorded(files, { "home.html": { id: "h3" } }, folder(["home.html", "h3"])),
+      asRecorded(files, { "home.html": { id: "h3" } }, folder(["home.html", "h3"])),
     ],
     [true, false, false, false, true, true],
   );
