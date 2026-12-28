@@ -17,6 +17,7 @@ import {
   type MateDesignRead,
   type MateFeedReading,
 } from "@t3tools/client-runtime/data";
+import { designPathOf } from "@t3tools/shared/design/format";
 import type { ElementBox } from "@t3tools/shared/design/io/elementBoxes";
 import { resolveAssetUrl } from "@t3tools/client-runtime/state/assets";
 import { designListView } from "@t3tools/client-runtime/zerops/designList";
@@ -375,8 +376,9 @@ export function useAppCode(
   const root = useAtomValue(serverEnvironment.configValueAtom(environmentId))?.cwd ?? null;
   // The app is the conversation's code folder; without one, the folder a design stands in
   // (`app/design/checkout` belongs to `app/`). A project's designs stand together in their own
-  // folder (`app-designs/`), which holds no app.
-  const designsFolder = path === null ? null : path.slice(0, path.lastIndexOf("design/"));
+  // folder (`app-designs/`), which holds no app, and so does a conversation's copy of one.
+  const designsFolder =
+    path === null ? null : (designPathOf(path)?.home ?? path.slice(0, path.lastIndexOf("design/")));
   const appFolder =
     root === null
       ? null

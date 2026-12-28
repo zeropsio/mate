@@ -47,12 +47,20 @@ const DESIGN_PATH = new RegExp(
 
 /**
  * The project's design a path is in, and the file of it (`""`: the design's folder), whether in the
- * design's own folder or in a conversation's copy of it (`conversation`): every reader that turns a
- * path into a design reads it here, so a copy is never a design of its own.
+ * design's own folder or in a conversation's copy of it (`conversation`), and `home`, the path's
+ * part up to the project's designs' home (`…/app-designs/`), where their folder stands: every reader
+ * that turns a path into a design reads it here, so a copy is never a design of its own.
  */
 export const designPathOf = (
   path: string,
-): { readonly name: string; readonly file: string; readonly conversation?: string } | undefined => {
+):
+  | {
+      readonly name: string;
+      readonly file: string;
+      readonly conversation?: string;
+      readonly home: string;
+    }
+  | undefined => {
   const found = DESIGN_PATH.exec(path);
   if (found === null) return undefined;
   const [, folder, name, file] = found;
@@ -62,10 +70,12 @@ export const designPathOf = (
   } catch {
     return undefined;
   }
+  const head = found.index + (path[found.index] === "/" ? 1 : 0);
   return {
     name: name!,
     file: file ?? "",
     ...(conversation === undefined ? {} : { conversation }),
+    home: `${path.slice(0, head)}${PROJECT_HOME}/`,
   };
 };
 
