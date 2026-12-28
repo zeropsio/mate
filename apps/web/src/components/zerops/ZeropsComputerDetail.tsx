@@ -510,12 +510,14 @@ function RightNow({
   one,
   mateName,
   lines,
+  again: instead,
   level,
   onAct,
 }: {
   readonly one: ComputerView;
   readonly mateName: string;
   readonly lines: ComputerLines | undefined;
+  readonly again: ReactNode | undefined;
   readonly level: ComputerMay | undefined;
   readonly onAct: ComputerAct;
 }) {
@@ -585,7 +587,7 @@ function RightNow({
             title="Wake it, or connect it again"
           />
           <Fold show={again}>
-            <ConnectSteps again={name} lines={lines} system={one.computer.system} />
+            {instead ?? <ConnectSteps again={name} lines={lines} system={one.computer.system} />}
           </Fold>
         </Fold>
         {runs.rows.map(({ item: run, here: running, joined }) => (
@@ -917,6 +919,7 @@ export function ComputerActivity({
   one,
   mateName,
   lines,
+  again,
   level,
   onAct,
   readPicture,
@@ -924,6 +927,8 @@ export function ComputerActivity({
   readonly one: ComputerView;
   readonly mateName: string;
   readonly lines: ComputerLines | undefined;
+  /** What stands in place of the line where the Mate has none that connects it again. */
+  readonly again?: ReactNode;
   /** What its person allows, where the page says so. */
   readonly level?: ComputerMay | undefined;
   readonly onAct: ComputerAct;
@@ -932,7 +937,14 @@ export function ComputerActivity({
   return (
     <>
       <Part>
-        <RightNow level={level} lines={lines} mateName={mateName} onAct={onAct} one={one} />
+        <RightNow
+          again={again}
+          level={level}
+          lines={lines}
+          mateName={mateName}
+          onAct={onAct}
+          one={one}
+        />
       </Part>
       <Fold show={one.made.length > 0}>
         <Part>

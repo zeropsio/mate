@@ -137,6 +137,8 @@ export function ConnectSteps({
     readonly asking: ReactNode | undefined;
     /** The person let one in, and it is not here yet. */
     readonly letIn: boolean;
+    /** Those let in, while they are on their way. */
+    readonly coming: ReactNode | undefined;
   };
   /**
    * What the person chooses before the line: what for, then what the Mate may do on the system
@@ -261,6 +263,9 @@ export function ConnectSteps({
                 {`Waiting for ${where}`}
               </span>
             ) : null}
+            {code?.coming === undefined ? null : (
+              <div className="-mx-2.5 flex flex-col">{code.coming}</div>
+            )}
           </Step>
         </>
       )}

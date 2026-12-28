@@ -29,13 +29,18 @@ function after(act: ComputerPress, now: number): Partial<PersonsComputer> {
 /** The page with its presses working on the made-up computers; more is allowed on a computer only. */
 export function ComputersTry(page: ComputersTried) {
   const [view, setView] = useState(page.view);
-  const settle = (key: string) =>
+  const settle = (key: string, letIn: boolean) =>
     setView((now) =>
       now === undefined || now === "unavailable" || now.entry === undefined
         ? now
         : {
             ...now,
-            entry: { ...now.entry, asks: now.entry.asks.filter((ask) => ask.key !== key) },
+            entry: {
+              ...now.entry,
+              asks: now.entry.asks.flatMap((ask) =>
+                ask.key !== key ? [ask] : letIn ? [{ ...ask, in: true as const }] : [],
+              ),
+            },
           },
     );
   const change = (next: (now: ComputersView) => ComputersView["computers"]) =>
@@ -44,7 +49,7 @@ export function ComputersTry(page: ComputersTried) {
     );
   const onAct: ComputersPageProps["onAct"] = (id, act) => {
     if (page.onAct !== undefined) return page.onAct(id, act);
-    if (act.kind === "refuse") settle(id);
+    if (act.kind === "refuse") settle(id, false);
     change((now) =>
       act.kind === "forget"
         ? now.computers.filter((one) => one.id !== id)
@@ -63,7 +68,7 @@ export function ComputersTry(page: ComputersTried) {
   };
   const onLetIn: ComputersPageProps["onLetIn"] = async (key) => {
     const answer = await page.onLetIn(key);
-    if (answer.refused === undefined) settle(key);
+    if (answer.refused === undefined) settle(key, true);
     return answer;
   };
   return <ComputersPage {...page} onAct={onAct} onLetIn={onLetIn} view={view} />;

@@ -15,6 +15,8 @@ export default {
     { id: "new-asks-two", label: "Two ask, under one name", group: "Letting one in" },
     { id: "new-asks-fails", label: "Zerops doesn't take it: press it", group: "Letting one in" },
     { id: "asks-beside", label: "One asks and no steps are open", group: "Letting one in" },
+    { id: "coming-beside", label: "Let in and not here yet", group: "Letting one in" },
+    { id: "old-mate-away", label: "Away, on a Mate from before", group: "Letting one in" },
     { id: "moves", label: "It still uses the Zerops VPN", group: "Letting one in" },
     { id: "old-mate", label: "The Mate is from before the code", group: "Letting one in" },
     { id: "mac", label: "A Mac: the iPhone simulator runs", group: "Connected" },

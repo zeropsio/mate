@@ -54,7 +54,7 @@ import {
   type LineFrom,
   atWork,
 } from "./computer.logic";
-import { type AskPresses, AskRows } from "./ZeropsComputerAsks";
+import { type AskPresses, AskRows, ComingRows } from "./ZeropsComputerAsks";
 import { ConnectSteps, type Others, OthersRow } from "./ZeropsComputerConnect";
 import { type ComputerPurpose, LevelRows, PurposeChoice } from "./ZeropsComputerLevels";
 import { type LinesFor, MayDo } from "./ZeropsComputerMay";
@@ -354,7 +354,20 @@ function Computers({
     levels ? connectLines(connect, { ...lineFrom, mateName }, allowed, entry?.word) : connect;
   // Apps ticked for a Mac are none on another system.
   const level = levelsOn(system).includes(ticked) ? ticked : "programs";
-  const asks = entry?.asks ?? [];
+  const asks = entry?.asks.filter((ask) => ask.in !== true) ?? [];
+  const onTheirWay = entry?.asks.filter((ask) => ask.in === true) ?? [];
+  const coming =
+    onTheirWay.length === 0 ? undefined : (
+      <ComingRows
+        asks={onTheirWay}
+        mateName={mateName}
+        onAct={async (key, act) => {
+          const acted = await onAct(key, act);
+          if (acted.took && acted.refused === undefined) setLetIn(false);
+          return acted;
+        }}
+      />
+    );
   const asking =
     asks.length === 0 ? undefined : (
       <AskRows
@@ -370,10 +383,31 @@ function Computers({
     );
   // The step it stands in is drawn once the person said what for.
   const inSteps = (invites || connecting) && purpose !== undefined;
+  // One let in before these steps were opened is no part of them.
+  const comesInSteps = inSteps && letIn;
+  const open = () => {
+    setLetIn(false);
+    setConnecting(true);
+  };
+  /** A Mate from before computers had a way of their own: its line leads nowhere on one that is not here. */
+  const updateFirst = (what: string) => (
+    <Row
+      control={settingsLink}
+      data-zerops-computer-old=""
+      lead={
+        <LogoTile>
+          <CircleAlertIcon />
+        </LogoTile>
+      }
+      line={`Its version can't connect ${what} yet.`}
+      lineWraps
+      title={`${mateName} needs an update`}
+    />
+  );
   const steps =
     entry !== undefined ? (
       <ConnectSteps
-        code={{ asking, letIn }}
+        code={{ asking, letIn, coming: comesInSteps ? coming : undefined }}
         asks={level !== "files"}
         choice={{
           what: {
@@ -427,18 +461,7 @@ function Computers({
         system={system}
       />
     ) : (
-      <Row
-        control={settingsLink}
-        data-zerops-computer-old=""
-        lead={
-          <LogoTile>
-            <CircleAlertIcon />
-          </LogoTile>
-        }
-        line={`Its version can't connect ${none ? "a" : "another"} computer yet.`}
-        lineWraps
-        title={`${mateName} needs an update`}
-      />
+      updateFirst(none ? "a computer" : "another computer")
     );
   // Another one the Mate has work on is stopped from here too, in a line of its own over the shown one's.
   const footed = computers
@@ -450,6 +473,7 @@ function Computers({
         <div className="flex flex-col">
           <PanelRows data-zerops-computers={String(computers.length)}>
             <Fold show={asking !== undefined && !inSteps}>{asking}</Fold>
+            <Fold show={coming !== undefined && !comesInSteps}>{coming}</Fold>
             {computers.map((one) => {
               const stood = several && one.id === shown?.id;
               const lead = (
@@ -501,6 +525,9 @@ function Computers({
               <ComputerActivity
                 key={shown.id}
                 level={levels ? computerLevelOf(shown.computer) : undefined}
+                again={
+                  entry === undefined ? updateFirst(`${shown.computer.name} again`) : undefined
+                }
                 lines={linesFor()}
                 mateName={mateName}
                 onAct={(act) => onAct(shown.id, act)}
@@ -548,7 +575,7 @@ function Computers({
           </Fold>
           <Fold show={!invites && !connecting}>
             <Part>
-              <Button onClick={() => setConnecting(true)} size="xs" variant="outline">
+              <Button onClick={open} size="xs" variant="outline">
                 <PlusIcon />
                 {none ? "Connect a computer" : "Connect another"}
               </Button>

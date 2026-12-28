@@ -33,9 +33,12 @@ function AskRow({
 }: { readonly ask: ComputerAsk; readonly mateName: string } & AskPresses) {
   // Let in, it stays busy until its computer has heard, and then it is no longer among those that ask.
   const [press, setPress] = useState<"connect" | "refuse" | undefined>(undefined);
+  // Its computer may never hear, with its window closed: from then on it can still be turned away.
+  const [letIn, setLetIn] = useState(false);
   const [refused, setRefused] = useState<string | undefined>(undefined);
   const start = (which: "connect" | "refuse") => {
     setPress(which);
+    setLetIn(false);
     setRefused(undefined);
     const answer = which === "connect" ? onLetIn(ask.key) : onAct(ask.key, { kind: "refuse" });
     void answer.then((acted) => {
@@ -43,6 +46,7 @@ function AskRow({
         acted.refused ?? (acted.took ? undefined : `${mateName} did not answer. Try again.`);
       setRefused(trouble);
       if (trouble !== undefined || ("left" in acted && acted.left === true)) setPress(undefined);
+      else if (which === "connect") setLetIn(true);
     });
   };
   return (
@@ -77,7 +81,7 @@ function AskRow({
           </Button>
           <Button
             aria-busy={press === "refuse" || undefined}
-            disabled={press !== undefined}
+            disabled={press !== undefined && !letIn}
             onClick={() => start("refuse")}
             size="sm"
             variant="ghost"
@@ -91,6 +95,66 @@ function AskRow({
       </div>
     </div>
   );
+}
+
+/** One the person let in that has not come yet; its key is in Zerops until it comes or is removed. */
+function ComingRow({
+  ask,
+  mateName,
+  onAct,
+}: { readonly ask: ComputerAsk; readonly mateName: string } & Pick<AskPresses, "onAct">) {
+  const [busy, setBusy] = useState(false);
+  const [refused, setRefused] = useState<string | undefined>(undefined);
+  const remove = () => {
+    setBusy(true);
+    setRefused(undefined);
+    void onAct(ask.key, { kind: "refuse" }).then((acted) => {
+      if (acted.took && acted.refused === undefined) return;
+      setBusy(false);
+      setRefused(acted.refused ?? `${mateName} did not answer. Try again.`);
+    });
+  };
+  return (
+    <div data-zerops-computer-coming="">
+      <Row
+        control={
+          <Button
+            aria-busy={busy || undefined}
+            disabled={busy}
+            onClick={remove}
+            size="sm"
+            variant="ghost"
+          >
+            <SpinnerOver waitsFor={busy ? `Removing ${ask.name}` : undefined}>Remove</SpinnerOver>
+          </Button>
+        }
+        lead={
+          <LogoTile>
+            <LaptopIcon />
+          </LogoTile>
+        }
+        line={`${COMPUTER_SYSTEM_NAME[ask.system]} · let in, not here yet`}
+        title={ask.name}
+        titleWraps
+      />
+      {refused === undefined ? null : (
+        <div className="ps-13.5 pe-2.5 pb-2">
+          <Failure cause={refused} role="alert" size="line" />
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Those the person let in that are not here yet. */
+export function ComingRows({
+  asks,
+  ...rest
+}: { readonly asks: ReadonlyArray<ComputerAsk>; readonly mateName: string } & Pick<
+  AskPresses,
+  "onAct"
+>) {
+  return asks.map((ask) => <ComingRow ask={ask} key={ask.key} {...rest} />);
 }
 
 /** Those that ask now, one under another. */

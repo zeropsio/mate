@@ -88,6 +88,11 @@ export const computerLevelsFixtures: Record<(typeof states.states)[number]["id"]
         Promise.resolve({ took: true, refused: "Zerops didn't confirm it. Try again." }),
     },
     "asks-beside": page(asked(levels(mac(programs)), { ...MINE, name: "Mac mini" })),
+    "coming-beside": page(asked(levels(mac(programs)), { ...MINE, name: "Mac mini", in: true })),
+    "old-mate-away": page({
+      ...levels(mac(programs, { presence: "away" })),
+      entry: undefined,
+    }),
     moves: page(levels(mac(programs, { moves: MINE.key }))),
     "old-mate": page(
       { ...levels(mac(programs)), entry: undefined },
