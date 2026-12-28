@@ -182,9 +182,20 @@ const UNPAINTED =
 const PAINTED =
   /^(?:bg-|border(?:-|$)|shadow(?:-|$)|ring(?:-|$)|outline(?:-|$)|divide-|backdrop-)/u;
 
-/** Whether an element draws something of its own: a ground, an edge, a shadow. */
+const paints = (utility: string) => PAINTED.test(utility) && !UNPAINTED.test(utility);
+
+/**
+ * Whether an element draws something of its own: a ground, an edge, a shadow; also one a prop's
+ * value chooses (`data-[tone=moss]:bg-moss` on a component's card), painted for some value of it.
+ */
 const painted = (node: ScreenNode, width: number): boolean =>
-  classesAt(node, width).some((utility) => PAINTED.test(utility) && !UNPAINTED.test(utility)) ||
+  classesAt(node, width).some(paints) ||
+  (node.attributes.get("class") ?? "").split(/\s+/u).some((token) => {
+    const { variants, utility } = splitClass(token);
+    return (
+      variants.length > 0 && variants.every((one) => one.startsWith("data-")) && paints(utility)
+    );
+  }) ||
   /(?:^|;)\s*(?:background|border|box-shadow|outline)/iu.test(node.attributes.get("style") ?? "");
 
 // ── Kinds ──────────────────────────────────────────────────────────────────────────────────────

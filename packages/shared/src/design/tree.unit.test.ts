@@ -222,6 +222,19 @@ it("DSG-PRESS: A link drawn as a button, with a ground of its own and padding ar
   ]);
 });
 
+// witness: packages/shared/src/design/naming.ts |       variants.length > 0 && variants.every((one) => one.startsWith("data-")) && paints(utility) →       false
+it("DSG-NAME-PAINTED: A box whose ground a prop's value chooses (data-[tone=moss]:bg-moss) is a Rectangle as one with a plain ground is, and only a box nothing paints is a Spacer; breaks: a product card's colour swatch is called Spacer on its card", () => {
+  const part = readScreen(
+    '<template tone="moss | clay"><article><div class="aspect-square data-[tone=moss]:bg-moss data-[tone=clay]:bg-clay" data-tone="{tone}"></div><div class="h-4 bg-sand"></div><div class="h-4 hover:bg-sand"></div><div class="h-4"></div></article></template>',
+  );
+  expect([...part.nodes.values()].slice(2).map((node) => node.label)).toEqual([
+    "Rectangle",
+    "Rectangle",
+    "Spacer",
+    "Spacer",
+  ]);
+});
+
 // witness: packages/shared/src/design/naming.ts | return first === "" ? partWords(name) : first; → return first === "" ? first : partWords(name);
 it("DSG-NAME-PROP: On a component's card an element whose words are a prop's place is named by the prop's default, as the card draws it, or by the prop's name where it has none; a screen's own braces stay words; breaks: the inspector and the layers call a button's text {label}", () => {
   const part = readScreen(
