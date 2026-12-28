@@ -747,7 +747,7 @@ describe("a page put together of ops on its elements' ids", () => {
     ]);
   });
 
-  // witness: packages/shared/src/design/ops.ts |       if (op.op === "undo") takenBack.add(stepKey(op.of)); →       if (op.op === "undo" && fresh.includes(step)) takenBack.add(stepKey(op.of));
+  // witness: packages/shared/src/design/ops.ts |         if (op.op === "undo") takenBack.set(op.of, true); →         if (op.op === "undo" && fresh.includes(step)) takenBack.set(op.of, true);
   it("DSG-OPS-KNOWNWORK: A thing its maker took back, kept by another's later look on what it made, stays in every later save, also one whose own steps name nothing of it; breaks: Ana takes back her copy of a box after Ben nudged the copy's heading, and Juno's next save of something else takes the copy and all in it away for everybody", () => {
     const start = project(page("<h1>One</h1>"));
     const copy = step("ana", 1, {
