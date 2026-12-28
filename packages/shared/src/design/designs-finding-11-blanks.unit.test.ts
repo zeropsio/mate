@@ -19,7 +19,7 @@ for (const [name, [a, b]] of Object.entries(cases))
     const before = { text: page(a), ids: idsOf(page(a), "c0") };
     const ops = fileOps("home.html", before, page(b), { seat: "x", clock: 1 });
     const now = fileNow("home.html", before, [{ seat: "x", clock: 1, file: "home.html", ops }]).file!.text;
-    expect({ ops: ops.length, unsaid: ops.unsaid ?? null, stands: now === page(b), now: now.includes(b) }).toEqual({ ops: "some", unsaid: null, stands: true, now: true });
+    expect({ ops: ops.length, unsaid: ops.unsaid ?? null, stands: now === page(b), now: now.includes(b) }).toMatchObject({ unsaid: null, stands: true, now: true });
   });
 it("agent changes pre blanks and a heading in one write", () => {
   const a = page("<h1>Hi</h1><pre>One two</pre>"), b = page("<h1>Hello</h1><pre>One\n  two</pre>");

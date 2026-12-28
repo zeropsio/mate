@@ -171,3 +171,4 @@ const run = (change: (was: string) => string) => Effect.gen(function* () {
 });
 live("Ana's words typed during the turn stand", Effect.gen(function* () { const r = yield* run((was) => was.replace("Old", "New")); console.log("ROW12 own", JSON.stringify(r)); assert.strictEqual(r.headline, "New", JSON.stringify(r)); }) as never);
 live("Ana's box drawn during the turn stands", Effect.gen(function* () { const r = yield* run((was) => was.replace("</body>", '<div class="absolute left-[40px] top-[300px]">ANA-BOX</div>\n</body>')); console.log("ROW12 own box", JSON.stringify(r)); assert.isTrue(r.box, JSON.stringify(r)); }) as never);
+live("Ana's words typed during the turn stand, or she is told that they went", Effect.gen(function* () { const r = yield* run((was) => was.replace("Old", "New")); assert.isTrue(r.headline === "New" || r.toldAna.length > 0, JSON.stringify(r)); }) as never);

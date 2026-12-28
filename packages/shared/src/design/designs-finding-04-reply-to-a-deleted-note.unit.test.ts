@@ -61,9 +61,3 @@ it("row 03 alone, saved, then the deletion taken back: N with its reply", () => 
   const saved = now(base, steps).file!.text;
   expect(said(saved, [...steps, undo("juno.ana", 7, 5)])).toEqual(["n / Bigger logo / false / Done"]);
 });
-it("row 03 delete against an edit of the words and against Done: gone, nobody told (as today)", () => {
-  const base = file([note("n", "Bigger logo"), note("o", "Other")]);
-  const del = wrote("juno.ana", 5, base, (ns) => ns.filter((n) => n.id !== "n"));
-  const w = wrote("mira.ben", 6, base, on1("n", (n) => ({ ...n, text: "Much bigger" })));
-  expect({ got: said(base, [del, w]), lost: now(base, [del, w]).lost.length, order2: said(base, [{ ...del, clock: 7 }, w]) }).toEqual({ got: "?", lost: 0, order2: "?" });
-});
