@@ -24,6 +24,7 @@ import { HistoryCard, HistoryStands, historyStanding } from "../history/HistoryC
 import { handsSince, stepOfLook } from "../history/historyRows";
 import type { DesignLibrary, DesignSource } from "../source";
 import { PastLine, pastShortWords, pastWords } from "./DesignPast";
+import { stepBackChanges } from "./stepBack";
 import { DrawnDesign, type DrawnDesignProps } from "./DrawnDesign";
 
 /** A sitting of the design's history as it is looked at. */
@@ -344,13 +345,7 @@ export function DesignInTime({
       return "That step was built on since, so it cannot be brought back alone.";
     const write = () => {
       const now = session!.getState();
-      const names = new Set([...now.files.keys(), ...files.keys()]);
-      const changes = [...names].flatMap((file) => {
-        const then = files.get(file)?.text ?? null;
-        return (now.files.get(file)?.text ?? null) === then
-          ? []
-          : [{ file, apply: () => then, refused: "It could not be brought back." }];
-      });
+      const changes = stepBackChanges(files, now.files);
       if (changes.length > 0) now.changeDesign({ files: changes });
     };
     // The design is drawn on again once it stands as it is, out from under the line.
