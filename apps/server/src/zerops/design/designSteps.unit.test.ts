@@ -4090,14 +4090,40 @@ it("DG-REFUSALSAID: A refusal is said wherever something Juno wrote does not sta
   );
 });
 
+// witness: apps/server/src/zerops/design/designSteps.ts |     : `${made.seat}:${String(made.clock)}:${contentId(new TextEncoder().encode(make.text)).slice(0, 12)}`; →     : `${made.seat}:${String(made.clock)}`;
+it("DG-PAGEKEY: Each page is one page across names: Home and Plans that one take of Juno's made are two pages, Plans kept apart as plans-2 is still Plans, the project's own page is its name's; breaks: Juno is told home.html was not deleted when he removed plans.html, or his write of plans.html, gone since, lands on home.html", () => {
+  const take = (file: string, text: string) => ({
+    seat: "opal",
+    clock: 3,
+    file,
+    ops: [{ op: "make" as const, file, text }],
+  });
+  const steps = [take("home.html", "<h1>Home</h1>"), take("plans-2.html", "<h1>Plans</h1>")];
+  const stamp = { seat: "opal", clock: 3 };
+  const home = pageKeyOf("home.html", stamp, steps);
+  const plans = pageKeyOf("plans-2.html", stamp, steps);
+  assert.deepStrictEqual(
+    [
+      home === plans,
+      plans === pageKeyOf("plans.html", stamp, [take("plans.html", "<h1>Plans</h1>")]),
+      pageKeyOf("home.html", "before", []),
+      pageKeyOf("home.html", null, steps),
+    ],
+    [false, true, "before:home.html", null],
+  );
+});
+
 // witness: apps/server/src/zerops/design/designSteps.ts |   for (const [file, key] of now) if (key === meant) return file; →   void now;
 it("DG-NAMEMEANS: A name in Juno's copy means the page he last saw or wrote under it, wherever it is called now: his cart kept apart as cart-2 is still his cart; a name he saw nothing under, or that still holds his page, is itself; a page of his that is gone is no name; breaks: Juno writes his cart from memory and replaces Mira's cart, or his own page is never reached again", () => {
-  const juno = pageKeyOf("cart-2.html", { seat: "opal", clock: 7 })!;
-  const mira = pageKeyOf("cart.html", { seat: "opal", clock: 6 })!;
+  const made = (file: string, clock: number, text: string) => [
+    { seat: "opal", clock, file, ops: [{ op: "make" as const, file, text }] },
+  ];
+  const juno = pageKeyOf("cart-2.html", { seat: "opal", clock: 7 }, made("cart-2.html", 7, "J"))!;
+  const mira = pageKeyOf("cart.html", { seat: "opal", clock: 6 }, made("cart.html", 6, "M"))!;
   const now = new Map<string, string | null>([
     ["cart.html", mira],
     ["cart-2.html", juno],
-    ["home.html", pageKeyOf("home.html", "before")],
+    ["home.html", pageKeyOf("home.html", "before", [])],
   ]);
   assert.deepStrictEqual(
     [

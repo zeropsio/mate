@@ -36,6 +36,7 @@ import {
 } from "@t3tools/shared/design/ops";
 
 import type { DesignCopy, Mine, Theirs } from "./designRecord.ts";
+import { contentId } from "./designFiles.ts";
 import { type DesignSaveRecord, saveHolds } from "./designSave.ts";
 
 /** A step's place in the order: its counter and its seat. */
@@ -1554,15 +1555,24 @@ export const refusalSaid = (
 ): boolean => fewestChanges(file, [stands], written, stamp).ops.length > 0;
 
 /**
- * Which page a page is, across names: its make's seat and counter, or the project's page of that
- * name (`pageMade`); null for no page.
+ * Which page a page is, across names: its make (`pageMade`) by its seat, its counter and what it
+ * made, among `steps` (one take makes every page it finds new with one seat and counter, so those
+ * alone would name them all), or the project's page of that name; null for no page.
  */
-export const pageKeyOf = (file: string, made: Stamp | "before" | null): string | null =>
-  made === null
+export const pageKeyOf = (
+  file: string,
+  made: Stamp | "before" | null,
+  steps: ReadonlyArray<OpStep>,
+): string | null => {
+  if (made === null) return null;
+  if (made === "before") return `before:${file}`;
+  const make = steps
+    .find((one) => one.seat === made.seat && one.clock === made.clock && one.file === file)
+    ?.ops.find((op) => op.op === "make");
+  return make === undefined
     ? null
-    : made === "before"
-      ? `before:${file}`
-      : `${made.seat}:${String(made.clock)}`;
+    : `${made.seat}:${String(made.clock)}:${contentId(new TextEncoder().encode(make.text)).slice(0, 12)}`;
+};
 
 /**
  * Where the page a name in a conversation's copy means stands now. A name in a copy means the page

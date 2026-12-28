@@ -1548,22 +1548,18 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
   /** The page each page's name of the design holds now, as the record folds it (`pageKeyOf`). */
   const keysOf = (record: DesignRecord) =>
     Effect.map(
-      Effect.forEach(Object.keys(record.folder).filter(isPageFile), (file) =>
-        Effect.map(
-          idTextOf(file, record.project[file]),
-          (project) =>
-            [
-              file,
-              pageKeyOf(
-                file,
-                pageMade(file, project, [
-                  ...laidOf(record.log),
-                  ...[...record.mine, ...record.theirs].map(({ step }) => step),
-                ]),
-              ),
-            ] as const,
-        ),
-      ),
+      Effect.suspend(() => {
+        const steps = [
+          ...laidOf(record.log),
+          ...[...record.mine, ...record.theirs].map(({ step }) => step),
+        ];
+        return Effect.forEach(Object.keys(record.folder).filter(isPageFile), (file) =>
+          Effect.map(
+            idTextOf(file, record.project[file]),
+            (project) => [file, pageKeyOf(file, pageMade(file, project, steps), steps)] as const,
+          ),
+        );
+      }),
       (pairs): ReadonlyMap<string, string | null> => new Map(pairs),
     );
   /**
@@ -1997,7 +1993,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           // What its name means now: the page it made, else the page it wrote on.
           const key =
             end.end !== "same" && end.ops.some((op) => op.op === "make")
-              ? pageKeyOf(end.there, stamp)
+              ? pageKeyOf(end.there, stamp, [{ ...stamp, file: end.there, ops: end.ops }])
               : (meant ?? (yield* keysNow).get(file) ?? null);
           if (key === null) delete pages[file];
           else pages[file] = key;
