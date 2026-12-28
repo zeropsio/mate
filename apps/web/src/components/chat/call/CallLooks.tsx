@@ -15,7 +15,6 @@ import { useStableHandlers } from "~/hooks/useStableHandlers";
 import { useProjection } from "~/zerops/accountData";
 import { placeLineAtom } from "~/zerops/applicationFlow";
 import { isTabShown } from "~/zerops/browserSignals";
-import { useShownReview } from "~/zerops/review";
 import { useZeropsSessionOptional } from "~/zerops/sessionContext";
 import { useSecondsNowMs } from "~/zerops/useNowMs";
 import type { CallSession } from "~/zerops/voice/call/callSession";
@@ -53,7 +52,6 @@ export function CallLooks({
   );
   const cards = read === NOT_READ ? null : read;
   const places = useAtomValue(placeLineAtom(appId ?? ""));
-  const review = useShownReview();
   const link = useAtomValue(shownHqNavigationAtom, (navigation) => navigation.link);
 
   const { looks } = useStableHandlers({
@@ -76,7 +74,7 @@ export function CallLooks({
       const picture = {
         at,
         lostSince,
-        inSight: inSightOf(now, { shown: isTabShown(), surface, review, design }),
+        inSight: inSightOf(now, { shown: isTabShown(), surface, review: now.review, design }),
         made: app === undefined ? null : made.is,
         now: number,
         cards,

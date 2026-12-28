@@ -181,7 +181,7 @@ export function inSightOf(
   }
 }
 
-const cardModel = ({ process, person, facts }: ChangeCardRead, at: number) =>
+export const cardModel = ({ process, person, facts }: ChangeCardRead, at: number) =>
   changeCard(process, { person, now: at, clock: (iso) => clock(Date.parse(iso), at) }, facts);
 
 /** What of a change is worth a sentence as it begins to be, the furthest first. */

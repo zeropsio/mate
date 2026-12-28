@@ -1,6 +1,7 @@
 /**
  * What stands beside the conversation once the voice is asked to show it: a page of the side panel,
- * or one version in its browser. It only decides; the page opens it by its own presses.
+ * one version in its browser, or the review that holds a change's or a release's own buttons. It
+ * only decides; the page opens it by its own presses, and what a review signs its person presses.
  */
 import type { AppAddress, VersionsFrom } from "@t3tools/client-runtime/data/projections/place";
 import {
@@ -10,11 +11,15 @@ import {
   framedPlace,
 } from "@t3tools/client-runtime/zerops/addressFirst";
 import type { CopyFollow } from "@t3tools/client-runtime/zerops/changeSites";
+import type { ChangeCardModel } from "@t3tools/client-runtime/zerops/work/changeCard";
+import type { MergedGateState } from "@t3tools/client-runtime/zerops/work/mergedGate";
 import {
   changeEnding,
   previewCheckRuns,
   previewFailureKept,
 } from "@t3tools/client-runtime/zerops/work/workStep";
+
+import { listWords } from "@t3tools/shared/listWords";
 
 import { browserView, DRAFT_AWAY_WORDS } from "~/components/zerops/mateBrowser/mateBrowser.logic";
 import type { RightPanelLauncherKind } from "~/rightPanelKinds";
@@ -75,6 +80,12 @@ export interface ShowNow {
   readonly mergedDoor: () => string | undefined;
   /** Another Mate of the application, by its project. */
   readonly mateName: (projectId: string) => string | undefined;
+  /** A change's card as it stands for this person; `undefined` while unread. */
+  readonly card: (number: number) => Pick<ChangeCardModel, "press" | "status" | "stop"> | undefined;
+  /** How what is merged gets to Production, and whether this person may take it there. */
+  readonly gate: () => MergedGateState;
+  /** The review open over the page, by its key. */
+  readonly review: string | null;
   /** The panel, or a design in it, takes the conversation's place: a narrow window. */
   readonly covers: { readonly panel: boolean; readonly design: boolean };
 }
@@ -84,6 +95,10 @@ export type ShowOpens =
   | { readonly kind: "site"; readonly url: string }
   /** The browser on a change, which finds by itself where that runs; `wakes`: its sleeping address. */
   | { readonly kind: "change"; readonly number: number; readonly wakes?: string }
+  /** The change's own review, or the next release's. */
+  | { readonly kind: "review"; readonly number: number }
+  | { readonly kind: "release" }
+  | { readonly kind: "close-review" }
   | { readonly kind: "close" };
 
 export interface ShowPlan {
@@ -118,7 +133,7 @@ const shownAs = (
   others: ReadonlyArray<ShownOther> = [],
 ): ShowPlan => {
   const covers =
-    opens.kind !== "close" &&
+    (opens.kind === "page" || opens.kind === "site" || opens.kind === "change") &&
     (now.covers.panel || (opens.kind === "page" && opens.page === "design" && now.covers.design));
   const note = [...notes, covers && COVERS].filter(Boolean);
   return {
@@ -221,12 +236,24 @@ function showChange(
   );
 }
 
-function showNamed(now: ShowNow, which: string, own: ReadonlyArray<ShowChange>): ShowPlan {
+const numberedIn = (changes: ShowNow["changes"], which: string) => {
   const number = /^(?:#|v\.?|č\.?)?\s*(\d+)$/iu.exec(which)?.[1];
-  const numbered =
-    number === undefined
-      ? undefined
-      : now.changes?.find((change) => change.number === Number(number));
+  return number === undefined
+    ? undefined
+    : changes?.find((change) => change.number === Number(number));
+};
+
+/** Those a spoken name fits. An old version of that name does not stand in the way of one still made. */
+function fitting(among: ReadonlyArray<ShowChange>, which: string) {
+  const words = plain(which).split(/\s+/u);
+  const named = among.filter(({ title }) => words.every((word) => plain(title).includes(word)));
+  return [undefined, "merged", "ended"]
+    .map((ending) => named.filter((each) => changeEnding(each) === ending))
+    .find(({ length }) => length > 0);
+}
+
+function showNamed(now: ShowNow, which: string, own: ReadonlyArray<ShowChange>): ShowPlan {
+  const numbered = numberedIn(now.changes, which);
   if (numbered !== undefined && !own.includes(numbered)) {
     const whose = now.mateName(numbered.mateProjectId);
     return refused(
@@ -236,12 +263,7 @@ function showNamed(now: ShowNow, which: string, own: ReadonlyArray<ShowChange>):
     );
   }
   if (numbered !== undefined) return showChange(now, numbered, own);
-  const words = plain(which).split(/\s+/u);
-  const named = own.filter(({ title }) => words.every((word) => plain(title).includes(word)));
-  // An old version of that name does not stand in the way of the one still made.
-  const fit = [undefined, "merged", "ended"]
-    .map((ending) => named.filter((each) => changeEnding(each) === ending))
-    .find(({ length }) => length > 0);
+  const fit = fitting(own, which);
   if (fit?.length === 1) return showChange(now, fit[0]!, own);
   return fit === undefined
     ? refused("no version of this Mate fits that name", othersOf(now, own.filter(isOpen)))
@@ -333,7 +355,116 @@ function showPlace(now: ShowNow, word: keyof typeof PLACES): ShowPlan {
   );
 }
 
+/** What waits for them in a change's review, in its card's own words. */
+function reviewNotes(card: ReturnType<ShowNow["card"]>): ReadonlyArray<string | false | undefined> {
+  if (card === undefined) return ["whether its button waits there is still being read"];
+  const { press, status, stop } = card;
+  // A change's review holds no release.
+  const offers = (press !== undefined && "offers" in press ? press.offers : []).filter(
+    ({ act }) => act !== "open-release",
+  );
+  return [
+    stop === 3 && "it is in production already",
+    stop === 2 && "it is merged already, and goes live by the next release",
+    offers.length > 0
+      ? `theirs to press there: ${listWords(
+          offers.map(({ label }) => label),
+          "or",
+        )}`
+      : press !== undefined && "running" in press
+        ? `pressed already: ${press.running}`
+        : "no button waits for them there now",
+    status?.wrong,
+    status?.says,
+  ];
+}
+
+/** Any change the page lists: its review opens over the conversation, whoever's it is. */
+function showReview(now: ShowNow, which: string | null): ShowPlan {
+  const { changes } = now;
+  if (changes === undefined)
+    return refused(
+      now.read === "reading" ? "the changes are still being read" : "this Mate has no changes",
+    );
+  const open = (change: ShowChange) =>
+    shownAs(now, { kind: "review", number: change.number }, `the review of ${change.title}`, [
+      ...reviewNotes(now.card(change.number)),
+    ]);
+  if (which === null) {
+    const made = changeInWork(now);
+    if (made.is === "change") return open(made.change);
+    return refused(
+      made.is === "begun"
+        ? "the work has only begun, and there is nothing to accept yet"
+        : "nothing is being made in this conversation now",
+      othersOf(now, changes.filter(isOpen)),
+    );
+  }
+  const numbered = numberedIn(changes, which);
+  if (numbered !== undefined) return open(numbered);
+  const fit = fitting(changes, which);
+  if (fit?.length === 1) return open(fit[0]!);
+  return fit === undefined
+    ? refused("no change fits that name", othersOf(now, changes.filter(isOpen)))
+    : refused("several changes fit that name", othersOf(now, fit));
+}
+
+const NONE_WAITS = "nothing merged waits for a release";
+const namesOf = (people: ReadonlyArray<{ readonly name: string }> | null) =>
+  people === null || people.length === 0
+    ? "somebody else's"
+    : `for ${listWords(
+        people.map(({ name }) => name),
+        "or",
+      )}`;
+
+/** The next release's own sheet, where it holds something for them. */
+function showRelease(now: ShowNow): ShowPlan {
+  const gate = now.gate();
+  const open = (note: string) => shownAs(now, { kind: "release" }, "the next release", [note]);
+  const asks = "request" in gate && gate.request !== undefined && "they can ask for it there";
+  const others = (whose: string) => (asks === false ? refused(whose) : open(`${whose}; ${asks}`));
+  switch (gate.g) {
+    case "ready":
+    case "unknown":
+      return open("nothing goes out until they press the release there");
+    case "releasing":
+      return open("a release is already on its way");
+    case "failed":
+      return open(
+        gate.next === null
+          ? "the last release did not get there"
+          : "the last release did not get there, and releasing again is theirs to press there",
+      );
+    case "noProduction": {
+      const { first } = gate;
+      if (first.kind === "yours" && !first.empty)
+        return open("there is no production yet, and putting it live is theirs to press there");
+      if (first.kind === "theirs")
+        return others(`the first release is ${namesOf(first.releasers)}`);
+      if (first.kind === "nobody") return others("nobody may make the first release now");
+      return refused(("says" in first ? first.says : undefined) ?? NONE_WAITS);
+    }
+    case "noRelease":
+      return others(gate.says ?? `the release is ${namesOf(gate.releasers)}`);
+    case "noReleaser":
+      return others("nobody may release it now");
+    case "nothing":
+    case "released":
+      return refused(NONE_WAITS);
+    case "hidden":
+      return refused("they may not see production");
+    case "outside":
+      return refused("production is not released from here");
+    case "unread":
+    case "reading":
+      return refused("what would be released is still being read");
+  }
+}
+
 export function planShow(what: string, asked: string | null, now: ShowNow): ShowPlan {
+  if (what === "close" && now.review !== null)
+    return shownAs(now, { kind: "close-review" }, "what stood there before the review", []);
   if (what === "close")
     return shownAs(now, { kind: "close" }, "the conversation, with the panel closed", []);
   const place = Object.hasOwn(PLACES, what) ? (what as keyof typeof PLACES) : undefined;
@@ -341,6 +472,9 @@ export function planShow(what: string, asked: string | null, now: ShowNow): Show
     what === "change" || place !== undefined
       ? "browser"
       : (PAGES as Readonly<Record<string, RightPanelLauncherKind | undefined>>)[what];
+  const which = asked?.trim() || null;
+  if (what === "review") return showReview(now, which);
+  if (what === "release") return showRelease(now);
   const page = now.pages.find((each) => each.kind === kind);
   if (page === undefined) return refused("that page is not offered here");
   if (!page.available) return refused(page.unavailableHint);
@@ -348,6 +482,5 @@ export function planShow(what: string, asked: string | null, now: ShowNow): Show
     return shownAs(now, { kind: "page", page: page.kind }, page.label, []);
   if (now.read === "unavailable") return refused("this application isn't available");
   if (place !== undefined) return showPlace(now, place);
-  const which = asked?.trim() ?? "";
-  return showVersion(now, which === "" ? null : which);
+  return showVersion(now, which);
 }

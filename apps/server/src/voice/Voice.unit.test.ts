@@ -47,7 +47,7 @@ it("VC-FACTS: What the page tells a call stands in it on one line and without cr
 it("VC-SHOWS: A call from a page that can show is offered every word of it, the same in each call, and one from an older page is told nothing of it; breaks: the Mate promises to open what the page cannot", () => {
   const words = [
     ...["change", "merged", "stage", "production", "code", "files", "data", "vault", "services"],
-    ...["design", "tools", "helpers", "crew", "close"],
+    ...["design", "tools", "helpers", "crew", "review", "release", "close"],
   ];
   for (const language of ["cs", "en"] as const) {
     const told = (shows?: boolean) =>
@@ -73,6 +73,31 @@ it("VC-SHOWS: A call from a page that can show is offered every word of it, the 
       expect(none.delegation.responses.instructions).not.toMatch(/UKÁZAT|SHOWING/u);
       expect(JSON.stringify(none)).not.toMatch(/\{\p{Ll}+\}/u);
     }
+  }
+});
+
+// witness: apps/server/src/voice/callPrompts.ts | shows ? signs.opened : signs.own → signs.own
+it("VC-SIGNS: Asked to accept, merge or release, a call opens what holds the button and may do no more, and one from an older page says it is done on the screen; breaks: a call signs for its person, or says it did", () => {
+  for (const language of ["cs", "en"] as const) {
+    const told = (shows: boolean) => {
+      const { instructions, delegation } = callSessionBody({
+        input: { ...calling, shows },
+        language,
+        sound: "marin",
+        persona: undefined,
+      });
+      return { voice: instructions, ...delegation.responses };
+    };
+    const [some, older] = [told(true), told(false)];
+    expect(some.tools.map(({ name }) => name)).toEqual([
+      ...["send", "stop", "answer", "here", "show", "hang_up"],
+    ]);
+    const byPress = /svým stiskem|by their own press/u;
+    const never = /vydat na web, přijmout změnu|releasing to the web, accepting a change/u;
+    for (const words of [some.voice, some.instructions]) expect(words).toMatch(byPress);
+    expect(some.voice).not.toMatch(never);
+    for (const words of [older.voice, older.instructions]) expect(words).not.toMatch(byPress);
+    expect(older.voice).toMatch(never);
   }
 });
 

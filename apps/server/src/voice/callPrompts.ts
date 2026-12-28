@@ -139,11 +139,16 @@ const TAKES = {
   Readonly<Record<string, Readonly<Record<string, unknown>>>>
 >;
 
-/** What the call is told of showing; nothing where its page can show nothing. */
-const showingFacts = ({ showing }: CallWords, shows: boolean) => {
+/** What the call is told of showing, and of what only a press signs. */
+const showingFacts = ({ showing, signs }: CallWords, shows: boolean) => {
   const { tool, when, rule } = showing;
   const [asTool, asWhen, asRule] = shows ? [`\n${tool}`, `\n${when}`, `\n${rule}`] : ["", "", ""];
+  const { voice, head } = shows ? signs.opened : signs.own;
   return {
+    podpis: voice,
+    podpisy: head,
+    signed: voice,
+    signing: head,
     ukázat: asTool,
     vidět: asWhen,
     ukazování: asRule,

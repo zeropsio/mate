@@ -1,5 +1,7 @@
 /** The side panel as a call may open it: each page and version by the presses the panel itself has. */
 import type { AppAddress, VersionsFrom } from "@t3tools/client-runtime/data/projections/place";
+import { changeCardOf } from "@t3tools/client-runtime/data/projections/changeCardOf";
+import { mergedGate } from "@t3tools/client-runtime/data/projections/project";
 import { copyFollowOf, mateMainPreviewOf } from "@t3tools/client-runtime/data/projections/work";
 import {
   lastChangeWorkedOn,
@@ -16,11 +18,15 @@ import { type RightPanelSurface, useRightPanelStore } from "~/rightPanelStore";
 import { useAccountOrgId, useAccountStoreForAdapters } from "~/zerops/ZeropsAccountData";
 import type { ZeropsMateDirectory } from "~/zerops/mateIdentities";
 import { pressAddress } from "~/zerops/pressedAddress";
-import { useCloseReview } from "~/zerops/review";
+import { usePlaceSheet } from "~/zerops/placeSheet";
+import { useOpenNextRelease } from "~/zerops/putLive";
+import { reviewTargetKey, useCloseReview, useOpenReview, useShownReview } from "~/zerops/review";
+import { useZeropsSessionOptional } from "~/zerops/sessionContext";
 import type { AppAddressesRead } from "~/zerops/useAppAddresses";
 
 import { type DesignTab, pageInSight } from "~/components/zerops/designs/panel/designInSight";
 import type { ShowAnswer } from "~/zerops/voice/call/callEngine";
+import { cardModel } from "./callPicture";
 import { type PanelPage, planShow, type ShowNow } from "./callShow";
 import type { CallPanel } from "~/zerops/voice/call/callStand";
 
@@ -65,7 +71,32 @@ export function useCallPanel(beside: PanelBeside): SeenPanel {
   const { thread, pages, appId, from, mates, close } = beside;
   const store = useAccountStoreForAdapters();
   const orgId = useAccountOrgId();
+  const viewer = useZeropsSessionOptional()?.activeOrganization ?? undefined;
+  const openReview = useOpenReview();
+  const openNextRelease = useOpenNextRelease(appId ?? "");
   const closeReview = useCloseReview();
+  const shownReview = useShownReview();
+  const card = (number: number) => {
+    if (store === null || orgId === null || appId === undefined) return undefined;
+    const read = appAtomRegistry.get(
+      store.data.project(changeCardOf, { orgId, appId, number, viewer }),
+    );
+    return read === undefined ? undefined : cardModel(read, Date.now());
+  };
+  const gate = () =>
+    store === null || orgId === null || appId === undefined
+      ? ({ g: "unread" } as const)
+      : appAtomRegistry.get(store.data.project(mergedGate, { orgId, appId }));
+  // Put live is the first release's own sheet.
+  const reviewKey = () => {
+    const { asked } = usePlaceSheet.getState();
+    return (
+      shownReview ??
+      (asked?.place === "production"
+        ? reviewTargetKey({ kind: "release", groupId: asked.groupId })
+        : null)
+    );
+  };
   const follow = (number: number) =>
     store === null || orgId === null || appId === undefined
       ? undefined
@@ -98,6 +129,9 @@ export function useCallPanel(beside: PanelBeside): SeenPanel {
     making: beside.copies.flatMap(({ held, change }) => (held ? [change] : [])),
     worked: worked(),
     follow,
+    card,
+    gate,
+    review: reviewKey(),
     mergedDoor,
     mateName: (projectId) =>
       [...mates.values()].find((mate) => mate?.projectId === projectId)?.name,
@@ -115,12 +149,22 @@ export function useCallPanel(beside: PanelBeside): SeenPanel {
   const show = (what: string, which: string | null): ShowAnswer => {
     if (thread === null) return { shown: false, why: "that page is not offered here" };
     const { opens, answer } = planShow(what, which, now());
-    // An open review lies over the panel.
-    if (opens !== null) closeReview();
+    // An open review lies over the panel, and one stands at a time.
+    if (opens !== null) {
+      closeReview();
+      usePlaceSheet.getState().close();
+    }
     const panel = useRightPanelStore.getState();
     switch (opens?.kind) {
       case "close":
         close();
+        break;
+      case "review":
+        if (appId !== undefined)
+          openReview({ kind: "change", groupId: appId, number: opens.number });
+        break;
+      case "release":
+        openNextRelease();
         break;
       case "site":
         panel.openSite(thread, opens.url);

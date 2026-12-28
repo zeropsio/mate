@@ -71,6 +71,9 @@ const now = (over: Partial<ShowNow> = {}): ShowNow => {
     },
     mergedDoor: () => undefined,
     mateName: (projectId) => (projectId === "ben" ? "Ben" : undefined),
+    card: () => undefined,
+    gate: () => ({ g: "unread" }),
+    review: null,
     covers: { panel: false, design: false },
     ...over,
   };
@@ -138,7 +141,7 @@ describe("what a call shows beside the conversation", () => {
     }
   });
 
-  // witness: apps/web/src/components/chat/call/callShow.ts | if (fit?.length === 1) return → if (fit !== undefined) return
+  // witness: apps/web/src/components/chat/call/callShow.ts | if (fit?.length === 1) return showChange( → if (fit !== undefined) return showChange(
   it("VSH-SHOWNAMED: A version is opened by its number or by words that stand in one title alone, whatever their case and accents; with none or several nothing opens and the call is told which there are, and another Mate's is said to be that Mate's; breaks: a guess is opened as the one they named", () => {
     const table: ReadonlyArray<readonly [string, number | null, unknown]> = [
       ["2", 2, { shown: true }],
@@ -264,5 +267,81 @@ describe("what a call shows beside the conversation", () => {
     expect(planShow("design", null, design).answer).toMatchObject({
       note: expect.stringMatching(/covers the conversation/u),
     });
+  });
+
+  // witness: apps/web/src/components/chat/call/callShow.ts | ({ act }) => act !== "open-release", → () => true,
+  it("VSH-SIGNS: Asked to accept or merge, the call opens that change's review, a colleague's by its name too, and says which button waits there or that none does; breaks: they hear that a press is enough where there is no button, or another change is put under their hand", () => {
+    const offers = [
+      { act: "accept", label: "Accept" },
+      { act: "accept-merge", label: "Accept & merge" },
+    ];
+    const cards = new Map([
+      [1, { stop: 0, press: { held: "Accept" }, status: { says: "Nova is working" } }],
+      [2, { stop: 0, press: { offers } }],
+      [4, { stop: 1, press: { running: "Merging…" } }],
+      [
+        6,
+        {
+          stop: 2,
+          press: { offers: [{ act: "open-release", label: "Review release…" }] },
+        },
+      ],
+    ]);
+    const changes = [...CHANGES, change(6, "Logo", { state: "merged" })];
+    const at = (over: Partial<ShowNow>) =>
+      now({ changes, card: (number) => cards.get(number) as never, ...over });
+    const table: ReadonlyArray<readonly [Partial<ShowNow>, string | null, number | null, RegExp]> =
+      [
+        [{ making: [1], worked: 2 }, null, 2, /^theirs to press there: Accept or Accept & merge$/u],
+        [{ worked: 1 }, null, 1, /^no button waits for them there now; Nova is working$/u],
+        [{}, "přihlášení", 4, /^pressed already: Merging…$/u],
+        [{}, "6", 6, /^it is merged already, and goes live by the next release; no button waits/u],
+        [{}, "3", 3, /still being read/u],
+        [{ working: true }, null, null, /only begun/u],
+        [{}, null, null, /^nothing is being made/u],
+        [{}, "tmav", null, /^several changes fit/u],
+        [{}, "platby", null, /^no change fits/u],
+        [{ changes: undefined, read: "reading" }, null, null, /still being read/u],
+      ];
+    for (const [over, which, number, says] of table) {
+      const { opens, answer } = planShow("review", which, at(over));
+      expect(opens).toEqual(number === null ? null : { kind: "review", number });
+      expect(answer.shown ? answer.note : answer.why).toMatch(says);
+    }
+    expect(planShow("review", null, at({ worked: 2 })).answer).toMatchObject({
+      now: "the review of Tmavý košík",
+    });
+    // What closes first is what lies on top.
+    expect(planShow("close", null, now({ review: "change:shop#2" })).opens).toEqual({
+      kind: "close-review",
+    });
+  });
+
+  // witness: apps/web/src/components/chat/call/callShow.ts | asks === false ? refused(whose) → true ? refused(whose)
+  it("VSH-RELEASES: Asked to release, the call opens the next release where it holds something for them, a press or an ask, and else says why there is nothing to open; breaks: an empty release is opened as one to press, or a call says something went out", () => {
+    const ann = { id: "ann", name: "Ann", you: false };
+    const request = { kind: "mayAsk", choices: [] };
+    const table: ReadonlyArray<readonly [object, boolean, RegExp]> = [
+      [{ g: "ready" }, true, /^nothing goes out until they press/u],
+      [{ g: "releasing", version: "v4" }, true, /already on its way/u],
+      [{ g: "failed", next: null }, true, /did not get there$/u],
+      [{ g: "failed", next: "v5" }, true, /releasing again is theirs/u],
+      [{ g: "noProduction", first: { kind: "yours", empty: false } }, true, /no production yet/u],
+      [{ g: "noProduction", first: { kind: "yours", empty: true } }, false, /^nothing merged/u],
+      [
+        { g: "noProduction", first: { kind: "waits", says: "Setup first" } },
+        false,
+        /^Setup first/u,
+      ],
+      [{ g: "noRelease", says: null, releasers: [ann] }, false, /^the release is for Ann$/u],
+      [{ g: "noRelease", says: null, releasers: [ann], request }, true, /for Ann; they can ask/u],
+      [{ g: "nothing" }, false, /^nothing merged/u],
+      [{ g: "reading" }, false, /still being read/u],
+    ];
+    for (const [gate, opens, says] of table) {
+      const plan = planShow("release", null, now({ gate: () => gate as never }));
+      expect([gate, plan.opens]).toEqual([gate, opens ? { kind: "release" } : null]);
+      expect(plan.answer.shown ? plan.answer.note : plan.answer.why).toMatch(says);
+    }
   });
 });

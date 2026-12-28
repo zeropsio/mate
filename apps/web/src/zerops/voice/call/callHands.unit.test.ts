@@ -418,4 +418,11 @@ describe("what a call does in its conversation", () => {
       goes: "it left; what it goes into is not shown yet",
     });
   });
+
+  // witness: apps/web/src/zerops/voice/call/callHands.ts | show: panel.show, → show: panel.show, accept: stop,
+  it("VCH-HANDS: A call may send, stop, answer, look and open, and holds nothing that accepts, merges or releases; breaks: a word misheard signs for its person", () => {
+    expect(Object.keys(page().hands).sort()).toEqual([
+      ...["answer", "asked", "here", "running", "send", "show", "stop", "told"],
+    ]);
+  });
 });
