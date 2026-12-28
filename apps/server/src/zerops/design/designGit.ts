@@ -654,8 +654,11 @@ export const makeDesignGit = Effect.fn("designGit.make")(function* (options: {
    * changed its design's folder against its first parent, how many parents it has, when it was
    * made, its whole words and what it changed there. One that changed nothing there is left out.
    */
-  const tipsOf = (tips: ReadonlyMap<string, string>) =>
-    Effect.map(
+  const tipsOf = (tips: ReadonlyMap<string, string>) => {
+    // A group with no branch of its own (designs only on main) names no commit, and `git log` with
+    // none reads HEAD, which a new Mate's repository does not have.
+    if (tips.size === 0) return Effect.succeed<ReadonlyMap<string, DesignTip>>(new Map());
+    return Effect.map(
       readWhole([
         "log",
         "--no-walk",
@@ -705,6 +708,7 @@ export const makeDesignGit = Effect.fn("designGit.make")(function* (options: {
         return read;
       },
     );
+  };
   /** The saves a branch holds off its line too: work that did not stand. */
   const everySave = (commit: string, name: string, limit: number) =>
     saves(commit, name, limit, ["--full-history", "--date-order"]);
