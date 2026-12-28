@@ -11,6 +11,7 @@
  */
 import { DesignBy, DesignHolds, DesignOp } from "@t3tools/contracts";
 import { designFileKind } from "@t3tools/shared/design/format";
+import { holdsStep, type HoldsSaid, letGoStep } from "@t3tools/shared/design/holds";
 import { type Id, type IdText, idsOf, keptAfter, type OpStep } from "@t3tools/shared/design/ops";
 import { AFTER_MS, drawnOn, HOLDS_SAID_MS, stepFileKey } from "./designSteps.ts";
 import * as Effect from "effect/Effect";
@@ -964,26 +965,42 @@ export const sameTextOtherIds = (
   );
 
 /**
- * The files whose text stands while their holds name steps let go that the last did not: told
- * again, so a canvas that folds one of those steps over the text drops it.
+ * The files whose text stands while their holds name a step they did not name before, held or let
+ * go: told to every canvas again, for a canvas folds a heard step until a text of its Mate names it
+ * (a step taken with a save that changed no byte of the file is named only so).
  */
-export const sameTextLetGo = (
+export const sameTextNamed = (
   before: Readonly<Record<string, Held>>,
   after: Readonly<Record<string, Held>>,
 ): ReadonlySet<string> =>
   new Set(
     Object.entries(after).flatMap(([file, { id, holds }]) => {
       const was = before[file];
-      const gone = (said: Held["holds"]) =>
-        (said ?? []).flatMap(([seat, , letGo]) =>
-          letGo === undefined ? [] : [`${seat} ${letGo}`],
-        );
-      return id !== null &&
-        was?.id === id &&
-        gone(holds).some((one) => !gone(was.holds).includes(one))
-        ? [file]
-        : [];
+      return id !== null && was?.id === id && namesMore(holds ?? [], was.holds ?? []) ? [file] : [];
     }),
+  );
+
+/** Whether `said` names a step, held or let go, that `was` does not name so. */
+const namesMore = (said: HoldsSaid, was: HoldsSaid): boolean =>
+  said.some(([seat, held, letGo]) =>
+    (
+      [
+        [held, holdsStep],
+        [letGo, letGoStep],
+      ] as const
+    ).some(
+      ([runs, named]) =>
+        runs !== undefined &&
+        runs
+          .split(",")
+          .filter((run) => run !== "")
+          .some((run) => {
+            const [from = 0, end = from] = run.split("-").map(Number);
+            for (let clock = from; clock <= end; clock += 1)
+              if (!named(was, seat, clock)) return true;
+            return false;
+          }),
+    ),
   );
 
 /**

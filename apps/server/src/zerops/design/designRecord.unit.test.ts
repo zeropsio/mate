@@ -22,7 +22,7 @@ import {
   readsOf,
   writtenOn,
   readVersions,
-  sameTextLetGo,
+  sameTextNamed,
   unfinishedWrite,
   sameTextOtherIds,
   stepsKept,
@@ -183,18 +183,30 @@ describe("a design's record beside its folder", () => {
       ["juno.a 1", "juno.a 3", "juno.a 4", "mira.b 2"],
     );
   });
-  // witness: apps/server/src/zerops/design/designRecord.ts |         gone(holds).some((one) => !gone(was.holds).includes(one)) →         false
-  it("DG-LETGOTOLD: A file whose text stands while its holds newly name a step let go is told to the open canvases again, unlike one whose let-go steps were named already or whose text changed; breaks: a heard step that changed nothing is let go, and the canvas at rest never hears it", () => {
-    const held = (id: string | null, letGo?: string) => ({
+  // witness: apps/server/src/zerops/design/designRecord.ts |               if (!named(was, seat, clock)) return true; →               if (!named(was, seat, clock)) return false;
+  it("DG-NAMEDTOLD: A file whose text stands while its holds newly name a step, held or let go, is told to the open canvases again, unlike one whose steps were named already, whose holds name fewer, or whose text changed; breaks: a colleague's step this Mate took with a save that changed no byte is never named, and a canvas that heard it lays its old value over the text for good", () => {
+    const held = (id: string | null, clocks: string, letGo?: string) => ({
       id,
       ids: [],
       holds: [
-        letGo === undefined ? (["mira.b", "1-2"] as const) : (["mira.b", "1-2", letGo] as const),
+        letGo === undefined ? (["mira.b", clocks] as const) : (["mira.b", clocks, letGo] as const),
       ],
     });
-    const before = { a: held("1"), b: held("1", "3"), c: held("1") };
-    const after = { a: held("1", "3"), b: held("1", "3"), c: held("2", "3") };
-    assert.deepStrictEqual([...sameTextLetGo(before, after)], ["a"]);
+    const before = {
+      a: held("1", "1-2"),
+      b: held("1", "1-2", "3"),
+      c: held("1", "1-2"),
+      d: held("1", "1-2"),
+      e: held("1", "1-3"),
+    };
+    const after = {
+      a: held("1", "1-2", "3"),
+      b: held("1", "1-2", "3"),
+      c: held("2", "1-3"),
+      d: held("1", "1-3"),
+      e: held("1", "2-3"),
+    };
+    assert.deepStrictEqual([...sameTextNamed(before, after)], ["a", "d"]);
   });
   // witness: apps/server/src/zerops/design/designRecord.ts | was?.id === id && !sameIds(was.ids, ids) → was?.id === id && false
   it("DG-SAMETEXT: A page whose text stands while its elements became others is one the open canvases are told of, unlike one whose text changed too or that is new or gone; breaks: Ben's open canvas keeps the old elements of a page Ana made again as it was, and every word he types there goes back", () => {

@@ -157,7 +157,7 @@ import {
   writtenOn,
   readsOf,
   readVersions,
-  sameTextLetGo,
+  sameTextNamed,
   sameTextOtherIds,
   stepsKept,
   type Theirs,
@@ -749,7 +749,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       yield* records.write(name, kept);
       const again = new Set([
         ...sameTextOtherIds(last.folder, kept.folder),
-        ...sameTextLetGo(last.folder, kept.folder),
+        ...sameTextNamed(last.folder, kept.folder),
       ]);
       if (again.size > 0) yield* PubSub.publish(madeAgain, { name, files: again });
       if (settledHere(name) === undefined) return;
@@ -857,7 +857,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
 
   /**
    * Designs a file of which is told again as its text stands: a page made again as it was (its
-   * elements are others), or a file whose holds name steps let go since (`sameTextLetGo`).
+   * elements are others), or a file whose holds name steps since, held or let go (`sameTextNamed`).
    */
   const madeAgain = yield* PubSub.unbounded<{
     readonly name: string;
