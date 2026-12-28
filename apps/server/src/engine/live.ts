@@ -41,6 +41,7 @@ import {
   replyRun as readReplyRun,
 } from "./read/messageRuns.ts";
 import { engineRows, type EngineRows } from "./store/rows.ts";
+import { Requests } from "./store/Requests.ts";
 import type { RunEndRow } from "./store/Runs.ts";
 import { Wakes } from "./store/Wakes.ts";
 import { turnRun } from "./read/turnRun.ts";
@@ -138,6 +139,7 @@ const makeLiveMateEngine = (options: LiveEngineOptions = {}) =>
     const designWrites = yield* Effect.serviceOption(AgentDesignWrites);
     const sql = yield* SqlClient.SqlClient;
     const stores = yield* engineRows;
+    const requestStore = yield* Requests;
     const wakeStore = yield* Wakes;
     const pump = yield* TurnPumpModule.TurnPump;
     const context = yield* Effect.context<
@@ -582,12 +584,7 @@ const makeLiveMateEngine = (options: LiveEngineOptions = {}) =>
         let row: RunEndRow | undefined = yield* Effect.provide(latestMessageRun(find), stores);
         const carriers: Array<string> = [];
         while (row !== undefined && row.end_json !== null) {
-          const asked = yield* sql<{ readonly state: string; readonly by_send: string | null }>`
-            SELECT state, json_extract(answer_json, '$.bySend') AS by_send FROM engine_request
-            WHERE conversation_id = ${find.conversationId} AND run_id = ${row.run_id}
-              AND kind = 'question' AND json_extract(ask_json, '$.dismissible') = 1
-            ORDER BY seq
-          `;
+          const asked = yield* requestStore.dismissibleQuestions(find, row);
           const on = goesOnIn(
             yield* decodeEnd(row.end_json),
             asked.map((request) => ({

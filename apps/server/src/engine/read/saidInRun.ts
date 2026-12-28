@@ -13,6 +13,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 
 import type { ItemRow } from "../store/Items.ts";
 import { itemsOfRows } from "../wire/records.ts";
+import { Requests, type AnsweredRow } from "../store/Requests.ts";
 
 export interface SaidInRun {
   readonly text: string;
@@ -35,10 +36,6 @@ const saidIn = (item: Item, firstAt: number | undefined): ReadonlyArray<SaidInRu
   return [{ text: item.text, at: Math.min(item.first?.at ?? item.at, firstAt ?? item.at) }];
 };
 
-interface AnsweredRow {
-  readonly ask_json: string;
-  readonly answer_json: string;
-}
 const answersIn = ({ ask_json, answer_json }: AnsweredRow): ReadonlyArray<SaidInRun> => {
   const { questions = [] } = JSON.parse(ask_json) as {
     readonly questions?: ReadonlyArray<{ readonly id: string }>;
@@ -75,14 +72,8 @@ export const saidInRun = (conversationId: ConversationId, run: RunId) =>
       SELECT copy, min(at) AS at FROM before GROUP BY copy
     `;
     const firstAt = new Map(moved.map(({ copy, at }) => [copy, at]));
-    const answered = yield* sql<AnsweredRow>`
-      SELECT ask_json, answer_json FROM engine_request
-      WHERE conversation_id = ${conversationId} AND state = 'answered'
-        AND (run_id = ${run} OR json_extract(answer_json, '$.bySend') = ${run})
-        AND kind = 'question' AND json_extract(answer_json, '$.by.kind') = 'person'
-        AND json_extract(answer_json, '$.call') IS NULL
-      ORDER BY seq
-    `;
+    const requestStore = yield* Requests;
+    const answered = yield* requestStore.personAnswers(conversationId, run);
     return [
       ...(yield* itemsOfRows(items)).flatMap((item) => saidIn(item, firstAt.get(item.id))),
       ...answered.flatMap(answersIn),

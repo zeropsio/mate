@@ -8,19 +8,17 @@
  */
 import { ConversationId, RequestId } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
-import * as SqlClient from "effect/sql/SqlClient";
 
 import { Conversations } from "./Conversations.ts";
 import { startClosedCommandId } from "./domain/ids.ts";
+import { Requests } from "./store/Requests.ts";
 
 const ENGINE = { kind: "engine" } as const;
 
 export const closeUnnamedStarts = Effect.gen(function* () {
-  const sql = yield* SqlClient.SqlClient;
+  const requestStore = yield* Requests;
   const conversations = yield* Conversations;
-  const listed = yield* sql<{ readonly request_id: string; readonly conversation_id: string }>`
-    SELECT request_id, conversation_id FROM engine_unnamed_start
-  `;
+  const listed = yield* requestStore.unnamedStarts;
   for (const row of listed) {
     const requestId = RequestId.make(row.request_id);
     yield* conversations
@@ -33,9 +31,7 @@ export const closeUnnamedStarts = Effect.gen(function* () {
       .pipe(
         Effect.flatMap((result) =>
           result._tag === "Accepted"
-            ? sql`DELETE FROM engine_unnamed_start WHERE request_id = ${row.request_id}`.pipe(
-                Effect.asVoid,
-              )
+            ? requestStore.dropUnnamedStart(row)
             : Effect.logWarning("engine boot: an old start ask's close was refused", {
                 conversation: row.conversation_id,
                 rejection: result.rejection,

@@ -37,6 +37,7 @@ import {
 import { userAskOf } from "@t3tools/shared/userAsk";
 
 import { Conversations } from "../Conversations.ts";
+import { Requests } from "../store/Requests.ts";
 import type { ViewRunRow } from "../store/Runs.ts";
 import { openValueAsks, originMayAnswer, type OpenValueAsk } from "../domain/decide.asks.ts";
 import { wasCut } from "../domain/decide.carried.ts";
@@ -343,6 +344,7 @@ export const readMateTurn = Effect.gen(function* () {
 export const readConversationView = (conversationId: ConversationId) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
+    const requestStore = yield* Requests;
     const conversations = yield* Conversations;
     const [head] = yield* sql<{ readonly head_seq: number; readonly updated_at: number }>`
       SELECT head_seq, updated_at FROM engine_conversation WHERE conversation_id = ${conversationId}
@@ -368,16 +370,7 @@ export const readConversationView = (conversationId: ConversationId) =>
     const on = runs.find((run) => ON.has(run.state));
     const waitedMs = on === undefined ? undefined : state.runs[on.id]?.waitedMs;
     const activeRun = on === undefined ? null : waitedMs === undefined ? on : { ...on, waitedMs };
-    const requests = yield* sql<{
-      readonly request_id: string;
-      readonly run_id: string;
-      readonly at: number;
-      readonly ask_json: string;
-      readonly answerable: number;
-    }>`
-      SELECT request_id, run_id, at, ask_json, answerable FROM engine_request
-      WHERE conversation_id = ${conversationId} AND state = 'open' ORDER BY seq
-    `;
+    const requests = yield* requestStore.openForView(conversationId);
     const items = (
       where: {
         readonly kind: string;

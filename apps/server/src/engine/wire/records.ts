@@ -27,7 +27,7 @@ import { ITEM_TEXT_LIMIT } from "../pump/toCore.ts";
 import { turnStateOf } from "../read/runState.ts";
 import { dropSentRunOfItem } from "../store/SentRuns.ts";
 import type { ItemRow } from "../store/Items.ts";
-import type { RequestRow } from "../store/Requests.ts";
+import { Requests, type RequestRow } from "../store/Requests.ts";
 import type { WireRunRow } from "../store/Runs.ts";
 import { EMPTY_TALLY, tallyOf, type RunTally } from "../store/runTally.ts";
 
@@ -200,6 +200,7 @@ const designLooksOf = (tally: RunTally) => {
 
 export const makeRecords = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
+  const requestStore = yield* Requests;
 
   /** The runs with what they hold counted, as their tallies were folded at commit. */
   const withSummaries = (rows: ReadonlyArray<WireRunRow>) =>
@@ -437,14 +438,7 @@ export const makeRecords = Effect.gen(function* () {
 
   /** The runs' asks, those still open left out. */
   const settledRequests = (conversation: ConversationId, runIds: ReadonlyArray<string>) =>
-    runIds.length === 0
-      ? Effect.succeed([])
-      : sql<RequestRow>`
-          SELECT * FROM engine_request
-          WHERE conversation_id = ${conversation} AND ${sql.in("run_id", runIds)}
-            AND state != 'open'
-          ORDER BY seq
-        `;
+    runIds.length === 0 ? Effect.succeed([]) : requestStore.settledForRuns(conversation, runIds);
 
   /**
    * What a window shows of a run whatever its state: a person's messages, the Mate's next words
@@ -531,10 +525,7 @@ export const makeRecords = Effect.gen(function* () {
           wokenBy: run.trigger.kind === "wake" ? (run.trigger.wokenBy ?? []) : [],
         })),
       ].sort((a, b) => a.ordinal - b.ordinal);
-      const openRequests = yield* sql<RequestRow>`
-        SELECT * FROM engine_request WHERE conversation_id = ${conversation} AND state = 'open'
-        ORDER BY seq
-      `;
+      const openRequests = yield* requestStore.openIn(conversation);
       const runRequests = yield* settledRequests(conversation, readIds);
       const shown = yield* shownItems(conversation, readIds, runs);
       const asked =
@@ -774,10 +765,7 @@ export const makeRecords = Effect.gen(function* () {
           SELECT * FROM engine_item WHERE conversation_id = ${conversation} AND rev > ${after}
           ORDER BY rev, opened_seq
         `;
-        const requestRows = yield* sql<RequestRow>`
-          SELECT * FROM engine_request WHERE conversation_id = ${conversation} AND rev > ${after}
-          ORDER BY rev, seq
-        `;
+        const requestRows = yield* requestStore.changedSince(conversation, after);
         const runIds = yield* sql<{ readonly run_id: string }>`
           SELECT run_id FROM engine_run WHERE conversation_id = ${conversation} AND rev > ${after}
         `;
@@ -837,10 +825,7 @@ export const makeRecords = Effect.gen(function* () {
         const page = forward
           ? rows.slice(0, options.limit)
           : rows.slice(0, options.limit).toReversed();
-        const requestRows = yield* sql<RequestRow>`
-          SELECT * FROM engine_request WHERE conversation_id = ${conversation} AND run_id = ${runId}
-          ORDER BY seq
-        `;
+        const requestRows = yield* requestStore.forRun(conversation, runId);
         return {
           runs: options.runs === false ? [] : yield* runsById(conversation, [runId]),
           items: yield* items(page),
