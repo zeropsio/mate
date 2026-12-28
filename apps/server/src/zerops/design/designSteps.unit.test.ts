@@ -4216,6 +4216,14 @@ it("DG-WHOSESTEP: A told clash names whose step stands: Mira's conversation at F
   );
 });
 
+// witness: apps/server/src/zerops/design/designSteps.ts |     const changed = who.length === 0 ? "it was changed" : `${names} changed it`; →     const changed = `${names} changed it`;
+it('DG-KEPTUNNAMED: Juno\'s removal kept by a change nobody can be named for (a page with no known hand) is told without a name; breaks: Juno reads " changed it", a sentence without its subject', () => {
+  assert.deepStrictEqual(
+    keptLines({ "opal:3": keptJoin(undefined, [], true) }, () => "plans.html"),
+    ["plans.html was not deleted: it was changed since it last came into your copy."],
+  );
+});
+
 // witness: apps/server/src/zerops/design/designSteps.ts |     if (cut) →     if (cut && !removal)
 it("DG-KEPTLINES: Juno is told at his next words, once a page, in the past tense, what he wrote that did not go in, by the page's name now: two writes cut on Home are one line with both names; a removal kept and a write cut on one page are two lines; Mira's conversation at his own Mate is another conversation of his, never his Mate's name; a write that only set back what he read names nobody; a page gone since says nothing; breaks: Juno says the heading is green while Ana's red stands, reads \"'s changes there stand\", takes his own Mate's name for somebody else, or is never told to read a page whose removal was kept", () => {
   const read = "Read the page again before you say what it holds.";

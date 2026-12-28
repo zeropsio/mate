@@ -1954,8 +1954,15 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
             if (copy !== undefined && end.said !== null && key != null)
               notIn[key] = keptJoin(
                 notIn[key],
-                end.said.who.map((one) =>
-                  one.kind === "mate" && one.id === me ? OWN_CONVERSATION : one.name,
+                // A Mate no record here names (a page with no hand known) is nobody to name.
+                end.said.who.flatMap((one) =>
+                  one.kind !== "mate"
+                    ? [one.name]
+                    : one.id === me
+                      ? [OWN_CONVERSATION]
+                      : matesCalled.has(one.id)
+                        ? [one.name]
+                        : [],
                 ),
                 now.text === null,
               );

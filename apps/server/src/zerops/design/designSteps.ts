@@ -1682,8 +1682,10 @@ export const keptLines = (
     const names = who.join(" and ");
     const read = "Read the page again before you say what it holds.";
     const lines: Array<string> = [];
+    // A change nobody can be named for (no person's, from a Mate not known here) is said as such.
+    const changed = who.length === 0 ? "it was changed" : `${names} changed it`;
     if (removal)
-      lines.push(`${page} was not deleted: ${names} changed it since it last came into your copy.`);
+      lines.push(`${page} was not deleted: ${changed} since it last came into your copy.`);
     if (cut)
       lines.push(
         who.length === 0
