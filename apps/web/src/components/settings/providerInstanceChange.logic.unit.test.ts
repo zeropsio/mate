@@ -59,8 +59,10 @@ const saved = (
   const change = published === null ? null : environmentChange(published, stored);
   if (change === null) return stored;
   const write = { providerInstance: { kind: "change", instanceId, driver, change } } as const;
-  return Result.getOrThrow(applyServerSettingsWrite(settings, write)).providerInstances[instanceId]
-    ?.environment;
+  const result = applyServerSettingsWrite(settings, write);
+  return Result.isFailure(result)
+    ? result.failure.detail
+    : result.success.providerInstances[instanceId]?.environment;
 };
 
 // witness: apps/web/src/components/settings/providerEnvironment.logic.ts | if (sharedEnvironmentName(rows, elsewhere) !== null) return null; →

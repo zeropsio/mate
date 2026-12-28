@@ -137,6 +137,24 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     derive: [],
   },
   {
+    // A stored secret's value never reaches the page, so what a row still says of it, and what a
+    // save may send, is decided once: a surface that read the variables itself would send a hidden
+    // secret as an empty one.
+    concept: "a coding agent's variables in its settings",
+    owner: [
+      `${WEB}/components/settings/providerEnvironment.logic.ts`,
+      `${WEB}/components/settings/openCodeKeys.logic.ts`,
+    ],
+    answer: [
+      "storedRows",
+      "rowsAfterSettings",
+      "rowsAfterSave",
+      "sameVariables",
+      "environmentBesideKeys",
+    ],
+    derive: [],
+  },
+  {
     // Which places are down though nobody has them near: read for the whole organization at once,
     // so the menu's headline knows when it may say that everything runs.
     concept: "whether it is known which places are down",
