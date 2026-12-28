@@ -84,8 +84,8 @@ it("TI-ENVSECRETKEPT: A stored secret stays through every edit of another variab
   expect(environmentToPublish([editedRow(added, { name: "API_KEY" })], ["API_KEY"])).toBeNull();
 });
 
-// witness: apps/web/src/components/settings/providerInstanceChange.logic.ts | ...(secrets.has(name) ? { replaces: true as const } : {}), →
-it("TI-ENVREPLACE: A value typed over a stored secret says it replaces it, and a variable new to the editor does not; breaks: a provider's key can no longer be changed, or one stored in another tab is overwritten", () => {
+// witness: apps/web/src/components/settings/providerInstanceChange.logic.ts | (secrets.has(name) ? { replaces: true as const } : {}); → ({});
+it("TI-ENVREPLACE: A value typed over a stored secret, or its removal, says it is meant for it, and an edit of a variable whose secret the editor has not seen does not; breaks: a provider's key can no longer be changed, or one stored in another tab is overwritten", () => {
   const typed = { name: "API_KEY", value: "new", sensitive: true };
   expect(environmentChange([typed, region], [key, region])).toEqual({
     environment: [{ ...typed, replaces: true }],
@@ -93,6 +93,14 @@ it("TI-ENVREPLACE: A value typed over a stored secret says it replaces it, and a
   });
   expect(environmentChange([typed, region], [region])).toEqual({
     environment: [typed],
+    environmentKept: [],
+  });
+  expect(environmentChange([region], [key, region])).toEqual({
+    environment: [{ name: "API_KEY", remove: true, replaces: true }],
+    environmentKept: [],
+  });
+  expect(environmentChange([region], [{ ...typed, value: "" }, region])).toEqual({
+    environment: [{ name: "API_KEY", remove: true }],
     environmentKept: [],
   });
   expect(

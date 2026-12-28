@@ -112,9 +112,9 @@ it.effect(
         change: {
           environment: [
             { ...plain, replaces: true },
-            { name: "BACKUP_KEY", remove: true },
+            { name: "BACKUP_KEY", remove: true, replaces: true },
             { ...empty, replaces: true },
-            { name: "BACKUP_TOKEN", remove: true },
+            { name: "BACKUP_TOKEN", remove: true, replaces: true },
           ],
           environmentKept: [],
         },

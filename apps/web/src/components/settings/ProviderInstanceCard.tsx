@@ -177,7 +177,7 @@ function ProviderEnvironmentSection(props: {
     lastPublishedEnvironmentRef.current = published;
     if (change === null) return;
     if (await props.onChange(change)) {
-      setRows((rows) => rowsAfterSave(rows, published));
+      setRows((rows) => rowsAfterSave(rows, published, previousKeyNamesRef.current));
     } else if (lastPublishedEnvironmentRef.current === published) {
       // What was not saved is no secret the person has: the next edit is held against the settings.
       lastPublishedEnvironmentRef.current = undefined;
@@ -454,7 +454,7 @@ export function ProviderInstanceCard({
     : null;
   const visibleTab = driverOption === undefined ? "configuration" : activeTab;
 
-  const environment = environmentBesideKeys(instance);
+  const environment = environmentBesideKeys(instanceId, instance);
   const customModels = readConfigCustomModels(instance.config);
   // Server-returned models may lag behind settings writes. Treat probe
   // models as the source for built-ins only; custom rows come directly

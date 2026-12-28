@@ -104,7 +104,7 @@ function withoutUnseenSecrets(
   const kept = new Set(environmentKept);
   const secrets = new Set(current.filter(isStoredSecret).map((variable) => variable.name));
   const unseen = (entry: EnvironmentChange[number]) =>
-    !("remove" in entry) && entry.replaces !== true && secrets.has(entry.name);
+    entry.replaces !== true && secrets.has(entry.name);
   if (environmentKept === undefined) {
     return Result.succeed({
       ...change,
@@ -114,8 +114,9 @@ function withoutUnseenSecrets(
     });
   }
   const taken = environment.find((entry) => kept.has(entry.name) || unseen(entry));
-  return taken === undefined
-    ? Result.succeed(change)
+  if (taken === undefined) return Result.succeed(change);
+  return "remove" in taken && !kept.has(taken.name)
+    ? refused(`${taken.name} was stored as a secret meanwhile, so it was not removed.`)
     : refused(`${taken.name} is already stored as a secret. Use another name.`);
 }
 

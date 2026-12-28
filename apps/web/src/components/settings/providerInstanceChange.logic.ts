@@ -59,7 +59,7 @@ export function environmentChange(
   const sharedNames = new Set(
     storedNames.filter((name, index) => storedNames.indexOf(name) !== index),
   );
-  // Secrets the person had before them: a value typed under one of these names replaces it.
+  // Secrets the person had before them: an edit of one of these names is meant for the secret.
   const secrets = new Set(
     [...stored, ...sent]
       .filter(
@@ -68,6 +68,7 @@ export function environmentChange(
       )
       .map((variable) => variable.name),
   );
+  const replacing = (name: string) => (secrets.has(name) ? { replaces: true as const } : {});
   const unchanged = ({ name, value, sensitive }: ProviderInstanceEnvironmentVariable) => {
     const same = (known: ProviderInstanceEnvironmentVariable) =>
       known.valueRedacted !== true && known.value === value && known.sensitive === sensitive;
@@ -78,14 +79,14 @@ export function environmentChange(
     );
   };
   const environment = [
-    ...[...removed].map((name) => ({ name, remove: true as const })),
+    ...[...removed].map((name) => ({ name, remove: true as const, ...replacing(name) })),
     ...published
       .filter((variable) => variable.valueRedacted !== true && !unchanged(variable))
       .map(({ name, value, sensitive }) => ({
         name,
         value,
         sensitive,
-        ...(secrets.has(name) ? { replaces: true as const } : {}),
+        ...replacing(name),
       })),
   ];
   const kept = published.flatMap(({ name, valueRedacted }) =>

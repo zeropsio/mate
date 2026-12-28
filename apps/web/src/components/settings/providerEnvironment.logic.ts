@@ -111,7 +111,13 @@ const sameVariable = (left: Variable, right: Omit<EnvironmentDraftRow, "id">) =>
   left.name === right.name &&
   left.value === right.value &&
   left.sensitive === right.sensitive &&
-  left.valueRedacted === right.valueRedacted;
+  (left.valueRedacted === true) === (right.valueRedacted === true);
+
+/** A variable as the settings give it back: a secret's value stays on the server. */
+const asStored = ({ name, value, sensitive, valueRedacted }: Variable): Variable => {
+  const secret = sensitive && (valueRedacted === true || value !== "");
+  return { name, value: secret ? "" : value, sensitive, ...(secret && { valueRedacted: true }) };
+};
 
 export const sameVariables = (
   left: ReadonlyArray<Variable>,
@@ -123,7 +129,8 @@ export const sameVariables = (
 /**
  * The rows once the stored variables moved from `previous` to `stored`. `sent` are those the
  * editor saved last. While a row is unfinished nothing it holds is saved yet, so every row the
- * person edited stays as typed and only the others follow the settings.
+ * person edited stays as typed and only the others follow the settings. A variable whose row they
+ * renamed or removed stays away, unless it changed meanwhile: then it has a row of its own again.
  */
 export function rowsAfterSettings(
   rows: ReadonlyArray<EnvironmentDraftRow>,
@@ -143,20 +150,24 @@ export function rowsAfterSettings(
     const match = unclaimed.findIndex((variable) => variable.name === row.name);
     return unclaimed.splice(match, match < 0 ? 0 : 1).map((variable) => rowOf(variable, row.id));
   });
-  const knownNames = new Set(known.map((variable) => variable.name));
-  return [...standing, ...storedRows(unclaimed.filter(({ name }) => !knownNames.has(name)))];
+  const arrived = unclaimed.filter(
+    (variable) => !known.some((before) => sameVariable(asStored(before), asStored(variable))),
+  );
+  return [...standing, ...storedRows(arrived)];
 }
 
 /**
  * The rows once `sent` was saved: a secret's value is stored now, so its row lets go of it. Kept,
- * it would be sent again with every later edit and undo what another person stored since.
+ * it would be sent again with every later edit and undo what another person stored since. One that
+ * has its own key line by now (`keyNames`) goes.
  */
 export const rowsAfterSave = (
   rows: ReadonlyArray<EnvironmentDraftRow>,
   sent: ReadonlyArray<Variable>,
+  keyNames: ReadonlyArray<string> = [],
 ): ReadonlyArray<EnvironmentDraftRow> =>
-  rows.map((row) =>
-    row.sensitive && row.value !== "" && sent.some((variable) => sameVariable(variable, row))
-      ? { ...row, value: "", valueRedacted: true }
-      : row,
-  );
+  rows.flatMap((row) => {
+    if (!sent.some((variable) => sameVariable(variable, row))) return [row];
+    const saved = rowOf(asStored(row), row.id);
+    return saved.valueRedacted === true && keyNames.includes(saved.name) ? [] : [saved];
+  });

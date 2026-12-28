@@ -103,8 +103,8 @@ it("SH-KEPT: A secret an edit says it kept is refused a new value or a removal, 
     }) as const;
   const settings = holding({ claude_work: work });
   for (const taken of [
-    { name: secret!.name, value: "", sensitive: true },
-    { name: secret!.name, remove: true as const },
+    { name: secret!.name, value: "", sensitive: true, replaces: true as const },
+    { name: secret!.name, remove: true as const, replaces: true as const },
   ]) {
     expect(refusal(settings, { providerInstance: change({ environment: [taken] }) })).toBe(
       "ANTHROPIC_API_KEY is already stored as a secret. Use another name.",
@@ -119,7 +119,7 @@ it("SH-KEPT: A secret an edit says it kept is refused a new value or a removal, 
 });
 
 // witness: packages/shared/src/serverSettingsEdits.ts | "remove" in entry || !entry.sensitive || entry.value !== "" || !unseen(entry) → "remove" in entry || true
-it("SH-UNSEEN: A new variable named like a secret stored meanwhile leaves it: refused from an editor that says what it kept, passed over from an older one, while a value said to replace it does; breaks: a key saved in another tab is deleted by naming a variable", () => {
+it("SH-UNSEEN: A new variable named like a secret stored meanwhile, or a removal of its blank row, leaves it: refused from an editor that says what it kept, passed over from an older one, while a value said to replace it does; breaks: a key saved in another tab is deleted by naming a variable", () => {
   const [secret, region] = work.environment!;
   const change = (
     value: Partial<NonNullable<ProviderInstanceEdit & { kind: "change" }>["change"]>,
@@ -133,6 +133,14 @@ it("SH-UNSEEN: A new variable named like a secret stored meanwhile leaves it: re
   expect(
     agents(settings, change({ environment: [blank, moved] }))[id("claude_work")]?.environment,
   ).toEqual([secret, moved]);
+  expect(
+    refusal(settings, {
+      providerInstance: change({
+        environment: [{ name: secret!.name, remove: true }],
+        environmentKept: [],
+      }),
+    }),
+  ).toBe("ANTHROPIC_API_KEY was stored as a secret meanwhile, so it was not removed.");
   const typed = { ...blank, value: "new" };
   expect(
     agents(settings, change({ environment: [{ ...typed, replaces: true }], environmentKept: [] }))[

@@ -825,6 +825,9 @@ export type ServerSettingsUpdate = ServerSettingsPatch & Pick<ServerSettings, "w
 
 const removed = Schema.Literal(true);
 
+/** The person saw this name's stored secret, and typed over it or removed it. */
+const replacesSecret = Schema.optionalKey(Schema.Literal(true));
+
 /** What a person changes on one coding agent. A field, variable, key or model not named stays. */
 export const ProviderInstanceChange = Schema.Struct({
   displayName: Schema.optionalKey(Schema.NullOr(TrimmedNonEmptyString)),
@@ -833,21 +836,24 @@ export const ProviderInstanceChange = Schema.Struct({
   environment: Schema.optionalKey(
     Schema.Array(
       Schema.Union([
-        Schema.Struct({ name: ProviderInstanceEnvironmentVariableName, remove: removed }),
+        Schema.Struct({
+          name: ProviderInstanceEnvironmentVariableName,
+          remove: removed,
+          replaces: replacesSecret,
+        }),
         Schema.Struct({
           name: ProviderInstanceEnvironmentVariableName,
           value: Schema.String,
           sensitive: Schema.Boolean,
-          /** The person saw this name's stored secret and typed over it. */
-          replaces: Schema.optionalKey(Schema.Literal(true)),
+          replaces: replacesSecret,
         }),
       ]),
     ),
   ),
   /**
    * Stored secrets the person saw hidden and left alone: each stays its name's only variable. With
-   * it, a value for any other stored secret is refused unless it `replaces` it. It stands beside
-   * `environment` because a Mate that does not know it must ignore it.
+   * it, a value or a removal of any other stored secret is refused unless it `replaces` it. It
+   * stands beside `environment` because a Mate that does not know it must ignore it.
    */
   environmentKept: Schema.optionalKey(Schema.Array(ProviderInstanceEnvironmentVariableName)),
   /** Keys of the driver's own settings; `null` returns one to its default. */
