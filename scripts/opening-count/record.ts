@@ -11,6 +11,7 @@
  */
 import * as NodePath from "node:path";
 import * as NodeTimersPromises from "node:timers/promises";
+import * as NodeZlib from "node:zlib";
 import { DevTools, distFile, type PageEvent } from "../kit-render.ts";
 import { publicForm, sourceWords } from "./public-form.ts";
 import { type Question, type Recording, sameQuestion, writeRecording } from "./recording.ts";
@@ -32,6 +33,11 @@ const parsed = (text: string | undefined): unknown => {
     return undefined;
   }
 };
+/** What a socket said: HQ sends a long answer packed (gzip), which Chrome shows in base64. */
+const wordsOf = (frame: { readonly opcode: number; readonly payloadData: string }) =>
+  frame.opcode === 2
+    ? NodeZlib.gunzipSync(Buffer.from(frame.payloadData, "base64")).toString()
+    : frame.payloadData;
 const partyOf = (host: string) =>
   host === hq ? "hq" : host === zerops ? "zerops" : host.endsWith(".zerops.app") ? "mate" : null;
 
@@ -100,11 +106,11 @@ export async function gather({ send, observe }: RecordedPage) {
       const to = partyOf(new URL(p.url).host);
       if (to !== null) sockets.set(p.requestId, to);
     } else if (event.method === "Network.webSocketFrameSent") {
-      const frame = parsed(p.response.payloadData) as Json | undefined;
+      const frame = parsed(wordsOf(p.response)) as Json | undefined;
       if (sockets.get(p.requestId) === "mate" && frame?.["_tag"] === "Request")
         calls.set(`${p.requestId} ${String(frame["id"])}`, String(frame["tag"]));
     } else if (event.method === "Network.webSocketFrameReceived") {
-      const frame = parsed(p.response.payloadData) as Json | undefined;
+      const frame = parsed(wordsOf(p.response)) as Json | undefined;
       if (frame === undefined) return;
       const to = sockets.get(p.requestId);
       if (to === "hq" && /^scope-(?:reset|ready)$/u.test(String(frame["type"]))) {
