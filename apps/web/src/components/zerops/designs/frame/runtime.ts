@@ -2369,6 +2369,14 @@ function frameRuntime(
       heldTake = { html, caret, seq, ...(anchor === undefined ? {} : { anchor }) };
       return;
     }
+    // Laid with her caret as it was said, which no longer is where it stands (a press or a key
+    // whose selectionchange has not been said yet, or a take held while she composed): refused,
+    // and where it stands now is said, so the canvas lays it again from there.
+    const now = placesNow();
+    if (now.caret !== saidAt.caret || now.anchor !== saidAt.anchor) {
+      sayTyped(null);
+      return;
+    }
     const element = editing.element;
     const own = new Map<string, Element>();
     for (const one of Array.from(element.querySelectorAll("*"))) {

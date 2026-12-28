@@ -391,13 +391,14 @@ function Field({ editing }: { readonly editing: EditingText }) {
       said.current.caret,
       said.current.anchor ?? null,
     );
-    if (taken === null) return;
+    // Her caret unknown (the frame has said none yet): laid once it says one.
+    if (taken === null || taken.caret === null) return;
     const frameOf = new Map([...(names.current ?? [])].map(([frame, field]) => [field, frame]));
     pending.current = { seq: said.current.seq, laid: taken.laid };
     port.post({
       kind: "text-take",
       html: takeHtml(taken.fieldRuns, (field) => frameOf.get(field)),
-      caret: taken.caret ?? lettersOf(taken.fieldRuns).length,
+      caret: taken.caret,
       ...(taken.anchor === null ? {} : { anchor: taken.anchor }),
       seq: said.current.seq,
     });
