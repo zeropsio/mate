@@ -2198,6 +2198,17 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
       ),
       Effect.forkScoped,
     );
+  // A conversation's write put down from its copy is told as the folder holds it now, under its
+  // lock, as a canvas's own write is: a slow disk's watch would tell it seconds late.
+  if (project !== undefined)
+    yield* project.designs.putDown.pipe(
+      Stream.runForEach((name) => {
+        const folder = path.join(root, project.home, DESIGNS_FOLDER, name);
+        const open = watched.get(folder);
+        return open === undefined ? Effect.void : lockOf(folder).withPermits(1)(open.told);
+      }),
+      Effect.forkScoped,
+    );
   if (project !== undefined)
     yield* project.designs.madeAgain.pipe(
       Stream.runForEach(

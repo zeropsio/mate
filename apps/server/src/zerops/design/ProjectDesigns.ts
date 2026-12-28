@@ -653,6 +653,11 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
     readonly name: string;
     readonly files: ReadonlySet<string>;
   }>();
+  /**
+   * Designs whose folder a conversation's write in its copy was put down in: their canvases read the
+   * folder at once, never waiting on its watch, which a slow disk tells seconds late.
+   */
+  const putDowns = yield* PubSub.unbounded<string>();
 
   /** What the project's other Mates are called, as their saves say. */
   const matesCalled = new Map<string, string>();
@@ -4614,6 +4619,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
             ),
         );
         if (put !== null) yield* tellLost(name, put.record, put.put);
+        if (put !== null && copy !== undefined) yield* PubSub.publish(putDowns, name);
       }
       // Taken as this Mate's own either way; told live only where HQ carries it.
       if (!live || !isLiveName(name)) return;
@@ -5478,6 +5484,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
     ),
     /** Pages that stand as they were with other elements: no write of the folder tells them. */
     madeAgain: Stream.fromPubSub(madeAgain),
+    putDown: Stream.fromPubSub(putDowns),
     /**
      * Done once this Mate holds a record of the design, from disk or from its first settle here:
      * from then on every event of it carries this Mate's place in the order and each page's ids.
