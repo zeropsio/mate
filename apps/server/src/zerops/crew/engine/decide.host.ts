@@ -364,7 +364,7 @@ export const recovered = (b: Builder): void => {
   for (const host of frozenHosts(b.state)) {
     readDeploy(b, host);
   }
-  // A copy given back while the Mate was down told no crew: each one waiting asks again.
+  // A copy given back while the Mate was down told no crew: each writer without the one it asked for asks again.
   askAgainForCopies(b);
   // A copy kept for its work is given back again once swept, should nothing need it now.
   for (const member of membersInOrder(b.state)) {

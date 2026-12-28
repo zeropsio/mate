@@ -7,6 +7,7 @@
  */
 import { MAIN_BRANCH } from "../../ZeropsRepositorySource.ts";
 import {
+  copyDenied,
   copyWaits,
   hostFrozen,
   isAtWork,
@@ -148,12 +149,12 @@ export const copiesForRun = (b: Builder): void => {
 };
 
 /**
- * Each pool writer that waits for a free copy asks for it again while its crew needs it: a copy
- * may have been given back (`RoomMade`), or the Mate restarted. A refusal leaves it waiting.
+ * Each pool writer whose last ask got no copy asks again while its crew needs it: a copy may have
+ * been given back (`RoomMade`), or the Mate restarted. A refusal leaves it as it stood.
  */
 export const askAgainForCopies = (b: Builder): void => {
   for (const member of membersInOrder(b.state)) {
-    if (copyWaits(member) && copyNeeded(b.state, member)) acquireCopy(b, member);
+    if (copyDenied(member) && copyNeeded(b.state, member)) acquireCopy(b, member);
   }
 };
 

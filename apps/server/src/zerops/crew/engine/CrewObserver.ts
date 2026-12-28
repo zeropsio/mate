@@ -20,7 +20,7 @@
  *   `ProcessesMoved`, and once when the observer subscribes, for what came before: the crew
  *   reads the frozen host's redeploy then, never on a timer.
  * - **A copy that may be free** in a pool (`ZeropsCli.roomMayBeMade`, which every crew of the Mate
- *   hears) is told as `RoomMade` while a writer of the crew waits for one, never on a timer.
+ *   hears) is told as `RoomMade` while a writer of the crew has none it asked for, never on a timer.
  *
  * @module crew/engine/CrewObserver
  */
@@ -36,7 +36,7 @@ import type { EventsUnreadable } from "../../../engine/MateEngine.ts";
 import type { CrewInput } from "./command.ts";
 import { crewReads } from "./decide.observed.ts";
 import {
-  copyWaits,
+  copyDenied,
   frozenHosts,
   membersInOrder,
   type CrewState,
@@ -232,12 +232,12 @@ export const observeCrew = (inputs: CrewObserverInputs): Effect.Effect<void, nev
       Stream.runForEach(() => moved),
       Effect.forkScoped,
     );
-    // A crew's boot asks again for each copy it waits for (`Recovered`): only later room is told.
+    // A crew's boot asks again for each copy it did not get (`Recovered`): only later room is told.
     let rooms = 0;
     yield* inputs.room.pipe(
       Stream.runForEach(() =>
         Effect.gen(function* () {
-          if (!membersInOrder(yield* inputs.crewState).some(copyWaits)) return;
+          if (!membersInOrder(yield* inputs.crewState).some(copyDenied)) return;
           const now = yield* Clock.currentTimeMillis;
           yield* inputs
             .tell({ _tag: "RoomMade" }, `room:${(rooms += 1)}:${now}`)

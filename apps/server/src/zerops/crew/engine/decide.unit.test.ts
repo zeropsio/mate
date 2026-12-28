@@ -4551,7 +4551,7 @@ it("CD-COPYIDLE: A pool builder holds a copy only while its crew works: Apply as
   ]);
 });
 
-// witness: apps/server/src/zerops/crew/engine/decide.copies.ts |     if (copyWaits(member) && copyNeeded(b.state, member)) acquireCopy(b, member); →     if (copyWaits(member) && !copyNeeded(b.state, member)) acquireCopy(b, member);
+// witness: apps/server/src/zerops/crew/engine/decide.copies.ts |     if (copyDenied(member) && copyNeeded(b.state, member)) acquireCopy(b, member); →     if (copyDenied(member) && !copyNeeded(b.state, member)) acquireCopy(b, member);
 it("CD-COPYROOM: A pool builder whose pool has no free copy waits for one: its run begins, its piece stays queued with no row for the person, and once a copy may be free it asks again and the piece starts on the copy it gets; breaks: every piece of a full pool says in red that it couldn't start, and nothing goes on after a copy is given back", () => {
   const w = new CrewWorld().apply(home(comingWriter("backend")));
   const acquires = () => w.effects.filter((effect) => effect.kind === "crew.copy.acquire").length;
@@ -4574,6 +4574,27 @@ it("CD-COPYROOM: A pool builder whose pool has no free copy waits for one: its r
   w.settle("crew.lane.create", "backend", { _tag: "ready" });
   w.start("backend");
   expect([copyOf(w, "backend")[1], w.turns("backend")]).toEqual(["ready", ["task"]]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/state.ts | (member.lane?.state === "waiting" || member.lane?.state === "failed"); → member.lane?.state === "waiting";
+it("CD-COPYAGAIN: Every pool builder refused a copy, for whatever reason, asks again by itself as the Mate restarts and as a copy may be free, while its crew works; breaks: room is made for two builders, and the crew stands still until its owner finds a press for each of them", () => {
+  const refused = { _tag: "failed", detail: "No free container." } as const;
+  for (const again of [
+    { _tag: "Recovered", bootId: BootId.make("boot-2") },
+    { _tag: "RoomMade" },
+  ] as const) {
+    const w = new CrewWorld().apply(home(comingWriter("backend"), comingWriter("frontend")));
+    w.press({ _tag: "start", ...OPTIONS });
+    w.settle("crew.copy.acquire", "backend", refused);
+    w.settle("crew.copy.acquire", "frontend", refused);
+    w.tell(again);
+    expect(
+      w.effects.filter(({ kind }) => kind === "crew.copy.acquire").map(({ payload }) => payload),
+    ).toEqual([
+      { kind: "crew.copy.acquire", handle: "backend", pool: "apppool" },
+      { kind: "crew.copy.acquire", handle: "frontend", pool: "apppool" },
+    ]);
+  }
 });
 
 // witness: apps/server/src/zerops/crew/engine/evolve.ts | pool: member.pool ?? null, → pool: member.pool,

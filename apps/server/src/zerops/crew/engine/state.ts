@@ -1634,6 +1634,15 @@ export const mateConversations = (state: CrewState): ReadonlyArray<ConversationI
 export const copyWaits = (member: Pick<MemberRecord, "lane">): boolean =>
   member.lane?.state === "waiting";
 
+/**
+ * A pool writer whose last ask for a copy got none: its pool was full, or the ask was refused or
+ * failed. It asks again by itself once a copy may be free, and as the Mate restarts.
+ */
+export const copyDenied = (member: Pick<MemberRecord, "lane" | "pool" | "host">): boolean =>
+  member.pool !== null &&
+  member.host === null &&
+  (member.lane?.state === "waiting" || member.lane?.state === "failed");
+
 /** The hosts a redeploy holds frozen. */
 export const frozenHosts = (state: CrewState): ReadonlyArray<string> =>
   Object.keys(state.hosts).filter((host) => hostFrozen(state, host));
