@@ -75,6 +75,8 @@ export const HqDeployOutcome = Schema.Struct({
   appVersionId: Schema.optionalKey(Schema.NullOr(Schema.String)),
   verifiedVersionId: Schema.optionalKey(Schema.NullOr(Schema.String)),
   steps: Schema.optionalKey(Schema.Array(Schema.Unknown)),
+  /** A delta's: the services it creates, by hostname, once HQ's navigation names them. */
+  services: Schema.optionalKey(Schema.Array(Schema.String)),
 });
 export type HqDeployOutcome = typeof HqDeployOutcome.Type;
 

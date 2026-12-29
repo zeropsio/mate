@@ -865,46 +865,40 @@ export function PlantReleaseCard({
 }
 const CARD_LOOK = { kind: "card", onAll: noop } as const;
 
-/** Immediate deploy answers, before the same jobs arrive in HQ's stream. */
-const DEPLOY_ANSWER: HqDeployAnswer = {
+/** A roll back's deploys as HQ's navigation brings them: all of the one Production, none measured yet. */
+const PRODUCTION_JOB = {
+  environment: "xyz-production",
+  kind: "deploy",
+  service: "app",
+  sha: "96e2309".padEnd(40, "0"),
+  job: "2",
+  state: "queued",
+  processId: null,
+  behind: null,
+  reason: null,
+  sourceArchiveBytes: null,
+} as const;
+const QUEUED_ANSWER: HqDeployAnswer = {
   jobs: [
     {
-      environment: "xyz-production",
-      kind: "deploy",
-      service: "app",
-      sha: "96e2309".padEnd(40, "0"),
+      ...PRODUCTION_JOB,
+      kind: "delta",
+      service: null,
+      services: ["worker"],
       job: "1",
       state: "building",
       processId: "process-1",
-      behind: null,
-      reason: null,
     },
-  ],
-  note: null,
-};
-const QUEUED_ANSWER: HqDeployAnswer = {
-  jobs: [
-    ...DEPLOY_ANSWER.jobs,
+    PRODUCTION_JOB,
     {
-      ...DEPLOY_ANSWER.jobs[0]!,
+      ...PRODUCTION_JOB,
       service: "api",
-      job: "2",
-      state: "queued",
-      processId: null,
-      behind: "1",
+      job: "3",
       reason:
         "Zerops is still changing a service of the production; the release goes on once it settles.",
     },
-    {
-      ...DEPLOY_ANSWER.jobs[0]!,
-      environment: "xyz-stage",
-      job: "3",
-      state: "skipped",
-      processId: null,
-      reason: "This tier has no deploy key.",
-    },
   ],
-  note: "The preview tier could not be read.",
+  note: null,
 };
 
 /** A release's sheet in one of its states: what `Release` is handed. */

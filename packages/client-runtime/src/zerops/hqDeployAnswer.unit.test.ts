@@ -110,6 +110,51 @@ const released: HqJob = {
   endedAt: null,
 } as unknown as HqJob;
 
+// witness: packages/client-runtime/src/zerops/hq/deployAnswer.ts | ? listWords(outcome.services ?? []) || "New services" → ? "New services"
+it("ZV-ANSWERSUBJECT: A creation is called by the services it adds, as HQ's navigation names them, and a deploy says its source's size only once HQ measured it; breaks: a roll back repeats under every service that a size is not known", () => {
+  const deploy = { ...released, state: "queued" } as const;
+  const creation = { ...deploy, id: "8", kind: "delta", service: null, sha: null } as const;
+  const said = (now: HqDeployAnswer) => {
+    const { text, sourceArchive } = deployAnswerSaid(now).environments[0]!.jobs[0]!;
+    return `${text} | ${sourceArchive ?? "no size"}`;
+  };
+  const followed = (job: HqJob) =>
+    said(
+      followHandedOver(
+        HANDED,
+        { cause: "release", ref: "v1" },
+        [{ name: "xyz-production", jobs: [job] }],
+        undefined,
+      ),
+    );
+  const streamed = deployAnswerFollowing(
+    { jobs: [{ ...answer.jobs[0]!, kind: "delta", service: null, sha: null }], note: null },
+    new Map([["7", { ...creation, services: ["worker"] }]]),
+  );
+  const table = [
+    ["creation, one service", followed({ ...creation, state: "building", services: ["worker"] })],
+    ["creation, three", followed({ ...creation, services: ["worker", "db", "cache"] })],
+    ["creation, unnamed", followed({ ...creation, state: "building" })],
+    ["creation, named by the stream", said(streamed)],
+    ["deploy, size never read", followed(deploy)],
+    ["deploy, not measured", followed({ ...deploy, sourceArchiveBytes: null })],
+    ["deploy, skipped", followed({ ...deploy, state: "skipped", sourceArchiveBytes: null })],
+    ["deploy, measured", followed({ ...deploy, sourceArchiveBytes: 2_000_000 })],
+  ];
+  expect(table.map((row) => row.join(" | ")).join("\n")).toBe(
+    [
+      "creation, one service | worker being added | no size",
+      "creation, three | worker, db and cache queued | no size",
+      "creation, unnamed | New services being added | no size",
+      "creation, named by the stream | worker queued | no size",
+      "deploy, size never read | api aaaaaaa queued | no size",
+      "deploy, not measured | api aaaaaaa queued | no size",
+      "deploy, skipped | api aaaaaaa skipped | no size",
+      "deploy, measured | api aaaaaaa queued | Source archive: 1.91 MiB",
+    ].join("\n"),
+  );
+});
+
 // witness: packages/client-runtime/src/zerops/hq/deployHandover.logic.ts | if (jobs.length > 0) return { jobs, note: listed?.note ?? null }; → if (jobs.length > 0) return { jobs, note: null };
 it("ZV-HANDEDOVER: A handed-over answer says its rollout's jobs beside HQ's note of what it left out, and while it waits HQ's reason for the wait; breaks: a release that left a service out says so only until its first deploy shows", () => {
   const said = (jobs: ReadonlyArray<HqJob>, planned?: boolean, note: string | null = null) => {

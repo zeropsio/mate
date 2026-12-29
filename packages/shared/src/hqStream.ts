@@ -803,7 +803,7 @@ export const HqNavigationJob = Schema.Struct({
   endedAt: Schema.NullOr(Schema.String),
   supersededBy: Schema.NullOr(Schema.String),
   /** A delta's: the services it creates, by hostname. Absent for a deploy. */
-  services: Schema.optionalKey(Schema.Array(Schema.String)),
+  services: HqDeployOutcome.fields.services,
   /** A delta's: the services its recipe declares and nobody can build, left out of it. */
   unbuildable: added(Schema.Array(HqUnbuildable)),
   /** A delta's: the recipe's commit it read. */

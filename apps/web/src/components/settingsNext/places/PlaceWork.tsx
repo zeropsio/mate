@@ -972,12 +972,7 @@ function usePlaceWork({
             <HqProblems problems={findings} />
           </div>
         )}
-        {otherDeploys === undefined ? null : (
-          <ZeropsDeployAnswer
-            answer={otherDeploys}
-            showEnvironment={otherDeploys.jobs.some(({ environment }) => environment !== stop.name)}
-          />
-        )}
+        {otherDeploys === undefined ? null : <ZeropsDeployAnswer answer={otherDeploys} />}
       </>
     );
 

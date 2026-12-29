@@ -7,6 +7,7 @@
  * @module hq/deployAnswer
  */
 import type { HqDeployAnswer, HqDeployOutcome } from "@t3tools/shared/hqDeploys";
+import { listWords } from "@t3tools/shared/listWords";
 
 import { formatStorageBytes } from "../gitBrowse/home.ts";
 import { shortCommit } from "../release.ts";
@@ -15,7 +16,7 @@ import { deployLogTarget, type DeployLogTarget } from "./deployLog.ts";
 
 type DeployObservation = Pick<
   HqDeployOutcome,
-  "evidence" | "appVersionId" | "verifiedVersionId" | "steps" | "sourceArchiveBytes"
+  "evidence" | "appVersionId" | "verifiedVersionId" | "steps" | "sourceArchiveBytes" | "services"
 >;
 
 /** The operation's next actor/action, shared by the answer and its durable service row. */
@@ -33,14 +34,9 @@ export function deployFollowText(
   return `It isn't known how this deploy ended. ${next}`;
 }
 
-/** Only HQ's measurement of this job supplies its compressed source size. */
-export const sourceArchiveLabel = (bytes: number | null | undefined): string =>
-  bytes == null
-    ? "Source archive size is not available yet."
-    : `Source archive: ${formatStorageBytes(bytes)}`;
-
 /** One job of the answer, said. */
-export interface DeployAnswerJob extends DeployObservation {
+export interface DeployAnswerJob extends Omit<DeployObservation, "services"> {
+  /** Its compressed source's size, only once HQ measured it: many a job ends without. */
   readonly sourceArchive?: string | undefined;
   readonly jobId: string | null;
   readonly deployLog: DeployLogTarget | undefined;
@@ -68,10 +64,10 @@ interface DeployAnswerSaid {
   readonly note: string | undefined;
 }
 
-/** What a job deploys, as its line names it: a service at its commit, or the recipe's delta. */
+/** What a job deploys, as its line names it: a service at its commit, or the services it creates. */
 const subjectOf = (outcome: HqDeployOutcome) =>
   outcome.kind === "delta"
-    ? "The recipe's services"
+    ? listWords(outcome.services ?? []) || "New services"
     : `${outcome.service ?? "A service"}${outcome.sha === null ? "" : ` ${shortCommit(outcome.sha)}`}`;
 
 /** The states a job no longer holds the next one back in. */
@@ -124,9 +120,9 @@ const jobText = (
 
 function deployJobSaid(outcome: HqDeployOutcome, answer: HqDeployAnswer): DeployAnswerJob {
   return {
-    ...(outcome.kind === "deploy"
-      ? { sourceArchive: sourceArchiveLabel(outcome.sourceArchiveBytes) }
-      : {}),
+    ...(outcome.sourceArchiveBytes == null
+      ? {}
+      : { sourceArchive: `Source archive: ${formatStorageBytes(outcome.sourceArchiveBytes)}` }),
     jobId: outcome.job,
     ...(outcome.evidence === undefined ? {} : { evidence: outcome.evidence }),
     ...(outcome.appVersionId === undefined ? {} : { appVersionId: outcome.appVersionId }),
@@ -226,6 +222,7 @@ export function deployAnswerFollowing(
             ...(job.sourceArchiveBytes === undefined
               ? {}
               : { sourceArchiveBytes: job.sourceArchiveBytes }),
+            ...(job.services === undefined ? {} : { services: job.services }),
           };
     }),
   };

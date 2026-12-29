@@ -44,6 +44,7 @@ const outcomeOf = (environment: string, job: HqJob): HqDeployOutcome => ({
   ...(job.verifiedVersionId === undefined ? {} : { verifiedVersionId: job.verifiedVersionId }),
   ...(job.steps === undefined ? {} : { steps: job.steps }),
   ...(job.sourceArchiveBytes === undefined ? {} : { sourceArchiveBytes: job.sourceArchiveBytes }),
+  ...(job.services === undefined ? {} : { services: job.services }),
 });
 
 /** The answer's own rollout as the application's `rollouts` list it; `undefined` while they do not. */

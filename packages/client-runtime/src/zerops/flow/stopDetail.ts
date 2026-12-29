@@ -29,7 +29,7 @@ import {
   type GroupRowTone,
 } from "../groupRows.ts";
 import { type HqJob, jobFailed, jobInFlight } from "../hq/environments.ts";
-import { deployFollowText, sourceArchiveLabel } from "../hq/deployAnswer.ts";
+import { deployFollowText } from "../hq/deployAnswer.ts";
 import { deployLogTarget, type DeployLogTarget } from "../hq/deployLog.ts";
 import type { Shown } from "../knowledge/known.ts";
 import type { TierStop } from "@t3tools/shared/hqRelease";
@@ -483,7 +483,6 @@ export interface StopServiceRow {
     | undefined;
   /** Its newest job, while it says what its row does not (`jobOf`). */
   readonly job: StopServiceJob | undefined;
-  readonly sourceArchive?: string | undefined;
   /** Its newest deploy's durable platform handles, including once it went live. */
   readonly deployLog?: DeployLogTarget | undefined;
   /** What it runs, where that is not what HQ last made it run (`driftOf`). */
@@ -825,9 +824,6 @@ export function serviceRows(input: {
       // The release's refusal stays the service's failed deploy: what `stopFailedDeploys` names.
       failed: failedDeployOf(recorded.deploy?.latest),
       job: jobOf(state.deploy?.latest, input.age, state.left),
-      ...(state.deploy?.latest.kind === "deploy"
-        ? { sourceArchive: sourceArchiveLabel(state.deploy.latest.sourceArchiveBytes) }
-        : {}),
       ...(state.deploy === undefined ? {} : { deployLog: deployLogTarget(state.deploy.latest) }),
       drift: driftOf(recorded),
     };

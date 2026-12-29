@@ -27,8 +27,8 @@ export function ZeropsDeployAnswer(props: {
         };
       }
     | undefined;
+  /** Of one environment, the surface's own, which names it. */
   readonly answer?: HqDeployAnswer | undefined;
-  readonly showEnvironment?: boolean | undefined;
   readonly rows?: ReadonlyArray<DeployWhereRow> | undefined;
 }) {
   if (props.git !== undefined)
@@ -38,10 +38,8 @@ export function ZeropsDeployAnswer(props: {
 function PlatformDeployAnswer({
   answer: asked,
   rows,
-  showEnvironment,
 }: {
   readonly answer?: HqDeployAnswer | undefined;
-  readonly showEnvironment?: boolean | undefined;
   readonly rows?: ReadonlyArray<DeployWhereRow> | undefined;
 }) {
   const { answer, logs } = useDeployAnswerFollowing(asked);
@@ -62,10 +60,7 @@ function PlatformDeployAnswer({
               const log = job.jobId === null ? undefined : logs.get(job.jobId);
               return (
                 <Fragment key={`${environment} ${String(index)}`}>
-                  <b>
-                    {(showEnvironment ?? environments.length > 1) ? `${environment} · ` : ""}
-                    {job.service}
-                  </b>
+                  <b>{job.service}</b>
                   <span data-zerops-job-state={job.state}>
                     <span>{job.standing}</span>
                     {job.sourceArchive === undefined ? null : (
@@ -111,13 +106,7 @@ function PlatformDeployAnswer({
               data-zerops-job-state={job.state}
               key={`${environment} ${String(index)}`}
             >
-              {(showEnvironment ?? environments.length > 1) ? `${environment} · ` : ""}
               {job.text}
-              {job.sourceArchive === undefined ? null : (
-                <Text className="block" variant="note">
-                  {job.sourceArchive}
-                </Text>
-              )}
             </p>
           )),
       )}
