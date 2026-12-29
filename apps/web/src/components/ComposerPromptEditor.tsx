@@ -2817,7 +2817,9 @@ function ComposerPromptEditorInner({
                     // The wrapper owns the appearance preference; keep everything else here.
                     // The scroll box clips at its edge: it reaches 4 px left of the words, so a
                     // picture at the start of a line keeps its ring and rounded corners whole.
-                    "-ms-1 block max-h-50 max-sm:max-h-66 min-h-17.5 overflow-y-auto whitespace-pre-wrap wrap-break-word bg-transparent ps-1 leading-relaxed text-foreground focus:outline-none",
+                    // A phone on its side leaves about 120 px over its keys: the box gives up its
+                    // empty lines there (6rem is what stands around the words), never the line written.
+                    "-ms-1 block max-h-[clamp(1.75rem,calc(var(--app-height)-6rem),12.5rem)] max-sm:max-h-[clamp(1.75rem,calc(var(--app-height)-6rem),16.5rem)] min-h-[clamp(1.75rem,calc(var(--app-height)-6rem),4.375rem)] overflow-y-auto whitespace-pre-wrap wrap-break-word bg-transparent ps-1 leading-relaxed text-foreground focus:outline-none",
                     COMPOSER_ATTACHMENT_RUNS_CLASS_NAME,
                     // In the composer: room for the full-screen toggle in its corner, and its
                     // measured full-screen height (`--composer-full-height`), eased both ways.

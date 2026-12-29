@@ -321,6 +321,7 @@ export function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "me
   const held = row.receipt === "held";
   // Queued behind the run, its line under the bubble says so and takes it back.
   const queued = row.receipt === "queued";
+  const withdrawsHere = withdrawHeld !== null && !held && !queued;
 
   return (
     <>
@@ -442,11 +443,15 @@ export function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "me
               </TooltipPopup>
             </Tooltip>
             <div className="flex shrink-0 items-center">
+              {/* A phone has room for the time and one press beside the bubble: Don't send, while
+                  the message can still be taken back, then copy in its place. */}
               {displayedUserMessage.copyText && (
-                <MessageCopyButton text={displayedUserMessage.copyText} />
+                <span className={cn("contents", withdrawsHere && "max-sm:hidden")}>
+                  <MessageCopyButton text={displayedUserMessage.copyText} />
+                </span>
               )}
               {/* Held, Don't send stands in the line under the message. */}
-              {withdrawHeld !== null && !held && !queued ? (
+              {withdrawsHere ? (
                 <Tooltip>
                   <TooltipTrigger
                     render={
