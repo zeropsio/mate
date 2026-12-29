@@ -14,6 +14,7 @@ import { historyScope, runningScope } from "../families/process.ts";
 import { projectVariablesFamily, projectVariablesScope } from "../families/projectVariables.ts";
 import { projectsServicesScope } from "../families/service.ts";
 import { serviceVariableFamily, serviceVariablesScope } from "../families/serviceVariables.ts";
+import type { ServiceStatus } from "../../zerops/platformStatus.ts";
 import { emptyAccount, type AccountState, type ScopeKey } from "../model.ts";
 import { reduceAccount, type AccountInput, type Row } from "../reducer.ts";
 import { readsOfState } from "../store.ts";
@@ -541,6 +542,35 @@ it("PJ-HOLDERSRESTART: A save to a Shared value one app's deploy config referenc
     notRunning: [],
     deploying: [],
   });
+});
+
+// witness: packages/client-runtime/src/data/projections/vault.ts | ["running", "changing"].includes(serviceStands(service.status)) → serviceStands(service.status) === "running"
+it("PJ-VAULTCHANGING: A save restarts a reader that is just restarting, whose containers may have started before it; breaks: the app keeps the old value while the save says it is done", () => {
+  const plan = (status: ServiceStatus) => {
+    const view = viewOf(
+      liveZerops({
+        running: [],
+        projects: [{ id: PROJECT }],
+        services: SERVICES.map((each) => (each.id === "s-app" ? { ...each, status } : each)),
+      }),
+      membershipInputs("ADMIN"),
+      sharedAnswer,
+      servicesAnswer,
+    );
+    const { id, key } = valueOf(view, "shared", "LOG_LEVEL");
+    const { restart, notRunning } = vaultRestarts(view, [
+      {
+        scope: { kind: "shared" },
+        write: { kind: "update", id, key, value: "debug", sensitive: false, from: null },
+      },
+    ]);
+    return {
+      restart: restart.map((each) => each.hostname),
+      notRunning: notRunning.map((each) => each.hostname),
+    };
+  };
+  expect(plan("RESTARTING")).toEqual({ restart: ["appdev", "appstage"], notRunning: [] });
+  expect(plan("STOPPED")).toEqual({ restart: ["appstage"], notRunning: ["appdev"] });
 });
 
 // witness: packages/client-runtime/src/data/projections/vault.ts | deployments.service(ref.serviceId).kind → deployments.project.kind

@@ -79,8 +79,9 @@ export interface VaultScope {
    */
   readonly startedAt: string | null;
   /**
-   * A runtime service that runs now (its status active or running): a changed value reaches it
-   * only through a restart. False for one that runs nothing (stopped, waiting for its first
+   * A runtime service that runs now, or comes back by itself (it is restarting, reloading or being
+   * upgraded, and may have read its values already): a changed value reaches it only through a
+   * restart. False for one that runs nothing (stopped, waiting for its first
    * deploy, failed), which reads the value when it next starts, and for Shared and managed ones.
    */
   readonly running: boolean;

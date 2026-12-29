@@ -442,7 +442,8 @@ export const vault: Projection<VaultKey, VaultView> = {
           refs: refsOf(world, ref, key),
         })),
         startedAt: ref.kind === "runtime" ? (startedAt.get(ref.serviceId) ?? null) : null,
-        running: ref.kind === "runtime" && serviceStands(service.status) === "running",
+        running:
+          ref.kind === "runtime" && ["running", "changing"].includes(serviceStands(service.status)),
         deploying: ref.kind === "runtime" && deployments.service(ref.serviceId).kind === "running",
       };
     };
