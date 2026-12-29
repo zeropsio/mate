@@ -170,6 +170,8 @@ function frameRuntime(
     "html[data-mate-frames] :is(section,header,footer,main,article,aside,nav,form)[data-name]:empty::before{content:attr(data-name);position:absolute;inset:0;pointer-events:none;padding:24px 32px;font:500 24px/32px ui-sans-serif,system-ui,sans-serif;color:color-mix(in srgb,currentColor 40%,transparent);background:color-mix(in srgb,currentColor 5%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,currentColor 8%,transparent);border-radius:inherit}" +
     "html[data-mate-frames] :is(section,header,footer,main,article,aside,nav,form)[data-name]:empty:nth-child(even)::before{background:color-mix(in srgb,currentColor 10%,transparent)}" +
     "[data-mate-editing]{outline:none!important;cursor:text}" +
+    // What she chose in a text open for writing, while the keys are beside it (`markChosen`).
+    "::highlight(mate-chosen){background-color:Highlight;color:HighlightText}" +
     // The browser breaks long words of what is written in (`overflow-wrap: break-word` for every
     // contenteditable): words typed stand as they will stand after, by the page's own rule.
     ":where([data-mate-editing],[data-mate-editing] *){overflow-wrap:inherit}" +
@@ -2461,6 +2463,21 @@ function frameRuntime(
   let typedSeq = 0;
   /** Her last change here was a look the canvas laid: ⌘Z takes it back there, until she types. */
   let lookLast = false;
+  /**
+   * What she chose stays marked while her words have not the keys (a frame without the focus
+   * draws no selection): one highlight of the page's own, gone once they have them again.
+   */
+  const markChosen = () => {
+    if (typeof Highlight === "undefined") return;
+    const selection = window.getSelection();
+    const range = selection && selection.rangeCount > 0 ? selection.getRangeAt(0) : null;
+    if (!editing || !range || range.collapsed) return void CSS.highlights.delete("mate-chosen");
+    if (!editing.element.contains(range.commonAncestorContainer)) return;
+    CSS.highlights.set("mate-chosen", new Highlight(range.cloneRange()));
+  };
+  const unmarkChosen = () => {
+    if (typeof Highlight !== "undefined") CSS.highlights.delete("mate-chosen");
+  };
   /** Where its caret and the other end of what is chosen were said last, in letters. */
   let saidAt: { caret?: number; anchor?: number } = {};
   /** Letters she is composing (an input method, a dead key): a take waits for their end. */
@@ -2576,6 +2593,8 @@ function frameRuntime(
     element.replaceChildren(...rebuilt(template.content));
     if (whole) window.getSelection()?.selectAllChildren(element);
     else caretTo(element, caret, anchor);
+    // Laid while the keys are beside it (a look from the panel): what she chose stays marked.
+    if (document.activeElement !== element) markChosen();
     sayTyped(null, true);
     queueMeasure();
   };
@@ -2732,10 +2751,14 @@ function frameRuntime(
     sayTyped(null);
     queueMeasure();
   };
-  const onEditBlur = () => sayTyped("left");
+  const onEditBlur = () => {
+    markChosen();
+    sayTyped("left");
+  };
   // The keys back from beside the field (its link card, the panel): its words have them again,
   // what she chose chosen again where it was said last.
   window.addEventListener("focus", () => {
+    unmarkChosen();
     if (!editing || document.activeElement === editing.element) return;
     editing.element.focus({ preventScroll: true });
     if (saidAt.caret !== undefined) caretTo(editing.element, saidAt.caret, saidAt.anchor);
@@ -2791,6 +2814,7 @@ function frameRuntime(
   ) => {
     lookLast = false;
     if (node === null) {
+      unmarkChosen();
       const was = editing;
       if (!was) return;
       editing = null;

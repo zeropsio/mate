@@ -1045,20 +1045,32 @@ function Field({ editing }: { readonly editing: EditingText }) {
 
   // Kept open while its keys are beside it; a press or the keys anywhere else leave it, as there.
   useEffect(() => {
+    // The keys let fall beside it, to nobody (a list closes, its item gone): whoever picks them
+    // up next (the room gives them to the canvas) is no leaving.
+    let fell = false;
+    const falls = (event: FocusEvent) => {
+      if (beside.current && heldBeside(event.target) && event.relatedTarget === null) fell = true;
+    };
     const elsewhere = (event: Event) => {
+      const fallen = fell && event.type === "focusin";
+      fell = false;
       if (!beside.current || heldBeside(event.target)) return;
       beside.current = false;
       // Back in its frame: the words have the keys again, nothing is left.
       if (event.target instanceof HTMLIFrameElement) return;
+      // Picked up after a fall: they go back to her words, the text open, her choice chosen.
+      if (fallen) return void store.getState().frame(screen)?.focus();
       keeping.current.finish();
     };
+    document.addEventListener("focusout", falls);
     document.addEventListener("focusin", elsewhere);
     document.addEventListener("pointerdown", elsewhere, true);
     return () => {
+      document.removeEventListener("focusout", falls);
       document.removeEventListener("focusin", elsewhere);
       document.removeEventListener("pointerdown", elsewhere, true);
     };
-  }, []);
+  }, [store, screen]);
 
   // The page going away keeps the words as leaving does.
   useEffect(() => {

@@ -245,6 +245,14 @@ async function pressed(
         lookOnChoice(store, mark, { ...base, color: "#000000" });
         await turns();
       });
+      // A weight chosen in a list: the list closes, its item gone with the keys, and the room
+      // gives them to the canvas, as a real browser and the room do.
+      if (mark.property === "font-weight")
+        await act(async () => {
+          (document.activeElement as HTMLElement | null)?.blur();
+          stage.focus();
+          await turns();
+        });
     }
     const take = posted.findLast((message) => message.kind === "text-take");
     if (take?.kind === "text-take" && take.seq === seq) {
@@ -338,4 +346,17 @@ it("CNV-FIELDEMPTIED: Ana bolds a word in her open heading, then deletes all its
   const emptied = (holding: string) => holding.replace(/(<strong[^>]*>)above(<\/strong>)/u, "$1$2");
   const { left } = await pressed("", [{ toggle: "bold" }, { typed: emptied }]);
   expect(left).toBe("Sleep <br>the clouds");
+});
+
+// witness: apps/web/src/components/zerops/designs/canvas/TextEditor.tsx | if (fallen) return void store.getState().frame(screen)?.focus(); → if (false) return;
+it("CNV-FIELDPANELWORD: Ana chooses a word in her open heading, picks a weight from the panel's list, then a colour from its picker: both go on that word alone, her heading open and the word chosen between the two; breaks: the list closing gives the canvas the keys and shuts her heading, and the colour goes on all its words or nowhere", async () => {
+  const weight = { property: "font-weight", value: "600" } as const;
+  const colour = { property: "color", value: "var(--color-primary)" } as const;
+  expect(await pressed("", [weight, colour])).toEqual({
+    seen: [
+      'Sleep <span class="font-semibold">above</span><br>the clouds',
+      'Sleep <span class="font-semibold text-primary">above</span><br>the clouds',
+    ],
+    left: 'Sleep <span class="font-semibold text-primary">above</span><br>the clouds',
+  });
 });
