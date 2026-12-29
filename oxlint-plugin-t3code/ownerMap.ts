@@ -3634,6 +3634,14 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     derive: [],
   },
   {
+    // What a tab had not sent when a Stop, a Cancel or a refusal came: the box of its conversation
+    // tells what its editor holds, and the words go back there, or to the stored draft if none is open.
+    concept: "what a tab had not sent, back in its message box",
+    owner: [`${WEB}/zerops/restoreQueued.ts`],
+    answer: ["openMessageBox", "restoreQueuedMessages", "giveBackQueued"],
+    derive: [],
+  },
+  {
     // What a person wrote and its Mate did not take: which messages this browser sent or took back,
     // and what became of one sent just before a reload. The conversation reads these answers.
     concept: "a message whose words come back",

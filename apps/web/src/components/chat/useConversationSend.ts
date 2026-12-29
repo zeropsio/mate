@@ -78,7 +78,7 @@ import {
   useQueuedMessageStore,
   type QueuedComposerMessage,
 } from "../../queuedMessageStore";
-import { openMessageBox, restoreQueuedMessages } from "./restoreQueued";
+import { openMessageBox, restoreQueuedMessages } from "../../zerops/restoreQueued";
 import { settleFailedSend } from "./savedSendRecovery";
 import { threadEnvironment } from "../../state/threads";
 import {
@@ -230,8 +230,8 @@ interface ConversationSendInput {
 
 /** Puts words the store already holds into the open editor, the caret at their end. */
 function showInBox(
-  promptRef: RefObject<string>,
-  composerRef: RefObject<ChatComposerHandle | null>,
+  promptRef: ConversationSendInput["promptRef"],
+  composerRef: ConversationSendInput["composerRef"],
   prompt: string,
   detectTrigger: boolean,
 ): void {

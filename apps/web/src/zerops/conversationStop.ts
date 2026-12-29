@@ -16,12 +16,12 @@ import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { useCallback } from "react";
 import { create } from "zustand";
 
-import { giveBackQueued } from "~/components/chat/restoreQueued";
 import { threadEnvironment } from "~/state/threads";
 
 import { useMateCommand } from "./accountEnvironments";
 import { onAccountLifetimeClose } from "./accountLifetime";
 import { stopRefusal, type StopPress } from "./conversationStop.logic";
+import { giveBackQueued } from "./restoreQueued";
 
 interface StopPressState {
   readonly presses: Readonly<Record<string, StopPress>>;
