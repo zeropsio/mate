@@ -423,7 +423,7 @@ it("ED-STEER-NOTE: The note on a message sent into a running turn asks the agent
   expect(steeredNote()).not.toMatch(/queue_after_this/u);
 });
 
-// witness: apps/server/src/engine/domain/decide.effects.ts | why: failure, → why: undefined,
+// witness: apps/server/src/engine/domain/decide.effects.ts | state: notTaken(outcome), at: b.now, why } → state: notTaken(outcome), at: b.now }
 it("ED-STEER-REFUSED-WHY: A steer that never reached the agent reads refused with the driver's reason, and one whose arrival is unknown reads unknown; breaks: the person reads that the Mate reads a message it never got", () => {
   const steered = [...runningWithSteer, { _tag: "Steer", runId: r(1), text: "use pnpm" } as const];
   const into = `${r(1)}/i/2`;

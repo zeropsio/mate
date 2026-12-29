@@ -164,7 +164,7 @@ const aboutOf = (view: ConversationView) => (view.about.length === 0 ? {} : { ab
 export const reaskedOf = (view: ConversationView, of?: RunId): ViewRequest | undefined =>
   view.openRequests.find(
     (request) =>
-      request.reasked && request.answerable && (of === undefined || request.runId === of),
+      request.reasked && (of === undefined || request.runId === of) && request.answerable,
   );
 
 /**

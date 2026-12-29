@@ -778,7 +778,7 @@ it("RS31: A conflict or refusal notice's row says the notice came and names a ch
   }
 });
 
-// witness: apps/server/src/engine/read/conversationRow.ts | request.reasked && request.answerable && → request.runId === view.lastEnded?.id && request.answerable &&
+// witness: apps/server/src/engine/read/conversationRow.ts | request.reasked && (of === undefined → request.reasked && request.runId === view.lastEnded?.id && (of === undefined
 it("RS-REASKED: A question a restart left open on the run it cut is the row waiting on the person, never work that stopped, also after another message ran and ended; once put aside the row says a message goes on with it, and a run on reads as working", () => {
   const question: ViewRequest["ask"] = {
     kind: "question",

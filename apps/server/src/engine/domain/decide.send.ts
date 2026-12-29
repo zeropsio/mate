@@ -9,7 +9,6 @@ import {
   itemId as deriveItemId,
   runId as deriveRunId,
   type RunId,
-  type SessionId,
   WORK_ALIVE,
 } from "@t3tools/contracts";
 

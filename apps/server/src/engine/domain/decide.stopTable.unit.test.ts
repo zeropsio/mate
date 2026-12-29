@@ -7,7 +7,6 @@ import {
   T,
   T0,
   ended,
-  opened,
   play,
   prepared,
   r,

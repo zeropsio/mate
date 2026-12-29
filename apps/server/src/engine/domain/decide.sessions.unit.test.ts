@@ -74,7 +74,7 @@ const idleClosed = [
 ];
 const at = T0 + SESSION_IDLE_MS;
 
-// witness: apps/server/src/engine/domain/decide.runs.ts | (effect.runId === run || effect.runId === null) → effect.runId === run
+// witness: apps/server/src/engine/domain/decide.runs.ts | effect.runId === null || → effect.runId === undefined ||
 it("ED-WRITING: Writing after a pause starts the conversation's session before the message is sent, once, and the message goes on it, or on one of its own where that start failed; breaks: the first message after a pause waits for the agent's process to start, or starts a second one.", () => {
   const paused = play(idleClosed).state;
   expect(paused.session).toBeNull();

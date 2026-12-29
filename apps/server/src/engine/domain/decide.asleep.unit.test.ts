@@ -119,7 +119,7 @@ it("ED-ASLEEP-UNREACHED: A turn asleep whose end the driver could not ask for, o
   }
 });
 
-// witness: apps/server/src/engine/domain/decide.questions.ts | resumeIfAnswered(b, request.runId); → resumeIfAnswered(b, request.runId); return;
+// witness: apps/server/src/engine/domain/decide.questions.ts | // At rest, the session it kept open is idle from now. → return;
 it("ED-DISMISS-IDLE: The last question of a conversation at rest closed, by its person or its driver, starts the session's idle time again; breaks: a dismissed question leaves the agent's process running until the next message", () => {
   const idle = (scene: ReturnType<typeof play>) =>
     Object.values(scene.state.wakes).filter(({ kind }) => kind === "session-idle");
