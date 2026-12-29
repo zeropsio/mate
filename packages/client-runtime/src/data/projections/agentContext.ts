@@ -9,6 +9,7 @@
  * @module data/projections/agentContext
  */
 import { oneOrMany } from "@t3tools/shared/listWords";
+import { isSlashCommand, PUT_ON_BOARD_NOTE } from "@t3tools/shared/userAsk";
 import { ENGINE_SEND_CONTEXT_LIMITS } from "@t3tools/contracts";
 
 import { vaultNote } from "./vaultChanges.ts";
@@ -34,15 +35,20 @@ export function fitContextLine(line: string): string {
  * so the rest are told with a later message. `asked` are lines the person's own words or view call
  * for (the design in sight, a Mate they named): they come first and keep their room, one line
  * left whenever anything else waits. The rest fit in what is left, the newest landings first, and
- * what does not fit is counted on the last line, never left out unsaid.
+ * what does not fit is counted on the last line, never left out unsaid. `send`, the message they go
+ * with: a Put on board's note leads them all, what the turn is for, and a slash command carries it
+ * alone. Nothing is added to the lines after this.
  */
 export function agentContext(
   landed: ReadonlyArray<string>,
   vault: ReadonlyArray<VaultChange>,
   asked: ReadonlyArray<string> = [],
+  send: { readonly text: string; readonly board: boolean } = { text: "", board: false },
 ): { readonly lines: ReadonlyArray<string>; readonly told: ReadonlyArray<VaultChange> } {
+  const board = send.board ? [PUT_ON_BOARD_NOTE] : [];
+  if (isSlashCommand(send.text)) return { lines: board, told: [] };
   const waiting = landed.length + vault.length > 0;
-  const named = asked
+  const named = [...board, ...asked]
     .map(fitContextLine)
     .filter((line) => line.length > 0)
     .slice(0, waiting ? MAX_LINES - 1 : MAX_LINES);

@@ -35,9 +35,8 @@ import {
   submitCodexFeedback,
   type CodexFeedbackSubmission,
 } from "@t3tools/client-runtime/state/threads";
-import { agentNotesFor } from "@t3tools/client-runtime/zerops";
 import { createModelSelection } from "@t3tools/shared/model";
-import { isSlashCommand, PUT_ON_BOARD_NOTE } from "@t3tools/shared/userAsk";
+import { isSlashCommand } from "@t3tools/shared/userAsk";
 import { conversationTitle } from "./conversationTitle";
 import {
   collapseExpandedComposerCursor,
@@ -214,7 +213,8 @@ interface ConversationSendInput {
       unknown
     >
   >;
-  turnContextFor: (text: string) => TurnContext;
+  /** The notes a send carries, every one of them, a board put's among them (`turnNotes`). */
+  turnContextFor: (text: string, forBoard: boolean) => TurnContext;
   onTurnContextTold: (
     notes: ReadonlyArray<string>,
     vaultChanges: TurnContext["vaultChanges"],
@@ -1014,7 +1014,7 @@ export function useConversationSend(input: ConversationSendInput) {
             images: queuedMessage.images.map(cloneComposerImageForRetry),
           });
         } else if (accountStillOpen()) {
-          const { notes, vaultChanges } = turnContextFor(outgoingMessageText);
+          const { notes, vaultChanges } = turnContextFor(outgoingMessageText, forBoard);
           const message: Parameters<typeof settleFailedSend>[0]["message"] = {
             ...ownMessage(),
             agentNotes: notes,
@@ -1112,16 +1112,13 @@ export function useConversationSend(input: ConversationSendInput) {
       const sendContext =
         queuedMessage === undefined ||
         (queuedMessage.fromCall === true && queuedMessage.agentNotes === undefined)
-          ? turnContextFor(outgoingMessageText)
+          ? turnContextFor(outgoingMessageText, forBoard)
           : null;
-      // A Put on board's note leads: it is what the turn is for.
-      const contextNotes = agentNotesFor(
-        outgoingMessageText,
-        sendContext === null ? (queuedMessage?.agentNotes ?? []) : sendContext.notes,
-      );
-      const turnAgentNotes = [...(forBoard ? [PUT_ON_BOARD_NOTE] : []), ...contextNotes];
+      // Filled to the bound in one place, a Put on board's note first; nothing is added after.
+      const turnAgentNotes =
+        sendContext === null ? (queuedMessage?.agentNotes ?? []) : sendContext.notes;
       const toldVault =
-        contextNotes.length > 0
+        turnAgentNotes.length > 0
           ? sendContext === null
             ? (queuedMessage?.vaultChanges ?? [])
             : sendContext.vaultChanges

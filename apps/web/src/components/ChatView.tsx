@@ -1939,7 +1939,7 @@ function ConversationView(props: ChatViewProps) {
   // Fitted to the bound a send takes: the design in sight and the Mates the words name first, then
   // a vault change a line, the rest counted and told later.
   const turnContextFor = useCallback(
-    (text: string) => {
+    (text: string, forBoard: boolean) => {
       const seen =
         activeThreadRef === null || designInView === null
           ? null
@@ -1952,6 +1952,7 @@ function ConversationView(props: ChatViewProps) {
         ],
         vaultTurn.changes,
         [...(seen ?? []), ...mateMentionNotes(text, mentionableMates, ownAppId)],
+        { text, board: forBoard },
       );
       return { notes: context.lines, vaultChanges: context.told };
     },

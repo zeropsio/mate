@@ -38,10 +38,11 @@ export const USAGE_LIMIT_RESUME_PROMPT =
 /**
  * What the agent hears in front of the person's words on a Put on board: the person asks to put
  * them on the Board (zcp's rule proposes asked work only then), so it proposes them as one
- * self-contained task through its tool and leaves the work to whoever takes it.
+ * self-contained task through its tool and leaves the work to whoever takes it. Within the 240
+ * characters a context line holds, so it goes whole.
  */
 export const PUT_ON_BOARD_NOTE =
-  "The person asks to put this on the Board: propose it with zerops_board_propose as one task whose title and brief anyone can act on without this chat. Write the brief only into the proposal, never as words to the person: its card shows it. Then say so in one sentence, and do not start it.";
+  "The person asks to put this on the Board: propose it with zerops_board_propose as one task anyone can act on without this chat, its brief in the proposal alone (its card shows it). Say so in one sentence, and do not start it.";
 
 /** The ask sent by setup on the person's behalf. */
 export const MATE_STAND_UP_MESSAGE = "Stand up development of the project.";
