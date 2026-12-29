@@ -4,6 +4,7 @@ import type { Release, HqGitReleasePreflight } from "@t3tools/shared/hqRelease";
 import { HqEnvironmentId } from "@t3tools/contracts";
 import { HqChange, MergeVersionReceipt, type HqChangePress } from "@t3tools/shared/hqChanges";
 import * as Effect from "effect/Effect";
+import * as TestClock from "effect/testing/TestClock";
 import * as Fiber from "effect/Fiber";
 import * as Schema from "effect/Schema";
 import { AtomRegistry } from "effect/reactivity";
@@ -886,11 +887,11 @@ function navigationAt(store: AccountStore, cursor: string) {
 }
 
 /** HQ's app-detail stream for the press's application (its changes' records), at a cursor. */
-function detailAt(store: AccountStore, cursor: string) {
+function detailAt(store: AccountStore, cursor: string, generation = 0) {
   store.dispatch({
     kind: "delivery",
     via: "hq-stream",
-    scopes: [{ scope: hqAppDetailScope(ORG, "shop"), generation: 0 }],
+    scopes: [{ scope: hqAppDetailScope(ORG, "shop"), generation }],
     reset: false,
     hq: { key: hqDeliveryKey(ORG, { kind: "app-detail", appId: "shop" }), cursor },
     rows: [],
@@ -926,71 +927,42 @@ it.effect(
     }),
 );
 
-// witness: packages/client-runtime/src/data/operations/flowWrites.ts |     return sentAt !== undefined && since !== undefined && since > sentAt; →     return false;
+// witness: packages/client-runtime/src/data/operations/flowWrites.ts |   return committedReached(read, intent.orgId, followed); →   return true;
 it.effect(
-  "OP-PRESSREREAD: A change press whose Work never reaches the position HQ named ends once that Work is read whole again after the press; breaks: a press HQ answered waits for ever on a position the link never delivers, its card's presses held until a reload",
-  () =>
-    Effect.gen(function* () {
-      const { status, body } = CHANGE_PRESSES.accept;
-      const committed = [{ scope: { kind: "app-work", appId: "shop" }, cursor: "7" }];
-      const store = makeAccountStore(AtomRegistry.make());
-      const work = hqAppWorkScope(ORG, "shop");
-      workAt(store, "6");
-      const stream = (key: LinkKey | ScopeKey, now: number, event: StreamEvent) =>
-        store.dispatch({ kind: "stream", key, now, event });
-      stream(linkKeys.hq(ORG), 0, { kind: "demand", demanded: true });
-      stream(linkKeys.hq(ORG), 0, { kind: "handshake" });
-      stream(linkKeys.hq(ORG), 0, { kind: "baseline-committed" });
-      stream(work, 0, { kind: "demand", demanded: true });
-      stream(work, 0, { kind: "attempt" });
-      stream(work, 0, { kind: "handshake" });
-      const operations = changeOperations(store, () =>
-        Response.json({ ...body, committed }, { status }),
-      );
-      const requestId = yield* operations.submit(pressIntents.accept);
-      const answer = () =>
-        changeReviewReceipt(operationProgress.derive(readsOfState(store.state()), requestId)).kind;
-      const held = answer();
-      stream(work, 1, { kind: "baseline-committed" });
-      expect([held, answer()]).toEqual(["pending", "read"]);
-    }),
-);
-
-// witness: packages/client-runtime/src/data/operations/flowWrites.ts |     (part) => committedReached(read, intent.orgId, [part]) || readSince(part.scope), →     (part) => true,
-it.effect(
-  "OP-PRESSREREADWHOLE: After a link that came back mid-press, a press holds until each record its card reads was read whole again or reached HQ's position; breaks: the Work read again ends an Accept while its change's record is still the old one, and the card offers Accept once more",
+  "OP-PRESSREREAD: A link that comes back mid-press ends the press only once each record its card reads holds HQ's position, and a full read made before HQ wrote the press counts for nothing; breaks: the card offers the press it just made once more, from a record read before it",
   () =>
     Effect.gen(function* () {
       const { status, body } = CHANGE_PRESSES.accept;
       const committed = [
-        { scope: { kind: "app-work", appId: "shop" }, cursor: "7" },
-        { scope: { kind: "app-detail", appId: "shop" }, cursor: "7" },
+        { scope: { kind: "app-work", appId: "shop" }, cursor: "41" },
+        { scope: { kind: "app-detail", appId: "shop" }, cursor: "41" },
       ];
       const store = makeAccountStore(AtomRegistry.make());
-      const work = hqAppWorkScope(ORG, "shop");
       const record = hqAppDetailScope(ORG, "shop");
-      workAt(store, "6");
-      detailAt(store, "6");
+      workAt(store, "39");
+      detailAt(store, "39");
       const stream = (key: LinkKey | ScopeKey, now: number, event: StreamEvent) =>
         store.dispatch({ kind: "stream", key, now, event });
       stream(linkKeys.hq(ORG), 0, { kind: "demand", demanded: true });
       stream(linkKeys.hq(ORG), 0, { kind: "handshake" });
       stream(linkKeys.hq(ORG), 0, { kind: "baseline-committed" });
-      for (const scope of [work, record]) {
-        stream(scope, 0, { kind: "demand", demanded: true });
-        stream(scope, 0, { kind: "attempt" });
-        stream(scope, 0, { kind: "handshake" });
-      }
-      const operations = changeOperations(store, () =>
-        Response.json({ ...body, committed }, { status }),
-      );
+      stream(record, 0, { kind: "demand", demanded: true });
+      stream(record, 0, { kind: "attempt" });
+      stream(record, 0, { kind: "handshake" });
+      const operations = changeOperations(store, () => {
+        // The record comes back after the press left and before HQ writes it.
+        detailAt(store, "40", 1);
+        stream(record, 11, { kind: "baseline-committed" });
+        return Response.json({ ...body, committed }, { status });
+      });
+      yield* TestClock.adjust(10);
       const requestId = yield* operations.submit(pressIntents.accept);
       const answer = () =>
         changeReviewReceipt(operationProgress.derive(readsOfState(store.state()), requestId)).kind;
-      stream(work, 1, { kind: "baseline-committed" });
-      const workOnly = answer();
-      stream(record, 1, { kind: "baseline-committed" });
-      expect([workOnly, answer()]).toEqual(["pending", "read"]);
+      workAt(store, "41");
+      const before = answer();
+      detailAt(store, "42", 1);
+      expect([before, answer()]).toEqual(["pending", "read"]);
     }),
 );
 
