@@ -117,7 +117,7 @@ import {
 import { encodeJsonStringForDiagnostics } from "../claude/ClaudeSdkMessages.ts";
 import { toMessage, toRequestError } from "../claude/ClaudeFailures.ts";
 import { makeClaudeResumeCursor, readClaudeResumeState } from "../claude/ClaudeResumeCursor.ts";
-import { buildUserMessageEffect } from "../claude/ClaudeUserMessage.ts";
+import { buildUserMessageEffect, isClaudeSkillCommand } from "../claude/ClaudeUserMessage.ts";
 import { makeClaudeStreamEvents } from "../claude/ClaudeStreamEvents.ts";
 import { makeClaudeTurns } from "../claude/ClaudeTurns.ts";
 import { makeClaudeToolCalls } from "../claude/ClaudeToolCalls.ts";
@@ -970,17 +970,18 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
       instructions === undefined || context.instructions === heard
         ? undefined
         : instructionsRefresh(instructions);
+    const offeredSkills = new Map(
+      skills
+        .filter((skill) => skill.enabled && skill.userInvocable !== false)
+        .map((skill) => [skill.name, skill]),
+    );
     const message = yield* buildUserMessageEffect(input, {
       preface,
       fileSystem,
       attachmentsDir: serverConfig.attachmentsDir,
       boundInstanceId,
       modelCatalog,
-      skills: new Map(
-        skills
-          .filter((skill) => skill.enabled && skill.userInvocable !== false)
-          .map((skill) => [skill.name, skill]),
-      ),
+      skills: offeredSkills,
     });
 
     // Its stream may have ended while the message was built: the prompt
@@ -1044,6 +1045,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
       context.steersSent.set(steerUuid, {
         messageId: input.messageId,
         turnId: steeringTurnState.turnId,
+        command: isClaudeSkillCommand(message, offeredSkills),
       });
       context.unread.sent(steerUuid, input.messageId);
     }

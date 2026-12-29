@@ -203,9 +203,14 @@ export interface ClaudeSessionContext {
   readonly turnStartMessageIds: Array<string | null>;
   /**
    * Messages sent into a running turn by the uuid they went with, to their sender's id and the turn
-   * they went into, until the CLI settles them (taken, cancelled, discarded, refused).
+   * they went into, until the CLI settles them (taken, cancelled, discarded, refused). A command
+   * (a skill's `/name`) moves no call to the background: it is not known that the running turn
+   * reads one before it ends.
    */
-  readonly steersSent: Map<string, { readonly messageId: string; readonly turnId: TurnId }>;
+  readonly steersSent: Map<
+    string,
+    { readonly messageId: string; readonly turnId: TurnId; readonly command: boolean }
+  >;
   /** The same messages, as zcp hears of them (mateServing.ts). */
   readonly unread: UnreadMessages;
   readonly promptQueue: Queue.Queue<PromptQueueItem>;

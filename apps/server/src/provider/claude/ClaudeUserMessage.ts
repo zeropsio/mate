@@ -71,6 +71,28 @@ function buildClaudeImageContentBlock(input: {
   };
 }
 
+/**
+ * Whether Claude Code reads the message as a skill's command: its last text block opens with
+ * `/name`, `name` a skill it runs. A path or a comment (`/tmp is full`, `// why`) is a message.
+ */
+export function isClaudeSkillCommand(
+  message: SDKUserMessage,
+  skills: ReadonlyMap<string, ClaudeSkillTarget>,
+): boolean {
+  const content: ReadonlyArray<unknown> = Array.isArray(message.message.content)
+    ? message.message.content
+    : [{ type: "text", text: message.message.content }];
+  const last = content.findLast(
+    (block): block is { readonly type: "text"; readonly text: string } =>
+      typeof block === "object" &&
+      block !== null &&
+      (block as { type?: unknown }).type === "text" &&
+      typeof (block as { text?: unknown }).text === "string",
+  );
+  const name = /^\/(\S+)/.exec(last?.text ?? "")?.[1];
+  return name !== undefined && skills.has(name);
+}
+
 export const buildUserMessageEffect = Effect.fn("buildUserMessageEffect")(function* (
   input: ProviderSendTurnInput,
   dependencies: {

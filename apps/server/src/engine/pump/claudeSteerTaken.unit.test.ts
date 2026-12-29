@@ -352,21 +352,23 @@ it.live(
 );
 
 /** A Claude session whose turn deploys, its query recording each call asked to move to the background. */
-const deploying = Effect.gen(function* () {
-  const feed = sdkFeed();
-  const prompts: SDKUserMessage[] = [];
-  const moved: string[] = [];
-  const claudeSettings = yield* decodeClaudeSettings({});
-  const adapter = yield* makeClaudeAdapter(claudeSettings, {
-    // No settings of whoever runs the case.
-    environment: { CLAUDE_CONFIG_DIR: "/nowhere/claude" },
-    createQuery: fakeQuery(feed, prompts, moved),
+const deployingWith = (configDir: string) =>
+  Effect.gen(function* () {
+    const feed = sdkFeed();
+    const prompts: SDKUserMessage[] = [];
+    const moved: string[] = [];
+    const claudeSettings = yield* decodeClaudeSettings({});
+    const adapter = yield* makeClaudeAdapter(claudeSettings, {
+      // No settings of whoever runs the case.
+      environment: { CLAUDE_CONFIG_DIR: configDir },
+      createQuery: fakeQuery(feed, prompts, moved),
+    });
+    const threadId = ThreadId.make("steer-moves");
+    yield* adapter.startSession({ threadId, runtimeMode: "full-access" });
+    yield* adapter.sendTurn({ threadId, input: "Deploy the app", attachments: [] });
+    return { adapter, feed, prompts, moved, threadId };
   });
-  const threadId = ThreadId.make("steer-moves");
-  yield* adapter.startSession({ threadId, runtimeMode: "full-access" });
-  yield* adapter.sendTurn({ threadId, input: "Deploy the app", attachments: [] });
-  return { adapter, feed, prompts, moved, threadId };
-});
+const deploying = deployingWith("/nowhere/claude");
 
 // witness: apps/server/src/provider/claude/ClaudeToolCalls.ts | if (context.stopped || turnId === undefined || !unread) return; → if (context.stopped || turnId === undefined) return;
 it.live(
@@ -539,6 +541,42 @@ it.live(
     }).pipe(Effect.scoped, Effect.provide(adapterLayer)),
 );
 
+// witness: apps/server/src/provider/claude/ClaudeUserMessage.ts | return name !== undefined && skills.has(name); → return name !== undefined;
+it.live(
+  "PU-STEER-COMMAND: A skill's command sent into Claude's running turn (`/review …`) moves no call to the background, since the running turn may never read it, while a message that opens with a path or a comment (`/tmp is full`, `// why`) still does; breaks: a skill named while Claude works cuts every long command of the turn loose for a message read only after the turn ends, or \"/var/www returns a 500\" waits out a whole deploy",
+  () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const configDir = yield* fs.makeTempDirectoryScoped({ prefix: "claude-steer-skills-" });
+      yield* fs.makeDirectory(`${configDir}/skills/review`, { recursive: true });
+      yield* fs.writeFileString(
+        `${configDir}/skills/review/SKILL.md`,
+        "---\ndescription: Review a change\n---\n",
+      );
+      const { adapter, feed, moved, threadId } = yield* deployingWith(configDir);
+      feed.push(taskStarted("deploy", "toolu-deploy", false));
+      yield* settle;
+      yield* adapter.sendTurn({
+        threadId,
+        input: "/review the deploy script",
+        attachments: [],
+        messageId: "item-8",
+      });
+      feed.push(taskStarted("build", "toolu-build", false));
+      yield* settle;
+      expect(moved).toEqual([]);
+
+      yield* adapter.sendTurn({
+        threadId,
+        input: "/tmp is full",
+        attachments: [],
+        messageId: "item-9",
+      });
+      yield* settle;
+      expect(moved).toEqual(["toolu-deploy", "toolu-build"]);
+    }).pipe(Effect.scoped, Effect.provide(adapterLayer)),
+);
+
 // witness: apps/server/src/provider/claude/ClaudeSessionStream.ts | if (lifecycle.state !== "queued") context.steersSent.delete(uuid); → if (lifecycle.state === "started") context.steersSent.delete(uuid);
 it.live(
   "PU-STEER-DROPPED: A message sent into Claude's running turn that Claude Code discards or refuses waits no longer: a shell that starts after it stays in the foreground; breaks: after one discarded message every long command of the session moves to the background three seconds in, though nobody wrote",
@@ -562,7 +600,7 @@ it.live(
     }).pipe(Effect.scoped, Effect.provide(adapterLayer)),
 );
 
-// witness: apps/server/src/provider/claude/ClaudeToolCalls.ts | .some((steer) => steer.turnId === turnId); → .some(() => true);
+// witness: apps/server/src/provider/claude/ClaudeToolCalls.ts | (steer) => steer.turnId === turnId && !steer.command, → (steer) => !steer.command,
 it.live(
   "PU-STEER-OLDTURN: A message left unread when its turn ended never moves a shell of a later turn to the background; breaks: a message Claude never took sends the next turn's long commands to the background though nobody wrote during that turn",
   () =>

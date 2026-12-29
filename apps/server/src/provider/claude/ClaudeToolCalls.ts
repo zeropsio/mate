@@ -260,7 +260,8 @@ export const makeClaudeToolCalls = (kit: ClaudeAdapterKit) => {
    * shell or helper runs (a deploy, a build, a test suite): Claude Code reads it only when that
    * call returns. Moved to the background, the call returns at once and the model reads the
    * message, while the work runs on as background work: it reports as it ends, and a Stop still
-   * kills it with the CLI. Asked only while a message sent into this turn waits unread; a helper's
+   * kills it with the CLI. Asked only while a message sent into this turn waits unread and is no
+   * command (a skill's `/name`), which the running turn may never read; a helper's
    * own calls stay, and so does a call with a later call of its response still to start: Claude
    * Code starts the next call once one moves, so the test after a build would run before the build
    * ended. Asked again as each call returns or a task starts, so the message is read as soon as the
@@ -270,7 +271,9 @@ export const makeClaudeToolCalls = (kit: ClaudeAdapterKit) => {
     context: ClaudeSessionContext,
   ) {
     const turnId = context.turnState?.turnId;
-    const unread = Array.from(context.steersSent.values()).some((steer) => steer.turnId === turnId);
+    const unread = Array.from(context.steersSent.values()).some(
+      (steer) => steer.turnId === turnId && !steer.command,
+    );
     if (context.stopped || turnId === undefined || !unread) return;
     for (const toolUseId of context.foregroundTasks.values()) {
       if (laterCallWaits(context, toolUseId)) continue;
