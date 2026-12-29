@@ -170,6 +170,26 @@ it("DSG-MARK-TOGETHER: Ana bolds a word while Ben puts another in italics or typ
   expect(folded(text, [{ ...typed, clock: 4 }, ana])).toEqual(kept);
 });
 
+// witness: packages/shared/src/design/ops.ts | if (overwritten !== undefined) { → if (false) {
+it("DSG-MARK-REWRITE: Their Mate's agent rewrites the words of a plain text while Ana bolds one: written after her press, the agent's words stand and her bold is told lost to it, as typing is; written before, her bold stands on its words; breaks: her bold word stands twice, once in the strong and once in the agent's words", () => {
+  const text = page("Say Hello big world");
+  const ana = stepOf(text, "ana.a", 5, 14, 19, BOLD);
+  const rewrite = (clock: number): OpStep => ({
+    seat: "mate.m",
+    clock,
+    file: FILE,
+    ops: fileOps(FILE, { text, ids: idsOf(text, "c0") }, page("Say Hello huge world"), {
+      seat: "mate.m",
+      clock,
+    }),
+  });
+  expect(folded(text, [ana, rewrite(6)])).toEqual({ words: "Say Hello huge world", lost: 1 });
+  expect(folded(text, [rewrite(4), ana])).toEqual({
+    words: "Say Hello huge <strong>world</strong>",
+    lost: 0,
+  });
+});
+
 // witness: packages/shared/src/design/editOps.ts | { op: "move" as const, id: idOf(run.node), from: placeOf(run.node), ...place }, →
 it("DSG-MARK-HOLDS: Ana bolds words that hold a whole link while Ben types in the link: on every Mate the strong holds the link, the link keeps its address and Ben's words; breaks: the link is lost, or stands outside the bold as its words go into it", () => {
   const text = page('H<a href="/x">big</a> x');

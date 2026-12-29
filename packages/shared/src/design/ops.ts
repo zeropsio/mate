@@ -2640,6 +2640,28 @@ function foldPage(
     }
     return at === place ? place : { parent: at.parent, after: place.after ?? at.after };
   };
+  /**
+   * An element a step puts in among a text's words, named by that step's own words of the text (a
+   * look put on part of them, `markWords`), is one change with those words: where a later write
+   * sets the text's words whole over them (an agent's write of a plain text), it goes with them,
+   * told lost to that write; else its words stood twice.
+   */
+  const wordsSetOver = (one: Placed, op: Extract<Op, { op: "insert" }>): Placed | undefined => {
+    const names = (runs: ReadonlyArray<WordRun>): boolean =>
+      runs.some(
+        (run) =>
+          typeof run === "object" && "node" in run && (run.node === op.id || names(run.runs)),
+      );
+    const words = one.step.ops.find((each) => each.op === "runs" && names(each.to));
+    if (words === undefined || !("id" in words)) return undefined;
+    return placed.findLast(
+      (other) =>
+        other.live &&
+        other.op.op === "text" &&
+        other.op.id === words.id &&
+        later(other.stamp, one.stamp),
+    );
+  };
   const movingAt = new Map([...moving].map((id, n) => [id, n] as const));
   for (const one of shapes) {
     const { op } = one;
@@ -2708,6 +2730,15 @@ function foldPage(
     if (!one.live) continue;
     if (op.op === "insert" || op.op === "restore") {
       if (fallen(op.id) === null) continue;
+      const overwritten = op.op === "insert" ? wordsSetOver(one, op) : undefined;
+      if (overwritten !== undefined) {
+        lost.push({
+          step: one.step,
+          op,
+          by: { seat: overwritten.stamp.seat, clock: overwritten.stamp.clock },
+        });
+        continue;
+      }
       // An insert is one element with what it holds; several roots are refused whole, never cut.
       if (op.op === "insert" && parentsIn(op.html, op).filter((holder) => holder < 0).length > 1) {
         lose(one, null);
