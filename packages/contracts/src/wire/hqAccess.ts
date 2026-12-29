@@ -10,6 +10,13 @@ export const HqAccessOffers = Schema.Struct({
 });
 export type HqAccessOffers = typeof HqAccessOffers.Type;
 
+/** Whether a person may delete a service HQ stopped, as HQ reads its setup now; `reason` says why not. */
+export const HqServiceDeletion = Schema.Struct({
+  deletable: Schema.Boolean,
+  reason: Schema.NullOr(Schema.String),
+});
+export type HqServiceDeletion = typeof HqServiceDeletion.Type;
+
 /** What a project about to be made is to its app. */
 export type HqNewProjectKind = "mate" | "stage" | "production";
 

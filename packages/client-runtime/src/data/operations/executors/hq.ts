@@ -1,3 +1,4 @@
+import type { HqServiceDeletion } from "@t3tools/contracts";
 import type { MergeChangePin } from "@t3tools/shared/hqChanges";
 import type { HqDeliveryAnswer } from "@t3tools/shared/hqDeploys";
 import { hqOffer } from "@t3tools/shared/hqOffers";
@@ -144,6 +145,8 @@ export type HqWrites = Pick<
   | "setAutoUpdatePolicy"
   | "savePersonaTemplate"
   | "deletePersonaTemplate"
+  // The question a service's deletion asks right before Zerops deletes it.
+  | "serviceDeletion"
 > &
   FlowWrites;
 
@@ -152,6 +155,12 @@ interface HqExecutor extends OperationExecutor {
   readonly sendBaseRepair: (orgId: string, askMate: () => void) => string | undefined;
   /** What a Vault write at Zerops waits for; with no HQ open there is no receipt, so it is refused. */
   readonly vaultReceipt: VaultReceipt;
+  /** Whether a service HQ stopped may be deleted now; rejects where HQ gave no answer. */
+  readonly serviceDeletion: (
+    orgId: string,
+    projectId: string,
+    serviceId: string,
+  ) => Promise<HqServiceDeletion>;
   readonly submitGitCandidate: (
     operations: Operations,
     requestId: string,
@@ -1008,6 +1017,11 @@ export function makeHqExecutor(ports: {
       const api = ports.apiOf(orgId);
       if (api === null) throw new Error("No HQ of this organization is open to record it.");
       await api.recordVaultChange(projectId);
+    },
+    serviceDeletion: async (orgId, projectId, serviceId) => {
+      const api = ports.apiOf(orgId);
+      if (api === null) throw new Error("No HQ of this organization is open to ask.");
+      return api.serviceDeletion(projectId, serviceId);
     },
     cancelGitCandidate,
     hasGitCandidate: (id) => candidates.has(id),

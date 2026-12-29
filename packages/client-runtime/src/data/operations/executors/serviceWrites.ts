@@ -5,6 +5,9 @@
  */
 import * as Effect from "effect/Effect";
 
+import type { HqServiceDeletion } from "@t3tools/contracts";
+
+import { serviceStands, type ServiceStatus } from "../../../zerops/platformStatus.ts";
 import type { OperationReceipt } from "../../model.ts";
 import type { IntentOf } from "../kind.ts";
 import { pendingProcessReceipt } from "../processEnd.ts";
@@ -20,6 +23,28 @@ export function enableSubdomainAccessExecutor(platform: {
       ({ processId: opening }) =>
         processReceipt(requestId, { family: "service", id: intent.serviceId }, opening),
     );
+}
+
+export const DELETION_UNCHECKED =
+  "Mate could not check that the setup no longer needs this service, so it was not deleted. Try again.";
+export const DELETION_NOT_STOPPED =
+  "Zerops doesn't say this service is stopped, so it was not deleted.";
+const DELETION_REFUSED = "The setup may still use this service, so it was not deleted.";
+
+/**
+ * The last word before a service and its data go (mate-hq S16b): HQ says yes for that very service,
+ * as it reads the setup now, and Zerops says it is stopped, which HQ's answer does not cover. No
+ * answer, or one that does not read, is no yes. Throws what the person reads.
+ */
+export async function deletionAllowed(ask: {
+  readonly hq: () => Promise<HqServiceDeletion>;
+  readonly status: () => ServiceStatus | undefined;
+}): Promise<void> {
+  const answer = await ask.hq().catch(() => {
+    throw new Error(DELETION_UNCHECKED);
+  });
+  if (!answer.deletable) throw new Error(answer.reason ?? DELETION_REFUSED);
+  if (serviceStands(ask.status()) !== "stopped") throw new Error(DELETION_NOT_STOPPED);
 }
 
 /** The only caller of a service's deletion: a person's confirmed Delete (`delete-service`). */

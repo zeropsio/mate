@@ -22,7 +22,7 @@
  *
  * @module flow/deployment
  */
-import type { ProcessStatus } from "../platformStatus.ts";
+import { serviceStands, type ProcessStatus, type RunWord } from "../platformStatus.ts";
 import { isZcpService } from "../containerAddress.ts";
 import {
   serviceVersionOf,
@@ -297,6 +297,8 @@ function notYetKnown<T>(source: SourceState, nowMs: number): Known<T> {
 export interface StopService {
   readonly service: ServiceRef;
   readonly hostname: string;
+  /** How Zerops says the service stands. */
+  readonly runWord: RunWord;
   readonly deployment: Shown<Deployment>;
 }
 
@@ -578,6 +580,7 @@ function listedService(
     stop: {
       service: ref,
       hostname: service.name,
+      runWord: serviceStands(service.status),
       deployment: serviceDeployment(answer, ref.serviceId, context),
     },
   };

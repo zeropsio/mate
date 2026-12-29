@@ -3,6 +3,7 @@ import type { ReadAccessOutcome } from "./readAccess.ts";
 import { type HqProblem, HqRefusal } from "@t3tools/shared/hqProblems";
 import {
   HqAccessOffers,
+  HqServiceDeletion,
   HqGitStageAccess,
   HqNewProjectAccess,
   HqRepoStorage,
@@ -1533,6 +1534,8 @@ export interface HqApi {
     signal?: AbortSignal,
   ) => Promise<ReadonlyArray<RepoGovernanceEntry>>;
   readonly accessOffers: (projectId: string, signal?: AbortSignal) => Promise<HqAccessOffers>;
+  /** Whether the person may delete a service HQ stopped (mate-hq S16b), asked right before the deletion. */
+  readonly serviceDeletion: (projectId: string, serviceId: string) => Promise<HqServiceDeletion>;
   /** Who would reach a new project of the app, read from Zerops on the person's own token. */
   readonly newProjectAccess: (
     appId: string,
@@ -3934,6 +3937,15 @@ export function makeHqApi(input: {
       } while (after !== undefined);
       return entries;
     },
+    serviceDeletion: async (projectId, serviceId) =>
+      decoded(
+        HqServiceDeletion,
+        "whether the service may be deleted",
+      )(
+        await authorized(
+          `/api/projects/${encodeURIComponent(projectId)}/services/${encodeURIComponent(serviceId)}/deletion`,
+        ),
+      ),
     accessOffers: async (projectId, signal) =>
       decoded(
         HqAccessOffers,

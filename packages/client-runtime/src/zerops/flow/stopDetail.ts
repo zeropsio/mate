@@ -632,6 +632,8 @@ export interface StopTierStop {
   readonly serviceId: string;
   readonly why: string;
   readonly deletable: boolean;
+  /** Zerops deletes it now. */
+  readonly deleting?: true;
 }
 
 export const TIER_STOP_WORDS = {
@@ -641,8 +643,9 @@ export const TIER_STOP_WORDS = {
 
 /**
  * Each service HQ stopped that the project still has, by its id: another made since under the same
- * name is not the one HQ stopped. None while its services are not read, for a service already gone
- * has nothing to delete.
+ * name is not the one HQ stopped, and one Zerops does not say is stopped (a person started it again)
+ * stands as any other. None while its services are not read, for a service already gone has nothing
+ * to delete.
  */
 export function stopTierStops(input: {
   readonly tierStops: ReadonlyArray<TierStop> | undefined;
@@ -651,13 +654,15 @@ export function stopTierStops(input: {
   const { tierStops, platform } = input;
   if (tierStops === undefined || platform.state !== "known") return [];
   return tierStops.flatMap(({ service, serviceId, rollbackTo }) => {
-    if (!platform.value.some((entry) => entry.service.serviceId === serviceId)) return [];
+    const runWord = platform.value.find((entry) => entry.service.serviceId === serviceId)?.runWord;
+    if (runWord !== "stopped" && runWord !== "gone") return [];
     return [
       {
         hostname: service,
         serviceId,
         why: rollbackTo === null ? TIER_STOP_WORDS.dropped : TIER_STOP_WORDS.rolledBack(rollbackTo),
-        deletable: rollbackTo === null,
+        deletable: rollbackTo === null && runWord === "stopped",
+        ...(runWord === "gone" ? { deleting: true as const } : {}),
       },
     ];
   });

@@ -83,7 +83,13 @@ it.effect(
       for (const kind of ["service-restart", "mate-restart", "delete-service"] as const) {
         for (const answer of ["direct", "lost", "ended first", "lost after end"] as const) {
           if (kind === "delete-service" && answer === "lost after end") continue;
-          const store = accountOf(liveZerops({ running: [], projects: [{ id: "p1" }] }));
+          const store = accountOf(
+            liveZerops({
+              running: [],
+              projects: [{ id: "p1" }],
+              services: [{ id: "s1", projectId: "p1", status: "STOPPED" }],
+            }),
+          );
           const demands = makeDetailDemands({ demanded: () => undefined });
           const demandDetail = (demand: DetailDemand) => demands.hold(detailScopeOf(ORG, demand));
           const revalidate = () => undefined;
@@ -109,6 +115,7 @@ it.effect(
             demandDetail,
             revalidate,
             vaultReceipt: async () => undefined,
+            serviceDeletion: async () => ({ deletable: true, reason: null }),
             readDetail: async (demand) => {
               const value = processValue({
                 id,

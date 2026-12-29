@@ -82,7 +82,7 @@ export interface BandServiceRow extends ServiceLine {
    * HQ stopped it because the place's setup no longer has it (`withTierStops`): why, said in its
    * mark's tooltip, and whether a person's *Delete* removes it.
    */
-  readonly tierStop?: Pick<StopTierStop, "why" | "deletable"> | undefined;
+  readonly tierStop?: Pick<StopTierStop, "why" | "deletable" | "deleting"> | undefined;
   /** Its technical name, said after the name a Mate's list gives it by role (`mateServiceLines`). */
   readonly detail?: string | undefined;
   /** How it stands, in the tiles' words, where a Mate's list says it for every row. */
@@ -191,7 +191,11 @@ export function withTierStops(
   if (stops.length === 0) return rows;
   const said = (stop: StopTierStop) => ({
     stopped: true,
-    tierStop: { why: stop.why, deletable: stop.deletable },
+    tierStop: {
+      why: stop.why,
+      deletable: stop.deletable,
+      ...(stop.deleting === undefined ? {} : { deleting: stop.deleting }),
+    },
   });
   const stopOf = new Map(stops.map((stop) => [stop.serviceId, stop] as const));
   const listed = new Set(rows.map(({ serviceId }) => serviceId));

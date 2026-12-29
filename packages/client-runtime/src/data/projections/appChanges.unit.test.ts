@@ -74,7 +74,7 @@ it("PJ-CHANGE-HELD: A place's removal is held only by the project's rename or de
 });
 
 // witness: packages/client-runtime/src/data/projections/project/stagesBeingRemoved.ts |     const sent = open.some((job) => job.state !== "queued"); →     const sent = open.length > 0;
-it("PJ-CHANGE-HELD-DEPLOY: A deploy HQ sent to a Stage or Production holds Delete project and that place's removal; one still queued holds only the Stage's removal, as HQ admits them; breaks: Delete project and Remove Production are pressed into project_write_in_flight for as long as a deploy runs, or are held for one HQ would drop", () => {
+it("PJ-CHANGE-HELD-DEPLOY: A deploy HQ sent to a Stage or Production holds Delete project and that place's removal; one still queued holds neither, as HQ drops it with the place; breaks: Delete project and Remove Production are pressed into project_write_in_flight for as long as a deploy runs, or are held for one HQ would drop", () => {
   const held = (tier: "stage" | "production", jobs: ReadonlyArray<object>) => {
     const name = tier === "stage" ? "Stage" : "Production";
     const read = {
@@ -111,10 +111,7 @@ it("PJ-CHANGE-HELD-DEPLOY: A deploy HQ sent to a Stage or Production holds Delet
       rename: undefined,
     },
     productionQueued: free,
-    stageQueued: {
-      ...free,
-      removal: "Deploying to Stage is under way on Sachy. Remove this Stage once it ends.",
-    },
+    stageQueued: free,
     ended: free,
   });
 });

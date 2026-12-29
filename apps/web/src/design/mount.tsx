@@ -160,7 +160,8 @@ export interface FlowEvidence {
         string,
         Omit<Extract<Shown<never>, { state: "known" }>, "value"> & {
           readonly services: ReadonlyArray<
-            Omit<StopService, "service"> & { readonly serviceId: string }
+            Omit<StopService, "service" | "runWord"> &
+              Partial<Pick<StopService, "runWord">> & { readonly serviceId: string }
           >;
         }
       >
@@ -325,6 +326,7 @@ function FixtureStopServices({
           return Atom.make({
             ...read,
             value: services.map(({ serviceId, ...entry }): StopService => ({
+              runWord: "running",
               ...entry,
               service: { kind: "service", project, serviceId: ZeropsServiceId.make(serviceId) },
             })),

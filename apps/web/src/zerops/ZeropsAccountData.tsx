@@ -228,6 +228,7 @@ export function ZeropsAccountData({ children }: { readonly children: ReactNode }
           if (registry.get(accountReadsAtom)?.orgId === orgId) observation.revalidate(demand);
         },
         vaultReceipt: hq.vaultReceipt,
+        serviceDeletion: hq.serviceDeletion,
       }),
     });
     byClient.set(client, wired);

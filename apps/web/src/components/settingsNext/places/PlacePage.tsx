@@ -170,8 +170,13 @@ function PlaceFacts({
     NO_CONTAINERS,
   );
   const deleteOf = ({ serviceId, name, tierStop }: BandServiceRow) =>
-    projectId !== undefined && tierStop?.deletable === true ? (
-      <TierStopDelete name={name} projectId={projectId} serviceId={serviceId} />
+    projectId !== undefined && (tierStop?.deletable === true || tierStop?.deleting === true) ? (
+      <TierStopDelete
+        going={tierStop.deleting === true}
+        name={name}
+        projectId={projectId}
+        serviceId={serviceId}
+      />
     ) : undefined;
   return (
     <PlacePageView

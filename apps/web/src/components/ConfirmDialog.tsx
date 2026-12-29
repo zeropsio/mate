@@ -12,6 +12,7 @@ import {
   AlertDialogTitle,
 } from "./ui/alert-dialog";
 import { Button } from "./ui/button";
+import { Failure } from "./ui/failure";
 
 /**
  * The app's one confirmation (census class 11), for a component that holds whether it is open:
@@ -32,16 +33,32 @@ export function ConfirmDialog(props: {
   readonly onConfirm: () => void;
   /** Going ahead is not possible now. */
   readonly disabled?: boolean | undefined;
+  /**
+   * Going ahead is asked of someone who may say no: the dialog stays, says `waiting` on its button
+   * and lets nobody away while `pending`, then `refused` above the buttons. Its holder closes it
+   * once the answer is yes.
+   */
+  readonly answer?:
+    | {
+        readonly pending: boolean;
+        readonly waiting: string;
+        readonly refused: string | undefined;
+      }
+    | undefined;
   /** A second way on, quieter than the first, to the left: "Use token by token". */
   readonly aside?: { readonly label: ReactNode; readonly onPress: () => void } | undefined;
   /** Drawn above the composer's drawer, which it is asked from. */
   readonly overDrawer?: boolean | undefined;
 }) {
+  const { answer } = props;
+  const pending = answer?.pending === true;
   const press = (act: () => void) => () => actThenClose(act, () => props.onOpenChange(false));
   return (
     <AlertDialog
       open={props.open}
-      onOpenChange={props.onOpenChange}
+      onOpenChange={(open) => {
+        if (!pending) props.onOpenChange(open);
+      }}
       {...(props.onOpenChangeComplete === undefined
         ? {}
         : { onOpenChangeComplete: props.onOpenChangeComplete })}
@@ -55,6 +72,9 @@ export function ConfirmDialog(props: {
               {props.description}
             </AlertDialogDescription>
           )}
+          {answer?.refused === undefined ? null : (
+            <Failure cause={answer.refused} role="alert" size="line" />
+          )}
         </AlertDialogHeader>
         <AlertDialogFooter>
           {props.aside === undefined ? null : (
@@ -62,16 +82,17 @@ export function ConfirmDialog(props: {
               {props.aside.label}
             </Button>
           )}
-          <AlertDialogClose render={<Button variant="secondary" />}>
+          <AlertDialogClose disabled={pending} render={<Button variant="secondary" />}>
             {props.cancel ?? "Cancel"}
           </AlertDialogClose>
           <Button
-            disabled={props.disabled}
-            onClick={press(props.onConfirm)}
+            aria-busy={pending || undefined}
+            disabled={props.disabled === true || pending}
+            onClick={answer === undefined ? press(props.onConfirm) : props.onConfirm}
             type="button"
             variant={props.tone}
           >
-            {props.confirm}
+            {pending ? answer?.waiting : props.confirm}
           </Button>
         </AlertDialogFooter>
       </AlertDialogPopup>

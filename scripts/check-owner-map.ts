@@ -246,6 +246,10 @@ const askedByASheet: ReadonlyMap<string, string> = new Map([
     `${hqClient}client.ts GET /api/voice/key`,
     "whether the person keeps a key in another organization, whose stream is not open; You › Voice asks once (useYourVoice)",
   ],
+  [
+    `${hqClient}client.ts GET /api/projects/{}/services/{}/deletion`,
+    "HQ's last yes before a stopped service and its data go, read anew at that moment; only the confirmed Delete asks (deletionAllowed)",
+  ],
 ]);
 
 /** An address's text, each interpolation as `shown` gives it; undefined for an expression. */

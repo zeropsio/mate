@@ -9,6 +9,7 @@ import type { ZeropsOrganization } from "../../../zerops/api/account.ts";
  *
  * @module data/operations/executors/zerops
  */
+import type { HqServiceDeletion } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
 
@@ -46,7 +47,11 @@ import type { OperationExecutor } from "../coordinator.ts";
 import { vaultDetail } from "../vaultWrite.ts";
 import { mateRestartOwner } from "./mateRestart.ts";
 import { startProjectExecutor } from "./projectWrites.ts";
-import { deleteServiceExecutor, enableSubdomainAccessExecutor } from "./serviceWrites.ts";
+import {
+  deleteServiceExecutor,
+  deletionAllowed,
+  enableSubdomainAccessExecutor,
+} from "./serviceWrites.ts";
 import { cancelBuildExecutor } from "./pipelineWrites.ts";
 import { addressWritesExecutor, type AddressPlatform } from "./addressWrites.ts";
 import {
@@ -79,6 +84,12 @@ export function makeZeropsExecutor(input: {
   /** Our successful write invalidates its organization's sampled detail. */
   readonly revalidate: (orgId: string, demand: DetailDemand) => void;
   readonly vaultReceipt: VaultReceipt;
+  /** HQ's answer whether a service it stopped may be deleted now; rejects where HQ gave none. */
+  readonly serviceDeletion: (
+    orgId: string,
+    projectId: string,
+    serviceId: string,
+  ) => Promise<HqServiceDeletion>;
 }): OperationExecutor & {
   /**
    * Asks Zerops for the project's newest processes again and holds them until the returned
@@ -215,7 +226,21 @@ export function makeZeropsExecutor(input: {
       const client: AdmittedClient = {
         restartService: (id) => restartService(source.door, id, undefined, check),
         cancelBuild: (id) => cancelBuild(source.door, id, check),
-        deleteService: (id) => deleteService(source.door, id, check),
+        // The admission, then HQ's yes, before every send of it: the resend after a renewed token too.
+        deleteService: (id) =>
+          deleteService(source.door, id, async () => {
+            await check();
+            if (intent.kind !== "delete-service") throw new ZeropsWriteNotSent(undefined);
+            await deletionAllowed({
+              hq: () => input.serviceDeletion(intent.orgId, intent.projectId, id),
+              status: () => {
+                const service = readsOfState(input.store.state()).fact("service", id);
+                return input.active() && service.kind === "known"
+                  ? service.value.status
+                  : undefined;
+              },
+            });
+          }),
         enableSubdomainAccess: (id) => enableSubdomainAccess(source.door, id, check),
         startProject: (id) => startProject(source.door, id, check),
         addProjectVariable: (id, write) => addProjectVariable(source.door, id, write, check),

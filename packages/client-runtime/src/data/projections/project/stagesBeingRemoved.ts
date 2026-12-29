@@ -97,7 +97,7 @@ export interface AppChange {
   readonly tier?: "stage" | "production";
   /** HQ's kind of the operation that runs (`stage_removal`, `environment`, `app_deletion`), or `deploy`. */
   readonly kind: string;
-  /** A deploy HQ has not sent yet: it drops it with the place, except where a Stage alone is removed. */
+  /** A deploy HQ has not sent yet: it drops it with the place. */
   readonly queued?: boolean;
   /** What runs, as its place's page names it: "Removing Stage 2", "Adding Stage 3". */
   readonly words: string;
@@ -223,7 +223,7 @@ const APP_WIDE: ReadonlySet<string> = new Set(["app_rename", "app_deletion"]);
  * the whole application, so every open operation on it or a place of it holds them (not their
  * own run, which their page shows); a deploy HQ has sent holds the deletion alone. A place's removal targets
  * its own project: held by the project's rename or deletion and by changes of that place only (its
- * creation, another operation on it, its deploy, a queued one only on a Stage), never by another place's. A Mate's rename is
+ * creation, another operation on it, a deploy HQ has sent; a queued one ends with the place), never by another place's. A Mate's rename is
  * held by the project's rename or deletion. A place's addition targets its own new place: held by the
  * project's rename or deletion and by a creation of the same name (Karel #1372: places side by side).
  */
@@ -249,7 +249,7 @@ export function holdsPress(change: AppChange, press: ChangeHeldPress): boolean {
     case "remove-production": {
       if (change.environmentId !== press.environmentId) return false;
       const own = press.act === "remove-stage" ? "stage_removal" : "production_removal";
-      return change.kind !== own && (press.act === "remove-stage" || change.queued !== true);
+      return change.kind !== own && change.queued !== true;
     }
   }
 }

@@ -1,6 +1,6 @@
 import { expect, it } from "vite-plus/test";
 
-import { type Deployment, stopView } from "./flow/deployment.ts";
+import { type Deployment, type StopService, stopView } from "./flow/deployment.ts";
 import { stopTierStops, stopVerdict } from "./flow/stopDetail.ts";
 import { type GroupFlowInput, groupFlow } from "./groupFlow.ts";
 import type { Shown } from "./knowledge/known.ts";
@@ -128,15 +128,16 @@ it("ZV-STAGE-LACKS: A Stage that waits for a value carries it on its stop, excep
 });
 
 // witness: packages/client-runtime/src/zerops/flow/stopDetail.ts | entry.service.serviceId === serviceId → entry.hostname === service
-it("ZV-TIERSTOP-ID: Delete is offered on the very service HQ stopped, and on none that took its name since; breaks: a person deletes a running service created under the stopped one's name", () => {
+it("ZV-TIERSTOP-ID: Delete is offered on the very service HQ stopped, while Zerops says it is stopped, and on none that took its name since; breaks: a person deletes a running service, created under the stopped one's name or started again", () => {
   type Listed = Parameters<typeof stopTierStops>[0]["platform"];
-  const project = (serviceId: string) =>
+  const project = (serviceId: string, runWord: StopService["runWord"]) =>
     ({
       state: "known" as const,
       value: [
         {
           service: { projectId: "p1", serviceId },
           hostname: "worker",
+          runWord,
           deployment: known({ kind: "none" }),
         },
       ],
@@ -146,6 +147,25 @@ it("ZV-TIERSTOP-ID: Delete is offered on the very service HQ stopped, and on non
     }) as unknown as Listed;
   const tierStops = [{ service: "worker", serviceId: "s-old", rollbackTo: null }];
   const offered = (serviceId: string) =>
-    stopTierStops({ tierStops, platform: project(serviceId) }).map((stop) => stop.serviceId);
+    stopTierStops({ tierStops, platform: project(serviceId, "stopped") }).map(
+      (stop) => stop.serviceId,
+    );
   expect([offered("s-old"), offered("s-new")]).toEqual([["s-old"], []]);
+  const standing = (runWord: StopService["runWord"]) =>
+    stopTierStops({ tierStops, platform: project("s-old", runWord) }).map(
+      ({ deletable, deleting }) => ({ deletable, deleting }),
+    );
+  expect({
+    running: standing("running"),
+    starting: standing("starting"),
+    stopping: standing("stopping"),
+    stopped: standing("stopped"),
+    gone: standing("gone"),
+  }).toEqual({
+    running: [],
+    starting: [],
+    stopping: [],
+    stopped: [{ deletable: true, deleting: undefined }],
+    gone: [{ deletable: false, deleting: true }],
+  });
 });
