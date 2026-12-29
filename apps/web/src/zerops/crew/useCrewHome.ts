@@ -17,7 +17,7 @@ import {
 } from "@t3tools/shared/crewHome";
 import { useCallback, useMemo } from "react";
 
-import { crewHomeWritten } from "./crewHome";
+import { crewHomeWritten, crewmatesChanged } from "./crewHome";
 import { crewFilesAtom } from "./crewCommands";
 import { UNREAD_FILES, type UseCrewCommand } from "./useCrewCommand";
 
@@ -64,10 +64,12 @@ export function useCrewHome(
         paths,
       );
       if (touched === null) return false;
-      const written = touched.includes(CREW_HOME_FILE) ? [...touched, CREWMATES_FILE] : touched;
-      const files: CrewFiles["files"] = renderCrewHome(definition).filter((file) =>
-        written.includes(file.path),
-      );
+      const files: CrewFiles["files"] = [
+        ...renderCrewHome(definition).filter(
+          (file) => file.path !== CREWMATES_FILE && touched.includes(file.path),
+        ),
+        ...(touched.includes(CREW_HOME_FILE) ? crewmatesChanged(read.definition, definition) : []),
+      ];
       if (!(await writeFiles({ files }, then, origin))) return false;
       const saved = await readFiles();
       return saved !== null;

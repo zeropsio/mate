@@ -50,17 +50,20 @@ import {
   type TreeMove,
   type TreeRead,
 } from "./crewDraft.ts";
+import { putTreeBack, wayClear } from "./crewKeeps.ts";
 import { laneBranch, seatOfLane } from "./crewLanes.ts";
 import {
   CREW_GIT_IDENTITY,
   CrewGitError,
   CrewShell,
   field,
+  fields,
   fieldsOf,
   git,
   laneStands,
   readStatus,
   runFields,
+  script,
   shellVariable,
   statusOf,
   type CrewShellError,
@@ -379,14 +382,15 @@ export const make = Effect.gen(function* () {
           `printf 'head\\t%s\\n' "$H"\n` +
           `${lg(["merge-base", H, "HEAD"])} >/dev/null || { printf 'status\\tunrelated\\n'; exit 0; }\n` +
           `if ${lg(["merge-base", "--is-ancestor", H, "HEAD"])}; then printf 'status\\tcurrent\\n'; exit 0; fi\n` +
-          `if ${lg(["merge", "-q", "--no-verify", "-m", operationMessage("Merge your tree", operation), H])} >/dev/null 2>&1; then\n` +
+          `${wayClear({ lane: seatOfLane(row) }, H, "merge")} || exit 1\n` +
+          `if said=$(${lg(["merge", "-q", "--no-verify", "-m", operationMessage("Merge your tree", operation), H])} 2>&1); then\n` +
           `  printf 'status\\tmerged\\ntip\\t%s\\n' "$(${lg(["rev-parse", "HEAD"])})"\n` +
           `  ${lg(["diff", "--name-only", shellVariable("tip"), "HEAD", "--", ...LOCKFILES.map((name) => `:(glob)**/${name}`)])} | sed 's/^/lockfile\t/'\n` +
           `elif ${lg(["rev-parse", "-q", "--verify", "MERGE_HEAD"])} >/dev/null; then\n` +
           `  printf 'status\\tconflict\\n'\n` +
           `  ${lg(["diff", "--name-only", "--diff-filter=U"])} | sed 's/^/path\t/'\n` +
           `else\n` +
-          `  exit 1\n` +
+          `  printf '%s\\n' "$said" >&2; exit 1\n` +
           `fi\n`,
       );
       const status = field(out, "status");
@@ -482,7 +486,7 @@ export const make = Effect.gen(function* () {
           `trap 'rm -f "$errors"' EXIT\n` +
           `if S=$(${git("integration", ["commit-tree", `${branch}^{tree}`, "-p", H, "-m", message])} 2>"$errors") &&\n` +
           `  ${git("integration", ["update-ref", anchor, S])} 2>>"$errors" &&\n` +
-          `  { if [ "$ref" = HEAD ]; then ${git("integration", ["merge", "--ff-only", "-q", S])} >/dev/null 2>>"$errors"; else ${git("integration", ["update-ref"])} "$ref" "$S" "$H" 2>>"$errors"; fi; }; then\n` +
+          `  { if [ "$ref" = HEAD ]; then ${wayClear("integration", S)} 2>>"$errors" && ${git("integration", ["merge", "--ff-only", "-q", S])} >/dev/null 2>>"$errors"; else ${git("integration", ["update-ref"])} "$ref" "$S" "$H" 2>>"$errors"; fi; }; then\n` +
           `  ${git("integration", ["update-ref", "-d", anchor])}\n` +
           `  ${git({ lane: seatOfLane(row) }, ["reset", "-q", "--keep", S])} || exit 1\n` +
           `  printf 'status\\tlanded\\ncommit\\t%s\\n' "$S"\n` +
@@ -607,6 +611,7 @@ export const make = Effect.gen(function* () {
     // Git switching onto contents the tree lacks deletes files before it finds them missing.
     const switchTo = (ref: string, args: ReadonlyArray<string>) =>
       `  if [ "$(${git("integration", ["rev-parse", "HEAD^{tree}"])})" != "$(${git("integration", ["rev-parse", `${ref}^{tree}`])})" ] && ${git("integration", ["rev-list", "--objects", "--missing=print", `${ref}^{tree}`])} | grep -q '^?'; then ${keep}; fi\n` +
+      `  { ${wayClear("integration", ref)}; } >/dev/null 2>&1 || ${keep}\n` +
       `  ${git("integration", ["switch", "-q", ...args])} >/dev/null 2>&1 || ${keep}\n`;
     const toMain =
       SETTLED_SCRIPT +
@@ -705,47 +710,59 @@ export const make = Effect.gen(function* () {
     head: string,
     args: ReadonlyArray<string>,
   ): Effect.Effect<TreeMove, CrewIntegrationError> =>
-    run(
-      host,
-      "moveTree",
-      `[ "$(${git("integration", ["rev-parse", "HEAD"])})" = ${shellQuote(from)} ] || { echo 'the tree moved meanwhile' >&2; exit 1; }\n` +
-        `objects=$(mktemp) || exit 1\n` +
-        `trap 'rm -f "$objects"' EXIT\n` +
-        `${git("integration", ["rev-list", "--objects", "--missing=print", `${head}^{tree}`])} >"$objects" || exit 1\n` +
-        `if grep -q '^?' "$objects"; then sed -n 's/^?/lacking\t/p' "$objects"; exit 0; fi\n` +
-        `if out=$(${git("integration", args)} 2>&1); then printf 'moved\\tyes\\n'; exit 0; fi\n` +
-        `printf '%s\\n' "$out" | sed 's/^/stderr\t/'\n`,
-    ).pipe(
-      // The script stopped (its bound) with Git mid-way: the tree goes back to `from`.
-      Effect.tapErrorTag("CrewGitError", () => restoreTree(host, from, head)),
-      Effect.flatMap((out): Effect.Effect<TreeMove, CrewIntegrationError> => {
-        if (field(out, "moved") === "yes") return Effect.succeed({ kind: "moved" });
-        const lacking = fieldsOf(out, "lacking");
-        if (lacking.length > 0) return Effect.succeed({ kind: "lacking", objects: lacking });
-        const said = fieldsOf(out, "stderr").join("\n");
-        const refusal = classifyLandingRefusal(said);
-        if (refusal.kind === "dirty" || refusal.kind === "untracked" || RESET_KEPT_FILES.test(said))
-          return Effect.succeed({ kind: "kept" });
-        const failed = Effect.fail(new CrewGitError({ host, operation: "moveTree", detail: said }));
-        // Another git holds the index: it wrote nothing, and the tree is that git's to write.
-        return refusal.kind === "index-lock"
-          ? failed
-          : Effect.andThen(restoreTree(host, from, head), failed);
-      }),
-    );
+    shell
+      .run(
+        host,
+        script(
+          `[ "$(${git("integration", ["rev-parse", "HEAD"])})" = ${shellQuote(from)} ] || { echo 'the tree moved meanwhile' >&2; exit 1; }\n` +
+            `objects=$(mktemp) || exit 1\n` +
+            `trap 'rm -f "$objects"' EXIT\n` +
+            `${git("integration", ["rev-list", "--objects", "--missing=print", `${head}^{tree}`])} >"$objects" || exit 1\n` +
+            `if grep -q '^?' "$objects"; then sed -n 's/^?/lacking\t/p' "$objects"; exit 0; fi\n` +
+            `if out=$( ${wayClear("integration", head)} 2>&1); then\n` +
+            `  printf 'moving\\tyes\\n'\n` +
+            `  if out=$(${git("integration", args)} 2>&1); then printf 'moved\\tyes\\n'; exit 0; fi\n` +
+            `fi\n` +
+            `printf '%s\\n' "$out" | sed 's/^/stderr\t/'\n`,
+        ),
+        { timeout: INTEGRATION_SCRIPT_TIMEOUT },
+      )
+      .pipe(
+        Effect.flatMap((ran): Effect.Effect<TreeMove, CrewIntegrationError> => {
+          const out = fields(ran.stdout);
+          // Git was moving it when it stopped: the tree goes back to `from`. Before that nothing was written.
+          const stopped = (detail: string) => {
+            const failed = Effect.fail(new CrewGitError({ host, operation: "moveTree", detail }));
+            return field(out, "moving") === "yes"
+              ? Effect.andThen(restoreTree(host, from, head), failed)
+              : failed;
+          };
+          if (ran.code !== 0) return stopped(ran.stderr.trim() || `exit ${ran.code}`);
+          if (field(out, "moved") === "yes") return Effect.succeed({ kind: "moved" });
+          const lacking = fieldsOf(out, "lacking");
+          if (lacking.length > 0) return Effect.succeed({ kind: "lacking", objects: lacking });
+          const said = fieldsOf(out, "stderr").join("\n");
+          const refusal = classifyLandingRefusal(said);
+          if (
+            refusal.kind === "dirty" ||
+            refusal.kind === "untracked" ||
+            RESET_KEPT_FILES.test(said)
+          )
+            return Effect.succeed({ kind: "kept" });
+          // Another git holds the index: it wrote nothing, and the tree is that git's to write.
+          return refusal.kind === "index-lock"
+            ? Effect.fail(new CrewGitError({ host, operation: "moveTree", detail: said }))
+            : stopped(said);
+        }),
+      );
 
-  /**
-   * Puts back the paths between `from` and `head` a stopped move touched: its index and HEAD
-   * still name `from`, so the index's own entries are rewritten and the files `head` adds removed.
-   * Git checked those paths unchanged before it wrote any, so nothing of the person's is lost.
-   */
+  /** A stopped move's paths back at `from`, whatever stopped Git. */
   const restoreTree = (host: string, from: string, head: string) =>
     run(
       host,
       "moveTree",
       `[ "$(${git("integration", ["rev-parse", "HEAD"])})" = ${shellQuote(from)} ] || exit 0\n` +
-        `${git("integration", ["diff", "-z", "--name-only", "--no-renames", "--diff-filter=A", from, head])} | xargs -0 rm -f -- || exit 1\n` +
-        `${git("integration", ["diff", "-z", "--name-only", "--no-renames", "--diff-filter=DMT", from, head])} | ${git("integration", ["checkout-index", "-f", "-z", "--stdin"])} || exit 1\n`,
+        putTreeBack(from, head),
     );
 
   /**
@@ -859,7 +876,7 @@ export const make = Effect.gen(function* () {
         `trap 'rm -f "$objects"' EXIT\n` +
         `${git("integration", ["rev-list", "--objects", "--missing=print", `${head}^{tree}`])} >"$objects" || exit 1\n` +
         `if grep -q '^?' "$objects"; then sed -n 's/^?/lacking\t/p' "$objects"; exit 0; fi\n` +
-        `if out=$(${git("integration", ["merge", "-q", "--no-verify", "--no-edit", "-m", message, head])} 2>&1); then\n` +
+        `if out=$({ ${wayClear("integration", head, "merge")} && ${git("integration", ["merge", "-q", "--no-verify", "--no-edit", "-m", message, head])}; } 2>&1); then\n` +
         `  printf 'merged\\t%s\\n' "$(${git("integration", ["rev-parse", "HEAD"])})"; exit 0\n` +
         `fi\n` +
         `if ${git("integration", ["rev-parse", "-q", "--verify", "MERGE_HEAD"])} >/dev/null; then\n` +
@@ -928,7 +945,7 @@ export const make = Effect.gen(function* () {
         host,
         "undoCatchUp",
         `[ "$(${git("integration", ["rev-parse", "HEAD"])})" = ${shellQuote(head)} ] || exit 0\n` +
-          `${git("integration", ["reset", "-q", "--keep", from])}\n`,
+          `${wayClear("integration", from)} && ${git("integration", ["reset", "-q", "--keep", from])}\n`,
       ).pipe(Effect.asVoid),
     );
 

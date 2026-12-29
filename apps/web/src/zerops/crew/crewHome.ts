@@ -9,6 +9,7 @@
 import type { CrewMemberKind, MatePersona } from "@t3tools/contracts";
 import type { MateTintId } from "@t3tools/shared/brand";
 import {
+  CREWMATES_FILE,
   parseBrief,
   renderCrewHome,
   type CrewDefinition,
@@ -244,3 +245,20 @@ export const crewHomeWritten = (
   paths: ReadonlyArray<string>,
 ): ReadonlyArray<string> | null =>
   !home.read ? null : home.written ? paths : renderCrewHome(next).map((file) => file.path);
+
+const crewmatesFile = (definition: CrewDefinition) =>
+  renderCrewHome(definition).find((file) => file.path === CREWMATES_FILE);
+
+/**
+ * `crewmates.yaml` as a save sends it: the crewmates whose record differs from the one `read`
+ * holds, none of the others, whose records another crew or the Mate may have written since; nothing
+ * where every one is as it was read.
+ */
+export const crewmatesChanged = (read: CrewDefinition | null, next: CrewDefinition) => {
+  const record = (member: CrewMemberSpec) => crewmatesFile({ ...next, members: [member] })?.content;
+  const before = new Set(read?.members.map(record));
+  const members = next.members.filter((member) => !before.has(record(member)));
+  const file =
+    read === null || members.length > 0 ? crewmatesFile({ ...next, members }) : undefined;
+  return file === undefined ? [] : [file];
+};

@@ -1,7 +1,7 @@
 import { renderCrewHome, type CrewDefinition } from "@t3tools/shared/crewHome";
 import { expect, it } from "vite-plus/test";
 
-import { crewHomeWritten, crewmateSeated, withMember } from "./crewHome";
+import { crewHomeWritten, crewmatesChanged, crewmateSeated, withMember } from "./crewHome";
 
 const blank: CrewDefinition = {
   crew: "crew",
@@ -37,4 +37,19 @@ it("CW-HOME-PLACE: A builder added to a crew takes the setup and the check of th
     ["pip", "npm ci", "npm run build"],
     ["pip", undefined, undefined],
   ]);
+});
+
+// witness: apps/web/src/zerops/crew/crewHome.ts | !before.has(record(member)) → true
+it("CW-HOME-CREWMATES: A save sends the records of the crewmates it changed or added, and no other's; breaks: renaming one crewmate from a page read earlier puts back another's old name and model", () => {
+  const seat = (handle: string, displayName: string) =>
+    crewmateSeated({ handle, displayName, login: "claudeAgent" }, "writer", {
+      devHosts: ["appdev"],
+      pools: [],
+    });
+  const read = { ...blank, members: [seat("sol", "Sol"), seat("pip", "Pip")] };
+  const renamed = { ...read, members: [seat("sol", "Sola"), seat("pip", "Pip")] };
+  expect(crewmatesChanged(read, renamed)).toEqual(
+    renderCrewHome({ ...read, members: [seat("sol", "Sola")] }).slice(0, 1),
+  );
+  expect(crewmatesChanged(read, read)).toEqual([]);
 });

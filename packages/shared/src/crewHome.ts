@@ -990,10 +990,17 @@ export const mateCrewmates = (files: ReadonlyArray<CrewHomeFile>): ReadonlyArray
   });
 };
 
+/** What of the Mate's `crewmates.yaml` does not read: a write over it would drop that text. */
+export const crewmatesIssues = (text: string | undefined): ReadonlyArray<CrewDefinitionIssue> => {
+  const issues: Issues = [];
+  parseCrewmates(text, issues);
+  return issues;
+};
+
 /**
  * The Mate's `crewmates.yaml` with the records `incoming` names added or replaced, in place, and
- * every other kept: a crew's write never drops a crewmate another crew seats. Text that does not
- * read as crewmates is taken as none.
+ * every other kept: a crew's write never drops a crewmate another crew seats. What of
+ * `current` does not read (`crewmatesIssues`) is not carried over.
  */
 export const mergeCrewmates = (current: string | undefined, incoming: string): string => {
   const records = (text: string | undefined) => [...parseCrewmates(text, []).values()];

@@ -1,3 +1,7 @@
+// @effect-diagnostics nodeBuiltinImport:off
+import * as NodeFS from "node:fs";
+import * as NodePath from "node:path";
+
 import { expect, it } from "@effect/vitest";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Effect from "effect/Effect";
@@ -61,7 +65,7 @@ it.effect(
     ),
 );
 
-// witness: apps/server/src/zerops/crew/CrewHome.ts | ...current.filter((file) => !incoming.has(file.path)), → ...current.filter((file) => incoming.has(file.path)),
+// witness: apps/server/src/zerops/crew/CrewHome.ts | parseCrewHome(crew, homeWritten(current, files)) → parseCrewHome(crew, homeWritten([], files))
 it.effect("CM58: A write of some crew files keeps the crew's other files", () =>
   withHome(
     testTempDir("t3-crew-home-"),
@@ -87,7 +91,7 @@ it.effect("CM58: A write of some crew files keeps the crew's other files", () =>
   ),
 );
 
-// witness: apps/server/src/zerops/crew/CrewHome.ts | current.find((file) => file.path === CREWMATES_FILE)?.content, → undefined,
+// witness: apps/server/src/zerops/crew/CrewHome.ts | mergeCrewmates(standing, crewmates.content) → mergeCrewmates(undefined, crewmates.content)
 it.effect(
   "CM78: A crew's write adds its crewmates to the Mate's one crewmates file and keeps those the Mate's other crews seat",
   () =>
@@ -119,6 +123,56 @@ it.effect(
         ]);
       }),
     ),
+);
+
+// witness: apps/server/src/zerops/crew/CrewHome.ts | mergeCrewmates(standing.get(file.path), file.content) → file.content
+it("CM-HOMEWRITTEN: The home a write of some crewmates would leave still holds the others, so who may sign for the crew is judged on all of them; breaks: a write naming one crewmate is refused, or judged by that one login alone", () => {
+  const written = CrewHome.homeWritten(
+    [
+      {
+        path: "crewmates.yaml",
+        content: "crewmates:\n  - handle: ada\n    login: a\n  - handle: bo\n    login: b\n",
+      },
+    ],
+    [{ path: "crewmates.yaml", content: "crewmates:\n  - handle: ada\n    login: c\n" }],
+  );
+  expect(written.map((file) => file.path)).toEqual(["crewmates.yaml"]);
+  expect(written[0]?.content.match(/(handle|login): \w+/g)).toEqual([
+    "handle: ada",
+    "login: c",
+    "handle: bo",
+    "login: b",
+  ]);
+});
+
+// witness: apps/server/src/zerops/crew/CrewHome.ts | if (unread.length > 0) return yield* refusalOf(unread); →
+it.effect(
+  "CM-CREWMATESUNREAD: A write is refused, and writes nothing, while the Mate's crewmates.yaml holds text that does not read; breaks: saving one crew after a slip in that file drops every other crew's crewmates",
+  () => {
+    const workspace = testTempDir("t3-crew-home-");
+    return withHome(
+      workspace,
+      Effect.gen(function* () {
+        const home = yield* CrewHome.CrewHome;
+        const files = [
+          { path: "crew.yaml", content: CREW_YAML },
+          { path: "crewmates.yaml", content: CREWMATES_YAML },
+          { path: "brief.md", content: "Build it.\n" },
+          { path: "jobs/backend.md", content: "The server.\n" },
+        ];
+        yield* home.write("main", files);
+        const path = NodePath.join(workspace, ".mate", "crew", "crewmates.yaml");
+        const slipped = "crewmates:\n  - handle: frontend\n    displayName: [Front\n";
+        NodeFS.writeFileSync(path, slipped);
+        const answer = yield* Effect.match(home.write("main", files), {
+          onFailure: (error) => error.reason,
+          onSuccess: () => "written",
+        });
+        expect(answer).toBe("invalid-definition");
+        expect(NodeFS.readFileSync(path, "utf8")).toBe(slipped);
+      }),
+    );
+  },
 );
 
 // witness: apps/server/src/zerops/crew/CrewHome.ts |       for (const member of parsed.definition.members) seated.add(member.handle); →       for (const member of parsed.definition.members.slice(1)) seated.add(member.handle);

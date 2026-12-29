@@ -211,7 +211,9 @@ export const make = Effect.gen(function* () {
       );
       const dirty = (yield* git(["status", "--porcelain"])).stdout.trim() !== "";
       if (!dirty && (yield* commitOf("HEAD")) === target) return yield* tracksBase;
+      const stashed = yield* commitOf("refs/stash");
       if (dirty) yield* git(["stash", "push", "-u", "-m", `mate: kept before task ${taskId}`]);
+      const made = dirty ? yield* commitOf("refs/stash") : undefined;
       // Commits on no remote branch are nobody's but this working copy's: kept under a name.
       const unpushed = (yield* git([
         "rev-list",
@@ -228,7 +230,34 @@ export const make = Effect.gen(function* () {
         if ((yield* commitOf(`refs/heads/${kept}`)) === undefined)
           yield* git(["branch", kept, "HEAD"]);
       }
-      yield* git(["checkout", "-q", "--no-track", "-B", branch, `refs/remotes/origin/${ref}`]);
+      // An ignored file where the base brings one stops the checkout, and what was stashed for it
+      // comes back: the working copy is left as it was. A stash that made none leaves an older one.
+      yield* git([
+        "checkout",
+        "-q",
+        "--no-overwrite-ignore",
+        "--no-track",
+        "-B",
+        branch,
+        `refs/remotes/origin/${ref}`,
+      ]).pipe(
+        Effect.tapError(() =>
+          made === undefined || made === stashed
+            ? Effect.void
+            : Effect.flatMap(commitOf("refs/stash"), (top) =>
+                // Another stash went on top since: this one is applied by its commit, and stays.
+                Effect.ignore(
+                  git([
+                    "stash",
+                    ...(top === made ? ["pop"] : ["apply"]),
+                    "-q",
+                    "--index",
+                    ...(top === made ? [] : [made]),
+                  ]),
+                ),
+              ),
+        ),
+      );
       yield* tracksBase;
     }).pipe(
       Effect.as(undefined),

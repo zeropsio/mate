@@ -55,8 +55,9 @@ export const makeCopyHolds = Effect.gen(function* () {
     > {
       const stands = yield* workspace.standsOn(seat, { stop: options.stop === true });
       if (Option.isNone(stands)) return { files: [] };
-      const { host, stoodAs } = stands.value;
-      if (options.stop === true && stoodAs === undefined) return { files: null };
+      const { host, stoodAs, unread } = stands.value;
+      if (unread === true || (options.stop === true && stoodAs === undefined))
+        return { files: null };
       const read = yield* cli.leaseHolds({
         host,
         leased: options.leased,

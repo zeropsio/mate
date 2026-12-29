@@ -31,6 +31,7 @@ import {
   CREWMATES_FILE,
   crewHomeDir,
   crewsDir,
+  crewmatesIssues,
   mergeCrewmates,
   parseCrewHome,
   seatedCrewmates,
@@ -101,6 +102,25 @@ export interface CrewHomeService {
 export class CrewHome extends Context.Service<CrewHome, CrewHomeService>()(
   "t3/zerops/crew/CrewHome",
 ) {}
+
+/**
+ * A crew's files as a write of `files` over `current` leaves them: `crewmates.yaml` is the Mate's,
+ * so its incoming records join the ones it holds; every other file is replaced.
+ */
+export const homeWritten = (
+  current: ReadonlyArray<CrewHomeFile>,
+  files: ReadonlyArray<CrewHomeFile>,
+): ReadonlyArray<CrewHomeFile> => {
+  const standing = new Map(current.map((file) => [file.path, file.content]));
+  for (const file of files)
+    standing.set(
+      file.path,
+      file.path === CREWMATES_FILE
+        ? mergeCrewmates(standing.get(file.path), file.content)
+        : file.content,
+    );
+  return [...standing].map(([path, content]) => ({ path, content }));
+};
 
 export const make = Effect.gen(function* () {
   const config = yield* ServerConfig;
@@ -176,23 +196,15 @@ export const make = Effect.gen(function* () {
       }
       const current = yield* read(crew);
       const crewmates = files.find((file) => file.path === CREWMATES_FILE);
-      const merged = crewmates && {
-        path: CREWMATES_FILE,
-        content: mergeCrewmates(
-          current.find((file) => file.path === CREWMATES_FILE)?.content,
-          crewmates.content,
-        ),
-      };
+      const standing = current.find((file) => file.path === CREWMATES_FILE)?.content;
+      // Other crews' crewmates are in it too: text that does not read is not written over.
+      const unread = crewmates === undefined ? [] : crewmatesIssues(standing);
+      if (unread.length > 0) return yield* refusalOf(unread);
       const own = files.filter((file) => file.path !== CREWMATES_FILE);
-      const incoming = new Set(files.map((file) => file.path));
-      const after = [
-        ...current.filter((file) => !incoming.has(file.path)),
-        ...own,
-        ...(merged === undefined ? [] : [merged]),
-      ];
-      const parsed = parseCrewHome(crew, after);
+      const parsed = parseCrewHome(crew, homeWritten(current, files));
       if (parsed.issues.length > 0) return yield* refusalOf(parsed.issues);
-      if (merged !== undefined) yield* writeAt(crewmatesPath, merged.content);
+      if (crewmates !== undefined)
+        yield* writeAt(crewmatesPath, mergeCrewmates(standing, crewmates.content));
       const directory = crewHomeDir(config.cwd, crew);
       yield* Effect.forEach(own, (file) => writeAt(path.join(directory, file.path), file.content));
     });

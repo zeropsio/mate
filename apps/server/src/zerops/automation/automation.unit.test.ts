@@ -566,7 +566,7 @@ it.effect(
       assert.deepStrictEqual(changing(ran), [
         "appdev: stash push -u -m mate: kept before task task-2abcdef9",
         "appdev: branch mate-kept/task-1ab-aaa HEAD",
-        "appdev: checkout -q --no-track -B mate/P_ROBOT refs/remotes/origin/main",
+        "appdev: checkout -q --no-overwrite-ignore --no-track -B mate/P_ROBOT refs/remotes/origin/main",
       ]);
       assert.strictEqual(appdev.head, "main1");
     }),
@@ -590,8 +590,8 @@ it.effect(
         branch: "mate/P_ROBOT/3",
       });
       assert.deepStrictEqual(changing(ran).toSorted(), [
-        "apidev: checkout -q --no-track -B mate/P_ROBOT refs/remotes/origin/main",
-        "appdev: checkout -q --no-track -B mate/P_ROBOT refs/remotes/origin/mate/P_ROBOT/3",
+        "apidev: checkout -q --no-overwrite-ignore --no-track -B mate/P_ROBOT refs/remotes/origin/main",
+        "appdev: checkout -q --no-overwrite-ignore --no-track -B mate/P_ROBOT refs/remotes/origin/mate/P_ROBOT/3",
       ]);
       assert.strictEqual(appdev.head, "change3");
       assert.strictEqual(apidev.head, "main1");

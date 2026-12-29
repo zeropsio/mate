@@ -103,7 +103,7 @@ import { portsLeftFor, readDeclaredPorts } from "../crewPorts.ts";
 import { CrewWorkspace } from "../CrewWorkspace.ts";
 import { subscribeUpdateChanges } from "../../../update/subscribeChanges.ts";
 import { CrewEngine, type CrewEngineService } from "../CrewEngine.ts";
-import { CrewHome, nextCrewId, refusalOf } from "../CrewHome.ts";
+import { CrewHome, homeWritten, nextCrewId, refusalOf } from "../CrewHome.ts";
 import { crewActivation } from "./crewActivation.ts";
 import { copyHeldOnlyAcquired } from "./copyHeld.ts";
 import {
@@ -1884,12 +1884,8 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
           )(
             Effect.gen(function* () {
               const current = yield* home.read(crewId);
-              const written = new Set(files.files.map((file) => file.path));
               const parse = yield* home.load(crewId);
-              const after = parseCrewHome(crewId, [
-                ...current.filter((file) => !written.has(file.path)),
-                ...files.files,
-              ]).definition;
+              const after = parseCrewHome(crewId, homeWritten(current, files.files)).definition;
               if (after !== undefined) {
                 const reached = filesDoorLogins(yield* state, parse.definition, after);
                 const refusal = yield* admitAt(reached, principal);

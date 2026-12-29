@@ -29,6 +29,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
 import { shellQuote } from "../ZeropsWorkspaceAccess.ts";
+import { putUntrackedBack, setUntrackedAside } from "./crewKeeps.ts";
 import { laneDirectory, type CrewSeat } from "./crewLanes.ts";
 import { ZeropsCli, type ServiceNodeHeap } from "../ZeropsCli.ts";
 import { CrewShell, script, type CrewShellError } from "./CrewShell.ts";
@@ -172,28 +173,9 @@ const rewroteWords = (files: ReadonlyArray<string>): string => {
   );
 };
 
-/**
- * A check judges the committed tree, the one that lands: the copy's untracked
- * (not ignored) files are set aside while it runs and put back after, so none
- * can make it pass. Ignored files — dependencies, build caches — stay.
- */
-const SET_ASIDE_UNTRACKED =
-  `aside=\n` +
-  `if [ "$(git rev-parse --show-toplevel 2>/dev/null)" = "$(pwd -P)" ]; then\n` +
-  `  aside=$(mktemp -d) || exit 1\n` +
-  `  git -c core.quotePath=false ls-files --others --exclude-standard > "$aside/list" || exit 1\n` +
-  `  if [ -s "$aside/list" ]; then\n` +
-  `    tar -cf "$aside/files.tar" -T "$aside/list" || exit 1\n` +
-  `    while IFS= read -r f; do rm -f -- "$f"; done < "$aside/list"\n` +
-  `  fi\n` +
-  `fi\n`;
-/** Leaves in `$rewrote` the tracked files that no longer hold the commit's content, one a line. */
-const PUT_BACK_UNTRACKED =
-  `if [ -n "$aside" ]; then\n` +
-  `  rewrote=$(git -c core.quotePath=false diff --name-only HEAD)\n` +
-  `  [ ! -f "$aside/files.tar" ] || tar -xf "$aside/files.tar"\n` +
-  `  rm -rf "$aside"\n` +
-  `fi\n`;
+/** What a check that cannot move the copy's files aside, or back, ends with. */
+const NOT_ASIDE = `printf '%s\\n' 'The check did not run: files not committed yet could not be moved out of its way. They are in your copy.'`;
+const NOT_BACK = `printf 'The check could not move these files back into your copy; they are in %s/files:\\n%s\\n' "$(cd "$aside" && pwd -P)" "$stuck"`;
 
 export const make = Effect.gen(function* () {
   const shell = yield* CrewShell;
@@ -208,7 +190,12 @@ export const make = Effect.gen(function* () {
         `cd ${shellQuote(laneDirectory(input.lane))} 2>/dev/null || { printf '%s\\n' ${LANE_MISSING_MARKER}; exit 0; }\n` +
           laneEnvironment(input.crewPort, input.env) +
           heapEnvironment(heap) +
-          (input.kind === "check" ? SET_ASIDE_UNTRACKED : "") +
+          (input.kind === "check"
+            ? setUntrackedAside(
+                input.lane,
+                `printf '%s 1 0 0 0 0 0\\n' ${EXIT_MARKER}; ${NOT_ASIDE}; exit 0`,
+              )
+            : "stuck=\n") +
           `rewrote=\n` +
           `log=$(mktemp) || exit 1\n` +
           `oom_kills() { sed -n 's/^oom_kill //p' /sys/fs/cgroup/memory.events 2>/dev/null; }\n` +
@@ -218,12 +205,14 @@ export const make = Effect.gen(function* () {
           `code=$?\n` +
           `elapsed=$(($(date +%s) - start))\n` +
           `oom=$(($(oom_kills) - \${oom:-0}))\n` +
-          (input.kind === "check" ? PUT_BACK_UNTRACKED : "") +
+          (input.kind === "check" ? putUntrackedBack : "") +
+          `[ -z "$stuck" ] || [ "$code" != 0 ] || code=1\n` +
           `full=0; grep -qE ${shellQuote(HEAP_FULL)} "$log" && full=1\n` +
           `lines=0; [ -z "$rewrote" ] || lines=$(printf '%s\\n' "$rewrote" | wc -l)\n` +
           `printf '%s %s %s %s %s %s %s\\n' ${EXIT_MARKER} "$code" "$elapsed" "$full" "$heap" "$oom" $lines\n` +
           `[ -z "$rewrote" ] || printf '%s\\n' "$rewrote"\n` +
           `tail -c ${CHECK_TAIL_BYTES} "$log"\n` +
+          `[ -z "$stuck" ] || { echo; ${NOT_BACK}; }\n` +
           `rm -f "$log"\n`,
       );
       const result = yield* shell.run(input.host, body, {

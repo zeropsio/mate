@@ -34,9 +34,8 @@
  * **The person's ordinary task discard** runs in one order (`keepAndReset`): WIP
  * commit, keep the tip as `refs/t3/crew/<run>/<task>/<attempt>` (run
  * `manual` for a task the person started outside a run; at most
- * {@link ATTEMPT_REFS_PER_LANE} kept per lane), `reset --hard` to the dispatch
- * commit. A tree nobody serves may be reset hard (MG-6's reason does not
- * apply).
+ * {@link ATTEMPT_REFS_PER_LANE} kept per lane), a reset to the dispatch
+ * commit that keeps what was written meanwhile. An open merge is kept there too before it is aborted.
  *
  * **Self-deploys and container replacement** keep `.git` but not the lane
  * directories, or revert the disk. Before a deploy pushes the service, zcp runs
@@ -46,8 +45,9 @@
  * deploy. `freeze` stops lane writes on a host.
  * The recover effect names any lost landing before calling `recover`
  * (engine/effects/recover.ts). `recover` prunes worktrees and verifies every
- * `crew/<crew>-<handle>`. It re-adds missing copies with their saved work when the
- * branches and recorded tips survive. Otherwise it names the losses. Either
+ * `crew/<crew>-<handle>`. It re-adds missing copies when the
+ * branches and recorded tips survive, and each copy takes its saved
+ * work back; a save goes only once its copy holds it (`crewKeeps`). Otherwise it names the losses. Either
  * way the host thaws. The boot `sweep` derives lane state from git.
  *
  * @module CrewWorkspace
@@ -64,6 +64,19 @@ import { shellQuote } from "../ZeropsWorkspaceAccess.ts";
 import { stopLaneProcesses } from "./CrewApp.ts";
 import { CrewChecks, type CheckOutcome } from "./CrewChecks.ts";
 import { decideDraft, type PlaceDraftAnswer } from "./crewDraft.ts";
+import {
+  abortMergeKeeping,
+  asideStands,
+  dropAside,
+  dropSaved,
+  makeCopy,
+  keepOnRef,
+  putAsideBack,
+  readSaved,
+  resetKeeping,
+  SAVE_SCRIPT,
+  takeDirectoryAway,
+} from "./crewKeeps.ts";
 import {
   laneBranch,
   laneDirectory,
@@ -394,13 +407,14 @@ export interface CrewWorkspaceService {
   /**
    * The service or lease the copy's folder stands on; none without a folder or a record. `stop`:
    * every process working in it is stopped first, and `stoodAs` marks the files it then held, for
-   * {@link cleanup} to find them the same; absent where git can't tell.
+   * {@link cleanup} to find them the same; absent where git can't tell. `unread`: files a check set
+   * aside are out of the folder, so its reading would not name them.
    */
   readonly standsOn: (
     key: LaneKey,
     options?: { readonly stop?: boolean },
   ) => Effect.Effect<
-    Option.Option<{ readonly host: string; readonly stoodAs?: string }>,
+    Option.Option<{ readonly host: string; readonly stoodAs?: string; readonly unread?: true }>,
     CrewWorkspaceError
   >;
   /**
@@ -456,39 +470,6 @@ export const EXCLUDE_LINE = script(
     `{ grep -qxF '.crew/' "$exclude" 2>/dev/null || printf '%s\\n' '.crew/' >> "$exclude"; } || exit 1\n`,
 );
 
-/** Where the save before a deploy keeps a copy's uncommitted and untracked work. */
-const savedRef = (seat: CrewSeat | null): string =>
-  `refs/t3/crew/saved/${seat === null ? "" : laneName(seat)}`;
-
-const SAVED = shellVariable("ref");
-
-/**
- * The save zcp runs before a deploy pushes the service, `<git-common-dir>/t3-crew-save`. A
- * redeploy keeps `.git` and loses `.crew/`, so each copy's uncommitted and untracked work becomes a
- * commit on {@link savedRef}, built in a scratch index: the copy, its branch and its index stay as
- * they were. A clean copy drops its save; a save that fails stops the deploy.
- */
-const SAVE_SCRIPT =
-  "#!/bin/sh\n" +
-  "# Zerops Mate's crew: zcp runs this before a deploy pushes this service.\n" +
-  "unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES\n" +
-  'cd "$(dirname "$0")/.." || exit 1\n' +
-  "scratch=$(mktemp -d) || exit 1\n" +
-  "trap 'rm -rf \"$scratch\"' EXIT\n" +
-  "for copy in .crew/*; do\n" +
-  '  [ -f "$copy/.git" ] || continue\n' +
-  `  ref=${savedRef(null)}\${copy#.crew/}\n` +
-  '  rm -f "$scratch/index"\n' +
-  `  ( cd "$copy" && export GIT_INDEX_FILE="$scratch/index" && ${git("integration", ["read-tree", "HEAD"])} && ${git("integration", ["add", "-A"])} &&\n` +
-  `    tree=$(${git("integration", ["write-tree"])}) &&\n` +
-  `    if [ "$tree" = "$(${git("integration", ["rev-parse", "HEAD^{tree}"])})" ]; then\n` +
-  `      ! ${git("integration", ["rev-parse", "-q", "--verify", SAVED])} >/dev/null || ${git("integration", ["update-ref", "-d", SAVED])}\n` +
-  "    else\n" +
-  `      commit=$(${git("integration", ["commit-tree", shellVariable("tree"), "-p", "HEAD", "-m", "crew: work saved before a deploy"])}) && ${git("integration", ["update-ref", SAVED, shellVariable("commit")])}\n` +
-  "    fi\n" +
-  "  ) || { printf 'crew: %s could not be saved before the deploy\\n' \"$copy\" >&2; exit 1; }\n" +
-  "done\n";
-
 /**
  * Idempotent: the crew's {@link SAVE_SCRIPT} where zcp looks for it, written through a temp file of
  * its own, so sweeps and creates on one service that run at once never move each other's away.
@@ -500,39 +481,14 @@ export const SAVE_LINE = script(
 );
 
 /**
- * A re-added copy takes back the work saved before the deploy that lost it, when the save was made
- * on the tip the copy is at; the save is dropped once it is back, and kept if it does not apply.
- */
-const restoreSaved = (seat: CrewSeat): string => {
-  const ref = savedRef(seat);
-  return (
-    `if base=$(${git("integration", ["rev-parse", "-q", "--verify", `${ref}^`])}); then\n` +
-    `  [ "$base" != "$(${laneGit(seat)(["rev-parse", "HEAD"])})" ] || { ${git("integration", ["diff", "--binary", `${ref}^`, ref])} | ${laneGit(seat)(["apply", "--binary"])} && ${git("integration", ["update-ref", "-d", ref])}; }\n` +
-    `fi\n`
-  );
-};
-
-/** The save of a copy a deploy did not take, dropped: its work is still in the copy. */
-const dropSaved = (seat: CrewSeat): string =>
-  `! ${git("integration", ["rev-parse", "-q", "--verify", savedRef(seat)])} >/dev/null || ${git("integration", ["update-ref", "-d", savedRef(seat)])} || exit 1\n`;
-
-/**
  * A copy gone whole: what still runs in it stopped first, since a dev server its crewmate left on
- * writes files back while they go, then its directory and git's record of it. The directory leaves its
- * place in one step: a removal cut short leaves no half copy to be read as one with work in it. Run
- * again it ends the same, so what an unfinished removal left goes too.
+ * writes files back while they go, then its directory and git's record of it. Run again it ends the
+ * same, so what an unfinished removal left goes too.
  */
-export const removeCopy = (seat: CrewSeat): string => {
-  const directory = shellQuote(laneDirectory(seat));
-  const gone = shellQuote(`.crew/.gone-${laneName(seat)}`);
-  return (
-    stopLaneProcesses(laneDirectory(seat)) +
-    `rm -rf ${gone} || exit 1\n` +
-    `[ ! -e ${directory} ] || mv ${directory} ${gone} || exit 1\n` +
-    `rm -rf ${gone} || exit 1\n` +
-    `${git("integration", ["worktree", "prune"])} || exit 1\n`
-  );
-};
+export const removeCopy = (seat: CrewSeat): string =>
+  stopLaneProcesses(laneDirectory(seat)) +
+  takeDirectoryAway(seat, laneBranch(seat)) +
+  `${git("integration", ["worktree", "prune"])} || exit 1\n`;
 
 /**
  * Makes a lane's `.git` file name its gitdir relative to the lane. Git before
@@ -591,6 +547,7 @@ export const make = Effect.gen(function* () {
         "commitTurn",
         EXCLUDE_LINE +
           `${laneStands(seatOfLane(row))} || { printf 'status\\tlane-missing\\n'; exit 0; }\n` +
+          putAsideBack(seatOfLane(row)) +
           `tip=$(${lg(["rev-parse", "HEAD"])}) || exit 1\n` +
           (anyTip
             ? ""
@@ -751,7 +708,7 @@ export const make = Effect.gen(function* () {
         yield* runLane(
           row.host,
           "keepAndReset",
-          `if ${lg(["rev-parse", "-q", "--verify", "MERGE_HEAD"])} >/dev/null; then ${lg(["merge", "--abort"])} || exit 1; fi\n`,
+          abortMergeKeeping(seatOfLane(row), attemptRef(input)),
         );
       }
       const committed = yield* commitLane(
@@ -768,8 +725,11 @@ export const make = Effect.gen(function* () {
       yield* runLane(
         row.host,
         "keepAndReset",
-        `${lg(["update-ref", ref, committed.tip])} || exit 1\n` +
-          `${lg(["reset", "-q", "--hard", row.dispatchCommit ?? committed.tip])} || exit 1\n` +
+        // Written to since its commit: the retry commits that too. A submodule's own edits no commit takes.
+        `changes=$(${lg(["status", "--porcelain", "--ignore-submodules=dirty"])}) || exit 1\n` +
+          `[ -z "$changes" ] && [ "$(${lg(["rev-parse", "HEAD"])})" = ${shellQuote(committed.tip)} ] || { echo 'the copy changed while it was kept' >&2; exit 1; }\n` +
+          keepOnRef(ref, committed.tip) +
+          resetKeeping(seatOfLane(row), row.dispatchCommit ?? committed.tip) +
           (lanePattern.length === 0
             ? ""
             : `n=0\n` +
@@ -827,7 +787,7 @@ export const make = Effect.gen(function* () {
           "prepareDispatch",
           `tip=$(${lg(["rev-parse", "HEAD"])}) || exit 1\n` +
             `[ "$tip" = ${shellQuote(read)} ] || { printf 'status\tmoved\ntip\t%s\n' "$tip"; exit 0; }\n` +
-            `${lg(["reset", "-q", "--hard", tip])} || exit 1\n` +
+            resetKeeping(seatOfLane(row), tip) +
             `printf 'status\tready\n'\n`,
         );
         if (field(moved, "status") === "moved") {
@@ -886,7 +846,7 @@ export const make = Effect.gen(function* () {
           "followTree",
           `tip=$(${lg(["rev-parse", "HEAD"])}) || exit 1\n` +
             `[ "$tip" = ${shellQuote(tip)} ] || { printf 'status\tmoved\n'; exit 0; }\n` +
-            `${lg(["reset", "-q", "--hard", head])} || exit 1\n` +
+            resetKeeping(seatOfLane(row), head) +
             `printf 'status\tready\n'\n`,
         );
         if (field(moved, "status") !== "ready") continue;
@@ -959,14 +919,11 @@ export const make = Effect.gen(function* () {
       }
       const readded = present.filter((lane) => !lane.dir).map((lane) => lane.handle);
       const back = present
-        .map((lane) =>
-          lane.dir
-            ? dropSaved({ crew, handle: lane.handle })
-            : removeCopy({ crew, handle: lane.handle }) +
-              `${git("integration", ["worktree", "add", "-q", laneDirectory({ crew, handle: lane.handle }), laneBranch({ crew, handle: lane.handle })])} || exit 1\n` +
-              relativeGitdir({ crew, handle: lane.handle }) +
-              restoreSaved({ crew, handle: lane.handle }),
-        )
+        .map((lane) => {
+          const seat = { crew, handle: lane.handle };
+          // Asked again where it is removed: another recovery may have made it since the read.
+          return `if ${laneStands(seat)}; then\n${relativeGitdir(seat)}else\n${removeCopy(seat)}${makeCopy(seat, laneBranch(seat))}fi\n`;
+        })
         .join("");
       if (back !== "") yield* runLane(host, "recover", back);
       const setups: Record<string, CheckOutcome> = {};
@@ -1008,6 +965,7 @@ export const make = Effect.gen(function* () {
               return (
                 `if ${laneStands(seatOfLane(row))}; then\n` +
                 relativeGitdir(seatOfLane(row)) +
+                putAsideBack(seatOfLane(row)) +
                 `  tip=$(${lg(["rev-parse", "-q", "--verify", "HEAD"])} 2>/dev/null) || tip=\n` +
                 `  merging=0; ${lg(["rev-parse", "-q", "--verify", "MERGE_HEAD"])} >/dev/null 2>&1 && merging=1\n` +
                 sweptStatus("dirty", statusOf({ lane: seatOfLane(row) })) +
@@ -1130,16 +1088,20 @@ export const make = Effect.gen(function* () {
         lane.value.host,
         "standsOn",
         `[ -e ${shellQuote(directory)} ] || { printf 'status\\tabsent\\n'; exit 0; }\n` +
+          (options?.stop === true ? stopLaneProcesses(directory) : "") +
+          putAsideBack(seatOfLane(lane.value)) +
+          `! ${asideStands(seatOfLane(lane.value))} || printf 'aside\\tyes\\n'\n` +
           (options?.stop === true
-            ? stopLaneProcesses(directory) +
-              `mark=; if ${laneStands(seatOfLane(lane.value))}; then ${readTreeMark("mark", { lane: seatOfLane(lane.value) })}fi\n` +
+            ? `mark=; if ${laneStands(seatOfLane(lane.value))}; then ${readTreeMark("mark", { lane: seatOfLane(lane.value) })}fi\n` +
               `printf 'mark\\t%s\\n' "$mark"\n`
             : "") +
           `printf 'status\\tstands\\n'\n`,
       );
       if (field(out, "status") === "absent") return Option.none();
+      const { host } = lane.value;
+      if (field(out, "aside") === "yes") return Option.some({ host, unread: true as const });
       const stoodAs = options?.stop === true ? field(out, "mark") : "";
-      return Option.some({ host: lane.value.host, ...(stoodAs ? { stoodAs } : {}) });
+      return Option.some({ host, ...(stoodAs ? { stoodAs } : {}) });
     });
 
   const cleanup: CrewWorkspaceService["cleanup"] = (key, options) =>
@@ -1164,7 +1126,12 @@ export const make = Effect.gen(function* () {
           `changes=; unlanded=0\n` +
           (readChanges === ""
             ? ""
-            : `if ${laneStands(seatOfLane(row))}; then\n${readChanges}fi\n`) +
+            : `if ${laneStands(seatOfLane(row))}; then\n${putAsideBack(seatOfLane(row))}${readChanges}! ${asideStands(seatOfLane(row))} || changes=aside\nfi\n`) +
+          // Work a deploy's save still holds is the copy's own as much as a file in it.
+          readSaved(seatOfLane(row), shellVariable("tip")) +
+          (stoodAs === undefined && options?.discard !== true
+            ? `[ "$saved" != yes ] || changes=saved\n`
+            : "") +
           `dirty=0; [ -z "$changes" ] || dirty=1\n` +
           (options?.discard === true
             ? ""
@@ -1176,7 +1143,13 @@ export const make = Effect.gen(function* () {
           `if [ "$dirty" = 1 ] || [ "$unlanded" -gt 0 ]; then printf 'status\\tkept\\nunlanded\\t%s\\ndirty\\t%s\\n' "$unlanded" "$dirty"; exit 0; fi\n` +
           (options?.goesWithLease === true
             ? `printf 'status\\tclear\\n'\n`
-            : removeCopy(seatOfLane(row)) +
+            : // Before the removal, which may save files a directory without its Git link holds.
+              (options?.discard === true
+                ? dropSaved(seatOfLane(row))
+                : `if [ -z "$saved" ]; then ${dropSaved(seatOfLane(row))}fi\n`) +
+              removeCopy(seatOfLane(row)) +
+              (options?.discard === true ? dropSaved(seatOfLane(row)) : "") +
+              (options?.discard === true || stoodAs === null ? dropAside(seatOfLane(row)) : "") +
               `[ -z "$tip" ] || ${git("integration", ["branch", "-q", "-D", laneBranch(seatOfLane(row))])} || exit 1\n` +
               `printf 'status\\tremoved\\n'\n`),
       );
@@ -1232,11 +1205,10 @@ export const make = Effect.gen(function* () {
           `available=$(df -Pk . | awk 'NR == 2 { print $4 }')\n` +
           `if [ "$available" -lt "$need" ]; then printf 'status\\tno-space\\nneed\\t%s\\navailable\\t%s\\n' "$need" "$available"; exit 0; fi\n` +
           `if ${git("integration", ["rev-parse", "-q", "--verify", `refs/heads/${branch}`])} >/dev/null; then\n` +
-          `  ${git("integration", ["worktree", "add", "-q", laneDirectory(seat), branch])} || exit 1\n` +
+          makeCopy(seat, branch) +
           `else\n` +
-          `  ${git("integration", ["worktree", "add", "-q", laneDirectory(seat), "-b", branch, H])} || exit 1\n` +
+          makeCopy(seat, branch, H) +
           `fi\n` +
-          relativeGitdir(seat) +
           `printf 'status\\tcreated\\nhead\\t%s\\ntip\\t%s\\n' "$H" "$(${git({ lane: seat }, ["rev-parse", "HEAD"])})"\n`,
       );
       const status = field(out, "status");
