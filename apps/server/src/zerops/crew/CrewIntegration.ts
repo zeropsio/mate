@@ -596,6 +596,8 @@ export const make = Effect.gen(function* () {
         : `ref=${shellQuote(`refs/heads/${base}`)}\n` +
           // Only this read tells a branch that is gone (nothing said) from a broken one (a warning).
           `seen=$(${git("integration", ["for-each-ref", "--format=%(refname)", shellVariable("ref")])} 2>&1) || { printf '%s\\n' "$seen" >&2; exit 1; }\n` +
+          // The pattern also lists the branches under it (`piece/next`), which are not it.
+          `seen=$(printf '%s\\n' "$seen" | while IFS= read -r line; do case "$line" in (*"$ref"/*) ;; (*) printf '%s\\n' "$line" ;; esac; done)\n` +
           `[ -n "$seen" ] || ref=HEAD\n` +
           `[ -z "$seen" ] || [ "$seen" = "$ref" ] || { printf '%s\\n' "$seen" >&2; exit 1; }\n`) +
         findLanding(assignment, shellVariable("ref")),

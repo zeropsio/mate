@@ -5,8 +5,8 @@
  * A landing's own evidence is its `Crew-Assignment:` trailer in its base's first-parent history:
  * one landing per task, which HQ's squash merge carries onto main where a sha does not. Run again
  * after a crash, the handler first reads it; a landing that went through is adopted — the copy
- * moved to it as the landing would have, its anchor dropped, the copy's last landing recorded —
- * and answered as already landed without asking the integration to land it again. A look that
+ * moved to it as the landing would have and recorded, unless it holds other work by then, its
+ * anchor dropped — and answered as already landed without asking the integration to land it again. A look that
  * fails leaves the answer to the landing, which looks again under its lock.
  *
  * @module zerops/crew/engine/effects/land
@@ -48,7 +48,7 @@ export const makeLand = Effect.gen(function* () {
   const workspace = yield* CrewWorkspace;
   const store = yield* CrewStore;
 
-  /** The copy stands where the landing would have left it, recorded. */
+  /** Moves the copy to its landing, recorded; one that holds other work, or is gone, is left as it is. */
   const landedBefore = (row: EffectRow, payload: LandPayload, commit: string) =>
     Effect.gen(function* () {
       const key = laneKey(row, payload.handle);

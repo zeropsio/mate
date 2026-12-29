@@ -1012,6 +1012,8 @@ it.effect(
       w.git("merge", "-q", "--ff-only", "piece");
       w.git("branch", "-D", "piece");
       expect(yield* look("piece")).toBe(landed.commit);
+      w.git("branch", "piece/next");
+      expect(yield* look("piece")).toBe(landed.commit);
     }),
 );
 
