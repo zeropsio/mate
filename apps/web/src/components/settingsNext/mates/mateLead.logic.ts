@@ -123,10 +123,11 @@ function newestFailedPart(answer: ExecutionEnvironmentUpdate) {
   // The switch's exit, in the person's words: the loader's own line carries its transport error.
   const stays = `; it still runs ${part.version ?? answer.installed}`;
   if (/refused the exit/u.test(why)) {
-    const cut = !/server answered \d+/u.test(why);
-    return cut
-      ? `${head} stopped before it confirmed the switch${stays}`
-      : `${head}: the Mate was not ready to switch${stays}`;
+    // A loader that reads a broken line first says what it saw then: still serving, or no word.
+    if (/server answered \d+|serves on without exiting/u.test(why))
+      return `${head}: the Mate was not ready to switch${stays}`;
+    if (/still ran/u.test(why)) return `${head}: the Mate did not answer the switch${stays}`;
+    return `${head} stopped before it confirmed the switch${stays}`;
   }
   return head + (why ? `: ${why}` : "");
 }
