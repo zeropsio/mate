@@ -67,7 +67,6 @@ import * as PubSub from "effect/PubSub";
 import * as Queue from "effect/Queue";
 import * as RcMap from "effect/RcMap";
 import * as Schema from "effect/Schema";
-import * as Schedule from "effect/Schedule";
 import * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
@@ -663,6 +662,13 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
     });
   /** The open list reads `folder` again, or every folder (null); undefined while none is open. */
   let listChanged: ((folder: string | null) => void) | undefined;
+  /** The list as this Mate last told it, whoever opened it: told at once to whoever asks next. */
+  let lastList: DesignList | undefined;
+  /**
+   * What each working copy last answered, kept from one opening of the list to the next: one
+   * asleep keeps its designs in the list.
+   */
+  const byCopy = new Map<string, CopyRead>();
   /** The open list is told again as it stands, its folders unread; undefined while none is open. */
   let listTold: (() => void) | undefined;
   /**
@@ -1295,9 +1301,20 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
         const design = path.join(folder, name);
         if (parseDesignPath(path.relative(root, design)) === null) continue;
         const known = before?.held.get(design);
+        // One design that does not read keeps what it last read, else is left out: never the list.
         const read =
           known === undefined || changed === undefined || changed.has(design)
-            ? yield* readSummary(design)
+            ? yield* readSummary(design).pipe(
+                Effect.catchCause((cause) =>
+                  Effect.as(
+                    Effect.logWarning("A design's folder could not be read for the list", {
+                      design,
+                      cause,
+                    }),
+                    known === undefined ? null : { summary: known },
+                  ),
+                ),
+              )
             : { summary: known };
         if (read === null) continue;
         // Watched before it holds anything: a new design's folder comes first, its files after.
@@ -1330,159 +1347,195 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
       const watches = makeWatches(readAgain);
       let watching: ReadonlySet<string> = new Set();
       yield* Effect.addFinalizer(() => Effect.sync(watches.close));
-      /** What each working copy last answered: one asleep keeps its designs in the list. */
-      const byCopy = new Map<string, CopyRead>();
-      let current: DesignList = { designs: [], guide: yield* options.guide };
-      const pages = options.browser === undefined ? false : yield* options.browser.available;
-      if (project !== undefined) {
-        // Somebody looks: the project's designs are kept in step, and their standings told.
-        yield* project.designs.ready.pipe(
-          Effect.catchCause((cause) =>
-            Effect.logWarning("The project's designs have no folder", { cause }),
-          ),
-        );
-        yield* project.designs.looking;
-        // A Mate new to the project tells no list before it knows the project's designs: never
-        // "none" while HQ is asked or silent; the panel reads them meanwhile.
-        yield* project.designs.known.pipe(
-          Effect.catchCause((cause) =>
-            Effect.logWarning("The project's designs have no folder", { cause }),
-          ),
-        );
-        listsOpen++;
-        yield* sayOpen;
-        yield* Effect.addFinalizer(() =>
-          Effect.suspend(() => {
-            listsOpen--;
-            return sayOpen;
-          }),
-        );
-        yield* project.designs.changes.pipe(
-          Stream.runForEach(() => Queue.offer(changes, undefined)),
-          Effect.forkScoped,
-        );
-      }
-
-      const refresh = Effect.gen(function* () {
-        const into = yield* home;
-        const own = into === undefined ? undefined : path.join(root, into);
-        const now = changed;
-        changed = new Set();
-        const read = yield* Effect.forEach(
-          yield* places,
-          (copy) =>
-            Effect.gen(function* () {
-              const absolute = path.join(root, copy);
-              const listed = listCopy(
-                absolute,
-                byCopy.get(absolute),
-                now === "all" ? undefined : now,
-              );
-              // The folder new designs go in is on this server's own disk, never asleep: no list
-              // is told before it was read once, or a slow first read says there are no designs.
-              const answer = yield* Effect.result(
-                absolute !== own
-                  ? bounded(absolute, listed)
-                  : Effect.asSome(
-                      byCopy.has(own) ? listed : Effect.retry(listed, Schedule.spaced(LIST_AGAIN)),
-                    ),
-              );
-              if (answer._tag === "Success") return [absolute, answer.success] as const;
-              yield* Effect.logWarning("A working copy's designs could not be listed", {
-                copy,
-                cause: answer.failure,
-              });
-              // What changed there is read the next time.
-              if (now === "all") changed = "all";
-              else if (changed !== "all") for (const folder of now) changed.add(folder);
-              // Kept as it last answered, like a copy that is asleep.
-              return [absolute, Option.none()] as const;
+      let current: DesignList = lastList ?? { designs: [], guide: yield* options.guide };
+      /** Whether this opening has read the designs once: before, the last list told stands. */
+      let readOnce = false;
+      let pages = false;
+      // What may wait (the project's folder made, HQ asked, a disk) waits here, beside the list:
+      // whoever asks meanwhile is told the last list at once, and the read when it comes.
+      const opening = Effect.gen(function* () {
+        pages = options.browser === undefined ? false : yield* options.browser.available;
+        if (project !== undefined) {
+          // Somebody looks: the project's designs are kept in step, and their standings told.
+          yield* project.designs.ready.pipe(
+            Effect.catchCause((cause) =>
+              Effect.logWarning("The project's designs have no folder", { cause }),
+            ),
+          );
+          yield* project.designs.looking;
+          // A Mate new to the project tells no list before it knows the project's designs: never
+          // "none" while HQ is asked or silent; the panel reads them meanwhile.
+          yield* project.designs.known.pipe(
+            Effect.catchCause((cause) =>
+              Effect.logWarning("The project's designs have no folder", { cause }),
+            ),
+          );
+          listsOpen++;
+          yield* sayOpen;
+          yield* Effect.addFinalizer(() =>
+            Effect.suspend(() => {
+              listsOpen--;
+              return sayOpen;
             }),
-          { concurrency: "unbounded" },
-        );
-        for (const [absolute, answer] of read) {
-          if (Option.isSome(answer)) byCopy.set(absolute, answer.value);
+          );
+          yield* project.designs.changes.pipe(
+            Stream.runForEach(() => Queue.offer(changes, undefined)),
+            Effect.forkScoped,
+          );
         }
-        const kept = new Set(read.map(([absolute]) => absolute));
-        for (const absolute of byCopy.keys()) if (!kept.has(absolute)) byCopy.delete(absolute);
-        // What came into a folder between its read and its watch is read now.
-        const folders = [...byCopy.values()].flatMap((copy) => copy.folders);
-        const fresh = folders.filter((folder) => !watching.has(folder));
-        watching = new Set(folders);
-        if (watches.set(folders)) for (const folder of fresh) readAgain(folder);
-        const listedNames = new Set(
-          [...byCopy.values()]
-            .flatMap((copy) => copy.summaries)
-            .flatMap((design) => projectName(design.path) ?? []),
-        );
-        const marks = writingMarks({
-          writers: writersNow(),
-          lately: madeLately,
-          listed: (name) => listedNames.has(name),
-          now: yield* Clock.currentTimeMillis,
-        });
-        for (const name of marks.over) madeLately.delete(name);
-        for (const name of marks.late)
-          yield* Effect.logWarning("A design an agent's call made did not come", {
-            design: name,
-            withinMs: Duration.toMillis(MADE_COMES_WITHIN),
-          });
-        const writers = marks.writing;
-        const listed = [...byCopy.values()]
-          .flatMap((copy) => copy.summaries)
-          .map((design): DesignSummary => {
-            if (project === undefined) return design;
-            const name = projectName(design.path);
-            if (name === null) return { ...design, movable: true as const };
-            const saved = project.designs.standing(name) ?? unlooked(name);
-            const writing = writers.get(name);
-            const marked = writing === undefined ? design : { ...design, writing };
-            // Held as it stands by the project: its last change is its last save, never when
-            // this Mate's copy of the files was written (a new Mate's would all read "just now").
-            return saved._tag === "saved" && saved.at !== null
-              ? { ...marked, saved, changedAt: saved.at }
-              : { ...marked, saved };
-          });
-        // A design an agent's call is making, whose folder is not there yet, stands as one with
-        // nothing in it: it opens for its conversation from the first letters written.
-        const making: Array<DesignSummary> =
-          project === undefined
-            ? []
-            : [...writers].flatMap(([name, writing]) =>
-                listedNames.has(name)
-                  ? []
-                  : [
-                      {
-                        path: path.join(project.home, DESIGNS_FOLDER, name),
-                        name: folderInWords(name),
-                        screens: 0,
-                        changedAt: null,
-                        writing,
-                      },
-                    ],
-              );
-        const next: DesignList = {
-          designs: [...listed, ...making].toSorted((a, b) => a.path.localeCompare(b.path)),
-          ...(into === undefined ? {} : { home: into }),
-          guide: current.guide,
-          ...(pages ? { pages: true } : {}),
-          ...(project === undefined ? {} : { whole: project.designs.whole() }),
-        };
-        if (listChanges(current, next) === null) return false;
-        current = next;
-        yield* PubSub.publish(events, next);
-        return true;
-      });
 
-      yield* refresh;
-      // A change is told at once; what comes while the list rests after it waits for the rest
-      // and is told as one, the last state always.
-      yield* Queue.take(changes).pipe(
-        Effect.andThen(lock.withPermits(1)(refresh)),
-        Effect.flatMap((told) => (told ? Effect.sleep(LIST_REST) : Effect.void)),
-        Effect.forever,
-        Effect.forkScoped,
-      );
+        /** Reads `some` places, each bounded, into `byCopy`; one that does not answer keeps its last. */
+        const readSome = (some: ReadonlyArray<string>, now: Set<string> | "all") =>
+          Effect.forEach(
+            some,
+            (absolute) =>
+              Effect.gen(function* () {
+                const listed = listCopy(
+                  absolute,
+                  byCopy.get(absolute),
+                  now === "all" ? undefined : now,
+                );
+                const answer = yield* Effect.result(bounded(absolute, listed));
+                if (answer._tag === "Success") {
+                  if (Option.isSome(answer.success)) byCopy.set(absolute, answer.success.value);
+                  return;
+                }
+                yield* Effect.logWarning("A working copy's designs could not be listed", {
+                  copy: path.relative(root, absolute),
+                  cause: answer.failure,
+                });
+                // What changed there is read the next time.
+                if (now === "all") changed = "all";
+                else if (changed !== "all") for (const folder of now) changed.add(folder);
+              }),
+            { concurrency: "unbounded", discard: true },
+          );
+        /** The list as `byCopy` holds it now, told where it changed; under the lock, no disk. */
+        const tell = (all: ReadonlySet<string>, into: string | undefined) =>
+          Effect.gen(function* () {
+            for (const absolute of byCopy.keys()) if (!all.has(absolute)) byCopy.delete(absolute);
+            // What came into a folder between its read and its watch is read now.
+            const folders = [...byCopy.values()].flatMap((copy) => copy.folders);
+            const fresh = folders.filter((folder) => !watching.has(folder));
+            watching = new Set(folders);
+            if (watches.set(folders)) for (const folder of fresh) readAgain(folder);
+            const listedNames = new Set(
+              [...byCopy.values()]
+                .flatMap((copy) => copy.summaries)
+                .flatMap((design) => projectName(design.path) ?? []),
+            );
+            const marks = writingMarks({
+              writers: writersNow(),
+              lately: madeLately,
+              listed: (name) => listedNames.has(name),
+              now: yield* Clock.currentTimeMillis,
+            });
+            for (const name of marks.over) madeLately.delete(name);
+            for (const name of marks.late)
+              yield* Effect.logWarning("A design an agent's call made did not come", {
+                design: name,
+                withinMs: Duration.toMillis(MADE_COMES_WITHIN),
+              });
+            const writers = marks.writing;
+            const listed = [...byCopy.values()]
+              .flatMap((copy) => copy.summaries)
+              .map((design): DesignSummary => {
+                if (project === undefined) return design;
+                const name = projectName(design.path);
+                if (name === null) return { ...design, movable: true as const };
+                const saved = project.designs.standing(name) ?? unlooked(name);
+                const writing = writers.get(name);
+                const marked = writing === undefined ? design : { ...design, writing };
+                // Held as it stands by the project: its last change is its last save, never when
+                // this Mate's copy of the files was written (a new Mate's would all read "just now").
+                return saved._tag === "saved" && saved.at !== null
+                  ? { ...marked, saved, changedAt: saved.at }
+                  : { ...marked, saved };
+              });
+            // A design an agent's call is making, whose folder is not there yet, stands as one with
+            // nothing in it: it opens for its conversation from the first letters written.
+            const making: Array<DesignSummary> =
+              project === undefined
+                ? []
+                : [...writers].flatMap(([name, writing]) =>
+                    listedNames.has(name)
+                      ? []
+                      : [
+                          {
+                            path: path.join(project.home, DESIGNS_FOLDER, name),
+                            name: folderInWords(name),
+                            screens: 0,
+                            changedAt: null,
+                            writing,
+                          },
+                        ],
+                  );
+            const next: DesignList = {
+              designs: [...listed, ...making].toSorted((a, b) => a.path.localeCompare(b.path)),
+              ...(into === undefined ? {} : { home: into }),
+              guide: current.guide,
+              ...(pages ? { pages: true } : {}),
+              ...(project === undefined ? {} : { whole: project.designs.whole() }),
+            };
+            // Only the telling is under the lock, never a disk: a viewer who joins waits for no read.
+            return yield* lock.withPermits(1)(
+              Effect.gen(function* () {
+                const first = !readOnce;
+                readOnce = true;
+                lastList = next;
+                if (!first && listChanges(current, next) === null) return false;
+                current = next;
+                yield* PubSub.publish(events, next);
+                return true;
+              }),
+            );
+          });
+        /**
+         * The designs read again: the folder new designs go in first (this server's own disk), told
+         * as soon as it answers, whatever the other places do; then each other place, bounded, its
+         * designs told when it answers. No list is told before the own folder was read once, or a
+         * slow first read would say there are no designs.
+         */
+        const refresh = Effect.gen(function* () {
+          const into = yield* home;
+          const own = into === undefined ? undefined : path.join(root, into);
+          const all = (yield* places).map((copy) => path.join(root, copy));
+          const now = changed;
+          changed = new Set();
+          yield* readSome(
+            all.filter((one) => one === own),
+            now,
+          );
+          if (own !== undefined && !byCopy.has(own)) {
+            yield* Effect.logWarning("The designs' folder did not answer: it is read again", {
+              folder: own,
+            });
+            yield* Effect.forkScoped(
+              Effect.andThen(
+                Effect.sleep(LIST_AGAIN),
+                Effect.sync(() => readAgain(null)),
+              ),
+            );
+            return false;
+          }
+          const placed = new Set(all);
+          const toldOwn = yield* tell(placed, into);
+          const others = all.filter((one) => one !== own);
+          if (others.length === 0) return toldOwn;
+          yield* readSome(others, now);
+          return (yield* tell(placed, into)) || toldOwn;
+        });
+
+        yield* refresh;
+        // A change is told at once; what comes while the list rests after it waits for the rest
+        // and is told as one, the last state always.
+        return yield* Queue.take(changes).pipe(
+          Effect.andThen(refresh),
+          Effect.flatMap((told) => (told ? Effect.sleep(LIST_REST) : Effect.void)),
+          Effect.forever,
+        );
+      });
+      yield* Effect.forkScoped(opening);
       listChanged = readAgain;
       listTold = () => Queue.offerUnsafe(changes, undefined);
       yield* Effect.addFinalizer(() =>
@@ -1495,20 +1548,30 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
         join: lock.withPermits(1)(
           Effect.gen(function* () {
             const subscription = yield* PubSub.subscribe(events);
-            return Stream.concat(Stream.make(current), Stream.fromSubscription(subscription));
+            // The last list told, at once; none at all only before the first read after a start.
+            const now = readOnce || lastList !== undefined ? [current] : [];
+            return Stream.concat(Stream.fromIterable(now), Stream.fromSubscription(subscription));
           }),
         ),
         /** The whole list once, then only what changed from the list told before (`listChanges`). */
         changes: lock.withPermits(1)(
           Effect.gen(function* () {
             const subscription = yield* PubSub.subscribe(events);
-            const first: DesignListEvent = { _tag: "list", list: current };
+            const known = readOnce || lastList !== undefined;
+            const first: ReadonlyArray<DesignListEvent> = known
+              ? [{ _tag: "list", list: current }]
+              : [];
             return Stream.concat(
-              Stream.make(first),
+              Stream.fromIterable(first),
               Stream.fromSubscription(subscription).pipe(
                 Stream.mapAccum(
-                  () => current,
-                  (told, next): readonly [DesignList, ReadonlyArray<DesignListEvent>] => {
+                  () => (known ? current : undefined),
+                  (
+                    told: DesignList | undefined,
+                    next,
+                  ): readonly [DesignList, ReadonlyArray<DesignListEvent>] => {
+                    // Before any list was told, the first read is told whole.
+                    if (told === undefined) return [next, [{ _tag: "list", list: next }]];
                     const changed = listChanges(told, next);
                     return [next, changed === null ? [] : [changed]];
                   },

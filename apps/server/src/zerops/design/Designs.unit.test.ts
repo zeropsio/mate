@@ -348,7 +348,7 @@ it.effect(
     }).pipe(run),
 );
 
-// witness: apps/server/src/zerops/design/Designs.ts | absolute !== own → absolute === own
+// witness: apps/server/src/zerops/design/Designs.ts |           if (own !== undefined && !byCopy.has(own)) { →           if (false) {
 it.effect(
   "DG-LISTFIRST: The first list a viewer is told holds the designs that are there, however long the server's own folder takes to be read; breaks: right after a Mate starts, or while it works hard, the list of designs turns into the page for starting a first one",
   () =>
@@ -373,6 +373,8 @@ it.effect(
       yield* Deferred.await(begun);
       yield* TestClock.adjust("20 seconds");
       yield* Deferred.succeed(held, undefined);
+      // The folder that did not answer is read again a moment later, and answers then.
+      for (let second = 0; second < 10; second++) yield* TestClock.adjust("1 second");
       assert.deepStrictEqual(
         Option.map(yield* Fiber.join(told), (list) => list.designs.map(({ path }) => path)),
         Option.some(["design/demo"]),
