@@ -28,7 +28,7 @@ interface LinkRowProps {
   readonly mayEdit: boolean;
 }
 
-/** Stands only on a canvas: it reads the page of what is chosen from the canvas's session. */
+/** Drawn on a canvas only: the page the words stand on is the session's. */
 export function LinkRow(props: LinkRowProps) {
   const screen = useDesignSession((state) =>
     state.selection.kind === "nodes" ? state.selection.screen : null,
