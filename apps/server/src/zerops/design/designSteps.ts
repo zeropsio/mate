@@ -1679,7 +1679,12 @@ export const keptLines = (
     const page = nameOf(key);
     if (page === null) return [];
     // A file that is no text (a picture, a font) has no page to read: what stands is the design's.
-    if (cut && !["screen", "part", "theme", "manifest"].includes(designFileKind(page)))
+    const text = ["screen", "part", "theme", "manifest"].includes(designFileKind(page));
+    if (!text && replaced !== undefined)
+      return [
+        `${replaced.length === 0 ? "Somebody" : upperFirst(replaced.join(" and "))} changed ${page} in the design after you did, and theirs stands; your copy holds it now. Look at it again before you say what it shows.`,
+      ];
+    if (cut && !text)
       return [
         `${page} did not go in: it changed in the design after it came into your copy, and the design's stands; your copy holds it now. Look at it again before you say what it shows.`,
       ];

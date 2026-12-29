@@ -121,6 +121,11 @@ const DesignCopy = Schema.Struct({
    */
   madeWith: Schema.optionalKey(Schema.Record(Schema.String, Schema.Array(Schema.String))),
   /**
+   * Its files that are no text it put into the design itself, by the contents it put: one the
+   * design holds otherwise at a later put-in was replaced by another's, said once.
+   */
+  took: Schema.optionalKey(Schema.Record(Schema.String, Schema.String)),
+  /**
    * Pages where what it wrote did not go in, by the page (`pageKeyOf`), until its next words say
    * it (`keptLines`): whose stood, as it is told them, and whether a write or a removal was kept.
    */

@@ -985,6 +985,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       // design's stands and the conversation is told at its next words.
       const files = { ...copy.files };
       const kept: Record<string, KeptWord> = { ...copy.kept };
+      const took: Record<string, string> = { ...copy.took };
       let moved = false;
       let told = false;
       for (const file of new Set([...held.files.keys(), ...Object.keys(copy.files)])) {
@@ -1000,6 +1001,8 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
             yield* fs.copyFile(path.join(copyFolderOf(conversation, name), file), target);
           }
           owe({ wrote: yield* Clock.currentTimeMillis });
+          if (id === null) delete took[file];
+          else took[file] = id;
         }
         if (end === "theirs") {
           kept[file] = keptJoin(kept[file], [], false);
@@ -1017,7 +1020,12 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
               ...record,
               copies: {
                 ...record.copies,
-                [conversation]: { ...copy, files, ...(told ? { kept } : {}) },
+                [conversation]: {
+                  ...copy,
+                  files,
+                  ...(told ? { kept } : {}),
+                  ...(Object.keys(took).length === 0 ? {} : { took }),
+                },
               },
             };
       if (taken !== record) yield* keepRecord(name, taken);
@@ -2854,6 +2862,8 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       const project = yield* readFolder(folderOf(name));
       const given: Record<string, Held> = {};
       const edits: Array<DiskEdit> = [...textEdits];
+      /** Its own pictures the design holds otherwise now: another's took their place, told once. */
+      const replaced: Array<readonly [file: string, now: string | null]> = [];
       for (const file of new Set([
         ...(project?.files.keys() ?? []),
         ...(there?.files.keys() ?? []),
@@ -2876,7 +2886,11 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           if (held !== undefined) given[file] = held;
           continue;
         }
-        if (end === "give") edits.push({ file, base: null, bytes });
+        if (end === "give") {
+          edits.push({ file, base: null, bytes });
+          const base = was?.files[file]?.id;
+          if (base !== undefined && was?.took?.[file] === base) replaced.push([file, theirs]);
+        }
         if (theirs !== null) given[file] = { id: theirs, ids: [] };
       }
       const brought = { ...given, ...texts };
@@ -2891,13 +2905,21 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         was === undefined
           ? Object.fromEntries(Object.entries(texts).map(([file, { ids }]) => [file, ids]))
           : was.madeWith;
+      // What it put into the design itself that its copy still holds as it put it.
+      const tookNow = Object.fromEntries(
+        Object.entries(was?.took ?? {}).filter(
+          ([file, id]) => !replaced.some(([one]) => one === file) && brought[file]?.id === id,
+        ),
+      );
       const copy = (
         files: Record<string, Held>,
         at: number,
         coming?: Record<string, Held>,
         kept = was?.kept,
+        took = was?.took,
       ) => ({
         files,
+        ...(took === undefined || Object.keys(took).length === 0 ? {} : { took }),
         read: was?.read ?? {},
         readAt: was?.readAt ?? {},
         ...(was?.pages === undefined ? {} : { pages: was.pages }),
@@ -2986,9 +3008,49 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           },
         };
       }
+      // Its own picture another's took the place of in the design: said once, by whose it is now
+      // (another conversation here that put it in, a hand known here, else the save that holds
+      // it), as this put-in brings that one in.
+      for (const [file, now] of replaced) {
+        const here = Object.entries(record.copies ?? {}).some(
+          ([other, one]) => other !== conversation && now !== null && one.took?.[file] === now,
+        );
+        const hands: ReadonlyArray<DesignBy> = here
+          ? [{ kind: "mate", id: own, name: OWN_CONVERSATION }]
+          : handsOn(name, [file]);
+        const saved =
+          hands.length > 0 || record.brought == null
+            ? []
+            : // Another's save: this Mate's own may hold it again since, as it stands.
+              ((yield* savesOf(record.brought, name, 20))
+                .find(
+                  (save) =>
+                    save.files.includes(file) &&
+                    save.by.some((one) => one.kind === "person" || one.id !== own),
+                )
+                ?.by.filter((one) => one.kind === "person" || one.id !== own) ?? []);
+        const names = [...hands, ...saved].map((one) =>
+          one.kind === "person"
+            ? one.name
+            : one.id === own
+              ? OWN_CONVERSATION
+              : `${one.name}'s agent`,
+        );
+        const before = told?.[file];
+        told = {
+          ...told,
+          [file]: {
+            ...(before ?? { who: [], cut: false, removal: false }),
+            replaced: [...new Set([...(before?.replaced ?? []), ...names])],
+          },
+        };
+      }
       yield* keepRecord(name, {
         ...noted,
-        copies: { ...noted.copies, [conversation]: copy(brought, record.clock, undefined, told) },
+        copies: {
+          ...noted.copies,
+          [conversation]: copy(brought, record.clock, undefined, told, tookNow),
+        },
       });
       return true;
     });

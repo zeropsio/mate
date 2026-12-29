@@ -150,3 +150,44 @@ it.live(
     }).pipe(Effect.scoped, Effect.provide(layer)),
   40_000,
 );
+
+// witness: apps/server/src/zerops/design/ProjectDesigns.ts |           if (base !== undefined && was?.took?.[file] === base) replaced.push([file, theirs]); →           if (false) replaced.push([file, theirs]);
+it.live(
+  "DG-PICTURELOST: A conversation whose own logo went into Summit and was then replaced there by another's is told once at its next words whose stands now, as its copy is given that one; breaks: its agent says its logo is in the design while another's stands there, and nobody tells it",
+  () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const mate = yield* juno;
+      const settle = Effect.sleep("1500 millis");
+      const logo = (folder: string) => `${folder}/assets/logo.svg`;
+      const copyOf = (c: string) => mate.copy.replace("/c1/", `/${c}/`);
+      yield* fs.makeDirectory(`${mate.design}/assets`, { recursive: true });
+      yield* fs.writeFileString(logo(mate.design), svg("first"));
+      yield* settle;
+      yield* mate.project.copyFor("c1", ["summit"], false);
+      yield* fs.writeFileString(logo(mate.copy), svg("juno"));
+      yield* settle;
+      yield* mate.project.turnEnded("c1");
+      yield* settle;
+      yield* mate.project.copyFor("c2", ["summit"], false);
+      yield* fs.writeFileString(logo(copyOf("c2")), svg("mira"));
+      yield* settle;
+      yield* mate.project.turnEnded("c2");
+      yield* settle;
+      const stands = yield* fs.readFileString(logo(mate.design));
+      const { kept } = yield* mate.project.copyFor("c1", ["summit"], false);
+      const { kept: again } = yield* mate.project.copyFor("c1", ["summit"], false);
+      assert.deepStrictEqual(
+        [stands, yield* fs.readFileString(logo(mate.copy)), kept, again],
+        [
+          svg("mira"),
+          svg("mira"),
+          [
+            "Another conversation of yours changed assets/logo.svg in the design after you did, and theirs stands; your copy holds it now. Look at it again before you say what it shows.",
+          ],
+          [],
+        ],
+      );
+    }).pipe(Effect.scoped, Effect.provide(layer)),
+  40_000,
+);
