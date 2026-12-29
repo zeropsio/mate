@@ -807,11 +807,7 @@ export function VaultPanelBody(props: VaultPanelBodyProps) {
       </PanelGroup>
     );
     const needs = vaultNeeds(vaultGroups(view, { kind: "everything" }, ""));
-    const notLive = notLiveLine(
-      view.notLive,
-      props.actor === "mate" ? mateName : null,
-      props.restarts,
-    );
+    const notLive = notLiveLine(view.notLive, props.actor === "mate" ? mateName : null, restarts);
     const firstNotLive = view.notLive.find((item) => item.kind === "restart");
     return (
       <>
