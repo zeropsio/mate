@@ -117,11 +117,11 @@ export const FAILED = [
 export const NONE: Props["organizations"] = [];
 
 export const OTHERS: Props["others"] = [
-  { id: "iphone", label: "Safari on iPhone", seenAt: "2026-12-11T07:42:00Z", turnOff: done },
+  { id: "iphone", label: "Mate on iPhone", seenAt: "2026-12-11T07:42:00Z", turnOff: done },
   { id: "mac", label: "Safari on macOS", seenAt: "2026-12-05T09:42:00Z", turnOff: done },
 ];
 
-export const HERE: Props["here"] = {
+export const HERE: NonNullable<Props["here"]> = {
   install: false,
   blocked: null,
   byWindow: false,

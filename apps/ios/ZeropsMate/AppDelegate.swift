@@ -1,4 +1,5 @@
 import UIKit
+import UserNotifications
 
 @main
 final class AppDelegate: UIResponder, UIApplicationDelegate {
@@ -10,10 +11,27 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
     configuration.delegateClass = SceneDelegate.self
     return configuration
   }
+
+  /// Before the start ends, so the press that started the app is heard.
+  func application(
+    _ application: UIApplication,
+    didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]?
+  ) -> Bool {
+    UNUserNotificationCenter.current().delegate = Bell.shared
+    return true
+  }
+
+  func application(
+    _ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken token: Data
+  ) { Bell.shared.registered(token) }
+
+  func application(
+    _ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: any Error
+  ) { Bell.shared.answer(nil) }
 }
 
 final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
-  private static let place = "io.zerops.mate.place"
+  private static let place = "place"
   var window: UIWindow?
   private let web = WebViewController(origins: .current)
 

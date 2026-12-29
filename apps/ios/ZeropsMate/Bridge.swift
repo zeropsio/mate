@@ -21,16 +21,26 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
       WKUserScript(source: script, injectionTime: .atDocumentStart, forMainFrameOnly: true))
   }
 
+  /// Members of `window.mateShell.bell` that ask the app, each by its own name.
+  private static let bell = ["permission", "ask", "on", "turnOn", "turnOff", "takePressed"]
+
   private var script: String {
     """
     if (location.origin === "\(origins.origin)") {
+      const ask = (what) => webkit.messageHandlers.\(Self.name).postMessage(what);
+      const hears = (event) => (listener) => {
+        const heard = () => listener();
+        addEventListener(event, heard);
+        return () => removeEventListener(event, heard);
+      };
       Object.defineProperty(window, "mateShell", { value: Object.freeze({
-        takeShared: () => webkit.messageHandlers.\(Self.name).postMessage("takeShared"),
-        onShared: (listener) => {
-          const heard = () => listener();
-          addEventListener("mateshell:shared", heard);
-          return () => removeEventListener("mateshell:shared", heard);
-        },
+        takeShared: () => ask("takeShared"),
+        onShared: hears("mateshell:shared"),
+        bell: Object.freeze({
+          app: "\(Bundle.main.bundleIdentifier ?? "")",
+          \(Self.bell.map { "\($0): () => ask('bell.\($0)')," }.joined(separator: " "))
+          onPressed: hears("mateshell:pressed"),
+        }),
       }) });
     }
     """
@@ -41,16 +51,29 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
     web?.evaluateJavaScript("dispatchEvent(new Event('mateshell:shared'))")
   }
 
+  func press() { web?.evaluateJavaScript("dispatchEvent(new Event('mateshell:pressed'))") }
+
   func userContentController(
     _ controller: WKUserContentController, didReceive message: WKScriptMessage
   ) async -> (Any?, String?) {
     guard message.webView === web, message.frameInfo.isMainFrame,
       origins.isOurs(message.frameInfo.securityOrigin)
     else { return (nil, "Not Mate's own page.") }
-    guard message.body as? String == "takeShared" else { return (nil, "Not known to this app.") }
-    let files = shared
-    shared = []
-    return (files.map(Self.handOver), nil)
+    switch message.body as? String {
+    case "takeShared":
+      let files = shared
+      shared = []
+      return (files.map(Self.handOver), nil)
+    case "bell.permission": return (await Bell.shared.permission(), nil)
+    case "bell.ask": return (await Bell.shared.ask(), nil)
+    case "bell.on": return (Bell.shared.isOn, nil)
+    case "bell.turnOn": return (await Bell.shared.turnOn() ?? NSNull(), nil)
+    case "bell.turnOff":
+      Bell.shared.turnOff()
+      return (NSNull(), nil)
+    case "bell.takePressed": return (Bell.shared.takePressed() ?? NSNull(), nil)
+    default: return (nil, "Not known to this app.")
+    }
   }
 
   /// One file as the page reads it, or its name alone where it cannot be read; the app's copy goes.

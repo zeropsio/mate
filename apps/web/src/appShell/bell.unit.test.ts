@@ -10,6 +10,8 @@ import {
 } from "./bell.logic";
 
 const said = {
+  title: "Basil",
+  body: "Has a question for you",
   mate: "Basil",
   kind: "input",
   orgId: "org-2",
@@ -19,7 +21,7 @@ const said = {
 };
 
 // witness: apps/web/src/appShell/bell.logic.ts | path: conversationPath(orgId, environmentId, threadId) → path: `/${environmentId}/${threadId}`
-it("SW-BELL-OPENS: A push names the Mate and why it waits, and its press leads to the conversation in its own organization; breaks: the press opens in the organization the browser had last.", () => {
+it("SW-BELL-OPENS: A push says what HQ worded, and its press leads to the conversation in its own organization; breaks: the press opens in the organization the browser had last.", () => {
   const ring = ringOf(said);
   expect(ring).toMatchObject({
     title: "Basil",
@@ -31,14 +33,14 @@ it("SW-BELL-OPENS: A push names the Mate and why it waits, and its press leads t
   expect(organizationInPath("/env-1/thread-1")).toBeNull();
 });
 
-// witness: apps/web/src/appShell/bell.logic.ts | tag: `release-ask:${appId}` → tag: `release-ask:${appId}:${String(count)}`
-it("SW-BELL-RELEASE: A person's release request says who asks and for how many changes, then the application, and its press leads to that application's request in its organization, one notification per application; breaks: a phone says a Mate is waiting, or keeps an older request beside the newer one.", () => {
+// witness: apps/web/src/appShell/bell.logic.ts | tag: `release-ask:${appId}` → tag: "release-ask"
+it("SW-BELL-RELEASE: A person's release request leads to that application's request in its organization, one notification per application; breaks: a browser says a Mate is waiting, or keeps an older request beside the newer one.", () => {
   const asked = {
+    title: "Dana asks you to release 3 changes",
+    body: "Shop",
     kind: "releaseAsk",
     orgId: "org-2",
     appId: "app-1",
-    asker: "Dana Hale",
-    app: "Shop",
     count: 3,
   };
   const ring = ringOf(asked);
@@ -48,23 +50,19 @@ it("SW-BELL-RELEASE: A person's release request says who asks and for how many c
     tag: "release-ask:app-1",
     path: "/org/org-2/release-ask/app-1",
   });
-  expect(ringOf({ ...asked, count: 1 })).toMatchObject({
-    title: "Dana asks you to release 1 change",
-    tag: ring.tag,
-  });
-  expect(ringOf({ ...asked, asker: "", count: null }).title).toBe("Somebody asks you to release");
+  expect(ringOf({ ...asked, count: 1 }).tag).toBe(ring.tag);
   expect(organizationInPath(ring.path)).toBe("org-2");
   expect(ringOf({ ...asked, appId: undefined }).path).toBe("/");
 });
 
 // witness: apps/web/src/appShell/bell.logic.ts | tag: `merge-ask:${appId}:${String(number)}`, → tag: `merge-ask:${appId}`,
-it("SW-BELL-MERGE: An ask to merge says who asks and for which change by its number, then the application, and its press leads to that change in its organization, one notification per change; breaks: a phone says a Mate is waiting, or a second change's ask hides the first.", () => {
+it("SW-BELL-MERGE: An ask to merge leads to that change in its organization, one notification per change; breaks: a browser says a Mate is waiting, or a second change's ask hides the first.", () => {
   const asked = {
+    title: "Dana asks you to merge #12",
+    body: "Shop",
     kind: "mergeAsk",
     orgId: "org-2",
     appId: "app-1",
-    asker: "Dana Hale",
-    app: "Shop",
     number: 12,
   };
   const ring = ringOf(asked);
@@ -74,23 +72,24 @@ it("SW-BELL-MERGE: An ask to merge says who asks and for which change by its num
     tag: "merge-ask:app-1:12",
     path: "/org/org-2/merge-ask/app-1/12",
   });
-  expect(ringOf({ ...asked, asker: "" }).title).toBe("Somebody asks you to merge #12");
   expect(organizationInPath(ring.path)).toBe("org-2");
   expect(ringOf({ ...asked, number: undefined }).path).toBe("/");
 });
 
-// witness: apps/web/src/appShell/bell.logic.ts | if (kind === "continue") return continueRing(said); →
-it("SW-BELL-CONTINUE: An operation that waits for its person says which one it is and leads to its organization, one of a kind this build does not know included; breaks: a phone says a Mate is waiting, or its press opens another organization.", () => {
-  const ring = ringOf({ kind: "continue", orgId: "org-2", operation: "mate_rename" });
-  expect(ring).toEqual({
+// witness: apps/web/src/appShell/bell.logic.ts | if (kind === "continue") → if (kind === "goOn")
+it("SW-BELL-CONTINUE: An operation that waits for its person leads to its organization; breaks: its press opens another organization.", () => {
+  expect(
+    ringOf({
+      title: "Renaming a Mate waits for you",
+      body: "Open Mate to continue it",
+      kind: "continue",
+      orgId: "org-2",
+    }),
+  ).toEqual({
     title: "Renaming a Mate waits for you",
     body: "Open Mate to continue it",
     tag: "continue:org-2",
     path: "/org/org-2",
-  });
-  expect(ringOf({ kind: "continue", orgId: "org-2", operation: "later" })).toEqual({
-    ...ring,
-    title: "Something you started waits for you",
   });
 });
 
@@ -103,13 +102,14 @@ it("SW-ORGADDRESS: An organization's own address names it with or without its tr
   expect(organizationInPath("/organizations/org-2")).toBeNull();
 });
 
-// witness: apps/web/src/appShell/bell.logic.ts | ?? "Is waiting for you" → ?? ""
-it("SW-BELL-UNREAD: A push this build cannot read still shows a notification that opens the app, and one of a kind it does not know still names the Mate; breaks: a browser takes the permission away for a push that shows nothing.", () => {
+// witness: apps/web/src/appShell/bell.logic.ts | return { ...UNREAD, ...leads }; → return UNREAD;
+it("SW-BELL-UNREAD: A push this build cannot read still shows a notification that opens the app, and one an older HQ sent without words still leads to its conversation; breaks: a browser takes the permission away for a push that shows nothing.", () => {
   expect(ringOf(undefined).path).toBe("/");
   expect(ringOf({ ...said, threadId: 7 }).path).toBe("/");
-  expect(ringOf({ ...said, kind: "of-a-newer-hq" })).toMatchObject({
-    title: "Basil",
-    body: "Is waiting for you",
+  expect(ringOf({ ...said, title: undefined, body: undefined })).toMatchObject({
+    title: "Zerops Mate",
+    body: "A Mate is waiting for you",
+    path: "/org/org-2/env-1/thread-1",
   });
 });
 

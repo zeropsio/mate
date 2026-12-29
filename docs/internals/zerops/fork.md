@@ -56,7 +56,9 @@ Do not offer upstream desktop or mobile packages to users.
 The iPhone app (`apps/ios`, Swift, no dependency) is a window over the hosted web client. It has no
 screen of a product feature, no product data type and no credential: a feature is built in the web,
 and the app has it at once. The shell does only what a page in Safari cannot: sign-in windows, the
-keyboard's edge, files out and in, a photo shared to a Mate, links into the app. `Origins.swift`
+keyboard's edge, files out and in, a photo shared to a Mate, links into the app, notifications of its
+own (`Bell.swift`: Apple's address for the phone and the press; whether it rings is the page's and HQ's
+to say). `Origins.swift`
 decides where every address opens (here, a sign-in window, Safari, nowhere) and is its security
 boundary. The page asks the shell through `window.mateShell`
 (`packages/contracts/src/shellBridge.ts`), one shape for every shell: each member is optional, the

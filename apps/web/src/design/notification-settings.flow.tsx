@@ -48,6 +48,7 @@ export default defineFlow<(typeof states.states)[number], Props>(states, {
     "iphone-blocked": { ...off, handheld: "iPhone", here: { ...HERE, blocked: BLOCKED_ON_IPHONE } },
     install: { ...off, handheld: "iPhone", here: { ...HERE, install: true } },
     window: { ...off, here: { ...HERE, byWindow: true, on: true, lone: false } },
+    "app-silent": { ...off, handheld: "iPhone", here: null },
     one: { ...off, organizations: ONE },
     "all-quiet": { ...off, organizations: ALL_QUIET },
     sixty: { ...off, organizations: SIXTY },

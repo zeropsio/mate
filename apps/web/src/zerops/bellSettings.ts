@@ -21,16 +21,10 @@ import {
   unlockNotificationAudio,
 } from "../threadNotifications";
 import { accountHqApi, configuredHq, useOfficialHq } from "./accountHq";
-import {
-  bellAbility,
-  handheld,
-  ringHere,
-  ringHereAsAllowed,
-  stopRingingHere,
-  useRingsHere,
-  type BellAbility,
-} from "./bellDevice";
+import { inShell } from "../shell";
+import { ringHere, ringHereAsAllowed, stopRingingHere, useRingsHere } from "./bellDevice";
 import { readBellMates, setBellMate, useBellMates } from "./bellMates";
+import { bellAbility, handheld, ringer, type BellAbility } from "./bellRingers";
 import { useTabShown } from "./browserSignals";
 import { useMateRows } from "./useMateRows";
 import { useOwnChief } from "./ownChief";
@@ -41,8 +35,11 @@ import { useAccountOrgId, useAccountStoreForAdapters } from "./ZeropsAccountData
 export const NOT_TURNED_ON =
   "Notifications didn’t turn on. Check your connection and try again. If that doesn’t help, close Mate and open it again.";
 
-export const BLOCKED_ON_IPHONE =
-  "In Settings, open Notifications, choose Zerops Mate and turn on Allow Notifications.";
+/** `app` as the phone's Settings list it: the iPhone app's own name, or the web app's on the Home Screen. */
+const blockedOnIPhone = (app: string) =>
+  `In Settings, open Notifications, choose ${app} and turn on Allow Notifications.`;
+
+export const BLOCKED_ON_IPHONE = blockedOnIPhone("Zerops Mate");
 
 const READING = Atom.make<BellRead>({ state: "reading" });
 
@@ -97,18 +94,24 @@ export function useBellDevices() {
   const [turning, setTurning] = useState<"on" | "off" | null>(null);
   const [refused, setRefused] = useState<string | null>(null);
   const device = handheld();
+  const own = inShell();
+  // Again each time the page is shown: only the device's settings take a refusal back.
+  const shown = useTabShown();
+  useEffect(() => {
+    if (shown) void ringer().ability().then(setAbility);
+  }, [shown]);
   // A window with no worker (the desktop app) rings by itself, for as long as it is open.
   const byWindow = ability === "none" && typeof Notification !== "undefined";
   const alerts = hasDesktopNotifications(mode);
   const listed =
     ringsHere !== null &&
     (bell.state !== "known" || bell.view.devices.some(({ id }) => id === ringsHere));
-  const key = bell.state === "known" ? bell.view.key : null;
+  const key = bell.state === "known" ? ringer().keyIn(bell.view) : null;
   const blocked =
     ability === "blocked" || (byWindow && Notification.permission === "denied")
       ? device === null
         ? "Allow notifications for Mate in your browser’s site settings, then come back here."
-        : BLOCKED_ON_IPHONE
+        : blockedOnIPhone(own ? "Mate" : "Zerops Mate")
       : ability === "none" && !byWindow
         ? "This browser can’t receive notifications. Open Mate in another browser to turn them on."
         : null;
@@ -129,7 +132,7 @@ export function useBellDevices() {
       } else if (api !== null && key !== null) {
         if ((await ringHere(api, key)) === "failed") setRefused(NOT_TURNED_ON);
       }
-      setAbility(bellAbility());
+      setAbility(await ringer().ability());
       await read();
     } catch (cause) {
       setRefused(zeropsErrorMessage(cause));
@@ -140,18 +143,22 @@ export function useBellDevices() {
 
   return {
     handheld: device,
-    here: {
-      install: ability === "install",
-      blocked,
-      byWindow,
-      disabled: !on && !byWindow && key === null,
-      failure:
-        refused ?? (bell.state === "failed" ? couldntRead("your devices", bell.words) : null),
-      lone: bell.state === "known" && others.length === 0,
-      on,
-      onSet: (wanted: boolean) => void set(wanted),
-      turning,
-    },
+    // The iPhone app offers only what this HQ can keep: one that rings no iPhone says nothing of it.
+    here:
+      own && key === null && ringsHere === null
+        ? null
+        : {
+            install: ability === "install",
+            blocked,
+            byWindow,
+            disabled: !on && !byWindow && key === null,
+            failure:
+              refused ?? (bell.state === "failed" ? couldntRead("your devices", bell.words) : null),
+            lone: bell.state === "known" && others.length === 0,
+            on,
+            onSet: (wanted: boolean) => void set(wanted),
+            turning,
+          },
     others,
   };
 }
@@ -220,7 +227,7 @@ export function useRingingMates() {
 
 export type RingingOrganization = ReturnType<typeof useRingingMates>[number];
 
-/** Whether HQ rings this browser. */
+/** Whether HQ rings this device. */
 export function useBellHere(): boolean {
   const mode = useClientSettings((settings) => settings.notificationMode);
   const updateSettings = useUpdateClientSettings();

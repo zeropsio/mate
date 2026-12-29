@@ -1,7 +1,7 @@
 /**
- * Settings › Notifications: whether this browser rings for the person while Mate is closed and what
+ * Settings › Notifications: whether this device rings for the person while Mate is closed and what
  * an open Mate does about a chat they are not looking at, which Mates ring them, in every
- * organization they are in, each its face wearing a bell, and their other browsers that ring. HQ
+ * organization they are in, each its face wearing a bell, and their other devices that ring. HQ
  * holds the ringing (mate-hq `spec/bell.md`); a press keeps its place until HQ has the change.
  */
 import { recordedMateFace } from "@t3tools/client-runtime/zerops";
@@ -39,8 +39,8 @@ import { searchableSetting } from "./settingsSearch";
 export { BLOCKED_ON_IPHONE, NOT_TURNED_ON } from "../../zerops/bellSettings";
 
 type BellDevices = ReturnType<typeof useBellDevices>;
-type ThisDevice = BellDevices["here"];
-type OtherBrowser = BellDevices["others"][number];
+type ThisDevice = NonNullable<BellDevices["here"]>;
+type OtherDevice = BellDevices["others"][number];
 type RingingMate = RingingOrganization["mates"][number];
 
 export function NotificationSettings() {
@@ -67,22 +67,23 @@ export function NotificationSettingsView({
   others,
 }: {
   readonly handheld: BellDevices["handheld"];
-  readonly here: ThisDevice;
+  /** `null` where nothing can ring this device and nothing the person does changes it. */
+  readonly here: ThisDevice | null;
   readonly otherChats: ReturnType<typeof useOtherChatsNotice>;
   readonly organizations: ReadonlyArray<RingingOrganization>;
-  readonly others: ReadonlyArray<OtherBrowser>;
+  readonly others: ReadonlyArray<OtherDevice>;
 }) {
   return (
     <>
       <SettingsGroup title={handheld === null ? "This browser" : `This ${handheld}`}>
-        <ThisDeviceRow {...here} />
+        {here === null ? null : <ThisDeviceRow {...here} />}
         <OtherChats {...otherChats} />
       </SettingsGroup>
       <RingingMates organizations={organizations} />
       {others.length === 0 ? null : (
-        <SettingsGroup title="Your other browsers">
+        <SettingsGroup title="Your other devices">
           {others.map((device) => (
-            <OtherBrowserRow key={device.id} {...device} />
+            <OtherDeviceRow key={device.id} {...device} />
           ))}
         </SettingsGroup>
       )}
@@ -376,7 +377,7 @@ function MateBell({
   );
 }
 
-function OtherBrowserRow({ label, seenAt, turnOff }: OtherBrowser) {
+function OtherDeviceRow({ label, seenAt, turnOff }: OtherDevice) {
   const [saving, setSaving] = useState(false);
   const [refused, setRefused] = useState<string | null>(null);
   const seen = getRelativeTimeState(seenAt);

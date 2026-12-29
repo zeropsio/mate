@@ -3,7 +3,7 @@
  * organizations' HQs' — under the account's scoped `localStorage`. HQ's API presents its own
  * again (`accountHq.ts`), and no kept session outlives the login it was opened under: the account's close ends every one where it was
  * issued however the account closes, and a stored login the platform refused ends its own account's
- * (`endKeptSessionsOf`) — each once no other tab of this origin holds that account open, since a
+ * (`endKeptSessionsOf`), and what rings on this device for it — each once no other tab of this origin holds that account open, since a
  * neighbouring tab still on the account uses them.
  */
 import { writeBrowserStorage } from "../lib/storage";
@@ -15,6 +15,7 @@ import {
   type KeptHqSession,
 } from "@t3tools/client-runtime/zerops/keptSessions";
 
+import { outcomeOf } from "../appShell/appShell.logic";
 import {
   accountLocalStorage,
   accountStorageKey,
@@ -23,6 +24,7 @@ import {
   onAccountLifetimeClose,
   onAccountLifetimeOpen,
 } from "./accountLifetime";
+import { ringer } from "./bellRingers";
 
 const nowEpochMs = () => Date.now();
 
@@ -161,7 +163,11 @@ export function endKeptSessionsOf(accountId: string): Promise<void> {
   // The connection the boot entry opened for it closes untaken, at once.
   releaseHqStreamAhead(accountId);
   const hqKey = accountStorageKeyOf(accountId, HQ_SESSIONS.storageKey);
-  return endWhenLeft(accountId, () => endKeptUnder(hqKey));
+  return endWhenLeft(accountId, () => {
+    endKeptUnder(hqKey);
+    // What rings here was theirs: their login ended with Mate closed, so no close of the account did it.
+    void outcomeOf(ringer().end());
+  });
 }
 
 // However the account closes — signed out, replaced, its login refused while open — it ends every

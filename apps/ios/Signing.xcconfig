@@ -2,4 +2,6 @@
 // MATE_BUNDLE_ID of their own, into the untracked Signing.local.xcconfig: an id a team once
 // registers no other team can use.
 MATE_BUNDLE_ID = io.zerops.mate
+// A team without the paid membership cannot sign for notifications: it leaves this one empty.
+MATE_ENTITLEMENTS = ZeropsMate.entitlements
 #include? "Signing.local.xcconfig"

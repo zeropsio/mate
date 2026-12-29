@@ -6,8 +6,10 @@
 #   apps/ios/app.sh testflight        build and upload it; Apple mails the testers
 #
 # Both sign with the team in the untracked Signing.local.xcconfig (DEVELOPMENT_TEAM = …, and a
-# MATE_BUNDLE_ID of its own for any team but the publisher's). testflight needs the paid Apple
-# membership, the app made once in App Store Connect, and an App Store Connect API key named by
+# MATE_BUNDLE_ID of its own for any team but the publisher's). A team without the paid Apple
+# membership also puts an empty MATE_ENTITLEMENTS = there, and its app has no notifications.
+# testflight needs the paid membership, the app made once in App Store Connect, and an App Store
+# Connect API key named by
 #   ASC_KEY_FILE (the .p8, kept outside the repository), ASC_KEY_ID, ASC_ISSUER_ID
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -48,7 +50,7 @@ testflight)
     -exportOptionsPlist build/upload.plist -allowProvisioningUpdates "${key[@]}"
   ;;
 *)
-  sed -n '2,12s/^# \{0,1\}//p' "$0"
+  sed -n '2,14s/^# \{0,1\}//p' "$0"
   exit 2
   ;;
 esac

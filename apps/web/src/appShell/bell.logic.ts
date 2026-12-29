@@ -1,46 +1,10 @@
 /**
  * What HQ's push says and where it leads (mate-hq `spec/bell.md`), pure, for the worker that shows it
- * and the page it opens. The push names a conversation and why it waits, who asks for a release
- * of which application, or which kind of operation waits for its person, never their words: those stand behind the person's sign-in.
+ * and the page it opens. HQ words it; where its press leads is this build's, by the ids it carries.
  */
-import { countWords } from "@t3tools/shared/listWords";
 
 /** The page's message from the worker: a notification was pressed, open `path`. */
 const OPEN_MESSAGE = "mate-bell-open";
-
-const WAITS: Readonly<Record<string, string>> = {
-  approval: "Needs your approval",
-  input: "Has a question for you",
-  planReady: "Has a plan ready for you",
-  failed: "Stopped on an error",
-};
-
-/** An operation HQ began for its person and cannot end without them, by HQ's operation kind. */
-const CONTINUES: Readonly<Record<string, string>> = {
-  birth: "Setting up a Mate",
-  birth_deletion: "Deleting a Mate's setup",
-  mate_deletion: "Deleting a Mate",
-  mate_handover: "Handing over a Mate",
-  mate_key_deletion: "Deleting a Mate's old key",
-  mate_rename: "Renaming a Mate",
-  mate_restart: "Restarting a Mate",
-  mate_stop: "Stopping a Mate",
-  mate_start: "Starting a Mate",
-  project_move: "Moving a project",
-  app_rename: "Renaming a project",
-  app_deletion: "Deleting a project",
-  production_removal: "Removing Production",
-  stage_removal: "Removing a Stage",
-  environment: "Setting up an environment",
-  put_live: "Putting a project live",
-  deploy_key: "Setting up a deploy key",
-  service_restarts: "Restarting services",
-  repo_connect: "Connecting a repository to GitHub",
-  repo_follow: "Bringing in a repository",
-  mate_services: "Setting up a Mate's services",
-  access: "Changing access",
-  proposal_effect: "What you approved",
-};
 
 export interface Ring {
   readonly title: string;
@@ -86,59 +50,35 @@ export function organizationInPath(pathname: string): string | null {
   }
 }
 
-const askerName = (asker: unknown): string =>
-  (typeof asker === "string" && asker.trim().split(/\s+/u)[0]) || "Somebody";
-
-/** Starts with the asker's first name and the count, because a locked phone cuts the end of a title. */
-function releaseAskRing(said: Readonly<Record<string, unknown>>): Ring {
-  const { orgId, appId, asker, app, count } = said;
-  if (typeof orgId !== "string" || typeof appId !== "string") return UNREAD;
-  const what = typeof count === "number" && count > 0 ? ` ${countWords(count, "change")}` : "";
-  return {
-    title: `${askerName(asker)} asks you to release${what}`,
-    body: typeof app === "string" ? app : "",
-    tag: `release-ask:${appId}`,
-    path: releaseAskPath(orgId, appId),
-  };
-}
-
-/** As a release's: the asker first; the change by its number, never what it changes. */
-function mergeAskRing(said: Readonly<Record<string, unknown>>): Ring {
-  const { orgId, appId, asker, app, number } = said;
-  if (typeof orgId !== "string" || typeof appId !== "string" || typeof number !== "number")
-    return UNREAD;
-  return {
-    title: `${askerName(asker)} asks you to merge #${String(number)}`,
-    body: typeof app === "string" ? app : "",
-    tag: `merge-ask:${appId}:${String(number)}`,
-    path: mergeAskPath(orgId, appId, number),
-  };
-}
-
-/** An operation that waits for its person's Continue: which kind it is, and the organization it is in. */
-function continueRing({ orgId, operation }: Readonly<Record<string, unknown>>): Ring {
-  if (typeof orgId !== "string") return UNREAD;
-  const what = typeof operation === "string" ? CONTINUES[operation] : undefined;
-  return {
-    title: `${what ?? "Something you started"} waits for you`,
-    body: "Open Mate to continue it",
-    tag: `continue:${orgId}`,
-    path: `/org/${encodeURIComponent(orgId)}`,
-  };
-}
-
 export function ringOf(payload: unknown): Ring {
   if (typeof payload !== "object" || payload === null) return UNREAD;
   const said = payload as Readonly<Record<string, unknown>>;
-  const { mate, kind, orgId, environmentId, threadId } = said;
-  if (kind === "releaseAsk") return releaseAskRing(said);
-  if (kind === "mergeAsk") return mergeAskRing(said);
-  if (kind === "continue") return continueRing(said);
-  if (typeof orgId !== "string" || typeof environmentId !== "string") return UNREAD;
-  if (typeof threadId !== "string") return UNREAD;
+  const leads = leadsTo(said);
+  if (leads === null) return UNREAD;
+  const { title, body } = said;
+  // Without words the push comes from an HQ older than them.
+  if (typeof title !== "string" || title === "") return { ...UNREAD, ...leads };
+  return { title, body: typeof body === "string" ? body : "", ...leads };
+}
+
+function leadsTo(said: Readonly<Record<string, unknown>>): Pick<Ring, "tag" | "path"> | null {
+  const { kind, orgId, appId, number, environmentId, threadId } = said;
+  if (typeof orgId !== "string") return null;
+  if (kind === "releaseAsk")
+    return typeof appId !== "string"
+      ? null
+      : { tag: `release-ask:${appId}`, path: releaseAskPath(orgId, appId) };
+  if (kind === "mergeAsk")
+    return typeof appId !== "string" || typeof number !== "number"
+      ? null
+      : {
+          tag: `merge-ask:${appId}:${String(number)}`,
+          path: mergeAskPath(orgId, appId, number),
+        };
+  if (kind === "continue")
+    return { tag: `continue:${orgId}`, path: `/org/${encodeURIComponent(orgId)}` };
+  if (typeof environmentId !== "string" || typeof threadId !== "string") return null;
   return {
-    title: typeof mate === "string" && mate !== "" ? mate : UNREAD.title,
-    body: (typeof kind === "string" ? WAITS[kind] : undefined) ?? "Is waiting for you",
     tag: `${environmentId}:${threadId}`,
     path: conversationPath(orgId, environmentId, threadId),
   };

@@ -832,7 +832,7 @@ export type HqSnoozesView = typeof HqSnoozesView.Type;
  */
 export const HqBellDevice = Schema.Struct({
   id: Schema.String,
-  /** `web`: a browser. */
+  /** `web`: a browser; `iphone`: the iPhone app. */
   kind: Schema.String,
   label: Schema.String,
   addedAt: Schema.String,
@@ -843,6 +843,8 @@ export type HqBellDevice = typeof HqBellDevice.Type;
 export const HqBellView = Schema.Struct({
   /** The key a browser subscribes with; `null` where this HQ rings no browser. */
   key: Schema.NullOr(Schema.String),
+  /** The bundle id of the iPhone app HQ rings; `null`, or absent from an older HQ, where it rings none. */
+  iphone: Schema.optionalKey(Schema.NullOr(Schema.String)),
   devices: Schema.Array(HqBellDevice),
 });
 export type HqBellView = typeof HqBellView.Type;
@@ -865,14 +867,25 @@ export const HqBellDeviceKept = Schema.Struct({ id: Schema.String });
 /** The longest name HQ keeps for a device. */
 export const BELL_LABEL_MAX = 100;
 
-export const HqBellDeviceRequest = Schema.Struct({
-  kind: Schema.Literal("web"),
-  address: TrimmedNonEmptyString,
-  keys: Schema.Struct({ p256dh: TrimmedNonEmptyString, auth: TrimmedNonEmptyString }),
+const bellDeviceNamed = {
   label: TrimmedNonEmptyString.check(Schema.isMaxLength(BELL_LABEL_MAX)),
-  /** The id this browser was kept under before its address changed. */
+  /** The id this device was kept under before its address changed. */
   replaces: Schema.optionalKey(Schema.String),
-});
+};
+
+export const HqBellDeviceRequest = Schema.Union([
+  Schema.Struct({
+    kind: Schema.Literal("web"),
+    address: TrimmedNonEmptyString,
+    keys: Schema.Struct({ p256dh: TrimmedNonEmptyString, auth: TrimmedNonEmptyString }),
+    ...bellDeviceNamed,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("iphone"),
+    address: TrimmedNonEmptyString,
+    ...bellDeviceNamed,
+  }),
+]);
 export type HqBellDeviceRequest = typeof HqBellDeviceRequest.Type;
 
 /** The longest item key and revision HQ keeps for a snooze. */

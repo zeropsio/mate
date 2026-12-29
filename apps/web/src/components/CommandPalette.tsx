@@ -17,6 +17,7 @@ import { afterPaint } from "../lib/afterPaint";
 import { appLazy } from "../lib/appChunks";
 import { useRecordMateOpened } from "../zerops/matesOpened";
 import { useRecordOrganizationOpened } from "../zerops/organizationsOpened";
+import { useFoldsForAsk } from "../zerops/inFront";
 import { useMateReach } from "../zerops/useMateReadOnly";
 import { onOpenCommandPalette } from "../commandPaletteBus";
 import { dropWaitingFiles, filesWait, useFilesAskForMate } from "../sharedFiles";
@@ -69,6 +70,7 @@ export function CommandPalette({ children }: { children: ReactNode }) {
   useRecordMateOpened();
   useRecordOrganizationOpened();
   useOrganizationKeys(useCallback(() => setOpen(false), [setOpen]));
+  useFoldsForAsk(state.open, () => setOpen(false));
   const navigate = useNavigate();
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
   const { appearanceMode, setAppearanceMode } = useTheme();

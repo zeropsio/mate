@@ -10,6 +10,27 @@ export interface ShellBridge {
   readonly takeShared?: () => Promise<ReadonlyArray<SharedFile>>;
   /** Calls back whenever files were shared while the page is open; returns the way to stop. */
   readonly onShared?: (listener: () => void) => () => void;
+  /** This device's own notifications, which ring with the app closed. */
+  readonly bell?: ShellBell;
+}
+
+export interface ShellBell {
+  /** The app's id at the service that delivers them: they reach it only from a sender that names the same. */
+  readonly app: string;
+  /** What the person said to the system's question, asking nothing. */
+  readonly permission: () => Promise<"default" | "granted" | "denied">;
+  /** Asks the person where the system never asked them; their answer. */
+  readonly ask: () => Promise<"default" | "granted" | "denied">;
+  /** Whether this device takes notifications now. */
+  readonly on: () => Promise<boolean>;
+  /** Has the device take them; the https address a sender sends to, `null` where the system gave none. */
+  readonly turnOn: () => Promise<string | null>;
+  /** The device takes none from then on, whoever still sends them. */
+  readonly turnOff: () => Promise<void>;
+  /** What the pressed notification was sent with, handed over once; `null` where none was pressed. */
+  readonly takePressed: () => Promise<unknown>;
+  /** Calls back at each press while the page is open; returns the way to stop. */
+  readonly onPressed: (listener: () => void) => () => void;
 }
 
 export interface SharedFile {

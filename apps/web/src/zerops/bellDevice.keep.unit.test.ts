@@ -1,15 +1,26 @@
 import type { HqApi } from "@t3tools/client-runtime/zerops/hq";
+import type { HqBellDeviceRequest } from "@t3tools/shared/hqIntake";
 import { afterEach, expect, it } from "vite-plus/test";
 
-import { keepRingingHere } from "./bellDevice";
+import { createMemoryStorage } from "../lib/storage";
+import { closeAccountLifetime, openAccountLifetime } from "./accountLifetime";
+import { keepRingingHere, ringHere, stopRingingHere } from "./bellDevice";
+import { ringer } from "./bellRingers";
+import { endKeptSessionsOf } from "./keptSessions";
 
-const originalNavigator = Object.getOwnPropertyDescriptor(globalThis, "navigator");
-afterEach(() => {
-  if (originalNavigator) Object.defineProperty(globalThis, "navigator", originalNavigator);
-  else Reflect.deleteProperty(globalThis, "navigator");
+const originals = (["navigator", "window"] as const).map(
+  (name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)] as const,
+);
+const stub = (name: "navigator" | "window", value: unknown) =>
+  Object.defineProperty(globalThis, name, { configurable: true, value });
+afterEach(async () => {
+  await closeAccountLifetime();
+  for (const [name, original] of originals)
+    if (original) Object.defineProperty(globalThis, name, original);
+    else Reflect.deleteProperty(globalThis, name);
 });
 
-// witness: apps/web/src/zerops/bellDevice.ts | if (held !== null && !subscribed) await held.unsubscribe(); → if (held !== null && subscribed) await held.unsubscribe();
+// witness: apps/web/src/zerops/bellDevice.ts | if (kept === null) { → if (kept === null) return; {
 it("CDS-BELL-OWN: A browser's subscription the open account does not keep ends when Mate opens; breaks: whoever signs in on a shared browser is told what the previous person's Mates wait for.", async () => {
   let ended = 0;
   const held = {
@@ -20,10 +31,114 @@ it("CDS-BELL-OWN: A browser's subscription the open account does not keep ends w
     },
   };
   const registration = { pushManager: { getSubscription: async () => held } };
-  Object.defineProperty(globalThis, "navigator", {
-    configurable: true,
-    value: { serviceWorker: { getRegistration: async () => registration } },
-  });
+  stub("window", {});
+  stub("navigator", { serviceWorker: { getRegistration: async () => registration } });
   await keepRingingHere({} as HqApi);
   expect(ended).toBe(1);
+});
+
+/** The iPhone app around the page, and an HQ that rings it. */
+function phone({ app = "app.example", refuses = false } = {}) {
+  const address = "https://api.push.apple.com/3/device/0a";
+  const here = {
+    on: false,
+    asked: [] as HqBellDeviceRequest[],
+    devices: [] as string[],
+  };
+  const bell = {
+    app,
+    permission: async () => "granted" as const,
+    ask: async () => "granted" as const,
+    on: async () => here.on,
+    turnOn: async () => {
+      here.on = true;
+      return address;
+    },
+    turnOff: async () => {
+      here.on = false;
+    },
+  };
+  const page = { localStorage: createMemoryStorage(), CustomEvent, mateShell: { bell } };
+  stub("window", Object.assign(new EventTarget(), page));
+  stub("navigator", { userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X)" });
+  const api = {
+    bell: async () => ({
+      key: "browsers",
+      iphone: "app.example",
+      devices: here.devices.map((id) => ({
+        id,
+        kind: "iphone",
+        label: "",
+        addedAt: "",
+        seenAt: "",
+      })),
+    }),
+    keepBellDevice: async (request: HqBellDeviceRequest) => {
+      here.asked.push(request);
+      if (refuses) throw new Error("no answer");
+      // The first 16 bytes of the address's sha256.
+      const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(address));
+      const id = [...new Uint8Array(digest, 0, 16)]
+        .map((byte) => byte.toString(16).padStart(2, "0"))
+        .join("");
+      here.devices = [id];
+      return id;
+    },
+    forgetBellDevice: async () => {
+      here.devices = [];
+    },
+  } as unknown as HqApi;
+  return { api, here };
+}
+
+// witness: apps/web/src/zerops/bellRingers.ts | end: bell.turnOff, → end: async () => undefined,
+it("CDS-BELL-PHONE: The iPhone app rings from the person's press until they turn it off or sign out, and rings again once they sign in; breaks: a phone somebody signed out of still shows what their Mates ask.", async () => {
+  const { api, here } = phone();
+  openAccountLifetime("ana");
+  expect(await ringHere(api, "app.example")).toBe("on");
+  expect(here.asked).toEqual([
+    { kind: "iphone", address: "https://api.push.apple.com/3/device/0a", label: "Mate on iPhone" },
+  ]);
+  await stopRingingHere(api);
+  expect([here.on, here.devices]).toEqual([false, []]);
+  await ringHere(api, "app.example");
+  await closeAccountLifetime();
+  await expect.poll(() => here.on).toBe(false);
+  openAccountLifetime("kim");
+  await keepRingingHere(api);
+  expect(here.on).toBe(false);
+  await closeAccountLifetime();
+  openAccountLifetime("ana");
+  await keepRingingHere(api);
+  expect(here.on).toBe(true);
+});
+
+// witness: apps/web/src/zerops/bellDevice.ts | if (before === null) await outcomeOf(here.end()); →
+it("CDS-BELL-PHONE-LOST: A phone HQ gave no answer about is off as the switch shows it; breaks: a phone rings whose switch says it does not.", async () => {
+  const { api, here } = phone({ refuses: true });
+  openAccountLifetime("ana");
+  await expect(ringHere(api, "app.example")).rejects.toThrow();
+  expect(here.on).toBe(false);
+});
+
+// witness: apps/web/src/zerops/keptSessions.ts | void outcomeOf(ringer().end()); →
+it("CDS-BELL-PHONE-ENDED: A person whose login ended while the app was closed is rung there no more once it opens; breaks: a phone on its sign-in page shows what the former person's Mates ask.", async () => {
+  const { api, here } = phone();
+  openAccountLifetime("ana");
+  await ringHere(api, "app.example");
+  await closeAccountLifetime();
+  here.on = true;
+  await endKeptSessionsOf("ana");
+  expect(here.on).toBe(false);
+});
+
+// witness: apps/web/src/zerops/bellRingers.ts | (iphone === bell.app ? iphone : null) → (iphone ?? null)
+it("CDS-BELL-PHONE-OFFERED: The app offers to ring only where HQ rings the very app it is; breaks: a switch turns on and nothing ever rings, or an HQ without Apple's key shows one.", () => {
+  phone();
+  expect(ringer().keyIn({ key: "browsers", iphone: "app.example", devices: [] })).toBe(
+    "app.example",
+  );
+  expect(ringer().keyIn({ key: "browsers", iphone: "another.example", devices: [] })).toBeNull();
+  expect(ringer().keyIn({ key: "browsers", iphone: null, devices: [] })).toBeNull();
+  expect(ringer().keyIn({ key: "browsers", devices: [] })).toBeNull();
 });

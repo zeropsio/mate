@@ -404,6 +404,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     owner: [
       `${WEB}/zerops/bellDevice.ts`,
       `${WEB}/zerops/bellMates.ts`,
+      `${WEB}/zerops/bellRingers.ts`,
       `${WEB}/zerops/bellSettings.ts`,
       `${WEB}/threadNotifications.ts`,
     ],

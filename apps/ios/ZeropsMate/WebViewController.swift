@@ -89,6 +89,9 @@ final class WebViewController: UIViewController {
       Task { @MainActor in self?.retryIfFailed() }
     }
     network.start(queue: .global(qos: .utility))
+
+    Bell.shared.showing = { [weak self] in self?.web.url }
+    Bell.shared.onPress = { [weak self] in self?.pressed() }
   }
 
   /// A page counts as looked at only once it has the focus, and iOS gives it that at the first tap:
@@ -118,6 +121,16 @@ final class WebViewController: UIViewController {
 
   /// Files shared from another app: our page asks which Mate gets them.
   func share(_ files: [URL]) { bridge.share(files) }
+
+  /// A notification was pressed: our page takes it, from wherever the window is.
+  private func pressed() {
+    presentedViewController?.dismiss(animated: true)
+    if failed || (web.url != nil && !origins.isOurs(web.url)) {
+      load(ownAddress ?? origins.web)
+    } else {
+      bridge.press()
+    }
+  }
 
   func retryIfFailed() {
     guard failed else { return }
