@@ -165,6 +165,13 @@ export const readScreenSource = (text: string, reading: ScreenReading = {}): Scr
     bodyWritten && bodyLocation
       ? elementRange(text, root!, bodyLocation)
       : assumedBodyRange(text, body);
+  // Where a page's own end stands, where it writes one: its `</body>`, else its `</html>`.
+  const afterBody =
+    root !== body || root === undefined
+      ? undefined
+      : bodyWritten && bodyLocation?.endTag !== undefined
+        ? bodyLocation.endTag.endOffset
+        : html?.sourceCodeLocation?.endTag?.endOffset;
   const bodyId = `n${next++}`;
   children.set(bodyId, []);
   const bodyNode = {
@@ -201,8 +208,9 @@ export const readScreenSource = (text: string, reading: ScreenReading = {}): Scr
         continue;
       }
       // Written after the body's end (`</body>`, `</html>`): the end of the body, as HTML reads
-      // it, where its own bytes stand.
-      const trailing = parent.id === bodyId && location.startOffset >= bodyRange.range[1];
+      // it, where its own bytes stand. Only a text that writes such an end has an after.
+      const trailing =
+        parent.id === bodyId && afterBody !== undefined && location.startOffset >= afterBody;
       const ranges = trailing
         ? elementRange(text, child, location)
         : clampedRange(text, elementRange(text, child, location), parent.content[1]);

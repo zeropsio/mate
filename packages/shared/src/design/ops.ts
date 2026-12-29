@@ -1662,7 +1662,11 @@ function innerParts(text: string, tree: ScreenTree): ReadonlyArray<InnerPart> {
         // as HTML reads it (a comment there is nothing, as white space is).
         const content = tree.nodes.get(id)!;
         const contentEnd = content.endTag?.[0] ?? content.range[1];
-        const trailing = id === tree.body && where.startOffset >= content.range[1];
+        // Only a text that writes the body's end (`</body>`, `</html>`) has an after.
+        const trailing =
+          id === tree.body &&
+          where.startOffset >= content.range[1] &&
+          (content.endTag !== null || /<\/html\s*>/iu.test(text.slice(0, where.startOffset)));
         if (trailing && node.nodeName === "#comment") continue;
         if (
           !trailing &&
@@ -4693,6 +4697,8 @@ export function fileNow(
   readonly lost: ReadonlyArray<LostOp>;
 } {
   const placed = options.placed ?? placedOf(file, steps);
+  // No step: the page is its text, byte for byte, whatever it holds.
+  if (placed.length === 0) return { file: project, lost: [] };
   const life = (op: Op) => op.op === "make" || op.op === "drop";
   const lives = placed.filter((one) => life(one.op));
   const first = lives[0];

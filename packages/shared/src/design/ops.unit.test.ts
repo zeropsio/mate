@@ -5936,7 +5936,7 @@ describe("what an agent writes after the body's end", () => {
     tail: text.slice(text.indexOf("</html>") + "</html>".length).trim(),
   });
 
-  // witness: packages/shared/src/design/tree.ts |       const trailing = parent.id === bodyId && location.startOffset >= bodyRange.range[1]; →       const trailing = false;
+  // witness: packages/shared/src/design/tree.ts |         parent.id === bodyId && afterBody !== undefined && location.startOffset >= afterBody; →         false;
   it("DSG-AFTERBODY: Words an agent writes after </body> or </html> are the end of the body, as HTML reads them: taken as its addition, in order, beside a person's change it never saw, into a page that stays well formed; breaks: an agent's `cat >>` onto a page is dropped at the next put-in, and nobody is told", () => {
     const hers = step(
       "ana",
@@ -5966,7 +5966,7 @@ describe("what an agent writes after the body's end", () => {
     ]).toEqual([true, true]);
   });
 
-  // witness: packages/shared/src/design/ops.ts |         const trailing = id === tree.body && where.startOffset >= content.range[1]; →         const trailing = false;
+  // witness: packages/shared/src/design/ops.ts |           where.startOffset >= content.range[1] && →           false &&
   it("DSG-AFTERBODYPARTS: A style or a script an agent writes after </html> is one of the body's own, as one inside it is, and stands there once; breaks: an agent's appended style or script is dropped at the next put-in", () => {
     const rows = [
       taken(doc("<h1>Shop</h1>\n", "<style>p { color: red }</style>\n")),
@@ -5981,4 +5981,39 @@ describe("what an agent writes after the body's end", () => {
     ).toEqual([true, true]);
     expect(rows.map(({ tail }) => tail)).toEqual(["", ""]);
   });
+});
+
+// witness: packages/shared/src/design/ops.ts |   if (placed.length === 0) return { file: project, lost: [] }; →   void placed;
+it("DSG-FOLDSAVE: A page folded with no steps is its save, byte for byte, whatever its text: a component file a stray `<body>` was written into, a component file, a page with and without its end tags, words and elements after </html>, a fragment, stray end tags; breaks: a malformed component file grows its body again at every fold", () => {
+  const saves = [
+    '<body prop><temp proplate>\n  <div class="absolute left-[250px] top-[30px] flex flex-col" data-name="Stat"><p class="shrink-0 text-base">Text</p><p class="shrink-0 text-base">Text</p></div>\n</template>\n',
+    '<body prop><temp proplate>\n  <div class="card"><h3>Card</h3></div>\n</template>\n<style>.card { padding: 8px }</style>\n',
+    '<!-- a tile -->\n<template tone="warm | cool" label="Stat">\n  <style>.tile { padding: 8px }</style>\n  <div class="tile">{label}</div>\n</template>\n',
+    "<!doctype html>\n<html>\n<head><title>Home</title></head>\n<body>\n<h1>Shop</h1>\n</body>\n</html>\n",
+    "<!doctype html>\n<html>\n<head><title>Home</title></head>\n<body>\n<h1>Shop</h1>\n",
+    "<!doctype html>\n<html>\n<head><title>Home</title></head>\n<body>\n<h1>Shop</h1>\n</body>\n</html>\n<p>Aside words</p>\n",
+    "<!doctype html>\n<html>\n<head><title>Home</title></head>\n<body>\n<h1>Shop</h1>\n</body>\n<p>Between</p>\n</html>\n",
+    "<!doctype html>\n<html>\n<body>\n<h1>Shop</h1>\n</body>\n</html>\nLoose words\n",
+    '<div class="box"><p>Just a fragment</p></div>\n<p>and another</p>\n',
+    '<body class="bg-white">\n<h1>Shop</h1>\n</div></section>\n',
+    "<h1>Shop</h1>\n</body>\n<p>After a stray end</p>\n",
+    "<body>\n<template><p>Inside</p></template>\n<p>Beside</p>\n",
+  ];
+  expect(
+    saves.filter(
+      (save) => fileNow(FILE, { text: save, ids: idsOf(save, "s0") }, []).file?.text !== save,
+    ),
+  ).toEqual([]);
+});
+
+// witness: packages/shared/src/design/tree.ts |         parent.id === bodyId && afterBody !== undefined && location.startOffset >= afterBody; →         parent.id === bodyId && location.startOffset >= bodyRange.range[1];
+it("DSG-FOLDSTRAY: A component file a stray `<body>` was written into, with no </body>, is read as it was before anything after a body's end was read: a step on it leaves it whole, its words at most changed, never written twice; breaks: what follows the stray `<body>` is read as written after the body's end and written a second time at every fold", () => {
+  const save =
+    '<body prop><temp proplate>\n  <div class="flex flex-col" data-name="Stat"><p class="text-base">Text</p></div>\n</template>\n';
+  const changed = save.replace(">Text<", ">Value<");
+  const base = { text: save, ids: idsOf(save, "s0") };
+  const now = fileNow(FILE, base, [
+    step("a", 3, ...fileOps(FILE, base, changed, { seat: "a", clock: 3 })),
+  ]);
+  expect([save, changed]).toContain(now.file?.text);
 });
