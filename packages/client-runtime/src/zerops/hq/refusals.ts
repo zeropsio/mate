@@ -106,6 +106,10 @@ const MERGE_WORDS: { readonly [R in (typeof MERGE_REFUSALS)[number]]: string } =
     "Its pull request on GitHub now merges into another branch, not the repository's default one, so Mate won't merge it. See the pull request on GitHub.",
 };
 
+/** A press that deletes, replaces or disconnects a thing other than the one its page showed. */
+export const CHANGED_SINCE_SEEN =
+  "This changed since your page showed it, so nothing was done. Look at it again before you press.";
+
 /** HQ's code for a merge it refused before Git merged anything: a file above its limit, or more than its box has memory for. */
 export const MERGE_TOO_LARGE = "too_large";
 
@@ -397,9 +401,7 @@ const STRUCTURE_WORDS: Readonly<Record<string, string>> = {
   class_move_receipt_required:
     "This Move needs a credential and job migration that can't be completed yet.",
   held_changed: "Somebody changed this project meanwhile. Try again.",
-  // A press that deletes, replaces or disconnects a thing other than the one its page showed.
-  changed_since_seen:
-    "This changed since your page showed it, so nothing was done. Look at it again before you press.",
+  changed_since_seen: CHANGED_SINCE_SEEN,
   // A Mate's hand-over (`POST /api/mates/:projectId/hand-over`).
   not_owner_or_admin:
     "Only an owner or admin of the organization, or this Mate's owner, can hand it over.",

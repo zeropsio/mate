@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 
+import { CHANGED_SINCE_SEEN } from "@t3tools/client-runtime/zerops/hq";
 import { act, createElement, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { afterAll, beforeAll, expect, it } from "vite-plus/test";
@@ -86,6 +87,37 @@ it("MN-PANEL-SEEN: A repository's open Disconnect panel disconnects the address 
     await press("Disconnect");
   });
   expect(sent).toEqual(["https://github.com/o/old.git"]);
+});
+
+// witness: apps/web/src/components/zerops/KeptCodeQuestion.tsx | (changed ? CHANGED_SINCE_SEEN : null) → null
+it("MN-KEPT-TOLD: A confirm of Delete code that closes because the question is asked anew says that it changed, until the person presses again; breaks: the confirm, or HQ's refusal, vanishes and nobody says why", async () => {
+  const view = (askedAt: string) =>
+    createElement(KeptCodeQuestion, {
+      view: {
+        question: {
+          appId: "shop",
+          appName: "Shop",
+          projectId: "shop-project",
+          projectName: null,
+          askedAt,
+        },
+        requestId: askedAt,
+        pending: false,
+        message: null,
+      },
+      answer: async () => {},
+      children: ({ presses, lines }) => createElement("div", null, lines, presses),
+    });
+  const told = () => document.body.textContent?.includes(CHANGED_SINCE_SEEN);
+  await mounted(async (render) => {
+    await render(view("2026-12-01T00:00:00Z"));
+    await press("Delete code…");
+    expect(told()).toBe(false);
+    await render(view("2026-12-02T00:00:00Z"));
+    expect(told()).toBe(true);
+    await press("Delete code…");
+    expect(told()).toBe(false);
+  });
 });
 
 // witness: apps/web/src/components/zerops/KeptCodeQuestion.tsx | const confirmDelete = confirmed === view.question.askedAt; → const confirmDelete = confirmed !== null;

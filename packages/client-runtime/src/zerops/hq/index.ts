@@ -79,6 +79,7 @@ export {
   hqMergeOfferWords,
   hqOfferWords,
   hqRefusalWords,
+  CHANGED_SINCE_SEEN,
   KEPT_CODE_PLACE,
   projectNameHiddenHolder,
   ASK_CHANGED_WORDS,

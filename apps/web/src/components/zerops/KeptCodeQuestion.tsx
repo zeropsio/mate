@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react";
 import type { KeptGitQuestionView } from "@t3tools/client-runtime/data";
+import { CHANGED_SINCE_SEEN } from "@t3tools/client-runtime/zerops/hq";
 import { useAccountOrgId } from "~/zerops/accountData";
 import { useAccountOperationsOptional } from "~/zerops/accountOperations";
 import { captureAccountLifetime } from "~/zerops/accountLifetime";
@@ -43,6 +44,8 @@ export function KeptCodeQuestion({
   // The question its confirm was opened for: one asked anew since is confirmed anew.
   const [confirmed, setConfirmed] = useState<string | null>(null);
   const confirmDelete = confirmed === view.question.askedAt;
+  const changed = confirmed !== null && !confirmDelete;
+  const trouble = view.message ?? (changed ? CHANGED_SINCE_SEEN : null);
   const busy = view.pending;
   const send = async (choice: "keep" | "delete") => {
     if (busy || answer === undefined) return;
@@ -100,7 +103,7 @@ export function KeptCodeQuestion({
           </div>
         </>
       ) : null}
-      {view.message ? <Failure size="line" cause={view.message} /> : null}
+      {trouble ? <Failure size="line" cause={trouble} /> : null}
     </div>
   );
   return children({ presses, lines });
