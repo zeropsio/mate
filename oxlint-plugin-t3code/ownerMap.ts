@@ -3422,6 +3422,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       `${WEB}/zerops/waiting.logic.ts`,
       `${WEB}/zerops/waitingKinds.ts`,
       `${WEB}/zerops/waitingRow.ts`,
+      `${WEB}/zerops/waitingNotice.ts`,
       `${WEB}/zerops/waitingOpens.ts`,
       `${WEB}/zerops/useSendCard.ts`,
       `${WEB}/zerops/useInstallationAccept.ts`,
@@ -3454,6 +3455,11 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "fixRequest",
       "waitAskers",
       "openCrewWait",
+      // What a notice of a Mate says: who asks, what, and its press.
+      "askNotice",
+      "ringWords",
+      "waitingNotice",
+      "WaitNotice",
       "waitingRowOf",
       "WaitingRowFacts",
       // Needs you's rows as a project's card draws and presses them: each row's press and what it opens to.

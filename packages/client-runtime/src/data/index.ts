@@ -72,6 +72,7 @@ export {
   type ReaderChangeKey,
   type ReleaseWait,
 } from "./projections/viewer/index.ts";
+export { heldAskOf } from "./projections/viewer/needsYou.ts";
 export {
   mateAttention,
   matesAttention,

@@ -1,10 +1,10 @@
 import { useAtomValue } from "@effect/atom-react";
 import { useNavigate, useParams } from "@tanstack/react-router";
 import { crewWaits, matesAttention, type MateAttentionRead } from "@t3tools/client-runtime/data";
-import { orgMateRows, type MateRowFacts } from "@t3tools/client-runtime/data/projections/mate";
+import { orgMateRows } from "@t3tools/client-runtime/data/projections/mate";
 import { digestCrewWorks } from "@t3tools/client-runtime/zerops/crew/crewPulse";
+import { crewNeedAct } from "@t3tools/client-runtime/zerops/crew/phrases";
 import type { EnvironmentId } from "@t3tools/contracts";
-import { maskSecrets } from "@t3tools/shared/messagePreview";
 import { toneIdForKind } from "@t3tools/shared/threadStatus";
 import {
   CircleAlertIcon,
@@ -13,7 +13,7 @@ import {
   ShieldQuestionIcon,
 } from "lucide-react";
 import { Atom } from "effect/reactivity";
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { getClientSettings, useClientSettings } from "../hooks/useSettings";
 import { hqMatesAtom } from "../state/zerops";
@@ -22,8 +22,11 @@ import { useRingsHere } from "../zerops/bellDevice";
 import { useMateBells } from "../zerops/bellMates";
 import { useBellHere } from "../zerops/bellSettings";
 import { askInFront } from "../zerops/inFront";
+import { NO_MATE_ROWS, rowFace, rowName } from "../zerops/mateRowFallback";
 import { crewWaitingNeed } from "../zerops/waiting.logic";
 import { crewAskWords } from "../zerops/waitingKinds";
+import { askNotice, ringWords } from "../zerops/waitingNotice";
+import { openCrewWait } from "../zerops/waitingOpens";
 import { useAccountOrgId, useProjection } from "../zerops/ZeropsAccountData";
 import {
   hasDesktopNotifications,
@@ -47,7 +50,6 @@ import { noticeDoor } from "~/lib/notices";
 const NO_ATTENTION_READ: Readonly<Record<string, MateAttentionRead>> = {};
 const NO_ATTENTION = Atom.make(NO_ATTENTION_READ);
 const NO_CREW_WAITS = Atom.make<Readonly<Record<string, never>>>({});
-const NO_ROWS = Atom.make<Readonly<Record<string, MateRowFacts>>>({});
 
 /**
  * Notifications for every Mate the person may observe, off its attention (`matesAttention`): no
@@ -70,7 +72,7 @@ export function ThreadNotificationCoordinator() {
   // What the viewer's own Mates' crews wait on them for, as Needs you words each, by Mate: only of
   // the Mates whose word is of now.
   const waits = useProjection(crewWaits, orgId, NO_CREW_WAITS);
-  const mateRows = useProjection(orgMateRows, orgId, NO_ROWS);
+  const mateRows = useProjection(orgMateRows, orgId, NO_MATE_ROWS);
   const crewAsks = useMemo(() => {
     const asks = new Map<string, Array<WatchedCrewAsk>>();
     for (const [projectId, items] of Object.entries(waits)) {
@@ -83,7 +85,8 @@ export function ThreadNotificationCoordinator() {
             // One ask, one key: whose, and its row, its piece or its chat's turn.
             key: JSON.stringify([item.handle, need]),
             title: crewAskWords(item.name, need, item.title),
-            place: mateRows[projectId]?.name ?? "",
+            word: crewNeedAct(item.name, need).word,
+            wait: { crewmate: { handle: item.handle }, need },
             // A finished piece to accept waits silent while its crew still works.
             silent:
               need.kind === "ready" &&
@@ -94,7 +97,7 @@ export function ThreadNotificationCoordinator() {
       );
     }
     return asks;
-  }, [mateRows, told, waits]);
+  }, [told, waits]);
   const watched = useMemo(() => {
     const mates = new Map<string, WatchedMate>();
     for (const projectId of projectIds) {
@@ -103,13 +106,23 @@ export function ThreadNotificationCoordinator() {
       const titled = (threadId: string) =>
         overview?.threads?.list.find((digest) => digest.id === threadId)?.title ?? "";
       if (read === undefined || read.attention === null || !read.live) continue;
+      const place = {
+        projectId,
+        name: rowName(mateRows, projectId),
+        ...rowFace(mateRows, projectId),
+        environmentId: read.attention.source.environmentId,
+      };
+      const yours = mateRows[projectId]?.actsForViewer === true;
       mates.set(projectId, {
-        ...attentionWatch(read.attention, titled),
+        name: place.name,
+        ...attentionWatch(read.attention, titled, (question) =>
+          askNotice(question, { place, overview, yours }),
+        ),
         crew: crewAsks.get(projectId) ?? null,
       });
     }
     return mates;
-  }, [attention, crewAsks, projectIds, told]);
+  }, [attention, crewAsks, mateRows, projectIds, told]);
   const mode = useClientSettings((settings) => settings.notificationMode);
   const inAppNotificationsEnabled = useClientSettings(
     (settings) => settings.inAppNotificationsEnabled,
@@ -194,15 +207,22 @@ function MatesNotifications({
   const bells = useMateBells();
   const ringsHere = useRingsHere() !== null;
   const previous = useRef<MatesBaseline | null>(null);
+  const [lookedAt, setLookedAt] = useState(0);
 
   useEffect(() => {
-    const { next, rings } = watchMates(previous.current, mates, Date.now());
+    const { next, rings, lookAgainMs } = watchMates(
+      previous.current,
+      mates,
+      Math.max(Date.now(), lookedAt),
+    );
     previous.current = next;
+    const timer =
+      lookAgainMs === null ? undefined : setTimeout(() => setLookedAt(Date.now()), lookAgainMs);
     for (const ring of rings) {
       if (bells !== null && bells[ring.projectId]?.rings !== true) continue;
-      // A ring as it is told: its sound, its words, its glyph in the sidebar row's colour, where it
-      // opens. A crew's ask, in the words Needs you says it in under its Mate's name, opens its
-      // Mate's main chat, where its crews' asks stand.
+      // A ring as it is told: its sound, its glyph in the sidebar row's colour, where it opens. A
+      // crew's ask opens its Mate's main chat, at the crewmate that asks.
+      const words = ringWords(ring);
       const notice =
         ring.kind === "crew"
           ? {
@@ -212,8 +232,6 @@ function MatesNotifications({
               type: "warning" as const,
               Icon: MessageCircleQuestionIcon,
               iconTone: toneIdForKind("input"),
-              title: ring.title,
-              body: ring.place,
               tag: `${ring.environmentId}:crew:${ring.key}`,
             }
           : {
@@ -237,17 +255,6 @@ function MatesNotifications({
                       : MessageCircleQuestionIcon,
               iconTone:
                 ring.kind === "completion" ? ("success" as const) : toneIdForKind(ring.status),
-              title:
-                ring.kind === "completion"
-                  ? "Thread completed"
-                  : ring.status === "approval"
-                    ? "Approval needed"
-                    : ring.status === "failed"
-                      ? "Thread failed"
-                      : ring.status === "planReady"
-                        ? "Plan ready"
-                        : "Input needed",
-              body: ring.title,
               tag: `${ring.environmentId}:${ring.threadId}`,
             };
       const { environmentId, threadId } = notice;
@@ -255,6 +262,7 @@ function MatesNotifications({
         if (threadId === null) return;
         void navigate({ to: "/$environmentId/$threadId", params: { environmentId, threadId } });
         askInFront();
+        if (ring.kind === "crew") openCrewWait({ environmentId, threadId }, ring.wait);
       };
       if (hasNotificationSound(mode)) {
         void playNotificationSound(notice.sound, () =>
@@ -270,8 +278,8 @@ function MatesNotifications({
         const { Icon } = notice;
         const toastId = noticeDoor.add({
           type: notice.type,
-          title: notice.title,
-          description: maskSecrets(notice.body),
+          title: words.title,
+          ...(words.body === undefined ? {} : { description: words.body }),
           data: {
             hideCopyButton: true,
             leadingIcon: (
@@ -285,7 +293,7 @@ function MatesNotifications({
             ? {}
             : {
                 actionProps: {
-                  children: "Open thread",
+                  children: words.word,
                   onClick: () => {
                     noticeDoor.close(toastId);
                     open();
@@ -309,8 +317,8 @@ function MatesNotifications({
       )
         continue;
       try {
-        const notification = new Notification(notice.title, {
-          body: maskSecrets(notice.body),
+        const notification = new Notification(words.title, {
+          ...(words.body === undefined ? {} : { body: words.body }),
           tag: notice.tag,
           silent: true,
         });
@@ -324,11 +332,13 @@ function MatesNotifications({
         // Some browsers expose Notification but reject desktop presentation.
       }
     }
+    return () => clearTimeout(timer);
   }, [
     activeEnvironmentId,
     activeThreadId,
     bells,
     inAppNotificationsEnabled,
+    lookedAt,
     mates,
     mode,
     navigate,

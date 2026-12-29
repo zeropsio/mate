@@ -354,6 +354,16 @@ function personOf(
   return person === undefined ? undefined : { called: person.called, avatarUrl: person.avatarUrl };
 }
 
+/** What a question of a Mate asks of a repository where only an Owner or Admin may answer it. */
+export function heldAskOf(
+  asks: NonNullable<MateLiveView["asks"]>,
+  questionId: string,
+): { readonly on: "origin" | "mirror"; readonly name: string } | undefined {
+  const origin = asks[`origin-held:${questionId}`];
+  const held = origin ?? asks[`mirror-held:${questionId}`];
+  return held && { on: origin === undefined ? "mirror" : "origin", name: held.title };
+}
+
 const isQuestion = Schema.is(MateAttentionQuestion.fields.kind);
 const isAsk = Schema.is(HqWorkAsk.fields.kind);
 const decodeRule = Schema.decodeUnknownOption(HqWaitRule);
@@ -409,17 +419,14 @@ export const needsOfViewer: Projection<string, NeedsYouRead> = {
               const question = attention[projectId]?.attention?.questions.find(
                 ({ threadId, kind }) => threadId === row.key && kind === row.need,
               );
-              const origin = question && asks[`origin-held:${question.id}`];
-              const held = origin ?? (question && asks[`mirror-held:${question.id}`]);
+              const held = question?.id === undefined ? undefined : heldAskOf(asks, question.id);
               return {
                 kind: "mate",
                 projectId,
                 sourceKey: row.key,
                 question: row.need,
                 turnId: question?.turnId ?? null,
-                ...(held === undefined
-                  ? {}
-                  : { held: { on: origin === undefined ? "mirror" : "origin", name: held.title } }),
+                ...(held === undefined ? {} : { held }),
               };
             }
             case "crew":
