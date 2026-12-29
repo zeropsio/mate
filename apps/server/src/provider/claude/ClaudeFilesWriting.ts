@@ -7,9 +7,14 @@
 
 /** A file a call writes, as far as its input has come. */
 export interface FileSoFar {
-  /** As the call names it: absolute, or relative to `cwd` (a `cd` before it in the command). */
+  /** As the call names it: absolute, or relative to `cwd`. */
   readonly path: string;
-  /** The folder a `cd` earlier in the same command moved to; null for none. */
+  /**
+   * Where the command stands when it writes it, by its own `cd`s before it, folded in order: an
+   * absolute folder, one relative to where its shell stood as the command began, or null for that
+   * folder itself. A file after a `cd` to somewhere not known (`cd`, `cd -`, `cd ~`, a variable)
+   * is not told at all.
+   */
   readonly cwd: string | null;
   readonly text: string;
   /** Its text is whole: the string closed, the heredoc's end line came. */
@@ -66,31 +71,50 @@ function memberSoFar(json: string, key: string): { text: string; done: boolean }
 /** A file a shell writes: `cat > path <<'TAG'`, `cat <<'TAG' > path`, `tee path <<TAG`. */
 const HEREDOC =
   /(?:^|[\s;&|(])(?:cat\s*>>?\s*(['"]?)([^\s'";&|<>]+)\1\s*<<-?\s*(['"]?)([A-Za-z_]\w*)\3|cat\s*<<-?\s*(['"]?)([A-Za-z_]\w*)\5\s*>>?\s*(['"]?)([^\s'";&|<>]+)\7|tee\s+(?:-a\s+)?(['"]?)([^\s'";&|<>]+)\9\s*<<-?\s*(['"]?)([A-Za-z_]\w*)\11)[^\n]*\n/gu;
-const CD = /(?:^|[\s;&|(])cd\s+(['"]?)([^\s'";&|]+)\1/gu;
+const CD = /(?:^|[\s;&|(])cd(?:[ \t]+(['"]?)([^\s'";&|()]+)\1)?(?=[ \t]*(?:[;&|\n)]|$))/gmu;
+
+/**
+ * Where `cd`s in `text` leave a command that stood at `from` (null: where its shell stood; a
+ * relative folder: from there); undefined: somewhere not known.
+ */
+const cdsIn = (text: string, from: string | null | undefined): string | null | undefined => {
+  let at = from;
+  CD.lastIndex = 0;
+  for (const cd of text.matchAll(CD)) {
+    const to = cd[2];
+    if (to === undefined || /^[-~]|\$/u.test(to)) at = undefined;
+    else if (to.startsWith("/")) at = to;
+    else if (at !== undefined) at = at === null ? to : `${at}/${to}`;
+  }
+  return at;
+};
 
 /** The heredocs of a shell command into files, in order, each as far as the command has come. */
 export function heredocsSoFar(command: string): ReadonlyArray<FileSoFar> {
   const files: FileSoFar[] = [];
   HEREDOC.lastIndex = 0;
+  /** Where the command stands, by its `cd`s outside the heredocs read so far. */
+  let cwd: string | null | undefined = null;
+  let read = 0;
   for (;;) {
     const match = HEREDOC.exec(command);
     if (match === null) break;
     const path = match[2] ?? match[8] ?? match[10]!;
     const tag = match[4] ?? match[6] ?? match[12]!;
     const begins = match.index + match[0].length;
-    let cwd: string | null = null;
-    CD.lastIndex = 0;
-    for (const cd of command.slice(0, match.index + 1).matchAll(CD)) cwd = cd[2]!;
+    cwd = cdsIn(command.slice(read, match.index + 1), cwd);
     const end = new RegExp(`^\\t*${tag}[ \\t]*$`, "mu").exec(command.slice(begins));
     const text = end === null ? command.slice(begins) : command.slice(begins, begins + end.index);
-    files.push({
-      path,
-      cwd,
-      text: end === null ? text : text.replace(/\n$/u, ""),
-      done: end !== null,
-    });
+    if (cwd !== undefined || path.startsWith("/"))
+      files.push({
+        path,
+        cwd: path.startsWith("/") ? null : (cwd ?? null),
+        text: end === null ? text : text.replace(/\n$/u, ""),
+        done: end !== null,
+      });
     if (end === null) break;
-    HEREDOC.lastIndex = begins + end.index + end[0].length;
+    read = begins + end.index + end[0].length;
+    HEREDOC.lastIndex = read;
   }
   return files;
 }

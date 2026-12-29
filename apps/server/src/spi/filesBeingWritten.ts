@@ -18,8 +18,20 @@ export interface FileBeingWritten {
   readonly thread: string;
   /** The call, as the provider's events name its item: one per call, the same for its files. */
   readonly call: string;
-  /** Absolute. */
+  /** As the call names it: absolute, or relative to where it stands (`cd`, `inShell`). */
   readonly path: string;
+  /**
+   * The call's own `cd`s before it, folded: an absolute folder, or one relative to where the call
+   * began; null for none.
+   */
+  readonly cd: string | null;
+  /**
+   * The call runs in its thread's shell, kept between calls (Claude's `Bash`): it begins where the
+   * last one left it, which the driver does not know. Else it begins in the session's folder.
+   */
+  readonly inShell: boolean;
+  /** The folder the session began in; null where the driver does not say. */
+  readonly began: string | null;
 }
 
 export class FilesBeingWritten extends Context.Service<

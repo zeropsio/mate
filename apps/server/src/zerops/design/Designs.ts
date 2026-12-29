@@ -78,7 +78,7 @@ import type { NamedFiles } from "./designRecord.ts";
 import { type PageMoved, seatTail, type StaleChange } from "./designSteps.ts";
 import { DesignCopies } from "../../spi/designCopies.ts";
 import { DesignWriteGuard } from "../../spi/designWriteGuard.ts";
-import { FilesBeingWritten } from "../../spi/filesBeingWritten.ts";
+import { FilesBeingWritten, type FileBeingWritten } from "../../spi/filesBeingWritten.ts";
 import {
   findOpenFonts,
   makeOpenFontSource,
@@ -2786,14 +2786,20 @@ const namedWith = (
  * commands' `cd`s; its process gone, nothing is known of it.
  */
 export const agentCall = (of: (thread: string) => string | undefined) => {
-  const shells = new Map<string, string>();
-  return (event: SpiEvent): ReadonlyArray<AgentCall> => {
+  /** By thread, where its shell was left; null: somewhere not known. None: as its session began. */
+  const shells = new Map<string, string | null>();
+  /** By thread, the folder its session began in, as its driver said it (`began`). */
+  const begun = new Map<string, string>();
+  const callOf = (event: SpiEvent): ReadonlyArray<AgentCall> => {
     // A turn ends however it ends: done, stopped by the person, or with its agent's process.
     const ends =
       event.type === "turn.completed" ||
       event.type === "turn.aborted" ||
       event.type === "session.exited";
-    if (event.type === "session.exited") shells.delete(event.threadId);
+    if (event.type === "session.exited") {
+      shells.delete(event.threadId);
+      begun.delete(event.threadId);
+    }
     if (event.type !== "item.completed" && event.type !== "turn.started" && !ends) return [];
     const conversation = of(event.threadId);
     if (conversation === undefined) return [];
@@ -2801,13 +2807,12 @@ export const agentCall = (of: (thread: string) => string | undefined) => {
     if (event.type === "turn.started") return [{ _tag: "begun", conversation }];
     const { looks, leftIn } = designLooksIn(
       event.fileUse,
-      shells.get(event.threadId),
+      shells.has(event.threadId)
+        ? (shells.get(event.threadId) ?? undefined)
+        : begun.get(event.threadId),
       event.toolCall?.arguments,
     );
-    if (event.fileUse?.carried === true) {
-      if (leftIn === undefined) shells.delete(event.threadId);
-      else shells.set(event.threadId, leftIn);
-    }
+    if (event.fileUse?.carried === true) shells.set(event.threadId, leftIn ?? null);
     return [
       {
         _tag: "ended",
@@ -2817,6 +2822,45 @@ export const agentCall = (of: (thread: string) => string | undefined) => {
       },
     ];
   };
+  /**
+   * Where a thread's shell stands for its next call, as its calls left it: a folder; null where
+   * not known (a `cd` to a variable, a command no folder is known of); undefined where no call of
+   * its session left it anywhere yet (it stands where the session began).
+   */
+  const shellOf = (thread: string): string | null | undefined => shells.get(thread);
+  /** The folder a thread's session began in: where its shell stands before its first call. */
+  const began = (thread: string, folder: string) => {
+    if (!begun.has(thread)) begun.set(thread, folder);
+  };
+  return Object.assign(callOf, { shellOf, began });
+};
+
+/** `folder/path`, `.` and `..` read as they stand. */
+const joined = (folder: string, path: string): string => {
+  const parts: string[] = [];
+  for (const part of `${folder}/${path}`.split("/")) {
+    if (part === "" || part === ".") continue;
+    if (part === "..") parts.pop();
+    else parts.push(part);
+  }
+  return `/${parts.join("/")}`;
+};
+
+/**
+ * Where a file a call is writing is, by its name and where the call stands: a call in its thread's
+ * shell begins where that shell was left (`shell`; undefined: no call left it anywhere, it stands
+ * where the session began), any other where its session began; its own `cd`s then lead on. Null
+ * where that folder is not known: no path is told rather than a wrong one.
+ */
+export const pathWritten = (
+  file: Pick<FileBeingWritten, "path" | "cd" | "inShell" | "began">,
+  shell: string | null | undefined,
+): string | null => {
+  if (file.path.startsWith("/")) return joined("/", file.path);
+  if (file.cd?.startsWith("/") === true) return joined(file.cd, file.path);
+  const start = file.inShell && shell !== undefined ? shell : file.began;
+  if (start === null) return null;
+  return joined(file.cd === null ? start : joined(start, file.cd), file.path);
 };
 
 /** The end a provider's event is of a call, or of every call of its thread's turn. */
@@ -3097,10 +3141,20 @@ export const layer = (conversations: DesignConversations) =>
             filesBeingWritten.value.changes.pipe(
               Stream.flatMap((file) => {
                 const conversation = conversations.of(file.thread);
+                if (file.began !== null) callOf.began(file.thread, file.began);
+                const path = pathWritten(file, callOf.shellOf(file.thread));
                 return Stream.fromIterable(
-                  conversation === undefined
+                  conversation === undefined || path === null
                     ? []
-                    : [{ _tag: "file" as const, ...file, conversation }],
+                    : [
+                        {
+                          _tag: "file" as const,
+                          thread: file.thread,
+                          call: file.call,
+                          conversation,
+                          path,
+                        },
+                      ],
                 );
               }),
             ),

@@ -1371,3 +1371,58 @@ it("DG-WRITINGMARKS: A design a conversation's call wrote in is told as that con
   assert.deepStrictEqual(marks.over, ["rowan-lodge"]);
   assert.deepStrictEqual(marks.late, ["rowan-lodge"]);
 });
+
+// witness: apps/server/src/zerops/design/Designs.ts |   const start = file.inShell && shell !== undefined ? shell : file.began; →   const start = file.began;
+it("DG-WRITTENWHERE: A page a call names relatively is where the call stands: a command in the thread's shell where its last command left that shell, the session's folder before any did, then its own cds; a file call where the session began; none where the shell's folder is not known; breaks: after an earlier cd into a copy, Claude's cat > home.html is read in /var/www and its design never opens", () => {
+  const file = (path: string, cd: string | null = null, inShell = true) => ({
+    path,
+    cd,
+    inShell,
+    began: "/var/www",
+  });
+  const copy = "/var/www/app-designs/.drawing/c1/design/bench-night";
+  assert.strictEqual(Designs.pathWritten(file("home.html"), copy), `${copy}/home.html`);
+  assert.strictEqual(
+    Designs.pathWritten(file("../aspen-note/home.html"), copy),
+    "/var/www/app-designs/.drawing/c1/design/aspen-note/home.html",
+  );
+  assert.strictEqual(
+    Designs.pathWritten(file("app-designs/design/x/home.html"), undefined),
+    "/var/www/app-designs/design/x/home.html",
+  );
+  assert.strictEqual(Designs.pathWritten(file("home.html"), null), null);
+  assert.strictEqual(
+    Designs.pathWritten(file("home.html", "/var/www/app-designs/design/x"), null),
+    "/var/www/app-designs/design/x/home.html",
+  );
+  assert.strictEqual(
+    Designs.pathWritten(file("app-designs/design/x/home.html", null, false), copy),
+    "/var/www/app-designs/design/x/home.html",
+  );
+});
+
+// witness: apps/server/src/zerops/design/Designs.ts |     if (event.fileUse?.carried === true) shells.set(event.threadId, leftIn ?? null); →     if (event.fileUse?.carried === true && leftIn !== undefined) shells.set(event.threadId, leftIn);
+it("DG-SHELLLEFT: Where a thread's shell stands is what its commands left: the folder of a cd it followed, nowhere known after a cd to a variable, and the session's folder before any command; breaks: a cd to a variable leaves the folder the command before had said, and the next page an agent writes is read in the wrong design", () => {
+  const of = Designs.agentCall(() => "c1");
+  let n = 0;
+  const ran = (command: string) =>
+    of(
+      enrichedEvent({
+        type: "item.completed",
+        provider: "claudeAgent",
+        threadId: "t1",
+        itemId: `i${String(++n)}`,
+        payload: {
+          itemType: "command_execution",
+          status: "completed",
+          data: { toolName: "Bash", input: { command } },
+        },
+      } as unknown as Parameters<typeof enrichedEvent>[0]).event,
+    );
+  of.began("t1", "/var/www");
+  assert.strictEqual(of.shellOf("t1"), undefined);
+  ran("cd app-designs/.drawing/c1/design/bench-night && ls");
+  assert.strictEqual(of.shellOf("t1"), "/var/www/app-designs/.drawing/c1/design/bench-night");
+  ran("cd $HOME");
+  assert.strictEqual(of.shellOf("t1"), null);
+});

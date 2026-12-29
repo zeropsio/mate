@@ -62,14 +62,19 @@ export const makeClaudeStreamEvents = (
       if (whole) filesRead.delete(tool.itemId);
       else if (now - read.at < FILES_READ_EVERY_MS) return;
       else filesRead.set(tool.itemId, { ...read, at: now });
-      const root = context.session.cwd ?? null;
+      // Told as the call names it: where its shell stands is known only to who follows its calls.
       for (const file of filesSoFar(tool.toolName, tool.partialInputJson)) {
-        const base =
-          file.cwd === null || file.cwd.startsWith("/") ? file.cwd : join(root, file.cwd);
-        const path = file.path.startsWith("/") ? file.path : join(base ?? root, file.path);
-        if (path === null || read.told.has(path)) continue;
-        read.told.add(path);
-        yield* files.offer({ thread: context.session.threadId, call: tool.itemId, path });
+        const key = `${file.cwd ?? ""}\u0000${file.path}`;
+        if (read.told.has(key)) continue;
+        read.told.add(key);
+        yield* files.offer({
+          thread: context.session.threadId,
+          call: tool.itemId,
+          path: file.path,
+          cd: file.cwd,
+          inShell: tool.toolName === "Bash",
+          began: context.session.cwd ?? null,
+        });
       }
     });
   const { emitThreadTokenUsage } = parts.runtimeEmit;
@@ -451,17 +456,5 @@ export const makeClaudeStreamEvents = (
 
   return { handleStreamEvent };
 };
-
-/** `folder/path`, or null without a folder; `path` relative, `..` read as it stands. */
-function join(folder: string | null, path: string): string | null {
-  if (folder === null) return null;
-  const parts: string[] = [];
-  for (const part of `${folder}/${path}`.split("/")) {
-    if (part === "" || part === ".") continue;
-    if (part === "..") parts.pop();
-    else parts.push(part);
-  }
-  return `/${parts.join("/")}`;
-}
 
 export type ClaudeStreamEvents = ReturnType<typeof makeClaudeStreamEvents>;

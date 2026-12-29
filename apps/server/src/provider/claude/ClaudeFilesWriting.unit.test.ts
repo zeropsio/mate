@@ -28,3 +28,16 @@ it("PV-FIRSTLETTERS: The pages a Claude call writes are known while its input st
     { path: "home.html", cwd: "/var/www/app-designs/design/old-pier", done: false },
   ]);
 });
+
+// witness: apps/server/src/provider/claude/ClaudeFilesWriting.ts |     else if (at !== undefined) at = at === null ? to : `${at}/${to}`; →     else if (at !== undefined) at = to;
+it("PV-CDFOLDED: A command's own cds before a heredoc are followed in order, a relative one from where the one before left it, and a heredoc after a cd to somewhere not known is not told at all; breaks: after cd app-designs && cd design/aspen-note, Claude's home.html is read as design/aspen-note/home.html in the shell's folder, a page that is not there", () => {
+  const files = (command: string) =>
+    filesSoFar("Bash", JSON.stringify({ command })).map(({ path, cwd }) => ({ path, cwd }));
+  expect(
+    files("cd app-designs && cd design/aspen-note && cat > home.html <<'E'\n<body>\nE\n"),
+  ).toEqual([{ path: "home.html", cwd: "app-designs/design/aspen-note" }]);
+  expect(files("cd $D && cat > home.html <<'E'\n<body>\nE\n")).toEqual([]);
+  expect(
+    files("cd - && cd /var/www/app-designs/design/x && cat > home.html <<'E'\n<body>\nE\n"),
+  ).toEqual([{ path: "home.html", cwd: "/var/www/app-designs/design/x" }]);
+});
