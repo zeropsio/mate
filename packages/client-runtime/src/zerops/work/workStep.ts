@@ -946,7 +946,7 @@ export function workStep(row: WorkStepRow, reader: WorkStepReader): WorkStep {
         build?.state === "unavailable" &&
         build.reason === "not on the Preview before go-live"
       )
-        return cell("C10-not-yet", {}, writesWith(write("accept") ?? write("accept-merge")));
+        return cell("C10-not-yet", {}, writesWith(again));
       const fix = recovery("preview");
       if (unavailable) {
         const retry = again === undefined ? undefined : { ...again, label: "Try again" };

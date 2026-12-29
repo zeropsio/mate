@@ -634,6 +634,22 @@ it("WSA-NEWER-ACCEPT: An Accepted version whose recheck failed stands at the new
   );
 });
 
+// witness: packages/client-runtime/src/zerops/work/workStep.ts | return cell("C10-not-yet", {}, writesWith(again)); → return cell("C10-not-yet", {}, writesWith(write("accept") ?? write("accept-merge")));
+it("WSA-MIGRATED: Rebuild is the primary action for an accepted version that predates Preview", () => {
+  check(
+    {
+      ...change,
+      detail: {
+        ...accepted,
+        ...standingLiterals.rebuildFailedAuthor,
+        previewBuild: cutoverPreviewBuild,
+      },
+      ask: ask("rebuild"),
+    },
+    { cell: "C10-not-yet", primary: "rebuild", menu: ["drop"] },
+  );
+});
+
 // witness: packages/client-runtime/src/zerops/work/workStep.ts | return cell("C10-unavailable", → return cell("C10",
 it("WSA36: C10-unavailable promotes the pinned rebuild when the build service did not answer", () => {
   check(
