@@ -10,7 +10,7 @@
  * the send, and parks again once the surface lets it go. Nothing is sent before the read: a send
  * asked earlier answers `undefined`, and the surface waits for `detail`.
  */
-import { agentContext } from "@t3tools/client-runtime/data";
+import { agentContext, type VaultChange } from "@t3tools/client-runtime/data";
 import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { derivePendingRequests } from "@t3tools/client-runtime/pending-requests";
 import {
@@ -99,6 +99,12 @@ export function useMateWrite(
     useMemo(() => mateWriteWords(mateName), [mateName]),
   );
 
+  /** The Mate took a message that carried these: no later one says them again. */
+  const told = (notes: ReadonlyArray<string>, vaultChanges: ReadonlyArray<VaultChange>) => {
+    vaultTurn.told(vaultChanges);
+    addressTurn.told(notes);
+  };
+
   /**
    * What the Mate has not been told, as a message of these words carries it, and what to call once
    * the Mate took it; `named` are the notes of the Mates the words name (`mateMentionNotes`).
@@ -123,10 +129,7 @@ export function useMateWrite(
     return {
       notes,
       vaultChanges: toldVault,
-      told: () => {
-        vaultTurn.told(toldVault);
-        addressTurn.told(notes);
-      },
+      told: () => told(notes, toldVault),
     };
   };
 
@@ -143,7 +146,8 @@ export function useMateWrite(
   ) => {
     if (environmentId === null || threadId === null || detail === undefined || shell === undefined)
       return false;
-    const { notes, told } = contextFor(text);
+    const context = contextFor(text);
+    const { notes } = context;
     return act.press(
       which,
       JSON.stringify(["send", text]),
@@ -164,7 +168,7 @@ export function useMateWrite(
           if (result._tag === "Success") {
             // Cancelled or refused later, its words come back in the conversation's composer.
             sentIn(`${environmentId}:${threadId}`).add(commandId);
-            told();
+            context.told();
           }
           return result;
         });
@@ -240,6 +244,7 @@ export function useMateWrite(
     requests,
     act: { view: act.view, which: act.which },
     contextFor,
+    told,
     send,
     answer,
     answerAll,

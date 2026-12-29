@@ -18,6 +18,7 @@ import * as Schema from "effect/Schema";
 import { useEffect } from "react";
 import { create } from "zustand";
 
+import type { PressSettings } from "./components/chat/leftSend.logic";
 import type { ComposerSubmissionIntent } from "./composer-logic";
 import {
   composerDraftHasUserContent,
@@ -42,6 +43,8 @@ export interface HeldSend {
    * asked for. One that waits for the link or the conversation goes with those read then (null).
    */
   readonly settingsKey: string | null;
+  /** Those of the press, and the conversation's own then; absent with a null key. */
+  readonly settings?: PressSettings | undefined;
   /** When Send was pressed. */
   readonly at: number;
 }

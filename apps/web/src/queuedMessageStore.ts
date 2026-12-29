@@ -4,6 +4,7 @@ import { create } from "zustand";
 import type { VaultChange } from "@t3tools/client-runtime/data";
 
 import type { LocalDispatchSnapshot } from "./components/ChatView.logic";
+import type { PressSettings } from "./components/chat/leftSend.logic";
 import type { ComposerSubmissionIntent } from "./composer-logic";
 import type { ComposerImageAttachment, ComposerSendIds } from "./composerDraftStore";
 import type { ComposerFileAttachment } from "./lib/composerFiles";
@@ -60,8 +61,8 @@ export interface QueuedComposerMessage {
    * answer was lost, so the retry goes with the same ids and the server's receipts take it once.
    */
   sendIds?: ComposerSendIds;
-  /** The model and mode that send went with (`heldSettingsKey`), for one that goes from no composer. */
-  settingsKey?: string;
+  /** The model and mode of that send, for one that goes again by itself (`leftSendSettings`). */
+  settings?: PressSettings;
   /**
    * A page asked for it (`ComposerSendIds.fromPanel`): it never names the conversation, whatever
    * ids it goes with — a person's Retry included.
@@ -72,6 +73,8 @@ export interface QueuedComposerMessage {
    * with — a person's Retry included.
    */
   about?: MessageAbout;
+  /** What the maker of that aim does once the message is out (`landAim`). */
+  onSent?: () => void;
   /** The call wrote and sent it (`ComposerSendIds.fromCall`): so it stays, whatever ids it goes with. */
   fromCall?: true;
   /**
@@ -105,7 +108,7 @@ interface QueuedMessageStoreState {
    * send failed: the queue keeps its order and nothing behind it overtakes. One the Mate refused
    * is retried with fresh ids, since a refusal remembered by command id never returns; one it
    * never answered keeps those it went with (`unanswered`), since the Mate may have taken it and
-   * takes the same ids once.
+   * takes the same ids once. A refused one's Retry goes with the composer's settings of then.
    */
   holdAtFront: (
     threadKey: string,
@@ -210,11 +213,12 @@ export const useQueuedMessageStore = create<QueuedMessageStoreState>()((set, get
       return entry;
     },
     holdAtFront: (threadKey, message, reason, unanswered, againAt) => {
-      const { heldReason: _was, sendIds: _ids, againAt: _at, ...rest } = message;
+      const { heldReason: _was, sendIds: _ids, againAt: _at, settings, ...rest } = message;
       putAtFront(threadKey, {
         ...rest,
         holdUntilUserAction: true,
         ...(unanswered === undefined ? {} : { sendIds: unanswered }),
+        ...(unanswered === undefined || settings === undefined ? {} : { settings }),
         ...(reason === undefined ? {} : { heldReason: reason }),
         ...(againAt === undefined ? {} : { againAt }),
       });

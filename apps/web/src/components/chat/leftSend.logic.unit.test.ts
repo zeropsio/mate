@@ -1,13 +1,14 @@
-import { ProviderInstanceId } from "@t3tools/contracts";
+import { CommandId, MessageId, ProviderInstanceId, ThreadId } from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
 
 import { HELD_SEND_WAIT_MS } from "../../composerHeldSends";
 import {
-  heldSettingsKey,
   LEFT_SEND_WHY,
   leftQueuedStep,
+  leftQueuedTurn,
   leftSendSettings,
   leftSendStep,
+  settingsChange,
 } from "./leftSend.logic";
 
 type Facts = Parameters<typeof leftSendStep>[0];
@@ -59,19 +60,91 @@ it("CS-LEFTSENDSTATES: A send whose person left goes, waits, or is given back wi
   ).toEqual(CELLS.map(([state, , end]) => `${state}: ${end}`));
 });
 
-// witness: apps/web/src/components/chat/leftSend.logic.ts | modelSelection: pressed?.[0] ?? thread.modelSelection → modelSelection: thread.modelSelection
-it("CS-LEFTSENDSETTINGS: It goes with the model and mode of its press where those were kept, else the conversation's; breaks: a send goes to another model than the person chose", () => {
-  const model = (name: string) => ({
-    instanceId: ProviderInstanceId.make("claudeAgent"),
-    model: name,
+const model = (name: string) => ({
+  instanceId: ProviderInstanceId.make("claudeAgent"),
+  model: name,
+});
+const settings = (name: string, runtimeMode: "full-access" | "approval-required") => ({
+  modelSelection: model(name),
+  runtimeMode,
+});
+const OPUS_FULL = settings("opus", "full-access");
+
+// witness: apps/web/src/components/chat/leftSend.logic.ts | runtimeMode: shown.runtimeMode === runtimeMode ? picked.runtimeMode : runtimeMode, → runtimeMode: picked.runtimeMode,
+it("CS-LEFTSENDSETTINGS: A late send goes with what its person changed at the press, and otherwise with the conversation's model and mode of now; breaks: it puts Full access back over the Supervised chosen on another device", () => {
+  const supervised = settings("opus", "approval-required");
+  const press = (picked: typeof OPUS_FULL) => ({ picked, shown: OPUS_FULL });
+  const cells = [
+    ["nothing changed, nothing since", press(OPUS_FULL), OPUS_FULL, OPUS_FULL, undefined],
+    ["nothing changed, Supervised since", press(OPUS_FULL), supervised, supervised, undefined],
+    [
+      "both changed at the press",
+      press(settings("sonnet", "approval-required")),
+      OPUS_FULL,
+      settings("sonnet", "approval-required"),
+      settings("sonnet", "approval-required"),
+    ],
+    [
+      "the model changed at the press, Supervised since",
+      press(settings("sonnet", "full-access")),
+      supervised,
+      settings("sonnet", "approval-required"),
+      { modelSelection: model("sonnet") },
+    ],
+    [
+      "the model changed at the press, and to another since",
+      press(settings("sonnet", "full-access")),
+      settings("haiku", "full-access"),
+      settings("haiku", "full-access"),
+      undefined,
+    ],
+    ["its press kept none", undefined, supervised, supervised, undefined],
+  ] as const;
+  expect(
+    cells.map(([state, pressed, thread]) => {
+      const goes = leftSendSettings(pressed, thread);
+      return [state, goes, settingsChange(goes, thread)];
+    }),
+  ).toEqual(cells.map(([state, , , goes, change]) => [state, goes, change]));
+});
+
+const words = { trimmedPrompt: "Fix it", images: [], files: [], terminalContexts: [] };
+const queuedTurn = (more: Partial<Parameters<typeof leftQueuedTurn>[0]>) =>
+  leftQueuedTurn({
+    message: {},
+    ids: { commandId: CommandId.make("c"), messageId: MessageId.make("m") },
+    going: { kind: "turn", message: words } as never,
+    thread: { id: ThreadId.make("t"), ...OPUS_FULL },
+    fresh: null,
+    createdAt: "2026-12-30T00:00:00.000Z",
+    ...more,
   });
-  const thread = { modelSelection: model("opus"), runtimeMode: "full-access" as const };
-  const pressed = heldSettingsKey(model("sonnet"), "approval-required");
-  expect(leftSendSettings({ settingsKey: pressed }, thread)).toEqual({
-    modelSelection: model("sonnet"),
-    runtimeMode: "approval-required",
+
+// witness: apps/web/src/components/chat/leftSend.logic.ts | const changed = settingsChange(settings, thread); → const changed = settings;
+it("CS-LEFTQUEUEDTURN: A message that goes again from another chat changes no setting its person did not, and the Mate has heard what it was first told with; breaks: a mode chosen elsewhere is overwritten, or the next message says the same notes again", () => {
+  const vaultChanges = [{ key: "TOKEN" }] as never;
+  const message = {
+    agentNotes: ["The app moved."],
+    vaultChanges,
+    settings: { picked: OPUS_FULL, shown: OPUS_FULL },
+  };
+  const { turn, told } = queuedTurn({
+    message,
+    thread: { id: ThreadId.make("t"), ...settings("opus", "approval-required") },
   });
-  expect(leftSendSettings({ settingsKey: null }, thread)).toEqual(thread);
+  expect(turn).toMatchObject({ runtimeMode: "approval-required", agentNotes: message.agentNotes });
+  expect("changed" in turn).toBe(false);
+  expect(told).toEqual({ notes: message.agentNotes, vaultChanges });
+  // One said on a call was told nothing yet.
+  const fresh = { agentNotes: ["The app stands."], vaultChanges: [] };
+  expect(queuedTurn({ fresh }).told).toEqual({ notes: fresh.agentNotes, vaultChanges: [] });
+});
+
+// witness: apps/web/src/components/chat/leftSend.logic.ts | fromPanel: ids.fromPanel === true, → fromPanel: false,
+it("CS-LEFTQUEUEDPANEL: A page's ask that goes again from another chat is never the menu's line; breaks: the menu shows a request a page wrote as the person's own words", () => {
+  const ids = { commandId: CommandId.make("c"), messageId: MessageId.make("m") };
+  expect(queuedTurn({ ids }).sentAsk?.text).toBe("Fix it");
+  expect(queuedTurn({ ids: { ...ids, fromPanel: true } }).sentAsk).toBeNull();
 });
 
 // witness: apps/web/src/components/chat/leftSend.logic.ts | input.blocked || input.nowMs < (input.againAt ?? 0) → input.blocked

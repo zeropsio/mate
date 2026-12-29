@@ -210,10 +210,15 @@ it("CS-DUE: A message that has not reached the Mate is due at once, mid-turn too
 it("CS-UNANSWERED-IDS: A send its Mate never answered goes on Retry with the ids it had, and one the Mate refused with fresh ones; breaks: Retry lands a message a second time when the Mate had it before the connection broke", () => {
   const ids = { commandId: CommandId.make("command"), messageId: MessageId.make("message") };
   const queue = useQueuedMessageStore.getState();
-  queue.holdAtFront("cut", resent, "No answer.", ids);
-  expect(queue.release("cut", resent.id)?.sendIds).toEqual(ids);
-  queue.holdAtFront("refused", { ...resent, sendIds: ids }, "Refused.");
-  expect(queue.release("refused", resent.id)?.sendIds).toBeUndefined();
+  const { modelSelection, runtimeMode } = thread;
+  const shown = { modelSelection, runtimeMode };
+  const settings = { picked: shown, shown };
+  queue.holdAtFront("cut", { ...resent, settings }, "No answer.", ids);
+  expect(queue.release("cut", resent.id)).toMatchObject({ sendIds: ids, settings });
+  // Its Retry goes with what the person picked after the refusal.
+  queue.holdAtFront("refused", { ...resent, settings, sendIds: ids }, "Refused.");
+  const refused = queue.release("refused", resent.id);
+  expect([refused?.sendIds, refused?.settings]).toEqual([undefined, undefined]);
 });
 
 // witness: apps/web/src/components/chat/conversationSend.logic.ts | input.messagesLoading || (!input.projectKnown && !input.projectsRead) → input.messagesLoading

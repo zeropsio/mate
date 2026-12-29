@@ -78,7 +78,7 @@ it("RPB-SENDS-ITSELF: A message no Mate answered says it sends itself and names 
     action: "hold",
     unanswered: true,
     againInMs: 15_000,
-    reason: "Couldn't reach it. Keep this chat open and it sends itself.",
+    reason: "Couldn't reach it. Keep the app open and it sends itself.",
   });
   expect(queuedSendOutcome(cut, 0, false)).toEqual({
     action: "hold",

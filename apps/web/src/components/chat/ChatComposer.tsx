@@ -110,7 +110,7 @@ import {
   resolveComposerProviderSelection,
   threadShellHasStarted,
 } from "../ChatView.logic";
-import { heldSettingsKey } from "./leftSend.logic";
+import { heldSettingsKey, type PressSettings } from "./leftSend.logic";
 import {
   beginPictureReads,
   heldSendStep,
@@ -999,6 +999,18 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const sendSettingsKey = useMemo(
     () => heldSettingsKey(selectedModelSelection, runtimeMode),
     [runtimeMode, selectedModelSelection],
+  );
+  const shownModel = activeThread?.modelSelection;
+  const shownMode = activeThread?.runtimeMode;
+  const pressSettings = useMemo<PressSettings | undefined>(
+    () =>
+      shownModel === undefined || shownMode === undefined
+        ? undefined
+        : {
+            picked: { modelSelection: selectedModelSelection, runtimeMode },
+            shown: { modelSelection: shownModel, runtimeMode: shownMode },
+          },
+    [runtimeMode, selectedModelSelection, shownMode, shownModel],
   );
   // Instance-keyed option list so the picker can show each configured
   // instance (built-in + custom) as a first-class sidebar entry. The
@@ -2685,7 +2697,11 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
           if (activeThreadId !== null && goes)
             holdSend(composerDraftTarget, { intent, settingsKey: null });
         } else if (activeThreadId !== null && waitsOnPictures) {
-          holdSend(composerDraftTarget, { intent, settingsKey: sendSettingsKey });
+          holdSend(composerDraftTarget, {
+            intent,
+            settingsKey: sendSettingsKey,
+            settings: pressSettings,
+          });
         }
         return;
       }
@@ -2724,6 +2740,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       noProviderAvailable,
       onSend,
       onUsageLimitsCommand,
+      pressSettings,
       pressWaits,
       promptRef,
       sendDisabledReason,

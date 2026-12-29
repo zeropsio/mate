@@ -5,7 +5,7 @@ import { expect, it } from "vite-plus/test";
 import { useComposerDraftStore } from "../../composerDraftStore";
 import { sentIn } from "../../composerWordsBack";
 import { queuedSendAttemptIds, useQueuedMessageStore } from "../../queuedMessageStore";
-import { letGoOfSent, settleFailedSend, settleRecoveredSends } from "./savedSendRecovery";
+import { landAim, letGoOfSent, settleFailedSend, settleRecoveredSends } from "./savedSendRecovery";
 
 const words = (prompt: string) => ({
   prompt,
@@ -227,4 +227,50 @@ it("CS-TYPED-WHILE-UPLOADING: What a person adds to the composer while a message
     },
   );
   expect(after).toEqual(["", "And the footer", "Fix the footer"]);
+});
+
+/** A composer aimed at a Draft whose message waits in its conversation, and how often HQ was told. */
+function aimedAndWaiting(name: string) {
+  const { thread } = conversation(name);
+  const drafts = useComposerDraftStore.getState();
+  const told: string[] = [];
+  const about = { kind: "change", appId: "app-1", number: 7 } as const;
+  drafts.aimComposer(thread, about, () => void told.push(name));
+  const savedSend = MessageId.make("sent-1");
+  const ids = { commandId: CommandId.make("command"), messageId: savedSend };
+  const onSent = drafts.getComposerAimSent(thread);
+  const message = {
+    ...words("Fix the worker"),
+    ...{ id: savedSend, savedSend, about, submissionIntent: "foreground" as const },
+    ...(onSent === undefined ? {} : { onSent }),
+    createdAt: "2026-12-29T10:00:00.000Z",
+  };
+  useQueuedMessageStore.getState().holdAtFront(scopedThreadKey(thread), message, "No answer.", ids);
+  const [waits] = useQueuedMessageStore.getState().queuesByThreadKey[scopedThreadKey(thread)] ?? [];
+  if (waits === undefined) throw new Error("the message does not wait");
+  return { thread, drafts, told, waits, aim: () => drafts.getComposerAim(thread) };
+}
+
+// witness: apps/web/src/components/chat/savedSendRecovery.ts | if (onSent === undefined || landedAims.has(about)) return; → if (onSent === undefined) return;
+it("CS-AIMLANDS: A waiting message aimed at a Draft tells its maker once as it goes out, and leaves its composer aimed at nothing, or at what the person aimed it at since; breaks: Ask to change reaches the Mate and not HQ, and the next message is about that Draft too", () => {
+  const plain = aimedAndWaiting("aim-plain");
+  landAim(plain.thread, plain.waits);
+  expect(plain.aim()).toBeUndefined();
+  landAim(plain.thread, plain.waits);
+  expect(plain.told).toEqual(["aim-plain"]);
+
+  const anew = aimedAndWaiting("aim-anew");
+  const other = { kind: "change", appId: "app-1", number: 8 } as const;
+  anew.drafts.aimComposer(anew.thread, other);
+  landAim(anew.thread, anew.waits);
+  expect(anew.aim()).toBe(other);
+  expect(anew.told).toEqual(["aim-anew"]);
+});
+
+// witness: apps/web/src/components/chat/savedSendRecovery.ts |     landAim(threadRef, message); →
+it("CS-AIMLANDS-TAKEN: A waiting message aimed at a Draft that its Mate had taken all along ends its aim as one that went again does; breaks: only its answer was lost, and HQ never hears of the change asked for", () => {
+  const page = aimedAndWaiting("aim-taken");
+  letGoOfSent(page.thread, [page.waits], [{ id: "sent-1" }]);
+  expect(page.aim()).toBeUndefined();
+  expect(page.told).toEqual(["aim-taken"]);
 });

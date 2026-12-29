@@ -109,6 +109,30 @@ export function settleFailedSend(input: {
   return "queue";
 }
 
+const landedAims = new WeakSet<object>();
+
+/**
+ * A message is out: its composer's aim is over, unless the person aimed it anew since, and the
+ * aim's maker does what it does then (Ask to change it sends the change back), once for each aim.
+ */
+export function landAim(
+  composer: ComposerThreadTarget,
+  sent: {
+    readonly about?: QueuedComposerMessage["about"] | undefined;
+    readonly onSent?: (() => void) | undefined;
+  },
+): void {
+  const { about } = sent;
+  if (about === undefined) return;
+  const drafts = useComposerDraftStore.getState();
+  const stands = drafts.getComposerAim(composer) === about;
+  const onSent = sent.onSent ?? (stands ? drafts.getComposerAimSent(composer) : undefined);
+  if (stands) drafts.clearComposerAim(composer);
+  if (onSent === undefined || landedAims.has(about)) return;
+  landedAims.add(about);
+  onSent();
+}
+
 /**
  * Lets go of the messages held here that the conversation has under the id they would go by:
  * another tab sent them, or the Mate took the send it never answered.
@@ -123,6 +147,7 @@ export function letGoOfSent(
     const goesAs = queuedMessageId(message);
     if (goesAs === undefined || !drawn.some(({ id }) => id === goesAs)) continue;
     useQueuedMessageStore.getState().remove(scopedThreadKey(threadRef), message.id);
+    landAim(threadRef, message);
     if (message.savedSend !== undefined)
       useComposerDraftStore.getState().settleComposerSend(threadRef, message.savedSend, "accepted");
   }

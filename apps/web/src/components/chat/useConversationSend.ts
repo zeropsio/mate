@@ -79,8 +79,8 @@ import {
   type QueuedComposerMessage,
 } from "../../queuedMessageStore";
 import { openMessageBox, restoreQueuedMessages } from "../../zerops/restoreQueued";
-import { heldSettingsKey } from "./leftSend.logic";
-import { settleFailedSend } from "./savedSendRecovery";
+import { leftSendSettings, type PressSettings } from "./leftSend.logic";
+import { landAim, settleFailedSend } from "./savedSendRecovery";
 import { threadEnvironment } from "../../state/threads";
 import {
   DEFAULT_INTERACTION_MODE,
@@ -281,7 +281,6 @@ export function useConversationSend(input: ConversationSendInput) {
     setLogicalProjectDraftThreadId,
     getComposerAim,
     getComposerAimSent,
-    clearComposerAim,
     renameComposerSend,
     settleComposerSend,
   } = useComposerDraftStore.getState();
@@ -598,8 +597,16 @@ export function useConversationSend(input: ConversationSendInput) {
       expiredTerminalContextCount,
       outgoingText: outgoingMessageText,
       selectedModel: ctxSelectedModel,
-      modelSelection: ctxSelectedModelSelection,
     } = route.message;
+    // One that goes again by itself goes with its own press's, not with what the composer shows now.
+    const press: PressSettings = (sentBy === "queue" ? queuedMessage?.settings : undefined) ?? {
+      picked: { modelSelection: route.message.modelSelection, runtimeMode: input.runtimeMode },
+      shown: { modelSelection: activeThread.modelSelection, runtimeMode: activeThread.runtimeMode },
+    };
+    const { modelSelection: ctxSelectedModelSelection, runtimeMode } = leftSendSettings(
+      press,
+      activeThread,
+    );
     const threadIdForSend = activeThread.id;
     // Every send knows its ids: one whose answer never came goes again with the same ones.
     const { ids, aimed } =
@@ -654,7 +661,6 @@ export function useConversationSend(input: ConversationSendInput) {
         const store = useQueuedMessageStore.getState();
         // The crew takes a message under no id, so one it may have taken never goes again by itself.
         const outcome = queuedSendOutcome(failure, message.retries ?? 0, route.kind !== "crew");
-        const settingsKey = heldSettingsKey(ctxSelectedModelSelection, runtimeMode);
         if (outcome.action === "drop") {
           store.remove(activeThreadKey, message.id);
           settleSavedSend(message.savedSend, "accepted");
@@ -662,12 +668,14 @@ export function useConversationSend(input: ConversationSendInput) {
         } else if (outcome.action === "requeue") {
           store.requeueAtFront(
             activeThreadKey,
-            attemptIds === undefined ? message : { ...message, sendIds: attemptIds, settingsKey },
+            attemptIds === undefined
+              ? message
+              : { ...message, sendIds: attemptIds, settings: press },
           );
         } else {
           store.holdAtFront(
             activeThreadKey,
-            { ...message, settingsKey },
+            { ...message, settings: press },
             outcome.reason,
             outcome.unanswered === true ? attemptIds : undefined,
             outcome.againInMs === undefined ? undefined : Date.now() + outcome.againInMs,
@@ -715,6 +723,7 @@ export function useConversationSend(input: ConversationSendInput) {
         terminalContexts: composerTerminalContextsSnapshot,
         reviewComments: composerReviewCommentsSnapshot,
         ...(attemptIds?.about === undefined ? {} : { about: attemptIds.about }),
+        ...(aimSent === undefined ? {} : { onSent: aimSent }),
         submissionIntent,
         createdAt: new Date().toISOString(),
       });
@@ -1123,16 +1132,11 @@ export function useConversationSend(input: ConversationSendInput) {
       }
 
       settleSavedSend(queuedMessage ? queuedMessage.savedSend : messageIdForSend, "accepted");
-      // Gone with its turn: a send that failed went back to the composer still aimed. One that
-      // waited for the link lands its composer's aim, unless the person aimed anew meanwhile.
-      const landed =
-        queuedMessage?.savedSend !== undefined &&
-        attemptIds?.about !== undefined &&
-        getComposerAim(routeThreadRef) === attemptIds.about;
-      const landedSent = landed ? getComposerAimSent(routeThreadRef) : aimSent;
-      if (aimed !== undefined || landed) clearComposerAim(routeThreadRef);
-      // Out: what the aim's maker does now (Ask to change it sends the change back with these words).
-      landedSent?.();
+      // Gone with its turn: a send that failed went back to the composer still aimed.
+      landAim(routeThreadRef, {
+        about: attemptIds?.about,
+        onSent: queuedMessage === undefined ? aimSent : queuedMessage.onSent,
+      });
       input.onTurnContextTold(turnAgentNotes, toldVault);
       // The turn is under way and will spend quota, so that thread's limits
       // snapshot is stale. Uploads may have outlasted a navigation, so only

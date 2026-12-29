@@ -85,14 +85,15 @@ import {
   type SendRoute,
 } from "./conversationSend.logic";
 import {
-  heldSettingsKey,
   LEFT_SEND_WHY,
   leftQueuedStep,
+  leftQueuedTurn,
   leftSendComposer,
   leftSendSettings,
   leftSendStep,
+  settingsChange,
 } from "./leftSend.logic";
-import { settleFailedSend } from "./savedSendRecovery";
+import { landAim, settleFailedSend } from "./savedSendRecovery";
 
 interface LeftSendProps {
   /** The key its draft stands under: its conversation's, or a new conversation's own. */
@@ -130,7 +131,7 @@ function useLeftConversation(threadRef: ScopedThreadRef) {
   const mate = useZeropsMate(environmentId);
   const mateName = mate.kind === "mate" ? mate.mate.name : "the Mate";
   const write = useMateWrite(environmentId, threadId, mateName);
-  const { shell, live, requests, contextFor } = write;
+  const { shell, live, requests, contextFor, told } = write;
   const crew = shell?.crew ?? null;
   const name = crew === null ? mateName : (shell?.title ?? mateName);
   const config = useServerConfigs().get(environmentId);
@@ -218,7 +219,7 @@ function useLeftConversation(threadRef: ScopedThreadRef) {
   const mentionNotes = (text: string) => mateMentionNotes(text, mentionable, ownAppId);
   return {
     ...{ contextFor, live, mentionNotes, name, nowMs, readOnly, receipts, requests },
-    ...{ routeOf, shell, startTurn, stays, thread, whileHeld },
+    ...{ routeOf, shell, startTurn, stays, thread, told, whileHeld },
   };
 }
 
@@ -248,7 +249,7 @@ function LeftSendTo({
     ...(images ?? []).flatMap(attachmentUploadKeys),
     ...(files ?? []).map((file) => file.id),
   ];
-  const chosen = thread === null ? null : leftSendSettings(held, thread);
+  const chosen = thread === null ? null : leftSendSettings(held.settings, thread);
   const route = draft === null ? null : conversation.routeOf(draft, chosen, uploadIds.length > 0);
   const readAt = useRef(held.at);
   const step = leftSendStep({
@@ -292,7 +293,7 @@ function LeftSendTo({
           )
         : [];
     if (!accountStillOpen()) return;
-    const { ids, aimed } = composerSendIds({
+    const { ids } = composerSendIds({
       given: undefined as ComposerSendIds | undefined,
       aim: drafts.getComposerAim(threadRef),
       mint: () => ({ commandId: newCommandId(), messageId: newMessageId() }),
@@ -316,6 +317,7 @@ function LeftSendTo({
       terminalContexts: message.terminalContexts,
       reviewComments: message.reviewComments,
       ...(about === undefined ? {} : { about }),
+      ...(aimSent === undefined ? {} : { onSent: aimSent }),
       submissionIntent: "foreground" as const,
       createdAt,
     });
@@ -356,23 +358,17 @@ function LeftSendTo({
       mentionNotes(message.outgoingText),
       message.forBoard,
     );
-    const modelChanged =
-      JSON.stringify(chosen.modelSelection) !== JSON.stringify(thread.modelSelection);
-    const changed = {
-      ...(modelChanged ? { modelSelection: chosen.modelSelection } : {}),
-      ...(chosen.runtimeMode === thread.runtimeMode ? {} : { runtimeMode: chosen.runtimeMode }),
-    };
+    const changed = settingsChange(chosen, thread);
     const result = await startTurn({
       environmentId,
       input: {
         commandId: ids.commandId,
         threadId,
         message: { messageId, role: "user", text: message.outgoingText, attachments },
-        modelSelection: chosen.modelSelection,
+        ...chosen,
         titleSeed: title,
         ...(context.notes.length > 0 ? { agentNotes: context.notes } : {}),
-        runtimeMode: chosen.runtimeMode,
-        ...(Object.keys(changed).length > 0 ? { changed } : {}),
+        ...(changed === undefined ? {} : { changed }),
         interactionMode: DEFAULT_INTERACTION_MODE,
         ...(message.forBoard ? { forBoard: true as const } : {}),
         ...(about === undefined ? {} : { about }),
@@ -390,10 +386,7 @@ function LeftSendTo({
           messageId,
           (result.value as { sequence: number }).sequence,
         );
-      if (aimed !== undefined) {
-        drafts.clearComposerAim(threadRef);
-        aimSent?.();
-      }
+      landAim(threadRef, { about, onSent: aimSent });
       context.told();
       return;
     }
@@ -411,7 +404,7 @@ function LeftSendTo({
       useQueuedMessageStore.getState().requeueAtFront(scopedThreadKey(threadRef), {
         ...kept,
         sendIds: ids,
-        settingsKey: heldSettingsKey(chosen.modelSelection, chosen.runtimeMode),
+        settings: held.settings ?? { picked: chosen, shown: chosen },
       });
       return;
     }
@@ -454,7 +447,7 @@ function LeftQueuedSendTo({
   const { environmentId, threadId } = threadRef;
   const conversation = useLeftConversation(threadRef);
   const { contextFor, live, mentionNotes, nowMs, receipts, requests } = conversation;
-  const { shell, startTurn, stays, thread, whileHeld } = conversation;
+  const { shell, startTurn, stays, thread, told, whileHeld } = conversation;
   const { images } = message;
   const files = message.files ?? NO_FILES;
   const uploads = useAttachmentUploadStore((store) => store.uploadsByImageId);
@@ -468,8 +461,7 @@ function LeftQueuedSendTo({
 
   const fileIds = files.map((file) => file.id);
   const imageIds = images.flatMap(attachmentUploadKeys);
-  const chosen =
-    thread === null ? null : leftSendSettings({ settingsKey: message.settingsKey ?? null }, thread);
+  const chosen = thread === null ? null : leftSendSettings(message.settings, thread);
   const route = conversation.routeOf(
     { ...message, files },
     chosen,
@@ -510,7 +502,7 @@ function LeftQueuedSendTo({
   });
 
   const send = async (going: Extract<SendRoute, { kind: "turn" | "queue" }>) => {
-    if (chosen === null || thread === null) return;
+    if (thread === null) return;
     const taken = beginQueuedSend(threadKey, message.id);
     if (taken === null) return;
     const accountStillOpen = captureAccountLifetime();
@@ -553,42 +545,18 @@ function LeftQueuedSendTo({
       taken.agentNotes === undefined
         ? contextFor(words.outgoingText, mentionNotes(words.outgoingText), words.forBoard)
         : null;
-    const agentNotes = context?.notes ?? taken.agentNotes ?? [];
-    const createdAt = new Date().toISOString();
-    const sentAsk = turnSendAsk({
-      trimmedPrompt: words.trimmedPrompt,
-      messageId,
-      threadId,
-      at: createdAt,
+    const goes = leftQueuedTurn({
+      ...{ message: taken, ids, going, thread },
+      fresh: context && { agentNotes: context.notes, vaultChanges: context.vaultChanges },
+      createdAt: new Date().toISOString(),
     });
-    if (sentAsk !== null) receipts?.requested(environmentId, sentAsk);
-    const { modelSelection, runtimeMode } = chosen;
-    const changed = {
-      ...(JSON.stringify(modelSelection) === JSON.stringify(thread.modelSelection)
-        ? {}
-        : { modelSelection }),
-      ...(runtimeMode === thread.runtimeMode ? {} : { runtimeMode }),
-    };
+    if (goes.sentAsk !== null) receipts?.requested(environmentId, goes.sentAsk);
     settleQueuedSend(threadKey, createLocalDispatchSnapshot(thread));
     const result = await startTurn({
       environmentId,
       input: {
-        commandId: ids.commandId,
-        threadId,
+        ...goes.turn,
         message: { messageId, role: "user", text: words.outgoingText, attachments },
-        modelSelection,
-        titleSeed: sendTitle(words),
-        ...(agentNotes.length > 0 ? { agentNotes } : {}),
-        runtimeMode,
-        ...(Object.keys(changed).length > 0 ? { changed } : {}),
-        interactionMode: DEFAULT_INTERACTION_MODE,
-        ...(ids.fromPanel === true ? { fromPanel: true as const } : {}),
-        ...(words.forBoard ? { forBoard: true as const } : {}),
-        ...(ids.fromCall === true ? { fromCall: true as const } : {}),
-        ...(ids.about === undefined ? {} : { about: ids.about }),
-        ...(ids.continues === undefined ? {} : { continues: ids.continues }),
-        ...(going.kind === "queue" ? { queued: true as const } : {}),
-        createdAt,
       },
     });
     if (result._tag !== "Success") {
@@ -607,7 +575,8 @@ function LeftQueuedSendTo({
     releaseAttachmentUploads(files);
     if ("value" in result)
       receipts?.accepted(environmentId, messageId, (result.value as { sequence: number }).sequence);
-    context?.told();
+    landAim(threadRef, taken);
+    told(goes.told.notes, goes.told.vaultChanges);
     tellSendOutcome(messageId, { kind: "sent" });
   };
 

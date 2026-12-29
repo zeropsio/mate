@@ -5,43 +5,72 @@
  *
  * @module components/chat/leftSend.logic
  */
-import {
+import type {
   ModelSelection,
+  ProviderOptionSelection,
   RuntimeMode,
-  type ProviderOptionSelection,
-  type ServerProvider,
+  ServerProvider,
+  ThreadId,
 } from "@t3tools/contracts";
-import * as Option from "effect/Option";
-import * as Schema from "effect/Schema";
 
-import { HELD_SEND_WAIT_MS, type HeldSend } from "../../composerHeldSends";
-import type { ComposerThreadDraftState } from "../../composerDraftStore";
+import { HELD_SEND_WAIT_MS } from "../../composerHeldSends";
+import type { ComposerSendIds, ComposerThreadDraftState } from "../../composerDraftStore";
+import type { QueuedComposerMessage } from "../../queuedMessageStore";
+import { DEFAULT_INTERACTION_MODE } from "../../types";
+import { turnSendAsk } from "../ChatView.logic";
 import { getComposerPromptInjectionState, getComposerProviderState } from "./composerProviderState";
-import type { SendRoute } from "./conversationSend.logic";
+import { sendTitle, type SendRoute } from "./conversationSend.logic";
 
-const settingsOfPress = Schema.decodeUnknownOption(
-  Schema.fromJsonString(Schema.Tuple([ModelSelection, RuntimeMode])),
-);
+interface SendSettings {
+  readonly modelSelection: ModelSelection;
+  readonly runtimeMode: RuntimeMode;
+}
+
+/** The composer's settings at a press, and the conversation's own it showed then. */
+export interface PressSettings {
+  readonly picked: SendSettings;
+  readonly shown: SendSettings;
+}
 
 /** The composer's settings as a press keeps them (`HeldSend.settingsKey`). */
 export const heldSettingsKey = (model: ModelSelection, mode: RuntimeMode): string =>
   JSON.stringify([model, mode]);
 
+const sameModel = (one: ModelSelection, other: ModelSelection) =>
+  one.instanceId === other.instanceId &&
+  one.model === other.model &&
+  JSON.stringify(one.options ?? null) === JSON.stringify(other.options ?? null);
+
 /**
- * The model and mode it goes with: those of the press where it kept them, else the conversation's
- * own. A model picked while the conversation was still opening stays the composer's pick.
+ * The model and mode a late send goes with: the conversation's own now, and over them what the
+ * person changed at the press, where the conversation still stands as it did then. One changed
+ * elsewhere since is the newer choice and holds.
  */
 export function leftSendSettings(
-  held: Pick<HeldSend, "settingsKey">,
-  thread: { readonly modelSelection: ModelSelection; readonly runtimeMode: RuntimeMode },
-): { readonly modelSelection: ModelSelection; readonly runtimeMode: RuntimeMode } {
-  const pressed =
-    held.settingsKey === null
-      ? undefined
-      : Option.getOrUndefined(settingsOfPress(held.settingsKey));
+  press: PressSettings | undefined,
+  { modelSelection, runtimeMode }: SendSettings,
+): SendSettings {
+  if (press === undefined) return { modelSelection, runtimeMode };
+  const { picked, shown } = press;
   return {
-    modelSelection: pressed?.[0] ?? thread.modelSelection,
-    runtimeMode: pressed?.[1] ?? thread.runtimeMode,
+    modelSelection: sameModel(shown.modelSelection, modelSelection)
+      ? picked.modelSelection
+      : modelSelection,
+    runtimeMode: shown.runtimeMode === runtimeMode ? picked.runtimeMode : runtimeMode,
+  };
+}
+
+/** What a message changes of its conversation's settings; undefined where it changes none. */
+export function settingsChange(
+  goes: SendSettings,
+  thread: SendSettings,
+): Partial<SendSettings> | undefined {
+  const model = !sameModel(goes.modelSelection, thread.modelSelection);
+  const mode = goes.runtimeMode !== thread.runtimeMode;
+  if (!model && !mode) return undefined;
+  return {
+    ...(model ? { modelSelection: goes.modelSelection } : {}),
+    ...(mode ? { runtimeMode: goes.runtimeMode } : {}),
   };
 }
 
@@ -136,4 +165,50 @@ export function leftQueuedStep(input: {
   if (route?.kind !== "turn" && route?.kind !== "queue") return "wait";
   if (input.uploadFailed) return "upload-failed";
   return input.attachmentsWait ? "wait" : "go";
+}
+
+/**
+ * The turn of a message that goes again by itself, as its page would send it: what it was told
+ * with at its first send, else `fresh` (one said on a call begins in the queue). `told` is what
+ * the Mate has heard once it takes it.
+ */
+export function leftQueuedTurn(input: {
+  readonly message: Pick<QueuedComposerMessage, "agentNotes" | "vaultChanges" | "settings">;
+  readonly ids: ComposerSendIds;
+  readonly going: Extract<SendRoute, { kind: "turn" | "queue" }>;
+  readonly thread: SendSettings & { readonly id: ThreadId };
+  readonly fresh: Pick<Required<QueuedComposerMessage>, "agentNotes" | "vaultChanges"> | null;
+  readonly createdAt: string;
+}) {
+  const { ids, going, thread, createdAt } = input;
+  const { message: words } = going;
+  const { agentNotes = [], vaultChanges = [] } = input.fresh ?? input.message;
+  const settings = leftSendSettings(input.message.settings, thread);
+  const changed = settingsChange(settings, thread);
+  return {
+    sentAsk: turnSendAsk({
+      trimmedPrompt: words.trimmedPrompt,
+      messageId: ids.messageId,
+      threadId: thread.id,
+      at: createdAt,
+      fromPanel: ids.fromPanel === true,
+    }),
+    told: { notes: agentNotes, vaultChanges: agentNotes.length > 0 ? vaultChanges : [] },
+    turn: {
+      commandId: ids.commandId,
+      threadId: thread.id,
+      ...settings,
+      titleSeed: sendTitle(words),
+      ...(agentNotes.length > 0 ? { agentNotes } : {}),
+      ...(changed === undefined ? {} : { changed }),
+      interactionMode: DEFAULT_INTERACTION_MODE,
+      ...(ids.fromPanel === true ? { fromPanel: true as const } : {}),
+      ...(words.forBoard ? { forBoard: true as const } : {}),
+      ...(ids.fromCall === true ? { fromCall: true as const } : {}),
+      ...(ids.about === undefined ? {} : { about: ids.about }),
+      ...(ids.continues === undefined ? {} : { continues: ids.continues }),
+      ...(going.kind === "queue" ? { queued: true as const } : {}),
+      createdAt,
+    },
+  };
 }
