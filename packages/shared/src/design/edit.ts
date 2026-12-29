@@ -1362,9 +1362,12 @@ const wordsEdit = (
           .join("");
         // The edges' own white space (the agent's line breaks and indentation) stays.
         const edges = segments.get(`^|${owner.children[0] ?? "$"}`)?.raw ?? "";
-        const lead = top && previous === "^" && !kept ? leadOf(edges) : "";
+        // Only layout: a blank alone at an edge is a word's, left where an element at the line's
+        // end went (a look taken off), and never stays, or every look taken back grows the line.
+        const layout = (blanks: string) => (blanks.includes("\n") ? blanks : "");
+        const lead = top && previous === "^" && !kept ? layout(leadOf(edges)) : "";
         const last = segments.get(`${owner.children.at(-1) ?? "^"}|$`)?.raw ?? "";
-        const trail = top && next === "$" && !kept ? trailOf(last) : "";
+        const trail = top && next === "$" && !kept ? layout(trailOf(last)) : "";
         out += `${lead}${written}${trail}`;
       }
       pending = [];

@@ -239,12 +239,7 @@ it("DSG-MARK-LINKOFF: Ana takes a link off its words, her own and an agent's col
 it("DSG-MARK-LINKHOLDS: Ana takes off an agent's link that holds a bold word, while Ben types in that bold word: on every Mate the words and the bold stand where the link stood, with Ben's words, and no link is left; breaks: the bold word goes with the link, or an `<a>` stays", () => {
   const text = page('Go <a href="/x"><b>now</b> please</a>');
   const ana = stepOf(text, "ana.a", 5, 3, 13, linkTo(null));
-  // As a reader reads the line: a blank at its end is none (the fold leaves one where the link's
-  // words stood, which no page shows).
-  const read = (steps: ReadonlyArray<OpStep>) => {
-    const out = folded(text, steps);
-    return { ...out, words: out.words?.trimEnd() };
-  };
+  const read = (steps: ReadonlyArray<OpStep>) => folded(text, steps);
   expect(read([ana])).toEqual({ words: "Go <b>now</b> please", lost: 0 });
   const bold = "c:c0:2";
   const ben: OpStep = {
@@ -385,4 +380,38 @@ it("DSG-MARK-UNDOGONE: Ana puts a look on a word, Ben deletes the word, Ana undo
   };
   const afterGone = undoStep(text, ana, 7, [ana, gone]);
   expect(keptBy(text, [ana, gone, afterGone])).toEqual(["Hello ", ["ben.b"]]);
+});
+
+// witness: packages/shared/src/design/edit.ts | const layout = (blanks: string) => (blanks.includes("\n") ? blanks : ""); → const layout = (blanks: string) => blanks;
+it("DSG-MARK-ONOFF: Ana bolds the last word of a line and takes it off by her key, links it and takes it back by her undo, five times over, each folded on the save her Mate made of the one before: the line is the same bytes each time it is off; breaks: each look taken back leaves one more blank at the line's end, in the design", () => {
+  let saved = { text: page("Plum Shop"), ids: idsOf(page("Plum Shop"), "c0") };
+  const steps: Array<OpStep> = [];
+  const press = (clock: number, mark: WordMark): OpStep => {
+    const tree = readScreen(saved.text);
+    const node = [...tree.nodes.values()].find((one) => one.tag === "p")!.id;
+    const out = markWords({
+      tree,
+      runs: runsOf(saved.text, tree, node),
+      from: 5,
+      to: 9,
+      mark,
+      base: {},
+      theme: null,
+    })!;
+    const edit = { kind: "words" as const, node, runs: out.runs, made: out.made };
+    const ops = editOps(saved, edit, { seat: "ana.a", clock }, () => null);
+    if ("apart" in ops) throw new Error("ids apart");
+    return { seat: "ana.a", clock, file: FILE, ops };
+  };
+  const lines: Array<string | null> = [];
+  for (let clock = 1; clock <= 20; clock += 1) {
+    const step =
+      clock % 4 === 0
+        ? undoStep(page("Plum Shop"), steps.at(-1)!, clock, steps)
+        : press(clock, clock % 4 === 3 ? linkTo("https://example.com") : BOLD);
+    steps.push(step);
+    saved = fileNow(FILE, saved, steps).file!;
+    if (clock % 2 === 0) lines.push(wordsOf(saved.text));
+  }
+  expect(new Set(lines)).toEqual(new Set(["Plum Shop"]));
 });
