@@ -146,6 +146,7 @@ import {
   EMPTY_RECORD,
   firstSight,
   folderFile,
+  copyWith,
   type Held,
   type Logged,
   idListOf,
@@ -2551,20 +2552,16 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
                 copies: {
                   ...record.copies,
                   // What the take did not touch of the copy's record stays as it was.
-                  [copy]: {
+                  [copy]: copyWith(was, {
                     files: inCopy,
                     read: known,
                     readAt: knownAt,
-                    at: was.at,
-                    named: was.named,
-                    ...(Object.keys(pages).length === 0 ? {} : { pages }),
-                    ...(Object.keys(notIn).length === 0 ? {} : { kept: notIn }),
-                    ...(was.madeWith === undefined ? {} : { madeWith: was.madeWith }),
-                    ...(was.took === undefined ? {} : { took: was.took }),
-                    ...(was.asides === undefined ? {} : { asides: was.asides }),
+                    pages: Object.keys(pages).length === 0 ? undefined : pages,
+                    kept: Object.keys(notIn).length === 0 ? undefined : notIn,
                     // A page it wrote now is one it has seen.
-                    ...(givenLeft.length === 0 ? {} : { given: givenLeft }),
-                  },
+                    given: givenLeft.length === 0 ? undefined : givenLeft,
+                    coming: undefined,
+                  }),
                 },
               }),
         },
@@ -3051,20 +3048,20 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         coming?: Record<string, Held>,
         kept = was?.kept,
         took = was?.took,
-      ) => ({
-        files,
-        ...(brings.length === 0 ? {} : { given: brings }),
-        ...(took === undefined || Object.keys(took).length === 0 ? {} : { took }),
-        ...(Object.keys(setAside).length === 0 ? {} : { asides: { ...setAside } }),
-        read: was?.read ?? {},
-        readAt: was?.readAt ?? {},
-        ...(was?.pages === undefined ? {} : { pages: was.pages }),
-        ...(kept === undefined ? {} : { kept }),
-        ...(madeWith === undefined ? {} : { madeWith }),
-        at,
-        named,
-        ...(coming === undefined ? {} : { coming }),
-      });
+      ) =>
+        copyWith(was ?? {}, {
+          files,
+          given: brings.length === 0 ? undefined : brings,
+          took: took === undefined || Object.keys(took).length === 0 ? undefined : took,
+          asides: Object.keys(setAside).length === 0 ? undefined : { ...setAside },
+          read: was?.read ?? {},
+          readAt: was?.readAt ?? {},
+          kept,
+          madeWith,
+          at,
+          named,
+          coming,
+        });
       const noted = {
         ...record,
         copies: { ...record.copies, [conversation]: copy(was?.files ?? {}, before, brought) },

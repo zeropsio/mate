@@ -173,6 +173,18 @@ const DesignCopy = Schema.Struct({
 });
 export type DesignCopy = typeof DesignCopy.Type;
 
+/**
+ * A copy's record with `change`: a field set to undefined goes, every other one stays as it was, so
+ * no writer of it forgets a field another keeps there.
+ */
+export const copyWith = (
+  was: Partial<DesignCopy>,
+  change: { readonly [K in keyof DesignCopy]?: DesignCopy[K] | undefined },
+): DesignCopy =>
+  Object.fromEntries(
+    Object.entries({ ...was, ...change }).filter(([, value]) => value !== undefined),
+  ) as DesignCopy;
+
 export const DesignRecord = Schema.Struct({
   /** The project commit the folder was last brought to; null: the project holds no such design. */
   brought: Schema.NullOr(Schema.String),
