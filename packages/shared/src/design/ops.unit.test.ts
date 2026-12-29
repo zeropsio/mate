@@ -5936,7 +5936,7 @@ describe("what an agent writes after the body's end", () => {
     tail: text.slice(text.indexOf("</html>") + "</html>".length).trim(),
   });
 
-  // witness: packages/shared/src/design/tree.ts |         parent.id === bodyId && afterBody !== undefined && location.startOffset >= afterBody; →         false;
+  // witness: packages/shared/src/design/tree.ts |       const trailing = parent.id === bodyId && location.startOffset >= bodyRange.range[1]; →       const trailing = false;
   it("DSG-AFTERBODY: Words an agent writes after </body> or </html> are the end of the body, as HTML reads them: taken as its addition, in order, beside a person's change it never saw, into a page that stays well formed; breaks: an agent's `cat >>` onto a page is dropped at the next put-in, and nobody is told", () => {
     const hers = step(
       "ana",
@@ -5966,7 +5966,7 @@ describe("what an agent writes after the body's end", () => {
     ]).toEqual([true, true]);
   });
 
-  // witness: packages/shared/src/design/ops.ts |           where.startOffset >= content.range[1] && →           false &&
+  // witness: packages/shared/src/design/ops.ts |         const trailing = id === tree.body && where.startOffset >= content.range[1]; →         const trailing = false;
   it("DSG-AFTERBODYPARTS: A style or a script an agent writes after </html> is one of the body's own, as one inside it is, and stands there once; breaks: an agent's appended style or script is dropped at the next put-in", () => {
     const rows = [
       taken(doc("<h1>Shop</h1>\n", "<style>p { color: red }</style>\n")),
@@ -6006,7 +6006,7 @@ it("DSG-FOLDSAVE: A page folded with no steps is its save, byte for byte, whatev
   ).toEqual([]);
 });
 
-// witness: packages/shared/src/design/tree.ts |         parent.id === bodyId && afterBody !== undefined && location.startOffset >= afterBody; →         parent.id === bodyId && location.startOffset >= bodyRange.range[1];
+// witness: packages/shared/src/design/tree.ts |   let end = Math.max(location.endOffset ?? startTag[1], startTag[1], lastEndIn(element)); →   let end = Math.max(location.endOffset ?? startTag[1], startTag[1]);
 it("DSG-FOLDSTRAY: A component file a stray `<body>` was written into, with no </body>, is read as it was before anything after a body's end was read: a step on it leaves it whole, its words at most changed, never written twice; breaks: what follows the stray `<body>` is read as written after the body's end and written a second time at every fold", () => {
   const save =
     '<body prop><temp proplate>\n  <div class="flex flex-col" data-name="Stat"><p class="text-base">Text</p></div>\n</template>\n';

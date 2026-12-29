@@ -1665,11 +1665,7 @@ function innerParts(text: string, tree: ScreenTree): ReadonlyArray<InnerPart> {
         // as HTML reads it (a comment there is nothing, as white space is).
         const content = tree.nodes.get(id)!;
         const contentEnd = content.endTag?.[0] ?? content.range[1];
-        // Only a text that writes the body's end (`</body>`, `</html>`) has an after.
-        const trailing =
-          id === tree.body &&
-          where.startOffset >= content.range[1] &&
-          (content.endTag !== null || /<\/html\s*>/iu.test(text.slice(0, where.startOffset)));
+        const trailing = id === tree.body && where.startOffset >= content.range[1];
         if (trailing && node.nodeName === "#comment") continue;
         if (
           !trailing &&
