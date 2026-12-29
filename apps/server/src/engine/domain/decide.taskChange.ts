@@ -16,6 +16,8 @@ import type { ItemFrom } from "@t3tools/contracts";
 export interface TaskStartedPayload {
   readonly taskId: string;
   readonly conversationId: string;
+  /** The take number its brief came with. */
+  readonly take?: number;
 }
 
 /**
@@ -49,10 +51,12 @@ export const tellTaskStarted = (b: StepBuilder, run: RunRecord): void => {
   if (run.trigger.kind !== "person") return;
   const taskId = taskActedFor(b.state, run);
   if (taskId === null || isMateTaskConversation(b.state.conversationId)) return;
+  const take = takeOfRun(b.state, run)?.number;
   // Told once per send that began: a brief that goes again begins its task again.
   b.effect("task.started", run.id, run.sendAttempts, null, {
     taskId,
     conversationId: b.state.conversationId,
+    ...(take === undefined ? {} : { take }),
   } satisfies TaskStartedPayload);
 };
 

@@ -859,6 +859,7 @@ export const startRun = (
           from: {
             conversationId: ConversationId.make(from.conversationId),
             ...(from.task === undefined ? {} : { task: from.task }),
+            ...takeNamed(from.take),
             ...(from.item === undefined ? {} : { item: from.item }),
             ...(from.itemId === undefined ? {} : { itemId: from.itemId }),
           },
@@ -1150,6 +1151,9 @@ const clearStart = (b: Builder, starting: StartingRun): void => {
   clearDraftRows(b);
 };
 
+/** The take number of a run's Board task, left out where its brief had none. */
+const takeNamed = (take: number | undefined) => (take === undefined ? {} : { take });
+
 /** A start its person stopped has no run to send its first and final progress to HQ. */
 const stopStart = (b: Builder, starting: StartingRun): void => {
   clearStart(b, starting);
@@ -1164,6 +1168,7 @@ const stopStart = (b: Builder, starting: StartingRun): void => {
       state: "stopped",
       done: 0,
       total: 0,
+      ...takeNamed(from.take),
     },
     from.task,
   );
@@ -2130,22 +2135,31 @@ export const runProgress = (
 /**
  * The Board tasks the crew holds and how: its run's while it has not ended and its start's still
  * getting its copies work, its start's up next waits. A Board task one of a Mate's crews holds is
- * that crew's to work.
+ * that crew's to work. Last the take number the run was begun with, where its brief had one.
  */
-export const heldBoardTasks = (state: CrewState): ReadonlyArray<readonly [string, CrewTaskHold]> =>
+export const heldBoardTasks = (
+  state: CrewState,
+): ReadonlyArray<readonly [task: string, hold: CrewTaskHold, take?: number]> =>
   [
     // HQ can repeat the brief until it hears that the start stopped.
     ...Object.values(state.effects).flatMap(({ payload }) =>
       payload.kind === "crew.taskProgress" &&
       payload.state === "stopped" &&
       payload.startedIn !== undefined
-        ? [[payload.taskId, "waits"] as const]
+        ? [[{ task: payload.taskId, take: payload.take }, "waits"] as const]
         : [],
     ),
-    [runFrom(state.run) === "none" ? undefined : state.run?.from?.task, "works"] as const,
-    [state.starting?.run.from?.task, "works"] as const,
-    [state.upNext?.press.from?.task, "waits"] as const,
-  ].flatMap(([task, hold]) => (task === undefined ? [] : [[task, hold] as const]));
+    [runFrom(state.run) === "none" ? undefined : state.run?.from, "works"] as const,
+    [state.starting?.run.from, "works"] as const,
+    [state.upNext?.press.from, "waits"] as const,
+  ].flatMap(([from, hold]) => {
+    if (from?.task === undefined) return [];
+    return [
+      from.take === undefined
+        ? ([from.task, hold] as const)
+        : ([from.task, hold, from.take] as const),
+    ];
+  });
 
 /**
  * HQ stopped the Board task or put it back on the Board: the crew holds it no more. A run that
@@ -2205,7 +2219,17 @@ export const tellTaskProgress = (
   }
   // A run's first word also says where its task started: the conversation its card stands in.
   const started = was === null ? { startedIn: from.conversationId } : {};
-  b.effect({ kind: "crew.taskProgress", taskId, seq: b.state.headSeq, ...now, ...started }, taskId);
+  b.effect(
+    {
+      kind: "crew.taskProgress",
+      taskId,
+      seq: b.state.headSeq,
+      ...now,
+      ...started,
+      ...takeNamed(from.take),
+    },
+    taskId,
+  );
 };
 
 /** Both the Git read and the decision use the same scope for each integration tree. */

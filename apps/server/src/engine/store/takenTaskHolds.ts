@@ -12,10 +12,10 @@ import * as SqlClient from "effect/sql/SqlClient";
 export const reserveTaskTake = Effect.fnUntraced(function* (hold: typeof TaskTakeHeld.Type) {
   const sql = yield* SqlClient.SqlClient;
   const rows = yield* sql`
-    INSERT INTO engine_task_take (task_id, conversation_id, run_id)
-    VALUES (${hold.taskId}, ${hold.conversationId}, ${hold.runId})
+    INSERT INTO engine_task_take (task_id, conversation_id, run_id, take)
+    VALUES (${hold.taskId}, ${hold.conversationId}, ${hold.runId}, ${hold.take ?? null})
     ON CONFLICT (task_id) DO UPDATE SET
-      conversation_id = excluded.conversation_id, run_id = excluded.run_id
+      conversation_id = excluded.conversation_id, run_id = excluded.run_id, take = excluded.take
     WHERE engine_task_take.run_id IS NULL AND ${hold.fromHq ? 1 : 0} = 1
     RETURNING task_id
   `;
@@ -56,21 +56,22 @@ export const readTaskTake = (sql: SqlClient.SqlClient, taskId: string) =>
   sql<{
     readonly conversation_id: ConversationId;
     readonly run_id: RunId;
+    readonly take: number | null;
     readonly started: number;
   }>`
-    WITH RECURSIVE brief (conversation_id, original, run_id, started_at) AS (
-      SELECT held.conversation_id, held.run_id, run.run_id, run.started_at
+    WITH RECURSIVE brief (conversation_id, original, take, run_id, started_at) AS (
+      SELECT held.conversation_id, held.run_id, held.take, run.run_id, run.started_at
       FROM engine_task_take AS held JOIN engine_run AS run ON run.run_id = held.run_id
       WHERE held.task_id = ${taskId}
       UNION ALL
-      SELECT brief.conversation_id, brief.original, later.run_id, later.started_at
+      SELECT brief.conversation_id, brief.original, brief.take, later.run_id, later.started_at
       FROM brief JOIN engine_run AS later
         ON later.conversation_id = brief.conversation_id AND later.joins = brief.run_id
       WHERE json_extract(later.trigger_json, '$.kind') = 'person'
         AND brief.started_at IS NULL
     )
-    SELECT conversation_id, original AS run_id, max(started_at IS NOT NULL) AS started
-    FROM brief GROUP BY conversation_id, original
+    SELECT conversation_id, original AS run_id, take, max(started_at IS NOT NULL) AS started
+    FROM brief GROUP BY conversation_id, original, take
   `.pipe(
     Effect.map(([row]) =>
       row === undefined
@@ -79,6 +80,7 @@ export const readTaskTake = (sql: SqlClient.SqlClient, taskId: string) =>
             conversationId: row.conversation_id,
             runId: row.run_id,
             started: row.started === 1,
+            ...(row.take === null ? {} : { take: row.take }),
           },
     ),
   );

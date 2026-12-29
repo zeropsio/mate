@@ -5600,7 +5600,12 @@ it.effect(
       w.tell(
         {
           _tag: "Press",
-          press: { _tag: "start", ...OPTIONS, draft: { number: 3 }, from: FOR_TASK },
+          press: {
+            _tag: "start",
+            ...OPTIONS,
+            draft: { number: 3 },
+            from: { ...FOR_TASK, take: 41 },
+          },
           door: { refusal: null },
           changes: [DRAFT],
         },
@@ -5620,6 +5625,7 @@ it.effect(
         settleAttempt: 0,
       };
       const told: Array<readonly [string, number]> = [];
+      const takes: Array<number | undefined> = [];
       const refusal = { outcome: "refused", status: 409, code: "not_taken_here" } as const;
       const run = (silentOn?: string, refusedOn?: string) =>
         Effect.flatMap(
@@ -5627,14 +5633,17 @@ it.effect(
             Effect.provideService(
               TakenTasks,
               TakenTasks.of({
-                started: () =>
+                started: ({ take }) =>
                   Effect.sync(() => {
+                    takes.push(take);
                     told.push(["started", 0]);
                     return refusedOn === "started" ? refusal : { outcome: "kept" };
                   }),
                 picture: () => Effect.die("not read"),
-                progress: ({ state, seq }) =>
+                stillTaken: () => Effect.die("not read"),
+                progress: ({ state, seq, take }) =>
                   Effect.sync(() => {
+                    takes.push(take);
                     told.push([state, seq]);
                     if (state === refusedOn) return refusal;
                     return state === silentOn
@@ -5664,6 +5673,7 @@ it.effect(
         words.push(told.map(([word]) => word));
       }
       expect(words).toEqual([["started"], ["started", "working"]]);
+      expect(new Set(takes)).toEqual(new Set([41]));
     }),
 );
 
@@ -7773,6 +7783,36 @@ it("CD184: HQ's stop of a Board task told again once the crew let go of it is ta
     [],
     stopped,
   ]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts | : ([from.task, hold, from.take] as const), → : ([from.task, hold] as const),
+it("CD-TAKENUMBER: Every word a crew tells HQ of a Board task, a run's or a stopped start's, and its hold carry the number the task's brief came with; breaks: an earlier take's late word moves the take under way", () => {
+  const from = { ...FOR_TASK, take: 41 };
+  const run = new CrewWorld().apply(home(lead(), writer("backend")));
+  run.press({ _tag: "start", ...OPTIONS, from }, OTHER);
+  expect(heldBoardTasks(run.state)).toEqual([["task-7", "works", 41]]);
+  run.press({ _tag: "stop", runId: run.state.run!.id }, PERSON);
+  const start = new CrewWorld().apply(home(lead(), poolWriter("backend")));
+  start.tell(
+    {
+      _tag: "Press",
+      press: { _tag: "start", ...OPTIONS, draft: { number: 3 }, from },
+      door: { refusal: null },
+      changes: [DRAFT],
+    },
+    OTHER,
+  );
+  start.press({ _tag: "stop", runId: start.state.starting!.run.id }, PERSON);
+  expect(heldBoardTasks(start.state)).toEqual([["task-7", "waits", 41]]);
+  expect([run, start].map((w) => progressWords(w).map(({ state, take }) => [state, take]))).toEqual(
+    [
+      [
+        ["working", 41],
+        ["stopped", 41],
+      ],
+      [["stopped", 41]],
+    ],
+  );
 });
 
 /** The words of progress the crew still owes HQ. */

@@ -19,7 +19,7 @@ import {
   type CrewFiles,
   type CrewFilesPut,
   type CrewFilesSaved,
-  type MateTaskBrief,
+  type TakenTaskBrief,
   type ZeropsUserId,
 } from "@t3tools/contracts";
 import {
@@ -51,7 +51,7 @@ export interface CrewTakenGiveDoors {
 
 /** A taken task HQ handed with the crew its Take names (`ZeropsTakenTasks.TakenCrewGiveInput`). */
 export interface TakenCrewGiveInput {
-  readonly task: MateTaskBrief;
+  readonly task: TakenTaskBrief;
   /** The taken frame's `crew`, as HQ handed it. */
   readonly crew: unknown;
   /** The Mate's main conversation, where the crew's card stands. */
@@ -97,7 +97,11 @@ export const makeCrewTakenGive = (doors: CrewTakenGiveDoors): CrewTakenGive => {
               {
                 _tag: "start",
                 ...take.start,
-                from: { conversationId: main, task: task.id },
+                from: {
+                  conversationId: main,
+                  task: task.id,
+                  ...(task.take === undefined ? {} : { take: task.take }),
+                },
                 goal: title,
               },
             ],

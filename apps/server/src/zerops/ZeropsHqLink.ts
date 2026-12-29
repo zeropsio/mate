@@ -103,7 +103,7 @@ import * as NodeDns from "node:dns";
 import * as NodeNet from "node:net";
 
 import * as NodeWS from "@effect/platform-node/NodeWS";
-import type { CrewTaskHold, MateAttention, MateHealth, MateHqKey } from "@t3tools/contracts";
+import type { MateAttention, MateHealth, MateHqKey, MateTaskBrief } from "@t3tools/contracts";
 import {
   InventoryValue,
   KeyLinkDown,
@@ -194,6 +194,7 @@ import { makeOriginTold } from "./ZeropsOriginTold.ts";
 import { makeBoardPut } from "./ZeropsBoardPut.ts";
 import { makeVaultRestarted } from "./ZeropsVaultRestarted.ts";
 import { ZeropsTasks } from "./ZeropsTasks.ts";
+import type { CrewTaskHeld } from "./crew/CrewEngine.ts";
 import type { TakenCrewGive, TakenCrewGiveInput, TakenHeard } from "./ZeropsTakenTasks.ts";
 import { DesignLink, type DesignRelays } from "./design/designLink.ts";
 import { ZeropsMateMessages } from "./ZeropsMateMessages.ts";
@@ -229,9 +230,17 @@ export interface LinkSocket {
 type ConnectLinkSocket = (url: string, headers: Readonly<Record<string, string>>) => LinkSocket;
 
 /** A Mate with no crews holds no Board task. */
-const NO_HELD_TASKS: Effect.Effect<ReadonlyMap<string, CrewTaskHold>> = Effect.succeed(new Map());
+const NO_HELD_TASKS: Effect.Effect<ReadonlyMap<string, CrewTaskHeld>> = Effect.succeed(new Map());
 /** A Mate with no crews has no hold to let go of. */
 const NOTHING_TO_LET_GO = () => Effect.succeed(true);
+/** A taken frame's brief with the take number HQ sent beside it. */
+const takenBrief = ({
+  task,
+  take,
+}: {
+  readonly task: MateTaskBrief;
+  readonly take?: number;
+}): TakenCrewGiveInput["task"] => (take === undefined ? task : { ...task, take });
 /** A taken frame's crew, given to the Mate's crews once the Mate knows its main conversation and owner. */
 const crewTakeOf =
   (give: TakenCrewGive, task: TakenCrewGiveInput["task"], crew: unknown) =>
@@ -387,7 +396,7 @@ interface ZeropsHqLinkOptions {
   readonly changes: Stream.Stream<unknown>;
   readonly inventory?: InventorySource;
   /** The Board tasks the Mate's crews hold now, and how; none: the Mate has no crews. */
-  readonly crewsHold?: Effect.Effect<ReadonlyMap<string, CrewTaskHold>>;
+  readonly crewsHold?: Effect.Effect<ReadonlyMap<string, CrewTaskHeld>>;
   /** The Mate's crews let go of a task HQ stopped; whether every crew recorded it. */
   readonly crewsLetGo?: (taskId: string) => Effect.Effect<boolean>;
   /** A person's Take onto a crew: the crew starts on it; none: the Mate takes every Take itself. */
@@ -1575,11 +1584,11 @@ export const makeZeropsHqLink = (
               : frame.taken === true
                 ? takenFrame(frame.task.id, (again) =>
                     tasks.receiveTaken(
-                      frame.task,
+                      takenBrief(frame),
                       options.crewsHold ?? NO_HELD_TASKS,
                       frame.crew === undefined || options.crewTakes === undefined
                         ? undefined
-                        : crewTakeOf(options.crewTakes, frame.task, frame.crew),
+                        : crewTakeOf(options.crewTakes, takenBrief(frame), frame.crew),
                       again,
                     ),
                   )
@@ -1994,7 +2003,7 @@ const TAKEN_AGAIN = [Duration.seconds(5), Duration.seconds(30), Duration.minutes
 export const layer = (
   crew: OverviewSources["crew"] & {
     /** The Board tasks the Mate's crews hold now, and how (`CrewEngine.heldTasks`). */
-    readonly heldTasks?: Effect.Effect<ReadonlyMap<string, CrewTaskHold>>;
+    readonly heldTasks?: Effect.Effect<ReadonlyMap<string, CrewTaskHeld>>;
     /** The Mate's crews let go of a task HQ stopped (`CrewEngine.letGoOfTask`). */
     readonly letGoOfTask?: (task: string) => Effect.Effect<boolean>;
     /** A person's Take onto a crew starts that crew on it (`CrewEngine.giveTakenTask`). */

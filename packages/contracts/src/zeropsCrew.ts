@@ -34,6 +34,7 @@ import {
   ThreadId,
   TrimmedNonEmptyString,
 } from "./baseSchemas.ts";
+import { TakeNumber } from "./mateTask.ts";
 import { ChatAttachment } from "./orchestration.ts";
 import { MatePersona } from "./settings.ts";
 import { ZeropsAgentId } from "./zerops.ts";
@@ -528,6 +529,8 @@ export type CrewRunReason = typeof CrewRunReason.Type;
 export const CrewRunFrom = Schema.Struct({
   conversationId: TrimmedNonEmptyString,
   task: Schema.optionalKey(TrimmedNonEmptyString),
+  /** The take number of `task`'s brief, which the Mate names as it takes the start. */
+  take: Schema.optionalKey(TakeNumber),
   /**
    * The conversation's item the run's card stands in: the conversation keeps it in view while the
    * run lives. Absent where the press came from no card.

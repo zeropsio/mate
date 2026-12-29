@@ -612,6 +612,8 @@ export type CrewEffectPayload =
       readonly total: number;
       /** On the run's first word: the conversation its card stands in, where its task started. */
       readonly startedIn?: string;
+      /** The take number the run was begun with. */
+      readonly take?: number;
     };
 
 /* ------------------------------------------------------------ settled values */

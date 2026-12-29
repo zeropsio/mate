@@ -82,15 +82,14 @@ import {
   mateTaskSourceLink,
   ConversationId,
   type ConversationAgent,
-  type CrewTaskHold,
   type MateTask,
-  type MateTaskBrief,
   type MateTaskCommitAuthor,
   type MateTaskLimits,
   type MateTaskMessage,
   type MateTaskReport,
   type Principal,
   type RunEnd,
+  type TakenTaskBrief,
   type ZeropsUserId,
   isMateTaskConversation,
   MATE_TASK_CONVERSATION_PREFIX,
@@ -127,6 +126,7 @@ import {
 import { ProviderInstances } from "../spi/providerInstances.ts";
 import { ProviderRuntimeEventBus } from "../spi/ProviderRuntimeEventBus.ts";
 import { ServerSettingsService } from "../serverSettings.ts";
+import type { CrewTaskHeld } from "./crew/CrewEngine.ts";
 import { ZeropsAgentAuth } from "./ZeropsAgentAuth.ts";
 import { AUTOMATED_MODEL_SELECTION, ZeropsAutomation } from "./ZeropsAutomation.ts";
 import { mainConversationAgent, pickReadyAgentWithoutSignIn } from "./ZeropsBootstrapModel.ts";
@@ -593,8 +593,8 @@ export interface TaskLink {
    * `not-now` is received `again` while the link lives, as long as HQ says it is still taken here.
    */
   readonly receiveTaken: (
-    task: MateTaskBrief,
-    crewsHold: Effect.Effect<ReadonlyMap<string, CrewTaskHold>>,
+    task: TakenTaskBrief,
+    crewsHold: Effect.Effect<ReadonlyMap<string, CrewTaskHeld>>,
     crewTake?: (main: string, startedBy: ZeropsUserId) => Effect.Effect<boolean>,
     again?: boolean,
   ) => Effect.Effect<TakenHeard>;

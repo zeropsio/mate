@@ -1687,7 +1687,12 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
             // Apply from a card can queue the lead's first turn in the same decision.
             if (press._tag === "apply") yield* activation.atApply;
             const id = yield* commandId("Press");
-            const placed = yield* placedFrom(press, engine.lastDrawn);
+            const placed = yield* placedFrom(press, engine.lastDrawn, (task) =>
+              engine.taskTake(task).pipe(
+                Effect.map((held) => held?.take),
+                Effect.orElseSucceed(() => undefined),
+              ),
+            );
             yield* askAs(
               {
                 _tag: "Press",
@@ -2440,7 +2445,15 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
         // A task one crew works and another has up next is worked.
         Effect.map(
           (held) =>
-            new Map(held.flat().sort(([, a], [, b]) => (a === b ? 0 : a === "waits" ? -1 : 1))),
+            new Map(
+              held
+                .flat()
+                .sort(([, a], [, b]) => (a === b ? 0 : a === "waits" ? -1 : 1))
+                .map(([task, hold, take]) => [
+                  task,
+                  { hold, ...(take === undefined ? {} : { take }) },
+                ]),
+            ),
         ),
       ),
       letGoOfTask: (task) =>

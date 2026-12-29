@@ -356,6 +356,8 @@ export class TakenTasks extends Context.Service<
     readonly started: (input: {
       readonly taskId: string;
       readonly conversationId: string;
+      /** The take number its brief came with. */
+      readonly take?: number;
     }) => Effect.Effect<TakenTaskAnswer>;
     readonly progress: (input: {
       readonly taskId: string;
@@ -363,6 +365,7 @@ export class TakenTasks extends Context.Service<
       readonly state: HqTaskProgressState;
       readonly done: number;
       readonly total: number;
+      readonly take?: number;
     }) => Effect.Effect<TakenTaskAnswer>;
     readonly picture: (id: string) => Effect.Effect<TaskPictureFetch>;
     readonly stillTaken: (taskId: string) => Effect.Effect<TakenStanding>;

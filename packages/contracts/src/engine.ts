@@ -39,7 +39,7 @@ import {
 import { ThreadTokenUsageSnapshot, ToolPresentation } from "./providerRuntime.ts";
 import { callFields } from "./engineCall.ts";
 import { CrewRunId, CrewSeam, CrewTaskId } from "./zeropsCrew.ts";
-import { MATE_TASK_BODY_MAX, MateTaskMessage, MateTaskSource } from "./mateTask.ts";
+import { MATE_TASK_BODY_MAX, MateTaskMessage, MateTaskSource, TakeNumber } from "./mateTask.ts";
 import { MateMessageFrom, MateMessageItem } from "./mateMessage.ts";
 import { MessageAbout } from "./messageAbout.ts";
 import { CREW_SESSION_REASONS, CrewHandle, CrewId } from "./zeropsCrewStates.ts";
@@ -1707,6 +1707,8 @@ export const TaskTakeHeld = event("TaskTakeHeld", {
   taskId: Schema.String,
   runId: RunId,
   fromHq: Schema.Boolean,
+  /** The brief's take number, as HQ sent it. */
+  take: Schema.optionalKey(TakeNumber),
 });
 export const TaskTakeReleased = event("TaskTakeReleased", {
   taskId: Schema.String,

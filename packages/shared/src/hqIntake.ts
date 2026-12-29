@@ -20,6 +20,7 @@ import {
   CrewTake,
   MateTaskSource,
   mateBoardProtocolOf,
+  TakeNumber,
   TrimmedNonEmptyString,
 } from "@t3tools/contracts";
 
@@ -813,25 +814,29 @@ export const HqEditTaskRequest = Schema.Struct({
 export type HqEditTaskRequest = typeof HqEditTaskRequest.Type;
 
 /**
- * `POST /api/mate/tasks/:taskId/started` `{conversationId}` → `204` (the Mate's project key): the
+ * `POST /api/mate/tasks/:taskId/started` `{conversationId, take?}` → `204` (the Mate's project key): the
  * brief of a task its person took on this Mate reached the agent, in that conversation. Until then
  * HQ reads the task taken but not started, next on its Mate (`HqAppTask.startedAt` `null`); a
- * start it holds already is kept.
+ * start it holds already is kept. `take` is the brief's take number: HQ refuses another take's.
  */
-export const HqTaskStartedRequest = Schema.Struct({ conversationId: TrimmedNonEmptyString });
+export const HqTaskStartedRequest = Schema.Struct({
+  conversationId: TrimmedNonEmptyString,
+  take: Schema.optionalKey(TakeNumber),
+});
 export type HqTaskStartedRequest = typeof HqTaskStartedRequest.Type;
 
 /**
- * `POST /api/mate/tasks/:taskId/progress` `{seq, state, done, total}` → `204` (the Mate's project
+ * `POST /api/mate/tasks/:taskId/progress` `{seq, state, done, total, take?}` → `204` (the Mate's project
  * key): its Mate's latest word on the crew run for a task its person took on this Mate, `done` of
  * `total` the run's pieces. HQ keeps it only while the task is taken here and only above the `seq`
- * it holds; a `seq` not above answers `204` and changes nothing.
+ * it holds; a `seq` not above answers `204` and changes nothing. `take` is as the start's.
  */
 export const HqTaskProgressRequest = Schema.Struct({
   seq: Schema.Int.check(Schema.isGreaterThan(0)),
   state: HqTaskProgressState,
   done: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
   total: Schema.Int.check(Schema.isLessThanOrEqualTo(10_000)),
+  take: Schema.optionalKey(TakeNumber),
 });
 export type HqTaskProgressRequest = typeof HqTaskProgressRequest.Type;
 

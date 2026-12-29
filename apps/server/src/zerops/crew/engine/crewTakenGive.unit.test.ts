@@ -47,14 +47,14 @@ const doors = (refuse: string | undefined, hold?: Deferred.Deferred<void>) => {
 const briefOf = (put: CrewFilesPut) =>
   put.files.find((file) => file.path === CREW_BRIEF_FILE)?.content ?? null;
 
-// witness: apps/server/src/zerops/crew/engine/crewTakenGive.ts | from: { conversationId: main, task: task.id }, → from: { conversationId: main },
+// witness: apps/server/src/zerops/crew/engine/crewTakenGive.ts |                   task: task.id, →
 it.effect(
   "CD-TAKEN-GIVE: A Take onto a crew writes the task as the crew's brief and starts its run for that task from the main conversation, in one put the Mate runs, as the owner; breaks: the run reports on no task, or a tab's close between the brief and the start leaves the crew briefed and idle",
   () =>
     Effect.gen(function* () {
       const { puts, doors: crewDoors } = doors(undefined);
       const given = yield* makeCrewTakenGive(crewDoors)({
-        task,
+        task: { ...task, take: 41 },
         crew: { crewId: "crew2", start },
         main: "conv-main",
         startedBy: owner,
@@ -70,7 +70,7 @@ it.effect(
         {
           _tag: "start",
           ...start,
-          from: { conversationId: "conv-main", task: "task-1" },
+          from: { conversationId: "conv-main", task: "task-1", take: 41 },
           goal: "Fix the footer",
         },
       ]);

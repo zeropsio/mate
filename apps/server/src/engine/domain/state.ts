@@ -87,6 +87,8 @@ export interface RunRecord {
   readonly trigger: RunTrigger;
   readonly joins: RunId | null;
   readonly taskId: string | null;
+  /** On the run a taken brief began: the take number HQ sent with it. */
+  readonly takeNumber?: number;
   readonly principal: Principal;
   readonly maintenance: boolean;
   readonly text: string;

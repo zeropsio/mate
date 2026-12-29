@@ -145,12 +145,14 @@ const said = (
 const takenInto = (
   state: ConversationState,
   body: Extract<ItemBody, { kind: "person" }>,
+  runId: RunId | null,
 ): ConversationState => {
   const taskId = taskIdFrom(body.from);
   if (taskId === undefined || isMateTaskConversation(state.conversationId)) return state;
   const source = body.from.kind === "task" ? body.from.source : undefined;
   const title = source !== undefined && "title" in source ? source.title : undefined;
-  return { ...state, takes: takeBriefed(state.takes, taskId, state.headSeq, title) };
+  const number = runId === null ? undefined : state.runs[runId]?.takeNumber;
+  return { ...state, takes: takeBriefed(state.takes, taskId, state.headSeq, title, number) };
 };
 
 /** What a question asked by message asks, by question id: its answer's message names each. */
@@ -423,8 +425,11 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
       // A turn the agent opened itself took one finished result.
       return event.own ? { ...filed, reportsDue: filed.reportsDue.slice(1) } : filed;
     }
-    case "TaskTakeHeld":
-      return state;
+    case "TaskTakeHeld": {
+      const { take } = event;
+      if (take === undefined) return state;
+      return withRun(state, event.runId, (run) => ({ ...run, takeNumber: take }));
+    }
     case "TaskTakeReleased":
       // HQ stopped the task or put it back: it is no longer this Mate's to name on a Draft.
       return { ...state, takes: takeReleased(state.takes, event.taskId) };
@@ -678,8 +683,10 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
         // Only a message waiting for its own run is newer work; another Mate's is never the
         // person writing, a task's brief or a word on it joins the order, and one moved here from the turn it
         // was sent into (`queueSteered`) is no new one: none replaces the work before it.
-        const taken = takenInto(answered, body);
-        const moved = movedFrom(state, event.itemId) !== undefined;
+        const taken = takenInto(answered, body, event.runId);
+        const moved = Object.values(state.items).some(
+          (item) => item.body.kind === "person" && item.body.movedTo === event.itemId,
+        );
         const replaces = !joinsOrder(body.from);
         return body.delivery.state === "queued" && replaces && !moved
           ? { ...taken, lastPersonSeq: event.seq }
@@ -687,7 +694,7 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
       }
       // A steered message joins the run, open with it: its steer's outcome may still change it.
       return {
-        ...(body.kind === "person" ? takenInto(counted, body) : counted),
+        ...(body.kind === "person" ? takenInto(counted, body, event.runId) : counted),
         items: {
           ...counted.items,
           [event.itemId]: {

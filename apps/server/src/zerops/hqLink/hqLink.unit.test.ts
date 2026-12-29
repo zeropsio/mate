@@ -2424,6 +2424,8 @@ const unreadyMate = () => {
   const mate = {
     answer: undefined as { readonly heard: "sent" | "over" } | undefined,
     worked: [] as Array<string>,
+    /** The take number each worked task frame brought. */
+    takes: [] as Array<number | undefined>,
     letGo: 0,
   };
   const tasks: TaskLink = {
@@ -2432,6 +2434,7 @@ const unreadyMate = () => {
     receiveTaken: (task, _crewsHold, _crewTake, again) =>
       Effect.sync(() => {
         mate.worked.push(`${again === true ? "again" : "take"} ${task.id}`);
+        mate.takes.push(task.take);
         return task.id !== "board-7"
           ? { heard: "held" }
           : (mate.answer ?? { heard: "not-now", why: "no agent is available" });
@@ -2487,6 +2490,24 @@ it.effect(
             over: [["again board-7"], []],
           },
         );
+      }),
+    ),
+);
+
+// witness: apps/server/src/zerops/ZeropsHqLink.ts | take === undefined ? task : { ...task, take } → task
+it.effect(
+  "HL-TAKENUMBER: A taken brief reaches the Mate with the take number HQ sent, on each try, and with none from an HQ that sends none; breaks: the Mate has no number to return and HQ cannot tell its takes apart",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const { mate, tasks } = unreadyMate();
+        const { sockets } = yield* rig({ tasks });
+        const socket = yield* linked(sockets, 0);
+        socket.hear({ ...takenBriefOf("board-7"), take: Number.MAX_SAFE_INTEGER });
+        yield* TestClock.adjust(Duration.seconds(5));
+        socket.hear(takenBriefOf("board-8"));
+        yield* TestClock.adjust(Duration.zero);
+        expect(mate.takes).toEqual([Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER, undefined]);
       }),
     ),
 );

@@ -7,7 +7,6 @@ import {
   ZeropsUserId,
   zeropsSubjectOf,
   type ConversationAgent,
-  type CrewTaskHold,
 } from "@t3tools/contracts";
 import { KeyLinkDown, type TaskStopAckUp, type TaskStopDown } from "@t3tools/shared/mateLink";
 import * as NodeServices from "@effect/platform-node/NodeServices";
@@ -17,6 +16,7 @@ import * as Layer from "effect/Layer";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as HttpClient from "effect/http/HttpClient";
+import type * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as SqlClient from "effect/sql/SqlClient";
 
@@ -25,6 +25,7 @@ import { MateEngine } from "../engine/MateEngine.ts";
 import { TakenTasks, type TakenStanding } from "../engine/ports.ts";
 import { conversationRowOf } from "../engine/read/conversationRow.ts";
 import { makeEngineWorld, mate } from "../engine/testing/pump/engineWorld.ts";
+import type { CrewTaskHeld } from "./crew/CrewEngine.ts";
 import { serverMessagePictures } from "./engineAdapters.ts";
 import { memoryLinkValues, ZeropsLinkValues } from "./ZeropsLinkValues.ts";
 import { ZeropsMateOwner, make as makeOwner } from "./ZeropsMateOwner.ts";
@@ -53,7 +54,7 @@ const stopFrame = {
   requeued: true,
 } satisfies TaskStopDown;
 
-const noCrews = Effect.succeed(new Map<string, CrewTaskHold>());
+const noCrews = Effect.succeed(new Map<string, CrewTaskHeld>());
 const noCrewToLetGo = () => Effect.succeed(true);
 
 const agent: ConversationAgent = {
@@ -63,6 +64,31 @@ const agent: ConversationAgent = {
   profile: { kind: "mate" },
 };
 
+/** The Mate's calls about its taken tasks, on a project whose HQ is `answer`. */
+const tasksAtHq = (answer: (request: HttpClientRequest.HttpClientRequest) => Response) =>
+  Effect.flatMap(ServerConfig.ServerConfig, (base) =>
+    makeTakenTasks.pipe(
+      Effect.provideService(ZeropsMateKey, snapshotOnlyReader("key")),
+      Effect.provideService(
+        ServerConfig.ServerConfig,
+        ServerConfig.make({
+          ...base,
+          zerops: resolveZeropsEnvironment({
+            projectId: "this-mate",
+            hqOrigin: "https://hq.test",
+            apiHost: undefined,
+          }),
+        }),
+      ),
+      Effect.provideService(
+        HttpClient.HttpClient,
+        HttpClient.make((request) =>
+          Effect.sync(() => HttpClientResponse.fromWeb(request, answer(request))),
+        ),
+      ),
+    ),
+  );
+
 const inMate = Effect.gen(function* () {
   const login = { signedOut: false };
   const world = yield* makeEngineWorld({
@@ -70,13 +96,17 @@ const inMate = Effect.gen(function* () {
     assets: true,
     refuse: () => (login.signedOut ? "The login expired." : undefined),
   });
-  const starts = yield* Ref.make<ReadonlyArray<{ taskId: string; conversationId: string }>>([]);
+  const starts = yield* Ref.make<
+    ReadonlyArray<{ taskId: string; conversationId: string; take?: number }>
+  >([]);
   /** What a Mate in the middle of its start does not answer yet. */
   const starting = {
     settings: false,
     pictures: false,
     desk: false,
     standing: "unread" as TakenStanding["kind"],
+    /** The take HQ has under way; it refuses a start that names another. */
+    underWay: undefined as number | undefined,
     /** What befalls the task while its pictures are read. */
     whilePictures: () => {},
   };
@@ -100,7 +130,13 @@ const inMate = Effect.gen(function* () {
             : { kind: "gone" };
       }),
     started: (request) =>
-      Ref.update(starts, (kept) => [...kept, request]).pipe(Effect.as({ outcome: "kept" })),
+      Ref.update(starts, (kept) => [...kept, request]).pipe(
+        Effect.as(
+          starting.underWay === undefined || request.take === starting.underWay
+            ? { outcome: "kept" }
+            : { outcome: "refused", status: 409, code: "not_taken_here" },
+        ),
+      ),
     progress: () => Effect.succeed({ outcome: "kept" }),
     stillTaken: () => Effect.sync(() => ({ kind: starting.standing })),
   });
@@ -439,7 +475,7 @@ it.effect(
     Effect.gen(function* () {
       const { world, engine, receive, starts } = yield* inMate;
       yield* engine.assignAgent(mate, agent);
-      const held = (hold: CrewTaskHold) => Effect.succeed(new Map([[task.id, hold]]));
+      const held = (hold: CrewTaskHeld["hold"]) => Effect.succeed(new Map([[task.id, { hold }]]));
       yield* receive(task, held("waits"));
       yield* world.settle;
       const whileWaiting = yield* starts;
@@ -449,6 +485,60 @@ it.effect(
         [],
         [],
         [{ taskId: task.id, conversationId: mate }],
+      ]);
+    }),
+);
+
+// witness: apps/server/src/engine/store/takenTaskHolds.ts | take = excluded.take → take = take
+it.effect(
+  "RH-TAKENUMBER: Every start told of a take carries the number its brief came with, a repeat's and a restarted Mate's too, and the task put back and taken again carries the new one; breaks: HQ files the start under another take of the task",
+  () =>
+    Effect.gen(function* () {
+      const { world, boot, engine, deliveryOn, receive, starts } = yield* inMate;
+      yield* engine.assignAgent(mate, agent);
+      yield* receive({ ...task, take: 41 }, noCrews);
+      yield* world.settle;
+      yield* world.agent((provider, thread) => provider.end(thread, { state: "completed" }));
+      yield* world.crash;
+      yield* boot;
+      const restarted = yield* deliveryOn(yield* world.engine);
+      yield* restarted.receive({ ...task, take: 41 }, noCrews);
+      yield* restarted.stop(stopFrame, () => Effect.void, noCrewToLetGo);
+      yield* world.settle;
+      yield* restarted.receive({ ...task, take: Number.MAX_SAFE_INTEGER }, noCrews);
+      yield* world.settle;
+      yield* restarted.receive({ ...task, take: Number.MAX_SAFE_INTEGER }, noCrews);
+      expect((yield* starts).map(({ take }) => take)).toEqual([
+        41,
+        41,
+        Number.MAX_SAFE_INTEGER,
+        Number.MAX_SAFE_INTEGER,
+      ]);
+    }),
+);
+
+// witness: apps/server/src/zerops/ZeropsTakenTasks.ts | if (told.outcome === "refused" && told.code === "not_taken_here") → if (false)
+it.effect(
+  "RH-CREWEARLIER: A crew's run still finishing an earlier take is told by that take's number, and the new take's brief is tried again and sent once the run ended; breaks: the Board says the new take started while nobody works on it",
+  () =>
+    Effect.gen(function* () {
+      const { world, engine, receive, starting, starts } = yield* inMate;
+      yield* engine.assignAgent(mate, agent);
+      starting.underWay = 42;
+      starting.standing = "taken";
+      const finishing = Effect.succeed(
+        new Map<string, CrewTaskHeld>([[task.id, { hold: "works", take: 41 }]]),
+      );
+      const during = yield* receive({ ...task, take: 42 }, finishing);
+      const after = yield* receive({ ...task, take: 42 }, noCrews, undefined, true);
+      yield* world.settle;
+      expect([during.heard, after.heard, yield* starts]).toEqual([
+        "not-now",
+        "sent",
+        [
+          { taskId: task.id, conversationId: mate, take: 41 },
+          { taskId: task.id, conversationId: mate, take: 42 },
+        ],
       ]);
     }),
 );
@@ -641,29 +731,10 @@ it.effect(
       const said: Array<TakenStanding["kind"]> = [];
       const base = yield* ServerConfig.ServerConfig;
       for (const { status, body } of answers) {
-        const { stillTaken } = yield* makeTakenTasks.pipe(
-          Effect.provideService(ZeropsMateKey, snapshotOnlyReader("key")),
-          Effect.provideService(
-            ServerConfig.ServerConfig,
-            ServerConfig.make({
-              ...base,
-              zerops: resolveZeropsEnvironment({
-                projectId: "this-mate",
-                hqOrigin: "https://hq.test",
-                apiHost: undefined,
-              }),
-            }),
-          ),
-          Effect.provideService(
-            HttpClient.HttpClient,
-            HttpClient.make((request) => {
-              asked.push(`${request.method} ${request.url} ${request.headers.authorization}`);
-              return Effect.succeed(
-                HttpClientResponse.fromWeb(request, new Response(JSON.stringify(body), { status })),
-              );
-            }),
-          ),
-        );
+        const { stillTaken } = yield* tasksAtHq((request) => {
+          asked.push(`${request.method} ${request.url} ${request.headers.authorization}`);
+          return new Response(JSON.stringify(body), { status });
+        });
         said.push((yield* stillTaken(task.id)).kind);
       }
       expect({ said, asked: new Set(asked) }).toEqual({
@@ -673,6 +744,33 @@ it.effect(
     }).pipe(
       Effect.provide(
         ServerConfig.layerTest("/tmp", { prefix: "still-taken-" }).pipe(
+          Layer.provide(NodeServices.layer),
+        ),
+      ),
+    ),
+);
+
+// witness: apps/server/src/zerops/ZeropsTakenTasks.ts | ...takeNamed(input.take), →
+it.effect(
+  "RH-TAKEWIRE: A start and a crew's word reach HQ with the take number they were given, and without the field where there is none; breaks: HQ judges each word as an unnumbered one",
+  () =>
+    Effect.gen(function* () {
+      const told: Array<unknown> = [];
+      const hq = yield* tasksAtHq((request) => {
+        if (request.body._tag === "Uint8Array")
+          told.push(JSON.parse(new TextDecoder().decode(request.body.body)));
+        return new Response(null, { status: 204 });
+      });
+      const start = { conversationId: "chat" };
+      const word = { seq: 3, state: "working", done: 0, total: 1 } as const;
+      yield* hq.started({ taskId: "t", ...start, take: 41 });
+      yield* hq.started({ taskId: "t", ...start });
+      yield* hq.progress({ taskId: "t", ...word, take: 41 });
+      yield* hq.progress({ taskId: "t", ...word });
+      expect(told).toEqual([{ ...start, take: 41 }, start, { ...word, take: 41 }, word]);
+    }).pipe(
+      Effect.provide(
+        ServerConfig.layerTest("/tmp", { prefix: "take-wire-" }).pipe(
           Layer.provide(NodeServices.layer),
         ),
       ),

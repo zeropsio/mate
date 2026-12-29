@@ -527,6 +527,20 @@ it("ED-BRIEFAGAIN: After one or two refusals, Try again tells HQ the start once 
   });
 });
 
+// witness: apps/server/src/engine/domain/takeTable.ts | number ?? (goesOn ? take.number : undefined) → undefined
+it("ED-TAKENUMBER: Try again tells HQ the start with the number its task's brief came with, and a brief without one names none; breaks: HQ cannot tell which take of the task began", () => {
+  const chat = ConversationId.make("chat");
+  const toldOf = (brief: Command) =>
+    starts(
+      play(chat, [brief, loginRefused(chat, 1), tryAgain(chat, 1), ...begun(chat, 2)]).effects,
+    );
+  const start = { taskId: "task-7", conversationId: "chat" };
+  expect([
+    toldOf({ ...take("task-7"), takenFromHq: true, take: 41 }),
+    toldOf({ ...take("task-7"), takenFromHq: true }),
+  ]).toEqual([[{ ...start, take: 41 }], [start]]);
+});
+
 // witness: apps/server/src/engine/domain/decide.taskChange.ts | take.briefSeq <= run.sinceSeq → true
 it("ED-BRIEFPUTBACK: After Put back, Try again names no task, binds no task to the lease and reports no start, even if a fresh take arrives while it waits", () => {
   const chat = ConversationId.make("chat");

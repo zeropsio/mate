@@ -39,7 +39,11 @@ export const makeTaskProgress = Effect.map(
           const { kind: _kind, startedIn, ...word } = payloadOf<TaskProgressPayload>(row);
           if (startedIn !== undefined) {
             const start = yield* Effect.interruptible(
-              port.value.started({ taskId: word.taskId, conversationId: startedIn }),
+              port.value.started({
+                taskId: word.taskId,
+                conversationId: startedIn,
+                ...(word.take === undefined ? {} : { take: word.take }),
+              }),
             );
             if (start.outcome === "unreachable") {
               return { _tag: "Retry", reason: `HQ did not answer: ${start.why}` } as const;

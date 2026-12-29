@@ -326,6 +326,8 @@ export type Command =
       readonly from?: ItemFrom;
       /** HQ confirmed a take on this Mate, so it can also open a new take after a release. */
       readonly takenFromHq?: true;
+      /** The take number that take's brief came with. */
+      readonly take?: number;
       /**
        * The run that broke off which the person's press goes on with (Try again, Continue after
        * a restart): the message's run joins it, or the press is refused (`continuable`).

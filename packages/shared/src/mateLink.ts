@@ -76,6 +76,7 @@ import {
   OrchestrationLatestTurn,
   OrchestrationSessionStatus,
   ProviderInteractionMode,
+  TakeNumber,
   ThreadId,
   ThreadMessagePreviewRole,
   TrimmedNonEmptyString,
@@ -818,6 +819,8 @@ const TaskDown = Schema.Struct({
 const TakenTaskDown = Schema.Struct({
   type: Schema.Literal("task"),
   taken: Schema.Literal(true),
+  /** Absent from an HQ that does not number takes. */
+  take: Schema.optionalKey(TakeNumber),
   task: MateTaskBrief,
   /**
    * The crew the take names (`HqTakeTaskRequest.crew`), which the Mate starts on the task itself

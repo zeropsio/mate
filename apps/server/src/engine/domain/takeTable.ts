@@ -41,6 +41,8 @@ export interface Take {
   readonly state: TakeState;
   /** Try again carries the task id but only the original brief has the title. */
   readonly title: string | null;
+  /** HQ's number of this take, which each start told of it carries; absent where its brief had none. */
+  readonly number?: number;
 }
 
 /** The take whose chapter the conversation stands in: at most one, since `sent` steps back every other. */
@@ -56,9 +58,11 @@ export const takeBriefed = (
   taskId: string,
   briefSeq: number,
   title: string | null | undefined,
+  number?: number,
 ): ReadonlyArray<Take> => {
   const take = takes.find((each) => each.taskId === taskId);
   const goesOn = take !== undefined && take.state !== "released";
+  const numbered = number ?? (goesOn ? take.number : undefined);
   return [
     ...takes.filter((each) => each.taskId !== taskId),
     {
@@ -66,6 +70,7 @@ export const takeBriefed = (
       briefSeq: goesOn ? take.briefSeq : briefSeq,
       state: TAKE_MOVES.briefed[take?.state ?? "none"],
       title: title ?? (goesOn ? take.title : null),
+      ...(numbered === undefined ? {} : { number: numbered }),
     },
   ];
 };

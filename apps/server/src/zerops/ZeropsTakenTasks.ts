@@ -18,10 +18,9 @@ import {
   zeropsSubjectOf,
   type ChatImageAttachment,
   type ConversationAgent,
-  type CrewTaskHold,
-  type MateTaskBrief,
   type RunId,
   type ServerSettingsError,
+  type TakenTaskBrief,
   type ZeropsUserId,
 } from "@t3tools/contracts";
 import type { HqTaskProgressRequest, HqTaskStartedRequest } from "@t3tools/shared/hqIntake";
@@ -45,6 +44,7 @@ import {
   type TakenStanding,
   type TakenTaskAnswer,
 } from "../engine/ports.ts";
+import type { CrewTaskHeld } from "./crew/CrewEngine.ts";
 import { engineShellOf } from "./engineOverview.ts";
 import { taskBriefPictures, type TaskBriefPictures } from "./taskBriefPictures.ts";
 import { ZeropsMateKey } from "./ZeropsMateKey.ts";
@@ -70,7 +70,7 @@ const decodeRefusal = Schema.decodeUnknownOption(Schema.Struct({ code: Schema.St
 
 /** What a Take onto a crew is given to the Mate's crews with: the task, the crew its frame named, where its run stands, for whom. */
 export interface TakenCrewGiveInput {
-  readonly task: MateTaskBrief;
+  readonly task: TakenTaskBrief;
   /** The taken frame's `crew`, as HQ handed it. */
   readonly crew: unknown;
   /** The Mate's main conversation, where the crew's card stands. */
@@ -90,6 +90,9 @@ export type TakenCrewGive = (input: TakenCrewGiveInput) => Effect.Effect<boolean
 export type TakenHeard =
   | { readonly heard: "held" | "crew" | "sent" | "over" }
   | { readonly heard: "not-now"; readonly why: string };
+
+/** A word's `take`, left out where the brief had none. */
+const takeNamed = (take: number | undefined) => (take === undefined ? {} : { take });
 
 const notNow = (why: string): TakenHeard => ({ heard: "not-now", why });
 
@@ -211,9 +214,11 @@ export const make = Effect.gen(function* () {
     started: (input: {
       readonly taskId: string;
       readonly conversationId: string;
+      readonly take?: number;
     }): Effect.Effect<TakenTaskAnswer> =>
       tell(input.taskId, "started", {
         conversationId: input.conversationId,
+        ...takeNamed(input.take),
       } satisfies HqTaskStartedRequest),
     progress: ({ taskId, ...word }: { readonly taskId: string } & HqTaskProgressRequest) =>
       tell(taskId, "progress", word satisfies HqTaskProgressRequest),
@@ -280,8 +285,8 @@ export const makeTakenTaskDelivery = Effect.fnUntraced(function* (
   const pictures = yield* MessagePictures;
   const crypto = yield* SecureRandom.SecureRandom;
   const receive = (
-    task: MateTaskBrief,
-    crewsHold: Effect.Effect<ReadonlyMap<string, CrewTaskHold>>,
+    task: TakenTaskBrief,
+    crewsHold: Effect.Effect<ReadonlyMap<string, CrewTaskHeld>>,
     crewTake?: (main: string, startedBy: ZeropsUserId) => Effect.Effect<boolean>,
     again = false,
   ): Effect.Effect<TakenHeard> =>
@@ -289,7 +294,11 @@ export const makeTakenTaskDelivery = Effect.fnUntraced(function* (
       const held = yield* engine.taskTake(task.id);
       if (held !== undefined) {
         if (held.started && hq !== undefined) {
-          yield* hq.started({ taskId: task.id, conversationId: held.conversationId });
+          yield* hq.started({
+            taskId: task.id,
+            conversationId: held.conversationId,
+            ...takeNamed(held.take),
+          });
         }
         return { heard: "held" } as const;
       }
@@ -312,8 +321,15 @@ export const makeTakenTaskDelivery = Effect.fnUntraced(function* (
       ).primary?.view;
       const crewHold = (yield* crewsHold).get(task.id);
       if (crewHold !== undefined) {
-        if (crewHold === "works" && main !== undefined && hq !== undefined) {
-          yield* hq.started({ taskId: task.id, conversationId: main.conversationId });
+        if (crewHold.hold === "works" && main !== undefined && hq !== undefined) {
+          const told = yield* hq.started({
+            taskId: task.id,
+            conversationId: main.conversationId,
+            ...takeNamed(crewHold.take),
+          });
+          // The run is an earlier take's, still finishing: this take's brief waits for its end.
+          if (told.outcome === "refused" && told.code === "not_taken_here")
+            return notNow("a crew's run for an earlier take still holds it");
         }
         return { heard: "crew" } as const;
       }
@@ -348,6 +364,7 @@ export const makeTakenTaskDelivery = Effect.fnUntraced(function* (
               attachments: claimed.attachments,
               from: { kind: "task", taskId: task.id, source: task.source, ask: claimed.body },
               takenFromHq: true,
+              ...takeNamed(task.take),
             },
             commandId,
             { kind: "person", subject: zeropsSubjectOf(person) },

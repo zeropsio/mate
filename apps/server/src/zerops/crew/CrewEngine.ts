@@ -38,6 +38,12 @@ import type { TurnPrincipal } from "../ZeropsTurnAdmission.ts";
 import { CREW_OFF_SNAPSHOT } from "./crewSnapshot.ts";
 import type { CrewTakenGive } from "./engine/crewTakenGive.ts";
 
+/** How one of the Mate's crews holds a Board task, and the take number its run was begun with. */
+export interface CrewTaskHeld {
+  readonly hold: CrewTaskHold;
+  readonly take?: number;
+}
+
 export interface CrewEngineService {
   readonly booted: Effect.Effect<void>;
   readonly drain: Effect.Effect<void>;
@@ -54,7 +60,7 @@ export interface CrewEngineService {
     readonly changes: Stream.Stream<"refresh" | "writers">;
   };
   /** The Board tasks the Mate's crews hold now and how (`heldBoardTasks`), read from their records. */
-  readonly heldTasks?: Effect.Effect<ReadonlyMap<string, CrewTaskHold>>;
+  readonly heldTasks?: Effect.Effect<ReadonlyMap<string, CrewTaskHeld>>;
   /**
    * HQ stopped the Board task or put it back: each of the Mate's crews that holds it lets go
    * (`boardTaskStopped`). Whether every crew recorded it.

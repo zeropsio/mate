@@ -202,6 +202,14 @@ export const MateTaskBrief = Schema.Struct({
 });
 export type MateTaskBrief = typeof MateTaskBrief.Type;
 
+/** HQ's number of one take of a task: the Mate returns it as it came in each start and progress of that take. */
+export const TakeNumber = Schema.Int.check(Schema.isGreaterThan(0));
+
+/** A taken task's brief with its take number, absent where HQ sent none. */
+export interface TakenTaskBrief extends MateTaskBrief {
+  readonly take?: number;
+}
+
 /** An automated assignment as HQ hands it to a Mate. */
 export const MateTask = Schema.Struct({
   ...MateTaskBrief.fields,

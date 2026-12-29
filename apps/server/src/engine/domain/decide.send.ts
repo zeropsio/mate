@@ -86,7 +86,13 @@ export const send = (
   });
   if (continues !== undefined) sayAgain(b, b.run(run));
   if (taskId !== undefined) {
-    b.emit({ _tag: "TaskTakeHeld", taskId, runId: run, fromHq: command.takenFromHq === true });
+    b.emit({
+      _tag: "TaskTakeHeld",
+      taskId,
+      runId: run,
+      fromHq: command.takenFromHq === true,
+      ...(command.take === undefined ? {} : { take: command.take }),
+    });
   }
   b.emit({
     _tag: "ItemOpened",
