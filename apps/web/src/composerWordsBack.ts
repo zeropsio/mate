@@ -218,7 +218,7 @@ const MARKS_KEPT = 40;
  * A mark per message of a conversation (`environmentId:threadId`), kept with the account: it
  * outlives the view that made it and a reload. Of two tabs that hold one, the first takes it.
  */
-function messageMarks(storageKey: string): (conversationKey: string) => MessageMarks {
+export function messageMarks(storageKey: string): (conversationKey: string) => MessageMarks {
   const stored = storedValue(storageKey, ForwardCompatibleRecord(Schema.Array(Schema.String)), {});
   // Whether the browser kept the mark too: one it had no room for is this tab's alone.
   const held = new Map<string, Map<string, boolean>>();
@@ -293,24 +293,34 @@ export function putWordsBack(input: {
       drafts.aimComposer(target, { ...input.aim, appId: input.aim.appId });
     else drafts.clearComposerAim(target);
   }
-  if (attachments.length > 0)
-    useWordsBackReadStore.setState((state) => ({
-      reads: [
-        ...state.reads,
-        ...attachments.map((attachment) => ({
-          ...attachment,
-          id: randomUUID(),
-          target,
-          targetKey,
-          environmentId: input.environmentId,
-        })),
-      ],
-    }));
+  readAttachmentsBack(target, input.environmentId, attachments);
   return prompt;
 }
 
+/** Starts reading `attachments` again, each for its label in `target`'s draft. */
+export function readAttachmentsBack(
+  target: ComposerThreadTarget,
+  environmentId: EnvironmentId,
+  attachments: ReadonlyArray<AttachmentBack>,
+): void {
+  if (attachments.length === 0) return;
+  const targetKey = composerTargetKey(target);
+  useWordsBackReadStore.setState((state) => ({
+    reads: [
+      ...state.reads,
+      ...attachments.map((attachment) => ({
+        ...attachment,
+        id: randomUUID(),
+        target,
+        targetKey,
+        environmentId,
+      })),
+    ],
+  }));
+}
+
 /** Words with each picture and file as one mark, whether its bytes came back yet or not. */
-const attachmentsMarked = (words: string): string =>
+export const attachmentsMarked = (words: string): string =>
   words
     .split("\n")
     .map((line) =>

@@ -111,6 +111,7 @@ import { isElectron } from "../env";
 import { useDiffPanelStore } from "../diffPanelStore";
 import { collapseExpandedComposerCursor } from "../composer-logic";
 import { putWordsBack, sentIn, takenBackIn, takeWordsOut } from "../composerWordsBack";
+import { keepWordsUntilStored, letWordsGo, resumeWordsInBox } from "../composerWordsKept";
 import { checkingSendWords, checksSend, useSavedSendRecovery } from "./chat/savedSendRecovery";
 import {
   createMessageAttachmentPreviewProjector,
@@ -365,6 +366,7 @@ import {
   engineCompacting,
   engineSendWaiting,
   engineWordsBack,
+  type EngineWordsBack,
   matesWaitingForSignIn,
   mateRow,
   mateSigners,
@@ -2249,13 +2251,29 @@ function ConversationView(props: ChatViewProps) {
     wordsBackSeen.current = { conversationKey, wordsBack };
     if (conversationKey === null || before.conversationKey !== conversationKey) return;
     const taken = takenUpSince(before.wordsBack, wordsBack);
-    if (taken.length === 0 || !takeWordsOut(composerDraftTarget, taken)) return;
+    if (taken.length === 0) return;
+    letWordsGo(conversationKey, taken);
+    if (!takeWordsOut(composerDraftTarget, taken)) return;
     for (const { messageId, sentId } of taken) sentIn(conversationKey).add(sentId ?? messageId);
     composerRef.current?.resetCursorState({ cursor: 0, prompt: "", detectTrigger: false });
   }, [composerDraftTarget, composerRef, conversationKey, wordsBack]);
   // Before paint: the bubble that leaves and the words that arrive in the composer are one frame.
   useLayoutEffect(() => {
     if (activeThreadRef === null || conversationKey === null) return;
+    const take = ({ runId, itemId }: EngineWordsBack) => {
+      if (keepsWordsBack && runId !== undefined && itemId !== undefined)
+        void withdrawMessage({
+          environmentId: activeThreadRef.environmentId,
+          input: { threadId: activeThreadRef.threadId, runId, itemId },
+        });
+    };
+    resumeWordsInBox({
+      target: composerDraftTarget,
+      environmentId: activeThreadRef.environmentId,
+      conversationKey,
+      back: wordsBack,
+      take,
+    });
     const composerHeld =
       composerHasPrompt || composerHasNonPromptContent || promptRef.current.length > 0;
     const here = wordsBackHere({
@@ -2279,14 +2297,16 @@ function ConversationView(props: ChatViewProps) {
       prompt,
       detectTrigger: true,
     });
-    // This composer has them now, so no other takes them. Nothing shows whether the Mate heard it.
-    if (keepsWordsBack)
-      for (const { runId, itemId } of here.items)
-        if (runId !== undefined && itemId !== undefined)
-          void withdrawMessage({
-            environmentId: activeThreadRef.environmentId,
-            input: { threadId: activeThreadRef.threadId, runId, itemId },
-          });
+    // This composer has them once storage does, and then no other takes them. Nothing shows
+    // whether the Mate heard it.
+    keepWordsUntilStored(
+      here.items.map((back) => ({
+        target: composerDraftTarget,
+        conversationKey,
+        messageId: back.messageId,
+        take: () => take(back),
+      })),
+    );
     // Send again: the composer sends them as its own (it waits while their pictures are read);
     // with other words already there it leaves them all for the person to send.
     const again = here.items.filter((item) => sendAgainRef.current.delete(item.messageId));

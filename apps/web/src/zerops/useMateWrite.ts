@@ -130,12 +130,16 @@ export function useMateWrite(
     };
   };
 
-  /** Sends words as the person's next message; `onDone` once the Mate took them. */
+  /**
+   * Sends words as the person's next message; `onDone` once the Mate took them, `onGoing` with the
+   * id they go under, before they do.
+   */
   const send = (
     text: string,
     onDone?: () => void,
     which = "send",
     onFailed?: (words: string) => void,
+    onGoing?: (commandId: string) => void,
   ) => {
     if (environmentId === null || threadId === null || detail === undefined || shell === undefined)
       return false;
@@ -143,8 +147,9 @@ export function useMateWrite(
     return act.press(
       which,
       JSON.stringify(["send", text]),
-      (commandId) =>
-        startTurn({
+      (commandId) => {
+        onGoing?.(commandId);
+        return startTurn({
           environmentId,
           input: {
             threadId,
@@ -162,7 +167,8 @@ export function useMateWrite(
             told();
           }
           return result;
-        }),
+        });
+      },
       onDone,
       onFailed,
     );
@@ -174,13 +180,15 @@ export function useMateWrite(
     answers: Readonly<Record<string, string | string[]>>,
     onDone?: () => void,
     which = "answer",
+    onGoing?: (commandId: string) => void,
   ) => {
     if (environmentId === null || threadId === null) return false;
     return act.press(
       which,
       JSON.stringify(["answer", requestId, answers]),
-      (commandId) =>
-        respondToUserInput({
+      (commandId) => {
+        onGoing?.(commandId);
+        return respondToUserInput({
           environmentId,
           input: {
             threadId,
@@ -188,7 +196,8 @@ export function useMateWrite(
             answers,
             commandId: CommandId.make(commandId),
           },
-        }),
+        });
+      },
       onDone,
     );
   };
@@ -200,7 +209,8 @@ export function useMateWrite(
     text: string,
     onDone?: () => void,
     which = "answer",
-  ) => answerAll(requestId, { [questionId]: text }, onDone, which);
+    onGoing?: (commandId: string) => void,
+  ) => answerAll(requestId, { [questionId]: text }, onDone, which, onGoing);
 
   /** Decides what it asks to be allowed, as the conversation's approval does. */
   const decide = (

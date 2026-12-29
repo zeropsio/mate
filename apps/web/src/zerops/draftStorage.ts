@@ -211,6 +211,11 @@ const HeldWords = Schema.Struct({
   at: Schema.Number,
   /** On its way to the Mate; `lost` once a reload took the page that waited for its answer. */
   sending: Schema.Literals(["no", "yes", "lost"]),
+  /**
+   * The id they went under, kept before they went: what became of them is asked by it. Absent
+   * until then, and in a record from before 2026-12-30: those may be there, nobody can tell.
+   */
+  commandId: Schema.optionalKey(Schema.String),
   /** Why the Mate refused them, as the jump box said it. */
   refused: Schema.optionalKey(Schema.String),
 });
@@ -218,7 +223,7 @@ export type HeldWords = typeof HeldWords.Type;
 export type HeldWordsByProject = Readonly<Record<string, HeldWords>>;
 
 const HELD_WORDS_KEY = "mate:held-words:";
-const HeldWordsOfPage = Schema.Record(Schema.String, HeldWords);
+export const HeldWordsOfPage = Schema.Record(Schema.String, HeldWords);
 
 /** The words one page holds, under its own key: they outlive its tab, and no page writes another's. */
 export const storedHeldWords = {

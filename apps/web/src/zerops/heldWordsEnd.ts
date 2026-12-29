@@ -25,6 +25,7 @@ const WHY = {
   "read-only": "Only the person who signed it in writes to it.",
   late: "Its conversation could not be read.",
   first: "A first message is sent from its conversation.",
+  refused: "It did not take them.",
 } as const;
 
 interface EndAt {
@@ -78,7 +79,8 @@ export function endHeldWords(
     case "failed":
     case "unsure":
       if (held.sending === "yes" && boxSaysFailed(held, threadRef, failure)) return;
-      if (step === "failed") kept(`Not sent to ${held.name}`, failure ?? held.refused ?? WHY.late);
+      if (step === "failed")
+        kept(`Not sent to ${held.name}`, failure ?? held.refused ?? WHY.refused);
       else kept(`${held.name} may have your words`, "Its answer was lost.");
       return;
     case "choice":

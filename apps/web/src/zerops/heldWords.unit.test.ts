@@ -1,3 +1,4 @@
+import * as Schema from "effect/Schema";
 import { expect, it } from "vite-plus/test";
 
 import {
@@ -12,10 +13,10 @@ import {
   heldWordsStep,
   holdMateWords,
   mateUnlisted,
-  messageWith,
+  refuseHeldWords,
   useHeldWords,
 } from "./heldWords.ts";
-import type { HeldWords } from "./draftStorage.ts";
+import { HeldWordsOfPage, type HeldWords } from "./draftStorage.ts";
 
 const words = (name: string, text: string) => ({
   projectId: `p-${name}`,
@@ -25,14 +26,13 @@ const words = (name: string, text: string) => ({
 });
 const held: HeldWords = { ...words("Una", "For Una"), at: 1_000, sending: "no" };
 const quiet = { pressed: false, busy: false, failure: null, line: null };
-const read = {
+const read: Parameters<typeof heldWordsStep>[0] = {
   held,
   nowMs: 2_000,
   placed: true,
   gone: false,
   read: true,
-  live: true,
-  has: false,
+  ended: "unsaid",
   act: quiet,
   readOnly: false,
   started: true,
@@ -50,7 +50,7 @@ it("CDS-HELDWORDS-MATE: words sent from the jump box stay their own Mate's while
   ]);
 
   const una = byProject["p-Una"]!;
-  heldWordsGoing(byProject["p-Vera"]!);
+  heldWordsGoing(byProject["p-Vera"]!, "command-vera");
   const kept = heldWordsAfterReload(useHeldWords.getState().byProject);
   expect(kept["p-Una"]).toEqual(una);
   // What was on its way lost its answer with the page: never sent twice.
@@ -95,9 +95,10 @@ it("CDS-HELDWORDS-STEP: held words go once their Mate's conversation is read, ne
     [{ held: going, act: { ...quiet, pressed: true, failure: "Not sent." } }, "failed"],
     [{ held: going, act: { ...quiet, pressed: true, line: "May have it." } }, "unsure"],
     [{ held: going }, "unsure"],
-    [{ held: lost, live: false }, "wait"],
-    [{ held: lost, live: false, nowMs: 61_001 }, "unsure"],
-    [{ held: lost, nowMs: 61_001, has: true }, "sent"],
+    [{ held: lost, ended: "asking" }, "wait"],
+    [{ held: lost, ended: "asking", nowMs: 61_001 }, "wait"],
+    [{ held: lost, nowMs: 61_001 }, "unsure"],
+    [{ held: lost, nowMs: 61_001, ended: "taken" }, "sent"],
   ] as const;
   for (const [change, does] of cases) {
     expect({ change, does: heldWordsStep({ ...read, ...change }) }).toEqual({ change, does });
@@ -144,17 +145,29 @@ it("CDS-HELDWORDS-GONE: a Mate is gone once its organization's list, read whole 
   expect(mateUnlisted(una(), { ...list, orgId: null, organizations: [] })).toBe(false);
 });
 
-// witness: apps/web/src/zerops/heldWords.ts | && Date.parse(createdAt) >= held.at →
-it("CDS-HELDWORDS-HAS: a conversation has a closed tab's words once it says them since their press; breaks: a message the Mate took stands in its composer too and goes twice", () => {
-  const said = {
-    id: "m1",
-    role: "user",
-    text: held.text,
-    createdAt: new Date(held.at + 5).toISOString(),
-  };
-  expect(messageWith(held, [said])).toBe("m1");
-  expect(messageWith(held, [{ ...said, createdAt: new Date(0).toISOString() }])).toBeUndefined();
-  expect(messageWith(held, [{ ...said, role: "assistant" }])).toBeUndefined();
+// witness: apps/web/src/zerops/heldWords.ts |   void put(held.projectId, { ...held, sending: "yes", commandId }); →   void put(held.projectId, { ...held, sending: "yes" });
+it("CDS-HELDWORDS-ID: words a closed tab was sending end by what their Mate says of the id they went under, kept before they went; ones without an id may be there, and edited ones are not the ones that went; breaks: a colleague writes the same words to the Mate and the person's own, never sent, are dropped as sent", () => {
+  holdMateWords(words("Una", "For Una"));
+  const pressed = useHeldWords.getState().byProject["p-Una"]!;
+  const lostNow = () =>
+    heldWordsAfterReload(
+      Schema.decodeUnknownSync(HeldWordsOfPage)(
+        JSON.parse(JSON.stringify(useHeldWords.getState().byProject)),
+      ),
+    )["p-Una"]!;
+  heldWordsGoing(pressed, "command-1");
+  const lost = lostNow();
+  expect(lost.commandId).toBe("command-1");
+  expect(
+    (["asking", "taken", "refused", "unsaid"] as const).map((ended) =>
+      heldWordsStep({ ...read, held: lost, ended }),
+    ),
+  ).toEqual(["wait", "sent", "failed", "unsure"]);
+  const going = useHeldWords.getState().byProject["p-Una"]!;
+  refuseHeldWords(going, { text: "For Una, today" });
+  expect(lostNow().commandId).toBeUndefined();
+  refuseHeldWords(going, { refused: "Not now." });
+  expect(lostNow().commandId).toBe("command-1");
 });
 
 // witness: apps/web/src/zerops/heldWords.ts | if (locks === undefined) take(); → if (locks !== undefined) take();

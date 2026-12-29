@@ -56,11 +56,13 @@ function put(projectId: string, held: HeldWords | null): boolean {
   return page === null || storedHeldWords.write(page.id, byProject);
 }
 
-export const holdMateWords = (held: Omit<HeldWords, "at" | "sending" | "refused">): void =>
-  void put(held.projectId, { ...held, at: Date.now(), sending: "no" });
+export const holdMateWords = (
+  held: Omit<HeldWords, "at" | "sending" | "refused" | "commandId">,
+): void => void put(held.projectId, { ...held, at: Date.now(), sending: "no" });
 
-export const heldWordsGoing = (held: HeldWords): void =>
-  void put(held.projectId, { ...held, sending: "yes" });
+/** They go under `commandId`: said before they do, so a page that goes meanwhile leaves it. */
+export const heldWordsGoing = (held: HeldWords, commandId: string): void =>
+  void put(held.projectId, { ...held, sending: "yes", commandId });
 
 /** Words whose send this page saw fail. Kept nowhere: the page after it reads `refused`, or a lost answer. */
 const refusals = new WeakSet<HeldWords>();
@@ -71,7 +73,10 @@ export function refuseHeldWords(
   held: HeldWords,
   now: Partial<Pick<HeldWords, "text" | "threadId" | "at" | "sending" | "refused">> = {},
 ): void {
-  const kept = { ...held, ...now };
+  const { commandId, ...words } = { ...held, ...now };
+  // Edited since, or turned to another conversation, they are not the words that went under it.
+  const went = words.text === held.text && words.threadId === held.threadId;
+  const kept = commandId !== undefined && went ? { ...words, commandId } : words;
   refusals.add(kept);
   put(held.projectId, kept);
 }
@@ -182,7 +187,7 @@ const HELD_WORDS_WAIT_MS = 60_000;
  * - `first` — nobody wrote to it yet: a first message is its conversation's to send;
  * - `choice`, `read-only`, `late` — they do not go, and why;
  * - `failed`, `unsure` — they were sent, and were refused or lost their answer;
- * - `sent` — their answer was lost with their page, and the conversation has them;
+ * - `sent` — their answer was lost with their page, and the Mate says it took them;
  * - `gone` — their Mate is no longer among the person's.
  */
 export type HeldWordsStep =
@@ -229,21 +234,6 @@ export function mateUnlisted(
   return its.length > 0 && its.every((id) => without.has(id));
 }
 
-/** The message of a conversation that says these words since their press. */
-export const messageWith = (
-  held: HeldWords,
-  messages: ReadonlyArray<{
-    readonly id: string;
-    readonly role: string;
-    readonly text: string;
-    readonly createdAt: string;
-  }>,
-): string | undefined =>
-  messages.find(
-    ({ role, text, createdAt }) =>
-      role === "user" && text === held.text && Date.parse(createdAt) >= held.at,
-  )?.id;
-
 export function heldWordsStep(input: {
   readonly held: HeldWords;
   readonly nowMs: number;
@@ -254,10 +244,11 @@ export function heldWordsStep(input: {
   readonly gone: boolean;
   /** Its conversation is read. */
   readonly read: boolean;
-  /** What is read is the Mate's own word now, not a copy kept from before. */
-  readonly live: boolean;
-  /** The conversation has the words already (`messageWith`). */
-  readonly has: boolean;
+  /**
+   * What the Mate says became of the words it was sent before this page (`HeldWords.commandId`);
+   * `unsaid` where they carry no id or it did not answer in time.
+   */
+  readonly ended: "asking" | "taken" | "refused" | "unsaid";
   /** The write to its conversation, as its act says it (`ActView`), and whether one is held. */
   readonly act: {
     readonly pressed: boolean;
@@ -274,9 +265,9 @@ export function heldWordsStep(input: {
   if (!input.placed) return "wait";
   const late = input.nowMs - held.at > HELD_WORDS_WAIT_MS;
   if (held.sending === "lost") {
-    if (input.has) return "sent";
-    if (!input.live && !late) return "wait";
-    return held.refused === undefined ? "unsure" : "failed";
+    if (input.ended === "asking") return "wait";
+    if (input.ended === "taken") return "sent";
+    return input.ended === "refused" || held.refused !== undefined ? "failed" : "unsure";
   }
   if (held.sending === "yes") {
     // Taken, its act says nothing more and its end drops the words; a lost answer says its line.

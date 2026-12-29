@@ -70,7 +70,7 @@ function ends(box: string, step: (typeof STEPS)[number]): string {
   reset();
   const at = pressed();
   const going = step === "failed" || step === "unsure" || step === "sent";
-  if (going) heldWordsGoing(at.held);
+  if (going) heldWordsGoing(at.held, "command-1");
   BOXES[box]!(at);
   endHeldWords(going ? useHeldWords.getState().byProject["p-ada"]! : at.held, step, {
     threadRef,
@@ -130,7 +130,7 @@ it("CDS-HELDWORDS-END: Words sent from the jump box end with their Mate, wait in
 /** Ada's words sent, and their send's end; `text` as the box has them. */
 function send(step: "failed" | "sent", text = TEXT): void {
   holdMateWords({ projectId: "p-ada", name: "Ada", threadId: "talk-ada", text });
-  heldWordsGoing(useHeldWords.getState().byProject["p-ada"]!);
+  heldWordsGoing(useHeldWords.getState().byProject["p-ada"]!, "command-1");
   const held = useHeldWords.getState().byProject["p-ada"]!;
   endHeldWords(held, step, { threadRef, failure: "Not sent.", open: () => {} });
 }
@@ -176,7 +176,7 @@ it("CDS-BOXWORDS-FAILED: Words whose send failed under the box's field are held 
     send("sent");
     write("The first");
     holdMateWords({ projectId: "p-ada", name: "Ada", threadId: "talk-ada", text: "The first" });
-    heldWordsGoing(useHeldWords.getState().byProject["p-ada"]!);
+    heldWordsGoing(useHeldWords.getState().byProject["p-ada"]!, "command-1");
     const first = useHeldWords.getState().byProject["p-ada"]!;
     write("The second");
     endHeldWords(first, "failed", { threadRef, failure: "Not sent.", open: () => {} });
@@ -426,7 +426,7 @@ it("CDS-HELDWORDS-REFUSED: Words a Mate refused are still not sent on the next p
   const heldNow = () => useHeldWords.getState().byProject["p-ada"]!;
   const afterReload = async (step: "failed" | "unsure", failure: string | null) => {
     pressed();
-    heldWordsGoing(heldNow());
+    heldWordsGoing(heldNow(), "command-1");
     endHeldWords(heldNow(), step, { threadRef, failure, open: () => {} });
     await closeAccountLifetime();
     openAccountLifetime("ann");
