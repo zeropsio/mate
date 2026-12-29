@@ -69,8 +69,9 @@ function SeatEnd({
 }
 
 /**
- * How far what runs has got, a thin line along the foot of the seat, only where its steps or its
- * usual time say so. Run out, it leaves.
+ * The thin line along the foot of the seat while it runs: how far it has got where its steps or its
+ * usual time say so (`label`), else its bare track, never a guessed share. It is what tells what
+ * runs from the quiet press beside it. Run out, it leaves.
  */
 function RunLine({
   at,
@@ -82,7 +83,8 @@ function RunLine({
   /** The steps it counts: the line is cut into as many. */
   readonly parts: number | undefined;
   readonly runs: boolean;
-  readonly label: string;
+  /** What it measures; none where nothing says how far. */
+  readonly label: string | undefined;
 }) {
   return (
     <span
@@ -91,7 +93,7 @@ function RunLine({
         !runs && "opacity-0 delay-260",
       )}
     >
-      <Meter label={runs ? label : undefined} parts={parts} size="xs" tone="primary" value={at} />
+      <Meter label={label} parts={parts} size="xs" tone="primary" value={at} />
     </span>
   );
 }
@@ -188,6 +190,9 @@ export function ChangeSeat({
   // Counted steps are the line's own parts: figures beside them would say them twice.
   const [parts, setParts] = useState(line?.parts);
   if (run !== undefined && line?.parts !== parts) setParts(line?.parts);
+  // A project's first check has nothing to say how far it is.
+  const [metered, setMetered] = useState(run?.meter === true);
+  if (run !== undefined && (run.meter === true) !== metered) setMetered(run.meter === true);
   const beside =
     run?.startedAt === undefined ? undefined : formatElapsed(now - Date.parse(run.startedAt));
 
@@ -221,7 +226,12 @@ export function ChangeSeat({
             }
             {...pointer}
           >
-            <RunLine at={at} label={said} parts={parts} runs={run?.meter === true} />
+            <RunLine
+              at={metered || (run === undefined && passed) ? at : 0}
+              label={run?.meter === true ? said : undefined}
+              parts={parts}
+              runs={run !== undefined}
+            />
             {turning === undefined ? null : <Spinner />}
             <span
               className={cn(

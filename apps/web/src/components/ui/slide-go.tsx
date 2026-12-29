@@ -21,7 +21,7 @@ export interface SlideGoRun {
   readonly words: string;
   /** At its end: how long it has run. */
   readonly beside?: string | undefined;
-  /** How far it is, 0 to 1: the thin line under its words; none while nothing says. */
+  /** How far it is, 0 to 1: the thin line under its words, its bare track while nothing says. */
   readonly at?: number | undefined;
   /** The steps the line counts: it is cut into as many. */
   readonly parts?: number | undefined;
@@ -32,9 +32,9 @@ export interface SlideGoRun {
 }
 
 /**
- * What it started, as tall and where the slide was until it ends: its words over a thin line, on no
- * ground, so it is read and never slid again. `slid`: the dark track it was slid on, its handle at
- * the globe, fades from under it.
+ * What it started, in the slide's own box until it ends: a faint ground with no edge in the dark
+ * track's place, its words in the middle and the thin line along its foot, so it is read and never
+ * slid again. `slid`: the dark track it was slid on, its handle at the globe, fades from over it.
  */
 function SlideRun({
   run: { words, beside, at, parts, action, steps },
@@ -73,16 +73,19 @@ function SlideRun({
           )}
         />
       )}
-      {at === undefined ? null : (
-        <span className="absolute inset-x-0 bottom-2.5">
-          <Meter label={words} parts={parts} size="xs" tone="primary" value={far} />
-        </span>
-      )}
+      <span className="absolute inset-x-0 bottom-0">
+        <Meter
+          label={at === undefined ? undefined : words}
+          parts={parts}
+          size="xs"
+          tone="primary"
+          value={far}
+        />
+      </span>
     </>
   );
   const room =
-    // The words and their line stand in the middle of it together.
-    "relative flex h-13 w-full min-w-0 items-center gap-2 pb-2.5 text-body text-foreground phone:text-prose";
+    "relative flex h-13 w-full min-w-0 items-center gap-2 overflow-hidden rounded-card bg-foreground/4 px-4 text-body text-foreground phone:text-prose";
   return steps === undefined ? (
     <div className={room} data-slot="slide-go">
       {says}
@@ -92,7 +95,7 @@ function SlideRun({
       aria-expanded={steps.open}
       className={cn(
         room,
-        "cursor-pointer rounded-control outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        "cursor-pointer outline-none transition-colors duration-150 hover:bg-foreground/6 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card",
       )}
       data-slot="slide-go"
       onClick={() => steps.onOpen(!steps.open)}

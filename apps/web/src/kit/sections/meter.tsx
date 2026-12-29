@@ -59,7 +59,7 @@ function MeterSpecimens() {
         </SpecimenGrid>
       </SpecimenBlock>
       <SpecimenBlock
-        note="Counted steps are the line's own parts. With no known length there is no line: never a guessed share."
+        note="Counted steps are the line's own parts. With no known length the bare track stands: never a guessed share."
         title="An operation"
       >
         <SpecimenGrid size="md">

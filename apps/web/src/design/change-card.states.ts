@@ -63,7 +63,10 @@ export default {
     },
     { id: "checking", label: "Accepted: its check runs in the card, part by part" },
     { id: "checking-one", label: "Accepted, one part: its bar paced by the usual time" },
-    { id: "checking-merges", label: "Accept and merge: its build runs, then it merges; no Ask" },
+    {
+      id: "checking-merges",
+      label: "Accept and merge: its build runs, then it merges; its Ask held",
+    },
     { id: "rechecking", label: "Checked again: other work reached main, timed from the recheck" },
     { id: "checking-first", label: "Accepted, a first check: no usual time, no bar" },
     {

@@ -898,7 +898,7 @@ it("WSA-MERGEFOLLOWS: While the build an Accept and merge started runs, its card
 });
 
 // witness: packages/client-runtime/src/zerops/work/changeCard.ts |     : "held"; →     : undefined;
-it("WSA-ASKHELD: The ask to change it keeps its place beside the press from the request to the merge, held while its Mate makes it or changes it, pressable on a ready Draft, while its check runs and once it passed, and gone beside the press that asks for its fix and once merged; breaks: the ask comes and goes from step to step, and the press beside it changes its size under a finger", () => {
+it("WSA-ASKHELD: The ask to change it keeps its place beside the press from the request to the merge, held while its Mate makes it or changes it and from its author's press on while it checks to merge by itself, never for another, pressable on a ready Draft, while its check runs and once it passed, and gone beside the press that asks for its fix and once merged; breaks: the ask comes and goes from step to step, and the press beside it changes its size under a finger", () => {
   const work = { process: "work", mate: lark, owner: dana } as const;
   const ready = {
     ...draft,
@@ -915,18 +915,21 @@ it("WSA-ASKHELD: The ask to change it keeps its place beside the press from the 
     mayMerge: true,
     maySendBack: true,
   };
+  const checking = {
+    ...work,
+    step: hq("checked", "checking", { tone: "busy" }),
+    at: "checking",
+    accepted: { by: dana, at: "2026-12-06T16:31:00Z" },
+    check: [{ name: "app", state: "running" }],
+  } as const satisfies WorkProcess;
   const moments: Readonly<Record<string, WorkProcess>> = {
     making: { ...work, at: "building" },
     ready,
     changing: { ...ready, changing: true } as WorkProcess,
-    checking: {
-      ...work,
-      step: hq("checked", "checking", { tone: "busy" }),
-      at: "checking",
-      accepted: { by: dana, at: "2026-12-06T16:31:00Z" },
-      check: [{ name: "app", state: "running" }],
-      maySendBack: true,
-    },
+    checking: { ...checking, maySendBack: true },
+    mergesPressed: acceptPressed(ready, "accept-merge"),
+    mergesItself: checking,
+    another: { ...checking, owner: { ...dana, id: "ben" }, mayStop: true },
     checked,
     fix: {
       ...checked,
@@ -948,6 +951,9 @@ it("WSA-ASKHELD: The ask to change it keeps its place beside the press from the 
     ready: "free",
     changing: "held",
     checking: "free",
+    mergesPressed: "held",
+    mergesItself: "held",
+    another: undefined,
     checked: "free",
     fix: undefined,
     merged: undefined,

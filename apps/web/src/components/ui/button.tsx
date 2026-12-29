@@ -170,11 +170,12 @@ const controlVariants = cva(
         /** The app's own news on the menu (a new version of it), in its capsule's teal. With `shape="round"`. */
         news: "[--control-icon-color:currentColor] border-transparent bg-capsule font-medium text-sidebar-foreground [:hover,[data-pressed]]:bg-capsule-hover",
         /**
-         * What a press started, in its own seat (`seat`): no ground and no edge, its words on the
-         * column the press stood on, so it reads as what happens now, never as a press. One that
-         * opens what runs says so by its sign, which darkens under the pointer.
+         * What a press started, in its own seat (`seat`): the press's box still, never empty, on a
+         * faint ground with no edge and no shade, its words plain at its start, so it reads as what happens
+         * now and not as a press to press. One that opens what runs says so by its sign, which
+         * darkens with the ground under the pointer.
          */
-        run: "[--control-icon-color:currentColor] overflow-visible border-x-0 border-transparent px-0 text-foreground pointer-coarse:px-0 [&:where(:not(:disabled)):is(:hover,[data-pressed])_[data-run-sign]]:text-foreground",
+        run: "[--control-icon-color:currentColor] border-transparent bg-foreground/4 font-normal text-foreground phone:px-2 [&:where(:not(:disabled)):is(:hover,[data-pressed])_[data-run-sign]]:text-foreground [&:where(:not(:disabled)):is(:hover,[data-pressed])]:bg-foreground/6",
         /** Drawn by `bareButtonClassName` instead: none of the control's look applies. */
         bare: "",
       },

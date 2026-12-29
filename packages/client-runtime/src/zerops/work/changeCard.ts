@@ -482,7 +482,13 @@ function replyOf(
 ): ChangeCardModel["reply"] {
   if (reader.asks === false || work.crew?.run !== undefined) return undefined;
   if (work.at === "planning" || work.at === "building" || work.at === "opening") return "held";
-  if (work.maySendBack !== true) return undefined;
+  // Accepted to merge by itself, HQ takes no ask from its author, the one it takes any from: from the
+  // press until that check is over its place stands held.
+  if (work.maySendBack !== true)
+    return (now.is === "pressed" && now.press === "accept") ||
+      (work.at === "checking" && work.owner.id === reader.person.id)
+      ? "held"
+      : undefined;
   if (work.at !== "draft" && work.at !== "checking" && work.at !== "checked") return undefined;
   const asks =
     press !== undefined &&

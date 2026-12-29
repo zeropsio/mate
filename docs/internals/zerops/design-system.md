@@ -70,15 +70,15 @@ A UI change that departs from a line of this guide edits that line in the same c
     and a row that is a press already grows no more. A name no tooltip gives whole wraps instead of being cut. Every bar (the menu's, a page's, Settings') is 56 px and all that
     stands in it 40 px tall, on one line. A press drawn smaller than 44 px takes the room around it (`tap-room`), and keys (`Kbd`, Shortcuts)
     are not shown. An open release takes the lanes' place under the drawing, its slide at the foot.
-- A release says itself in the slide's room, at every width: from the slide until it is live the track gives way to
-  its words and its clock over a line of 2 px, late or not, and its steps open from it. The line is cut into the steps
-  it counts; with no known length there is no line, never a guessed share. What runs has no ground and
-  no edge: it never looks like a press. The card keeps its height, and from the slide until it is live it says what was
+- A release says itself in the slide's box, at every width: from the slide until it is live the dark track gives way
+  to a faint ground with its words and its clock in the middle and a line of 2 px along its foot, late or not, and its steps open from it. The line is cut into the steps
+  it counts; with no known length its bare track stands, never a guessed share. What runs keeps
+  the press's box, on a faint ground with no edge and no shade: never empty, never like a press to press. The card keeps its height, and from the slide until it is live it says what was
   sent, not the next offer; only a release that stopped puts its steps, with the way out, over the list.
 - A change's card is one card at every width and keeps one height from its first Draft until it is live: no state
   adds a row. One press keeps one seat and says on itself what happens: dimmed while it is nobody's to press, turning
   once pressed, then its check or its release with the steps, the clock and the line on it, never on a row beside it.
-  What only runs stands flat, with no edge to press. **Ask to change** keeps its place beside it, quiet, held while it
+  What only runs stands flat in that seat's box, with no edge to press. **Ask to change** keeps its place beside it, quiet, held while it
   cannot be pressed. Merged, a reader who cannot release has no press: the row folds once and never comes dimmed for
   good. Beside a press stands only what is wrong or why it can't be pressed: how long an address lasts is its tile's
   tooltip, main building is main's own ring turning (its tooltip says it). What else there is to know is one line: after the presses, or on a narrow card after its path's
