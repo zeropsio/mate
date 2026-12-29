@@ -343,10 +343,13 @@ export const addressesKept = (paths: ComputerPaths): ReadonlySet<string> => {
     return new Set();
   }
 };
-export const keepAddress = (paths: ComputerPaths, address: string): void => {
+/** `ownKey`: the address is of a key only the connector has, so no person comes from it. */
+export const keepAddress = (paths: ComputerPaths, address: string, ownKey = false): void => {
   NodeFS.mkdirSync(`${memory(paths)}/from`, { recursive: true, mode: 0o700 });
-  NodeFS.writeFileSync(`${memory(paths)}/from/${address}`, "");
+  NodeFS.writeFileSync(`${memory(paths)}/from/${address}`, ownKey ? "key" : "");
 };
+export const isOwnKeyAddress = (paths: ComputerPaths, address: string): boolean =>
+  textOf(`${memory(paths)}/from/${address}`) === "key";
 
 /** What HQ has not confirmed yet, by delivery. */
 export type Untold = Readonly<Record<string, Entry>>;
@@ -376,6 +379,7 @@ export const noteEntry = (paths: ComputerPaths, entry: Entry): Entry => {
 /** Which connection each live `attach` came by. */
 export const claimsKept = (paths: ComputerPaths): ReadonlySet<string> => {
   const folder = `${memory(paths)}/claims`;
+  const stands = new Set(standingNow().map(({ key }) => key));
   let pids: ReadonlyArray<string>;
   try {
     pids = NodeFS.readdirSync(folder);
@@ -384,7 +388,9 @@ export const claimsKept = (paths: ComputerPaths): ReadonlySet<string> => {
   }
   return new Set(
     pids.flatMap((pid) => {
-      if (NodeFS.existsSync(`/proc/${pid}`)) return [textOf(`${folder}/${pid}`) ?? ""];
+      const key = textOf(`${folder}/${pid}`) ?? "";
+      // A computer that lost its network leaves a connection that stands on for minutes.
+      if (NodeFS.existsSync(`/proc/${pid}`) || stands.has(key)) return [key];
       NodeFS.rmSync(`${folder}/${pid}`, { force: true });
       return [];
     }),

@@ -19,6 +19,7 @@ import {
   addressesKept,
   claimConnection,
   claimsKept,
+  isOwnKeyAddress,
   entriesKept,
   type Entry,
   type EntryWay,
@@ -216,15 +217,22 @@ export const attach = async (
     watcher.stop();
     return entered(paths, hello.id, last, false);
   }
-  // Exactly one connection is nobody else's: the one this link came by.
-  let others = watcher.standing(claimsKept(paths));
-  for (const since = Date.now(); others.length > 1 && Date.now() - since < STANDING_WAIT_MS;) {
+  // Exactly one connection is nobody else's: the one this link came by. From the connector's own key
+  // there may be more, left standing by links that lost their network.
+  const strangers = () => {
+    const all = watcher.standing(claimsKept(paths));
+    const rest = all.filter(({ from }) => !isOwnKeyAddress(paths, from));
+    return rest.length < all.length
+      ? { rest, own: undefined }
+      : { rest: rest.slice(1), own: rest[0] };
+  };
+  let { rest: others, own: own1 } = strangers();
+  for (const since = Date.now(); others.length > 0 && Date.now() - since < STANDING_WAIT_MS;) {
     await pause(200);
-    others = watcher.standing(claimsKept(paths));
+    ({ rest: others, own: own1 } = strangers());
   }
-  const [own1] = others;
   const stands: EntryWay | undefined =
-    others.length > 1
+    others.length > 0
       ? others.some(({ web }) => web)
         ? "web"
         : "ssh"
@@ -329,6 +337,7 @@ export const attach = async (
   if (hello.claim) NodeFS.rmSync(paths.ended(hello.id), { force: true });
   const record = arrived(hello, computer, before, isLetIn(yes) ? yes.person : claimedFor, entry);
   if (record !== undefined) writeComputerRecord(paths, record);
+  if (own !== undefined && own1 !== undefined) keepAddress(paths, own1.from, true);
   const person = record?.person;
   // Read after the record is there: a hand-over from now on finds it, one before shows here.
   const owns = owner();
