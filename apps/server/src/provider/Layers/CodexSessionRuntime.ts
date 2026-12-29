@@ -137,9 +137,9 @@ const isMcpElicitationForm = Schema.is(McpElicitationForm);
 // `V2TurnStartParams` schema includes its experimental fields directly.
 const CodexTurnStartParamsWithCollaborationMode = EffectCodexSchema.V2TurnStartParams.pipe(
   Schema.fieldsAssign({
-    collaborationMode: Schema.optionalKey(EffectCodexSchema.V2TurnStartParams__CollaborationMode),
+    collaborationMode: Schema.optionalKey(EffectCodexSchema.V2CollaborationMode),
     additionalContext: Schema.optionalKey(
-      Schema.Record(Schema.String, EffectCodexSchema.V2TurnStartParams__AdditionalContextEntry),
+      Schema.Record(Schema.String, EffectCodexSchema.V2AdditionalContextEntry),
     ),
   }),
 );
@@ -195,7 +195,7 @@ export interface CodexSessionRuntimeSendTurnInput {
   }>;
   readonly model?: string;
   readonly serviceTier?: CodexServiceTier | undefined;
-  readonly effort?: EffectCodexSchema.V2TurnStartParams__ReasoningEffort | undefined;
+  readonly effort?: EffectCodexSchema.V2ReasoningEffort | undefined;
   readonly interactionMode?: ProviderInteractionMode;
 }
 
@@ -605,11 +605,11 @@ function readResumeCursorThreadId(
 }
 
 function runtimeModeToThreadConfig(input: RuntimeMode): {
-  readonly approvalPolicy: EffectCodexSchema.V2ThreadStartParams__AskForApproval;
-  readonly sandbox: EffectCodexSchema.V2ThreadStartParams__SandboxMode;
+  readonly approvalPolicy: EffectCodexSchema.V2AskForApproval;
+  readonly sandbox: EffectCodexSchema.V2SandboxMode;
   // Always explicit: omitting the field on resume keeps the thread's previous
   // reviewer, which would leave auto_review sticky after switching modes.
-  readonly approvalsReviewer: EffectCodexSchema.V2ThreadStartParams__ApprovalsReviewer;
+  readonly approvalsReviewer: EffectCodexSchema.V2ApprovalsReviewer;
 } {
   switch (input) {
     case "approval-required":
@@ -668,9 +668,7 @@ function buildThreadStartParams(input: {
   };
 }
 
-function runtimeModeToTurnSandboxPolicy(
-  input: RuntimeMode,
-): EffectCodexSchema.V2TurnStartParams__SandboxPolicy {
+function runtimeModeToTurnSandboxPolicy(input: RuntimeMode): EffectCodexSchema.V2SandboxPolicy {
   switch (input) {
     case "approval-required":
       return {
@@ -693,7 +691,7 @@ function buildCodexTurnInstructions(input: {
   readonly interactionMode?: ProviderInteractionMode;
   readonly model?: string;
   readonly modelName?: string;
-  readonly effort?: EffectCodexSchema.V2TurnStartParams__ReasoningEffort;
+  readonly effort?: EffectCodexSchema.V2ReasoningEffort;
   readonly persona?: string;
   readonly person: boolean;
 }): Pick<CodexTurnStartParamsWithCollaborationMode, "collaborationMode" | "additionalContext"> {
@@ -733,7 +731,7 @@ function buildTurnStartParams(input: {
   /** Display name of `model`, for runtime info. */
   readonly modelName?: string;
   readonly serviceTier?: CodexServiceTier;
-  readonly effort?: EffectCodexSchema.V2TurnStartParams__ReasoningEffort;
+  readonly effort?: EffectCodexSchema.V2ReasoningEffort;
   readonly interactionMode?: ProviderInteractionMode;
   /** The persona text, as its own context entry. */
   readonly persona?: string;
@@ -742,7 +740,7 @@ function buildTurnStartParams(input: {
   CodexTurnStartParamsWithCollaborationMode,
   CodexErrors.CodexAppServerProtocolParseError
 > {
-  const turnInput: Array<EffectCodexSchema.V2TurnStartParams__UserInput> = [];
+  const turnInput: Array<EffectCodexSchema.V2UserInput> = [];
   if (input.prompt) {
     turnInput.push({
       type: "text",
@@ -1283,7 +1281,7 @@ function toCodexUserInputAnswer(
   questionId: string,
   value: ProviderUserInputAnswers[string],
 ): Effect.Effect<
-  EffectCodexSchema.ToolRequestUserInputResponse__ToolRequestUserInputAnswer,
+  EffectCodexSchema.ToolRequestUserInputAnswer,
   CodexSessionRuntimeInvalidUserInputAnswersError
 > {
   if (typeof value === "string") {
@@ -1351,7 +1349,7 @@ const CodexThreadHistoryMetadata = Schema.Struct({
   }),
 });
 const CodexTurnsPage = Schema.Struct({
-  data: Schema.Array(EffectCodexSchema.V2ThreadReadResponse__Turn),
+  data: Schema.Array(EffectCodexSchema.V2Turn),
   nextCursor: Schema.NullOr(Schema.String),
 });
 const decodeCodexHistoryMetadata = Schema.decodeUnknownEffect(CodexThreadHistoryMetadata);

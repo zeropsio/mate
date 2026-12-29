@@ -1,7 +1,7 @@
 {
-  "upstream": "898f531da35d6beb11027a853cb470a0b2cacf1b",
+  "upstream": "f639fc460d0caf1ef154575f172d4320dced6e48",
   "paths": {
-    "packages/effect-codex-app-server": "a3ac97a563803357cf37a4478cc93876770ae3a9",
-    "packages/effect-acp": "71269872e511a44a6acc376ac88c3b6d3b617075"
+    "packages/effect-codex-app-server": "e53ecf4aeb31f06e9bc6392a7bd875ae28c376e6",
+    "packages/effect-acp": "bea589f5701321e9a017856072ad54abb8581b06"
   }
 }

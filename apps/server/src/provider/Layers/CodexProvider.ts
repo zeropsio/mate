@@ -161,7 +161,7 @@ const decodeCodexCatalogWindows = Schema.decodeUnknownEffect(
 );
 
 function mapCodexModelCapabilities(
-  model: CodexSchema.V2ModelListResponse__Model,
+  model: CodexSchema.V2Model,
   window?: Pick<typeof CodexCatalogModelWindow.Type, "context_window" | "max_context_window">,
 ): ModelCapabilities {
   const family = codexModelFamily(model.model);
@@ -246,7 +246,7 @@ function mapCodexModelCapabilities(
   return createModelCapabilities({ optionDescriptors });
 }
 
-const toDisplayName = (model: CodexSchema.V2ModelListResponse__Model): string => {
+const toDisplayName = (model: CodexSchema.V2Model): string => {
   // Capitalize 'gpt' to 'GPT-' and capitalize any letter following a dash
   return model.displayName
     .replace(/^gpt/i, "GPT") // Handle start with 'gpt' or 'GPT'
@@ -376,7 +376,7 @@ const requestAllCodexModels = Effect.fn("requestAllCodexModels")(function* (
 ) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
-  const nativeModels: CodexSchema.V2ModelListResponse__Model[] = [];
+  const nativeModels: CodexSchema.V2Model[] = [];
   let cursor: string | null | undefined = undefined;
 
   do {
@@ -401,7 +401,7 @@ const requestAllCodexModels = Effect.fn("requestAllCodexModels")(function* (
 export const codexVersionOf = (userAgent: string): string | undefined =>
   /\/([^\s]+)/.exec(userAgent)?.[1];
 
-export function buildCodexInitializeParams(): CodexSchema.V1InitializeParams {
+export function buildCodexInitializeParams(): CodexSchema.InitializeParams {
   return {
     clientInfo: {
       name: "t3code_desktop",

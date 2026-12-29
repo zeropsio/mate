@@ -50,7 +50,7 @@ import { serveThreadTools, type ThreadToolsStdioServer } from "./threadToolsMcp.
 type CodexGateDecision = "accept" | "decline";
 
 /** One file of a `fileChange` item, as `item/started` lists it. */
-export type CodexFileChange = EffectCodexSchema.V2ItemStartedNotification__FileUpdateChange;
+export type CodexFileChange = EffectCodexSchema.V2FileUpdateChange;
 
 /** zcp's MCP server, as `zcp init` registers it in Codex's `config.toml`. */
 const ZCP_MCP_SERVER = "zerops";

@@ -1,5 +1,5 @@
 import type { ProviderInteractionMode } from "@t3tools/contracts";
-import type { V2TurnStartParams__AdditionalContextEntry } from "effect-codex-app-server/schema";
+import type { V2AdditionalContextEntry } from "effect-codex-app-server/schema";
 import { buildRuntimeInstructions, PERSON_INSTRUCTIONS } from "./RuntimeInstructions.ts";
 
 const CODEX_PLAN_MODE_DEVELOPER_INSTRUCTIONS = `<collaboration_mode># Plan Mode (Conversational)
@@ -178,7 +178,7 @@ export function buildCodexAdditionalContext(
     /** `false` for a crewmate's thread, as `buildRuntimeInstructions` takes it. */
     readonly person?: boolean;
   } = {},
-): Record<string, V2TurnStartParams__AdditionalContextEntry> {
+): Record<string, V2AdditionalContextEntry> {
   return {
     mate_runtime: {
       kind: "application",
@@ -211,7 +211,7 @@ const CODEX_PERSONA_KEYS = ["mate_persona", "mate_persona_2", "mate_persona_3"] 
 function codexEntriesInKeys(
   keys: ReadonlyArray<string>,
   text: string,
-): Record<string, V2TurnStartParams__AdditionalContextEntry> {
+): Record<string, V2AdditionalContextEntry> {
   const pieces = splitUnderCodexEntryCap(text);
   return Object.fromEntries(
     keys.map((key, index) => [
