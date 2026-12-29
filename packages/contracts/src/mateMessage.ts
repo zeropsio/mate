@@ -19,7 +19,8 @@ import * as Schema from "effect/Schema";
  * notice (`version` 0), which HQ keeps for no Mate below it; 7 reads what a forced Merge's checks did on
  * main (`mergedChecks`), which HQ sends no link below it; 8 reads a service the project was made with that did not
  * come up (`service`), which HQ sends no link below it; 9 reads an ask of a person's connected
- * assistant (`assistant`), which HQ sends no link below it.
+ * assistant (`assistant`): an older Mate refuses it (`message-refused`) and HQ sends it again after
+ * that Mate's update.
  */
 export const MATE_MESSAGES_PROTOCOL = 9;
 
