@@ -228,10 +228,39 @@ export function overText(
   text: IdText | null,
   /** The person's steps at hand, taken ones too: her work that keeps a thing another takes back. */
   mine: ReadonlyArray<OpStep>,
+  /** What her waiting undos bring back under T (`broughtBack`). */
+  brought: ReadonlyArray<BroughtThing> = [],
 ): ReadonlyArray<OpStep> {
   const waiting = heard.filter((step) => !gone(step));
   // What T lacks: its steps it does not hold, and what rests on a thing one of those puts in.
   const out = new Set([...own, ...waiting].filter((step) => !holds(step)).map(stampKey));
+  // A thing brought back under T stands as its last text had it, with every step at hand on it
+  // that text did not hold laid over it, in the fold's order, whether T holds it or not: T shows
+  // none of them (hers on it before her deletion, a colleague's on it since). Not the deletion
+  // taken back, nor an undo or redo of it: bringing it back is the restore's.
+  const ofDeletion = (step: OpStep, by: string, seen = new Set<string>()): boolean => {
+    const key = stampKey(step);
+    if (key === by) return true;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return undoneBy(step).some((stamp) => {
+      const undone = stepOf(stamp);
+      return stampKey(stamp) === by || (undone !== undefined && ofDeletion(undone, by, seen));
+    });
+  };
+  for (const thing of brought) {
+    if (thing.holds === undefined) continue;
+    const ids = new Set(thing.ids);
+    const on = (step: OpStep | undefined): boolean =>
+      step !== undefined && worksOn(step).some((id) => ids.has(id));
+    for (const step of [...own, ...mine, ...waiting])
+      if (
+        !ofDeletion(step, thing.by) &&
+        !holdsStep(thing.holds, step.seat, step.clock) &&
+        (on(step) || undoneBy(step).some((stamp) => on(stepOf(stamp))))
+      )
+        out.add(stampKey(step));
+  }
   const makerOf = (id: string) => (id.startsWith("s:") ? id.slice(2, id.lastIndexOf(":")) : "");
   const makers = new Set(
     [...own, ...waiting]
@@ -457,6 +486,13 @@ export function overText(
     .flatMap(laid);
 }
 
+/** A thing her waiting undo brings back: its ids, what its last text held, and the deletion taken back. */
+export type BroughtThing = {
+  readonly ids: ReadonlyArray<string>;
+  readonly holds: DesignText["holds"];
+  readonly by: string;
+};
+
 /**
  * A thing as the last text that held it had it: its html and the ids of it and what is in it, and
  * the steps that text held (`holds`; absent from an older Mate).
@@ -470,10 +506,10 @@ export type LastHeld = {
 /**
  * What the person's waiting undos bring back that T took away, as it stood in the last text that
  * held it (`lastHeld`, by its id, a page by its file): a thing a held deletion took, a page a held
- * drop took or a held undo of its making (her redo). A thing whose last text lacks a step of hers
- * before her deletion of it (T took them together) comes back as her deletion took it: that text
- * never had what she had done. Put under T before anything is laid over it (`overText`), so the
- * steps on it are laid as over a thing that stands. None where a waiting redo takes the undo back.
+ * drop took or a held undo of its making (her redo). Put under T before anything is laid over it
+ * (`overText`), so the steps on it are laid as over a thing that stands; `things`, each thing
+ * brought back with what its text held, so that every step at hand on it that text lacked is laid
+ * over it too, whether T holds it or not. None where a waiting redo takes the undo back.
  */
 export function broughtBack(
   file: string,
@@ -481,12 +517,15 @@ export function broughtBack(
   holds: (step: OpStep) => boolean,
   stepOf: (stamp: StepStamp) => OpStep | undefined,
   lastHeld: (id: string) => LastHeld | undefined,
-  /** The person's steps at hand, taken ones too. */
-  mine: ReadonlyArray<OpStep> = own,
-): { readonly page: LastHeld | undefined; readonly restores: ReadonlyArray<OpStep> } {
+): {
+  readonly page: LastHeld | undefined;
+  readonly restores: ReadonlyArray<OpStep>;
+  readonly things: ReadonlyArray<BroughtThing>;
+} {
   const waiting = own.filter((step) => step.file === file && !holds(step));
   const redone = new Set(waiting.flatMap(undoneBy).map(stampKey));
   let page: LastHeld | undefined;
+  const things: Array<BroughtThing> = [];
   const restores = waiting.flatMap((step) => {
     if (redone.has(stampKey(step))) return [];
     const ops = step.ops.flatMap((op): ReadonlyArray<Op> => {
@@ -496,27 +535,15 @@ export function broughtBack(
         if ((op.keep ?? []).includes(at)) return [];
         const makes = one.op === "undo" && stepOf(one.of)?.ops.some((its) => its.op === "make");
         if (one.op === "drop" || makes === true) page = lastHeld(file) ?? page;
-        if (one.op !== "delete") return [];
-        const was = lastHeld(one.id);
-        if (was === undefined) return [];
-        const behind =
-          was.holds !== undefined &&
-          mine.some(
-            (hers) =>
-              hers.file === file &&
-              later(undone, hers) &&
-              !holdsStep(was.holds!, hers.seat, hers.clock),
-          );
-        return [
-          behind
-            ? { ...one, op: "restore" }
-            : { ...one, op: "restore", was: was.html, ids: [...was.ids] },
-        ];
+        const was = one.op === "delete" ? lastHeld(one.id) : undefined;
+        if (was === undefined || one.op !== "delete") return [];
+        things.push({ ids: was.ids, holds: was.holds, by: stampKey(undone) });
+        return [{ ...one, op: "restore", was: was.html, ids: [...was.ids] }];
       });
     });
     return ops.length === 0 ? [] : [{ ...step, ops }];
   });
-  return { page, restores };
+  return { page, restores, things };
 }
 
 /** T with what her waiting undos bring back put under it (`broughtBack`): where T lacks the page, that page. */

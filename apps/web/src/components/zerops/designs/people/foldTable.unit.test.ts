@@ -403,7 +403,7 @@ it("PPL-PAGETABLE: Every order of her words in a page she made, a colleague's wo
             const stepOf = (stamp: { seat: string; clock: number }) => atHand.get(stampKey(stamp));
             const back = broughtBack(P, pending, holds, stepOf, (id) => lastHeld.get(id));
             // Where her Mate's text lacks the page, what is laid stands on the page brought back.
-            const on = text ?? underText(P, null, { page: back.page, restores: [] });
+            const on = text ?? underText(P, null, { page: back.page, restores: [], things: [] });
             const folded = stepsToFold(
               P,
               overText(
@@ -488,7 +488,7 @@ it("PPL-OWNWORDHELD: Ana writes in her new text, Ben writes before her words on 
   ]);
 });
 
-// witness: apps/web/src/components/zerops/designs/ownSteps.ts |             ? { ...one, op: "restore" } →             ? { ...one, op: "restore", was: was.html, ids: [...was.ids] }
+// witness: apps/web/src/components/zerops/designs/ownSteps.ts |         (on(step) || undoneBy(step).some((stamp) => on(stepOf(stamp)))) →         on(step)
 it("PPL-BACKASDELETED: Her undo of her deletion, waiting over a text that took her deletion together with steps of hers on the thing no text showed (her move and its undo), brings the thing back as she deleted it; breaks: she moves a box, takes the move back, deletes the box and takes that back while her Mate is late, and the box comes back where her taken-back move put it", () => {
   const P = `<title>Plans</title>\n<body>\n  <div data-k="p1" class="absolute left-[40px]">p1</div>\n</body>\n`;
   const page = { text: P, ids: idsOf(P, "c0") };
@@ -525,6 +525,13 @@ it("PPL-BACKASDELETED: Her undo of her deletion, waiting over a text that took h
   const atHand = new Map(mine.map((one) => [stampKey(one), one] as const));
   const holds = (one: OpStep) => holdsStep(next.holds, one.seat, one.clock);
   const pending = [back];
+  const brought = broughtBack(
+    F,
+    pending,
+    holds,
+    (stamp) => atHand.get(stampKey(stamp)),
+    (id) => lastHeld.get(id),
+  );
   const folded = stepsToFold(
     F,
     overText(
@@ -535,21 +542,11 @@ it("PPL-BACKASDELETED: Her undo of her deletion, waiting over a text that took h
       (stamp) => atHand.get(stampKey(stamp)),
       next,
       mine,
+      brought.things,
     ),
     atHand,
   );
-  const under = underText(
-    F,
-    next,
-    broughtBack(
-      F,
-      pending,
-      holds,
-      (stamp) => atHand.get(stampKey(stamp)),
-      (id) => lastHeld.get(id),
-      mine,
-    ),
-  );
+  const under = underText(F, next, brought);
   const shown = foldFile(F, under, folded)!;
   expect(elementOf(shown.text, shown.ids, p1)?.html).toBe(was);
 });
@@ -605,5 +602,70 @@ it("PPL-BACKPASTTAKEN: Her waiting undo of her look, over a text that holds it, 
   const shown = foldFile(F, text, stepsToFold(F, laid, atHand))!;
   expect(elementOf(shown.text, shown.ids, h4)?.html).toBe(
     elementOf(fileNow(F, page, [...held, herBack]).file!.text, page.ids, h4)?.html,
+  );
+});
+
+// witness: apps/web/src/components/zerops/designs/ownSteps.ts |         (on(step) || undoneBy(step).some((stamp) => on(stepOf(stamp)))) →         undoneBy(step).some((stamp) => on(stepOf(stamp)))
+it("PPL-BACKWITHHIS: Her undo of her deletion, waiting over a text that holds her deletion and a colleague's later move of the thing, brings the thing back with his move on it; breaks: Ana deletes a box and takes the deletion back while her Mate is late, Ben moves the box meanwhile, and once her Mate's text holds his move her box jumps back to where it stood before, where her next move then starts", () => {
+  const P = `<title>Plans</title>\n<body>\n  <div data-k="p2" class="absolute left-[240px]">p2</div>\n</body>\n`;
+  const page = { text: P, ids: idsOf(P, "c0") };
+  const p2 = page.ids.get(0)!;
+  const was = '<div data-k="p2" class="absolute left-[240px]">p2</div>';
+  const deleted: OpStep = {
+    seat: ANA,
+    clock: 3,
+    file: F,
+    ops: [{ op: "delete", id: p2, ids: [p2], parent: "body", after: null, was }],
+  };
+  const moved: OpStep = {
+    seat: BEN,
+    clock: 5,
+    file: F,
+    ops: [
+      {
+        op: "style",
+        id: p2,
+        prop: "left",
+        to: "420px",
+        from: null,
+        add: ["left-210"],
+        drop: ["left-[240px]"],
+      },
+    ],
+  };
+  const back: OpStep = {
+    seat: ANA,
+    clock: 6,
+    file: F,
+    ops: [{ op: "undo", of: { seat: ANA, clock: 3 } }],
+  };
+  // The Mate's texts: the page before her deletion, then one that holds her deletion and his move.
+  const first = { ...page, holds: holdsSaid([]) };
+  const next = { ...fileNow(F, page, [deleted, moved]).file!, holds: holdsSaid([deleted, moved]) };
+  const lastHeld = new Map<
+    string,
+    { html: string; ids: ReadonlyArray<string>; holds?: typeof first.holds }
+  >();
+  for (const [id, thing] of thingsLetGo({ text: first.text, ids: [...first.ids.values()] }, [
+    ...next.ids.values(),
+  ]))
+    lastHeld.set(id, { ...thing, holds: first.holds });
+  const atHand = new Map([deleted, moved, back].map((one) => [stampKey(one), one] as const));
+  const holds = (one: OpStep) => holdsStep(next.holds, one.seat, one.clock);
+  const stepOf = (stamp: { seat: string; clock: number }) => atHand.get(stampKey(stamp));
+  const brought = broughtBack(F, [back], holds, stepOf, (id) => lastHeld.get(id));
+  const laid = overText(
+    [back],
+    [moved],
+    holds,
+    () => false,
+    stepOf,
+    next,
+    [deleted, back],
+    brought.things,
+  );
+  const shown = foldFile(F, underText(F, next, brought), stepsToFold(F, laid, atHand))!;
+  expect(elementOf(shown.text, shown.ids, p2)?.html).toBe(
+    '<div data-k="p2" class="absolute left-210">p2</div>',
   );
 });

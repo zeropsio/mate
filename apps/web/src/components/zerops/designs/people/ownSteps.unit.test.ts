@@ -571,7 +571,7 @@ it("PPL-TOLDBACK: Ana sets a heading to Hi, then to Hey; Ben at another Mate, he
   }
 });
 
-// witness: apps/web/src/components/zerops/designs/designSession.ts | const steps = toFoldOn(base, all, file, mayHold, true, theirs); → const steps = toFoldOn(base, all.filter((step) => !everSent.has(stampKey(step))), file, mayHold, true, theirs);
+// witness: apps/web/src/components/zerops/designs/designSession.ts | const steps = toFoldOn(base, all, file, mayHold, true, theirs, back?.things); → const steps = toFoldOn(base, all.filter((step) => !everSent.has(stampKey(step))), file, mayHold, true, theirs, back?.things);
 it("PPL-TOLDWHILESENT: Ana's recolour of a heading is on its way, its answer late, while her Mate tells Ben's words in that heading: her canvas shows his words with her colour on them, and so does everybody's once the answer comes; breaks: her colour goes from her canvas until the answer, or his words do", async () => {
   const mates = designMates({ [HOME]: PAGE }, ["juno", "mira"], {
     later: (then) => void Promise.resolve().then(then),
@@ -1853,7 +1853,7 @@ it("PPL-ONHERNEWRUN: Ben types N, No, Now in three steps in the text Ana has jus
   expect([seen.filter((one) => one !== "Text"), hers()]).toEqual([["N", "No", "Now"], "Now"]);
 });
 
-// witness: apps/web/src/components/zerops/designs/designSession.ts |         overText(all, others, holds, gone, stepOf, on === undefined ? null : idText(on), [ →         overText(all, others.filter((step) => (heard.get(stampKey(step))?.known ?? null) === null), holds, gone, stepOf, on === undefined ? null : idText(on), [
+// witness: apps/web/src/components/zerops/designs/designSession.ts |           others, →           others.filter((step) => (heard.get(stampKey(step))?.known ?? null) === null),
 it("PPL-WAITINGLINE: Ben types in a line while his Mate is late with his step, and Ana types over his words: his line shows her change from when it comes, never his own older words again, though his Mate's newer text names her step and the text his typing began on does not; breaks: his line goes back to what he saw before her change until his Mate answers", async () => {
   const one = `<title>Home</title>\n<body>\n  <p>Open at six</p>\n</body>\n`;
   const mates = designMates({ [HOME]: one }, ["juno", "mira"], {

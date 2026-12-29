@@ -138,6 +138,7 @@ import {
   overText,
   thingsLetGo,
   underText,
+  type BroughtThing,
   type LastHeld,
 } from "./ownSteps";
 
@@ -2514,6 +2515,8 @@ export function createDesignSession(
       answered = true,
       /** Others' steps heard over the room: only on a text that says what it holds. */
       others: ReadonlyArray<OpStep> = [],
+      /** What her waiting undos bring back under `on` (`broughtBack`). */
+      brought: ReadonlyArray<BroughtThing> = [],
     ): ReadonlyArray<OpStep> => {
       if (on === undefined && others.length > 0) {
         const taken = [...kept.values()].filter(
@@ -2567,10 +2570,16 @@ export function createDesignSession(
       const stepOf = (stamp: StepStamp) => mine.get(stampKey(stamp)) ?? atHand.get(stampKey(stamp));
       return stepsToFold(
         file,
-        overText(all, others, holds, gone, stepOf, on === undefined ? null : idText(on), [
-          ...mine.values(),
-          ...[...kept.values()].filter((step) => step.file === file),
-        ]),
+        overText(
+          all,
+          others,
+          holds,
+          gone,
+          stepOf,
+          on === undefined ? null : idText(on),
+          [...mine.values(), ...[...kept.values()].filter((step) => step.file === file)],
+          brought,
+        ),
         atHand,
       );
     };
@@ -2609,7 +2618,6 @@ export function createDesignSession(
           (step) => holdsStep(said, step.seat, step.clock),
           (stamp) => steps.get(stampKey(stamp)),
           (id) => store.get(id),
-          [...steps.values()],
         );
       };
       /** A text of the Mate's with what her waiting undos bring back put under it. */
@@ -2646,11 +2654,11 @@ export function createDesignSession(
         // On the Mate's newest page only what it has not taken: a step it took is in that page,
         // with what of others' this canvas cannot know.
         const theirs = others.filter((step) => step.file === file);
-        const steps = toFoldOn(base, all, file, mayHold, true, theirs);
-        const folded = folds.get(file);
         // An undo of a deletion her Mate holds lays no step over it: what it brings back under the
         // text (`broughtBack`) is asked anew each time, so the fold is never kept without it.
         const back = base === undefined ? undefined : backOf(file, base.holds);
+        const steps = toFoldOn(base, all, file, mayHold, true, theirs, back?.things);
+        const folded = folds.get(file);
         const brought = JSON.stringify(back ?? null);
         let shown: IdText | null;
         if (
@@ -2684,7 +2692,7 @@ export function createDesignSession(
           const typedOn = foldFile(
             file,
             under(file, held),
-            toFoldOn(held, all, file, mayHold, false, theirs),
+            toFoldOn(held, all, file, mayHold, false, theirs, backOf(file, held.holds)?.things),
           );
           if (typedOn !== null) shown = linesFrom(shown, typedOn, lines);
         }
