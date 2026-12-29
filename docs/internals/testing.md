@@ -46,6 +46,12 @@ this repository's checks, inputs and suites. Suites other than T1 run only when 
   red; it stops no release. A version npm does not give in three tries is a warning, and the issue
   stays as it is. By hand: `node apps/server/scripts/tryAgents.ts --claude 2.1.354 --codex 0.177.1`,
   on an account whose shell is zsh. A question stands there only for a loss a person would feel.
+- `apps/server/scripts/stopAnywhere.ts` stops a Mate hard at every change a design's put-in, take,
+  save, new page, removal, left copy's sweep and start make to the disk or to git (before it, after
+  it with its answer lost, a write cut halfway), starts it again on that disk and checks that no
+  text an agent or a person wrote is lost and nothing stays set aside. By hand, before a release
+  that touches any of those: `node apps/server/scripts/stopAnywhere.ts --at-once 8` (`--only` names
+  sequences); it is too slow for T1.
 - A check is quiet when green and precise when red. The gate, a package's `typecheck` script
   (`scripts/typecheck.ts`) and a local Vitest run (`scripts/lib/check-reporter.ts`) print one line
   when green; when red they print each failing test with its assertion or each type error with its
