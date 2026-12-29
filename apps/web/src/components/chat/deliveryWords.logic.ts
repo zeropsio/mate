@@ -15,7 +15,7 @@ export type MessageDelivery =
   | { readonly kind: "refused" | "unknown"; readonly why?: string }
   /**
    * Steered into a run stopped before its agent read it: never read (b80 R3). `mine`: the viewer
-   * is the person who may act on it; `waits`: it may still be sent again or taken back.
+   * wrote it and pressed that Stop; `waits`: its author may still send it again or take it back.
    */
   | { readonly kind: "stopped"; readonly mine: boolean; readonly waits: boolean }
   /** The agent moved it behind the run as another task (`queue_after_this`). */

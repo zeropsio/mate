@@ -129,7 +129,13 @@ export interface ChatMessage extends Omit<OrchestrationMessage, "attachments"> {
    * not read, and nothing reads it later. Sent again or taken back by its turn and engine item.
    */
   readonly stoppedUnread?:
-    | { readonly runId: string; readonly itemId: string; readonly waits: boolean }
+    | {
+        readonly runId: string;
+        readonly itemId: string;
+        readonly waits: boolean;
+        /** Who pressed that Stop, as the engine recorded them; absent, no person it knows. */
+        readonly by?: string | undefined;
+      }
     | undefined;
   /**
    * This tab's own message whose Mate has not confirmed it for a while

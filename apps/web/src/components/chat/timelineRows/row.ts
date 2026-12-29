@@ -132,8 +132,8 @@ export interface RunStatus {
   readonly wrote?: true;
   /** It broke off: what its card says under its line (`ConversationTurn.brokeOff`). */
   readonly brokeOff?: BrokeOff | undefined;
-  /** A person's Stop ended it (`ConversationTurn.stoppedByPerson`): its line says by whom. */
-  readonly stoppedBy?: "person";
+  /** Whose Stop ended it (`ConversationTurn.stoppedBy`, a person's subject): its line names them. */
+  readonly stoppedBy?: string;
   /** The conversation's latest turn: what to do next is offered on it alone. */
   readonly latest?: true;
   /** The agent that wrote it, where the agent changed before it ("Antigravity"). */

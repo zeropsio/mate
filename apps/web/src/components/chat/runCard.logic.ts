@@ -733,12 +733,15 @@ export function runClockMs(status: RunStatus, now: number): number {
   return ms + (since === null ? 0 : Math.max(0, at - since)) - personMs;
 }
 
+/** Who pressed the Stop, as the person looking reads them (`useRecordedPerson`); null, no name known. */
+type Stopper = "you" | string | null;
+
 /**
  * A run that is over, in a line: "Nova worked 1m 20s", "Nova thought 12s and wrote nothing",
  * "Nova stopped by you after 45s", "Nova broke off after 2m", "Nova didn't start".
  */
-function workedWords(speaker: string, status: RunStatus, asker?: string): string {
-  return `${speaker} ${workedHow(status, asker)}`;
+function workedWords(speaker: string, status: RunStatus, stopper: Stopper): string {
+  return `${speaker} ${workedHow(status, stopper)}`;
 }
 
 /**
@@ -747,17 +750,16 @@ function workedWords(speaker: string, status: RunStatus, asker?: string): string
  * you after 45s", "broke off after 2m", "didn't start", "worked 1m · until your message"). A run
  * that answered another Mate says to whom ("answered Fia · worked 36s"), one that followed its
  * answer up later says so ("followed up Fia · wrote 1s"); the first turn a newly picked agent wrote
- * names it ("on Antigravity · worked 12s"). `asker` is whom the person's own
- * messages are headed with (`mateAsker`): a person's Stop is theirs.
+ * names it ("on Antigravity · worked 12s"). A Stop is its presser's (`stopper`), whoever reads.
  */
-export function workedMeta(status: RunStatus, asker?: string): string {
-  const how = workedHow(status, asker);
+export function workedMeta(status: RunStatus, stopper: Stopper = null): string {
+  const how = workedHow(status, stopper);
   const agent = status.agent === undefined ? "" : `on ${status.agent} · `;
   if (status.answerTo === undefined) return `${agent}${how}`;
   return `${agent}${status.followedUp === true ? "followed up" : "answered"} ${status.answerTo} · ${how}`;
 }
 
-function workedHow(status: RunStatus, asker: string | undefined): string {
+function workedHow(status: RunStatus, stopper: Stopper): string {
   // Ended before it began: nothing ran to have stopped, and no time to name.
   if (status.face === "brokeOff" && status.brokeOff?.beforeStart === true) return "didn't start";
   // Its engine started none of its runs: nothing ran to have stopped (CS-STOPPED-FACE).
@@ -766,9 +768,9 @@ function workedHow(status: RunStatus, asker: string | undefined): string {
   // An error ended it, never a Stop: the line says so, and why stands under it.
   if (status.face === "brokeOff") return `broke off after ${took}`;
   if (status.face === "stopped") {
-    return status.stoppedBy === "person"
-      ? `stopped by ${asker ?? "you"} after ${took}`
-      : `stopped after ${took}`;
+    return status.stoppedBy === undefined
+      ? `stopped after ${took}`
+      : `stopped by ${stopper ?? "a colleague"} after ${took}`;
   }
   // Its turn ended for the person's message, not by their Stop (run 11).
   if (status.face === "interrupted") return `${effortVerb(status)} ${took} · until your message`;
@@ -825,6 +827,8 @@ export function nowLineOf(input: {
   readonly stopping?: boolean;
   /** Whom the person's messages are headed with (`mateAsker`); absent, *you*. */
   readonly asker?: string | undefined;
+  /** Who pressed the Stop that ended it (`status.stoppedBy`, by `useRecordedPerson`). */
+  readonly stopper: Stopper;
   /** How a time of day reads on the card ("14:02", "yesterday 8:45 PM"). */
   readonly at: (iso: string) => string;
 }): NowLine {
@@ -832,10 +836,10 @@ export function nowLineOf(input: {
   if (!status.live) {
     return {
       kind: "worked",
-      words: workedWords(input.speaker, status, input.asker),
+      words: workedWords(input.speaker, status, input.stopper),
       effort: input.effort,
       name: input.speaker,
-      meta: workedMeta(status, input.asker),
+      meta: workedMeta(status, input.stopper),
       ...(workedFailed(status) ? { failed: true as const } : {}),
     };
   }

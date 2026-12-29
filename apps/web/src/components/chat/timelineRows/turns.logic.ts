@@ -613,7 +613,7 @@ export function turnWriter({
         ? { neverStarted: true as const }
         : {}),
       ...(turn.brokeOff === null ? {} : { brokeOff: turn.brokeOff }),
-      ...(turn.stoppedByPerson ? { stoppedBy: "person" as const } : {}),
+      ...(turn.stoppedBy === null ? {} : { stoppedBy: turn.stoppedBy }),
       ...(turn.latest ? { latest: true as const } : {}),
       ...(agentByTurnKey.has(turn.key) ? { agent: agentByTurnKey.get(turn.key)! } : {}),
       ...(cutByLimit || (endKind !== undefined && endKind !== "completed")

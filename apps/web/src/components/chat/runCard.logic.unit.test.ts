@@ -213,18 +213,22 @@ it('CS-FOLLOWED-UP: A run whose words went to another Mate says it answered that
 });
 
 // witness: apps/web/src/components/chat/runCard.logic.ts |   if (status.face === "brokeOff") return `broke off after ${took}`; →   if (status.face === "failed") return `broke off after ${took}`;
-it("CS-ENDED-ONCE: A run that is over says on its line how it ended, once: broken off by an error, never stopped, and stopped by whoever pressed Stop, the person reading or the owner they read along with; breaks: a run an error ended reads stopped beside its failure", () => {
+it("CS-ENDED-ONCE: A run that is over says on its line how it ended, once: broken off by an error, never stopped, and stopped by whoever pressed Stop, the person reading or a colleague by name; breaks: a run an error ended reads stopped beside its failure, or a run a colleague stopped reads as stopped by you", () => {
   const ended = status(false, "idle");
   const brokeOff = { entryId: null, reason: null, next: null };
   expect(workedMeta({ ...ended, face: "brokeOff", brokeOff })).toBe("broke off after 2m");
   expect(
     workedMeta({ ...ended, face: "brokeOff", brokeOff: { ...brokeOff, beforeStart: true } }),
   ).toBe("didn't start");
-  expect(workedMeta({ ...ended, face: "stopped", stoppedBy: "person" })).toBe(
+  expect(workedMeta({ ...ended, face: "stopped", stoppedBy: "ben" }, "you")).toBe(
     "stopped by you after 2m",
   );
-  expect(workedMeta({ ...ended, face: "stopped", stoppedBy: "person" }, "Ada")).toBe(
-    "stopped by Ada after 2m",
+  expect(workedMeta({ ...ended, face: "stopped", stoppedBy: "ben" }, "Ben")).toBe(
+    "stopped by Ben after 2m",
+  );
+  // Somebody who left the organization is nobody else.
+  expect(workedMeta({ ...ended, face: "stopped", stoppedBy: "ben" }, null)).toBe(
+    "stopped by a colleague after 2m",
   );
   expect(workedMeta({ ...ended, face: "stopped" })).toBe("stopped after 2m");
 });
@@ -423,6 +427,7 @@ it("CS-WAITS-WHOSE: A card waiting on its Mate's person says your answer or appr
       speaker: "Ana",
       effort: null,
       asker,
+      stopper: null,
       at: (iso) => iso,
     });
   expect(nowLineWords(waits("answer"))).toBe("Waiting for your answer");
@@ -456,6 +461,7 @@ it("CS-SILENT: A live card whose run its engine marks as no longer answering say
         compacting: false,
         speaker: "Nova",
         effort: null,
+        stopper: null,
         at: (iso) => iso.slice(11, 16),
       }),
     );

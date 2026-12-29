@@ -1045,8 +1045,8 @@ it("PJ-STEERED-NO-CLAIM: A message steered into a turn that ended with no word f
   expect(story(late).find(([text]) => text === asked)).toEqual([asked, run2, ended + 1_500]);
 });
 
-// witness: packages/client-runtime/src/data/projections/mateEngine.ts |     steeredPast.set(item.id, { at: run.endedAt, runId: null, stoppedIn: run.id }); →     steeredPast.set(item.id, { at: run.endedAt, runId: null });
-it("PJ-STOPPED-UNREAD: A message the engine marked unread at a Stop stands alone under the stopped card, marked unread with its turn and item and whether it may still be taken back, even when the agent did something after it and a later turn began; an unmarked one stays where it was sent; taken back it is drawn nowhere and its words go back; breaks: the stopped turn's message reads as read or as one the Mate reads at its next step, or its buttons stay after a later run lapsed it", () => {
+// witness: packages/client-runtime/src/data/projections/mateEngine.ts |       stoppedIn: run.id, →
+it("PJ-STOPPED-UNREAD: A message the engine marked unread at a Stop stands alone under the stopped card, marked unread with its turn and item, who pressed that Stop and whether it may still be taken back, even when the agent did something after it and a later turn began; an unmarked one stays where it was sent; taken back it is drawn nowhere and its words go back; breaks: the stopped turn's message reads as read or as one the Mate reads at its next step, or its buttons stay after a later run lapsed it", () => {
   const run2 = "thread-ada/r/2";
   const T = engineRun("thread-ada", 1).startedAt ?? 0;
   const ended = T + 10_000;
@@ -1086,7 +1086,12 @@ it("PJ-STOPPED-UNREAD: A message the engine marked unread at a Stop stands alone
   const waits = held({ runs: [first], items: [head, unread("waits"), after] });
   expect(of(waits)?.turnId).toBeNull();
   expect(Date.parse(of(waits)?.createdAt ?? "")).toBe(ended);
-  expect(of(waits)?.stoppedUnread).toEqual({ runId: run1, itemId: `${run1}/i/2`, waits: true });
+  expect(of(waits)?.stoppedUnread).toEqual({
+    runId: run1,
+    itemId: `${run1}/i/2`,
+    waits: true,
+    by: "ana",
+  });
   const lapsed = held({
     runs: [first, later],
     items: [
@@ -1097,7 +1102,12 @@ it("PJ-STOPPED-UNREAD: A message the engine marked unread at a Stop stands alone
     ],
   });
   expect(of(lapsed)?.turnId).toBeNull();
-  expect(of(lapsed)?.stoppedUnread).toEqual({ runId: run1, itemId: `${run1}/i/2`, waits: false });
+  expect(of(lapsed)?.stoppedUnread).toEqual({
+    runId: run1,
+    itemId: `${run1}/i/2`,
+    waits: false,
+    by: "ana",
+  });
   // Unmarked (an older record, or an agent that reports no pickup): where it was sent, no claim.
   const unmarked = held({ runs: [first], items: [head, unread(undefined), after] });
   expect(of(unmarked)?.stoppedUnread).toBeUndefined();

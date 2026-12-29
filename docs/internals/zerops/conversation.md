@@ -252,8 +252,13 @@ where a test sentence names that row, and updates the row in the same commit.
   holds no line of it. When its run starts, that run's card follows it: message, its card, next
   message, its card. _Why:_ Drawn between the message that started the run and the run's card, it
   read as out of time order, the work seeming to answer it (the owner, 2026-12-18). Hover or tap on
-  Queued says who queued it: the person, or the Mate as another task. _Held by:_
-  CS-QUEUED-UNREAD, CS-QUEUED-FOLD, CS-DELIVERY-WHY
+  Queued says who queued it: the person, or the Mate as another task. Take it back is its author's
+  alone, and so is Send again on one not read. _Why:_ Every person who may write was offered it, and
+  a colleague's press moved another person's words into the colleague's composer. _Held by:_
+  CS-QUEUED-UNREAD, CS-QUEUED-FOLD, CS-DELIVERY-WHY, WR-OWNTAKEBACK
+- The line of a run a person stopped names who pressed Stop, whoever reads it: "stopped by you", by
+  their name, or by "a colleague" where no name is known. _Why:_ It read "stopped by you" to
+  everybody who may write. _Held by:_ CS-ENDED-ONCE
 - Messages queued in a row behind a turn go as one turn. _Why:_ The agent answered the first message
   without having seen the second. _Held by:_ engine tests
 - Every ask stays its own row after its turn's answer, in the order asked, open or settled; its card
@@ -327,8 +332,9 @@ where a test sentence names that row, and updates the row in the same commit.
 - A message sent into a run the person then stopped before the agent took it is the engine's to
   judge, on a driver that reports pickup (Claude, `steerTaken`): Stop cancels the agent's queued
   messages, and the engine marks each one not taken `unread`. The web draws only that mark: alone
-  under the stopped card, "Not read: you stopped <Mate>" ("<Mate> was stopped" to a read-along
-  viewer), never joining a later run. Until the next run is queued it offers Take it back (its words
+  under the stopped card, "Not read: you stopped <Mate>" to its author who pressed that
+  Stop, "Not read: <Mate> was stopped" to everybody else, never joining a later run. Until the next
+  run is queued it offers its author Take it back (its words
   back to the composer, `/board` first for a Board message coming back alone into an empty draft,
   so the mark never spreads to other words) and Send again (the same, then
   the composer's own send, so a refusal brings the words back as any send's does; it goes with

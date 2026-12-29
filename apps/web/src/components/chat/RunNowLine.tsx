@@ -53,6 +53,7 @@ import {
 import { useEngineLiveNow } from "./useEngineLiveMessage";
 import { handDoingWords } from "./handDoing.logic";
 import { liveDoingKey, useLiveDoing } from "~/zerops/designs/liveDoing";
+import { useRecordedPerson } from "~/zerops/useZeropsMateOwners";
 import { TimelineRowActivityCtx, TimelineRowCtx } from "./timelineContext";
 import { operationNowWords, stepNowWords } from "~/zerops/runSteps/nowWords";
 import type { WorkStep } from "~/zerops/runSteps/steps";
@@ -313,6 +314,7 @@ export function NowLine({
 }) {
   const now = useEngineLiveNow(recordedNow);
   const ctx = use(TimelineRowCtx);
+  const stopper = useRecordedPerson(status.stoppedBy ?? null);
   const { isCompacting, isStopping } = use(TimelineRowActivityCtx);
   const worked = useRunEffort(outcome);
   const chips = head?.drafts ?? [];
@@ -326,6 +328,7 @@ export function NowLine({
     effort,
     stopping: isStopping === true,
     asker: ctx.asker,
+    stopper,
     at: (iso) => formatDayAwareTimestamp(iso, ctx.timestampFormat, Date.now(), "within"),
   });
   // The design beside the conversation says on its Mate's hand what this card says it does.

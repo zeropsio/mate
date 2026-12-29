@@ -27,6 +27,7 @@ import { nowLineOf, nowLineWords, slotWords, type SlotFiller } from "./runCard.l
 import { useEngineLiveNow } from "./useEngineLiveMessage";
 import { TimelineRowActivityCtx, TimelineRowCtx } from "./timelineContext";
 import { stepOf } from "~/zerops/runSteps/steps";
+import { useRecordedPerson } from "~/zerops/useZeropsMateOwners";
 import {
   ChatLineContext,
   ChatShownContext,
@@ -261,6 +262,7 @@ export function LiveSlot({
 }) {
   const now = useEngineLiveNow(recordedNow);
   const ctx = use(TimelineRowCtx);
+  const stopper = useRecordedPerson(status.stoppedBy ?? null);
   const { isCompacting, isStopping } = use(TimelineRowActivityCtx);
   // What the face and a screen reader say stands its dwell, as the slot's
   // items do: a call of 180 ms between two thoughts never flips them.
@@ -273,6 +275,7 @@ export function LiveSlot({
     effort: null,
     stopping: isStopping === true,
     asker: ctx.asker,
+    stopper,
     at: (iso) => formatDayAwareTimestamp(iso, ctx.timestampFormat, Date.now(), "within"),
   });
   const latest = useCalmLine(doing, nowLineWords(doing), !status.live);

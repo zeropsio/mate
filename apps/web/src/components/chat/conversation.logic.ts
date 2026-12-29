@@ -563,8 +563,8 @@ export interface ConversationTurn {
   readonly brokeOff: BrokeOff | null;
   /** A usage limit held its card and its own later runs went on: the limit is behind it. */
   readonly wentOn: boolean;
-  /** Its run ended on a person's Stop (`RunEnd` stopped by a person), never the agent's own. */
-  readonly stoppedByPerson: boolean;
+  /** Whose Stop its run ended on (`RunEnd` stopped by a person, their subject); null, nobody's. */
+  readonly stoppedBy: string | null;
   /** It is the conversation's latest turn: what to do next is offered on it alone. */
   readonly latest: boolean;
   /** The usage-limit notice the turn ended on, when it did. */
@@ -1118,7 +1118,8 @@ export function deriveConversationStructure(given: {
       ...(restart === undefined ? {} : { interruption: restart }),
       brokeOff,
       wentOn,
-      stoppedByPerson: run?.end?.kind === "stopped" && run.end.by.kind === "person",
+      stoppedBy:
+        run?.end?.kind === "stopped" && run.end.by.kind === "person" ? run.end.by.subject : null,
       latest: isLatestTurn,
       limit,
       limitOnly,

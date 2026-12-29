@@ -171,6 +171,8 @@ interface MessagePlace {
   readonly runId?: string | null;
   /** Steered into this run, which the person stopped before its agent read it (`unread`). */
   readonly stoppedIn?: string;
+  /** With `stoppedIn`: whose Stop that was (a person's subject). */
+  readonly stoppedBy?: string;
 }
 
 /**
@@ -239,6 +241,8 @@ interface EngineMessage extends OrchestrationMessage {
     readonly itemId: string;
     /** The person may still take it back (`delivery.unread` `waits`); else a later run lapsed it. */
     readonly waits: boolean;
+    /** Who pressed that Stop (a person's subject); absent, no person it knows. */
+    readonly by?: string;
   };
 }
 
@@ -328,6 +332,12 @@ const tookBack = (run: RunRecord, item: PersonItem): boolean =>
   item.by.kind === "person" &&
   item.by.principal.kind === "person" &&
   run.end.by.subject === item.by.principal.subject;
+
+/** Whose Stop ended the run, where a person's did. */
+const stoppedByOf = (run: RunRecord): { readonly stoppedBy?: string } =>
+  run.end?.kind === "stopped" && run.end.by.kind === "person"
+    ? { stoppedBy: run.end.by.subject }
+    : {};
 
 /** A press that goes on with a run that broke off (Try again, Continue). */
 const goesOnByPress = (run: RunRecord): boolean =>
@@ -478,6 +488,7 @@ function messageOf(
                 runId: place.stoppedIn,
                 itemId: item.id as string,
                 waits: item.delivery.unread === "waits",
+                ...(place.stoppedBy === undefined ? {} : { by: place.stoppedBy }),
               },
             }),
         ...(place?.runId === undefined
@@ -1512,7 +1523,12 @@ function cardsOf(read: ProjectionReads, conversationKey: string, header?: Conver
       if (taker !== undefined) steeredPast.set(item.id, { at: takenAt, runId: taker.id });
       continue;
     }
-    steeredPast.set(item.id, { at: run.endedAt, runId: null, stoppedIn: run.id });
+    steeredPast.set(item.id, {
+      at: run.endedAt,
+      runId: null,
+      stoppedIn: run.id,
+      ...stoppedByOf(run),
+    });
   }
   const roots = new Map<string, RunRecord>();
   /**

@@ -36,6 +36,7 @@ import {
 import { useAssetUrlStates } from "../../assets/assetUrls";
 import { MessageCopyButton } from "./MessageCopyButton";
 import {
+  mayTakeBack,
   messageAuthorWords,
   resolveAssistantMessageCopyState,
   shouldPreserveAssistantLineBreaks,
@@ -242,6 +243,7 @@ function MessageAuthorHeading({ children }: { children: string }) {
 export function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" }> }) {
   const ctx = use(TimelineRowCtx);
   const author = useRecordedPerson(row.message.by ?? null);
+  const stopper = useRecordedPerson(row.message.stoppedUnread?.by ?? null);
   const resources = useMemo(
     () => selectMessageImageResources(row.message.attachments),
     [row.message.attachments],
@@ -307,14 +309,15 @@ export function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "me
     if (preview) ctx.onImageExpand(preview);
   };
 
+  const own = mayTakeBack({ recorded: row.message.by !== undefined, author });
   const heldRunId = row.message.heldRunId;
   const withdrawHeld =
-    heldRunId !== undefined && ctx.onWithdrawHeldMessage
+    own && heldRunId !== undefined && ctx.onWithdrawHeldMessage
       ? () => ctx.onWithdrawHeldMessage?.(row.message.id, heldRunId)
       : null;
   const { notDelivered, stoppedUnread } = row.message;
   const takeBackStopped =
-    stoppedUnread?.waits === true && ctx.onTakeBackStopped
+    own && stoppedUnread?.waits === true && ctx.onTakeBackStopped
       ? (again: boolean) =>
           ctx.onTakeBackStopped?.(row.message.id, stoppedUnread.runId, stoppedUnread.itemId, again)
       : null;
@@ -493,7 +496,7 @@ export function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "me
               (at) => formatDayAwareTimestamp(at, ctx.timestampFormat),
             )}
             onTakeBack={withdrawHeld}
-            takesBack={ctx.onWithdrawHeldMessage != null}
+            takesBack={own && ctx.onWithdrawHeldMessage != null}
           />
         ) : null}
       </ClosingRoom>
@@ -509,7 +512,10 @@ export function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "me
           why={deliveryWords(
             {
               kind: "stopped",
-              mine: ctx.onTakeBackStopped != null,
+              mine:
+                own &&
+                ctx.onTakeBackStopped != null &&
+                (stoppedUnread?.by === undefined || stopper === "you"),
               waits: stoppedUnread?.waits === true,
             },
             ctx.speaker.name,

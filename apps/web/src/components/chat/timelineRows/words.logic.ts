@@ -33,6 +33,17 @@ export function messageAuthorWords(input: {
   return input.asker ?? "You";
 }
 
+/**
+ * Whether a waiting or unread message is the person looking's to take back or send again: its
+ * author's alone, for its words go back to a composer. One that records no person is its owner's.
+ */
+export function mayTakeBack(input: {
+  readonly recorded: boolean;
+  readonly author: "you" | string | null;
+}): boolean {
+  return !input.recorded || input.author === "you";
+}
+
 export function capitalizePhrase(value: string): string {
   const trimmed = value.trim();
   return trimmed.length === 0 ? value : `${trimmed.charAt(0).toUpperCase()}${trimmed.slice(1)}`;
