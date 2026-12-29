@@ -304,7 +304,8 @@ const TAKEN_BACK_WAIT_MS = 24 * 60 * 60_000;
 
 /**
  * How often what only HQ moves is looked at again: a notice waiting for its standing, as no message tells a clash
- * judged anew, a message waiting for its owner's standing, and a comment's reply HQ has not taken.
+ * judged anew, a message waiting for its owner's standing, and a comment's reply HQ has not taken. A
+ * peer's message whose whole while is over is named at the same look.
  */
 const HQ_LOOK_AGAIN_MS = 60_000;
 
@@ -603,14 +604,15 @@ export const makeMessageWork = Effect.gen(function* () {
   const again = (id: string) => Effect.asVoid(tellWork({ _tag: "RetryMessage", messageId: id }));
 
   /** Whether a peer's message taken back for now waited its whole while; a notice has none. */
+  const waitedOutBy = (
+    now: number,
+    record: Pick<MessageRecord, "message" | "attempt" | "takenAt">,
+  ) =>
+    messageClass(record.message) === "peer" &&
+    record.attempt > 0 &&
+    now - record.takenAt >= TAKEN_BACK_WAIT_MS;
   const waitedOut = (record: Pick<MessageRecord, "message" | "attempt" | "takenAt">) =>
-    Effect.map(
-      Clock.currentTimeMillis,
-      (now) =>
-        messageClass(record.message) === "peer" &&
-        record.attempt > 0 &&
-        now - record.takenAt >= TAKEN_BACK_WAIT_MS,
-    );
+    Effect.map(Clock.currentTimeMillis, (now) => waitedOutBy(now, record));
 
   /**
    * The conversation a person's message goes to: the main one, as every surface opens it; `null`
@@ -1296,13 +1298,15 @@ export const makeMessageWork = Effect.gen(function* () {
       conversations: [...new Set(conversations)],
     })),
   );
-  const waitingOnHq = Stream.tick(HQ_LOOK_AGAIN_MS).pipe(
+  // Nothing else may move on a quiet Mate: the minute also names what waited its whole while.
+  const eachMinute = Stream.tick(HQ_LOOK_AGAIN_MS).pipe(
     Stream.drop(1),
-    Stream.mapEffect(() => door.state(MATE_MESSAGES_OWNER)),
-    Stream.map((state): Look => ({
+    Stream.mapEffect(() => Effect.all([door.state(MATE_MESSAGES_OWNER), Clock.currentTimeMillis])),
+    Stream.map(([state, now]): Look => ({
       kind: "messages",
       ids: Object.entries(state.messages).flatMap(([id, record]) =>
         waitsOnStanding(record) ||
+        (record.phase === "waiting" && waitedOutBy(now, record)) ||
         (record.phase === "sent" && commentOf(record.message) !== undefined)
           ? [id]
           : [],
@@ -1315,7 +1319,7 @@ export const makeMessageWork = Effect.gen(function* () {
   };
   yield* Effect.forkScoped(
     Stream.runForEach(
-      Stream.mergeAll([Stream.succeed(held), named, committed, waitingOnHq], {
+      Stream.mergeAll([Stream.succeed(held), named, committed, eachMinute], {
         concurrency: "unbounded",
       }),
       work,

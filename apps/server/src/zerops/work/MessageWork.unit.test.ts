@@ -9,6 +9,7 @@ import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
+import * as TestClock from "effect/testing/TestClock";
 
 import * as ServerConfig from "../../config.ts";
 import { MateEngine } from "../../engine/MateEngine.ts";
@@ -430,6 +431,98 @@ it.live(
       yield* work.standingChanged;
       yield* Deferred.await(sent).pipe(Effect.timeoutOption("3 seconds"));
       expect(steps.slice(2)).toEqual(["StirMessages", "Send"]);
+    }).pipe(Effect.scoped),
+);
+
+// witness: apps/server/src/zerops/work/MessageWork.ts | (record.phase === "waiting" && waitedOutBy(now, record)) || → false ||
+it.effect(
+  "WM-WAITEDOUT: Another Mate's ask taken back before it reached the agent is declined once, a day after it was taken, though nothing else happens on the Mate; breaks: the Mate that asked waits for an answer until somebody writes to the quiet one",
+  () =>
+    Effect.gen(function* () {
+      const steps: Array<string> = [];
+      const due = yield* Queue.unbounded<unknown>();
+      const ask = message("ask");
+      const kept = {
+        message: ask,
+        ownerUserId: OWNER,
+        pictures: [],
+        takenAt: yield* Clock.currentTimeMillis,
+        place: { target: "chat" },
+        waits: null as object | null,
+        held: null,
+      };
+      let record: object = { ...kept, phase: "sent", attempt: 0, sentTo: "chat" };
+      const door = {
+        state: () =>
+          Effect.sync(() => ({ headSeq: 0, messages: { [ask.id]: record }, followUps: {} })),
+        subscribe: () => Stream.fromQueue(due),
+        tell: ({
+          command,
+        }: {
+          readonly command: { readonly _tag: string; on?: string; end?: string };
+        }) =>
+          Effect.gen(function* () {
+            steps.push([command._tag, command.on].filter(Boolean).join(" "));
+            if (command._tag === "RetryMessage") {
+              record = { ...kept, phase: "waiting", attempt: 1 };
+              yield* Queue.offer(due, { _tag: "MessagesDue", messageIds: [ask.id] });
+            }
+            if (command._tag === "WaitMessage") {
+              const { on, instance, place } = command as never;
+              record = { ...record, waits: { on, instance, place } };
+            }
+            if (command._tag === "EndMessage") {
+              steps.push(JSON.stringify(command));
+              record = { ...record, phase: "ended" };
+            }
+            return { _tag: "Accepted" };
+          }),
+      };
+      const engine = {
+        owner: () => Option.some(door),
+        changes: Stream.never,
+        conversation: () =>
+          Effect.succeed({
+            queued: [],
+            lastEnded: null,
+            background: null,
+            activeRun: null,
+            agent: { instanceId: "work", profile: { kind: "chief" } },
+          }),
+        conversations: Effect.succeed({ views: [], unread: [], complete: true }),
+        runOf: () =>
+          Effect.succeed({
+            runId: "run-1",
+            end: { kind: "failed", reason: "No.", next: null, forNow: true },
+            principal: { kind: "mate", messageId: ask.id, ownerUserId: OWNER },
+            message: { opened: true, reached: false },
+          }),
+        deliver: (_: string, command: { readonly _tag: string }) =>
+          Effect.sync(() => {
+            steps.push(command._tag);
+            return { _tag: "Accepted", runId: "run-2" };
+          }),
+      };
+      const http = HttpClient.make(() => Effect.die("nothing here asks HQ itself"));
+      const admission = {
+        admitRun: () =>
+          Effect.fail(
+            new TurnRefused({
+              message: "No.",
+              answer: { kind: "wait", until: "sign-in", reason: "No." },
+            }),
+          ),
+      };
+      const work = yield* workOn(engine, http, undefined, admission);
+      yield* work.linkUp(Effect.succeed(true));
+      yield* TestClock.adjust("1 second");
+      yield* TestClock.adjust("23 hours");
+      const quiet = [...steps];
+      yield* TestClock.adjust("2 hours");
+      expect({ quiet, then: steps.slice(quiet.length) }).toEqual({
+        quiet: ["RetryMessage", "WaitMessage sign-in"],
+        then: ["EndMessage", expect.stringContaining("declined")],
+      });
     }).pipe(Effect.scoped),
 );
 
