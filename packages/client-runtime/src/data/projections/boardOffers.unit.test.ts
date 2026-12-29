@@ -6,7 +6,7 @@ import { hqFiled } from "../../zerops/__fixtures__/hqTaskFiled.ts";
 import { boardTaskOffer } from "./boardOffers.ts";
 
 const OWNER: PermissionFacts = {
-  member: { userId: "u-ivo", roleCode: "OWNER", status: "ACTIVE", canCreateProjects: true },
+  member: { userId: "taker", roleCode: "OWNER", status: "ACTIVE", canCreateProjects: true },
   project: () => ({}),
 };
 
@@ -14,20 +14,22 @@ const OWNER: PermissionFacts = {
 const stored = (stored: string, taker: BoardTask["taker"] = null): BoardTask => ({
   stored,
   dropped: false,
-  putBy: "u-ivo",
+  putBy: "taker",
   givenBack: false,
   protocol: 2,
   taker,
   forMate: null,
 });
 
-// witness: packages/client-runtime/src/data/projections/boardOffers.ts | putBack: put && (task.dropped || task.stored === "stopped"), → putBack: task.dropped || task.stored === "stopped",
+// witness: packages/client-runtime/src/data/projections/boardOffers.ts | putBack: put && (task.dropped → putBack: (task.dropped
 it("PJ-PUTBACK: Put back in line stands on a task that ended stopped or dropped and nobody holds, only for whoever may put a New task; breaks: a Reader is offered a put HQ refuses, a merged or done task is offered a second copy, or a person's dropped task they still hold offers it beside its own Put back", () => {
   const offered = (task: BoardTask, put: boolean) => boardTaskOffer(OWNER, task, [], put).putBack;
-  const person = { kind: "person", userId: "u-ivo", mateProjectId: "p-lark" } as const;
+  const person = { kind: "person", userId: "taker", mateProjectId: "mate-1" } as const;
+  const dropped = boardTaskOf(takenTask({ state: "stopped", stored: "dropped" }));
   expect({
     stopped: offered(stored("stopped"), true),
-    dropped: offered({ ...stored("done"), dropped: true }, true),
+    closed: offered({ ...stored("done"), dropped: true }, true),
+    dropped: [dropped.stored, offered(dropped, true), offered(dropped, false)],
     stoppedToReader: offered(stored("stopped"), false),
     done: offered(stored("done"), true),
     merged: offered(stored("merged"), true),
@@ -36,7 +38,8 @@ it("PJ-PUTBACK: Put back in line stands on a task that ended stopped or dropped 
     droppedStillHeld: offered(stored("taken", person), true),
   }).toEqual({
     stopped: true,
-    dropped: true,
+    closed: true,
+    dropped: ["dropped", true, false],
     stoppedToReader: false,
     done: false,
     merged: false,
@@ -46,8 +49,8 @@ it("PJ-PUTBACK: Put back in line stands on a task that ended stopped or dropped 
   });
 });
 
-/** A task Ivo took, as HQ's Board shows it; its taker and take stay on it once it is done. */
-const ivosTask = (patch: Pick<HqAppTask, "state"> & Partial<HqAppTask>): HqAppTask => ({
+/** HQ keeps the taker and the time of the take after the task ends. */
+const takenTask = (patch: Pick<HqAppTask, "state"> & Partial<HqAppTask>): HqAppTask => ({
   id: "pot",
   title: "Pot size",
   label: "the Board",
@@ -60,13 +63,13 @@ const ivosTask = (patch: Pick<HqAppTask, "state"> & Partial<HqAppTask>): HqAppTa
   spentUsd: null,
   workedMs: null,
   detail: null,
-  change: { repo: "shop", number: 7 },
+  change: { repo: "repo", number: 7 },
   pullRequest: null,
   link: null,
-  source: { kind: "board", putBy: "u-ivo", title: "Pot size" },
-  taker: { kind: "person", userId: "u-ivo", mateProjectId: "p-lark" },
+  source: { kind: "board", putBy: "taker", title: "Pot size" },
+  taker: { kind: "person", userId: "taker", mateProjectId: "mate-1" },
   takenAt: "2026-12-21T10:00:00Z",
-  ...hqFiled("pot", "Pot size", patch.state, { repo: "shop", number: 7 }),
+  ...hqFiled("pot", "Pot size", patch.state, { repo: "repo", number: 7 }),
   ...patch,
 });
 const presses = (task: HqAppTask) => {
@@ -76,23 +79,30 @@ const presses = (task: HqAppTask) => {
 const NONE = { release: false, done: false, stop: false, putBack: false };
 const TAKEN = { release: true, done: true, stop: true, putBack: false };
 
-// witness: packages/shared/src/hqIntake.ts |     task.stored ?? →     undefined ??
+// witness: packages/shared/src/hqIntake.ts | if (task.stored !== undefined) return task.stored; → if (task.state !== "review" && task.stored !== undefined) return task.stored;
 it("PJ-DONEOPEN: A done task with an open Draft offers no press of a taken one, though its taker stands on it, and a task HQ is stopping none either; one still taken keeps them, as does every task of an HQ that does not say how it is stored; breaks: Mark done, Put back and Stop stand on a finished task, where HQ refuses them", () => {
   expect({
-    done: presses(ivosTask({ state: "review", stored: "done" })),
-    stopping: presses(ivosTask({ state: "stopping", stored: "taken" })),
-    taken: presses(ivosTask({ state: "review", stored: "taken" })),
-    unsaid: presses(ivosTask({ state: "review" })),
+    done: presses(takenTask({ state: "review", stored: "done" })),
+    stopping: presses(
+      takenTask({
+        state: "stopping",
+        stored: "working",
+        taker: { kind: "pool", mateProjectId: "mate-2" },
+        takenAt: null,
+      }),
+    ),
+    taken: presses(takenTask({ state: "review", stored: "taken" })),
+    unsaid: presses(takenTask({ state: "review" })),
   }).toEqual({ done: NONE, stopping: NONE, taken: TAKEN, unsaid: TAKEN });
 });
 
-// witness: packages/shared/src/hqIntake.ts |   dropped: task.state === "closed" && storedState(task) !== "taken", →   dropped: false,
+// witness: packages/shared/src/hqIntake.ts |   dropped: task.state === "closed" && stored !== "taken", →   dropped: false,
 it("PJ-DROPPEDTAKEN: A task dropped with its Draft offers Put back in line, also when a person had taken it; one that person still has offers their own Put back instead; breaks: a dropped task has no way back in line, or a task somebody still has is put twice", () => {
   expect({
-    dropped: presses(ivosTask({ state: "closed", stored: "done" })),
-    stillTaken: presses(ivosTask({ state: "closed", stored: "taken" })),
-    unsaid: presses(ivosTask({ state: "closed" })),
-    nobodys: presses(ivosTask({ state: "closed", taker: null, takenAt: null })),
+    dropped: presses(takenTask({ state: "closed", stored: "done" })),
+    stillTaken: presses(takenTask({ state: "closed", stored: "taken" })),
+    unsaid: presses(takenTask({ state: "closed" })),
+    nobodys: presses(takenTask({ state: "closed", taker: null, takenAt: null })),
   }).toEqual({
     dropped: { ...NONE, putBack: true },
     stillTaken: TAKEN,

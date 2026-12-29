@@ -23,6 +23,7 @@ import {
   sheetPress,
   wordsEdit,
   taskConversationRoute,
+  taskRowPress,
   taskSheetChange,
   taskVerbs,
 } from "./projectAutomation/taskBoard.logic.ts";
@@ -697,24 +698,35 @@ it("MN160: A task a person took while their Mate was on another stands queued be
   });
 });
 
-// witness: apps/web/src/components/zerops/board/taskLife.logic.ts | if (row.stands !== undefined) → if (row.stands === null)
+// witness: apps/web/src/components/zerops/board/taskLife.logic.ts | if (row.stands !== undefined) → if (row.stands !== undefined && !row.briefQueued)
 it("MN-NOTBEGUN: A taken task its Mate could not begin says HQ's reason, never Up next, in its row on the Board and in its sheet, also where the menu draws that Mate free or at work; one that waits for its Mate's update says so quietly, and a crew's words stand before HQ's; breaks: a task stands Up next, or With its Mate, for days and nobody is told why it will not start", () => {
   const says = { word: "not-begun", moving: false, since: null, seen: null };
-  const line = "Fern could not begin it: Claude Code’s login on this project no longer works.";
+  const line = "The Mate could not begin it. Sign in again.";
   const failed = { ...says, label: "Not begun", line, tone: "danger" as const };
   const unknown = {
     ...says,
     label: "Not begun",
-    line: "Fern has it and has not begun. Tell it in the chat, or put it back.",
+    line: "The Mate has it and has not begun. Tell it in the chat, or put it back.",
     tone: "warning" as const,
   };
   const update = {
     ...says,
     word: "mate-old",
     label: "Waits for an update",
-    line: "Fern gets it after its update.",
+    line: "The Mate gets it after its update.",
     tone: "neutral" as const,
     moving: true,
+  };
+  const queued = {
+    ...update,
+    word: "up-next",
+    label: "Up next",
+    line: "The Mate starts it after what it is on.",
+  };
+  const unheard = {
+    ...queued,
+    word: "not-heard",
+    line: "The Mate has not picked it up yet. It is told again by itself.",
   };
   const shown = (
     record: HqAppTask,
@@ -726,7 +738,7 @@ it("MN-NOTBEGUN: A taken task its Mate could not begin says HQ's reason, never U
     const life = taskLife({
       proposal: null,
       row,
-      holder: "Fern",
+      holder: "The Mate",
       mood: working ? "working" : "idle",
       crewOn,
     });
@@ -746,6 +758,12 @@ it("MN-NOTBEGUN: A taken task its Mate could not begin says HQ's reason, never U
     sheet: ["Not begun", line],
   };
   const quiet = (words: string) => ({ text: words, tone: "quiet" });
+  const upNext = (reason: string | null) => ({
+    state: "Up next",
+    atWork: false,
+    row: [quiet("Up next"), null],
+    sheet: ["Up next", reason],
+  });
   expect({
     free: shown({ ...waits, stands: failed }, false),
     busy: shown({ ...waits, stands: failed }, true),
@@ -753,6 +771,8 @@ it("MN-NOTBEGUN: A taken task its Mate could not begin says HQ's reason, never U
     startedAtTake: shown({ ...taken, stands: failed }, true),
     unknown: shown({ ...waits, stands: unknown }, false),
     update: shown({ ...taken, stands: update }, false),
+    queued: shown({ ...waits, stands: queued }, true),
+    unheard: shown({ ...waits, stands: unheard }, false),
     unsaid: shown(waits, true),
     crew: shown({ ...waits, stands: failed }, true, {
       kind: "up-next",
@@ -773,14 +793,11 @@ it("MN-NOTBEGUN: A taken task its Mate could not begin says HQ's reason, never U
       state: "Waits for an update",
       atWork: false,
       row: [quiet("Waits for an update"), null],
-      sheet: ["Waits for an update", "Fern gets it after its update."],
+      sheet: ["Waits for an update", update.line],
     },
-    unsaid: {
-      state: "Up next",
-      atWork: false,
-      row: [quiet("Up next"), null],
-      sheet: ["Up next", null],
-    },
+    queued: upNext(queued.line),
+    unheard: upNext(unheard.line),
+    unsaid: upNext(null),
     crew: [quiet("Up next for Signup"), null],
   });
 });
@@ -1373,6 +1390,39 @@ it("MN559: A task from outside the team held for approval stands in Backlog and,
       yours: false,
       asker: true,
     },
+  });
+});
+
+// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | input.press.kind === "asking" && !stop → input.press.kind === "asking" && stop
+it("MN-STOP-OFFER: A task's sheet withdraws its open Stop confirmation when another window finishes or stops the task, or the reader loses the offer; breaks: Stop stays on a finished task and hides Put back in line on a dropped one", () => {
+  const press = taskRowPress({ taskId: taken.id, asking: taken.id, action: undefined });
+  const shown = (state: HqAppTask["state"], stop: boolean) => {
+    const [row] = lifeRows([task({ id: taken.id, state, brief: "Check the total." })]);
+    if (row === undefined) throw new Error("Missing task");
+    const offer = {
+      takeInto: [],
+      release: false,
+      done: false,
+      stop,
+      dropNeed: false,
+      words: "none" as const,
+      putBack: state === "closed",
+    };
+    const verbs = taskVerbs({ row, offer, press });
+    return [verbs.press.kind, verbs.stop, verbs.putBack];
+  };
+  expect({
+    open: shown("taken", true),
+    lost: shown("taken", false),
+    stopping: shown("stopping", true),
+    finished: shown("done", false),
+    dropped: shown("closed", false),
+  }).toEqual({
+    open: ["asking", true, false],
+    lost: ["idle", false, false],
+    stopping: ["idle", false, false],
+    finished: ["idle", false, false],
+    dropped: ["idle", false, true],
   });
 });
 

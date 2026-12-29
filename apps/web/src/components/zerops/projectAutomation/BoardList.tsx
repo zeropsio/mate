@@ -622,6 +622,7 @@ function RowWords({ look }: { readonly look: RowLook }) {
   // What the task waits for says more than that it has no Draft.
   const word = waits !== null && look.word?.text === MATE_BAR_WORDS.noDraft ? null : look.word;
   const failed = word?.tone === "failed";
+  const wrap = failed || reason !== null;
   return (
     <Tooltip>
       <TooltipTrigger render={<span className="flex min-w-0 items-center justify-end gap-2" />}>
@@ -644,9 +645,8 @@ function RowWords({ look }: { readonly look: RowLook }) {
         ) : (
           <Text
             render={<span role={failed ? "alert" : undefined} />}
-            // Why it failed is read here whole; any other word is one line.
-            className={failed ? "min-w-0 sm:text-end" : undefined}
-            truncate={!failed}
+            className={wrap ? "min-w-0 wrap-anywhere sm:text-end" : undefined}
+            truncate={!wrap}
             variant={failed ? "error" : "meta"}
           >
             {reason === null ? word.text : `${word.text} · ${reason}`}

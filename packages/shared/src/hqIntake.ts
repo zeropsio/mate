@@ -563,40 +563,38 @@ export const HqAppTasksView = Schema.Struct({
 export type HqAppTasksView = typeof HqAppTasksView.Type;
 
 /**
- * Where HQ keeps a task. Only `review` and `closed` hide it: both show a done task or one a person
- * still has. Every other state shows itself, `stopping` included, which no verb may act on.
+ * HQ shows a dropped task as stopped. A task awaiting a stop still has a live stored state,
+ * so its offers must use `stopping` until the stop finishes.
  */
 const storedState = (task: HqAppTask): string => {
-  if (task.state !== "review" && task.state !== "closed") return task.state;
-  // An HQ that does not send `stored`: a kept `takenAt` reads as taken, also on a done task.
-  // Remove this guess one release after every HQ sends the field.
-  return (
-    task.stored ??
-    (task.taker?.kind === "person" && task.takenAt != null
-      ? "taken"
-      : task.state === "review"
-        ? "done"
-        : task.state)
-  );
+  if (task.state === "stopping") return task.state;
+  if (task.stored !== undefined) return task.stored;
+  // Remove the guess from the taker one release after every HQ sends `stored`.
+  const linked = task.state === "review" || task.state === "closed";
+  if (linked && task.taker?.kind === "person" && task.takenAt != null) return "taken";
+  return task.state === "review" ? "done" : task.state;
 };
 
 /**
  * A Board task as the task verbs read it (`zeropsPermissions.ts`): where it stands as HQ stores it,
  * its putter, its taker.
  */
-export const boardTaskOf = (task: HqAppTask): BoardTask => ({
-  stored: storedState(task),
-  dropped: task.state === "closed" && storedState(task) !== "taken",
-  putBy:
-    task.source?.kind === "conversation" || task.source?.kind === "board"
-      ? task.source.putBy
-      : null,
-  // A queued task names a Mate only where one it was handed to may still hold it.
-  givenBack: task.state === "queued" && task.mate !== null,
-  protocol: task.source === undefined ? 1 : mateBoardProtocolOf(task.source),
-  taker: task.taker ?? null,
-  forMate: task.forMate ?? null,
-});
+export const boardTaskOf = (task: HqAppTask): BoardTask => {
+  const stored = storedState(task);
+  return {
+    stored,
+    dropped: task.state === "closed" && stored !== "taken",
+    putBy:
+      task.source?.kind === "conversation" || task.source?.kind === "board"
+        ? task.source.putBy
+        : null,
+    // A queued task names a Mate only where one it was handed to may still hold it.
+    givenBack: task.state === "queued" && task.mate !== null,
+    protocol: task.source === undefined ? 1 : mateBoardProtocolOf(task.source),
+    taker: task.taker ?? null,
+    forMate: task.forMate ?? null,
+  };
+};
 
 /**
  * A task a person took that its Mate has not started: HQ has not heard its brief reach the agent

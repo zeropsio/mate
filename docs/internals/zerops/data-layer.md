@@ -533,7 +533,10 @@ that answer, ordered after every read begun before it, and reads nothing again. 
   A Board held from a read at the revision Navigation holds now is not read again when a screen
   demands it again.
   A Take's receipt updates its task in the account store. HQ delivers the brief to its Mate.
-  The Board reads HQ's `startedAt` for the start the Mate reported.
+  For a taken task, HQ's `stands` says why work has not begun. It takes precedence over
+  `startedAt` because HQ can use the time of the take for an older Mate.
+  A task in `review` or `closed` can still name its taker after it ends. The Board uses
+  HQ's `stored` for its offers and `state` for display.
 
 For locally mirrored verbs, each offer comes from one pure rule. HQ mirrors live in
 `packages/shared/src/zeropsPermissions.ts`. Zerops mirrors live beside their domains in

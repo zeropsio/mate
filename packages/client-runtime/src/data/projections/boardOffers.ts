@@ -74,7 +74,7 @@ export function boardTaskOffer(
     stop: stopTaskPermission(facts, task).allow,
     dropNeed: dropNeedPermission(facts, task).allow,
     words: taskEditable(facts, task),
-    putBack: put && (task.dropped || task.stored === "stopped"),
+    putBack: put && (task.dropped || task.stored === "stopped" || task.stored === "dropped"),
   };
 }
 

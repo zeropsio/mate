@@ -1661,7 +1661,12 @@ export function taskVerbs(input: {
   readonly putBack: boolean;
 } {
   const { row, offer } = input;
-  const press = sheetPress(input.press, row, input.openedMark);
+  const stop = offer?.stop === true && row.status !== "stopping";
+  const press = sheetPress(
+    input.press.kind === "asking" && !stop ? { kind: "idle" } : input.press,
+    row,
+    input.openedMark,
+  );
   if (offer === undefined || press.kind === "working")
     return {
       press,
@@ -1696,7 +1701,7 @@ export function taskVerbs(input: {
     primary,
     release: offer.release,
     done: offer.done && primary !== "done",
-    stop: offer.stop && row.status !== "stopping",
+    stop,
     dismiss: approves,
     reply: primary === "done" && row.answered && row.route !== null,
     putBack: offer.putBack && putBackRequest(row) !== null,
