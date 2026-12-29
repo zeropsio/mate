@@ -98,6 +98,9 @@ const juno = Effect.gen(function* () {
   const at = `${ws}/app-designs/design/shop/home.html`;
   // Ana's canvas: what it was told of the page, and her own act on it as a step.
   const told = new Map<string, { text: string; revision: string; ids: ReadonlyArray<string> }>();
+  // Who waits for Ana's canvas to be told a home.html that holds what it asks for.
+  const waiting: Array<{ readonly holds: (text: string) => boolean; readonly done: () => void }> =
+    [];
   let clock = 0;
   yield* Effect.forkScoped(
     designs.subscribe(PATH).pipe(
@@ -114,6 +117,12 @@ const juno = Effect.gen(function* () {
           };
           clock = Math.max(clock, one.clock ?? 0);
           for (const file of one.files ?? []) told.set(file.file, file);
+          const home = told.get("home.html")?.text;
+          for (const one of [...waiting])
+            if (home !== undefined && one.holds(home)) {
+              waiting.splice(waiting.indexOf(one), 1);
+              one.done();
+            }
         }),
       ),
     ),
@@ -152,7 +161,14 @@ const juno = Effect.gen(function* () {
     ANA as never,
   );
   yield* Effect.sleep("4 seconds");
-  return { say, call, words, act, at, ws };
+  /** Until Ana's canvas is told a home.html that holds what `holds` asks for. */
+  const toldHome = (holds: (text: string) => boolean) =>
+    Effect.callback<void>((resume) => {
+      const home = told.get("home.html")?.text;
+      if (home !== undefined && holds(home)) resume(Effect.void);
+      else waiting.push({ holds, done: () => resume(Effect.void) });
+    });
+  return { say, call, words, act, at, ws, toldHome };
 });
 
 const layer = Layer.mergeAll(
@@ -237,4 +253,49 @@ it.live(
       );
     }).pipe(Effect.scoped, Effect.provide(layer)),
   30_000,
+);
+
+// witness: apps/server/src/zerops/design/designSteps.ts |       if (seen(op.id)) return [op]; →       if (!seen(op.id)) return []; else return [op];
+it.live(
+  "DG-PUTBACKHERS: An agent that puts its first page back whole in its copy, after Ana drew a box on that page, has the rest of its page go in, her box stand, and is told once at its next words that her box stayed; breaks: the put-back goes in silently, or not at all, and the agent believes the page is its old one",
+  () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const mate = yield* juno;
+      const copy = `${mate.ws}/app-designs/.drawing/cA/design/shop/home.html`;
+      const body = (look: string) => page(h1("Old")).replace("bg-white", look);
+      const write = (n: string, text: string) =>
+        Effect.andThen(fs.writeFileString(copy, text), () =>
+          mate.call("cA", n, "Bash", "command_execution", { command: `cat > ${copy}` }, true),
+        );
+      yield* mate.words("cA", "Work on app-designs/design/shop please");
+      yield* write("w1", body("bg-brand"));
+      yield* mate.toldHome((text) => text.includes("bg-brand"));
+      yield* mate.words("cA", "Another look please");
+      yield* write("w2", body("bg-ink"));
+      yield* mate.toldHome((text) => text.includes("bg-ink"));
+      yield* mate.act((text) =>
+        text.replace(
+          "</body>",
+          '<div data-name="Rectangle" class="absolute left-[320px]">Ana box</div>\n</body>',
+        ),
+      );
+      yield* mate.toldHome((text) => text.includes("Ana box"));
+      yield* mate.words("cA", "Put the first one back");
+      yield* write("w3", body("bg-brand"));
+      yield* mate.toldHome((text) => text.includes("bg-brand") && text.includes("Ana box"));
+      const after = yield* mate.words("cA", "Thanks");
+      const design = yield* fs.readFileString(mate.at);
+      assert.deepStrictEqual(
+        [
+          design.includes("bg-brand"),
+          design.includes("Ana box"),
+          after.includes(
+            "Part of what you wrote on home.html did not go in: Ana's changes there stand.",
+          ),
+        ],
+        [true, true, true],
+      );
+    }).pipe(Effect.scoped, Effect.provide(layer)),
+  60_000,
 );

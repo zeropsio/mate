@@ -4226,7 +4226,7 @@ const wishAsked = (copy: string, reading: string, written: string) => {
 const shop = (line: string, more = "") =>
   `<!doctype html>\n<html>\n<body>\n  <h1>Shop</h1>\n  <p>${line}</p>\n${more}</body>\n</html>\n`;
 
-// witness: apps/server/src/zerops/design/designSteps.ts |     if (op.op === "delete" || op.op === "restore") return seen(op.id) ? [op] : []; →     if (op.op === "delete" || op.op === "restore") return [op];
+// witness: apps/server/src/zerops/design/designSteps.ts |       if (seen(op.id)) return [op]; →       return [op];
 it("DG-WISHUNREAD: A thing its agent never read stays when the agent's whole write leaves it out; breaks: Mira's box, put into the copy after the agent's last look, goes when it writes the page from that look", () => {
   const read = shop("Open daily");
   const { page } = wishAsked(

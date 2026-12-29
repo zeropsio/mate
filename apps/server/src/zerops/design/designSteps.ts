@@ -1472,9 +1472,9 @@ const meetable = (input: JudgedWrite) => {
  * set back to an older one too, but taking away a thing it never saw: one it read (`read`, what it
  * made itself among them) or that was in the copy as it was made (`madeWith`: the making is a look
  * at those for taking them away) goes; one a later put-in brought and it never saw stays (a put-in
- * is no look), and the words of the thing it stands in, written without it, go unsaid. A person's
- * thing is the law's besides (`theirsStand`), for which the making is no look. `unsaid`: how many
- * of its wishes went, to be said.
+ * is no look), and so do the words of the thing it stands in, written without it. A person's thing
+ * is the law's besides (`theirsStand`), for which the making is no look. `unsaid`: how many of its
+ * writes went so, to be said at its next words.
  */
 export const wishOf = (
   onCopy: ReadonlyArray<Op>,
@@ -1491,7 +1491,12 @@ export const wishOf = (
   );
   let unsaid = 0;
   const ops = onCopy.flatMap((op): ReadonlyArray<Op> => {
-    if (op.op === "delete" || op.op === "restore") return seen(op.id) ? [op] : [];
+    if (op.op === "delete" || op.op === "restore") {
+      if (seen(op.id)) return [op];
+      // A thing it never saw stays, and its writer is told so: its page is not what it wrote.
+      unsaid++;
+      return [];
+    }
     if ((op.op === "text" || op.op === "runs") && holdUnread.has(op.id)) {
       unsaid++;
       return [];
