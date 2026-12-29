@@ -8,6 +8,6 @@ const CAME: Readonly<Record<string, string>> = {
   web: "Somebody opened its server's terminal or files in Zerops",
   "mate-terminal": "Somebody opened a terminal in Mate",
   command: "An operator of Mate ran a command on its server",
-  vscode: "Somebody opened a terminal in VS Code",
+  vscode: "Somebody opened VS Code on its server",
 };
 export const cameBy = (way: string): string => CAME[way] ?? "Somebody was on its server";
