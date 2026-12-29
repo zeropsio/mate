@@ -148,7 +148,7 @@ it("ED-TOOLS: Replaced tools close a session at rest at once and a busy one only
   expect(after.effects).toMatchObject([{ kind: "session.close", payload: { reason: "tools" } }]);
 });
 
-// witness: apps/server/src/engine/domain/decide.runs.ts | (agentOwes(b.state) || isAutoCompaction(run)) → isAutoCompaction(run)
+// witness: apps/server/src/engine/domain/decide.runs.ts | (kept || agentOwes(b.state) || isAutoCompaction(run)) → (kept || isAutoCompaction(run))
 it("ED-TOOLSWORK: Replaced tools never end the agent's background work: its session stays and the next run goes on it", () => {
   const work = signal({
     kind: "work-upserted",
@@ -164,7 +164,7 @@ it("ED-TOOLSWORK: Replaced tools never end the agent's background work: its sess
   expect(kept.state.session?.id).toBe("s1");
 });
 
-// witness: apps/server/src/engine/domain/decide.runs.ts | (agentOwes(b.state) || isAutoCompaction(run)) → agentOwes(b.state)
+// witness: apps/server/src/engine/domain/decide.runs.ts | (kept || agentOwes(b.state) || isAutoCompaction(run)) → (kept || agentOwes(b.state))
 it("ED-TOOLSCOMPACT: A compaction due when a turn ends on replaced tools compacts that session, which closes for the new tools only after it; breaks: the compaction is stopped unsent and the next ask runs on the uncompacted context.", () => {
   const started = play([...running]).state;
   const claude = { ...started, session: { ...started.session!, driver: "claudeAgent" } };

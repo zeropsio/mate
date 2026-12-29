@@ -52,6 +52,11 @@ const EFFECT_KINDS = {
 } as const satisfies Record<string, { lane: ConversationLane; class: EffectClass }>;
 export type EngineEffectKind = keyof typeof EFFECT_KINDS;
 
+/** Whether an effect's process ends with the server: a restart cuts it, never requeues it. */
+export const endsWithServer = (kind: string): boolean =>
+  (EFFECT_KINDS as Record<string, { readonly class: EffectClass } | undefined>)[kind]?.class ===
+  "process-bound";
+
 export const ENGINE: Principal = { kind: "engine" };
 export const ENGINE_ACTOR = { kind: "engine" } as const;
 

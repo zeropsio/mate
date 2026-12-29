@@ -140,7 +140,7 @@ it("ED94: A runtime mode change reopens the session with it between runs, resumi
   ]);
 });
 
-// witness: apps/server/src/engine/domain/decide.settings.ts | if (misfit(b.state, session) === "settings") { → if (misfit(b.state, session) === "model") {
+// witness: apps/server/src/engine/domain/decide.sessions.ts | (lacks === "settings" || → (lacks === "tools" ||
 it("ED95: A setting or a message that needs a new session is refused while the agent's background work lives in the session, and the session is kept", () => {
   const refused = {
     _tag: "Reject",
@@ -160,7 +160,7 @@ it("ED95: A setting or a message that needs a new session is refused while the a
   expect(state.session?.id).toBe("s1");
 });
 
-// witness: apps/server/src/engine/domain/decide.runs.ts | if (lacks === "settings" && workLives(b.state)) return; → if (lacks === "model" && workLives(b.state)) return;
+// witness: apps/server/src/engine/domain/decide.runs.ts | if (endsLiveWork(b.state, lacks)) return; → if (lacks === "model" && endsLiveWork(b.state, lacks)) return;
 it("ED96: A message queued before background work started waits while it lives, never ending it, and goes once it ends", () => {
   const held = [
     ...firstRun(["effort"]),

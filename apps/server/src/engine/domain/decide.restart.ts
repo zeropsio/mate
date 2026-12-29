@@ -11,7 +11,7 @@ import {
 } from "@t3tools/contracts";
 
 import { activeRun, crewCarriesOn, type ConversationState, type RunRecord } from "./state.ts";
-import { type StepBuilder, isLive } from "./decide.step.ts";
+import { endsWithServer, type StepBuilder, isLive } from "./decide.step.ts";
 import { sessionClosed } from "./decide.sessions.ts";
 import { reopenCarried, waitsOnQuestion } from "./decide.carried.ts";
 import { settleDriverAnswer } from "./decide.questions.ts";
@@ -79,6 +79,15 @@ const record = (b: StepBuilder, id: EffectId, reason: string): void => {
   if (effect.kind === "provider.respond") settleDriverAnswer(b, id, outcome);
 };
 
+/**
+ * The calls still in flight in the record that die with a server. The boot lists the ones its
+ * outbox holds; one whose row was closed before the conversation heard of it is in no list.
+ */
+const lostEffects = (state: ConversationState): ReadonlyArray<EffectId> =>
+  Object.values(state.effects)
+    .filter((effect) => endsWithServer(effect.kind))
+    .map((effect) => effect.id);
+
 /** The item of an answer whose steer a restart cut: its question asks for it again, so it never goes again itself. */
 const unanswered = (b: StepBuilder, steer: EffectId): void => {
   const item = b.state.items[steer.slice(0, steer.indexOf("/e/provider.steer/"))];
@@ -105,10 +114,14 @@ export const recovered = (
   restart: MateRestart | undefined,
   lastWords: { readonly runId: RunId; readonly tail: string } | undefined,
 ): void => {
+  // Read before the close itself is recorded cut, which ends the closing.
+  const closedByStop = b.state.closing?.reason === "stop";
   const neverSent = new Set<string>();
   const steers: Array<readonly [EffectId, string]> = [];
+  const listed = new Set([...cutEffects, ...unstartedEffects]);
+  const unlisted = lostEffects(b.state).filter((id) => !listed.has(id));
   for (const [ids, reason] of [
-    [cutEffects, "the server restarted"],
+    [[...cutEffects, ...unlisted], "the server restarted"],
     [unstartedEffects, "the server restarted before it was tried"],
   ] as const) {
     for (const id of ids) {
@@ -135,7 +148,7 @@ export const recovered = (
   // A Stop outlives the restart: the run it was asked of ends stopped, and what a close of its was
   // ending ends as stopped, never as lost.
   const stopAsked = run !== undefined && isLive(run) && !crewRun ? run.stopAsked : null;
-  const stopped = stopAsked !== null || b.state.closing?.reason === "stop";
+  const stopped = stopAsked !== null || closedByStop;
   if (run !== undefined && stopAsked !== null) {
     const unsent = neverSent.has(run.id) ? "refused" : "unknown";
     endRun(b, run, { kind: "stopped", by: stopAsked.by }, "inferred-from-restart", unsent);

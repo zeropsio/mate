@@ -171,7 +171,7 @@ it("ED-STOP-UNREACHED: A Stop whose interrupt fails closes the session, and only
   expect(ends(closed)).toMatchObject({ first: "stopped", active: r(2), session: null });
 });
 
-// witness: apps/server/src/engine/domain/decide.restart.ts | const stopped = stopAsked !== null || b.state.closing?.reason === "stop"; → const stopped = stopAsked !== null;
+// witness: apps/server/src/engine/domain/decide.restart.ts | const stopped = stopAsked !== null || closedByStop; → const stopped = stopAsked !== null;
 it("ED-STOP-RESTART: A restart remembers the Stop: the run ends stopped by its person and is not continued, and work its close was ending ends stopped with nobody woken for it; breaks: the stopped turn reads as cut and asks for a message to go on, or the agent wakes to finish what the person stopped", () => {
   const asked = [...running, stop(), restart];
   expect(play(asked).state.runs[r(1)]?.end).toEqual({

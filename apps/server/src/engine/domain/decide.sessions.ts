@@ -13,7 +13,7 @@ import {
 } from "@t3tools/contracts";
 import { changedOptionIds } from "@t3tools/shared/modelOptions";
 
-import type { ConversationState, SessionRecord } from "./state.ts";
+import { type ConversationState, crewCarriesOn, type SessionRecord } from "./state.ts";
 import { ENGINE, type StepBuilder } from "./decide.step.ts";
 import { closeHelperCalls, LOST_HOW, noteLostWork, workLives } from "./decide.lostWork.ts";
 import { settleLateSteers } from "./decide.queue.ts";
@@ -187,6 +187,14 @@ export const misfit = (
   }
   return session.toolsStale === true ? "tools" : null;
 };
+
+/**
+ * Whether replacing the session for what it lacks would end background work its person was not
+ * asked about: the change is refused and a run already waiting is held. A crewmate's agent is its
+ * crew's to choose, so another agent or model still replaces its session.
+ */
+export const endsLiveWork = (state: ConversationState, lacks: ReturnType<typeof misfit>): boolean =>
+  workLives(state) && (lacks === "settings" || (lacks === "model" && !crewCarriesOn(state)));
 
 /**
  * A session is gone, and with it the background work it ran: nothing can report that work's end

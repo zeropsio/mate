@@ -8,8 +8,7 @@ import { changedOptionIds } from "@t3tools/shared/modelOptions";
 
 import type { Command } from "./command.ts";
 import { Rejected, type StepBuilder } from "./decide.step.ts";
-import { workLives } from "./decide.lostWork.ts";
-import { misfit } from "./decide.sessions.ts";
+import { endsLiveWork, misfit } from "./decide.sessions.ts";
 import { rotate, redispatch, actsForSomeone } from "./decide.runs.ts";
 
 /**
@@ -36,14 +35,13 @@ export const rotateSession = (
 };
 
 /**
- * A change that only a new session runs with, asked while the agent's background work lives in
+ * A change that only a new session runs with (a setting, another model or agent), asked while the agent's background work lives in
  * the session, is refused: it would end that work (V1 refuses it the same way). So is a message
  * that would need such a session.
  */
 export const refuseOverWork = (b: StepBuilder): void => {
   const session = b.state.session;
-  if (session === null || !workLives(b.state)) return;
-  if (misfit(b.state, session) === "settings") {
+  if (session !== null && endsLiveWork(b.state, misfit(b.state, session))) {
     throw new Rejected("background-work", BACKGROUND_WORK_WORDS);
   }
 };
@@ -127,4 +125,6 @@ export const chooseAgent = (
     by: b.envelope.principal,
     ...(keepsThread ? { keepsThread: true } : carried ? { brief: true } : {}),
   });
+  refuseOverWork(b);
+  redispatch(b);
 };

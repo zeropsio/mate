@@ -1,0 +1,256 @@
+// @effect-diagnostics globalConsole:off -- the printed tables are the unit's receipt in its output.
+import { expect, it } from "vite-plus/test";
+
+import type { Command } from "./command.ts";
+import {
+  T0,
+  ended,
+  fired,
+  opened,
+  play,
+  prepared,
+  r,
+  send,
+  sent,
+  settled,
+} from "../testing/scene.ts";
+
+type Steps = Parameters<typeof play>[0];
+type Row = ReadonlyArray<string>;
+
+const agent = (instanceId: string, driver = "claudeAgent") => ({
+  instanceId,
+  driver,
+  model: "opus",
+  options: [{ id: "effort", value: "high" }],
+});
+const assigned = {
+  _tag: "AssignAgent",
+  agent: { ...agent("claude-ana"), profile: { kind: "mate" } },
+} as Command;
+const mode = (runtimeMode: "full-access" | "approval-required"): Command => ({
+  _tag: "SetRuntimeMode",
+  runtimeMode,
+});
+const rotation = (fresh: boolean): Command => ({
+  _tag: "RotateSession",
+  reason: "chief",
+  fresh,
+  seed: null,
+});
+const restart: Command = { _tag: "Recovered", bootId: "boot-2" as never, cutEffects: [] };
+const writing: Command = { _tag: "PrepareSession" };
+const toolsReplaced: Command = { _tag: "ReplaceTools" } as Command;
+
+/** The latest `session.open` asked in these steps, settled with what its handler reports of it. */
+const opens = (steps: Steps, session: string): Command => {
+  const asked = steps
+    .map((_, i) => play(steps.slice(0, i + 1)).effects)
+    .flat()
+    .findLast(({ kind }) => kind === "session.open")!;
+  const payload = asked.payload as Record<string, unknown>;
+  return {
+    _tag: "EffectSettled",
+    effectId: asked.effectId,
+    outcome: {
+      kind: "ok",
+      value: {
+        sessionId: session,
+        driver: payload.driver,
+        model: payload.model,
+        nativeRef: "native-1",
+        capabilities: { steer: false, inSessionOptions: ["effort"] },
+        requestedModel: payload.model,
+        instanceId: payload.instanceId,
+        options: payload.options ?? [],
+        runtimeMode: payload.runtimeMode,
+        rotation: payload.fresh === undefined ? null : { fresh: payload.fresh, seed: payload.seed },
+        generation: payload.generation,
+      },
+    },
+  };
+};
+
+/** What the step asks for: the message's send, a close by its reason, an open and its mode. */
+const answer = (steps: Steps): string => {
+  const { effects, state } = play(steps);
+  const said = effects.flatMap(({ kind, payload }) => {
+    const of = payload as Record<string, unknown>;
+    if (kind === "provider.send") return [`sends on ${String(of.sessionId)}`];
+    if (kind === "session.close") return [`closes (${String(of.reason)})`];
+    if (kind === "session.open") return [`opens (${String(of.runtimeMode)})`];
+    return kind === "run.prepare" ? ["asks admission"] : [];
+  });
+  return said.length > 0 ? said.join(", ") : state.queue.length > 0 ? "waits" : "nothing";
+};
+
+const print = (head: Row, rows: ReadonlyArray<Row>) => {
+  const wide = head.map((_, i) => Math.max(...[head, ...rows].map((row) => row[i]!.length)));
+  console.log(
+    [head, ...rows].map((row) => row.map((c, i) => c.padEnd(wide[i]!)).join(" | ")).join("\n"),
+  );
+};
+
+const begun = [assigned, mode("full-access"), send()];
+const opening: Steps = [...begun, prepared(1)];
+const ran: Steps = [...opening, opens(opening, "s1"), sent(1), ended(1)];
+const idleClosed: Steps = [
+  ...ran,
+  fired("session-idle", "s1", T0 + 30 * 60_000),
+  settled("s1", "session.close", { kind: "ok" }),
+];
+const written: Steps = [...idleClosed, writing];
+
+const NOTHING_SENT = "it opens as the person writes, nothing sent yet";
+
+/** Where a session is on its way when the change comes. */
+const ON_THE_WAY: ReadonlyArray<readonly [string, Steps]> = [
+  ["it opens for the message", opening],
+  [
+    "it opens as the person writes, their message behind it",
+    [...written, send("two"), prepared(2)],
+  ],
+  [NOTHING_SENT, written],
+];
+
+const CHANGES: ReadonlyArray<readonly [string, ReadonlyArray<Command>]> = [
+  ["nothing", []],
+  ["stricter mode", [mode("approval-required")]],
+  ["other model", [{ _tag: "SwitchModel", model: "sonnet" }]],
+  [
+    "option only a new session takes",
+    [{ _tag: "SwitchModel", model: "opus", options: [{ id: "fastMode", value: true }] }],
+  ],
+  [
+    "option it takes per turn",
+    [{ _tag: "SwitchModel", model: "opus", options: [{ id: "effort", value: "low" }] }],
+  ],
+  ["there and back", [mode("approval-required"), mode("full-access")]],
+  ["rotated", [rotation(false)]],
+  ["rotated afresh", [rotation(true)]],
+];
+
+const OPENING_TABLE = [
+  ["nothing", "sends on s2", "sends on s2", "nothing; then sends on s2"],
+  ["stricter mode", "closes (settings)", "closes (settings)", "nothing; then closes (settings)"],
+  ["other model", "closes (model)", "closes (model)", "nothing; then closes (model)"],
+  [
+    "option only a new session takes",
+    "closes (settings)",
+    "closes (settings)",
+    "nothing; then closes (settings)",
+  ],
+  ["option it takes per turn", "sends on s2", "sends on s2", "nothing; then sends on s2"],
+  ["there and back", "sends on s2", "sends on s2", "nothing; then sends on s2"],
+  ["rotated", "closes (closed)", "closes (closed)", "nothing; then closes (closed)"],
+  ["rotated afresh", "closes (closed)", "closes (closed)", "nothing; then closes (closed)"],
+];
+
+// witness: apps/server/src/engine/domain/decide.runs.ts | const lacks = session === null ? null : misfit(b.state, session); → const lacks = session === null || run.sessionOpenAttempts > 0 ? null : misfit(b.state, session);
+it("ED-OPENFIT: A message goes only into a session opened as its person last chose, whatever they changed while it opened; breaks: someone who switches from full access to asking as the session opens has their message run with full access, or a rotation asked meanwhile is lost", () => {
+  const rows = CHANGES.map(([name, change]) => [
+    name,
+    ...ON_THE_WAY.map(([state, before]) => {
+      const steps = [...before, ...change];
+      const open = [...steps, opens(steps, "s2")];
+      if (state !== NOTHING_SENT) return answer(open);
+      return `${answer(open)}; then ${answer([...open, send("two"), prepared(2)])}`;
+    }),
+  ]);
+  print(["changed while it opens", ...ON_THE_WAY.map(([name]) => name)], rows);
+  expect(rows).toEqual(OPENING_TABLE);
+});
+
+// witness: apps/server/src/engine/domain/decide.effects.ts | opened.rotation?.fresh === rotation.fresh && → opened.rotation?.fresh !== rotation.fresh &&
+it("ED-OPENAGAIN: The session opened again after a change runs as last chosen and takes the message, so the change costs one opening and never a loop; breaks: a message waits while its session opens and closes for ever", () => {
+  const rows = CHANGES.slice(1).map(([name, change]) => {
+    const changed = [...opening, ...change];
+    const first = [...changed, opens(changed, "s2")];
+    if (answer(first) === "sends on s2") return [name, "sends on s2"];
+    const closed = [...first, settled("s2", "session.close", { kind: "ok" })];
+    return [name, answer(closed), answer([...closed, opens(closed, "s3")])];
+  });
+  expect(rows).toEqual([
+    ["stricter mode", "opens (approval-required)", "sends on s3"],
+    ["other model", "opens (full-access)", "sends on s3"],
+    ["option only a new session takes", "opens (full-access)", "sends on s3"],
+    ["option it takes per turn", "sends on s2"],
+    ["there and back", "sends on s2"],
+    ["rotated", "opens (full-access)", "sends on s3"],
+    ["rotated afresh", "opens (full-access)", "sends on s3"],
+  ]);
+});
+
+const idling: Steps = [...ran, fired("session-idle", "s1", T0 + 30 * 60_000)];
+const CLOSING: ReadonlyArray<readonly [string, Steps]> = [
+  ["idle close, a message waits", [...idling, send("two"), prepared(2)]],
+  ["idle close, its message not admitted yet", [...idling, send("two")]],
+  [
+    "idle close, the mode then changed",
+    [...idling, mode("approval-required"), send("two"), prepared(2)],
+  ],
+  ["tools close, a message waits", [...ran, toolsReplaced, send("two"), prepared(2)]],
+  ["idle close, nothing waits", idling],
+];
+const closeSettles = (outcome: Extract<Command, { _tag: "EffectSettled" }>["outcome"]) =>
+  settled("s1", "session.close", outcome);
+const OUTCOMES = [
+  ["kept, its work lives", closeSettles({ kind: "ok", value: { kept: true } })],
+  ["closed", closeSettles({ kind: "ok" })],
+  ["failed", closeSettles({ kind: "failed", reason: "no answer" })],
+  ["timed out", closeSettles({ kind: "timed-out", after: 60_000 })],
+] as const;
+
+const CLOSING_TABLE = [
+  [
+    "idle close, a message waits",
+    "sends on s1",
+    "opens (full-access)",
+    "opens (full-access)",
+    "opens (full-access)",
+  ],
+  // Its admission settles next, and then it goes on.
+  ["idle close, its message not admitted yet", "nothing", "nothing", "nothing", "nothing"],
+  [
+    "idle close, the mode then changed",
+    "closes (settings)",
+    "opens (approval-required)",
+    "opens (approval-required)",
+    "opens (approval-required)",
+  ],
+  [
+    "tools close, a message waits",
+    "sends on s1",
+    "opens (full-access)",
+    "opens (full-access)",
+    "opens (full-access)",
+  ],
+  ["idle close, nothing waits", "nothing", "nothing", "nothing", "nothing"],
+];
+
+// witness: apps/server/src/engine/domain/decide.effects.ts | if (run?.state === "admitted") return dispatch(b, run, true); → if (run?.state === "queued") return dispatch(b, run, true);
+it("ED-CLOSEKEPT: A message that waited on a close goes on as the close settles, into the session kept or a new one; breaks: a message that arrives as the session is about to close waits until the helper that kept it open is done", () => {
+  const rows = CLOSING.map(([name, before]) => [
+    name,
+    ...OUTCOMES.map(([, outcome]) => answer([...before, outcome])),
+  ]);
+  print(["what closes", ...OUTCOMES.map(([name]) => name)], rows);
+  expect(rows).toEqual(CLOSING_TABLE);
+  const late = [...idling, send("two"), OUTCOMES[0][1], prepared(2)];
+  expect(answer(late)).toBe("sends on s1");
+});
+
+// witness: apps/server/src/engine/domain/decide.restart.ts | .filter((effect) => endsWithServer(effect.kind)) → .filter(() => false)
+it("ED-RESTARTLOST: A restart ends every call its server had in flight, also one nobody lists any more, so the next message opens a session; breaks: after two quick restarts a message waits for ever on a session no process is opening", () => {
+  expect(answer([...opening, restart])).toBe("asks admission");
+  const again = settled(r(1), "run.prepare", { kind: "ok" }, 2);
+  expect(answer([...opening, restart, again])).toBe("opens (full-access)");
+  expect(answer([...written, restart, send("two"), prepared(2)])).toBe("opens (full-access)");
+});
+
+// A session from a build that reported none of what it was opened with fits as it did.
+// witness: apps/server/src/engine/domain/decide.effects.ts | if (opened.generation === undefined) return true; → if (opened.generation === undefined) return false;
+it("ED-OPENOLD: An open settled by a build that did not say which rotation it served counts as serving it; breaks: the first session after an update closes as it opens", () => {
+  const rotated = [send(), rotation(false), prepared(1), opened(1)];
+  expect(play(rotated).effects.map(({ kind }) => kind)).toEqual(["provider.send"]);
+});

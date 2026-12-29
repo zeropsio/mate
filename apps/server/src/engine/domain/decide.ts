@@ -27,11 +27,12 @@ import type { Command, Decision, Envelope } from "./command.ts";
 import { type ConversationState, noticeOf } from "./state.ts";
 import { Rejected, StepBuilder } from "./decide.step.ts";
 import { endAsleep } from "./decide.asleep.ts";
+import { workLives } from "./decide.lostWork.ts";
 import { closeSession, replaceTools } from "./decide.sessions.ts";
 import { admitNext, prepareSession, recordLoose, runAtWork } from "./decide.runs.ts";
 import { rotateSession, switchModel, setRuntimeMode, chooseAgent } from "./decide.settings.ts";
 import { requeue, steer, takeBack } from "./decide.steer.ts";
-import { armWake, wakeFired } from "./decide.wakes.ts";
+import { armWake, unarchived, wakeFired } from "./decide.wakes.ts";
 import { limitGone, tryPastLimit } from "./decide.usage.ts";
 import { agentDrew } from "./decide.drew.ts";
 import { releaseTaskTake, send, stop, stopOneWork, withdraw } from "./decide.send.ts";
@@ -194,13 +195,15 @@ const handle = (b: StepBuilder, command: Command): void => {
       if (b.state.archived) return;
       // Work at hand ends by a Stop first: an archive never leaves a run working out of sight.
       if (runAtWork(b.state)) throw new Rejected("working");
+      // So does background work, for a person; a crew archives its crewmate with what it left.
+      if (b.envelope.principal.kind === "person" && b.state.session !== null && workLives(b.state))
+        throw new Rejected("working");
       b.emit({ _tag: "ConversationArchived", by: b.envelope.principal });
       return askLeaseRelease(b);
     case "Unarchive":
       if (!b.state.archived) return;
       b.emit({ _tag: "ConversationUnarchived", by: b.envelope.principal });
-      // The messages the archive held go on, as a usage limit's do when it lifts.
-      return admitNext(b);
+      return unarchived(b);
     case "HoldForCrew": {
       const by = command.held ? "crew" : null;
       if (b.state.heldBy === by) return;

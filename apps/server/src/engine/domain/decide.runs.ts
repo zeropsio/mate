@@ -37,16 +37,12 @@ import {
   needsPrepare,
 } from "./decide.step.ts";
 import { forgetUndrawn } from "./decide.cards.ts";
-import {
-  withLostWorkNote,
-  spendLostWorkNote,
-  releaseLostWork,
-  workLives,
-} from "./decide.lostWork.ts";
+import { withLostWorkNote, spendLostWorkNote, releaseLostWork } from "./decide.lostWork.ts";
 import { chapterTask, tellTaskStarted } from "./decide.taskChange.ts";
 import {
   agentOwes,
   armIdle,
+  endsLiveWork,
   endTurnDue,
   cancelIdle,
   closeSession,
@@ -254,16 +250,18 @@ const selectionOf = (state: ConversationState) =>
       };
 
 /**
- * Sends an admitted run on a fitting session, or asks for one; a session just opened for this run
- * fits. One that does not fit is closed first and the next one resumes it (a model switch or a
+ * Sends an admitted run on a fitting session, or asks for one. A session just opened is judged too:
+ * what the person changed while it opened counts. One that does not fit is closed first and the next one resumes it (a model switch or a
  * setting rotates it), or opens as the crew's rotation says — between runs, never under a running
  * turn. A run that needs a new session
  * for a setting while the agent's background work lives in this one waits — never ending that
  * work — until the work ends or the setting changes back (a message sent meanwhile is refused in
  * V1's words). A run whose admission has not settled, or a session closing, waits. A run is sent
  * only on the instance its settled admission was asked for; for any other it is asked again.
+ * `kept`: the session was just asked to close and kept for the work in it, so old tools do not
+ * ask it to close again.
  */
-export const dispatch = (b: StepBuilder, run: RunRecord, justOpened = false): void => {
+export const dispatch = (b: StepBuilder, run: RunRecord, kept = false): void => {
   if (isAutoCompaction(run)) {
     const session = b.state.session;
     const joined = run.joins === null ? undefined : b.state.runs[run.joins];
@@ -292,12 +290,12 @@ export const dispatch = (b: StepBuilder, run: RunRecord, justOpened = false): vo
   const held = b.state.sessionTask ?? null;
   if (task !== null && held !== null && held !== task) rotate(b, "task", true, null);
   const session = b.state.session;
-  const lacks = session === null || justOpened ? null : misfit(b.state, session);
-  if (lacks === "settings" && workLives(b.state)) return;
+  const lacks = session === null ? null : misfit(b.state, session);
+  if (endsLiveWork(b.state, lacks)) return;
   // Old tools never end the agent's background work: the run goes on the session holding it. A
   // compaction needs no tools: it compacts the session it was judged on, which closes after it.
   const closeFor =
-    lacks === "tools" && (agentOwes(b.state) || isAutoCompaction(run)) ? null : lacks;
+    lacks === "tools" && (kept || agentOwes(b.state) || isAutoCompaction(run)) ? null : lacks;
   if (closeFor !== null) return closeSession(b, closeFor);
   if (session !== null) {
     const selection = selectionOf(b.state);

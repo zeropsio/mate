@@ -123,7 +123,12 @@ it("ED84: A person's message already waiting carries the note of lost work, with
 it("ED85: Lost work wakes no one after a person's Stop or an archive, and work a person's Stop ended reaches the agent with the next message, stopped by the person", () => {
   const noWake = [
     [...running, work("w1", SLEEP), stop(), ended(1), recovered()],
-    [...backgrounded, { _tag: "Archive" } as Command, recovered()],
+    // Only a crew archives over live work.
+    [
+      ...backgrounded,
+      { command: { _tag: "Archive" } as Command, by: { kind: "engine" } as const },
+      recovered(),
+    ],
   ];
   for (const steps of noWake) {
     const { log } = play(steps);

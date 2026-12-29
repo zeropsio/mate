@@ -7,7 +7,7 @@ import {
   type TurnHandle,
 } from "@t3tools/contracts";
 
-import { steeredNote } from "./told.ts";
+import { localeLine, steeredNote } from "./told.ts";
 import { briefLine } from "../read/brief.ts";
 import {
   ended,
@@ -240,6 +240,19 @@ it("ED104: A person's waiting message is steered into a turn the agent starts it
   expect(ends(log)).toEqual(["1:completed/agent", "2:completed/agent"]);
   expect(state.activeRunId).toBe(r(3));
   expect(state.runs[r(3)]?.state).toBe("admitted");
+});
+
+// witness: apps/server/src/engine/domain/decide.ownTurns.ts | text: steeredWith(whereWith(refused, run, chapterTask(b.state, run))), → text: steeredWith(refused),
+it("ED-OWNTURNWHERE: A person's waiting message steered into the agent's own turn carries what its own send would: its language and where the work stands; breaks: a message that happens to meet a finished helper's turn is answered in the wrong language", () => {
+  const scene = play([...idle, send("oprav nadpis", { locale: "cs" }), selfTurn()]);
+  expect(scene.effects).toMatchObject([
+    {
+      kind: "provider.steer",
+      payload: {
+        text: `<zerops-where>\n${localeLine("cs")}\n</zerops-where>\n\noprav nadpis\n\n${steeredNote()}`,
+      },
+    },
+  ]);
 });
 
 // witness: apps/server/src/engine/domain/decide.send.ts | turn: run.turn, → turn: run.id,

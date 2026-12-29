@@ -293,8 +293,13 @@ export const resumesUnheard = (
 export const usageWakeResumes = (
   state: ConversationState,
   wake: { readonly joins: RunId | null; readonly armedSeq: number },
+): boolean => !state.archived && resumesUnarchived(state, wake);
+
+/** The same, whether or not the conversation is archived: an archive only puts the resume off. */
+export const resumesUnarchived = (
+  state: ConversationState,
+  wake: { readonly joins: RunId | null; readonly armedSeq: number },
 ): boolean =>
-  !state.archived &&
   !crewCarriesOn(state) &&
   (wake.joins === null || state.runs[wake.joins]?.stopAsked == null) &&
   (!newerPersonMessage(state, wake) || resumesUnheard(state, wake));

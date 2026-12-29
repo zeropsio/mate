@@ -109,8 +109,14 @@ export interface EffectOutboxShape {
   ) => Effect.Effect<void, EngineStoreError>;
   /** The owner could not be told: tell it again after `backoffMs(settleAttempt)`. */
   readonly settleLater: (row: EffectRow, now: number) => Effect.Effect<void, EngineStoreError>;
-  /** The oldest settling row due to be told again (every one at boot: `now` = Infinity). */
-  readonly nextSettling: (now: number) => Effect.Effect<Option.Option<EffectRow>, EngineStoreError>;
+  /**
+   * The oldest settling row due to be told again (every one at boot: `now` = Infinity), but none of
+   * `told`.
+   */
+  readonly nextSettling: (
+    now: number,
+    told?: ReadonlyArray<EffectId>,
+  ) => Effect.Effect<Option.Option<EffectRow>, EngineStoreError>;
   /**
    * When the worker next has something to do: the earliest lane head that comes due, or the
    * earliest settling row due to be told again. A row behind a running or settling row is not due.
@@ -304,10 +310,11 @@ export const makeEffectOutbox = Effect.fn("makeEffectOutbox")(function* () {
           available_at = ${now + backoffMs(effect.settleAttempt + 1)}
         WHERE effect_id = ${effect.effectId} AND state = 'settling'
       `.pipe(Effect.asVoid, Effect.mapError(failed("settleLater"))),
-    nextSettling: (now) =>
+    nextSettling: (now, told = []) =>
       sql<Row>`
         SELECT ${sql.literal(COLUMNS)} FROM engine_effect
         WHERE state = 'settling' AND available_at <= ${Number.isFinite(now) ? now : Number.MAX_SAFE_INTEGER}
+          AND effect_id NOT IN (SELECT value FROM json_each(${JSON.stringify(told)}))
         ORDER BY available_at, rowid LIMIT 1
       `.pipe(
         Effect.flatMap((rows) =>

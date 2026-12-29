@@ -16,6 +16,7 @@ import {
 import type { Command } from "./command.ts";
 import { type ConversationState, type ArmedWake, type RunRecord, crewCarriesOn } from "./state.ts";
 import { Rejected, type StepBuilder } from "./decide.step.ts";
+import { isUsageWake } from "./evolve.ts";
 import {
   CARD_UNDRAWN,
   stoppedWorkWakeId,
@@ -29,6 +30,7 @@ import {
   continuationOff,
   queueCutWork,
   queueRun,
+  resumesUnarchived,
   resumesUnheard,
   usageWakeResumes,
 } from "./decide.queue.ts";
@@ -145,6 +147,9 @@ export const wakeFired = (
       if (usageWakeResumes(b.state, wake)) {
         const place = resumesUnheard(b.state, wake) ? "first" : "before-new-work";
         startFromWake(b, wake.kind, id, wake, place);
+      } else if (b.state.archived && resumesUnarchived(b.state, wake)) {
+        // Kept until the archive is lifted. A probe pauses nothing by itself.
+        rearmLostWork(b, { ...wake, kind: "usage-probe" }, HELD_FOR_SEND);
       }
       admitNext(b);
       return;
@@ -152,6 +157,18 @@ export const wakeFired = (
       if (!b.state.archived) startFromWake(b, wake.kind, id, wake);
       return;
   }
+};
+
+/**
+ * The archive is lifted: the messages it held go on, and before them the work a usage limit cut
+ * whose reset passed meanwhile.
+ */
+export const unarchived = (b: StepBuilder): void => {
+  const kept = Object.values(b.state.wakes).find(
+    ({ kind, dueAt }) => isUsageWake(kind) && dueAt === HELD_FOR_SEND,
+  );
+  if (kept === undefined) return admitNext(b);
+  wakeFired(b, kept.id, undefined);
 };
 
 /**

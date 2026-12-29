@@ -239,11 +239,12 @@ export const makeEffectWorker = Effect.fn("makeEffectWorker")(function* (boot: B
     yield* tell(row, outcome);
   });
 
-  /** Tells one settling row again, if one is due; false when none was. */
-  const sweepOnce = (now: number) =>
+  /** Tells one settling row again, if one is due and not in `told`, and adds it; false when none was. */
+  const sweepOnce = (now: number, told: Array<EffectId> = []) =>
     Effect.gen(function* () {
-      const due = yield* outbox.nextSettling(now);
+      const due = yield* outbox.nextSettling(now, told);
       if (Option.isNone(due) || due.value.outcome === null) return false;
+      told.push(due.value.effectId);
       yield* tell(due.value, due.value.outcome);
       return true;
     });
@@ -355,18 +356,13 @@ export const makeEffectWorker = Effect.fn("makeEffectWorker")(function* (boot: B
     Effect.gen(function* () {
       const now = yield* Clock.currentTimeMillis;
       const requeued = yield* outbox.requeueReplaySafe(boot, now);
-      // Outcomes decided before the restart are recorded before anything is cut.
-      for (let told = 0; told < 10_000; told++) {
-        if (!(yield* sweepOnce(Number.POSITIVE_INFINITY))) break;
-        yield* advanceBoot;
-      }
+      // Outcomes decided before the restart are recorded before anything is cut: each is told once
+      // here, and one that cannot be told yet is told again by the worker, never holding the boot.
+      const told: Array<EffectId> = [];
+      while (yield* sweepOnce(Number.POSITIVE_INFINITY, told)) yield* advanceBoot;
       const owners = yield* outbox.recoveryOwners(boot);
       const deferred: Array<Effect.Effect<void, StepFailure | EngineStoreError>> = [];
       for (const owner of owners) {
-        // Its process-bound rows are cut first, so nothing of them runs while it waits.
-        for (const effect of [...owner.cut, ...owner.unstarted]) {
-          yield* outbox.close(effect, "cut", "the server restarted");
-        }
         const restart = yield* restartFor(owner.conversationId);
         const lastWords = yield* lastWordsFor(owner.conversationId);
         const recover = Effect.asVoid(
@@ -385,11 +381,16 @@ export const makeEffectWorker = Effect.fn("makeEffectWorker")(function* (boot: B
           }),
         );
         // One conversation that cannot be told never stops the boot: it is told again later.
-        const told = yield* Effect.exit(recover);
-        if (told._tag === "Failure") {
+        const recovery = yield* Effect.exit(recover);
+        // Told first, its rows closed after: a server that dies between the two leaves them for the
+        // next boot to tell. Closed also when it could not be told, so nothing of them runs meanwhile.
+        for (const effect of [...owner.cut, ...owner.unstarted]) {
+          yield* outbox.close(effect, "cut", "the server restarted");
+        }
+        if (recovery._tag === "Failure") {
           yield* Effect.logWarning("engine boot: a conversation could not be recovered yet", {
             conversation: owner.conversationId,
-            cause: told.cause,
+            cause: recovery.cause,
           });
           deferred.push(recover);
         }

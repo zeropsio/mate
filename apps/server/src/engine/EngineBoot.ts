@@ -26,7 +26,7 @@
  * and so is each outcome told again and each conversation recovered (`reconcileAtBoot`): the boot
  * keeps it moving however many records there are. A record that cannot be read or told is
  * logged, and a conversation that cannot be told is retried on its own with backoff once the
- * engine opens; its cut work is closed first, so none of it runs meanwhile.
+ * engine opens; its cut work is closed either way, so none of it runs meanwhile.
  *
  * The opening acts outward and cannot fail: the pump drains the subscription its layer made, the
  * scheduler fires what came due, the worker takes the outbox, deferred recoveries are retried.

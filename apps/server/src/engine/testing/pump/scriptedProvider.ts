@@ -77,6 +77,8 @@ export interface ScriptedProviderOptions {
   readonly driver: BridgeDriver;
   /** The next session start fails with these words. */
   failStart?: string | undefined;
+  /** The next session stop fails with these words and the agent lives on. */
+  failStop?: string | undefined;
   /** The agent never confirms a Stop: the interrupt returns and the turn runs on. */
   ignoreInterrupt?: boolean | undefined;
   /** The session start never returns; letting go of it is recorded as `let-go <thread>`. */
@@ -376,6 +378,11 @@ export const makeScriptedProvider = (options: ScriptedProviderOptions) =>
       stopSession: (input) =>
         Effect.gen(function* () {
           calls.push(`stop ${input.threadId}`);
+          if (options.failStop !== undefined) {
+            const words = options.failStop;
+            options.failStop = undefined;
+            return yield* Effect.fail(new ScriptedError("ProviderAdapterProcessError", words));
+          }
           const session = sessions.get(input.threadId);
           if (session === undefined || !session.alive) return;
           if (driver === "claudeAgent") {

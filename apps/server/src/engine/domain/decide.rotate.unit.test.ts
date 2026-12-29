@@ -297,7 +297,7 @@ it("ED16: A rotation asked during a turn waits for it: the session closes before
   expect(after.effects).toMatchObject([{ kind: "session.close", payload: { reason: "closed" } }]);
 });
 
-// witness: apps/server/src/engine/domain/decide.runs.ts | if (lacks === "settings" && workLives(b.state)) return; → if (lacks !== null && workLives(b.state)) return;
+// witness: apps/server/src/engine/domain/decide.runs.ts | if (endsLiveWork(b.state, lacks)) return; → if (endsLiveWork(b.state, lacks) || (lacks === "closed" && agentOwes(b.state))) return;
 it("ED17: A Chief rotation does not wait for the agent's background work: the next run closes its session and the work ends as lost", () => {
   const working: Command = {
     _tag: "ProviderSignals",

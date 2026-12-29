@@ -48,6 +48,10 @@ export interface SessionOpenedValue {
   readonly options?: ReadonlyArray<ProviderOptionSelection> | null;
   /** The runtime mode the session opened with. */
   readonly runtimeMode?: RuntimeMode;
+  /** The rotation the open served, null for none; absent from a build that did not say. */
+  readonly rotation?: { readonly fresh: boolean; readonly seed: string | null } | null;
+  /** The thread generation the open was asked for. */
+  readonly generation?: number;
   /** The brief it read from the record, when the open was asked for one. */
   readonly brief?: string;
   /**
@@ -236,7 +240,7 @@ export const effectSettled = (b: StepBuilder, id: EffectId, outcome: EffectOutco
       openSession(b, outcome.kind === "ok" ? outcome.value : undefined);
       // The replaced session may have held a message sent before this run's: that one goes first.
       if (b.run(run.id).state === "queued") return admitNext(b);
-      if (run.state === "admitted") dispatch(b, b.run(run.id), true);
+      if (run.state === "admitted") dispatch(b, b.run(run.id));
       return;
     case "provider.send": {
       // Its session exited while the message was on its way (`session-exited` left the run to this).
@@ -331,8 +335,12 @@ const sessionCloseSettled = (
     typeof outcome.value === "object" &&
     outcome.value !== null &&
     (outcome.value as { kept?: unknown }).kept === true;
-  if (kept) return armIdle(b);
   const run = activeRun(b.state);
+  if (kept) {
+    // A message that came meanwhile goes into it now; with none, it idles again.
+    if (run?.state === "admitted") return dispatch(b, run, true);
+    return armIdle(b);
+  }
   if (run !== undefined && isLive(run) && run.sessionId === closing.sessionId) {
     endRun(
       b,
@@ -365,10 +373,26 @@ const sendAccepted = (
   };
 };
 
+/** Whether the open served this rotation: one asked while the session opened is still owed. */
+const servedRotation = (
+  state: ConversationState,
+  rotation: NonNullable<ConversationState["rotation"]>,
+  opened: SessionOpenedValue,
+): boolean => {
+  if (opened.generation === undefined) return true;
+  return (
+    opened.generation === state.threadGeneration &&
+    opened.rotation?.fresh === rotation.fresh &&
+    opened.rotation.seed === rotation.seed
+  );
+};
+
 const openSession = (b: StepBuilder, value: unknown): void => {
   const opened = value as SessionOpenedValue | undefined;
   if (opened === undefined || typeof opened.sessionId !== "string") return;
   const previous = b.state.session;
+  const asked = b.state.rotation ?? null;
+  const owed = asked !== null && !servedRotation(b.state, asked, opened) ? asked : null;
   if (previous !== null && previous.id !== opened.sessionId) {
     sessionClosed(b, previous.id, "model");
   }
@@ -392,6 +416,7 @@ const openSession = (b: StepBuilder, value: unknown): void => {
       previous !== null && previous.id !== opened.sessionId ? previous.id : b.state.rotatingFrom,
     ...(opened.brief === undefined && opened.seed === undefined ? {} : { brief: told }),
   });
+  if (owed !== null) b.emit({ _tag: "SessionRotated", ...owed });
   // What the new agent is told of the conversation so far is in the record (rule 9).
   if (opened.brief !== undefined && opened.brief !== "") {
     recordLoose(b, { kind: "context", notes: [opened.brief] });

@@ -6,14 +6,14 @@
 import type { Principal, RunId, RunTrigger, TurnHandle } from "@t3tools/contracts";
 
 import { activeRun, type RunRecord } from "./state.ts";
-import { steeredWith } from "./told.ts";
+import { refusedWith, steeredWith, whereWith } from "./told.ts";
 import { takeResults } from "./decide.drew.ts";
 import type { StepBuilder } from "./decide.step.ts";
 import { withLostWorkNote } from "./decide.lostWork.ts";
 import { endTurnDue, misfit } from "./decide.sessions.ts";
 import { queueRun, wordsOf } from "./decide.queue.ts";
 import { isAutoCompaction, markStarted } from "./decide.runs.ts";
-import { takenBrief } from "./decide.taskChange.ts";
+import { chapterTask, takenBrief } from "./decide.taskChange.ts";
 
 /**
  * The run a turn the agent opened itself joins, and that run's principal: the steered run when the
@@ -119,7 +119,7 @@ export const waitingMessage = (b: StepBuilder): RunRecord | undefined => {
 /**
  * The agent opened a turn of its own while a person's message waited: the message goes into that
  * turn as a steer, the agent reads it at its next step, and the turn is the message's run — the
- * agent answers it there.
+ * agent answers it there. It carries what its own send would: the refusals, where it is, its task.
  */
 export const joinOwnTurn = (
   b: StepBuilder,
@@ -130,11 +130,12 @@ export const joinOwnTurn = (
   const session = b.state.session!;
   const item = (run.trigger as Extract<RunTrigger, { kind: "person" }>).itemId;
   const { text, files } = wordsOf(b.state, run);
+  const refused = refusedWith(withLostWorkNote(b, run, text), run);
   b.effect("provider.steer", item, 1, run.id, {
     runId: run.id,
     sessionId: session.id,
     itemId: item,
-    text: steeredWith(withLostWorkNote(b, run, text)),
+    text: steeredWith(whereWith(refused, run, chapterTask(b.state, run))),
     ...(files.length === 0 ? {} : { attachments: [...files] }),
     // Admitted for the instance of the session the words go into.
     instanceId: session.instanceId ?? b.state.agent?.instanceId ?? null,

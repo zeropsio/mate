@@ -2,13 +2,14 @@
  * `session.open` (process-bound, lane `turn`): the conversation's session, opened as the engine
  * asked — never as a side effect of a send, a Stop or an answer.
  *
- * A session ProviderService already holds live on the conversation's thread is adopted, never
- * restarted (`startSession` would kill it); otherwise one starts with the conversation's runtime
- * mode (the workspace's until a person set one), resuming from the thread's binding when there is
- * one — a binding another instance of the driver left too, which ProviderService resumes only
- * when their resume state is compatible. The session says which model options it takes per turn. The handler records its own settlement before it opens the
- * session's gate, since the actor refuses a session's boundaries until its open has committed;
- * the worker's settlement after it is the same receipt.
+ * A session ProviderService still holds live on the conversation's thread is one the engine let go
+ * of (its close failed or timed out): what it runs with is unknown, so it is stopped and never
+ * adopted. The new one starts with the conversation's runtime mode (the workspace's until a person
+ * set one), resuming from the thread's binding when there is one — a binding another instance of
+ * the driver left too, which ProviderService resumes only when their resume state is compatible.
+ * The session says which model options it takes per turn. The handler records its own settlement
+ * before it opens the session's gate, since the actor refuses a session's boundaries until its
+ * open has committed; the worker's settlement after it is the same receipt.
  *
  * @module engine/effects/sessionOpen
  */
@@ -129,81 +130,90 @@ export const makeSessionOpen = Effect.gen(function* () {
         // Read before the session starts: a read that fails leaves no session open behind it.
         const brief =
           payload.brief === true ? yield* readBrief(sql, row.conversationId) : undefined;
+        const left = (yield* provider.listSessions()).some(
+          (candidate) =>
+            String(candidate.threadId) === host.thread && candidate.status !== "closed",
+        );
+        if (left) {
+          yield* bounded(provider.stopSession({ threadId: host.thread })).pipe(
+            Effect.catchCause((cause) =>
+              Cause.hasInterrupts(cause)
+                ? Effect.failCause(cause)
+                : Effect.logWarning(
+                    "engine: a session left open would not stop; a new one starts",
+                    {
+                      cause,
+                    },
+                  ),
+            ),
+          );
+          // What it still says is heard before the new session's words.
+          yield* bounded(host.settled);
+        }
+        const runtimeMode = payload.runtimeMode ?? setup.runtimeMode;
         yield* host.begin(
           session,
           Option.isSome(usage) ? usage.value.credentialOf(payload.instanceId) : undefined,
         );
-        const live = (yield* provider.listSessions()).find(
-          (candidate) =>
-            String(candidate.threadId) === host.thread && candidate.status !== "closed",
+        yield* host.record({
+          kind: "start",
+          session,
+          from:
+            payload.fresh === true
+              ? payload.seed == null
+                ? "fresh"
+                : "seeded"
+              : payload.resume === null && payload.rotateFrom === null
+                ? "fresh"
+                : "resume",
+        });
+        const resume = yield* threadResume.of({
+          thread: host.thread,
+          instanceId: payload.instanceId,
+        });
+        const started = yield* Effect.exit(
+          bounded(
+            provider.startSession(host.thread, {
+              threadId: host.thread,
+              providerInstanceId: payload.instanceId as never,
+              cwd: setup.cwd,
+              runtimeMode,
+              ...(resume.handedOver === undefined ? {} : { resumeCursor: resume.handedOver }),
+              ...(payload.model === null
+                ? {}
+                : {
+                    modelSelection: {
+                      instanceId: payload.instanceId as never,
+                      model: payload.model,
+                      ...(payload.options == null ? {} : { options: payload.options }),
+                    },
+                  }),
+            }),
+          ),
         );
-        let opened = live;
-        const runtimeMode = payload.runtimeMode ?? setup.runtimeMode;
-        if (live !== undefined) {
-          yield* host.record({ kind: "start", session, from: "resume" });
-          yield* host.record({ kind: "started", resume: live.resumeCursor });
-        } else {
+        if (started._tag === "Success" && started.value._tag === "None") {
           yield* host.record({
-            kind: "start",
-            session,
-            from:
-              payload.fresh === true
-                ? payload.seed == null
-                  ? "fresh"
-                  : "seeded"
-                : payload.resume === null && payload.rotateFrom === null
-                  ? "fresh"
-                  : "resume",
+            kind: "start-failed",
+            words: "The session did not open in time.",
           });
-          const resume = yield* threadResume.of({
-            thread: host.thread,
-            instanceId: payload.instanceId,
-          });
-          const started = yield* Effect.exit(
-            bounded(
-              provider.startSession(host.thread, {
-                threadId: host.thread,
-                providerInstanceId: payload.instanceId as never,
-                cwd: setup.cwd,
-                runtimeMode,
-                ...(resume.handedOver === undefined ? {} : { resumeCursor: resume.handedOver }),
-                ...(payload.model === null
-                  ? {}
-                  : {
-                      modelSelection: {
-                        instanceId: payload.instanceId as never,
-                        model: payload.model,
-                        ...(payload.options == null ? {} : { options: payload.options }),
-                      },
-                    }),
-              }),
-            ),
-          );
-          if (started._tag === "Success" && started.value._tag === "None") {
-            yield* host.record({
-              kind: "start-failed",
-              words: "The session did not open in time.",
-            });
-            yield* host.discard(session);
-            return timedOut;
-          }
-          if (started._tag === "Failure") {
-            if (Cause.hasInterrupts(started.cause)) return yield* Effect.failCause(started.cause);
-            const words = wordsOf(started.cause);
-            yield* host.record({ kind: "start-failed", words });
-            yield* host.discard(session);
-            // An agent that no longer holds the conversation it resumed (its own instance's or
-            // one handed over) fails it as any other open.
-            return failed(words, resume.resumes ? { resumed: true } : {});
-          }
-          const startedSession = Option.getOrThrow(started.value);
-          opened = startedSession;
-          yield* host.record({ kind: "started", resume: startedSession.resumeCursor });
+          yield* host.discard(session);
+          return timedOut;
         }
+        if (started._tag === "Failure") {
+          if (Cause.hasInterrupts(started.cause)) return yield* Effect.failCause(started.cause);
+          const words = wordsOf(started.cause);
+          yield* host.record({ kind: "start-failed", words });
+          yield* host.discard(session);
+          // An agent that no longer holds the conversation it resumed (its own instance's or
+          // one handed over) fails it as any other open.
+          return failed(words, resume.resumes ? { resumed: true } : {});
+        }
+        const startedSession = Option.getOrThrow(started.value);
+        yield* host.record({ kind: "started", resume: startedSession.resumeCursor });
         const value: SessionOpenedValue = {
           sessionId: session,
           driver,
-          model: opened?.model ?? payload.model,
+          model: startedSession.model ?? payload.model,
           // The thread's binding holds the latest cursor; a later open of this thread resumes it.
           nativeRef: host.thread,
           capabilities: {
@@ -220,12 +230,16 @@ export const makeSessionOpen = Effect.gen(function* () {
           instanceId: payload.instanceId,
           // None asked is none: an option set later is a change.
           options: payload.options ?? [],
-          // An adopted session runs the mode it was started with.
-          runtimeMode: live?.runtimeMode ?? runtimeMode,
+          runtimeMode,
+          // A rotation asked while it opened is still owed: the step compares what this one served.
+          rotation:
+            payload.fresh === undefined
+              ? null
+              : { fresh: payload.fresh, seed: payload.seed ?? null },
+          ...(payload.generation === undefined ? {} : { generation: payload.generation }),
           ...(brief === undefined ? {} : { brief }),
           // A fresh session's packet, on an agent whose session start does not tell it itself.
-          ...(live === undefined &&
-          payload.fresh === true &&
+          ...(payload.fresh === true &&
           payload.seed != null &&
           DRIVER_CAPABILITIES[driver].startContext === "message"
             ? { seed: payload.seed }

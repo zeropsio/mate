@@ -784,7 +784,8 @@ it("ED-ARCHIVEHOLDS: A conversation is archived only while no run works in it, t
     fired("usage-resume", r(1), reset),
   ];
   expect(play(archivedThroughReset).state.runs[r(2)]?.state).toBe("queued");
-  expect(play([...archivedThroughReset, { _tag: "Unarchive" }]).state.runs[r(2)]?.state).toBe(
-    "admitted",
-  );
+  // The message the limit left unread goes first, as at a reset outside the archive.
+  const { state } = play([...archivedThroughReset, { _tag: "Unarchive" }]);
+  expect(state.runs[r(3)]).toMatchObject({ state: "admitted", joins: r(1) });
+  expect(state.queue).toEqual([r(2)]);
 });

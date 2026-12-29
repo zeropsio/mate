@@ -104,6 +104,17 @@ const settled = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
     return yield* Fiber.join(fiber);
   });
 
+/** How often the open's outcome could not be told. */
+const settleAttempts = (of: ConversationId) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const [row] = yield* sql<{ readonly settle_attempt: number }>`
+      SELECT settle_attempt FROM engine_effect
+      WHERE effect_id = ${effectId(r(1, of), "session.open", 1)}
+    `;
+    return row?.settle_attempt;
+  });
+
 /** Opens a store write's failure: every event insert aborts until `free`. */
 const busy = Effect.flatMap(
   SqlClient.SqlClient,
@@ -741,7 +752,7 @@ it.effect(
   },
 );
 
-// witness: apps/server/src/engine/outbox/EffectWorker.ts | if (!(yield* sweepOnce(Number.POSITIVE_INFINITY))) break; → if (!(yield* sweepOnce(now))) break;
+// witness: apps/server/src/engine/outbox/EffectWorker.ts | while (yield* sweepOnce(Number.POSITIVE_INFINITY, told)) yield* advanceBoot; → while (yield* sweepOnce(now, told)) yield* advanceBoot;
 it.effect(
   "EO12: An outcome decided before a restart is recorded at boot before anything is cut; breaks: finished work is cut and done again",
   () =>
@@ -773,6 +784,73 @@ it.effect(
         };
       }).pipe(Effect.provide(engineLayer(file, world.handlers())));
       expect(opening).toEqual({ outcome: "ok", acts: 1, problems: [] });
+    }),
+);
+
+// witness: apps/server/src/engine/outbox/EffectWorker.ts | told.push(due.value.effectId); → if (told.length > 50) told.push(due.value.effectId);
+it.effect(
+  "EO-BOOTONCE: At boot each outcome waiting to be recorded is told once, and one that cannot be never keeps the others or the boot waiting; breaks: one conversation that cannot be written holds every chat of the Mate shut after a restart",
+  () =>
+    Effect.gen(function* () {
+      const file = tempDb("eo-bootonce");
+      const world = new World();
+      const other = ConversationId.make("other");
+      yield* Effect.gen(function* () {
+        const conversations = yield* Conversations;
+        const worker = yield* makeEffectWorker(newBoot());
+        for (const at of [conversation, other]) {
+          yield* conversations.ask(envelope(send("go"), { conversation: at }));
+          yield* worker.runOnce; // the admission
+          yield* busy;
+          yield* Effect.exit(worker.runOnce); // the session opens, unrecorded
+          yield* free;
+        }
+      }).pipe(Effect.provide(engineLayer(file, world.handlers())));
+      world.crash();
+      const tries = yield* Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        yield* sql`CREATE TRIGGER busy BEFORE INSERT ON engine_event
+          WHEN NEW.conversation_id = ${sql.literal(`'${conversation}'`)}
+          BEGIN SELECT RAISE(ABORT, 'SQLITE_BUSY'); END`;
+        const before = yield* settleAttempts(conversation);
+        const worker = yield* makeEffectWorker(newBoot());
+        yield* worker.reconcileAtBoot();
+        return {
+          tried: (yield* settleAttempts(conversation))! - before!,
+          other: yield* rowState(effectId(r(1, other), "session.open", 1)),
+        };
+      }).pipe(Effect.provide(engineLayer(file, world.handlers())));
+      expect(tries).toEqual({ tried: 1, other: "done" });
+    }),
+);
+
+// witness: apps/server/src/engine/domain/decide.restart.ts | .filter((effect) => endsWithServer(effect.kind)) → .filter(() => false)
+it.effect(
+  "EO-TWICEDOWN: A message whose session was opening when the server died reaches the agent after the next good start, also when a start between them could not record the restart; breaks: after two quick restarts a message waits for ever",
+  () =>
+    Effect.gen(function* () {
+      const file = tempDb("eo-twicedown");
+      const world = new World();
+      yield* Effect.gen(function* () {
+        const conversations = yield* Conversations;
+        const worker = yield* makeEffectWorker(newBoot());
+        yield* conversations.ask(envelope(send("go")));
+        yield* worker.runOnce; // the admission; its session is asked for
+      }).pipe(Effect.provide(engineLayer(file, world.handlers())));
+      yield* Effect.gen(function* () {
+        const worker = yield* makeEffectWorker(newBoot());
+        yield* busy;
+        yield* worker.reconcileAtBoot();
+        yield* free;
+      }).pipe(Effect.provide(engineLayer(file, world.handlers())));
+      world.crash();
+      const sends = yield* Effect.gen(function* () {
+        const worker = yield* makeEffectWorker(newBoot());
+        yield* worker.reconcileAtBoot();
+        for (let i = 0; i < 6; i++) yield* worker.runOnce;
+        return [...world.acts].filter(([id]) => id.includes("provider.send")).map(([, n]) => n);
+      }).pipe(Effect.provide(engineLayer(file, world.handlers())));
+      expect(sends).toEqual([1]);
     }),
 );
 
