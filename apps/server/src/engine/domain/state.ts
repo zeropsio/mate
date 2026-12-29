@@ -626,6 +626,8 @@ export interface ConversationState {
   /** Answered requests whose answer the provider has not taken yet, by the answer's effect. */
   readonly answering: Readonly<Record<string, OpenRequest>>;
   readonly wakes: Readonly<Record<string, ArmedWake>>;
+  /** The wake that fired last: the run it queues keeps the limit of the run that set it. */
+  readonly firedWake: Pick<ArmedWake, "id" | "joins"> | null;
   /**
    * The Mate's background work that finished between its agent's turns and whose result the agent
    * has not taken yet (`ReportDue`), by the run whose turn started each, oldest first: an agent
@@ -679,6 +681,7 @@ export const initialState = (conversationId: ConversationId): ConversationState 
   requests: {},
   answering: {},
   wakes: {},
+  firedWake: null,
   reportsDue: [],
   helpersDrew: [],
   effects: {},

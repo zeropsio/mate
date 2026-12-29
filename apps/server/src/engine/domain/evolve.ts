@@ -182,6 +182,27 @@ export const evolve = (previous: ConversationState, event: EngineEvent): Convers
   return evolveKnown(state, event);
 };
 
+/**
+ * The run whose limit a run the engine queues keeps: the one it joins, the one that set the wake it
+ * starts from (held while that wake is armed), else its person's latest.
+ */
+const goneOnFrom = (
+  state: ConversationState,
+  { joins, trigger, principal }: Extract<KnownEngineEvent, { _tag: "RunQueued" }>,
+): RunRecord | undefined => {
+  if (joins !== null) return state.runs[joins];
+  if (trigger.kind !== "wake" || principal.kind !== "person") return undefined;
+  const fired = state.firedWake;
+  if (fired !== null && fired.id === trigger.wakeId && fired.joins !== null)
+    return state.runs[fired.joins];
+  return Object.values(state.runs)
+    .filter((run) => run.principal.kind === "person" && run.principal.subject === principal.subject)
+    .reduce<RunRecord | undefined>(
+      (latest, run) => (latest === undefined || run.ordinal > latest.ordinal ? run : latest),
+      undefined,
+    );
+};
+
 /** `runId` takes up `from`'s work: it works on what `from` was about too (`RunRecord.takenAbout`). */
 const takeAbout = (
   state: ConversationState,
@@ -205,9 +226,7 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
           ? Object.values(state.items).find(
               ({ body }) => body.kind === "person" && body.movedTo === trigger.itemId,
             )
-          : event.joins === null
-            ? undefined
-            : state.runs[event.joins];
+          : goneOnFrom(state, event);
       const run: RunRecord = {
         id: event.runId,
         ordinal: event.ordinal,
@@ -1093,6 +1112,7 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
       return {
         ...state,
         wakes: without(state.wakes, event.wakeId),
+        firedWake: wake === undefined ? null : { id: wake.id, joins: wake.joins },
         usageLimit: isUsageWake(wake?.kind) ? null : state.usageLimit,
         pausedUntil: isUsageWake(wake?.kind) ? null : state.pausedUntil,
         // The agent's own turn never came for what it finished: nothing waits for it now.

@@ -16,6 +16,8 @@ import {
   sent,
   settled,
   signal,
+  stop,
+  withdraw,
 } from "../testing/scene.ts";
 
 type Steps = Parameters<typeof play>[0];
@@ -294,6 +296,144 @@ it("ED-MODEOWN: A message waiting to run never gets a freer mode by another pers
   ]);
   print(["who changes the mode", ...ANA_WAITS.map(([name]) => name)], rows);
   expect(rows).toEqual(MODES_TABLE);
+});
+
+/** The agent schedules itself a prompt in run 1's turn, as its CLI words the job. */
+const schedules = (recurring: boolean, turn = T(1)): Command =>
+  signal({
+    kind: "item-closed",
+    turn,
+    key: "cron-1",
+    by: { kind: "mate" },
+    body: { kind: "call", title: "Schedule", state: "done" },
+    data: {
+      toolName: "CronCreate",
+      input: { cron: "0 * * * *", prompt: "Look again", recurring },
+      result: {
+        content: `Scheduled ${recurring ? "recurring job" : "one-shot task"} job1 (hourly)`,
+      },
+    },
+  } as never);
+const working = signal({
+  kind: "work-upserted",
+  work: "w1",
+  origin: T(1),
+  workKind: "shell",
+  status: "running",
+  title: "Watch",
+});
+const due = (at = T0 + HOUR) => fired("agent-schedule", "job1", at);
+const anaAtWork: Steps = [...anaWorks, atWork()];
+
+/** Ana's turn sets a wake; its session is gone when the wake comes due. */
+const ANA_WAKES: ReadonlyArray<readonly [string, (change: Steps) => Steps]> = [
+  [
+    "her one prompt later",
+    (change) => [...anaAtWork, schedules(false), ended(1), ...change, restart, due()],
+  ],
+  [
+    "her recurring prompt",
+    (change) => [...anaAtWork, schedules(true), ended(1), ...change, restart, due()],
+  ],
+  [
+    "her recurring prompt, due once before",
+    (change) => [
+      ...anaAtWork,
+      schedules(true),
+      ended(1),
+      ...change,
+      due(),
+      restart,
+      due(T0 + 2 * HOUR),
+    ],
+  ],
+  [
+    "her one prompt, its run forgotten since",
+    (change) => [...anaAtWork, schedules(false), ended(1), ...change, ...manyByBo, restart, due()],
+  ],
+  [
+    "her older turn's work, lost with its session",
+    (change) => [
+      ...anaAtWork,
+      working,
+      ended(1),
+      send("two"),
+      prepared(2),
+      sent(2),
+      ended(2),
+      restart,
+      ...change,
+      fired("lost-work", "note", T0),
+    ],
+  ],
+  [
+    "her recurring prompt, due once before, and she writes on",
+    (change) => [
+      ...anaAtWork,
+      schedules(true),
+      ended(1),
+      ...change,
+      due(),
+      send("more"),
+      withdraw(2),
+      restart,
+      due(T0 + 2 * HOUR),
+    ],
+  ],
+  [
+    "set after the change, in her turn",
+    (change) => [...anaAtWork, ...change, schedules(false), ended(1), restart, due()],
+  ],
+  [
+    "set in the agent's own turn after her Stop",
+    (change) => [
+      ...anaAtWork,
+      stop(),
+      ended(1, { kind: "interrupted" } as never),
+      ...change,
+      signal({ kind: "turn-started", turn: T(2), origin: "self", providerTurnId: "own" }),
+      schedules(false, T(2)),
+      ended(2),
+      restart,
+      due(),
+    ],
+  ],
+];
+/** Bo's messages, taken back unsent, until the state forgets the oldest runs. */
+const manyByBo = Array.from({ length: 20 }, (_, i): Steps => [
+  byBo(send("Bo's")),
+  byBo(withdraw(i + 2)),
+]).flat();
+const WAKES_BY = MODES_BY.filter(([name]) => name !== "Bo's message widens");
+const WAKES_TABLE = WAKES_BY.map(([name]) => {
+  const widened = ["Bo widens, then Ana chooses it too", "Bo widens, then Ana chooses the same"];
+  const hers = ["Ana widens", "Ana widens, Bo narrows and widens"];
+  const mode = [...widened, ...hers].includes(name) ? FULL : ASKS;
+  return [name, ...ANA_WAKES.map(() => mode)];
+});
+
+// witness: apps/server/src/engine/domain/evolve.ts | return state.runs[fired.joins]; → return undefined;
+it("ED-WAKEOWN: What a wake starts, a prompt the agent set itself or a note of lost work, runs at most with the access of the person it was set for; breaks: Ana asked to be asked before each command, Bo chooses full access, and the prompt her agent left itself runs with full access", () => {
+  const rows = WAKES_BY.map(([name, change]) => [
+    name,
+    ...ANA_WAKES.map(([, wakes]) => runsIn(admitted(wakes(change)))),
+  ]);
+  print(["who changes the mode", ...ANA_WAKES.map(([name]) => name)], rows);
+  expect(rows).toEqual(WAKES_TABLE);
+  // Bo chose before the work began, and the note joins no run: her latest one's limit holds.
+  const begunAfter: Steps = [
+    ...anaAtWork,
+    send("two"),
+    byBo(wider),
+    working,
+    ended(1),
+    prepared(2),
+    sent(2),
+    ended(2),
+    restart,
+    fired("lost-work", "note", T0),
+  ];
+  expect(runsIn(admitted(begunAfter))).toBe(ASKS);
 });
 
 // witness: apps/server/src/engine/domain/evolve.ts | : { modeAtMost: goesOnFrom.modeAtMost }), → : {}),

@@ -377,6 +377,9 @@ where a test sentence names that row, and updates the row in the same commit.
 - What goes on or waits runs at most with the access its author chose. Another person's wider choice
   counts for what is sent after it; the author's own choice of the same lifts the bound. _Why:_ Work
   a limit cut resumed with the full access a colleague had set meanwhile. _Held by:_ ED-MODEOWN
+- A prompt the agent set itself for later runs at most with the access of the turn that set it, by the
+  same rule, also when its session is gone. _Why:_ It ran with the full access a colleague had
+  chosen since. _Held by:_ ED-WAKEOWN
 - A Stop that comes late (the turn just ended, a second press, an old screen) ends only what it
   would have ended in time: the turn its person saw and their own words waiting behind it. A run
   that waits is never the turn a menu row's Stop names. _Why:_ A Stop pressed as a turn ended
