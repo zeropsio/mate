@@ -16,24 +16,33 @@ import { looksIn, markWords } from "@t3tools/shared/design/wordMarks";
 import { FieldBar, FieldBarInput, FieldBarPress } from "~/components/ui/field-bar";
 import { Text } from "~/components/ui/text";
 
-import type { DesignSessionStore } from "../designSession";
+import { useDesignSession, type DesignSessionStore } from "../designSession";
 import { lookOnChoice, type FieldChoice } from "../canvas/TextEditor";
 import { InspectorRow } from "./InspectorParts";
 
-export function LinkRow({
+interface LinkRowProps {
+  readonly store: DesignSessionStore;
+  readonly node: string;
+  /** Part of its words chosen in the open field (or its caret); null: all of them. */
+  readonly part: FieldChoice | null;
+  readonly mayEdit: boolean;
+}
+
+/** Stands only on a canvas: it reads the page of what is chosen from the canvas's session. */
+export function LinkRow(props: LinkRowProps) {
+  const screen = useDesignSession((state) =>
+    state.selection.kind === "nodes" ? state.selection.screen : null,
+  );
+  return screen === null ? null : <LinkField {...props} screen={screen} />;
+}
+
+function LinkField({
   store,
   screen,
   node,
   part,
   mayEdit,
-}: {
-  readonly store: DesignSessionStore;
-  readonly screen: string;
-  readonly node: string;
-  /** Part of its words chosen in the open field (or its caret); null: all of them. */
-  readonly part: FieldChoice | null;
-  readonly mayEdit: boolean;
-}) {
+}: LinkRowProps & { readonly screen: string }) {
   const session = store.getState();
   const text = session.files.get(screen)?.text;
   const theme = session.files.get(THEME_FILE)?.text ?? null;
