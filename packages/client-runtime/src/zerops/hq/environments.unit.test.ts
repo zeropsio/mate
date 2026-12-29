@@ -56,6 +56,18 @@ it("HQE-BRIEF: Navigation reads a Zerops environment's jobs from HQ's brief and 
   expect(briefJobs(git!)).toEqual(gitEnvironment.jobs);
 });
 
+// witness: packages/client-runtime/src/zerops/hq/environments.ts | (job.state === "unresolved" && job.verifiedVersionId != null) → false
+it("HQE-RUNS-UNSETTLED: A deploy whose subdomain alone stayed unresolved is the code its service runs, one HQ never saw run is not; breaks: the Stage's page and the release review name the code before it", () => {
+  const web = { ...job, service: "web", endedAt: "2026-12-19T10:05:00Z" } as const;
+  const unseen: HqJob = { ...web, id: "10", state: "unresolved", verifiedVersionId: null };
+  const unsettled: HqJob = { ...web, id: "9", state: "unresolved", verifiedVersionId: "v9" };
+  const live: HqJob = { ...web, id: "8", state: "live" };
+  expect(jobsByService({ jobs: [unseen, unsettled, live] }).get("web")).toEqual({
+    latest: unseen,
+    live: unsettled,
+  });
+});
+
 // witness: packages/client-runtime/src/zerops/hq/environments.ts | latest: replaced ? job : held.latest, → latest: held.latest,
 it("HQE-MOVED-BACK: A service moved back to earlier code has that code's deploy for its newest, not the one it replaced; breaks: the failure of the code it wants is hidden and nobody can run it again", () => {
   const web = { ...job, service: "web", endedAt: "2026-12-19T10:05:00Z" } as const;

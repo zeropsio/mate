@@ -36,6 +36,10 @@ export const jobInFlight = (job: Pick<HqJob, "state">): boolean =>
 export const jobFailed = (job: Pick<HqJob, "state">): boolean =>
   job.state === "failed" || job.state === "refused";
 
+/** A job whose version HQ saw run: it went live, or its subdomain alone stayed unresolved after that. */
+const jobWentLive = (job: Pick<HqJob, "state" | "verifiedVersionId">): boolean =>
+  job.state === "live" || (job.state === "unresolved" && job.verifiedVersionId != null);
+
 /** An environment as HQ sends it: its record with its identity (id and target). */
 export type CanonicalHqEnvironment = HqNavigationEnvironment;
 /** An environment's record without its identity: what `CanonicalHqEnvironment` adds its id and target to. */
@@ -60,12 +64,12 @@ export function jobsByService(
     const held = services.get(job.service);
     // Newest first: a service's first job is its newest, its first live one its newest live.
     if (held === undefined) {
-      services.set(job.service, { latest: job, live: job.state === "live" ? job : null });
+      services.set(job.service, { latest: job, live: jobWentLive(job) ? job : null });
     } else {
       const replaced = held.latest.state === "superseded" && held.latest.supersededBy === job.id;
       services.set(job.service, {
         latest: replaced ? job : held.latest,
-        live: held.live ?? (job.state === "live" ? job : null),
+        live: held.live ?? (jobWentLive(job) ? job : null),
       });
     }
   }
