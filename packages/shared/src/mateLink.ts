@@ -1069,7 +1069,7 @@ export const KeyLinkUp = Schema.Union([
     end: MateMessageEnd,
     reason: Schema.optionalKey(MateMessageNotAdmittedReason),
     words: Schema.optionalKey(Schema.String),
-    /** The kept pictures (`shot-N`) its words show, uploaded first; none to a connected assistant. */
+    /** The kept pictures its words show, uploaded first. */
     pictures: Schema.optionalKey(Schema.Array(MateMessagePicture)),
   }),
   /**

@@ -97,7 +97,7 @@ it.effect(
 );
 
 // witness: apps/server/src/zerops/work/carriedPictures.ts |   return picture.zcps ? "as-is" : "re-encoded"; →   return "as-is";
-it("WM-PICTURESTRAVEL: An answer's picture goes up only to a Mate and only where its note kept it: zcp's own picture as zcp wrote it, any other (a provider's saved tool result, a project file, an SVG) as the store's re-encoded copy; a film, a file it may not read, a target past 300 characters or a copy past what a turn takes stays its caption; breaks: a project file's bytes after its picture's end reach another Mate, or a picture the words show never travels", () => {
+it("WM-PICTURESTRAVEL: An answer's picture goes up only where its note kept it: to a Mate zcp's own picture as zcp wrote it and any other (a provider's saved tool result, a project file, an SVG) as the store's re-encoded copy, to a connected assistant each as a copy made for an app; a film, a file it may not read, a target past 300 characters or a copy past what a turn takes stays its caption; breaks: a project file's bytes after its picture's end reach another Mate, or a picture the words show never travels", () => {
   const kept = { width: 1440, height: 2400 };
   const picture = (target: string, more: Partial<ShownPicture> = {}): ShownPicture => ({
     target,
@@ -121,7 +121,9 @@ it("WM-PICTURESTRAVEL: An answer's picture goes up only to a Mate and only where
       picture("public/huge.png", { bytes: 11 * 1024 * 1024 }),
     ],
     ["a target past 300 characters", BEE, picture(`/home/zerops/${"x".repeat(300)}.png`)],
-    ["to a connected assistant", null, picture("shot-3", { zcps: true })],
+    ["zcp's shot, to a connected assistant", null, picture("shot-3", { zcps: true })],
+    ["a project file, to a connected assistant", null, picture("public/plant.png")],
+    ["one the note did not keep, to a connected assistant", null, picture("x.png", { kept: null })],
   ];
   expect(rows.map(([what, asker, shown]) => [what, travelOf(asker, shown)])).toEqual([
     ["zcp's shot", "as-is"],
@@ -132,13 +134,15 @@ it("WM-PICTURESTRAVEL: An answer's picture goes up only to a Mate and only where
     ["an SVG", "re-encoded"],
     ["past what a turn takes once re-encoded", "caption"],
     ["a target past 300 characters", "caption"],
-    ["to a connected assistant", "caption"],
+    ["zcp's shot, to a connected assistant", "for-app"],
+    ["a project file, to a connected assistant", "for-app"],
+    ["one the note did not keep, to a connected assistant", "caption"],
   ]);
 });
 
 // witness: apps/server/src/zerops/work/carriedPictures.ts |         how === "as-is" →         how !== "caption"
 it.effect(
-  "WM-PICTURESCOPY: The picture of an answer's file goes up as the store's re-encoded copy, without what its file holds after the picture's end, while zcp's own picture goes byte for byte; breaks: a file with data hidden after its picture hands it to another Mate",
+  "WM-PICTURESCOPY: The picture of an answer's file goes up as the store's re-encoded copy, without what its file holds after the picture's end, while zcp's own picture goes byte for byte; to a connected assistant both go as JPEGs made here; breaks: a file with data hidden after its picture hands it to another Mate or to an app outside it",
   () =>
     Effect.gen(function* () {
       const sent: Array<Uint8Array> = [];
@@ -164,18 +168,20 @@ it.effect(
       };
       const shown = [
         yield* Effect.promise(() => keptAs("shot-3", PIXEL)),
-        yield* Effect.promise(() => keptAs("public/plant.png", Buffer.concat([PIXEL, hidden]))),
+        yield* Effect.promise(() => keptAs("public/my plant.png", Buffer.concat([PIXEL, hidden]))),
       ];
-      const carriedUp = yield* (yield* carried).carry(
-        "Now: ![Home](shot-3) and ![Plant](public/plant.png).",
-        shown,
-        BEE,
-      );
-      const asSent = sent.map((bytes) => Buffer.from(bytes));
+      const words = "Now: ![Home](shot-3) and ![Plant](<public/my plant.png> 'The plant').";
+      const { carry } = yield* carried;
+      const carriedUp = yield* carry(words, shown, BEE);
+      const asSent = sent.splice(0).map((bytes) => Buffer.from(bytes));
+      const toApp = yield* carry(words, shown, null);
+      const isJpeg = (bytes: Uint8Array) => bytes[0] === 0xff && bytes[1] === 0xd8;
       expect([
         carriedUp.length,
         asSent.some((bytes) => bytes.equals(PIXEL)),
         asSent.some((bytes) => bytes.includes(hidden)),
-      ]).toEqual([2, true, false]);
+        toApp.map(({ target }) => target),
+        sent.map((bytes) => isJpeg(bytes) && !Buffer.from(bytes).includes(hidden)),
+      ]).toEqual([2, true, false, ["shot-3", "public/my plant.png"], [true, true]]);
     }),
 );

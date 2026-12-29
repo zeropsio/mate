@@ -657,6 +657,17 @@ export class ContentAssets {
     return [...(index.get(digest) ?? [])].flatMap((original) => owners.get(original) ?? []);
   }
 
+  /** `id`'s picture as a JPEG within `width` by `height` pixels, on white, holding nothing else. */
+  async jpeg(id: string, width: number, height: number): Promise<Uint8Array> {
+    const copy = await this.object((await this.preview(id, width, height)).digest, true);
+    const sharp = await loadSharp();
+    return sharp(copy.path)
+      .resize(width, height, { fit: "inside", withoutEnlargement: true })
+      .flatten({ background: "#ffffff" })
+      .jpeg({ quality: 80, mozjpeg: true })
+      .toBuffer();
+  }
+
   async preview(id: string, width: number, height: number): Promise<AssetRepresentation> {
     if (
       !Number.isInteger(width) ||

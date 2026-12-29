@@ -1,10 +1,11 @@
 // @effect-diagnostics nodeBuiltinImport:off - a kept picture is a plain file under the Mate's directory.
 /**
  * The pictures Mates' messages carry (`zeropsio/mate-hq:spec/mate-link.md`, _Mate messages_,
- * Pictures). An ask's end or follow-up to another Mate uploads each picture its words show that its
+ * Pictures). An ask's end or follow-up uploads each picture its words show that its
  * note kept (`travelOf`), `POST {hqOrigin}/api/mate/messages/pictures`, and names it in its frame by
  * the target its words show it by: a picture zcp keeps as zcp wrote it, any other only as the asset
- * store's lossless copy at its own size, never a file's own bytes. A message
+ * store's lossless copy at its own size, never a file's own bytes. To a connected assistant each
+ * goes as a small JPEG, which any app reads (`zeropsio/mate-hq:spec/assistants.md`). A message
  * that comes with pictures has each read, `GET {hqOrigin}/api/mate/messages/pictures/:id`, and kept
  * in the asset store before it is taken, as HQ lets go of them once it hears `message-taken`; one
  * read again after a restart is the same picture. Its agent is given them as a person's attached
@@ -49,6 +50,9 @@ export const PICTURES_WAIT = Duration.seconds(10);
 /** The most pictures one message carries, as HQ gives them. */
 const CARRIED_MAX = 8;
 
+/** The most pixels of a picture an app outside Mate is sent: taller than wide, so a long page stays legible. */
+const APP_SIZE = { width: 1600, height: 3200 };
+
 /** The most characters of a picture's target HQ takes. */
 const TARGET_MAX = 300;
 
@@ -66,6 +70,8 @@ export type Travel =
   | "as-is"
   /** The asset store's lossless copy at its own size, never the file's own bytes. */
   | "re-encoded"
+  /** A JPEG within {@link APP_SIZE}, made from that copy: what an app outside Mate takes. */
+  | "for-app"
   /** Not at all: its words keep its caption. */
   | "caption";
 
@@ -82,17 +88,18 @@ export interface ShownPicture {
 }
 
 /**
- * How a picture an ask's end or follow-up shows goes up to `asker`. Only one its note kept goes,
- * and only to a Mate: a connected assistant's ask has no Mate at the other end. zcp's picture goes
- * as zcp wrote it; any other only as the store's re-encoded copy, so no byte the agent's tools
- * wrote after a picture's end leaves the Mate. A target HQ would not take, or a copy no turn takes,
- * stays its caption.
+ * How a picture an ask's end or follow-up shows goes up to `asker`, none for a connected assistant.
+ * Only one its note kept goes. To a Mate zcp's picture goes as zcp wrote it and any other only as
+ * the store's re-encoded copy, so no byte the agent's tools wrote after a picture's end leaves the
+ * Mate; to an assistant every one goes as a copy made for an app. A target HQ would not take, or a
+ * copy no turn takes, stays its caption.
  */
 export const travelOf = (asker: MateMessageFrom | null, picture: ShownPicture): Travel => {
-  if (asker === null || picture.kept === null) return "caption";
+  if (picture.kept === null) return "caption";
   if (Array.from(picture.target).length > TARGET_MAX) return "caption";
   if (picture.bytes !== null && picture.bytes > PROVIDER_SEND_TURN_MAX_IMAGE_BYTES)
     return "caption";
+  if (asker === null) return "for-app";
   return picture.zcps ? "as-is" : "re-encoded";
 };
 
@@ -235,6 +242,11 @@ export const makeCarriedPictures = Effect.gen(function* () {
   /** The bytes that go of a kept picture, as `how` says, and their type. */
   const copyOf = (how: Exclude<Travel, "caption">, id: string, original: KeptOriginal) =>
     Effect.tryPromise(async () => {
+      if (how === "for-app")
+        return {
+          bytes: await store.jpeg(id, APP_SIZE.width, APP_SIZE.height),
+          mimeType: "image/jpeg",
+        };
       const copy =
         how === "as-is"
           ? await store.object(original.digest)
@@ -282,7 +294,7 @@ export const makeCarriedPictures = Effect.gen(function* () {
 
   /**
    * The pictures an end's or follow-up's `words` show that its note kept (`shown`) and carry to
-   * `asker`, uploaded, at most {@link CARRIED_MAX}; the rest stay captions.
+   * `asker`, none for a connected assistant, uploaded, at most {@link CARRIED_MAX}; the rest stay captions.
    */
   const carry = (
     words: string,
@@ -292,8 +304,7 @@ export const makeCarriedPictures = Effect.gen(function* () {
     const candidates = shownWithKept(words, shown)
       .filter(({ kept }) => kept !== undefined)
       .slice(0, CARRIED_MAX);
-    if (asker === null || candidates.length === 0 || zerops === undefined)
-      return Effect.succeed([]);
+    if (candidates.length === 0 || zerops === undefined) return Effect.succeed([]);
     return Effect.forEach(
       candidates,
       ({ target, kept }) =>
