@@ -135,7 +135,12 @@ import { ZeropsProjectSigners } from "./ZeropsProjectSigners.ts";
 import { ZeropsMateState } from "./ZeropsMateState.ts";
 import { ZeropsStandUpReceipt } from "./ZeropsStandUpReceipt.ts";
 import { allMoved, startedClean, ZeropsTaskLedger, type TaskEntry } from "./ZeropsTaskLedger.ts";
-import { claimTaskBrief, makeTakenTaskDelivery, readTaskBrief } from "./ZeropsTakenTasks.ts";
+import {
+  claimTaskBrief,
+  makeTakenTaskDelivery,
+  readTaskBrief,
+  type TakenHeard,
+} from "./ZeropsTakenTasks.ts";
 import { standUpAgents } from "./zeropsSetupSteps.ts";
 import { askForReply, commentIdOf } from "./work/commentReply.ts";
 import { makeTaskCommentReplies } from "./work/taskCommentReplies.ts";
@@ -584,13 +589,14 @@ export interface TaskLink {
   readonly receive: (task: MateTask) => Effect.Effect<void>;
   /**
    * HQ's `task` frame for a person's Take, with the Board tasks the Mate's crews hold now, and
-   * where the Take names a crew, that crew's give (whether it holds the task now).
+   * where the Take names a crew, that crew's give (whether it holds the task now). One answered
+   * `not-now` is received again while the link lives.
    */
   readonly receiveTaken: (
     task: MateTaskBrief,
     crewsHold: Effect.Effect<ReadonlyMap<string, CrewTaskHold>>,
     crewTake?: (main: string, startedBy: ZeropsUserId) => Effect.Effect<boolean>,
-  ) => Effect.Effect<void>;
+  ) => Effect.Effect<TakenHeard>;
   /**
    * HQ's `task-message` frame: heard once in the task's conversation, then how it stands — with
    * the task's change, where it opened one: the branch a follow-up's working copy starts from.

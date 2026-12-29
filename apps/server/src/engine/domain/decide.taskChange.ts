@@ -27,13 +27,15 @@ export const takenBrief = (b: StepBuilder, from: ItemFrom | undefined): string |
   isMateTaskConversation(b.state.conversationId) ? undefined : taskIdFrom(from);
 
 /**
- * A run carrying a taken task's brief started: the brief reached the agent, and HQ is told the
- * task's start in this conversation. The run tells it once and HQ keeps the first start of the take.
+ * A person's run of a taken task started: its brief, or a press that goes on with a brief that was
+ * refused, reached the agent. HQ is told the task's start in this conversation and keeps the first
+ * start of the take. A task HQ stopped or put back is told no start.
  */
 export const tellTaskStarted = (b: StepBuilder, run: RunRecord): void => {
   if (run.trigger.kind !== "person") return;
-  const taskId = takenBrief(b, run.personBody?.from);
-  if (taskId === undefined) return;
+  const { taskId } = run;
+  if (taskId === null || isMateTaskConversation(b.state.conversationId)) return;
+  if (b.state.takes.some((take) => take.taskId === taskId && take.state === "released")) return;
   // Told once per send that began: a brief that goes again begins its task again.
   b.effect("task.started", run.id, run.sendAttempts, null, {
     taskId,

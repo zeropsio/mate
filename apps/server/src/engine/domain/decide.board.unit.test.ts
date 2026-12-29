@@ -453,7 +453,7 @@ it("ED165: A final zcp lease task refusal keeps its receipt and says why on the 
 const starts = (effects: ReadonlyArray<EffectDraft>) =>
   effects.filter((effect) => effect.kind === "task.started").map((effect) => effect.payload);
 
-// witness: apps/server/src/engine/domain/decide.taskChange.ts | isMateTaskConversation(b.state.conversationId) ? undefined : taskIdFrom(from); → taskIdFrom(from);
+// witness: apps/server/src/engine/domain/decide.taskChange.ts | if (taskId === null || isMateTaskConversation(b.state.conversationId)) return; → if (taskId === null) return;
 it("ED153: HQ is told a taken task's start, in its conversation, when its brief reaches the agent, never while it waits behind the turn under way; a message no task was taken with, and a task's brief in the Mate's tasks conversation, tell none; breaks: the Board says a task waiting in line is in progress, or a pool task is told started by a person's Take", () => {
   const chat = ConversationId.make("ana-chat");
   const brief = {
@@ -479,6 +479,81 @@ it("ED153: HQ is told a taken task's start, in its conversation, when its brief 
     plain: [],
     pool: [],
   });
+});
+
+/** The `ordinal`th run's admission refused: its person's login ran out. */
+const loginRefused = (conversation: ConversationId, ordinal: number): Command => ({
+  _tag: "EffectSettled",
+  effectId: effectId(runId(conversation, ordinal), "run.prepare", 1),
+  outcome: { kind: "failed", reason: "expired-login", refused: true },
+});
+
+const tryAgain = (conversation: ConversationId, ordinal: number): Command => ({
+  _tag: "Send",
+  text: "Try again.",
+  continues: runId(conversation, ordinal),
+});
+
+/** The `ordinal`th run, let start on a session of its own, reached the agent. */
+const begun = (conversation: ConversationId, ordinal: number): ReadonlyArray<Command> => {
+  const run = runId(conversation, ordinal);
+  return [
+    settled(run, "run.prepare"),
+    settled(run, "session.open", {
+      sessionId: "s1",
+      driver: "claude",
+      model: null,
+      nativeRef: "native-1",
+      capabilities: { steer: false },
+    }),
+    settled(run, "provider.send", { providerTurnId: `t${ordinal}` }),
+  ];
+};
+
+// witness: apps/server/src/engine/domain/evolve.ts | taskId: own ? (taskIdFrom(body.from) ?? run.taskId) : run.taskId, → taskId: own ? (taskIdFrom(body.from) ?? null) : run.taskId,
+it("ED-BRIEFAGAIN: A taken task's brief refused before its agent started, once or twice, and said again by Try again tells HQ the task's start once and the agent its task; other words typed instead tell neither; breaks: the Board reads Up next while the Mate works the task, and the Draft it opens is nobody's", () => {
+  const chat = ConversationId.make("ana-chat");
+  const refused = [take("task-7"), loginRefused(chat, 1)];
+  const once = play(chat, [...refused, tryAgain(chat, 1), ...begun(chat, 2)]);
+  const twice = play(chat, [
+    ...refused,
+    tryAgain(chat, 1),
+    loginRefused(chat, 2),
+    tryAgain(chat, 2),
+    ...begun(chat, 3),
+  ]);
+  const typed = play(chat, [...refused, { _tag: "Send", text: "Hello." }, ...begun(chat, 2)]);
+  const heard = ({ effects }: { readonly effects: ReadonlyArray<EffectDraft> }) => ({
+    starts: starts(effects),
+    told: chapterTaskIds(effects),
+  });
+  const begunOnce = {
+    starts: [{ taskId: "task-7", conversationId: "ana-chat" }],
+    told: ["task-7"],
+  };
+  expect({ once: heard(once), twice: heard(twice), typed: heard(typed) }).toEqual({
+    once: begunOnce,
+    twice: begunOnce,
+    typed: { starts: [], told: [null] },
+  });
+});
+
+// witness: apps/server/src/engine/domain/decide.taskChange.ts | if (b.state.takes.some((take) => take.taskId === taskId && take.state === "released")) return; →
+it("ED-BRIEFPUTBACK: A refused brief whose task was put back before it is said again, or while the message that says it again waits, tells no start and names no task; breaks: a task back in line reads started by the Mate it was taken from", () => {
+  const chat = ConversationId.make("ana-chat");
+  const refused = [take("task-7"), loginRefused(chat, 1)];
+  const putBack: Command = { _tag: "ReleaseTaskTake", taskId: "task-7", runId: runId(chat, 1) };
+  const before = play(chat, [...refused, putBack, tryAgain(chat, 1), ...begun(chat, 2)]);
+  const waiting = play(chat, [...refused, tryAgain(chat, 1), putBack, ...begun(chat, 2)]);
+  expect(
+    [before, waiting].map(({ effects }) => ({
+      starts: starts(effects),
+      told: chapterTaskIds(effects),
+    })),
+  ).toEqual([
+    { starts: [], told: [null] },
+    { starts: [], told: [null] },
+  ]);
 });
 
 // witness: apps/server/src/engine/domain/takeTable.ts | ...takes.filter((each) => each.taskId !== taskId), → ...takes,

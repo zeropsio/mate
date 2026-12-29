@@ -653,7 +653,8 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
               ? run.aimed
               : [...run.aimed, { itemId: event.itemId, draft: named }],
           personBody: own ? body : run.personBody,
-          taskId: own ? (taskIdFrom(body.from) ?? null) : run.taskId,
+          // Words of no task keep the task of the run they go on with.
+          taskId: own ? (taskIdFrom(body.from) ?? run.taskId) : run.taskId,
           // A person's message reached the sleeping turn: it no longer waits for one.
           awaitsMessage: body.kind === "person" ? false : run.awaitsMessage,
         };

@@ -61,6 +61,16 @@ export interface TakenCrewGiveInput {
 /** Whether the crew now holds the task, or is being given it; `false`: the Mate takes it itself. */
 export type TakenCrewGive = (input: TakenCrewGiveInput) => Effect.Effect<boolean>;
 
+/**
+ * What became of a taken brief: a run of the Mate's holds it already, a crew has it, it was sent to
+ * the main conversation, or the Mate could not take it in now, with the reason for the log.
+ */
+export type TakenHeard =
+  | { readonly heard: "held" | "crew" | "sent" }
+  | { readonly heard: "not-now"; readonly why: string };
+
+const notNow = (why: string): TakenHeard => ({ heard: "not-now", why });
+
 /** HQ told of the Mate's taken tasks by its own key, as the engine's `TakenTasks` port takes it. */
 export const make = Effect.gen(function* () {
   const config = yield* ServerConfig.ServerConfig;
@@ -218,19 +228,19 @@ export const makeTakenTaskDelivery = Effect.fnUntraced(function* (
     task: MateTaskBrief,
     crewsHold: Effect.Effect<ReadonlyMap<string, CrewTaskHold>>,
     crewTake?: (main: string, startedBy: ZeropsUserId) => Effect.Effect<boolean>,
-  ) =>
+  ): Effect.Effect<TakenHeard> =>
     Effect.gen(function* () {
       const held = yield* engine.taskTake(task.id);
       if (held !== undefined) {
         if (held.started && hq !== undefined) {
           yield* hq.started({ taskId: task.id, conversationId: held.conversationId });
         }
-        return;
+        return { heard: "held" } as const;
       }
       const desk = yield* engine.conversations;
-      if (!desk.complete) return;
+      if (!desk.complete) return notNow("the conversations are not all read yet");
       const person = yield* owner;
-      if (person == null) return;
+      if (person == null) return notNow("the Mate's owner is not known");
 
       const main = resolvePrimaryConversation(
         desk.views.map((view) => ({ ...engineShellOf(view), view })),
@@ -240,27 +250,28 @@ export const makeTakenTaskDelivery = Effect.fnUntraced(function* (
         if (crewHold === "works" && main !== undefined && hq !== undefined) {
           yield* hq.started({ taskId: task.id, conversationId: main.conversationId });
         }
-        return;
+        return { heard: "crew" } as const;
       }
       // A Take onto a crew: the crew starts on it; one it cannot is the Mate's own, as any Take.
       if (crewTake !== undefined && main !== undefined) {
-        if (yield* crewTake(main.conversationId, person)) return;
+        if (yield* crewTake(main.conversationId, person)) return { heard: "crew" } as const;
       }
       const agent = main?.agent ?? (yield* agentFor(main, person));
-      if (agent === undefined) return;
+      if (agent === undefined) return notNow("no agent is available");
 
       const body = task.body.trim() === "" ? task.source.title : task.body;
       const brief = yield* readTaskBrief(body, hq);
-      if (brief.kind === "not-now") return;
+      if (brief.kind === "not-now") return notNow("its pictures could not be read");
       const attempt = yield* crypto.uuidV4();
       const conversationId = main?.conversationId ?? ConversationId.make(attempt);
       const commandId = CommandId.make(`taken-task:${task.id}:${attempt}`);
       // Once submitted, a Send can commit even if the HQ link closes. Keep its attachments
       // until the engine gives its receipt.
-      yield* Effect.gen(function* () {
-        if (main?.agent == null && !(yield* engine.assignAgent(conversationId, agent))) return;
+      return yield* Effect.gen(function* () {
+        if (main?.agent == null && !(yield* engine.assignAgent(conversationId, agent)))
+          return notNow("the conversation did not get its agent");
         const claimed = yield* claimTaskBrief(conversationId, body, brief, pictures);
-        yield* engine
+        const receipt = yield* engine
           .deliver(
             conversationId,
             {
@@ -280,13 +291,16 @@ export const makeTakenTaskDelivery = Effect.fnUntraced(function* (
                 : pictures.release(claimed.attachments),
             ),
           );
+        if (receipt._tag === "Accepted") return { heard: "sent" } as const;
+        // Refused because another Send took the task meanwhile: its run holds the brief.
+        return (yield* engine.taskTake(task.id)) === undefined
+          ? notNow(`the conversation refused it: ${receipt.rejection.reason}`)
+          : ({ heard: "held" } as const);
       }).pipe(Effect.uninterruptible);
     }).pipe(
       Effect.catchTags({
-        EngineStoreError: () =>
-          Effect.logWarning("Could not read the Board task's take", { taskId: task.id }),
-        DeliveryUnrecorded: () =>
-          Effect.logWarning("Could not record the Board task brief", { taskId: task.id }),
+        EngineStoreError: () => Effect.succeed(notNow("the task's take could not be read")),
+        DeliveryUnrecorded: () => Effect.succeed(notNow("the brief could not be recorded")),
       }),
     );
 

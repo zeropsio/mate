@@ -52,8 +52,9 @@ import { ZeropsToldToStop, type StopCause } from "./ZeropsToldToStop.ts";
  *   recorded, a stop's once the crews let go of the task, with its `task-stop-ack`),
  *   and only on a link of a Mate HQ said is automated. A `task` with
  *   `taken:true` goes through the person's main conversation, which tells HQ when its brief
- *   reaches the agent. A task's frame told before HQ's welcome on a link is held until it
- *   comes ({@link HQ_TASK_HOLD}). The
+ *   reaches the agent; a brief the Mate cannot take in now is tried again while the link lives
+ *   ({@link TAKEN_AGAIN}), until the task's stop. A task's frame told before HQ's welcome on a
+ *   link is held until it comes ({@link HQ_TASK_HOLD}). The
  *   messages the person's other Mates send (`message`), held the same way, are worked by
  *   `ZeropsMateMessages`, which answers `message-taken` once it kept one, and whose ends go up
  *   as `message-ended`, and an answered ask's follow-ups as `message-follow-up` once HQ
@@ -193,7 +194,7 @@ import { makeOriginTold } from "./ZeropsOriginTold.ts";
 import { makeBoardPut } from "./ZeropsBoardPut.ts";
 import { makeVaultRestarted } from "./ZeropsVaultRestarted.ts";
 import { ZeropsTasks } from "./ZeropsTasks.ts";
-import type { TakenCrewGive, TakenCrewGiveInput } from "./ZeropsTakenTasks.ts";
+import type { TakenCrewGive, TakenCrewGiveInput, TakenHeard } from "./ZeropsTakenTasks.ts";
 import { DesignLink, type DesignRelays } from "./design/designLink.ts";
 import { ZeropsMateMessages } from "./ZeropsMateMessages.ts";
 import { makeLinkCommands } from "./zeropsLinkCommand.ts";
@@ -1302,14 +1303,58 @@ export const makeZeropsHqLink = (
       const observeFrames = yield* Semaphore.make(1);
       // Join this lane in socket order, even while waiting for HQ's welcome. Pictures or
       // receipts can wait here while the link keeps handling its welcome, pings and other frames.
-      const taskFrame = (heard: Effect.Effect<void>) =>
+      const inTaskLane = (heard: Effect.Effect<void>) =>
         Effect.gen(function* () {
           const expires = (yield* Clock.currentTimeMillis) + Duration.toMillis(HQ_TASK_HOLD);
           yield* Effect.gen(function* () {
             const remaining = expires - (yield* Clock.currentTimeMillis);
             yield* afterState(heard, Duration.millis(Math.max(0, remaining)));
-          }).pipe(taskFrames.withPermit, Effect.forkChild({ startImmediately: true }));
+          }).pipe(taskFrames.withPermit);
         });
+      const taskFrame = (heard: Effect.Effect<void>) =>
+        Effect.asVoid(Effect.forkChild(inTaskLane(heard), { startImmediately: true }));
+      // The taken brief each task still waits to have taken in. A stop of the task, or its next
+      // brief, takes its place here and so ends its tries.
+      const awaited = new Map<string, object>();
+      const takenFrame = (taskId: string, receive: Effect.Effect<TakenHeard>) => {
+        const brief = {};
+        const current = () => awaited.get(taskId) === brief;
+        const tries = Effect.gen(function* () {
+          for (let tried = 0; ; tried += 1) {
+            let heard: TakenHeard | undefined;
+            yield* inTaskLane(
+              Effect.suspend(() =>
+                current()
+                  ? Effect.map(receive, (answer) => {
+                      heard = answer;
+                    })
+                  : Effect.void,
+              ),
+            );
+            if (heard?.heard !== "not-now") {
+              if (heard !== undefined && tried > 0)
+                yield* Effect.logInfo("zerops hq link: a taken task was taken in on a later try", {
+                  taskId,
+                  heard: heard.heard,
+                  tries: tried + 1,
+                });
+              if (current()) awaited.delete(taskId);
+              return;
+            }
+            if (tried === 0)
+              yield* Effect.logWarning("zerops hq link: could not take in a taken task yet", {
+                taskId,
+                why: heard.why,
+              });
+            // Waited outside the lane, so the frames of other tasks are heard meanwhile.
+            yield* Effect.sleep(TAKEN_AGAIN[Math.min(tried, TAKEN_AGAIN.length - 1)]!);
+          }
+        });
+        return Effect.suspend(() => {
+          awaited.set(taskId, brief);
+          return Effect.asVoid(Effect.forkChild(tries, { startImmediately: true }));
+        });
+      };
       // What HQ relays of the project's designs on this link: a welcome without either gets no
       // design frame.
       const relaysDesigns = yield* Deferred.make<DesignRelays>();
@@ -1523,17 +1568,20 @@ export const makeZeropsHqLink = (
           case "task":
             return tasks === undefined
               ? Effect.void
-              : taskFrame(
-                  frame.taken === true
-                    ? tasks.receiveTaken(
-                        frame.task,
-                        options.crewsHold ?? NO_HELD_TASKS,
-                        frame.crew === undefined || options.crewTakes === undefined
-                          ? undefined
-                          : crewTakeOf(options.crewTakes, frame.task, frame.crew),
-                      )
-                    : tasks.receive(frame.task).pipe(Effect.andThen(ackDelivery(frame.delivery))),
-                );
+              : frame.taken === true
+                ? takenFrame(
+                    frame.task.id,
+                    tasks.receiveTaken(
+                      frame.task,
+                      options.crewsHold ?? NO_HELD_TASKS,
+                      frame.crew === undefined || options.crewTakes === undefined
+                        ? undefined
+                        : crewTakeOf(options.crewTakes, frame.task, frame.crew),
+                    ),
+                  )
+                : taskFrame(
+                    tasks.receive(frame.task).pipe(Effect.andThen(ackDelivery(frame.delivery))),
+                  );
           case "task-message":
             return tasks === undefined
               ? Effect.void
@@ -1548,6 +1596,7 @@ export const makeZeropsHqLink = (
                     ),
                 );
           case "task-stop":
+            awaited.delete(frame.taskId);
             return tasks === undefined
               ? Effect.void
               : taskFrame(
@@ -1928,6 +1977,8 @@ const REFUSED_DIAL_BOUND_MS = 60 * 60_000;
  * when the Mate has not answered it.
  */
 const HQ_TASK_HOLD = Duration.seconds(30);
+/** The waits between the tries of a taken brief the Mate cannot take in now; the last one repeats. */
+const TAKEN_AGAIN = [Duration.seconds(5), Duration.seconds(30), Duration.minutes(1)];
 /** How long the policy question waits; past it the update is postponed. */
 
 /**

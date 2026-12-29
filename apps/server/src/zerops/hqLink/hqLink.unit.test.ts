@@ -2278,7 +2278,7 @@ it.effect(
         const worked: Array<string> = [];
         const tasks: TaskLink = {
           receive: () => Effect.void,
-          receiveTaken: () => Effect.void,
+          receiveTaken: () => Effect.succeed({ heard: "sent" }),
           message: () => Effect.succeed("recorded"),
           stop: (frame) => Effect.sync(() => worked.push(frame.taskId) > 0),
           run: Effect.never,
@@ -2314,7 +2314,7 @@ it.effect(
         const { sockets } = yield* rig({
           tasks: (sendStopAck) => ({
             receive: () => Effect.void,
-            receiveTaken: () => Effect.void,
+            receiveTaken: () => Effect.succeed({ heard: "sent" }),
             message: () => Effect.succeed("recorded"),
             stop: ({ taskId, stopId }, crewsLetGo) =>
               Effect.flatMap(crewsLetGo(taskId), (letGo) =>
@@ -2369,7 +2369,7 @@ it.effect(
         const { sockets } = yield* rig({
           tasks: {
             receive: () => Effect.void,
-            receiveTaken: () => Effect.void,
+            receiveTaken: () => Effect.succeed({ heard: "sent" }),
             message: (_taskId, message) =>
               Effect.sync(() => {
                 if (store.failing) return "unrecorded";
@@ -2401,6 +2401,102 @@ it.effect(
         assert.deepStrictEqual(
           { unrecorded, heard, toldAgain: acksOf(second) },
           { unrecorded: [], heard: ["m-1"], toldAgain: [{ type: "delivery-ack", id: delivery }] },
+        );
+      }),
+    ),
+);
+
+const takenBriefOf = (id: string) => ({
+  type: "task",
+  taken: true,
+  task: { id, source: { kind: "board", putBy: "ana", title: "Cache the menu" }, body: "Cache it." },
+  delivery: deliveryIdOf(7),
+});
+
+/** A Mate that cannot take in "board-7", and every task frame it worked. */
+const unreadyMate = () => {
+  const mate = { ready: false, worked: [] as Array<string> };
+  const tasks: TaskLink = {
+    receive: () => Effect.void,
+    receiveTaken: (task) =>
+      Effect.sync(() => {
+        mate.worked.push(`take ${task.id}`);
+        return mate.ready || task.id !== "board-7"
+          ? { heard: "sent" }
+          : { heard: "not-now", why: "no agent is available" };
+      }),
+    message: () => Effect.succeed("recorded"),
+    stop: ({ taskId }) => Effect.sync(() => mate.worked.push(`stop ${taskId}`) > 0),
+    run: Effect.never,
+  };
+  return { mate, tasks };
+};
+
+// witness: apps/server/src/zerops/ZeropsHqLink.ts | if (heard?.heard !== "not-now") { → if (true) {
+it.effect(
+  "HL-TAKEAGAIN: A taken brief the Mate could not take in is tried again on the same link after 5 seconds, 30 seconds and then every minute until it is taken in, and between its tries another task's frame is heard; breaks: a task taken while its Mate starts stands Up next until the link happens to drop, or holds back every other task",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const { mate, tasks } = unreadyMate();
+        const { sockets } = yield* rig({ tasks });
+        const socket = yield* linked(sockets, 0);
+        const heardAfter = (seconds: number) =>
+          Effect.gen(function* () {
+            mate.worked.length = 0;
+            yield* TestClock.adjust(Duration.seconds(seconds));
+            return [...mate.worked];
+          });
+        socket.hear(takenBriefOf("board-7"));
+        const first = yield* heardAfter(0);
+        socket.hear(takenBriefOf("board-8"));
+        const between = yield* heardAfter(4);
+        const waits = [
+          yield* heardAfter(1),
+          yield* heardAfter(29),
+          yield* heardAfter(1),
+          yield* heardAfter(60),
+        ];
+        mate.ready = true;
+        const taken = yield* heardAfter(60);
+        assert.deepStrictEqual(
+          { first, between, waits, taken, after: yield* heardAfter(600) },
+          {
+            first: ["take board-7"],
+            between: ["take board-8"],
+            waits: [["take board-7"], [], ["take board-7"], ["take board-7"]],
+            taken: ["take board-7"],
+            after: [],
+          },
+        );
+      }),
+    ),
+);
+
+// witness: apps/server/src/zerops/ZeropsHqLink.ts | awaited.delete(frame.taskId); →
+it.effect(
+  "HL-TAKESTOPPED: A stop of a taken task ends the tries of its brief, and a brief of the task told after it is tried anew, one try at a time; breaks: a task put back on the Board begins on the Mate it was taken from, or a task taken again is tried twice over",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const { mate, tasks } = unreadyMate();
+        const { sockets } = yield* rig({ tasks });
+        const socket = yield* linked(sockets, 0);
+        socket.hear(takenBriefOf("board-7"));
+        yield* TestClock.adjust(Duration.zero);
+        socket.hear({ type: "task-stop", taskId: "board-7", reason: "Released" });
+        yield* TestClock.adjust(Duration.minutes(5));
+        const stopped = [...mate.worked];
+        socket.hear(takenBriefOf("board-7"));
+        yield* TestClock.adjust(Duration.zero);
+        socket.hear(takenBriefOf("board-7"));
+        yield* TestClock.adjust(Duration.seconds(5));
+        assert.deepStrictEqual(
+          { stopped, again: mate.worked.slice(stopped.length) },
+          {
+            stopped: ["take board-7", "stop board-7"],
+            again: ["take board-7", "take board-7", "take board-7"],
+          },
         );
       }),
     ),

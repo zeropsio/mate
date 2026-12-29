@@ -60,21 +60,25 @@ const agent: ConversationAgent = {
 const inMate = Effect.gen(function* () {
   const world = yield* makeEngineWorld({ driver: "codex", assets: true });
   const starts = yield* Ref.make<ReadonlyArray<{ taskId: string; conversationId: string }>>([]);
+  /** What a Mate in the middle of its start does not answer yet. */
+  const starting = { pictures: false, desk: false };
   const hq = TakenTasks.of({
     picture: (id) =>
-      Effect.succeed(
-        id === pictureId
-          ? {
-              kind: "read",
-              bytes: Uint8Array.from(
-                Buffer.from(
-                  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLjtAAAAABJRU5ErkJggg==",
-                  "base64",
+      Effect.sync(() =>
+        starting.pictures
+          ? { kind: "unreachable" }
+          : id === pictureId
+            ? {
+                kind: "read",
+                bytes: Uint8Array.from(
+                  Buffer.from(
+                    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLjtAAAAABJRU5ErkJggg==",
+                    "base64",
+                  ),
                 ),
-              ),
-              mimeType: "image/png",
-            }
-          : { kind: "gone" },
+                mimeType: "image/png",
+              }
+            : { kind: "gone" },
       ),
     started: (request) =>
       Ref.update(starts, (kept) => [...kept, request]).pipe(Effect.as({ outcome: "kept" })),
@@ -88,7 +92,13 @@ const inMate = Effect.gen(function* () {
   yield* owner.named(ZeropsUserId.make("ana"));
   const { receive, stop } = yield* makeTakenTaskDelivery(() => Effect.succeed(agent)).pipe(
     Effect.provide(SecureRandom.layerWebCrypto),
-    Effect.provideService(MateEngine, engine),
+    Effect.provideService(MateEngine, {
+      ...engine,
+      conversations: Effect.map(engine.conversations, (desk) => ({
+        ...desk,
+        complete: desk.complete && !starting.desk,
+      })),
+    }),
     Effect.provideService(ZeropsMateOwner, owner),
     Effect.provideService(TakenTasks, hq),
     Effect.provide(
@@ -98,7 +108,7 @@ const inMate = Effect.gen(function* () {
       ),
     ),
   );
-  return { world, engine, receive, stop, starts: Ref.get(starts) };
+  return { world, engine, receive, stop, starting, starts: Ref.get(starts) };
 });
 
 // witness: apps/server/src/zerops/ZeropsTakenTasks.ts | attachments: claimed.attachments, → attachments: [],
@@ -144,7 +154,7 @@ it.effect(
     }),
 );
 
-// witness: apps/server/src/zerops/ZeropsTakenTasks.ts | if (agent === undefined) return; → if (agent === undefined || main?.activeRun != null) return;
+// witness: apps/server/src/zerops/ZeropsTakenTasks.ts | if (agent === undefined) return → if (agent === undefined || main?.activeRun != null) return
 it.effect(
   "RH14: A taken task received during another turn queues its own brief and reports started only after that turn ends and the agent receives it",
   () =>
@@ -313,7 +323,7 @@ it.effect(
     }),
 );
 
-// witness: apps/server/src/zerops/ZeropsTakenTasks.ts | if (yield* crewTake(main.conversationId, person)) return; → if (false) return;
+// witness: apps/server/src/zerops/ZeropsTakenTasks.ts | if (yield* crewTake(main.conversationId, person)) return → if (false) return
 it.effect(
   "RH-TAKE-CREW: A taken task whose Take names a crew goes to that crew as the owner, from the main conversation, and starts no turn there; one the crew refused is the main conversation's own; breaks: a Board Take onto a crew also runs the task in the main conversation, or a refused crew leaves the taken task with nobody on it",
   () =>
@@ -339,5 +349,34 @@ it.effect(
         ],
         1,
       ]);
+    }),
+);
+
+// witness: apps/server/src/zerops/ZeropsTakenTasks.ts | if (brief.kind === "not-now") return notNow("its pictures could not be read"); → if (brief.kind === "not-now") return { heard: "sent" };
+it.effect(
+  "RH-NOTNOW: A taken brief that met conversations not all read yet, or whose pictures HQ did not give, answers not-now with its reason and starts no turn, and the next try sends it; one already queued answers held; breaks: a task taken while its Mate starts is dropped without a word",
+  () =>
+    Effect.gen(function* () {
+      const { world, engine, receive, starting, starts } = yield* inMate;
+      yield* engine.assignAgent(mate, agent);
+      starting.desk = true;
+      const desk = yield* receive(task, noCrews);
+      starting.desk = false;
+      starting.pictures = true;
+      const pictures = yield* receive(task, noCrews);
+      yield* world.settle;
+      const early = yield* world.runs;
+      starting.pictures = false;
+      const next = yield* receive(task, noCrews);
+      yield* world.settle;
+      expect({ desk, pictures, early, next, again: yield* receive(task, noCrews) }).toEqual({
+        desk: { heard: "not-now", why: "the conversations are not all read yet" },
+        pictures: { heard: "not-now", why: "its pictures could not be read" },
+        early: [],
+        next: { heard: "sent" },
+        again: { heard: "held" },
+      });
+      expect((yield* starts)[0]).toEqual({ taskId: task.id, conversationId: mate });
+      expect(yield* world.runs).toMatchObject([{ state: "running" }]);
     }),
 );
