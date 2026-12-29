@@ -393,7 +393,7 @@ it("AK-STOPMENU: A crew run card offers Stop behind ··· wherever its run can 
 });
 
 // witness: apps/web/src/components/ask/crewRunCard.logic.ts |       phase === "running" || phase === "planning" || phase === "paused" || phase === "finishing"; →       phase === "running" || phase === "planning" || phase === "paused";
-it("CA-FINISHSTOP: A run whose work is on its way into its Draft says Wrapping up and keeps Stop behind ···, with no Finish to press again and no Resume; breaks: a push that hangs leaves the person no way to end the run", () => {
+it("AK-FINISHSTOP: A run whose work is on its way into its Draft says Wrapping up and keeps Stop behind ···, with no Finish to press again and no Resume; breaks: a push that hangs leaves the person no way to end the run", () => {
   const landed = FIXTURE.board.tasks.map((task) => ({ ...task, state: "landed" as const }));
   const card = crewRunCard(
     input(
@@ -785,6 +785,21 @@ it("AK-ROWTIME: On a crew's list a piece under review counts that review's time,
     [built.id, { since: review.startedAt }],
     [held.id, null],
   ]);
+});
+
+// witness: apps/web/src/components/ask/crewRunCard.logic.ts |         const time = crewPieceTime(piece.task, !stopped && crewRunGoesOn(crew?.run ?? null), { →         const time = crewPieceTime(piece.task, !stopped && crew?.run?.state === "running", {
+it("AK-FINISHTIME: A piece still under way on a card whose run wraps up counts its time on; breaks: the times of a crew's pieces vanish for as long as its push takes", () => {
+  const begunAt = "2026-09-27T09:00:00.000Z";
+  const card = crewRunCard(
+    input(
+      crewOn({
+        run: { ...RUN, state: "finishing" },
+        attention: [],
+        board: { tasks: [{ ...taskOf("task-12"), state: "working", begunAt, owner: "backend" }] },
+      }),
+    ),
+  );
+  expect(card?.pieces.map(({ time }) => time)).toEqual([{ since: begunAt }]);
 });
 
 // witness: apps/web/src/components/ask/crewRunCard.logic.ts |     const inPlan = placed.toSorted((a, b) => a.task.number - b.task.number); →     const inPlan = placed.toSorted((a, b) => b.task.number - a.task.number);

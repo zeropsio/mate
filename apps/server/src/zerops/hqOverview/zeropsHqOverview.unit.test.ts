@@ -849,6 +849,26 @@ it("HO-WAITSONCE: A crewmate's conversation waits once however many crews seat i
   ]);
 });
 
+// witness: apps/server/src/zerops/hqOverview/zeropsHqOverview.ts |         .filter((row) => row.kind !== "ready-to-land") →         .filter(() => true)
+it("HO-WAITSBUILT: A finished piece leaves its builder's own question listed beside it; breaks: a builder who finished one piece and asks about the next reads as waiting for a review only", () => {
+  const digest = crewDigestOf(
+    [chat("theos-chat", { hasPendingUserInput: true }, QUESTION)],
+    [
+      crewOfTwo("main", {
+        crewmates: [crewmate("theo", "writer", "theos-chat", SEAT_LOGIN)],
+        board: { tasks: [task("task-1", "theo", "ready")] },
+        attention: [
+          { ...stalledRow("task-1", "theo"), id: "ready-to-land:task-1", kind: "ready-to-land" },
+        ],
+      }),
+    ],
+  );
+  expect(digest.waits?.map(({ id, kind }) => [id, kind])).toEqual([
+    ["ready-to-land:task-1", "ready-to-land"],
+    ["theo", "chat"],
+  ]);
+});
+
 // witness: apps/server/src/zerops/hqOverview/zeropsHqOverview.ts | if (!seated.has(mate.handle) && !others.has(mate.handle)) others.set(mate.handle, mate); → if (!others.has(mate.handle)) others.set(mate.handle, mate);
 it("HO-CREWS: A Mate with several crews names in its crew digest, after the crew it sends, its other crews' crewmates that crew does not seat, each once, in the order the crews were made and each crew in seat order; breaks: the menu draws one crew of a Mate with several while the app bar draws them all", () => {
   const seated = (handle: string, kind: "lead" | "writer" | "reader") => ({

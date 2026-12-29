@@ -242,7 +242,7 @@ it("CA22: A run finishing stays busy without asking the person to start or resum
   expect(standing.waits).toBeNull();
 });
 
-// witness: packages/client-runtime/src/zerops/crew/phrases.ts |   (run.state === "running" || run.state === "paused" || run.state === "finishing"); →   (run.state === "running" || run.state === "paused");
+// witness: packages/client-runtime/src/zerops/crew/phrases.ts |   run !== null && (run.state === "running" || run.state === "paused" || run.state === "finishing"); →   run !== null && (run.state === "running" || run.state === "paused");
 it("CA-FINISHLANDS: While a run its lead lands wraps up, its pieces stay the lead's to judge and to land, its clock counts on and its crew's line keeps Stop; breaks: every piece reads as the person's to accept for as long as the push takes", () => {
   const leads = run("finishing", {
     options: { ...baseRun.options, landing: "lead" },
@@ -750,6 +750,40 @@ it("CA-OTHERCREW: The menu and Needs you name another crew's piece and row by th
     row:
       menu === undefined ? null : crewDigestSeat(menu, "kai", "crew-b/ready-to-land:task-1")?.name,
   }).toEqual({ need: "Kai", ready: ["Kai", builder.displayName], leadMark: null, row: "Kai" });
+});
+
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts |   if (id === handle) return standing.seats.find(named) ?? standing.others.find(named); →   if (id === handle) return standing.seats.find(named);
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts |       chatNeeds ? "needs" : "idle", →       "idle",
+it("CA-OTHERCHAT: A question in the conversation of another crew's crewmate is named by them and drawn on their face for who may answer it, and on nobody's for a colleague; breaks: the menu says a crewmate asks while their face stands at rest, or Needs you reads a handle for a name", () => {
+  const digest = {
+    crewmates: [
+      {
+        handle: lead.handle,
+        displayName: lead.displayName,
+        tint: lead.tint,
+        lead: true,
+        threadId: null,
+        threadKind: null,
+        loginKey: null,
+      },
+    ],
+    attention: [],
+    readyTasks: [],
+    personLands: true,
+    others: [{ handle: "kai", displayName: "Kai", tint: "sky", lead: false }],
+    waits: [{ id: "kai", crew: "crew-b", kind: "chat", handle: "kai", since: at("09:00") }],
+  } satisfies CrewDigest;
+  const read = (mine: boolean) => {
+    const menu = crewRunStanding({ overview: digest, current: true, mine }, null);
+    return {
+      row: menu === undefined ? undefined : crewDigestSeat(menu, "kai", "kai")?.name,
+      asks: menu?.others.map((seat) => [seat.state, seat.chatNeeds]),
+    };
+  };
+  expect([read(true), read(false)]).toEqual([
+    { row: "Kai", asks: [["needs", true]] },
+    { row: "Kai", asks: [["idle", false]] },
+  ]);
 });
 
 // witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts |     ? (standing.others.find(named) ?? standing.seats.find(named)) →     ? standing.others.find(named)

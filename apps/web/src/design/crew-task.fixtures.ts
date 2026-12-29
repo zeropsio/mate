@@ -465,6 +465,7 @@ export const CARD = {
   started: { run: run("started") },
   building: { run: run("working") },
   review: { run: run("review") },
+  wrappingUp: { run: run("wrappingUp") },
   stopped: { run: withNoDraft("stopped"), endedWhen: "11:42 AM" },
   /** The same stop with its work in a Draft: the row is numbered, and opens while work is left. */
   stoppedInDraft: { run: run("stopped"), endedWhen: "11:42 AM" },

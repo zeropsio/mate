@@ -88,6 +88,7 @@
           "crewmates": [],
           "attention": [],
           "readyTasks": [],
+          "waits": [],
           "personLands": true
         },
         "conversations": [

@@ -481,6 +481,10 @@ export const CREW_RUN_CARD_STATES = {
       working: new Set(["lead"]),
     },
   ),
+  wrappingUp: state(
+    "Finished: its work is on the way into its Draft",
+    crew({ run: { ...RUN, state: "finishing" }, board: tasks(pieces(1, 17, "landed")) }),
+  ),
   finishLeft: state(
     "Every piece in, its finish refused as the code moved on: its last words, Stop keeps its work",
     crew({

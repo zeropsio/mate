@@ -323,6 +323,30 @@ it("CA-LEADJUDGES: A built piece is its lead's to judge, said by name, while its
   ).toBe(lead.displayName);
 });
 
+// witness: packages/client-runtime/src/zerops/crew/builderWork.ts |     judge?.kind === "lead" && review?.now === false && !crewRunGoesOn(crew?.run ?? null); →     judge?.kind === "lead" && review?.now === false && crew?.run?.state !== "running";
+it("CA-FINISHJUDGE: While a run wraps up, the piece its lead has for review stays with the lead though it is in no turn on it; breaks: a builder's card asks the person to accept a piece the lead still looks at", () => {
+  const reviewed = {
+    ...piece("task-1", "review", false),
+    standing: "lead-reviews" as const,
+    leadAtIt: false,
+  };
+  const reviewer = (state: CrewRun["state"]) =>
+    handedPieceProcess({
+      task: reviewed,
+      builder: lark,
+      owner: dana,
+      nowMs: 0,
+      crew: crewAt(state, "lead"),
+      mate: "Wren",
+      heldForUpdate: false,
+      working: null,
+    }).reviewer?.id;
+  expect([reviewer("finishing"), reviewer("paused")]).toEqual([
+    fixture.crewmates.find((crewmate) => crewmate.kind === "lead")!.handle,
+    undefined,
+  ]);
+});
+
 // witness: packages/client-runtime/src/zerops/crew/builderWork.ts |   return moment === "building" && input.working === false ? "next-turn" : moment; →   return moment;
 it("CA-PIECETURN: A handed piece under way reads as built by its builder only while its crew's pulse names the builder in a turn; named in none it waits for its next turn, and from a Mate that sends no pulse its state says it as before; breaks: the builder's conversation says it is building while nobody of the crew has a turn running", () => {
   const working = piece("task-1", "working", false);

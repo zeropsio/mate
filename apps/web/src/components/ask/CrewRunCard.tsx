@@ -10,9 +10,9 @@ import { MATE_WORD } from "@t3tools/client-runtime/zerops/mateWord";
 import { CREW_PROCESS_WORDS } from "@t3tools/client-runtime/zerops/crew/phrases";
 import {
   crewRunOfCard,
-  crewRunPhase,
   type CrewStartHeld,
 } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
+import { crewRunGoesOn } from "@t3tools/client-runtime/zerops/crew/crewPieceStands";
 import { crewRunLock } from "@t3tools/client-runtime/zerops/crew/crewAccess";
 import { crewAtWorkNow } from "@t3tools/client-runtime/zerops/crew/crewPulse";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
@@ -368,7 +368,7 @@ function useCrewRunSurface({
   const run = snapshot?.run ?? null;
   // The run's clock and how long a wait stood move on, by the minute, while the run works.
   const ownRun = crewRunOfCard(run, ask);
-  const nowMs = useNowMs(ownRun !== null && crewRunPhase(ownRun) === "running");
+  const nowMs = useNowMs(crewRunGoesOn(ownRun));
   const clock = useHourClock();
   // A piece's row and a face claim no work the crew denies. A frame that is not current keeps its
   // words, as it last said them, and its faces work as HQ says (`relayed`), else none does (`told`).

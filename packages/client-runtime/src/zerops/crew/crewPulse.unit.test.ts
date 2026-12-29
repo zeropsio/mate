@@ -98,7 +98,7 @@ it("CA-ONELINE: A Mate with several crews has one line: the crew that needs its 
 });
 
 // witness: packages/client-runtime/src/zerops/crew/crewPulse.ts |     const need = needs.find((each) => each.crew === crew); →     const need = needs.find((each) => each.crew === crew && each.kind !== "ready-to-land");
-it("CP-FIRSTWAIT: A crew's line says what the crew names first, a finished piece before a stopped one where the Mate's record has it first, and names another crew's crewmate whose conversation asks; breaks: the project's card says a builder needs you while the run's card asks to land what is done", () => {
+it("CA-FIRSTWAIT: A crew's line says what the crew names first, a finished piece before a stopped one where the Mate's record has it first, and names another crew's crewmate whose conversation asks; breaks: the project's card says a builder needs you while the run's card asks to land what is done", () => {
   const still = pulse("still");
   const old = digest([row("main", still), row("side", still)], {
     attention: [{ id: "stalled:t2", kind: "stalled", handle: "juno", crew: "main" }],
@@ -162,6 +162,25 @@ it("CA-HELDCLOCK: A piece whose builder a used-up plan holds counts no time, whi
     mateName: "Lark",
   });
   expect(read?.map((piece) => piece.time)).toEqual([{ since: begun.begunAt }, null]);
+});
+
+// witness: packages/client-runtime/src/zerops/crew/crewPulse.ts |         time: crewPieceTime(task, crewRunGoesOn(snapshot.run), { →         time: crewPieceTime(task, snapshot.run?.state === "running", {
+it("CA-FINISHCLOCK: A piece still under way while its run wraps up counts its time on; breaks: every piece's time vanishes for as long as the push takes", () => {
+  const fixture = crewSnapshotFixture();
+  const begun = { state: "working" as const, begunAt: "2026-09-27T09:00:00.000Z" };
+  const read = crewPulsePieces({
+    snapshot: withCrewWork({
+      ...fixture,
+      run: { ...fixture.run!, state: "finishing" },
+      pulse: pulse("works", { who: ["backend"] }),
+      attention: [],
+      board: { tasks: [{ ...fixture.board.tasks[0]!, ...begun, id: "t1", owner: "backend" }] },
+    }),
+    view: null,
+    current: true,
+    mateName: "Lark",
+  });
+  expect(read?.map((piece) => piece.time)).toEqual([{ since: begun.begunAt }]);
 });
 
 // witness: packages/client-runtime/src/zerops/crew/crewPulse.ts |       const moves = who.has(task.owner); →       const moves = UNDER_WAY.has(task.state);

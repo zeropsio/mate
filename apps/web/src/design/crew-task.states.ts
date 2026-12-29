@@ -117,6 +117,11 @@ export default {
       group: "At work",
       label: "Building: a ring on each builder, pieces done of planned",
     },
+    {
+      id: "wrapping-up",
+      group: "At work",
+      label: "Finished: its work goes into its Draft, Stop alone behind ···",
+    },
     { id: "building-open", group: "At work", label: "Building, the pieces opened from the meter" },
     {
       id: "building-long",

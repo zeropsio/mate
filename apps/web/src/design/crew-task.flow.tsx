@@ -149,6 +149,7 @@ export default defineFlow(states, {
       ],
     }),
     building: scene(CARD.building),
+    "wrapping-up": scene(CARD.wrappingUp),
     "building-open": scene({ ...CARD.building, piecesOpen: true }),
     "building-long": scene({ run: run("long"), piecesOpen: true }),
     review: scene(CARD.review),

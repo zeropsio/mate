@@ -87,7 +87,7 @@ const BIRTH: RecordKind = {
   collection: /^(?:births|[\w$]+Births)$/u,
   types: new Set(["HqBirth"]),
 };
-// Waits and attention are generic names: a crew's own snapshot, a run and a Mate have them too.
+// Waits, attention and ready tasks are names of a crew's own snapshot, a run and the digest's bounds too.
 // Restrict them to reads of a Mate's crew digest, whose lists only its one reader joins.
 const CREW_DIGEST: RecordKind = {
   name: /^(?:digest|[\w$]+Digest)$/u,
@@ -105,6 +105,7 @@ const GENERIC_FIELDS: ReadonlyMap<string, ReadonlyArray<RecordKind>> = new Map([
   ["offers", [BIRTH]],
   ["waits", [CREW_DIGEST]],
   ["attention", [CREW_DIGEST]],
+  ["readyTasks", [CREW_DIGEST]],
 ]);
 // Types that hold their first argument's fields: `Pick<HqWorkRow, "failed">` is a Work row.
 const RECORD_WRAPPERS = new Set(["Pick", "Omit", "Readonly", "Partial", "Required", "NonNullable"]);

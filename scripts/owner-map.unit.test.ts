@@ -253,6 +253,19 @@ it("GA-TASKSTANDS: What HQ says of a task is drawn by any window, while where a 
   ]);
 });
 
+// witness: oxlint-plugin-t3code/rules/owner-map.ts |   ["readyTasks", [CREW_DIGEST]], →
+it("GA-CREWDIGEST: A read of a list of a Mate's crew digest is refused outside its one reader, the same name on a crew's own snapshot is not; breaks: a second screen joins the digest's lists its own way and disagrees with Needs you, or every read of a crew's own rows buys a ledger entry", () => {
+  const source = `
+    function menu(digest: CrewDigest) { return [digest.waits, digest.attention, digest.readyTasks]; }
+    function card(crew: CrewSnapshot) { return crew.attention; }
+  `;
+  expect(
+    findings("apps/web/src/components/CrewRows.logic.ts", source).map(
+      (report) => report?.fingerprint,
+    ),
+  ).toEqual(["CrewDigest.waits", "CrewDigest.attention", "CrewDigest.readyTasks"]);
+});
+
 // witness: oxlint-plugin-t3code/ownerMapView.ts | if (words.has(name) && refused(value)) picked.set(name, value); → if (refused(value)) picked.set(name, value);
 it("GA-MAPVIEW: The guard cache keys a file by the map's lines whose words stand in it, a joined name included; breaks: every landing that adds a line to the map has the whole client linted again", () => {
   const answer = ownerMapAnswer(webPath, releaseCode);

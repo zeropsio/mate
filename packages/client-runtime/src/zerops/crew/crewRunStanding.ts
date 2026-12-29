@@ -1693,6 +1693,9 @@ function overviewStanding({ overview, mine, current }: CrewRunOverview) {
     attention.filter((row) => ofOtherCrew(row.id)),
     ({ handle }) => handle,
   );
+  const asksInChat = new Set(
+    acts ? asked.flatMap((need) => (need.kind === "chat" ? [need.handle] : [])) : [],
+  );
   // Who works is the crew's pulse, as in the bar.
   const turns = turnsOf(overview);
   const seats = crewmates.map((mate) => {
@@ -1735,7 +1738,14 @@ function overviewStanding({ overview, mine, current }: CrewRunOverview) {
   });
   const others = (overview.others ?? []).map((mate) => {
     const tint = MATE_TINT_IDS.find((id) => id === mate.tint) ?? MATE_TINT_IDS[0];
-    const { face, mark } = crewFace("idle", false, false, false, otherNeeds.get(mate.handle) ?? []);
+    const chatNeeds = asksInChat.has(mate.handle);
+    const { face, mark } = crewFace(
+      chatNeeds ? "needs" : "idle",
+      false,
+      false,
+      false,
+      otherNeeds.get(mate.handle) ?? [],
+    );
     return {
       id: mate.handle,
       name: mate.displayName,
@@ -1743,7 +1753,7 @@ function overviewStanding({ overview, mine, current }: CrewRunOverview) {
       tint,
       shape: MATE_SHAPE_OF_TINT[tint],
       threadId: null,
-      chatNeeds: false,
+      chatNeeds,
       turnId: undefined,
       face,
       state: face === "needs" || mark !== null ? ("needs" as const) : ("idle" as const),
