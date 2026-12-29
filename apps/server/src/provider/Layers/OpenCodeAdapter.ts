@@ -203,6 +203,8 @@ interface OpenCodeTurn {
   stoppedBy: string | undefined;
   /** The person stopped it: its end is an abort. */
   interruptRequested: boolean;
+  /** The person was told OpenCode tries a refused request again, since the last step ended. */
+  retryTold: boolean;
   readonly ended: Deferred.Deferred<void>;
 }
 
@@ -215,6 +217,7 @@ const newOpenCodeTurn = (turnId: TurnId): OpenCodeTurn => ({
   failure: undefined,
   stoppedBy: undefined,
   interruptRequested: false,
+  retryTold: false,
   ended: Deferred.makeUnsafe<void>(),
 });
 
@@ -513,11 +516,53 @@ export const openCodeSummariseFailure = (failed: {
 }) =>
   failed.reason === "manual" ? { message: failed.error.message, usageLimited: false } : undefined;
 
+// A gateway answers an overload with HTTP 429 too, which OpenCode types as provider.rate-limit:
+// only the upstream error's own type or code in the body tells it from a limit.
+const decodeUpstreamError = Schema.decodeUnknownOption(
+  Schema.fromJsonString(
+    Schema.Struct({
+      error: Schema.Struct({
+        type: Schema.optional(Schema.Unknown),
+        code: Schema.optional(Schema.Unknown),
+      }),
+    }),
+  ),
+);
+const SERVER_FAULTS = new Set<unknown>([
+  "server_error",
+  "overloaded_error",
+  "server_is_overloaded",
+]);
+
+/** The model's service is overloaded: no limit of the person's, it passes by itself. */
+const openCodeOverloaded = (error: SessionStructuredError) =>
+  error.type === "provider.rate-limit" &&
+  Option.exists(decodeUpstreamError(error.response?.body), ({ error: upstream }) => {
+    const reasons = [upstream.type, upstream.code];
+    return (
+      reasons.some((reason) => SERVER_FAULTS.has(reason)) &&
+      !reasons.some((reason) => typeof reason === "string" && /limit|quota/.test(reason))
+    );
+  });
+
 /**
- * What a failed execution says, for the model its turn ran on (`provider/model`). A quota or rate
- * refusal is a usage limit, a pause until the plan's window resets — except from a provider signed
- * in by key, which has no plan: there it is that provider rate-limiting, said in its name. A key
- * such a provider refused is said with who replaces it: the organization's where the Mate is automated.
+ * A quota or rate refusal: a usage limit, a pause until the plan's window resets. An empty balance
+ * is typed a quota too, but answered with 402 and never resets.
+ */
+const openCodeLimited = (error: SessionStructuredError) =>
+  (error.type === "provider.quota" && error.status !== 402) ||
+  (error.type === "provider.rate-limit" && !openCodeOverloaded(error));
+
+/** Who serves the model, in the person's words: a provider signed in by key by its name. */
+const openCodeServiceName = (model: string | undefined) =>
+  openCodeKeyProviderOfModel(model)?.name ?? "The model's service";
+
+/**
+ * What a failed execution says, for the model its turn ran on (`provider/model`). A usage limit is
+ * a pause until the plan's window resets — except from a provider signed in by key, which has no
+ * plan: there it is that provider rate-limiting, said in its name. An overloaded service is said
+ * so. A key such a provider refused is said with who replaces it: the organization's where the
+ * Mate is automated.
  */
 export function openCodeExecutionFailure(
   error: SessionStructuredError,
@@ -528,16 +573,43 @@ export function openCodeExecutionFailure(
   const keyProvider = openCodeKeyProviderOfModel(model);
   if (error.type === "provider.auth" && keyProvider !== undefined)
     return { message: openCodeKeyRefusedWords(keyProvider, automated), usageLimited: false };
-  const limited =
-    (error.type === "provider.quota" && error.status !== 402) ||
-    error.type === "provider.rate-limit";
-  if (!limited) return { message, usageLimited: false };
+  if (openCodeOverloaded(error))
+    return {
+      message: `${openCodeServiceName(model)} is overloaded right now. Send again in a moment.`,
+      usageLimited: false,
+    };
+  if (!openCodeLimited(error)) return { message, usageLimited: false };
   return keyProvider === undefined
     ? { message, usageLimited: true }
     : {
         message: `${keyProvider.name} is rate-limiting requests. Send again in a moment.`,
         usageLimited: false,
       };
+}
+
+/**
+ * OpenCode counts the first request as attempt 1: a request refused twice in a row is no blip, and
+ * the person is told from its next try on, or at once when OpenCode announces a long wait before
+ * the next try (a provider's retry-after).
+ */
+const RETRY_TOLD_FROM_ATTEMPT = 3;
+const RETRY_TOLD_FROM_WAIT_MS = 10_000;
+
+/**
+ * What the person reads, once an outage, while OpenCode tries a refused request again by itself:
+ * why, in words that stay true once it is over. A throttle is the service limiting requests,
+ * whoever serves the model; the plan's limit is a quota.
+ */
+export function openCodeRetryWords(error: SessionStructuredError, model: string | undefined) {
+  const service = openCodeServiceName(model);
+  const why = openCodeOverloaded(error)
+    ? `${service} was overloaded`
+    : error.type === "provider.rate-limit"
+      ? `${service} was limiting requests`
+      : openCodeLimited(error) && openCodeKeyProviderOfModel(model) === undefined
+        ? "The usage limit was reached"
+        : `${service} failed (${trimText(error.message)?.replace(/\.$/, "") ?? "no reason given"})`;
+  return `${why}, so OpenCode tried again by itself.`;
 }
 
 /** An event's session: its own, the asking form's or the job's. */
@@ -1477,9 +1549,33 @@ export function makeOpenCodeAdapter(
             payload: { state: "compacted" },
           });
           return;
+        case "session.retry.scheduled": {
+          // Told once an outage, from a later try or a long wait on: every other try is OpenCode's own.
+          const tells =
+            turn !== undefined &&
+            !turn.retryTold &&
+            (event.data.attempt >= RETRY_TOLD_FROM_ATTEMPT ||
+              event.data.at - event.created >= RETRY_TOLD_FROM_WAIT_MS);
+          if (tells) turn.retryTold = true;
+          yield* emit({
+            ...(yield* buildEventBase({
+              threadId: context.session.threadId,
+              turnId: turn?.turnId,
+              raw: event,
+            })),
+            type: "runtime.warning",
+            payload: {
+              message: tells
+                ? openCodeRetryWords(event.data.error, context.session.model)
+                : `OpenCode retry ${event.data.attempt}: ${event.data.error.message}`,
+              ...(tells ? { forPerson: true as const } : {}),
+              detail: event.data.error,
+            },
+          });
+          return;
+        }
         case "session.compaction.failed":
-        case "session.retry.scheduled":
-          if (event.type === "session.compaction.failed" && turn !== undefined) {
+          if (turn !== undefined) {
             const refused = openCodeSummariseFailure(event.data);
             if (refused !== undefined) {
               turn.failure = refused;
@@ -1494,10 +1590,7 @@ export function makeOpenCodeAdapter(
             })),
             type: "runtime.warning",
             payload: {
-              message:
-                event.type === "session.retry.scheduled"
-                  ? `OpenCode retry ${event.data.attempt}: ${event.data.error.message}`
-                  : `OpenCode could not compact the conversation: ${event.data.error.message}`,
+              message: `OpenCode could not compact the conversation: ${event.data.error.message}`,
               detail: event.data.error,
             },
           });
@@ -1586,6 +1679,9 @@ export function makeOpenCodeAdapter(
           )?.limit.context;
           return;
         case "session.step.ended": {
+          // The step is over: a later outage is told anew. Its tries all count in it, a reply
+          // that starts and breaks again included.
+          turn.retryTold = false;
           // Each step of the thread's own session leaves its context this full.
           const usage = openCodeContextUsage(event.data.tokens, context.contextWindow);
           if (usage === undefined) return;

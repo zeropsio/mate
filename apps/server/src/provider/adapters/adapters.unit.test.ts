@@ -53,6 +53,7 @@ import codexMultiAgentWire from "../testFixtures/codexMultiAgentWire.json" with 
 import {
   openCodeAsksEnding,
   openCodeExecutionFailure,
+  openCodeRetryWords,
   openCodeSummariseFailure,
 } from "../Layers/OpenCodeAdapter.ts";
 import { antigravityTurnPrompt } from "../acp/AntigravityAcpSupport.ts";
@@ -1404,6 +1405,35 @@ it("PA-OCHELPERASKS: An OpenCode helper that stops closes the asks of its own se
     stopped: ["ash", "ash-sub"],
     nestedStopped: ["bo-sub"],
     turnEnd: ["own", "ash", "ash-sub", "bo-sub"],
+  });
+});
+
+// witness: apps/server/src/provider/Layers/OpenCodeAdapter.ts | reasons.some((reason) => SERVER_FAULTS.has(reason)) && → reasons.every((reason) => SERVER_FAULTS.has(reason)) &&
+it("PA-OCOVERLOADED: A refusal OpenCode types as a rate limit whose provider says it is overloaded is no usage limit and says the service is overloaded, while and after OpenCode tries again; a rate limit the provider names stays a usage limit; breaks: an overloaded model service reads as the person's spent plan and parks the conversation until a reset that never comes", () => {
+  const answered = (body: unknown) =>
+    ({
+      type: "provider.rate-limit",
+      message: "Too many requests",
+      status: 429,
+      response: { body: JSON.stringify(body) },
+    }) as const;
+  const overloaded = answered({
+    type: "error",
+    error: { type: "overloaded_error", message: "Overloaded" },
+  });
+  const limited = answered({
+    type: "error",
+    error: { type: "rate_limit_error", message: "Rate limited" },
+  });
+  const model = "anthropic/claude-sonnet";
+  expect({
+    failed: openCodeExecutionFailure(overloaded, model, false).usageLimited,
+    retry: openCodeRetryWords(overloaded, model),
+    limit: openCodeExecutionFailure(limited, model, false).usageLimited,
+  }).toEqual({
+    failed: false,
+    retry: expect.stringContaining("overloaded"),
+    limit: true,
   });
 });
 
