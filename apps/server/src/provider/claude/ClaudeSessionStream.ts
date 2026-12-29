@@ -32,6 +32,7 @@ import type { ClaudeTurns } from "./ClaudeTurns.ts";
 import type { ClaudeStreamEvents } from "./ClaudeStreamEvents.ts";
 import type { ClaudeMessages } from "./ClaudeMessages.ts";
 import type { ClaudeSystemMessages } from "./ClaudeSystemMessages.ts";
+import { noteCliLeaving } from "./ClaudeCliLeaving.ts";
 
 /** One session's SDK stream: each message to its handler, the stream's end, the session's stop. */
 export const makeClaudeSessionStream = (
@@ -306,6 +307,7 @@ export const makeClaudeSessionStream = (
     });
 
     context.stopped = true;
+    noteCliLeaving(context.resumeSessionId, context.cliExited());
 
     for (const taskId of Array.from(context.liveTaskIds)) {
       if (!context.liveTaskIds.delete(taskId)) {

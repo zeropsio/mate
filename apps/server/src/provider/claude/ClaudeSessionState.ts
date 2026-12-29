@@ -225,6 +225,8 @@ export interface ClaudeSessionContext {
    * effort override inherit this. */
   currentEffort: string | undefined;
   resumeSessionId: string | undefined;
+  /** When its CLI exits, once it is spawned (`makeClaudeCliSpawn`); a test's query has none. */
+  readonly cliExited: () => Promise<void> | undefined;
   /** The mark of the instructions its Claude session holds; another one hears the current ones. */
   instructions: string | undefined;
   /** The mark of the instructions its process runs with, which it holds again after compacting. */

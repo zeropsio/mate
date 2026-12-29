@@ -129,6 +129,7 @@ import { makeClaudeRuntimeEmit } from "../claude/ClaudeRuntimeEmit.ts";
 import { makeClaudeMessages } from "../claude/ClaudeMessages.ts";
 import { makeClaudeSystemMessages } from "../claude/ClaudeSystemMessages.ts";
 import { makeClaudeSessionStream } from "../claude/ClaudeSessionStream.ts";
+import { makeClaudeCliSpawn, noteCliLeaving, untilCliLeft } from "../claude/ClaudeCliLeaving.ts";
 import {
   CLAUDE_PRE_APPROVED_TOOLS,
   CLAUDE_SETTING_SOURCES,
@@ -480,14 +481,15 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
         ...claudeLaunchArgDirectories(claudeSettings.launchArgs),
       ];
       const stderrTail = makeStderrTail();
+      const cli = makeClaudeCliSpawn(stderrTail.push);
       const startInstructions =
         threadSetup === undefined
           ? ((yield* currentInstructions(undefined)) ?? CLAUDE_INSTRUCTIONS)
           : CREWMATE_INSTRUCTIONS;
       const baseQueryOptions: ClaudeQueryOptions = {
         ...(input.cwd ? { cwd: input.cwd } : {}),
-        // Kept for the log: why the stream died, when it dies.
-        stderr: stderrTail.push,
+        // Its stderr is kept for the log (why the stream died), its exit for the next CLI.
+        spawnClaudeCodeProcess: cli.spawn,
         ...(apiModelId ? { model: apiModelId } : {}),
         pathToClaudeCodeExecutable: claudeBinaryPath,
         systemPrompt: {
@@ -609,6 +611,10 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
 
       const unread = unreadOf(threadId);
       yield* unread.none;
+      // After a Stop or a replaced session, the CLI that ran this conversation may still be leaving
+      // and writing its transcript: two would share one conversation. Waited for only here, so the
+      // rest of the start runs while it leaves.
+      if (existingResumeSessionId !== undefined) yield* untilCliLeft(existingResumeSessionId);
 
       // From the spawn until this start returns, the CLI is the start's alone: one that ends
       // early - a Stop interrupting it - closes the CLI instead of leaving it running unread.
@@ -692,6 +698,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
           currentApiModelId: apiModelId,
           currentEffort: effectiveEffort ?? undefined,
           resumeSessionId: existingResumeSessionId,
+          cliExited: cli.exited,
           instructions: heardMark,
           processInstructions: freshMark,
           crewInstructions: threadSetup === undefined ? undefined : appended,
@@ -805,7 +812,10 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
         Effect.onInterrupt(() =>
           registered !== undefined
             ? stopSessionInternal(registered).pipe(Effect.ignore)
-            : Effect.sync(() => spawned?.close()).pipe(Effect.ignore),
+            : Effect.sync(() => {
+                spawned?.close();
+                noteCliLeaving(existingResumeSessionId ?? newSessionId, cli.exited());
+              }).pipe(Effect.ignore),
         ),
       );
     },
