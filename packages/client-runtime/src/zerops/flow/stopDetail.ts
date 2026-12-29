@@ -546,6 +546,12 @@ export function jobOf(
         reason: undefined,
         ...(left ? {} : againOf(job, job.sha)),
       };
+    case "unknown":
+      return {
+        state: job.state,
+        line: `${commit}: ${deployFollowText(job)}`,
+        reason: undefined,
+      };
     case "building":
       return { state: job.state, line: `Building ${commit}`, reason: undefined };
     case "failed":
@@ -583,7 +589,8 @@ export function driftOf(state: EnvironmentServiceState): StopServiceDrift | unde
     state.activeVersionId === undefined ||
     state.activeVersionId === null ||
     state.activeVersionId === live.appVersionId ||
-    (latest !== undefined && jobInFlight(latest)) ||
+    // A state this build cannot read may be a job under way.
+    (latest !== undefined && (jobInFlight(latest) || latest.state === "unknown")) ||
     (latest?.state === "unresolved" && latest.appVersionId === state.activeVersionId)
   ) {
     return undefined;

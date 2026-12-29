@@ -7,6 +7,7 @@
  *
  * @module hqDeploys
  */
+import { forwardCompatibleLiterals } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
 import { HqGitBranch, HqTargetTimestamp } from "./hqEnvironment.ts";
 import { HqPushCi, HqRemoteIdentity, RepoName, Sha } from "./hqChanges.ts";
@@ -33,7 +34,7 @@ export const HqDeployEvidence = Schema.Struct({
       }),
     ),
   ),
-  nextActor: Schema.Literals(["hq", "person", "none"]),
+  nextActor: forwardCompatibleLiterals(["hq", "person", "none"]),
   nextAction: Schema.String,
 });
 export type HqDeployEvidence = typeof HqDeployEvidence.Type;
@@ -43,7 +44,8 @@ export type HqDeployEvidence = typeof HqDeployEvidence.Type;
  * `building` (its build's process), `submitting` (Zerops' answer lost: HQ reads the version it
  * made), `queued` behind the job its environment builds (`behind`), or ended — `live` (the service
  * runs it already), `failed`, `refused` or `skipped`, HQ's words why. A service HQ asked nothing
- * for is `skipped` too: it runs the commit, or a job of it is under way (`job`, else none).
+ * for is `skipped` too: it runs the commit, or a job of it is under way (`job`, else none). A state
+ * newer than this build reads `unknown`: no reader takes it for running, ended or live.
  */
 export const HqDeployOutcome = Schema.Struct({
   /** The environment's name. */
@@ -52,7 +54,7 @@ export const HqDeployOutcome = Schema.Struct({
   service: Schema.NullOr(Schema.String),
   sha: Schema.NullOr(Schema.String),
   job: Schema.NullOr(Schema.String),
-  state: Schema.Literals([
+  state: forwardCompatibleLiterals([
     "queued",
     "submitting",
     "building",

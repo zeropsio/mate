@@ -2,7 +2,13 @@ import { expect, it } from "vite-plus/test";
 
 import { gitEnvironment } from "../../data/__fixtures__/hqWire.ts";
 import { briefJobs } from "../../data/families/hqAppDeliveries.ts";
-import { type HqJob, jobsByService, readNavigationEnvironments } from "./environments.ts";
+import {
+  type HqJob,
+  jobFailed,
+  jobInFlight,
+  jobsByService,
+  readNavigationEnvironments,
+} from "./environments.ts";
 
 const job = {
   kind: "deploy",
@@ -54,6 +60,25 @@ it("HQE-BRIEF: Navigation reads a Zerops environment's jobs from HQ's brief and 
   expect(briefJobs(zerops!).map(({ id }) => id)).toEqual(["4", "3", "2"]);
   expect(git).toMatchObject({ services: [], delta: null, inFlight: false, creationsFailed: [] });
   expect(briefJobs(git!)).toEqual(gitEnvironment.jobs);
+});
+
+// witness: packages/shared/src/hqDeploys.ts | state: forwardCompatibleLiterals([ → state: Schema.Literals([
+it("HQE-NEWWORD: A deploy in words newer than this build leaves its environment readable: that job is unknown, neither under way, failed nor live, and the service beside it stands as it did; breaks: HQ adds one state or cause and the whole Stage reads as unreadable until everyone reloads", () => {
+  const [api, web] = stage.services;
+  const newer = { ...web!.latest, state: "held", cause: "schedule", deployKey: "rotated" };
+  const { environments, unread } = readNavigationEnvironments([
+    { ...stage, services: [api, { ...web, latest: newer }] },
+  ]);
+  expect(unread).toEqual([]);
+  const read = jobsByService({ jobs: briefJobs(environments[0]!) as ReadonlyArray<HqJob> });
+  const held = read.get("web")!;
+  expect(held.latest).toMatchObject({ state: "unknown", cause: "unknown", deployKey: "unknown" });
+  expect([jobInFlight(held.latest), jobFailed(held.latest), held.live?.id]).toEqual([
+    false,
+    false,
+    "3",
+  ]);
+  expect(read.get("api")?.latest.state).toBe("live");
 });
 
 // witness: packages/client-runtime/src/zerops/hq/environments.ts | (job.state === "unresolved" && job.verifiedVersionId != null) → false

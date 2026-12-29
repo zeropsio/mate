@@ -72,6 +72,9 @@ function stageJobState(
       };
     case "unresolved":
       return { kind: "failed", step: { part }, reason: job.reason, job };
+    // Neither running nor failed: the change says nothing of a state this build cannot read.
+    case "unknown":
+      return undefined;
   }
 }
 

@@ -1,4 +1,4 @@
-import { MateHealth, ZeropsUserId } from "@t3tools/contracts";
+import { forwardCompatibleLiterals, MateHealth, ZeropsUserId } from "@t3tools/contracts";
 import { MateAttention as HqAttentionValue } from "@t3tools/contracts";
 import { HqActivityActor } from "./hqActivity.ts";
 import { added, HqProblem, HqUnbuildable } from "./hqProblems.ts";
@@ -745,7 +745,7 @@ export const HqNavigationJob = Schema.Struct({
    */
   state: HqDeployOutcome.fields.state,
   /** The event that asked for it. */
-  cause: Schema.Literals([
+  cause: forwardCompatibleLiterals([
     "merge",
     "release",
     "run_again",
@@ -768,7 +768,7 @@ export const HqNavigationJob = Schema.Struct({
    * environment's project (`widened`). Asking again changes nothing until the key is renewed. Absent
    * on every other job, and on one that ended before HQ said it.
    */
-  deployKey: Schema.optionalKey(Schema.Literals(["missing", "dead", "widened"])),
+  deployKey: Schema.optionalKey(forwardCompatibleLiterals(["missing", "dead", "widened"])),
   /**
    * When the same code's deploy failed there before, on a job HQ skipped because of it; ISO 8601.
    * Absent on every other job.

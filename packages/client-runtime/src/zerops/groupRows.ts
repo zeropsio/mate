@@ -197,6 +197,7 @@ const DEPLOY_TONES: Record<HqJob["state"], GroupRowTone> = {
   failed: "bad",
   refused: "bad",
   unresolved: "neutral",
+  unknown: "neutral",
   skipped: "neutral",
   superseded: "neutral",
 };
@@ -227,7 +228,7 @@ function deployTone(services: ReadonlyArray<EnvironmentServiceState>): GroupRowT
   let unresolved = false;
   for (const { deploy } of services) {
     if (deploy === undefined) continue;
-    unresolved ||= deploy.latest.state === "unresolved";
+    unresolved ||= deploy.latest.state === "unresolved" || deploy.latest.state === "unknown";
     const tone = DEPLOY_TONES[deploy.latest.state];
     if (tone === "bad") return "bad";
     if (tone === "pending" || seen !== "pending") seen = tone;

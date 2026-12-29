@@ -2,7 +2,7 @@ import { expect, it } from "vite-plus/test";
 
 import type { HqProblem } from "@t3tools/shared/hqProblems";
 
-import { jobOf, stopRunAgain, type StopFailedDeploy } from "./flow/stopDetail.ts";
+import { driftOf, jobOf, stopRunAgain, type StopFailedDeploy } from "./flow/stopDetail.ts";
 import { failedDeployWayOut, wayOutInputOf, type WayOut, type WayOutFacts } from "./flow/wayOut.ts";
 
 type Input = Parameters<typeof failedDeployWayOut>[0];
@@ -242,6 +242,35 @@ it("ZV-SKIPPED-TIME: A skipped deploy says when its code failed there in the rea
     line: "aaaaaaa was skipped 1 min ago",
     reason: "its deploy failed 6 min ago; Run again to retry",
   });
+});
+
+// witness: packages/client-runtime/src/zerops/flow/stopDetail.ts | (jobInFlight(latest) || latest.state === "unknown") → jobInFlight(latest)
+it("ZV-NEWWORD: A service whose newest deploy stands in a state newer than this build says so, offers no Run again and is not said to run a version Mate did not deploy; breaks: the page offers to deploy over a deploy under way", () => {
+  const job = {
+    id: "12",
+    kind: "deploy",
+    service: "web",
+    sha: "a".repeat(40),
+    state: "unknown",
+    cause: "merge",
+    ref: null,
+    reason: null,
+    appVersionId: "v2",
+    processId: null,
+    requestedBy: null,
+    at: "2026-12-19T10:05:00Z",
+    endedAt: null,
+    supersededBy: null,
+  } as const;
+  const live = { ...job, id: "11", state: "live", appVersionId: "v1" } as const;
+  expect(jobOf(job, () => "1 min ago")).toEqual({
+    state: "unknown",
+    line: "aaaaaaa: How this deploy stands could not be read by this version of Mate. Reload to update it.",
+    reason: undefined,
+  });
+  const service = { hostname: "web", activeVersionId: "v2" };
+  expect(driftOf({ ...service, deploy: { latest: job, live } })).toBeUndefined();
+  expect(driftOf({ ...service, deploy: { latest: live, live } })).toBeDefined();
 });
 
 // witness: packages/client-runtime/src/zerops/flow/stopDetail.ts | ...(left ? {} : againOf(job, job.sha)), → ...againOf(job, job.sha),

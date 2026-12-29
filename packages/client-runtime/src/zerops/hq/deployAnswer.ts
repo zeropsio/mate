@@ -23,12 +23,15 @@ type DeployObservation = Pick<
 export function deployFollowText(
   job: Pick<HqDeployOutcome, "state" | "evidence">,
 ): string | undefined {
+  if (job.state === "unknown") {
+    return "How this deploy stands could not be read by this version of Mate. Reload to update it.";
+  }
   if (job.state !== "unresolved") return undefined;
   const actor = job.evidence?.nextActor;
   const next =
     actor === "hq"
       ? "Its status is being checked."
-      : actor === "none"
+      : actor === "none" || actor === "unknown"
         ? "Check it in Platform."
         : "Check it in Platform, or run it again.";
   return `It isn't known how this deploy ended. ${next}`;
@@ -110,6 +113,7 @@ const jobText = (
     case "refused":
       return reason === undefined ? `${prefix}refused` : `${prefix}refused: ${reason}`;
     case "unresolved":
+    case "unknown":
       return `${subject === "" ? "" : `${subject}: `}${deployFollowText(outcome)}`;
     case "skipped":
       return reason === undefined ? `${prefix}skipped` : `${prefix}skipped: ${reason}`;

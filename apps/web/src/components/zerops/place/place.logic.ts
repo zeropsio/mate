@@ -82,7 +82,9 @@ export function placeServiceTable(input: {
   const rows = placeServiceRows(input.code, input.platform, input.mates).map((row) => {
     if (!lacking.has(row.hostname)) return row;
     const job = row.code?.job;
-    const open = job !== undefined && (jobInFlight(job) || job.state === "unresolved");
+    const open =
+      job !== undefined &&
+      (jobInFlight(job) || job.state === "unresolved" || job.state === "unknown");
     return { ...row, absent: { add: !open } };
   });
   const drawn = new Set(rows.map((row) => row.hostname));

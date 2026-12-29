@@ -1,6 +1,6 @@
 /** Git standing has one owner: accepted destinations, frozen entries and confirmed hand-overs. */
 import type { RepoListEntry } from "@t3tools/shared/hqChanges";
-import type { HqPushCiFailure, HqPushReceipt } from "@t3tools/shared/hqDeploys";
+import type { HqDeployEvidence, HqPushCiFailure, HqPushReceipt } from "@t3tools/shared/hqDeploys";
 import type { HqEnvironmentIdentity, HqEnvironmentTarget } from "@t3tools/shared/hqEnvironment";
 import type { HqGitReleasePreflight, Release, ReleaseRollout } from "@t3tools/shared/hqRelease";
 import type { HqNavigationEnvironment, HqPushNavigationJob } from "@t3tools/shared/hqStream";
@@ -52,7 +52,7 @@ export interface GitDelivery {
   readonly total: number;
   /** Waiting changes compare these confirmed tips, never an accepted or queued sha. */
   readonly lastPushed: ReadonlyMap<string, string>;
-  readonly nextActor: "hq" | "person" | "none";
+  readonly nextActor: HqDeployEvidence["nextActor"];
   readonly nextAction: string;
   readonly blocked: boolean;
   /**

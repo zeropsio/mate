@@ -78,6 +78,7 @@ it("ZV-ANSWERWORDS: A queued deploy says HQ's reason, else the open deploy HQ na
     ["queued, nothing ahead", said("queued", null, null)],
     ["superseded, HQ's reason", said("superseded", null, "superseded by bbbbbbb")],
     ["superseded", said("superseded", null, null)],
+    ["a state newer than this build", said("unknown", null, null)],
   ];
   expect(table.map((row) => row.join(" | ")).join("\n")).toBe(
     [
@@ -89,6 +90,7 @@ it("ZV-ANSWERWORDS: A queued deploy says HQ's reason, else the open deploy HQ na
       "queued, nothing ahead | queued",
       "superseded, HQ's reason | superseded by bbbbbbb",
       "superseded | superseded",
+      "a state newer than this build | How this deploy stands could not be read by this version of Mate. Reload to update it.",
     ].join("\n"),
   );
 });

@@ -161,7 +161,7 @@ export interface ReleaseCreation {
   /** HQ's words for a creation that failed, where they say something (`creationReason`). */
   readonly reason: string | undefined;
   /** Why HQ would not use production's deploy key, where that stopped it (its job's `deployKey`). */
-  readonly deployKey?: "missing" | "dead" | "widened";
+  readonly deployKey?: NonNullable<HqJob["deployKey"]>;
   /** The services it creates, as HQ names them; `undefined` where its job names none. */
   readonly services: ReadonlyArray<string> | undefined;
   /** When HQ began it, and when it ended; ISO 8601. */

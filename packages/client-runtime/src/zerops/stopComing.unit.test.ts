@@ -1,6 +1,13 @@
 import { expect, it } from "vite-plus/test";
 
-import { stageBeingMade, stageMadeCount, stageMadeSaid, STAGE_SETTING_UP } from "./stopComing.ts";
+import type { HqJob } from "./hq/environments.ts";
+import {
+  firstDeploy,
+  stageBeingMade,
+  stageMadeCount,
+  stageMadeSaid,
+  STAGE_SETTING_UP,
+} from "./stopComing.ts";
 
 const born = { ended: false } as const;
 
@@ -42,4 +49,14 @@ it("ZV-STAGE-MADE-SAID: How far a Stage being made has got is said the same on e
   expect(stageMadeSaid({ step: undefined, at: 0 })).toBe("1 of 4");
   expect(stageMadeSaid({ step: undefined, at: undefined })).toBeUndefined();
   expect(stageMadeCount({ step: "adding the app", at: 1 })).toBe("2 of 4");
+});
+
+// witness: packages/client-runtime/src/zerops/stopComing.ts | ({ state }) => state === "unresolved" || state === "unknown", → ({ state }) => state === "unresolved",
+it("ZV-FIRST-NEWWORD: A Stage's first deploy in a state newer than this build says it can't be read; breaks: the row says nothing is under way while HQ deploys", () => {
+  const deploy = { state: "unknown", reason: null } as HqJob;
+  expect(firstDeploy({ deploys: [deploy], keyGap: false })).toEqual({
+    kind: "unresolved",
+    reason:
+      "How this deploy stands could not be read by this version of Mate. Reload to update it.",
+  });
 });

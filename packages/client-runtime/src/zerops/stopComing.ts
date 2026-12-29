@@ -73,7 +73,7 @@ export type FirstDeploy =
    * (`Deployment.failedBuild`), or HQ says its build failed, or HQ refused it.
    */
   | { readonly kind: "failed"; readonly reason?: string | undefined }
-  /** Following ended without an owner outcome; the next actor/action remains visible. */
+  /** Following ended without an owner outcome, or its state is newer than this build: said so. */
   | { readonly kind: "unresolved"; readonly reason: string };
 
 /** Whether HQ is still bringing an environment up: its birth told, and not ended. */
@@ -104,7 +104,9 @@ export function firstDeploy(input: {
   if (input.keyGap) return { kind: "held" };
   const refused = input.deploys.find(({ state }) => state === "refused");
   if (refused !== undefined) return failedFirst(refused);
-  const unresolved = input.deploys.find(({ state }) => state === "unresolved");
+  const unresolved = input.deploys.find(
+    ({ state }) => state === "unresolved" || state === "unknown",
+  );
   if (unresolved !== undefined)
     return { kind: "unresolved", reason: deployFollowText(unresolved)! };
   return input.deploys.some(jobInFlight) ? { kind: "on-its-way" } : { kind: "awaited" };

@@ -21,7 +21,7 @@ it("MN54: A service HQ deploys and Zerops lacks is one row, offering Add only wh
   });
   expect(refused.slots).toEqual([]);
   expect(refused.rows.map((row) => [row.hostname, row.absent?.add])).toEqual([["web", true]]);
-  for (const state of ["queued", "submitting", "building", "unresolved"] as const) {
+  for (const state of ["queued", "submitting", "building", "unresolved", "unknown"] as const) {
     const open = placeServiceTable({ code: [code(state)], platform: [], notInZerops: ["web"] });
     expect(open.rows[0]?.absent?.add).toBe(false);
   }
