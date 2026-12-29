@@ -57,8 +57,8 @@ export function PurposeChoice({
 }) {
   const words: Record<ComputerPurpose, { readonly title: string; readonly line: string }> = {
     lend: {
-      title: "Lend only its power",
-      line: `${mateName} works in a closed space there, with programs of its own. None of your files, apps or accounts are in it. On a Mac.`,
+      title: "Use only its power",
+      line: `${mateName} works in a closed space there, with programs of its own. Macs only.`,
     },
     beside: {
       title: "Use its programs while I work on it",
@@ -108,9 +108,9 @@ export function LendRows({ mateName }: { readonly mateName: string }) {
             <FolderLockIcon />
           </LogoTile>
         }
-        line={`Your files, apps, windows, clipboard, passwords and home network are out of reach, whoever gives ${mateName} work. Your Mac checks that itself; where it can't, nothing runs.`}
+        line={`No file, app, window, password or clipboard, and nothing on your home network. Your Mac checks that itself; if it can't, nothing runs.`}
         lineWraps
-        title="Nothing of yours is in there"
+        title="Nothing of yours can be reached"
         titleWraps
       />
       <Row
@@ -119,9 +119,9 @@ export function LendRows({ mateName }: { readonly mateName: string }) {
             <HardDriveIcon />
           </LogoTile>
         }
-        line={`${mateName} downloads the programs it needs, a few GB, into one folder. When you forget this computer, that folder goes, with everything in it.`}
+        line={`${mateName} downloads its own programs into one folder. Forget this computer and the folder goes, with everything in it.`}
         lineWraps
-        title="It takes some of your disk"
+        title="It takes a few GB of your disk"
         titleWraps
       />
     </div>
@@ -129,7 +129,7 @@ export function LendRows({ mateName }: { readonly mateName: string }) {
 }
 
 export const LEVEL_TITLE: Record<ComputerLevel, string> = {
-  lend: "Lend only its power",
+  lend: "Use only its power",
   files: "Exchange files",
   programs: "Use your programs, files and accounts",
   apps: "See and use apps",

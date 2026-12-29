@@ -434,14 +434,15 @@ export function useComputerPress(onAct: ComputerAct, unheard: string) {
 function StoppedRow({
   stopped,
   now,
-  system,
+  stays,
   mateName,
   onAct,
 }: {
   /** The Stop, named by when it was pressed. */
   readonly stopped: number;
   readonly now: number;
-  readonly system: ComputerSystem;
+  /** What it leaves there, after the words for every computer. */
+  readonly stays: string;
   readonly mateName: string;
   readonly onAct: ComputerAct;
 }) {
@@ -476,7 +477,7 @@ function StoppedRow({
       }
       line={
         refused ??
-        `Nothing new starts there until you let it go on. What it changed or sent stays.${STAYS[system]}`
+        `Nothing new starts there until you let it go on. What it changed or sent stays.${stays}`
       }
       lineWraps
       title={`Stopped ${at}`}
@@ -670,8 +671,8 @@ function RightNow({
               mateName={mateName}
               now={now}
               onAct={onAct}
+              stays={level === "lend" ? "" : STAYS[one.computer.system]}
               stopped={stopped}
-              system={one.computer.system}
             />
           )}
         </Fold>

@@ -55,6 +55,8 @@ case "${"$"}{1:-}" in
     mv "$work/CLTools_Executables/Payload/Library/Developer/CommandLineTools" "$tools/CommandLineTools"
     mkdir -p "$tools/CommandLineTools/SDKs"
     mv "$work"/CLTools_macOSNMOS_SDK/Payload/Library/Developer/CommandLineTools/SDKs/* "$tools/CommandLineTools/SDKs/"
+    # Apple's installer makes this name, and SDKROOT is it.
+    ln -sf "$(ls "$tools/CommandLineTools/SDKs" | tail -1)" "$tools/CommandLineTools/SDKs/MacOSX.sdk"
     echo "git, cc, make and python3 are here from the next command on." ;;
   browser)
     fetch chrome.zip https://storage.googleapis.com/chrome-for-testing-public/159.0.8154.112/mac-arm64/chrome-headless-shell-mac-arm64.zip 8f64b835cbc04ab0a6f6cf014fcf5b1acd97bc386045e96d5e3d8fddc9714a54

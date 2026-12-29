@@ -227,7 +227,7 @@ export function ConnectSteps({
                 : "Copy the line for your system"
             }
           >
-            {again === undefined ? (
+            {again === undefined && !settled ? (
               <Text render={<p />} variant="remark">
                 Connect a computer only to a Mate you trust.
               </Text>

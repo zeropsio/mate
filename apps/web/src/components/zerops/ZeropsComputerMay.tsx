@@ -262,7 +262,7 @@ export function MayDo({
               {system === "mac" && here ? (
                 <div className="ps-13 pe-2.5 pb-2">
                   <Button onClick={() => setRaising("lend")} size="sm" variant="ghost">
-                    Lend only its power instead
+                    Use only its power instead
                   </Button>
                 </div>
               ) : null}

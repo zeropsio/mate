@@ -78,7 +78,7 @@ import {
   saidYes,
   takeChosen,
 } from "./level.ts";
-import { type Lent, openLent, removeSpace } from "./lend.ts";
+import { type Lent, openLent, removeShared, removeSpace } from "./lend.ts";
 import { keepLink } from "./link.ts";
 import { RELEASE } from "./release.ts";
 import { anyRuns, makeRuns } from "./runs.ts";
@@ -698,6 +698,7 @@ const run = async (root: string): Promise<void> => {
     } catch {
       // Windows keeps a folder a program still stands in; it is empty of anything that starts this.
     }
+    if (lent !== undefined) tryWrite(() => removeShared(place.workspace, root));
     uninstall(service, true);
     NodeProcess.exit(LEFT_FOR_GOOD);
   };

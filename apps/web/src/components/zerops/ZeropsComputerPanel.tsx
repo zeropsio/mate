@@ -262,6 +262,7 @@ function FootButton({
   unheard,
   variant,
   done = false,
+  asks,
 }: {
   readonly id: string;
   readonly onAct: ComputersPageProps["onAct"];
@@ -272,16 +273,40 @@ function FootButton({
   readonly unheard: string;
   readonly variant: "outline" | "secondary";
   readonly done?: boolean;
+  /** What is lost with it. It asks once then, as `TurnOffLink`: a second press in one place keeps it. */
+  readonly asks?: string | undefined;
 }) {
+  const [asking, setAsking] = useState(false);
   const { busy, refused, press } = useComputerPress((now) => onAct(id, now), unheard);
   if (done && refused === undefined) return null;
+  if (asking && asks !== undefined)
+    return (
+      <>
+        <Text className="order-first basis-full text-end" variant="description">
+          {asks}
+        </Text>
+        <Button
+          onClick={() => {
+            setAsking(false);
+            press(act);
+          }}
+          size="sm"
+          variant="destructive"
+        >
+          Forget and delete
+        </Button>
+        <Button autoFocus onClick={() => setAsking(false)} size="sm" variant="secondary">
+          Keep it
+        </Button>
+      </>
+    );
   return (
     <>
       <Button
         aria-busy={busy || undefined}
         {...{ [`data-zerops-computer-${mark}`]: "" }}
         disabled={busy}
-        onClick={() => press(act)}
+        onClick={() => (asks === undefined ? press(act) : setAsking(true))}
         size="sm"
         variant={variant}
       >
@@ -616,6 +641,11 @@ function Computers({
               {one.id === shown?.id ? (
                 <FootButton
                   act={{ kind: "forget" }}
+                  asks={
+                    one.computer.level === "lend"
+                      ? `The space goes too, with everything ${mateName} made there.`
+                      : undefined
+                  }
                   doing="Forgetting"
                   id={one.id}
                   key="forget"
@@ -623,13 +653,7 @@ function Computers({
                   onAct={onAct}
                   unheard={`${mateName} did not answer, so it is still connected. Try again.`}
                   variant="outline"
-                  words={
-                    one.computer.level === "lend"
-                      ? "Forget and delete the space"
-                      : several
-                        ? "Forget"
-                        : "Forget this computer"
-                  }
+                  words={several ? "Forget" : "Forget this computer"}
                 />
               ) : null}
               {view.stops === true && one.presence === "here" ? (

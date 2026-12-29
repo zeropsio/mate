@@ -22,6 +22,7 @@ import type { Command } from "./confine.ts";
 import { openDoor } from "./door.ts";
 import { ENDS } from "./lendEnds.ts";
 import { MATE_GET } from "./lendGet.ts";
+import { connectedIn } from "./service.ts";
 
 const quoted = (path: string): string => `"${path.replaceAll(/["\\]/g, "\\$&")}"`;
 
@@ -81,6 +82,11 @@ export const lendProfile = (
     `(allow file-read* ${paths("subpath", open)})`,
     "(allow file-map-executable)",
     `(allow file-write* ${paths("subpath", [folder, ...caches])})`,
+    // macOS closes this one to all but the app that made it, so no Forget could take it away.
+    `(deny file-write* ${paths(
+      "subpath",
+      caches.map((path) => `${path}/TemporaryItems`),
+    )})`,
     // The folders themselves stay the ones the connector made: a link in their place would open another.
     `(deny file-write-create file-write-unlink ${paths("literal", [folder, ...caches])})`,
     ...(stops ? [`(allow mach-lookup (global-name "${markerOf(suffix)}"))`] : []),
@@ -200,7 +206,23 @@ const suffixOf = (id: string): string => `zerops-mate-${id.slice(0, 8)}`;
 export const removeSpace = (folder: string, id: string): void => {
   if (NodeProcess.platform !== "darwin" || !NodeFS.existsSync(insideOf(folder))) return;
   for (const path of [folder, ...cachesOf({ suffix: suffixOf(id), userDir: userDir() })]) {
-    NodeFS.rmSync(path, { recursive: true, force: true, maxRetries: 8, retryDelay: 200 });
+    // Each by itself: one that stays keeps none of the others.
+    try {
+      NodeFS.rmSync(path, { recursive: true, force: true, maxRetries: 8, retryDelay: 200 });
+    } catch (error) {
+      console.error(error);
+    }
+  }
+};
+
+/** With the last computer's connection goes what all of them shared: Node, and the empty folders. */
+export const removeShared = (folder: string, root: string): void => {
+  const computers = NodePath.dirname(root);
+  if (connectedIn(computers).length > 0) return;
+  NodeFS.rmSync(NodePath.dirname(computers), { recursive: true, force: true });
+  const all = NodePath.dirname(folder);
+  if (NodeFS.readdirSync(all).every((name) => name === ".DS_Store")) {
+    NodeFS.rmSync(all, { recursive: true, force: true });
   }
 };
 
