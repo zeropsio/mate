@@ -56,7 +56,9 @@ import {
   formatFileCommentRange,
   nextFileCommentId,
   normalizeFileCommentRange,
+  keepUnchangedFileComments,
   remapFileCommentAnnotations,
+  restoreFileCommentAnnotations,
 } from "./fileCommentAnnotations";
 import { installFileEditorDismissal } from "./fileEditorDismissal";
 import {
@@ -159,6 +161,16 @@ interface FileSelectionOverride {
 
 const NO_REVIEW_COMMENTS: ReadonlyArray<ReviewCommentContext> = [];
 
+/** Whether two composer targets are one conversation's prompt. */
+function samePrompt(
+  a: EditableFileSurfaceProps["composerDraftTarget"],
+  b: EditableFileSurfaceProps["composerDraftTarget"],
+): boolean {
+  return typeof a === "string" || typeof b === "string"
+    ? a === b
+    : a.environmentId === b.environmentId && a.threadId === b.threadId;
+}
+
 function EditableFileSurface({
   environmentId,
   cwd,
@@ -182,7 +194,18 @@ function EditableFileSurface({
     () => new Set(promptReviewComments.map((comment) => comment.id)),
     [promptReviewComments],
   );
-  const [lineAnnotations, setLineAnnotations] = useState<FileCommentLineAnnotation[]>([]);
+  // Comments still in the prompt are shown again when the file opens, and those of another
+  // conversation's prompt once it is that one's: the view stays, with its typing and its scroll.
+  const [lineAnnotations, setLineAnnotations] = useState<FileCommentLineAnnotation[]>(() =>
+    restoreFileCommentAnnotations(promptReviewComments, commentFilePath, contents),
+  );
+  const [shownPrompt, setShownPrompt] = useState(composerDraftTarget);
+  if (!samePrompt(shownPrompt, composerDraftTarget)) {
+    setShownPrompt(composerDraftTarget);
+    setLineAnnotations(
+      restoreFileCommentAnnotations(promptReviewComments, commentFilePath, contents),
+    );
+  }
   const [selectionOverride, setSelectionOverride] = useState<FileSelectionOverride | null>(null);
   const selectedRange =
     selectionOverride?.revealRequestId === revealRequestId ? selectionOverride.range : null;
@@ -247,7 +270,8 @@ function EditableFileSurface({
   );
 
   // Text the editor does not hold came from the file, not from typing: the editor shows it as a
-  // read of its own.
+  // read of its own, and comments whose lines it changed leave the view, so the next edit does not
+  // requote them from other code.
   const [shownContents, setShownContents] = useState(contents);
   const [reads, setReads] = useState(0);
   // The line a read replaced the document under the caret at: the caret is given back there.
@@ -257,6 +281,7 @@ function EditableFileSurface({
     if (contents !== editor.getFile()?.contents) {
       setReads(reads + 1);
       if (editorFocused) setCaretLine(editor.getState().selections?.at(-1)?.start.line ?? 0);
+      setLineAnnotations((current) => keepUnchangedFileComments(current, shownContents, contents));
     }
   }
 
@@ -280,16 +305,19 @@ function EditableFileSurface({
       const entry = lineAnnotations
         .flatMap((annotation) => annotation.metadata.entries)
         .find((candidate) => candidate.id === entryId);
+      // Opened on text the file no longer holds there: it quotes what the person saw, and leaves
+      // the view, whose lines hold other code, as such comments do.
+      const openedOn = entry?.openedOn;
       if (entry) {
         addReviewComment(
           composerDraftTarget,
           buildFileReviewComment({
             id: entry.id,
             filePath: commentFilePath,
-            startLine: entry.startLine,
-            endLine: entry.endLine,
+            startLine: openedOn?.startLine ?? entry.startLine,
+            endLine: openedOn?.endLine ?? entry.endLine,
             text,
-            contents,
+            contents: openedOn?.contents ?? contents,
           }),
         );
       }
@@ -297,10 +325,12 @@ function EditableFileSurface({
         current.map((annotation) => ({
           ...annotation,
           metadata: {
-            entries: annotation.metadata.entries.map((annotationEntry) =>
-              annotationEntry.id === entryId
-                ? { ...annotationEntry, kind: "comment", text }
-                : annotationEntry,
+            entries: annotation.metadata.entries.flatMap((annotationEntry) =>
+              annotationEntry.id !== entryId
+                ? [annotationEntry]
+                : openedOn
+                  ? []
+                  : [{ ...annotationEntry, kind: "comment" as const, text }],
             ),
           },
         })),
@@ -459,7 +489,10 @@ function EditableFileSurface({
                     <DiffCommentAnnotation
                       key={entry.id}
                       kind={entry.kind}
-                      rangeLabel={formatFileCommentRange(entry.startLine, entry.endLine)}
+                      rangeLabel={formatFileCommentRange(
+                        (entry.openedOn ?? entry).startLine,
+                        (entry.openedOn ?? entry).endLine,
+                      )}
                       text={entry.text}
                       onCancel={() => removeAnnotationEntry(entry.id)}
                       onComment={(text) => submitAnnotationEntry(entry.id, text)}

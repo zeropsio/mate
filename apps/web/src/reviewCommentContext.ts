@@ -233,6 +233,19 @@ export function appendReviewCommentsToPrompt(
     : blocks.join("\n\n");
 }
 
+/** A file's lines `startLine` to `endLine`, counted from 1, as a file comment quotes them. */
+export function fileLines(contents: string, startLine: number, endLine: number): string[] {
+  return contents.split("\n", endLine).slice(startLine - 1);
+}
+
+/** Whether the lines a file comment points at still hold the code it quotes. */
+export function fileReviewCommentMatches(comment: ReviewCommentContext, contents: string): boolean {
+  const lines = fileLines(contents, comment.startIndex + 1, comment.endIndex + 1);
+  return (
+    lines.length === comment.endIndex - comment.startIndex + 1 && lines.join("\n") === comment.diff
+  );
+}
+
 export function buildFileReviewComment(input: {
   id: string;
   filePath: string;
@@ -243,7 +256,7 @@ export function buildFileReviewComment(input: {
 }): ReviewCommentContext {
   const startLine = Math.max(1, Math.min(input.startLine, input.endLine));
   const endLine = Math.max(startLine, Math.max(input.startLine, input.endLine));
-  const selectedLines = input.contents.split("\n").slice(startLine - 1, endLine);
+  const selectedLines = fileLines(input.contents, startLine, endLine);
   return {
     id: input.id,
     sectionId: `file:${input.filePath}`,
