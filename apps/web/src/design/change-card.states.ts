@@ -74,6 +74,18 @@ export default {
       label: "Accepted, its build queued behind its Mate's merged app: it waits for it to build",
     },
     {
+      id: "checking-mate-offline",
+      label: "Accepted, its Mate offline: checked once Lark is back, no clock",
+    },
+    {
+      id: "checking-mate-stopped",
+      label: "Accept and merge, its Mate stopped: start Lark, and it checks and merges it",
+    },
+    {
+      id: "minimised-mate-offline",
+      label: "Minimised, accepted to merge, its Mate offline: its short words",
+    },
+    {
       id: "preview-no-answer",
       label: "A preview didn't answer: Lark tries again at a time, its mark still, no clock",
     },
@@ -254,6 +266,10 @@ export default {
       label: "Its rule stopped the automatic Accept: Accept, and Let it try again beside it",
     },
     { id: "check-stopped", label: "Its check was stopped: You stopped its check, Accept again" },
+    {
+      id: "not-checked",
+      label: "Its check could not be done: Couldn’t be checked, Accept again",
+    },
     { id: "held-by-draft", label: "Ready, another Draft first: Waits for #1, no Accept" },
     { id: "github-checks", label: "Checked, GitHub's own checks still run: HQ's words, no Merge" },
     {

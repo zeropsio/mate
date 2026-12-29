@@ -226,7 +226,7 @@ export function changeWorkProcess(
   const asked = workHold(step, change.work?.ask, {
     mateName: reader.mateName,
     who: people.holder,
-    reason: previewFailureReason(change.previewBuild),
+    reason: previewFailureReason(change.previewBuild, reader.mateName),
     repo: step.cell === "C9" ? mergeRefusedRepo(change) : previewFailedRepo(change.previewBuild),
     told:
       standingFacts({ standing: change.standing, may: change.may, asks: change.asks })?.notice ===

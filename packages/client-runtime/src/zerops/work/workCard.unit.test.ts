@@ -2245,7 +2245,7 @@ it("WSA-ACCEPTEDAT: An accepted change's Accepted step reads when its Accept was
   expect([acceptedAt(1), acceptedAt(2)]).toEqual(["2026-12-11T10:17:07Z", "2026-12-11T10:18:40Z"]);
 });
 
-// witness: packages/client-runtime/src/zerops/work/workCard.ts |   if (draft?.kind !== "ready" || draft.note !== "stopped") return undefined; →   if (draft?.kind !== "ready" || draft.note === "stopped") return undefined;
+// witness: packages/client-runtime/src/zerops/work/workCard.ts |   if (draft.note !== "stopped") return undefined; →   if (draft.note === "stopped") return undefined;
 it("WSA-STOPPED: A Draft whose check a press stopped draws its check stopped by whoever HQ names, on its steps and its card, until its next Accept; breaks: Stop sends the change back to Accept with nothing saying the Stop took", () => {
   const stoppedOf = (note: string | undefined) => {
     const process = workMoment(
@@ -2281,6 +2281,130 @@ it("WSA-STOPPED: A Draft whose check a press stopped draws its check stopped by 
     ["person", true],
     [undefined, false],
   ]);
+});
+
+const queuedPreview = {
+  id: "b",
+  number: 9,
+  repos: [{ repo: "api", head: "a".repeat(40) }],
+  origin: "accept",
+  at: "2026-12-11T10:00:00Z",
+} as const;
+
+// witness: packages/client-runtime/src/zerops/work/workCard.ts |   if (draft.note === "could not build") return { is: "not-checked" }; →   if (draft.note === "after failure") return { is: "not-checked" };
+it("WSA-NOTCHECKED: A Draft whose Accept's check could not be done says so on its card and its steps, with Accept beside it, until its next Accept; breaks: an accepted change comes back Ready to accept with nothing saying what became of its Accept", () => {
+  const seen = (
+    draft: NonNullable<WorkChangeRecord["standing"]>["draft"],
+    state: "unavailable" | "building",
+  ) => {
+    const process = workMoment(
+      { mate: lark, owner: dana },
+      {
+        number: 9,
+        step: hq("making", "ready to accept", { waits: true }),
+        record: {
+          standing: { draft },
+          previewBuild: { ...queuedPreview, state, reason: "a Preview stage did not answer" },
+        },
+        check: [{ name: "api", state: "failed" }],
+        merger: { kind: "person", person: dana },
+      },
+    );
+    if (process === null) throw new Error("no moment");
+    const card = cardSeen(process, reader(dana));
+    const step = processSteps(process, reader(dana)).steps.find(
+      (item) => item.kind === "step" && item.key === "check",
+    );
+    return [
+      card.says,
+      card.presses.map(({ label }) => label),
+      step?.kind === "step" ? step.act : undefined,
+    ];
+  };
+  expect(seen({ kind: "ready", note: "could not build" }, "unavailable")).toEqual([
+    "Couldn’t be checked",
+    ["Accept"],
+    "Couldn’t be checked",
+  ]);
+  expect(seen({ kind: "accepting" }, "building")[0]).toBeUndefined();
+});
+
+/** The card of an accepted change whose check HQ still has to finish. */
+const checkCard = (
+  record: Pick<WorkChangeRecord, "standing" | "previewBuild">,
+  mate: ProcessMate,
+  cell?: ProcessWorkStep["cell"],
+) => {
+  const process = workMoment(
+    { mate, owner: dana },
+    {
+      number: 9,
+      step: hq("checked", "checking", { tone: "busy", ...(cell === undefined ? {} : { cell }) }),
+      record: { acceptedVersion: { acceptedAt: "2026-12-11T10:00:00Z" }, ...record },
+      check: previewCheck(record.previewBuild),
+      merger: { kind: "person", person: dana },
+    },
+  );
+  if (process === null) throw new Error("no moment");
+  const { is, says, short, runs, then, run } = cardSeen(process, reader(dana), {
+    mainBuilding: true,
+  });
+  return { is, says, short: short?.says, runs, then, startedAt: run?.startedAt, meter: run?.meter };
+};
+const WAITS_FOR_LARK = {
+  accept: {
+    standing: { draft: { kind: "accepting", reason: "waiting", wait: "offline" } },
+    previewBuild: { ...queuedPreview, state: "queued" },
+  },
+  rebuild: {
+    standing: { draft: null, change: { kind: "rebuilding" } },
+    previewBuild: { ...queuedPreview, origin: "rebuild", state: "queued", wait: "offline" },
+  },
+} as const;
+
+// witness: packages/client-runtime/src/zerops/work/changeNow.ts |   if (work.waitsForMate === true) return { is: "waits-for-mate", merges }; →   if (work.waitsForMate !== true) return { is: "waits-for-mate", merges };
+it("WSA-MATEAWAY: A queued check whose Mate is offline names the Mate and says that it checks it once it is back, with no clock and nothing of the last merge, whether the Draft or its build says the wait; breaks: the card counts Waits its turn for as long as a laptop is closed", () => {
+  const away = {
+    is: "waits-for-mate",
+    says: "Lark is offline · checks it once it is back",
+    short: "Lark is offline",
+    runs: undefined,
+    then: undefined,
+    startedAt: undefined,
+    meter: false,
+  };
+  expect(checkCard(WAITS_FOR_LARK.accept, lark)).toEqual(away);
+  expect(checkCard(WAITS_FOR_LARK.rebuild, lark)).toEqual(away);
+  expect(checkCard(WAITS_FOR_LARK.accept, lark, "C2")).toEqual({
+    ...away,
+    says: "Lark is offline · checks it once it is back, then merges",
+    then: "then merges",
+  });
+});
+
+// witness: packages/client-runtime/src/zerops/work/changeCard.ts |     const [away, back] = mate.stopped →     const [away, back] = !mate.stopped
+it("WSA-MATESTOPPED: A queued check whose Mate is stopped says to start it, never that it comes back by itself; breaks: a person waits for a Mate that only a press starts", () => {
+  const stopped = { ...lark, stopped: true } as const;
+  expect(checkCard(WAITS_FOR_LARK.accept, stopped)).toMatchObject({
+    says: "Lark is stopped · start it and it checks this",
+    short: "Lark is stopped",
+  });
+  expect(checkCard(WAITS_FOR_LARK.accept, stopped, "C2").says).toBe(
+    "Lark is stopped · start it and it checks this, then merges",
+  );
+});
+
+// witness: packages/client-runtime/src/zerops/work/workCard.ts |   const queued = build?.state === "queued"; →   const queued = open;
+it("WSA-BUILDINGAWAY: A check that builds while its Mate's link is down keeps saying Checking; breaks: a build that goes on reads as one that waits for its Mate", () => {
+  expect(
+    checkCard(
+      {
+        ...WAITS_FOR_LARK.rebuild,
+        previewBuild: { ...WAITS_FOR_LARK.rebuild.previewBuild, state: "building" },
+      },
+      lark,
+    ).is,
+  ).toBe("checking");
 });
 
 // witness: packages/client-runtime/src/zerops/work/processSteps.ts |   const left = repos.flatMap(({ repo, merged }) => (merged === undefined ? [repo] : [])); →   const left = repos.flatMap(({ repo, merged }) => (merged === undefined ? [repo] : [])).reverse();
@@ -2541,7 +2665,7 @@ it("WSA-QUEUEDCHECK: A check whose build waits queued says that it waits its tur
   });
 });
 
-// witness: packages/client-runtime/src/zerops/work/workCard.ts |     ...(build?.state === "queued" ? { queued: true as const } : {}), →     ...(build !== undefined ? { queued: true as const } : {}),
+// witness: packages/client-runtime/src/zerops/work/workCard.ts |     ...(queued ? { queued: true as const } : {}), →     ...(build !== undefined ? { queued: true as const } : {}),
 it("WSA-QUEUEDBUILD: An accepted change's check waits queued only while HQ holds its Preview build queued, and runs once zcp took it; breaks: a taken build reads as waiting, or a queued one as building", () => {
   const build = {
     id: "b",

@@ -9,9 +9,11 @@ import { changePressWords } from "../applicationLadder.ts";
 import { reasonLead } from "../changeNotices.ts";
 import type { ChangeCardLinks } from "../changeSites.ts";
 import { CREW_PROCESS_WORDS } from "../crew/phrases.ts";
+import { mateOfflineWords, mateStoppedWords } from "../mateWord.ts";
 import {
   CHECKING_WORD,
   LINK_WORDS,
+  NOT_CHECKED_WORDS,
   PLACE_STATE_WORDS,
   setupMergedWhere,
   STOP_WORDS,
@@ -302,6 +304,17 @@ const ROWS: {
       meter: { since },
     },
   }),
+  "waits-for-mate": ({ merges }, { mate }) => {
+    const [away, back] = mate.stopped
+      ? [mateStoppedWords(mate.name), "start it and it checks this"]
+      : [mateOfflineWords(mate.name), "checks it once it is back"];
+    return {
+      status: {
+        says: `${away} · ${back}${merges ? `, ${THEN_MERGES}` : ""}`,
+        short: { says: away },
+      },
+    };
+  },
   retries: ({ at, merges }, { mate, reader }) => ({
     status: {
       says: `A preview didn’t answer${at === undefined ? "" : ` · ${mate.name} tries again at ${reader.clock(at)}`}${merges ? `, ${THEN_MERGES}` : ""}`,
@@ -595,14 +608,17 @@ export interface ChangeCardRun {
   readonly meter: boolean;
 }
 
-/** The card's status as a progress row: what a machine moves, and a check that waits to be tried again. */
+/** A check nothing moves now: its row has words and no meter. */
+const STILL_CHECKS: ReadonlySet<ChangeNow["is"]> = new Set(["retries", "waits-for-mate"]);
+
+/** The card's status as a progress row: what a machine moves, and a check that waits with nothing moving. */
 export function cardRun({ now, status, press }: ChangeCardModel): ChangeCardRun | undefined {
   const { meter } = status ?? {};
   const says =
     press !== undefined && "runs" in press
       ? [press.runs, status?.says].filter((part) => part !== undefined).join(" · ")
       : status?.says;
-  if (says === undefined || (meter === undefined && now.is !== "retries")) return undefined;
+  if (says === undefined || (meter === undefined && !STILL_CHECKS.has(now.is))) return undefined;
   const [at, total] =
     now.is === "checking"
       ? [now.index, Math.max(1, now.parts.length)]
@@ -961,6 +977,8 @@ function noteOf(note: ChangeNote, { mate, reader }: Reading): CardStatus {
             : `${by === "you" ? "You" : by} stopped its check`,
       };
     }
+    case "not-checked":
+      return { says: NOT_CHECKED_WORDS };
     case "changed-since":
       return { says: "Changed after Accept" };
     case "rule-stopped":

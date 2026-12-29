@@ -53,11 +53,13 @@ import {
 import { changeReviewWriteOffers, workRevisionInProgress } from "./changeReviewOffers.ts";
 import { reposToldApart } from "./changeRepos.ts";
 import {
+  capitalized,
   changeHoldRepo,
   clashReviewer,
   clashTurn,
   copyStanding,
   draftClashes,
+  previewFailureReason,
   publicationRefusalOf,
 } from "./workStep.ts";
 
@@ -405,6 +407,10 @@ export function changeSheetVerdict(
     clashes === undefined || cell === "C8"
       ? []
       : [[clashWords, clashTurnLine].filter(Boolean).join(" ")];
+  const notChecked =
+    draftSide?.kind === "ready" && draftSide.note === "could not build"
+      ? previewFailureReason(change.previewBuild, mateName)
+      : undefined;
   const sheet = (
     words: Omit<ReviewSheetWords, "title"> & { readonly title?: string },
     offeredBases = basePresses,
@@ -422,7 +428,13 @@ export function changeSheetVerdict(
           body: [words.body, `${notice}.`].filter(Boolean).join(" "),
           whySaid: true as const,
         }),
-    notes: [...missedNotes, ...draftClash, ...(words.notes ?? []), ...pullRequestTextNotes(change)],
+    notes: [
+      ...missedNotes,
+      ...draftClash,
+      ...(notChecked === undefined ? [] : [`${capitalized(notChecked).replace(/\.$/u, "")}.`]),
+      ...(words.notes ?? []),
+      ...pullRequestTextNotes(change),
+    ],
     kindLabel: work === "draft" ? ("Draft" as const) : ("Change" as const),
     basePresses: offeredBases,
     writes,

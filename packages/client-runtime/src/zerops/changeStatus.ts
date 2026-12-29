@@ -246,7 +246,7 @@ function previewBuildState(
   ) {
     const part = build?.parts?.find(({ outcome }) => outcome === "failed");
     const failed = part ?? buildProgress(build?.steps).find(({ state }) => state === "failed");
-    const reason = previewFailureReason(build);
+    const reason = previewFailureReason(build, reader.mateName);
     return {
       origin,
       state: {

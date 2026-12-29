@@ -624,6 +624,46 @@ it("MN-STOPNOTE: A stopped accept says in the sheet's notes, which its moment ne
   expect(sheet.notes).toEqual(["A build already started may still finish."]);
 });
 
+// witness: packages/client-runtime/src/zerops/work/changeSheetWords.ts | draftSide?.kind === "ready" && draftSide.note === "could not build" → draftSide?.kind === "ready" && draftSide.note === "stopped"
+it("MN-NOTCHECKED: The sheet of a Draft whose check could not be done gives HQ's reason, in words where HQ gives a code, also over an accepted version; breaks: a person accepts it again without knowing what did not answer", () => {
+  const {
+    acceptedVersion: _accepted,
+    versions: _versions,
+    ...draft
+  } = changeNoticeLiterals.accepted;
+  const { reason: _reason, ...unsaid } = cutoverPreviewBuild;
+  const notes = (reason: string | undefined, over: object = draft, standing: object = {}) => {
+    const change = Schema.decodeUnknownSync(HqChange)({
+      ...over,
+      ...S.readyCouldNotBuild,
+      standing: { ...S.readyCouldNotBuild.standing, ...standing },
+      previewBuild: {
+        ...unsaid,
+        origin: "accept",
+        state: "unavailable",
+        ...(reason === undefined ? {} : { reason }),
+      },
+    });
+    return changeSheetVerdict(change, changeReviewLook(change, undefined, true), {
+      canViewBase: true,
+      conflictCount: 0,
+      mateName: "Wren",
+      nameOf: () => undefined,
+      now: Date.parse("2026-01-15T08:30:00Z"),
+      clock: TEST_CLOCK,
+      parts: [],
+      viewerId: "dana",
+    }).notes;
+  };
+  expect(notes("a Preview stage did not answer")).toEqual(["A Preview stage did not answer."]);
+  expect(notes("not_taken")).toEqual(["Wren didn’t take it in two hours."]);
+  expect(notes("no_report")).toEqual(["Wren stopped reporting."]);
+  expect(notes(undefined)).toEqual([]);
+  expect(
+    notes("no_report", changeNoticeLiterals.accepted, { change: { kind: "newer-work" } }),
+  ).toEqual(["Wren stopped reporting."]);
+});
+
 // witness: packages/client-runtime/src/zerops/work/changeSheetWords.ts |     writes, →     writes: watching ? [] : writes,
 it("MN244: A watcher gets the change presses HQ offers even when they cannot write in the conversation", () => {
   for (const [answer, expected] of [

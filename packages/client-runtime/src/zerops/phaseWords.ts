@@ -12,6 +12,8 @@ export const CHECKING_WORD = "Checking";
 export const WORK_ENDED_WORD = statusLabel("done");
 export const BACKLOG_WORD = "Backlog";
 export const STOPPED_WORD = "Stopped";
+/** A check that Zerops, a preview or its Mate left without a verdict. */
+export const NOT_CHECKED_WORDS = "Couldn’t be checked";
 export const DROPPED_WORD = "Dropped";
 export const FAILED_WORD = statusLabel("failed");
 

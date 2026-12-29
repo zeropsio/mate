@@ -29,6 +29,7 @@ import {
   PLACE_WORDS,
   PROCESS_PRESS_WORDS as PROCESS_PRESS,
   PROCESS_STEP_WORDS as PROCESS_STEP,
+  NOT_CHECKED_WORDS,
   STOPPED_WORD,
   type SetupMerged,
   type NamingWords,
@@ -216,6 +217,11 @@ export interface ProcessWorkStep {
   readonly cell?: WorkCellId | undefined;
 }
 
+/** How the check of a Draft's last Accept ended without a verdict, by whom where HQ names them. */
+export type EndedCheck =
+  | { readonly is: "stopped"; readonly by?: ProcessPerson | undefined }
+  | { readonly is: "not-checked" };
+
 type WorkMoment =
   /** Not begun: its Mate (or its crew's lead) has yet to start building. */
   | { readonly at: "planning" }
@@ -251,8 +257,8 @@ type WorkMoment =
       readonly mateWait?: ProcessMateWait | undefined;
       /** An earlier version was accepted, and it changed since. */
       readonly changedSinceAccept?: true | undefined;
-      /** Its last Accept's check was stopped, by `by` where HQ names them, until its next Accept. */
-      readonly checkStopped?: { readonly by?: ProcessPerson | undefined } | undefined;
+      /** Its last Accept's check ended without a verdict, until its next Accept. */
+      readonly endedCheck?: EndedCheck | undefined;
       /** The Drafts HQ combined into it (`baseNote`'s includes): accepting it accepts them too. */
       readonly includes?: ReadonlyArray<ProcessNamedDraft> | undefined;
       /** Its Accept's check failed before HQ recorded an accepted version: what holds it. */
@@ -272,6 +278,8 @@ type WorkMoment =
       readonly rebuilding?: true | undefined;
       /** Its build waits queued at HQ: no Mate took it yet, so nothing of it builds. */
       readonly queued?: true | undefined;
+      /** Its Mate is offline or stopped, and nobody else takes its queued build. */
+      readonly waitsForMate?: true | undefined;
       /**
        * Zerops or one of its previews did not answer its build: its Mate tries again at `at`
        * (HQ's `retryAt`), nothing of it building meanwhile.
@@ -1016,6 +1024,16 @@ function checked(parts: number, tookMs: number | undefined): StepOf<"step"> {
 const mateFixes = (hold: ProcessHold, changing: boolean): boolean =>
   hold.failed && (hold.who.kind === "mate" || changing);
 
+function endedCheckStep(ended: EndedCheck, reader: ProcessReader): ProcessStepView {
+  if (ended.is === "not-checked") return step("check", "stopped", NOT_CHECKED_WORDS);
+  return step(
+    "check",
+    "stopped",
+    STOPPED_WORD,
+    ended.by === undefined ? {} : { actor: personActor(ended.by, reader) },
+  );
+}
+
 /** Its check, under way, with Stop where HQ offers it to the reader. */
 function checkRunning(work: Extract<WorkProcess, { readonly at: "checking" }>): ProcessStepView {
   const stop = changePressWords("stop");
@@ -1376,19 +1394,7 @@ function workSteps(work: WorkProcess, reader: ProcessReader): ReadonlyArray<Proc
           time: tookOf(work.tookMs),
           presses: [whatChanged],
         }),
-        // A stopped check says it took, quietly, until the next Accept.
-        ...(work.checkStopped === undefined
-          ? []
-          : [
-              step(
-                "check",
-                "stopped",
-                STOPPED_WORD,
-                work.checkStopped.by === undefined
-                  ? {}
-                  : { actor: personActor(work.checkStopped.by, reader) },
-              ),
-            ]),
+        ...(work.endedCheck === undefined ? [] : [endedCheckStep(work.endedCheck, reader)]),
         acceptDraft(work, reader, work.mate.name),
       ];
     case "checking":

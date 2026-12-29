@@ -54,6 +54,7 @@ import { partName } from "../recipeTier.ts";
 import { acceptedTime } from "../acceptedTime.ts";
 import { standingRungTone, workLiveStop, type WorkRungTone } from "./workLadder.ts";
 import type {
+  EndedCheck,
   ProcessAccept,
   ProcessCheckPart,
   ProcessPullRequest,
@@ -576,6 +577,8 @@ export interface WorkChangeRecord {
           | {
               readonly kind: string;
               readonly note?: string;
+              /** What an `accepting` Draft waits on: `offline`, its Mate's link. */
+              readonly wait?: string | undefined;
               /** The person whose Accept of it a void ended (HQ's `voidedAccept`). */
               readonly voidedAccept?: { readonly by: string } | undefined;
             }
@@ -780,7 +783,7 @@ export function workMoment(frame: WorkFrame, change: WorkChangeFacts): WorkProce
       : {}),
   } as const;
   const accepted = acceptedOf(record, change, repairing);
-  const stopped = checkStopped(record, change);
+  const ended = endedCheck(record, change);
   const checkRuns = previewCheckRuns(record);
   const stage = workStage(record.work);
   const release = carryingRelease(record.work, change.number, change.nextRelease);
@@ -861,7 +864,7 @@ export function workMoment(frame: WorkFrame, change: WorkChangeFacts): WorkProce
               ? { mateWait: change.mateWait }
               : {}),
             ...(changedSinceAccept(record) ? { changedSinceAccept: true as const } : {}),
-            ...(stopped === undefined ? {} : { checkStopped: stopped }),
+            ...(ended === undefined ? {} : { endedCheck: ended }),
             ...(change.includes === undefined || change.includes.length === 0
               ? {}
               : { includes: change.includes }),
@@ -1115,18 +1118,17 @@ function acceptedOf(
 const changedSinceAccept = ({ standing }: WorkChangeRecord): boolean =>
   standing?.draft?.voidedAccept !== undefined || standing?.change?.kind === "newer-work";
 
-/**
- * Its Accept's check stopped by a press, as HQ's ready Draft says it (`note: stopped`) until its
- * next Accept: by the person HQ's build names, where it names one.
- */
-function checkStopped(
+/** How its Accept's check ended without a verdict: HQ keeps it as its ready Draft's note until the next Accept. */
+function endedCheck(
   change: WorkChangeRecord,
   names: Pick<WorkChangeFacts, "person" | "picture">,
-): { readonly by?: ProcessPerson | undefined } | undefined {
+): EndedCheck | undefined {
   const draft = change.standing?.draft;
-  if (draft?.kind !== "ready" || draft.note !== "stopped") return undefined;
+  if (draft?.kind !== "ready") return undefined;
+  if (draft.note === "could not build") return { is: "not-checked" };
+  if (draft.note !== "stopped") return undefined;
   const by = change.previewBuild?.stoppedBy;
-  return by === undefined ? {} : { by: namedPerson(by, names) };
+  return { is: "stopped", ...(by === undefined ? {} : { by: namedPerson(by, names) }) };
 }
 
 /** The pull request a change's Accept opened on GitHub, as its row draws it; none once GitHub closed it. */
@@ -1140,19 +1142,26 @@ export function openedPullRequest(
 
 /**
  * The check that runs: its build's start, whether HQ builds it again because main moved, whether
- * its build still waits queued, and whether its Mate waits to try its build again.
+ * its build still waits queued, and whether its Mate waits to try its build again. A build that
+ * runs goes on while its Mate's link is down, so only a queued one waits for its Mate.
  */
 function runningCheck(change: WorkChangeRecord): {
   checkFrom?: string;
   rebuilding?: true;
   queued?: true;
+  waitsForMate?: true;
   retry?: { at?: string };
 } {
   const build = change.previewBuild;
-  const open = build !== undefined && (build.state === "queued" || build.state === "building");
+  const queued = build?.state === "queued";
+  const open = build !== undefined && (queued || build.state === "building");
+  const draft = change.standing?.draft;
+  const away =
+    build?.wait === "offline" || (draft?.kind === "accepting" && draft.wait === "offline");
   return {
     ...(open ? { checkFrom: build.at } : {}),
-    ...(build?.state === "queued" ? { queued: true as const } : {}),
+    ...(queued ? { queued: true as const } : {}),
+    ...(queued && away ? { waitsForMate: true as const } : {}),
     ...(open && build.wait === "unavailable"
       ? { retry: build.retryAt === undefined ? {} : { at: build.retryAt } }
       : {}),

@@ -174,7 +174,7 @@ export function githubTurn(next: NextTurn | null | undefined): GithubTurn | unde
   return next?.move === "review" ? "people" : undefined;
 }
 
-const capitalized = (said: string): string => said.charAt(0).toUpperCase() + said.slice(1);
+export const capitalized = (said: string): string => said.charAt(0).toUpperCase() + said.slice(1);
 
 /**
  * Who reviews a clash HQ hands to people: the reader where HQ names or asks them, else the others
@@ -307,9 +307,12 @@ export const WORK_ASK_PRESSES = {
 >;
 
 /** Why a Preview build failed: its failed part's reason, else the build's own. */
-export function previewFailureReason(build: HqChange["previewBuild"]): string | undefined {
+export function previewFailureReason(
+  build: HqChange["previewBuild"],
+  mate?: string,
+): string | undefined {
   const reason = build?.parts?.find(({ outcome }) => outcome === "failed")?.reason ?? build?.reason;
-  return reason === undefined ? undefined : buildReasonWords(reason);
+  return reason === undefined ? undefined : buildReasonWords(reason, mate);
 }
 
 /**
@@ -776,7 +779,7 @@ export function workStep(row: WorkStepRow, reader: WorkStepReader): WorkStep {
   const busy = row.busy ?? [];
   const failed = row.failed ?? [];
   const build = evidence?.previewBuild;
-  const reason = row.reason ?? previewFailureReason(build);
+  const reason = row.reason ?? previewFailureReason(build, mate);
   // Whoever owes an answer to an ask to merge it, by name where the reader knows them.
   const standingAsks =
     evidence?.mergeAsks?.filter(({ declinedAt }) => declinedAt === undefined) ?? [];

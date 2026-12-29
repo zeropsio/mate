@@ -238,6 +238,9 @@ export const CHANGE_SHEET_KIT: ReadonlyArray<ChangeSheetKitState> = [
   { id: "B-failed-kept", answer: { ...failedDraftTold, next: { who: "mate", move: "describe" } } },
   { id: "B-rule-stopped", answer: B.ruleStopped },
   { id: "B-stopped", answer: B.readyStopped },
+  { id: "B-not-checked", answer: B.readyCouldNotBuild },
+  { id: "B-accepting-offline", answer: B.acceptingOffline },
+  { id: "B-accepting-mate-stopped", answer: B.acceptingOffline },
   {
     id: "B-stopped-other",
     answer: { ...readyDraftReader, standing: B.readyStopped.standing },
@@ -583,6 +586,16 @@ function kitPreviewBuild(id: string): HqChange["previewBuild"] {
         retryAt: "2026-11-29T08:21:00+01:00",
         steps: [],
       };
+    case "B-accepting-offline":
+    case "B-accepting-mate-stopped":
+      return { ...WEB_PREVIEW_BUILD, state: "queued", steps: [], at: minutesAgo(1) };
+    case "B-not-checked":
+      return {
+        ...WEB_PREVIEW_BUILD,
+        state: "unavailable",
+        steps: [],
+        reason: "a Preview stage did not answer",
+      };
     case "B-failed-kept":
       return {
         ...WEB_PREVIEW_BUILD,
@@ -865,6 +878,7 @@ export function changeSheetKit(state: ChangeSheetKitState, host: ChangeSheetKitH
       name: work?.mateName ?? "Wren",
       tint: host.face?.tint ?? "violet",
       shape: host.face?.shape,
+      ...(id === "B-accepting-mate-stopped" ? { stopped: true as const } : {}),
     },
     people: Object.fromEntries(KIT_NAMES),
     pictures: {},

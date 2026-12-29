@@ -51,6 +51,7 @@ export type ChangeTrouble =
 export type ChangeNote =
   | { readonly is: "includes"; readonly drafts: ReadonlyArray<ProcessNamedDraft> }
   | { readonly is: "check-stopped"; readonly by?: ProcessPerson | undefined }
+  | { readonly is: "not-checked" }
   | { readonly is: "changed-since" }
   | { readonly is: "rule-stopped" }
   | { readonly is: "update-mate" }
@@ -88,8 +89,9 @@ export type ChangeNow =
   | { readonly is: "asks"; readonly trouble?: ChangeTrouble | undefined }
   /** HQ told its Mate what is wrong: taken, or not picked up yet. */
   | { readonly is: "told"; readonly taken: boolean; readonly trouble: ChangeTrouble }
-  /** Its check: its build waits its turn, waits to be tried again, or runs part by part. */
+  /** Its check: its build waits its turn, its Mate or its next try, or runs part by part. */
   | { readonly is: "queued"; readonly since?: string | undefined; readonly merges: boolean }
+  | { readonly is: "waits-for-mate"; readonly merges: boolean }
   | { readonly is: "retries"; readonly at?: string | undefined; readonly merges: boolean }
   | {
       readonly is: "checking";
@@ -163,6 +165,7 @@ const ON_ITS_WAY: ReadonlySet<ChangeSituation> = new Set([
   "pressed",
   "told",
   "queued",
+  "waits-for-mate",
   "retries",
   "checking",
 ]);
@@ -394,7 +397,8 @@ function troubleOf(work: Open): ChangeTrouble | undefined {
 
 function draftNote(work: Extract<Open, { readonly at: "draft" }>): ChangeNote | undefined {
   if (work.step.cell === "D7") return { is: "rule-stopped" };
-  if (work.checkStopped !== undefined) return { is: "check-stopped", by: work.checkStopped.by };
+  if (work.endedCheck?.is === "stopped") return { is: "check-stopped", by: work.endedCheck.by };
+  if (work.endedCheck?.is === "not-checked") return { is: "not-checked" };
   if (work.changedSinceAccept === true) return { is: "changed-since" };
   return work.includes === undefined ? undefined : { is: "includes", drafts: work.includes };
 }
@@ -403,6 +407,7 @@ function checkNow(work: Extract<Open, { readonly at: "checking" }>): ChangeNow {
   // Its clock runs from the build that runs: a recheck's began long after its Accept.
   const since = work.checkFrom ?? work.accepted.at;
   const merges = work.step.cell === "C2";
+  if (work.waitsForMate === true) return { is: "waits-for-mate", merges };
   if (work.queued === true) return { is: "queued", since, merges };
   if (work.retry !== undefined) return { is: "retries", at: work.retry.at, merges };
   const running = work.check.findIndex(({ state }) => state !== "done");

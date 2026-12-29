@@ -367,6 +367,16 @@ function ChangeCardView({ opens = false, aimed = false, ...state }: CardState) {
   );
 }
 
+const waitsForLark: WorkProcess = {
+  ...work,
+  step: hqStep("checked", "checking", { tone: "busy" }),
+  at: "checking",
+  accepted: { by: dana, at: at("16:39") },
+  check: [{ name: "app", state: "queued" }],
+  queued: true,
+  waitsForMate: true,
+};
+
 const checked: WorkProcess = {
   ...work,
   step: hqStep("checked", "accepted by Dana Novak", { summary: "ready to merge", waits: true }),
@@ -636,6 +646,26 @@ export default defineFlow(states, {
         queued: true,
       },
       facts: facts({ links: buildingParts("app") }),
+    },
+    // HQ keeps the build queued until Lark's link is back.
+    "checking-mate-offline": {
+      process: waitsForLark,
+      facts: facts({ links: buildingParts("app"), mainBuilding: true }),
+    },
+    "checking-mate-stopped": {
+      process: {
+        ...waitsForLark,
+        mate: { ...lark, stopped: true },
+        step: hqStep("checked", "checking", { cell: "C2", tone: "busy" }),
+      },
+      facts: facts({ links: buildingParts("app") }),
+    },
+    "minimised-mate-offline": {
+      process: {
+        ...waitsForLark,
+        step: hqStep("checked", "checking", { cell: "C2", tone: "busy" }),
+      },
+      minimised: true,
     },
     // A preview did not answer its build: Lark tries again at a time, nothing moves, no clock.
     "preview-no-answer": {
@@ -1155,7 +1185,8 @@ export default defineFlow(states, {
     "rule-stopped": {
       process: { ...ready, step: hqStep("making", "", { cell: "D7" }), mayTryAgain: true },
     },
-    "check-stopped": { process: { ...ready, checkStopped: { by: dana } } },
+    "check-stopped": { process: { ...ready, endedCheck: { is: "stopped", by: dana } } },
+    "not-checked": { process: { ...ready, endedCheck: { is: "not-checked" } } },
     "held-by-draft": {
       process: { ...ready, step: hqStep("making", "waits"), accepts: [], heldBy: OTHER.number },
     },

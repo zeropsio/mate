@@ -7,6 +7,9 @@ export const MATE_WORD = "Mate";
  */
 export const mateStoppedWords = (name: string): string => `${name} is stopped`;
 
+/** A Mate HQ has no link to, by name. */
+export const mateOfflineWords = (name: string): string => `${name} is offline`;
+
 /**
  * Who stopped it, as a sentence: "Dispo stopped Ana at 2:14 PM", "Ana stopped itself". `by` is
  * `MateStoppedBy.by`, `when` its moment in the reader's clock.

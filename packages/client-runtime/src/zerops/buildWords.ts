@@ -1,5 +1,5 @@
 import { countWords, listWords } from "@t3tools/shared/listWords";
-import { mateStoppedWords } from "./mateWord.ts";
+import { mateOfflineWords, mateStoppedWords } from "./mateWord.ts";
 
 export const BUILD_PHASE_WORDS = {
   build: "Build",
@@ -17,9 +17,12 @@ const MERGE_CONFLICT = /^merge conflict(?::\s*(.*?))?\.?$/iu;
  * Why a build failed, in the person's words, read wherever a build's reason is (its parts, the
  * Preview's failure, its notice's quote): a merge with main that stopped on a conflict ("merge
  * conflict: a.js, b.js") clashes with main, in the files it names, by their own names up to two;
- * any other reason as the build says it.
+ * HQ's own codes for a build its Mate never took or stopped reporting name the Mate; any other
+ * reason as the build says it.
  */
-export function buildReasonWords(reason: string): string {
+export function buildReasonWords(reason: string, mate = "Its Mate"): string {
+  if (reason === "not_taken") return `${mate} didn’t take it in two hours`;
+  if (reason === "no_report") return `${mate} stopped reporting`;
   const conflict = MERGE_CONFLICT.exec(reason.trim());
   if (conflict === null) return reason;
   const files = (conflict[1] ?? "")
@@ -135,7 +138,7 @@ function previewWaitWords(reason: BuildWait): string {
     case "queued":
       return "";
     case "offline":
-      return `${reason.mate} is offline`;
+      return mateOfflineWords(reason.mate);
     case "stopped":
       return mateStoppedWords(reason.mate);
     case "retry":
