@@ -1,6 +1,7 @@
 import { expect, it } from "@effect/vitest";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import {
+  AuthSessionId,
   AuthExecOperateScope,
   AuthOrchestrationReadScope,
   AuthReviewWriteScope,
@@ -29,11 +30,13 @@ import * as Rpc from "effect/rpc/Rpc";
 import * as RpcMessage from "effect/rpc/RpcMessage";
 import * as TestClock from "effect/testing/TestClock";
 
+import { terminalsEndWithOperator } from "../terminal/terminalsEndWithOperator.ts";
 import * as Connections from "../zerops/ZeropsConnections.ts";
 import type { MateActing } from "../zerops/ZeropsHqLink.ts";
 import * as Tickets from "../zerops/ZeropsTicketDoor.ts";
 import {
   rpcAccessOf,
+  rpcCallerOperateLost,
   rpcCallerReach,
   rpcScopeAuthorizationLayer,
   zeropsSessionScopes,
@@ -123,7 +126,7 @@ const admitted = (connections: Connections.ZeropsConnections["Service"], ticket:
 
 // witness: apps/server/src/auth/RpcAuthorization.ts | admission.entry === "operates" && actingNow === "acts" ? "operates" : "reads"; → actingNow === "acts" ? "operates" : "reads";
 it.effect(
-  "AU22: A connection's RPC is admitted by its door from its ticket's role and the conversation's standing: Zerops' Read-only view from Read-only, the container's reads, terminal and runs from Basic user, the conversation's and the Mate's own verbs only to whom HQ lets operate while they act; breaks: a Read-only colleague reads the container's files, a Basic-user colleague is refused the terminal Zerops gives them, or a colleague sends in the owner's conversation",
+  "AU22: A connection's RPC is admitted by its door from its ticket's role and the conversation's standing: Zerops' Read-only view from Read-only, the container's reads and runs from Basic user, the conversation's and the Mate's own verbs and its terminal only to whom HQ lets operate while they act; breaks: a Read-only colleague reads the container's files, a Basic-user colleague is refused the project's files, or a colleague sends in the owner's conversation or types in the owner's terminal",
   () =>
     Effect.gen(function* () {
       const connections = yield* registry({
@@ -135,26 +138,26 @@ it.effect(
       const basicUser = yield* admitted(connections, "basic-user");
       const operator = yield* admitted(connections, "operator");
       const read = WS_METHODS.subscribeEngineConversation;
-      const work = [WS_METHODS.projectsReadFile, WS_METHODS.terminalOpen];
+      const work = [WS_METHODS.projectsReadFile, WS_METHODS.serverGetProcessDiagnostics];
       const administer = WS_METHODS.zeropsMateUpdate;
-      const operate = WS_METHODS.engineSend;
-      const methods = [read, ...work, administer, operate];
+      const operate = [WS_METHODS.engineSend, WS_METHODS.terminalOpen, WS_METHODS.terminalWrite];
+      const methods = [read, ...work, administer, ...operate];
 
       expect(yield* verdicts(methods, readOnly, "acts")).toEqual({
         [read]: "ran",
         ...each(work, REFUSED),
         [administer]: REFUSED,
-        [operate]: REFUSED,
+        ...each(operate, REFUSED),
       });
       expect(yield* verdicts(methods, basicUser, "acts")).toEqual({
         ...each([read, ...work, administer], "ran"),
-        [operate]: REFUSED,
+        ...each(operate, REFUSED),
       });
       expect(yield* verdicts(methods, operator, "acts")).toEqual(each(methods, "ran"));
       for (const acting of ["reads-along", "key_too_wide"] as const)
         expect(yield* verdicts(methods, operator, acting)).toEqual({
           ...each([read, ...work, administer], "ran"),
-          [operate]: REFUSED,
+          ...each(operate, REFUSED),
         });
     }).pipe(Effect.scoped),
 );
@@ -229,16 +232,18 @@ it.effect(
         });
       const computer = yield* held(WS_METHODS.subscribeZeropsComputers);
       const terminal = yield* held(WS_METHODS.subscribeTerminalEvents);
+      const designs = yield* held(WS_METHODS.subscribeDesigns);
       expect((yield* connections.extend(connectionId, "watch")).kind).toBe("extended");
       expect(Option.getOrThrow(yield* connections.current(ticket)).admission).toEqual({
         entry: "watches",
         role: "ADMIN",
       });
       expect(refusal(yield* Fiber.join(computer))).toBe(REFUSED);
-      expect(terminal.pollUnsafe()).toBeUndefined();
+      expect(refusal(yield* Fiber.join(terminal))).toBe(REFUSED);
+      expect(designs.pollUnsafe()).toBeUndefined();
 
       expect((yield* connections.extend(connectionId, "read-only")).kind).toBe("extended");
-      expect(refusal(yield* Fiber.join(terminal))).toBe(REFUSED);
+      expect(refusal(yield* Fiber.join(designs))).toBe(REFUSED);
       expect((yield* connections.extend(connectionId, "operator")).kind).toBe("extended");
       expect(Option.getOrThrow(yield* connections.current(ticket)).admission).toEqual({
         entry: "operates",
@@ -294,7 +299,7 @@ it.effect(
 
 // witness: apps/server/src/auth/RpcAuthorization.ts | ? Effect.raceFirst(lost, actingLeft(acting, actingChanges, door, requiredScope)) → ? lost
 it.effect(
-  "AU-HANDOVER: An operating connection's open operate-door stream ends once HQ names another owner while its ticket still stands, and its container streams stay open; breaks: a former owner keeps receiving the Mac stream after the hand-over",
+  "AU-HANDOVER: An operating connection's open operate-door streams, the Mac's and the terminal's, end once HQ names another owner while its ticket still stands, and its container streams stay open; breaks: a former owner keeps receiving the Mac stream or the terminal after the hand-over",
   () =>
     Effect.gen(function* () {
       const connections = yield* registry({ operator: { entry: "operates", role: "BASIC_USER" } });
@@ -322,20 +327,69 @@ it.effect(
         });
       const computer = yield* held(WS_METHODS.subscribeZeropsComputers);
       const terminal = yield* held(WS_METHODS.subscribeTerminalEvents);
+      const designs = yield* held(WS_METHODS.subscribeDesigns);
+      const lost = yield* Effect.forkChild(
+        rpcCallerOperateLost(opened, Ref.get(acting), Stream.fromPubSub(moved)),
+      );
       yield* TestClock.adjust("1 second");
       // A change that leaves the owner acting keeps the stream.
       yield* PubSub.publish(moved, undefined);
       yield* TestClock.adjust("1 second");
       expect(computer.pollUnsafe()).toBeUndefined();
+      expect(lost.pollUnsafe()).toBeUndefined();
 
       yield* Ref.set(acting, "reads-along");
       yield* PubSub.publish(moved, undefined);
-      const ended = yield* Effect.raceFirst(
-        Effect.map(Fiber.join(computer), refusal),
-        Effect.as(TestClock.adjust(Duration.minutes(1)), "still open"),
-      );
-      expect(ended).toBe(REFUSED);
-      expect(terminal.pollUnsafe()).toBeUndefined();
+      for (const stream of [computer, terminal])
+        expect(
+          yield* Effect.raceFirst(
+            Effect.map(Fiber.join(stream), refusal),
+            Effect.as(TestClock.adjust(Duration.minutes(1)), "still open"),
+          ),
+        ).toBe(REFUSED);
+      expect(designs.pollUnsafe()).toBeUndefined();
+      expect(lost.pollUnsafe()).toBeDefined();
+    }).pipe(Effect.scoped),
+);
+
+// witness: apps/server/src/terminal/terminalsEndWithOperator.ts | Stream.filter((actingNow) => actingNow === "reads-along"), → Stream.filter(() => false),
+it.effect(
+  "AU-TERMINAL-HANDOVER: The terminals a connection opened end once HQ names another owner, or a later ticket only lets its person watch, and stay through a change that leaves the Mate theirs, a refused key among them; breaks: what a former owner started keeps running in the new owner's Mate, or a refused key stops the owner's own programs",
+  () =>
+    Effect.gen(function* () {
+      const run = Effect.fnUntraced(function* () {
+        const acting = yield* Ref.make<MateActing>("acts");
+        const moved = yield* PubSub.unbounded<void>();
+        const watches = yield* Deferred.make<void>();
+        const closed: Array<string> = [];
+        yield* terminalsEndWithOperator({
+          connection: { admissionLost: () => Deferred.await(watches) },
+          openedBy: AuthSessionId.make("former-owner"),
+          acting: Ref.get(acting),
+          actingChanges: Stream.fromPubSub(moved),
+          terminals: {
+            closeOpenedBy: (by) => Effect.sync(() => closed.push(by)),
+          },
+        }).pipe(Effect.forkScoped);
+        yield* TestClock.adjust("1 second");
+        const now = (standing: MateActing) =>
+          Ref.set(acting, standing).pipe(
+            Effect.andThen(PubSub.publish(moved, undefined)),
+            Effect.andThen(TestClock.adjust("1 second")),
+          );
+        return { closed, now, watches };
+      });
+      const handed = yield* run();
+      yield* handed.now("acts");
+      yield* handed.now("key_too_wide");
+      expect(handed.closed).toEqual([]);
+      yield* handed.now("reads-along");
+      expect(handed.closed).toEqual(["former-owner"]);
+
+      const demoted = yield* run();
+      yield* Deferred.succeed(demoted.watches, undefined);
+      yield* TestClock.adjust("1 second");
+      expect(demoted.closed).toEqual(["former-owner"]);
     }).pipe(Effect.scoped),
 );
 
@@ -412,10 +466,10 @@ it.effect(
     }).pipe(Effect.scoped),
 );
 
-// witness: apps/server/src/auth/RpcAuthorization.ts | [AuthTerminalOperateScope]: "work", → [AuthTerminalOperateScope]: "read",
-it("AU-WALK-HTTP: The scopes a Zerops connection's HTTP requests carry give each caller only its doors: an owner's ticket every client scope, an Admin's and a Developer's the reads, the review and the container's terminal and commands, a Read-only watcher's the reads only; breaks: a Read-only watcher's request reaches the container or its Git, or a colleague's request operates the owner's Mate", () => {
+// witness: apps/server/src/auth/RpcAuthorization.ts | [AuthTerminalOperateScope]: "operate", → [AuthTerminalOperateScope]: "work",
+it("AU-WALK-HTTP: The scopes a Zerops connection's HTTP requests carry give each caller only its doors: an owner's ticket every client scope, an Admin's and a Developer's the reads, the review and the container's commands, a Read-only watcher's the reads only; breaks: a Read-only watcher's request reaches the container or its Git, or a colleague's request operates the owner's Mate", () => {
   const reads = [AuthOrchestrationReadScope];
-  const container = [AuthReviewWriteScope, AuthTerminalOperateScope, AuthExecOperateScope];
+  const container = [AuthReviewWriteScope, AuthExecOperateScope];
   const scopes = (admission: Tickets.TicketAdmission) =>
     [...zeropsSessionScopes(admission)].toSorted();
   expect({

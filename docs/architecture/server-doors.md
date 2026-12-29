@@ -51,6 +51,14 @@ operating the Mate (`WS-STATUSDEMOTED`). An asset link follows the same border; 
 what the conversation itself shows, that file alone (`AS-COLLEAGUE`). The review is bound for
 everybody. A new call that takes a path from its caller asks `callerFolders`.
 
+### The terminal
+
+The Mate's terminal is its operator's: all nine calls stand behind the operate door. Zerops's own
+terminal and SSH stay every project member's with Full access; the Mate decides only its web's. A
+hand-over ends the former owner's view and what runs in the terminals they opened; a refused key
+ends the view alone (`AU-HANDOVER`, `AU-TERMINAL-HANDOVER`). A Mate nobody owns yet is operated by
+whoever may claim it, terminal included, until someone does.
+
 ### What the read door reads
 
 The read door is Read only's: the conversation's record and what Zerops shows Read only, never a

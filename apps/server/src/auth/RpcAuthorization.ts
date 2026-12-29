@@ -41,12 +41,12 @@ type WsRpcMethod = RpcGroup.Rpcs<typeof WsRpcGroup>["_tag"];
  *   content), the server's config and its settings
  *   (secrets masked), lifecycle, health, attention, telemetry, the crew's feed and pages, the
  *   tools list, update checks and grant extension.
- * - `work`: what Zerops' Full access gives — the container's files, refs, diffs and data, its live
- *   browser view, the terminal, commands and personal runs, a workflow's script, process
- *   diagnostics.
+ * - `work`: what Zerops' Full access gives — the container's files, refs, diffs and data (in the
+ *   project: `callerFolders`), its live browser view, commands and personal runs, a workflow's
+ *   script, process diagnostics.
  * - `administer`: deploying a new version of the Mate.
- * - `operate`: what acts for the operator or through their agents and sign-ins — every engine
- *   write, MCP, crew and VCS write, file saves, attachments, agent sign-in, settings, the Mac.
+ * - `operate`: what acts for the operator or through their agents and sign-ins — the Mate's own
+ *   terminal, every engine write, MCP, crew and VCS write, file saves, attachments, agent sign-in, settings, the Mac.
  */
 const RPC_ACCESS = {
   [ORCHESTRATION_WS_METHODS.getWorkflowScript]: { scope: AuthOrchestrationReadScope, door: "work" },
@@ -218,15 +218,15 @@ const RPC_ACCESS = {
   // Zerops gives its files (mate-hq spec/sign-in.md, "Read only").
   [WS_METHODS.reviewGetDiffPreview]: { scope: AuthReviewWriteScope, door: "work" },
   [WS_METHODS.reviewGetDiffFileContents]: { scope: AuthReviewWriteScope, door: "work" },
-  [WS_METHODS.terminalOpen]: { scope: AuthTerminalOperateScope, door: "work" },
-  [WS_METHODS.terminalAttach]: { scope: AuthTerminalOperateScope, door: "work" },
-  [WS_METHODS.terminalWrite]: { scope: AuthTerminalOperateScope, door: "work" },
-  [WS_METHODS.terminalResize]: { scope: AuthTerminalOperateScope, door: "work" },
-  [WS_METHODS.terminalClear]: { scope: AuthTerminalOperateScope, door: "work" },
-  [WS_METHODS.terminalRestart]: { scope: AuthTerminalOperateScope, door: "work" },
-  [WS_METHODS.terminalClose]: { scope: AuthTerminalOperateScope, door: "work" },
-  [WS_METHODS.subscribeTerminalEvents]: { scope: AuthTerminalOperateScope, door: "work" },
-  [WS_METHODS.subscribeTerminalMetadata]: { scope: AuthTerminalOperateScope, door: "work" },
+  [WS_METHODS.terminalOpen]: { scope: AuthTerminalOperateScope, door: "operate" },
+  [WS_METHODS.terminalAttach]: { scope: AuthTerminalOperateScope, door: "operate" },
+  [WS_METHODS.terminalWrite]: { scope: AuthTerminalOperateScope, door: "operate" },
+  [WS_METHODS.terminalResize]: { scope: AuthTerminalOperateScope, door: "operate" },
+  [WS_METHODS.terminalClear]: { scope: AuthTerminalOperateScope, door: "operate" },
+  [WS_METHODS.terminalRestart]: { scope: AuthTerminalOperateScope, door: "operate" },
+  [WS_METHODS.terminalClose]: { scope: AuthTerminalOperateScope, door: "operate" },
+  [WS_METHODS.subscribeTerminalEvents]: { scope: AuthTerminalOperateScope, door: "operate" },
+  [WS_METHODS.subscribeTerminalMetadata]: { scope: AuthTerminalOperateScope, door: "operate" },
   [WS_METHODS.subscribeServerConfig]: { scope: AuthOrchestrationReadScope, door: "read" },
   [WS_METHODS.subscribeServerLifecycle]: { scope: AuthOrchestrationReadScope, door: "read" },
 } as const satisfies Readonly<Record<WsRpcMethod, RpcCallers>>;
@@ -255,19 +255,21 @@ const rpcAuthorizationError = (requiredScope: AuthEnvironmentScope) =>
 const ZEROPS_SCOPE_DOORS = {
   [AuthOrchestrationReadScope]: "read",
   [AuthReviewWriteScope]: "work",
-  [AuthTerminalOperateScope]: "work",
+  [AuthTerminalOperateScope]: "operate",
   [AuthExecOperateScope]: "work",
   [AuthOrchestrationOperateScope]: "operate",
 } as const satisfies Readonly<Record<(typeof AuthZeropsClientScopes)[number], MateDoor>>;
 
 /**
  * The door a session outside Zerops reaches by each scope it holds: as a Zerops connection's, except
- * that the review scope opens only the read door. It admits the review RPCs by scope alone, and
- * never stands for the container's files, as the terminal's and the commands' scopes do.
+ * two. The review scope opens only the read door: it admits the review RPCs by scope alone, and
+ * never stands for the container's files. The terminal's scope stands for them, as the commands'
+ * does, not for operating a conversation.
  */
 const SESSION_SCOPE_DOORS = {
   ...ZEROPS_SCOPE_DOORS,
   [AuthReviewWriteScope]: "read",
+  [AuthTerminalOperateScope]: "work",
 } as const satisfies Readonly<Record<(typeof AuthZeropsClientScopes)[number], MateDoor>>;
 
 /**

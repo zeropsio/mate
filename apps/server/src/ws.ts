@@ -2,7 +2,7 @@ import type { MateReach } from "@t3tools/shared/mateReach";
 import * as Deferred from "effect/Deferred";
 import * as Socket from "effect/socket/Socket";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
-import { ZeropsConnections } from "./zerops/ZeropsConnections.ts";
+import { type ConnectionIdentity, ZeropsConnections } from "./zerops/ZeropsConnections.ts";
 import { ZeropsToldToStop } from "./zerops/ZeropsToldToStop.ts";
 import { withStreamWindows } from "./RpcStreamWindow.ts";
 import { RpcUpdateAdmission, rpcAdmitOf } from "./RpcUpdateAdmission.ts";
@@ -50,6 +50,7 @@ import { registerProviderRpc } from "./registerProviderRpc.ts";
 import * as ServerLifecycleEvents from "./serverLifecycleEvents.ts";
 import * as ServerSettings from "./serverSettings.ts";
 import { registerTerminalRpc } from "./terminal/registerTerminalRpc.ts";
+import { terminalsEndWithOperator } from "./terminal/terminalsEndWithOperator.ts";
 import * as TerminalManager from "./terminal/Manager.ts";
 import { terminalOutputWindows } from "./terminal/OutputProtocol.ts";
 import { callerFolders } from "./workspace/callerFolders.ts";
@@ -380,6 +381,7 @@ export const websocketRpcRouteLayer = HttpRouter.add(
     const connectionEnded = yield* Deferred.make<void>();
     let rpcRequest = request;
     let handle: string | undefined;
+    let ticketed: ConnectionIdentity | undefined;
     const timing = yield* makeConnectionTiming();
     let session: EnvironmentAuth.AuthenticatedSession;
     if (config.zerops !== undefined) {
@@ -438,6 +440,7 @@ export const websocketRpcRouteLayer = HttpRouter.add(
         terminals.closeOpenedBy(AuthSessionId.make(connection.connectionId)).pipe(Effect.asVoid),
       );
       handle = connection.ticket;
+      ticketed = connection;
       session = {
         sessionId: AuthSessionId.make(connection.connectionId),
         subject: zeropsSubjectOf(connection.userId),
@@ -483,6 +486,14 @@ export const websocketRpcRouteLayer = HttpRouter.add(
     // or refuse the key, while the socket stays open.
     const acting = yield* mateActingOf(session.subject);
     const actingChanges = yield* mateActingChanges;
+    if (ticketed !== undefined)
+      yield* terminalsEndWithOperator({
+        connection: ticketed,
+        openedBy: session.sessionId,
+        acting,
+        actingChanges,
+        terminals: yield* TerminalManager.TerminalManager,
+      }).pipe(Effect.forkScoped);
     const rpcWebSocketHttpEffect = yield* Effect.gen(function* () {
       const { protocol, httpEffect } = yield* RpcServer.makeProtocolWithHttpEffectWebsocket;
       // Terminal output and a conversation's opening run ahead of the client's acks, each inside

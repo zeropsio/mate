@@ -7,9 +7,10 @@
  * allows too.
  *
  * - `read`: the conversation and what Zerops shows Read only (state, structure, telemetry).
- * - `work`: what Zerops' Full access gives: the container's files, terminal, data and runs.
+ * - `work`: what Zerops' Full access gives: the project's files, data and runs.
  * - `administer`: deploying the Mate itself (Update), which Full access deploys as well.
- * - `operate`: the conversation's and the Mate's own verbs, on the operator's sign-ins.
+ * - `operate`: the conversation's and the Mate's own verbs, on the operator's sign-ins, its terminal
+ *   and its files outside the project.
  *
  * Pure: no clock, no network, no platform types.
  *

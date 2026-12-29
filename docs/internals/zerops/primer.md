@@ -83,8 +83,9 @@
 - A person's **reach** in a Mate (`mateReach`) opens four **doors** from two answers of HQ's
   ticket: whether they operate its conversation, and their Zerops role on its project. **read** is
   the conversation and what Zerops shows Read only; **work** is what Zerops' Full access gives,
-  the container's files, terminal, data and runs; **administer** deploys the Mate; **operate** is
-  the conversation's and the Mate's own verbs, for whom HQ lets operate while they act.
+  the project's files, data and runs; **administer** deploys the Mate; **operate** is the
+  conversation's and the Mate's own verbs, its terminal and its files outside the project, for whom
+  HQ lets operate while they act.
 - A **persona** is standing instructions for how a coding agent works and talks: a Mate's, in its
   chats outside a crew, or a crewmate's own, in that crewmate's conversation. It starts from a
   **persona template**, Zerops's own or one an organization keeps in HQ, or is written by hand. A
