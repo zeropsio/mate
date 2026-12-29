@@ -724,7 +724,9 @@ function ConversationView(props: ChatViewProps) {
   const savedSends = useComposerDraftStore(
     (store) => store.getComposerDraft(composerDraftTarget)?.pendingSends,
   );
-  const pendingSend = savedSends?.findLast((send) => send.phase !== "failed");
+  const pendingSend = savedSends?.findLast(
+    ({ phase }) => phase === "sending" || phase === "recovering",
+  );
   const threadShell = useShownThreadShell(routeKind === "server" ? routeThreadRef : null);
   const serverThread = useThread(routeThreadRef, { waitForShell: draftThread !== null });
   const newestRecovered = useSavedSendRecovery(routeThreadRef, savedSends, serverThread?.messages);

@@ -23,6 +23,7 @@ import {
   type ScopedProjectRef,
   type ScopedThreadRef,
   ThreadId,
+  PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
 } from "@t3tools/contracts";
 import {
   parseScopedThreadKey,
@@ -55,11 +56,13 @@ import { UnifiedSettings } from "@t3tools/contracts/settings";
 import { ReviewCommentContextSchema, type ReviewCommentContext } from "./reviewCommentContext";
 import {
   type ComposerPicture,
+  INLINE_PICTURE_PLACEHOLDER,
   ensureInlinePicturePlaceholders,
   restorePicturePlaces,
 } from "./lib/composerPictures";
 import {
   type ComposerFileAttachment,
+  composerAttachmentCount,
   hydrateComposerFiles,
   normalizePersistedComposerFile,
   persistedComposerFiles,
@@ -373,7 +376,12 @@ interface ComposerSend {
 }
 
 export interface ComposerThreadDraftState extends ComposerContent {
-  pendingSends?: Array<ComposerSend & { phase: "sending" | "failed" | "recovering" }>;
+  /**
+   * Messages out of the composer whose words stay saved until it is known what became of them.
+   * `elsewhere` is another tab's: carried so that writing the draft here keeps it, never settled
+   * or waited for.
+   */
+  pendingSends?: Array<ComposerSend & { phase: "sending" | "failed" | "recovering" | "elsewhere" }>;
   /**
    * Per-instance model selection. Keyed by `ProviderInstanceId` (open
    * branded slug) so a default `codex` instance and a user-authored
@@ -723,7 +731,12 @@ interface ComposerDraftStoreState {
     threadRef: ComposerThreadTarget,
     attachments: PersistedComposerImageAttachment[],
   ) => void;
-  clearComposerContent: (threadRef: ComposerThreadTarget, sending?: ComposerSend) => void;
+  clearComposerContent: (
+    threadRef: ComposerThreadTarget,
+    sending?: ComposerSend,
+    /** The composer as it was at the press: what the person added to it since stays. */
+    sent?: ComposerContent,
+  ) => void;
   /**
    * Saves a message that goes past what the composer holds, a call's order beside unfinished words:
    * the draft keeps everything, and its own Send is not held up.
@@ -732,7 +745,7 @@ interface ComposerDraftStoreState {
   /** A saved message goes again under another id: its words stand saved under that one. */
   renameComposerSend: (threadRef: ComposerThreadTarget, from: MessageId, to: MessageId) => void;
   settleComposerSend: (
-    threadRef: ScopedThreadRef,
+    threadRef: ComposerThreadTarget,
     messageId: MessageId,
     outcome: "accepted" | "restore" | "failed",
     retryImages?: ComposerImageAttachment[],
@@ -1685,6 +1698,56 @@ function normalizePersistedDrafts(
   }
 
   return nextDraftsByThreadKey;
+}
+
+const EMPTY_CONTENT: ComposerContent = {
+  prompt: "",
+  images: [],
+  nonPersistedImageIds: [],
+  persistedAttachments: [],
+  files: [],
+  terminalContexts: [],
+  reviewComments: [],
+};
+
+/**
+ * What the composer holds beyond what was sent from it. Words changed within the sent ones cannot
+ * be told apart from them, so there the whole composer stays.
+ */
+function contentAddedSince(sent: ComposerContent, now: ComposerContent): ComposerContent {
+  type Placed = "images" | "files" | "terminalContexts";
+  const startsWithSent = (part: Placed) =>
+    sent[part].every(({ id }, index) => now[part][index]?.id === id);
+  const { prompt, images, nonPersistedImageIds, persistedAttachments, files } = now;
+  const { terminalContexts, reviewComments } = now;
+  if (
+    !prompt.startsWith(sent.prompt) ||
+    !startsWithSent("images") ||
+    !startsWithSent("files") ||
+    !startsWithSent("terminalContexts")
+  )
+    return {
+      prompt,
+      images,
+      nonPersistedImageIds,
+      persistedAttachments,
+      files,
+      terminalContexts,
+      reviewComments,
+    };
+  const added = images.slice(sent.images.length);
+  const isAdded = (id: string) => added.some((image) => image.id === id);
+  return {
+    prompt: prompt.slice(sent.prompt.length).trimStart(),
+    images: added,
+    nonPersistedImageIds: nonPersistedImageIds.filter(isAdded),
+    persistedAttachments: persistedAttachments.filter(({ id }) => isAdded(id)),
+    files: files.slice(sent.files.length),
+    terminalContexts: terminalContexts.slice(sent.terminalContexts.length),
+    reviewComments: reviewComments.filter(
+      ({ id }) => !sent.reviewComments.some((c) => c.id === id),
+    ),
+  };
 }
 
 function joinComposerContent(first: ComposerContent, second: ComposerContent): ComposerContent {
@@ -3365,7 +3428,7 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
             verifyPersistedAttachments(threadKey, attachments, set);
           });
         },
-        clearComposerContent: (threadRef, sending) => {
+        clearComposerContent: (threadRef, sending, sent) => {
           const threadKey = resolveComposerDraftKey(get(), threadRef) ?? "";
           if (threadKey.length === 0) {
             return;
@@ -3385,13 +3448,9 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
                     ],
                   }
                 : {}),
-              prompt: "",
-              images: [],
-              nonPersistedImageIds: [],
-              persistedAttachments: [],
-              files: [],
-              terminalContexts: [],
-              reviewComments: [],
+              ...(sent === undefined || current === undefined
+                ? EMPTY_CONTENT
+                : contentAddedSince(sent, current)),
             };
             const nextDraftsByThreadKey = { ...state.draftsByThreadKey };
             if (shouldRemoveDraft(nextDraft)) {
@@ -3623,8 +3682,7 @@ export const useComposerDraftStore = composerDraftStore;
 /**
  * A draft another tab of this browser changed, sent or cleared is that here too: a copy left behind
  * would be stored again with this tab's next change of it, and its words sent a second time. The
- * messages on their way stay each tab's own, and a draft holding a picture storage could not take
- * stays as it is here.
+ * messages on their way stay each tab's own, and so does a picture storage could not take.
  */
 function followDraftOfOtherTab(event: StorageEvent): void {
   const prefix = accountStorageKey(`${COMPOSER_DRAFT_STORAGE_KEY}:draftsByThreadKey:`);
@@ -3640,27 +3698,52 @@ function followDraftOfOtherTab(event: StorageEvent): void {
   if (entry !== null && stored === undefined) return;
   const state = useComposerDraftStore.getState();
   const current = state.draftsByThreadKey[threadKey];
-  if (current?.nonPersistedImageIds.length) return;
-  const { pendingSends: _theirs, ...theirs } =
+  const { pendingSends: storedSends = [], ...theirs } =
     stored === undefined ? createEmptyThreadDraft() : toHydratedThreadDraft(stored);
-  const draft: ComposerThreadDraftState = {
+  const { pendingSends: heldSends = [], ...mine } = current ?? createEmptyThreadDraft();
+  const own = heldSends.filter(({ phase }) => phase !== "elsewhere");
+  const saved = storedSends.map(
+    (send) =>
+      own.find(({ messageId }) => messageId === send.messageId) ?? {
+        ...send,
+        phase: "elsewhere" as const,
+      },
+  );
+  const unsaved = own.filter((send) => !saved.includes(send));
+  // Pictures in no storage yet: the other tab never had them, so they stay at the head of its text.
+  const unstored = mine.images.filter(
+    ({ id }) => ![...mine.persistedAttachments, ...theirs.images].some((image) => image.id === id),
+  );
+  const content: ComposerThreadDraftState = {
     ...theirs,
+    prompt: INLINE_PICTURE_PLACEHOLDER.repeat(unstored.length) + theirs.prompt,
+    images: [...unstored, ...theirs.images],
+    nonPersistedImageIds: unstored.map(({ id }) => id),
     // Storage keeps no attached output's text: this tab's own copy of it stays.
     terminalContexts: theirs.terminalContexts.map(
-      (context) => current?.terminalContexts.find(({ id }) => id === context.id) ?? context,
+      (context) => mine.terminalContexts.find(({ id }) => id === context.id) ?? context,
     ),
-    ...(current?.pendingSends ? { pendingSends: current.pendingSends } : {}),
   };
-  const draftsByThreadKey = { ...state.draftsByThreadKey };
-  if (shouldRemoveDraft(draft)) delete draftsByThreadKey[threadKey];
-  else draftsByThreadKey[threadKey] = draft;
+  const withSends = (pendingSends: typeof saved) => {
+    const draft = { ...content, ...(pendingSends.length > 0 ? { pendingSends } : {}) };
+    const draftsByThreadKey = { ...state.draftsByThreadKey };
+    if (shouldRemoveDraft(draft)) delete draftsByThreadKey[threadKey];
+    else draftsByThreadKey[threadKey] = draft;
+    return draftsByThreadKey;
+  };
+  // Another tab wrote over a message this one still answers for: only that is not known to be
+  // stored, so it is written again. One both tabs ask about is gone because the other has its end.
+  const known = withSends([...saved, ...unsaved.filter(({ phase }) => phase === "recovering")]);
   accountEntryStorage.follow(
     COMPOSER_DRAFT_STORAGE_KEY,
     "draftsByThreadKey",
     threadKey,
-    partializeComposerDraftStoreState({ ...state, draftsByThreadKey }).draftsByThreadKey[threadKey],
+    partializeComposerDraftStoreState({ ...state, draftsByThreadKey: known }).draftsByThreadKey[
+      threadKey
+    ],
   );
-  useComposerDraftStore.setState({ draftsByThreadKey });
+  const pendingSends = [...saved, ...unsaved];
+  useComposerDraftStore.setState({ draftsByThreadKey: withSends(pendingSends) });
 }
 
 let changingAccount = false;
@@ -3675,6 +3758,38 @@ onAccountLifetimeOpen(() => {
   void useComposerDraftStore.persist.rehydrate();
   window.addEventListener("storage", followDraftOfOtherTab);
 });
+
+/**
+ * Pictures taken out of a composer that could not go where they were going: back at the head of
+ * its text, as many as it has room for. Returns those that came back.
+ */
+export function returnImagesToDraft(
+  target: ComposerThreadTarget,
+  images: ReadonlyArray<ComposerImageAttachment>,
+): ComposerImageAttachment[] {
+  const drafts = useComposerDraftStore.getState();
+  const held = drafts.getComposerDraft(target);
+  let room =
+    PROVIDER_SEND_TURN_MAX_ATTACHMENTS -
+    composerAttachmentCount(held?.images ?? [], held?.files ?? []);
+  const returned = images.filter((image) => {
+    room -= composerAttachmentCount([image], []);
+    return room >= 0;
+  });
+  for (const image of returned.toReversed()) {
+    const prompt = drafts.getComposerDraft(target)?.prompt ?? "";
+    const previewUrl = image.previewUrl.startsWith("blob:")
+      ? URL.createObjectURL(image.file)
+      : image.previewUrl;
+    drafts.insertImage(
+      target,
+      `${INLINE_PICTURE_PLACEHOLDER}${prompt}`,
+      { ...image, previewUrl },
+      0,
+    );
+  }
+  return returned;
+}
 
 export function beginBackgroundDraftSubmissionByRef(threadRef: ScopedThreadRef): void {
   const threadKey = scopedThreadKey(threadRef);

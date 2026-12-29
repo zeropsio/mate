@@ -78,7 +78,7 @@ export type PromptStashEntry = typeof StashEntrySchema.Type;
  * `heldIds` and has room for `room` more: the pictures, in the order they
  * sat, and its text with the place of every picture that does not come back
  * taken out, whether it was dropped when the prompt was stashed, is past the
- * room (named in `unrestoredNames`), is held already, or cannot be read back.
+ * room (`unrestored`), is held already, or cannot be read back.
  */
 export function restoreStashedPictures<I extends { readonly id: string }>(
   entry: PromptStashEntry,
@@ -87,7 +87,7 @@ export function restoreStashedPictures<I extends { readonly id: string }>(
     readonly room: number;
     readonly hydrate: (attachments: PersistedComposerImageAttachment[]) => I[];
   },
-): { prompt: string; images: I[]; unrestoredNames: string[] } {
+): { prompt: string; images: I[]; unrestored: PersistedComposerImageAttachment[] } {
   const ordered = restorePicturePlaces(
     entry.prompt,
     entry.pictureIds,
@@ -101,9 +101,22 @@ export function restoreStashedPictures<I extends { readonly id: string }>(
         ? reconcileInlinePicturePlaceholders(entry.prompt, images.length)
         : restorePicturePlaces(entry.prompt, entry.pictureIds, images).prompt,
     images,
-    unrestoredNames: ordered.slice(room).map((attachment) => attachment.name),
+    unrestored: ordered.slice(room),
   };
 }
+
+/** What stays of an entry whose words are back in a composer and these pictures are not. */
+const leftover = (
+  entry: PromptStashEntry,
+  attachments: ReadonlyArray<PersistedComposerImageAttachment>,
+): PromptStashEntry => ({
+  id: entry.id,
+  createdAt: entry.createdAt,
+  prompt: reconcileInlinePicturePlaceholders("", attachments.length),
+  attachments,
+  droppedImageNames: [],
+  pictureIds: attachments.map(({ id }) => id),
+});
 
 const RawStashEntries = Schema.Array(Schema.Unknown);
 const RawStashEntry: Schema.Codec<PromptStashEntry, unknown> = StashEntrySchema;
@@ -283,6 +296,26 @@ interface PromptStashStoreState {
    */
   takeEntry: (entryId: string) => { entry: PromptStashEntry | null; durable: boolean };
   /**
+   * Brings an entry back into a composer with room for `room` more pictures: what fits leaves the
+   * stash, and the pictures that do not stay in it as an entry in the same place. Null, and the
+   * stash unchanged, for an entry that is gone or still saves its pictures here.
+   */
+  restoreEntry: <I extends { readonly id: string }>(
+    entryId: string,
+    composer: {
+      readonly heldIds: ReadonlySet<string>;
+      readonly room: number;
+      readonly hydrate: (attachments: PersistedComposerImageAttachment[]) => I[];
+    },
+  ) => {
+    readonly entry: PromptStashEntry;
+    readonly prompt: string;
+    readonly images: I[];
+    /** The names of the pictures that stay in the stash. */
+    readonly stayed: string[];
+    readonly durable: boolean;
+  } | null;
+  /**
    * Attaches the encoded images to an entry written earlier by `stashEntry`,
    * clearing its pending count. Returns attached=false when the entry is gone
    * (restored or deleted while encoding was still running) so the caller can
@@ -326,6 +359,21 @@ export const usePromptStashStore = create<PromptStashStoreState>()((set, get) =>
     const { durable } = persistEntries(nextEntries);
     set(() => ({ entries: offeredEntries(nextEntries) }));
     return { entry, durable };
+  },
+  restoreEntry: (entryId, composer) => {
+    const entries = currentEntries(get().entries);
+    const index = entries.findIndex((slot) => slot.entry?.id === entryId);
+    const entry = entries[index]?.entry;
+    if (!entry || entry.pendingImageCount) return null;
+    const { prompt, images, unrestored } = restoreStashedPictures(entry, composer);
+    entries.splice(
+      index,
+      1,
+      ...(unrestored.length === 0 ? [] : [newSlot(leftover(entry, unrestored))]),
+    );
+    const { durable } = persistEntries(entries);
+    set(() => ({ entries: offeredEntries(entries) }));
+    return { entry, prompt, images, stayed: unrestored.map(({ name }) => name), durable };
   },
   finalizeEntryImages: (entryId, images) => {
     const entries = currentEntries(get().entries);

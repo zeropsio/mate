@@ -1,4 +1,4 @@
-import { oneOrMany } from "@t3tools/shared/listWords";
+import { listSome, oneOrMany } from "@t3tools/shared/listWords";
 import type { Dispatch, RefObject, SetStateAction } from "react";
 import { useCallback, useEffect } from "react";
 
@@ -11,19 +11,19 @@ import {
   type PersistedComposerImageAttachment,
   hydrateImagesFromPersisted,
   persistedPicture,
+  useComposerDraftStore,
 } from "../../composerDraftStore";
 import type { DraftId } from "../../composerDraftId";
 import { releaseAttachmentUpload } from "../../lib/attachmentUploadQueue";
-import { stripInlineFilePlaceholders } from "../../lib/composerFiles";
+import { composerAttachmentCount, stripInlineFilePlaceholders } from "../../lib/composerFiles";
 import { compressImageForStash } from "../../lib/imageCompression";
 import { INLINE_TERMINAL_CONTEXT_PLACEHOLDER } from "../../lib/terminalContext";
 import {
   MAX_STASH_ENTRIES,
-  partitionStashAttachments,
-  restoreStashedPictures,
   usePromptStashStore,
   type PromptStashEntry,
 } from "../../promptStashStore";
+import { settleStashedImages } from "./stashedImages";
 import type { ComposerPromptEditorHandle } from "../ComposerPromptEditor";
 import { randomUUID } from "~/lib/utils";
 import { noticeDoor } from "~/lib/notices";
@@ -67,7 +67,7 @@ export function useComposerStash({
 }) {
   const stashEntryToQueue = usePromptStashStore((state) => state.stashEntry);
   const takeStashEntry = usePromptStashStore((state) => state.takeEntry);
-  const finalizeStashEntryImages = usePromptStashStore((state) => state.finalizeEntryImages);
+  const restoreStashedEntry = usePromptStashStore((state) => state.restoreEntry);
 
   useEffect(() => {
     return () => {
@@ -92,10 +92,22 @@ export function useComposerStash({
 
   const restoreStashEntry = useCallback(
     (entry: PromptStashEntry) => {
-      // Remove first so a double activation (click + Enter) can't restore twice.
-      const { entry: taken, durable } = takeStashEntry(entry.id);
-      if (!taken) return;
-      if (!durable) {
+      // One step in the store: a double activation (click + Enter) can't restore twice, and what
+      // the composer has no room for stays in the stash.
+      const { images: heldImages, files: heldFiles } = useComposerDraftStore
+        .getState()
+        .getComposerDraft(composerDraftTarget) ?? {
+        images: [],
+        files: [],
+      };
+      const back = restoreStashedEntry(entry.id, {
+        heldIds: new Set(heldImages.map((image) => image.id)),
+        room: PROVIDER_SEND_TURN_MAX_ATTACHMENTS - composerAttachmentCount(heldImages, heldFiles),
+        hydrate: hydrateImagesFromPersisted,
+      });
+      // Gone, or its pictures are still being saved, as its row says.
+      if (back === null) return;
+      if (!back.durable) {
         noticeDoor.add({
           type: "warning",
           title: "Restored prompt may reappear in the stash",
@@ -105,20 +117,7 @@ export function useComposerStash({
         });
       }
       setIsStashMenuOpen(false);
-
-      // Each picture that comes back takes its own place in the text; the
-      // place of one that does not leaves it. Anything past the attachment
-      // limit cannot be restored: the entry is already out of the queue, so
-      // the overflow is reported by name instead of discarded silently.
-      const {
-        prompt: entryPrompt,
-        images: restoredImages,
-        unrestoredNames: unrestoredImageNames,
-      } = restoreStashedPictures(entry, {
-        heldIds: new Set(composerImagesRef.current.map((image) => image.id)),
-        room: PROVIDER_SEND_TURN_MAX_ATTACHMENTS - composerImagesRef.current.length,
-        hydrate: hydrateImagesFromPersisted,
-      });
+      const { prompt: entryPrompt, images: restoredImages, stayed } = back;
 
       // The draft's own words: while a question is answered, `promptRef` holds the answer.
       const currentPrompt = draftWords();
@@ -145,9 +144,16 @@ export function useComposerStash({
       // prompt across threads and providers, so whatever the composer has
       // selected right now stays selected.
 
+      if (stayed.length > 0) {
+        noticeDoor.add({
+          type: "warning",
+          title: "Some images stayed in the stash",
+          description: `The composer holds at most ${PROVIDER_SEND_TURN_MAX_ATTACHMENTS} attachments, so ${listSome(stayed)} ${oneOrMany(stayed.length, "is", "are")} still stashed.`,
+        });
+      }
+
       // Each cause gets its own sentence so "too large" is never blamed for a
-      // file that actually failed to decode, or for one the composer simply
-      // had no room to take back.
+      // file that actually failed to decode.
       const missingImageReasons: string[] = [];
       if (entry.droppedImageNames.length > 0) {
         missingImageReasons.push(
@@ -157,11 +163,6 @@ export function useComposerStash({
       if (entry.unreadableImageNames && entry.unreadableImageNames.length > 0) {
         missingImageReasons.push(
           `${entry.unreadableImageNames.join(", ")} could not be read when this prompt was saved.`,
-        );
-      }
-      if (unrestoredImageNames.length > 0) {
-        missingImageReasons.push(
-          `${unrestoredImageNames.join(", ")} could not be restored: the composer is at its ${PROVIDER_SEND_TURN_MAX_ATTACHMENTS}-image limit.`,
         );
       }
       if (missingImageReasons.length > 0) {
@@ -184,12 +185,11 @@ export function useComposerStash({
       setComposerCursor,
       addComposerDraftImages,
       composerDraftTarget,
-      composerImagesRef,
       draftWords,
       promptRef,
       setComposerDraftPrompt,
       setComposerTrigger,
-      takeStashEntry,
+      restoreStashedEntry,
     ],
   );
 
@@ -304,18 +304,9 @@ export function useComposerStash({
       // origin ~5MB. Only the stashed copy shrinks; the live attachment (and
       // anything sent without stashing) keeps the original file.
       const candidateAttachments: PersistedComposerImageAttachment[] = [];
-      const oversizedImageNames: string[] = [];
-      const unreadableImageNames: string[] = [];
       for (const image of images) {
         const result = await compressImageForStash(image.file);
-        if (!result.ok) {
-          // "too large" and "could not be read" are distinct outcomes; the
-          // menu and restore toast report them separately.
-          (result.reason === "too-large" ? oversizedImageNames : unreadableImageNames).push(
-            image.name,
-          );
-          continue;
-        }
+        if (!result.ok) continue;
         candidateAttachments.push({
           id: image.id,
           name: image.name,
@@ -326,37 +317,29 @@ export function useComposerStash({
           ...(image.picture ? { picture: persistedPicture(image.picture) } : {}),
         });
       }
-      const { kept, droppedNames } = partitionStashAttachments(candidateAttachments);
-
-      const { attached, durable: imagesDurable } = finalizeStashEntryImages(entryId, {
-        attachments: kept,
-        droppedImageNames: [...oversizedImageNames, ...droppedNames],
-        unreadableImageNames,
+      const { attached, returned } = settleStashedImages({
+        entryId,
+        target: stashTarget,
+        images,
+        candidates: candidateAttachments,
+        durable,
       });
-      if (attached) {
-        // The second phase can be rejected on its own: the text-only entry
-        // fit, but adding image payloads pushed past the quota. Disk would
-        // then still hold the phase-one entry with pendingImageCount set,
-        // which reads as an orphan after reload — so say so now. Gated on the
-        // entry write having been durable: on the in-memory fallback nothing
-        // is ever durable, and the session-only warning already covered it.
-        if (!imagesDurable && durable && images.length > 0) {
-          noticeDoor.add({
-            type: "warning",
-            title: "Stashed images were not saved",
-            description:
-              "The prompt was stashed, but browser storage rejected its images. They will be missing if you reload.",
-            data: { hideCopyButton: true },
-          });
-        }
-      } else if (kept.length > 0) {
-        // The entry was restored or deleted before its images finished
-        // encoding, so they have nowhere to land. Say so rather than letting
-        // them evaporate.
+      if (returned.length > 0) {
+        noticeDoor.add({
+          type: "warning",
+          title: "Some images stayed in the composer",
+          description: `${listSome(returned.map(({ name }) => name))} could not be saved in the stash.`,
+          data: { hideCopyButton: true },
+        });
+      }
+      if (!attached && candidateAttachments.length > 0) {
+        // The entry was restored in another tab or deleted before its images finished encoding,
+        // so they have nowhere to land. Say so rather than letting them evaporate.
+        const count = candidateAttachments.length;
         noticeDoor.add({
           type: "warning",
           title: "Stashed images did not attach",
-          description: `That prompt was restored or deleted before ${kept.length} image${oneOrMany(kept.length, "", "s")} finished saving. Re-attach ${oneOrMany(kept.length, "it", "them")} if you still need ${oneOrMany(kept.length, "it", "them")}.`,
+          description: `That prompt was restored or deleted before ${count} image${oneOrMany(count, "", "s")} finished saving. Re-attach ${oneOrMany(count, "it", "them")} if you still need ${oneOrMany(count, "it", "them")}.`,
           data: { hideCopyButton: true },
         });
       }
@@ -370,7 +353,6 @@ export function useComposerStash({
     setComposerTrigger,
     composerDraftTarget,
     composerImagesRef,
-    finalizeStashEntryImages,
     promptRef,
     pulseStashBadge,
     stashEntryToQueue,

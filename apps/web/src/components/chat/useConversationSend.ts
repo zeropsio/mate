@@ -46,7 +46,6 @@ import {
 import {
   beginBackgroundDraftSubmissionByRef,
   clearBackgroundDraftSubmissionByRef,
-  composerDraftHasUserContent,
   finalizePromotedDraftThreadByRef,
   markPromotedDraftThreadByRef,
   persistableImageAttachments,
@@ -82,6 +81,7 @@ import {
   useQueuedMessageStore,
   type QueuedComposerMessage,
 } from "../../queuedMessageStore";
+import { settleFailedSend } from "./savedSendRecovery";
 import { threadEnvironment } from "../../state/threads";
 import {
   DEFAULT_INTERACTION_MODE,
@@ -276,6 +276,16 @@ export function useConversationSend(input: ConversationSendInput) {
     renameComposerSend,
     settleComposerSend,
   } = useComposerDraftStore.getState();
+  const draftNow = () => useComposerDraftStore.getState().getComposerDraft(composerDraftTarget);
+  /** Puts words the store already holds into the open editor, the caret at their end. */
+  const showPrompt = (prompt: string, detectTrigger: boolean) => {
+    promptRef.current = prompt;
+    composerRef.current?.resetCursorState({
+      cursor: collapseExpandedComposerCursor(prompt, prompt.length),
+      prompt,
+      detectTrigger,
+    });
+  };
   // The command holds its Mate until it answers, even when the person opens another conversation.
   const startThreadTurn = useMateCommand(threadEnvironment.startTurn, { reportFailure: false });
   const sendCrewCommand = useMateCommand(crewCommands.command, { reportFailure: false });
@@ -381,7 +391,7 @@ export function useConversationSend(input: ConversationSendInput) {
     // overflow goes back into the queue so nothing is lost, its places out of
     // the text; the user can send the first batch and the rest follows as a
     // queued message.
-    const draft = useComposerDraftStore.getState().getComposerDraft(composerDraftTarget);
+    const draft = draftNow();
     const heldFiles = draft?.files ?? [];
     const isVisible = isShowingThisConversation();
     const heldImages = isVisible ? composerImagesRef.current : (draft?.images ?? []);
@@ -438,21 +448,15 @@ export function useConversationSend(input: ConversationSendInput) {
     ]);
     if (isVisible) {
       // The next send can precede the composer's effect that reads the restored draft.
-      promptRef.current = nextPrompt;
       composerImagesRef.current = [...heldImages, ...restoredImages];
       composerTerminalContextsRef.current = restoredTerminalContexts;
-      composerRef.current?.resetCursorState({
-        cursor: collapseExpandedComposerCursor(nextPrompt, nextPrompt.length),
-        prompt: nextPrompt,
-        detectTrigger: true,
-      });
+      showPrompt(nextPrompt, true);
     }
   };
 
   const clearVisibleComposerAfterSend = () => {
     if (!isShowingThisConversation()) return;
-    promptRef.current = "";
-    composerRef.current?.resetCursorState();
+    showPrompt(draftNow()?.prompt ?? "", false);
   };
 
   const sendFeedback = async (
@@ -659,6 +663,7 @@ export function useConversationSend(input: ConversationSendInput) {
     const accountStillOpen = captureAccountLifetime();
     const releaseSend = sendFlights.begin(routeThreadKey);
     if (releaseSend === null) return declined("Its conversation could not send yet.");
+    const atPress = draftNow();
     try {
       // Every early return above leaves a queued message in the queue for a
       // later retry. From here on a failure hands it back held.
@@ -691,10 +696,15 @@ export function useConversationSend(input: ConversationSendInput) {
         failure: QueuedSendFailure,
         message: QueuedComposerMessage | undefined = queuedMessage,
       ) => {
-        if (!message || !activeThreadKey) return;
+        // Another account's page is open by now: none of these words are its own.
+        if (!message || !activeThreadKey || !accountStillOpen()) return;
         settleQueuedSend(activeThreadKey, null);
         const store = useQueuedMessageStore.getState();
-        const outcome = queuedSendOutcome(failure, message.retries ?? 0);
+        // The crew takes a message under no id, so one it may have taken never goes again by itself.
+        const outcome = queuedSendOutcome(
+          failure,
+          route.kind === "crew" ? Number.POSITIVE_INFINITY : (message.retries ?? 0),
+        );
         if (outcome.action === "drop") {
           store.remove(activeThreadKey, message.id);
           settleSavedSend(message.savedSend, "accepted");
@@ -716,42 +726,56 @@ export function useConversationSend(input: ConversationSendInput) {
         // Whoever asked for it hears that it stays; one that goes again is told once it went.
         if (outcome.action !== "requeue") tellItStays(attemptIds, outcome.reason);
       };
-      // A live send that failed goes back into the composer, unless the user
-      // has started writing something else there in the meantime.
-      const composerLeftEmpty = () => {
-        const draft = useComposerDraftStore.getState().getComposerDraft(routeThreadRef);
-        return !draft?.prompt.length && !composerDraftHasUserContent(draft);
-      };
-      const restoreSentToComposer = (messageId?: MessageId) => {
-        const retryComposerImages = composerImagesSnapshot.map(cloneComposerImageForRetry);
-        const store = useComposerDraftStore.getState();
-        if (messageId !== undefined) {
-          store.settleComposerSend(routeThreadRef, messageId, "restore", retryComposerImages);
-        } else {
-          setComposerDraftPrompt(composerDraftTarget, promptTyped);
-          addComposerDraftImages(composerDraftTarget, retryComposerImages);
-          store.syncFiles(
-            composerDraftTarget,
-            composerFilesSnapshot.map((file) => file.id),
-            composerFilesSnapshot,
-          );
-          setComposerDraftTerminalContexts(composerDraftTarget, composerTerminalContextsSnapshot);
-          setComposerDraftReviewComments(composerDraftTarget, composerReviewCommentsSnapshot);
-        }
-        if (isShowingThisConversation()) {
-          promptRef.current = promptTyped;
-          composerImagesRef.current = retryComposerImages;
+      /** A live send that failed: its words go where `settleFailedSend` says, and show there. */
+      const takeBackLiveSend = (
+        message: Parameters<typeof settleFailedSend>[0]["message"],
+        reason: string,
+        conversation = routeThreadRef,
+      ) => {
+        const stands = settleFailedSend({ draft: routeThreadRef, conversation, message, reason });
+        if (stands === "composer" && isShowingThisConversation()) {
+          composerImagesRef.current = message.images;
           composerTerminalContextsRef.current = composerTerminalContextsSnapshot;
-          composerRef.current?.resetCursorState({
-            cursor: collapseExpandedComposerCursor(promptTyped, promptTyped.length),
-            prompt: promptTyped,
-            detectTrigger: true,
-          });
+          showPrompt(promptTyped, true);
           // The words that did not go stand selected once they are back: Enter sends them again,
           // and what the person types replaces them, never joins them.
           requestAnimationFrame(() => composerRef.current?.selectAll());
         }
+        return stands;
       };
+      const messageIdForSend = attemptIds?.messageId ?? newMessageId();
+      /** The composer's message as one of its own, to wait in the conversation. */
+      const ownMessage = () => ({
+        id: messageIdForSend,
+        savedSend: messageIdForSend,
+        prompt: promptTyped,
+        images: composerImagesSnapshot.map(cloneComposerImageForRetry),
+        files: composerFilesSnapshot,
+        terminalContexts: composerTerminalContextsSnapshot,
+        reviewComments: composerReviewCommentsSnapshot,
+        ...(attemptIds?.about === undefined ? {} : { about: attemptIds.about }),
+        submissionIntent,
+        createdAt: new Date().toISOString(),
+      });
+      /** The words leave the composer saved, so a refusal or a reload still has them. */
+      const saveAndClearComposer = (
+        savedPictures: Awaited<ReturnType<typeof storablePictures>>,
+      ) => {
+        clearComposerDraftContent(
+          composerDraftTarget,
+          savedSendOf(route.message, messageIdForSend, savedPictures),
+          atPress ?? undefined,
+        );
+        clearVisibleComposerAfterSend();
+      };
+      const storablePictures = () =>
+        !queuedMessage && composerImagesSnapshot.length > 0
+          ? persistableImageAttachments(
+              composerImagesSnapshot,
+              draftNow()?.persistedAttachments ?? [],
+              readComposerFileDataUrl,
+            )
+          : [];
       if (composerImagesSnapshot.length > 0 || composerFilesSnapshot.length > 0) {
         for (const image of composerImagesSnapshot) {
           startAttachmentUpload({ environmentId, image });
@@ -809,8 +833,9 @@ export function useConversationSend(input: ConversationSendInput) {
         }
         setThreadError(threadIdForSend, null);
         if (!queuedMessage) {
-          clearComposerDraftContent(composerDraftTarget);
-          clearVisibleComposerAfterSend();
+          const savedPictures = await storablePictures();
+          if (!accountStillOpen()) return declined(SEND_INTERRUPTED);
+          saveAndClearComposer(savedPictures);
         }
         input.followSentMessage(sentBy);
         const crewResult = await sendCrewCommand({
@@ -819,6 +844,7 @@ export function useConversationSend(input: ConversationSendInput) {
         });
         if (crewResult._tag === "Success") {
           if (queuedMessage && activeThreadKey) settleQueuedSend(activeThreadKey, null);
+          settleSavedSend(queuedMessage ? queuedMessage.savedSend : messageIdForSend, "accepted");
           releaseAttachmentUploads(composerImagesSnapshot);
           releaseAttachmentUploads(composerFilesSnapshot);
         } else {
@@ -832,8 +858,12 @@ export function useConversationSend(input: ConversationSendInput) {
                 ? { kind: "interrupted" }
                 : { kind: "error", error: squashAtomCommandFailure(crewResult) },
             );
-          } else if (composerLeftEmpty()) restoreSentToComposer();
-          if (!queuedMessage && !interrupted) setThreadError(threadIdForSend, crewWhy);
+          } else if (
+            accountStillOpen() &&
+            takeBackLiveSend(ownMessage(), crewWhy) === "composer" &&
+            !interrupted
+          )
+            setThreadError(threadIdForSend, crewWhy);
           return declined(crewWhy);
         }
         if (attemptIds !== undefined) tellSendOutcome(attemptIds.messageId, { kind: "sent" });
@@ -841,20 +871,11 @@ export function useConversationSend(input: ConversationSendInput) {
       }
 
       // Finish the same per-file reads the editor started before its image effect unmounts.
-      const savedPictures =
-        !queuedMessage && composerImagesSnapshot.length > 0
-          ? await persistableImageAttachments(
-              composerImagesSnapshot,
-              useComposerDraftStore.getState().getComposerDraft(composerDraftTarget)
-                ?.persistedAttachments ?? [],
-              readComposerFileDataUrl,
-            )
-          : [];
+      const savedPictures = await storablePictures();
       const resolvedSubmissionIntent =
         submissionIntent === "background" && isLocalDraftThread ? "background" : "foreground";
       const dockStarted = input.dockDraftHero(resolvedSubmissionIntent);
       if (dockStarted !== undefined) await dockStarted;
-      const messageIdForSend = attemptIds?.messageId ?? newMessageId();
       const messageCreatedAt = new Date().toISOString();
       const savedAs = queuedMessage?.savedSend;
       if (queuedMessage && savedAs !== undefined && savedAs !== messageIdForSend) {
@@ -865,11 +886,7 @@ export function useConversationSend(input: ConversationSendInput) {
         if (!accountStillOpen()) {
           return declined(SEND_INTERRUPTED);
         }
-        clearComposerDraftContent(
-          composerDraftTarget,
-          savedSendOf(route.message, messageIdForSend, savedPictures),
-        );
-        clearVisibleComposerAfterSend();
+        saveAndClearComposer(savedPictures);
       }
 
       beginLocalDispatch({ submissionIntent: resolvedSubmissionIntent });
@@ -979,66 +996,67 @@ export function useConversationSend(input: ConversationSendInput) {
           activeThreadKey !== null &&
           accountStillOpen() &&
           queuedSendOutcome(queuedFailure, 0).action === "requeue";
-        const restoreLiveSend =
-          !queuedMessage && !goesAgain && accountStillOpen() && composerLeftEmpty();
-        if (queuedMessage || goesAgain || restoreLiveSend) {
-          setOptimisticUserMessages((existing) => {
-            const removed = existing.filter((message) => message.id === messageIdForSend);
-            for (const message of removed) {
-              revokeUserMessagePreviewUrls(message);
-            }
-            const next = existing.filter((message) => message.id !== messageIdForSend);
-            return next.length === existing.length ? existing : next;
-          });
-        }
+        // The message stands in the composer or in the queue from here, never also as one sent.
+        setOptimisticUserMessages((existing) => {
+          const removed = existing.filter((message) => message.id === messageIdForSend);
+          for (const message of removed) {
+            revokeUserMessagePreviewUrls(message);
+          }
+          return removed.length === 0
+            ? existing
+            : existing.filter((message) => message.id !== messageIdForSend);
+        });
         // The optimistic row's preview URLs were just revoked, so the images
         // need fresh ones before the row can show them again.
-        const freshImages = () =>
-          (queuedMessage?.images ?? composerImagesSnapshot).map(cloneComposerImageForRetry);
         if (queuedMessage) {
-          abortQueuedReplay(queuedFailure, { ...queuedMessage, images: freshImages() });
-        } else if (goesAgain) {
-          const { notes, vaultChanges } = turnContextFor(outgoingMessageText);
           abortQueuedReplay(queuedFailure, {
-            id: messageIdForSend,
-            savedSend: messageIdForSend,
-            prompt: promptTyped,
-            images: freshImages(),
-            files: composerFilesSnapshot,
-            terminalContexts: composerTerminalContextsSnapshot,
-            reviewComments: composerReviewCommentsSnapshot,
+            ...queuedMessage,
+            images: queuedMessage.images.map(cloneComposerImageForRetry),
+          });
+        } else if (accountStillOpen()) {
+          const { notes, vaultChanges } = turnContextFor(outgoingMessageText);
+          const message: Parameters<typeof settleFailedSend>[0]["message"] = {
+            ...ownMessage(),
             agentNotes: notes,
             vaultChanges,
             ...(attemptIds?.fromCall === true ? { fromCall: true as const } : {}),
             submissionIntent: resolvedSubmissionIntent,
             createdAt: messageCreatedAt,
-          });
-        } else if (restoreLiveSend) {
-          restoreSentToComposer(messageIdForSend);
-        } else if (accountStillOpen()) {
-          settleComposerSend(routeThreadRef, messageIdForSend, "failed");
-        }
-        // A queued send's reason is its bubble's to say (`abortQueuedReplay`).
-        if (!queuedMessage && !goesAgain && !interrupted) {
-          if (isLocalDraftThread && draftId && wasBootstrapThreadDeleted(failureError)) {
-            const failedDraftSession = getDraftSession(draftId);
-            if (failedDraftSession?.threadId === threadIdForSend) {
+          };
+          if (goesAgain) {
+            abortQueuedReplay(queuedFailure, message);
+          } else {
+            const failedDraftSession =
+              !interrupted &&
+              isLocalDraftThread &&
+              draftId &&
+              wasBootstrapThreadDeleted(failureError)
+                ? getDraftSession(draftId)
+                : null;
+            // The conversation this first message opened is gone: its draft goes on under a new one,
+            // and the message with it.
+            const nextThreadId =
+              failedDraftSession?.threadId === threadIdForSend ? newThreadId() : threadIdForSend;
+            const stands = takeBackLiveSend(message, failureWhy, {
+              ...routeThreadRef,
+              threadId: nextThreadId,
+            });
+            if (draftId && failedDraftSession && nextThreadId !== threadIdForSend) {
               setLogicalProjectDraftThreadId(
                 failedDraftSession.logicalProjectKey,
                 scopeProjectRef(failedDraftSession.environmentId, failedDraftSession.projectId),
                 draftId,
-                {
-                  threadId: newThreadId(),
-                  createdAt: new Date().toISOString(),
-                },
+                { threadId: nextThreadId, createdAt: new Date().toISOString() },
               );
             }
+            // A waiting message's bubble says why it waits; signing the agent in is asked for above
+            // the composer wherever the words stand.
+            const agentAdmission = isDispatchCommandError(failureError)
+              ? failureError.agentAdmission
+              : undefined;
+            if (!interrupted && (stands === "composer" || agentAdmission !== undefined))
+              setThreadError(threadIdForSend, failureWhy, agentAdmission);
           }
-          setThreadError(
-            threadIdForSend,
-            failureWhy,
-            isDispatchCommandError(failureError) ? failureError.agentAdmission : undefined,
-          );
         }
         input.undockDraftHero();
         resetLocalDispatch();

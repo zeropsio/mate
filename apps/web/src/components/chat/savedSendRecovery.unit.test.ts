@@ -5,7 +5,7 @@ import { expect, it } from "vite-plus/test";
 import { useComposerDraftStore } from "../../composerDraftStore";
 import { sentIn } from "../../composerWordsBack";
 import { queuedSendAttemptIds, useQueuedMessageStore } from "../../queuedMessageStore";
-import { letGoOfSent, settleRecoveredSends } from "./savedSendRecovery";
+import { letGoOfSent, settleFailedSend, settleRecoveredSends } from "./savedSendRecovery";
 
 const words = (prompt: string) => ({
   prompt,
@@ -17,22 +17,28 @@ const words = (prompt: string) => ({
   reviewComments: [],
 });
 
-/** A conversation whose reload found these messages saved, beside what its composer holds. */
-function reloaded(name: string, draft: string, saved: ReadonlyArray<string>) {
+/** One conversation of the stores, read as its page reads it. */
+function conversation(name: string) {
   const thread = scopeThreadRef(EnvironmentId.make("env-ada"), ThreadId.make(name));
-  const drafts = useComposerDraftStore.getState();
-  if (draft.length > 0) drafts.setPrompt(thread, draft);
-  for (const text of saved)
-    drafts.saveComposerSend(thread, { messageId: MessageId.make(text), content: words(text) });
   const now = () => useComposerDraftStore.getState().getComposerDraft(thread);
   return {
     thread,
-    sends: now()?.pendingSends ?? [],
     composer: () => now()?.prompt ?? "",
     saved: () => (now()?.pendingSends ?? []).map(({ messageId }) => messageId),
     waiting: () =>
       useQueuedMessageStore.getState().queuesByThreadKey[scopedThreadKey(thread)] ?? [],
   };
+}
+
+/** A conversation whose reload found these messages saved, beside what its composer holds. */
+function reloaded(name: string, draft: string, saved: ReadonlyArray<string>) {
+  const page = conversation(name);
+  const drafts = useComposerDraftStore.getState();
+  if (draft.length > 0) drafts.setPrompt(page.thread, draft);
+  for (const text of saved)
+    drafts.saveComposerSend(page.thread, { messageId: MessageId.make(text), content: words(text) });
+  const sends = useComposerDraftStore.getState().getComposerDraft(page.thread)?.pendingSends ?? [];
+  return { ...page, sends };
 }
 
 // witness: apps/web/src/components/chat/savedSendRecovery.ts | if (end !== "taken") continue; → if (end !== "taken" || threadRef.threadId.length > 0) continue;
@@ -128,4 +134,97 @@ it("CS-RELOAD-TWOTABS: A message two tabs hold goes under one id from either, an
   letGoOfSent(page.thread, page.waiting(), [{ id }]);
   expect(page.waiting().map(({ prompt }) => prompt)).toEqual(["beside"]);
   expect(page.saved()).toEqual(["beside"]);
+});
+
+// witness: apps/web/src/components/chat/savedSendRecovery.ts | useQueuedMessageStore.getState().holdAtFront(scopedThreadKey(conversation), message, reason); → void [conversation, reason];
+it("CS-FAILED-TABLE: Where the words of a message that did not go stand, by what its composer holds, and after a reload; breaks: a refused message whose person had begun the next one was gone, or stood as sent with no way to send it again", () => {
+  const rows = (["", "Newer words"] as const).flatMap((typedSince) =>
+    (["Ada's model is not signed in.", "It was interrupted before it went out."] as const).map(
+      (reason) => {
+        const page = conversation(`failed-${typedSince}-${reason}`);
+        const drafts = useComposerDraftStore.getState();
+        drafts.setPrompt(page.thread, "Fix the worker");
+        const messageId = MessageId.make("sent-1");
+        drafts.clearComposerContent(page.thread, { messageId, content: words("Fix the worker") });
+        if (typedSince.length > 0) drafts.setPrompt(page.thread, typedSince);
+        settleFailedSend({
+          draft: page.thread,
+          conversation: page.thread,
+          message: {
+            id: messageId,
+            savedSend: messageId,
+            prompt: "Fix the worker",
+            images: [],
+            terminalContexts: [],
+            reviewComments: [],
+            submissionIntent: "foreground",
+            createdAt: "2026-12-29T10:00:00.000Z",
+          },
+          reason,
+        });
+        return {
+          typedSince,
+          reason,
+          composer: page.composer(),
+          waiting: page
+            .waiting()
+            .map(({ prompt, heldReason, holdUntilUserAction }) =>
+              holdUntilUserAction === true ? `${prompt} | ${heldReason}` : prompt,
+            ),
+          savedForReload: page.saved(),
+        };
+      },
+    ),
+  );
+  expect(rows).toEqual([
+    {
+      typedSince: "",
+      reason: "Ada's model is not signed in.",
+      composer: "Fix the worker",
+      waiting: [],
+      savedForReload: [],
+    },
+    {
+      typedSince: "",
+      reason: "It was interrupted before it went out.",
+      composer: "Fix the worker",
+      waiting: [],
+      savedForReload: [],
+    },
+    {
+      typedSince: "Newer words",
+      reason: "Ada's model is not signed in.",
+      composer: "Newer words",
+      waiting: ["Fix the worker | Ada's model is not signed in."],
+      savedForReload: ["sent-1"],
+    },
+    {
+      typedSince: "Newer words",
+      reason: "It was interrupted before it went out.",
+      composer: "Newer words",
+      waiting: ["Fix the worker | It was interrupted before it went out."],
+      savedForReload: ["sent-1"],
+    },
+  ]);
+});
+
+// witness: apps/web/src/composerDraftStore.ts | : contentAddedSince(sent, current)), → : EMPTY_CONTENT),
+it("CS-TYPED-WHILE-UPLOADING: What a person adds to the composer while a message's attachments still upload stays there as the message goes; breaks: the words typed during the upload were cleared with the message sent", () => {
+  const sent = "Fix the worker";
+  const after = ["Fix the worker", "Fix the worker\n\nAnd the footer", "Fix the footer"].map(
+    (now, index) => {
+      const page = conversation(`typed-${index}`);
+      const drafts = useComposerDraftStore.getState();
+      drafts.setPrompt(page.thread, sent);
+      const atSend = drafts.getComposerDraft(page.thread) ?? undefined;
+      drafts.setPrompt(page.thread, now);
+      drafts.clearComposerContent(
+        page.thread,
+        { messageId: MessageId.make("sent-1"), content: words(sent) },
+        atSend,
+      );
+      return page.composer();
+    },
+  );
+  expect(after).toEqual(["", "And the footer", "Fix the footer"]);
 });

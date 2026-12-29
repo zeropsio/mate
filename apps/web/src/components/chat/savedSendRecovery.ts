@@ -18,6 +18,7 @@ import {
   composerDraftHasUserContent,
   useComposerDraftStore,
   type ComposerThreadDraftState,
+  type ComposerThreadTarget,
 } from "../../composerDraftStore";
 import { sentIn } from "../../composerWordsBack";
 import {
@@ -84,6 +85,28 @@ export function settleRecoveredSends(
       undefined,
     );
   }
+}
+
+/**
+ * A message its person just sent that did not go. Its words go back into the composer it left;
+ * where the person has written something else there since, it waits as a message of its own at the
+ * head of the queue of `conversation`, saying why, for them to send again or edit.
+ */
+export function settleFailedSend(input: {
+  readonly draft: ComposerThreadTarget;
+  readonly conversation: ScopedThreadRef;
+  readonly message: QueuedComposerMessage & { readonly savedSend: SavedSend["messageId"] };
+  readonly reason: string;
+}): "composer" | "queue" {
+  const { draft, conversation, message, reason } = input;
+  const drafts = useComposerDraftStore.getState();
+  if (!composerDraftHasUserContent(drafts.getComposerDraft(draft))) {
+    drafts.settleComposerSend(draft, message.savedSend, "restore", message.images);
+    return "composer";
+  }
+  drafts.settleComposerSend(draft, message.savedSend, "failed");
+  useQueuedMessageStore.getState().holdAtFront(scopedThreadKey(conversation), message, reason);
+  return "queue";
 }
 
 /**

@@ -1,5 +1,8 @@
+import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { EnvironmentId, PROVIDER_SEND_TURN_MAX_ATTACHMENTS, ThreadId } from "@t3tools/contracts";
 import { afterEach, beforeEach, expect, it } from "vite-plus/test";
 
+import { reconcileInlinePicturePlaceholders } from "./lib/composerPictures";
 import type { PromptStashEntry } from "./promptStashStore";
 import {
   accountStorageKeyOf,
@@ -24,6 +27,7 @@ const savedEntries = [first, unreadable, last];
 const originalWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
 
 let storage: Map<string, string>;
+let refuses: (key: string, value: string) => boolean = () => false;
 let store: typeof import("./promptStashStore").usePromptStashStore;
 
 function storedEntries(): unknown {
@@ -38,7 +42,10 @@ beforeEach(async () => {
     },
     key: (index: number) => [...storage.keys()][index] ?? null,
     getItem: (key: string) => storage.get(key) ?? null,
-    setItem: (key: string, value: string) => storage.set(key, value),
+    setItem: (key: string, value: string) => {
+      if (refuses(key, value)) throw new Error("The quota has been exceeded.");
+      storage.set(key, value);
+    },
     removeItem: (key: string) => storage.delete(key),
   };
   Object.defineProperty(globalThis, "window", { configurable: true, value: { localStorage } });
@@ -108,4 +115,161 @@ it("RP-STASHLATE: A saved prompt stash is offered when its store loads after the
     "Review the changes",
     "Check the release",
   ]);
+});
+
+// witness: apps/web/src/promptStashStore.ts | ...(unrestored.length === 0 ? [] : [newSlot(leftover(entry, unrestored))]) → ...[]
+it("RP-FULL-TABLE: What a restored stash gives the composer and what it leaves in the stash, by the room there is; breaks: the pictures past the composer's limit left the stash and were gone", () => {
+  const place = reconcileInlinePicturePlaceholders("", 1);
+  const picture = (id: string) => ({
+    id,
+    name: `${id}.png`,
+    mimeType: "image/png",
+    sizeBytes: 1,
+    dataUrl: "data:image/png;base64,AA==",
+  });
+  const shots: PromptStashEntry = {
+    ...prompt("shots", `Compare ${place} with ${place}`),
+    attachments: [picture("before"), picture("after")],
+    pictureIds: ["before", "after"],
+  };
+  const onlyShots: PromptStashEntry = { ...shots, prompt: `${place}${place}` };
+  const saving: PromptStashEntry = { ...prompt("shots", "Saving"), pendingImageCount: 2 };
+  const table = [
+    { entry: shots, room: 2 },
+    { entry: shots, room: 1 },
+    { entry: shots, room: 0 },
+    { entry: onlyShots, room: 1 },
+    { entry: onlyShots, room: 0 },
+    { entry: saving, room: 8 },
+  ].map(({ entry, room }) => {
+    // The pictures are still being saved by this tab, so its own copy says so.
+    store.setState({ entries: [entry] });
+    storage.set(
+      stashKey,
+      JSON.stringify({ version: 2, state: { entries: [first, entry, unreadable] } }),
+    );
+    const back = store.getState().restoreEntry("shots", {
+      heldIds: new Set(["held"]),
+      room,
+      hydrate: (attachments) => attachments,
+    });
+    const words = (text: string) => text.replaceAll(place, "[]");
+    const stash = (storedEntries() as PromptStashEntry[]).map(
+      ({ prompt: text, attachments }) =>
+        `${words(text)}|${attachments.map(({ id }) => id).join("+")}`,
+    );
+    return {
+      composer: back && `${words(back.prompt)}|${back.images.map(({ id }) => id).join("+")}`,
+      stays: back?.stayed ?? null,
+      stash,
+    };
+  });
+  const around = (entry?: string) => [
+    "Review the changes|",
+    ...(entry ? [entry] : []),
+    "Keep this prompt|",
+  ];
+  expect(table).toEqual([
+    { composer: "Compare [] with []|before+after", stays: [], stash: around() },
+    { composer: "Compare [] with |before", stays: ["after.png"], stash: around("[]|after") },
+    {
+      composer: "Compare  with |",
+      stays: ["before.png", "after.png"],
+      stash: around("[][]|before+after"),
+    },
+    { composer: "[]|before", stays: ["after.png"], stash: around("[]|after") },
+    { composer: "|", stays: ["before.png", "after.png"], stash: around("[][]|before+after") },
+    { composer: null, stays: null, stash: around("Saving|") },
+  ]);
+});
+
+// witness: apps/web/src/components/chat/stashedImages.ts | const returned = returnImagesToDraft(target, unstored); → const returned: typeof unstored = [];
+it("RP-SAVED-TABLE: Where a stashed prompt's pictures are once they are saved, by what the stash could keep; breaks: a picture too large for the stash, or refused by a full browser storage, is gone from the composer and the stash", async () => {
+  const { settleStashedImages } = await import("./components/chat/stashedImages");
+  const { useComposerDraftStore } = await import("./composerDraftStore");
+  const place = reconcileInlinePicturePlaceholders("", 1);
+  const picture = (id: string) => ({
+    type: "image" as const,
+    id,
+    name: `${id}.png`,
+    mimeType: "image/png",
+    sizeBytes: 1,
+    previewUrl: "data:image/png;base64,AA==",
+    file: new File(["1"], `${id}.png`, { type: "image/png" }),
+  });
+  const copyOf = ({ id, name, mimeType, sizeBytes, previewUrl }: ReturnType<typeof picture>) => ({
+    id,
+    name,
+    mimeType,
+    sizeBytes,
+    dataUrl: previewUrl,
+  });
+  const small = picture("small");
+  const large = picture("large");
+  const others = Array.from({ length: PROVIDER_SEND_TURN_MAX_ATTACHMENTS }, (_, index) =>
+    picture(`later-${index}`),
+  );
+  const cases = {
+    "both kept": { words: "Compare", copies: [small, large], composer: [] },
+    "one too large": { words: "Compare", copies: [small], composer: [] },
+    "one too large, the composer full again": {
+      words: "Compare",
+      copies: [small],
+      composer: others,
+    },
+    "only pictures, none kept": { words: "", copies: [], composer: [] },
+    "storage full": { words: "Compare", copies: [small, large], composer: [], full: true },
+    "deleted while saving": { words: "Compare", copies: [small], composer: [], deleted: true },
+  };
+  const table: Record<string, unknown> = {};
+  for (const [name, play] of Object.entries(cases)) {
+    const chat = scopeThreadRef(EnvironmentId.make("mate"), ThreadId.make(name));
+    storage.set(stashKey, JSON.stringify({ version: 2, state: { entries: [] } }));
+    store.setState({ entries: [] });
+    useComposerDraftStore.getState().addImages(chat, [...play.composer]);
+    const { durable } = store.getState().stashEntry({
+      ...prompt("saving", `${play.words}${place}${place}`),
+      pendingImageCount: 2,
+      pictureIds: ["small", "large"],
+    });
+    if ("deleted" in play) store.getState().takeEntry("saving");
+    if ("full" in play) {
+      refuses = (key, value) => key === stashKey && value.includes("base64");
+    }
+    const { attached } = settleStashedImages({
+      entryId: "saving",
+      target: chat,
+      images: [small, large],
+      candidates: play.copies.map(copyOf),
+      durable,
+    });
+    refuses = () => false;
+    const held = useComposerDraftStore.getState().getComposerDraft(chat)?.images ?? [];
+    table[name] = {
+      attached,
+      composer: held
+        .filter((image) => !others.some(({ id }) => id === image.id))
+        .map(({ id }) => id),
+      stash: (storedEntries() as PromptStashEntry[]).map(
+        ({ attachments, droppedImageNames, pendingImageCount }) =>
+          [
+            ...attachments.map(({ id }) => id),
+            ...droppedImageNames.map((dropped) => `dropped ${dropped}`),
+            ...(pendingImageCount ? ["saving"] : []),
+          ].join("+"),
+      ),
+    };
+  }
+  expect(table).toEqual({
+    "both kept": { attached: true, composer: [], stash: ["small+large"] },
+    "one too large": { attached: true, composer: ["large"], stash: ["small"] },
+    "one too large, the composer full again": {
+      attached: true,
+      composer: [],
+      stash: ["small+dropped large.png"],
+    },
+    "only pictures, none kept": { attached: true, composer: ["small", "large"], stash: [] },
+    "storage full": { attached: true, composer: ["small", "large"], stash: [""] },
+    "deleted while saving": { attached: false, composer: [], stash: [] },
+  });
 });

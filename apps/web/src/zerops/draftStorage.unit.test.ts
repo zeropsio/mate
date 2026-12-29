@@ -1,7 +1,8 @@
-import { EnvironmentId, ThreadId, type ScopedThreadRef } from "@t3tools/contracts";
+import { EnvironmentId, MessageId, ThreadId, type ScopedThreadRef } from "@t3tools/contracts";
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { expect, it } from "vite-plus/test";
 import { COMPOSER_DRAFT_STORAGE_KEY, useComposerDraftStore } from "../composerDraftStore";
+import { stripInlinePicturePlaceholders } from "../lib/composerPictures";
 import { accountStorageKeyOf, closeAccountLifetime, openAccountLifetime } from "./accountLifetime";
 
 const owner = "composer-draft-storage";
@@ -204,4 +205,132 @@ it("CDS-SENDINGTAB: A message another tab is sending stays stored while this tab
       expect(stored(sent)).toBe(onItsWay);
     },
   );
+});
+
+// witness: apps/web/src/composerDraftStore.ts | const pendingSends = [...saved, ...unsaved]; → const pendingSends = [...unsaved];
+it("CDS-TWOTABS-TABLE: What each of two tabs on one chat shows and leaves stored of a message on its way, by what the other tab did; breaks: typing in the second tab erases the message the first one is sending, so a reload before the Mate answers loses its words", async () => {
+  const send = (messageId: string, words: string) => ({
+    messageId,
+    precedingMessageId: null,
+    prompt: words,
+    attachments: [],
+  });
+  const raw = (words: string, sends: ReadonlyArray<unknown> = []) =>
+    JSON.stringify({
+      prompt: words,
+      attachments: [],
+      ...(sends.length > 0 ? { pendingSends: sends } : {}),
+    });
+  const theirs = send("theirs", "Fix the worker");
+  const drafts = () => useComposerDraftStore.getState();
+  const sendHere = (chat: ScopedThreadRef) => {
+    drafts().setPrompt(chat, "Ship it");
+    const content = drafts().getComposerDraft(chat);
+    if (content === null) throw new Error("The composer holds nothing");
+    drafts().clearComposerContent(chat, { messageId: MessageId.make("mine"), content }, content);
+  };
+  // Storage kept its words and refused the picture.
+  const pictureHere = (chat: ScopedThreadRef) => {
+    const file = new File(["1"], "large.png", { type: "image/png" });
+    const about = { id: "large", name: file.name, mimeType: file.type, sizeBytes: 1 };
+    drafts().addImage(chat, { type: "image", ...about, previewUrl: "data:,1", file });
+  };
+  type Tabs = (chat: ScopedThreadRef, otherTab: (raw: string | null) => void) => void;
+  const cases: Readonly<Record<string, Tabs>> = {
+    "theirs on its way, typed here": (chat, otherTab) => {
+      otherTab(raw("", [theirs]));
+      drafts().setPrompt(chat, "Then the tests");
+    },
+    "a picture not saved here, theirs on its way, typed there": (chat, otherTab) => {
+      pictureHere(chat);
+      otherTab(raw("Then the tests", [theirs]));
+    },
+    "a picture not saved here beside mine on its way, written over and typed there": (
+      chat,
+      otherTab,
+    ) => {
+      sendHere(chat);
+      pictureHere(chat);
+      otherTab(raw("Then the tests"));
+    },
+    "theirs arrived": (_chat, otherTab) => {
+      otherTab(raw("", [theirs]));
+      otherTab(null);
+    },
+    "theirs refused, its words back in the composer": (_chat, otherTab) => {
+      otherTab(raw("", [theirs]));
+      otherTab(raw("Fix the worker"));
+    },
+    "mine on its way, typed there": (chat, otherTab) => {
+      sendHere(chat);
+      otherTab(raw("Then the tests", [send("mine", "Ship it")]));
+    },
+    "mine on its way, written over by a tab that did not know it": (chat, otherTab) => {
+      sendHere(chat);
+      otherTab(raw("Then the tests"));
+    },
+    "mine and theirs on their way": (chat, otherTab) => {
+      sendHere(chat);
+      otherTab(raw("", [send("mine", "Ship it"), theirs]));
+      drafts().setPrompt(chat, "Then the tests");
+    },
+  };
+  const row = (words: string, sends: ReadonlyArray<string>) => [words, ...sends].join(" | ");
+  const table: Record<string, { here: string; stored: string }> = {};
+  for (const [name, play] of Object.entries(cases)) {
+    const chat = thread(name);
+    await withStoredDrafts(version, [], async (stored, otherTab) => {
+      play(chat, (value) => otherTab(chat, value));
+      const draft = drafts().getComposerDraft(chat);
+      const here = row(
+        [
+          stripInlinePicturePlaceholders(draft?.prompt ?? ""),
+          ...(draft?.images ?? []).map(({ name: picture }) => picture),
+        ].join(" + "),
+        (draft?.pendingSends ?? []).map(({ messageId, phase }) => `${messageId} ${phase}`),
+      );
+      await closeAccountLifetime();
+      const left = JSON.parse(stored(chat) ?? '{"prompt":""}');
+      table[name] = {
+        here,
+        stored: row(
+          stripInlinePicturePlaceholders(left.prompt),
+          (left.pendingSends ?? []).map(
+            (saved: { messageId: string; prompt: string }) => `${saved.messageId}: ${saved.prompt}`,
+          ),
+        ),
+      };
+    });
+  }
+  expect(table).toEqual({
+    "theirs on its way, typed here": {
+      here: "Then the tests | theirs elsewhere",
+      stored: "Then the tests | theirs: Fix the worker",
+    },
+    "a picture not saved here, theirs on its way, typed there": {
+      here: "Then the tests + large.png | theirs elsewhere",
+      stored: "Then the tests | theirs: Fix the worker",
+    },
+    "a picture not saved here beside mine on its way, written over and typed there": {
+      here: "Then the tests + large.png | mine sending",
+      stored: "Then the tests | mine: Ship it",
+    },
+    "theirs arrived": { here: "", stored: "" },
+    "theirs refused, its words back in the composer": {
+      here: "Fix the worker",
+      stored: "Fix the worker",
+    },
+    "mine on its way, typed there": {
+      here: "Then the tests | mine sending",
+      stored: "Then the tests | mine: Ship it",
+    },
+    "mine on its way, written over by a tab that did not know it": {
+      here: "Then the tests | mine sending",
+      stored: "Then the tests | mine: Ship it",
+    },
+    "mine and theirs on their way": {
+      here: "Then the tests | mine sending | theirs elsewhere",
+      stored: "Then the tests | mine: Ship it | theirs: Fix the worker",
+    },
+  });
 });

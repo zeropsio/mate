@@ -3524,9 +3524,17 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "takenBackIn",
       "takeWordsOut",
       "useSavedSendRecovery",
+      "settleFailedSend",
       "checksSend",
       "useChecksSend",
     ],
+    derive: [],
+  },
+  {
+    // Which pictures of a stashed prompt its stash keeps and which go back to the composer.
+    concept: "where a stashed prompt's pictures stand once saved",
+    owner: [`${WEB}/components/chat/stashedImages.ts`],
+    answer: ["settleStashedImages"],
     derive: [],
   },
 ];
