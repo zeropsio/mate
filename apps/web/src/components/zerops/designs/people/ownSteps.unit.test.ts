@@ -1321,6 +1321,69 @@ it("PPL-LOSTBYMATE: Ben draws into a box while Ana's deletion of it reaches his 
   free();
 });
 
+// witness: apps/web/src/components/zerops/designs/designSession.ts |             if (!heldSteps.has(stampKey(step))) taking.add(file); →             if (false) taking.add(file);
+it("PPL-UNDOUNHEARD: Ben recolours a box while Ana's deletion of it reaches his canvas, his recolour still on its way, and presses ⌘Z: his canvas cannot take it back, the box gone from his page, but his Mate has not said it holds his step, so the undo goes to it as one on its way, says nothing here, and stands on his stack to redo; breaks: it leaves his stack as nothing to take back while his Mate may still take it", async () => {
+  const BOXES = `<title>Home</title>\n<body class="relative">\n  <div data-name="k1" class="absolute left-6 top-6 size-40"></div>\n</body>\n`;
+  const mates = designMates({ [HOME]: BOXES }, ["juno", "mira"], {
+    later: (then) => void Promise.resolve().then(then),
+    lateMs: () => 1,
+    twice: () => false,
+  });
+  const mira = mates.get("mira")!;
+  let free = () => {};
+  const held = new Promise<void>((done) => (free = done));
+  const sent: Array<Op["op"]> = [];
+  const source = (): DesignSource => ({
+    path: "app/design/shop",
+    state: "live",
+    files: mira.files(),
+    assets: new Map(),
+    mayEdit: true,
+    hands: [],
+    order: { seat: mira.seat, clock: mira.clock() },
+    unsent: accountUnsentSteps,
+    write: async (edits) => {
+      for (const edit of edits)
+        for (const step of edit.steps ?? []) sent.push(...step.ops.map(({ op }) => op));
+      await held;
+      return mira.write(edits);
+    },
+    putAsset: () => Promise.reject(new Error("no pictures here")),
+  });
+  const ben = createDesignSession(source());
+  ben.getState().sync(source());
+  mira.listen(() => ben.getState().sync(source()));
+  const ana = canvas(mates.get("juno")!).store;
+  const box = (store: DesignSessionStore) =>
+    [...readScreen(textOf(store)).nodes.values()].find(
+      (one) => one.attributes.get("data-name") === "k1",
+    )!.id;
+  ben.getState().changeDesign({
+    screen: {
+      file: HOME,
+      edits: [{ kind: "style", nodes: [box(ben)], set: { color: "#e11d48" } }],
+    },
+  });
+  ana
+    .getState()
+    .changeDesign({ screen: { file: HOME, edits: [{ kind: "remove", nodes: [box(ana)] }] } });
+  await until(mira, (text) => !text.includes(`data-name="k1"`));
+  ben.getState().sync(source());
+  sent.length = 0;
+  ben.getState().undoChange();
+  const redo = ben.getState().redo.length;
+  const notice = ben.getState().notice?.text ?? null;
+  free();
+  // His recolour is answered first; the undo goes with the next write.
+  await answered(ben);
+  await answered(ben);
+  expect({ notice, redo, sent: sent.includes("undo") }).toEqual({
+    notice: null,
+    redo: 1,
+    sent: true,
+  });
+});
+
 // witness: apps/web/src/components/zerops/designs/designSession.ts |       if (taking.size === 0) { →       if (true) {
 it("PPL-UNDOUNSEEN: Ben draws into a box while Ana's deletion of it reaches his canvas, his drawing still on its way, and presses ⌘Z: the undo goes to his Mate, which holds his step and judges it, and stands on his stack to redo; breaks: it is refused for what his canvas cannot see, and his drawing can never be taken back", async () => {
   const BOXES = `<title>Home</title>\n<body class="relative">\n  <div data-name="k1" class="absolute left-6 top-6 size-40"></div>\n</body>\n`;
@@ -2236,7 +2299,7 @@ it("PPL-RUNUNDOACROSSMOVE: Ana holds an arrow on a box while Ben's move of the s
     /<div class="([^"]*)"/u
       .exec(textOf(store))?.[1]
       ?.split(" ")
-      .filter((t) => /^left-/u.test(t))
+      .filter((t) => t.startsWith("left-"))
       .map(pixels);
 
   press("653px");
@@ -2258,7 +2321,7 @@ it("PPL-RUNUNDOACROSSMOVE: Ana holds an arrow on a box while Ben's move of the s
           /<div class="([^"]*)"/u
             .exec(text)?.[1]
             ?.split(" ")
-            .filter((t) => /^left-/u.test(t)) ?? [];
+            .filter((t) => t.startsWith("left-")) ?? [];
         return tokens.length === 1 && pixels(tokens[0]!) === 900;
       }) && done();
     for (const mate of mates.values()) mate.listen(look);
