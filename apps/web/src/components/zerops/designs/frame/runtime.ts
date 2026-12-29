@@ -674,7 +674,24 @@ function frameRuntime(
           !same.contains(fromParent)
         ) {
           if (same === cursor) cursor = skip(cursor.nextSibling);
-          else fromParent.insertBefore(same, cursor ?? (fromParent === document.body ? own : null));
+          else if (
+            field !== null &&
+            cursor !== null &&
+            (same === field || same.contains(field)) &&
+            same.parentNode === fromParent &&
+            (cursor.compareDocumentPosition(same) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0
+          ) {
+            // The element written in never leaves the page, which would take the keys from it
+            // (a text she just made, put elsewhere in the page by her Mate's answer): what stands
+            // before it goes after it, in its order.
+            const after = same.nextSibling;
+            for (let node: Node | null = cursor; node !== null && node !== same;) {
+              const moving: Node = node;
+              node = node.nextSibling;
+              fromParent.insertBefore(moving, after);
+            }
+          } else
+            fromParent.insertBefore(same, cursor ?? (fromParent === document.body ? own : null));
           morphNode(same, next, log);
           continue;
         }

@@ -1,0 +1,65 @@
+// @vitest-environment happy-dom
+import { expect, it } from "vite-plus/test";
+
+import { frameEnvelope, type ToFrame } from "./protocol";
+import { FRAME_RUNTIME } from "./runtime";
+
+const turns = async () => {
+  for (let turn = 0; turn < 80; turn += 1) await Promise.resolve();
+};
+/** A message from the canvas, as the frame's window hears it. */
+const tell = (message: ToFrame) =>
+  window.dispatchEvent(
+    new MessageEvent("message", { data: frameEnvelope(message), source: window }),
+  );
+const morph = (body: string, version: number, editing: string): ToFrame => ({
+  kind: "morph",
+  imports: "",
+  styles: "",
+  bodyAttributes: {},
+  body,
+  viewport: "width=1440",
+  html: {},
+  animate: false,
+  marked: false,
+  version,
+  editing,
+});
+
+// witness: apps/web/src/components/zerops/designs/frame/runtime.ts |             (cursor.compareDocumentPosition(same) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0 →             false
+it("FRM-FIELDMOVED: Ana's field is open in the text she just made at the end of the page, and her Mate's answer draws the page with her text first: her field stays where she types, the very element, open and with the keys, the page in its new order; breaks: the frame moves her element and takes the keys from it, and her field closes under her hands", async () => {
+  const A = `<div data-node="n1" data-node-id="c:a">A</div><div data-node="n2" data-node-id="c:b">B</div><p data-node="n3" data-node-id="s:ana:7:0">Text</p>`;
+  const B = `<p data-node="n1" data-node-id="s:ana:7:0">Text</p><div data-node="n2" data-node-id="c:a">A</div><div data-node="n3" data-node-id="c:b">B</div>`;
+  document.body.innerHTML = A;
+  // What a browser has and happy-dom lacks: the runtime only asks whether it can draw pages, which
+  // faces are coming, which animations run and which pictures stand.
+  Object.assign(globalThis, { CanvasRenderingContext2D: class {} });
+  Object.assign(document, { getAnimations: () => [] });
+  Object.defineProperty(document, "images", { configurable: true, value: [] });
+  const faces = new Set<unknown>();
+  Object.defineProperty(document, "fonts", {
+    configurable: true,
+    value: Object.assign(new EventTarget(), {
+      [Symbol.iterator]: () => faces[Symbol.iterator](),
+      check: () => true,
+      add: (face: unknown) => faces.add(face),
+      delete: (face: unknown) => faces.delete(face),
+      ready: Promise.resolve(),
+    }),
+  });
+  new Function(FRAME_RUNTIME)();
+  await turns();
+  tell(morph(A, 1, "n3"));
+  await turns();
+  tell({ kind: "text-edit", node: "n3" });
+  await turns();
+  const field = document.querySelector('[data-node-id="s:ana:7:0"]');
+  tell(morph(B, 2, "n1"));
+  await turns();
+  expect({
+    same: document.querySelector('[data-node-id="s:ana:7:0"]') === field,
+    keys: document.activeElement === field,
+    open: field?.getAttribute("contenteditable"),
+    order: [...document.body.children].map((one) => one.getAttribute("data-node-id")),
+  }).toEqual({ same: true, keys: true, open: "true", order: ["s:ana:7:0", "c:a", "c:b"] });
+});
