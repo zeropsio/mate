@@ -2111,6 +2111,7 @@ function frameRuntime(
       if (style === null) element.removeAttribute("style");
     }
     carriedStyle.clear();
+    if (landed) glides.clear();
     // A drag let go stood where it was dropped until the page that holds the change came.
     if (landed) for (const [who, one] of carried) if (one.landing) carried.delete(who);
   };
@@ -2118,8 +2119,102 @@ function frameRuntime(
   const ownHandOn = (element: Element) =>
     previewed.has(element) ||
     (editing !== null && (editing.element === element || editing.element.contains(element)));
+  // Another hand's value of a variable (a theme's colour or number) glides from the value shown to
+  // the value heard over about the time between two of its values, as their pointer does between
+  // the points said: it paints at the page's own pace and is never more than one value behind; a
+  // value it cannot glide to (another kind, a word) is set at once. Only while a glide runs.
+  /** By element and variable: the value heard last, and the glide to it from what was shown. */
+  const glides = new Map<
+    HTMLElement | SVGElement,
+    Map<string, { to: string; from: string | null; start: number; span: number; at: number }>
+  >();
+  let glideFrame = 0;
+  const GLIDE_MOST_MS = 150;
+  const GLIDE_FIRST_MS = 90;
+  const NUMBER = /^(-?\d*\.?\d+)([a-z%]*)$/u;
+  /** What a glide shows `share` of the way: a colour mixed, a number of one unit stepped. */
+  const glideAt = (from: string, to: string, share: number): string => {
+    if (share >= 1) return to;
+    const a = NUMBER.exec(from.trim());
+    const b = NUMBER.exec(to.trim());
+    if (a && b && a[2] === b[2]) {
+      const value = Number(a[1]) + (Number(b[1]) - Number(a[1])) * share;
+      return `${String(Math.round(value * 1000) / 1000)}${b[2]}`;
+    }
+    return `color-mix(in srgb, ${to} ${String(Math.round(share * 1000) / 10)}%, ${from})`;
+  };
+  /** A colour as the page resolves it now, for a glide to set out from; null for none. */
+  const colourNow = (element: Element, value: string): string | null => {
+    if (!(element instanceof HTMLElement)) return null;
+    if (!CSS.supports("color", value) && !value.includes("var(")) return null;
+    const probe = document.createElement("i");
+    probe.style.setProperty("color", value);
+    probe.style.setProperty("display", "none");
+    element.appendChild(probe);
+    const colour = getComputedStyle(probe).color;
+    probe.remove();
+    return colour === "" ? null : colour;
+  };
+  /** The value to set now for a variable another hand holds, its glide begun where it changed. */
+  const glided = (
+    element: HTMLElement | SVGElement,
+    name: string,
+    value: string,
+    now: number,
+  ): string => {
+    const by = glides.get(element) ?? new Map();
+    glides.set(element, by);
+    const was = by.get(name);
+    if (was === undefined) {
+      // Its first value glides in from the page's own.
+      const from = CSS.supports("color", value) ? colourNow(element, `var(${name})`) : null;
+      by.set(name, { to: value, from, start: now, span: GLIDE_FIRST_MS, at: now });
+      if (from !== null && !glideFrame) glideFrame = requestAnimationFrame(glideOn);
+      return from === null ? value : glideAt(from, value, 0);
+    }
+    if (was.to !== value) {
+      const shown =
+        was.from === null ? was.to : glideAt(was.from, was.to, (now - was.start) / was.span);
+      const number = NUMBER.test(shown.trim()) && NUMBER.test(value.trim());
+      const from = number ? shown : colourNow(element, shown);
+      by.set(name, {
+        to: value,
+        from:
+          from !== null && (number || CSS.supports("color", value) || value.includes("var("))
+            ? from
+            : null,
+        start: now,
+        span: Math.min(GLIDE_MOST_MS, Math.max(16, now - was.at)),
+        at: now,
+      });
+      if (!glideFrame) glideFrame = requestAnimationFrame(glideOn);
+    }
+    const one = by.get(name)!;
+    return one.from === null ? one.to : glideAt(one.from, one.to, (now - one.start) / one.span);
+  };
+  const glideOn = (time: number) => {
+    glideFrame = 0;
+    const now = Math.max(time, performance.now());
+    let more = false;
+    for (const [element, by] of glides) {
+      if (!element.isConnected || !carriedStyle.has(element)) {
+        glides.delete(element);
+        continue;
+      }
+      for (const [name, one] of by) {
+        if (one.from === null) continue;
+        const share = (now - one.start) / one.span;
+        element.style.setProperty(name, glideAt(one.from, one.to, share), "important");
+        if (share < 1) more = true;
+        else one.from = null;
+      }
+    }
+    if (more) glideFrame = requestAnimationFrame(glideOn);
+  };
   const applyCarried = () => {
     clearCarried(false);
+    const now = performance.now();
+    const held = new Map<Element, Set<string>>();
     // In the order they were told: a later gesture's values over an earlier one's that still stands.
     for (const { looks, landing } of carried.values()) {
       for (const [node, set] of Object.entries(looks)) {
@@ -2131,11 +2226,21 @@ function frameRuntime(
               by: [0, 0],
               landing,
             });
-          for (const [name, value] of Object.entries(set))
-            element.style.setProperty(name, value ?? "unset", "important");
+          for (const [name, value] of Object.entries(set)) {
+            const variable = name.startsWith("--") && value !== null;
+            if (variable) held.set(element, (held.get(element) ?? new Set()).add(name));
+            element.style.setProperty(
+              name,
+              variable ? glided(element, name, value, now) : (value ?? "unset"),
+              "important",
+            );
+          }
         }
       }
     }
+    // A variable no hand holds any more glides no more.
+    for (const [element, by] of glides)
+      for (const name of by.keys()) if (!held.get(element)?.has(name)) by.delete(name);
     for (const [who, { moves, looks, landing, from }] of carried) {
       const placed = Object.entries(moves).flatMap(([node, [dx, dy]]) =>
         outermostOf(node).flatMap((element) => {
