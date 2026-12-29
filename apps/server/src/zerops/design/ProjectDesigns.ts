@@ -3066,11 +3066,16 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
             !("by" in one && one.by?.kind === "person") &&
             !("conversation" in one && one.conversation === conversation),
         );
+      // A name whose page its conversation means stands elsewhere now holds another page: brought.
+      const keysThere = was?.pages === undefined ? undefined : yield* keysOf(record);
       const brings = [
         ...new Set([
           ...(was?.given ?? []),
           ...Object.keys(texts).filter((file) =>
-            was === undefined ? madeByAnotherAgent(file) : was.files[file] === undefined,
+            was === undefined
+              ? madeByAnotherAgent(file)
+              : was.files[file] === undefined ||
+                (was.pages?.[file] !== undefined && keysThere?.get(file) !== was.pages[file]),
           ),
         ]),
       ].filter((file) => texts[file] !== undefined);
@@ -6118,12 +6123,48 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         const copied = [...recorded].flatMap(([name, record]) =>
           record.copies?.[conversation] === undefined ? [] : [[name, record] as const],
         );
-        // A page its conversation knows by a name the page has no more is named to it once more.
-        const renamed = yield* Effect.forEach(copied, ([name, record]) =>
-          Effect.map(keysOf(record), (keys) =>
-            Object.entries(record.copies?.[conversation]?.pages ?? {}).flatMap(([from, meant]) => {
-              const to = nameNow(from, meant, keys);
-              return to === null || to === from ? [] : [{ design: name, from, to }];
+        // A page its conversation knows by a name the page has no more, which its copy holds under
+        // the new one: named to it once, and the new name means that page from now on. Until these
+        // words the old name means it (a write of a process left running after its turn); one its
+        // copy still holds under the old name (a steer in the turn that kept it apart) waits.
+        const renamed = yield* Effect.forEach(copied, ([name]) =>
+          disk.lockOf(folderOf(name)).withPermits(1)(
+            Effect.gen(function* () {
+              const record = recorded.get(name);
+              const copy = record?.copies?.[conversation];
+              if (record === undefined || copy?.pages === undefined) return [];
+              const keys = yield* keysOf(record);
+              const moved = Object.entries(copy.pages).flatMap(([from, meant]) => {
+                const to = nameNow(from, meant, keys);
+                return to === null || to === from || copy.files[to] === undefined
+                  ? []
+                  : [{ from, to, meant }];
+              });
+              if (moved.length === 0) return [];
+              // What it read under the old name it read of that page: it goes with the name.
+              const pages = { ...copy.pages };
+              const read = { ...copy.read };
+              const readAt = { ...copy.readAt };
+              for (const { from } of moved) {
+                delete pages[from];
+                delete read[from];
+                delete readAt[from];
+              }
+              for (const { from, to, meant } of moved) {
+                pages[to] = meant;
+                const seen = copy.read[from];
+                if (seen !== undefined) read[to] = seen;
+                const at = copy.readAt[from];
+                if (at !== undefined) readAt[to] = at;
+              }
+              yield* keepRecord(name, {
+                ...record,
+                copies: {
+                  ...record.copies,
+                  [conversation]: copyWith(copy, { pages, read, readAt }),
+                },
+              });
+              return moved.map(({ from, to }) => ({ design: name, from, to }));
             }),
           ),
         ).pipe(

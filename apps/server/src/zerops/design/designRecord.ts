@@ -120,7 +120,8 @@ const DesignCopy = Schema.Struct({
   coming: Schema.optionalKey(Schema.Record(Schema.String, Held)),
   /**
    * The page each name of the copy means (`pageKeyOf`): the one its conversation last saw whole or
-   * wrote under it, wherever that page is called now; a put-in is no look. Absent: none yet.
+   * wrote under it, wherever that page is called now; a put-in is no look. Once its words name the
+   * page's new name, the new name means it. Absent: none yet.
    */
   pages: Schema.optionalKey(Schema.Record(Schema.String, Schema.String)),
   /**

@@ -224,7 +224,7 @@ it.live(
   120_000,
 );
 
-// witness: apps/server/src/zerops/design/ProjectDesigns.ts |             was === undefined ? madeByAnotherAgent(file) : was.files[file] === undefined, →             was === undefined ? false : was.files[file] === undefined,
+// witness: apps/server/src/zerops/design/ProjectDesigns.ts |               ? madeByAnotherAgent(file) →               ? false
 it.live(
   "DG-NAMETAKENMADE: A conversation whose copy is first made while another conversation's agent's new page stands unsaved there, and that writes a page at that name, makes a page of its own at a free name and is told it; the making is a look at what a save holds, not at another agent's unsaved page; breaks: an agent's `cat >` in a copy made a moment after another agent's page came takes that page away, and nobody is told",
   () =>
