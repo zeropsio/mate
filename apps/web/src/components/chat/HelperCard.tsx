@@ -8,11 +8,11 @@
  */
 import { InlineFold } from "~/components/ui/opens";
 import { oneOrMany } from "@t3tools/shared/listWords";
+import { formatTokens } from "@t3tools/shared/usageFormat";
 import { RUN_TRAY_HEAD, RUN_TRAY_WHOLE } from "./runTray";
 import type { OrchestrationThreadActivity, ScopedThreadRef } from "@t3tools/contracts";
 import {
   emptyAgentPanelModel,
-  formatSubagentTokenCount,
   isActiveSubagentStatus,
   type RuntimeSubagent,
 } from "@t3tools/client-runtime/state/subagentRuntime";
@@ -93,7 +93,7 @@ function HelperTask({ prompt }: { readonly prompt: string }) {
 function helperCostWords(helper: RuntimeSubagent): string | null {
   const parts = [
     helperModelWords(helper.model, helper.effort),
-    helper.usage ? `${formatSubagentTokenCount(helper.usage.totalTokens)} tokens` : null,
+    helper.usage ? `${formatTokens(helper.usage.totalTokens)} tokens` : null,
     helper.usage?.toolUses !== undefined
       ? `${helper.usage.toolUses} ${oneOrMany(helper.usage.toolUses, "call", "calls")}`
       : null,

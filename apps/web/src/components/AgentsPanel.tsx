@@ -5,8 +5,8 @@
  */
 import { useAtomValue } from "@effect/atom-react";
 import type { AgentPanelModel } from "@t3tools/client-runtime/state/subagentRuntime";
-import { formatSubagentTokenCount } from "@t3tools/client-runtime/state/subagentRuntime";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
+import { formatTokens } from "@t3tools/shared/usageFormat";
 import type {
   EnvironmentId,
   OrchestrationThreadActivity,
@@ -85,7 +85,7 @@ function SaidAndSpent({ tokens = 0, children }: { tokens?: number; children: Rea
       <span className="min-w-0 flex-1 truncate">{children}</span>
       {tokens > 0 ? (
         <span className="hidden shrink-0 tabular-nums @min-[30rem]/subagents:block">
-          {`${formatSubagentTokenCount(tokens)} tokens`}
+          {`${formatTokens(tokens)} tokens`}
         </span>
       ) : null}
     </span>

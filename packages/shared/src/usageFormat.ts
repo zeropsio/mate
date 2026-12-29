@@ -72,12 +72,19 @@ export function formatCount(value: number): string {
  */
 export function formatTokens(value: number): string {
   const abs = Math.abs(value);
-  if (abs >= 1e12) return `${trim(value / 1e12)}T`;
-  if (abs >= 1e9) return `${trim(value / 1e9)}B`;
-  if (abs >= 1e6) return `${trim(value / 1e6)}M`;
-  if (abs >= 1e3) return `${trim(value / 1e3)}K`;
+  for (const [size, suffix] of TOKEN_UNITS) {
+    // From 999.5 of the unit below, the count rounds to 1000 of it: 999,600 is 1M, never 1000K.
+    if (abs >= size - size / 2000) return `${trim(value / size)}${suffix}`;
+  }
   return INTEGER.format(Math.round(value));
 }
+
+const TOKEN_UNITS = [
+  [1e12, "T"],
+  [1e9, "B"],
+  [1e6, "M"],
+  [1e3, "K"],
+] as const;
 
 function trim(value: number): string {
   const abs = Math.abs(value);
