@@ -67,6 +67,7 @@ function Left({ run }: { readonly run: HqCleanServer }) {
       <p className="font-medium text-body">What is left for you</p>
       <ul className="list-disc space-y-1 pl-4 text-body text-muted-foreground">
         <li>Connect your AI subscription again.</li>
+        <li>If it worked on your computer, connect that again too. It stays closed until then.</li>
         {run.keyWaits === true ? (
           <li>
             Ask an Owner to delete the old server's key. Mate refuses it already, but Zerops lets it

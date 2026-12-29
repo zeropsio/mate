@@ -347,7 +347,7 @@ export function mateMenuOffers(
       intent: { kind: "restart", candidate },
     });
   }
-  if (verbs.restart) {
+  if (verbs.restart || restartRuns) {
     // Prototype: never disabled, since its dialog also shows a run that goes on.
     entries.push({
       id: "clean-server",
