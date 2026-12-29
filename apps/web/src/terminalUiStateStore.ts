@@ -396,7 +396,8 @@ function closeThreadTerminal(
 
   const remainingTerminalIds = normalized.terminalIds.filter((id) => id !== terminalId);
   if (remainingTerminalIds.length === 0) {
-    return createDefaultThreadTerminalUiState();
+    // The drawer's height is the person's choice, not the closed terminal's.
+    return { ...createDefaultThreadTerminalUiState(), terminalHeight: normalized.terminalHeight };
   }
 
   const closedTerminalIndex = normalized.terminalIds.indexOf(terminalId);
