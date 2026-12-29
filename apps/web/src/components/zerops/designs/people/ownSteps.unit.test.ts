@@ -841,7 +841,7 @@ it("PPL-HEARDLETGO: Ben's recolour of a heading reaches Ana's canvas over the ro
   expect(textOf(ana)).toContain("2563eb");
 });
 
-// witness: apps/web/src/components/zerops/designs/designSession.ts | const all = pending.map(({ step }) => madeAgain.get(stampKey(step)) ?? step); → const all = pending.filter((one) => !sending.has(one)).map(({ step }) => madeAgain.get(stampKey(step)) ?? step);
+// witness: apps/web/src/components/zerops/designs/designSession.ts | const all = [...pending.map(({ step }) => madeAgain.get(stampKey(step)) ?? step), → const all = [...pending.filter(() => !writing).map(({ step }) => madeAgain.get(stampKey(step)) ?? step),
 it("PPL-ONEWAY: Ana recolours a heading and types into a paragraph's open field while Ben's change to another line is told; every page her canvas shows is her Mate's with her steps on it by the one fold, a page that reads the same is never drawn anew, and her field stays open on its words; breaks: her colour or her words go from the page and come back as the answers land, or her field loses its place", async () => {
   const mates = designMates({ [HOME]: PAGE }, ["juno", "mira"], {
     later: (then) => void Promise.resolve().then(then),
@@ -1517,7 +1517,7 @@ it("PPL-REFUSEDNAMED: Ben draws a box and titles it; Ana deletes it: his ⌘Z of
   expect(await play("draw")).toEqual({ first: null, redo: 1, went: ["undo"], title: false });
 });
 
-// witness: apps/web/src/components/zerops/designs/designSession.ts |       const all = pending.map(({ step }) => madeAgain.get(stampKey(step)) ?? step); →       const all = pending.map(({ step }) => step);
+// witness: apps/web/src/components/zerops/designs/designSession.ts | ...pending.map(({ step }) => madeAgain.get(stampKey(step)) ?? step), ...unshown]; → ...pending.map(({ step }) => step), ...unshown];
 it("PPL-SINCESHOWN: Ben takes back a box he pasted, inside which Ana changed something his Mate already holds, and his undo is on its way: the moment his Mate says it did not take it back, his canvas shows the box again as his Mate does, not only once his write is answered; breaks: the box shows gone for as long as the answer takes, though his Mate keeps it", async () => {
   const BOXES = `<title>Home</title>\n<body class="relative">\n  <h1>Hello</h1>\n</body>\n`;
   const mates = designMates({ [HOME]: BOXES }, ["juno", "mira"], {
@@ -1674,6 +1674,65 @@ it("PPL-UNDOPASTLOG: Ana's ⌘Z of a recolour her Mate no longer holds (older th
   expect(clashWords(ana.getState().clashes?.list ?? [], () => "Home", "u-ana").news).toEqual([
     "Something on Home can't be taken back any more.",
   ]);
+});
+
+// witness: apps/web/src/components/zerops/designs/designSession.ts |                 tookUnshown.set(stampKey(step), madeAgain.get(stampKey(step)) ?? step); →                 void 0;
+it("PPL-TOOKBEFOREPAGE: Ana draws a box and takes it back; her Mate answers the undo as taken before it has folded it, with the page as it stood (a Mate that answers once the steps are kept sends no files), and its page comes after: her canvas never shows the box again meanwhile; breaks: the box she took back flashes back on her canvas until the page comes", async () => {
+  const juno = designMates({ [HOME]: PAGE }, ["juno"], {
+    later: (then) => void Promise.resolve().then(then),
+    lateMs: () => 1,
+    twice: () => false,
+  }).get("juno")!;
+  /** The page as the Mate's stream last told it; held while its fold has not come. */
+  let told: ReadonlyMap<string, DesignText> | null = null;
+  let early = false;
+  const source = (): DesignSource => ({
+    path: "app/design/shop",
+    state: "live",
+    files: told ?? juno.files(),
+    assets: new Map(),
+    mayEdit: true,
+    hands: [],
+    order: { seat: juno.seat, clock: juno.clock() },
+    unsent: accountUnsentSteps,
+    write: async (edits) => {
+      const before = new Map(juno.files());
+      if (early) told = before;
+      const answer = await juno.write(edits);
+      return early && answer.kind === "written"
+        ? { ...answer, files: edits.flatMap((edit) => before.get(edit.file) ?? []) }
+        : answer;
+    },
+    putAsset: () => Promise.reject(new Error("no pictures here")),
+  });
+  const ana = createDesignSession(source());
+  ana.getState().sync(source());
+  juno.listen(() => ana.getState().sync(source()));
+  ana.getState().changeDesign({
+    screen: {
+      file: HOME,
+      edits: [
+        {
+          kind: "insert",
+          parent: readScreen(textOf(ana)).body,
+          index: 1,
+          html: `<div data-name="k9" class="absolute left-40 top-6 size-10"></div>`,
+        },
+      ],
+    },
+  });
+  await answered(ana);
+  await alike(ana, juno);
+  early = true;
+  ana.getState().undoChange();
+  await answered(ana);
+  const meanwhile = textOf(ana).includes(`data-name="k9"`);
+  told = null;
+  ana.getState().sync(source());
+  expect({ meanwhile, after: textOf(ana).includes(`data-name="k9"`) }).toEqual({
+    meanwhile: false,
+    after: false,
+  });
 });
 
 // witness: apps/web/src/components/zerops/designs/designSession.ts |           if (sameMate && read !== undefined && read < at) behind.set(file, at); →           void at;

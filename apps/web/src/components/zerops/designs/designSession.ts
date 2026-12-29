@@ -1785,6 +1785,12 @@ export function createDesignSession(
   /** Steps of this canvas the Mate said it holds (`written.took`): what the person's work is judged by. */
   const heldSteps = new Set<string>();
   /**
+   * Steps the Mate took whose page has not come yet: a Mate that answers once the steps are kept,
+   * before it folds them, answers the page as it stood. Each is laid over the Mate's text of its
+   * file until a text holds it or lets it go, so what the person did never flashes back.
+   */
+  const tookUnshown = new Map<string, OpStep>();
+  /**
    * Undos on their way the Mate said it did not take whole, somebody having built on what they
    * take back (`since`), as it made them again (`keptBuiltOn`): shown so from its word on.
    */
@@ -2580,12 +2586,27 @@ export function createDesignSession(
     ): { files: Map<string, DesignText> } => {
       const files = new Map(confirmed);
       const others = withHeard ? [...heard.values()].map(({ step }) => step) : [];
+      for (const [key, step] of tookUnshown) {
+        const said = confirmed.get(step.file)?.holds;
+        if (
+          said === undefined ||
+          holdsStep(said, step.seat, step.clock) ||
+          letGoStep(said, step.seat, step.clock) ||
+          pending.some((one) => stampKey(one.step) === key)
+        )
+          tookUnshown.delete(key);
+      }
+      const unshown = [...tookUnshown.values()];
       const touched = [
-        ...new Set([...pending, ...others.map((step) => ({ step }))].map(({ step }) => step.file)),
+        ...new Set(
+          [...pending, ...[...others, ...unshown].map((step) => ({ step }))].map(
+            ({ step }) => step.file,
+          ),
+        ),
       ];
       // The theme first: a page's look ops write classes by it.
       touched.sort((a, b) => (a === THEME_FILE ? -1 : b === THEME_FILE ? 1 : 0));
-      const all = pending.map(({ step }) => madeAgain.get(stampKey(step)) ?? step);
+      const all = [...pending.map(({ step }) => madeAgain.get(stampKey(step)) ?? step), ...unshown];
       for (const key of madeAgain.keys())
         if (!pending.some(({ step }) => stampKey(step) === key)) madeAgain.delete(key);
       for (const [file] of folds) if (!touched.includes(file)) folds.delete(file);
@@ -3808,6 +3829,7 @@ export function createDesignSession(
               if (took.has(stampKey(step))) {
                 kept.set(stampKey(step), madeAgain.get(stampKey(step)) ?? step);
                 heldSteps.add(stampKey(step));
+                tookUnshown.set(stampKey(step), madeAgain.get(stampKey(step)) ?? step);
               }
             // A step the Mate would not take (not this Mate's seat) is not kept.
             const refused = batch.filter(({ step }) => !took.has(stampKey(step)));
