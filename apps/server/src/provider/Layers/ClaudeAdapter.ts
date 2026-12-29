@@ -172,9 +172,12 @@ function getEffectiveClaudeAgentEffort(
   return normalized ? (normalized as ClaudeSdkEffort) : null;
 }
 
+// Claude Code words every move of a call to the background (`backgroundTasks`) as the user's, and
+// only Mate makes one: to hand over a message sent while the call ran, or to stop a helper.
+const CLAUDE_BACKGROUND_MOVE = `"Manually backgrounded by user" in a command's result means Zerops Mate moved the command to the background, not the user.`;
 // Model and effort can change after this session-level prompt is set.
-const CLAUDE_INSTRUCTIONS = buildRuntimeInstructions({ harness: "Claude Code" });
-const CREWMATE_INSTRUCTIONS = buildRuntimeInstructions({ harness: "Claude Code", person: false });
+const CLAUDE_INSTRUCTIONS = `${buildRuntimeInstructions({ harness: "Claude Code" })}\n${CLAUDE_BACKGROUND_MOVE}`;
+const CREWMATE_INSTRUCTIONS = `${buildRuntimeInstructions({ harness: "Claude Code", person: false })}\n${CLAUDE_BACKGROUND_MOVE}`;
 /** The text a preset system prompt appends, when it is one. */
 const presetAppend = (systemPrompt: ClaudeQueryOptions["systemPrompt"]) =>
   typeof systemPrompt === "object" && !Array.isArray(systemPrompt) && "append" in systemPrompt

@@ -355,6 +355,8 @@ export const makeClaudeStreamEvents = (
         (message as { parent_tool_use_id?: string | null }).parent_tool_use_id ?? undefined;
       const owningAgentId = helperOfCall(context.taskAgents, parentToolUseId);
 
+      // A helper's call is no call of the Mate's response.
+      const responseId = parentToolUseId ? undefined : context.turnState?.responseId;
       const tool: ToolInFlight = {
         itemId,
         itemType,
@@ -367,10 +369,9 @@ export const makeClaudeStreamEvents = (
         ...(inputFingerprint ? { lastEmittedInputFingerprint: inputFingerprint } : {}),
         ...(owningAgentId ? { agentId: owningAgentId } : {}),
         ...(parentToolUseId ? { parentToolUseId } : {}),
+        ...(responseId ? { responseId } : {}),
       };
       context.inFlightTools.set(inFlightToolKey(parentToolUseId, index), tool);
-      // A helper's call is no call of the Mate's response.
-      const responseId = parentToolUseId ? undefined : context.turnState?.responseId;
 
       const stamp = yield* makeEventStamp();
       yield* offerRuntimeEvent({

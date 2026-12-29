@@ -201,6 +201,9 @@ export const makeClaudeToolCalls = (kit: ClaudeAdapterKit) => {
         ...(owningAgentId ? { agentId: owningAgentId } : {}),
         ...(parentToolUseId ? { parentToolUseId } : {}),
         ...(presentation ? { presentation } : {}),
+        ...(parentToolUseId === undefined && typeof message.message.id === "string"
+          ? { responseId: message.message.id }
+          : {}),
       };
       context.inFlightTools.set(
         existing?.[0] ?? `${parentToolUseId ?? "snapshot"}#${itemId}`,
@@ -236,12 +239,32 @@ export const makeClaudeToolCalls = (kit: ClaudeAdapterKit) => {
   });
 
   /**
+   * Whether a later call of this call's response has yet to start: Claude Code runs the response's
+   * calls one after another, so it starts once this one returns. A call already running as a task
+   * runs beside it and waits on nothing.
+   */
+  const laterCallWaits = (context: ClaudeSessionContext, toolUseId: string): boolean => {
+    const running = new Set(context.foregroundTasks.values());
+    let responseId: string | undefined;
+    for (const tool of context.inFlightTools.values()) {
+      if (responseId !== undefined && tool.responseId === responseId && !running.has(tool.itemId)) {
+        return true;
+      }
+      if (tool.itemId === toolUseId) responseId = tool.responseId;
+    }
+    return false;
+  };
+
+  /**
    * A message the person sent into the running turn waits unread while the Mate's foreground
    * shell or helper runs (a deploy, a build, a test suite): Claude Code reads it only when that
    * call returns. Moved to the background, the call returns at once and the model reads the
    * message, while the work runs on as background work: it reports as it ends, and a Stop still
    * kills it with the CLI. Asked only while a message sent into this turn waits unread; a helper's
-   * own calls stay.
+   * own calls stay, and so does a call with a later call of its response still to start: Claude
+   * Code starts the next call once one moves, so the test after a build would run before the build
+   * ended. Asked again as each call returns or a task starts, so the message is read as soon as the
+   * batch allows.
    */
   const moveForegroundTasksForSteer = Effect.fn("moveForegroundTasksForSteer")(function* (
     context: ClaudeSessionContext,
@@ -250,6 +273,7 @@ export const makeClaudeToolCalls = (kit: ClaudeAdapterKit) => {
     const unread = Array.from(context.steersSent.values()).some((steer) => steer.turnId === turnId);
     if (context.stopped || turnId === undefined || !unread) return;
     for (const toolUseId of context.foregroundTasks.values()) {
+      if (laterCallWaits(context, toolUseId)) continue;
       // Forked: Claude Code answers on its control channel, and the stream must not wait on it.
       yield* Effect.tryPromise(() => context.query.backgroundTasks(toolUseId)).pipe(
         Effect.timeoutOption(BACKGROUND_MOVE_TIMEOUT),

@@ -61,7 +61,7 @@ export const makeClaudeMessages = Effect.fn("makeClaudeMessages")(function* (
   const { emitProposedPlanCompleted, emitClaudeTaskPlanUpdated } = parts.runtimeEmit;
   const { backfillAssistantTextBlocksFromSnapshot, backfillThinkingFromSnapshot } =
     parts.assistantText;
-  const { presentCalls, syncSnapshotCalls } = parts.toolCalls;
+  const { moveForegroundTasksForSteer, presentCalls, syncSnapshotCalls } = parts.toolCalls;
   const { startSyntheticTurn } = parts.turns;
 
   const handleUserMessage = Effect.fn("handleUserMessage")(function* (
@@ -72,6 +72,7 @@ export const makeClaudeMessages = Effect.fn("makeClaudeMessages")(function* (
       return;
     }
 
+    let mateCallReturned = false;
     for (const toolResult of toolResultBlocksFromUserMessage(message)) {
       const toolEntry = Array.from(context.inFlightTools.entries()).find(
         ([, tool]) => tool.itemId === toolResult.toolUseId,
@@ -81,6 +82,7 @@ export const makeClaudeMessages = Effect.fn("makeClaudeMessages")(function* (
       }
 
       const [index, tool] = toolEntry;
+      if (tool.parentToolUseId === undefined) mateCallReturned = true;
       const cancelled = toolNonExecutionKind(message, toolResult.toolUseId) === "cancelled";
       const itemStatus = cancelled ? "stopped" : toolResult.isError ? "failed" : "completed";
       const toolUseResult = readClaudeToolUseResult(message);
@@ -230,6 +232,8 @@ export const makeClaudeMessages = Effect.fn("makeClaudeMessages")(function* (
 
       context.inFlightTools.delete(index);
     }
+    // A call of the response returned: one that waited on it for a message may move now.
+    if (mateCallReturned) yield* moveForegroundTasksForSteer(context);
   });
 
   const handleAssistantMessage = Effect.fn("handleAssistantMessage")(function* (

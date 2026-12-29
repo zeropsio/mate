@@ -407,6 +407,138 @@ it.live(
     }).pipe(Effect.scoped, Effect.provide(adapterLayer)),
 );
 
+/** The Mate's response, its calls one batch: Claude Code runs them one after another. */
+const batch = (id: string, calls: ReadonlyArray<readonly [string, string]>) =>
+  ({
+    type: "assistant",
+    uuid: `${id}-message`,
+    session_id: "native-1",
+    parent_tool_use_id: null,
+    message: {
+      id,
+      role: "assistant",
+      model: "claude-opus-5-5",
+      content: calls.map(([toolUseId, command]) => ({
+        type: "tool_use",
+        id: toolUseId,
+        name: "Bash",
+        input: { command },
+      })),
+    },
+  }) as unknown as SDKMessage;
+/** The Mate's model response starts streaming. */
+const responseStart = (id: string) =>
+  ({
+    type: "stream_event",
+    uuid: `${id}-start`,
+    session_id: "native-1",
+    parent_tool_use_id: null,
+    event: { type: "message_start", message: { id, role: "assistant", content: [] } },
+  }) as unknown as SDKMessage;
+/** A call of that response starts streaming at its block index. */
+const callStart = (index: number, toolUseId: string) =>
+  ({
+    type: "stream_event",
+    uuid: `${toolUseId}-start`,
+    session_id: "native-1",
+    parent_tool_use_id: null,
+    event: {
+      type: "content_block_start",
+      index,
+      content_block: { type: "tool_use", id: toolUseId, name: "Bash", input: {} },
+    },
+  }) as unknown as SDKMessage;
+/** A call of the Mate's returned. */
+const returned = (toolUseId: string) =>
+  ({
+    type: "user",
+    uuid: `${toolUseId}-result`,
+    session_id: "native-1",
+    parent_tool_use_id: null,
+    message: {
+      role: "user",
+      content: [{ type: "tool_result", tool_use_id: toolUseId, content: "ok" }],
+    },
+  }) as unknown as SDKMessage;
+
+// witness: apps/server/src/provider/claude/ClaudeToolCalls.ts | if (responseId !== undefined && tool.responseId === responseId && !running.has(tool.itemId)) { → if (responseId !== undefined && tool.responseId === responseId) {
+it.live(
+  'PU-STEER-BATCH: While a message sent into Claude\'s running turn waits unread, a call whose response still has a later call to start stays in the foreground and the next is moved once it runs, while calls of one response that already run side by side all move and a call left by a cut-off response holds none back; breaks: a message sent during "build, then test" moves the build to the background and the test runs before the build ended',
+  () =>
+    Effect.gen(function* () {
+      const { adapter, feed, moved, threadId } = yield* deploying;
+      feed.push(
+        batch("response-1", [
+          ["toolu-build", "vp run build"],
+          ["toolu-test", "vp test run"],
+        ]),
+      );
+      feed.push(taskStarted("build", "toolu-build", false));
+      yield* settle;
+      yield* adapter.sendTurn({
+        threadId,
+        input: "Also bump the version",
+        attachments: [],
+        messageId: "item-9",
+      });
+      yield* settle;
+      expect(moved).toEqual([]);
+
+      feed.push({
+        type: "system",
+        subtype: "task_updated",
+        task_id: "build",
+        patch: { status: "completed" },
+        uuid: "build-ended",
+        session_id: "native-1",
+      } as unknown as SDKMessage);
+      feed.push(returned("toolu-build"));
+      feed.push(taskStarted("test", "toolu-test", false));
+      yield* settle;
+      expect(moved).toEqual(["toolu-test"]);
+
+      const side = yield* deploying;
+      for (const message of [
+        batch("response-1", [
+          ["toolu-a", "vp run lint"],
+          ["toolu-b", "vp run typecheck"],
+        ]),
+        taskStarted("a", "toolu-a", false),
+        taskStarted("b", "toolu-b", false),
+      ])
+        side.feed.push(message);
+      yield* settle;
+      yield* side.adapter.sendTurn({
+        threadId: side.threadId,
+        input: "Also bump the version",
+        attachments: [],
+        messageId: "item-9",
+      });
+      yield* settle;
+      expect(side.moved.toSorted()).toEqual(["toolu-a", "toolu-b"]);
+
+      const retried = yield* deploying;
+      for (const message of [
+        responseStart("response-cut"),
+        callStart(0, "toolu-cut-0"),
+        callStart(1, "toolu-cut-1"),
+        responseStart("response-2"),
+        callStart(0, "toolu-deploy"),
+        taskStarted("deploy", "toolu-deploy", false),
+      ])
+        retried.feed.push(message);
+      yield* settle;
+      yield* retried.adapter.sendTurn({
+        threadId: retried.threadId,
+        input: "Also bump the version",
+        attachments: [],
+        messageId: "item-9",
+      });
+      yield* settle;
+      expect(retried.moved).toEqual(["toolu-deploy"]);
+    }).pipe(Effect.scoped, Effect.provide(adapterLayer)),
+);
+
 // witness: apps/server/src/provider/claude/ClaudeSessionStream.ts | if (lifecycle.state !== "queued") context.steersSent.delete(uuid); → if (lifecycle.state === "started") context.steersSent.delete(uuid);
 it.live(
   "PU-STEER-DROPPED: A message sent into Claude's running turn that Claude Code discards or refuses waits no longer: a shell that starts after it stays in the foreground; breaks: after one discarded message every long command of the session moves to the background three seconds in, though nobody wrote",

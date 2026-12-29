@@ -158,6 +158,8 @@ export interface ToolInFlight {
   readonly parentToolUseId?: string;
   /** How Claude Code presents the call (an MCP tool's title and server), once its frame says. */
   readonly presentation?: ToolPresentation;
+  /** The Mate's model response that made the call: its calls are one batch. A helper's has none. */
+  readonly responseId?: string;
 }
 
 export interface ClaudeTaskState {
