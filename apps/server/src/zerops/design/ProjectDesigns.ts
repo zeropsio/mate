@@ -130,6 +130,7 @@ import { changedBy, type Standing, withSave } from "./designOneSave.ts";
 import {
   nextInPass,
   nextPass,
+  overdue,
   type Waiting,
   waitedFor,
   withWrite,
@@ -793,12 +794,15 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
     readonly look?: boolean;
     readonly moved?: { readonly branch: string; readonly head: string };
     readonly theirsBy?: number;
+    /** When the design's oldest step of this Mate's own the save can take was taken. */
+    readonly since?: number | null;
   }) => {
     if (owed.wrote !== undefined) {
       writing = withWrite(
         writing,
         owed.wrote,
         owed.act === true ? { before: actedAt, begins: owed.begins === true } : null,
+        owed.since ?? null,
       );
       if (owed.act === true) actedAt = owed.wrote;
       PubSub.publishUnsafe(savingChanged, undefined);
@@ -813,6 +817,21 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
   };
   /** Designs saved as they stand, though somebody still draws: a press, or a file read only from git. */
   const hurried = new Set<string>();
+  /** By design, when its last save pass took up what was drawn (not put off for the drawing). */
+  const savedThrough = new Map<string, number>();
+  /**
+   * When the design's oldest step of this Mate's own was taken that no save pass has taken up yet,
+   * from the record: a start, or a pass put off for somebody drawing, does not begin its wait
+   * anew. One a pass took up and left unsaved (it waits on another's save, changes nothing, or HQ
+   * refused it) is that pass's to take up again, never a reason for a pass per stroke.
+   */
+  const unsavedSince = (name: string): number | null => {
+    const after = savedThrough.get(name) ?? -Infinity;
+    let since: number | null = null;
+    for (const { at } of recorded.get(name)?.mine ?? [])
+      if (at !== undefined && at > after) since = since === null ? at : Math.min(since, at);
+    return since;
+  };
   /** The designs written in since the last pass; `all` for the folder that holds them. */
   const touchedNames = new Set<string>();
   /**
@@ -825,7 +844,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
     Effect.suspend(() => {
       drawnAt.set(name, at);
       touchedNames.add(name);
-      owe({ wrote: at, act: true, begins });
+      owe({ wrote: at, act: true, begins, since: unsavedSince(name) });
       // A design that said saved has steps of its own that are not, from now on.
       return standings.get(name)?._tag === "saved"
         ? setStanding(name, { _tag: "saving" })
@@ -3754,6 +3773,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         project: kept.project,
       });
       if (ready.length === 0 || (!any && !put.waitedOn())) {
+        savedThrough.set(name, passDecided);
         leaveHands(drawn.get(name));
         yield* tellAgain(name, ready, put.see);
         // Steps of this Mate's own still wait (on another's save): never said as saved.
@@ -3763,13 +3783,20 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         const lastSave = tip === null ? NEVER_SAVED : lastDrawn(yield* savesOf(tip, name, 20));
         return { _tag: "settled", saved: lastSave } as const;
       }
-      if (remote._tag === "none")
+      if (remote._tag === "none") {
+        savedThrough.set(name, passDecided);
         return { _tag: "settled", saved: { _tag: "waiting", why: remote.why } } as const;
+      }
 
       // Drawn on since this pass was decided: it is saved once they pause.
-      if ((midway || (drawnAt.get(name) ?? -Infinity) >= passDecided) && !hurried.has(name))
+      if (
+        (midway || (drawnAt.get(name) ?? -Infinity) >= passDecided) &&
+        !hurried.has(name) &&
+        !overdue(unsavedSince(name), passDecided)
+      )
         return { _tag: "drawing" } as const;
       hurried.delete(name);
+      savedThrough.set(name, passDecided);
 
       yield* setStanding(name, { _tag: "saving" });
       // Whose steps it holds, and no one else: a person's here by name, the agent's as the Mate.

@@ -35,14 +35,24 @@ export function withWrite(
   writing: Writing | null,
   at: number,
   act: { readonly before: number | null; readonly begins?: boolean } | null,
+  /** When the oldest step of this Mate's own the save can take was taken: the busy wait counts from it. */
+  since: number | null = null,
 ): Writing {
   const alone =
     act === null
       ? writing !== null && writing.alone
       : act.begins === true ||
         (writing === null && (act.before === null || at - act.before >= SETTLES_AFTER_MS));
-  return { from: writing?.from ?? at, last: at, alone };
+  return { from: Math.min(writing?.from ?? at, since ?? at), last: at, alone };
 }
+
+/**
+ * Whether a design's oldest step of this Mate's own that its save can take, taken at `since`, has
+ * waited the longest a busy design waits: its save is no longer put off for somebody drawing, nor
+ * begun anew by a start, since the step's own time is what counts.
+ */
+export const overdue = (since: number | null, now: number): boolean =>
+  since !== null && since + SAVED_WITHIN_MS <= now;
 
 export interface Pace {
   /** The writes since the last save looked at them; null for none. */

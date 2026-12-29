@@ -1,6 +1,6 @@
 import { assert, it } from "@effect/vitest";
 
-import { nextInPass, nextPass, type Pace, waitedFor, withWrite } from "./designPace.ts";
+import { nextInPass, nextPass, overdue, type Pace, waitedFor, withWrite } from "./designPace.ts";
 
 const quiet: Pace = {
   writing: null,
@@ -69,6 +69,20 @@ it("DG-PACEALONE: One act after the designs held still for 3 seconds is saved on
   assert.strictEqual(at(withWrite(box, 200_600, { before: 200_000 })), 203_600);
   // An agent's write seen only by the folder's watch rests the whole time.
   assert.strictEqual(at(withWrite(null, 200_000, null)), 203_000);
+});
+
+// witness: apps/server/src/zerops/design/designPace.ts |   return { from: Math.min(writing?.from ?? at, since ?? at), last: at, alone }; →   return { from: writing?.from ?? at, last: at, alone };
+it("DG-PACESINCE: A design somebody keeps drawing in is saved at the latest 20 seconds after its oldest step the save can take, counted from that step's own time: a Mate started again 15 seconds after the step saves it 5 seconds into the new drawing, and once it waited that long, drawing since the pass began no longer puts it off; breaks: a Mate that restarts every few seconds, or whose save a person's drawing keeps putting off, holds a step unsaved for a minute, and another Mate's step that waits on it with it", () => {
+  const heard = { ...quiet, hears: true };
+  // The step was taken at 100 s; the Mate started again, and drawing goes on from 115 s.
+  let writing = withWrite(null, 115_000, { before: null }, 100_000);
+  for (let at = 115_500; at < 125_000; at += 500)
+    writing = withWrite(writing, at, { before: at - 500 }, 100_000);
+  assert.strictEqual(nextPass({ ...heard, writing }, 115_600)?.at, 120_000);
+  assert.deepStrictEqual(
+    [overdue(100_000, 120_000), overdue(100_000, 119_999), overdue(null, 900_000)],
+    [true, false, false],
+  );
 });
 
 // witness: apps/server/src/zerops/design/designPace.ts | : act.begins === true || → : act.begins === false ||
