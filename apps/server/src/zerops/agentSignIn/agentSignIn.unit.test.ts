@@ -682,6 +682,8 @@ it.effect(
     }),
 );
 
+const encodeLoginError = Schema.encodeSync(ZeropsAgentLoginError);
+
 // witness: apps/server/src/zerops/registerZeropsRpc.ts |           ZeropsSignOutModule.signOutAnswer, →           () => Effect.void,
 it.effect(
   "ZS-STAYS: Sign-out returns no value on success and tells the person what still works if a step fails. A failed logout or flag alone leaves nothing usable. Breaks: the menu says signed out while the login still works",
@@ -729,12 +731,11 @@ it.effect(
             ZeropsAgentLoginError
           >,
         );
-        assert.deepStrictEqual(
-          Result.mapError(answer, Schema.encodeSync(ZeropsAgentLoginError)),
+        const expected: Result.Result<void, typeof ZeropsAgentLoginError.Encoded> =
           said === undefined
             ? Result.succeed(undefined)
-            : Result.fail({ _tag: "ZeropsAgentLoginError", reason: "unavailable", detail: said }),
-        );
+            : Result.fail({ _tag: "ZeropsAgentLoginError", reason: "unavailable", detail: said });
+        assert.deepStrictEqual(Result.mapError(answer, encodeLoginError), expected);
       }
     }),
 );
