@@ -826,7 +826,12 @@ it.effect(
           for (let i = 0; i < 9; i++) yield* TestClock.adjust(100);
           const meanwhile = world.received.length;
           for (let i = 0; i < 20; i++) yield* TestClock.adjust(100);
-          return { refused, after: yield* recorded, meanwhile, sent: world.received.length };
+          return {
+            refused,
+            after: yield* recorded,
+            meanwhile,
+            sent: world.received.map((x) => x.text),
+          };
         }),
       ).pipe(Effect.provide(engineLayer(file, world.handlers())));
       expect(outcomes).toEqual({
@@ -834,8 +839,45 @@ it.effect(
         // The session opened before the restart, and the one the message then went to.
         after: ["ok", "ok"],
         meanwhile: 0,
-        sent: 1,
+        // Nothing took it before the recovery, so it goes as it was, with no doubt that it arrived.
+        sent: ["go"],
       });
+    }),
+);
+
+// witness: apps/server/src/engine/outbox/EffectWorker.ts | if (exit._tag === "Failure" && Cause.hasInterrupts(exit.cause)) return Effect.void; → void 0;
+it.effect(
+  "EO-RECOVERYSTOPPED: A server that goes down while it recovers a conversation takes none of that conversation's work; breaks: a message leaves as the server stops, and the next start reads it as cut",
+  () =>
+    Effect.gen(function* () {
+      const file = tempDb("eo-recoverystopped");
+      const world = new World();
+      yield* Effect.gen(function* () {
+        const conversations = yield* Conversations;
+        const worker = yield* makeEffectWorker(newBoot());
+        yield* conversations.ask(envelope(send("go")));
+        yield* worker.runOnce; // the admission
+        yield* busy;
+        yield* Effect.exit(worker.runOnce); // the session opens, unrecorded
+      }).pipe(Effect.provide(engineLayer(file, world.handlers())));
+      world.crash();
+      const worked = yield* Effect.gen(function* () {
+        const conversations = yield* Conversations;
+        const worker = yield* makeEffectWorker(newBoot()).pipe(
+          Effect.provideService(Conversations, {
+            ...conversations,
+            tell: (told) =>
+              told.command._tag === "Recovered" ? Effect.never : conversations.tell(told),
+          }),
+        );
+        const { deferred } = yield* worker.reconcileAtBoot();
+        yield* free;
+        yield* Effect.scoped(
+          worker.retryRecoveries(deferred).pipe(Effect.andThen(TestClock.adjust(60_000))),
+        );
+        return { deferred: deferred.length, worked: yield* worker.runOnce };
+      }).pipe(Effect.provide(engineLayer(file, world.handlers())));
+      expect(worked).toEqual({ deferred: 1, worked: false });
     }),
 );
 

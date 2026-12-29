@@ -402,29 +402,40 @@ export const makeEffectWorker = Effect.fn("makeEffectWorker")(function* (boot: B
       for (const owner of owners) {
         const restart = yield* restartFor(owner.conversationId);
         const lastWords = yield* lastWordsFor(owner.conversationId);
-        const recover = Effect.suspend(() => tellWaiting(owner.conversationId, told)).pipe(
-          Effect.andThen(
-            conversations.tell({
-              commandId: recoveredCommandId(boot, owner.conversationId),
-              conversationId: owner.conversationId,
-              principal: ENGINE,
-              command: {
-                _tag: "Recovered",
-                bootId: boot,
-                cutEffects: owner.cut,
-                unstartedEffects: owner.unstarted,
-                ...(restart === undefined ? {} : { restart }),
-                ...(lastWords === undefined ? {} : { lastWords }),
-              },
-            }),
-          ),
-          Effect.asVoid,
+        const recover = Effect.gen(function* () {
+          yield* tellWaiting(owner.conversationId, told);
+          // An outcome told only now may have asked for work, which nothing took meanwhile.
+          const since = recovering.has(owner.conversationId)
+            ? (yield* outbox.recoveryOwners(boot)).find(
+                (left) => left.conversationId === owner.conversationId,
+              )
+            : undefined;
+          const later = { cut: since?.cut ?? [], unstarted: since?.unstarted ?? [] };
+          yield* conversations.tell({
+            commandId: recoveredCommandId(boot, owner.conversationId),
+            conversationId: owner.conversationId,
+            principal: ENGINE,
+            command: {
+              _tag: "Recovered",
+              bootId: boot,
+              cutEffects: [...owner.cut, ...later.cut],
+              unstartedEffects: [...owner.unstarted, ...later.unstarted],
+              ...(restart === undefined ? {} : { restart }),
+              ...(lastWords === undefined ? {} : { lastWords }),
+            },
+          });
+          for (const effect of [...later.cut, ...later.unstarted]) {
+            yield* outbox.close(effect, "cut", "the server restarted");
+          }
+        }).pipe(
           Effect.onExit((exit) =>
             Effect.suspend(() => {
               if (exit._tag === "Failure" && storeRefusal(exit.cause) !== undefined) {
                 recovering.add(owner.conversationId);
                 return Effect.void;
               }
+              // A server going down recovers nothing: the next boot does.
+              if (exit._tag === "Failure" && Cause.hasInterrupts(exit.cause)) return Effect.void;
               return recovering.delete(owner.conversationId) ? signals.effects.ring : Effect.void;
             }),
           ),
