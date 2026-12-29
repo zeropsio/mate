@@ -6,8 +6,7 @@
 import { createContext, memo, use, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { LOOSE_ATTRIBUTE, type ComposedScreen } from "@t3tools/shared/design/compose";
-import type { Box, DesignText, NodeId, Point, ScreenTree } from "@t3tools/shared/design/model";
-import { readScreen } from "@t3tools/shared/design/tree";
+import type { Box, NodeId, Point } from "@t3tools/shared/design/model";
 
 import {
   SCREENS_GLIDE_MS,
@@ -17,9 +16,9 @@ import {
   type FrameStill,
 } from "../designSession";
 import type { Piece } from "../stage/closePiece";
-import { followAcross } from "../ownSteps";
 import { PageStillsContext } from "../stage/stillsContext";
 import { htmlDataOf } from "./composeFrame";
+import { frameNames } from "./frameNames";
 import { type FrameQuestions, frameQuestions } from "./questions";
 import {
   frameEnvelope,
@@ -34,9 +33,6 @@ import {
 
 /** How long a page's picture stands over its coming frame at most, waiting for it to be whole. */
 const WHOLE_WAIT_MS = 8000;
-
-/** How long a look waits for the frame to take today's text before it asks on the one it has. */
-const ANSWER_WAIT_MS = 800;
 
 /** How long a page may take to draw its picture: its fonts and easing are waited for first. */
 const STILL_WAIT_MS = 6000;
@@ -163,130 +159,16 @@ export const ScreenFrame = memo(function ScreenFrame({
      */
     const ask = <T,>(make: (id: number) => ToFrame, fallback: T): Promise<T> =>
       questions.ask((id) => post(make(id)), fallback);
-    const trees = new Map<string, ScreenTree>();
-    const treeOfText = (of: string): ScreenTree => {
-      const known = trees.get(of);
-      if (known) return known;
-      const tree = readScreen(of);
-      if (trees.size > 8) trees.delete(trees.keys().next().value!);
-      trees.set(of, tree);
-      return tree;
-    };
-    /** Each text of this page the canvas held, with the ids it named its elements by. */
-    const idsOfText = new Map<string, ReadonlyArray<string> | undefined>();
-    const heard = (file: Pick<DesignText, "text" | "ids"> | undefined) => {
-      if (file === undefined) return;
-      idsOfText.delete(file.text);
-      idsOfText.set(file.text, file.ids);
-      if (idsOfText.size > 16) idsOfText.delete(idsOfText.keys().next().value!);
-    };
+    const nowText = () => store.getState().files.get(screen)?.text;
+    const { heard, rename, whenCurrent, toFrame, toNow, translated, send } = frameNames({
+      nowText,
+      sentText: (version = posted.current) => versions.current.get(version),
+      ended: () => questions.ended(),
+      waits: (run) => questions.waits(run),
+      later: (run, ms) => void setTimeout(run, ms),
+    });
     heard(store.getState().files.get(screen));
     const hearTexts = store.subscribe((state) => heard(state.files.get(screen)));
-    /** Element names of one text, named in another, by ids (`followAcross`); a gone one has none. */
-    const rename = (
-      from: string | undefined,
-      to: string | undefined,
-      nodes: ReadonlyArray<NodeId>,
-    ) => {
-      if (from === undefined || to === undefined || from === to) {
-        return new Map(nodes.map((node) => [node, node]));
-      }
-      // An element inside an instance (`n3/n2`) follows its instance; its node in the component
-      // stays as it is.
-      const followed = followAcross(
-        { tree: treeOfText(from), ids: idsOfText.get(from) },
-        { tree: treeOfText(to), ids: idsOfText.get(to) },
-        nodes.map((node) => node.split("/")[0]!),
-      );
-      return new Map(
-        nodes.flatMap((node) => {
-          const [instance, inner] = node.split("/");
-          const now = followed.get(instance!);
-          return now === undefined ? [] : [[node, inner === undefined ? now : `${now}/${inner}`]];
-        }),
-      );
-    };
-    const nowText = () => store.getState().files.get(screen)?.text;
-    /**
-     * Runs at once when the frame has today's text, else after its morph: a look at most an
-     * answer's wait later; what a hand asks (`clock` false) only once the frame has it.
-     */
-    const whenCurrent = (run: () => void, clock = true) => {
-      if (questions.ended() || nowText() === versions.current.get(posted.current)) {
-        run();
-        return;
-      }
-      let done = false;
-      const once = () => {
-        if (done) return;
-        done = true;
-        run();
-      };
-      questions.waits(once);
-      if (clock) setTimeout(once, ANSWER_WAIT_MS);
-    };
-    /** Names the canvas uses today, as the frame's last page names them. */
-    /** Nodes named in `from` (the canvas's text now, by default), named in the page the frame shows. */
-    const toFrame = (nodes: ReadonlyArray<NodeId>, from: string | undefined = nowText()) => {
-      const map = rename(from, versions.current.get(posted.current), nodes);
-      return nodes.flatMap((node) => map.get(node) ?? []);
-    };
-    /** Names in the page of `version`, as the canvas names them today. */
-    const toNow = (version: number, nodes: ReadonlyArray<NodeId>) =>
-      rename(versions.current.get(version), nowText(), nodes);
-    /**
-     * A message named in the canvas's text `from`, as the page the frame shows names it: one that
-     * waited for the frame (`whenCurrent`) is named in the text it was said in, never in the one
-     * standing when it goes (an answer in between moves what it names).
-     */
-    const translated = (message: ToFrame, from: string | undefined = nowText()): ToFrame => {
-      switch (message.kind) {
-        case "watch":
-        case "places":
-          return { ...message, nodes: toFrame(message.nodes, from) };
-        case "preview":
-          return { ...message, nodes: toFrame(message.nodes, from) };
-        case "pressed": {
-          const nodes = Object.keys(message.looks);
-          const named = toFrame(nodes, from);
-          return {
-            ...message,
-            looks: Object.fromEntries(
-              nodes.flatMap((node, at) =>
-                named[at] === undefined ? [] : [[named[at], message.looks[node]!] as const],
-              ),
-            ),
-          };
-        }
-        case "heard":
-          // Words heard on an element the frame's page does not hold are laid nowhere, never on
-          // the element that stands at its old place.
-          return message.node === null
-            ? message
-            : { ...message, node: toFrame([message.node], from)[0] ?? null };
-        case "arrange":
-        case "carried": {
-          const keys = Object.keys(message.moves);
-          const map = rename(from, versions.current.get(posted.current), keys);
-          const moves: Record<NodeId, readonly [number, number]> = {};
-          for (const key of keys) {
-            const named = map.get(key);
-            if (named) moves[named] = message.moves[key]!;
-          }
-          return { ...message, moves };
-        }
-        case "text-edit":
-          return message.node === null
-            ? message
-            : {
-                ...message,
-                node: toFrame([message.node], from)[0] ?? message.node,
-                ...(message.twins === undefined ? {} : { twins: toFrame(message.twins, from) }),
-              };
-        default:
-          return message;
-      }
-    };
     // Asked of the page that has laid the text the canvas shows, and answered by it: a press right
     // after an undo never finds what the undo brought back missing, nor loses its answer to names of
     // a text the canvas left meanwhile (it is asked again of the page that came). Null where the
@@ -413,14 +295,7 @@ export const ScreenFrame = memo(function ScreenFrame({
           if (message.node === null) lastHeard.delete(message.line);
           else lastHeard.set(message.line, { message, text: nowText() });
         }
-        if (message.kind === "morph" || message.kind === "sleep") post(message);
-        // A press's look goes at once, by the names of the page the frame shows: it is shown
-        // before the page that holds it, never after it.
-        else if (message.kind === "pressed") post(translated(message));
-        else {
-          const from = nowText();
-          whenCurrent(() => post(translated(message, from)));
-        }
+        send(message, post);
       },
       hit,
       looks,
