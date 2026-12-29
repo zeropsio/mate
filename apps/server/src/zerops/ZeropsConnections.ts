@@ -6,11 +6,15 @@
  * for a refused Mate key ends everyone's. Either, told while a redeem waits on HQ, holds for its answer too:
  * the connection that answer would open is never opened.
  *
- * A connection lives only as long as its grant: until `grantSeconds` after the Mate asked HQ
- * about the ticket that opened or last extended it, then it ends (4401) unless a fresh ticket came
- * first, so HQ re-reads the person's role at Zerops at least once per grant. One whose fresh ticket
- * is out at HQ when its grant runs out waits for that one answer (bounded by the redeem). The Mate's
- * link to HQ being down changes nothing of this: the browser's ticket reaches HQ on a call of its own.
+ * While HQ answers, a connection lives only as long as its grant: until `grantSeconds` after the
+ * Mate asked HQ about the ticket that opened or last extended it, then it ends (4401) unless a fresh
+ * ticket came first, so HQ re-reads the person's role at Zerops at least once per grant. One whose
+ * fresh ticket is out at HQ when its grant runs out waits for that one answer (bounded by the redeem).
+ *
+ * While HQ is silent, a connection stays past its grant, at most to the end of its person's HQ
+ * session. A browser that brings no ticket proves no silence, so the Mate asks HQ itself when a
+ * grant runs out (`ZeropsTicketDoor.hqSilent`) and every {@link SILENCE_ASKED_EVERY_MS} after.
+ * Once HQ answers again, the browser has {@link RETURN_MS} to bring a fresh ticket.
  */
 import type { ZeropsUserId } from "@t3tools/contracts";
 import type { MateTicketRole } from "@t3tools/shared/mateLink";
@@ -59,10 +63,33 @@ interface ConnectionInput {
   admissionMoved: Deferred.Deferred<void>;
   /** This connection's own `ConnectionIdentity.admissionLost`, the same on every read of it. */
   readonly admissionLost: ConnectionIdentity["admissionLost"];
-  /** When its grant runs out: when the Mate asked HQ about its opening or last extending ticket, plus that grant. */
+  /**
+   * When it ends unless HQ is silent: when the Mate asked HQ about its opening or last extending
+   * ticket, plus that grant. HQ's silence moves it.
+   */
   deadlineMs: number;
+  /** When its person's HQ session ends, past which no silence keeps it; an older HQ does not say. */
+  sessionEndMs: number | undefined;
+  /** Whether HQ's silence keeps it past its grant now. */
+  kept: boolean;
   readonly close: Effect.Effect<void>;
 }
+/** How often the Mate asks HQ again while its silence keeps a connection. */
+const SILENCE_ASKED_EVERY_MS = 30_000;
+/**
+ * How long a kept connection has to bring a fresh ticket once HQ answers again. A browser's ask that
+ * began before may hang for 70 s, its next comes 60 s later, and HQ's answer to it may take 10 s.
+ */
+const RETURN_MS = 180_000;
+
+const sessionEndMsOf = (
+  answer: Extract<RedeemedTicket, { readonly kind: "admitted" }>,
+): number | undefined =>
+  answer.sessionSeconds === undefined ? undefined : answer.askedAtMs + answer.sessionSeconds * 1000;
+/** When its grant runs out, never past the end of its HQ session. */
+const deadlineMsOf = (answer: Extract<RedeemedTicket, { readonly kind: "admitted" }>): number =>
+  Math.min(answer.askedAtMs + answer.grantSeconds * 1000, sessionEndMsOf(answer) ?? Infinity);
+
 /**
  * Waits until the connection's admission is one `admits` refuses. The admission and the signal of
  * its next move are read in one step, so a move between them cannot be missed.
@@ -123,8 +150,7 @@ export class ZeropsConnections extends Context.Service<
      * `grantSeconds` after the Mate asked HQ, and the answer counts from now to it. The same
      * session, not only the same person: a session's end closes its connections, and another's
      * ticket would outlive it. The answer's admission becomes the connection's. A ticket HQ refuses
-     * or leaves unanswered changes nothing: the connection keeps the grant it has and ends with it,
-     * whether HQ is silent or not.
+     * or leaves unanswered changes nothing: the connection keeps the grant it has.
      */
     readonly extend: (connectionId: string, ticket: string) => Effect.Effect<Extended>;
     /** Open roles and refusals, read under the registry's lock, and when either changes. */
@@ -207,8 +233,7 @@ export const make = Effect.gen(function* () {
           (input) => input.connectionId === connectionId,
         );
         const now = yield* Clock.currentTimeMillis;
-        const deadlineMs =
-          answer.kind === "admitted" ? answer.askedAtMs + answer.grantSeconds * 1000 : undefined;
+        const deadlineMs = answer.kind === "admitted" ? deadlineMsOf(answer) : undefined;
         // Whole seconds from now to the new deadline: what the browser schedules its next by.
         const secondsLeft = deadlineMs === undefined ? 0 : Math.floor((deadlineMs - now) / 1000);
         const refused =
@@ -242,6 +267,8 @@ export const make = Effect.gen(function* () {
           return { kind: "refused" } as const;
         }
         connection.deadlineMs = deadlineMs;
+        connection.sessionEndMs = sessionEndMsOf(answer);
+        connection.kept = false;
         const moved = connection.admissionMoved;
         connection.admission = answer.admission;
         connection.admissionMoved = Deferred.makeUnsafe<void>();
@@ -295,19 +322,74 @@ export const make = Effect.gen(function* () {
     for (const waiting of redeeming) waiting.everyone = true;
     yield* removeWhere(() => true);
   });
+  const scope = yield* Effect.scope;
+  let askingWhetherSilent = false;
+  /** Asks HQ, beside the caller, and decides by its answer on the connections `due` at `now`. */
+  const decideOn = (due: ReadonlyMap<string, ConnectionInput>, now: number) => {
+    askingWhetherSilent = true;
+    return Effect.gen(function* () {
+      const silent = yield* tickets.hqSilent;
+      yield* Effect.gen(function* () {
+        const answeredMs = yield* Clock.currentTimeMillis;
+        for (const [id, connection] of due) {
+          // It ended, or a fresh ticket extended it, while HQ was asked.
+          if (connections.get(id) !== connection || connection.deadlineMs > now) continue;
+          const { connectionId, kept, sessionEndMs = 0 } = connection;
+          if (!silent && !kept) {
+            yield* Effect.logInfo("connection grant ended", { connectionId });
+            yield* remove(id);
+            continue;
+          }
+          if (silent !== kept)
+            yield* Effect.logInfo(
+              silent
+                ? "connection kept while HQ is silent"
+                : "connection awaits a ticket: HQ is back",
+              { connectionId, sessionSecondsLeft: Math.floor((sessionEndMs - answeredMs) / 1000) },
+            );
+          connection.kept = silent;
+          connection.deadlineMs = Math.min(
+            answeredMs + (silent ? SILENCE_ASKED_EVERY_MS : RETURN_MS),
+            sessionEndMs,
+          );
+        }
+      }).pipe(lock.withPermits(1));
+    }).pipe(
+      Effect.ensuring(
+        Effect.suspend(() => {
+          askingWhetherSilent = false;
+          return rearm;
+        }),
+      ),
+      Effect.forkIn(scope),
+    );
+  };
   /**
-   * Under the lock: ends every connection whose deadline is due and has no fresh ticket out at HQ,
-   * and gives the earliest deadline left then, none where nothing is left.
+   * Under the lock: decides on every connection whose deadline is due and has no fresh ticket out at
+   * HQ, and gives when the next one is due, none where nothing is left. Only HQ's silence may keep
+   * a due one, so HQ is asked about it first, unless its person's session is over or unknown.
    */
   const endDue = Effect.gen(function* () {
     const now = yield* Clock.currentTimeMillis;
     let earliest: number | undefined;
+    const due = new Map<string, ConnectionInput>();
     for (const [id, connection] of connections) {
       // Its fresh ticket went to HQ in time: that answer decides, and its end wakes this fiber
       // again. One presented after the deadline holds nothing, so no flood of them keeps a socket.
       const extensionAskedMs = extending.get(connection.connectionId) ?? Infinity;
-      if (connection.deadlineMs <= now && extensionAskedMs < connection.deadlineMs) continue;
-      if (connection.deadlineMs <= now) {
+      const { sessionEndMs } = connection;
+      if (
+        connection.deadlineMs <= now &&
+        extensionAskedMs < connection.deadlineMs &&
+        (sessionEndMs ?? Infinity) > now
+      ) {
+        if (sessionEndMs !== undefined) earliest = Math.min(earliest ?? sessionEndMs, sessionEndMs);
+        continue;
+      }
+      if (connection.deadlineMs <= now && sessionEndMs !== undefined && sessionEndMs > now) {
+        due.set(id, connection);
+        earliest = Math.min(earliest ?? sessionEndMs, sessionEndMs);
+      } else if (connection.deadlineMs <= now) {
         yield* Effect.logInfo("connection grant ended", {
           connectionId: connection.connectionId,
         });
@@ -315,6 +397,7 @@ export const make = Effect.gen(function* () {
       } else if (earliest === undefined || connection.deadlineMs < earliest)
         earliest = connection.deadlineMs;
     }
+    if (due.size > 0 && !askingWhetherSilent) yield* decideOn(due, now);
     return earliest;
   });
   // One fiber for the layer's life sleeps until the earliest deadline, or until a deadline is set,
@@ -353,7 +436,9 @@ export const make = Effect.gen(function* () {
                 admission,
                 admissionMoved: Deferred.makeUnsafe<void>(),
                 admissionLost: (admits) => admissionLost(connection, admits),
-                deadlineMs: answer.askedAtMs + answer.grantSeconds * 1000,
+                deadlineMs: deadlineMsOf(answer),
+                sessionEndMs: sessionEndMsOf(answer),
+                kept: false,
                 close,
               };
               connections.set(id, connection);

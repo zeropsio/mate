@@ -19,6 +19,9 @@
  * refused if the key is still unknown: a new key reaches the Mate with HQ's deploy, whose relink
  * welcomes it, and a ticket signed before that welcome still opens.
  *
+ * Whether HQ answers this Mate at all is the door's to say too (`hqSilent`), by an ask of its own
+ * that no browser can influence: `GET /api/mate/state` with no parts, one read of HQ's records.
+ *
  * The same keys prove a key HQ hands a new Mate (`hqKeyHttp.ts`). That Mate has had no welcome and
  * may hold no key of its own, so HQ's keys are asked for without one, and a proof naming a key the
  * Mate does not hold reads them again, at most once per {@link PROOF_KEYS_READ_EVERY_MS}.
@@ -69,6 +72,8 @@ export type RedeemedTicket =
       readonly admission: TicketAdmission;
       /** How long a connection opened or extended with the ticket may stay open, from `askedAtMs`. */
       readonly grantSeconds: number;
+      /** How long the person's HQ session still lasts, from `askedAtMs`; an older HQ does not say. */
+      readonly sessionSeconds: number | undefined;
       /** When the Mate asked HQ, before HQ counted the grant: a grant never outlasts HQ's own. */
       readonly askedAtMs: number;
     }
@@ -80,6 +85,11 @@ export class ZeropsTicketDoor extends Context.Service<
   {
     /** Asks HQ once for the admission of `ticket`; one that has not a ticket's form is refused unasked. */
     readonly redeem: (ticket: string) => Effect.Effect<RedeemedTicket>;
+    /**
+     * Asks HQ now, under the Mate's key: whether HQ gives the Mate no answer. A Mate with no key
+     * to ask with hears no silence.
+     */
+    readonly hqSilent: Effect.Effect<boolean>;
     /** Reads HQ's ticket keys again, beside the caller (the link's welcome): never waits on HQ. */
     readonly refreshKeys: Effect.Effect<Fiber.Fiber<void>>;
     /** Whether HQ signed the hand-over of `key` to this Mate and its proof has not expired. */
@@ -123,6 +133,20 @@ const TICKET_KEYS_FILE = "zerops-ticket-keys.json";
 const decodeRefusal = Schema.decodeUnknownOption(
   Schema.Struct({ code: Schema.Literal("conflict"), reason: Schema.Literal("ticket_refused") }),
 );
+
+const StateAnswer = Schema.Struct({ mate: Schema.Unknown });
+const Refusal = Schema.Struct({ code: Schema.String });
+const isStateAnswer = Schema.is(StateAnswer);
+const isRefusal = Schema.is(Refusal);
+/**
+ * Whether `status` and `body` are HQ's answer to a Mate's read. A refusal is one, and so is
+ * a `zerops_` failure: there Zerops is silent and HQ is not. HQ's other failures and a page of the
+ * balancer before it are none.
+ */
+export const isHqAnswer = (status: number, body: unknown): boolean =>
+  status === 200
+    ? isStateAnswer(body)
+    : isRefusal(body) && (status < 500 || body.code.startsWith("zerops_"));
 
 type Asked =
   | { readonly kind: "admitted"; readonly answer: TicketRedeemed }
@@ -299,6 +323,37 @@ export const make = Effect.gen(function* () {
       );
     });
 
+  const hqSilent: ZeropsTicketDoor["Service"]["hqSilent"] = Effect.gen(function* () {
+    const environment = config.zerops;
+    if (environment === undefined) return false;
+    const silentBecause = yield* requestWithMateKey(mateKey, (key) =>
+      httpClient.execute(
+        HttpClientRequest.get(`${environment.hqOrigin}/api/mate/state?parts=`).pipe(
+          HttpClientRequest.setHeaders({
+            authorization: `Project ${key}`,
+            accept: "application/json",
+          }),
+        ),
+      ),
+    ).pipe(
+      Effect.flatMap(({ response }) =>
+        response === undefined
+          ? Effect.succeed(null)
+          : response.json.pipe(
+              Effect.orElseSucceed(() => undefined),
+              Effect.map((body) =>
+                isHqAnswer(response.status, body) ? null : `status ${response.status}`,
+              ),
+            ),
+      ),
+      Effect.orElseSucceed(() => "unreachable"),
+      Effect.timeoutOrElse({ duration: REDEEM_WAIT, orElse: () => Effect.succeed("timed out") }),
+    );
+    if (silentBecause === null) return false;
+    yield* Effect.logWarning("zerops ticket door: HQ is silent", { why: silentBecause });
+    return true;
+  });
+
   const redeem: ZeropsTicketDoor["Service"]["redeem"] = (ticket) =>
     Effect.gen(function* () {
       if (!hasTicketForm(ticket)) return { kind: "refused" } as const;
@@ -334,10 +389,11 @@ export const make = Effect.gen(function* () {
         sessionId: asked.answer.sessionId,
         admission: admissionOf(asked.answer),
         grantSeconds: asked.answer.grantSeconds,
+        sessionSeconds: asked.answer.sessionSeconds,
         askedAtMs,
       } as const;
     });
 
-  return ZeropsTicketDoor.of({ redeem, refreshKeys, proofHolds });
+  return ZeropsTicketDoor.of({ redeem, hqSilent, refreshKeys, proofHolds });
 });
 export const layer = Layer.effect(ZeropsTicketDoor, make);

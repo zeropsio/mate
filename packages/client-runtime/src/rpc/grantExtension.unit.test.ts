@@ -64,3 +64,21 @@ it.effect(
       expect(refused.presented).toEqual(["ticket-1"]);
     }),
 );
+
+// witness: packages/client-runtime/src/rpc/grantExtension.ts | : reconnectWaitMs(failures, true); → : failures > 12 ? Number.MAX_SAFE_INTEGER : reconnectWaitMs(failures, true);
+it.effect(
+  "SCH-EXTEND-SILENCE: An unanswered extension is asked again every minute past the grant's end for as long as the Mate keeps the connection; breaks: a person who stayed through an outage of HQ is thrown out when HQ is back",
+  () =>
+    Effect.gen(function* () {
+      const silent = connection(
+        Object.fromEntries(
+          Array.from({ length: 200 }, (_, index) => [`ticket-${index + 1}`, "unanswered" as const]),
+        ),
+      );
+      yield* silent.extending.pipe(Effect.forkChild({ startImmediately: true }));
+      yield* TestClock.adjust("3600 seconds");
+      const before = silent.presented.length;
+      yield* TestClock.adjust("120 seconds");
+      expect(silent.presented.length - before).toBe(2);
+    }),
+);

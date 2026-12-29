@@ -40,6 +40,7 @@ it.effect(
             Tickets.ZeropsTicketDoor.of({
               refreshKeys: Effect.forkDetach(Effect.void),
               proofHolds: () => Effect.succeed(false),
+              hqSilent: Effect.succeed(false),
               redeem: (ticket) =>
                 Effect.succeed(
                   ticket === "opaque-ticket"
@@ -49,6 +50,7 @@ it.effect(
                         sessionId: "hq-session",
                         admission: { entry: "operates", role: "BASIC_USER" },
                         grantSeconds: 900,
+                        sessionSeconds: undefined,
                         askedAtMs: 0,
                       }
                     : { kind: "refused" },
