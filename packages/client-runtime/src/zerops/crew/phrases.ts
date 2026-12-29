@@ -75,9 +75,9 @@ function filesWord(paths: ReadonlyArray<string>, whole = false): string {
 
 /* ------------------------------------------------------------ the run */
 
-/** A run is on while it is running or paused; its options govern only then. */
+/** A run is on while it is running, paused or wrapping up; its options govern only then. */
 const isRunOn = (run: CrewRun | null): run is CrewRun =>
-  run !== null && (run.state === "running" || run.state === "paused");
+  run !== null && (run.state === "running" || run.state === "paused" || run.state === "finishing");
 
 /** Whether a finished piece waits for your review: always without a run on, else per its option. */
 export function crewPersonLands(run: CrewRun | null): boolean {

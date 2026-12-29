@@ -75,6 +75,13 @@ function standsOfOlder(task: CrewTask, { needs, run, working }: CrewStandsBy): C
 }
 
 /**
+ * Whether a run goes on by itself: at work, or its work on the way into its Draft, where a refused
+ * push has it work on. Its lead's part and its clock hold through both.
+ */
+export const crewRunGoesOn = <Run extends Pick<CrewRun, "state">>(run: Run | null): run is Run =>
+  run?.state === "running" || run?.state === "finishing";
+
+/**
  * Whether a built piece is its lead's to judge, so its Accept is not asked of the person: its run is
  * on and gives its reviews to the lead (`landing`), and the Mate has not passed it on to the person,
  * which it does once the lead leaves it unattended (its `review-wait` row). The person may still
@@ -87,7 +94,7 @@ export function crewLeadJudges(
 ): boolean {
   return (
     task.state === "review" &&
-    run?.state === "running" &&
+    crewRunGoesOn(run) &&
     run.options.landing === "lead" &&
     !attention.some((need) => need.kind === "review-wait" && need.taskId === task.id)
   );

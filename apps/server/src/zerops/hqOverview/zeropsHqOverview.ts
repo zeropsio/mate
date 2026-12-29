@@ -394,7 +394,7 @@ const personLandsPiece = (crew: CrewSnapshot, taskId: string): boolean =>
  */
 const personLands = (run: CrewSnapshot["run"]): boolean =>
   run === null ||
-  (run.state !== "running" && run.state !== "paused") ||
+  (run.state !== "running" && run.state !== "paused" && run.state !== "finishing") ||
   run.options.landing === "person";
 
 /**

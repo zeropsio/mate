@@ -22,7 +22,13 @@ import { matePose } from "../matePose.ts";
 import { crewPieceReview } from "./crewReview.ts";
 import { mateCrews } from "./crewLineUp.ts";
 import { crewShowsPlan, type CrewMeter } from "./crewMeter.ts";
-import { crewPieceAfter, crewPieceStands, crewRunWorkOf, crewWordFrom } from "./crewPieceStands.ts";
+import {
+  crewPieceAfter,
+  crewPieceStands,
+  crewRunGoesOn,
+  crewRunWorkOf,
+  crewWordFrom,
+} from "./crewPieceStands.ts";
 import {
   CREW_BROKE_WORDS,
   CREW_COPIES_READYING,
@@ -422,7 +428,7 @@ export function crewRunOfCard(run: CrewRun | null, ask: string | null): CrewRun 
 }
 
 export function crewRunClockStart(run: CrewRun | null) {
-  return run?.state === "running" ? run.countingFrom : null;
+  return crewRunGoesOn(run) ? run.countingFrom : null;
 }
 
 function startNote(snapshot: Pick<CrewSnapshot, "attention"> | null, ask: string | undefined) {
@@ -1221,7 +1227,7 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
         "stop",
       );
     }
-    if (ownRun.state === "finishing") return line(PHASE_WORDS.finishing);
+    if (ownRun.state === "finishing") return line(PHASE_WORDS.finishing, "stop");
     const words = stoppedWords ?? crewStoppedWords(ownRun, nowMs, clock);
     return line(words, ownRun.reason === "refused" ? "tryAgain" : "resume");
   }

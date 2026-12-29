@@ -11,6 +11,7 @@ import {
   crewFacesOf,
   crewPieceStory,
   crewPiecesCounted,
+  crewRunClockStart,
   crewRunPieceWords,
   crewRunStanding,
   crewCreateHeld,
@@ -19,7 +20,13 @@ import {
   type CrewDetailedStanding,
   type CrewRunDetail,
 } from "./crewRunStanding.ts";
-import { crewInCodeWord, crewNeedSentence, formatCrewDuration } from "./phrases.ts";
+import { crewLeadJudges } from "./crewPieceStands.ts";
+import {
+  crewInCodeWord,
+  crewNeedSentence,
+  crewPersonLands,
+  formatCrewDuration,
+} from "./phrases.ts";
 import { crewSnapshotFixture } from "./testing/fixtures.ts";
 
 const fixture = crewSnapshotFixture();
@@ -233,6 +240,32 @@ it("CA22: A run finishing stays busy without asking the person to start or resum
   expect(standing.phase).toBe("finishing");
   expect(standing.board.busy).toBe(true);
   expect(standing.waits).toBeNull();
+});
+
+// witness: packages/client-runtime/src/zerops/crew/phrases.ts |   (run.state === "running" || run.state === "paused" || run.state === "finishing"); →   (run.state === "running" || run.state === "paused");
+it("CA-FINISHLANDS: While a run its lead lands wraps up, its pieces stay the lead's to judge and to land, its clock counts on and its crew's line keeps Stop; breaks: every piece reads as the person's to accept for as long as the push takes", () => {
+  const leads = run("finishing", {
+    options: { ...baseRun.options, landing: "lead" },
+    countingFrom: at("09:05"),
+  });
+  const piece = task(12, "review");
+  const standing = crewRunStanding(
+    detail({ ...crew([piece]), run: leads }, { boardAction: () => "review" }),
+    leads,
+  );
+  expect({
+    lands: crewPersonLands(leads),
+    judges: crewLeadJudges(piece, leads, []),
+    waits: standing.waits,
+    counts: crewRunClockStart(leads) === leads.countingFrom,
+    press: standing.mode.press?.kind,
+  }).toEqual({
+    lands: false,
+    judges: true,
+    waits: null,
+    counts: true,
+    press: "stop",
+  });
 });
 
 // witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | return "stopped"; → return "ended";

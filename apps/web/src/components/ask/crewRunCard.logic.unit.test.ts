@@ -392,6 +392,27 @@ it("AK-STOPMENU: A crew run card offers Stop behind ··· wherever its run can 
   });
 });
 
+// witness: apps/web/src/components/ask/crewRunCard.logic.ts |       phase === "running" || phase === "planning" || phase === "paused" || phase === "finishing"; →       phase === "running" || phase === "planning" || phase === "paused";
+it("CA-FINISHSTOP: A run whose work is on its way into its Draft says Wrapping up and keeps Stop behind ···, with no Finish to press again and no Resume; breaks: a push that hangs leaves the person no way to end the run", () => {
+  const landed = FIXTURE.board.tasks.map((task) => ({ ...task, state: "landed" as const }));
+  const card = crewRunCard(
+    input(
+      crewOn({
+        run: { ...RUN, state: "finishing" },
+        attention: [],
+        board: { tasks: landed },
+      }),
+      { working: new Set() },
+    ),
+  );
+  expect({
+    say: card?.say?.words,
+    menu: card?.menu.map((item) => item.label),
+    press: card?.press,
+    beside: card?.beside,
+  }).toEqual({ say: "Wrapping up", menu: ["Stop"], press: null, beside: null });
+});
+
 // witness: apps/web/src/components/ask/crewRunCard.logic.ts |     return { handle: need.handle, taskId: need.taskId, choices: need.choices ?? [] }; →     return { handle: need.handle, taskId: need.taskId, choices: [] };
 it("AK44: A crewmate's question that waits on the reader is answered on the run card, in its press's place, to the crewmate who asked and about its piece: by a press per choice the asker offers, else in the reader's own words, and a reader who may not run the crew is offered no answer; breaks: an answer goes to the wrong crewmate, a question's choices go missing, or a colleague is offered an answer the server refuses", () => {
   const question = FIXTURE.attention.filter((row) => row.kind === "question");

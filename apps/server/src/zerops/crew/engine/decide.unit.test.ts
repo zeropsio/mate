@@ -4095,6 +4095,35 @@ it.effect(
     }),
 );
 
+// witness: apps/server/src/zerops/crew/engine/project.ts |     state: run.state === "running" && run.handBack != null ? "finishing" : run.state, →     state: run.state,
+it("CD-WRAPPINGUP: From its finish until its last push came back a run reads as wrapping up, refused one works again with the row that says why, and one paused meanwhile reads paused; breaks: the card says the crew still builds for as long as the push takes", () => {
+  const { w, pressFinish } = finishedInDraft();
+  const frame = () => {
+    const { run, attention } = crewSnapshotOf(w.state, VIEW);
+    return [run?.state, attention.map(({ id }) => id)];
+  };
+  const runId = w.state.run!.id;
+  const seen = [frame()];
+  w.press({ _tag: "pause", runId });
+  seen.push(frame());
+  w.press({ _tag: "resume", runId });
+  seen.push(frame());
+  w.settle("crew.tree.handBack", "backend", { kind: "draft-moved" });
+  seen.push(frame());
+  pressFinish();
+  seen.push(frame());
+  w.settle("crew.tree.handBack", "backend", { kind: "pushed" });
+  seen.push(frame());
+  expect(seen).toEqual([
+    ["finishing", []],
+    ["paused", []],
+    ["finishing", []],
+    ["running", ["draft-finish:apppool-1"]],
+    ["finishing", []],
+    ["finished", []],
+  ]);
+});
+
 /** The Draft each of the crew's turns in the Mate's conversation names, by its card's kind. */
 const toMateAbout = (w: CrewWorld) =>
   w.effects.flatMap((effect) =>

@@ -17,7 +17,7 @@ import type { CrewDigest } from "@t3tools/shared/mateLink";
 import { crewPieceTime, type CrewPieceTime } from "./crewPieceTime.ts";
 import { handedPieceMoment } from "./builderWork.ts";
 import type { CrewClusterFace } from "./crewLineUp.ts";
-import { crewRunWorkOf, crewWaitsFor } from "./crewPieceStands.ts";
+import { crewRunGoesOn, crewRunWorkOf, crewWaitsFor } from "./crewPieceStands.ts";
 import { crewFacesOf, crewOfRow, crewPiecesCounted, digestNeeds } from "./crewRunStanding.ts";
 import {
   CREW_PROCESS_WORDS,
@@ -467,7 +467,7 @@ export function crewPulsePieces(input: {
                 : waitsOn === undefined
                   ? CREW_PROCESS_WORDS.pieceNextTurn
                   : CREW_PROCESS_WORDS.pieceWaits(waitsOn.displayName),
-        time: crewPieceTime(task, snapshot.run?.state === "running", {
+        time: crewPieceTime(task, crewRunGoesOn(snapshot.run), {
           attention: snapshot.attention,
           works: moves,
           waits: waitsOn !== undefined,

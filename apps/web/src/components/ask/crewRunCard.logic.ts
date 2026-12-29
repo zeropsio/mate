@@ -6,6 +6,7 @@ import {
   crewPieceTime,
   type CrewPieceTime,
 } from "@t3tools/client-runtime/zerops/crew/crewPieceTime";
+import { crewRunGoesOn } from "@t3tools/client-runtime/zerops/crew/crewPieceStands";
 import {
   crewRunPieceWords,
   crewRunStanding,
@@ -847,7 +848,8 @@ function crewRunStandingCard(input: CrewRunCardInput): StandingCard | null {
     // A run that waits can be stopped as one that runs can: paused by a person, or because a
     // login it needs is not signed in, Resume must never be its only way on. Stop and Finish stand
     // behind ··· in every state, never as a press beside another.
-    const stoppable = phase === "running" || phase === "planning" || phase === "paused";
+    const stoppable =
+      phase === "running" || phase === "planning" || phase === "paused" || phase === "finishing";
     const menu: ReadonlyArray<CrewRunMenuItem> = stoppable
       ? [
           // A run with every piece in, or whose lead planned nothing or left it standing, can be
@@ -1078,7 +1080,7 @@ function crewRunStandingCard(input: CrewRunCardInput): StandingCard | null {
             : (inPlan.find((each) => each.task.reviews === piece.task.id && needsReader(each)) ??
               piece);
         const { place, words, waits, review } = pieceWords(drawn, stopped);
-        const time = crewPieceTime(piece.task, !stopped && crew?.run?.state === "running", {
+        const time = crewPieceTime(piece.task, !stopped && crewRunGoesOn(crew?.run ?? null), {
           attention: crew?.attention ?? [],
           works: drawn.kind === "builds",
           waits,

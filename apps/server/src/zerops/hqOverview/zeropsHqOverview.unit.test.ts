@@ -741,6 +741,35 @@ it("HO5: A crewmate's chat is never listed among the person's chats; the crew di
   });
 });
 
+// witness: apps/server/src/zerops/hqOverview/zeropsHqOverview.ts |   (run.state !== "running" && run.state !== "paused" && run.state !== "finishing") || →   (run.state !== "running" && run.state !== "paused") ||
+it("HO-WRAPPINGUP: A run whose work is on its way into its Draft reads in the crew digest as it did at work, whoever lands included; breaks: the menu says the person lands every piece of a run its lead lands for as long as the push takes", () => {
+  const lands = (state: "running" | "finishing") => {
+    const { runs, crews, personLands } = crewDigestOf(
+      [],
+      [
+        decodeCrew({
+          ...CREW,
+          run: {
+            id: "run-1",
+            state,
+            reason: null,
+            reasonDetail: null,
+            startedBy: "user-1",
+            startedAt: "2026-10-02T08:00:00Z",
+            elapsedMs: 0,
+            spentUsd: 0,
+            usagePercent: null,
+            options: { stopAtUsagePercent: null, landing: "lead", devGrant: false },
+          },
+        }),
+      ],
+    );
+    return { runs, crews, personLands };
+  };
+  expect(lands("finishing")).toEqual(lands("running"));
+  expect(lands("finishing").personLands).toBe(false);
+});
+
 /** What the digest of these crews says waits, the first of them the one it shows. */
 const crewDigestOf = (threads: ReadonlyArray<EngineChat>, crews: ReadonlyArray<CrewSnapshot>) => {
   const { crew } = decodeOverview(
