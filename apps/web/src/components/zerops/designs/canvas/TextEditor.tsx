@@ -172,10 +172,54 @@ const runsNamed = (runs: ReadonlyArray<WordRun>, named: Laid["named"]): Readonly
       : [{ node, runs: inside, ...(run.kept === true ? { kept: true as const } : {}) }];
   });
 
+/** What a reader reads of words: their letters, a line break as one. */
+const lettersOf = (runs: ReadonlyArray<WordRun>): string =>
+  runs
+    .map((run) => (typeof run === "string" ? run : "break" in run ? "\n" : lettersOf(run.runs)))
+    .join("");
+const escaped = (words: string) =>
+  words.replace(/&/gu, "&amp;").replace(/</gu, "&lt;").replace(/>/gu, "&gt;");
+/** An element's start tag as the page writes it, from its tag and attributes. */
+const startTagOf = (tag: string, attributes: ReadonlyMap<string, string>) =>
+  `<${tag}${[...attributes]
+    .map(([name, value]) => ` ${name}="${escaped(value).replace(/"/gu, "&quot;")}"`)
+    .join("")}>`;
+
+/**
+ * Words without the elements she emptied: one that held words when the field was laid and holds
+ * none now (her bold word deleted, the browser leaving its element) goes with them. One that held
+ * none (an icon drawn by its class) stays.
+ */
+const withoutEmptied = (
+  runs: ReadonlyArray<WordRun>,
+  heldWords: ReadonlySet<NodeId>,
+): ReadonlyArray<WordRun> =>
+  runs.flatMap((run): ReadonlyArray<WordRun> => {
+    if (typeof run === "string" || "break" in run) return [run];
+    const inner = withoutEmptied(run.runs, heldWords);
+    if (inner.length === 0 && run.kept !== true && heldWords.has(run.node)) return [];
+    return [{ ...run, runs: inner }];
+  });
+
+/** The elements of a line that hold words, by their names in its text. */
+const holdingWords = (runs: ReadonlyArray<WordRun>): ReadonlyArray<NodeId> =>
+  runs.flatMap((run) =>
+    typeof run === "string" || "break" in run
+      ? []
+      : [...(lettersOf(run.runs) === "" ? [] : [run.node]), ...holdingWords(run.runs)],
+  );
+
 /** What the field holds, as a change of the text it was laid from. */
-const changeOf = ({ node, named, field }: Laid, element: HTMLElement): ScreenEdit =>
+const changeOf = ({ node, named, field, text }: Laid, element: HTMLElement): ScreenEdit =>
   field === null
-    ? { kind: "words", node, runs: runsNamed(runsOf(element), named) }
+    ? {
+        kind: "words",
+        node,
+        runs: withoutEmptied(
+          runsNamed(runsOf(element), named),
+          new Set(holdingWords(wordsInText(text, readScreen(text), node))),
+        ),
+      }
     : {
         kind: "attribute",
         nodes: [field.template],
@@ -197,19 +241,6 @@ const renamed = (
     const inside = renamed(run.runs, name);
     return node === undefined ? inside : [{ ...run, node, runs: inside }];
   });
-/** What a reader reads of words: their letters, a line break as one. */
-const lettersOf = (runs: ReadonlyArray<WordRun>): string =>
-  runs
-    .map((run) => (typeof run === "string" ? run : "break" in run ? "\n" : lettersOf(run.runs)))
-    .join("");
-const escaped = (words: string) =>
-  words.replace(/&/gu, "&amp;").replace(/</gu, "&lt;").replace(/>/gu, "&gt;");
-/** An element's start tag as the page writes it, from its tag and attributes. */
-const startTagOf = (tag: string, attributes: ReadonlyMap<string, string>) =>
-  `<${tag}${[...attributes]
-    .map(([name, value]) => ` ${name}="${escaped(value).replace(/"/gu, "&quot;")}"`)
-    .join("")}>`;
-
 /**
  * The page's words now under a field, taken into what it holds (`layWords`: the page's change and
  * the person's typing both stand, the caret at its letter). `laid` is the field laid from the page

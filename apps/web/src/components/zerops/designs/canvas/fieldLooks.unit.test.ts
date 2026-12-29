@@ -42,7 +42,12 @@ const saidBack = (html: string) => {
  */
 async function pressed(
   look: string,
-  presses: ReadonlyArray<WordMark | readonly [number, WordMark]>,
+  presses: ReadonlyArray<
+    | WordMark
+    | readonly [number, WordMark]
+    /** What the field holds after she types, as the browser leaves it. */
+    | { readonly typed: (holding: string) => string }
+  >,
 ) {
   const page = `<title>Home</title>\n<body>\n  <h1${look}>Sleep above<br>the clouds</h1>\n</body>\n`;
   const juno = designMates({ [HOME]: page }, ["juno"], {
@@ -111,6 +116,13 @@ async function pressed(
   let seq = 0;
   const seen: Array<string | undefined> = [];
   for (const one of presses) {
+    if ("typed" in one) {
+      holding = one.typed(holding);
+      seq += 1;
+      await tell({ kind: "typed", laid: 0, html: holding, seq, caret: 6 });
+      seen.push(heading());
+      continue;
+    }
     const [from, mark] = Array.isArray(one) ? one : [6, one as WordMark];
     seq += 1;
     await tell({ kind: "typed", laid: 0, html: holding, seq, caret: 11, anchor: from });
@@ -213,4 +225,11 @@ it("CNV-FIELDLINK: Ana chooses a word in her open heading, presses ⌘K and writ
     "That is no web address, mail address or page of this design.",
     "Sleep above<br>the clouds",
   ]);
+});
+
+// witness: apps/web/src/components/zerops/designs/canvas/TextEditor.tsx | if (inner.length === 0 && run.kept !== true && heldWords.has(run.node)) return []; → if (false) return [];
+it("CNV-FIELDEMPTIED: Ana bolds a word in her open heading, then deletes all its words, the browser leaving the bold element empty: when she leaves, the heading holds no empty element where her word was; breaks: an empty `<strong>` stays in the page where her word was", async () => {
+  const emptied = (holding: string) => holding.replace(/(<strong[^>]*>)above(<\/strong>)/u, "$1$2");
+  const { left } = await pressed("", [{ toggle: "bold" }, { typed: emptied }]);
+  expect(left).toBe("Sleep <br>the clouds");
 });
