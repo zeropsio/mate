@@ -3138,6 +3138,13 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     read: "`useOpenMate` from `threadRoutes.ts`",
   },
   {
+    concept: "the conversation a task was put from, opened",
+    owner: [`${WEB}/zerops/useBoardTasks.ts`],
+    answer: ["useOpenTaskConversation"],
+    derive: [],
+    read: "`useOpenTaskConversation` from `zerops/useBoardTasks.ts`",
+  },
+  {
     concept: "addresses and place names",
     owner: [
       `${PROJECTIONS}/place/applicationPlaces.ts`,
