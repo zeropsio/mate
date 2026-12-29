@@ -14,13 +14,15 @@ export function composerFoldsOnBlur(at: {
 }
 
 /**
- * What a phone's folded composer ends with: while a turn or its background work runs, the open
- * composer's own Stop (beside Send, with words to send); otherwise Send alone.
+ * What a phone's folded composer ends with: while a turn or its background work runs, or a pressed
+ * send is on its way, the open composer's own end (Stop, the turning circle); otherwise Send alone.
  */
 export function foldedComposerEnd(at: {
   readonly chat: boolean;
   readonly running: boolean;
   readonly backgroundWork: boolean;
+  /** A pressed send that hasn't gone yet. */
+  readonly sending: boolean;
 }): "work" | "send" {
-  return at.chat && (at.running || at.backgroundWork) ? "work" : "send";
+  return at.chat && (at.running || at.backgroundWork || at.sending) ? "work" : "send";
 }

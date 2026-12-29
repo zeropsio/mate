@@ -111,6 +111,15 @@ import {
   threadShellHasStarted,
 } from "../ChatView.logic";
 import {
+  beginPictureReads,
+  heldSendStep,
+  holdSend,
+  picturesBeingRead,
+  takeHeldSend,
+  useHeldSend,
+  usePicturesBeingRead,
+} from "../../composerHeldSends";
+import {
   dataTransferHasComposerMention,
   makeComposerMentionDragHandlers,
 } from "./composerMentionDrag";
@@ -1181,23 +1190,10 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
    * thread) can still be stashed while an earlier encode is running.
    */
   const stashInFlightRef = useRef<Set<string>>(new Set());
-  /**
-   * Count of pasted images still being compressed, per thread. Reserved
-   * against the attachment limit so concurrent pastes can't overshoot it,
-   * and checked before sending or compacting so an image cannot move into
-   * the next draft.
-   */
-  const pendingImageCompressionsRef = useRef<Map<ThreadId, number>>(new Map());
-  // A send asked for while pictures are still read, prepared or uploaded waits for them and goes
-  // once they are ready (`heldSend`); each finished read draws again, so the wait can end. It goes
-  // as it was asked for: with the model and mode of that moment. One that waits for the link or
-  // the conversation's load goes with those the composer shows once they are read (no key).
-  const [heldSend, setHeldSend] = useState<{
-    readonly threadId: ThreadId;
-    readonly intent: ComposerSubmissionIntent;
-    readonly settingsKey: string | null;
-  } | null>(null);
-  const [imageReadsSettled, setImageReadsSettled] = useState(0);
+  // A send asked for while the Mate cannot take it, or while its pictures are still read, prepared
+  // or uploaded, waits with its draft (`composerHeldSends`) and goes from here once it can.
+  const heldSend = useHeldSend(composerDraftTarget);
+  const readingPictures = usePicturesBeingRead(composerDraftTarget);
 
   const isComposerApprovalState = activePendingApproval !== null;
   const questionsWait = pendingUserInputs.length > 0;
@@ -2664,9 +2660,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         compressing:
           wordsComingBack ||
           // An answer takes no pictures: those being read go into the draft behind it.
-          (activePendingProgress === null &&
-            activeThreadId !== null &&
-            (pendingImageCompressionsRef.current.get(activeThreadId) ?? 0) > 0),
+          (activePendingProgress === null && picturesBeingRead(composerDraftTarget)),
       });
       if (refusal !== null) {
         event?.preventDefault();
@@ -2686,9 +2680,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         if (refusal === "waits") {
           const goes = hasSendableContent && (!attachmentUploadFailed || waitsOnUploads);
           if (activeThreadId !== null && goes)
-            setHeldSend({ threadId: activeThreadId, intent, settingsKey: null });
+            holdSend(composerDraftTarget, { intent, settingsKey: null });
         } else if (activeThreadId !== null && waitsOnPictures) {
-          setHeldSend({ threadId: activeThreadId, intent, settingsKey: sendSettingsKey });
+          holdSend(composerDraftTarget, { intent, settingsKey: sendSettingsKey });
         }
         return;
       }
@@ -2717,6 +2711,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       attachmentBlockReason,
       attachmentUploadFailed,
       blurMobileComposerAfterSend,
+      composerDraftTarget,
       composerFiles,
       composerImages,
       environmentId,
@@ -2734,71 +2729,29 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       wordsComingBack,
     ],
   );
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- releases a held send in the render where its pictures joined the draft and stopped holding it
+  const heldStep =
+    heldSend === null
+      ? null
+      : heldSendStep({
+          held: heldSend,
+          answering: activePendingProgress !== null,
+          uploadFailed: attachmentUploadFailed,
+          pressWaits,
+          attachmentsWait: wordsComingBack || readingPictures || attachmentBlockReason !== null,
+          settingsKey: sendSettingsKey,
+          blocked: noProviderAvailable || isSendDisabled,
+        });
+  // Releases a held send in the render where what it waited for is there.
   useEffect(() => {
-    if (heldSend === null) return;
-    // Another conversation, a failed upload, another model or mode, or a question that now takes
-    // the composer's words: the send asked for is not the one that would go, so it is taken back.
-    if (
-      heldSend.threadId !== activeThreadId ||
-      attachmentUploadFailed ||
-      (heldSend.settingsKey !== null && heldSend.settingsKey !== sendSettingsKey) ||
-      activePendingProgress !== null
-    ) {
-      setHeldSend(null);
-      return;
-    }
-    const reading =
-      wordsComingBack || (pendingImageCompressionsRef.current.get(heldSend.threadId) ?? 0) > 0;
-    if (pressWaits || reading || attachmentBlockReason !== null) return;
-    setHeldSend(null);
-    // What it waited for ended in something the person has to do: Send says it, the words stay.
-    if (noProviderAvailable || isSendDisabled) return;
-    const { intent } = heldSend;
+    if (heldStep === null || heldStep === "wait") return;
+    const held = takeHeldSend(composerDraftTarget);
+    if (held === null || heldStep === "take-back") return;
     // After the composer's later effects have synced its draft refs to this render.
-    queueMicrotask(() => submitComposer(undefined, intent));
-  }, [
-    activeThreadId,
-    activePendingProgress,
-    attachmentBlockReason,
-    attachmentUploadFailed,
-    heldSend,
-    imageReadsSettled,
-    isSendDisabled,
-    noProviderAvailable,
-    pressWaits,
-    sendSettingsKey,
-    submitComposer,
-    wordsComingBack,
-  ]);
-  // The person's own change to the draft takes a waiting send back: words edited, a picture
-  // removed. The pictures and files it waits on landing (their place written with them, in one
-  // store write) are no change of theirs; new ones added take it back where they start.
-  useEffect(() => {
-    if (heldSend === null) return;
-    const draftOf = (state: ReturnType<typeof useComposerDraftStore.getState>) =>
-      state.getComposerDraft(composerDraftTarget);
-    let last = draftOf(useComposerDraftStore.getState());
-    return useComposerDraftStore.subscribe((state) => {
-      const next = draftOf(state);
-      if (next === last) return;
-      const idsOf = (draft: typeof next) => [
-        ...(draft?.images ?? []).map((image) => image.id),
-        ...(draft?.files ?? []).map((file) => file.id),
-      ];
-      const before = new Set(idsOf(last));
-      const after = new Set(idsOf(next));
-      const removed = [...before].some((id) => !after.has(id));
-      const landed = [...after].some((id) => !before.has(id));
-      const edited = !landed && (next?.prompt ?? "") !== (last?.prompt ?? "");
-      last = next;
-      if (removed || edited) setHeldSend(null);
-    });
-  }, [composerDraftTarget, heldSend]);
+    queueMicrotask(() => submitComposer(undefined, held.intent));
+  }, [composerDraftTarget, heldStep, submitComposer]);
   const compactThreadContext = useCallback(() => {
-    // The compact buttons cannot see the compression counter (it lives in
-    // a ref), so they render enabled during a paste; toast instead of
-    // silently ignoring the click.
+    // The compact buttons don't read whether pictures are still being read, so they render enabled
+    // during a paste; toast instead of silently ignoring the click.
     const refusal = compactRefusal({
       compactDisabled,
       providerPicked: !noProviderAvailable,
@@ -2807,10 +2760,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       sendBusy: isSendBusy,
       connecting: false,
       threadOpen: Boolean(activeThreadId),
-      compressing:
-        wordsComingBack ||
-        (activeThreadId !== null &&
-          (pendingImageCompressionsRef.current.get(activeThreadId) ?? 0) > 0),
+      compressing: wordsComingBack || picturesBeingRead(composerDraftTarget),
     });
     if (refusal !== null) {
       if (refusal === "compressing") {
@@ -2946,7 +2896,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       if (event.isComposing || event.keyCode === 229) return false;
       // Esc takes back a send that waits; the words and pictures stay.
       if (!menuIsActive && heldSend !== null) {
-        setHeldSend(null);
+        takeHeldSend(composerDraftTarget);
         return true;
       }
       // Then it clears the composer's aim at a Draft; the words stay.
@@ -3170,27 +3120,17 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     // Captured before the awaits below: the user may switch threads while a
     // picture is read. It still lands in this thread's draft (the pictures
     // hook keeps each picture's own draft), and a send there must wait for it.
-    const threadId = activeThreadId;
     const target = composerDraftTarget;
     const pictureCount = () =>
       useComposerDraftStore.getState().getComposerDraft(target)?.images.length ?? 0;
     const before = pictureCount();
-    const pendingCount = pendingImageCompressionsRef.current.get(threadId) ?? 0;
-    pendingImageCompressionsRef.current.set(threadId, pendingCount + files.length);
+    const readsDone = beginPictureReads(target, files.length);
     try {
       await composerPictures.add(files, options);
     } finally {
-      const remaining = (pendingImageCompressionsRef.current.get(threadId) ?? 0) - files.length;
-      if (remaining > 0) {
-        pendingImageCompressionsRef.current.set(threadId, remaining);
-      } else {
-        pendingImageCompressionsRef.current.delete(threadId);
-      }
       // A picture that could not be read is none to wait for: the send stays with the person.
-      if (pictureCount() - before < files.length) {
-        setHeldSend((held) => (held?.threadId === threadId ? null : held));
-      }
-      setImageReadsSettled((settled) => settled + 1);
+      if (pictureCount() - before < files.length) takeHeldSend(target);
+      readsDone();
     }
   };
 
@@ -3207,7 +3147,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   ): Promise<void> => {
     if (!activeThreadId || files.length === 0) return Promise.resolve();
     // More of them are a change of the person's: a send waiting on earlier ones is taken back.
-    setHeldSend((held) => (held?.threadId === activeThreadId ? null : held));
+    takeHeldSend(composerDraftTarget);
     const pictures: File[] = [];
     const others: File[] = [];
     for (const file of files) {
@@ -3841,6 +3781,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                       chat: showChatActions,
                       running: phase === "running",
                       backgroundWork: backgroundWork !== null,
+                      sending: isSendBusy || heldSend !== null,
                     }) === "work"
                       ? primaryActions
                       : null

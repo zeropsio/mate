@@ -3527,6 +3527,23 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     derive: [],
   },
   {
+    // A press on Send its composer could not make yet: it waits by the draft, not in the composer's
+    // view, and the conversation's composer makes it once it can.
+    concept: "a pressed send that waits for its composer",
+    owner: [`${WEB}/composerHeldSends.ts`],
+    answer: [
+      "HeldSend",
+      "holdSend",
+      "takeHeldSend",
+      "useHeldSend",
+      "heldSendStep",
+      "beginPictureReads",
+      "picturesBeingRead",
+      "usePicturesBeingRead",
+    ],
+    derive: [],
+  },
+  {
     // What a person wrote and its Mate did not take: which messages this browser sent or took back,
     // and what became of one sent just before a reload. The conversation reads these answers.
     concept: "a message whose words come back",

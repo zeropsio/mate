@@ -354,6 +354,7 @@ import {
 } from "../state/entities";
 import { environmentShell } from "../state/shell";
 import { ChatComposer, type ChatComposerHandle } from "./chat/ChatComposer";
+import { takeHeldSend } from "../composerHeldSends";
 import { DraftHeroHeadline } from "./chat/DraftHeroHeadline";
 import { TourHint } from "./chat/TourHint";
 import { mateSignInNeeded } from "@t3tools/client-runtime/zerops/mateSignIn";
@@ -4293,6 +4294,13 @@ function ConversationView(props: ChatViewProps) {
       unarchiveThread,
     ],
   );
+  // Where the person may not write here, no composer stands to end a send that waits: it is theirs
+  // again, its words kept, and never goes by itself once they may.
+  const writingStops =
+    zeropsFooter !== "held" && (colleagueReadOnly !== null || composerPlace !== null);
+  useEffect(() => {
+    if (writingStops) takeHeldSend(composerDraftTarget);
+  }, [composerDraftTarget, writingStops]);
   // What a crew thread's task cards need beyond their text: the board, and
   // for the stint's first card — while the conversation is loaded from its
   // start — why this conversation began and the one before it, unless the

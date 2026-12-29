@@ -8,11 +8,18 @@ it("CS39: A phone's composer stays open while its file picker is open, though th
   expect(composerFoldsOnBlur({ ...blur, picking: false })).toBe(true);
 });
 
-// witness: apps/web/src/components/chat/composerFold.logic.ts | at.running || at.backgroundWork → false
+// witness: apps/web/src/components/chat/composerFold.logic.ts | at.running || at.backgroundWork || at.sending → at.sending
 it("CS-FOLDEDSTOP: A phone's folded composer carries Stop while the Mate works or its background work runs, and Send otherwise; breaks: a person on a phone sees a dead Send arrow and no way to stop the Mate", () => {
-  const still = { chat: true, running: false, backgroundWork: false };
+  const still = { chat: true, running: false, backgroundWork: false, sending: false };
   expect(foldedComposerEnd({ ...still, running: true })).toBe("work");
   expect(foldedComposerEnd({ ...still, backgroundWork: true })).toBe("work");
   expect(foldedComposerEnd(still)).toBe("send");
   expect(foldedComposerEnd({ ...still, chat: false, running: true })).toBe("send");
+});
+
+// witness: apps/web/src/components/chat/composerFold.logic.ts | at.running || at.backgroundWork || at.sending → at.running || at.backgroundWork
+it("CS-FOLDEDSENDING: A phone's folded composer shows a pressed send still on its way; breaks: a waiting message reads as one never sent", () => {
+  const still = { chat: true, running: false, backgroundWork: false };
+  expect(foldedComposerEnd({ ...still, sending: true })).toBe("work");
+  expect(foldedComposerEnd({ ...still, sending: false })).toBe("send");
 });

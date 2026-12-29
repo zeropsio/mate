@@ -1309,7 +1309,8 @@ function normalizeComposerTarget(
   return target;
 }
 
-function resolveComposerDraftKey(
+/** The key a target's draft stands under: a conversation's own, or its draft's until it begins. */
+export function resolveComposerDraftKey(
   state: ComposerThreadLookupState,
   target: ComposerThreadTarget,
 ): string | null {
