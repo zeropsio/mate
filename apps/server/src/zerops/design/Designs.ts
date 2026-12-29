@@ -169,7 +169,7 @@ const LIST_AGAIN = Duration.seconds(1);
  * each its own standing) is told once, with the rest, as it then stands.
  */
 const LIST_REST = Duration.millis(500);
-/** How long a design an agent's call made stays listed after the call, while its folder has not come. */
+/** How long a design an agent's call wrote in stays told as its conversation's after the call. */
 const MADE_COMES_WITHIN = Duration.seconds(5);
 /**
  * A design's signed address is good for one to two of these: the same within one, so a page's
@@ -649,8 +649,8 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
    */
   let writingCalls: WritingCalls = new Map();
   /**
-   * Designs whose last writing call ended, by name, with who wrote and until when they stay listed
-   * while their folder has not come: the list lets go of each once its folder is listed.
+   * Designs whose last writing call ended, by name, with who wrote and until when the list still
+   * says so (`writingMarks`).
    */
   const madeLately = new Map<
     string,
@@ -1365,7 +1365,24 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
         const fresh = folders.filter((folder) => !watching.has(folder));
         watching = new Set(folders);
         if (watches.set(folders)) for (const folder of fresh) readAgain(folder);
-        const writers = writersNow();
+        const listedNames = new Set(
+          [...byCopy.values()]
+            .flatMap((copy) => copy.summaries)
+            .flatMap((design) => projectName(design.path) ?? []),
+        );
+        const marks = writingMarks({
+          writers: writersNow(),
+          lately: madeLately,
+          listed: (name) => listedNames.has(name),
+          now: yield* Clock.currentTimeMillis,
+        });
+        for (const name of marks.over) madeLately.delete(name);
+        for (const name of marks.late)
+          yield* Effect.logWarning("A design an agent's call made did not come", {
+            design: name,
+            withinMs: Duration.toMillis(MADE_COMES_WITHIN),
+          });
+        const writers = marks.writing;
         const listed = [...byCopy.values()]
           .flatMap((copy) => copy.summaries)
           .map((design): DesignSummary => {
@@ -1382,34 +1399,23 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
               : { ...marked, saved };
           });
         // A design an agent's call is making, whose folder is not there yet, stands as one with
-        // nothing in it: it opens for its conversation from the first letters written, and stays
-        // so a moment after its call, until its folder is listed.
-        const making: Array<DesignSummary> = [];
-        if (project !== undefined) {
-          const now = yield* Clock.currentTimeMillis;
-          const listedAt = (name: string) => path.join(project.home, DESIGNS_FOLDER, name);
-          const here = (name: string) => listed.some((design) => design.path === listedAt(name));
-          for (const [name, lately] of madeLately) {
-            if (writers.has(name) || here(name)) madeLately.delete(name);
-            else if (now >= lately.until) {
-              madeLately.delete(name);
-              yield* Effect.logWarning("A design an agent's call made did not come", {
-                design: name,
-                withinMs: Duration.toMillis(MADE_COMES_WITHIN),
-              });
-            }
-          }
-          const lately = [...madeLately].map(([name, { writing }]) => [name, writing] as const);
-          for (const [name, writing] of [...writers, ...lately])
-            if (!here(name))
-              making.push({
-                path: listedAt(name),
-                name: folderInWords(name),
-                screens: 0,
-                changedAt: null,
-                writing,
-              });
-        }
+        // nothing in it: it opens for its conversation from the first letters written.
+        const making: Array<DesignSummary> =
+          project === undefined
+            ? []
+            : [...writers].flatMap(([name, writing]) =>
+                listedNames.has(name)
+                  ? []
+                  : [
+                      {
+                        path: path.join(project.home, DESIGNS_FOLDER, name),
+                        name: folderInWords(name),
+                        screens: 0,
+                        changedAt: null,
+                        writing,
+                      },
+                    ],
+              );
         const next: DesignList = {
           designs: [...listed, ...making].toSorted((a, b) => a.path.localeCompare(b.path)),
           ...(into === undefined ? {} : { home: into }),
@@ -2189,9 +2195,8 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
   });
 
   // A file a conversation's call begins to write in one of the project's designs: the list says
-  // that conversation writes there until the call ends, or its turn does. A design it was making
-  // stays listed after, until its folder is (a copy's take may come a moment later), at most
-  // `MADE_COMES_WITHIN`.
+  // that conversation writes there until the call ends, or its turn does, and a moment after
+  // (`MADE_COMES_WITHIN`): a quick call ends before the list is read, and a copy's take lands later.
   if (project !== undefined && options.writing !== undefined) {
     const home = `${path.join(root, project.home)}/`;
     yield* options.writing.pipe(
@@ -2828,6 +2833,38 @@ const THREAD_ENDS: ReadonlySet<SpiEvent["type"]> = new Set([
   "turn.aborted",
   "session.exited",
 ]);
+
+/**
+ * What the list says of the designs being written, by name: the conversations whose calls write in
+ * each now, or wrote in it a moment ago (`lately`, until its `until`), so a call that ended before
+ * the list was read is told all the same, its design listed or not. `over`: those of `lately` to
+ * forget (written again, or their moment over); `late`: of those, a design whose folder never came.
+ */
+export const writingMarks = (input: {
+  readonly writers: ReadonlyMap<string, ReadonlyArray<string>>;
+  readonly lately: ReadonlyMap<
+    string,
+    { readonly writing: ReadonlyArray<string>; readonly until: number }
+  >;
+  readonly listed: (name: string) => boolean;
+  readonly now: number;
+}): {
+  readonly writing: ReadonlyMap<string, ReadonlyArray<string>>;
+  readonly over: ReadonlyArray<string>;
+  readonly late: ReadonlyArray<string>;
+} => {
+  const writing = new Map(input.writers);
+  const over: string[] = [];
+  const late: string[] = [];
+  for (const [name, { writing: wrote, until }] of input.lately) {
+    if (input.writers.has(name)) over.push(name);
+    else if (input.now >= until) {
+      over.push(name);
+      if (!input.listed(name)) late.push(name);
+    } else writing.set(name, wrote);
+  }
+  return { writing, over, late };
+};
 
 /** A file a conversation's call begins to write, or the end of a call or of a thread's turn. */
 export type WritingNow =

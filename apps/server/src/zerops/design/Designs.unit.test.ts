@@ -1351,3 +1351,23 @@ it("DG-WRITINGNOW: A file a conversation's call begins to write counts for its d
   calls = Designs.writingNow(calls, { _tag: "ended", thread: "t-juno", call: null }, home);
   assert.deepStrictEqual(names(calls), {});
 });
+
+// witness: apps/server/src/zerops/design/Designs.ts |     } else writing.set(name, wrote); →     } else if (!input.listed(name)) writing.set(name, wrote);
+it("DG-WRITINGMARKS: A design a conversation's call wrote in is told as that conversation's for a moment after the call ended, whether its folder is listed by then or not, and no longer once that moment is over; a design made a moment ago whose folder never came is said; breaks: a quick turn writes a new design in one command that ends before the list is read, and its design never opens from its words", () => {
+  const lately = new Map([
+    ["aspen-note", { writing: ["c-juno"], until: 5_000 }],
+    ["rowan-lodge", { writing: ["c-mira"], until: 1_000 }],
+  ]);
+  const marks = Designs.writingMarks({
+    writers: new Map([["kiln", ["c-ben"]]]),
+    lately,
+    listed: (name) => name === "aspen-note" || name === "kiln",
+    now: 2_000,
+  });
+  assert.deepStrictEqual(Object.fromEntries(marks.writing), {
+    kiln: ["c-ben"],
+    "aspen-note": ["c-juno"],
+  });
+  assert.deepStrictEqual(marks.over, ["rowan-lodge"]);
+  assert.deepStrictEqual(marks.late, ["rowan-lodge"]);
+});
