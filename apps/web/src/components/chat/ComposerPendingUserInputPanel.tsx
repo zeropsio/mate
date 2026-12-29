@@ -19,6 +19,7 @@ import { Row } from "../ui/row";
 
 import { NOT_NOW } from "../ask/ask.logic";
 import { AskDock } from "../ask/AskCard";
+import { SCROLLING_TEXT_CLASS } from "./ApprovalDetail";
 import { ComposerAskMark } from "./ComposerAsk";
 import { Text } from "~/components/ui/text";
 
@@ -251,10 +252,12 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
       }
       autoAdvanceTimerRef.current = window.setTimeout(() => {
         autoAdvanceTimerRef.current = null;
-        const options = optionsRef.current;
-        const hadFocus = options?.contains(options.ownerDocument.activeElement) ?? false;
+        const before = optionsRef.current;
+        const hadFocus = before?.contains(before.ownerDocument.activeElement) ?? false;
         flushSync(() => onAdvanceRef.current?.());
-        // The next question's options replace the focused one, so focus would fall to <body>.
+        // The next question's options replace the focused one (in a box of their own), so focus
+        // would fall to <body>.
+        const options = optionsRef.current;
         if (!hadFocus || !options || options.contains(options.ownerDocument.activeElement)) return;
         (
           options.querySelector<HTMLElement>('[aria-pressed="true"]') ??
@@ -296,6 +299,8 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
       event.preventDefault();
       if (action.type === "move") {
         setHighlightedIndex(action.index);
+        // The cursor is only a look: the options scroll so the one Enter would answer is seen.
+        optionsRef.current?.children[action.index]?.scrollIntoView({ block: "nearest" });
         return;
       }
       const option = activeQuestion.options[action.index];
@@ -342,15 +347,26 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
         }
         detail={
           // The question itself, to be read whole with the lines it was written in; folded, its
-          // first line stands for it.
-          <span
-            className={cn(
-              "block font-medium text-foreground",
-              isCollapsed ? "truncate" : "whitespace-pre-line",
-            )}
-          >
-            {activeQuestion.question}
-          </span>
+          // first line stands for it. On a phone a long one scrolls in its own few lines, as an
+          // approval's detail does, so its fold above and its presses below stay on the screen;
+          // each question opens at its top.
+          isCollapsed ? (
+            <span className="block truncate font-medium text-foreground">
+              {activeQuestion.question}
+            </span>
+          ) : (
+            <span
+              key={activeQuestion.id}
+              aria-label={`The question: ${activeQuestion.question}`}
+              className={cn(
+                "block whitespace-pre-line font-medium text-foreground max-h-20 sm:max-h-48",
+                SCROLLING_TEXT_CLASS,
+              )}
+              tabIndex={0}
+            >
+              {activeQuestion.question}
+            </span>
+          )
         }
         face={face ?? <ComposerAskMark />}
         kind="question"
@@ -399,7 +415,9 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
             back to the left, and the panel's pixel keeps their focus rings from being shaved
             while its height animates. */}
         <CollapsiblePanel className={cn("-ms-[11px]", answer !== null && "pointer-coarse:ms-0")}>
-          <div className="p-px">
+          {/* Many options scroll within the height a card over the conversation takes; each
+              question's open at their top. */}
+          <div key={activeQuestion.id} className="max-h-(--run-card-cap) overflow-y-auto p-px">
             {activeQuestion.multiSelect ? (
               <p className="ps-2.5 pb-1 text-secondary-label text-caption">
                 Select one or more options.

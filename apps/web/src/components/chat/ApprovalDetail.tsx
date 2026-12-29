@@ -50,6 +50,13 @@ export function ApprovalDetail({
   );
 }
 
+/**
+ * A text that scrolls in a box of its own, an approval's or a question's: the box takes the focus,
+ * so arrow keys read it, and rings while it has it. With it go `tabIndex={0}` and an `aria-label`.
+ */
+export const SCROLLING_TEXT_CLASS =
+  "overflow-y-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70";
+
 function ApprovalDetailBox({
   parts,
   label,
@@ -85,7 +92,8 @@ function ApprovalDetailBox({
       ref={ref}
       aria-label={label}
       className={cn(
-        "block min-w-0 w-full overflow-y-auto whitespace-pre-wrap text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70",
+        "block min-w-0 w-full whitespace-pre-wrap text-muted-foreground",
+        SCROLLING_TEXT_CLASS,
         compact ? "max-h-12 text-caption" : "max-h-20 text-line leading-4.5",
         prose ? "font-sans wrap-break-word" : "font-mono wrap-anywhere",
       )}
