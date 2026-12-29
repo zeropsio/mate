@@ -1,6 +1,6 @@
 /**
  * Tell zcp that the person declined a value the agent asked them for, so a Draft it hands over
- * waits on it no more. zcp keeps the decline however often it is told, so an unanswered tell is
+ * waits on it no more and a later request does not ask for it again. zcp keeps the decline however often it is told, so an unanswered tell is
  * retried; one zcp did not take settles the effect, said in the log.
  *
  * @module engine/effects/valueDeclined

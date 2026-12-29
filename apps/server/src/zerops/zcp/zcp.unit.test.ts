@@ -1117,7 +1117,7 @@ it.effect(
 
 // witness: apps/server/src/zerops/ZeropsCli.ts | reason: "zcp does not know the decline" → reason: ""
 it.effect(
-  "ZC-ASKDECLINED: A declined value is told by `ask declined` with its key, its service and when, stdin closed; zcp's answer reads told, an error and an older zcp's usage read failed, so the agent hears at once, and no answer reads unreachable, which the effect retries; breaks: an older zcp holds the agent through every retry",
+  "ZC-ASKDECLINED: A declined value is told by `ask declined` with its key, its service, the project of its stage or production and when, stdin closed; zcp's answer reads told, an error and an older zcp's usage read failed, so the agent hears at once, and no answer reads unreachable, which the effect retries; breaks: an older zcp holds the agent through every retry",
   () =>
     Effect.gen(function* () {
       const input = { key: "K", service: "api", at: 1_766_534_400_000 };
@@ -1133,6 +1133,12 @@ it.effect(
         ],
         [missingZcp(), { outcome: "unreachable", reason: "zcp did not answer" }],
       ];
+      const there = zcpAnswering({ stdout: '{"key":"K","declined":true}' }, "9.676.0");
+      yield* (yield* there.cli).askDeclined({ ...input, environment: "p-stage" });
+      expect(there.calls.at(-1)?.args).toEqual([
+        ...["ask", "declined", "--key", "K", "--service", "api", "--environment", "p-stage"],
+        ...["--at", "2025-12-24T00:00:00.000Z", "--json"],
+      ]);
       for (const [answer, expected] of cases) {
         const zcp = zcpAnswering(answer, "9.676.0");
         expect(yield* (yield* zcp.cli).askDeclined(input)).toEqual(expected);

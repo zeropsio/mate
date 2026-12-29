@@ -410,7 +410,10 @@ export interface OpenRequest {
     readonly askedAt?: number;
   };
   /** A secret asked for stage or production: its key, vault and environment, to settle and word it. */
-  readonly secret?: Pick<SecretAsk, "key" | "scope" | "environment">;
+  readonly secret?: Pick<SecretAsk, "key" | "scope" | "environment"> & {
+    /** When its card opened, as for `vault`. */
+    readonly askedAt?: number;
+  };
   /** An origin asked of the person: its address and HQ repository, to word the agent's line. */
   readonly origin?: Pick<OriginAsk, "url" | "repo">;
   /** A repository asked to be connected to GitHub: its name, to word the agent's line. */
@@ -482,6 +485,8 @@ export interface HeldWake {
   readonly principal: Principal;
   readonly joins: RunId | null;
   readonly text: string;
+  /** What the agent also hears when the tell it waits on was not taken; absent, the tell's own words. */
+  readonly missed?: string;
 }
 
 export interface SessionRecord {

@@ -115,11 +115,13 @@ export interface OriginAnsweredPayload {
 
 /**
  * What the `value.declined` effect tells zcp: the person declined `key`, of one service or Shared,
- * on the card that opened at `at`. A request made since stands: an old card never declines it.
+ * in the Mate's own project or the stage or production `environment` names by its project id, on
+ * the card that opened at `at`. A request made since stands: an old card never declines it.
  */
 export interface ValueDeclinedPayload {
   readonly key: string;
   readonly service?: string;
+  readonly environment?: string;
   readonly at: number;
 }
 
@@ -586,8 +588,9 @@ export const originToldSettled = (
 
 /**
  * zcp's tell of a declined value settled: the agent hears the decline now, and when zcp did not
- * take it, that a Draft may still name the value as waited for. Nothing to delete: only zcp knows
- * whether the variable holds a living value.
+ * take it, what that leaves: a Draft may still name the Mate's own value as waited for, and a later
+ * request may ask for a stage's or production's again. Nothing to delete: only zcp knows whether
+ * the variable holds a living value.
  */
 export const valueDeclinedSettled = (
   b: StepBuilder,
@@ -596,13 +599,16 @@ export const valueDeclinedSettled = (
 ): void => {
   if (wake === undefined) return;
   const missed = tellMissed(outcome);
+  const leaves =
+    wake.missed ??
+    "a hand-over may still name this value as waited for; leave the variable as it is and say so to the person.";
   armHeldWake(
     b,
     missed === null
       ? wake
       : {
           ...wake,
-          text: `${wake.text} Mate could not tell zcp so (${missed}): a hand-over may still name this value as waited for; leave the variable as it is and say so to the person.`,
+          text: `${wake.text} Mate could not tell zcp so (${missed}): ${leaves}`,
         },
   );
 };
@@ -727,19 +733,31 @@ export const answerVault = (
           : "Declined",
     tell: { wake: VAULT_ANSWER_WAKE, text: vaultAnswerWords(request.vault, outcome, restarts) },
   });
-  if (!declined) return;
-  const { key, scope } = request.vault;
+  if (declined) tellDeclined(b, request, request.vault, held);
+};
+
+/** Tells zcp the person declined `asked`, waking the agent with `held` once zcp's answer is in. */
+const tellDeclined = (
+  b: StepBuilder,
+  request: OpenRequest,
+  asked: NonNullable<OpenRequest["vault"]> | NonNullable<OpenRequest["secret"]>,
+  held: HeldWake | null,
+): void => {
+  const environment = "environment" in asked ? asked.environment.projectId : undefined;
+  const missed =
+    environment === undefined ? {} : { missed: "a later request may ask for it again." };
   b.effect(
     "value.declined",
     request.id,
     1,
     null,
     {
-      key,
-      ...(scope.kind === "service" ? { service: scope.hostname } : {}),
-      at: request.vault.askedAt ?? b.now,
+      key: asked.key,
+      ...(asked.scope.kind === "service" ? { service: asked.scope.hostname } : {}),
+      ...(environment === undefined ? {} : { environment }),
+      at: asked.askedAt ?? b.now,
     } satisfies ValueDeclinedPayload,
-    held === null ? {} : { wakes: held },
+    held === null ? {} : { wakes: { ...held, ...missed } },
   );
 };
 
@@ -794,7 +812,11 @@ export const answerSecret = (
       "A secret for stage or production is answered declined, or saved into the project it was asked for — never with the value.",
     );
   }
-  answerOnCard(b, request, {
+  // zcp keeps a decline, so the next request here asks nobody. A value left empty is an answer HQ
+  // keeps, so zcp reads it there and is told nothing.
+  const declined = outcome.kind === "declined";
+  const held = answerOnCard(b, request, {
+    ...(declined ? { held: true as const } : {}),
     declined: outcome.kind !== "saved",
     summary:
       outcome.kind === "declined"
@@ -804,6 +826,7 @@ export const answerSecret = (
           : `Saved to ${secretPlace(request.secret)}${outcome.notRestarted === undefined ? "" : `; ${outcome.notRestarted.hostname} didn't restart`}`,
     tell: { wake: VAULT_ANSWER_WAKE, text: secretAnswerWords(request.secret, outcome) },
   });
+  if (declined) tellDeclined(b, request, request.secret, held);
 };
 
 export const answerOrigin = (

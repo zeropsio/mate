@@ -470,10 +470,14 @@ export class ZeropsCli extends Context.Service<
      * included: never taken for a value that is missing or there.
      */
     readonly askHeld: (value: AskedValue) => Effect.Effect<ValueHeld | null>;
-    /** Tells zcp the person declined a value of the Mate's own project on the card opened at `at` (ms). */
+    /**
+     * Tells zcp the person declined a value on the card opened at `at` (ms), in the project
+     * `environment` names, or without it the Mate's own.
+     */
     readonly askDeclined: (input: {
       readonly key: string;
       readonly service?: string;
+      readonly environment?: string;
       readonly at: number;
     }) => Effect.Effect<ValueDeclinedResult>;
     /** Tells zcp the task of one lease holding, which zcp keeps until release. */
@@ -1086,7 +1090,7 @@ export const make = (options: ZeropsCliOptions) =>
         },
       );
 
-    const askDeclined: ZeropsCli["Service"]["askDeclined"] = ({ key, service, at }) =>
+    const askDeclined: ZeropsCli["Service"]["askDeclined"] = ({ key, service, environment, at }) =>
       Effect.map(
         ask([
           ...baseArgs,
@@ -1095,6 +1099,7 @@ export const make = (options: ZeropsCliOptions) =>
           "--key",
           key,
           ...(service === undefined ? [] : ["--service", service]),
+          ...(environment === undefined ? [] : ["--environment", environment]),
           "--at",
           DateTime.formatIso(DateTime.makeUnsafe(at)),
         ]),

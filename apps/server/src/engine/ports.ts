@@ -306,7 +306,8 @@ export class OriginAnswered extends Context.Service<
 
 /**
  * zcp hears that the person declined a value the agent asked them for (`zcp ask declined`), so no
- * Draft it hands over waits on it.
+ * Draft it hands over waits on it and no later request asks for it again, in the Mate's own project
+ * or the stage or production `environment` names.
  */
 export class ValueDeclined extends Context.Service<
   ValueDeclined,
@@ -314,6 +315,7 @@ export class ValueDeclined extends Context.Service<
     readonly tell: (input: {
       readonly key: string;
       readonly service?: string;
+      readonly environment?: string;
       readonly at: number;
     }) => Effect.Effect<ValueDeclinedResult>;
   }

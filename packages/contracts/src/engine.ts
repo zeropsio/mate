@@ -2085,6 +2085,8 @@ export const EffectRequested = event("EffectRequested", {
       principal: Principal,
       joins: Schema.NullOr(RunId),
       text: Schema.String,
+      /** What the agent also hears when the tell was not taken; absent, the tell's own words. */
+      missed: Schema.optionalKey(Schema.String),
     }),
   ),
 });
