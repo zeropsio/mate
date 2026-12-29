@@ -1,5 +1,6 @@
 /**
- * One send whose person left its conversation before the composer could make it, on its way from the
+ * What goes to a conversation nobody looks at: a message its Mate never answered, again
+ * (`LeftQueuedSend`), and one send whose person left its conversation before the composer could make it, on its way from the
  * app's layout: the draft goes as the composer would have sent it (`sendRoute`, `savedSendOf`), and
  * a refusal puts the words back and says why (`settleFailedSend`). `leftSendStep` decides.
  */
@@ -32,10 +33,25 @@ import {
   useAttachmentUploadStore,
 } from "../../lib/attachmentUploadQueue";
 import { attachmentUploadBlockReason } from "../../lib/attachmentUploadState";
-import { cloneComposerImageForRetry, queuedSendOutcome, turnSendAsk } from "../ChatView.logic";
+import { tellSendOutcome } from "../../hooks/useComposerSendRequests";
+import {
+  cloneComposerImageForRetry,
+  createLocalDispatchSnapshot,
+  queuedSendAwaitsServer,
+  queuedSendOutcome,
+  queuedSendStays,
+  turnSendAsk,
+} from "../ChatView.logic";
 import { picturesBlockReason } from "../../lib/composerPictures";
+import { noticeDoor } from "../../lib/notices";
 import { newCommandId, newMessageId } from "../../lib/utils";
-import { useQueuedMessageStore } from "../../queuedMessageStore";
+import {
+  beginQueuedSend,
+  queuedSendAttemptIds,
+  settleQueuedSend,
+  useQueuedMessageStore,
+  type QueuedComposerMessage,
+} from "../../queuedMessageStore";
 import { derivePhase } from "../../session-logic";
 import { useProject, useServerConfigs, useThread } from "../../state/entities";
 import { useEnvironmentQuery } from "../../state/query";
@@ -61,12 +77,21 @@ import { readComposerFileDataUrl } from "./ChatComposer";
 import {
   composerSendIds,
   conversationStillRead,
+  heldByQuestion,
+  queuedSentBy,
   savedSendOf,
   sendRoute,
   sendTitle,
   type SendRoute,
 } from "./conversationSend.logic";
-import { LEFT_SEND_WHY, leftSendComposer, leftSendSettings, leftSendStep } from "./leftSend.logic";
+import {
+  heldSettingsKey,
+  LEFT_SEND_WHY,
+  leftQueuedStep,
+  leftSendComposer,
+  leftSendSettings,
+  leftSendStep,
+} from "./leftSend.logic";
 import { settleFailedSend } from "./savedSendRecovery";
 
 interface LeftSendProps {
@@ -99,10 +124,8 @@ function NewConversationStays({ draftKey }: Pick<LeftSendProps, "draftKey">) {
   return null;
 }
 
-function LeftSendTo({
-  held,
-  threadRef,
-}: Pick<LeftSendProps, "held"> & { readonly threadRef: ScopedThreadRef }) {
+/** A conversation nobody looks at, read as its page reads it, so a message goes to it from here. */
+function useLeftConversation(threadRef: ScopedThreadRef) {
   const { environmentId, threadId } = threadRef;
   const mate = useZeropsMate(environmentId);
   const mateName = mate.kind === "mate" ? mate.mate.name : "the Mate";
@@ -137,17 +160,82 @@ function LeftSendTo({
     crew === null,
     environmentId,
   );
+  const nowMs = useSecondsNowMs(true);
+  const navigate = useNavigate();
+  const receipts = useSendTurnReceipts();
+  const whileHeld = useWhileMateHeld(environmentId);
+  const startTurn = useMateCommand(threadEnvironment.startTurn, { reportFailure: false });
+  const stays = (why: string, place: "composer" | "conversation" = "composer", unsure = false) =>
+    tellSendStayed({
+      title: stayedTitle(name, unsure),
+      why,
+      place,
+      open: () =>
+        void navigate({
+          to: "/$environmentId/$threadId",
+          params: buildThreadRouteParams(threadRef),
+        }),
+    });
+  const stillRead =
+    !live ||
+    thread === null ||
+    shell === undefined ||
+    config === undefined ||
+    conversationStillRead({ messagesLoading: false, projectKnown: project !== null, projectsRead });
+  /** Where its composer would send `content`; null while something it needs is not read. */
+  const routeOf = (
+    content: Parameters<typeof leftSendComposer>[0],
+    chosen: ReturnType<typeof leftSendSettings> | null,
+    hasNonPromptContent: boolean,
+    queuedMessage?: QueuedComposerMessage,
+  ): SendRoute | null =>
+    stillRead || chosen === null
+      ? null
+      : sendRoute({
+          prompt: content.prompt,
+          hasNonPromptContent,
+          usageLimitsOffered: true,
+          thread,
+          crew: shell.crew,
+          project,
+          composer: leftSendComposer(content, chosen.modelSelection, config.providers),
+          queuedMessage,
+          conversationBusy: false,
+          pendingSend: false,
+          environmentUnavailable: false,
+          linkNoticeSpeaks: true,
+          pendingQuestion: queuedMessage === undefined && requests.userInputs.length > 0,
+          mateName: name,
+          admission: { canSend: !readOnly, sendBlockReason: LEFT_SEND_WHY["read-only"] },
+          isServerThread: true,
+          phase: derivePhase(thread.session),
+          followUps: settings.followUps,
+          sentBy:
+            queuedMessage === undefined
+              ? "person"
+              : queuedSentBy(queuedMessage, settings.followUps),
+        });
+  const mentionNotes = (text: string) => mateMentionNotes(text, mentionable, ownAppId);
+  return {
+    ...{ contextFor, live, mentionNotes, name, nowMs, readOnly, receipts, requests },
+    ...{ routeOf, shell, startTurn, stays, thread, whileHeld },
+  };
+}
+
+function LeftSendTo({
+  held,
+  threadRef,
+}: Pick<LeftSendProps, "held"> & { readonly threadRef: ScopedThreadRef }) {
+  const { environmentId, threadId } = threadRef;
+  const conversation = useLeftConversation(threadRef);
+  const { contextFor, mentionNotes, nowMs, readOnly, receipts, requests } = conversation;
+  const { startTurn, stays, thread, whileHeld } = conversation;
   const draft = useComposerDraftStore((store) => store.getComposerDraft(threadRef));
   const images = draft?.images;
   const files = draft?.files;
   const uploads = useAttachmentUploadStore((store) => store.uploadsByImageId);
   const readingPictures = usePicturesBeingRead(threadRef);
   const wordsComingBack = useWordsBackReading(threadRef);
-  const nowMs = useSecondsNowMs(true);
-  const navigate = useNavigate();
-  const receipts = useSendTurnReceipts();
-  const whileHeld = useWhileMateHeld(environmentId);
-  const startTurn = useMateCommand(threadEnvironment.startTurn, { reportFailure: false });
   const sendToCrew = useMateCommand(crewCommands.command, { reportFailure: false });
 
   useEffect(() => {
@@ -161,40 +249,7 @@ function LeftSendTo({
     ...(files ?? []).map((file) => file.id),
   ];
   const chosen = thread === null ? null : leftSendSettings(held, thread);
-  const route: SendRoute | null =
-    !live ||
-    thread === null ||
-    shell === undefined ||
-    config === undefined ||
-    conversationStillRead({
-      messagesLoading: false,
-      projectKnown: project !== null,
-      projectsRead,
-    }) ||
-    chosen === null ||
-    draft === null
-      ? null
-      : sendRoute({
-          prompt: draft.prompt,
-          hasNonPromptContent: uploadIds.length > 0,
-          usageLimitsOffered: true,
-          thread,
-          crew: shell.crew,
-          project,
-          composer: leftSendComposer(draft, chosen.modelSelection, config.providers),
-          queuedMessage: undefined,
-          conversationBusy: false,
-          pendingSend: false,
-          environmentUnavailable: false,
-          linkNoticeSpeaks: true,
-          pendingQuestion: requests.userInputs.length > 0,
-          mateName: name,
-          admission: { canSend: !readOnly, sendBlockReason: LEFT_SEND_WHY["read-only"] },
-          isServerThread: true,
-          phase: derivePhase(thread.session),
-          followUps: settings.followUps,
-          sentBy: "person",
-        });
+  const route = draft === null ? null : conversation.routeOf(draft, chosen, uploadIds.length > 0);
   const readAt = useRef(held.at);
   const step = leftSendStep({
     readOnly,
@@ -216,18 +271,6 @@ function LeftSendTo({
     question: requests.userInputs.length > 0,
     unreadMs: nowMs - readAt.current,
   });
-
-  const stays = (why: string, place: "composer" | "conversation" = "composer", unsure = false) =>
-    tellSendStayed({
-      title: stayedTitle(name, unsure),
-      why,
-      place,
-      open: () =>
-        void navigate({
-          to: "/$environmentId/$threadId",
-          params: buildThreadRouteParams(threadRef),
-        }),
-    });
 
   const send = async (going: Extract<SendRoute, { kind: "turn" | "queue" | "crew" }>) => {
     const drafts = useComposerDraftStore.getState();
@@ -310,7 +353,7 @@ function LeftSendTo({
     const title = sendTitle(message);
     const context = contextFor(
       message.outgoingText,
-      mateMentionNotes(message.outgoingText, mentionable, ownAppId),
+      mentionNotes(message.outgoingText),
       message.forBoard,
     );
     const modelChanged =
@@ -360,15 +403,17 @@ function LeftSendTo({
     const interrupted = isAtomCommandInterrupted(result);
     const kept = { ...own(), agentNotes: context.notes, vaultChanges: context.vaultChanges };
     // Its answer never came: the Mate may have it, so it goes again under the same ids only, from
-    // its conversation (`queuedSendOutcome`).
+    // here (`LeftQueuedSend`) or its conversation (`queuedSendOutcome`).
     const failure = interrupted
       ? ({ kind: "interrupted" } as const)
       : ({ kind: "error", error } as const);
     if (queuedSendOutcome(failure, 0).action === "requeue") {
-      useQueuedMessageStore
-        .getState()
-        .requeueAtFront(scopedThreadKey(threadRef), { ...kept, sendIds: ids });
-      return stays("Its answer did not come.", "conversation");
+      useQueuedMessageStore.getState().requeueAtFront(scopedThreadKey(threadRef), {
+        ...kept,
+        sendIds: ids,
+        settingsKey: heldSettingsKey(chosen.modelSelection, chosen.runtimeMode),
+      });
+      return;
     }
     back(kept, failureWords(error, "Failed to send message."));
   };
@@ -379,6 +424,196 @@ function LeftSendTo({
     if (step !== "go") stays(step.back);
     else if (route?.kind === "turn" || route?.kind === "queue" || route?.kind === "crew")
       void whileHeld(() => send(route));
+  });
+  return null;
+}
+
+const NO_FILES: NonNullable<QueuedComposerMessage["files"]> = [];
+
+interface LeftQueuedSendProps {
+  readonly threadKey: string;
+  readonly message: QueuedComposerMessage;
+}
+
+/**
+ * One message its Mate never answered, whose person is elsewhere: it goes again by itself as it
+ * said it would, under the ids it had, so a Mate that took it takes it once (`leftQueuedStep`).
+ */
+export function LeftQueuedSend({ threadKey, message }: LeftQueuedSendProps) {
+  const threadRef = parseScopedThreadKey(threadKey);
+  return threadRef === null ? null : (
+    <LeftQueuedSendTo message={message} threadKey={threadKey} threadRef={threadRef} />
+  );
+}
+
+function LeftQueuedSendTo({
+  message,
+  threadKey,
+  threadRef,
+}: LeftQueuedSendProps & { readonly threadRef: ScopedThreadRef }) {
+  const { environmentId, threadId } = threadRef;
+  const conversation = useLeftConversation(threadRef);
+  const { contextFor, live, mentionNotes, nowMs, receipts, requests } = conversation;
+  const { shell, startTurn, stays, thread, whileHeld } = conversation;
+  const { images } = message;
+  const files = message.files ?? NO_FILES;
+  const uploads = useAttachmentUploadStore((store) => store.uploadsByImageId);
+  const inFlight = useQueuedMessageStore((store) => store.queuedSendByThreadKey[threadKey]);
+  useEffect(() => {
+    // An upload asked for while its Mate is away would only fail.
+    if (!live) return;
+    for (const image of images) startAttachmentUpload({ environmentId, image });
+    for (const file of files) startFileUpload({ environmentId, file });
+  }, [environmentId, files, images, live]);
+
+  const fileIds = files.map((file) => file.id);
+  const imageIds = images.flatMap(attachmentUploadKeys);
+  const chosen =
+    thread === null ? null : leftSendSettings({ settingsKey: message.settingsKey ?? null }, thread);
+  const route = conversation.routeOf(
+    { ...message, files },
+    chosen,
+    imageIds.length + fileIds.length > 0,
+    message,
+  );
+  const asks =
+    requests.approvals.length > 0 ||
+    shell?.pendingAsk === "start" ||
+    heldByQuestion(
+      message.fromCall === true,
+      requests.userInputs.length > 0,
+      requests.userInputs.some(({ dismissible }) => !dismissible),
+    );
+  const step = leftQueuedStep({
+    againAt: message.againAt,
+    nowMs,
+    blocked:
+      asks ||
+      queuedSendAwaitsServer({
+        send: inFlight,
+        thread,
+        phase: derivePhase(thread?.session ?? null),
+        pendingRequest: asks,
+      }),
+    uploadFailed: [...imageIds, ...fileIds].some((id) => {
+      const upload = uploads[id];
+      return upload?.status === "failed" && upload.environmentId === environmentId;
+    }),
+    attachmentsWait:
+      attachmentUploadBlockReason({
+        imageIds,
+        fileIds,
+        uploadsByImageId: uploads,
+        environmentId,
+      }) !== null,
+    route,
+  });
+
+  const send = async (going: Extract<SendRoute, { kind: "turn" | "queue" }>) => {
+    if (chosen === null || thread === null) return;
+    const taken = beginQueuedSend(threadKey, message.id);
+    if (taken === null) return;
+    const accountStillOpen = captureAccountLifetime();
+    const drafts = useComposerDraftStore.getState();
+    const ids = queuedSendAttemptIds({
+      given: undefined,
+      message: taken,
+      mint: () => ({ commandId: newCommandId(), messageId: newMessageId() }),
+    });
+    const { messageId } = ids;
+    const didNotGo = (failure: Parameters<typeof queuedSendOutcome>[0]) => {
+      if (!accountStillOpen()) return;
+      settleQueuedSend(threadKey, null);
+      const store = useQueuedMessageStore.getState();
+      const outcome = queuedSendOutcome(failure, taken.retries ?? 0);
+      if (outcome.action === "requeue") store.requeueAtFront(threadKey, { ...taken, sendIds: ids });
+      else if (outcome.action === "hold") {
+        store.holdAtFront(
+          threadKey,
+          taken,
+          outcome.reason,
+          outcome.unanswered === true ? ids : undefined,
+          outcome.againInMs === undefined ? undefined : Date.now() + outcome.againInMs,
+        );
+        if (taken.savedSend !== undefined)
+          drafts.settleComposerSend(threadRef, taken.savedSend, "failed");
+      } else if (taken.savedSend !== undefined)
+        drafts.settleComposerSend(threadRef, taken.savedSend, "accepted");
+      const why = queuedSendStays(outcome);
+      if (why === null) return;
+      tellSendOutcome(messageId, { kind: "waits", why });
+      if (outcome.action === "hold") stays(why, "conversation");
+      else noticeDoor.add(noticeDoor.stacked({ type: "info", title: why }));
+    };
+    const attachments = getUploadedAttachments({ environmentId, images, files });
+    if (attachments === null) return didNotGo({ kind: "upload-failed" });
+    const words = going.message;
+    // One said on a call begins in the queue: what it is told with is read as it goes.
+    const context =
+      taken.agentNotes === undefined
+        ? contextFor(words.outgoingText, mentionNotes(words.outgoingText), words.forBoard)
+        : null;
+    const agentNotes = context?.notes ?? taken.agentNotes ?? [];
+    const createdAt = new Date().toISOString();
+    const sentAsk = turnSendAsk({
+      trimmedPrompt: words.trimmedPrompt,
+      messageId,
+      threadId,
+      at: createdAt,
+    });
+    if (sentAsk !== null) receipts?.requested(environmentId, sentAsk);
+    const { modelSelection, runtimeMode } = chosen;
+    const changed = {
+      ...(JSON.stringify(modelSelection) === JSON.stringify(thread.modelSelection)
+        ? {}
+        : { modelSelection }),
+      ...(runtimeMode === thread.runtimeMode ? {} : { runtimeMode }),
+    };
+    settleQueuedSend(threadKey, createLocalDispatchSnapshot(thread));
+    const result = await startTurn({
+      environmentId,
+      input: {
+        commandId: ids.commandId,
+        threadId,
+        message: { messageId, role: "user", text: words.outgoingText, attachments },
+        modelSelection,
+        titleSeed: sendTitle(words),
+        ...(agentNotes.length > 0 ? { agentNotes } : {}),
+        runtimeMode,
+        ...(Object.keys(changed).length > 0 ? { changed } : {}),
+        interactionMode: DEFAULT_INTERACTION_MODE,
+        ...(ids.fromPanel === true ? { fromPanel: true as const } : {}),
+        ...(words.forBoard ? { forBoard: true as const } : {}),
+        ...(ids.fromCall === true ? { fromCall: true as const } : {}),
+        ...(ids.about === undefined ? {} : { about: ids.about }),
+        ...(ids.continues === undefined ? {} : { continues: ids.continues }),
+        ...(going.kind === "queue" ? { queued: true as const } : {}),
+        createdAt,
+      },
+    });
+    if (result._tag !== "Success") {
+      receipts?.failed(environmentId, messageId, true);
+      return didNotGo(
+        isAtomCommandInterrupted(result)
+          ? { kind: "interrupted" }
+          : { kind: "error", error: squashAtomCommandFailure(result) },
+      );
+    }
+    if (!accountStillOpen()) return;
+    sentIn(threadKey).add(messageId);
+    if (taken.savedSend !== undefined)
+      drafts.settleComposerSend(threadRef, taken.savedSend, "accepted");
+    releaseAttachmentUploads(images);
+    releaseAttachmentUploads(files);
+    if ("value" in result)
+      receipts?.accepted(environmentId, messageId, (result.value as { sequence: number }).sequence);
+    context?.told();
+    tellSendOutcome(messageId, { kind: "sent" });
+  };
+
+  useEffect(() => {
+    if (step === "wait" || (route?.kind !== "turn" && route?.kind !== "queue")) return;
+    void whileHeld(() => send(route));
   });
   return null;
 }

@@ -13,6 +13,7 @@
  *
  * @module composerHeldSends
  */
+import { parseScopedThreadKey } from "@t3tools/client-runtime/environment";
 import * as Schema from "effect/Schema";
 import { useEffect } from "react";
 import { create } from "zustand";
@@ -27,6 +28,11 @@ import {
 } from "./composerDraftStore";
 import { fnv1a32 } from "./lib/diffPresentation";
 import { storedValue } from "./lib/storedState";
+import {
+  isQueuedMessageDue,
+  useQueuedMessageStore,
+  type QueuedComposerMessage,
+} from "./queuedMessageStore";
 import { onAccountLifetimeClose, onAccountLifetimeOpen } from "./zerops/accountLifetime";
 
 export interface HeldSend {
@@ -112,6 +118,34 @@ export const leftSends = (
   shown: Readonly<Record<string, number>>,
 ): Readonly<Record<string, HeldSend>> =>
   Object.fromEntries(Object.entries(byDraft).filter(([key]) => (shown[key] ?? 0) === 0));
+
+/**
+ * The messages that said they go again by themselves, in conversations whose person left, by the
+ * key of each: the first of its queue, sent before and never answered. One that waits for the
+ * person's own press stays for them.
+ */
+export const leftQueued = (
+  queues: Readonly<Record<string, ReadonlyArray<QueuedComposerMessage>>>,
+  isShown: (threadKey: string) => boolean,
+): Readonly<Record<string, QueuedComposerMessage>> =>
+  Object.fromEntries(
+    Object.entries(queues).flatMap(([key, [first]]) =>
+      first?.sendIds !== undefined &&
+      (isQueuedMessageDue(first) || first.againAt !== undefined) &&
+      !isShown(key)
+        ? [[key, first]]
+        : [],
+    ),
+  );
+
+export function useLeftQueued(): Readonly<Record<string, QueuedComposerMessage>> {
+  const queues = useQueuedMessageStore((state) => state.queuesByThreadKey);
+  const shown = useHeldSends((state) => state.shown);
+  return leftQueued(queues, (threadKey) => {
+    const thread = parseScopedThreadKey(threadKey);
+    return (shown[(thread === null ? "" : keyOf(thread)) || threadKey] ?? 0) > 0;
+  });
+}
 
 /** Drafts whose Send was pressed: the words on their way are no longer a draft of the person's. */
 export const useHeldSendsByDraft = (): Readonly<Record<string, HeldSend>> =>

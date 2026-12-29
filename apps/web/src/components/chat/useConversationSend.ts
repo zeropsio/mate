@@ -79,6 +79,7 @@ import {
   type QueuedComposerMessage,
 } from "../../queuedMessageStore";
 import { openMessageBox, restoreQueuedMessages } from "../../zerops/restoreQueued";
+import { heldSettingsKey } from "./leftSend.logic";
 import { settleFailedSend } from "./savedSendRecovery";
 import { threadEnvironment } from "../../state/threads";
 import {
@@ -101,6 +102,7 @@ import {
   cloneComposerImageForRetry,
   createLocalDispatchSnapshot,
   queuedSendOutcome,
+  queuedSendStays,
   revokeUserMessagePreviewUrls,
   sendStepAfterUploads,
   turnSendAsk,
@@ -652,6 +654,7 @@ export function useConversationSend(input: ConversationSendInput) {
         const store = useQueuedMessageStore.getState();
         // The crew takes a message under no id, so one it may have taken never goes again by itself.
         const outcome = queuedSendOutcome(failure, message.retries ?? 0, route.kind !== "crew");
+        const settingsKey = heldSettingsKey(ctxSelectedModelSelection, runtimeMode);
         if (outcome.action === "drop") {
           store.remove(activeThreadKey, message.id);
           settleSavedSend(message.savedSend, "accepted");
@@ -659,12 +662,12 @@ export function useConversationSend(input: ConversationSendInput) {
         } else if (outcome.action === "requeue") {
           store.requeueAtFront(
             activeThreadKey,
-            attemptIds === undefined ? message : { ...message, sendIds: attemptIds },
+            attemptIds === undefined ? message : { ...message, sendIds: attemptIds, settingsKey },
           );
         } else {
           store.holdAtFront(
             activeThreadKey,
-            message,
+            { ...message, settingsKey },
             outcome.reason,
             outcome.unanswered === true ? attemptIds : undefined,
             outcome.againInMs === undefined ? undefined : Date.now() + outcome.againInMs,
@@ -672,10 +675,8 @@ export function useConversationSend(input: ConversationSendInput) {
           settleSavedSend(message.savedSend, "failed");
         }
         // Whoever asked for it hears that it stays; one that goes again is told once it went.
-        const goesAgain =
-          outcome.action === "requeue" ||
-          (outcome.action === "hold" && outcome.againInMs !== undefined);
-        if (!goesAgain) tellItStays(attemptIds, outcome.reason);
+        const stays = queuedSendStays(outcome);
+        if (stays !== null) tellItStays(attemptIds, stays);
       };
       /** A live send that failed: its words go where `settleFailedSend` says, and show there. */
       const takeBackLiveSend = (

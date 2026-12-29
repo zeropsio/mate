@@ -1150,6 +1150,12 @@ export function queuedSendOutcome(
   }
 }
 
+/** Why a send that did not go stays with its person; null for one that goes again by itself. */
+export const queuedSendStays = (outcome: QueuedSendOutcome): string | null =>
+  outcome.action === "requeue" || (outcome.action === "hold" && outcome.againInMs !== undefined)
+    ? null
+    : outcome.reason;
+
 /**
  * What saving an action's shortcut writes to the desktop's keybindings: the new one replacing
  * the one it had, or — cleared, or the action deleted — the old one gone, so no shortcut is left

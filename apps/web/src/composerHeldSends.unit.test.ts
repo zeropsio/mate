@@ -1,9 +1,10 @@
-import { EnvironmentId, ThreadId } from "@t3tools/contracts";
-import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { CommandId, EnvironmentId, MessageId, ThreadId } from "@t3tools/contracts";
+import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { afterEach, beforeEach, expect, it } from "vite-plus/test";
 
 import { useComposerDraftStore, type ComposerImageAttachment } from "./composerDraftStore";
 import { createMemoryStorage } from "./lib/storage";
+import type { QueuedComposerMessage } from "./queuedMessageStore";
 import { closeAccountLifetime, openAccountLifetime } from "./zerops/accountLifetime";
 import {
   beginPictureReads,
@@ -12,6 +13,7 @@ import {
   heldSendStep,
   holdSend,
   leaveHeldSends,
+  leftQueued,
   leftSends,
   picturesBeingRead,
   pressedWords,
@@ -253,6 +255,24 @@ it("RP-LEFTSENDWHO: A waiting send whose composer left the page is the layout's 
   expect(rows.map(({ state, shown }) => row(state, "a" in leftSends({ a: PRESS }, shown)))).toEqual(
     rows.map(({ state, layout }) => row(state, layout)),
   );
+});
+
+// witness: apps/web/src/composerHeldSends.ts | (isQueuedMessageDue(first) || first.againAt !== undefined) → isQueuedMessageDue(first)
+it("RP-LEFTQUEUED: A message that said it sends itself is the layout's to send once its person is in another chat, and one that waits for their press stays theirs; breaks: it goes only when they open its chat again, or a message they stopped goes by itself", () => {
+  const key = scopedThreadKey(conversation());
+  const sendIds = { commandId: CommandId.make("c"), messageId: MessageId.make("m") };
+  const message = (more: Partial<QueuedComposerMessage>): QueuedComposerMessage => ({
+    ...{ id: "q", prompt: "Fix it", images: [], terminalContexts: [], reviewComments: [] },
+    ...{ submissionIntent: "foreground", createdAt: "2026-12-29T00:00:00.000Z", ...more },
+  });
+  const goes = (more: Partial<QueuedComposerMessage>, shown = false) =>
+    key in leftQueued({ [key]: [message(more)] }, () => shown);
+  const again = { sendIds, holdUntilUserAction: true, againAt: 1 };
+  expect(goes(again)).toBe(true);
+  expect(goes({ sendIds, retries: 1 })).toBe(true);
+  expect(goes(again, true)).toBe(false);
+  expect(goes({ sendIds, holdUntilUserAction: true })).toBe(false);
+  expect(goes({})).toBe(false);
 });
 
 // The table of a closed page: which marks the next page makes good.

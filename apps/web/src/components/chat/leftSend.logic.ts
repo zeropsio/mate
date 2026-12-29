@@ -116,3 +116,24 @@ export function leftSendStep(input: {
       return { back: LEFT_SEND_WHY.command };
   }
 }
+
+/**
+ * What a message that goes again by itself does while its person is elsewhere: it waits for its
+ * time, its Mate and its attachments, and goes. A crew takes no message twice, so one of its waits
+ * for its page.
+ */
+export function leftQueuedStep(input: {
+  readonly againAt: number | undefined;
+  readonly nowMs: number;
+  /** Something asked waits on the person, or the message before it is not taken yet. */
+  readonly blocked: boolean;
+  readonly uploadFailed: boolean;
+  readonly attachmentsWait: boolean;
+  readonly route: SendRoute | null;
+}): "wait" | "go" | "upload-failed" {
+  const { route } = input;
+  if (input.blocked || input.nowMs < (input.againAt ?? 0)) return "wait";
+  if (route?.kind !== "turn" && route?.kind !== "queue") return "wait";
+  if (input.uploadFailed) return "upload-failed";
+  return input.attachmentsWait ? "wait" : "go";
+}

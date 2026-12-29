@@ -60,6 +60,8 @@ export interface QueuedComposerMessage {
    * answer was lost, so the retry goes with the same ids and the server's receipts take it once.
    */
   sendIds?: ComposerSendIds;
+  /** The model and mode that send went with (`heldSettingsKey`), for one that goes from no composer. */
+  settingsKey?: string;
   /**
    * A page asked for it (`ComposerSendIds.fromPanel`): it never names the conversation, whatever
    * ids it goes with — a person's Retry included.

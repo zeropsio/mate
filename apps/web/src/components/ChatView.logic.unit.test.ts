@@ -17,6 +17,7 @@ import {
   getAntigravitySendBlockReason,
   hasServerAcknowledgedLocalDispatch,
   queuedSendOutcome,
+  queuedSendStays,
   shouldRefocusComposerOnWindowFocus,
   takenUpSince,
   wordsBackHere,
@@ -84,6 +85,24 @@ it("RPB-SENDS-ITSELF: A message no Mate answered says it sends itself and names 
     unanswered: true,
     reason: "Couldn't reach it. Retry when it's back.",
   });
+});
+
+// witness: apps/web/src/components/ChatView.logic.ts | (outcome.action === "hold" && outcome.againInMs !== undefined) → false
+it("RPB-ASKER-WAITS: Whoever asked for a send hears that it stays only where it stays: one that goes again by itself is told once it went; breaks: a call says an order did not go, and the Mate gets it a moment later", () => {
+  const cut = { kind: "interrupted" as const };
+  expect(
+    [
+      queuedSendOutcome(cut, 0),
+      queuedSendOutcome(cut, 99),
+      queuedSendOutcome(cut, 0, false),
+      queuedSendOutcome({ kind: "upload-failed" }, 0),
+    ].map(queuedSendStays),
+  ).toEqual([
+    null,
+    null,
+    "Couldn't reach it. Retry when it's back.",
+    "An attachment didn't upload.",
+  ]);
 });
 
 // witness: apps/web/src/components/ChatView.logic.ts | aim: newest.about ?? null }; → ...(newest.about === undefined ? {} : { aim: newest.about }) };

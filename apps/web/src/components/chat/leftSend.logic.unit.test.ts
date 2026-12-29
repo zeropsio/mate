@@ -2,7 +2,13 @@ import { ProviderInstanceId } from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
 
 import { HELD_SEND_WAIT_MS } from "../../composerHeldSends";
-import { heldSettingsKey, LEFT_SEND_WHY, leftSendSettings, leftSendStep } from "./leftSend.logic";
+import {
+  heldSettingsKey,
+  LEFT_SEND_WHY,
+  leftQueuedStep,
+  leftSendSettings,
+  leftSendStep,
+} from "./leftSend.logic";
 
 type Facts = Parameters<typeof leftSendStep>[0];
 type Route = NonNullable<Facts["route"]>;
@@ -66,4 +72,31 @@ it("CS-LEFTSENDSETTINGS: It goes with the model and mode of its press where thos
     runtimeMode: "approval-required",
   });
   expect(leftSendSettings({ settingsKey: null }, thread)).toEqual(thread);
+});
+
+// witness: apps/web/src/components/chat/leftSend.logic.ts | input.blocked || input.nowMs < (input.againAt ?? 0) → input.blocked
+it("CS-LEFTQUEUEDSTEP: A message that goes again by itself while its person is elsewhere waits for its time, its Mate, what the Mate asks and its attachments, and a crew's waits for its page; breaks: it never goes, answers a question nobody saw, or a crew's lead reads it twice", () => {
+  const ready: Parameters<typeof leftQueuedStep>[0] = {
+    againAt: 10,
+    nowMs: 10,
+    blocked: false,
+    uploadFailed: false,
+    attachmentsWait: false,
+    route: route("turn"),
+  };
+  const cells: ReadonlyArray<readonly [Partial<typeof ready>, ReturnType<typeof leftQueuedStep>]> =
+    [
+      [{}, "go"],
+      [{ route: route("queue"), againAt: undefined }, "go"],
+      [{ nowMs: 9 }, "wait"],
+      [{ route: null }, "wait"],
+      [{ route: route("crew") }, "wait"],
+      [{ route: route("refused", "Signed out.") }, "wait"],
+      [{ blocked: true }, "wait"],
+      [{ attachmentsWait: true }, "wait"],
+      [{ uploadFailed: true, attachmentsWait: true }, "upload-failed"],
+    ];
+  expect(cells.map(([facts]) => leftQueuedStep({ ...ready, ...facts }))).toEqual(
+    cells.map(([, step]) => step),
+  );
 });
