@@ -359,7 +359,9 @@ export const make = Effect.fn("RpcSessionFactory.make")(function* (
       }).pipe(
         // The client interrupts and acknowledges a closed socket's calls as the attempt's scope
         // closes, and a write to a closed socket waits out the client's 1 s interrupt timeout
-        // before the scope can close: neither needs an answer the socket could still carry.
+        // before the scope can close: neither needs an answer the socket could still carry. An
+        // interrupt before the socket opened would wait the same: its call was never sent, since
+        // a call's own write waits for the open and ends with the call.
         Effect.map((protocol): RpcClient.Protocol["Service"] => ({
           ...protocol,
           run: (clientId, handle) =>
@@ -374,7 +376,12 @@ export const make = Effect.fn("RpcSessionFactory.make")(function* (
           send: (clientId, request, transferables) =>
             Effect.suspend(() => {
               if (request._tag === "Request") openTiming.asked("mate");
-              else if (socketClosed) return Effect.void;
+              else if (
+                socketClosed ||
+                (request._tag === "Interrupt" && !Deferred.isDoneUnsafe(connected))
+              ) {
+                return Effect.void;
+              }
               return protocol.send(clientId, request, transferables);
             }),
         })),
