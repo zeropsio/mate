@@ -313,6 +313,11 @@ where a test sentence names that row, and updates the row in the same commit.
   aim. _Why:_ A late resend put Full access back over a Supervised chosen on another device, and
   "Ask to change it" reached the Mate but not HQ. _Held by:_ CS-LEFTSENDSETTINGS, CS-LEFTQUEUEDTURN,
   CS-AIMLANDS, CS-AIMLANDS-TAKEN
+- A message saved over a reload keeps what it is about and the change HQ sends back once it is out: its
+  Mate has it, and HQ is told then; it comes back, and it is about that Draft still. A mode picked in
+  the composer is dropped once its conversation has it. _Why:_ The Mate got the words and the Draft
+  stayed ready to accept; an old pick put Full access back. _Held by:_ CS-AIMRELOAD, CS-SENDBACK,
+  CS-PICKTAKEN
 - Every other message a Mate refuses comes back whole to the composer of the browser that sent it, once
   that composer is empty; several come back together, in their order. They aim a composer aimed at
   none at the Draft all of them named. _Why:_ Of two refused in one step the second was nowhere.

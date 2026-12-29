@@ -41,7 +41,7 @@ export function composerSendIds<Ids extends { readonly fromCall?: true }, About>
 }
 
 /** What stays of a message until it lands: a page that goes before then gives it back. */
-export function savedSendOf<Id, Image, Kept, Attached, Terminal, Comment>(
+export function savedSendOf<Id, Image, Kept, Attached, Terminal, Comment, About, Back>(
   message: {
     readonly promptTyped: string;
     readonly images: Image[];
@@ -51,10 +51,15 @@ export function savedSendOf<Id, Image, Kept, Attached, Terminal, Comment>(
   },
   messageId: Id,
   savedPictures: Kept[],
+  /** What it is about, and the change HQ sends back once it is out. */
+  aim: { readonly about?: About | undefined; readonly sendsBack?: Back | undefined } = {},
 ) {
   const { promptTyped, images, files, terminalContexts, reviewComments } = message;
+  const { about, sendsBack } = aim;
   return {
     messageId,
+    ...(about === undefined ? {} : { about }),
+    ...(sendsBack === undefined ? {} : { sendsBack }),
     content: {
       prompt: promptTyped,
       images,

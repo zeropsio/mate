@@ -17,7 +17,7 @@ import { useOpenNextRelease } from "~/zerops/putLive";
 import { useCheckGithub } from "~/zerops/useCheckGithub";
 import { changeWaitsOnYou } from "@t3tools/client-runtime/data";
 import { changeCardFacts } from "@t3tools/client-runtime/data/projections/changeCardOf";
-import { changeReviewActions } from "@t3tools/client-runtime/zerops";
+import { changeReviewActions, type ReviewAction } from "@t3tools/client-runtime/zerops";
 import { changeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
 import { CHANGE_CARD_WORDS, type CardFacts } from "@t3tools/client-runtime/zerops/work/changeCard";
 import { actPress, pressRoute } from "@t3tools/client-runtime/zerops/work/actPresses";
@@ -46,6 +46,7 @@ import { useChangeReviewPress } from "../../zerops/changeActs";
 import { InlineButton } from "../ui/button";
 import { Separator } from "../ui/separator";
 import { useOpenReview, useReviewShows, type ReviewTarget } from "../../zerops/review";
+import { sendBackOf } from "../../zerops/sendBack";
 import { useAskMate } from "../../zerops/useAskMate";
 import type { CrewCardActions, CrewOnCard } from "../ask/crewOnCard.logic";
 import { CrewInDraftCard } from "../ask/CrewInDraft";
@@ -291,13 +292,13 @@ function useChangePresses({
         : "free";
   };
   // Aims the composer at the Draft: the aim says which, so the words are the person's, or the
-  // request to fix what holds it; what its send does besides (`onSent`).
-  const askAbout = (ask = "", onSent?: () => void) =>
+  // request to fix what holds it; `back`, HQ sends it back once those words are out.
+  const askAbout = (ask = "", back?: ReviewAction) =>
     askMate(mateProjectId, ask, {
       send: false,
       threadId: timeline?.threadRef?.threadId,
       about: { kind: "change", appId: link.appId, number: link.number },
-      onSent,
+      sendsBack: sendBackOf(back, repoOrgId),
     });
   // Its notes from the canvas: one message about it, sent at once in this conversation.
   const askNotes = (message: string) =>
@@ -323,12 +324,7 @@ function useChangePresses({
         return operation.act([route.press], route.people);
       case "mate": {
         // HQ's Send back of the version on screen goes once the person's words are out.
-        const back =
-          route.sendsBack && sendBack !== undefined && "write" in sendBack ? sendBack : undefined;
-        return askAbout(
-          route.ask,
-          back === undefined ? undefined : () => void operation.press(back),
-        );
+        return askAbout(route.ask, route.sendsBack ? sendBack : undefined);
       }
       case "drop":
         return openReview(target, { confirmDrop: true });

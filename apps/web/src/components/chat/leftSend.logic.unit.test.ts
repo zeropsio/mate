@@ -1,6 +1,14 @@
-import { CommandId, MessageId, ProviderInstanceId, ThreadId } from "@t3tools/contracts";
+import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import {
+  CommandId,
+  EnvironmentId,
+  MessageId,
+  ProviderInstanceId,
+  ThreadId,
+} from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
 
+import { useComposerDraftStore } from "../../composerDraftStore";
 import { HELD_SEND_WAIT_MS } from "../../composerHeldSends";
 import {
   LEFT_SEND_WHY,
@@ -106,6 +114,23 @@ it("CS-LEFTSENDSETTINGS: A late send goes with what its person changed at the pr
       return [state, goes, settingsChange(goes, thread)];
     }),
   ).toEqual(cells.map(([state, , , goes, change]) => [state, goes, change]));
+});
+
+// witness: apps/web/src/composerDraftStore.ts | if (current?.runtimeMode !== conversationMode) return; → if (current !== undefined) return;
+it("CS-PICKTAKEN: A mode picked in the composer is a pick only until its conversation has it: Supervised chosen elsewhere after that holds; breaks: the old pick stays in the draft, and the next message puts Full access back", () => {
+  const thread = scopeThreadRef(EnvironmentId.make("env-ada"), ThreadId.make("pick-taken"));
+  const drafts = useComposerDraftStore.getState();
+  // What the composer goes with where the conversation stands in `mode`, as its page reads it.
+  const goes = (mode: "full-access" | "approval-required") => {
+    drafts.settleRuntimeMode(thread, mode);
+    const picked = useComposerDraftStore.getState().getComposerDraft(thread)?.runtimeMode ?? mode;
+    const now = settings("opus", mode);
+    return leftSendSettings({ picked: settings("opus", picked), shown: now }, now).runtimeMode;
+  };
+  drafts.setRuntimeMode(thread, "full-access");
+  expect(goes("approval-required")).toBe("full-access");
+  expect(goes("full-access")).toBe("full-access");
+  expect(goes("approval-required")).toBe("approval-required");
 });
 
 const words = { trimmedPrompt: "Fix it", images: [], files: [], terminalContexts: [] };

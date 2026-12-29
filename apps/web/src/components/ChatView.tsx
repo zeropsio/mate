@@ -1068,6 +1068,12 @@ function ConversationView(props: ChatViewProps) {
   const errorSession = activeServerThread?.session;
   const threadError = localError ?? errorSession?.lastError ?? null;
   const runtimeMode = composerRuntimeMode ?? activeThread?.runtimeMode ?? DEFAULT_RUNTIME_MODE;
+  // A mode picked here is the conversation's own once it has it: one chosen elsewhere later holds.
+  const conversationMode = serverThread?.runtimeMode;
+  useEffect(() => {
+    if (conversationMode !== undefined && composerRuntimeMode === conversationMode)
+      composerDrafts().settleRuntimeMode(composerDraftTarget, conversationMode);
+  }, [composerDraftTarget, composerDrafts, composerRuntimeMode, conversationMode]);
   const isLocalDraftThread = !isServerThread && localDraftThread !== undefined;
   const activeThreadId = activeThread?.id ?? null;
   const activeThreadEnvironmentId = activeThread?.environmentId ?? null;

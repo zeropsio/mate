@@ -92,6 +92,16 @@ function restoreQueuedToComposer<I, F = never>(input: {
   };
 }
 
+/** Words back in their composer are about what they were about, unless it is aimed since. */
+export function aimAgain(
+  composer: ComposerThreadTarget,
+  { about, sendsBack }: Pick<QueuedComposerMessage, "about" | "sendsBack">,
+): void {
+  const drafts = useComposerDraftStore.getState();
+  if (about?.appId === undefined || drafts.getComposerAim(composer) !== undefined) return;
+  drafts.aimComposer(composer, { ...about, appId: about.appId }, sendsBack);
+}
+
 /** Puts queued messages back into their conversation's box, no attachment dropped. */
 export function restoreQueuedMessages(
   conversation: ScopedThreadRef,
@@ -125,6 +135,11 @@ export function restoreQueuedMessages(
     messages,
   });
   drafts.setPrompt(target, prompt);
+  // The Draft all of them name: after a reload the box is aimed at none.
+  const [first, ...others] = messages.filter(({ about }) => about !== undefined);
+  const { appId, number } = first?.about ?? {};
+  if (first && others.every(({ about }) => about?.appId === appId && about?.number === number))
+    aimAgain(target, first);
   if (files.length > 0) {
     const all = [...heldFiles, ...files];
     drafts.syncFiles(

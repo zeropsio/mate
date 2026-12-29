@@ -50,6 +50,7 @@ import { useThreadShells } from "../state/entities";
 import { buildThreadRouteParams } from "../threadRoutes";
 import {
   useComposerDraftStore,
+  type ChangeSendBack,
   type ComposerAimAbout,
   type ComposerSendIds,
 } from "../composerDraftStore";
@@ -91,10 +92,10 @@ export type AskMate = (
      */
     readonly about?: ComposerAimAbout | undefined;
     /**
-     * Unsent and aimed: what its maker does once the person's message is out ("Ask <Mate> to change
-     * it" sends the change back then), never if they clear the aim.
+     * Unsent and aimed: the change HQ sends back once the person's message is out ("Ask <Mate> to
+     * change it"), never if they clear the aim.
      */
-    readonly onSent?: (() => void) | undefined;
+    readonly sendsBack?: ChangeSendBack | undefined;
   },
 ) => void;
 
@@ -190,17 +191,17 @@ function askIn(
   send: boolean,
   ids: ComposerSendIds | undefined,
   about: ComposerAimAbout | undefined,
-  onSent: (() => void) | undefined,
+  sendsBack: ChangeSendBack | undefined,
 ): void {
   const drafts = useComposerDraftStore.getState();
   if (!send) {
-    if (about !== undefined) drafts.aimComposer(threadRef, about, onSent);
+    if (about !== undefined) drafts.aimComposer(threadRef, about, sendsBack);
     if (ask.trim() !== "")
       drafts.setPrompt(threadRef, askedDraft(drafts.getComposerDraft(threadRef)?.prompt, ask));
   } else {
     const sent = pageSendIds(ids, () => ({ commandId: newCommandId(), messageId: newMessageId() }));
     if (drafts.requestSend(threadRef, ask, about === undefined ? sent : { ...sent, about })) return;
-    if (about !== undefined) drafts.aimComposer(threadRef, about, onSent);
+    if (about !== undefined) drafts.aimComposer(threadRef, about, sendsBack);
     noticeDoor.add(notSentBesideDraft());
   }
 }
@@ -234,7 +235,7 @@ export function useAskMate(
             );
       onNavigate?.();
       const show = (threadRef: ScopedThreadRef) => {
-        askIn(threadRef, ask, send, options?.ids, options?.about, options?.onSent);
+        askIn(threadRef, ask, send, options?.ids, options?.about, options?.sendsBack);
         void router.navigate({
           to: "/$environmentId/$threadId",
           params: buildThreadRouteParams(threadRef),
@@ -246,7 +247,7 @@ export function useAskMate(
           return show(scopeThreadRef(EnvironmentId.make(environmentId), ThreadId.make(threadId)));
         // Its door: the conversation it opens — now, or once its own view hands over — is asked.
         openMate(lookup.kind === "found" ? lookup.row : { projectId: mateProjectId }, (opened) => {
-          askIn(opened, ask, send, options?.ids, options?.about, options?.onSent);
+          askIn(opened, ask, send, options?.ids, options?.about, options?.sendsBack);
         });
         return;
       }

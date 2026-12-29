@@ -44,20 +44,24 @@ export function callBoxOf(
       terminalContexts: [],
       reviewComments: [],
     };
+    const box = threadId === undefined ? undefined : scopeThreadRef(environmentId, threadId);
+    const about = box && drafts().getComposerAim(box);
+    const sendsBack = box && drafts().getComposerAimBack(box);
+    const aim = {
+      ...(about === undefined ? {} : { about }),
+      ...(sendsBack === undefined ? {} : { sendsBack }),
+    };
     drafts().saveComposerSend(target, {
       messageId,
       content: { ...content, persistedAttachments: [], nonPersistedImageIds: [] },
+      ...aim,
     });
-    const about =
-      threadId === undefined
-        ? undefined
-        : drafts().getComposerAim(scopeThreadRef(environmentId, threadId));
     return {
       ...content,
       submissionIntent: "foreground",
       fromCall: true,
       savedSend: messageId,
-      ...(about === undefined ? {} : { about }),
+      ...aim,
       createdAt: new Date().toISOString(),
     };
   };

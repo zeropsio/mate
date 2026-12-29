@@ -11,7 +11,7 @@ import {
   DEFAULT_MODEL_BY_PROVIDER,
   defaultInstanceIdForDriver,
   type EnvironmentId,
-  type MessageAbout,
+  MessageAbout,
   MessageId,
   ModelSelection,
   ProjectId,
@@ -35,6 +35,7 @@ import {
 import * as Schema from "effect/Schema";
 import * as Equal from "effect/Equal";
 import { DeepMutable } from "effect/Types";
+import { ChangeHeads } from "@t3tools/shared/hqChanges";
 import { createModelSelection, normalizeModelSlug } from "@t3tools/shared/model";
 import { selectionWithoutEffort } from "@t3tools/shared/zeropsEffort";
 import { useEffect, useEffectEvent, useMemo, useRef } from "react";
@@ -303,9 +304,24 @@ const persistedContentFields = {
   terminalContexts: Schema.optionalKey(Schema.Array(PersistedTerminalContextDraft)),
   reviewComments: Schema.optionalKey(Schema.Array(ReviewCommentContextSchema)),
 };
+/**
+ * HQ's Send back of the revision a person asked to change, sent once their message is out
+ * (`landAim`). Kept as what to send, so it is still sent where the page was reloaded meanwhile.
+ */
+const ChangeSendBack = Schema.Struct({
+  kind: Schema.Literal("send-back-draft"),
+  orgId: Schema.String,
+  link: Schema.Struct({ appId: Schema.String, number: Schema.Number }),
+  expectedHeads: ChangeHeads,
+  expectedText: Schema.String,
+});
+export type ChangeSendBack = typeof ChangeSendBack.Type;
+
 const PersistedPendingSend = Schema.Struct({
   messageId: MessageId,
   ...persistedContentFields,
+  about: Schema.optionalKey(MessageAbout),
+  sendsBack: Schema.optionalKey(ChangeSendBack),
 });
 const isPersistedPendingSend = Schema.is(PersistedPendingSend);
 
@@ -383,6 +399,9 @@ type ComposerContent = {
 interface ComposerSend {
   messageId: MessageId;
   content: ComposerContent;
+  /** What it is about, and the Send back that goes once it is out (`ComposerAim`). */
+  about?: MessageAbout;
+  sendsBack?: ChangeSendBack;
 }
 
 export interface ComposerThreadDraftState extends ComposerContent {
@@ -492,13 +511,13 @@ export interface ComposerSendIds {
 export type ComposerAimAbout = NonNullable<ComposerSendIds["about"]> & { readonly appId: string };
 
 /**
- * An aim as the store holds it: what the send goes about, and what its maker does once the
- * person's message is out (`onSent`: "Ask <Mate> to change it" sends the change back then, never
- * at its press, so an aim cleared unsent did nothing). The message carries only `about`.
+ * An aim as the store holds it: what the send goes about, and the change to send back once the
+ * person's message is out (`sendsBack`, "Ask <Mate> to change it": never at its press, so an aim
+ * cleared unsent did nothing). The message to the Mate carries only `about`.
  */
 interface ComposerAim {
   readonly about: ComposerAimAbout;
-  readonly onSent?: () => void;
+  readonly sendsBack?: ChangeSendBack;
 }
 
 /** What a surface asked the composer to send: its words, and its ids when it carries some. */
@@ -624,14 +643,14 @@ interface ComposerDraftStoreState {
   aimComposer: (
     threadRef: ComposerThreadTarget,
     about: ComposerAimAbout,
-    onSent?: () => void,
+    sendsBack?: ChangeSendBack,
   ) => void;
   /** The composer is aimed at nothing: its aim went with a send, or the person cleared it. */
   clearComposerAim: (threadRef: ComposerThreadTarget) => void;
   /** What the conversation's next send goes about, read once as it goes. */
   getComposerAim: (threadRef: ComposerThreadTarget) => ComposerAimAbout | undefined;
-  /** What the aim's maker does once the aimed message is out, read with the aim as it goes. */
-  getComposerAimSent: (threadRef: ComposerThreadTarget) => (() => void) | undefined;
+  /** The change to send back once the aimed message is out, read with the aim as it goes. */
+  getComposerAimBack: (threadRef: ComposerThreadTarget) => ChangeSendBack | undefined;
   setTerminalContexts: (threadRef: ComposerThreadTarget, contexts: TerminalContextDraft[]) => void;
   setModelSelection: (
     threadRef: ComposerThreadTarget,
@@ -673,6 +692,8 @@ interface ComposerDraftStoreState {
     threadRef: ComposerThreadTarget,
     runtimeMode: RuntimeMode | null | undefined,
   ) => void;
+  /** The conversation stands in this mode: a pick of it is done with, not kept over a later one. */
+  settleRuntimeMode: (threadRef: ComposerThreadTarget, conversationMode: RuntimeMode) => void;
   addImage: (threadRef: ComposerThreadTarget, image: ComposerImageAttachment) => void;
   addImages: (threadRef: ComposerThreadTarget, images: ComposerImageAttachment[]) => void;
   /**
@@ -1860,9 +1881,11 @@ export function partializeComposerDraftStoreState(
       ...persistedComposerContent(draft),
       ...(draft.pendingSends?.length
         ? {
-            pendingSends: draft.pendingSends.map(({ messageId, content }) => ({
+            pendingSends: draft.pendingSends.map(({ messageId, content, about, sendsBack }) => ({
               messageId,
               ...persistedComposerContent(content),
+              ...(about === undefined ? {} : { about }),
+              ...(sendsBack === undefined ? {} : { sendsBack }),
             })),
           }
         : {}),
@@ -2135,6 +2158,8 @@ function toHydratedThreadDraft(
           pendingSends: persistedDraft.pendingSends.map((send) => ({
             messageId: send.messageId,
             content: hydrateComposerContent(send),
+            ...(send.about === undefined ? {} : { about: send.about }),
+            ...(send.sendsBack === undefined ? {} : { sendsBack: send.sendsBack }),
             phase: "recovering",
           })),
         }
@@ -2626,9 +2651,9 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
           return true;
         },
 
-        aimComposer: (threadRef, about, onSent) => {
+        aimComposer: (threadRef, about, sendsBack) => {
           const threadKey = composerAimKey(threadRef);
-          const aim = onSent === undefined ? { about } : { about, onSent };
+          const aim = sendsBack === undefined ? { about } : { about, sendsBack };
           set((state) => ({ aimsByThreadKey: { ...state.aimsByThreadKey, [threadKey]: aim } }));
         },
 
@@ -2644,7 +2669,8 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
 
         getComposerAim: (threadRef) => get().aimsByThreadKey[composerAimKey(threadRef)]?.about,
 
-        getComposerAimSent: (threadRef) => get().aimsByThreadKey[composerAimKey(threadRef)]?.onSent,
+        getComposerAimBack: (threadRef) =>
+          get().aimsByThreadKey[composerAimKey(threadRef)]?.sendsBack,
 
         setPrompt: (threadRef, prompt) => {
           const threadKey = resolveComposerDraftKey(get(), threadRef) ?? "";
@@ -2944,6 +2970,11 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
             }
             return { draftsByThreadKey: nextDraftsByThreadKey };
           });
+        },
+        settleRuntimeMode: (threadRef, conversationMode) => {
+          const current = get().getComposerDraft(threadRef);
+          if (current?.runtimeMode !== conversationMode) return;
+          get().setRuntimeMode(threadRef, null);
         },
         addImage: (threadRef, image) => {
           const threadKey = resolveComposerDraftKey(get(), threadRef);

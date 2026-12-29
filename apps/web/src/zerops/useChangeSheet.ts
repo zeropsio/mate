@@ -36,6 +36,7 @@ import {
   changeReadoutOfCompare,
   changeReadoutOfRecord,
   changeReviewActions,
+  type ReviewAction,
 } from "@t3tools/client-runtime/zerops";
 import { changeReviewLook, type ChangeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
 import { reviewPreviewOf } from "@t3tools/client-runtime/zerops/partLook";
@@ -44,6 +45,7 @@ import { repoUrl, type HqChangePress } from "@t3tools/shared/hqChanges";
 import { useRouter } from "@tanstack/react-router";
 import { Atom } from "effect/reactivity";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import type { ChangeSendBack } from "~/composerDraftStore";
 import { useClientSettings } from "~/hooks/useSettings";
 import { buildThreadRouteParams } from "~/threadRoutes";
 import { formatDayAwareTimestamp } from "~/timestampFormat";
@@ -65,6 +67,7 @@ import {
   mateSignInNeeded,
   mateSignInWaitsOnViewer,
 } from "@t3tools/client-runtime/zerops/mateSignIn";
+import { sendBackOf } from "~/zerops/sendBack";
 import { useZeropsChangeCommits } from "~/zerops/useZeropsChangeCommits";
 import { useZeropsChangeFileDiffs } from "~/zerops/useZeropsChangeFileDiffs";
 import { useZeropsChangeRun } from "~/zerops/useZeropsChangeRun";
@@ -384,8 +387,8 @@ export function useChangeSheetSide({
     options: {
       readonly branch: string | undefined;
       readonly send: boolean;
-      /** Unsent: what its maker does once the aimed message is out (`AskMate`'s `onSent`). */
-      readonly onSent?: (() => void) | undefined;
+      /** Unsent: the change HQ sends back once the aimed message is out. */
+      readonly sendsBack?: ChangeSendBack | undefined;
     },
   ) =>
     askMate(mateProjectId, prompt, {
@@ -401,7 +404,7 @@ export function useChangeSheetSide({
               ...(shown.head === null ? {} : { head: shown.head }),
             },
       send: options.send,
-      onSent: options.onSent,
+      sendsBack: options.sendsBack,
     });
   // A Mate that needs a sign-in is asked nothing; where its sign-in waits on the reader, its one
   // press is Sign in, on its agents page.
@@ -436,11 +439,11 @@ export function useChangeSheetSide({
             )
         : undefined,
     onAskChange: asks
-      ? (ask = "", onSent?: () => void) =>
+      ? (ask = "", back?: ReviewAction) =>
           askAbout(change.mateProjectId, ask, change, {
             branch: change.branch,
             send: false,
-            onSent,
+            sendsBack: sendBackOf(back, orgId),
           })
       : undefined,
     // Its Mate's conversation of the change, where a repair it is on goes on: opened, nothing written.

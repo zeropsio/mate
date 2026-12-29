@@ -17,6 +17,7 @@ import { useEffect, useState } from "react";
 import {
   composerDraftHasUserContent,
   useComposerDraftStore,
+  type ChangeSendBack,
   type ComposerThreadDraftState,
   type ComposerThreadTarget,
 } from "../../composerDraftStore";
@@ -27,6 +28,8 @@ import {
   useQueuedMessages,
   type QueuedComposerMessage,
 } from "../../queuedMessageStore";
+import { aimAgain } from "../../zerops/restoreQueued";
+import { useSendBack } from "../../zerops/sendBack";
 
 type SavedSend = NonNullable<ComposerThreadDraftState["pendingSends"]>[number];
 
@@ -45,16 +48,21 @@ export function useChecksSend(threadKey: string | undefined): boolean {
   });
 }
 
-/** Settles a conversation's saved messages, oldest first, by what became of each. */
+/**
+ * Settles a conversation's saved messages, oldest first, by what became of each. One about a Draft
+ * lands as it would have on the page that sent it, or comes back about it still.
+ */
 export function settleRecoveredSends(
   threadRef: ScopedThreadRef,
   ended: ReadonlyArray<{ readonly send: SavedSend; readonly end: SentMessageEnd }>,
+  sendBack: (change: ChangeSendBack) => void,
 ): void {
   const drafts = useComposerDraftStore.getState();
   const back = ended.filter(({ end }) => end !== "taken");
   for (const { send, end } of ended) {
     if (end !== "taken") continue;
     sentIn(`${threadRef.environmentId}:${threadRef.threadId}`).add(send.messageId);
+    landAim(threadRef, send, sendBack);
     drafts.settleComposerSend(threadRef, send.messageId, "accepted");
   }
   const [only] = back;
@@ -64,10 +72,11 @@ export function settleRecoveredSends(
     !composerDraftHasUserContent(drafts.getComposerDraft(threadRef))
   ) {
     drafts.settleComposerSend(threadRef, only.send.messageId, "restore");
+    aimAgain(threadRef, only.send);
     return;
   }
   for (const { send } of back.toReversed()) {
-    const { messageId, content } = send;
+    const { messageId, content, about, sendsBack } = send;
     drafts.settleComposerSend(threadRef, messageId, "failed");
     useQueuedMessageStore.getState().holdAtFront(
       scopedThreadKey(threadRef),
@@ -79,6 +88,8 @@ export function settleRecoveredSends(
         files: content.files,
         terminalContexts: content.terminalContexts,
         reviewComments: content.reviewComments,
+        ...(about === undefined ? {} : { about }),
+        ...(sendsBack === undefined ? {} : { sendsBack }),
         submissionIntent: "foreground",
         createdAt: new Date().toISOString(),
       },
@@ -113,24 +124,25 @@ const landedAims = new WeakSet<object>();
 
 /**
  * A message is out: its composer's aim is over, unless the person aimed it anew since, and the
- * aim's maker does what it does then (Ask to change it sends the change back), once for each aim.
+ * change it asks for goes back to its Mate in HQ (Ask to change it), once for each aim.
  */
 export function landAim(
   composer: ComposerThreadTarget,
   sent: {
     readonly about?: QueuedComposerMessage["about"] | undefined;
-    readonly onSent?: (() => void) | undefined;
+    readonly sendsBack?: ChangeSendBack | undefined;
   },
+  sendBack: (change: ChangeSendBack) => void,
 ): void {
   const { about } = sent;
   if (about === undefined) return;
   const drafts = useComposerDraftStore.getState();
   const stands = drafts.getComposerAim(composer) === about;
-  const onSent = sent.onSent ?? (stands ? drafts.getComposerAimSent(composer) : undefined);
+  const sendsBack = sent.sendsBack ?? (stands ? drafts.getComposerAimBack(composer) : undefined);
   if (stands) drafts.clearComposerAim(composer);
-  if (onSent === undefined || landedAims.has(about)) return;
+  if (sendsBack === undefined || landedAims.has(about)) return;
   landedAims.add(about);
-  onSent();
+  sendBack(sendsBack);
 }
 
 /**
@@ -141,13 +153,14 @@ export function letGoOfSent(
   threadRef: ScopedThreadRef,
   held: ReadonlyArray<QueuedComposerMessage>,
   drawn: ReadonlyArray<{ readonly id: string }>,
+  sendBack: (change: ChangeSendBack) => void,
 ): void {
   for (const message of held) {
     if (message.holdUntilUserAction !== true) continue;
     const goesAs = queuedMessageId(message);
     if (goesAs === undefined || !drawn.some(({ id }) => id === goesAs)) continue;
     useQueuedMessageStore.getState().remove(scopedThreadKey(threadRef), message.id);
-    landAim(threadRef, message);
+    landAim(threadRef, message, sendBack);
     if (message.savedSend !== undefined)
       useComposerDraftStore.getState().settleComposerSend(threadRef, message.savedSend, "accepted");
   }
@@ -163,9 +176,10 @@ export function useSavedSendRecovery(
   drawn: ReadonlyArray<{ readonly id: string }> | undefined,
 ): string | null {
   const held = useQueuedMessages(scopedThreadKey(threadRef));
+  const sendBack = useSendBack();
   useEffect(() => {
-    if (drawn !== undefined) letGoOfSent(threadRef, held, drawn);
-  }, [threadRef, held, drawn]);
+    if (drawn !== undefined) letGoOfSent(threadRef, held, drawn, sendBack);
+  }, [threadRef, held, drawn, sendBack]);
   const [newestTaken, setNewestTaken] = useState<string | null>(null);
   const operations = useAtomValue(mateEngineHostAtom)?.operations;
   useEffect(() => {
@@ -183,13 +197,13 @@ export function useSavedSendRecovery(
     ).then(
       (ended) => {
         if (asked.signal.aborted) return;
-        settleRecoveredSends(threadRef, ended);
+        settleRecoveredSends(threadRef, ended, sendBack);
         const taken = ended.findLast(({ end }) => end === "taken");
         if (taken !== undefined) setNewestTaken(taken.send.messageId);
       },
       () => undefined,
     );
     return () => asked.abort();
-  }, [operations, sends, threadRef]);
+  }, [operations, sendBack, sends, threadRef]);
   return newestTaken;
 }

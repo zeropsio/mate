@@ -6,7 +6,11 @@ import type { VaultChange } from "@t3tools/client-runtime/data";
 import type { LocalDispatchSnapshot } from "./components/ChatView.logic";
 import type { PressSettings } from "./components/chat/leftSend.logic";
 import type { ComposerSubmissionIntent } from "./composer-logic";
-import type { ComposerImageAttachment, ComposerSendIds } from "./composerDraftStore";
+import type {
+  ChangeSendBack,
+  ComposerImageAttachment,
+  ComposerSendIds,
+} from "./composerDraftStore";
 import type { ComposerFileAttachment } from "./lib/composerFiles";
 import type { TerminalContextDraft } from "./lib/terminalContext";
 import { randomUUID } from "./lib/utils";
@@ -73,8 +77,8 @@ export interface QueuedComposerMessage {
    * with — a person's Retry included.
    */
   about?: MessageAbout;
-  /** What the maker of that aim does once the message is out (`landAim`). */
-  onSent?: () => void;
+  /** The change HQ sends back once the message is out (`landAim`). */
+  sendsBack?: ChangeSendBack;
   /** The call wrote and sent it (`ComposerSendIds.fromCall`): so it stays, whatever ids it goes with. */
   fromCall?: true;
   /**

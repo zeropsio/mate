@@ -95,6 +95,7 @@ import { captureAccountLifetime } from "../../zerops/accountLifetime";
 import { crewCommands } from "../../zerops/crew/crewCommands";
 import { crewSendFailure } from "../../zerops/crew/useCrewCommand";
 import { useSendTurnReceipts } from "../../zerops/sentAsk";
+import { useSendBack } from "../../zerops/sendBack";
 import { stayedTitle, tellSendStayed } from "../../zerops/sendStayed";
 import {
   UNCONFIRMED_SEND_AFTER_MS,
@@ -280,10 +281,12 @@ export function useConversationSend(input: ConversationSendInput) {
     getDraftSession,
     setLogicalProjectDraftThreadId,
     getComposerAim,
-    getComposerAimSent,
+    getComposerAimBack,
     renameComposerSend,
     settleComposerSend,
+    settleRuntimeMode,
   } = useComposerDraftStore.getState();
+  const sendBack = useSendBack();
   const draftNow = () => useComposerDraftStore.getState().getComposerDraft(composerDraftTarget);
   const showPrompt = (prompt: string, detectTrigger: boolean) =>
     showInBox(promptRef, composerRef, prompt, detectTrigger);
@@ -617,7 +620,7 @@ export function useConversationSend(input: ConversationSendInput) {
             mint: () => ({ commandId: newCommandId(), messageId: newMessageId() }),
           })
         : { ids: sendIds, aimed: undefined };
-    const aimSent = aimed === undefined ? undefined : getComposerAimSent(routeThreadRef);
+    const sendsBack = aimed === undefined ? undefined : getComposerAimBack(routeThreadRef);
 
     const accountStillOpen = captureAccountLifetime();
     const releaseSend = sendFlights.begin(routeThreadKey);
@@ -723,7 +726,7 @@ export function useConversationSend(input: ConversationSendInput) {
         terminalContexts: composerTerminalContextsSnapshot,
         reviewComments: composerReviewCommentsSnapshot,
         ...(attemptIds?.about === undefined ? {} : { about: attemptIds.about }),
-        ...(aimSent === undefined ? {} : { onSent: aimSent }),
+        ...(sendsBack === undefined ? {} : { sendsBack }),
         submissionIntent,
         createdAt: new Date().toISOString(),
       });
@@ -733,7 +736,10 @@ export function useConversationSend(input: ConversationSendInput) {
       ) => {
         clearComposerDraftContent(
           composerDraftTarget,
-          savedSendOf(route.message, messageIdForSend, savedPictures),
+          savedSendOf(route.message, messageIdForSend, savedPictures, {
+            about: attemptIds?.about,
+            sendsBack,
+          }),
           atPress ?? undefined,
         );
         clearVisibleComposerAfterSend();
@@ -1133,10 +1139,16 @@ export function useConversationSend(input: ConversationSendInput) {
 
       settleSavedSend(queuedMessage ? queuedMessage.savedSend : messageIdForSend, "accepted");
       // Gone with its turn: a send that failed went back to the composer still aimed.
-      landAim(routeThreadRef, {
-        about: attemptIds?.about,
-        onSent: queuedMessage === undefined ? aimSent : queuedMessage.onSent,
-      });
+      landAim(
+        routeThreadRef,
+        {
+          about: attemptIds?.about,
+          sendsBack: queuedMessage === undefined ? sendsBack : queuedMessage.sendsBack,
+        },
+        sendBack,
+      );
+      // The conversation has the pick; its page, where it is open, lets go of it once it shows it.
+      if (!isShowingThisConversation()) settleRuntimeMode(composerDraftTarget, runtimeMode);
       input.onTurnContextTold(turnAgentNotes, toldVault);
       // The turn is under way and will spend quota, so that thread's limits
       // snapshot is stale. Uploads may have outlasted a navigation, so only

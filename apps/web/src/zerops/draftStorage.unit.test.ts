@@ -1,8 +1,14 @@
 import { EnvironmentId, MessageId, ThreadId, type ScopedThreadRef } from "@t3tools/contracts";
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { expect, it } from "vite-plus/test";
-import { COMPOSER_DRAFT_STORAGE_KEY, useComposerDraftStore } from "../composerDraftStore";
+import { settleRecoveredSends } from "../components/chat/savedSendRecovery";
+import {
+  COMPOSER_DRAFT_STORAGE_KEY,
+  useComposerDraftStore,
+  type ChangeSendBack,
+} from "../composerDraftStore";
 import { stripInlinePicturePlaceholders } from "../lib/composerPictures";
+import { useQueuedMessageStore } from "../queuedMessageStore";
 import { accountStorageKeyOf, closeAccountLifetime, openAccountLifetime } from "./accountLifetime";
 
 const owner = "composer-draft-storage";
@@ -42,7 +48,7 @@ async function withStoredDrafts(
     },
   };
   const originalWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
-  const page = Object.assign(new EventTarget(), { localStorage });
+  const page = Object.assign(new EventTarget(), { localStorage, CustomEvent });
   Object.defineProperty(globalThis, "window", { configurable: true, value: page });
   try {
     openAccountLifetime(owner);
@@ -333,4 +339,65 @@ it("CDS-TWOTABS-TABLE: What each of two tabs on one chat shows and leaves stored
       stored: "Then the tests | mine: Ship it | theirs: Fix the worker",
     },
   });
+});
+
+const about = { kind: "change", appId: "app-1", number: 7 } as const;
+const sendsBack: ChangeSendBack = {
+  kind: "send-back-draft",
+  orgId: "org-1",
+  link: { appId: "app-1", number: 7 },
+  expectedHeads: { web: "a".repeat(40) },
+  expectedText: "text-1",
+};
+
+// witness: apps/web/src/components/chat/savedSendRecovery.ts |     landAim(threadRef, send, sendBack); →
+// witness: apps/web/src/components/chat/savedSendRecovery.ts |     aimAgain(threadRef, only.send); →
+// witness: apps/web/src/composerDraftStore.ts | ...(send.sendsBack === undefined ? {} : { sendsBack: send.sendsBack }), → ...{},
+it("CS-AIMRELOAD: A message aimed at a Draft whose page was reloaded before its answer sends the Draft back once its Mate has it, and one the Mate did not take stands aimed at it still, in the composer or on its own; breaks: Ask to change reaches the Mate, HQ is never told, and the words that come back are about nothing", async () => {
+  const cells = [
+    ["taken", "", "taken"],
+    ["back in the composer", "", "refused"],
+    ["on its own beside newer words", "Newer words", "refused"],
+  ] as const;
+  const rows: unknown[] = [];
+  for (const [state, typedSince, end] of cells) {
+    const conversation = thread(`aim-reload-${state}`);
+    const kept: Array<string | null> = [];
+    await withStoredDrafts(version, [], async (stored) => {
+      const drafts = useComposerDraftStore.getState();
+      const content = {
+        ...{ prompt: "Fix the worker", images: [], files: [], persistedAttachments: [] },
+        ...{ nonPersistedImageIds: [], terminalContexts: [], reviewComments: [] },
+      };
+      const messageId = MessageId.make(`sent-${state}`);
+      drafts.clearComposerContent(conversation, { messageId, content, about, sendsBack });
+      if (typedSince.length > 0) drafts.setPrompt(conversation, typedSince);
+      await closeAccountLifetime();
+      kept.push(stored(conversation));
+    });
+    const [raw] = kept;
+    if (raw == null) throw new Error("The message is not saved");
+    await withStoredDrafts(version, [[conversation, raw]], async () => {
+      const told: ChangeSendBack[] = [];
+      const [send] =
+        useComposerDraftStore.getState().getComposerDraft(conversation)?.pendingSends ?? [];
+      if (send === undefined) throw new Error("The saved message did not come back");
+      settleRecoveredSends(conversation, [{ send, end }], (change) => void told.push(change));
+      const now = useComposerDraftStore.getState();
+      const queue = useQueuedMessageStore.getState().drain(scopedThreadKey(conversation));
+      rows.push({
+        state,
+        told,
+        aim: now.getComposerAim(conversation) ?? null,
+        aimSendsBack: now.getComposerAimBack(conversation) ?? null,
+        waits: queue.map((message) => [message.about, message.sendsBack]),
+      });
+    });
+  }
+  const nothing = { told: [], aim: null, aimSendsBack: null, waits: [] };
+  expect(rows).toEqual([
+    { ...nothing, state: "taken", told: [sendsBack] },
+    { ...nothing, state: "back in the composer", aim: about, aimSendsBack: sendsBack },
+    { ...nothing, state: "on its own beside newer words", waits: [[about, sendsBack]] },
+  ]);
 });

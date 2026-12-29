@@ -68,6 +68,7 @@ import { crewSendFailure } from "../../zerops/crew/useCrewCommand";
 import { mateMentionNotes, useMentionableMates } from "../../zerops/mateMentions";
 import { NO_MATE_ROW } from "../../zerops/mateRowFallback";
 import { useSendTurnReceipts } from "../../zerops/sentAsk";
+import { useSendBack } from "../../zerops/sendBack";
 import { stayedTitle, tellSendStayed } from "../../zerops/sendStayed";
 import { useMateReadOnly } from "../../zerops/useMateReadOnly";
 import { useMateWrite } from "../../zerops/useMateWrite";
@@ -231,6 +232,7 @@ function LeftSendTo({
   const conversation = useLeftConversation(threadRef);
   const { contextFor, mentionNotes, nowMs, readOnly, receipts, requests } = conversation;
   const { startTurn, stays, thread, whileHeld } = conversation;
+  const sendBack = useSendBack();
   const draft = useComposerDraftStore((store) => store.getComposerDraft(threadRef));
   const images = draft?.images;
   const files = draft?.files;
@@ -299,10 +301,14 @@ function LeftSendTo({
       mint: () => ({ commandId: newCommandId(), messageId: newMessageId() }),
     });
     const { about } = ids;
-    const aimSent = drafts.getComposerAimSent(threadRef);
+    const sendsBack = drafts.getComposerAimBack(threadRef);
     const { messageId } = ids;
     const createdAt = new Date().toISOString();
-    drafts.clearComposerContent(threadRef, savedSendOf(message, messageId, savedPictures), draft);
+    drafts.clearComposerContent(
+      threadRef,
+      savedSendOf(message, messageId, savedPictures, { about, sendsBack }),
+      draft,
+    );
     const settleSent = () => {
       drafts.settleComposerSend(threadRef, messageId, "accepted");
       releaseAttachmentUploads(message.images);
@@ -317,7 +323,7 @@ function LeftSendTo({
       terminalContexts: message.terminalContexts,
       reviewComments: message.reviewComments,
       ...(about === undefined ? {} : { about }),
-      ...(aimSent === undefined ? {} : { onSent: aimSent }),
+      ...(sendsBack === undefined ? {} : { sendsBack }),
       submissionIntent: "foreground" as const,
       createdAt,
     });
@@ -386,7 +392,8 @@ function LeftSendTo({
           messageId,
           (result.value as { sequence: number }).sequence,
         );
-      landAim(threadRef, { about, onSent: aimSent });
+      landAim(threadRef, { about, sendsBack }, sendBack);
+      drafts.settleRuntimeMode(threadRef, chosen.runtimeMode);
       context.told();
       return;
     }
@@ -448,6 +455,7 @@ function LeftQueuedSendTo({
   const conversation = useLeftConversation(threadRef);
   const { contextFor, live, mentionNotes, nowMs, receipts, requests } = conversation;
   const { shell, startTurn, stays, thread, told, whileHeld } = conversation;
+  const sendBack = useSendBack();
   const { images } = message;
   const files = message.files ?? NO_FILES;
   const uploads = useAttachmentUploadStore((store) => store.uploadsByImageId);
@@ -575,7 +583,7 @@ function LeftQueuedSendTo({
     releaseAttachmentUploads(files);
     if ("value" in result)
       receipts?.accepted(environmentId, messageId, (result.value as { sequence: number }).sequence);
-    landAim(threadRef, taken);
+    landAim(threadRef, taken, sendBack);
     told(goes.told.notes, goes.told.vaultChanges);
     tellSendOutcome(messageId, { kind: "sent" });
   };
