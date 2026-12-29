@@ -1365,7 +1365,7 @@ it("DG-WRITINGNOW: A file a conversation's call begins to write counts for its d
     whole: false,
   });
   const names = (calls: Designs.WritingCalls) =>
-    Object.fromEntries([...calls].map(([call, { names }]) => [call, [...names].toSorted()]));
+    Object.fromEntries([...calls].map(([call, { pages }]) => [call, [...pages.keys()].toSorted()]));
   let calls: Designs.WritingCalls = new Map();
   calls = Designs.writingNow(calls, file("w1", `${home}design/old-pier/home.html`), home);
   calls = Designs.writingNow(

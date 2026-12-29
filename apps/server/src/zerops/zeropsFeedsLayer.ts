@@ -432,13 +432,49 @@ const GoAheadVerbLive = Layer.effectDiscard(
 ).pipe(Layer.provide(MateEngineLive));
 
 /**
+ * The project's designs and those found in the working copies, one watch per design however many
+ * viewers. A design goes in the Draft of the conversation that draws it, by the branch of the copy
+ * the engine says that conversation holds. One instance, memoized by reference: the hands told to
+ * the rooms read what its calls write (`DesignHandsLive`).
+ */
+const DesignsLive = Layer.unwrap(
+  Effect.gen(function* () {
+    const engine = yield* MateEngine;
+    return DesignsModule.layer({
+      of: conversationOfThread,
+      branchOf: (conversation) =>
+        Effect.map(
+          engine.leases,
+          ({ leases }) =>
+            leases.find((held) => held.conversationId === conversation)?.lease.branch ?? null,
+        ),
+      archived: engine.changes.pipe(
+        Stream.filterEffect((id) =>
+          engine.conversation(id).pipe(
+            Effect.map((view) => view?.archived === true),
+            // Unreadable now: its next move asks again.
+            Effect.catchTags({ ViewUnreadable: () => Effect.succeed(false) }),
+          ),
+        ),
+      ),
+    });
+  }),
+).pipe(
+  Layer.provide(MateEngineLive),
+  Layer.provide(agentDrawsLayer),
+  Layer.provide(designLinkLayer),
+);
+
+/**
  * Who of the Mate draws in each design, told to the design's rooms while the link to HQ tells
- * hands: the link's own `DesignLink` instance (memoized by reference).
+ * hands: the link's own `DesignLink` instance and the designs' (`DesignsLive`), each memoized by
+ * reference.
  */
 const DesignHandsLive = Layer.effectDiscard(
   Effect.gen(function* () {
     const engine = yield* MateEngine;
     const link = yield* DesignLink;
+    const designs = yield* DesignsModule.Designs;
     const config = yield* ServerConfig;
     const drawingItems = engine.drawingItems;
     if (drawingItems === undefined) return;
@@ -463,10 +499,11 @@ const DesignHandsLive = Layer.effectDiscard(
         engine: { changes: engine.changes, conversations, drawing },
         link,
         root: config.cwd,
+        writing: designs.writingPages,
       }),
     );
   }),
-).pipe(Layer.provide(MateEngineLive), Layer.provide(designLinkLayer));
+).pipe(Layer.provide(MateEngineLive), Layer.provide(designLinkLayer), Layer.provide(DesignsLive));
 
 const liveLayer = Layer.mergeAll(
   ZeropsLifecycleLive,
@@ -557,36 +594,8 @@ const liveLayer = Layer.mergeAll(
   ZeropsGitRemoteProbeModule.layer,
   ZeropsFrameCheckModule.layer,
   ZeropsMatePeersModule.layer,
-  // The project's designs and those found in the working copies, one watch per design however many
-  // viewers. A design goes in the Draft of the conversation that draws it, by the branch of the copy
-  // the engine says that conversation holds.
-  Layer.unwrap(
-    Effect.gen(function* () {
-      const engine = yield* MateEngine;
-      return DesignsModule.layer({
-        of: conversationOfThread,
-        branchOf: (conversation) =>
-          Effect.map(
-            engine.leases,
-            ({ leases }) =>
-              leases.find((held) => held.conversationId === conversation)?.lease.branch ?? null,
-          ),
-        archived: engine.changes.pipe(
-          Stream.filterEffect((id) =>
-            engine.conversation(id).pipe(
-              Effect.map((view) => view?.archived === true),
-              // Unreadable now: its next move asks again.
-              Effect.catchTags({ ViewUnreadable: () => Effect.succeed(false) }),
-            ),
-          ),
-        ),
-      });
-    }),
-  ).pipe(
-    Layer.provide(MateEngineLive),
-    Layer.provide(agentDrawsLayer),
-    Layer.provide(designLinkLayer),
-  ),
+  // The project's designs and those found in the working copies (`DesignsLive`).
+  DesignsLive,
 ).pipe(
   // Startup's one read of why running turns were interrupted, over the same own-key reader.
   Layer.provideMerge(ZeropsRestartReadModule.layer),

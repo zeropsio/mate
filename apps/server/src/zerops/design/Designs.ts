@@ -64,6 +64,7 @@ import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import type * as PlatformError from "effect/PlatformError";
 import * as PubSub from "effect/PubSub";
+import * as SubscriptionRef from "effect/SubscriptionRef";
 import * as Queue from "effect/Queue";
 import * as RcMap from "effect/RcMap";
 import * as Schema from "effect/Schema";
@@ -246,6 +247,11 @@ export interface DesignsShape {
    * (`DesignWriting`): a picture of the work under way, from the moment of asking.
    */
   readonly writing: (path: string) => Stream.Stream<DesignWriting, DesignError>;
+  /**
+   * What each conversation's calls write in the project's designs now, from the first letters of
+   * each file's name (`WritingPages`): now, then at each change.
+   */
+  readonly writingPages: Stream.Stream<WritingPages>;
   /** `by`: whose hand wrote it. */
   readonly write: (
     input: DesignWriteInput,
@@ -677,6 +683,8 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
    * here only, never in a record.
    */
   let writingCalls: WritingCalls = new Map();
+  /** What each conversation's calls write now, for whoever tells its hands (`writingPages`). */
+  const pagesWritten = yield* SubscriptionRef.make<WritingPages>(new Map());
   /** Each file a call writes as it grows, and each call's end, for the canvases that look. */
   const beingWritten = yield* PubSub.sliding<WritingNow>(1024);
   /**
@@ -690,8 +698,8 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
   /** By the project's design's folder name, the conversations writing in it now. */
   const writersNow = (): ReadonlyMap<string, ReadonlyArray<string>> => {
     const by = new Map<string, Set<string>>();
-    for (const { conversation, names } of writingCalls.values())
-      for (const name of names) by.set(name, (by.get(name) ?? new Set()).add(conversation));
+    for (const { conversation, pages } of writingCalls.values())
+      for (const name of pages.keys()) by.set(name, (by.get(name) ?? new Set()).add(conversation));
     return new Map([...by].map(([name, writers]) => [name, [...writers].toSorted()]));
   };
   const poke = (folder: string) =>
@@ -2389,6 +2397,7 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
           if (next === writingCalls) return;
           const before = writersNow();
           writingCalls = next;
+          yield* SubscriptionRef.set(pagesWritten, writingPagesOf(next));
           const after = writersNow();
           const until = (yield* Clock.currentTimeMillis) + Duration.toMillis(MADE_COMES_WITHIN);
           for (const [name, writing] of before)
@@ -2841,6 +2850,7 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
     listEvents,
     subscribe,
     writing,
+    writingPages: SubscriptionRef.changes(pagesWritten),
     write,
     putAsset,
     findFonts,
@@ -3160,15 +3170,33 @@ export type WritingNow =
       readonly failed: boolean;
     };
 
-/** The calls writing in the project's designs now, by call: whose they are and which designs. */
+/**
+ * The calls writing in the project's designs now, by call: whose they are, and the designs they
+ * write in, each with the file of it written last (`""`: the design's folder).
+ */
 export type WritingCalls = ReadonlyMap<
   string,
   {
     readonly thread: string;
     readonly conversation: string;
-    readonly names: ReadonlySet<string>;
+    readonly pages: ReadonlyMap<string, string>;
   }
 >;
+
+/**
+ * By conversation, the designs its calls write in now and the file of each written last
+ * (`writingPagesOf`): what the Mate tells of its hands before any call names them.
+ */
+export type WritingPages = ReadonlyMap<string, ReadonlyMap<string, string>>;
+
+/** The designs each conversation's calls write in now, from `calls`. */
+export const writingPagesOf = (calls: WritingCalls): WritingPages => {
+  const by = new Map<string, Map<string, string>>();
+  for (const { conversation, pages } of calls.values())
+    for (const [name, file] of pages)
+      by.set(conversation, (by.get(conversation) ?? new Map()).set(name, file));
+  return by;
+};
 
 /**
  * The calls writing after `one`: a file under the project's designs' `home` (`…/app-designs/`)
@@ -3188,11 +3216,11 @@ export const writingNow = (calls: WritingCalls, one: WritingNow, home: string): 
   const found = designPathOf(one.path);
   if (found === undefined || found.home !== home || !isDesignName(found.name)) return calls;
   const held = calls.get(one.call);
-  if (held?.names.has(found.name) === true) return calls;
+  if (held?.pages.get(found.name) === found.file) return calls;
   return new Map(calls).set(one.call, {
     thread: one.thread,
     conversation: one.conversation,
-    names: new Set([...(held?.names ?? []), found.name]),
+    pages: new Map(held?.pages).set(found.name, found.file),
   });
 };
 

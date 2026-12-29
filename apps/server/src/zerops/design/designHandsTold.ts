@@ -12,7 +12,7 @@ import {
   designFoldersNamed,
   designWriters,
 } from "@t3tools/client-runtime/zerops/designHands";
-import type { ConversationId, Item } from "@t3tools/contracts";
+import { ConversationId, type Item } from "@t3tools/contracts";
 import { DESIGNS_FOLDER, PROJECT_HOME } from "@t3tools/shared/design/format";
 import { handsToTell, type HandToTell, type ToldHand } from "@t3tools/shared/design/toldHands";
 import * as Duration from "effect/Duration";
@@ -22,6 +22,7 @@ import * as Stream from "effect/Stream";
 
 import { extractChangedFiles } from "@t3tools/client-runtime/work-log/activity-normalization";
 import type { DesignLink } from "./designLink.ts";
+import type { WritingPages } from "./Designs.ts";
 
 /** Conversations whose records moved are read again at most once in this long. */
 const READ_TICK = Duration.millis(50);
@@ -47,7 +48,11 @@ export function designsNamedIn(items: ReadonlyArray<Item>): ReadonlySet<string> 
 /** One conversation's hands, by design, as it stood when last read. */
 type HandsByDesign = ReadonlyMap<string, ReadonlyArray<HandToTell>>;
 
-/** A conversation's writers in each design it names, as hands to tell. */
+/**
+ * A conversation's writers in each design it names, as hands to tell: in a design its calls write
+ * in now (`writing`, from the first letters of a file's name), its turn's own writer stands on the
+ * page written, writing, before any call names it, as the Mate's own canvas shows it.
+ */
 export function conversationHands(input: {
   readonly conversationId: string;
   readonly row: Parameters<typeof designWriters>[0]["row"];
@@ -55,20 +60,32 @@ export function conversationHands(input: {
   /** The crewmate whose conversation it is, by name; null for the Mate's own. */
   readonly crewmate: string | null;
   readonly root: string | null;
+  /** The designs its calls write in now, each with the file written last (`WritingPages`). */
+  readonly writing?: ReadonlyMap<string, string>;
 }): HandsByDesign {
   const byDesign = new Map<string, ReadonlyArray<HandToTell>>();
-  for (const design of designsNamedIn(input.items)) {
+  const writing = input.writing ?? new Map<string, string>();
+  for (const design of new Set([...designsNamedIn(input.items), ...writing.keys()])) {
     const path = `${PROJECT_HOME}/${DESIGNS_FOLDER}/${design}`;
-    const writers = designWriters({ row: input.row, items: input.items, path, root: input.root });
+    const written = writing.get(design);
+    const writers = designWriters({
+      row: input.row,
+      items: input.items,
+      path,
+      root: input.root,
+      writesNow: written !== undefined,
+    });
     if (writers.length === 0) continue;
+    // A page's file, not the design's folder or a part, is where the hand stands.
+    const page = written !== undefined && /^[^/]+\.html?$/iu.test(written) ? written : null;
     byDesign.set(
       design,
       writers.map(({ writer, helper, moved, screen, looking, writing, waiting, copy, step }) => ({
         moved,
         hand: {
           id: `${input.conversationId}:${writer}`,
-          screen,
-          looking,
+          screen: writer === "" && page !== null ? page : screen,
+          looking: writer === "" && page !== null ? false : looking,
           writing,
           waiting,
           copy,
@@ -110,6 +127,8 @@ export const tellDesignHands = (input: {
   readonly engine: DrawingReads;
   readonly link: Pick<DesignLink["Service"], "telling" | "hands">;
   readonly root: string | null;
+  /** What each conversation's calls write now (`Designs.writingPages`); none: calls alone say. */
+  readonly writing?: Stream.Stream<WritingPages>;
 }) =>
   Effect.gen(function* () {
     const { engine, link, root } = input;
@@ -118,6 +137,26 @@ export const tellDesignHands = (input: {
     const read = new Map<ConversationId, HandsByDesign>();
     const told = new Map<string, ReadonlyArray<ToldHand>>();
     let telling = false;
+    /** What each conversation's calls write now, as last said. */
+    let writing: WritingPages = new Map();
+    if (input.writing !== undefined)
+      yield* input.writing.pipe(
+        Stream.runForEach((now) => {
+          const before = writing;
+          writing = now;
+          // Those whose writing moved are read again: a hand from the first letters of a file.
+          const ids = [...new Set([...before.keys(), ...now.keys()])].filter(
+            (id) => before.get(id) !== now.get(id),
+          );
+          return telling
+            ? Queue.offerAll(
+                moved,
+                ids.map((id) => ConversationId.make(id)),
+              )
+            : Effect.void;
+        }),
+        Effect.forkScoped,
+      );
     yield* engine.changes.pipe(
       Stream.runForEach((id) => (telling ? Queue.offer(moved, id) : Effect.void)),
       Effect.forkScoped,
@@ -143,7 +182,16 @@ export const tellDesignHands = (input: {
       Effect.gen(function* () {
         const drawing = yield* engine.drawing(id);
         if (drawing === undefined) return read.delete(id);
-        read.set(id, conversationHands({ conversationId: id, ...drawing, root }));
+        const written = writing.get(id);
+        read.set(
+          id,
+          conversationHands({
+            conversationId: id,
+            ...drawing,
+            root,
+            ...(written === undefined ? {} : { writing: written }),
+          }),
+        );
       });
     for (;;) {
       const first = yield* Queue.take(moved);

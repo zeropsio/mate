@@ -60,3 +60,37 @@ it("DG-HANDSPRIVATE: The hands a Mate tells of a design say whose they are, wher
   expect(json).toContain("home.html");
   expect(json).not.toMatch(/northwind|pitch|rewrite/iu);
 });
+
+// witness: apps/server/src/zerops/design/designHandsTold.ts | writesNow: written !== undefined, → writesNow: false,
+it("DG-HANDSFIRSTLETTERS: Juno's turn begins to write photos.html in Cloud cabins, its call naming nothing yet (its input still coming): the Mate tells Juno's hand on photos.html, writing, from the first letters of the file's name, as its own canvas shows it; with no such writing it tells no hand there; breaks: the other Mates' people see the page grow for seconds with no pointer and no face", () => {
+  const asked = [
+    {
+      ...at,
+      kind: "person",
+      id: "p",
+      runId: "r1",
+      seq: 1,
+      by: { kind: "person" },
+      text: "Add a page for the photos",
+      attachments: [],
+      sendId: "s",
+      from: { kind: "person" },
+      delivery: { state: "delivered", at: 1 },
+    },
+  ] as unknown as ReadonlyArray<Item>;
+  const hands = (writing?: ReadonlyMap<string, string>) =>
+    [
+      ...conversationHands({
+        conversationId: "c1",
+        row: { activeRunId: "r1", state: { kind: "working", waitsOnHelpers: false } } as never,
+        items: asked,
+        crewmate: null,
+        root: "/var/www",
+        ...(writing === undefined ? {} : { writing }),
+      }),
+    ].map(([design, told]) => [design, told.map(({ hand }) => [hand.screen, hand.writing])]);
+  expect([hands(new Map([["cloud-cabins", "photos.html"]])), hands()]).toEqual([
+    [["cloud-cabins", [["photos.html", true]]]],
+    [],
+  ]);
+});
