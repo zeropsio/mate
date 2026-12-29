@@ -22,8 +22,8 @@ export default definePlayground({
     value: { kind: "enum", options: VALUES, note: "the share filled, 0 to 1" },
     size: {
       kind: "enum",
-      options: ["sm", "md", "lg"],
-      note: "sm a row, md a list, lg the subject",
+      options: ["xs", "sm", "md", "lg"],
+      note: "xs a line under words, sm a row, md a list, lg the subject",
     },
     tone: { kind: "enum", options: TONES, note: "what the fill means" },
     color: { kind: "enum", options: COLOR_NAMES, note: "a series' colour in place of the tone" },

@@ -16,6 +16,7 @@ import type { HqJob } from "@t3tools/client-runtime/zerops/hq";
 import type { HqZeropsAnswer } from "@t3tools/shared/hqOperationFailure";
 import {
   releaseDoes,
+  releaseLine,
   releaseMeter,
   type RolloutStep,
 } from "@t3tools/client-runtime/zerops/work/releaseSteps";
@@ -307,10 +308,14 @@ const settingLineKey = (
 export function releaseEffectsSaid(
   input:
     | { readonly plan: EffectsPlan | undefined }
-    | { readonly effects: ReadonlyArray<RecordedEffect> | undefined },
+    | {
+        readonly effects: ReadonlyArray<RecordedEffect> | undefined;
+        /** The plan it was pressed with, where this reader pressed it: what each addition costs. */
+        readonly plan?: EffectsPlan | undefined;
+      },
 ): ReadonlyArray<SettingLine> {
-  const plan = "plan" in input ? input.plan : undefined;
-  const effects = "plan" in input ? planEffects(input.plan) : input.effects;
+  const { plan } = input;
+  const effects = "effects" in input ? input.effects : planEffects(plan);
   const costOf = (service: string) => {
     const creation = plan?.operations.find(
       (operation) => operation.kind === "create" && operation.service === service,
@@ -781,25 +786,25 @@ export function releaseProcessOf(input: {
 }
 
 /**
- * A release or a roll back on its way as its one bar says it, in the room it was slid in: what it
- * does now (`busy` until HQ takes its first step), then its step of its steps and how long it has
- * run, and how far that is.
+ * A release or a roll back on its way, said in the room it was slid in: what it does now (`busy`
+ * until HQ takes its first step), how long it has run, and its steps as the parts of its line.
  */
 export function releaseRun(input: {
   readonly steps: ReadonlyArray<RolloutStep>;
   /** How long it has run, on its clock; none where nobody knows when it began. */
   readonly ran: string | undefined;
   readonly busy: string;
-}): { readonly words: string; readonly beside?: string; readonly at?: number } {
+}): {
+  readonly words: string;
+  readonly beside?: string;
+  readonly at?: number;
+  readonly parts?: number;
+} {
   const meter = releaseMeter(input.steps);
-  const beside = [
-    meter === null ? undefined : `${String(meter.done)} of ${String(meter.total)}`,
-    input.ran,
-  ].filter((part) => part !== undefined);
   return {
     words: releaseDoes(input.steps) ?? input.busy,
-    ...(beside.length === 0 ? {} : { beside: beside.join(" · ") }),
-    ...(meter === null ? {} : { at: meter.done / meter.total }),
+    ...(input.ran === undefined ? {} : { beside: input.ran }),
+    ...(meter === null ? {} : releaseLine(meter)),
   };
 }
 

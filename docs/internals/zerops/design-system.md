@@ -70,18 +70,20 @@ A UI change that departs from a line of this guide edits that line in the same c
     and a row that is a press already grows no more. A name no tooltip gives whole wraps instead of being cut. Every bar (the menu's, a page's, Settings') is 56 px and all that
     stands in it 40 px tall, on one line. A press drawn smaller than 44 px takes the room around it (`tap-room`), and keys (`Kbd`, Shortcuts)
     are not shown. An open release takes the lanes' place under the drawing, its slide at the foot.
-- A release says itself on the track it was slid on, at every width: from the slide until it is live the step, the
-  steps done, the clock and the line stand there, late or not, and its steps open from it. The card keeps its height
-  and its list its place; only a release that stopped puts its steps, with the way out, over the list.
+- A release says itself in the slide's room, at every width: from the slide until it is live the track gives way to
+  its words and its clock over a line of 2 px, late or not, and its steps open from it. The line is cut into the steps
+  it counts; with no known length there is no line, never a guessed share. What runs has no ground and
+  no edge: it never looks like a press. The card keeps its height, and from the slide until it is live it says what was
+  sent, not the next offer; only a release that stopped puts its steps, with the way out, over the list.
 - A change's card is one card at every width and keeps one height from its first Draft until it is live: no state
   adds a row. One press keeps one seat and says on itself what happens: dimmed while it is nobody's to press, turning
   once pressed, then its check or its release with the steps, the clock and the line on it, never on a row beside it.
   What only runs stands flat, with no edge to press. **Ask to change** keeps its place beside it, quiet, held while it
   cannot be pressed. Merged, a reader who cannot release has no press: the row folds once and never comes dimmed for
-  good. What else there is to know is one line: after the presses, or on a narrow card after its path's
+  good. Beside a press stands only what is wrong or why it can't be pressed: how long an address lasts is its tile's
+  tooltip, main building is main's own ring turning (its tooltip says it). What else there is to know is one line: after the presses, or on a narrow card after its path's
   marks, which stand there without their names. It is cut before it wraps; only somebody else's words for what is
-  wrong (GitHub's, a check's) and a title take a line more. A narrow card's fold and canvas are in its ···. After the
-  tiles of a wide one a quiet sentence says how long their address lasts, in the room the row leaves.
+  wrong (GitHub's, a check's) and a title take a line more. A narrow card's fold and canvas are in its ···.
 - Drawn means literal and compact: a count is one meter, never a mark per item, and no area is
   spent on structure one line can say.
 - An optional next step is offered in one quiet line, visible and never taking half a screen: the
@@ -186,8 +188,8 @@ One word for each thing:
   tasks. A release is said by its count of changes, its makers' faces (all of them or
   none) and when it went live ("Today 10:19", "Dec 17", "Dec 17, 2025"); its changes' titles stand only where it
   is released, its sheet and the app bar's **Release**.
-  It is named by the version its slide makes (**Release v0.1.27**; a merged change's card **In v0.1.27
-  with N others**), as HQ suggests it until the person names another as they release it; plain words (**Release**,
+  It is named by the version its slide makes (**Release v0.1.27**; a merged change's card, where the reader has no
+  press for it, **In v0.1.27 with N others**), as HQ suggests it until the person names another as they release it; plain words (**Release**,
   **Not live yet**) only while that version is unread, never **Next release**. Production's page says its
   live release once, on its Releases row; a roll back says **Rolled back to** the version, and who. Once live, a
   change's rule **Merged #N · Live in** the version opens that release. One owner of the words:
@@ -240,8 +242,13 @@ One word for each thing:
   toggle, off until opened, then the project's main and Production. A row that waits on a change's press carries the press HQ offers it (Accept, Merge,
   Check again), held with HQ's reason, and any other row's mark says that it waits and its press opens what
   it asks.
+- A sheet stands on two grounds: its head and its foot on the card's (`bg-card`), and between them, on the ground
+  under it (`bg-recess`), what it shows, in cards on one left edge. What folds is one card's rows (`SectionHeader`
+  `folds="row"`), each mark at its row's end. What somebody asks the reader is a card of its own over the first one
+  (`WorkSheetAsk`), never a box in a card.
 - A change's sheet draws its card's own tiles under its path, the same component and the same fold: no box,
-  hostname or row per part of its own. Who asked stands in its title row, in the face its steps draw.
+  hostname or row per part of its own. Who asked stands in its title row, in the face its steps draw, only where it
+  is somebody other than the reader.
   What the reader may press (Accept, Merge) stands once, in the dock at the sheet's foot (`WorkSheetDock`),
   without their face, in sight however far the sheet is scrolled; only the change's own page keeps it on its step.
 - A step is named by its act, in the past once done: Plan, Planned; Build, Built; Open a Draft, Draft opened.

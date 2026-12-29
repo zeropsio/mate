@@ -8,11 +8,11 @@ import states from "./release-review.states";
 /** Drawn as the card in every opening; the head's line is the app bar harness's (`ReleaseCardFor`). */
 const CARD_LOOK = { kind: "card", onAll: () => undefined } as const;
 
-/** One state as the app stands it: the release's card, 384 wide at the page's right edge. */
+/** One state as the app stands it: the release's card, 416 wide at the page's right edge. */
 function ReleaseReviewStage({ sheet }: ChangeReviewStageProps) {
   return (
     <div className="flex justify-end bg-background p-3">
-      <div className={`w-96 ${WORK_SHEET_CARD}`}>
+      <div className={`w-104 ${WORK_SHEET_CARD}`}>
         <ReleaseLookContext value={CARD_LOOK}>{sheet}</ReleaseLookContext>
       </div>
     </div>

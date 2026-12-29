@@ -13,6 +13,7 @@ import { CrewLineBlock } from "../zerops/process/ChangeCard";
 import type { CrewCardActions, CrewCardReply, CrewOnCard } from "./crewOnCard.logic";
 import { CrewPieces, CrewPiecesFold, CrewReplyField, CrewTurn } from "./CrewWorker";
 import { PiecesMeter } from "./EndedRunRow";
+import { WorkSheetAsk } from "../zerops/review/workSheetDock";
 import { useCrewRunSheet } from "./useCrewRunSheet";
 
 type CrewRunIn = Pick<NonNullable<ProcessCrew["run"]>, "environmentId" | "crewId">;
@@ -44,8 +45,8 @@ export function CrewInDraftCard({
 }
 
 /**
- * The Draft's sheet with its crew at work: the crew's one line under the path and its pieces open
- * under it, as on its card (`unfolds`): they are what the crew does.
+ * The Draft's sheet with its crew at work: the crew's one line and its pieces open under it, as on
+ * its card (`unfolds`): they are what the crew does; what it asks the reader stands over them.
  */
 export function CrewInDraftNote({
   run,
@@ -62,18 +63,21 @@ export function CrewInDraftNote({
   const open = own ?? crew.unfolds;
   return (
     <>
-      <div className="pt-2">
-        <CrewLineBlock
-          actions={actions}
-          crew={crew}
-          // The sheet's own row under it says who works by name.
-          named={false}
-          whole
-          onFold={() => setOwn(!open)}
-          open={open}
-          yours={crew.waits ? <CrewTurn actions={actions} crew={crew} listed={open} /> : null}
-        />
-      </div>
+      {crew.waits ? (
+        <WorkSheetAsk>
+          <CrewTurn actions={actions} crew={crew} listed={open} />
+        </WorkSheetAsk>
+      ) : null}
+      <CrewLineBlock
+        actions={actions}
+        crew={crew}
+        // The sheet's own row under it says who works by name.
+        named={false}
+        whole
+        onFold={() => setOwn(!open)}
+        open={open}
+        yours={null}
+      />
       {dialog}
     </>
   );

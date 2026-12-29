@@ -23,6 +23,7 @@ const WIDTHS = variantsOf<PopoverWidth>({
   sm: true,
   md: true,
   lg: true,
+  xl: true,
   rows: true,
   anchor: true,
 });

@@ -2412,7 +2412,7 @@ it("WSA-NAMEDBYSLIDE: A merged change's way out names the release that carries i
 });
 
 // witness: packages/client-runtime/src/zerops/work/changeNow.ts | if (work.release?.state === "running" && → if (work.release?.state === "ready" &&
-it("WSA-RELEASING: A merged change whose release is on its way says Releasing with that release's version in its progress, where before it said the release it goes out in, and its release stays one press away; breaks: the card says it goes out with a release while the app bar and the menu say Releasing", () => {
+it("WSA-RELEASING: A merged change whose release is on its way says Releasing with that release's version in its progress, where before it said nothing beside its press, and its release stays one press away; breaks: the card says it goes out with a release while the app bar and the menu say Releasing", () => {
   const card = (inFlight: string | null) => {
     const process = workMoment(
       { mate: lark, owner: dana },
@@ -2435,7 +2435,7 @@ it("WSA-RELEASING: A merged change whose release is on its way says Releasing wi
     return [shown.says ?? shown.run?.steps[0], shown.presses.map(({ act }) => act)];
   };
   expect([card(null), card("v0.1.5")]).toEqual([
-    ["In v0.1.5 with 1 other", ["open-release"]],
+    [undefined, ["open-release"]],
     ["Releasing v0.1.5", ["open-release"]],
   ]);
 });
@@ -3536,6 +3536,37 @@ it("WSA-RELEASEVERB: A merged change's card names its way out by what the press 
   expect([presses(false), presses(true)]).toEqual([["Review release…"], ["Put live…"]]);
 });
 
+// witness: packages/client-runtime/src/zerops/work/changeCard.ts | : { moves: true }; → : {};
+it("WSA-MAINBUILDS: A merged change its Mate's main does not run yet turns main's own stop and says no words beside its press, and one main did not build says so; breaks: a line about main stands beside the release for minutes, or Production's stop turns with no release on its way", () => {
+  const seen = (main: "building" | "failed" | undefined) => {
+    const process = workMoment(
+      { mate: lark, owner: dana },
+      {
+        number: 23,
+        step: hq("merged"),
+        mergedAt: "2026-12-06T15:19:00Z",
+        record: {},
+        check: [],
+        merger: { kind: "person", person: dana },
+        nextRelease: {
+          release: { tag: "v0.1.5", inFlight: null, reason: null, carries: ["c:23"] },
+        },
+      },
+    );
+    if (process === null) throw new Error("no moment");
+    const card = cardSeen(process, reader(dana), {
+      releaseGate: readyGate(1, "v0.1.5"),
+      links: { kind: "copy", place: "draft", parts: [], ...(main === undefined ? {} : { main }) },
+    });
+    return [card.moves, card.toward, card.says, card.wrong];
+  };
+  expect([seen("building"), seen("failed"), seen(undefined)]).toEqual([
+    [true, undefined, undefined, undefined],
+    [false, undefined, undefined, "Main didn’t build"],
+    [false, undefined, undefined, undefined],
+  ]);
+});
+
 // witness: packages/client-runtime/src/zerops/work/changeCard.ts | case "unknown": → case "noRelease":
 it("WSA-RELEASEOFFER: A merged change's card offers Release only to a reader HQ's release offer lets release, and tells anyone else who can as the Release card's line does; unread, it offers none; breaks: the card under the chat offers Release to a reader HQ refuses, beside a Release card that says who can", () => {
   const ada = { id: "ada", name: "Ada K.", you: false };
@@ -3558,13 +3589,13 @@ it("WSA-RELEASEOFFER: A merged change's card offers Release only to a reader HQ'
     const card = cardSeen(process, reader(dana), releaseGate === undefined ? {} : { releaseGate });
     return [card.presses.map(({ label }) => label), card.says];
   };
-  expect(drawn(readyGate(1, "v0.1.5"))).toEqual([["Review release…"], "Not live yet"]);
+  expect(drawn(readyGate(1, "v0.1.5"))).toEqual([["Review release…"], undefined]);
   expect(drawn({ g: "noRelease", count: 1, says: null, releasers: [ada], runs: "v0.1.4" })).toEqual(
-    [[], "Not live yet · Ada K. can release"],
+    [[], "Ada K. can release"],
   );
   expect(drawn(noProductionGate(1, { kind: "theirs", releasers: [ada] }))).toEqual([
     [],
-    "Not live yet · Ada K. can put it live",
+    "Ada K. can put it live",
   ]);
   expect(drawn(undefined)).toEqual([[], "Not live yet"]);
 });

@@ -34,8 +34,11 @@ const LEVEL = {
   "--mate-face-turn-way": -1,
 } as CSSProperties;
 
-/** What it goes around: a Mate's shape, the product's mark, or the circle several faces share. */
-type WorkRingOutline = MateShapeId | "mark" | "circle" | "stop";
+/**
+ * What it goes around: a Mate's shape, the product's mark, the circle several faces share, a stop's
+ * own ring, or main's branch, which keeps its size inside it.
+ */
+type WorkRingOutline = MateShapeId | "mark" | "circle" | "stop" | "branch";
 
 /** The mark's height is its box's; its width is centred in it. */
 const MARK_SCALE = 100 / 52;
@@ -66,12 +69,13 @@ function lineMask(around: WorkRingOutline, size: number): string {
   const { d, origin } =
     around === "mark"
       ? MARK
-      : around === "circle"
+      : around === "circle" || around === "branch"
         ? CIRCLE
         : around === "stop"
           ? STOP
           : MATE_SHAPES[around];
-  const gap = around === "circle" ? CIRCLE_GAP_PX : around === "stop" ? 0 : GAP_PX;
+  const gap =
+    around === "circle" || around === "branch" ? CIRCLE_GAP_PX : around === "stop" ? 0 : GAP_PX;
   const out = (size + 2 * gap) / size;
   const [x, y] = origin;
   const width = (LINE_PX * 100) / size / out / (around === "mark" ? MARK.scale : 1);
@@ -121,7 +125,7 @@ export function WorkRing({
     };
   }, [on]);
   const [x, y] =
-    around === "mark" || around === "circle" || around === "stop"
+    around === "mark" || around === "circle" || around === "stop" || around === "branch"
       ? CIRCLE.origin
       : MATE_SHAPES[around].origin;
   const mask = lineMask(around, size);
@@ -131,7 +135,11 @@ export function WorkRing({
       className={cn(
         "pointer-events-none absolute inset-[-30%] overflow-clip bg-current/20 transition-opacity duration-200 ease-out-strong motion-reduce:transition-none",
         // On a stop it is the stop's own ring, in its ink: the role's teal is for whoever has a face.
-        around === "stop" ? "text-foreground" : quiet ? "text-status-off" : "text-update-role",
+        around === "stop" || around === "branch"
+          ? "text-foreground"
+          : quiet
+            ? "text-status-off"
+            : "text-update-role",
         on ? "opacity-100" : "opacity-0",
       )}
       data-work-ring={on ? "on" : "off"}

@@ -348,6 +348,15 @@ function LineStep({
   const markClass = flat ? CARD_MARK : LINE_MARK;
   const sheetDock = useWorkSheetDock();
   const dock = flat ? null : sheetDock;
+  // How far it is, in parts, one of one being no count: under way in a sheet, its foot says it on
+  // its line (`ChangeSeat`).
+  const count =
+    item.kind === "person" ||
+    item.meter === undefined ||
+    item.meter.total < 2 ||
+    (dock !== null && (item.kind === "step" ? item.mark !== "failed" : item.word === undefined))
+      ? undefined
+      : `${String(item.meter.done)}/${String(item.meter.total)}`;
   switch (item.kind) {
     case "person": {
       // The reader's own step: their face, what the step needs first, and the card's presses. Its
@@ -489,9 +498,7 @@ function LineStep({
           </span>
           {item.meter === undefined && item.word === undefined ? null : (
             <span className={LINE_END}>
-              {item.meter === undefined ? null : (
-                <span>{`${String(item.meter.done)}/${String(item.meter.total)}`}</span>
-              )}
+              {count === undefined ? null : <span>{count}</span>}
               {item.word === undefined ? null : (
                 <span className="font-medium text-status-failed-text">{item.word}</span>
               )}
@@ -576,7 +583,11 @@ function LineStep({
           <span className={LINE_WORDS}>
             <span
               className={cn(
-                "text-body font-medium",
+                "text-body",
+                // What is behind it is quiet; the step it stands at, and its end, are read first.
+                item.mark === "done" && item.key !== "live"
+                  ? "text-muted-foreground"
+                  : "font-medium",
                 item.mark === "failed" && "text-status-failed-text",
               )}
             >
@@ -615,18 +626,21 @@ function LineStep({
               </span>
             )}
           </span>
-          {item.meter === undefined &&
+          {count === undefined &&
           item.figure === undefined &&
           item.since === undefined &&
           quiet === undefined &&
           item.time === undefined ? null : (
             <span className={LINE_END}>
-              {item.meter === undefined ? null : (
-                <span>{`${String(item.meter.done)}/${String(item.meter.total)}`}</span>
-              )}
+              {count === undefined ? null : <span>{count}</span>}
               {item.figure === undefined ? null : <Text variant="code">{item.figure}</Text>}
               {item.since === undefined ? null : <StepClock since={item.since} />}
-              {quiet}
+              {/* In the row's middle however tall a finger's press is, its words at the row's end. */}
+              {quiet === undefined ? null : (
+                <span className={cn("flex h-6 items-center", item.time === undefined && "-me-3")}>
+                  {quiet}
+                </span>
+              )}
               {item.time === undefined ? null : <span>{item.time}</span>}
             </span>
           )}

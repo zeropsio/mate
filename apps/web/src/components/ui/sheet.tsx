@@ -120,7 +120,7 @@ function SheetPopup({
             variant === "inset" &&
               "before:hidden sm:rounded-sheet sm:border sm:before:rounded-[calc(var(--radius-sheet)-1px)] sm:**:data-[slot=sheet-footer]:rounded-b-[calc(var(--radius-sheet)-1px)]",
             grabs &&
-              "mb-(--keyboard-inset,0px) max-h-[calc(var(--app-height)*0.82)] rounded-t-sheet border-t-0 bg-card pt-0 pb-5.5 text-card-foreground shadow-popup before:hidden",
+              "mb-(--keyboard-inset,0px) max-h-[calc(var(--app-height)*0.82)] rounded-t-sheet border-t-0 bg-card pt-0 pb-5.5 text-card-foreground shadow-popup inset-shadow-sheet before:hidden",
             className,
           )}
           data-slot="sheet-popup"
@@ -304,7 +304,7 @@ export function SheetGrab({
       if (held.closes) event.currentTarget.click();
     },
   };
-  const line = <span aria-hidden="true" className="h-1 w-9 rounded-full bg-foreground/18" />;
+  const line = <span aria-hidden="true" className="h-1 w-9 rounded-full bg-foreground/25" />;
   if (onClose !== undefined)
     return (
       <span

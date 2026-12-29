@@ -1,11 +1,11 @@
 /**
- * A crew piece's sheet: the one sheet of its work (`WorkSheet`) with no five-stop line of its own —
- * its holders row names it (its builder's face, "Piece 2/4", the lead who handed it out) — then
- * Now: the piece's steps (Built with how long it took, then the reader's Review with Accept, and
- * beside it what the builder's card in its conversation offers: Try it and Ask <builder> to change
- * it), and its folds: the builder's Report (open), Checks, Brief, History (P41); ··· holds Drop it. Accept adds it to the Mate's code as
+ * A crew piece's sheet: the one sheet of its work (`WorkCardSheet`) with no path of its own — a row
+ * names it (its builder's face, "Piece 2/4", the lead who handed it out) — then where it stands: its
+ * steps (Built with how long it took, then the reader's), or its reviewer's verdict; its presses at
+ * the sheet's foot (Accept, and beside it what the builder's card in its conversation offers: Try it
+ * and Ask <builder> to change it); and its folds: the builder's Report (open), Checks, Brief, History (P41); ··· holds Drop it. Accept adds it to the Mate's code as
  * one commit, nothing shipped until the Mate ships it. A verdict the block draws no step for (a clash, a failing check, work on its way
- * in) says itself under Now, its own press with it: a clash or a failing check is the crewmate's
+ * in) says itself in the steps' place, its own press at the foot: a clash or a failing check is the crewmate's
  * to fix, and the press hands it over with the crew's own ask.
  *
  * `CrewTaskReviewView` takes every read handed in, so the harness shows each state. A viewer
@@ -28,11 +28,11 @@ import {
 import { WORK_PRESS_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import type { MateMarkState, MateTintId } from "@t3tools/shared/brand";
 import { CheckIcon, Undo2Icon } from "lucide-react";
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 
 import { Badge } from "~/components/ui/badge";
 import { Button, InlineButton } from "~/components/ui/button";
-import { Card } from "~/components/ui/card";
+import { Dot } from "~/components/ui/dot";
 import { Failure } from "~/components/ui/failure";
 import { Loading } from "~/components/ui/loading";
 import { Spinner } from "~/components/ui/spinner";
@@ -52,19 +52,47 @@ import {
 import { CrewTryIt } from "../crew/CrewTryIt";
 import { MateFace, STATUS_BADGE_TONE } from "../primitives";
 import { ProcessLine, StepPress } from "../process/ProcessLine";
-import { useReviewWide, WorkSheet, WorkSheetChecksPassed, WorkSheetHistory } from "./WorkSheet";
+import { useReviewWide, WorkCardSheet, WorkSheetChecksPassed, WorkSheetHistory } from "./WorkSheet";
+import { WorkSheetNow, WorkSheetPresses } from "./workSheetDock";
 import { ReviewFailed, ReviewSection, useReviewFold } from "./ZeropsReviewSurface";
 
-/** A verdict's tone as the card under Now washes it. */
+/** A verdict's tone as the dot before its words. */
 const VERDICT_TONE = {
-  ok: "ok",
-  asks: "attention",
-  attention: "attention",
-  failed: "failed",
-  busy: "busy",
-  done: "default",
-  quiet: "default",
-} as const satisfies Record<ReviewTone, "default" | "ok" | "busy" | "attention" | "failed">;
+  ok: "success",
+  asks: "warning",
+  attention: "warning",
+  failed: "danger",
+  busy: "info",
+  done: "neutral",
+  quiet: "neutral",
+} as const satisfies Record<ReviewTone, ComponentProps<typeof Dot>["tone"]>;
+
+/** Where a piece stands in words, past its mark: a verdict and what it rests on. */
+function Verdict({
+  mark,
+  head,
+  why,
+}: {
+  readonly mark: ReactNode;
+  readonly head: string;
+  readonly why: string | null;
+}) {
+  return (
+    <div className="flex min-w-0 items-start gap-2.5">
+      <span className="flex h-lh shrink-0 items-center text-body">{mark}</span>
+      <div className="grid min-w-0 gap-0.5">
+        <Text render={<p />} variant="heading">
+          {head}
+        </Text>
+        {why === null || why.length === 0 ? null : (
+          <Text render={<p />} variant="description">
+            {why}
+          </Text>
+        )}
+      </div>
+    </div>
+  );
+}
 
 /** What a check's state reads as beside its dot. */
 const CHECK_WORD = { passed: "Passed", failed: "Failed", running: "Running" } as const;
@@ -82,8 +110,12 @@ export function ZeropsCrewTaskReview({
   const sheet = useCrewTaskSheet(target.environmentId, target.crewId, target.taskId);
   if (sheet === null) {
     return (
-      <WorkSheet
-        now={<Loading label="The crew" shape="line" />}
+      <WorkCardSheet
+        card={
+          <WorkSheetNow>
+            <Loading label="The crew" shape="line" />
+          </WorkSheetNow>
+        }
         onClose={onClose}
         title="Crew piece"
         titleId={titleId}
@@ -233,7 +265,7 @@ export function CrewTaskReviewView(props: CrewTaskReviewViewProps) {
   const notesFold = useReviewFold();
   const reviewPresses =
     at === "review" && primary !== undefined ? (
-      <div className="flex flex-wrap items-center gap-2">
+      <>
         {/* Its Accept waits while its reviewers judge it or its builder works: why, in its place. */}
         {waits === null ? (
           <StepPress
@@ -260,14 +292,13 @@ export function CrewTaskReviewView(props: CrewTaskReviewViewProps) {
             </TooltipPopup>
           </Tooltip>
         )}
-      </div>
+      </>
     ) : null;
   // Sent back, it is with its builder again: what it has goes in only against the verdict, and
-  // while the builder works on it, those words stand in the press's place.
+  // not while the builder works on it, which the verdict then says.
+  const sentBack = judged?.sentBack === true && primary !== undefined;
   const anyway =
-    judged?.sentBack !== true || primary === undefined ? null : waits !== null ? (
-      <Text variant="description">{waits}</Text>
-    ) : (
+    !sentBack || waits !== null ? null : (
       <Tooltip>
         <TooltipTrigger
           render={
@@ -303,114 +334,121 @@ export function CrewTaskReviewView(props: CrewTaskReviewViewProps) {
             onPress: () => props.onAsk(discard),
           },
         ];
+  // The piece's presses where no step of its line holds them.
+  const presses =
+    judged !== null ? (
+      judged.sentBack ? (
+        anyway
+      ) : (
+        reviewPresses
+      )
+    ) : at !== undefined || (primary === undefined && ask === undefined) ? null : (
+      <>
+        {primary === undefined ? null : (
+          <Button
+            disabled={!primary.enabled || press.kind === "running"}
+            onClick={props.onLand}
+            size="sm"
+            variant="primary"
+          >
+            {press.kind === "running" ? <Spinner size="xs" /> : null}
+            {primary.label}
+          </Button>
+        )}
+        {fix === undefined || ask === undefined ? null : (
+          <Button
+            onClick={() => {
+              props.onAsk(ask);
+            }}
+            size="sm"
+            variant="secondary"
+          >
+            {`Ask ${face.name} to ${fix.verb}`}
+          </Button>
+        )}
+      </>
+    );
+  const consequence = (at === undefined && judged === null) || withheld;
   return (
-    <WorkSheet
+    <WorkCardSheet
       frame={wide?.wide === true ? "wide" : "sheet"}
       menu={menu}
       onExpand={wide?.toggle}
-      holders={
+      card={
         <>
-          {face.tint === null ? null : <MateFace size={20} state={face.face} tint={face.tint} />}
-          {props.piece === null ? null : (
-            <Badge>{`Piece ${String(props.piece.at)}/${String(props.piece.of)}`}</Badge>
-          )}
-          {props.lead?.tint == null ? null : (
-            <MateFace size={16} state={props.lead.face} tint={props.lead.tint} />
-          )}
-        </>
-      }
-      now={
-        judged !== null ? (
-          <div className="flex min-w-0 flex-col gap-3">
-            <Card size="sm" tone={judged.sentBack ? "failed" : "ok"} variant="wash">
-              <div className="flex min-w-0 items-start gap-2">
-                {judged.sentBack ? (
-                  <Undo2Icon aria-hidden="true" className="mt-0.75 size-3.5 shrink-0" />
-                ) : (
-                  <CheckIcon aria-hidden="true" className="mt-0.75 size-3.5 shrink-0" />
-                )}
-                <Text render={<p />} variant="description">
-                  <span className="font-medium text-foreground">{judged.head}</span>
-                  {judged.note === null ? null : ` ${judged.note}`}
-                </Text>
-              </div>
-            </Card>
-            {judged.sentBack ? (
-              anyway === null ? null : (
-                <div className="flex items-center gap-2">{anyway}</div>
-              )
-            ) : (
-              reviewPresses
+          <div className="flex min-w-0 items-center gap-2.5">
+            {face.tint === null ? null : <MateFace size={20} state={face.face} tint={face.tint} />}
+            {props.piece === null ? null : (
+              <Badge>{`Piece ${String(props.piece.at)}/${String(props.piece.of)}`}</Badge>
+            )}
+            {props.lead?.tint == null ? null : (
+              <MateFace size={16} state={props.lead.face} tint={props.lead.tint} />
             )}
           </div>
-        ) : at === undefined ? (
-          <Card size="sm" tone={VERDICT_TONE[model.verdict.tone]} variant="wash">
-            <Text render={<p />} variant="description">
-              <span className="font-medium text-foreground">{model.verdict.title}</span>
-              {model.verdict.why.length === 0 ? null : ` · ${model.verdict.why}`}
-            </Text>
-          </Card>
-        ) : (
-          <ProcessLine
-            onPress={onPress}
-            process={{
-              process: "piece",
-              id: task.id,
-              builder,
-              owner: props.reader.person,
-              at,
-              tookMs: props.builtMs,
-            }}
-            reader={props.reader}
-            writing={press.kind === "running"}
-            // The reader's Review offers Accept where the piece is theirs to add.
-            yours={reviewPresses}
-          />
-        )
-      }
-      nowFoot={
-        <>
-          {props.showFailed == null ? null : <Failure cause={props.showFailed} size="line" />}
-          {/* A review piece is done with its verdict: it links to the piece that verdict moved. */}
-          {props.reviews == null || props.onOpenReviewed === undefined ? null : (
-            <InlineButton onClick={props.onOpenReviewed} tone="muted">
-              {props.reviews.name}
-            </InlineButton>
-          )}
-          {(at !== undefined || judged !== null) && !withheld ? null : (
-            <Text render={<p />} variant="remark">
-              {withheld && lock !== null ? crewLockWords(lock.ownership) : model.consequence}
-            </Text>
-          )}
-          {at !== undefined ||
-          judged !== null ||
-          (primary === undefined && ask === undefined) ? null : (
-            <div className="flex flex-wrap items-center gap-2">
-              {primary === undefined ? null : (
-                <Button
-                  disabled={!primary.enabled || press.kind === "running"}
-                  onClick={props.onLand}
-                  size="sm"
-                  variant="primary"
-                >
-                  {press.kind === "running" ? <Spinner size="xs" /> : null}
-                  {primary.label}
-                </Button>
-              )}
-              {fix === undefined || ask === undefined ? null : (
-                <Button
-                  onClick={() => {
-                    props.onAsk(ask);
-                  }}
-                  size="sm"
-                  variant="secondary"
-                >
-                  {`Ask ${face.name} to ${fix.verb}`}
-                </Button>
-              )}
-            </div>
-          )}
+          <WorkSheetNow>
+            {judged !== null ? (
+              <Verdict
+                head={judged.head}
+                mark={
+                  judged.sentBack ? (
+                    <Undo2Icon aria-hidden="true" className="size-4 text-status-failed" />
+                  ) : (
+                    <CheckIcon aria-hidden="true" className="size-4 text-status-ok" />
+                  )
+                }
+                why={[judged.note, sentBack && waits !== null ? `${waits}.` : null]
+                  .filter(Boolean)
+                  .join(" ")}
+              />
+            ) : at === undefined ? (
+              <Verdict
+                head={model.verdict.title}
+                mark={
+                  <Dot
+                    pulse={model.verdict.tone === "busy"}
+                    tone={VERDICT_TONE[model.verdict.tone]}
+                  />
+                }
+                why={model.verdict.why}
+              />
+            ) : (
+              <ProcessLine
+                onPress={onPress}
+                process={{
+                  process: "piece",
+                  id: task.id,
+                  builder,
+                  owner: props.reader.person,
+                  at,
+                  tookMs: props.builtMs,
+                }}
+                reader={props.reader}
+                writing={press.kind === "running"}
+                // The reader's Review offers Accept where the piece is theirs to add.
+                yours={reviewPresses}
+              />
+            )}
+          </WorkSheetNow>
+          {presses === null ? null : <WorkSheetPresses>{presses}</WorkSheetPresses>}
         </>
+      }
+      foot={
+        props.showFailed == null && props.reviews == null && !consequence ? undefined : (
+          <>
+            {props.showFailed == null ? null : <Failure cause={props.showFailed} size="line" />}
+            {/* A review piece is done with its verdict: it links to the piece that verdict moved. */}
+            {props.reviews == null || props.onOpenReviewed === undefined ? null : (
+              <InlineButton onClick={props.onOpenReviewed} tone="muted">
+                {props.reviews.name}
+              </InlineButton>
+            )}
+            {!consequence ? null : (
+              <Text render={<p />} variant="remark">
+                {withheld && lock !== null ? crewLockWords(lock.ownership) : model.consequence}
+              </Text>
+            )}
+          </>
+        )
       }
       onClose={props.onClose}
       title={task.title}
@@ -476,7 +514,7 @@ export function CrewTaskReviewView(props: CrewTaskReviewViewProps) {
           />
         </ReviewSection>
       )}
-    </WorkSheet>
+    </WorkCardSheet>
   );
 }
 

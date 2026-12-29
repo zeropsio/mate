@@ -84,9 +84,17 @@ export function ReviewSection({
         open={fold.open}
         render={<section className={SECTION} />}
       >
-        <SectionHeader action={action} count={count} folds level={3} size="panel" title={title} />
-        <CollapsiblePanel className="mt-3" keepMounted>
-          {children}
+        <SectionHeader
+          action={action}
+          count={count}
+          folds="row"
+          level={3}
+          size="panel"
+          title={title}
+        />
+        {/* As wide as the card it is a row of, so a file list runs to that card's edges. */}
+        <CollapsiblePanel className="-mx-4" keepMounted>
+          <div className="px-4 pb-4 [&:has(>[data-review-files]:last-child)]:pb-0">{children}</div>
         </CollapsiblePanel>
       </Collapsible>
     );
@@ -115,7 +123,7 @@ export function ReviewSection({
  * next line where it is too long for its own.
  */
 const SECTION =
-  "has-[>[data-slot=section-header]:only-child]:hidden [&>[data-slot=section-header]]:mb-1.5 [&>[data-slot=section-header]:has([data-section-state])]:flex-wrap [&>[data-slot=section-header]:has([data-section-state])]:gap-y-0.5";
+  "has-[>[data-slot=section-header]:only-child]:hidden [&:not(:has(>[data-slot=collapsible-panel]))>[data-slot=section-header]]:mb-1.5 [&>[data-slot=section-header]:has([data-section-state])]:flex-wrap [&>[data-slot=section-header]:has([data-section-state])]:gap-y-0.5";
 
 /** A fold of the review's own, shut until it is opened. */
 export function useReviewFold(initiallyOpen = false): ReviewFoldState & {
@@ -246,7 +254,7 @@ export function ReviewFiles({
   }, [readFiles]);
   if (failed !== undefined) {
     return (
-      <div className={FILES}>
+      <div className={FILES} data-review-files="">
         <div className="py-1.75 ps-3 pe-3.5">
           <ReviewFailed onRetry={onRetry} reason={failed} what="The files couldn't be read." />
         </div>
@@ -262,7 +270,7 @@ export function ReviewFiles({
   }
   if (files === undefined) {
     return (
-      <div className={FILES}>
+      <div className={FILES} data-review-files="">
         <Loading label="The files">
           <div className="flex h-9 items-center ps-9.5 pe-3">
             <Skeleton className="h-2.5 w-2/5" shape="pill" surface="card" />
@@ -272,7 +280,7 @@ export function ReviewFiles({
     );
   }
   return (
-    <div className={FILES}>
+    <div className={FILES} data-review-files="">
       <List>
         {files.map((file) => {
           const expanded = open.has(file.path);
@@ -461,7 +469,8 @@ function ReviewDiff({
 }
 
 /** The files, each a 36 px row; a file's diff opens in place under it, its long lines wrapped. */
-const FILES = "overflow-hidden rounded-card inset-ring-1 inset-ring-foreground/12";
+/** Its rows run to the edges of the card it is a fold of: no box in the box. */
+const FILES = "-mx-4 overflow-hidden border-t border-rule [--file-edge:--spacing(4)]";
 /** A file's status letter: added green, deleted red, the rest quiet. */
 /** A file's diff, open under its row: numbered lines on the code ground, at the person's code size. */
 const DIFF =

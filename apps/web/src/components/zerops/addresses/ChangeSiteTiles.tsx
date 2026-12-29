@@ -8,7 +8,7 @@ import {
 
 import { ChevronDownIcon, ChevronRightIcon, PlayIcon } from "lucide-react";
 import { Link } from "@tanstack/react-router";
-import { useRef, useState, type ReactNode } from "react";
+import { createContext, use, useRef, useState, type ReactNode } from "react";
 
 import { Button } from "~/components/ui/button";
 import { Dot } from "~/components/ui/dot";
@@ -32,6 +32,9 @@ import { type CopyStartView, partTileWords } from "./partMark.logic";
 import { ADDRESS_CAP, foldTiles, TILE_CAP } from "./tileRow.logic";
 import { useTilesThatStand } from "./useTilesThatStand";
 import { useCopyStart } from "../mateBrowser/usePreviewWake";
+
+/** How long the addresses of a row's tiles last, where they do not stay: said in each tile's tooltip. */
+const LastsContext = createContext<string | undefined>(undefined);
 
 /** How a part stands, its tooltip's head: its mark, then its words (a turn's report says its deploy). */
 function PartWords({ part }: { readonly part: ChangePart }) {
@@ -139,6 +142,7 @@ function SiteTile({
   readonly open?: boolean;
 }) {
   const address = part.address === undefined ? undefined : { ...part.address, place };
+  const lasts = use(LastsContext);
   const saying = useSaying(part, partTileWords(part, said));
   // A name past its room (a long caption a Mate gave a page) is cut, and whole in its tooltip.
   const [cut, watchName] = useRunsPast(false, true);
@@ -179,6 +183,7 @@ function SiteTile({
             {cut ? <span className="font-medium">{part.name}</span> : null}
             <PartWords part={part} />
             <TipAddress url={address.url} />
+            {lasts === undefined ? null : <span>{lasts}</span>}
           </>
         )
       }
@@ -531,6 +536,7 @@ export function ChangeSiteTiles({
   parts,
   lead,
   after,
+  lasts,
   said,
   open,
   narrow = false,
@@ -540,8 +546,10 @@ export function ChangeSiteTiles({
   readonly parts: ReadonlyArray<TilePart>;
   /** Before the tiles: whose they are, where the surface does not say it. */
   readonly lead?: ReactNode;
-  /** In the room the tiles leave in their row: how long their addresses last. */
+  /** In the room the tiles leave in their row. */
   readonly after?: ReactNode;
+  /** How long their addresses last, where they do not stay. */
+  readonly lasts?: string | undefined;
   /** The surface itself says what its parts wait for: its check's row, or the line that it failed. */
   readonly said?: boolean | undefined;
   /**
@@ -587,7 +595,7 @@ export function ChangeSiteTiles({
     />
   );
   const main = shown.filter((part) => part.main === true);
-  return (
+  const drawn = (
     <div
       className={cn("flex min-w-0 items-center gap-2", !oneLine && "flex-wrap")}
       data-change-sites={parts.length}
@@ -619,4 +627,5 @@ export function ChangeSiteTiles({
       {after}
     </div>
   );
+  return lasts === undefined ? drawn : <LastsContext value={lasts}>{drawn}</LastsContext>;
 }

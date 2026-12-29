@@ -43,7 +43,7 @@ export function ChangedFileLine({
 }) {
   const { dir, name } = changeFileParts(path);
   return (
-    <span className="grid h-9 w-full min-w-0 grid-cols-[16px_minmax(0,1fr)_auto_16px] items-center gap-x-2.5 px-3 text-start font-mono text-line leading-none text-foreground transition-colors duration-150 in-[button]:hover:bg-item-hover">
+    <span className="grid h-9 w-full min-w-0 grid-cols-[16px_minmax(0,1fr)_auto_16px] items-center gap-x-2.5 px-(--file-edge,--spacing(3)) text-start font-mono text-line leading-none text-foreground transition-colors duration-150 in-[button]:hover:bg-item-hover">
       <span
         className={cn(
           "flex size-4 items-center justify-center rounded-mark font-sans text-caption font-medium inset-ring-1",

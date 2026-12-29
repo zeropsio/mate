@@ -98,6 +98,31 @@ export default defineKitSection({
             </div>
           </Specimen>
           <Specimen
+            label='<Card> · <SectionHeader size="panel" folds="row" count>'
+            note="Folding as a card's row: its mark at the end, under the rows' own"
+          >
+            <div className="w-full max-w-[28rem]">
+              <Card variant="flat">
+                <div className="px-4">
+                  <Collapsible>
+                    <SectionHeader
+                      count="3 changed · +42 −3"
+                      folds="row"
+                      level={3}
+                      size="panel"
+                      title="Files"
+                    />
+                    <CollapsiblePanel>
+                      <p className="m-0 pb-3 text-body">
+                        src/status.ts, src/routes.ts and .nvmrc changed.
+                      </p>
+                    </CollapsiblePanel>
+                  </Collapsible>
+                </div>
+              </Card>
+            </div>
+          </Specimen>
+          <Specimen
             label='<Collapsible defaultOpen> · <SectionHeader size="panel" folds count>'
             note="Folding: its words are the press"
           >

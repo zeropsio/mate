@@ -189,7 +189,7 @@ export default {
     { id: "merged-first-release", label: "Merged, no Production yet: Put live… sets one up" },
     {
       id: "merged-main-building",
-      label: "Merged, main not running it yet: its own copy opens, Main is building",
+      label: "Merged, main not running it yet: its own copy opens, main's own ring turns",
     },
     {
       id: "merged-main-address",

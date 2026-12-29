@@ -35,7 +35,7 @@ const DIALOG_CLOSE_CLASS =
  * runs to the screen's edge (`DIALOG_MOBILE_FOOTER_CLASS`).
  */
 const DIALOG_MOBILE_SHEET_CLASS =
-  "max-sm:max-w-none max-sm:rounded-none max-sm:border-x-0 max-sm:border-t max-sm:border-b-0 max-sm:opacity-[calc(1-min(var(--nested-dialogs),1))] max-sm:data-ending-style:translate-y-4 max-sm:data-starting-style:translate-y-4 max-sm:not-has-[[data-slot$=dialog-footer]]:pb-safe";
+  "max-sm:max-w-none max-sm:rounded-b-none max-sm:border-0 max-sm:inset-shadow-sheet max-sm:opacity-[calc(1-min(var(--nested-dialogs),1))] max-sm:data-ending-style:translate-y-4 max-sm:data-starting-style:translate-y-4 max-sm:not-has-[[data-slot$=dialog-footer]]:pb-safe";
 
 /**
  * A sheet's footer on a phone: its buttons stack as wide as the sheet, each 40 px tall so two

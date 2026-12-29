@@ -83,7 +83,7 @@ import { ChangeTokenView } from "../ChangeToken";
 import { useChangeTokenFace } from "~/zerops/useChangeTokenFace";
 import { ProcessLine } from "../process/ProcessLine";
 import { WorkCardSheet, WorkSheetAskedBy, type WorkCardSheetProps } from "./WorkSheet";
-import { useWorkSheetDock, WorkSheetDocked } from "./workSheetDock";
+import { useWorkSheetDock, WorkSheetDocked, WorkSheetNow } from "./workSheetDock";
 import { CrewBuiltPieces, CrewInDraftNote, CrewTellField } from "../../ask/CrewInDraft";
 import { PullRequestLinks } from "../system/ChangeRow";
 import { ReviewDescription } from "./ReviewDescription";
@@ -660,15 +660,20 @@ export function ChangeReviewView({
               waits={false}
             />
             {props.known.shape?.tiles === true ? <div className="h-7 pointer-coarse:h-9" /> : null}
-            <ReadingSteps foot={props.known.shape?.foot === true} rows={props.known.shape?.rows} />
+            <WorkSheetNow>
+              <ReadingSteps
+                foot={props.known.shape?.foot === true}
+                rows={props.known.shape?.rows}
+              />
+            </WorkSheetNow>
           </>
         }
         frame={frame === "page" ? "page" : wide ? "wide" : "sheet"}
         number={<HeadSeat number={face.number} size="sheet" />}
         by={
-          props.known.shape === undefined ? undefined : (
-            <AskedBy asker={props.known.shape.asker} mate={props.known.shape.mate} />
-          )
+          props.known.shape === undefined
+            ? undefined
+            : askedBy(props.known.shape.asker, props.known.shape.mate, props.viewerId)
         }
         onClose={props.onClose}
         onExpand={frame === "page" ? undefined : sheetWide?.toggle}
@@ -1172,7 +1177,7 @@ export function ChangeReviewView({
   const pullRequests = change.repos.flatMap(({ repo, pullRequest }) =>
     pullRequest === undefined ? [] : [{ repo, pullRequest }],
   );
-  // A crew's run at work in it: the crew's line under its path, who works and how far, its pieces.
+  // A crew's run at work in it: who works and how far, its pieces, over the change's steps.
   const crewRun = tellsCrew?.run;
   // A crew's run that ended in it is its history: its pieces open under the crew's step.
   const built = process?.crew?.built;
@@ -1182,7 +1187,9 @@ export function ChangeReviewView({
       : { crew: <CrewBuiltPieces built={built} onClose={props.onClose ?? NOTHING_TO_CLOSE} /> };
   const crewNote =
     crewRun === undefined ? undefined : (
-      <CrewInDraftNote onClose={props.onClose ?? NOTHING_TO_CLOSE} run={crewRun} />
+      <WorkSheetNow>
+        <CrewInDraftNote onClose={props.onClose ?? NOTHING_TO_CLOSE} run={crewRun} />
+      </WorkSheetNow>
     );
   // What it includes or is built on, and its pull requests where it has several, said under its path.
   const relationNote =
@@ -1226,7 +1233,7 @@ export function ChangeReviewView({
     onExpand: frame === "page" ? undefined : sheetWide?.toggle,
     title: look.title,
     titleId: props.titleId,
-    by: <AskedBy asker={verdict.asker} mate={sources.mate} />,
+    by: askedBy(verdict.asker, sources.mate, props.viewerId),
     trail: props.trail,
     walk: props.queue,
   } satisfies WorkCardSheetProps;
@@ -1372,17 +1379,16 @@ export function ChangeReviewView({
 }
 
 /**
- * Who asked for the change, in its sheet's title row: the face its steps draw for that person (the
- * same avatar where they asked and where the work waits on them), then "You" or their name; its
- * Mate's face and name where no person asked.
+ * Who asked for the change, in its sheet's title row, where it was not the reader: the face its
+ * steps draw for that person, then their name; its Mate's face and name where no person asked.
  */
-function AskedBy({
-  asker,
-  mate,
-}: {
-  readonly asker: ChangeSheetRead["asker"];
-  readonly mate: ChangeSheetSources["mate"];
-}) {
+function askedBy(
+  asker: ChangeSheetRead["asker"],
+  mate: ChangeSheetSources["mate"],
+  viewerId: string | undefined,
+): ReactNode {
+  // Their own ask is no news to the reader.
+  if (asker.kind === "person" && asker.face.id === viewerId) return undefined;
   return (
     <WorkSheetAskedBy
       face={
@@ -1412,7 +1418,7 @@ function ReadingSteps({
 }) {
   const dock = useWorkSheetDock();
   return (
-    <Loading className="mt-4" label="The change's steps">
+    <Loading label="The change's steps">
       {dock === null || !foot ? null : (
         <WorkSheetDocked dock={dock}>
           <Skeleton className="h-8 w-52 pointer-coarse:h-11 phone:w-full" surface="card" />

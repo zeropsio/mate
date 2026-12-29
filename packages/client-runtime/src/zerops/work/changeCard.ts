@@ -54,18 +54,10 @@ export const CHANGE_CARD_WORDS = {
   /** Before the tiles of a Mate's merged app, beside a turn's own. */
   onMain: "Main",
   /**
-   * After the tiles, how long their addresses last, the longest its row has room for: while it is
-   * open, once merged until main runs it, and on main.
+   * In a tile's tooltip, beside the address it is about, how long that address lasts: while the
+   * change is open, and once merged until main runs it. Main's own stays, and says nothing.
    */
-  lasts: {
-    open: [
-      "Temporary",
-      "Temporary until merged",
-      "Temporary preview. Merge it for an address that stays.",
-    ],
-    merged: ["Temporary", "Temporary until main runs it", "Temporary preview until main runs it."],
-    main: ["Stays", "This address stays", "On main, at an address that stays."],
-  },
+  lasts: { open: "Temporary, until it’s merged", merged: "Temporary, until main runs it" },
   more: "More",
   /** The quiet ask beside the press; its accessible name says whom it asks. */
   askToChange: "Ask to change",
@@ -399,7 +391,7 @@ const ROWS: {
   }),
   "stage-failed": (_, at) => ({ status: { wrong: "Stage didn’t build" }, ...releasePress(at) }),
   "merged-setup": (_, at) =>
-    mainSays(at) ?? {
+    onMain(at) ?? {
       status: {
         says:
           at.work.design === true
@@ -407,24 +399,16 @@ const ROWS: {
             : (setupMergedWhere(at.facts.appProduction, at.work.setupVerdict, true) ?? "Merged"),
       },
     },
+  // Which release it goes out in is that release's to say, one press away: the card says who can
+  // make it where the reader cannot, and the release itself only while nothing offers it.
   "goes-live": ({ tag, others }, at) => {
-    const goes = LINK_WORDS.inRelease(tag, others);
     const who = at.facts.releaseGate === undefined ? null : releaserSaid(at.facts.releaseGate);
     const press = releasePress(at);
-    const main = mainSays(at);
-    if (main !== undefined) return { ...main, ...press };
-    return {
-      status:
-        press.press !== undefined || who === null
-          ? { says: goes }
-          : {
-              says: `${tag === undefined ? goes : LINK_WORDS.inRelease(tag, undefined)} · ${who}`,
-              short: { says: goes },
-            },
-      ...press,
-    };
+    const main = onMain(at);
+    if (press.press !== undefined) return { ...main, ...press };
+    return main ?? { status: { says: who ?? LINK_WORDS.inRelease(tag, others) } };
   },
-  "goes-out-elsewhere": (_, at) => mainSays(at) ?? { status: { says: LINK_WORDS.outside } },
+  "goes-out-elsewhere": (_, at) => onMain(at) ?? { status: { says: LINK_WORDS.outside } },
   live: ({ tag, again }) => ({
     status: {
       says:
@@ -557,15 +541,6 @@ const gateUnsaid = (gate: CardFacts["releaseGate"]): boolean =>
   gate.g === "nothing" ||
   gate.g === "failed";
 
-/**
- * The card as its sheet's foot holds it: a check that runs is said by its step above the foot, so
- * the seat holds the press it leads to, dimmed.
- */
-export const footCard = (model: ChangeCardModel): ChangeCardModel =>
-  model.press !== undefined && "runs" in model.press && model.press.offers === undefined
-    ? { ...model, press: { held: MERGE } }
-    : model;
-
 /** What a machine moves, as the press or the progress row that draws it: a check or a release. */
 export interface ChangeCardRun {
   readonly label: string;
@@ -631,10 +606,12 @@ export interface PhaseTip {
 export function phaseTips(
   process: Pick<WorkProcess, "mate" | "setup" | "design" | "setupVerdict">,
   at: PathStop | -1,
-  facts: { readonly number: number | undefined; readonly app: string } & Pick<
-    CardFacts,
-    "appProduction"
-  >,
+  facts: {
+    readonly number: number | undefined;
+    readonly app: string;
+    /** Main builds what was merged into it: its stop turns. */
+    readonly mainBuilds?: boolean | undefined;
+  } & Pick<CardFacts, "appProduction">,
   presses: ReadonlyArray<CardPress>,
 ): ReadonlyArray<PhaseTip> {
   const { app, appProduction } = facts;
@@ -782,7 +759,10 @@ export function phaseTips(
       2,
       {
         passed: "It was merged into main.",
-        here: "It is merged into main.",
+        here:
+          facts.mainBuilds === true
+            ? "It is merged into main, and main is building."
+            : "It is merged into main.",
         ahead: "Merged into main once someone merges it.",
       },
       `Merge adds ${n} to main, the code every next version of ${app} is built from. Your users get it with the next version you put live.`,
@@ -834,12 +814,13 @@ const CHECK_FAILED = "Check failed";
 /** How many letters the card's one line holds: a longer reason stands whole under it. */
 export const LINE_HOLDS = 44;
 
-/** Merged, and its Mate's main does not run it yet, or did not build it: said before how it goes out. */
-function mainSays({ facts: { links } }: Reading): Row | undefined {
+/**
+ * Merged, and its Mate's main does not run it yet: its stop turns, which says it whole. One that did
+ * not build is said in words.
+ */
+function onMain({ facts: { links } }: Reading): Row | undefined {
   if (links === undefined || links.kind === "none" || links.main === undefined) return undefined;
-  return links.main === "failed"
-    ? { status: { wrong: "Main didn’t build" } }
-    : { moves: true, status: { says: "Main is building", meter: {} } };
+  return links.main === "failed" ? { status: { wrong: "Main didn’t build" } } : { moves: true };
 }
 
 /**

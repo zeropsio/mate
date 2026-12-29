@@ -15,6 +15,7 @@ import {
   type PathStop,
 } from "@t3tools/client-runtime/zerops/work/changeCard";
 import type { ProcessAct } from "@t3tools/client-runtime/zerops/work/processSteps";
+import { releaseLine } from "@t3tools/client-runtime/zerops/work/releaseSteps";
 import { ChevronDownIcon, ChevronRightIcon, XIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
@@ -67,13 +68,19 @@ function SeatEnd({
   );
 }
 
-/** How far what runs has got, along the foot of the press; run out, it leaves. */
+/**
+ * How far what runs has got, a thin line along the foot of the seat, only where its steps or its
+ * usual time say so. Run out, it leaves.
+ */
 function RunLine({
   at,
+  parts,
   runs,
   label,
 }: {
   readonly at: number;
+  /** The steps it counts: the line is cut into as many. */
+  readonly parts: number | undefined;
   readonly runs: boolean;
   readonly label: string;
 }) {
@@ -84,25 +91,33 @@ function RunLine({
         !runs && "opacity-0 delay-260",
       )}
     >
-      <Meter label={runs ? label : undefined} tone="primary" value={at} />
+      <Meter label={runs ? label : undefined} parts={parts} size="xs" tone="primary" value={at} />
     </span>
   );
 }
 
 /** How far the run has got, where its steps or its usual time say, never a step back. */
-function useRunAt(run: ChangeCardRun | undefined, nowMs: number, passed: boolean): number {
+function useRunAt(
+  run: ChangeCardRun | undefined,
+  /** Where its steps are counted (a release's), how far they are. */
+  counted: number | undefined,
+  nowMs: number,
+  passed: boolean,
+): number {
   const elapsedMs = run?.startedAt === undefined ? null : nowMs - Date.parse(run.startedAt);
   const at = useForwardOnly(
     run === undefined
       ? 0
-      : progressFraction({
-          at: run.at,
-          count: run.steps.length,
-          state: "running",
-          estimateMs: null,
-          paceMs: run.usualMs ?? null,
-          elapsedMs,
-        }),
+      : counted !== undefined
+        ? counted
+        : progressFraction({
+            at: run.at,
+            count: run.steps.length,
+            state: "running",
+            estimateMs: null,
+            paceMs: run.usualMs ?? null,
+            elapsedMs,
+          }),
     run === undefined ? "none" : `${run.label}:${run.startedAt ?? ""}`,
   );
   // A run that ends leaves its line where it stood; one that passed runs it out first.
@@ -159,7 +174,9 @@ export function ChangeSeat({
   const waitsPress = (one: CardPress) => pressing || standingOf?.(one.act) === "waits";
   const heldPress = (one: CardPress) => typeof standingOf?.(one.act) === "object";
   const passed = model.stop === 1 && lead?.act === "merge";
-  const at = useRunAt(run, now, passed);
+  const { done = 0, total } = (run === undefined ? undefined : model.status?.meter) ?? {};
+  const line = total === undefined ? undefined : releaseLine({ done, total });
+  const at = useRunAt(run, line?.at, now, passed);
 
   const says =
     turning ??
@@ -168,15 +185,11 @@ export function ChangeSeat({
     (press !== undefined && "held" in press ? press.held : undefined);
   const [said, setSaid] = useState(says ?? "");
   if (says !== undefined && says !== said) setSaid(says);
-  const total = model.status?.meter?.total;
+  // Counted steps are the line's own parts: figures beside them would say them twice.
+  const [parts, setParts] = useState(line?.parts);
+  if (run !== undefined && line?.parts !== parts) setParts(line?.parts);
   const beside =
-    run === undefined
-      ? undefined
-      : total !== undefined
-        ? `${String(model.status?.meter?.done ?? 0)} of ${String(total)}`
-        : run.startedAt === undefined
-          ? undefined
-          : formatElapsed(now - Date.parse(run.startedAt));
+    run?.startedAt === undefined ? undefined : formatElapsed(now - Date.parse(run.startedAt));
 
   const caret = turning === undefined && run === undefined && others.length > 0;
   const pointer = usePathPress(turning === undefined ? lead : undefined, onHover, onPress);
@@ -197,19 +210,18 @@ export function ChangeSeat({
             disabled={lead === undefined || turning !== undefined || waitsPress(lead)}
             shape={caret ? "joined-start" : "rectangle"}
             size="seat"
-            // What only runs is no press: it stands on a flat ground, with no edge to press.
             variant={
               turning !== undefined
                 ? "primary"
-                : lead === undefined
-                  ? run === undefined
+                : run !== undefined
+                  ? "run"
+                  : lead === undefined
                     ? "secondary"
-                    : "soft"
-                  : lookOf(lead, model)
+                    : lookOf(lead, model)
             }
             {...pointer}
           >
-            <RunLine at={at} label={said} runs={run?.meter === true} />
+            <RunLine at={at} label={said} parts={parts} runs={run?.meter === true} />
             {turning === undefined ? null : <Spinner />}
             <span
               className={cn(
@@ -221,8 +233,14 @@ export function ChangeSeat({
               <Swap className="flex min-w-0" value={said.replace(/\d+ of/u, "of")}>
                 <span className="block truncate">{said}</span>
               </Swap>
-              {beside === undefined ? null : (
-                <span className="ms-auto flex shrink-0 items-center gap-1 font-normal text-muted-foreground">
+              {total === undefined ? null : (
+                <span className="sr-only">{`${String(done)} of ${String(total)}`}</span>
+              )}
+              {run === undefined || (beside === undefined && lead === undefined) ? null : (
+                <span
+                  className="ms-auto flex shrink-0 items-center gap-1 font-normal text-muted-foreground transition-colors"
+                  data-run-sign=""
+                >
                   {beside}
                   {lead === undefined ? null : (
                     <ChevronRightIcon aria-hidden="true" className="-me-1 size-3.5" />

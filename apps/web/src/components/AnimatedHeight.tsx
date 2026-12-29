@@ -2,6 +2,8 @@
 
 import { type ReactNode, use, useEffect, useLayoutEffect, useRef, useState } from "react";
 
+import { flushSync } from "react-dom";
+
 import { TimelineRowKeyCtx } from "./chat/keptOpens";
 
 const HEIGHT_TRANSITION_FALLBACK_MS = 250;
@@ -44,9 +46,11 @@ function EasedHeight({ children }: { readonly children: ReactNode }) {
     let secondFrameId: number | null = null;
 
     const updateHeight = () => {
-      const nextHeight = Math.ceil(element.scrollHeight || element.getBoundingClientRect().height);
+      const nextHeight = element.offsetHeight;
       setHeightState((currentState) => {
         if (currentState.height === nextHeight) return currentState;
+        // Nothing in it yet: what it holds first is simply there, never grown into.
+        if (currentState.height === null && nextHeight === 0) return currentState;
         return {
           height: nextHeight,
           isClipping: currentState.height !== null,
@@ -77,7 +81,8 @@ function EasedHeight({ children }: { readonly children: ReactNode }) {
     };
 
     updateHeightAfterPaint();
-    const resizeObserver = new ResizeObserver(updateHeightAfterPaint);
+    // Heard before the page is painted, and drawn before it too: what came never shows past the box.
+    const resizeObserver = new ResizeObserver(() => flushSync(updateHeightAfterPaint));
     resizeObserver.observe(element);
     return () => {
       resizeObserver.disconnect();
@@ -101,7 +106,10 @@ function EasedHeight({ children }: { readonly children: ReactNode }) {
         );
       }}
     >
-      <div ref={contentRef}>{children}</div>
+      {/* Its own box, margins in: a press's touch area reaching past it is no height. */}
+      <div className="flow-root" ref={contentRef}>
+        {children}
+      </div>
     </div>
   );
 }

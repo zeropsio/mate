@@ -13,18 +13,22 @@ import { countWords, oneOrMany } from "@t3tools/shared/listWords";
 import {
   mergedGateView,
   releaseCardLineFor,
+  sentStands,
   type MergedGateState,
   type ReleaseCardLine,
+  type SentFromCard,
 } from "@t3tools/client-runtime/zerops/work/mergedGate";
 import { useAtomValue } from "@effect/atom-react";
 import { useNavigate } from "@tanstack/react-router";
-import { useCallback, useMemo, type ReactNode } from "react";
+import { useCallback, useMemo, useState, type ReactNode } from "react";
 
 import { placePageLocation } from "~/components/settingsNext/settingsNext.logic";
 import {
   RELEASE_CARD_WORDS,
   ReleaseCardReading,
   ReleaseCardAll,
+  ReleaseCardBody,
+  ReleaseCardFoot,
   ReleaseCardFrame,
   ReleaseCardLineText,
   ReleaseCardRows,
@@ -120,33 +124,35 @@ export function ReleaseSaidCard({
       first?.onAccess === undefined &&
       ask === undefined &&
       (sites === undefined || sites === null) ? null : (
-        <div className="flex min-h-0 flex-col gap-4 overflow-y-auto px-5 pt-4 pb-5 max-sm:grow">
-          {sites}
-          {rows.length === 0 ? null : (
-            <ReleaseCardRows
-              words={(first?.can === true ? RELEASE_CARD_WORDS.goesLive : RELEASE_CARD_WORDS.waits)(
-                rows.length,
-                yours,
-                false,
-              )}
-            >
-              <ReleaseChangeRows onOpen={first?.onOpenChange} rows={rows} />
-            </ReleaseCardRows>
-          )}
-          {pressed === undefined ? null : (
-            // The one press, with what it does beside it: the first release also creates Production.
-            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-              <Text className="min-w-0 flex-1" render={<p />} variant="remark">
-                {firstReleaseSentence(rows.length)}
-              </Text>
-              <Button className="ms-auto" onClick={pressed.onRelease}>
-                {pressed.label}
-              </Button>
-            </div>
-          )}
-          {ask === undefined ? null : <ReleaseAsk ask={ask} />}
-          {first?.onAccess === undefined ? null : <ReleasersWhere onAccess={first.onAccess} />}
-        </div>
+        <>
+          <ReleaseCardBody>
+            {sites}
+            {rows.length === 0 ? null : (
+              <ReleaseCardRows
+                words={(first?.can === true
+                  ? RELEASE_CARD_WORDS.goesLive
+                  : RELEASE_CARD_WORDS.waits)(rows.length, yours, false)}
+              >
+                <ReleaseChangeRows onOpen={first?.onOpenChange} rows={rows} />
+              </ReleaseCardRows>
+            )}
+          </ReleaseCardBody>
+          <ReleaseCardFoot>
+            {pressed === undefined ? null : (
+              // The one press, with what it does beside it: the first release also creates Production.
+              <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+                <Text className="min-w-0 flex-1" render={<p />} variant="remark">
+                  {firstReleaseSentence(rows.length)}
+                </Text>
+                <Button className="ms-auto" onClick={pressed.onRelease}>
+                  {pressed.label}
+                </Button>
+              </div>
+            )}
+            {ask === undefined ? null : <ReleaseAsk ask={ask} />}
+            {first?.onAccess === undefined ? null : <ReleasersWhere onAccess={first.onAccess} />}
+          </ReleaseCardFoot>
+        </>
       )}
     </ReleaseCardFrame>
   );
@@ -161,6 +167,7 @@ export function ReleaseCardFor({
   nowMs,
   clock,
   tag,
+  sent = false,
   onAll,
   first,
   seat,
@@ -177,6 +184,8 @@ export function ReleaseCardFor({
   readonly clock: HourClock;
   /** A release HQ made, shown instead of the next one. */
   readonly tag: string | undefined;
+  /** The reader sent it from here: it is shown to its end, whatever the gate says next. */
+  readonly sent?: boolean | undefined;
   readonly onAll: (() => void) | undefined;
   /** Before Production: the offer's rows and the first release's press. */
   readonly first:
@@ -207,7 +216,8 @@ export function ReleaseCardFor({
         ? gate.version
         : null;
   // Nothing waits and no release of its own is asked for: what Production runs, and no slide.
-  const saidAlone = SAID_ALONE.has(gate.g) || (gate.g === "released" && tag === undefined);
+  const saidAlone =
+    !sent && (SAID_ALONE.has(gate.g) || (gate.g === "released" && tag === undefined));
   if (view !== null && saidAlone)
     return (
       <ReleaseLookContext value={look}>
@@ -368,6 +378,10 @@ export function AppReleaseCard({
   const nowMs = useNowMs(false);
   const clock = useHourClock();
   const { detail, flow } = useReleaseSheetRead(groupId);
+  // The release sent from here stays the card's own until HQ offers another: whoever opens the card
+  // names it by its tag a moment later, and its list, its slide's room and its end stay in place.
+  const [sent, setSent] = useState<SentFromCard>();
+  const follows = sentStands(gate, sent, tag);
   const project = useReleaseSheetProject(groupId, onClose);
   const offerRows = useOfferReviewRows(groupId);
   const { onAll, onOpenChange } = useReleaseCardWays(groupId, onClose, onChange);
@@ -404,11 +418,18 @@ export function AppReleaseCard({
             detail={detail}
             flow={flow}
             // A release pressed from the card that fails or lands is read in the same card.
-            key={tag ?? "next"}
+            key={follows ? "next" : (tag ?? (sent === undefined ? "next" : `after ${sent.tag}`))}
             onClose={onClose}
+            onMade={(made) =>
+              setSent(
+                made === undefined
+                  ? undefined
+                  : { tag: made, offered: gate.g === "ready" ? gate.next : undefined },
+              )
+            }
             onOpenChange={onOpenChange}
             project={project}
-            tag={tag}
+            tag={follows ? undefined : tag}
             titleId={titleId}
           />
         )
@@ -416,7 +437,8 @@ export function AppReleaseCard({
       seat={(runs) => (
         <ReleaseSeatRead groupId={groupId} inProduction onLeave={onClose} tag={runs} />
       )}
-      tag={tag}
+      sent={follows}
+      tag={follows ? sent?.tag : tag}
       titleId={titleId}
     />
   );

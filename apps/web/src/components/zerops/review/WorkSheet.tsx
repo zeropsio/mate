@@ -1,17 +1,15 @@
 /**
- * The sheets of a piece of work. A change's and a Board task's (`WorkCardSheet`): its card in the
- * chat in its expanded mode — the card's head and path at the sheet's scale, its line grown into
- * this version's steps — then the folds: Description, Files, Checks, Versions, Brief for a change;
- * Description, Pieces, Brief, History for a task with no Draft; it scrolls as one. A crew piece's
- * (`WorkSheet`): its title with its own presses (··· with what ends it, Expand, ×), who builds it,
- * then Now — its steps — and under it the folds; its title and Now stay put while the
- * folds scroll under them.
+ * The sheet of a piece of work (`WorkCardSheet`): its card in the chat in its expanded mode — the
+ * card's head and path at the sheet's scale, its line grown into this version's steps — then the
+ * folds: Description, Files, Checks, Versions, Brief for a change; Description, Pieces, Brief,
+ * History for a task with no Draft; Report, Changes, Checks, Brief, History for a crew's piece. It
+ * scrolls as one.
  *
- * Wide, either stands over the whole conversation with its column beside what `aside` holds (the
- * Files). Each draws what it is handed; the reads, the steps and what each press does are its
+ * Wide, it stands over the whole conversation with its column beside what `aside` holds (the
+ * Files). It draws what it is handed; the reads, the steps and what each press does are its
  * caller's.
  */
-import { ArrowLeftIcon, CircleCheckIcon, EllipsisIcon, Maximize2Icon, XIcon } from "lucide-react";
+import { ArrowLeftIcon, CircleCheckIcon, EllipsisIcon, XIcon } from "lucide-react";
 import {
   Suspense,
   createContext,
@@ -29,6 +27,7 @@ import { createPortal } from "react-dom";
 
 import type { ProcessCrew } from "@t3tools/client-runtime/zerops/work/processSteps";
 
+import { AnimatedHeight } from "~/components/AnimatedHeight";
 import { Button } from "~/components/ui/button";
 import { Collapsible, CollapsiblePanel } from "~/components/ui/collapsible";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "~/components/ui/menu";
@@ -38,9 +37,15 @@ import { cn } from "~/lib/utils";
 
 import { MateFace } from "../primitives";
 
+import { ScrollArea } from "~/components/ui/scroll-area";
 import { SheetGrab } from "~/components/ui/sheet";
 import { useMediaQuery } from "~/hooks/useMediaQuery";
-import { WorkSheetDock, WorkSheetDockProvider } from "./workSheetDock";
+import {
+  WorkSheetAskProvider,
+  WorkSheetDock,
+  WorkSheetDockProvider,
+  WorkSheetNowProvider,
+} from "./workSheetDock";
 import type { ReviewQueueLine } from "./ZeropsReviewSurface";
 import { appLazy } from "~/lib/appChunks";
 
@@ -68,7 +73,7 @@ export const WORK_SHEET_PLACE = {
  * of the home bar.
  */
 export const WORK_SHEET_PHONE =
-  "max-sm:inset-x-0 max-sm:top-auto max-sm:bottom-(--keyboard-inset,0px) max-sm:w-full max-sm:max-w-none max-sm:max-h-[calc(var(--app-height)-var(--safe-area-top)-20px)] max-sm:rounded-b-none max-sm:ring-0 max-sm:pb-safe";
+  "max-sm:inset-x-0 max-sm:top-auto max-sm:bottom-(--keyboard-inset,0px) max-sm:w-full max-sm:max-w-none max-sm:max-h-[calc(var(--app-height)-var(--safe-area-top)-20px)] max-sm:rounded-b-none max-sm:ring-0 max-sm:inset-shadow-sheet max-sm:pb-safe";
 /** A sheet read at length stands at its full height there, so nothing it unfolds moves its head. */
 export const WORK_SHEET_PHONE_TALL = "max-sm:h-[calc(var(--app-height)-var(--safe-area-top)-20px)]";
 
@@ -241,36 +246,6 @@ export interface WorkSheetMenuItem {
   readonly onPress: () => void;
 }
 
-export interface WorkSheetProps {
-  /** `sheet` beside what opened it, `wide` over the whole conversation, `page` at its own address. */
-  readonly frame?: "sheet" | "wide" | "page";
-  readonly title: string;
-  readonly titleId?: string | undefined;
-  /** On its own page: where it sits, over its title. */
-  readonly trail?: ReactNode;
-  /** Stepped into from another review (a release's change): the way back to it. */
-  readonly back?: { readonly label: string; readonly onPress: () => void } | undefined;
-  /** Who has it and what it is: its Mate or crew, its number as a chip, who put it. */
-  readonly holders?: ReactNode;
-  /** Several Drafts ready at once: "1/2" and the steps between them. */
-  readonly walk?: ReviewQueueLine | undefined;
-  readonly menu?: ReadonlyArray<WorkSheetMenuItem> | undefined;
-  /** Opens it wide, or back to the side. */
-  readonly onExpand?: (() => void) | undefined;
-  readonly onClose?: (() => void) | undefined;
-  /**
-   * The work's steps, or a task's Take, straight under the head: the card's line grown into its
-   * steps, under no heading of its own.
-   */
-  readonly now?: ReactNode;
-  /** Said under the steps: a refusal, a Drop to confirm. */
-  readonly nowFoot?: ReactNode;
-  /** Wide, what stands beside the column: the Files. */
-  readonly aside?: ReactNode;
-  /** The folds, in their order, close under each other. */
-  readonly children?: ReactNode;
-}
-
 /**
  * Drafts walked through: the next one's head, Now and folds come in from the side it was stepped
  * to; a quicker step takes over from wherever this one is. Reduced motion keeps only the fade.
@@ -341,151 +316,6 @@ function WorkMenu({ items }: { readonly items: ReadonlyArray<WorkSheetMenuItem> 
   );
 }
 
-export function WorkSheet({
-  frame = "sheet",
-  title,
-  titleId,
-  trail,
-  back,
-  holders,
-  walk,
-  menu,
-  onExpand,
-  onClose,
-  now,
-  nowFoot,
-  aside,
-  children,
-}: WorkSheetProps) {
-  const Title = frame === "page" ? "h1" : "h2";
-  const wide = frame === "wide" && aside !== undefined;
-  const head = (
-    <header
-      className={cn(
-        "grid flex-none gap-3.5 pb-4",
-        frame === "page" ? "" : "border-b border-rule px-6 pt-4.5 max-sm:px-4",
-        WALK_IN,
-      )}
-      data-queue-in={walk?.arrived}
-      data-work-sheet-head=""
-    >
-      {frame === "page" && trail !== undefined ? <div className="flex min-w-0">{trail}</div> : null}
-      {back === undefined ? null : (
-        <div className="-mb-2 -ms-2.5 flex min-w-0">
-          <Button data-review-back="" onClick={back.onPress} size="sm" variant="ghost-muted">
-            <ArrowLeftIcon aria-hidden="true" />
-            {back.label}
-          </Button>
-        </div>
-      )}
-      <div className="flex min-w-0 items-start gap-2">
-        <Title
-          className="m-0 line-clamp-3 min-w-0 flex-1 text-title font-semibold text-balance wrap-anywhere text-foreground outline-none"
-          id={titleId}
-          tabIndex={-1}
-        >
-          {title}
-        </Title>
-        {frame === "page" ? (
-          // A change's own page has no close or walk, yet its ··· holds what ends the work (Drop).
-          menu === undefined || menu.length === 0 ? null : (
-            <span className="-me-2 -mt-0.5 flex shrink-0 items-center">
-              <WorkMenu items={menu} />
-            </span>
-          )
-        ) : (
-          <span className="-me-2 -mt-0.5 flex shrink-0 items-center gap-0.5">
-            {walk === undefined ? null : (
-              <Suspense fallback={null}>
-                <ReviewQueueSteps queue={walk} />
-              </Suspense>
-            )}
-            {menu === undefined || menu.length === 0 ? null : <WorkMenu items={menu} />}
-            {onExpand === undefined ? null : (
-              <HeadPress
-                label={frame === "wide" ? "Back to the side" : "Open wide"}
-                onPress={onExpand}
-              >
-                <Maximize2Icon aria-hidden="true" />
-              </HeadPress>
-            )}
-            {onClose === undefined ? null : (
-              <Button
-                aria-label="Close"
-                className="max-sm:in-[[data-slot=sheet-grab]~*]:hidden"
-                onClick={onClose}
-                size="icon-sm"
-                variant="ghost-muted"
-              >
-                <XIcon aria-hidden="true" />
-              </Button>
-            )}
-          </span>
-        )}
-      </div>
-      {holders === undefined ? null : (
-        <div className="flex min-w-0 items-center gap-2.5">{holders}</div>
-      )}
-    </header>
-  );
-  const nowZone = (
-    // Its height its own: the sheet's column never squeezes it while it opens or closes.
-    <div className="min-w-0 flex-none">
-      <WorkSheetReveal>
-        {now === undefined && nowFoot === undefined ? null : (
-          <section
-            className={cn(
-              "grid min-w-0 flex-none gap-3 pb-5",
-              frame === "page" ? "pt-4.5" : "border-b border-rule px-6 pt-4.5 max-sm:px-4",
-              WALK_IN,
-            )}
-            data-queue-in={walk?.arrived}
-            data-work-sheet-now=""
-          >
-            {now}
-            {nowFoot}
-          </section>
-        )}
-      </WorkSheetReveal>
-    </div>
-  );
-  const folds = (
-    <div
-      className={cn(
-        "grid min-w-0 grid-cols-1 content-start gap-6 *:min-w-0 empty:hidden",
-        frame === "page"
-          ? "pt-5"
-          : "scrollbar-gutter-stable min-h-0 flex-auto overflow-x-hidden overflow-y-auto overscroll-contain px-6 pt-4.5 pb-5 max-sm:px-4",
-        WALK_IN,
-      )}
-      data-queue-in={walk?.arrived}
-      data-work-sheet-folds=""
-    >
-      <div className="grid min-w-0 gap-1 empty:hidden">{children}</div>
-    </div>
-  );
-  if (wide)
-    return (
-      <div className="flex min-h-0 min-w-0 flex-auto" data-zerops-surface="work-sheet">
-        <div className="flex min-h-0 w-118.75 shrink-0 flex-col border-e border-rule">
-          {head}
-          {nowZone}
-          {folds}
-        </div>
-        <div className="scrollbar-gutter-stable min-h-0 min-w-0 flex-auto overflow-y-auto overscroll-contain px-6 pt-1 pb-6">
-          {aside}
-        </div>
-      </div>
-    );
-  return (
-    <div className="flex min-h-0 min-w-0 flex-col" data-zerops-surface="work-sheet">
-      {head}
-      {nowZone}
-      {folds}
-    </div>
-  );
-}
-
 export interface WorkCardSheetProps {
   /** `sheet` beside what opened it, `wide` over the whole conversation, `page` at its own address. */
   readonly frame?: "sheet" | "wide" | "page";
@@ -530,24 +360,23 @@ export interface WorkCardSheetProps {
   readonly base?: ReactNode;
 }
 
-/**
- * The folds under a card sheet's steps: a heading 4 px over what it opens, which stands in line
- * with the heading's words, and holds 8 px past the sheet's edge for a row's lit ground, which it
- * would clip; an open fold keeps 16 px under it, a closed one none, so closed
- * headings stand at one even pitch.
- */
-const CARD_FOLDS =
-  "[&_section>[data-slot=section-header]]:mb-0 [&_section>[data-slot=collapsible-panel]]:-me-2 [&_section>[data-slot=collapsible-panel]]:ps-5.5 [&_section>[data-slot=collapsible-panel]]:pe-2 [&_section>[data-slot=collapsible-panel][data-open]]:mt-1 [&_section:has(>[data-slot=collapsible-panel][data-open]):not(:last-child)]:pb-4";
+/** One card on a sheet's recess: the sheet's own ground again, its hairline the one that parts it. */
+const SHEET_CARD = "min-w-0 overflow-hidden rounded-card border border-rule bg-card";
+
+/** The folds as that card's rows, parted by its rule (`ReviewSection`). */
+const SHEET_FOLDS = `${SHEET_CARD} *:px-4 *:not-first:border-t *:border-rule empty:hidden`;
 
 /**
  * A piece of work's sheet: its card in the chat in its expanded mode, a change's and a task's with
  * no Draft yet alike. Its head is the card's at the sheet's scale — `#N` (the Board's mark before
- * a Draft), the title in up to three lines, ··· and × last — with the card's path and
- * what it includes or is built on under it; the card's line grows into this version's steps, in no
- * box and under no heading, all on one 24 px edge; the folds stand under a rule. The whole sheet
- * scrolls as one, so what changed and the brief are never squeezed out by its steps; the reader's
- * presses stand under it, in the dock at the sheet's foot (`WorkSheetDock`), in sight however far
- * it is scrolled. On its own page they stand on their step.
+ * a Draft), the title in up to three lines, ··· and × last — with the card's path, where it runs and
+ * what it includes or is built on under it. Two grounds, so nothing runs into what is beside it:
+ * the head and the foot on the sheet's own, what it holds set back between them (`bg-recess`) in
+ * cards — where the work stands, its line grown into this version's steps with what a press was
+ * answered; then the folds, one card's rows. The whole sheet scrolls as one, so what changed and the
+ * brief are never squeezed out by its steps; the reader's presses stand under it, in the dock at the
+ * sheet's foot (`WorkSheetDock`), in sight however far it is scrolled. On its own page they stand on
+ * their step, and the cards on the page's ground.
  */
 export function WorkCardSheet({
   frame = "sheet",
@@ -576,6 +405,8 @@ export function WorkCardSheet({
   const page = frame === "page";
   const phone = useMediaQuery("max-sm") && !page;
   const [dock, setDock] = useState<HTMLElement | null>(null);
+  const [now, setNow] = useState<HTMLElement | null>(null);
+  const [ask, setAsk] = useState<HTMLElement | null>(null);
   // What a press is answered with (a refusal, a Drop to confirm) stands over the folds, which may
   // have scrolled it out of sight; what the sheet opens with stays where it is.
   const said = useRef<HTMLDivElement | null>(null);
@@ -597,14 +428,14 @@ export function WorkCardSheet({
   const edge = page ? "" : "px-6 max-sm:px-4";
   const column = (
     <>
-      {/* One rhythm: what belongs together stands 16 px apart, the way back 8 over the title it
-          leads from, and a group 32 from the one before it. What follows the title and what
-          follows the tiles are groups by their place, so their 32 is held here; a card that goes
-          on to another group (its steps under its path) adds 16 over it. */}
+      {/* The head: what belongs together stands 16 px apart, the way back 8 over the title it
+          leads from. */}
       <div
         className={cn(
-          "grid min-w-0 flex-none gap-4 pb-8 [&>[data-work-sheet-sites]+*]:mt-4 [&>[data-work-sheet-title]+*]:mt-4",
-          page ? "" : "pt-5 max-sm:pb-6 max-sm:in-[[data-slot=sheet-grab]~*]:pt-1.5",
+          "grid min-w-0 flex-none gap-4",
+          page
+            ? "pb-5"
+            : "border-b border-rule bg-card pt-5 pb-5 max-sm:pb-4.5 max-sm:in-[[data-slot=sheet-grab]~*]:pt-1.5",
           edge,
           WALK_IN,
         )}
@@ -675,67 +506,100 @@ export function WorkCardSheet({
             {sites}
           </div>
         )}
-        <WorkSheetDockProvider value={dock}>{card}</WorkSheetDockProvider>
-        {/* Its height its own: the sheet never squeezes it while it opens or closes; with nothing
-            to say it takes no room. */}
-        <div
-          ref={said}
-          className="min-w-0 [&:not(:has([data-work-sheet-foot]:not(:empty)))]:hidden"
-        >
-          <WorkSheetReveal>
-            {foot === undefined ? null : (
-              <div className="grid min-w-0 gap-3" data-work-sheet-foot="">
-                {foot}
-              </div>
-            )}
-          </WorkSheetReveal>
-        </div>
+        <WorkSheetAskProvider value={ask}>
+          <WorkSheetNowProvider value={now}>
+            <WorkSheetDockProvider value={dock}>{card}</WorkSheetDockProvider>
+          </WorkSheetNowProvider>
+        </WorkSheetAskProvider>
       </div>
       <div
         className={cn(
-          "grid min-w-0 flex-none gap-1 border-t border-rule pt-6 pb-5 *:min-w-0 empty:hidden",
-          edge,
-          CARD_FOLDS,
+          "min-w-0 flex-none",
+          page ? "" : "px-6 pt-5 pb-6 max-sm:px-4 max-sm:pt-4",
           WALK_IN,
         )}
         data-queue-in={walk?.arrived}
-        data-work-sheet-folds=""
       >
-        {children}
+        {/* What waits for the reader's answer, its own card; its gap goes with it. */}
+        <AnimatedHeight>
+          <div className="pb-3 empty:hidden" data-work-sheet-ask="" ref={setAsk} />
+        </AnimatedHeight>
+        <div className="grid min-w-0 gap-3">
+          {/* Where it stands: its steps, then what a press was answered. With neither it takes no room. */}
+          <div
+            className={cn(
+              SHEET_CARD,
+              "group/stands px-4 py-3.5 [&:not(:has([data-work-sheet-now]:not(:empty),[data-work-sheet-foot]:not(:empty)))]:hidden",
+            )}
+          >
+            {/* A step that comes takes its room in one short ease: what stands under it glides. */}
+            <AnimatedHeight>
+              <div
+                className="grid min-w-0 gap-4 empty:hidden"
+                data-work-sheet-now=""
+                ref={setNow}
+              />
+            </AnimatedHeight>
+            <div
+              ref={said}
+              className="min-w-0 [&:not(:has([data-work-sheet-foot]:not(:empty)))]:hidden"
+            >
+              <WorkSheetReveal>
+                {foot === undefined ? null : (
+                  <div
+                    className="grid min-w-0 gap-3 group-has-[[data-work-sheet-now]:not(:empty)]/stands:pt-3.5"
+                    data-work-sheet-foot=""
+                  >
+                    {foot}
+                  </div>
+                )}
+              </WorkSheetReveal>
+            </div>
+          </div>
+          <div className={SHEET_FOLDS} data-work-sheet-folds="">
+            {children}
+          </div>
+          {base === undefined ? null : <div className="min-w-0">{base}</div>}
+        </div>
       </div>
-      {base === undefined ? null : (
-        <div className={cn("flex-none border-t border-rule py-2", page ? "" : "px-3")}>{base}</div>
-      )}
     </>
   );
-  const scrolls =
-    "scrollbar-gutter-stable min-h-0 overflow-x-hidden overflow-y-auto overscroll-contain";
-  if (frame === "wide" && aside !== undefined)
-    return (
-      <div
-        className="flex min-h-0 min-w-0 flex-auto [--mark-ground:var(--color-card)]"
-        data-zerops-surface="work-sheet"
-      >
-        <div className="flex min-h-0 w-118 shrink-0 flex-col border-e border-rule">
-          <div className={cn("flex flex-auto flex-col", scrolls)}>{column}</div>
-          <WorkSheetDock ref={setDock} />
-        </div>
-        <div className={cn("min-w-0 flex-auto px-6 pt-1 pb-6", scrolls)}>{aside}</div>
-      </div>
-    );
+  // Its bar lies over what scrolls, so the head reaches the sheet's edge as the foot does.
   const scroller = (
     <div
-      className={cn(
-        "flex min-h-0 min-w-0 flex-col [--mark-ground:var(--color-card)]",
-        page ? "" : scrolls,
-        !page && "flex-auto",
-      )}
+      className="flex min-h-0 min-w-0 flex-auto flex-col bg-recess [--mark-ground:var(--color-card)]"
       data-zerops-surface="work-sheet"
     >
-      {column}
+      <ScrollArea className="flex-auto" radius="none">
+        {column}
+      </ScrollArea>
     </div>
   );
-  if (page) return scroller;
+  if (frame === "wide" && aside !== undefined)
+    return (
+      <div className="flex min-h-0 min-w-0 flex-auto">
+        <div className="flex min-h-0 w-118 shrink-0 flex-col border-e border-rule">
+          {scroller}
+          <WorkSheetDock ref={setDock} />
+        </div>
+        <div className="flex min-h-0 min-w-0 flex-auto bg-recess">
+          <ScrollArea className="min-w-0 flex-auto" radius="none">
+            <div className="px-6 pt-5 pb-6">
+              <div className={SHEET_FOLDS}>{aside}</div>
+            </div>
+          </ScrollArea>
+        </div>
+      </div>
+    );
+  if (page)
+    return (
+      <div
+        className="flex min-h-0 min-w-0 flex-col [--mark-ground:var(--color-card)]"
+        data-zerops-surface="work-sheet"
+      >
+        {column}
+      </div>
+    );
   return (
     <>
       {scroller}

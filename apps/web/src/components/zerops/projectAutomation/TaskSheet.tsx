@@ -298,7 +298,7 @@ export function TaskSheet({
   // reader and its presses, each coming and going on its own, 12 px apart, the first 32 under
   // what stands over them as a card's steps are.
   const now = untaken ? (
-    <div className="grid min-w-0 gap-3 pt-4">
+    <div className="grid min-w-0 gap-3">
       {related}
       {waiting}
       {presses}

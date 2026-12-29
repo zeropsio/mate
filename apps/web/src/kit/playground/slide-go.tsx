@@ -15,7 +15,7 @@ export default definePlayground({
   render: ({ words, held, busy }) => (
     <div className="w-80">
       <SlideGo
-        run={busy ? { words: "Building", beside: "1 of 4 · 0:42", at: 0.25 } : undefined}
+        run={busy ? { words: "Building", beside: "0:42", at: 0.17, parts: 3 } : undefined}
         held={held}
         label="Slide to release v0.4.2 to production"
         onGo={() => {}}
@@ -24,7 +24,7 @@ export default definePlayground({
     </div>
   ),
   jsx: ({ words, held, busy }) =>
-    `<SlideGo label="Slide to release v0.4.2 to production" words=${JSON.stringify(words)}${held ? " held" : ""}${busy ? ' run={{ words: "Building", beside: "1 of 4 · 0:42", at: 0.25 }}' : ""} onGo={release} />`,
+    `<SlideGo label="Slide to release v0.4.2 to production" words=${JSON.stringify(words)}${held ? " held" : ""}${busy ? ' run={{ words: "Building", beside: "0:42", at: 0.17, parts: 3 }}' : ""} onGo={release} />`,
   usage: {
     do: [
       "Use it for the one act that reaches everyone at once: a release to production.",

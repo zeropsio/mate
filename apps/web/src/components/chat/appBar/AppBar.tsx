@@ -515,7 +515,7 @@ function ReleasePart({
         initialFocus={keyboardOpens}
         padding="none"
         sideOffset={8}
-        width="lg"
+        width="xl"
       >
         {/* A site opened beside the chat from its tiles closes it, so the panel shows. */}
         <LeaveDialogContext value={close}>

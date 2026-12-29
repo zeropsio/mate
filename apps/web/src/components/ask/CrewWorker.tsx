@@ -500,8 +500,8 @@ const pieceSays = (piece: CrewRunPiece): string | null =>
  * says it, then the time.
  */
 const PIECE_GRID: Readonly<Record<PiecesBy, string>> = {
-  crew: "grid w-full min-w-0 grid-cols-[1.25rem_4.5rem_var(--title-and-word)_3rem_1rem] items-start gap-x-3 text-start @max-lg:grid-cols-[1.25rem_var(--title-and-word)_3rem_1rem] @max-sm:grid-cols-[1.25rem_var(--title-and-word)_1rem]",
-  work: "grid w-full min-w-0 grid-cols-[1.25rem_var(--title-and-word)_6.5rem_3rem_1rem] items-start gap-x-3 text-start @max-lg:grid-cols-[1.25rem_var(--title-and-word)_1rem_3rem_1rem] @max-sm:grid-cols-[1.25rem_var(--title-and-word)_1rem_1rem]",
+  crew: "grid w-full min-w-0 grid-cols-[1.25rem_4.5rem_var(--title-and-word)_3rem_1rem] items-start gap-x-3 text-start @max-lg:grid-cols-[1.25rem_var(--title-and-word)_3rem_1rem] @max-sm:grid-cols-[1.25rem_var(--title-and-word)_1rem] @max-sm:gap-x-2",
+  work: "grid w-full min-w-0 grid-cols-[1.25rem_var(--title-and-word)_6.5rem_3rem_1rem] items-start gap-x-3 text-start @max-lg:grid-cols-[1.25rem_var(--title-and-word)_1rem_3rem_1rem] @max-sm:grid-cols-[1.25rem_var(--title-and-word)_1rem_1rem] @max-sm:gap-x-2",
 };
 /** How the title and the word after it share the row: a word stands whole. */
 const WORD_WHOLE = "[--title-and-word:minmax(0,1fr)_auto]";
@@ -653,7 +653,7 @@ function PieceLine({
         // Under the title, its own element: the title's two lines never cut it.
         <div
           className={cn(
-            "grid min-w-0 items-center gap-x-4 gap-y-2 ps-8 pb-2 @md:grid-cols-[minmax(0,1fr)_auto]",
+            "grid min-w-0 items-center gap-x-4 gap-y-2 ps-8 pb-2 @max-sm:ps-7 @md:grid-cols-[minmax(0,1fr)_auto]",
             by === "crew" && "@lg:ps-29",
           )}
           data-crew-piece-why=""

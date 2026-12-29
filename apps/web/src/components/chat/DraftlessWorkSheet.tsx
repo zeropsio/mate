@@ -25,6 +25,7 @@ import { ProcessLine } from "../zerops/process/ProcessLine";
 import { QuotedRequest } from "../zerops/process/QuotedRequest";
 import { CopyFilesFold } from "../zerops/review/CopyFilesFold";
 import { WorkCardSheet } from "../zerops/review/WorkSheet";
+import { WorkSheetNow } from "../zerops/review/workSheetDock";
 import { ReviewSection, useReviewFold } from "../zerops/review/ZeropsReviewSurface";
 import { TaskBrief } from "../zerops/TaskBrief";
 import { useDraftlessPanel, useDraftOfPanel, type DraftlessPanelRead } from "./draftlessPanel";
@@ -56,14 +57,16 @@ export function DraftlessWorkSheet({
               worker={undefined}
               waits={false}
             />
-            <div className="grid min-w-0 justify-items-start gap-3 pt-4">
-              <Text render={<p />} variant="description">
-                {WORK_CARD_WORDS.leftStopped(mate.name)}
-              </Text>
-              <Button onClick={read.onOpenDraft} size="md" variant="secondary">
-                {PROCESS_STEP_WORDS.openDraft}
-              </Button>
-            </div>
+            <WorkSheetNow>
+              <div className="grid min-w-0 justify-items-start gap-3">
+                <Text render={<p />} variant="description">
+                  {WORK_CARD_WORDS.leftStopped(mate.name)}
+                </Text>
+                <Button onClick={read.onOpenDraft} size="md" variant="secondary">
+                  {PROCESS_STEP_WORDS.openDraft}
+                </Button>
+              </div>
+            </WorkSheetNow>
           </>
         ) : (
           <ChangeCardExpanded

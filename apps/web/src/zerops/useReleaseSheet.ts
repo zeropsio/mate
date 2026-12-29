@@ -193,6 +193,14 @@ type ReleasePlanValues = {
 
 type ReleaseVaultGap = ReleaseSheetServicePlan["vault"]["gaps"][number];
 
+/** An offer as the reader sent it: its list, what it says beside it, and HQ's plan of it. */
+interface SentOffer {
+  readonly plan: ReleaseSheetServicePlan | undefined;
+  readonly rows: ReadonlyArray<ReleaseSheetChangeRow> | undefined;
+  readonly outside: OutsideCommits | undefined;
+  readonly halves: string | null | undefined;
+}
+
 /** Rows for HQ's current offer, before the release has a recorded history: one per change. */
 export function releaseOfferRows(
   work: Pick<ReturnType<typeof useAppWork>, "answer" | "rows">,
@@ -236,9 +244,9 @@ export function useOfferReviewRows(groupId: string): ReadonlyArray<ReviewRelease
 }
 
 /**
- * What a release's sheet lists. A release HQ recorded lists HQ's record of it, its changes by the
- * titles it recorded, and nothing joined from current Work: the release it shows is not the offer.
- * Before HQ records it, the rows held from the press, else HQ's current offer (`releaseOfferRows`).
+ * What a release's sheet lists. One the reader sent keeps the rows it was sent with. Any other HQ
+ * recorded lists HQ's record of it, its changes by the titles it recorded, and nothing joined from
+ * current Work: the release it shows is not the offer. Else HQ's current offer (`releaseOfferRows`).
  */
 export function releaseSheetRows(input: {
   readonly tag: string;
@@ -249,8 +257,9 @@ export function releaseSheetRows(input: {
   readonly offer: ReadonlyArray<ReleaseSheetChangeRow> | undefined;
 }): ReadonlyArray<ReleaseSheetChangeRow> | undefined {
   const recorded = input.releases.find((entry) => entry.tag === input.tag);
-  if (recorded === undefined) return input.submitted ?? input.offer;
-  if (recorded.history === undefined) return input.submitted;
+  if (input.submitted !== undefined) return input.submitted;
+  if (recorded === undefined) return input.offer;
+  if (recorded.history === undefined) return undefined;
   return releaseChangeRows({
     moved: carriedMoved({
       changes: recorded.history.changes,
@@ -534,6 +543,8 @@ export type ReleaseSheetDataProps = {
   readonly onOpenChange: (row: ReviewReleaseRow) => void;
   /** A release HQ made, which its sheet is opened on (Live's door); none for the next one. */
   readonly tag?: string | undefined;
+  /** The release the reader sent from here, from the press on; none once HQ refused it. */
+  readonly onMade?: ((tag: string | undefined) => void) | undefined;
 };
 
 export type RollbackSheetDataProps = ReleaseSheetDataProps & {
@@ -605,6 +616,7 @@ export function useReleaseSheetData({
   onClose,
   onOpenChange,
   tag: opened,
+  onMade,
 }: ReleaseSheetDataProps) {
   const verbs = useFlowVerbs();
   const work = useAppWork(flow.groupId);
@@ -614,7 +626,8 @@ export function useReleaseSheetData({
   const candidate = releaseAnswer?.candidate ?? undefined;
   const suggestion = releaseAnswer?.tag ?? flow.release.suggestion;
   const currentRows = useMemo(() => releaseOfferRows(work), [work]);
-  const [submittedRows, setSubmittedRows] = useState<ReadonlyArray<ReleaseSheetChangeRow>>();
+  // What the reader sent, as the sheet showed it: HQ's reads are of the next offer from then on.
+  const [sent, setSent] = useState<SentOffer>();
 
   const mateNames = useMateNames();
   const mates = useZeropsReviewMates(flow.groupId);
@@ -727,7 +740,7 @@ export function useReleaseSheetData({
     releases: flow.releases,
     known: detail.changes,
     repositories: flow.release.repositories,
-    submitted: submittedRows,
+    submitted: sent?.rows,
     offer: currentRows,
   });
   const contentsKnown = sheetRows !== undefined;
@@ -751,7 +764,7 @@ export function useReleaseSheetData({
           }),
         };
   }, [detail.releaseOutside, flow.release.repositories]);
-  const outside = useOutsideCommits({
+  const nextOutside = useOutsideCommits({
     flow,
     recorded: outsideRecorded,
     count:
@@ -817,8 +830,7 @@ export function useReleaseSheetData({
     reviewing && plan.required
       ? releasePlanFailure(plan.view, planWaiting && planWait === "expired")
       : undefined;
-  const [heldPlan, setHeldPlan] = useState<ReleaseSheetServicePlan>();
-  const shownPlan = reviewing ? reviewedPlan : heldPlan;
+  const shownPlan = reviewing ? reviewedPlan : sent?.plan;
   const reviewedRequest = releaseRequestOf(
     flow.release,
     chosen.tag,
@@ -1022,10 +1034,10 @@ export function useReleaseSheetData({
     const { tag } = chosen;
     if (tag === undefined) return;
     // Capture the offer in the press. HQ's stream may change it before React draws "running".
-    setHeldPlan(reviewedPlan);
-    setSubmittedRows(currentRows);
+    setSent({ plan: reviewedPlan, rows: currentRows, outside: nextOutside, halves });
     setHeld({ ...facts, tag });
     setMade(tag);
+    onMade?.(tag);
     setPressedAt(new Date().toISOString());
     setPress({ kind: "running" });
     const answer = await verbs.release(flow, tag, reviewedPlan, candidate, plan.request);
@@ -1035,7 +1047,7 @@ export function useReleaseSheetData({
         press: { kind: "done", deploys: answer.deploys, rollout: answer.rollout },
       });
     } else {
-      setSubmittedRows(undefined);
+      setSent(undefined);
       setPress({
         kind: "refused",
         reason: answer.reason,
@@ -1044,7 +1056,9 @@ export function useReleaseSheetData({
       });
     }
     // The tag it made is the one the review follows from here.
-    setMade(answer.ok ? (answer.tag ?? tag) : undefined);
+    const taken = answer.ok ? (answer.tag ?? tag) : undefined;
+    setMade(taken);
+    onMade?.(taken);
   };
 
   const wayOut = useReleaseWayOut(flow, follows.tag);
@@ -1156,9 +1170,9 @@ export function useReleaseSheetData({
       setPress({ kind: "idle" });
       setPressedAt(undefined);
       setMade(undefined);
+      onMade?.(undefined);
       setHeld(undefined);
-      setHeldPlan(undefined);
-      setSubmittedRows(undefined);
+      setSent(undefined);
       setTypedVersion(undefined);
       setReopened(null);
       renewKey.reset();
@@ -1179,7 +1193,7 @@ export function useReleaseSheetData({
     comparisonFailure: flow.release.comparisonFailure,
     fixer: fixer?.name,
     gate: releaseGate,
-    halves: halves ?? undefined,
+    halves: (outcome.kind === "offered" ? halves : sent?.halves) ?? undefined,
     production: {
       ...productionBefore({
         replaces: facts.replaces,
@@ -1211,7 +1225,8 @@ export function useReleaseSheetData({
     /** Why a held release did not go, once pressed. */
     releaseSaid: askedWhy && releasePress.kind === "held" ? releasePress.why : undefined,
     outcome,
-    outside,
+    // The next offer's are no fact of a release already sent, or of an earlier one.
+    outside: outcome.kind === "offered" ? nextOutside : sent?.outside,
     press,
     productionMoved,
     replaces: facts.replaces,
@@ -1229,7 +1244,7 @@ export function useReleaseSheetData({
     effects: pressedEffects({
       tag: facts.tag,
       recorded: flow.releases.find((entry) => entry.tag === facts.tag)?.effects,
-      pressed: made === undefined ? undefined : { tag: made, plan: heldPlan },
+      pressed: made === undefined ? undefined : { tag: made, plan: sent?.plan },
     }),
     version: {
       value: versionValue,

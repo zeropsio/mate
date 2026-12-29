@@ -34,6 +34,7 @@ const popoverPopupWidthClassName = {
   sm: "w-64",
   md: "w-80",
   lg: "w-96",
+  xl: "w-104",
   rows: "w-max min-w-50 max-w-[min(28rem,calc(100vw-2rem))]",
   anchor: "w-(--anchor-width)",
 } as const;

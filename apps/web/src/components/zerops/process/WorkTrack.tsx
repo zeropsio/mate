@@ -80,6 +80,7 @@ export function WorkTrack({
   failed,
   worker,
   toward,
+  releases = false,
   waits,
   waitsAfterRun = false,
   size = "card",
@@ -95,6 +96,8 @@ export function WorkTrack({
   readonly failed: boolean;
   readonly worker: StopWorker | undefined;
   readonly toward?: PathStop | undefined;
+  /** What moves it is its release, never main building it. */
+  readonly releases?: boolean | undefined;
   /** The work waits on the reader: the stop it stands at wears their mark, the one sign of it. */
   readonly waits: boolean;
   /** Their turn follows a line that runs out on the press first (a check): the mark waits for it. */
@@ -132,7 +135,11 @@ export function WorkTrack({
             size={size}
             stop={stop}
             // A release is Production's own work: its ring turns there, while main keeps its branch.
-            worker={stop === (here === 2 && worker === "faceless" ? 3 : here) ? worker : undefined}
+            worker={
+              stop === (here === 2 && releases && worker === "faceless" ? 3 : here)
+                ? worker
+                : undefined
+            }
             waits={stop === here && waits}
             waitsAfterRun={waitsAfterRun}
           />

@@ -26,6 +26,7 @@ import {
 } from "../zerops/process/ChangeCard";
 import { ProcessLine } from "../zerops/process/ProcessLine";
 import { WorkCardSheet } from "../zerops/review/WorkSheet";
+import { WorkSheetAsk, WorkSheetNow } from "../zerops/review/workSheetDock";
 import { ReviewSection, useReviewFold } from "../zerops/review/ZeropsReviewSurface";
 import { TaskBrief } from "../zerops/TaskBrief";
 import type { CrewTaskChange } from "./CrewChangeCard";
@@ -80,46 +81,43 @@ export function CrewChangeSheet({
   const leads = crew.leads || change === undefined;
   const run = crew.progress;
   const saysFirst = change === undefined && crew.lineUp === null && crewSaysFirst(crew);
-  // Who does it, as the card draws it: the crew's one line, the reader's part, its pieces.
-  const who: ReactNode = (
-    <div className="pt-4">
-      {crew.lineUp === null ? (
-        <div className="grid min-w-0 gap-2">
-          {/* Over its line: beside seven faces a longer name has no room here. */}
-          <Text render={<h4 />} truncate variant="heading">
-            {crew.name}
-          </Text>
-          <CrewLineBlock
-            actions={actions}
-            crew={crew}
-            named={false}
-            whole
-            onFold={() => setPiecesOpen(!piecesOpen)}
-            open={piecesOpen}
-            says={saysFirst ? <CrewSays actions={actions} crew={crew} listed={piecesOpen} /> : null}
-            yours={
-              leads && crew.waits ? (
-                <CrewTurn actions={actions} crew={crew} listed={piecesOpen} />
-              ) : null
-            }
-          />
-        </div>
-      ) : (
-        <CrewProposed crew={crew} />
-      )}
-    </div>
-  );
-  const turn = crew.lineUp !== null && crew.waits;
+  // Who does it, as the card draws it: the crew's one line and its pieces.
+  const who: ReactNode =
+    crew.lineUp === null ? (
+      <div className="grid min-w-0 gap-2">
+        {/* Over its line: beside seven faces a longer name has no room here. */}
+        <Text render={<h4 />} truncate variant="heading">
+          {crew.name}
+        </Text>
+        <CrewLineBlock
+          actions={actions}
+          crew={crew}
+          named={false}
+          whole
+          onFold={() => setPiecesOpen(!piecesOpen)}
+          open={piecesOpen}
+          says={saysFirst ? <CrewSays actions={actions} crew={crew} listed={piecesOpen} /> : null}
+          yours={null}
+        />
+      </div>
+    ) : (
+      <CrewProposed crew={crew} />
+    );
+  // What it asks the reader stands over all of that.
+  const asks =
+    leads && crew.waits ? (
+      <WorkSheetAsk>
+        <CrewTurn actions={actions} crew={crew} listed={crew.lineUp === null && piecesOpen} />
+      </WorkSheetAsk>
+    ) : null;
   // What the card says and offers beside that; with nothing of either, no room is held for it.
   const says =
     run !== null ||
-    turn ||
     (!saysFirst &&
       (crewHasWords(crew) || (!crew.waits && (crew.reply !== null || crew.presses.length > 0))));
   const now =
     !leads || !says ? null : (
-      <div className="grid min-w-0 gap-3 pt-4">
-        {turn ? <CrewTurn actions={actions} crew={crew} /> : null}
+      <div className="grid min-w-0 gap-3">
         {saysFirst ? null : <CrewWords crew={crew} />}
         {run === null ? null : (
           <Progress
@@ -152,13 +150,21 @@ export function CrewChangeSheet({
               worker={crew.pulse || crew.progress !== null ? "faceless" : undefined}
               waits={crew.waits}
             />
-            {who}
-            {now}
+            {asks}
+            <WorkSheetNow>
+              {who}
+              {now}
+            </WorkSheetNow>
           </>
         ) : (
           <ChangeCardExpanded
             facts={change.facts}
-            note={who}
+            note={
+              <>
+                {asks}
+                <WorkSheetNow>{who}</WorkSheetNow>
+              </>
+            }
             leads={crew.leads}
             number={change.number}
             onPress={change.onPress}

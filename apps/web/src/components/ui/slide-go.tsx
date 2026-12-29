@@ -15,63 +15,84 @@ import { useForwardOnly } from "./useForwardOnly";
 /** The dots between the words and the globe: brighter toward it, a swell running along them. */
 const DOTS = Array.from({ length: 7 }, (_, index) => index);
 
-/** What it started, said on the track it was slid on. */
+/** What it started, said in the room it was slid in. */
 export interface SlideGoRun {
   /** What it does now: "Building". */
   readonly words: string;
-  /** At the track's end: its step of its steps, how long it has run. */
+  /** At its end: how long it has run. */
   readonly beside?: string | undefined;
-  /** How far it is, 0 to 1: the line along the track's foot; none while nothing counts it. */
+  /** How far it is, 0 to 1: the thin line under its words; none while nothing says. */
   readonly at?: number | undefined;
+  /** The steps the line counts: it is cut into as many. */
+  readonly parts?: number | undefined;
   /** A press after its words, where it waits longer than it should. */
   readonly action?: ReactNode;
-  /** Its steps, shown or folded by a press on the track. */
+  /** Its steps, shown or folded by a press on it. */
   readonly steps?: { readonly open: boolean; readonly onOpen: (open: boolean) => void } | undefined;
 }
 
-/** The track while what it started runs: as tall and where the slide was, until it ends. */
-function SlideRun({ run: { words, beside, at, action, steps } }: { readonly run: SlideGoRun }) {
+/**
+ * What it started, as tall and where the slide was until it ends: its words over a thin line, on no
+ * ground, so it is read and never slid again. `slid`: the dark track it was slid on, its handle at
+ * the globe, fades from under it.
+ */
+function SlideRun({
+  run: { words, beside, at, parts, action, steps },
+  slid,
+}: {
+  readonly run: SlideGoRun;
+  readonly slid: boolean;
+}) {
   const far = useForwardOnly(at ?? 0, "slide-go");
   const says = (
     <>
-      <Spinner aria-hidden="true" size="sm" tone="current" />
-      <span className="flex min-w-0 flex-1 text-start" role="status">
+      {!slid ? null : (
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 rounded-card bg-slide opacity-0 transition-opacity duration-260 ease-out-strong motion-reduce:hidden starting:opacity-100"
+        >
+          <span className="absolute inset-y-1.5 end-1.5 w-16 rounded-control bg-slide-handle" />
+        </span>
+      )}
+      <Spinner aria-hidden="true" size="sm" tone="muted" />
+      <span className="flex min-w-0 flex-1 text-start font-medium" role="status">
         <Swap className="flex min-w-0" value={words}>
           <span className="block truncate">{words}</span>
         </Swap>
       </span>
-      {beside === undefined ? null : (
-        <span className="shrink-0 text-line tabular-nums opacity-64">{beside}</span>
-      )}
       {action}
+      {beside === undefined ? null : (
+        <span className="shrink-0 text-line text-muted-foreground tabular-nums">{beside}</span>
+      )}
       {steps === undefined ? null : (
         <ChevronDownIcon
           aria-hidden="true"
           className={cn(
-            "-me-1 size-4 shrink-0 opacity-64 transition-transform duration-200 ease-out-strong motion-reduce:transition-none",
+            "size-4 shrink-0 text-muted-foreground transition-transform duration-200 ease-out-strong motion-reduce:transition-none",
             !steps.open && "rotate-180",
           )}
         />
       )}
       {at === undefined ? null : (
-        <span className="absolute inset-x-0 bottom-0">
-          <Meter label={words} tone="primary" value={far} />
+        <span className="absolute inset-x-0 bottom-2.5">
+          <Meter label={words} parts={parts} size="xs" tone="primary" value={far} />
         </span>
       )}
     </>
   );
-  const track =
-    "relative flex h-13 w-full min-w-0 items-center gap-2.5 overflow-hidden rounded-card bg-slide px-4 text-body text-slide-foreground";
+  const room =
+    // The words and their line stand in the middle of it together.
+    "relative flex h-13 w-full min-w-0 items-center gap-2 pb-2.5 text-body text-foreground phone:text-prose";
   return steps === undefined ? (
-    <div className={track} data-slot="slide-go">
+    <div className={room} data-slot="slide-go">
       {says}
     </div>
   ) : (
     <button
       aria-expanded={steps.open}
       className={cn(
-        track,
-        "cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-popover",
+        room,
+        "cursor-pointer rounded-control outline-none focus-visible:ring-2 focus-visible:ring-ring",
       )}
       data-slot="slide-go"
       onClick={() => steps.onOpen(!steps.open)}
@@ -93,7 +114,7 @@ function SlideRun({ run: { words, beside, at, action, steps } }: { readonly run:
  * reason the caller's to say: with `onHeld` the handle still takes a press, a drag or a key, and
  * calls it, so a held slide is never a dead one. `reading` turns a spinner in the globe's seat
  * while what it acts on is still read, never a line under it. Once the act is on its way `run`
- * takes the track, in its place and as tall: nothing under or over it moves until it ends.
+ * takes its room, as tall: nothing under or over it moves until it ends.
  */
 export function SlideGo({
   label,
@@ -108,7 +129,7 @@ export function SlideGo({
   readonly label: string;
   /** The words on the track. */
   readonly words: string;
-  /** Set while the act is on its way: the track says it and holds no handle. */
+  /** Set while the act is on its way: it is said in the slide's room, with no track or handle. */
   readonly run?: SlideGoRun | undefined;
   readonly held?: boolean;
   /** What is still read before it can go, for a screen reader: a spinner turns in the globe's seat. */
@@ -118,16 +139,21 @@ export function SlideGo({
   readonly onHeld?: (() => void) | undefined;
 }) {
   const [position, setPosition] = useState(0);
+  const [slid, setSlid] = useState(false);
+  // Its first place is no move: only a handle let go of glides back.
+  const [moved, setMoved] = useState(false);
   const go = () => {
     setPosition(0);
+    setSlid(true);
     onGo();
   };
   const move = (event: Parameters<typeof slideConfirmNext>[1]) => {
+    setMoved(true);
     const next = slideConfirmNext({ position, confirmed: false }, event, held);
     if (next.confirmed) go();
     else setPosition(next.position);
   };
-  if (run !== undefined) return <SlideRun run={run} />;
+  if (run !== undefined) return <SlideRun run={run} slid={slid} />;
   const onKeyDownCapture = (event: KeyboardEvent<HTMLDivElement>) => {
     const acts = event.key === "Enter" || event.key === " ";
     if (!acts && !SLIDE_CONFIRM_KEYS.has(event.key)) return;
@@ -139,7 +165,8 @@ export function SlideGo({
   return (
     <SliderPrimitive.Root
       aria-disabled={held || undefined}
-      className="group/slide-go data-held:opacity-48"
+      // Its edge stands on the root, so the handle's travel is measured on the track it runs in.
+      className="group/slide-go rounded-card bg-slide px-1.5 text-slide-foreground data-held:opacity-48"
       data-held={held || undefined}
       data-slot="slide-go"
       // Held with someone to say why, it stays pressable; its value stands at the start.
@@ -164,7 +191,7 @@ export function SlideGo({
       <SliderPrimitive.Control
         // Only the handle is dragged: the track takes no touch or pointer of its own, so a drag
         // begun on it (a phone's swipe past the globe) moves nothing and sends nothing.
-        className="pointer-events-none block h-13 w-full touch-none rounded-card bg-slide px-1.5 text-slide-foreground select-none"
+        className="pointer-events-none block h-13 w-full touch-none select-none"
       >
         <SliderPrimitive.Track className="relative h-full w-full">
           <span
@@ -199,7 +226,8 @@ export function SlideGo({
           <SliderPrimitive.Thumb
             aria-label={label}
             className={cn(
-              "pointer-events-auto flex h-10 w-16 cursor-grab items-center justify-center rounded-control bg-slide-handle text-slide shadow-sm outline-none transition-[inset-inline-start] duration-260 ease-out-strong group-data-held/slide-go:cursor-not-allowed group-data-dragging/slide-go:cursor-grabbing group-data-dragging/slide-go:transition-none has-focus-visible:ring-2 has-focus-visible:ring-ring has-focus-visible:ring-offset-2 has-focus-visible:ring-offset-popover motion-reduce:transition-none",
+              moved && "transition-[inset-inline-start] duration-260 ease-out-strong",
+              "pointer-events-auto flex h-10 w-16 cursor-grab items-center justify-center rounded-control bg-slide-handle text-slide shadow-sm outline-none group-data-held/slide-go:cursor-not-allowed group-data-dragging/slide-go:cursor-grabbing group-data-dragging/slide-go:transition-none! has-focus-visible:ring-2 has-focus-visible:ring-ring has-focus-visible:ring-offset-2 has-focus-visible:ring-offset-popover motion-reduce:transition-none!",
             )}
             data-slot="slide-go-handle"
             getAriaValueText={() => "Not yet"}

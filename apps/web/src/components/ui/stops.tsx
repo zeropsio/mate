@@ -482,8 +482,13 @@ function StopGlyph({
     <EndedGlyph className={cn(className, TONE_INK.muted)} {...said} />
   ) : turns ? (
     <span className="relative flex shrink-0">
-      <StopMark className={cn(className, ink)} dot="fill-current" ring={false} {...said} />
-      <WorkRing around="stop" on size={GLYPH_PX[size]} />
+      {stop === MAIN ? (
+        <BranchGlyph className={cn(className, ink)} {...said} />
+      ) : (
+        <StopMark className={cn(className, ink)} dot="fill-current" ring={false} {...said} />
+      )}
+      {/* Main keeps its branch, so the ring runs outside it; another stop's is its own ring. */}
+      <WorkRing around={stop === MAIN ? "branch" : "stop"} on size={GLYPH_PX[size]} />
     </span>
   ) : stop === MAIN ? (
     <BranchGlyph className={cn(className, ink)} {...said} />

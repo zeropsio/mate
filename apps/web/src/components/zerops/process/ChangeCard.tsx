@@ -6,8 +6,8 @@
  * What happens next (`ChangeSeat`): one press that says on itself what happens, the quiet ask beside
  * it, then the card's one line (`CardWords`); a narrow card says that line beside its path's marks.
  * Its height never moves from its first Draft until it is live: the seat always holds a press and the
- * tiles keep their row: its own copy until main runs it, then main's address, and after the tiles how
- * long that address lasts (`HowLong`). What a press does is its tooltip; hovering, focusing or, on a
+ * tiles keep their row: its own copy until main runs it, then main's address, each tile's tooltip
+ * saying how long its address lasts. What a press does is its tooltip; hovering, focusing or, on a
  * phone, long-pressing Accept or Merge fills the path's line to where the press takes it: a hover only
  * paints. No picture: one rarely stands for the work. Minimised, it is one row. What a press does is
  * the caller's.
@@ -32,7 +32,6 @@ import {
   CHANGE_CARD_WORDS,
   cardRun,
   changeCard,
-  footCard,
   LINE_HOLDS,
   type CardFacts,
   type CardPress,
@@ -116,7 +115,7 @@ import {
 } from "../../ask/CrewWorker";
 import { AskPeople, type AskPeopleWords } from "../AskPeople";
 import { MateFace, PersonAvatar } from "../primitives";
-import { useWorkSheetDock, WorkSheetDocked } from "../review/workSheetDock";
+import { useWorkSheetDock, WorkSheetDocked, WorkSheetNow } from "../review/workSheetDock";
 import { CardWords, ChangeSeat, type PressSaid, StopName } from "./ChangeSeat";
 import {
   CardPresses,
@@ -376,6 +375,8 @@ function usePhaseTips(
 ): ReadonlyArray<PhaseTip> | undefined {
   const app = facts?.app;
   const appProduction = facts?.appProduction;
+  const links = facts?.links;
+  const mainBuilds = links?.kind === "copy" && links.main === "building";
   return useMemo(
     () =>
       app === undefined
@@ -383,12 +384,12 @@ function usePhaseTips(
         : phaseTips(
             process,
             at ?? -1,
-            { number, app, appProduction },
+            { number, app, appProduction, mainBuilds },
             at === null || model.press === undefined || !("offers" in model.press)
               ? []
               : (model.press.offers ?? []),
           ),
-    [app, appProduction, at, model.press, number, process],
+    [app, appProduction, at, mainBuilds, model.press, number, process],
   );
 }
 
@@ -1132,38 +1133,25 @@ function ChangeTiles({
   return (
     <ChangeSiteTiles
       after={
-        <span className={cn("min-w-0 flex-1 items-center", onCard ? "hidden @2xl:flex" : "flex")}>
-          <HowLong links={links} />
+        <span
+          className={cn(
+            "min-w-0 flex-1 items-center justify-end",
+            onCard ? "hidden @2xl:flex" : "flex",
+          )}
+        >
           <OnCanvasPress />
         </span>
+      }
+      lasts={
+        links.place === "main"
+          ? undefined
+          : CHANGE_CARD_WORDS.lasts[links.main === undefined ? "open" : "merged"]
       }
       oneLine={onCard}
       parts={links.parts}
       place={links.place}
       said={links.kind !== "copy"}
     />
-  );
-}
-
-/**
- * How long the addresses last, quiet in the room the tiles leave in their row: the longest of its
- * words that fits, so it never takes a row of its own. Nothing where no tile opens anything.
- */
-function HowLong({ links }: { readonly links: DrawnLinks }) {
-  if (!links.parts.some(({ address }) => address !== undefined)) return null;
-  const { open, merged, main } = CHANGE_CARD_WORDS.lasts;
-  const [word, short, whole] =
-    links.place === "main" ? main : links.main === undefined ? open : merged;
-  return (
-    <Text className="@container -ms-2 min-w-0 flex-1 basis-0" render={<span />} variant="meta">
-      <span className="hidden ps-3 whitespace-nowrap @min-[4.75rem]:block @min-[10.5rem]:hidden">
-        {word}
-      </span>
-      <span className="hidden ps-3 whitespace-nowrap @min-[10.5rem]:block @min-[22rem]:hidden">
-        {short}
-      </span>
-      <span className="hidden ps-3 whitespace-nowrap @min-[22rem]:block">{whole}</span>
-    </Text>
   );
 }
 
@@ -1329,6 +1317,7 @@ function OpenCard({
           failed={crew?.failed === true}
           last={model.last}
           names={leads ? "card" : "beside"}
+          releases={model.toward === 3}
           tips={tips}
           // A move under way fills the line to where it goes; else the press hovered.
           toward={leads ? shown?.toward : (model.toward ?? shown?.toward)}
@@ -1715,23 +1704,31 @@ export function ChangeCardExpanded({
     );
   return (
     <>
-      <SheetTrack
-        at={model.stop}
-        failed={false}
-        last={model.last}
-        tips={tips}
-        toward={model.toward ?? (pressing ? undefined : hovered?.toward)}
-        // The sheet says that the step is the reader's once: the press at its foot
-        // (`WorkSheetDock`), never again on its path or at the path's end.
-        waits={false}
-        worker={workerOf(model, undefined, pressing)}
-      />
-      {links !== undefined ? (
-        <ChangeTiles links={links} />
-      ) : model.links === "reading" ? (
-        // While its tiles are read, their places: they fill them, nothing moves.
-        <TilePlaces />
-      ) : null}
+      <div className="min-w-0">
+        <SheetTrack
+          at={model.stop}
+          failed={false}
+          last={model.last}
+          releases={model.toward === 3}
+          tips={tips}
+          toward={model.toward ?? (pressing ? undefined : hovered?.toward)}
+          // The sheet says that the step is the reader's once: the press at its foot
+          // (`WorkSheetDock`), never again on its path or at the path's end.
+          waits={false}
+          worker={workerOf(model, undefined, pressing)}
+        />
+        {/* Gone live, it runs at no address of its own: their row closes in one ease, its gap with it. */}
+        <AnimatedHeight>
+          <div className="pt-4 empty:hidden">
+            {links !== undefined ? (
+              <ChangeTiles links={links} />
+            ) : model.links === "reading" ? (
+              // While its tiles are read, their places: they fill them, nothing moves.
+              <TilePlaces />
+            ) : null}
+          </div>
+        </AnimatedHeight>
+      </div>
       {note}
       {/* Before its steps, which add to the foot what their step says of its press. */}
       {dock === null || crewLeads || model.press === undefined ? null : (
@@ -1748,7 +1745,9 @@ export function ChangeCardExpanded({
           />
         </WorkSheetDocked>
       )}
-      <div className="min-w-0 pt-4">{steps(cardRun(model), presses)}</div>
+      {/* A check that runs says how far it is on the press it holds, at the foot: its step is a row
+          like any other, so nothing under the steps moves as it starts and ends. */}
+      <WorkSheetNow>{steps(dock === null ? cardRun(model) : undefined, presses)}</WorkSheetNow>
     </>
   );
 }
@@ -1756,9 +1755,8 @@ export function ChangeCardExpanded({
 /**
  * The card's one seat (`ChangeSeat`) at its sheet's foot, from the first request until the work is
  * live: what was just pressed runs on it and the next step's press takes its place, so the foot
- * never goes and comes back; it goes once, for a reader whose release it is not. A check that runs
- * is said by its step above: the press it holds stands dimmed meanwhile. Under it, why its presses
- * are held, and whom to ask for the merge.
+ * never goes and comes back; it goes once, for a reader whose release it is not. Under it, why its
+ * presses are held, and whom to ask for the merge.
  */
 function SheetSeat({
   model,
@@ -1779,7 +1777,6 @@ function SheetSeat({
   readonly standingOf: ((act: ProcessAct) => PressStanding) | undefined;
   readonly onHover: (press: CardPress | undefined) => void;
 }) {
-  const foot = useMemo(() => footCard(model), [model]);
   const why = heldWhy(presses, standingOf);
   const takeBack = presses.find(({ act }) => act === "take-back-ask");
   return (
@@ -1788,7 +1785,7 @@ function SheetSeat({
         ask={askPress(mate, model.stop, number)}
         docked
         mate={mate}
-        model={foot}
+        model={model}
         nowMs={undefined}
         onHover={onHover}
         onPress={list.press}

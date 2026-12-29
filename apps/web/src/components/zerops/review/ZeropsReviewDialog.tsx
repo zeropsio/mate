@@ -84,7 +84,7 @@ const SHEET = {
   "panel-detail": `pointer-events-auto ${SHEET_MOTION} ${WORK_SHEET_CARD} shadow-(--zerops-shadow-panel) top-[calc(var(--safe-area-top)+12px)] right-3 max-h-[calc(100dvh-24px-var(--safe-area-top))] w-140 max-w-[calc(100%-24px)] ${PHONE_TALL}`,
   // A release, wherever it is opened: the card the head's Release opens, at its width and under
   // the bar at the right edge, where that card stands.
-  card: `pointer-events-auto ${SHEET_MOTION} ${WORK_SHEET_CARD} top-[calc(var(--safe-area-top)+56px)] right-3 max-h-[calc(100dvh-68px-var(--safe-area-top))] w-96 max-w-[calc(100%-24px)] ${WORK_SHEET_PHONE}`,
+  card: `pointer-events-auto ${SHEET_MOTION} ${WORK_SHEET_CARD} top-[calc(var(--safe-area-top)+56px)] right-3 max-h-[calc(100dvh-68px-var(--safe-area-top))] w-104 max-w-[calc(100%-24px)] ${WORK_SHEET_PHONE}`,
 } as const;
 
 /** The one button, as the surface marks it: whether it is safe, and whether it can be pressed. */

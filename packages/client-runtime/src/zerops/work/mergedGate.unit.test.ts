@@ -9,6 +9,7 @@ import {
   mergedGateView,
   releaseCardLine,
   releaseCardLineFor,
+  sentStands,
   type MergedGateReader,
   type MergedGateRelease,
 } from "./mergedGate.ts";
@@ -610,4 +611,23 @@ it("WSA-STOPPEDLINE: A release that stopped says on its own card that it didn't 
 it("WSA-WORKFIRST: While the Work answer is still coming, the gate says nothing, though HQ's offer already counts nine merged changes the reader may not release; breaks: a project whose nine changes all run in Production opens on '9 changes wait' and takes it back", () => {
   const offer = { ...open, offered: false, refused: true, mayRelease: false, count: 9 };
   expect(mergedGateOf(offer, "reading")).toEqual({ g: "unread" });
+});
+
+// witness: packages/client-runtime/src/zerops/work/mergedGate.ts |  && gate.next !== sent.offered); → );
+it("WSA-SENTSTANDS: A release sent from a card stays that card's own while HQ takes it, while it runs and once it is live, also where the card is then opened on it by its tag, under the version HQ offered or one the reader typed over it, until HQ offers another or the card is opened on another; breaks: a release slid as v2.0.0 while HQ still offers v0.4.2 gets its slide back mid-press, and the list the reader watched goes and comes back", () => {
+  const offers = mergedGateOf(open, work());
+  const runs = mergedGateOf({ ...open, inFlight: "v0.4.2" }, work());
+  const next = mergedGateOf({ ...open, suggestion: "v0.4.3" }, work());
+  const sent = { tag: "v0.4.2", offered: "v0.4.2" };
+  const typed = { tag: "v2.0.0", offered: "v0.4.2" };
+  expect([
+    sentStands(offers, undefined, undefined),
+    sentStands(offers, sent, undefined),
+    sentStands(offers, typed, undefined),
+    sentStands(runs, sent, undefined),
+    sentStands(runs, sent, "v0.4.2"),
+    sentStands(next, sent, undefined),
+    sentStands(next, typed, undefined),
+    sentStands(runs, sent, "v0.4.0"),
+  ]).toEqual([false, true, true, true, true, false, false, false]);
 });

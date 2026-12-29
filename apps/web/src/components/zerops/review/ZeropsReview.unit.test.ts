@@ -829,8 +829,8 @@ it("RV43: A wide change sheet opens the first two files that change lines of the
   ]);
 });
 
-// witness: apps/web/src/zerops/useReleaseSheet.ts |   if (recorded === undefined) return input.submitted ?? input.offer; →   return input.submitted ?? input.offer;
-it("RV-RECORDED: A release HQ recorded lists the changes HQ recorded for it, never what Work offers now, while a release HQ has not recorded lists the offer; breaks: Release v0.1.0's sheet says What went out #8, #6 for a release that took #3, #4, #5, #7", () => {
+// witness: apps/web/src/zerops/useReleaseSheet.ts |   if (recorded === undefined) return input.offer; →   return input.offer;
+it("RV-RECORDED: A release HQ recorded lists the changes HQ recorded for it, never what Work offers now, one the reader sent keeps the list it was sent with, and a release HQ has not recorded lists the offer; breaks: Release v0.1.0's sheet says What went out #8, #6 for a release that took #3, #4, #5, #7", () => {
   const offer = [
     {
       key: "c:8",
@@ -865,12 +865,13 @@ it("RV-RECORDED: A release HQ recorded lists the changes HQ recorded for it, nev
       submitted,
       offer,
     })?.map(({ change }) => change?.number);
-  expect([listed("v0.1.0"), listed("v0.1.1"), listed("v0.0.9"), listed("v0.0.9", offer)]).toEqual([
-    [3, 4, 5, 7],
-    [8, 6],
-    undefined,
-    [8, 6],
-  ]);
+  expect([
+    listed("v0.1.0"),
+    listed("v0.1.1"),
+    listed("v0.0.9"),
+    listed("v0.0.9", offer),
+    listed("v0.1.0", offer),
+  ]).toEqual([[3, 4, 5, 7], [8, 6], undefined, [8, 6], [8, 6]]);
 });
 
 // witness: apps/web/src/zerops/useReleaseSheet.ts | : (input.titles?.get(entry) ?? change.title), → : (input.titles?.get(entry) ?? `#${String(change.number)}`),

@@ -9,10 +9,13 @@ function MeterSpecimens() {
   return (
     <Specimens>
       <SpecimenBlock
-        note="Thinner inside a row, thicker where the bar is the subject."
+        note="A line under words that say it, thinner inside a row, thicker where the bar is the subject."
         title="Sizes"
       >
         <SpecimenGrid size="md">
+          <Specimen label='size="xs"' note="Under a running release's words">
+            <Meter className="max-w-52" size="xs" value={0.42} />
+          </Specimen>
           <Specimen label='size="sm"' note="A service's RAM in its row">
             <Meter className="max-w-52" tone="info" value={0.42} />
           </Specimen>
@@ -52,6 +55,16 @@ function MeterSpecimens() {
               size="lg"
               value={0.3}
             />
+          </Specimen>
+        </SpecimenGrid>
+      </SpecimenBlock>
+      <SpecimenBlock
+        note="Counted steps are the line's own parts. With no known length there is no line: never a guessed share."
+        title="An operation"
+      >
+        <SpecimenGrid size="md">
+          <Specimen label="parts={3} value={0.5}" note="The second of three steps">
+            <Meter className="max-w-52" parts={3} size="xs" value={0.5} />
           </Specimen>
         </SpecimenGrid>
       </SpecimenBlock>

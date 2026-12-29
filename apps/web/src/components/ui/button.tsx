@@ -16,7 +16,7 @@ import { SpinnerOver } from "./spinner";
  * beside it, `soft` beside a louder one, `ghost` is a quiet tool, `destructive` only deletes, stops or acts on Production,
  * `link` reads as a word, `sidebar` is a ghost on the menu's own ground, `send` the composer's
  * message-action ink, `scrim` a ghost on a picture's dark stage, `warning` a count that opens what
- * waits, `news` the app's own news on the menu, `track` a lone press on a segmented choice's ground,
+ * waits, `news` the app's own news on the menu, `run` what a press started, in its seat, `track` a lone press on a segmented choice's ground,
  * `bare` a press whose content is its look.
  * Sizes: `md` by default, `sm` in dense rows, `xs` for a row's verb within its line (a change's
  * Review, everywhere it stands; 24 px), `2xs` a count on a tile's corner, `lg` only for a page's one hero
@@ -169,6 +169,12 @@ const controlVariants = cva(
           "border-transparent bg-status-attention/10 font-medium text-status-attention-text tabular-nums [:hover,[data-pressed],[data-popup-open]]:bg-status-attention/20",
         /** The app's own news on the menu (a new version of it), in its capsule's teal. With `shape="round"`. */
         news: "[--control-icon-color:currentColor] border-transparent bg-capsule font-medium text-sidebar-foreground [:hover,[data-pressed]]:bg-capsule-hover",
+        /**
+         * What a press started, in its own seat (`seat`): no ground and no edge, its words on the
+         * column the press stood on, so it reads as what happens now, never as a press. One that
+         * opens what runs says so by its sign, which darkens under the pointer.
+         */
+        run: "[--control-icon-color:currentColor] overflow-visible border-x-0 border-transparent px-0 text-foreground pointer-coarse:px-0 [&:where(:not(:disabled)):is(:hover,[data-pressed])_[data-run-sign]]:text-foreground",
         /** Drawn by `bareButtonClassName` instead: none of the control's look applies. */
         bare: "",
       },

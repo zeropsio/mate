@@ -427,12 +427,6 @@ function ReleaseTray({
           open ? "pb-0" : "pb-5",
         )}
       >
-        {/* A release that runs or failed wears its mark; any other says how it stands in words. */}
-        {!marked ? null : (
-          <span aria-hidden="true" className="flex h-5.5 shrink-0 items-center self-start">
-            {RELEASE_MARK[look]}
-          </span>
-        )}
         <div className="grid min-w-0 flex-1 gap-0.5">
           <div className="flex min-w-0 items-center gap-2">
             <Text className="font-medium" id={titleId} render={<h2 />} variant="headline">
@@ -440,6 +434,19 @@ function ReleaseTray({
             </Text>
             {release.production === undefined ? null : (
               <Badge tone="success">{MATE_BAR_WORDS.live}</Badge>
+            )}
+            {/* Folded, a release that runs or failed wears its mark after its words, which keep
+                their place; open, the card under it says it. */}
+            {!marked ? null : (
+              <span
+                aria-hidden="true"
+                className={cn(
+                  "flex shrink-0 items-center transition-opacity duration-200 motion-reduce:transition-none",
+                  open && look !== "failed" && "opacity-0",
+                )}
+              >
+                {RELEASE_MARK[look]}
+              </span>
             )}
           </div>
           {detail === undefined ? null : (

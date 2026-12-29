@@ -702,6 +702,26 @@ export function releaseCardLineFor(
   return own === shown ? releaseCardLine(gate, reads) : null;
 }
 
+/** A release sent from a card: its tag, and the version HQ offered as it was sent (one typed is its own). */
+export interface SentFromCard {
+  readonly tag: string;
+  readonly offered: string | null | undefined;
+}
+
+/**
+ * Whether the release sent from a card is still the card's own: from the press until HQ offers
+ * another or the card is opened on another (`shown`), whatever the gate says between them. The offer
+ * it was sent from is no other, whatever version was typed over it.
+ */
+export const sentStands = (
+  gate: MergedGateState,
+  sent: SentFromCard | undefined,
+  shown: string | undefined,
+): boolean =>
+  sent !== undefined &&
+  (shown === undefined || shown === sent.tag) &&
+  !(gate.g === "ready" && gate.next !== sent.tag && gate.next !== sent.offered);
+
 /** The line says permission only where it is missing: a reader who may release has the press. */
 const CANNOT = "You can't release";
 /** Nobody named may release now: the people who always may merge here can still be asked. */

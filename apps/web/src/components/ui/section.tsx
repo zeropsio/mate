@@ -2,7 +2,7 @@
 
 import { mergeProps } from "@base-ui/react/merge-props";
 import { useRender } from "@base-ui/react/use-render";
-import { ChevronRightIcon } from "lucide-react";
+import { ChevronDownIcon, ChevronRightIcon } from "lucide-react";
 import type { ReactElement, ReactNode } from "react";
 
 import { cn } from "~/lib/utils";
@@ -44,9 +44,10 @@ interface SectionHeaderProps extends Omit<
   readonly size?: "page" | "panel" | "group" | undefined;
   /**
    * The heading opens and shuts the `Collapsible` it stands in: its words and count are the
-   * press, led by a chevron that turns as it opens; the action stays its own press.
+   * press, led by a chevron that turns as it opens; the action stays its own press. `row`: one of a
+   * card's rows, each a fold: as tall as a row and as wide as the card, its chevron at its end.
    */
-  readonly folds?: boolean | undefined;
+  readonly folds?: boolean | "row" | undefined;
 }
 
 /**
@@ -71,6 +72,7 @@ function SectionHeader({
 }: SectionHeaderProps) {
   const Heading = level === 2 ? "h2" : "h3";
   const group = size === "group";
+  const row = folds === "row";
   // A group's label stands as the panel's does; its ink, its count and its action stand otherwise.
   const panel = size === "panel" || group;
   const lined = line !== undefined && line !== null;
@@ -140,13 +142,28 @@ function SectionHeader({
       )}
       id={id}
     >
-      <CollapsibleTrigger className="group/fold flex h-8 w-full min-w-0 items-center gap-1.5 rounded-mark px-2 text-start outline-none transition-colors duration-150 hover:bg-item-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring pointer-coarse:relative pointer-coarse:after:absolute pointer-coarse:after:-inset-y-1.5 pointer-coarse:after:inset-x-0">
-        <ChevronRightIcon
-          aria-hidden="true"
-          className="size-4 shrink-0 text-muted-foreground transition-transform duration-200 ease-out-strong group-aria-expanded/fold:rotate-90 motion-reduce:transition-none"
-        />
+      <CollapsibleTrigger
+        className={cn(
+          "group/fold flex w-full min-w-0 items-center gap-1.5 rounded-mark px-2 text-start outline-none transition-colors duration-150 hover:bg-item-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+          row
+            ? "my-1.5 h-8 pointer-coarse:my-0.5 pointer-coarse:h-11"
+            : "h-8 pointer-coarse:relative pointer-coarse:after:absolute pointer-coarse:after:-inset-y-1.5 pointer-coarse:after:inset-x-0",
+        )}
+      >
+        {row ? null : (
+          <ChevronRightIcon
+            aria-hidden="true"
+            className="size-4 shrink-0 text-muted-foreground transition-transform duration-200 ease-out-strong group-aria-expanded/fold:rotate-90 motion-reduce:transition-none"
+          />
+        )}
         {leading}
-        <span className={cn("min-w-0 truncate", wrapTitle)}>{said}</span>
+        <span className={cn("min-w-0 truncate", row && "flex-1", wrapTitle)}>{said}</span>
+        {!row ? null : (
+          <ChevronDownIcon
+            aria-hidden="true"
+            className="size-4 shrink-0 text-muted-foreground transition-transform duration-200 ease-out-strong group-aria-expanded/fold:rotate-180 motion-reduce:transition-none"
+          />
+        )}
       </CollapsibleTrigger>
     </Heading>
   ) : (

@@ -56,6 +56,9 @@
      the ground alone sets it apart. */
   --zerops-well: var(--color-secondary);
   --zerops-well-edge: color-mix(in oklab, var(--color-border) 70%, transparent);
+  /* The ground of what a sheet holds, set back between its head and its foot, which stand on the
+     sheet's own: a step darker in both appearances, so the cards on it are the sheet's ground again. */
+  --zerops-recess: oklch(0.962 0.004 255);
   /* A hairline that parts things inside one surface: a list's items, a card's sections, a
      toolbar's groups. Quieter than the surface's own edge, in both appearances. */
   --zerops-rule: color-mix(in oklab, var(--color-border) 60%, transparent);
@@ -91,6 +94,10 @@
   /* A Mate's work panel, tall and at rest beside the page: the dialog's shadow, fainter. */
   --zerops-shadow-panel: 0 24px 64px -24px rgb(0 0 0 / 40%);
   --zerops-shadow-card: 0 1px 2px rgb(0 0 0 / 4%), 0 8px 24px -12px rgb(0 0 0 / 8%);
+  /* A phone's sheet over its page: the dim behind it, and the light along its top edge, which in
+     dark is all that sets one near-black surface off another. */
+  --zerops-sheet-dim: rgb(0 0 0 / 40%);
+  --zerops-sheet-edge: transparent;
   /* A dim behind a dialog that leaves the page readable under it. */
   --zerops-scrim: rgb(0 0 0 / 8%);
   /* A press's shade over a solid fill (the blue Release tag, the review door): darker ink, alike
@@ -207,6 +214,7 @@
     --zerops-field-invalid: color-mix(in oklab, var(--color-destructive) 24%, transparent);
     --zerops-ground-clip: border-box;
     --zerops-dense-field: color-mix(in oklab, var(--color-foreground) 7%, transparent);
+    --zerops-recess: var(--color-background);
     --zerops-well: color-mix(in oklab, var(--color-input) 32%, transparent);
     --zerops-well-edge: transparent;
     --zerops-field-hover: color-mix(in oklab, var(--color-input) 64%, transparent);
@@ -223,6 +231,8 @@
     --zerops-shadow-dialog: inset 0 1px rgb(255 255 255 / 4%), 0 24px 72px -20px rgb(0 0 0 / 90%);
     --zerops-shadow-panel: inset 0 1px rgb(255 255 255 / 4%), 0 24px 72px -20px rgb(0 0 0 / 60%);
     --zerops-shadow-card: 0 1px 2px rgb(0 0 0 / 20%), 0 8px 24px -12px rgb(0 0 0 / 40%);
+    --zerops-sheet-dim: rgb(0 0 0 / 64%);
+    --zerops-sheet-edge: rgb(255 255 255 / 12%);
     --zerops-scrim: rgb(0 0 0 / 30%);
     --zerops-seam-shade: rgb(0 0 0 / 18%);
     --zerops-attachment-lift: rgb(255 255 255 / 2%);

@@ -13,10 +13,10 @@ import { createContext, use, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
 import { Button, InlineButton } from "~/components/ui/button";
+import { Card } from "~/components/ui/card";
 import { InlineFold } from "~/components/ui/opens";
 import { Popover, PopoverPopup, PopoverTitle, PopoverTrigger } from "~/components/ui/popover";
 import { Dot } from "~/components/ui/dot";
-import { ScrollArea } from "~/components/ui/scroll-area";
 import { Separator } from "~/components/ui/separator";
 import { Skeleton } from "~/components/ui/skeleton";
 import { SlideGo, type SlideGoRun } from "~/components/ui/slide-go";
@@ -103,7 +103,7 @@ export const RELEASE_CARD_WORDS = {
   /** What a live release took; its version is the line under the title. */
   shipped: (changes: number, yours: number, onlyYours: boolean) =>
     share(changes, yours, onlyYours, "shipped"),
-  /** A release on its way or stopped: what it carries; its version is the line under the title. */
+  /** A release that stopped: what it carries; its version is the line under the title. */
   carried: (changes: number, yours: number, onlyYours: boolean) =>
     share(changes, yours, onlyYours, "in this release"),
   /** Under a roll back's title: the version it leaves. */
@@ -125,6 +125,30 @@ export const RELEASE_CARD_WORDS = {
   /** While what goes out is read. */
   reading: "Reading what goes out…",
 } as const;
+
+/**
+ * What a release holds, set back between its head and its foot (`bg-recess`): where it runs, what
+ * goes out and what else comes of it. It scrolls, so the foot's slide stays in reach.
+ */
+export function ReleaseCardBody({ children }: { readonly children: ReactNode }) {
+  return (
+    <div className="flex min-h-0 flex-col gap-4 overflow-y-auto overscroll-contain bg-recess px-5 py-4 max-sm:grow">
+      {children}
+    </div>
+  );
+}
+
+/** Its foot, on the head's ground: the slide and what it started, or whom to ask; nothing, no foot. */
+export function ReleaseCardFoot({ children }: { readonly children: ReactNode }) {
+  return (
+    <div
+      className="relative grid max-h-[70%] shrink-0 gap-3 overflow-y-auto border-t border-rule bg-card px-5 py-3.5 shadow-(--zerops-shadow-tab) empty:hidden"
+      data-release-foot=""
+    >
+      {children}
+    </div>
+  );
+}
 
 /** The card's frame: its title with a line under it, then its parts, the last one its foot. */
 export function ReleaseCardFrame({
@@ -155,6 +179,7 @@ export function ReleaseCardFrame({
       <div className="flex min-h-0 w-full min-w-0 flex-col max-sm:flex-auto" data-release-card="">
         {action == null || tray.actions === null ? null : createPortal(action, tray.actions)}
         {named ? <div className="shrink-0 px-5 pt-4">{line}</div> : null}
+        {children == null ? null : <Separator className="mt-4" />}
         {children}
         {foot === undefined ? null : (
           <>
@@ -248,22 +273,44 @@ export function ReleasersWhere({ onAccess }: { readonly onAccess: () => void }) 
   );
 }
 
-/** The card's way to every release production had, as tall as the slide it follows at the card's foot. */
-export function ReleaseCardAll({ onAll }: { readonly onAll: () => void }) {
+/**
+ * The card's way to every release production had, as tall as the slide it follows at the card's foot,
+ * with the way back to the one before it (`onRollBack`) where there is one.
+ */
+export function ReleaseCardAll({
+  onAll,
+  onRollBack,
+}: {
+  readonly onAll: (() => void) | undefined;
+  readonly onRollBack?: { readonly label: string; readonly press: () => void } | undefined;
+}) {
   return (
-    <div className="grid min-h-16.75 shrink-0 content-center p-1.5">
-      <Button onClick={onAll} variant="ghost">
-        {RELEASE_CARD_WORDS.all}
-        <ChevronRightIcon aria-hidden="true" />
-      </Button>
+    <div
+      className={cn(
+        "flex min-h-20 shrink-0 items-center gap-2 px-5",
+        onRollBack === undefined ? "justify-center" : "justify-between",
+      )}
+    >
+      {onRollBack === undefined ? null : (
+        <Button onClick={onRollBack.press} variant="secondary">
+          {onRollBack.label}
+        </Button>
+      )}
+      {onAll === undefined ? null : (
+        <Button
+          className={onRollBack === undefined ? undefined : "-me-3"}
+          onClick={onAll}
+          variant="ghost"
+        >
+          {RELEASE_CARD_WORDS.all}
+          <ChevronRightIcon aria-hidden="true" />
+        </Button>
+      )}
     </div>
   );
 }
 
-/**
- * What goes out, under its one line of how much: every change, never a sample, scrolling inside
- * the card past its room so the slide under it stays in reach. No fold: the card holds nothing else.
- */
+/** What goes out, a card's rows under their one line of how much: every change, never a sample. */
 export function ReleaseCardRows({
   words,
   filter,
@@ -278,30 +325,25 @@ export function ReleaseCardRows({
   readonly children: ReactNode;
 }) {
   return (
-    // Squeezed, its line stays whole and only the rows give way (`min-h-6`); with room to spare on
-    // a phone, what follows them stands at the card's foot.
-    <section className="flex min-h-6 min-w-0 flex-col gap-1.5 max-sm:grow">
+    <section className="flex min-w-0 shrink-0 flex-col gap-2">
       {words === undefined ? (
         reading ? (
-          <div className="flex min-h-7 shrink-0 items-center">
+          <div className="flex min-h-7 shrink-0 items-center pointer-coarse:min-h-10">
             <Skeleton aria-hidden="true" className="h-2.5 w-32" shape="pill" surface="card" />
           </div>
         ) : null
       ) : (
-        <div className="flex min-h-7 shrink-0 items-center justify-between gap-3">
+        // As tall with the filter as without it.
+        <div className="flex min-h-7 shrink-0 items-center justify-between gap-3 pointer-coarse:min-h-10">
           <Text className="min-w-0" render={<h4 />} variant="heading">
             {words}
           </Text>
           {filter}
         </div>
       )}
-      {/* The rows' hover reaches past the card's text edge (`-mx-2.5`): the scroll's box reaches
-          as far, so a row truncates inside it and never scrolls sideways. */}
-      <div className="-mx-2.5 flex min-h-0 flex-col">
-        <ScrollArea className="min-h-0" scrollFade>
-          <div className="px-2.5">{children}</div>
-        </ScrollArea>
-      </div>
+      <Card size="rows" variant="flat">
+        {children}
+      </Card>
     </section>
   );
 }
@@ -311,7 +353,7 @@ export function ReleaseCardRows({
  * title has the row's width and its number and maker stand under it (`RELEASE_TITLE`).
  */
 export const RELEASE_ROWS =
-  "-mx-2.5 m-0 grid list-none grid-cols-[auto_auto_minmax(0,1fr)_auto] gap-x-2.5 p-0 max-sm:grid-cols-[auto_minmax(0,1fr)_auto]";
+  "m-0 grid list-none grid-cols-[auto_auto_minmax(0,1fr)_auto] gap-x-2.5 p-0 max-sm:grid-cols-[auto_minmax(0,1fr)_auto]";
 export const RELEASE_ROW =
   "col-span-full grid min-h-10 grid-cols-subgrid items-center rounded-control px-2.5 transition-colors duration-150 ease-out-strong max-sm:gap-y-1 max-sm:py-2";
 /** The row's title: first on a phone, over the number and the maker. */
@@ -347,13 +389,17 @@ export function ReleaseCardReading() {
     <div
       aria-busy="true"
       aria-label={RELEASE_CARD_WORDS.reading}
-      className="flex flex-col gap-4 px-5 pt-4 pb-5"
+      className="flex min-h-0 flex-col max-sm:grow"
       role="status"
     >
-      <ReleaseCardRows reading words={undefined}>
-        <ReleaseRowsSkeleton count={2} />
-      </ReleaseCardRows>
-      <Skeleton aria-hidden="true" className="h-13" surface="card" />
+      <ReleaseCardBody>
+        <ReleaseCardRows reading words={undefined}>
+          <ReleaseRowsSkeleton count={2} />
+        </ReleaseCardRows>
+      </ReleaseCardBody>
+      <ReleaseCardFoot>
+        <Skeleton aria-hidden="true" className="h-13" surface="card" />
+      </ReleaseCardFoot>
     </div>
   );
 }

@@ -22,6 +22,7 @@ import { ProcessLine, StepPress } from "./process/ProcessLine";
 import { HqProblems } from "./review/HqProblems";
 import { OperationPressSaid, operationPressSays } from "./OperationPressSaid";
 import { WorkCardSheet } from "./review/WorkSheet";
+import { WorkSheetNow } from "./review/workSheetDock";
 import { ZeropsOperationEndDialog } from "./ZeropsOperationEnd";
 
 /** Its project over its title, which opens the project's page. */
@@ -123,7 +124,7 @@ export function StageSheet({
   return (
     <WorkCardSheet
       card={
-        <div className="grid min-w-0 gap-4">
+        <WorkSheetNow>
           {model.gitOnly === true && onGit !== undefined ? (
             <Button className="-ms-2 justify-self-start" onClick={onGit} size="sm" variant="link">
               Add it as a Git branch…
@@ -147,7 +148,7 @@ export function StageSheet({
             writing={press?.held === true}
             yours={yours}
           />
-        </div>
+        </WorkSheetNow>
       }
       foot={
         <>

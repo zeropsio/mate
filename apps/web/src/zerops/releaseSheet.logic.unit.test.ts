@@ -242,7 +242,7 @@ it("CDS-VALUESTANDS: A value somebody else gave meanwhile holds the release no m
 });
 
 // witness: apps/web/src/zerops/releaseSheet.logic.ts | words: releaseDoes(input.steps) ?? input.busy, → words: input.busy,
-it("CDS-RELEASE-RUN: A release on its way says on the track it was slid on what it does now, its step of its steps and how long it has run, and how far that is, from the press on; breaks: the release's progress stands somewhere else than its slide, and the sheet moves under the reader's thumb", () => {
+it("CDS-RELEASE-RUN: A release on its way says in the room it was slid in what it does now and how long it has run, over a line of a part for each step HQ takes, the one at hand half way, from the press on; breaks: the release's progress stands somewhere else than its slide, and the sheet moves under the reader's thumb", () => {
   const step = (name: "build" | "deploy" | "check" | "live", state: "done" | "now" | "next") => ({
     name,
     state,
@@ -257,9 +257,9 @@ it("CDS-RELEASE-RUN: A release on its way says on the track it was slid on what 
   const deploying = [step("build", "done"), step("deploy", "now"), ...ahead.slice(2)];
   const run = (steps: typeof ahead, ran?: string) => releaseRun({ steps, ran, busy: "Releasing…" });
   expect([run(ahead, "0:01"), run(deploying, "2:32"), run(deploying), run([])]).toEqual([
-    { words: "Releasing…", beside: "1 of 4 · 0:01", at: 0.25 },
-    { words: "Deploying", beside: "2 of 4 · 2:32", at: 0.5 },
-    { words: "Deploying", beside: "2 of 4", at: 0.5 },
+    { words: "Releasing…", beside: "0:01", parts: 3, at: 0.5 / 3 },
+    { words: "Deploying", beside: "2:32", parts: 3, at: 1.5 / 3 },
+    { words: "Deploying", parts: 3, at: 1.5 / 3 },
     { words: "Releasing…" },
   ]);
 });

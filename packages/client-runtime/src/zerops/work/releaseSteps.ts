@@ -39,6 +39,18 @@ export function releaseMeter(
 }
 
 /**
+ * The thin line of a release on its way: a part for each step HQ takes (its build, its deploy, its
+ * check), the ones done full and the one at hand half way.
+ */
+export function releaseLine({ done, total }: { readonly done: number; readonly total: number }): {
+  readonly parts: number;
+  readonly at: number;
+} {
+  const parts = Math.max(1, total - 1);
+  return { parts, at: Math.min(1, Math.max(0, done - 0.5) / parts) };
+}
+
+/**
  * What a release on its way does now, as its one bar says it: the step HQ is at, or the one that
  * comes once the last is done, so between two of them it never falls back to saying nothing;
  * `null` until HQ takes its first step.
