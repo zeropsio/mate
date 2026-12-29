@@ -685,6 +685,7 @@ export function useOpenMadeHere(
     (store) => selectThreadRightPanelState(store.byThreadKey, threadRef).isOpen,
   );
   const decided = useRef<ReadonlySet<string> | null>(null);
+  const stood = useRef<ReadonlySet<string>>(new Set());
   useEffect(() => {
     if (list.state !== "known") return;
     const state = session.current?.getState();
@@ -698,6 +699,7 @@ export function useOpenMadeHere(
       listed: [...list.designs, ...list.elsewhere],
       conversation: threadRef.threadId,
       turn,
+      stood: stood.current,
       open,
       shown,
       handsOn:
@@ -708,6 +710,7 @@ export function useOpenMadeHere(
     // As the panel first reads the list, what the turn works in already is the chat's row's.
     const first = decided.current === null;
     decided.current = new Set(answer.decided);
+    stood.current = answer.stood;
     if (!first && answer.open !== null)
       if (answer.front) useRightPanelStore.getState().openDesign(threadRef, answer.open);
       else useRightPanelStore.getState().openDesignBehind(threadRef, answer.open);

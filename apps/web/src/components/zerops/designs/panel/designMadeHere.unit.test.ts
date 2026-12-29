@@ -1,6 +1,12 @@
 import { expect, it } from "vite-plus/test";
 
-import { designMadeHere, type MadeHereInput } from "./designMadeHere";
+import { designMadeHere as decide, type MadeHereInput } from "./designMadeHere";
+
+/** The answer but what stood: the cases before it say what opens. */
+const designMadeHere = (input: MadeHereInput) => {
+  const { stood: _, ...answer } = decide(input);
+  return answer;
+};
 
 const kiln = "app/design/kiln-days";
 const night = "app/design/night-market";
@@ -22,6 +28,7 @@ const base: MadeHereInput = {
   decided: new Set(),
   listed,
   conversation: "c-juno",
+  stood: new Set([kiln, night, harbour, brand]),
   turn: turn([], ["design/night-market"]),
   open: kiln,
   shown: true,
@@ -96,7 +103,7 @@ it("DP-MADEHERE: The design this conversation's turn writes in opens on the canv
   });
 });
 
-// witness: apps/web/src/components/zerops/designs/panel/designMadeHere.ts | design.writing?.includes(input.conversation) === true; → design.writing !== undefined;
+// witness: apps/web/src/components/zerops/designs/panel/designMadeHere.ts |     design.writing?.includes(input.conversation) === true || →     design.writing !== undefined ||
 it("DP-FIRSTLETTERS: A design opens from the first letters this conversation's call writes in it, a new one listed before its folder is there, though no call of the turn names it yet; one another conversation writes in never opens here; breaks: Ben's agent starts a page in its own design and Juno's canvas jumps to it", () => {
   const making = "app/design/old-pier";
   const writing = (who: string): MadeHereInput => ({
@@ -121,4 +128,20 @@ it("DP-FRONT: The design a turn opens comes to the front only in the window whos
     front: false,
     decided: [night],
   });
+});
+
+// witness: apps/web/src/components/zerops/designs/panel/designMadeHere.ts |     (among(input.turn.named)(design.path) && !input.stood.has(design.path)); →     false;
+it("DP-NEWNAMED: A design that comes into the list while this conversation's turn works, named by its calls, is the turn's own new design and opens, though nothing says yet that the turn wrote it; one that stood before and is only named does not, nor one that came that no call of the turn names; what stood is the list as it was with no turn at work; breaks: Hazel note is in the list at 4 s and its tab waits for its save at 10 s", () => {
+  const hazel = "app/design/hazel-note";
+  const working = (
+    named: ReadonlyArray<string>,
+    listed: MadeHereInput["listed"] = [...base.listed, { path: hazel }],
+  ) => decide({ ...base, turn: { wrote: [], named, sentHere: true }, listed });
+  expect(working(["design/hazel-note", "design/night-market"]).open).toBe(hazel);
+  expect(working(["design/night-market", "design/kiln-days"]).open).toBe(null);
+  expect(working(["design/kiln-days", "design/harbour"], base.listed).open).toBe(null);
+  // At rest, what is listed is what stood.
+  expect([...decide({ ...base, turn: { wrote: [], named: [], sentHere: false } }).stood]).toEqual(
+    base.listed.map(({ path }) => path),
+  );
 });
