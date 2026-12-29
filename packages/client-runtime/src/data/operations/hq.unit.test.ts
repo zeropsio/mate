@@ -16,7 +16,7 @@ import { mateProjectChangeOf } from "../projections/mateProjectChange.ts";
 import { recoveryOutcome } from "../projections/restartEvidence.ts";
 import type { AccountInput } from "../reducer.ts";
 import { makeAccountStore, readsOfState, type AccountStore } from "../store.ts";
-import { linkKeys } from "../model.ts";
+import { linkKeys, operationResult } from "../model.ts";
 import { makeOperations } from "./coordinator.ts";
 import { makeHqExecutor, type HqWrites } from "./executors/hq.ts";
 import { HQ_WRITE_KINDS } from "./hqWrites.ts";
@@ -1341,5 +1341,41 @@ it.effect(
       });
       expect(told).toEqual([{ projectId: "p-1", id: "restarts-1" }]);
       expect(progress(store, request)).toMatchObject({ stage: "done", outcome: "succeeded" });
+    }),
+);
+
+// witness: packages/client-runtime/src/data/operations/executors/hq.ts | (operation) => answered(requestId, intent.id, { operation }), → () => answered(requestId, intent.id),
+it.effect(
+  "OP-RESTARTS-MARKED: The mark that a value is written answers with HQ's restarts as they stand; breaks: a value saved after HQ ended its restarts reads as on its way for good",
+  () =>
+    Effect.gen(function* () {
+      const failure = { step: "written", code: "not_written", at: expiry, origin: "hq" };
+      const marked = function* (answer: () => Response) {
+        const store = account();
+        const operations = operationsOf(
+          store,
+          hqDoor(async () => answer()),
+        );
+        const id = yield* operations.submit({
+          kind: "mark-restarts-written",
+          orgId: ORG,
+          projectId: "p-1",
+          id: "restarts-1",
+        });
+        expect(progress(store, id)).toMatchObject({ stage: "done", outcome: "succeeded" });
+        return operationResult(store.state().operations.get(id), "mark-restarts-written")
+          ?.operation;
+      };
+      const ended = {
+        id: "restarts-1",
+        kind: "service_restarts",
+        phase: "failed",
+        at: expiry,
+        acceptedAt: expiry,
+        failure,
+      };
+      expect(yield* marked(() => Response.json({ operation: ended }))).toMatchObject({ failure });
+      expect(yield* marked(() => Response.json({}))).toBeUndefined();
+      expect(yield* marked(() => new Response(null, { status: 204 }))).toBeUndefined();
     }),
 );

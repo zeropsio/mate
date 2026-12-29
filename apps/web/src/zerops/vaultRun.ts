@@ -3,6 +3,7 @@
  * presses await, and a press that must see its work end (a result row's Restart). A vault write
  * whose answer was lost is looked for in the vault before it is said not known.
  */
+import type { HqOperation } from "@t3tools/client-runtime/zerops/hq";
 import { useMemo } from "react";
 
 import {
@@ -13,7 +14,10 @@ import {
 import { vaultOutcome } from "./useReleaseSheet";
 import { useAccountDataOptional } from "./ZeropsAccountData";
 
-type Outcome = NonNullable<ReturnType<typeof vaultOutcome>>;
+type Outcome = NonNullable<ReturnType<typeof vaultOutcome>> & {
+  /** HQ's restarts as the mark that their values are written found them. */
+  readonly operation?: HqOperation | undefined;
+};
 type Intent = Parameters<AccountOperations["submit"]>[0] & { readonly orgId: string };
 
 /** How many times the vault is read after a lost answer, and the wait between two reads. */
@@ -53,6 +57,8 @@ function useRunOn<Held extends AccountOperations | null>(operations: Held) {
         const { requestId, progress } = await held.submit(intent);
         const outcome = vaultOutcome(progress) ??
           vaultOutcome(await held.untilEnd(requestId, intent.orgId)) ?? { ok: true };
+        if (intent.kind === "mark-restarts-written")
+          return { ...outcome, operation: held.restartsMarked(requestId) };
         if (intent.kind !== "vault-write") return outcome;
         const { projectId, scope } = intent;
         const vault = {

@@ -11,6 +11,8 @@ import {
   projectProcesses,
   restartsBefore,
   runToEnd,
+  followedStartsOf,
+  serviceRestartsOf,
   serviceRestartsRead,
   serviceRestartsShown,
   type RestartedService,
@@ -36,7 +38,7 @@ import {
 } from "@t3tools/client-runtime/data";
 import type { HqChatLink } from "@t3tools/shared/hqChatLinks";
 import type { HqAssistantConnected } from "@t3tools/shared/hqAssistants";
-import type { HqAccessChange } from "@t3tools/client-runtime/zerops/hq";
+import type { HqAccessChange, HqOperation } from "@t3tools/client-runtime/zerops/hq";
 import type { HqRemoteProbe } from "@t3tools/shared/hqChanges";
 import * as Effect from "effect/Effect";
 import { Atom, type AtomRegistry } from "effect/reactivity";
@@ -189,7 +191,8 @@ export interface AccountOperations {
   /**
    * How HQ's restarts `id` ended on the project, service by service, once Zerops lists each
    * service's restart after `before` or HQ's navigation no longer shows them: they run on at HQ
-   * whether this waits or not. The caller holds the project's history.
+   * whether this waits or not. While HQ runs another save's restarts there first, only its own
+   * count. Their start is let go with it. The caller holds the project's history.
    */
   readonly untilServiceRestarts: <Service extends RestartedService>(
     orgId: string,
@@ -198,6 +201,8 @@ export interface AccountOperations {
     services: ReadonlyArray<Service>,
     before: ReadonlySet<string>,
   ) => Promise<ServiceRestartsRead<Service>>;
+  /** HQ's restarts as the mark `requestId` that their values are written found them. */
+  readonly restartsMarked: (requestId: string) => HqOperation | undefined;
   /** Where a creation's steps stand now, read off their operations (`creationSteps`). */
   readonly readCreation: (orgId: string, creationId: string) => CreationRead;
 }
@@ -289,7 +294,12 @@ export function accountOperations(
   ) =>
     new Promise((resolve) => {
       const shownAtom = store.data.project(serviceRestartsShown, { orgId, projectId, id });
+      const openAtom = store.data.project(serviceRestartsOf, { orgId, projectId });
       const processesAtom = store.data.project(projectProcesses, { orgId, projectId });
+      // HQ runs another save's restarts first: each one over by the time this save's begin is not
+      // this save's.
+      let behind = false;
+      let notMine = before;
       // Navigation may never show restarts that end at once: a minute after the start they are over.
       let late = false;
       let seen = false;
@@ -304,8 +314,18 @@ export function accountOperations(
         if (ended) return;
         const shown = registry.get(shownAtom);
         if (shown === "shown") {
+          if (behind && !seen) {
+            const { processes } = registry.get(processesAtom);
+            const over = restartsBefore({ history: "failed", processes }, false);
+            if (over !== null) notMine = new Set([...notMine, ...over]);
+          }
           seen = true;
           asked = read = false;
+        } else if (!seen && registry.get(openAtom) !== undefined) {
+          behind = true;
+          late = asked = read = false;
+          clearTimeout(clock);
+          clock = undefined;
         } else if ((seen || late) && !asked) {
           asked = true;
           void executors.zerops.readProcessesAfresh(orgId, projectId).then((release) => {
@@ -320,26 +340,35 @@ export function accountOperations(
             check();
             release();
           });
-        }
+        } else if (clock === undefined && !seen) clock = arm();
         const said = serviceRestartsRead(
           registry.get(processesAtom).processes ?? [],
-          before,
+          notMine,
           readsOfState(store.state()).fact("organizationUser", orgId),
           services,
           read,
         );
-        if (said.running) return;
+        if (said.running || (behind && !read)) return;
         ended = true;
         for (const cancel of cancels) cancel();
         clearTimeout(clock);
         clearTimeout(again);
+        for (const requestId of followedStartsOf(readsOfState(store.state()), {
+          orgId,
+          projectId,
+          id,
+        }))
+          store.dispatch({ kind: "operation-dismissed", requestId });
         resolve(said);
       };
-      const clock = setTimeout(() => {
-        late = true;
-        check();
-      }, 60_000);
+      const arm = () =>
+        setTimeout(() => {
+          late = true;
+          check();
+        }, 60_000);
+      let clock: ReturnType<typeof setTimeout> | undefined = arm();
       cancels.push(registry.subscribe(shownAtom, check, { immediate: true }));
+      cancels.push(registry.subscribe(openAtom, check));
       cancels.push(registry.subscribe(processesAtom, check, { immediate: true }));
       if (ended) for (const cancel of cancels) cancel();
     });
@@ -482,6 +511,8 @@ export function accountOperations(
     untilEnvironment,
     restartsListed,
     untilServiceRestarts,
+    restartsMarked: (requestId) =>
+      operationResult(store.state().operations.get(requestId), "mark-restarts-written")?.operation,
     readCreation: (orgId, creationId) =>
       registry.get(store.data.project(creationSteps, { orgId, creationId })),
     run,

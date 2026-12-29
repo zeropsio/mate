@@ -1050,8 +1050,12 @@ export interface HqApi {
    * read of Zerops), as its `service_restarts` operation, and tells `tell`'s Mate at the end.
    */
   readonly startVaultRestarts: (projectId: string, start: HqVaultRestartsStart) => Promise<void>;
-  /** The maker's mark that the values are written: HQ's restarts go on at once. */
-  readonly markRestartsWritten: (projectId: string, id: string) => Promise<void>;
+  /**
+   * The maker's mark that the values are written: HQ's restarts go on at once. The restarts as
+   * they stand, with their `failure` where HQ ended them before it (`not_written`); `undefined`
+   * where this version of Mate cannot read them, for the mark stands all the same.
+   */
+  readonly markRestartsWritten: (projectId: string, id: string) => Promise<HqOperation | undefined>;
   /**
    * The maker's mark that Zerops refused the values (`POST …/restarts/{id}/unwritten`): HQ ends
    * the restarts `not_written` at once and tells the Mate so. The first mark holds.
@@ -2088,6 +2092,8 @@ const readWriteCommit = async (answer: HqAnswer): Promise<Partial<HqWriteCommit>
  */
 const readDeploysBeside = Schema.decodeUnknownOption(WithDeploys);
 
+const readOperationBeside = Schema.decodeUnknownOption(Schema.Struct({ operation: HqOperation }));
+
 const decodedAsked =
   <S extends Schema.Decoder<unknown>>(schema: S, what: string) =>
   async (answer: HqAnswer): Promise<Asked<S["Type"]>> => {
@@ -2834,11 +2840,13 @@ export function makeHqApi(input: {
         },
       }),
     markRestartsWritten: async (projectId, id) => {
-      await authorized(
+      const answer = await authorized(
         `/api/projects/${encodeURIComponent(projectId)}/restarts/${encodeURIComponent(id)}/written`,
         { method: "POST", body: JSON.stringify({}) },
         true,
       );
+      if (answer.status === 204) return undefined;
+      return Option.getOrUndefined(readOperationBeside(await answer.json()))?.operation;
     },
     markRestartsUnwritten: async (projectId, id) => {
       await authorized(

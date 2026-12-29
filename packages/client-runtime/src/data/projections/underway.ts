@@ -93,8 +93,70 @@ function attemptOf(
   }
 }
 
+/** This tab's starts of restarts at HQ whose end it waits for, by request id, oldest first. */
+const followedStarts = (read: ProjectionReads, { orgId, projectId }: ProjectKey) =>
+  [
+    ...read.index("operations", projectOperationsKey("start-vault-restarts", orgId, projectId)),
+  ].flatMap((requestId) => {
+    const record = read.operation(requestId);
+    const intent = record?.intent;
+    return record === undefined ||
+      intent?.kind !== "start-vault-restarts" ||
+      intent.followed !== true ||
+      record.dismissed === true
+      ? []
+      : [{ requestId, record, start: intent.start }];
+  });
+
+/** The requests that started HQ's restarts `id`, let go once their end is known. */
+export const followedStartsOf = (
+  read: ProjectionReads,
+  key: ProjectKey & { readonly id: string },
+) =>
+  followedStarts(read, key)
+    .filter(({ start }) => start.id === key.id)
+    .map(({ requestId }) => requestId);
+
 /**
- * The service's restart: one that runs, whoever pressed it, else this tab's press, else how the
+ * The service's restart a save of this tab ordered at HQ, from its start until its end is known:
+ * HQ runs one save's restarts after another's, and shows the later ones only once they begin.
+ */
+function orderedOf(read: ProjectionReads, key: ServiceKey): Underway | undefined {
+  const { orgId, projectId, serviceId } = key;
+  const refused = new Set(
+    [
+      ...read.index(
+        "operations",
+        projectOperationsKey("mark-restarts-unwritten", orgId, projectId),
+      ),
+    ].flatMap((id) => {
+      const intent = read.operation(id)?.intent;
+      return intent?.kind === "mark-restarts-unwritten" ? [intent.id] : [];
+    }),
+  );
+  const ordered = followedStarts(read, key).findLast(({ requestId, start }) => {
+    if (!start.serviceIds.includes(serviceId) || refused.has(start.id)) return false;
+    const progress = read.derived(operationProgress, requestId);
+    switch (progress.stage) {
+      case "refused":
+      case "unsent":
+      case "unresolved":
+        return false;
+      case "uncertain":
+        return progress.next === "asking-owner";
+      case "done":
+        return progress.outcome === "succeeded";
+      default:
+        return true;
+    }
+  });
+  return ordered === undefined
+    ? undefined
+    : { owner: "hq", id: ordered.requestId, verb: RESTART, state: "asking" };
+}
+
+/**
+ * The service's restart: one that runs, whoever pressed it, else one this tab ordered or pressed, else how the
  * last one ended where the project's history says it. `null` where nothing is to say.
  */
 const serviceRestartUnderway: Projection<ServiceKey, Underway | null> = {
@@ -124,6 +186,8 @@ const serviceRestartUnderway: Projection<ServiceKey, Underway | null> = {
     const ending =
       history === "read" || history === "reading" ? lastBoot(ofService(retained)) : undefined;
     if (ending !== undefined && processRunning(ending.status)) return saidOf(read, orgId, ending);
+    const ordered = orderedOf(read, key);
+    if (ordered !== undefined) return ordered;
     const last = lastBoot(onService);
     const attempt = attemptOf(read, key, onService);
     if (attempt !== undefined) {

@@ -5,8 +5,10 @@
  * type as a key. Pure: the panel draws what these answer.
  */
 import {
+  isUnderway,
   isVaultHidden,
   VAULT_READERS_UNKNOWN,
+  type Underway,
   type VaultImpact,
   type VaultNotLive,
   type VaultRemoval,
@@ -269,16 +271,18 @@ export function notLiveTarget(view: VaultView, item: VaultNotLive): VaultTarget 
 
 /**
  * The Vault's one line about values its apps don't run yet: how many, and what makes them live:
- * the Mate with the next message, else a restart the person does. `null` when nothing waits on a
+ * the Mate with the next message, else a restart the person does, or the restarts already on
+ * their way (`underway`). `null` when nothing waits on a
  * restart (a deploy-only fact is the open row's to say).
  */
 export function notLiveLine(
   items: ReadonlyArray<VaultNotLive>,
   mateName: string | null,
+  underway: Readonly<Record<string, Underway>>,
 ): {
   /** What is not live: "2 values aren't live yet". */
   readonly fact: string;
-  /** What makes them live: the Mate's next message, or a restart. */
+  /** What makes them live: the restarts on their way, the Mate's next message, or a restart. */
   readonly fix: string;
   readonly restarts: ReadonlyArray<{ readonly serviceId: string; readonly hostname: string }>;
 } | null {
@@ -287,10 +291,15 @@ export function notLiveLine(
   );
   if (restarts.length === 0) return null;
   const count = new Set(restarts.flatMap((item) => item.keys)).size;
-  const hosts = listWords(restarts.map((item) => item.hostname));
+  const waiting = restarts.filter((item) => !isUnderway(underway[item.serviceId]));
+  const hosts = listWords((waiting.length === 0 ? restarts : waiting).map((item) => item.hostname));
   const fact = oneOrMany(count, "1 value isn't live yet", `${count} values aren't live yet`);
   const fix =
-    mateName === null ? `Restart ${hosts}` : `${mateName} restarts ${hosts} with your next message`;
+    waiting.length === 0
+      ? `Restarting ${hosts}…`
+      : mateName === null
+        ? `Restart ${hosts}`
+        : `${mateName} restarts ${hosts} with your next message`;
   return {
     fact,
     fix,

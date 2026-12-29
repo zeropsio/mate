@@ -8,7 +8,7 @@
  *
  * @module data/operations/hqVaultRestarts
  */
-import type { HqVaultRestartsStart } from "../../zerops/hq/client.ts";
+import type { HqOperation, HqVaultRestartsStart } from "../../zerops/hq/client.ts";
 import type { OperationIntent, OperationReceipt } from "../model.ts";
 import type { OperationKind } from "./kind.ts";
 
@@ -18,6 +18,8 @@ declare module "../model.ts" {
       readonly orgId: string;
       readonly projectId: string;
       readonly start: HqVaultRestartsStart;
+      /** This tab waits for their end, and lets the start go once it knows it. */
+      readonly followed?: true;
     };
     readonly "mark-restarts-written": {
       readonly orgId: string;
@@ -29,6 +31,10 @@ declare module "../model.ts" {
       readonly projectId: string;
       readonly id: string;
     };
+  }
+  interface OperationResults {
+    /** The restarts as the mark found them: ended already where HQ saw no write in time. */
+    readonly "mark-restarts-written": { readonly operation: HqOperation | undefined };
   }
 }
 

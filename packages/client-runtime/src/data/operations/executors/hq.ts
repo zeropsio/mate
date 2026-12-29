@@ -719,12 +719,12 @@ export function makeHqExecutor(ports: {
           answered(requestId, intent.start.id),
         );
       case "mark-restarts-written":
-        return Effect.as(
+        return Effect.map(
           Effect.tryPromise({
             try: () => api.markRestartsWritten(intent.projectId, intent.id),
             catch: (cause) => faultOf(cause, true),
           }),
-          answered(requestId, intent.id),
+          (operation) => answered(requestId, intent.id, { operation }),
         );
       case "mark-restarts-unwritten":
         return Effect.as(

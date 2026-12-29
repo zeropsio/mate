@@ -311,6 +311,14 @@ export function VaultAskHome({
     ];
     return failed === null ? null : { hostname: failed.hostname, reason: failed.reason };
   }, [ask.restart, project, run, stepTo]);
+  /** Saved, its service still on the old value: what the card says, with a way to finish without it. */
+  const keepsOld = useCallback(
+    (notRestarted: NotRestarted): string => {
+      setUnrestarted(notRestarted);
+      return `It's saved in ${elsewhere?.name ?? "the vault"}, but ${notRestarted.hostname} didn't restart: ${notRestarted.reason}`;
+    },
+    [elsewhere],
+  );
   // HQ restarts the readers and tells the Mate how they ended (`vault-restarted`), so the answer
   // waits on no tab (Karel 12-21 #1579 R5); an older Mate is told by this card after its restarts.
   const viaHq = useVaultAskRestartsAtHq(environmentId, (ask.restart ?? []).length);
@@ -323,7 +331,8 @@ export function VaultAskHome({
     ): Promise<string | null> => {
       if (project === undefined || home === undefined)
         return "This environment's project is not known yet.";
-      return restartAskAtHq(
+      setUnrestarted(null);
+      const ended = await restartAskAtHq(
         run,
         {
           orgId: project.orgId,
@@ -338,21 +347,19 @@ export function VaultAskHome({
         writeValue,
         () => stepTo("restart"),
       );
+      return ended === null || typeof ended === "string" ? ended : keepsOld(ended);
     },
-    [ask.key, ask.restart, home, project, requestId, run, stepTo, threadRef.threadId],
+    [ask.key, ask.restart, home, keepsOld, project, requestId, run, stepTo, threadRef.threadId],
   );
   /** The Mate hears saved once the value runs: restarted where it names readers. */
   const savedAndTold = useCallback(async (): Promise<string | null> => {
     setUnrestarted(null);
     const notRestarted = await restartReaders();
-    if (notRestarted !== null) {
-      setUnrestarted(notRestarted);
-      return `It's saved in ${elsewhere?.name ?? "the vault"}, but ${notRestarted.hostname} didn't restart: ${notRestarted.reason}`;
-    }
+    if (notRestarted !== null) return keepsOld(notRestarted);
     stepTo("tell");
     const refused = await answer("saved");
     return refused === null ? null : `It's saved, but ${mateName} wasn't told: ${refused}`;
-  }, [answer, elsewhere, mateName, restartReaders, stepTo]);
+  }, [answer, keepsOld, mateName, restartReaders, stepTo]);
   const writeIt = useCallback(
     async (...[scope, vaultWrite]: Parameters<typeof write>): Promise<VaultNotSaved | null> => {
       const { outcome } = await write(scope, vaultWrite);

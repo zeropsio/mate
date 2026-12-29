@@ -13,6 +13,8 @@
  * project's Zerops history.
  */
 import {
+  operationFailureWords,
+  SERVICE_RESTARTS,
   SERVICE_RESTARTS_MAX_KEYS,
   SERVICE_RESTARTS_MAX_SERVICES,
   serviceRestartsOf,
@@ -71,6 +73,7 @@ type Intent =
       readonly orgId: string;
       readonly projectId: string;
       readonly start: HqVaultRestartsStart;
+      readonly followed?: true;
     }
   | {
       readonly kind: "mark-restarts-written" | "mark-restarts-unwritten";
@@ -80,9 +83,12 @@ type Intent =
     };
 
 /** Runs one account operation to its end (`useVaultWriter`'s `run`). */
-export type VaultRestartsRun = (
-  intent: Intent,
-) => Promise<{ readonly ok: boolean; readonly message?: string | null }>;
+export type VaultRestartsRun = (intent: Intent) => Promise<{
+  readonly ok: boolean;
+  readonly message?: string | null;
+  /** The restarts as the mark that their values are written found them. */
+  readonly operation?: HqOperation | undefined;
+}>;
 
 const NO_RESTARTS = Atom.make<HqOperation | undefined>(undefined);
 
@@ -119,7 +125,8 @@ export function useVaultRestartsOpen(project: Project | undefined): boolean {
  * (`null` once written, else why not) and marks it written or refused; `onWritten` once it is. A
  * write with no answer is not marked: HQ looks for it, restarts its readers and tells the Mate.
  * A value given before (`write` null) starts them as written: nothing is left to this tab.
- * `null` once HQ restarts them, else why not.
+ * `null` once HQ restarts them, else why not. A value HQ saw too late stands with its restarts
+ * ended and the Mate told nothing: the first service that keeps the old value, and why.
  */
 export async function restartAskAtHq(
   run: VaultRestartsRun,
@@ -133,7 +140,7 @@ export async function restartAskAtHq(
   },
   write: (() => Promise<VaultNotSaved | null>) | null,
   onWritten: () => void,
-): Promise<string | null> {
+): Promise<string | { readonly hostname: string; readonly reason: string } | null> {
   const { orgId, projectId } = ask;
   const id = randomUUID();
   const tellAsk = encodeVaultRestartAsk({
@@ -164,10 +171,18 @@ export async function restartAskAtHq(
     if (!refused.unsure) void run({ kind: "mark-restarts-unwritten", orgId, projectId, id });
     return refused.words;
   }
-  // Without the mark HQ reads Zerops for the write itself.
-  void run({ kind: "mark-restarts-written", orgId, projectId, id });
   onWritten();
-  return null;
+  // Without the mark HQ reads Zerops for the write itself.
+  const marked = await run({ kind: "mark-restarts-written", orgId, projectId, id });
+  const failure = marked.operation?.failure;
+  if (failure === undefined) return null;
+  return {
+    hostname: ask.restart[0]?.hostname ?? "",
+    reason:
+      failure.code === "not_written"
+        ? "Mate didn't see the value in time"
+        : operationFailureWords(failure, SERVICE_RESTARTS).replace(/\.$/u, ""),
+  };
 }
 
 /**
@@ -225,6 +240,7 @@ export async function restartReadersAtHq(
         ...(written ? { written } : {}),
         ...(save.leftEmpty === true ? { leftEmpty: true } : {}),
       },
+      ...(services.length > 0 ? { followed: true } : {}),
     });
   const mark = (kind: "mark-restarts-written" | "mark-restarts-unwritten", id: string) =>
     void run({ kind, orgId, projectId, id });

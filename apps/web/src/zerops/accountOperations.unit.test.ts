@@ -1,5 +1,5 @@
 import { makeAccountStore, type OperationExecutor } from "@t3tools/client-runtime/data";
-import { liveZerops, ORG } from "@t3tools/client-runtime/data/fixtures";
+import { liveZerops, ORG, seedHqNavigation } from "@t3tools/client-runtime/data/fixtures";
 import * as Effect from "effect/Effect";
 import { AtomRegistry } from "effect/reactivity";
 import { expect, it } from "vite-plus/test";
@@ -327,4 +327,101 @@ it("CDS-LATEPUSH: Once HQ's restarts are over, a restart Zerops has not pushed i
   } finally {
     globalThis.setTimeout = later;
   }
+});
+
+/** Service `web` of `p1` while HQ runs one save's restarts after another's: what the second save's wait says. */
+const behindAnother = async (
+  walk: (told: {
+    readonly shows: (id: string | null) => void;
+    readonly restart: (id: string, status: "RUNNING" | "FINISHED", minute: number) => void;
+    readonly ended: () => Promise<unknown>;
+  }) => Promise<void>,
+) => {
+  const registry = AtomRegistry.make();
+  const store = makeAccountStore(registry);
+  for (const input of liveZerops({ running: [] })) store.dispatch(input);
+  const operations = accountOperations(store, registry, {
+    ...kitExecutors,
+    zerops: { ...kitExecutors.zerops, readProcessesAfresh: async () => () => undefined },
+  });
+  const rows = new Map<string, object>();
+  const shows = (id: string | null) =>
+    seedHqNavigation(store, ORG, {
+      structure: {
+        apps: [],
+        ungrouped: [
+          {
+            projectId: "p1",
+            name: "Project",
+            mate: { face: "" },
+            ...(id === null
+              ? {}
+              : { operation: { id, kind: "service_restarts", step: "watch-restart" } }),
+          },
+        ],
+      },
+    } as unknown as Parameters<typeof seedHqNavigation>[2]);
+  let version = 0;
+  const restart = (id: string, status: "RUNNING" | "FINISHED", minute: number) => {
+    version++;
+    rows.set(id, {
+      family: "process",
+      id,
+      revision: { kind: "zerops", version },
+      value: {
+        id,
+        projectId: "p1",
+        serviceStackIds: ["s-web"],
+        actionName: "stack.restart",
+        status,
+        created: `2026-12-21T10:0${minute}:00Z`,
+      },
+    });
+    store.dispatch({
+      kind: "baseline-commit",
+      scope: `zerops:${ORG}:history:p1`,
+      generation: 0,
+      via: "zerops-read",
+      members: [...rows.keys()],
+      rows: [...rows.values()],
+    } as unknown as Parameters<typeof store.dispatch>[0]);
+  };
+  shows("first");
+  let said: unknown = "waits";
+  void operations
+    .untilServiceRestarts(ORG, "p1", "second", [{ serviceId: "s-web", hostname: "web" }], new Set())
+    .then((read) => (said = read));
+  const ended = async () => {
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    return said;
+  };
+  await walk({ shows, restart, ended });
+};
+
+// witness: apps/web/src/zerops/accountOperations.ts | if (said.running || (behind && !read)) return; → if (said.running) return;
+it("CDS-OWNRESTART: A save made while another save's restarts run waits for its own; breaks: its row says restarted while its service is about to restart with its value", async () => {
+  await behindAnother(async ({ shows, restart, ended }) => {
+    restart("r1", "RUNNING", 1);
+    restart("r1", "FINISHED", 1);
+    expect(await ended()).toBe("waits");
+    shows(null);
+    expect(await ended()).toBe("waits");
+    shows("second");
+    restart("r2", "RUNNING", 2);
+    expect(await ended()).toBe("waits");
+    restart("r2", "FINISHED", 2);
+    shows(null);
+    expect(await ended()).toMatchObject({ restarted: [{ hostname: "web" }], failed: null });
+  });
+});
+
+// witness: apps/web/src/zerops/accountOperations.ts | if (over !== null) notMine = new Set([...notMine, ...over]); → void over;
+it("CDS-NOTANOTHERS: Restarts HQ ended before the service are not told by the restart of the save before; breaks: a value nothing runs reads as restarted", async () => {
+  await behindAnother(async ({ shows, restart, ended }) => {
+    restart("r1", "FINISHED", 1);
+    shows(null);
+    shows("second");
+    shows(null);
+    expect(await ended()).toMatchObject({ restarted: [], failed: { hostname: "web" } });
+  });
 });

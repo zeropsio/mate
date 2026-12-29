@@ -187,3 +187,62 @@ it("PJ-RESTARTFOLLOWED: A followed restart nobody can say the end of frees the s
     app: { id: "proc-1", state: "unknown", failure: "Nobody said." },
   });
 });
+
+/** A save's restarts sent to HQ under `id`, its end waited for in this tab. */
+const ordered = (requestId: string, id: string, serviceId: string): AccountInput => ({
+  kind: "operation-recorded",
+  requestId,
+  intent: {
+    kind: "start-vault-restarts",
+    ...project,
+    start: { id, serviceIds: [serviceId], writes: { serviceIds: [], shared: true }, keys: ["K"] },
+    followed: true,
+  },
+  sentAt: PRESSED,
+});
+
+const taken = (requestId: string): AccountInput => ({
+  kind: "operation-receipt",
+  receipt: {
+    requestId,
+    operationId: requestId,
+    executor: "hq",
+    affected: [],
+    handles: [],
+    acceptance: { kind: "accepted" },
+    outcome: { kind: "succeeded", evidence: "The request was answered." },
+  },
+});
+
+// witness: packages/client-runtime/src/data/projections/underway.ts | if (ordered !== undefined) return ordered; → void ordered;
+it("PJ-RESTARTORDERED: A service a save ordered restarted at HQ reads restarting until that restart's end is known, whatever restart ended before it; breaks: the Vault offers a Restart that is already on its way", () => {
+  const asked = { app: ["o2", "asking"] };
+  const first = restart("proc-1", "app", { status: "FINISHED" });
+  const both = [ordered("o1", "first", "app"), taken("o1"), ordered("o2", "second", "app")];
+  expect(tab([], both, [first])).toEqual(asked);
+  expect(tab([], [...both, taken("o2")], [first])).toEqual(asked);
+  const over: AccountInput = { kind: "operation-dismissed", requestId: "o1" };
+  expect(tab([], [...both, taken("o2"), over], [first])).toEqual(asked);
+  const ended: AccountInput = { kind: "operation-dismissed", requestId: "o2" };
+  expect(tab([], [...both, taken("o2"), over, ended], [first])).toEqual({
+    app: ["proc-1", "done"],
+  });
+});
+
+// witness: packages/client-runtime/src/data/projections/underway.ts | intent.followed !== true || → false ||
+it("PJ-RESTARTLETGO: A save whose values Zerops refused, a start HQ refused and one this tab does not wait for hold no service; breaks: Restart is never offered again", () => {
+  const start = ordered("o1", "first", "app");
+  const refused: AccountInput = {
+    kind: "operation-recorded",
+    requestId: "m1",
+    intent: { kind: "mark-restarts-unwritten", ...project, id: "first" },
+    sentAt: PRESSED,
+  };
+  expect(tab([], [start, taken("o1"), refused])).toEqual({});
+  expect(tab([], [start, answered("o1", [], "Busy.")])).toEqual({});
+  const alone = {
+    ...start,
+    intent: { ...(start as never as { intent: object }).intent, followed: undefined },
+  };
+  expect(tab([], [alone as never, taken("o1")])).toEqual({});
+});
