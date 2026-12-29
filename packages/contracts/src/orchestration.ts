@@ -519,6 +519,17 @@ export type LeaseAlias = typeof LeaseAlias.Type;
 export const ChangeStartVersion = Schema.Struct({ number: PositiveInt, version: PositiveInt });
 export type ChangeStartVersion = typeof ChangeStartVersion.Type;
 
+/** Why zcp left a copy with an archived conversation; absent: not asked yet, or it went. */
+export const LeaseKept = Schema.Struct({
+  files: Schema.Number,
+  commits: Schema.Number,
+  /** Other live sessions working in the copy. */
+  sessions: Schema.Number,
+  /** No answer, or an error: what the copy holds is not known. */
+  unread: Schema.optionalKey(Schema.Boolean),
+});
+export type LeaseKept = typeof LeaseKept.Type;
+
 /**
  * A pool container a conversation's agent leased (zcp's `zerops_lease`). The binding ends when
  * the holding is released, lost or acquired again by another conversation.
@@ -539,6 +550,7 @@ export const ThreadLease = Schema.Struct({
    * Absent where zcp said none, and in a binding recorded before it was kept.
    */
   acquiredAt: Schema.optionalKey(TrimmedNonEmptyString),
+  kept: Schema.optionalKey(LeaseKept),
 });
 export type ThreadLease = typeof ThreadLease.Type;
 

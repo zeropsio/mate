@@ -2,6 +2,7 @@ import { ArchiveView, type ArchiveViewProps } from "~/components/settings/Archiv
 
 import {
   archiveAllAway,
+  archiveLeft,
   archiveLongNames,
   archiveMany,
   archiveMore,
@@ -25,6 +26,7 @@ export default defineFlow<(typeof states.states)[number], ArchiveViewProps>(stat
     more: archiveMore,
     unread: archiveUnread,
     refused: archiveRefused,
+    left: archiveLeft,
     "long-names": archiveLongNames,
     "all-away": archiveAllAway,
   },

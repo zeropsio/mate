@@ -32,7 +32,11 @@ export const makeLeaseRelease = Effect.gen(function* () {
         if (Option.isNone(port)) {
           return ok({ outcome: "failed", reason: "this server has no zcp to release the holding" });
         }
-        return ok(yield* Effect.interruptible(port.value.release({ leaseId })));
+        const answer = yield* Effect.interruptible(port.value.release({ leaseId }));
+        if (answer.outcome === "unanswered") {
+          return { _tag: "Retry", reason: answer.reason, patient: true } as const;
+        }
+        return ok(answer);
       }),
   } satisfies EffectHandler;
 });

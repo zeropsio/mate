@@ -243,12 +243,17 @@ export class AgentDesignWrites extends Context.Service<
 
 /**
  * The pool's side of a lease: give an exact holding back through zcp. zcp keeps copies with
- * unsaved work or live sharers. An answer includes releases that were refused or failed.
+ * unsaved work or live sharers. An answer includes releases that were refused or failed;
+ * `unanswered` asks again, so the conversation's log never hears it.
  */
 export class LeaseRelease extends Context.Service<
   LeaseRelease,
   {
-    readonly release: (input: { readonly leaseId: string }) => Effect.Effect<LeaseReleaseResult>;
+    readonly release: (input: {
+      readonly leaseId: string;
+    }) => Effect.Effect<
+      LeaseReleaseResult | { readonly outcome: "unanswered"; readonly reason: string }
+    >;
   }
 >()("t3/engine/ports/LeaseRelease") {}
 

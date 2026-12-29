@@ -31,7 +31,7 @@ const chat = (
   title: string,
   mate: ArchiveMate,
   when: string,
-): ArchivedChat => ({ thread: thread(environment, id), title, mate, when });
+): ArchivedChat => ({ thread: thread(environment, id), title, mate, when, left: undefined });
 
 const CHATS: ReadonlyArray<ArchivedChat> = [
   chat("env-lark", "t1", "First ideas for the shop", lark, "2 weeks ago"),
@@ -85,6 +85,18 @@ export const archiveUnread: ArchiveProps = {
 export const archiveRefused: ArchiveProps = {
   ...base,
   onBringBack: async () => "The Mate refused: the chat's Mate is being restarted.",
+};
+export const archiveLeft: ArchiveProps = {
+  ...base,
+  chats: [
+    {
+      ...CHATS[0]!,
+      left: "3 changed files and 1 commit are still in its copy. Bring it back to save them.",
+    },
+    { ...CHATS[1]!, left: "Its copy is still in use." },
+    { ...CHATS[2]!, left: "Its copy could not be checked." },
+    CHATS[3]!,
+  ],
 };
 export const archiveLongNames: ArchiveProps = {
   ...base,

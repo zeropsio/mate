@@ -5,7 +5,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
 import { useMemo, useState } from "react";
-import type { EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
+import type { EnvironmentId, LeaseKept, ScopedThreadRef, ThreadLease } from "@t3tools/contracts";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
   accountReadsAtom,
@@ -23,6 +23,7 @@ import {
 import { recordedMateFace, type ZeropsMateFace } from "@t3tools/client-runtime/zerops";
 import { mateHasNoContainer } from "@t3tools/client-runtime/zerops/candidates";
 import { MATE_WORD } from "@t3tools/client-runtime/zerops/mateWord";
+import { WORK_CARD_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import { heldCandidates } from "@t3tools/client-runtime/zerops/projections";
 import { agoWords } from "@t3tools/shared/timeWords";
 
@@ -47,6 +48,8 @@ export interface ArchivedChat {
   readonly mate: ArchiveMate;
   /** When it was put away, in words. */
   readonly when: string | undefined;
+  /** What its copy still holds, in words; absent once the copy went, or while zcp is being asked. */
+  readonly left: string | undefined;
 }
 
 /** A Mate that is not up, so its archive cannot be read: nothing wakes it from here. */
@@ -81,6 +84,19 @@ export interface MateArchives {
 
 export const archivedChatKey = (thread: ScopedThreadRef) =>
   `${thread.environmentId}:${thread.threadId}`;
+
+/** What the copies of an archived chat that zcp kept hold together. */
+export function archivedLeftWords(leases: ReadonlyArray<ThreadLease> | undefined) {
+  const kept = (leases ?? []).flatMap((lease) => lease.kept ?? []);
+  const sum = (of: (left: LeaseKept) => number) => kept.reduce((all, left) => all + of(left), 0);
+  return kept.length === 0
+    ? undefined
+    : WORK_CARD_WORDS.leftArchived(
+        sum(({ files }) => files),
+        sum(({ commits }) => commits),
+        sum(({ sessions }) => sessions),
+      );
+}
 
 const UNKNOWN_MATE_FACE = recordedMateFace(undefined);
 
@@ -204,6 +220,7 @@ export function useMateArchives(): MateArchives {
       title: thread.title,
       mate: mateOf(rowOf(environmentId), workspace),
       when: agoWords(thread.archivedAt ?? thread.createdAt, now, { style: "sentence" }),
+      left: archivedLeftWords(thread.leases),
     }))
     // Back already; its Mate's archive is read again behind it.
     .filter(({ thread }) => !brought.has(archivedChatKey(thread)));

@@ -305,8 +305,16 @@ const decodeNodeHeap = Schema.decodeUnknownOption(
   ),
 );
 
+/** No answer to a release: the archive asks for it again (engine/ports.ts, `LeaseRelease`). */
+interface ReleaseUnanswered {
+  readonly outcome: "unanswered";
+  readonly reason: string;
+}
+
 /** Withdrawal belongs to the conversation, before it invokes zcp. */
-type CliReleaseResult = Exclude<LeaseReleaseResult, { readonly outcome: "withdrawn" }>;
+type CliReleaseResult =
+  | Exclude<LeaseReleaseResult, { readonly outcome: "withdrawn" }>
+  | ReleaseUnanswered;
 
 type LeaseAcquireResult =
   | {
@@ -332,8 +340,11 @@ const lastAnswer = <A>(stdout: string, decode: (line: string) => Option.Option<A
 
 /** A release not made in words the server chose: what zcp wrote beside its answer is never kept. */
 const releaseFailed = (reason: string) => ({ outcome: "failed", reason }) as const;
+/** A release zcp gave no answer to, so asking again may still make it. */
+const unanswered = (reason: string): ReleaseUnanswered => ({ outcome: "unanswered", reason });
 const TOO_OLD = releaseFailed("this zcp can't release yet");
 const VERSION_UNREAD = "Mate cannot read zcp's version now. Try again.";
+const NOTHING_TO_READ = "zcp gave no answer to read";
 
 /**
  * `zcp` is not installed — this is not a Zerops environment. Distinct from
@@ -1142,13 +1153,13 @@ export const make = (options: ZeropsCliOptions) =>
         .pipe(
           Effect.mapError((cause) =>
             cause._tag === "ProcessTimeoutError"
-              ? releaseFailed(
+              ? unanswered(
                   `zcp did not answer the release within ${Duration.toMillis(Duration.fromInputUnsafe(leaseReleaseTimeout)) / 1000} s`,
                 )
               : cause._tag === "ProcessSpawnError" &&
                   spawnErrorToCliError(command, cause.cause)._tag === "ZeropsCliNotFound"
                 ? releaseFailed("zcp is not installed here")
-                : releaseFailed("zcp could not be run"),
+                : unanswered("zcp could not be run"),
           ),
         );
 
@@ -1164,7 +1175,7 @@ export const make = (options: ZeropsCliOptions) =>
         if (!releasing.success)
           return releaseFailed(`Releasing a writer's copy needs zcp ${since} or later.`);
         const run = yield* runRelease(target).pipe(Effect.result);
-        if (run._tag === "Failure") return run.failure;
+        if (run._tag === "Failure") return releaseFailed(run.failure.reason);
         const { stdout, code } = run.success;
         const read = Option.getOrUndefined(lastAnswer(stdout, decodeCopyReleaseAnswer));
         if (read !== undefined) yield* noteLeaseAnswer;
@@ -1181,7 +1192,7 @@ export const make = (options: ZeropsCliOptions) =>
             ? leaseId === undefined
               ? read.error
               : read.error.replaceAll(leaseId, "[lease id]")
-            : "zcp gave no answer to read",
+            : NOTHING_TO_READ,
         );
       });
 
@@ -1260,7 +1271,7 @@ export const make = (options: ZeropsCliOptions) =>
                 return releaseFailed(read.error);
               }
             }
-            return releaseFailed("zcp gave no answer to read");
+            return unanswered(NOTHING_TO_READ);
           }),
         ),
         Effect.catch(Effect.succeed),
@@ -1269,7 +1280,7 @@ export const make = (options: ZeropsCliOptions) =>
     const leaseRelease: ZeropsCli["Service"]["leaseRelease"] = ({ leaseId }) =>
       Effect.flatMap(Effect.result(ableToRelease), (able) =>
         able._tag === "Failure"
-          ? Effect.succeed<CliReleaseResult>(releaseFailed(VERSION_UNREAD))
+          ? Effect.succeed<CliReleaseResult>(unanswered(VERSION_UNREAD))
           : able.success
             ? release(leaseId)
             : Effect.succeed<CliReleaseResult>(TOO_OLD),

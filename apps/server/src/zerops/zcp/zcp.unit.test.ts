@@ -738,43 +738,47 @@ it.effect(
     }),
 );
 
-// witness: apps/server/src/zerops/ZeropsCli.ts | return releaseFailed("zcp gave no answer to read"); → return releaseFailed(result.stderr);
-it.effect("ZC14: A failed release never carries what zcp wrote to stderr", () =>
+// witness: apps/server/src/zerops/ZeropsCli.ts | return unanswered(NOTHING_TO_READ); → return unanswered(result.stderr);
+it.effect("ZC14: A release zcp gave no answer to never carries what zcp wrote to stderr", () =>
   Effect.gen(function* () {
     const zcp = yield* releaseAnswering({ stderr: "panic at /var/www/.zcp/state\n", code: 2 }).cli;
     const result = yield* zcp.leaseRelease(releaseHolding);
-    expect(result.outcome).toBe("failed");
-    expect(result.outcome === "failed" ? result.reason : "").not.toContain(
-      "panic at /var/www/.zcp/state",
-    );
+    expect(result).toEqual({ outcome: "unanswered", reason: "zcp gave no answer to read" });
   }),
 );
 
 // witness: apps/server/src/zerops/ZeropsCli.ts | Effect.catch(Effect.succeed), → Effect.catch(Effect.die),
 it.effect(
-  "ZC15: A release zcp did not answer in time, or could not be run for, reads failed and is never an error",
+  "ZC15: A release that ran out of time is unanswered, zcp's own error is failed, and so is a Mate with no zcp; breaks: a copy whose release zcp was too slow to answer is never asked for again, or a refusal zcp gave is asked for over and over",
   () =>
     Effect.gen(function* () {
+      const outcomes = [];
       for (const answer of [
         new ProcessRunner.ProcessTimeoutError({ command: "zcp", argumentCount: 0, timeoutMs: 200 }),
+        { stdout: '{"error":"the pool did not answer"}', code: 1 },
         missingZcp(),
       ]) {
         const zcp = yield* releaseAnswering(answer).cli;
         const exit = yield* Effect.exit(zcp.leaseRelease(releaseHolding));
-        expect(Exit.isSuccess(exit) ? exit.value.outcome : "not an answer").toBe("failed");
+        outcomes.push(Exit.isSuccess(exit) ? exit.value.outcome : "not an answer");
       }
+      expect(outcomes).toEqual(["unanswered", "failed", "failed"]);
     }),
 );
 
 // witness: apps/server/src/zerops/ZeropsCli.ts | if (have === undefined || want === undefined) return false; → if (have === undefined || want === undefined) return true;
 it.effect(
-  "ZC16: A zcp older than 9.320.1, a dev build of one, or one whose version cannot be read is asked only its version for an archive release, which reads failed",
+  "ZC16: A zcp older than 9.320.1, a dev build of one, or one whose version cannot be read is asked only its version for an archive release, which releases nothing",
   () =>
     Effect.gen(function* () {
-      for (const version of ["9.320.0", "9.320.0-818-g0869cf51a", "dev"]) {
+      for (const [version, outcome] of [
+        ["9.320.0", "failed"],
+        ["9.320.0-818-g0869cf51a", "failed"],
+        ["dev", "unanswered"],
+      ] as const) {
         const zcp = releaseAnswering({ stdout: '{"released":[]}' }, version);
         const result = yield* (yield* zcp.cli).leaseRelease(releaseHolding);
-        expect(result.outcome).toBe("failed");
+        expect(result.outcome).toBe(outcome);
         expect(zcp.calls.map((call) => call.args[0])).toEqual(["version"]);
       }
 
@@ -804,7 +808,7 @@ it.effect(
     Effect.gen(function* () {
       const unread = yield* releaseAnswering({ stdout: '{"released":[]}' }, "dev").cli;
       expect(yield* unread.leaseRelease(releaseHolding)).toEqual({
-        outcome: "failed",
+        outcome: "unanswered",
         reason: "Mate cannot read zcp's version now. Try again.",
       });
       const old = yield* releaseAnswering({ stdout: '{"released":[]}' }, "9.320.0").cli;

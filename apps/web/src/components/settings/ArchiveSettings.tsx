@@ -82,7 +82,7 @@ function ArchivedChatRow({
       description={[chat.mate.project, chat.mate.name, chat.when]
         .filter((part) => part !== undefined)
         .join(" · ")}
-      status={refused === null ? undefined : <Text variant="error">{refused}</Text>}
+      status={refused === null ? chat.left : <Text variant="error">{refused}</Text>}
       control={
         <Button disabled={bringing} onClick={() => void bringBack()} size="sm" variant="secondary">
           {bringing ? <Spinner /> : <ArchiveRestoreIcon />}

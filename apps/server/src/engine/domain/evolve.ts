@@ -12,6 +12,8 @@ import {
   type ItemBody,
   type ItemId,
   type KnownEngineEvent,
+  type LeaseKept,
+  type LeaseReleaseResult,
   type RunEnd,
   type RunId,
   type SessionId,
@@ -43,6 +45,21 @@ import {
   type OpenItem,
   type RunRecord,
 } from "./state.ts";
+
+/** Why a copy stayed: its own entry of the refusal alone, whose others are its siblings'. */
+const keptOf = (
+  result: Extract<LeaseReleaseResult, { readonly outcome: "refused" | "failed" }>,
+  alias: string,
+): LeaseKept => {
+  const own =
+    result.outcome === "refused" ? result.leases.find((left) => left.lease === alias) : undefined;
+  const kept = {
+    files: own?.unsaved?.files.length ?? 0,
+    commits: own?.unsaved?.commits.length ?? 0,
+    sessions: own?.inUse?.sessions ?? 0,
+  };
+  return kept.files + kept.commits + kept.sessions > 0 ? kept : { ...kept, unread: true };
+};
 
 /** Stamps drafts with the header the store writes: gapless seq after the head, one time. */
 /** Closes that replace a session (a model switch, a setting, replaced tools): the next one resumes it. */
@@ -1009,7 +1026,14 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
     case "ConversationArchived":
       return { ...state, archived: true };
     case "ConversationUnarchived":
-      return { ...state, archived: false };
+      return {
+        ...state,
+        archived: false,
+        leases: state.leases.map((bound) => {
+          const { kept: _, ...lease } = bound.lease;
+          return { ...bound, lease };
+        }),
+      };
     case "MateAnswerHeard":
       return { ...state, ...answerHeard(state, event.messageId) };
     case "LeaseBound": {
@@ -1020,9 +1044,21 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
       return state.leases.some(({ lease }) => lease.alias === event.alias)
         ? { ...state, leases: state.leases.filter(({ lease }) => lease.alias !== event.alias) }
         : state;
-    case "LeaseReleaseSettled":
-      // A receipt only: a release that went unbinds the conversation by its own `LeaseUnbound`.
-      return state;
+    case "LeaseReleaseSettled": {
+      // A release that went unbinds the conversation by its own `LeaseUnbound`; one withdrawn, or
+      // answered after the conversation came back, says nothing of the copy.
+      if (!state.archived || event.result.outcome === "released") return state;
+      if (event.result.outcome === "withdrawn") return state;
+      const kept = keptOf(event.result, event.alias);
+      return {
+        ...state,
+        leases: state.leases.map((bound) =>
+          bound.lease.alias === event.alias && bound.lease.acquiredAt === event.acquiredAt
+            ? { ...bound, lease: { ...bound.lease, kept } }
+            : bound,
+        ),
+      };
+    }
     case "EffectRequested": {
       const counted =
         event.kind === "session.open"

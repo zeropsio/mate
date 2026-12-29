@@ -9,6 +9,7 @@ export default {
     { id: "more", label: "Chats here, other Mates still read" },
     { id: "unread", label: "A Mate whose archive could not be read" },
     { id: "refused", label: "Bring back refused" },
+    { id: "left", label: "Copies kept with work, in use, unchecked" },
     { id: "long-names", label: "Long titles and names" },
     { id: "all-away", label: "Every Mate away" },
   ],

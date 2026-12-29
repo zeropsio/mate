@@ -335,6 +335,13 @@ export const WORK_CARD_WORDS = {
         commits === 0 ? null : `${String(commits)} commit${oneOrMany(commits, "", "s")}`,
       ].filter((part) => part !== null),
     ),
+  /** Under an archived chat whose copy zcp kept: what it holds, else who is in it, else nothing known. */
+  leftArchived: (files: number, commits: number, sessions: number): string =>
+    files + commits > 0
+      ? `${WORK_CARD_WORDS.leftHeld(files, commits)} ${oneOrMany(files + commits, "is", "are")} still in its copy. Bring it back to save ${oneOrMany(files + commits, "it", "them")}.`
+      : sessions > 0
+        ? "Its copy is still in use."
+        : "Its copy could not be checked.",
   leftWhere: (mate: string) => ` in ${mate}’s copy, not in a Draft`,
   /** Its open sheet, once its Mate stopped with no Draft: what happened, over Open a Draft. */
   leftStopped: (mate: string) => `${mate} stopped before opening a Draft.`,

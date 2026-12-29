@@ -260,23 +260,63 @@ it("ED9: A successful release, including a holding already ended in zcp, unbinds
   }
 });
 
-// witness: apps/server/src/engine/domain/decide.lease.ts | result.outcome === "released" && → result.outcome !== "withdrawn" &&
-it("ED10: A release zcp refused, failed or withdrew keeps the binding and records only the receipt", () => {
+const refusedWith = (...leases: ReadonlyArray<unknown>) => ({ outcome: "refused", leases });
+const ownWork = {
+  lease: "webpool-4",
+  unsaved: { files: ["src/app.ts", "src/menu.ts"], commits: ["abc1234 wip"] },
+};
+const siblingWork = { lease: "webpool-3", unsaved: { files: ["README.md"], commits: [] } };
+
+// witness: apps/server/src/engine/domain/evolve.ts | (left) => left.lease === alias → () => true
+it("ED10: A release zcp refused or failed keeps the binding with what zcp said its copy still holds, a copy zcp gave no reason for as unread, and a withdrawn one keeps it as it was", () => {
   const asked = play([bind(webpool3), bind(webpool4), archive]);
-  const result = { outcome: "refused", leases: [{ lease: "webpool-4", inUse: { sessions: 2 } }] };
-  for (const answer of [
-    result,
+  const nothing = { files: 0, commits: 0, sessions: 0 };
+  for (const { answer, kept } of [
+    { answer: refusedWith(siblingWork, ownWork), kept: { files: 2, commits: 1, sessions: 0 } },
     {
-      outcome: "refused",
-      leases: [{ lease: "webpool-4", unsaved: { files: ["src/app.ts"], commits: [] } }],
+      answer: refusedWith({ lease: "webpool-4", inUse: { sessions: 2 } }),
+      kept: { ...nothing, sessions: 2 },
     },
-    { outcome: "failed", reason: "zcp did not answer within 180 s" },
-    { outcome: "withdrawn" },
+    { answer: refusedWith(siblingWork), kept: { ...nothing, unread: true } },
+    {
+      answer: { outcome: "failed", reason: "zcp did not answer within 180 s" },
+      kept: { ...nothing, unread: true },
+    },
+    { answer: { outcome: "withdrawn" }, kept: undefined },
   ]) {
     const scene = playFrom(asked, settled(asked, "webpool-4", { kind: "ok", value: answer }));
     expect(receipt(scene)).toMatchObject({ alias: "webpool-4", result: answer });
-    expect(scene.state.leases).toEqual(asked.state.leases);
+    expect(scene.state.leases).toEqual([
+      { lease: webpool3, taskId: null },
+      { lease: kept === undefined ? webpool4 : { ...webpool4, kept }, taskId: null },
+    ]);
   }
+});
+
+// witness: apps/server/src/engine/domain/evolve.ts | if (!state.archived || event.result.outcome === "released") → if (event.result.outcome === "released")
+it("ED-LEASEKEPT: A refused release leaves its reason on the bound copy and bringing the conversation back clears it, also when the answer comes after; breaks: an archived chat never says its copy holds unsaved work, or one brought back still says so", () => {
+  const asked = play([bind(webpool4), archive]);
+  const answer = settled(asked, "webpool-4", { kind: "ok", value: refusedWith(ownWork) });
+  const back: Command = { _tag: "Unarchive" };
+  const refused = playFrom(asked, answer);
+  expect(refused.state.leases[0]?.lease.kept).toEqual({ files: 2, commits: 1, sessions: 0 });
+  const bare = [{ lease: webpool4, taskId: null }];
+  expect(playFrom(refused, back).state.leases).toEqual(bare);
+  expect(playFrom(playFrom(asked, back), answer).state.leases).toEqual(bare);
+});
+
+// witness: apps/server/src/engine/domain/evolve.ts | bound.lease.alias === event.alias && bound.lease.acquiredAt === event.acquiredAt → bound.lease.alias === event.alias
+it("ED-LEASEKEPTOLD: An old receipt says nothing of the alias's next copy; breaks: a new Draft's copy is said to hold the work of the one before it", () => {
+  const started = play([bind(webpool3), archive]);
+  const unbound = playFrom(playFrom(started, { _tag: "Unarchive" }), released("webpool-3"));
+  const newHolding = { ...webpool3, acquiredAt: "2026-12-02T09:30:00Z" };
+  const again = playFrom(playFrom(unbound, bind(newHolding)), archive);
+  const answer = { ...ownWork, lease: "webpool-3" };
+  const scene = playFrom(
+    again,
+    settled(started, "webpool-3", { kind: "ok", value: refusedWith(answer) }),
+  );
+  expect(scene.state.leases).toEqual([{ lease: newHolding, taskId: null }]);
 });
 
 // witness: apps/server/src/engine/domain/decide.lease.ts | a.alias === b.alias && a.acquiredAt === b.acquiredAt; → a.alias === b.alias;
