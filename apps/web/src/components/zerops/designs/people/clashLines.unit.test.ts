@@ -114,6 +114,17 @@ it("PPL-NOTHINGBACK: An undo the Mate did not take back is said as what is true 
   ]);
 });
 
+// witness: apps/web/src/components/zerops/designs/people/clashLines.ts |     line === undefined ? named(label, page) : `the words of ${page}'s ${kindOfTag(line)}`; →     named(label, page);
+it("PPL-NOTBACKLINE: An undo of her look the Mate did not take back, Ben's typing beside it in the line keeping it, names the line's words, never her look's; his typing in her look names her look; breaks: Ana reads that Ben changed “By pi”, her bold, which he never touched", () => {
+  expect([
+    ...told({ ...clash("since", "By pi cture bent1"), of: "words", tag: "h1" }),
+    ...told({ ...clash("since", "By pi bent1"), of: "all", tag: "strong" }),
+  ]).toEqual([
+    "Not taken back: Ben changed the words of Home's heading after you.",
+    "Not taken back: Ben changed “By pi bent1” after you.",
+  ]);
+});
+
 // witness: apps/web/src/components/zerops/designs/people/clashLines.ts | const things = thingsOf(here).length; → const things = here.length;
 it('PPL-CLASHCOUNT: A thing whose two changes of mine both went is one thing in the note; things are named each, up to three, and only past three counted; breaks: one box I drew and recoloured is said as two things, or Ana reads "Fern deleted 2 things" and never which', () => {
   const fill = { ...clash("gone", "Card"), of: "look" as const };

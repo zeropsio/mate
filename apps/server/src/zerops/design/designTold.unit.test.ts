@@ -13,6 +13,11 @@ import { revisionOf } from "./designFiles.ts";
 import * as Link from "./designLink.ts";
 import * as Designs from "./Designs.ts";
 import * as Project from "./ProjectDesigns.ts";
+import { runsOf } from "@t3tools/shared/design/edit";
+import { editOps } from "@t3tools/shared/design/editOps";
+import { fileNow, idsOf, type OpStep } from "@t3tools/shared/design/ops";
+import { readScreen } from "@t3tools/shared/design/tree";
+import { markWords } from "@t3tools/shared/design/wordMarks";
 
 const PATH = "app-designs/design/kettle";
 const SEAT = "id-Juno.tab";
@@ -449,6 +454,8 @@ const room = Effect.gen(function* () {
     ANA as never,
   );
   const said: Array<{ kind: string; label: string; gone: boolean; who: Array<string> }> = [];
+  // What each since-note is of, as a canvas words it: a thing, or the words of a line.
+  const of: Array<{ who: Array<string>; label: string; of?: string; tag?: string }> = [];
   let revision =
     first._tag === "written"
       ? (first.files?.find((file) => file.file === "home.html")?.revision ?? null)
@@ -463,6 +470,8 @@ const room = Effect.gen(function* () {
             label: string;
             gone?: true;
             who: ReadonlyArray<{ name: string }>;
+            of?: string;
+            tag?: string;
           }>;
         };
         for (const clash of one.clashes ?? [])
@@ -472,6 +481,14 @@ const room = Effect.gen(function* () {
             gone: clash.gone === true,
             who: clash.who.map(({ name }) => name),
           });
+        for (const clash of one.clashes ?? [])
+          if (clash.kind === "since")
+            of.push({
+              who: clash.who.map(({ name }) => name),
+              label: clash.label,
+              ...(clash.of === undefined ? {} : { of: clash.of }),
+              ...(clash.tag === undefined ? {} : { tag: clash.tag }),
+            });
       }),
     ),
   );
@@ -498,7 +515,12 @@ const room = Effect.gen(function* () {
       text = home?.text ?? text;
       yield* Effect.sleep("300 millis");
     });
-  return { step, since: () => said.filter(({ kind }) => kind === "since"), text: () => text };
+  return {
+    step,
+    since: () => said.filter(({ kind }) => kind === "since"),
+    sinceOf: () => of,
+    text: () => text,
+  };
 });
 
 /** Box n, k-named, with `look` added to its classes where given. */
@@ -585,6 +607,89 @@ it.live(
           },
         },
       );
+    }).pipe(Effect.scoped, Effect.provide(layer)),
+  60_000,
+);
+
+/** Ana's heading, as her canvas puts it in, and her bold on "By pi" as her field writes it. */
+const heading = `s:${SEAT}:1:0`;
+const headingHtml = '<h1 class="text-5xl">By picture</h1>';
+const boldOps = (): ReadonlyArray<unknown> => {
+  const laid = fileNow("home.html", { text: page(""), ids: idsOf(page(""), "c0") }, [
+    {
+      seat: SEAT,
+      clock: 1,
+      file: "home.html",
+      ops: [{ op: "insert", id: heading, html: headingHtml, parent: "body", after: null }],
+    } as OpStep,
+  ]).file!;
+  const tree = readScreen(laid.text);
+  const node = [...tree.nodes.values()].find((one) => one.tag === "h1")!.id;
+  const out = markWords({
+    tree,
+    runs: runsOf(laid.text, tree, node),
+    from: 0,
+    to: 5,
+    mark: { toggle: "bold" },
+    base: {},
+    theme: null,
+  })!;
+  const ops = editOps(
+    laid,
+    { kind: "words", node, runs: out.runs, made: out.made },
+    { seat: SEAT, clock: 2 },
+    () => null,
+  );
+  if (!Array.isArray(ops)) throw new Error("her bold found its ids apart");
+  return ops;
+};
+const bold = `s:${SEAT}:2:0`;
+/** Ben's typing as his field writes the heading's words: in her bold, or after it in the line. */
+const typed = (inside: boolean) => [
+  {
+    op: "runs",
+    id: heading,
+    from: [{ node: bold, runs: ["By pi"] }, "cture"],
+    to: inside
+      ? [{ node: bold, runs: ["By pi bent1"] }, "cture"]
+      : [{ node: bold, runs: ["By pi"] }, "cture bent1"],
+  },
+];
+
+/**
+ * Ana bolds "By pi" and undoes it, Ben typing " bent1" in the heading before her undo (in her
+ * bold, or after it in the line), heard here before her undo: what she is told of her undo, and
+ * the heading as it stands.
+ */
+const turned = (inside: boolean) =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const { step, sinceOf, text } = yield* room;
+      yield* step("Ana", 1, [
+        { op: "insert", id: heading, html: headingHtml, parent: "body", after: null },
+      ]);
+      yield* step("Ana", 2, boldOps());
+      yield* step("Ben", 3, typed(inside));
+      yield* step("Ana", 4, [{ op: "undo", of: { seat: SEAT, clock: 2 } }]);
+      yield* Effect.sleep("1000 millis");
+      return {
+        since: sinceOf().map(({ who, of, label, tag }) =>
+          of === "words" ? `${who.join()}: the words of ${tag ?? ""}` : `${who.join()}: ${label}`,
+        ),
+        words: /<h1[^>]*>(.*)<\/h1>/u.exec(text())?.[1]?.replace(/ data-[a-z-]+="[^"]*"/gu, ""),
+      };
+    }),
+  );
+
+// witness: packages/shared/src/design/ops.ts |     return same ? op.id : undefined; →     return undefined;
+it.live(
+  "DG-UNDOLINE: Ana's undo of her bold, kept by Ben's typing: his typing in her bold names her bold, his typing beside it in the line names the heading's words, never her bold; breaks: Ana reads that Ben changed “By pi”, her bold, which he never touched",
+  () =>
+    Effect.gen(function* () {
+      assert.deepStrictEqual(yield* Effect.all([turned(true), turned(false)]), [
+        { since: ["Ben: By pi bent1"], words: "<strong>By pi bent1</strong>cture" },
+        { since: ["Ben: the words of h1"], words: "<strong>By pi</strong>cture bent1" },
+      ]);
     }).pipe(Effect.scoped, Effect.provide(layer)),
   60_000,
 );

@@ -2357,7 +2357,7 @@ describe("structure decided by the order", () => {
     expect(pageNow(FILE, start, [made, again]).text.match(/k6/gu)).toHaveLength(2);
   });
 
-  // witness: packages/shared/src/design/ops.ts | [...needsOf(one.op), one.op.id].some(madeHere), → false,
+  // witness: packages/shared/src/design/ops.ts | [...needsOf(one.op), one.op.id, ...namedIn(one.op)].some(madeHere), → false,
   it("DSG-OPS-UNDOOF: An undo keeps an addition somebody changed inside since and says so, says what was deleted since, and is refused when nothing of it can be done; breaks: my undo takes away the card a colleague is writing in", () => {
     const made = step(
       "juno",

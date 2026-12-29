@@ -392,7 +392,7 @@ it("DSG-MARK-UNDOGONE: Ana puts a look on a word, Ben deletes the word, Ana undo
   expect(keptBy(text, [ana, gone, afterGone])).toEqual(["Hello ", ["ben.b"]]);
 });
 
-// witness: packages/shared/src/design/ops.ts | ...(op.op === "runs" ? keptIn(op.to) : []), →
+// witness: packages/shared/src/design/ops.ts |         ...namedIn(op), →
 it("DSG-MARK-UNDOTYPED: Ana bolds or links a word, Ben types in the line as his field writes it (in her look, at its end, before it, over the whole word), Ana undoes her look, whether her canvas had his typing when she pressed or not: his letters stand, her look stays whole round them, she is told Ben keeps it, and her redo changes nothing; once Ben takes his typing back her undo takes hold; breaks: the line reads as before either press, his letters gone and nobody told", () => {
   const text = page("Hello world");
   for (const mark of [BOLD, linkTo("https://example.com")]) {

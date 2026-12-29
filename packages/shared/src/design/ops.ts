@@ -2141,6 +2141,44 @@ export function keptAfter<T extends { readonly step: OpStep; readonly at: number
 }
 
 /**
+ * What an op names in a line's words besides its own element (typed in a look, beside it, over
+ * it): its words are laid on those things, and without them they stand nowhere.
+ */
+const namedIn = (op: Op): ReadonlyArray<Id> => (op.op === "runs" ? keptIn(op.to) : []);
+
+/** The words a list of runs gives `id` among them, at any depth; undefined: it is not among them. */
+const wordsOfIn = (runs: ReadonlyArray<WordRun>, id: Id): ReadonlyArray<WordRun> | undefined => {
+  for (const run of runs) {
+    if (typeof run === "string" || "break" in run) continue;
+    if (run.node === id) return run.runs;
+    const inner = wordsOfIn(run.runs, id);
+    if (inner !== undefined) return inner;
+  }
+  return undefined;
+};
+
+/**
+ * Where `holder` keeps what `undone` put in only by changing the words of the line around it, never
+ * inside it (typed beside her look, not in it): that line, which is what it changed. Undefined:
+ * it changed the thing itself.
+ */
+export function lineChangedBy(undone: OpStep, holder: OpStep): Id | undefined {
+  const made = new Set(undone.ops.flatMap((op) => (op.op === "insert" ? insertedIds(op) : [])));
+  if (holder.ops.some((op) => "id" in op && typeof op.id === "string" && made.has(op.id)))
+    return undefined;
+  for (const op of holder.ops) {
+    if (op.op !== "runs" || made.has(op.id)) continue;
+    const named = namedIn(op).filter((id) => made.has(id));
+    if (named.length === 0) continue;
+    const same = named.every(
+      (id) => JSON.stringify(wordsOfIn(op.from, id)) === JSON.stringify(wordsOfIn(op.to, id)),
+    );
+    return same ? op.id : undefined;
+  }
+  return undefined;
+}
+
+/**
  * A thing or page taken back by its maker stands while anybody's work made after it stands in it
  * (SAVES-OPS §3): a step of another seat later than the making, or one of the maker's own seat
  * later than the undo (he worked on, told it stays); his own steps before the undo are what he
@@ -2230,9 +2268,8 @@ function heldOf(
       for (const first of [
         "id" in op && typeof op.id === "string" ? op.id : null,
         "parent" in op && typeof op.parent === "string" ? op.parent : null,
-        // Words of a line that name what her step put in (typed in her look, beside it, over
-        // it): they are laid on it, and without it they stand nowhere.
-        ...(op.op === "runs" ? keptIn(op.to) : []),
+        // Words of a line that name what her step put in: laid on it (`namedIn`).
+        ...namedIn(op),
       ])
         for (
           let id: Id | undefined | null = first, depth = 0;
@@ -2399,6 +2436,8 @@ export interface LostOp {
    * the project's saves hold `by`, else "unsaved" (it may still go with its own Mate's next word).
    */
   readonly kept?: "saved" | "unsaved";
+  /** The line `by` changed the words of around the thing, not the thing (`lineChangedBy`). */
+  readonly line?: Id;
 }
 
 const STRUCTURE = new Set(["insert", "delete", "restore", "move"]);
@@ -4360,11 +4399,13 @@ export function undoOf(
           "id" in one.op &&
           typeof one.op.id === "string" &&
           standing.has(one.op.id) &&
-          [...needsOf(one.op), one.op.id].some(madeHere),
+          [...needsOf(one.op), one.op.id, ...namedIn(one.op)].some(madeHere),
       );
-      // Kept by the fold while that change stands, with the whole step (`heldOf`); told so.
+      // Kept by the fold while that change stands, with the whole step (`heldOf`); told so, of the
+      // line where that change is to the words around it (`lineChangedBy`).
       if (inside !== undefined) {
-        told.push({ step, op, ...by(inside) });
+        const line = lineChangedBy(step, inside.step);
+        told.push({ step, op, ...by(inside), ...(line === undefined ? {} : { line }) });
         some = true;
         return;
       }
@@ -4710,13 +4751,22 @@ export function fileNow(
   }));
   // An undo whose things somebody's later work keeps: told to its maker once, by that work.
   for (const one of placed)
-    if (one.heldBy !== undefined)
+    if (one.heldBy !== undefined) {
+      const { heldBy, op } = one;
+      const stepAt = (at: Stamp) =>
+        placed.find(({ step }) => step.seat === at.seat && step.clock === at.clock)?.step;
+      const undone = op.op === "undo" ? stepAt(op.of) : undefined;
+      const holder = stepAt(heldBy);
+      const line =
+        undone === undefined || holder === undefined ? undefined : lineChangedBy(undone, holder);
       lost.push({
         step: one.step,
-        op: one.op,
-        by: { seat: one.heldBy.seat, clock: one.heldBy.clock },
-        kept: options.holds?.({ ...one.heldBy, file, ops: [] }) === true ? "saved" : "unsaved",
+        op,
+        by: { seat: heldBy.seat, clock: heldBy.clock },
+        kept: options.holds?.({ ...heldBy, file, ops: [] }) === true ? "saved" : "unsaved",
+        ...(line === undefined ? {} : { line }),
       });
+    }
   let base: IdText | null = null;
   let from: Placed | undefined;
   if (standing === "before")

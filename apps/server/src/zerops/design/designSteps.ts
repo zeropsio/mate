@@ -631,6 +631,8 @@ export interface LostHere {
   readonly after?: "both" | "gone";
   /** An undo not taken back because its thing is not there now, `by` having deleted it. */
   readonly gone?: true;
+  /** An undo not taken back because `by` changed the words of this line around its thing. */
+  readonly line?: Id;
   /**
    * The thing told of where it is not the op's own: what a deletion took (its piece's first
    * element), or a thing her insert, page or restore brought in beside its own.
@@ -2359,7 +2361,7 @@ export const nameIn = (text: string, ids: ReadonlyArray<Id>, id: Id): ThingName 
  * in the step that made it or brought it back (taken away by its maker's undo). Null for none.
  */
 export const lostName = (
-  { op, by, mine, id: thing }: LostHere,
+  { op, by, mine, id: given, line }: LostHere,
   steps: ReadonlyArray<OpStep>,
   now: IdText | null,
 ): ThingName | null => {
@@ -2375,6 +2377,8 @@ export const lostName = (
           )
           ?.ops.find((each) => each.op === "insert")
       : undefined;
+  // The line whose words were changed around the thing names what was changed.
+  const thing = given ?? line;
   const id =
     thing ??
     ("id" in op && typeof op.id === "string" ? op.id : undone?.op === "insert" ? undone.id : null);
@@ -2432,7 +2436,7 @@ export const lostNotes = (
     return {
       file: mine.step.file,
       of:
-        op.op === "text" || op.op === "runs"
+        op.op === "text" || op.op === "runs" || one.line !== undefined
           ? "words"
           : op.op === "move" || op.op === "insert"
             ? "place"
@@ -2595,12 +2599,13 @@ export function putTogether(input: {
   const lost: Array<LostHere> = [];
   for (const one of input.mine) {
     const key = stepFileKey(one.step);
-    for (const { op, by, kept } of lostBy.get(key) ?? [])
+    for (const { op, by, kept, line } of lostBy.get(key) ?? [])
       lost.push({
         mine: one,
         op,
         ...(by === undefined ? {} : { by }),
         ...(kept === undefined ? {} : { kept }),
+        ...(line === undefined ? {} : { line }),
       });
     // Lost is what the screen shows now, told; never a reason to forget a step: it leaves this
     // Mate's own only by a save that holds it (another's unsaved delete may still be taken back).
@@ -2612,12 +2617,13 @@ export function putTogether(input: {
   const unsaved = new Set(input.mine.map(({ step }) => stepFileKey(step)));
   for (const step of input.log)
     if (!unsaved.has(stepFileKey(step)))
-      for (const { op, by, kept } of lostBy.get(stepFileKey(step)) ?? [])
+      for (const { op, by, kept, line } of lostBy.get(stepFileKey(step)) ?? [])
         lost.push({
           mine: { step },
           op,
           ...(by === undefined ? {} : { by }),
           ...(kept === undefined ? {} : { kept }),
+          ...(line === undefined ? {} : { line }),
         });
   // What each text of `see` holds: what the project's saves hold of that file, and the steps of
   // this Mate's and the others' live ones on it that it folded (those let go are not). Steps of a
@@ -3003,6 +3009,8 @@ export function drawnOn(
 interface UndoTold {
   readonly op: Op;
   readonly by?: { readonly seat: string; readonly clock: number };
+  /** It was the words of this line around its thing that were changed, not the thing. */
+  readonly line?: Id;
   /** Its thing is not there now: nothing of it to take back. */
   readonly gone?: true;
 }

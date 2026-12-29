@@ -265,9 +265,12 @@ function notTakenBackLine(input: {
   readonly page: string;
   readonly whose: string;
   readonly gone: boolean;
+  /** The words of a line (`tag`) changed around the thing, not the thing: the line is named. */
+  readonly line?: string;
 }): string {
-  const { label, page, whose, gone } = input;
-  const thing = named(label, page);
+  const { label, page, whose, gone, line } = input;
+  const thing =
+    line === undefined ? named(label, page) : `the words of ${page}'s ${kindOfTag(line)}`;
   if (gone)
     return `Nothing to take back: ${whose === "You" ? "you" : whose === "Someone" ? "somebody" : whose} deleted ${thing}.`;
   if (whose === "You") return `Not taken back: you changed ${thing} again after that.`;
@@ -367,12 +370,16 @@ export function clashWords(
         since.filter((clash) => clash.file === file && (clash.gone === true) === gone),
       )) {
         const by = here.flatMap((clash) => clash.who);
+        const [only] = here;
         news.push(
           notTakenBackLine({
-            label: here.length === 1 ? here[0]!.label : "",
+            label: here.length === 1 ? only!.label : "",
             page: placeOf(file, nameOf),
             whose: by.some(self) ? "You" : names(by),
             gone,
+            ...(here.length === 1 && only!.of === "words" && only!.tag !== undefined
+              ? { line: only!.tag }
+              : {}),
           }),
         );
       }
