@@ -1,0 +1,178 @@
+// @vitest-environment happy-dom
+import { act, createElement } from "react";
+import { createRoot } from "react-dom/client";
+import { expect, it } from "vite-plus/test";
+
+import { designMates } from "@t3tools/client-runtime/data/fixtures";
+import { readScreen } from "@t3tools/shared/design/tree";
+import type { WordMark } from "@t3tools/shared/design/wordMarks";
+
+import { createDesignSession, DesignSessionContext, type FramePort } from "../designSession";
+import type { FromFrame, ToFrame } from "../frame/protocol";
+import type { DesignSource } from "../source";
+import { lookOnChoice, TextEditor } from "./TextEditor";
+
+const HOME = "home.html";
+const turns = async () => {
+  for (let turn = 0; turn < 80; turn += 1) await Promise.resolve();
+};
+type Said = Extract<FromFrame, { readonly kind: "typed" | "key" | "mark" }>;
+
+/** What the frame says it holds after laying a take: tags and words, each element by its name. */
+const saidBack = (html: string) => {
+  const template = document.createElement("template");
+  template.innerHTML = html;
+  const tags = (parent: Node): string =>
+    Array.from(parent.childNodes)
+      .map((child) => {
+        if (!(child instanceof Element)) return (child.nodeValue ?? "").replace(/&/gu, "&amp;");
+        const tag = child.tagName.toLowerCase();
+        const name = child.getAttribute("data-node");
+        const named = name === null ? "" : ` data-node="${name}"`;
+        return tag === "br" ? `<br${named}>` : `<${tag}${named}>${tags(child)}</${tag}>`;
+      })
+      .join("");
+  return tags(template.content);
+};
+
+/**
+ * Ana's open field on a heading of `look` reading "Sleep above / the clouds", "above" chosen, the
+ * frame laying every take as a frame does: each press (a key's look, or the panel's) and the
+ * heading as her Mate holds it after it, then after she leaves.
+ */
+async function pressed(
+  look: string,
+  presses: ReadonlyArray<WordMark | readonly [number, WordMark]>,
+) {
+  const page = `<title>Home</title>\n<body>\n  <h1${look}>Sleep above<br>the clouds</h1>\n</body>\n`;
+  const juno = designMates({ [HOME]: page }, ["juno"], {
+    later: (then) => void Promise.resolve().then(then),
+    lateMs: () => 1,
+    twice: () => false,
+  }).get("juno")!;
+  // What every reading of her Mate's design holds alike; its files and order are read anew.
+  const alike = {
+    path: "app/design/home",
+    state: "live" as const,
+    assets: new Map(),
+    mayEdit: true,
+    hands: [],
+    putAsset: () => Promise.reject(new Error("no pictures here")),
+  };
+  const source = (): DesignSource => ({
+    ...alike,
+    files: juno.files(),
+    order: { seat: juno.seat, clock: juno.clock() },
+    write: juno.write,
+  });
+  const posted: Array<ToFrame> = [];
+  let say: (message: Said) => void = () => {};
+  const none = () => Promise.resolve(null);
+  const port: FramePort = {
+    typing: (listener) => {
+      say = listener;
+      return () => {};
+    },
+    post: (message) => void posted.push(message),
+    focus: () => {},
+    drawn: () => null,
+    hit: () => Promise.resolve([]),
+    looks: () => Promise.resolve([]),
+    page: none,
+    still: none,
+  };
+  const store = createDesignSession(source());
+  store.getState().sync(source());
+  juno.listen(() => store.getState().sync(source()));
+  store.getState().registerFrame(HOME, port);
+  const root = createRoot(document.createElement("div"));
+  await act(async () =>
+    root.render(
+      createElement(DesignSessionContext.Provider, { value: store }, createElement(TextEditor)),
+    ),
+  );
+  const heading = () => /<h1[^>]*>(.*)<\/h1>/u.exec(juno.files().get(HOME)!.text)?.[1];
+  const node = [...readScreen(page).nodes.values()].find((one) => one.tag === "h1")!.id;
+  await act(async () => {
+    store.getState().setEditingText({ screen: HOME, node });
+    await turns();
+  });
+  const tell = (message: Said) =>
+    act(async () => {
+      say(message);
+      await turns();
+    });
+  const bold = look.includes("font-bold");
+  const base = { "font-weight": bold ? "700" : "400", "font-style": "normal" };
+  const br = [...readScreen(page).nodes.values()].find((one) => one.tag === "br")!.id;
+  let holding = `Sleep above<br data-node="${br}">the clouds`;
+  let seq = 0;
+  const seen: Array<string | undefined> = [];
+  for (const one of presses) {
+    const [from, mark] = Array.isArray(one) ? one : [6, one as WordMark];
+    seq += 1;
+    await tell({ kind: "typed", laid: 0, html: holding, seq, caret: 11, anchor: from });
+    if ("toggle" in mark) await tell({ kind: "mark", toggle: mark.toggle, base });
+    else
+      await act(async () => {
+        lookOnChoice(store, mark, { ...base, color: "#000000" });
+        await turns();
+      });
+    const take = posted.findLast((message) => message.kind === "text-take");
+    if (take?.kind === "text-take" && take.seq === seq) {
+      holding = saidBack(take.html);
+      seq += 1;
+      await tell({
+        kind: "typed",
+        laid: 0,
+        html: holding,
+        seq,
+        caret: 11,
+        anchor: from,
+        took: true,
+      });
+    }
+    seen.push(heading());
+  }
+  await act(async () => {
+    store.getState().setEditingText(null);
+    await turns();
+  });
+  return { seen, left: heading() };
+}
+
+// witness: apps/web/src/components/zerops/designs/canvas/TextEditor.tsx | while (taken.has(`~${String(fresh)}`)) fresh += 1; →
+it("CNV-FIELDLOOKS: Ana chooses a word in her open heading and presses ⌘B, then ⌘I and ⌘U on it, or a colour of the panel, or ⌘B over it and the word beside it; each press puts its look on what stands there and keeps the ones before, in a bold heading as in a plain one, and her field leaves the heading as the presses made it; breaks: her second look writes the first one again in place of its own", async () => {
+  const B = { toggle: "bold" } as const;
+  const I = { toggle: "italic" } as const;
+  const U = { toggle: "underline" } as const;
+  const bold = ' class="font-bold"';
+  const normal = '<span class="font-normal">above</span>';
+  expect(await pressed(bold, [B, I, U])).toEqual({
+    seen: [
+      `Sleep ${normal}<br>the clouds`,
+      `Sleep <em>${normal}</em><br>the clouds`,
+      `Sleep <u><em>${normal}</em></u><br>the clouds`,
+    ],
+    left: `Sleep <u><em>${normal}</em></u><br>the clouds`,
+  });
+  const primary = { property: "color", value: "var(--color-primary)" } as const;
+  expect(await pressed(bold, [B, primary])).toEqual({
+    seen: [
+      `Sleep ${normal}<br>the clouds`,
+      'Sleep <span class="font-normal text-primary">above</span><br>the clouds',
+    ],
+    left: 'Sleep <span class="font-normal text-primary">above</span><br>the clouds',
+  });
+  expect(await pressed(bold, [B, [0, B]])).toEqual({
+    seen: [`Sleep ${normal}<br>the clouds`, "Sleep above<br>the clouds"],
+    left: "Sleep above<br>the clouds",
+  });
+  expect(await pressed("", [B, I])).toEqual({
+    seen: [
+      "Sleep <strong>above</strong><br>the clouds",
+      "Sleep <em><strong>above</strong></em><br>the clouds",
+    ],
+    left: "Sleep <em><strong>above</strong></em><br>the clouds",
+  });
+});

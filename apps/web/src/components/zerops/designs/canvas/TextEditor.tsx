@@ -260,6 +260,15 @@ function layIn(
   // as the page writes it, by a name of the field's own: her next save names it, never drops it.
   const adopted = new Map<NodeId, NodeId>();
   const made = new Map<NodeId, string>();
+  // Named apart from every name the field holds: a page's names are places, and a place's name
+  // passes to what stands there next (a look put around the last one takes that one's name).
+  const taken = new Set(field);
+  let fresh = 0;
+  const nameNew = () => {
+    while (taken.has(`~${String(fresh)}`)) fresh += 1;
+    taken.add(`~${String(fresh)}`);
+    return `~${String(fresh)}`;
+  };
   const adopt = (runs: ReadonlyArray<WordRun>): ReadonlyArray<WordRun> =>
     runs.flatMap((run): ReadonlyArray<WordRun> => {
       if (typeof run === "string" || "break" in run) return [run];
@@ -268,10 +277,10 @@ function layIn(
       if (name !== undefined) return [{ ...run, node: name, runs: inside }];
       const one = run.node.startsWith("+") ? tree.nodes.get(run.node.slice(1)) : undefined;
       if (one === undefined || run.kept === true) return inside;
-      const field = `~${one.id}`;
-      adopted.set(field, one.id);
-      made.set(field, startTagOf(one.tag, one.attributes));
-      return [{ ...run, node: field, runs: inside }];
+      const given = nameNew();
+      adopted.set(given, one.id);
+      made.set(given, startTagOf(one.tag, one.attributes));
+      return [{ ...run, node: given, runs: inside }];
     });
   const fieldRuns = adopt(laid.runs);
   return {
