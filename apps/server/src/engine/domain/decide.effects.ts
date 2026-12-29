@@ -19,7 +19,8 @@ import { ENGINE, Rejected, type StepBuilder, isLive } from "./decide.step.ts";
 import { armIdle, closeSession, PREPARED_IDLE_MS, sessionClosed } from "./decide.sessions.ts";
 import { asleep, asleepEnd } from "./decide.asleep.ts";
 import { reopenCarried } from "./decide.carried.ts";
-import { openSteer, reportsPickup, runOfSteer } from "./decide.queue.ts";
+import { openSteer, reportsPickup, runOfSteer, waitsInTurn } from "./decide.queue.ts";
+import { admittedInTurn } from "./decide.ownTurns.ts";
 import { settleDriverAnswer } from "./decide.questions.ts";
 import {
   admitNext,
@@ -188,9 +189,11 @@ export const effectSettled = (b: StepBuilder, id: EffectId, outcome: EffectOutco
   }
   switch (effect.kind) {
     case "run.prepare": {
+      if (waitsInTurn(run)) {
+        const refused = outcome.kind === "failed" && outcome.refused === true;
+        return admittedInTurn(b, b.run(run.id), refused ? outcome.reason : null);
+      }
       if (outcome.kind === "failed" && outcome.refused === true) {
-        // A message that already went into the agent's own turn: its steer asks admission too,
-        // and its refusal reads on the message; the agent's turn runs on.
         if (run.state !== "admitted") return;
         // A refusal for an instance the agent no longer is ends nothing: the current one is asked.
         if (run.preparedFor !== (b.state.agent?.instanceId ?? null)) {

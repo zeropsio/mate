@@ -58,6 +58,7 @@ import {
 } from "./decide.sessions.ts";
 import { answerCarried, reopenCarried, endRunRequests, SESSION_ENDS } from "./decide.carried.ts";
 import {
+  moveOutOfTurn,
   nextQueued,
   refusalsFor,
   reportsPickup,
@@ -65,6 +66,7 @@ import {
   steerOnItsWay,
   unheardSteer,
   unreadSteer,
+  waitsInTurn,
   wordsOf,
 } from "./decide.queue.ts";
 
@@ -230,7 +232,7 @@ const filesOf = (run: RunRecord) => (run.personBody?.attachments ?? []).filter(i
  * Every run is admitted for its principal (D6) on the agent's current instance before the agent
  * starts work: the send waits. Each ask is a new effect (`n`): an id already asked is dropped.
  */
-const askAdmission = (b: StepBuilder, run: RunRecord): void => {
+export const askAdmission = (b: StepBuilder, run: RunRecord): void => {
   b.effect("run.prepare", run.id, run.prepareAsks + 1, run.id, {
     runId: run.id,
     instanceId: b.state.agent?.instanceId ?? null,
@@ -441,14 +443,20 @@ type Delivery = "queued" | "delivered" | "steered" | "refused" | "unknown";
 export const updatePerson = (
   b: StepBuilder,
   run: RunRecord,
-  delivery: Delivery,
+  delivery: Delivery | "in-turn",
   /** Why it was not delivered, where that is known. */
   why?: string,
   back?: PersonBody["back"],
 ) => {
   if (run.personBody === null || run.trigger.kind !== "person") return;
-  const at = delivery === "queued" ? null : b.now;
-  const said = { state: delivery, at, ...(why === undefined ? {} : { why }) };
+  const said =
+    delivery === "in-turn"
+      ? { state: "queued" as const, at: null, inTurn: true as const }
+      : {
+          state: delivery,
+          at: delivery === "queued" ? null : b.now,
+          ...(why === undefined ? {} : { why }),
+        };
   const cameBack = back === undefined ? {} : { back };
   b.emit({
     _tag: "ItemUpdated",
@@ -498,6 +506,15 @@ export const endRun = (
   settleLateSteers(b, run);
   // A turn the person stopped is theirs to have ended, whatever ended it first.
   const stopped = end.kind === "stopped" || run.stopAsked !== null;
+  if (waitsInTurn(run)) {
+    // An answer goes back to its question instead (`reopenCarried`).
+    // A crew sends its crewmate's message again itself after a limit or a restart.
+    const crewSends =
+      crewCarriesOn(b.state) && (end.kind === "usage-limit" || end.kind === "cut-by-restart");
+    if (stopped) updatePerson(b, run, "refused", "it was stopped first");
+    else if (crewSends || answerCarried(b, run) !== undefined) updatePerson(b, run, "refused");
+    else moveOutOfTurn(b, run);
+  }
   for (const item of Object.values(b.state.items)) {
     if (item.runId !== run.id || item.body.kind === "work" || helperStillCalls(b.state, item))
       continue;
@@ -535,7 +552,7 @@ export const endRun = (
     reopenCarried(b, carried, `The answer's message did not reach the agent (${end.kind}).`);
   }
   cancelWatchdog(b, run, "run ended");
-  if (run.personBody?.delivery.state === "queued") {
+  if (run.personBody?.delivery.state === "queued" && !waitsInTurn(run)) {
     const said = run.state === "sending" ? unsent : "refused";
     updatePerson(
       b,
@@ -646,7 +663,7 @@ export const markStarted = (
   run: RunRecord,
   providerTurnId: string | null,
   turn: TurnHandle | null = run.turn,
-  delivery: "delivered" | "steered" = "delivered",
+  delivery: "delivered" | "steered" | "in-turn" = "delivered",
   own = false,
 ): void => {
   b.emit({
@@ -659,7 +676,6 @@ export const markStarted = (
   // The turn of a message the watchdog found stuck came after all.
   if (run.unresponsiveSince !== null) b.emit({ _tag: "RunResponsive", runId: run.id });
   endTurnDue(b);
-  spendLostWorkNote(b, run);
   const brief = b.state.brief ?? null;
   // A message steered into a turn, or a turn the agent opened itself, carried no brief.
   if (
@@ -672,8 +688,14 @@ export const markStarted = (
     b.emit({ _tag: "BriefGiven", runId: run.id });
   }
   updatePerson(b, run, delivery);
-  tellTaskStarted(b, run);
   armWatchdog(b, b.run(run.id), b.now);
+  if (delivery !== "in-turn") wordsLeft(b, run);
+};
+
+/** A run's words went to the agent, and what they carried with them. */
+export const wordsLeft = (b: StepBuilder, run: RunRecord): void => {
+  spendLostWorkNote(b, run);
+  tellTaskStarted(b, run);
   // The message carrying an answer reached the agent: that is the answer's evidence.
   const carried = answerCarried(b, run);
   if (carried !== undefined) {

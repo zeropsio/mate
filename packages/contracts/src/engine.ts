@@ -891,6 +891,8 @@ const itemBodyFields = {
       /** `unknown`: a restart cut its send mid-flight; it may or may not have arrived. */
       state: forwardCompatibleLiterals(["queued", "delivered", "steered", "refused", "unknown"]),
       at: Schema.NullOr(Millis),
+      /** Queued, though its run began: the agent's own turn is that run, and its words wait to be let in. */
+      inTurn: Schema.optionalKey(Schema.Literal(true)),
       /** Steered: when the agent's model took it, as its driver reported (Claude); absent until then. */
       takenAt: Schema.optionalKey(Millis),
       /** Steered and refused or unknown: why its steer did not reach the agent, in the driver's words. */

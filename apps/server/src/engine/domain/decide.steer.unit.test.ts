@@ -7,6 +7,7 @@ import {
   type TurnHandle,
 } from "@t3tools/contracts";
 
+import type { Command } from "./command.ts";
 import { localeLine, steeredNote } from "./told.ts";
 import { briefLine } from "../read/brief.ts";
 import {
@@ -22,6 +23,7 @@ import {
   signal,
   stop,
   T,
+  T0,
   turnEnded,
 } from "../testing/scene.ts";
 
@@ -217,7 +219,7 @@ it("ED-REFUSEDQUEUED: A run refused while the agent's own turn holds it in the q
 
 // witness: apps/server/src/engine/domain/decide.ownTurns.ts | return first.personBody?.delivery.state === "queued" ? first : undefined; → return first.personBody?.delivery.state === "steered" ? first : undefined;
 it("ED104: A person's waiting message is steered into a turn the agent starts itself, which becomes its run; that turn's end ends the run and admits the next waiting message", () => {
-  const scene = play([...idle, send("carry on"), selfTurn()]);
+  const scene = play([...idle, send("carry on"), selfTurn(), prepared(2)]);
   expect(scene.state.runs[r(2)]).toMatchObject({ state: "running", turn: BG });
   expect(scene.state.runs[r(3)]).toBeUndefined();
   expect(scene.effects).toMatchObject([
@@ -236,7 +238,14 @@ it("ED104: A person's waiting message is steered into a turn the agent starts it
     body: { kind: "person", text: "carry on", delivery: { state: "steered" } },
   });
 
-  const { state, log } = play([...idle, send("first"), send("second"), selfTurn(), bgEnded()]);
+  const { state, log } = play([
+    ...idle,
+    send("first"),
+    send("second"),
+    selfTurn(),
+    prepared(2),
+    bgEnded(),
+  ]);
   expect(ends(log)).toEqual(["1:completed/agent", "2:completed/agent"]);
   expect(state.activeRunId).toBe(r(3));
   expect(state.runs[r(3)]?.state).toBe("admitted");
@@ -244,7 +253,7 @@ it("ED104: A person's waiting message is steered into a turn the agent starts it
 
 // witness: apps/server/src/engine/domain/decide.ownTurns.ts | text: steeredWith(whereWith(refused, run, chapterTask(b.state, run))), → text: steeredWith(refused),
 it("ED-OWNTURNWHERE: A person's waiting message steered into the agent's own turn carries what its own send would: its language and where the work stands; breaks: a message that happens to meet a finished helper's turn is answered in the wrong language", () => {
-  const scene = play([...idle, send("oprav nadpis", { locale: "cs" }), selfTurn()]);
+  const scene = play([...idle, send("oprav nadpis", { locale: "cs" }), selfTurn(), prepared(2)]);
   expect(scene.effects).toMatchObject([
     {
       kind: "provider.steer",
@@ -263,21 +272,185 @@ it("ED105: A message stopped before the agent's turn opens never goes into it, a
   expect(before.state.runs[r(3)]).toMatchObject({ state: "running", joins: null });
   expect(before.effects.map((effect) => effect.kind)).not.toContain("provider.steer");
 
-  const into = play([...idle, send("carry on"), selfTurn(), stop(2)]);
+  const into = play([...idle, send("carry on"), selfTurn(), prepared(2), stop(2)]);
   expect(into.effects).toMatchObject([
     { kind: "provider.interrupt", payload: { runId: r(2), turn: BG } },
   ]);
 });
 
-// witness: apps/server/src/engine/domain/decide.effects.ts | if (run.state !== "admitted") return; → if (run.state === "queued") return;
-it("ED106: An admission that refuses a message already in the agent's turn leaves that turn running", () => {
-  const scene = play([
+// witness: apps/server/src/engine/domain/decide.effects.ts | refused ? outcome.reason : null → null
+it("ED106: A message refused while it waits in the agent's own turn reads not delivered with why, none of its words leave, and that turn runs on; breaks: the agent works on words it was not to get, or their author is never told", () => {
+  const why = "the signer is offboarded";
+  const refusal = prepared(2, { kind: "failed", reason: why, refused: true });
+  const scene = play([...idle, send("carry on"), selfTurn(), refusal]);
+  expect(scene.state.runs[r(2)]).toMatchObject({
+    state: "running",
+    personBody: { delivery: { state: "refused", why } },
+  });
+  expect(scene.effects).toEqual([]);
+  // Not sent once that turn ends either.
+  const after = play([...idle, send("carry on"), selfTurn(), refusal, bgEnded()]);
+  expect(after.state.runs[r(3)]).toBeUndefined();
+});
+
+const told = (steps: Parameters<typeof play>[0]) =>
+  steps.flatMap((_, at) =>
+    play(steps.slice(0, at + 1)).effects.flatMap(({ kind, payload }) =>
+      kind === "provider.send" || kind === "provider.steer"
+        ? [(payload as { readonly text: string }).text]
+        : [],
+    ),
+  );
+const words = (all: ReadonlyArray<string>, text: string) =>
+  all.filter((one) => one.includes(text)).length;
+
+// witness: apps/server/src/engine/domain/decide.ownTurns.ts | if (ready) steerOwnMessage(b, run); → steerOwnMessage(b, run);
+it("ED-INTURN-READY: A message whose admission has not settled when the agent opens a turn of its own goes into that turn only then, with where the work stands and what was refused meanwhile; breaks: the agent works on the message without knowing its branch, or tries again what it was refused", () => {
+  const meets = [...idle, send("carry on"), selfTurn()];
+  const waits = play(meets);
+  expect(waits.effects).toEqual([]);
+  expect(waits.state.runs[r(2)]).toMatchObject({
+    state: "running",
+    turn: BG,
+    personBody: { delivery: { state: "queued", at: null, inTurn: true } },
+  });
+  const ready = prepared(2, { kind: "ok", value: { where: "W", refused: ["Bash: no"] } });
+  const goes = play([...meets, ready]);
+  expect(goes.effects).toMatchObject([
+    { kind: "provider.steer", payload: { runId: r(2), itemId: message(2) } },
+  ]);
+  expect(goes.state.runs[r(2)]?.personBody?.delivery).toEqual({ state: "steered", at: T0 });
+  const [text, ...more] = told([...meets, ready]).slice(1);
+  expect(more).toEqual([]);
+  expect(text).toContain("W\n</zerops-where>");
+  expect(text).toContain("- Bash: no\n</zerops-refused>");
+});
+
+const ownStep = signal({
+  kind: "item-opened",
+  turn: BG,
+  key: "step",
+  by: { kind: "mate" },
+  body: { kind: "note", text: "On it.", streaming: true, answer: false },
+});
+const restarted: Command = { _tag: "Recovered", bootId: "boot-2" as never, cutEffects: [] };
+const crashes = signal({ kind: "session-exited", reason: "exit 1" });
+
+// witness: apps/server/src/engine/domain/decide.runs.ts | else moveOutOfTurn(b, run); → else updatePerson(b, run, "refused");
+it("ED-INTURN-MOVES: A message still waiting for its admission when the agent's own turn completes, crashes, meets its limit or is cut by a restart waits as its sender's own again, at its place and in its language, and reaches the agent once; breaks: words the agent never had read as delivered, or reach it twice", () => {
+  const meets = [...idle, send("oprav nadpis", { locale: "cs" }), selfTurn(), ownStep];
+  const late = prepared(2, { kind: "ok", value: { refused: ["Bash: no"] } });
+  for (const end of [
+    bgEnded(),
+    crashes,
+    signal({ kind: "usage-limit", turn: BG, resetsAt: T0 }),
+    restarted,
+  ]) {
+    const { state, log } = play([...meets, end]);
+    const first = log.find((e) => e._tag === "ItemOpened" && e.itemId === message(2));
+    expect(state.runs[r(2)]).toMatchObject({
+      personBody: { delivery: { state: "unknown" }, movedTo: message(3) },
+    });
+    expect(state.runs[r(3)]).toMatchObject({
+      text: "oprav nadpis",
+      locale: "cs",
+      joins: null,
+      personBody: {
+        sendId: `c${idle.length}`,
+        delivery: { state: "queued" },
+        first: { at: first?.at },
+      },
+    });
+  }
+  // What its late admission read as refused goes with it.
+  const all = told([...meets, bgEnded(), late, prepared(3), sent(3), ended(3), send("and now")]);
+  expect(words(all, "oprav nadpis")).toBe(1);
+  expect(all.at(-1)).toContain("- Bash: no");
+});
+
+// witness: apps/server/src/engine/domain/decide.queue.ts | for (const message of [...run.folded.map((folded) => ({ ...folded, joins: null })), own]) { → for (const message of [own]) {
+it("ED-INTURN-FOLDED: Each of a person's messages that wait together in the agent's own turn moves out of it under its own id and in its order; breaks: only the last of them reaches the agent", () => {
+  const asked = [
+    ...runningWithSteer,
+    send("first"),
+    send("second"),
+    turnEnded,
+    selfTurn(),
+    ownStep,
+  ];
+  expect(play(asked).state.runs[r(3)]?.folded).toHaveLength(1);
+  const { state } = play([...asked, bgEnded()]);
+  expect(state.runs[r(2)]?.personBody?.movedTo).toBe(message(4));
+  expect(state.runs[r(3)]?.personBody?.movedTo).toBe(message(5));
+  const all = told([...asked, bgEnded(), prepared(5)]);
+  expect(all.at(-1)).toMatch(/first[^]*second/);
+});
+
+// witness: apps/server/src/engine/domain/evolve.ts | trigger.kind === "person" ? movedFrom(state, trigger.itemId) : goneOnFrom(state, event); → trigger.kind === "person" ? undefined : goneOnFrom(state, event);
+it("ED-INTURN-MODE: A message that moves out of the agent's own turn keeps the mode it was asked in, though another person has since chosen a freer one; breaks: Ana's words run with the full access Bo chose for his own", () => {
+  const { state } = play([
     ...idle,
+    { _tag: "SetRuntimeMode", runtimeMode: "approval-required" },
     send("carry on"),
     selfTurn(),
-    prepared(2, { kind: "failed", reason: "the signer is offboarded", refused: true }),
+    ownStep,
+    { command: { _tag: "SetRuntimeMode", runtimeMode: "full-access" }, by: bo },
+    bgEnded(),
   ]);
-  expect(scene.state.runs[r(2)]?.state).toBe("running");
+  expect(state.runs[r(2)]?.modeAtMost).toBe("approval-required");
+  expect(state.runs[r(3)]?.modeAtMost).toBe("approval-required");
+});
+
+// witness: apps/server/src/engine/domain/decide.runs.ts | if (stopped) updatePerson(b, run, "refused", "it was stopped first"); → if (stopped) moveOutOfTurn(b, run);
+it("ED-INTURN-STOPPED: A message stopped while it waits in the agent's own turn never reaches the agent and reads not delivered; breaks: the person stops the Mate and it starts on the message a moment later", () => {
+  const steps = [...idle, send("carry on"), selfTurn(), stop(2), prepared(2), bgEnded()];
+  expect(words(told(steps), "carry on")).toBe(0);
+  const { state } = play(steps);
+  expect(state.runs[r(2)]).toMatchObject({
+    personBody: { delivery: { state: "refused", why: "it was stopped first" } },
+  });
+  expect(state.runs[r(3)]).toBeUndefined();
+});
+
+// witness: apps/server/src/engine/domain/decide.steer.ts | if (waitsInTurn(run)) throw new Rejected("run-not-running"); → void 0;
+it("ED-INTURN-ORDER: A message sent while an earlier one still waits in the agent's own turn is refused as a steer, so its page sends it behind the first; breaks: the agent reads the second message before the first", () => {
+  const more = { _tag: "Steer", runId: r(2), text: "and make it blue" } as const;
+  const meets = [...idle, send("fix the footer"), selfTurn()];
+  expect(play([...meets, more]).decision).toMatchObject({
+    rejection: { reason: "run-not-running" },
+  });
+  expect(play([...meets, prepared(2), more]).decision._tag).toBe("Accept");
+});
+
+// witness: apps/server/src/engine/domain/decide.runs.ts | else if (crewSends || answerCarried(b, run) !== undefined) → else if (answerCarried(b, run) !== undefined)
+it("ED-INTURN-CREW: A crewmate's message still waiting in its agent's own turn is not queued by the engine when a limit or a restart ends that turn, for its crew sends it again; breaks: the crewmate gets the same message twice", () => {
+  const crewmate = {
+    command: {
+      _tag: "AssignAgent",
+      agent: {
+        instanceId: "claudeAgent",
+        driver: "claudeAgent",
+        model: null,
+        profile: { kind: "crewmate", id: "backend", name: "Backend" },
+      },
+    } as Command,
+    by: { kind: "engine" } as const,
+  };
+  const meets = [crewmate, ...idle, send("carry on"), selfTurn(), ownStep];
+  for (const end of [signal({ kind: "usage-limit", turn: BG, resetsAt: T0 }), restarted]) {
+    const { state } = play([...meets, end]);
+    expect(state.runs[r(2)]?.personBody?.delivery.state).toBe("refused");
+    expect(state.runs[r(3)]).toBeUndefined();
+  }
+  expect(play([...meets, bgEnded()]).state.runs[r(3)]?.text).toBe("carry on");
+});
+
+// witness: apps/server/src/engine/domain/decide.restart.ts | waitsInTurn(run) ? { reason } : { reason, resentAfter: "a server restart" }, → { reason, resentAfter: "a server restart" },
+it("ED-INTURN-RESTART: A message a restart meets waiting in the agent's own turn goes again as itself, with no word that it may have come before; breaks: the agent is told it may have had words that never left", () => {
+  const { state } = play([...idle, send("carry on"), selfTurn(), restarted]);
+  expect(state.runs[r(2)]).toMatchObject({ personBody: { delivery: { state: "queued" } } });
+  expect(state.runs[r(2)]?.resentAfter).toBeUndefined();
+  expect(state.runs[r(2)]?.personBody?.delivery.inTurn).toBeUndefined();
 });
 
 // witness: apps/server/src/engine/domain/decide.ownTurns.ts | if (first.maintenance || first.interactionMode !== "default") return; → if (first.maintenance && first.interactionMode !== "default") return;

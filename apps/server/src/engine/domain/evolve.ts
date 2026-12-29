@@ -10,6 +10,7 @@ import {
   type EngineEvent,
   type ItemActor,
   type ItemBody,
+  type ItemId,
   type KnownEngineEvent,
   type RunEnd,
   type RunId,
@@ -39,6 +40,7 @@ import {
   withAbout,
   type ConversationState,
   type HelperDrawn,
+  type OpenItem,
   type RunRecord,
 } from "./state.ts";
 
@@ -183,6 +185,19 @@ export const evolve = (previous: ConversationState, event: EngineEvent): Convers
 };
 
 /**
+ * What a moved message (`movedTo`) was sent into, or the run whose turn ended before its own words
+ * left: for a message folded into another, that other's run.
+ */
+const movedFrom = (state: ConversationState, to: ItemId): OpenItem | RunRecord | undefined => {
+  const item = Object.values(state.items).find(
+    ({ body }) => body.kind === "person" && body.movedTo === to,
+  );
+  if (item !== undefined) return item;
+  const run = Object.values(state.runs).find(({ personBody }) => personBody?.movedTo === to);
+  return run?.end?.kind === "folded" ? state.runs[run.end.into] : run;
+};
+
+/**
  * The run whose limit a run the engine queues keeps: the one it joins, the one that set the wake it
  * starts from (held while that wake is armed), else its person's latest.
  */
@@ -222,11 +237,7 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
       const { trigger } = event;
       // A person's message moved from the turn it was sent into keeps the limit it had there.
       const goesOnFrom =
-        trigger.kind === "person"
-          ? Object.values(state.items).find(
-              ({ body }) => body.kind === "person" && body.movedTo === trigger.itemId,
-            )
-          : goneOnFrom(state, event);
+        trigger.kind === "person" ? movedFrom(state, trigger.itemId) : goneOnFrom(state, event);
       const run: RunRecord = {
         id: event.runId,
         ordinal: event.ordinal,
@@ -623,9 +634,7 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
         // person writing, a task's brief or a word on it joins the order, and one moved here from the turn it
         // was sent into (`queueSteered`) is no new one: none replaces the work before it.
         const taken = takenInto(answered, body);
-        const moved = Object.values(state.items).some(
-          (item) => item.body.kind === "person" && item.body.movedTo === event.itemId,
-        );
+        const moved = movedFrom(state, event.itemId) !== undefined;
         const replaces = !joinsOrder(body.from);
         return body.delivery.state === "queued" && replaces && !moved
           ? { ...taken, lastPersonSeq: event.seq }

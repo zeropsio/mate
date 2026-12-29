@@ -12,7 +12,13 @@ import type { StepBuilder } from "./decide.step.ts";
 import { withLostWorkNote } from "./decide.lostWork.ts";
 import { endTurnDue, misfit } from "./decide.sessions.ts";
 import { queueRun, refusalsFor, wordsOf } from "./decide.queue.ts";
-import { isAutoCompaction, markStarted } from "./decide.runs.ts";
+import {
+  askAdmission,
+  isAutoCompaction,
+  markStarted,
+  updatePerson,
+  wordsLeft,
+} from "./decide.runs.ts";
 import { chapterTask, takenBrief } from "./decide.taskChange.ts";
 
 /**
@@ -119,6 +125,7 @@ export const waitingMessage = (b: StepBuilder): RunRecord | undefined => {
  * The agent opened a turn of its own while a person's message waited: the message goes into that
  * turn as a steer, the agent reads it at its next step, and the turn is the message's run — the
  * agent answers it there. It carries what its own send would: the refusals, where it is, its task.
+ * Not admitted yet, its words wait in the turn (`admittedInTurn`).
  */
 export const joinOwnTurn = (
   b: StepBuilder,
@@ -126,6 +133,32 @@ export const joinOwnTurn = (
   turn: TurnHandle,
   providerTurnId: string | null,
 ): void => {
+  const ready = run.prepare === "done" && preparedForAgent(b, run);
+  if (ready) steerOwnMessage(b, run);
+  markStarted(b, b.run(run.id), providerTurnId, turn, ready ? "steered" : "in-turn", true);
+  takeResults(b, run.id);
+  if (!ready && run.prepare !== "asked") askAdmission(b, b.run(run.id));
+};
+
+const preparedForAgent = (b: StepBuilder, run: RunRecord): boolean =>
+  run.preparedFor === (b.state.agent?.instanceId ?? null);
+
+/**
+ * The admission of a message waiting in the agent's own turn settled: its words go into that turn,
+ * or read refused, and the turn runs on. One the session no longer takes waits for the turn's end.
+ */
+export const admittedInTurn = (b: StepBuilder, run: RunRecord, refusal: string | null): void => {
+  const { session } = b.state;
+  if (preparedForAgent(b, run) && refusal !== null) return updatePerson(b, run, "refused", refusal);
+  if (session === null || session.id !== run.sessionId || b.state.closing !== null) return;
+  if (run.stopAsked !== null || misfit(b.state, session, run) !== null) return;
+  if (!preparedForAgent(b, run)) return askAdmission(b, run);
+  steerOwnMessage(b, run);
+  updatePerson(b, run, "steered");
+  wordsLeft(b, run);
+};
+
+const steerOwnMessage = (b: StepBuilder, run: RunRecord): void => {
   const session = b.state.session!;
   const item = (run.trigger as Extract<RunTrigger, { kind: "person" }>).itemId;
   const { text, files } = wordsOf(b.state, run);
@@ -143,8 +176,6 @@ export const joinOwnTurn = (
     instanceId: session.instanceId ?? b.state.agent?.instanceId ?? null,
     principal: run.principal,
   });
-  markStarted(b, b.run(run.id), providerTurnId, turn, "steered", true);
-  takeResults(b, run.id);
 };
 
 export const selfStarted = (

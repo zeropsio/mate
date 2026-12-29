@@ -223,6 +223,7 @@ const inOwnTurn = [
     origin: "self",
     providerTurnId: "p2",
   }),
+  prepared(2),
 ];
 const ownEnded = signal({
   kind: "turn-ended",
@@ -309,7 +310,7 @@ it("ED-BACK-CONTINUE: A Continue taken back before it was sent leaves the turn a
   expect(play([...cut, press, stop()]).state.runs[r(1)]?.end).toMatchObject({ continuedBy: null });
 });
 
-// witness: apps/server/src/engine/domain/decide.queue.ts | (before.sendAttempts > 0 || before.startedAt !== null), → true,
+// witness: apps/server/src/engine/domain/decide.queue.ts | (before.sendAttempts > 0 || (before.startedAt !== null && !neverLeft(before))), → true,
 it("ED-BACK-REFUSED: Why the agent's calls were refused reaches it with the next message when the one that was to carry it was taken back unsent, and only once; breaks: the person takes a message back and the agent never hears why, so it retries the refused call blind", () => {
   const why = (words: string) => prepared(1, { kind: "ok", value: { refused: [words] } });
   const block = (...words: ReadonlyArray<string>) =>

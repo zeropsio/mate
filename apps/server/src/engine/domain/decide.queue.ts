@@ -97,12 +97,13 @@ export const isSteeredItem = (item: OpenItem): item is SteeredItem =>
  */
 export const queueSteered = (
   b: StepBuilder,
-  item: SteeredItem,
+  item: Pick<SteeredItem, "id" | "runId" | "by" | "body">,
   as: {
     readonly text: string;
     readonly sendId: CommandId;
     readonly joins?: RunId | null;
     readonly interactionMode?: ProviderInteractionMode;
+    readonly locale?: string;
     /** Its place in the conversation, where the copy keeps it (`first`). */
     readonly first?: { readonly seq: number; readonly at: number };
   },
@@ -125,6 +126,7 @@ export const queueSteered = (
     maintenance: false,
     text: as.text,
     ...(as.interactionMode === undefined ? {} : { interactionMode: as.interactionMode }),
+    ...(as.locale === undefined ? {} : { locale: as.locale }),
   });
   b.emit({
     _tag: "ItemOpened",
@@ -222,6 +224,8 @@ const unheardBefore = (state: ConversationState, run: RunRecord): RunRecord | un
   if (!goesOn || before === undefined || before.maintenance || !needsPrepare(before))
     return undefined;
   if (isLimitResume(run) && !canResendAutomatically(before)) return undefined;
+  // Its message moved out of its turn: the copy says it.
+  if (before.personBody?.movedTo !== undefined) return undefined;
   const lost =
     before.end?.kind === "crashed" ||
     before.end?.kind === "cut-by-restart" ||
@@ -298,6 +302,10 @@ export const wordsOf = (state: ConversationState, run: RunRecord): Words => {
   return { text: `${again}\n\n${own.text}`, files: [...lost.files, ...own.files] };
 };
 
+/** Whether a run began with its message still here, and ended so: the agent heard none of it. */
+const neverLeft = ({ personBody }: RunRecord): boolean =>
+  personBody?.movedTo !== undefined || personBody?.delivery.state === "refused";
+
 /**
  * The gate's words on refused calls that go with a run's message: its own admission's, after those
  * taken by runs that ended before the agent was told them.
@@ -308,7 +316,7 @@ export const refusalsFor = (state: ConversationState, run: RunRecord): ReadonlyA
     (before) =>
       before.prepare === "done" &&
       told.hearsWhere(before) &&
-      (before.sendAttempts > 0 || before.startedAt !== null),
+      (before.sendAttempts > 0 || (before.startedAt !== null && !neverLeft(before))),
   );
   return [...ended.slice(lastTold + 1), run].flatMap(({ refused }) => refused ?? []);
 };
@@ -324,6 +332,7 @@ export const resumesUnheard = (
 ): boolean => {
   const run = wake.joins === null ? undefined : state.runs[wake.joins];
   if (run?.end?.kind !== "usage-limit" || run.maintenance || shownIn(state, run)) return false;
+  if (run.personBody?.movedTo !== undefined) return false;
   return canResendAutomatically(run) && saysUnheard(state, run);
 };
 
@@ -577,6 +586,53 @@ export const settleLateSteers = (b: StepBuilder, at: SteerBoundary): void => {
   standBack(b, moved);
   queueAsSent(b, moved);
   // The step's caller asked for none of these runs.
+  b.result = result;
+};
+
+/** Its run is the agent's own turn at work, and its words still wait to be let in (`joinOwnTurn`). */
+export const waitsInTurn = (run: RunRecord): boolean =>
+  isLive(run) && run.personBody?.delivery.inTurn === true;
+
+/**
+ * The agent's turn ends with its run's message still here: the message, and each folded into it,
+ * waits as its sender's own again, at its place, and gets a turn and an admission of its own.
+ */
+export const moveOutOfTurn = (b: StepBuilder, run: RunRecord): void => {
+  if (run.trigger.kind !== "person" || run.personBody === null) return;
+  const { result } = b;
+  const moved = new Set<RunId>();
+  const own = {
+    runId: run.id,
+    itemId: run.trigger.itemId,
+    text: run.text,
+    body: run.personBody,
+    joins: run.joins,
+  };
+  for (const message of [...run.folded.map((folded) => ({ ...folded, joins: null })), own]) {
+    const { runId, itemId, text, body, joins } = message;
+    const sent = b.state.runs[runId] ?? run;
+    moved.add(deriveRunId(b.state.conversationId, b.state.nextRunOrdinal));
+    const queued = queueSteered(
+      b,
+      { id: itemId, runId, by: { kind: "person", principal: run.principal }, body },
+      {
+        text,
+        sendId: body.sendId,
+        first: body.first ?? { seq: sent.sinceSeq, at: sent.queuedAt },
+        joins,
+        interactionMode: run.interactionMode,
+        ...(sent.locale === undefined ? {} : { locale: sent.locale }),
+      },
+    );
+    b.emit({
+      _tag: "ItemUpdated",
+      runId,
+      itemId,
+      body: { ...body, delivery: { state: "unknown", at: b.now }, movedTo: queued },
+    });
+  }
+  standBack(b, moved);
+  queueAsSent(b, moved);
   b.result = result;
 };
 

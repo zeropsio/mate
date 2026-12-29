@@ -27,6 +27,12 @@ const call = (input: string) =>
 const linesOf = (bodies: ReadonlyArray<ItemBody>) =>
   bodies.map(briefLine).filter((line) => line !== null);
 
+// witness: apps/server/src/engine/read/brief.ts | body.movedTo !== undefined → false
+it("RS-BRIEF-MOVED: A message that moved to a turn of its own is told once, by its copy; breaks: a new agent reads it in the brief and gets it again as a message, and does the work twice", () => {
+  const moved = { ...person("and the logo"), movedTo: "mate/r/3/i/1" } as ItemBody;
+  expect(linesOf([moved, person("now the footer")])).toEqual(["Person: now the footer"]);
+});
+
 // witness: apps/server/src/engine/read/brief.ts | kept.reverse(); → kept.slice();
 it("RS18: A brief tells the person's messages, the agent's words and each called tool's name oldest first, leaves out a message refused or not yet delivered, and keeps the latest that fit when the record is longer, saying earlier ones were left out; breaks: the new agent reads the conversation backwards, or the brief outgrows its bound", () => {
   const brief = briefOf(

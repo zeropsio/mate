@@ -15,7 +15,7 @@ import { endsWithServer, type StepBuilder, isLive } from "./decide.step.ts";
 import { sessionClosed } from "./decide.sessions.ts";
 import { reopenCarried, waitsOnQuestion } from "./decide.carried.ts";
 import { settleDriverAnswer } from "./decide.questions.ts";
-import { saysUnheard, unheardRun } from "./decide.queue.ts";
+import { saysUnheard, unheardRun, waitsInTurn } from "./decide.queue.ts";
 import {
   continueText,
   admitNext,
@@ -159,18 +159,23 @@ export const recovered = (
     // A crewmate's run ends cut with no continuation: its crew sends it again, or holds.
     const refusal = crewRun ? null : continuationRefusal(b.state, run);
     const unheard = !crewRun && unheardRun(b.state, run);
+    const lost = unheard && !waitsInTurn(run);
     if (unheard && refusal === null) {
       const reason = "the server restarted before the agent showed it had read the message";
-      sendAgain(b, run, { reason, resentAfter: "a server restart" });
+      // One still waiting in the agent's own turn never left: it goes as if for the first time.
+      sendAgain(
+        b,
+        run,
+        waitsInTurn(run) ? { reason } : { reason, resentAfter: "a server restart" },
+      );
       return afterRestart(b, steers);
     }
     // Its turn began, and nothing says that the agent read it: it never reads as answered.
-    if (unheard && run.state === "running" && run.stopAsked === null)
-      updatePerson(b, run, "unknown");
+    if (lost && run.state === "running" && run.stopAsked === null) updatePerson(b, run, "unknown");
     endRun(
       b,
       run,
-      unheard && refusal === CUT_TOO_OFTEN
+      lost && refusal === CUT_TOO_OFTEN
         ? // Nothing sends it again by itself: its person is told, and Try again says it again.
           { kind: "crashed", reason: UNREAD_THRICE }
         : {

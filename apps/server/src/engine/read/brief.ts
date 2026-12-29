@@ -44,12 +44,14 @@ export const briefLine = (body: ItemBody): string | null => {
   switch (body.kind) {
     case "person": {
       // A message not yet delivered goes to the new agent as its own; a refused one never went,
-      // nor one a Stop left unread (its agent never read it) or the person then took back.
+      // nor one a Stop left unread (its agent never read it) or the person then took back. One that
+      // moved is told by its copy.
       if (
         body.delivery.state === "queued" ||
         body.delivery.state === "refused" ||
         body.delivery.unread !== undefined ||
-        body.takenBack !== undefined
+        body.takenBack !== undefined ||
+        body.movedTo !== undefined
       )
         return null;
       const text = body.text.trim();

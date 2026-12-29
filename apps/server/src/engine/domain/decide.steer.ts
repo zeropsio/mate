@@ -16,7 +16,7 @@ import type { Command } from "./command.ts";
 import type { ConversationState, RunRecord } from "./state.ts";
 import { againWith, calledWith, requeuedWith, steeredWith, toldWith } from "./told.ts";
 import { Rejected, type StepBuilder, isLive } from "./decide.step.ts";
-import { isSteeredItem, queueSteered } from "./decide.queue.ts";
+import { isSteeredItem, queueSteered, waitsInTurn } from "./decide.queue.ts";
 import { actsForSomeone, admitNext, isAutoCompaction, refuseAnothers } from "./decide.runs.ts";
 import type { ItemFrom } from "@t3tools/contracts";
 import { TYPED, typedAbout } from "./itemFrom.ts";
@@ -32,6 +32,8 @@ export const steer = (b: StepBuilder, command: Extract<Command, { _tag: "Steer" 
   // The engine's own compaction is housekeeping no card draws: a message sent while it runs waits
   // behind the messages already waiting, as the next run, never jumps them into a turn unseen.
   if (run.maintenance && isAutoCompaction(run)) throw new Rejected("run-not-running");
+  // The run's own message still waits for its admission: a later one never reaches the agent first.
+  if (waitsInTurn(run)) throw new Rejected("run-not-running");
   const session = b.state.session;
   const attachments = command.attachments ?? [];
   if (
