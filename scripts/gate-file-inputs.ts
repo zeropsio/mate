@@ -43,6 +43,7 @@ export const fileReadInputs: Readonly<Record<string, ReadonlyArray<string>>> = {
   "apps/server/src/zerops/design/designFolderWrite.unit.test.ts": [],
   "apps/server/src/zerops/design/designListWaits.unit.test.ts": [],
   "apps/server/src/zerops/design/designMerge.unit.test.ts": [],
+  "apps/server/src/zerops/design/designNameTaken.unit.test.ts": [],
   "apps/server/src/zerops/design/designNewInCopy.unit.test.ts": [],
   "apps/server/src/zerops/design/designRecord.unit.test.ts": [],
   "apps/server/src/zerops/design/designRestart.unit.test.ts": [],

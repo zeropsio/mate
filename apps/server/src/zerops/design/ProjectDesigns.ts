@@ -1925,6 +1925,8 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       const steps = [...record.log, ...record.theirs, ...record.mine];
       /** Each name's page in a copy (`DesignCopy.pages`), as this take leaves it. */
       const pages: Record<string, string> = { ...was?.pages };
+      /** The copy's pages this take wrote: seen by their conversation from now on. */
+      const wroteHere = new Set<string>();
       const notIn: Record<string, KeptWord> = { ...was?.kept };
       /** The page each name of the design holds now, as the record folds it; asked once. */
       let keys: ReadonlyMap<string, string | null> | undefined;
@@ -1948,7 +1950,11 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           const now = yield* keysNow;
           const named = nameNow(file, meant, now);
           if (named !== null && named !== file) return named;
-          const makes = named === null || (inCopy[file]?.id ?? null) === null;
+          // A page its conversation saw nothing of (a put-in brought it after its copy was made, and
+          // it never read or wrote it) is no page it writes on: what it writes at that name is a
+          // page of its own, at a free name.
+          const seen = meant !== undefined || !(was?.given ?? []).includes(file);
+          const makes = named === null || (inCopy[file]?.id ?? null) === null || !seen;
           return writes && makes && now.has(file) && now.get(file) !== meant
             ? freeName(file, new Set(now.keys()))
             : file;
@@ -2468,6 +2474,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           inCopy[file] = held;
           known[file] = held;
           knownAt[file] = was.at;
+          wroteHere.add(file);
           // What its name means now: the page it made, else the page it wrote on.
           const key =
             end.end !== "same" && end.ops.some((op) => op.op === "make")
@@ -2499,6 +2506,9 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           })),
         });
       }
+      const givenLeft = (was?.given ?? []).filter(
+        (file) => inCopy[file] !== undefined && !wroteHere.has(file),
+      );
       return {
         putRight,
         record: {
@@ -2512,6 +2522,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
             : {
                 copies: {
                   ...record.copies,
+                  // What the take did not touch of the copy's record stays as it was.
                   [copy]: {
                     files: inCopy,
                     read: known,
@@ -2520,6 +2531,11 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
                     named: was.named,
                     ...(Object.keys(pages).length === 0 ? {} : { pages }),
                     ...(Object.keys(notIn).length === 0 ? {} : { kept: notIn }),
+                    ...(was.madeWith === undefined ? {} : { madeWith: was.madeWith }),
+                    ...(was.took === undefined ? {} : { took: was.took }),
+                    ...(was.asides === undefined ? {} : { asides: was.asides }),
+                    // A page it wrote now is one it has seen.
+                    ...(givenLeft.length === 0 ? {} : { given: givenLeft }),
                   },
                 },
               }),
@@ -2971,6 +2987,16 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       const before = was?.at ?? -1;
       // What each page held as the copy was made: a look at those things for taking them away
       // (`wishOf`), an agent's or nobody's; for a person's (the law's) the making is no look.
+      // The pages a put-in brings after the copy was made, as they stand in it now.
+      const brings =
+        was === undefined
+          ? []
+          : [
+              ...new Set([
+                ...(was.given ?? []),
+                ...Object.keys(texts).filter((file) => was.files[file] === undefined),
+              ]),
+            ].filter((file) => texts[file] !== undefined);
       const madeWith =
         was === undefined
           ? Object.fromEntries(Object.entries(texts).map(([file, { ids }]) => [file, ids]))
@@ -2991,6 +3017,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         took = was?.took,
       ) => ({
         files,
+        ...(brings.length === 0 ? {} : { given: brings }),
         ...(took === undefined || Object.keys(took).length === 0 ? {} : { took }),
         ...(Object.keys(setAside).length === 0 ? {} : { asides: { ...setAside } }),
         read: was?.read ?? {},
@@ -6044,7 +6071,9 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         takeInNewOf(conversation),
         Effect.forEach(
           [...looks].filter(
-            ([name, one]) => isDesignName(name) && (one.whole.length > 0 || one.wholeAny),
+            ([name, one]) =>
+              isDesignName(name) &&
+              (one.whole.length > 0 || one.wholeAny || one.part.length > 0 || one.partAny),
           ),
           ([name, one]) =>
             disk.lockOf(folderOf(name)).withPermits(1)(
@@ -6061,6 +6090,13 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
                 }
                 if (record === undefined || copy === undefined) return;
                 const shown = one.wholeAny ? Object.keys(copy.files) : one.whole;
+                // Read in part or whole, a page a put-in brought is seen (`given`): naming it in a
+                // list (`ls`) is no read.
+                const looked = new Set([
+                  ...shown,
+                  ...(one.partAny ? Object.keys(copy.files) : one.part),
+                ]);
+                const given = (copy.given ?? []).filter((file) => !looked.has(file));
                 const read = { ...copy.read };
                 const readAt = { ...copy.readAt };
                 const pages = { ...copy.pages };
@@ -6083,6 +6119,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
                       read,
                       readAt,
                       ...(Object.keys(pages).length === 0 ? {} : { pages }),
+                      given,
                     },
                   },
                 });

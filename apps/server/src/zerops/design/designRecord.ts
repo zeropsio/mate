@@ -121,6 +121,11 @@ const DesignCopy = Schema.Struct({
    */
   madeWith: Schema.optionalKey(Schema.Record(Schema.String, Schema.Array(Schema.String))),
   /**
+   * The pages a put-in brought after the copy was made: one its conversation never read or wrote
+   * under its name (`pages`) is none it writes on; what it writes there is a page of its own.
+   */
+  given: Schema.optionalKey(Schema.Array(Schema.String)),
+  /**
    * Its files that are no text it put into the design itself, by the contents it put: one the
    * design holds otherwise at a later put-in was replaced by another's, said once.
    */
