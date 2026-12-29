@@ -226,7 +226,10 @@ export function ChangeSeat({
             <span
               className={cn(
                 "flex min-w-0 items-center gap-2",
-                run !== undefined && "flex-1 text-line text-foreground tabular-nums",
+                // Its words come whole before its clock: with no room for both, the clock wraps out
+                // of the one line that shows.
+                run !== undefined &&
+                  "h-lh flex-1 flex-wrap content-start overflow-hidden text-line text-foreground tabular-nums",
               )}
             >
               {/* A count that moves on is the same words still: only its figure changes. */}
