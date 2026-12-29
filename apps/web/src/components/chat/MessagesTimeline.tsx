@@ -709,7 +709,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
       ),
     [rows],
   );
-  const newestReleaseAsk = useTimelineProposals(stableRows);
+  const newestReleaseAsk = useTimelineProposals(stableRows, mateProjectId);
   const crewEnds = useCrewRunEnds(timelineEntries, turnsLeft);
   const crewCards = useCrewCardsNewest(stableRows);
 

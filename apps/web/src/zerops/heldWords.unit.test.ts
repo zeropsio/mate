@@ -12,6 +12,7 @@ import {
   heldWordsGoing,
   heldWordsStep,
   holdMateWords,
+  mateUnlisted,
   useHeldWords,
 } from "./heldWords.ts";
 import type { HeldWords } from "./draftStorage.ts";
@@ -28,6 +29,7 @@ const read = {
   held,
   nowMs: 2_000,
   placed: true,
+  gone: false,
   read: true,
   live: true,
   has: false,
@@ -56,12 +58,12 @@ it("CDS-HELDWORDS-MATE: words sent from the jump box stay their own Mate's while
 
   expect(heldWordsStep({ ...read, held: kept["p-Vera"]!, placed: false, nowMs: 0 })).toBe("wait");
 
-  expect(dropHeldWords(una)).toBe(true);
-  expect(dropHeldWords(una)).toBe(false);
+  expect(dropHeldWords(una, "taken")).toBe(true);
+  expect(dropHeldWords(una, "taken")).toBe(false);
 });
 
 // witness: apps/web/src/zerops/heldWords.ts | if (late) return "late"; →
-it("CDS-HELDWORDS-STEP: held words go once their Mate's conversation is read, and never later than a minute or twice", () => {
+it("CDS-HELDWORDS-STEP: held words go once their Mate's conversation is read, never later than a minute or twice, and wait for a Mate this page cannot place; breaks: a failed message ends in a notice after a switch of organization", () => {
   const question = {
     kind: "question",
     requestId: "r",
@@ -75,7 +77,11 @@ it("CDS-HELDWORDS-STEP: held words go once their Mate's conversation is read, an
   const cases = [
     [{ read: false }, "wait"],
     [{ read: false, placed: false }, "wait"],
-    [{ read: false, placed: false, nowMs: 61_001 }, "late"],
+    // Another organization's Mate: its words wait until that one is shown again.
+    [{ read: false, placed: false, nowMs: 61_001 }, "wait"],
+    [{ held: going, placed: false, nowMs: 61_001 }, "wait"],
+    [{ held: lost, placed: false, nowMs: 61_001 }, "wait"],
+    [{ held: lost, placed: false, gone: true }, "gone"],
     [{ read: false, nowMs: 61_001 }, "late"],
     [{ nowMs: 61_001 }, "late"],
     [{ act: { ...quiet, pressed: true, busy: true } }, "wait"],
@@ -96,6 +102,18 @@ it("CDS-HELDWORDS-STEP: held words go once their Mate's conversation is read, an
   for (const [change, does] of cases) {
     expect({ change, does: heldWordsStep({ ...read, ...change }) }).toEqual({ change, does });
   }
+});
+
+// witness: apps/web/src/zerops/heldWords.ts | list.organizations === 1 && → list.organizations > 0 &&
+it("CDS-HELDWORDS-GONE: a Mate missing from its person's one organization, its list whole and live, is gone, and no other list says so; breaks: words to a Mate deleted meanwhile are never shown again, or those to another organization's Mate end in a notice", () => {
+  const whole = { complete: true, live: true, reconnecting: false };
+  const list = { organizations: 1, placements: new Map([["p-Vera", {}]]), status: whole };
+  expect(mateUnlisted("p-Una", list)).toBe(true);
+  expect(mateUnlisted("p-Vera", list)).toBe(false);
+  expect(mateUnlisted("p-Una", { ...list, organizations: 2 })).toBe(false);
+  expect(mateUnlisted("p-Una", { ...list, placements: null })).toBe(false);
+  expect(mateUnlisted("p-Una", { ...list, status: { ...whole, complete: false } })).toBe(false);
+  expect(mateUnlisted("p-Una", { ...list, status: { ...whole, live: false } })).toBe(false);
 });
 
 // witness: apps/web/src/zerops/heldWords.ts | && Date.parse(createdAt) >= held.at →

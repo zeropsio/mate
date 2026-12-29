@@ -13,7 +13,10 @@ const originals = (["navigator", "window"] as const).map(
 );
 const stub = (name: "navigator" | "window", value: unknown) =>
   Object.defineProperty(globalThis, name, { configurable: true, value });
+const { locks } = navigator;
+const clock = Date.now;
 afterEach(async () => {
+  Date.now = clock;
   await closeAccountLifetime();
   for (const [name, original] of originals)
     if (original) Object.defineProperty(globalThis, name, original);
@@ -60,7 +63,10 @@ function phone({ app = "app.example", refuses = false, answered = async () => {}
   };
   const page = { localStorage: createMemoryStorage(), CustomEvent, mateShell: { bell } };
   stub("window", Object.assign(new EventTarget(), page));
-  stub("navigator", { userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X)" });
+  stub("navigator", {
+    userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X)",
+    locks,
+  });
   const api = {
     bell: async () => ({
       key: "browsers",
@@ -212,4 +218,63 @@ it("CDS-BELL-PHONE-OFFERED: The app offers to ring only where HQ rings the very 
   expect(ringer().keyIn({ key: "browsers", iphone: "another.example", devices: [] })).toBeNull();
   expect(ringer().keyIn({ key: "browsers", iphone: null, devices: [] })).toBeNull();
   expect(ringer().keyIn({ key: "browsers", devices: [] })).toBeNull();
+});
+
+/** HQ holds its answer to `of` back until `answer`: once asked, and again never. */
+function slowAt(api: HqApi, of: "bell" | "keepBellDevice" | "forgetBellDevice") {
+  const late = Promise.withResolvers<void>();
+  let asked = 0;
+  const slow = {
+    ...api,
+    [of]: async (request: never) => {
+      const said = await api[of](request);
+      asked += 1;
+      await late.promise;
+      return said;
+    },
+  } as unknown as HqApi;
+  return { slow, asked: () => asked, answer: late.resolve };
+}
+
+// witness: apps/web/src/zerops/bellDevice.ts | return inTurn(() => upkeepHere(api, open)); → return upkeepHere(api, open);
+it("CDS-BELL-OFF-STAYS: What the person pressed last stands whatever a load was doing meanwhile; breaks: a phone whose notifications were just turned off rings again, or one just turned on goes silent.", async () => {
+  const DAY = 24 * 60 * 60_000;
+  const cells = [
+    { load: keepRingingHere, at: "bell", listed: true, press: "off" },
+    { load: keepRingingHere, at: "keepBellDevice", listed: true, press: "off" },
+    { load: keepRingingHere, at: "forgetBellDevice", listed: false, press: "off" },
+    { load: ringHereAsAllowed, at: "bell", listed: true, press: "off" },
+    { load: ringHereAsAllowed, at: "keepBellDevice", listed: true, press: "off" },
+    { load: keepRingingHere, at: "bell", listed: true, press: "on" },
+    { load: keepRingingHere, at: "bell", listed: false, press: "on" },
+    { load: keepRingingHere, at: "forgetBellDevice", listed: false, press: "on" },
+  ] as const;
+  for (const { load, at, listed, press } of cells) {
+    Date.now = () => 0;
+    const { api, here } = phone();
+    openAccountLifetime("ana");
+    await ringHere(api, "app.example");
+    // A day later her next load tells HQ of the phone again; not listed, she removed it elsewhere.
+    Date.now = () => 2 * DAY;
+    if (!listed) here.devices = [];
+    const { slow, asked, answer } = slowAt(api, at);
+    const loading = load(slow);
+    await expect.poll(asked).toBe(1);
+    const pressed = press === "off" ? stopRingingHere(api) : ringHere(api, "app.example");
+    // The press goes as far as it can before HQ answers the load.
+    await new Promise((resolve) => setImmediate(resolve));
+    answer();
+    await Promise.all([loading, pressed]);
+    await keepRingingHere(api);
+    expect({ load: load.name, at, listed, press, on: here.on, kept: here.devices.length }).toEqual({
+      load: load.name,
+      at,
+      listed,
+      press,
+      on: press === "on",
+      kept: press === "on" ? 1 : 0,
+    });
+    await closeAccountLifetime();
+    await expect.poll(() => here.on).toBe(false);
+  }
 });

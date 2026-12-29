@@ -1,5 +1,13 @@
-import { expect, it } from "vite-plus/test";
-import { mayFold } from "./inFront";
+import { afterEach, expect, it } from "vite-plus/test";
+import { conversationAsked, seesMessage } from "../appShell/bell.logic";
+import { hearWorker } from "../appShell/notificationPress";
+import { coverConversation, mayFold } from "./inFront";
+
+const browser = Object.getOwnPropertyDescriptor(globalThis, "window");
+afterEach(() => {
+  if (browser) Object.defineProperty(globalThis, "window", browser);
+  else Reflect.deleteProperty(globalThis, "window");
+});
 
 const panel = (holds: string | null) => ({
   querySelector: (asked: string) => (asked === holds ? {} : null),
@@ -11,4 +19,39 @@ it("CDS-FRAMEDWORDS: What stands open folds for a shared photo or a pressed noti
   expect(mayFold(false, panel(null))).toBe(true);
   expect(mayFold(true, panel(null))).toBe(false);
   expect(mayFold(false, panel("iframe"))).toBe(false);
+});
+
+// witness: apps/web/src/zerops/inFront.ts | covers === 0 && → covers >= 0 &&
+it("CDS-RINGSCOVERED: A notification stays quiet only over the conversation the person sees; breaks: a question comes without a sound behind the phone's open menu.", () => {
+  const says = (page: string, over: number, conversation = "env/talk") => {
+    const window = { location: { pathname: page } };
+    Object.defineProperty(globalThis, "window", { configurable: true, value: window });
+    const back = Array.from({ length: over }, coverConversation);
+    const said: unknown[] = [];
+    const port = { postMessage: (answer: unknown) => said.push(answer) } as unknown as MessagePort;
+    hearWorker({ data: seesMessage(conversation), ports: [port] }, () => {});
+    for (const uncover of back) uncover();
+    return said[0] === true ? "quiet" : "rings";
+  };
+  const table = [
+    ["its conversation", says("/org/o/env/talk", 0)],
+    ["its conversation, the menu over it", says("/org/o/env/talk", 1)],
+    ["its conversation, a panel and the menu over it", says("/org/o/env/talk", 2)],
+    ["its conversation, the menu closed again", says("/org/o/env/talk", 0)],
+    ["another conversation", says("/org/o/env/next", 0)],
+    ["another conversation, the menu over it", says("/org/o/env/next", 1)],
+    ["its conversation, a push of none", says("/org/o/env/talk", 0, "")],
+  ];
+  expect(table.map((row) => row.join(" | ")).join("\n")).toBe(
+    [
+      "its conversation | quiet",
+      "its conversation, the menu over it | rings",
+      "its conversation, a panel and the menu over it | rings",
+      "its conversation, the menu closed again | quiet",
+      "another conversation | rings",
+      "another conversation, the menu over it | rings",
+      "its conversation, a push of none | rings",
+    ].join("\n"),
+  );
+  expect(conversationAsked({ type: "mate-bell-open", conversation: "env/talk" })).toBeNull();
 });

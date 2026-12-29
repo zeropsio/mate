@@ -27,7 +27,7 @@ import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
 import { useRouter } from "@tanstack/react-router";
 import { Atom } from "effect/reactivity";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 
 import { useConversationToolsStore } from "~/conversationToolsStore";
 import { useMentionedDesigns } from "./designs/panel/designData";
@@ -37,7 +37,7 @@ import { useRightPanelStore } from "~/rightPanelStore";
 import { zeropsMateAt } from "~/zerops/mateIdentities";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { keepBoxWords } from "~/zerops/boxWords";
-import { holdMateWords, setWritingTo, useHeldWords } from "~/zerops/heldWords";
+import { holdMateWords, useHeldWords, wordsGoingTo } from "~/zerops/heldWords";
 import { useBoxWords } from "~/zerops/useBoxWords";
 import { useMateReach, useMateReadOnly, useReadOnlyMates } from "~/zerops/useMateReadOnly";
 import type { SearchOverlayMode } from "../CommandPalette.logic";
@@ -133,9 +133,9 @@ export function SidebarJumpBox({
     }),
     [activity, changes, drawn, faceOf],
   );
-  const close = () => {
+  const close = useCallback(() => {
     setOpen(false);
-  };
+  }, [setOpen]);
   const {
     here: hereNow,
     actions: actionsNow,
@@ -160,6 +160,7 @@ export function SidebarJumpBox({
   const write = useJumpWrite(model.target, close, pages.openMate);
   useBoxWords(state, {
     open,
+    close,
     target: model.target,
     words: model.words,
     listed: reading ? null : index.mates,
@@ -353,13 +354,9 @@ function useJumpWrite(
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
   // Words sent to this Mate and not taken yet (`useHeldWordsSend` sends them).
   const held = useHeldWords((state) =>
-    target === undefined ? undefined : state.byProject[target.projectId],
+    target === undefined ? undefined : wordsGoingTo(state.byProject, target.projectId),
   );
   const sending = held !== undefined || write.act.view.busy;
-  useEffect(() => {
-    setWritingTo(target === undefined ? null : { projectId: target.projectId, close });
-    return () => setWritingTo(null);
-  });
 
   const decision =
     target?.conversation === undefined

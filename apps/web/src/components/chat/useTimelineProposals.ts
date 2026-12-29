@@ -3,7 +3,10 @@ import { useProposalDecisionsRead } from "../../zerops/proposalRecord";
 import type { MessagesTimelineRow } from "./timelineRows/row";
 
 /** The conversation's proposals: their decisions read from HQ, and the newest release ask. */
-export function useTimelineProposals(stableRows: MessagesTimelineRow[]) {
+export function useTimelineProposals(
+  stableRows: MessagesTimelineRow[],
+  projectId: string | undefined,
+) {
   // What was decided of every proposal in the conversation, read from HQ in one call.
   const proposalIds = useMemo(
     () =>
@@ -14,7 +17,7 @@ export function useTimelineProposals(stableRows: MessagesTimelineRow[]) {
       ),
     [stableRows],
   );
-  useProposalDecisionsRead(proposalIds);
+  useProposalDecisionsRead(proposalIds, projectId);
   // The newest release ask: an earlier one in the conversation says it took its place.
   const newestReleaseAsk = useMemo(
     () =>

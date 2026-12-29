@@ -217,7 +217,10 @@ export function McpPanel(props: {
   const offline =
     connection === "offline" || connection === "reconnecting" || connection === "error";
   const all = conversation?.proposals ?? [];
-  const decided = useProposalDecisions(all.map((proposal) => proposal.id));
+  const decided = useProposalDecisions(
+    all.map((proposal) => proposal.id),
+    knownMate?.projectId,
+  );
   // Read after the newest approval, the Mate's list answers for every one before it.
   const newestApproval = all.reduce<string | null>((newest, { id }) => {
     const decision = decided(id).decision;

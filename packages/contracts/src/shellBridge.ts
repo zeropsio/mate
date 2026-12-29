@@ -31,6 +31,11 @@ export interface ShellBell {
   readonly takePressed: () => Promise<unknown>;
   /** Calls back at each press while the page is open; returns the way to stop. */
   readonly onPressed: (listener: () => void) => () => void;
+  /**
+   * Asks as a notification comes while the app is open: one of a `conversation`
+   * (`<environment>/<thread>`) the page says the person sees stays quiet. Returns the way to stop.
+   */
+  readonly onRinging?: (sees: (conversation: string) => boolean) => () => void;
 }
 
 export interface SharedFile {

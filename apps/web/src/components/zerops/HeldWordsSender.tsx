@@ -1,5 +1,5 @@
 import type { HeldWords } from "~/zerops/draftStorage";
-import { useHeldWords } from "~/zerops/heldWords";
+import { isRefused, useHeldWords } from "~/zerops/heldWords";
 import { useHeldWordsSend } from "~/zerops/useHeldWordsSend";
 
 /**
@@ -8,9 +8,9 @@ import { useHeldWordsSend } from "~/zerops/useHeldWordsSend";
  */
 export function HeldWordsSender() {
   const byProject = useHeldWords((state) => state.byProject);
-  return Object.values(byProject).map((held) => (
-    <HeldWordsSend held={held} key={`${held.projectId}:${held.at}`} />
-  ));
+  return Object.values(byProject)
+    .filter((held) => !isRefused(held))
+    .map((held) => <HeldWordsSend held={held} key={`${held.projectId}:${held.at}`} />);
 }
 
 function HeldWordsSend({ held }: { readonly held: HeldWords }) {

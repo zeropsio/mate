@@ -225,9 +225,12 @@ export const storedHeldWords = {
       .map((key) => key.slice(HELD_WORDS_KEY.length)),
   read: (page: string): HeldWordsByProject =>
     storedValue(`${HELD_WORDS_KEY}${page}`, HeldWordsOfPage, {}).read(),
-  write(page: string, byProject: HeldWordsByProject): void {
+  /** Whether they landed: a full storage keeps what it had. */
+  write(page: string, byProject: HeldWordsByProject): boolean {
     const key = `${HELD_WORDS_KEY}${page}`;
-    if (Object.keys(byProject).length === 0) accountLocalStorage.removeItem(key);
-    else storedValue(key, HeldWordsOfPage, {}).write(byProject);
+    if (Object.keys(byProject).length > 0)
+      return storedValue(key, HeldWordsOfPage, {}).write(byProject);
+    accountLocalStorage.removeItem(key);
+    return true;
   },
 };

@@ -90,7 +90,11 @@ final class WebViewController: UIViewController {
     }
     network.start(queue: .global(qos: .utility))
 
-    Bell.shared.showing = { [weak self] in self?.web.url }
+    Bell.shared.sees = { [weak self] conversation, answer in
+      // A window over the page hides the conversation, and the page does not know of it.
+      guard let self, presentedViewController == nil else { return answer(false) }
+      bridge.sees(conversation, answer)
+    }
     Bell.shared.onPress = { [weak self] in self?.pressed() }
   }
 

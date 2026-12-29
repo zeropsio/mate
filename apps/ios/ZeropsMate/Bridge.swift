@@ -40,6 +40,11 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
           app: "\(Bundle.main.bundleIdentifier ?? "")",
           \(Self.bell.map { "\($0): () => ask('bell.\($0)')," }.joined(separator: " "))
           onPressed: hears("mateshell:pressed"),
+          onRinging: (sees) => {
+            const heard = (event) => { if (sees(event.detail)) event.preventDefault(); };
+            addEventListener("mateshell:ringing", heard);
+            return () => removeEventListener("mateshell:ringing", heard);
+          },
         }),
       }) });
     }
@@ -49,6 +54,23 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
   func share(_ files: [URL]) {
     shared += files
     web?.evaluateJavaScript("dispatchEvent(new Event('mateshell:shared'))")
+  }
+
+  /// Whether our page says the person sees `conversation`; not so where it gives no answer within a
+  /// second, as a notification shown twice costs less than one missed.
+  func sees(_ conversation: String, _ answer: @escaping (Bool) -> Void) {
+    guard let web, !conversation.isEmpty, origins.isOurs(web.url) else { return answer(false) }
+    var waiting = true
+    let once = { (seen: Bool) in
+      guard waiting else { return }
+      waiting = false
+      answer(seen)
+    }
+    DispatchQueue.main.asyncAfter(deadline: .now() + 1) { once(false) }
+    web.callAsyncJavaScript(
+      "return !dispatchEvent(new CustomEvent('mateshell:ringing', { detail, cancelable: true }))",
+      arguments: ["detail": conversation], in: nil, in: .page
+    ) { said in once((try? said.get()) as? Bool == true) }
   }
 
   func press() { web?.evaluateJavaScript("dispatchEvent(new Event('mateshell:pressed'))") }

@@ -24,8 +24,7 @@ import { markOpens } from "./zerops/openMarks";
 import { fetchCodeInOrder } from "./firstScreenCode";
 import { hearBrowserErrors, hearCaughtRender } from "./zerops/browserErrors";
 import { appShellWorkerMode, startAppShellWorker } from "./appShell/appShellClient";
-import { pathToOpen } from "./appShell/bell.logic";
-import { followShellPresses, openPressed } from "./appShell/notificationPress";
+import { followShellPresses, hearWorker } from "./appShell/notificationPress";
 import { isHostedStaticApp } from "./hostedPairing";
 
 // Every Zerops link and the sign-in hand-over go to this build's Zerops app.
@@ -73,10 +72,9 @@ startAppShellWorker(
 const openPath = (path: string) => router.history.push(path);
 // A pressed notification opens what it speaks of in this page (`appShell/sw.ts`).
 if ("serviceWorker" in navigator)
-  navigator.serviceWorker.addEventListener("message", ({ data }: MessageEvent<unknown>) => {
-    const path = pathToOpen(data);
-    if (path !== null) openPressed(path, openPath);
-  });
+  navigator.serviceWorker.addEventListener("message", (event: MessageEvent<unknown>) =>
+    hearWorker(event, openPath),
+  );
 followShellPresses(openPath);
 
 followPhoneKeyboard();

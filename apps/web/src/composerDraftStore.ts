@@ -83,6 +83,8 @@ type ComposerPersistState =
   | { capturedState: ComposerDraftStoreState }
   | PersistedComposerDraftStoreState;
 
+/** Whether storage took the last write whole. */
+let draftsLanded = false;
 const composerDebouncedStorage = createDeferredStorage<
   StorageValue<ComposerPersistState>,
   PersistedValue
@@ -90,7 +92,7 @@ const composerDebouncedStorage = createDeferredStorage<
   {
     getItem: (name) => accountEntryStorage.getItem(name),
     setItem: (name, value) => {
-      if (!changingAccount) accountEntryStorage.setItem(name, value);
+      if (!changingAccount) draftsLanded = accountEntryStorage.setItem(name, value);
     },
     removeItem: (name) => accountEntryStorage.removeItem(name),
   },
@@ -128,6 +130,14 @@ function flushComposerDrafts() {
   } catch {
     // An unavailable site store still leaves the live message and its files in memory.
   }
+}
+
+/** Writes the drafts now, one refused before too; whether storage took them. */
+export function saveComposerDrafts(): boolean {
+  draftsLanded = false;
+  useComposerDraftStore.setState({});
+  flushComposerDrafts();
+  return draftsLanded;
 }
 
 // Flush pending composer draft writes before page unload to prevent data loss.

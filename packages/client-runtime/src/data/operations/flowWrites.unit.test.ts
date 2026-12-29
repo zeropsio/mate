@@ -525,6 +525,87 @@ it.effect(
     }),
 );
 
+// witness: packages/client-runtime/src/data/operations/coordinator.ts | ? sendAgain(requestId, intent) → ? reconcile(requestId, intent, false, false)
+it.effect(
+  "OP-COLLEAGUES-RELEASE: A release or a roll back whose answer was lost ends as HQ answers its own request, whatever a colleague released meanwhile; breaks: a person reads a colleague's release as their own, and theirs is never made",
+  () =>
+    Effect.gen(function* () {
+      const RELEASE = {
+        kind: "release",
+        orgId: ORG,
+        appId: "shop",
+        tag: "v1.0.6",
+        groupHead: HEAD,
+        entries: [{ service: "api", sha: SHA }],
+      } as const;
+      const ROLL_BACK = {
+        kind: "roll-back",
+        orgId: ORG,
+        appId: "shop",
+        tag: "v1.0.1",
+        groupHead: HEAD,
+      } as const;
+      const colleagues: Release = {
+        tag: "v1.0.6",
+        sha: HEAD,
+        entries: [{ service: "api", sha: SHA }],
+        by: "ben",
+        at: "2026-11-28T10:00:00Z",
+        state: "approved",
+        reason: null,
+        rollbackOf: "v1.0.1",
+        effects: [],
+        tags: [],
+      };
+      const table: string[] = [];
+      for (const intent of [RELEASE, ROLL_BACK])
+        for (const released of [false, true])
+          for (const taken of [false, true]) {
+            const store = makeAccountStore(AtomRegistry.make());
+            detail(store, { releases: { kind: "releases", value: [] } });
+            let presses = 0;
+            const operations = changeOperations(store, ({ method }) => {
+              if (method !== "POST") return Response.json({ releases: [], more: false });
+              presses += 1;
+              if (presses === 1) {
+                if (released)
+                  detail(store, { releases: { kind: "releases", value: [colleagues] } });
+                throw new TypeError("Failed to fetch");
+              }
+              return taken
+                ? Response.json(
+                    { ...colleagues, tag: "v1.0.7", by: "ada", deploys: { jobs: [], note: null } },
+                    { status: 201 },
+                  )
+                : Response.json({ code: "conflict", reason: "Main moved." }, { status: 409 });
+            });
+            yield* afterResends(operations.submit(intent));
+            const receipt = store.state().operations.get("press-1")?.receipt;
+            table.push(
+              [
+                intent.kind,
+                released ? "a colleague released" : "nobody released",
+                taken ? "HQ made it" : "HQ refuses it",
+                `${presses} sends`,
+                receipt?.acceptance.kind === "accepted" ? receipt.operationId : "refused",
+              ].join(" | "),
+            );
+          }
+      expect(table.join("\n")).toBe(
+        [
+          "release | nobody released | HQ refuses it | 2 sends | refused",
+          "release | nobody released | HQ made it | 2 sends | v1.0.7",
+          "release | a colleague released | HQ refuses it | 2 sends | refused",
+          "release | a colleague released | HQ made it | 2 sends | v1.0.7",
+          "roll-back | nobody released | HQ refuses it | 2 sends | refused",
+          "roll-back | nobody released | HQ made it | 2 sends | v1.0.7",
+          "roll-back | a colleague released | HQ refuses it | 2 sends | refused",
+          "roll-back | a colleague released | HQ made it | 2 sends | v1.0.7",
+        ].join("\n"),
+      );
+    }),
+);
+
 // witness: packages/client-runtime/src/data/operations/executors/hq.ts | if (cause.kind === "refused") → if (cause.kind === "refused" && cause.problems !== undefined)
 it.effect(
   "OP-RELEASE-409: A Release HQ answers 409 is refused with HQ's code, with problems or without, and only a lost answer is uncertain; breaks: a release refused because what goes out moved reads as maybe made, and the press offers no Review again",

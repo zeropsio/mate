@@ -10,6 +10,8 @@
  * - **What rings here is the open account's or nobody's**: what another person left, or a press HQ
  *   never answered, ends at the next load.
  * - **An answer that comes after a sign-out** changes nothing here: by then the next person may ring.
+ * - **One change at a time**, over all the account's windows: Off waits for an upkeep under way and
+ *   ends what it kept, and an upkeep that waited for Off finds nothing to keep.
  * - **One browser, or one phone, is one device**: a new address takes the place of the one HQ kept for it.
  */
 import type { HqApi } from "@t3tools/client-runtime/zerops/hq";
@@ -17,10 +19,14 @@ import * as Schema from "effect/Schema";
 
 import { outcomeOf } from "../appShell/appShell.logic";
 import { storedValue } from "../lib/storedState";
-import { captureAccountLifetime, onAccountLifetimeClose } from "./accountLifetime";
+import {
+  accountStorageKey,
+  captureAccountLifetime,
+  onAccountLifetimeClose,
+} from "./accountLifetime";
 import { bellUpkeep } from "./bellDevice.logic";
 import { endRinging, ringer } from "./bellRingers";
-import { endWhenAccountLeft } from "./keptSessions";
+import { endWhenAccountLeft, webLocks } from "./keptSessions";
 
 const rings = storedValue(
   "mate:bell:rings-here",
@@ -30,6 +36,13 @@ const rings = storedValue(
 
 /** The id HQ keeps this device under while it rings here, `null` while it does not. */
 export const useRingsHere = (): string | null => rings.useValue()[0]?.id ?? null;
+
+/** Without Web Locks no context has push either, so nothing there waits for another change. */
+async function inTurn<Answer>(change: () => Promise<Answer>): Promise<Answer> {
+  const name = accountStorageKey("mate:bell:change");
+  const locks = webLocks();
+  return name === null || locks === undefined ? change() : await locks.request(name, change);
+}
 
 /** The id HQ keeps a device under: the first 16 bytes of its address's sha256, in hex. */
 async function deviceId(address: string): Promise<string> {
@@ -80,7 +93,7 @@ export async function ringHere(
   const open = captureAccountLifetime();
   const permission = await ringer().ask();
   if (permission !== "granted") return permission === "denied" ? "blocked" : "unanswered";
-  return (await keepHere(api, key, open)) ? "on" : "failed";
+  return (await inTurn(() => keepHere(api, key, open))) ? "on" : "failed";
 }
 
 const allowedHere = async (): Promise<boolean> =>
@@ -89,15 +102,21 @@ const allowedHere = async (): Promise<boolean> =>
 /** Rings here without a press, where the person already allowed this device's notifications. */
 export async function ringHereAsAllowed(api: HqApi): Promise<boolean> {
   const open = captureAccountLifetime();
-  if (!(await allowedHere())) return false;
-  const key = ringer().keyIn(await api.bell());
-  return key !== null && keepHere(api, key, open);
+  return inTurn(async () => {
+    if (!(await allowedHere())) return false;
+    const key = ringer().keyIn(await api.bell());
+    return key !== null && keepHere(api, key, open);
+  });
 }
 
 /** HQ forgets the device first: refused there, it still rings here and the switch says so. */
-export async function stopRingingHere(api: HqApi): Promise<void> {
+export function stopRingingHere(api: HqApi): Promise<void> {
   const open = captureAccountLifetime();
-  const kept = rings.read();
+  return inTurn(() => stopHere(api, open));
+}
+
+async function stopHere(api: HqApi, open: () => boolean): Promise<void> {
+  const kept = open() ? rings.read() : null;
   if (kept !== null) await api.forgetBellDevice(kept.id);
   if (!open()) return;
   rings.write(null);
@@ -105,8 +124,12 @@ export async function stopRingingHere(api: HqApi): Promise<void> {
 }
 
 /** Once per load, for a person who rings here: HQ hears of the device as it is now. */
-export async function keepRingingHere(api: HqApi): Promise<void> {
+export function keepRingingHere(api: HqApi): Promise<void> {
   const open = captureAccountLifetime();
+  return inTurn(() => upkeepHere(api, open));
+}
+
+async function upkeepHere(api: HqApi, open: () => boolean): Promise<void> {
   const here = ringer();
   const kept = rings.read();
   if (kept === null) {
@@ -122,7 +145,7 @@ export async function keepRingingHere(api: HqApi): Promise<void> {
   const key = open() ? here.keyIn(view) : null;
   if (key === null) return;
   const upkeep = bellUpkeep({ kept, ringing, view, nowEpochMs: Date.now() });
-  if (upkeep === "removed") return stopRingingHere(api);
+  if (upkeep === "removed") return stopHere(api, open);
   await keepHere(api, key, open);
 }
 

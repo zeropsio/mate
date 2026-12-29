@@ -8,10 +8,17 @@
  * next page of the account, or another tab open already, takes them over once that page is gone. A
  * page alive holds its Web Lock, so no two pages send the same words.
  *
+ * A failed send keeps them here while the box shows them (`refuseHeldWords`), until the box goes away
+ * (`boxWords`). Only this module ends a hold, and for these alone: the Mate took the words, their
+ * person erased them, their draft stands in storage (`handToDraft`), or their Mate is gone and
+ * a notice has them. No time does: past `HELD_WORDS_WAIT_MS` they are only not sent any more.
+ *
  * @module zerops/heldWords
  */
+import type { ScopedThreadRef } from "@t3tools/contracts";
 import { create } from "zustand";
 
+import { saveComposerDrafts, useComposerDraftStore } from "~/composerDraftStore";
 import { randomUUID } from "~/lib/utils";
 import {
   captureAccountLifetime,
@@ -41,36 +48,102 @@ export function heldWordsAfterReload(kept: HeldWordsByProject): HeldWordsByProje
 let page: { readonly id: string; readonly leave: () => void } | null = null;
 const pageLock = (id: string) => `mate:held-words:${id}`;
 
-function put(projectId: string, held: HeldWords | null): void {
+/** Whether storage has it; without an account open there is none. */
+function put(projectId: string, held: HeldWords | null): boolean {
   const { [projectId]: _gone, ...rest } = useHeldWords.getState().byProject;
   const byProject = held === null ? rest : { ...rest, [projectId]: held };
   useHeldWords.setState({ byProject });
-  if (page !== null) storedHeldWords.write(page.id, byProject);
+  return page === null || storedHeldWords.write(page.id, byProject);
 }
 
 export const holdMateWords = (held: Omit<HeldWords, "at" | "sending">): void =>
-  put(held.projectId, { ...held, at: Date.now(), sending: "no" });
+  void put(held.projectId, { ...held, at: Date.now(), sending: "no" });
 
 export const heldWordsGoing = (held: HeldWords): void =>
-  put(held.projectId, { ...held, sending: "yes" });
+  void put(held.projectId, { ...held, sending: "yes" });
 
-/** Ends their hold; whether it was still theirs (nothing ended them, no later words took their place). */
-export function dropHeldWords(held: HeldWords): boolean {
-  if (useHeldWords.getState().byProject[held.projectId]?.at !== held.at) return false;
+/** Words this page saw refused. Kept nowhere: the page after it reads them as ones whose answer was lost. */
+const refusals = new WeakSet<HeldWords>();
+export const isRefused = (held: HeldWords): boolean => refusals.has(held);
+
+/** Their send failed and the box shows them: they are held as its field reads, and nothing sends them. */
+export function refuseHeldWords(
+  held: HeldWords,
+  now: Partial<Pick<HeldWords, "text" | "threadId" | "at" | "sending">> = {},
+): void {
+  const kept = { ...held, ...now };
+  refusals.add(kept);
+  put(held.projectId, kept);
+}
+
+/** The words on their way to a Mate; refused ones are the box's again. */
+export const wordsGoingTo = (
+  byProject: HeldWordsByProject,
+  projectId: string,
+): HeldWords | undefined => {
+  const held = byProject[projectId];
+  return held === undefined || isRefused(held) ? undefined : held;
+};
+
+/** Whether the hold is still theirs: nothing ended them, no later words took their place. */
+export const stillHeld = (held: HeldWords): boolean =>
+  useHeldWords.getState().byProject[held.projectId]?.at === held.at;
+
+/** Ends their hold, and why; whether it was still theirs. */
+export function dropHeldWords(held: HeldWords, _why: "taken" | "erased" | "mate gone"): boolean {
+  if (!stillHeld(held)) return false;
   put(held.projectId, null);
+  takeLeft();
   return true;
 }
 
-/** Takes over a gone page's words. A Mate this page holds words for keeps its older ones stored. */
+/** Puts words in their Mate's composer, under anything typed there. */
+export function placeInComposer(threadRef: ScopedThreadRef, text: string): void {
+  const drafts = useComposerDraftStore.getState();
+  const typed = drafts.getComposerDraft(threadRef)?.prompt.trim() ?? "";
+  if (typed === text || typed.endsWith(`\n\n${text}`)) return;
+  drafts.setPrompt(threadRef, typed === "" ? text : `${typed}\n\n${text}`);
+}
+
+/**
+ * Held words become their Mate's draft: they leave their hold only once storage has the draft, so a
+ * page ended between has them twice, never nowhere. Where it has no room they stay held too, never
+ * to be sent from there: the next page tries again.
+ */
+export function handToDraft<T>(held: HeldWords, place: () => T): T {
+  const placed = place();
+  // With no account open neither is stored.
+  if (saveComposerDrafts() || page === null) {
+    put(held.projectId, null);
+    takeLeft();
+  } else refuseHeldWords(held, { sending: "lost" });
+  return placed;
+}
+
+/** Pages gone whose words wait for this one's to end: a Mate has one hold in a page. */
+const waiting = new Set<string>();
+function takeLeft(): void {
+  for (const gone of waiting) takeOver(gone);
+}
+
+/**
+ * Takes over a gone page's words, each once storage has them under this page. A Mate this page holds
+ * words for keeps its older ones where they are.
+ */
 function takeOver(gone: string): void {
   const left: Record<string, HeldWords> = {};
   for (const [projectId, held] of Object.entries(
     heldWordsAfterReload(storedHeldWords.read(gone)),
   )) {
-    if (useHeldWords.getState().byProject[projectId] === undefined) put(projectId, held);
-    else left[projectId] = held;
+    if (useHeldWords.getState().byProject[projectId] !== undefined) left[projectId] = held;
+    else if (!put(projectId, held)) {
+      put(projectId, null);
+      left[projectId] = held;
+    }
   }
   storedHeldWords.write(gone, left);
+  if (Object.keys(left).length === 0) waiting.delete(gone);
+  else waiting.add(gone);
 }
 
 onAccountLifetimeOpen(() => {
@@ -96,6 +169,7 @@ onAccountLifetimeOpen(() => {
 onAccountLifetimeClose(() => {
   page?.leave();
   page = null;
+  waiting.clear();
   useHeldWords.setState({ byProject: {} });
 });
 
@@ -108,7 +182,8 @@ const HELD_WORDS_WAIT_MS = 60_000;
  * - `first` — nobody wrote to it yet: a first message is its conversation's to send;
  * - `choice`, `read-only`, `late` — they do not go, and why;
  * - `failed`, `unsure` — they were sent, and were refused or lost their answer;
- * - `sent` — their answer was lost with their page, and the conversation has them.
+ * - `sent` — their answer was lost with their page, and the conversation has them;
+ * - `gone` — their Mate is no longer among the person's.
  */
 export type HeldWordsStep =
   | "wait"
@@ -120,7 +195,25 @@ export type HeldWordsStep =
   | "late"
   | "failed"
   | "unsure"
-  | "sent";
+  | "sent"
+  | "gone";
+
+/**
+ * Whether a list of Mates without this one proves it gone. The held words do not say whose
+ * organization it is in, so only the list of a person's one organization does, read whole and live.
+ */
+export const mateUnlisted = (
+  projectId: string,
+  list: {
+    readonly organizations: number;
+    readonly placements: ReadonlyMap<string, unknown> | null;
+    readonly status: { readonly complete: boolean; readonly live: boolean };
+  },
+): boolean =>
+  list.organizations === 1 &&
+  list.status.complete &&
+  list.status.live &&
+  list.placements?.has(projectId) === false;
 
 /** Whether a conversation has these words, said since their press. */
 export const conversationHas = (
@@ -139,8 +232,11 @@ export const conversationHas = (
 export function heldWordsStep(input: {
   readonly held: HeldWords;
   readonly nowMs: number;
-  /** Its environment is known: until then nothing can be sent to it or kept in its composer. */
+  /** Its environment is known: until then nothing can be sent to it or kept in its composer, so the
+   *  words wait, however long (another organization's Mate is known once that one is shown). */
   readonly placed: boolean;
+  /** Its deletion was seen to its end, or its organization no longer lists it (`mateUnlisted`). */
+  readonly gone: boolean;
   /** Its conversation is read. */
   readonly read: boolean;
   /** What is read is the Mate's own word now, not a copy kept from before. */
@@ -159,10 +255,12 @@ export function heldWordsStep(input: {
   readonly decision: MateDecision | undefined;
 }): HeldWordsStep {
   const { held, act, decision } = input;
+  if (input.gone) return "gone";
+  if (!input.placed) return "wait";
   const late = input.nowMs - held.at > HELD_WORDS_WAIT_MS;
   if (held.sending === "lost") {
     if (input.has) return "sent";
-    return (input.placed && input.live) || late ? "unsure" : "wait";
+    return input.live || late ? "unsure" : "wait";
   }
   if (held.sending === "yes") {
     // Taken, its act says nothing more and its end drops the words; a lost answer says its line.
@@ -178,12 +276,3 @@ export function heldWordsStep(input: {
   if (decision?.kind === "question") return decision.allowText ? "answer" : "choice";
   return "send";
 }
-
-/** The jump box as it stands: the Mate it writes to, and its closing. */
-let writingTo: { readonly projectId: string; readonly close: () => void } | null = null;
-export const setWritingTo = (next: typeof writingTo): void => {
-  writingTo = next;
-};
-/** The box's closing where it still writes to this Mate; null once it is closed or on another. */
-export const boxWritingTo = (projectId: string): (() => void) | null =>
-  writingTo?.projectId === projectId ? writingTo.close : null;

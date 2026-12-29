@@ -6,6 +6,9 @@
 /** The page's message from the worker: a notification was pressed, open `path`. */
 const OPEN_MESSAGE = "mate-bell-open";
 
+/** The worker's question to the page: does the person see this conversation; `true` or `false` on its port. */
+const SEES_MESSAGE = "mate-bell-sees";
+
 export interface Ring {
   readonly title: string;
   readonly body: string;
@@ -92,6 +95,15 @@ export function pathToOpen(message: unknown): string | null {
   const { type, path } = message as Readonly<Record<string, unknown>>;
   if (type !== OPEN_MESSAGE || typeof path !== "string") return null;
   return /^\/(?!\/)/u.test(path) ? path : null;
+}
+
+export const seesMessage = (conversation: string) => ({ type: SEES_MESSAGE, conversation });
+
+/** The conversation a worker's message asks the page about. */
+export function conversationAsked(message: unknown): string | null {
+  if (typeof message !== "object" || message === null) return null;
+  const { type, conversation } = message as Readonly<Record<string, unknown>>;
+  return type === SEES_MESSAGE && typeof conversation === "string" ? conversation : null;
 }
 
 /** HQ's key as `pushManager.subscribe` takes it. */

@@ -283,9 +283,6 @@ const releaseWrite: OperationKind<"release"> = {
   reflected: (read, intent, receipt) => releaseListed(read, intent.appId, receipt) !== null,
   settledBy: (read, intent, receipt) => releaseListed(read, intent.appId, receipt),
   observedIn: (intent) => appDetail(intent.appId),
-  // After a lost answer: the release under the very name it asked for.
-  effectHandles: (read, intent) =>
-    releasesOf(read, intent.appId).flatMap(({ tag }) => (tag === intent.tag ? [tag] : [])),
 };
 
 const rollBackWrite: OperationKind<"roll-back"> = {
@@ -295,11 +292,6 @@ const rollBackWrite: OperationKind<"roll-back"> = {
   reflected: (read, intent, receipt) => releaseListed(read, intent.appId, receipt) !== null,
   settledBy: (read, intent, receipt) => releaseListed(read, intent.appId, receipt),
   observedIn: (intent) => appDetail(intent.appId),
-  // After a lost answer: a new release listing the earlier one's entries, named by HQ.
-  effectHandles: (read, intent) =>
-    releasesOf(read, intent.appId).flatMap(({ tag, rollbackOf }) =>
-      rollbackOf === intent.tag ? [tag] : [],
-    ),
 };
 
 /** Whether the service's newest job is newer than the one it was asked again over. */
@@ -316,7 +308,6 @@ const redeployWrite: OperationKind<"redeploy"> = {
   replayByRequestId: true,
   reflected: (read, intent) => askedAgain(read, intent),
   settledBy: (read, intent) => (askedAgain(read, intent) ? { kind: "succeeded" } : null),
-  effectHandles: (read, intent) => (askedAgain(read, intent) ? [environmentHandle(intent)] : []),
   observedIn: (intent) => appDeliveriesDemand(intent.appId),
 };
 
@@ -332,7 +323,6 @@ const addServiceWrite: OperationKind<"add-service"> = {
   replayByRequestId: true,
   reflected: (read, intent) => added(read, intent),
   settledBy: (read, intent) => (added(read, intent) ? { kind: "succeeded" } : null),
-  effectHandles: (read, intent) => (added(read, intent) ? [environmentHandle(intent)] : []),
   observedIn: (intent) => appDeliveriesDemand(intent.appId),
 };
 

@@ -123,9 +123,10 @@ export function useBellDevices() {
     setRefused(null);
     try {
       if (!wanted) {
-        if (api !== null) await stopRingingHere(api);
+        // First, so nothing turns this browser's alerts into HQ's ringing meanwhile (`useBellHere`).
         if (alerts)
           updateSettings({ notificationMode: notificationMode(false, hasNotificationSound(mode)) });
+        if (api !== null) await stopRingingHere(api);
       } else if (byWindow) {
         if ((await Notification.requestPermission()) === "granted")
           updateSettings({ notificationMode: notificationMode(true, hasNotificationSound(mode)) });

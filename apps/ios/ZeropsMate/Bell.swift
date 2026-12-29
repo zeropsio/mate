@@ -11,8 +11,8 @@ final class Bell: NSObject, UNUserNotificationCenterDelegate {
   private var pressed: Any?
   /// The window's way to its page after a press.
   var onPress: () -> Void = {}
-  /// The page on the screen.
-  var showing: () -> URL? = { nil }
+  /// Asks the page whether the person sees a conversation.
+  var sees: (_ conversation: String, _ answer: @escaping (Bool) -> Void) -> Void = { $1(false) }
   private var asking: [CheckedContinuation<String?, Never>] = []
 
   func permission() async -> String {
@@ -99,18 +99,15 @@ final class Bell: NSObject, UNUserNotificationCenterDelegate {
     done()
   }
 
-  /// Nothing over the conversation a person is looking at.
+  /// Nothing over the conversation a person is looking at, which our page alone can tell.
   nonisolated func userNotificationCenter(
     _ center: UNUserNotificationCenter, willPresent notification: UNNotification,
     withCompletionHandler done: @escaping (UNNotificationPresentationOptions) -> Void
   ) {
     let about = notification.request.content.threadIdentifier
-    let seen = MainActor.assumeIsolated { Self.shows(about, at: showing()) }
-    done(seen ? [] : [.banner, .list, .sound])
-  }
-
-  nonisolated static func shows(_ conversation: String, at page: URL?) -> Bool {
-    !conversation.isEmpty
-      && page?.path(percentEncoded: false).hasSuffix("/" + conversation) == true
+    nonisolated(unsafe) let done = done
+    MainActor.assumeIsolated {
+      sees(about) { done($0 ? [] : [.banner, .list, .sound]) }
+    }
   }
 }

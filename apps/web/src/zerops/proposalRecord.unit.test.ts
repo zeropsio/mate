@@ -144,6 +144,71 @@ it("CDS-DECISIONAWAY: A card that waits reads HQ again when the Mate's decisions
   });
 });
 
+// witness: apps/web/src/zerops/proposalRecord.ts | ...ids.map((id) => heard(at, id, decided)) →
+it("CDS-DECISIONFOLLOWED: Whatever HQ corrects or takes back after a conversation's one read is what its card shows, drawn before it or first after it; breaks: a card scrolled to later says an approval failed that HQ since corrected, and offers it again", async () => {
+  const running = { ...DONE, outcome: null, operation: { id: "op-1" } } as never;
+  const failed: HqProposalDecision = { ...DONE, outcome: "failed", words: "No answer yet." };
+  const cells = [
+    { was: null, now: DONE, shows: "done" },
+    { was: running, now: DONE, shows: "done" },
+    { was: running, now: failed, shows: "failed" },
+    { was: running, now: null, shows: undefined },
+    { was: failed, now: DONE, shows: "done" },
+    { was: DONE, now: DONE, shows: "done" },
+  ] as const;
+  for (const drawn of ["before", "after"] as const)
+    for (const { was, now, shows } of cells) {
+      const held: HqProposalDecision[] = was === null ? [] : [was];
+      const hq = hqThatMisses(0, held);
+      const record = makeProposalRecord(tab().listen);
+      const card = (decided: string) =>
+        Promise.all([record.read(hq.at, [DONE.id]), record.heard(hq.at, DONE.id, decided)]);
+      await Promise.all([
+        drawn === "before" ? card("t-1") : null,
+        record.follow(hq.at, [DONE.id, "mcp-other"], "t-1"),
+      ]);
+      held.splice(0, 1, ...(now === null ? [] : [now]));
+      // The Mate's detail moves: the drawn card hears it, and so does the conversation.
+      await Promise.all([
+        drawn === "before" ? card("t-2") : null,
+        record.follow(hq.at, [DONE.id, "mcp-other"], "t-2"),
+      ]);
+      await card("t-2");
+      expect({ drawn, was, shows: entryOf(record, DONE.id).state, asked: hq.asked.length }).toEqual(
+        { drawn, was, shows, asked: 2 },
+      );
+    }
+});
+
+// witness: apps/web/src/zerops/proposalRecord.ts | if (answered.has(id)) void reread(at, id); → if (answered.has(id)) continue;
+it("CDS-DECISIONMISSED: A decision heard that HQ did not answer is read again when the tab wakes, once; breaks: a phone that lost its connection as a colleague decided offers Approve until the next decision", async () => {
+  const held: HqProposalDecision[] = [];
+  const hq = hqThatMisses(0, held);
+  let down = false;
+  const at = {
+    ...hq.at,
+    read: async (ids: ReadonlyArray<string>) => {
+      if (down) throw new Error("HQ did not answer");
+      return hq.at.read(ids);
+    },
+  };
+  const signals = tab();
+  const record = makeProposalRecord(signals.listen);
+  await record.follow(at, [DONE.id], "t-1");
+  held.push(DONE);
+  down = true;
+  await record.follow(at, [DONE.id], "t-2");
+  const before = entryOf(record, DONE.id);
+  down = false;
+  for (const cause of ["online", "shown"] as const) {
+    signals.tell({ type: "wake", visible: true, cause });
+    // HQ answers at once here, so the read again is over within a few promise turns.
+    for (let turn = 0; turn < 20; turn++) await Promise.resolve();
+    expect(entryOf(record, DONE.id)).toEqual({ known: true, unread: false, state: "done" });
+  }
+  expect({ before: before.state, asked: hq.asked.length }).toEqual({ before: undefined, asked: 2 });
+});
+
 // witness: apps/web/src/zerops/proposalRecord.ts | done: 3, → done: 2,
 it("CDS-DECISIONCORRECTED: When HQ corrects a failed approval to done, the open card shows done without a reload", async () => {
   const held: HqProposalDecision[] = [{ ...DONE, outcome: "failed", words: "No answer yet." }];

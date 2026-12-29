@@ -259,7 +259,10 @@ export function makeProposalRecord(wakes: PlatformSignals["listen"]) {
         if (signal.type !== "wake" || !signal.visible) return;
         const byAt = new Map<ProposalDecisionsAt, string[]>();
         for (const [id, at] of unread) byAt.set(at, [...(byAt.get(at) ?? []), id]);
-        for (const [at, ids] of byAt) void read(at, ids);
+        for (const [at, ids] of byAt) {
+          void read(at, ids);
+          for (const id of ids) if (answered.has(id)) void reread(at, id);
+        }
       });
     }
   };
@@ -312,6 +315,73 @@ export function makeProposalRecord(wakes: PlatformSignals["listen"]) {
         }
       }
     });
+  };
+
+  /**
+   * Reads what HQ holds of `id` again: the operation carrying out its approval moved, or a
+   * decision was heard. Every card asking in one task is read in one call.
+   */
+  const reread = (at: ProposalDecisionsAt, id: string): Promise<void> => {
+    if (again !== null && again.at === at) {
+      again.ids.add(id);
+      return again.done;
+    }
+    const ids = new Set([id]);
+    const asOf = generation;
+    const held = decisions;
+    const done = Promise.resolve().then(async () => {
+      if (again?.ids === ids) again = null;
+      if (generation !== asOf) return;
+      try {
+        const records = await at.read([...ids]);
+        if (generation !== asOf) return;
+        adopt(records);
+        const kept = new Set(records.map((each) => each.id));
+        // An approval HQ held before this read and holds no more was taken back.
+        decisions = Object.fromEntries(
+          Object.entries(decisions).filter(
+            ([each, now]) =>
+              !ids.has(each) ||
+              kept.has(each) ||
+              now.state !== "running" ||
+              now.operationId === undefined ||
+              held[each] !== now,
+          ),
+        );
+        for (const each of ids) {
+          answered.add(each);
+          unread.delete(each);
+        }
+        hearWakes();
+        changed();
+      } catch {
+        // HQ did not answer: the cards stay as they are drawn, and the next move or wake reads again.
+        if (generation !== asOf) return;
+        for (const each of ids) unread.set(each, at);
+        hearWakes();
+        changed();
+      }
+    });
+    again = { at, ids, done };
+    return done;
+  };
+
+  /**
+   * When `decided` changes, undecided, running and failed cards read HQ again, even after time off screen.
+   * A late answer can cause HQ to correct a failed approval to done.
+   */
+  const heard = async (
+    at: ProposalDecisionsAt,
+    id: string,
+    decided: string | undefined,
+  ): Promise<void> => {
+    const first = !heardAt.has(id);
+    if (!first && heardAt.get(id) === decided) return;
+    heardAt.set(id, decided);
+    const state = decisions[id]?.state;
+    if (first || state === "done" || state === "declined") return;
+    if (state === undefined && decided === undefined) return;
+    await reread(at, id);
   };
 
   return {
@@ -419,58 +489,14 @@ export function makeProposalRecord(wakes: PlatformSignals["listen"]) {
       }
     },
     /**
-     * When `decided` changes, undecided, running and failed cards read HQ again, even after time off screen.
-     * A late answer can cause HQ to correct a failed approval to done.
+     * The decisions a view shows, whether their cards are drawn yet or not: read once, and again as
+     * the Mate's `decidedAt` moves, so a card drawn later never shows what stood before it.
      */
-    async heard(at: ProposalDecisionsAt, id: string, decided: string | undefined): Promise<void> {
-      const first = !heardAt.has(id);
-      if (!first && heardAt.get(id) === decided) return;
-      heardAt.set(id, decided);
-      const state = decisions[id]?.state;
-      if (first || state === "done" || state === "declined") return;
-      if (state === undefined && decided === undefined) return;
-      await this.reread(at, id);
+    follow(at: ProposalDecisionsAt, ids: ReadonlyArray<string>, decided: string | undefined) {
+      return Promise.all([read(at, ids), ...ids.map((id) => heard(at, id, decided))]);
     },
-    /**
-     * Reads what HQ holds of `id` again: the operation carrying out its approval moved, or a
-     * decision was heard. Every card asking in one task is read in one call.
-     */
-    reread(at: ProposalDecisionsAt, id: string): Promise<void> {
-      if (again !== null && again.at === at) {
-        again.ids.add(id);
-        return again.done;
-      }
-      const ids = new Set([id]);
-      const asOf = generation;
-      const held = decisions;
-      const done = Promise.resolve().then(async () => {
-        if (again?.ids === ids) again = null;
-        if (generation !== asOf) return;
-        try {
-          const records = await at.read([...ids]);
-          if (generation !== asOf) return;
-          adopt(records);
-          const kept = new Set(records.map((each) => each.id));
-          // An approval HQ held before this read and holds no more was taken back.
-          decisions = Object.fromEntries(
-            Object.entries(decisions).filter(
-              ([each, now]) =>
-                !ids.has(each) ||
-                kept.has(each) ||
-                now.state !== "running" ||
-                now.operationId === undefined ||
-                held[each] !== now,
-            ),
-          );
-          for (const each of ids) answered.add(each);
-          changed();
-        } catch {
-          // HQ did not answer: the cards stay as they are drawn, and the next move reads again.
-        }
-      });
-      again = { at, ids, done };
-      return done;
-    },
+    heard,
+    reread,
     forget() {
       generation += 1;
       decisions = {};
@@ -523,14 +549,18 @@ function useDecisionsAt(): ProposalDecisionsAt | null {
   );
 }
 
-/** Reads what HQ holds of every card in the open conversation, in one call. */
-export function useProposalDecisionsRead(ids: ReadonlyArray<string>): void {
+/** Follows what HQ holds of every card of a Mate's conversation, in one call, drawn yet or not. */
+export function useProposalDecisionsRead(
+  ids: ReadonlyArray<string>,
+  projectId: string | undefined,
+): void {
   const at = useDecisionsAt();
+  const decided = useProjection(mateProposalsDecidedAt, projectId ?? null, NOT_DECIDED_YET);
   const key = ids.join(",");
   useEffect(() => {
     if (at === null || key === "") return;
-    void record.read(at, key.split(","));
-  }, [at, key]);
+    void record.follow(at, key.split(","), decided);
+  }, [at, decided, key]);
 }
 
 /**
@@ -538,8 +568,9 @@ export function useProposalDecisionsRead(ids: ReadonlyArray<string>): void {
  */
 export function useProposalDecisions(
   ids: ReadonlyArray<string>,
+  projectId: string | undefined,
 ): (id: string) => ProposalRecordEntry {
-  useProposalDecisionsRead(ids);
+  useProposalDecisionsRead(ids, projectId);
   const drawn = useSyncExternalStore(record.subscribe, record.drawing, record.drawing);
   return drawn.entry;
 }

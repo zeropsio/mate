@@ -18,7 +18,7 @@ import { appLazy } from "../lib/appChunks";
 import { useRecordMateOpened } from "../zerops/matesOpened";
 import { useRecordOrganizationOpened } from "../zerops/organizationsOpened";
 import { keepBoxWords } from "../zerops/boxWords";
-import { useFoldsForAsk } from "../zerops/inFront";
+import { useCoversConversation, useFoldsForAsk } from "../zerops/inFront";
 import { useMateReach } from "../zerops/useMateReadOnly";
 import { onOpenCommandPalette } from "../commandPaletteBus";
 import { dropWaitingFiles, filesWait, useFilesAskForMate } from "../sharedFiles";
@@ -77,7 +77,9 @@ export function CommandPalette({ children }: { children: ReactNode }) {
   }, [setOpen]);
   useOrganizationKeys(fold);
   // Asking which Mate gets shared files, it stays: closed, it drops them.
-  useFoldsForAsk(state.open && state.mode !== "share", fold);
+  const asksForFiles = state.open && state.mode === "share";
+  useFoldsForAsk(state.open && !asksForFiles, fold);
+  useCoversConversation(asksForFiles);
   const navigate = useNavigate();
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
   const { appearanceMode, setAppearanceMode } = useTheme();

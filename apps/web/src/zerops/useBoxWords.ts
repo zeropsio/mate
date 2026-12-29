@@ -9,8 +9,8 @@ import { ThreadId } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
 import { useEffect } from "react";
 
-import { keepBoxWords, setBoxWords } from "./boxWords";
-import { useHeldWords } from "./heldWords";
+import { closeBoxWords, hideBoxWords, keepBoxWords, setBoxWords } from "./boxWords";
+import { useHeldWords, wordsGoingTo } from "./heldWords";
 import { mateEnvironmentOf } from "./useZeropsMates";
 
 /** A Mate as the jump box lists it. */
@@ -34,13 +34,14 @@ export function useBoxWords(
   },
   at: {
     readonly open: boolean;
+    readonly close: () => void;
     readonly target: BoxMate | undefined;
     readonly words: string;
     /** The menu's Mates, once it named them. */
     readonly listed: ReadonlyArray<BoxMate> | null;
   },
 ): void {
-  const { open, target, words, listed } = at;
+  const { open, close, target, words, listed } = at;
   const projectId = target?.projectId;
   const name = target?.name ?? "";
   const threadId = target?.conversation?.threadId;
@@ -51,11 +52,15 @@ export function useBoxWords(
     ({ byProject }) =>
       projectId === undefined &&
       writtenTo !== undefined &&
-      byProject[writtenTo]?.text === draft?.text.trim(),
+      wordsGoingTo(byProject, writtenTo)?.text === draft?.text.trim(),
   );
   useEffect(() => {
-    if (!open || sent) setBoxWords(null);
-    else if (projectId !== undefined)
+    if (!open) closeBoxWords();
+    else if (sent) {
+      setBoxWords(null);
+      setDraft(null);
+    } else if (projectId === undefined) hideBoxWords();
+    else
       setBoxWords({
         projectId,
         name,
@@ -64,9 +69,10 @@ export function useBoxWords(
             ? null
             : scopeThreadRef(environmentId, ThreadId.make(threadId)),
         text: words,
+        close,
       });
-  }, [environmentId, name, open, projectId, sent, threadId, words]);
-  useEffect(() => () => setBoxWords(null), []);
+  }, [close, environmentId, name, open, projectId, sent, setDraft, threadId, words]);
+  useEffect(() => closeBoxWords, []);
 
   const gone =
     writtenTo !== undefined &&

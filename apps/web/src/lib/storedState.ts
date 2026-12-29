@@ -182,10 +182,11 @@ export function storedValue<Value, Encoded>(
   );
   const notifyWrite = () =>
     window.dispatchEvent(new window.CustomEvent(VALUE_CHANGE_EVENT, { detail: { key } }));
-  const write = (value: Value) => {
-    if (storageOr(key, () => accountLocalStorage.setItem(key, encode(value)), false)) {
-      notifyWrite();
-    }
+  /** Whether the value landed. */
+  const write = (value: Value): boolean => {
+    const landed = storageOr(key, () => accountLocalStorage.setItem(key, encode(value)), false);
+    if (landed) notifyWrite();
+    return landed;
   };
   const update = (value: SetStateAction<Value>) =>
     storageOr(

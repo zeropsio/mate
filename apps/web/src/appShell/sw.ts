@@ -17,7 +17,8 @@
 
 import { BUILD_MESSAGE, KEEP_MESSAGE, outcomeOf, PRECACHE_CALM_MS } from "./appShell.logic";
 import { installStaticRoutes, makeAppShellWorker } from "./appShellWorker";
-import { openMessage, ringOf } from "./bell.logic";
+import { inTime } from "./appShellClient";
+import { openMessage, ringOf, seesMessage } from "./bell.logic";
 
 interface ExtendableEvent extends Event {
   waitUntil(work: Promise<unknown>): void;
@@ -53,7 +54,7 @@ interface PageClient {
   readonly focused: boolean;
   readonly visibilityState: DocumentVisibilityState;
   focus(): Promise<PageClient>;
-  postMessage(message: unknown): void;
+  postMessage(message: unknown, transfer?: readonly MessagePort[]): void;
 }
 
 interface WorkerScope {
@@ -133,6 +134,21 @@ async function openPages(): Promise<readonly PageClient[]> {
   return pages.toSorted((a, b) => nearness(b) - nearness(a));
 }
 
+/**
+ * Whether the person sees `conversation` in the page in front, which alone knows what lies over it.
+ * A page with that address that gives no answer is older than the question: it counts as seen.
+ */
+async function sees(front: PageClient | undefined, conversation: string): Promise<boolean> {
+  if (front?.focused !== true || !new URL(front.url).pathname.endsWith(`/${conversation}`))
+    return false;
+  const { port1, port2 } = new MessageChannel();
+  const answer = new Promise<boolean>((resolve) => {
+    port1.onmessage = ({ data }: MessageEvent<unknown>) => resolve(data === true);
+  });
+  front.postMessage(seesMessage(conversation), [port2]);
+  return (await inTime(answer, 1_000)) ?? true;
+}
+
 // HQ rings (mate-hq `spec/bell.md`). Every push shows a notification: a browser takes the permission
 // away for one that shows nothing. Over the conversation it speaks of, open in front of the person,
 // it leaves at once.
@@ -146,8 +162,7 @@ worker.addEventListener("push", (event) => {
   const { title, body, tag, path } = ringOf(payload);
   const show = async () => {
     const [front] = await openPages();
-    const read =
-      front?.focused === true && new URL(front.url).pathname.endsWith(`/${tag.replace(":", "/")}`);
+    const read = await sees(front, tag.replace(":", "/"));
     // `renotify` is not in the DOM library's options: a second ring of one tag sounds too.
     const options: NotificationOptions & { readonly renotify: boolean } = {
       body,
