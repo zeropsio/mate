@@ -2,12 +2,12 @@ import { type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vite-plus/test";
 
-import { FRAME, run } from "../../design/crew-task.fixtures";
-import { Popover } from "../ui/popover";
-import { stillCrew } from "./__fixtures__/crewTask";
-import { CrewAtTask } from "./CrewAtTask";
-import { CrewChangeSheet } from "./CrewChangeSheet";
-import type { CrewCardActions } from "./crewOnCard.logic";
+import { FRAME, run } from "~/design/crew-task.fixtures";
+import { Popover } from "~/components/ui/popover";
+import { stillCrew } from "~/components/ask/__fixtures__/crewTask";
+import { CrewAtTask } from "~/components/ask/CrewAtTask";
+import { CrewChangeSheet } from "~/components/ask/CrewChangeSheet";
+import type { CrewCardActions } from "~/components/ask/crewOnCard.logic";
 
 const REFUSED = "This answers an earlier question. Clear the field to write a new answer.";
 

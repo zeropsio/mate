@@ -33,6 +33,7 @@ import { CrewChangeCard, type CrewTaskChange } from "../CrewChangeCard";
 import { CrewChangeSheet } from "../CrewChangeSheet";
 import {
   type CrewCardAct,
+  type CrewCardActions,
   type CrewCopy,
   type CrewOnCard,
   type CrewOnCardInput,

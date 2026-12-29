@@ -2,8 +2,8 @@ import { useState } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { expect, it, vi } from "vite-plus/test";
 
-import type { CrewCardActions, CrewCardReply } from "./crewOnCard.logic";
-import { CrewReplyField, CrewTell, useReplyDraft } from "./CrewWorker";
+import type { CrewCardActions, CrewCardReply } from "~/components/ask/crewOnCard.logic";
+import { CrewReplyField, CrewTell, useReplyDraft } from "~/components/ask/CrewWorker";
 
 vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
 

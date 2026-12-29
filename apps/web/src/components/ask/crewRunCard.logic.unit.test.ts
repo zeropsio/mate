@@ -429,7 +429,6 @@ it("AK-FINISHSTOP: The card says Wrapping up and where the work goes, with or wi
 });
 
 // witness: apps/web/src/components/ask/crewRunCard.logic.ts |       choices: need.choices ?? [], →       choices: [],
-// witness: apps/web/src/components/ask/crewRunCard.logic.ts | ...(need.replyKey === undefined ? {} : { replyKey: need.replyKey }), → ...{},
 it("AK44: A crewmate's question that waits on the reader is answered on the run card, in its press's place, to the crewmate who asked and about its piece: by a press per choice the asker offers, else in the reader's own words, with the question's key where the Mate sends one, and a reader who may not run the crew is offered no answer; breaks: an answer goes to the wrong crewmate, a question's choices go missing, or a colleague is offered an answer the server refuses", () => {
   const question = FIXTURE.attention.filter((row) => row.kind === "question");
   const reply = (choices: ReadonlyArray<string> | undefined, viewer: CrewRunViewer = OWNER) =>
@@ -459,6 +458,21 @@ it("AK44: A crewmate's question that waits on the reader is answered on the run 
     },
     null,
   ]);
+});
+
+// witness: apps/web/src/components/ask/crewRunCard.logic.ts | ...(need.replyKey === undefined ? {} : { replyKey: need.replyKey }), → ...{},
+it("AK-REPLYKEY: The answer to a crewmate's question on the run card carries that question's key where the Mate sends one; breaks: words written for one question answer the next", () => {
+  const question = FIXTURE.attention.filter((row) => row.kind === "question");
+  const card = crewRunCard(
+    input(
+      crewOn({
+        attention: question.map((row) => ({ ...row, replyKey: "question:task-14:1" })),
+        board: { tasks: FIXTURE.board.tasks.filter((task) => task.id !== "task-13") },
+      }),
+      { viewer: OWNER },
+    ),
+  );
+  expect(card?.reply?.replyKey).toBe("question:task-14:1");
 });
 
 // witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts |   const finishIsReaders = allIn && lead === undefined; →   const finishIsReaders = allIn && (lead === undefined || !working.has(lead.handle));
