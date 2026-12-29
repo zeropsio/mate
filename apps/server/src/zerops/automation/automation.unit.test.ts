@@ -99,7 +99,7 @@ interface Copy {
   head: string;
   dirty: boolean;
   /** Files git does not track, nor ignores. */
-  untracked?: boolean;
+  untracked?: ReadonlyArray<string>;
   /** It has no `origin`: a working copy of no repository on HQ's git. */
   noOrigin?: boolean;
   /** Its dev service holds no repository yet. */
@@ -188,13 +188,14 @@ const rig = (copies: ReadonlyArray<Copy>) =>
                   : (at.fetched[ref] ?? at.local[ref.replace("refs/heads/", "")]);
               return commit === undefined ? ok("", 1) : ok(`${commit}\n`);
             }
-            case "status":
+            case "status": {
+              const end = rest.includes("-z") ? "\0" : "\n";
+              const files = rest.includes("--untracked-files=no") ? [] : (at.untracked ?? []);
               return ok(
-                (at.dirty ? " M a.txt\n" : "") +
-                  (at.untracked === true && !rest.includes("--untracked-files=no")
-                    ? "?? new.txt\n"
-                    : ""),
+                (at.dirty ? ` M .env${end}` : "") +
+                  files.map((file) => `?? ${file}${end}`).join(""),
               );
+            }
             case "stash":
               at.dirty = false;
               return ok();
@@ -729,7 +730,7 @@ it.effect(
       assert.deepStrictEqual(changing(ran), []);
       assert.isFalse(ran.some((step) => step.includes(": fetch ")));
 
-      const untracked = yield* rig([copy("appdev", { untracked: true })]);
+      const untracked = yield* rig([copy("appdev", { untracked: ["new.txt"] })]);
       const heldWith = (withNew: boolean) =>
         Effect.map(
           untracked.workingCopy.undelivered(() => withNew),
@@ -737,5 +738,23 @@ it.effect(
         );
       assert.deepStrictEqual(yield* heldWith(true), ["appdev"]);
       assert.deepStrictEqual(yield* heldWith(false), []);
+    }),
+);
+
+// witness: apps/server/src/zerops/ZeropsWorkingCopy.ts | path.includes(".env") → path.includes(".env.production")
+it.effect(
+  "AM-ENV: New local env files alone leave a task nothing to deliver, while a tracked edit, another file or an unpushed commit still counts",
+  () =>
+    Effect.gen(function* () {
+      const { workingCopy } = yield* rig([
+        copy("local", { untracked: [".env", "dir/.env.local", ".env.dev.local", ".env/bin/run"] }),
+        copy("tracked", { dirty: true }),
+        copy("mixed", { untracked: ["dir/.env", "dir/.env.production"] }),
+        copy("committed", { untracked: [".env"], unpushed: 1 }),
+      ]);
+      assert.deepStrictEqual(yield* workingCopy.undelivered(() => true), {
+        where: ["tracked", "mixed", "committed"],
+        unread: [],
+      });
     }),
 );

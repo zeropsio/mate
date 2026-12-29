@@ -22,8 +22,8 @@
  *
  * Read only, a task's end asks which working copies hold work never delivered (`undelivered`):
  * changes to tracked files, or commits on no remote branch — a delivery pushes its branch to HQ's
- * git, which leaves none. New files count only where the task's work started on a clean working
- * copy (put on its base, every file it held kept away), so they are the task's own. One git cannot
+ * git, which leaves none. New local env files stay on the service. Other new files count only
+ * where the task started with a clean working copy, so they are the task's own. One git cannot
  * read is named apart: what it holds is not known, which is never "nothing".
  *
  * A pool container a thread's agent leased is that thread's working copy, never one of these.
@@ -307,6 +307,7 @@ export const make = Effect.gen(function* () {
           args,
           cwd: repository.mountPath,
           timeoutMs: STEP_TIMEOUT_MS,
+          outputMode: "error",
           allowNonZeroExit: true,
         }),
         (output) => ({ code: Number(output.exitCode), out: output.stdout.trim() }),
@@ -320,10 +321,19 @@ export const make = Effect.gen(function* () {
       if (origin === undefined) return "nothing" as const;
       if (origin.code !== 0)
         return yield* Effect.fail({ message: `git remote: exit ${origin.code}` });
-      const status = withNew
-        ? ["status", "--porcelain"]
-        : ["status", "--porcelain", "--untracked-files=no"];
-      if ((yield* read(status)) !== "") return "work" as const;
+      const status = yield* read([
+        "status",
+        "--porcelain",
+        "-z",
+        withNew ? "--untracked-files=all" : "--untracked-files=no",
+      ]);
+      for (const entry of status.split("\0")) {
+        if (entry === "") continue;
+        if (!entry.startsWith("?? ")) return "work" as const;
+        const path = entry.slice(3).split("/");
+        if (path.includes(".env") || /^\.env(?:\..*)?\.local$/u.test(path.at(-1) ?? "")) continue;
+        return "work" as const;
+      }
       const unpushed = yield* read(["rev-list", "--count", "HEAD", "--not", "--remotes=origin"]);
       return unpushed === "0" ? ("nothing" as const) : ("work" as const);
     }).pipe(
