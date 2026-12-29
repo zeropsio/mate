@@ -252,8 +252,11 @@ function messageMarks(storageKey: string): (conversationKey: string) => MessageM
 /** The messages taken back here (Take it back, or the Stop that takes back the words waiting). */
 export const takenBackIn = messageMarks("mate:taken-back:v1");
 
-/** The messages sent from here that their Mate took: one admission refuses after that comes back. */
-export const sentIn = messageMarks("mate:sent-here:v1");
+/**
+ * The messages sent from here that their Mate took: one admission refuses, or a Stop pressed
+ * elsewhere cancels, after that comes back. Marks of v1 also name messages taken back long ago.
+ */
+export const sentIn = messageMarks("mate:sent-here:v2");
 
 onAccountLifetimeClose(() => useWordsBackReadStore.setState({ reads: [] }));
 

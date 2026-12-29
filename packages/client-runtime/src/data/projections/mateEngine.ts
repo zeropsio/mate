@@ -2285,6 +2285,16 @@ export function wordsBackOf(
   const every = valuesOf(read, "mateEngineRun", "engineRunsIn", id);
   const runs = new Map(every.map((run) => [run.id as string, run]));
   const items = valuesOf(read, "mateEngineItem", "engineItemsIn", id);
+  const movedFrom = new Map(
+    items.flatMap((item) =>
+      item.kind === "person" && item.movedTo !== undefined ? [[item.movedTo, item] as const] : [],
+    ),
+  );
+  /** The message as its person sent it, before each move of the agent's (`queue_after_this`). */
+  const sentAs = (item: PersonItem): PersonItem => {
+    const before = movedFrom.get(item.id);
+    return before === undefined ? item : sentAs(before);
+  };
   const back = [...items]
     .sort((left, right) => placeOf(left) - placeOf(right))
     .flatMap((item): EngineWordsBack[] => {
@@ -2295,8 +2305,10 @@ export function wordsBackOf(
       if (item.cut?.part === "text") return [];
       // A Board send keeps its mark: the composer puts `/board` back where it still applies.
       const board = item.from.kind === "aimed" && item.from.board === true;
+      const sent = sentAs(item);
       const entry = (withdrawn: boolean): EngineWordsBack => ({
         messageId: personMessageId(item),
+        ...(sent === item ? {} : { sentId: personMessageId(sent) }),
         text: item.text,
         withdrawn,
         ...(board ? { forBoard: true as const } : {}),

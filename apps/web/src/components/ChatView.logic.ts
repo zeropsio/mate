@@ -1300,11 +1300,12 @@ export function turnSendAsk(input: {
 
 /**
  * The messages whose words go back to this composer (`engineWordsBack`, oldest first): each
- * one taken back from here, and the sends admission refused or another person's Stop cancelled,
- * together, only while the composer holds nothing. The marks say which messages are this composer's; each is taken once, and a refused send
- * that finds the composer in use keeps its mark until it is empty. `aim`: the Draft the
- * newest taken-back message was aimed at, null when it was aimed at none. Refused sends aim a
- * composer aimed at none where all of them were aimed; absent, the aim stays as it is.
+ * one taken back from here, and the sends from here that admission refused or a Stop pressed
+ * elsewhere cancelled, together, only while the composer holds nothing. The marks say which
+ * messages are this composer's; each is taken once, and a send that finds the composer in use
+ * keeps its mark until it is empty. `aim`: the Draft the newest taken-back message was aimed at,
+ * null when it was aimed at none. Sends aim a composer aimed at none where all of them were
+ * aimed; absent, the aim stays as it is.
  * Null: nothing goes back here.
  */
 export function wordsBackHere(input: {
@@ -1323,19 +1324,20 @@ export function wordsBackHere(input: {
       back.withdrawn && back.byAnother !== true && input.takenBackHere.delete(back.messageId),
   );
   const newest = withdrawn.at(-1);
-  if (newest !== undefined) return { items: withdrawn, withdrawn: true, aim: newest.about ?? null };
+  if (newest !== undefined) {
+    // Back once: the mark of its send would bring it again.
+    for (const back of withdrawn) input.sentHere.delete(back.sentId ?? back.messageId);
+    return { items: withdrawn, withdrawn: true, aim: newest.about ?? null };
+  }
   if (input.composerHolds) return null;
-  const refused = input.back.filter(
-    (back) =>
-      (!back.withdrawn || back.byAnother === true) &&
-      back.saidAgain !== true &&
-      input.sentHere.delete(back.messageId),
+  const sent = input.back.filter(
+    (back) => back.saidAgain !== true && input.sentHere.delete(back.sentId ?? back.messageId),
   );
-  if (refused.length === 0) return null;
-  const aim = input.composerAimed ? undefined : commonAim(refused);
+  if (sent.length === 0) return null;
+  const aim = input.composerAimed ? undefined : commonAim(sent);
   return {
-    items: refused,
-    withdrawn: refused.some((back) => back.withdrawn),
+    items: sent,
+    withdrawn: sent.some((back) => back.withdrawn),
     ...(aim === undefined ? {} : { aim }),
   };
 }

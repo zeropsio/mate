@@ -2245,7 +2245,7 @@ function ConversationView(props: ChatViewProps) {
     if (conversationKey === null || before.conversationKey !== conversationKey) return;
     const taken = takenUpSince(before.wordsBack, wordsBack);
     if (taken.length === 0 || !takeWordsOut(composerDraftTarget, taken)) return;
-    for (const { messageId } of taken) sentIn(conversationKey).add(messageId);
+    for (const { messageId, sentId } of taken) sentIn(conversationKey).add(sentId ?? messageId);
     composerRef.current?.resetCursorState({ cursor: 0, prompt: "", detectTrigger: false });
   }, [composerDraftTarget, composerRef, conversationKey, wordsBack]);
   // Before paint: the bubble that leaves and the words that arrive in the composer are one frame.

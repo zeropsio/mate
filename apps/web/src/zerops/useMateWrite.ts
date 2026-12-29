@@ -30,6 +30,7 @@ import {
 import * as Option from "effect/Option";
 import { useMemo } from "react";
 
+import { sentIn } from "~/composerWordsBack";
 import { useThreadShells } from "~/state/entities";
 import { threadEnvironment, useEnvironmentThread } from "~/state/threads";
 import { DEFAULT_INTERACTION_MODE } from "~/types";
@@ -138,6 +139,8 @@ export function useMateWrite(
           },
         }).then((result) => {
           if (result._tag === "Success") {
+            // Cancelled or refused later, its words come back in the conversation's composer.
+            sentIn(`${environmentId}:${threadId}`).add(commandId);
             vaultTurn.told(toldVault);
             addressTurn.told(notes);
           }

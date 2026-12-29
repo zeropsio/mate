@@ -1128,8 +1128,10 @@ export interface EngineWordsBack {
   readonly text: string;
   /** Taken back while it waited; else admission refused it. */
   readonly withdrawn: boolean;
-  /** Withdrawn by a Stop or a Take it back of someone other than its sender: it is its sender's still. */
+  /** Someone other than its sender withdrew it while it waited: the words are its sender's still. */
   readonly byAnother?: true;
+  /** The id it was sent under, where the agent moved it behind its turn since (`movedTo`). */
+  readonly sentId?: string;
   /** A Try again says it: it goes back no more, and leaves the composer it went back to. */
   readonly saidAgain?: true;
   /** The Draft it was aimed at from a card or a fix: taken back, the composer is aimed there again. */

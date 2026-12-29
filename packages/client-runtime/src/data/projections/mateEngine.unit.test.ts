@@ -387,6 +387,29 @@ it("PJ-WORDSBACK-OTHERS: A message taken back while it waited says when someone 
     ["Also the header", undefined],
     ["And the menu", true],
   ]);
+  expect(back.map(({ sentId }) => sentId)).toEqual([undefined, undefined]);
+
+  const sent = personItem(run1, 2, "And the menu", {
+    seq: 2,
+    sendId: "ada-sent",
+    movedTo: "thread-ada/r/3/i/1" as never,
+    delivery: { state: "steered", at: null },
+  } as never);
+  const moved = held({
+    runs: [engineRun("thread-ada", 1), run(3, "user-ben")],
+    items: [
+      personItem(run1, 1, "Fix the footer"),
+      sent,
+      personItem("thread-ada/r/3", 1, "And the menu", {
+        seq: 3,
+        sendId: "requeue-1",
+        ...refused,
+      } as never),
+    ],
+  });
+  expect(engineWordsBack.derive(readsOfState(moved), key)).toMatchObject([
+    { messageId: "requeue-1", sentId: "ada-sent", byAnother: true },
+  ]);
 });
 
 // witness: packages/client-runtime/src/data/projections/mateEngine.ts | if (!carried) return undefined; → void carried;

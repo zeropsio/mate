@@ -166,7 +166,7 @@ it("RPB-REFUSED-BATCH: Two messages admission refused together both come back, o
 });
 
 // witness: apps/web/src/components/ChatView.logic.ts | back.withdrawn && back.byAnother !== true && input.takenBackHere.delete(back.messageId), → back.withdrawn && input.takenBackHere.delete(back.messageId),
-it("RPB-OTHERS-STOP: A message another person's Stop cancelled returns once to the composer of the one who sent it, when that composer is empty, and never to the one who pressed Stop; breaks: Ben's waiting words are gone from the conversation and stand in Ana's composer", () => {
+it("RPB-OTHERS-STOP: A waiting message a Stop pressed elsewhere cancelled returns once to the composer of the one who sent it, when that composer is empty, and another person's never to the one who pressed Stop; breaks: Ben's waiting words are gone from the conversation and stand in Ana's composer", () => {
   const ben = {
     messageId: "ben-1",
     text: "Also the header",
@@ -193,23 +193,33 @@ it("RPB-OTHERS-STOP: A message another person's Stop cancelled returns once to t
   // Ana's Stop marked every message her screen drew as waiting.
   const anas = screen(["ana-1", "ben-1"], ["ana-1"]);
   const bens = screen([], ["ben-1"]);
-  // The same Ana elsewhere: what she took back on one screen returns there alone.
-  const anasPhone = screen([], ["ana-1"]);
+  // Ana stopped it in the sidebar or on another device: her send is marked, no withdrawal is.
+  const anasSend = screen([], ["ana-1"]);
   const table = [
     ["Ana pressed Stop", anas(false), anas(false)],
     ["Ben, writing, then done", bens(true), bens(false)],
     ["Ben, once they are back", bens(false), bens(false)],
-    ["Ana's phone", anasPhone(false), anasPhone(false)],
+    ["Ana, stopped elsewhere", anasSend(false), anasSend(false)],
   ];
   expect(table).toEqual([
     ["Ana pressed Stop", "Fix the footer", null],
     ["Ben, writing, then done", null, "Also the header"],
     ["Ben, once they are back", null, null],
-    ["Ana's phone", null, null],
+    ["Ana, stopped elsewhere", "Fix the footer", null],
   ]);
+
+  // The agent moved Ben's message behind its turn: his mark is of the id he sent it under.
+  const moved = wordsBackHere({
+    composerHolds: false,
+    composerAimed: false,
+    back: [{ ...ben, messageId: "moved-1", sentId: "ben-1" }],
+    takenBackHere: new Set<string>(),
+    sentHere: new Set(["ben-1"]),
+  });
+  expect(moved === null ? null : wordsOf(moved.items)).toBe("Also the header");
 });
 
-// witness: apps/web/src/components/ChatView.logic.ts | const aim = input.composerAimed ? undefined : commonAim(refused); → const aim = commonAim(refused);
+// witness: apps/web/src/components/ChatView.logic.ts | const aim = input.composerAimed ? undefined : commonAim(sent); → const aim = commonAim(sent);
 it("RPB-REFUSED-AIM: Refused words go back with the Draft they were aimed at when every one of them names it and the composer is aimed at none; breaks: a fix asked of Draft #7 goes again as plain words, or a message about something else goes to #7", () => {
   const about = { kind: "change" as const, appId: "app-1", number: 7 };
   const message = (messageId: string, aim?: EngineWordsBack["about"]): EngineWordsBack => ({

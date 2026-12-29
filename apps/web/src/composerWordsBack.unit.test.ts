@@ -274,7 +274,7 @@ it("RP-WORDS-RELOAD: The messages sent from here are still known after a reload,
     expect(sentIn("mate:c1").delete("m1")).toBe(false);
     expect(sentIn("mate:c2").delete("m2")).toBe(false);
     // Another tab of the account took it.
-    localStorage.setItem(accountStorageKeyOf("words-back", "mate:sent-here:v1"), "{}");
+    localStorage.setItem(accountStorageKeyOf("words-back", "mate:sent-here:v2"), "{}");
     expect(sentIn("mate:c1").delete("m2")).toBe(false);
   }));
 
