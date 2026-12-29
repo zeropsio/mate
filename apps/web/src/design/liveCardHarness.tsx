@@ -39,7 +39,9 @@
  * - `?script=mate-ask` a run another Mate of the person's started with its message, opened by
  *   that Mate's row, its answer framed as said to that Mate once the run ends; `mate-sent` the person's run that asks another Mate, its call naming whom,
  *   then the quiet line its answer is awaited on; `mate-answer` that ask settled above, and the
- *   answer's row opening the run it woke;
+ *   answer's row opening the run it woke; `?script=assistant-ask` a connected assistant's ask
+ *   passed on for the reader (`?assistant=chatgpt`), one whose name brings no logo, for a colleague
+ *   (`plain`), and one with a long name and long words (`long`); the Mate's answer stays its turn;
  * - `?script=setup-stopped` a new Mate's stand-up zcp stopped before it touched anything;
  * - `?script=failures` a run holding failures nothing undid — a listing that
  *   matched nothing, a job the Mate stopped, one that reported it failed —
@@ -487,6 +489,8 @@ const MATE_ASK: Run = {
   answer: "Yes: /pricing is in the build that went out this morning, and it resolves.",
 };
 
+const { askFrom: _askFrom, ...MATE_ASK_WORK } = MATE_ASK;
+
 /** Another Mate's ask that a person approved before it was sent (`?approver=`). */
 const MATE_APPROVED: Run = {
   ...MATE_ASK,
@@ -498,8 +502,36 @@ const MATE_APPROVED: Run = {
   },
 };
 
+/** `?assistant=`: the connected assistant whose ask the `assistant-ask` script opens with. */
+const ASSISTANT = params.get("assistant") ?? "chatgpt";
+
+/** A connected assistant's ask, worked here: its answer goes back to the assistant, no Mate. */
+const ASSISTANT_ASK: Run = {
+  ...MATE_ASK_WORK,
+  ...(ASSISTANT === "long"
+    ? {
+        ask: "Check that https://docs.acme.example/pricing/enterprise-annual-billing-with-volume-discounts-and-regional-taxes resolves, and that NotesAppPricingFooterEnterpriseAnnualBillingLinkResolverConfiguration points at it.",
+        askFrom: {
+          id: "message-harness-3",
+          kind: "ask",
+          assistant: {
+            name: "Northwind Research Assistant for the Analytics and Pricing Teams (staging)",
+          },
+          fromOwner: "dana",
+        },
+      }
+    : {
+        ask: MATE_ASK.ask,
+        askFrom: {
+          id: "message-harness-3",
+          kind: "ask",
+          assistant: { name: ASSISTANT === "plain" ? "Le Chat" : "ChatGPT" },
+          fromOwner: ASSISTANT === "plain" ? "ada" : "dana",
+        },
+      }),
+};
+
 /** A request a panel sent into the conversation, pressed by a person (`?approver=`). */
-const { askFrom: _askFrom, ...MATE_ASK_WORK } = MATE_ASK;
 const PANEL_ASK: Run = {
   ...MATE_ASK_WORK,
   ask: "From Fen in Acme Docs:\nDoes the docs site build have the new pricing page yet?",
@@ -1642,6 +1674,7 @@ const RUN: Run =
     "setup-stopped": SETUP_STOPPED,
     "mate-ask": MATE_ASK,
     "mate-approved": MATE_APPROVED,
+    "assistant-ask": ASSISTANT_ASK,
     "panel-ask": PANEL_ASK,
     "mate-sent": MATE_SENT,
     "mate-answer": { ...MATE_ANSWER, before: messageMateBefore },
