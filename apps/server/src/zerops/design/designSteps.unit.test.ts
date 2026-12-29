@@ -55,6 +55,8 @@ import {
   whoseStep,
   keptJoin,
   keptLines,
+  agentLost,
+  agentLostLine,
   OWN_CONVERSATION,
 } from "./designSteps.ts";
 
@@ -189,6 +191,74 @@ describe("a design's steps and saves, as ops on element ids", () => {
     );
   });
 
+  // witness: apps/server/src/zerops/design/designSteps.ts |     if (one.by !== undefined && later(one.by, one.mine.step)) continue; →     if (false) continue;
+  it("DG-AGENTNOPLACE: What of an agent's own steps does not stand is said to its conversation once a page, at its next words, by whatever road it went: cfb.html's heading put into a body the page has no place in (a <title> before <html>) found no place; on home.html two of its things Ana deleted before seeing them are one line; a thing Ana deleted after its step (she had seen it) tells nobody; a person's own goes to her canvas, not here; breaks: an agent's part goes and nobody, not the agent, is told", () => {
+    const ana = { kind: "person" as const, id: "u-ana", name: "Ana" };
+    const step = (file: string, clock: number, ops: OpStep["ops"], seat = "juno") => ({
+      seat,
+      clock,
+      file,
+      ops,
+    });
+    const heading = {
+      op: "insert" as const,
+      id: "s:juno:5:0",
+      html: '<h1 class="hero">Its b</h1>',
+      parent: "body",
+      after: null,
+    };
+    const words = {
+      op: "text" as const,
+      id: "s:juno.tab:2:0",
+      to: "Body Mira1",
+      from: "Autumn menu",
+    };
+    const look = {
+      op: "class" as const,
+      id: "s:juno.tab:3:0",
+      name: "rounded",
+      to: true,
+      from: false,
+    };
+    const seenLook = { ...look, id: "s:juno.tab:4:0" };
+    const deletedEarlier = { seat: "juno.tab", clock: 6 };
+    const deletedLater = { seat: "juno.tab", clock: 9 };
+    const lost: ReadonlyArray<LostHere> = [
+      { mine: { step: step("cfb.html", 5, [heading]), conversation: "cA" }, op: heading },
+      { mine: { step: step(HOME, 7, [words]), conversation: "cA" }, op: words, by: deletedEarlier },
+      { mine: { step: step(HOME, 7, [look]), conversation: "cA" }, op: look, by: deletedEarlier },
+      {
+        mine: { step: step(HOME, 8, [seenLook]), conversation: "cA" },
+        op: seenLook,
+        by: deletedLater,
+      },
+      { mine: { step: step(HOME, 8, [look], "juno.tab"), by: ana }, op: look, by: deletedEarlier },
+    ];
+    const words2 = agentLost(
+      lost,
+      (one) =>
+        one.op.op === "insert"
+          ? { label: "Its b", tag: "h1" }
+          : one.op === words
+            ? { label: "Body Mira1", tag: "p" }
+            : { label: "Card", tag: "div" },
+      () => "Ana",
+      () => "deleted",
+    );
+    const files = words2.get("cA")!;
+    assert.deepStrictEqual(
+      [
+        agentLostLine("cfb.html", files.get("cfb.html")!),
+        agentLostLine(HOME, files.get(HOME)!),
+        words2.size,
+      ],
+      [
+        "On cfb.html, your “Its b” found no place. Read the page again before you say what it holds.",
+        "On home.html, Ana deleted the paragraph your “Body Mira1” stood in and the text your change was on, before seeing them. Read the page again before you say what it holds.",
+        1,
+      ],
+    );
+  });
   // witness: apps/server/src/zerops/design/designSteps.ts |       const live = [...input.mine, ...theirs].flatMap(({ step }) => → const live = [...input.mine, ...input.theirs].flatMap(({ step }) =>
   it("DG-HOLDSFOLDED: A page's text says it holds what the project's saves hold of it up to their counter and every live step folded into it, a waiting one and an undo too, and never another Mate's step let go past its while; breaks: a canvas folds a let-go step again over a text that never held it", () => {
     const put = heldPage();

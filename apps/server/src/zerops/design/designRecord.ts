@@ -152,6 +152,19 @@ const DesignCopy = Schema.Struct({
         replaced: Schema.optionalKey(Schema.Array(Schema.String)),
         /** Its write changed what these agents changed after it read the page. */
         over: Schema.optionalKey(Schema.Array(Schema.String)),
+        /** What of its own steps does not stand, and why (`AgentLoss`). */
+        lost: Schema.optionalKey(
+          Schema.Array(
+            Schema.Struct({
+              how: Schema.Literals(["deleted", "took back", "changed", "place"]),
+              who: Schema.NullOr(Schema.String),
+              kind: Schema.String,
+              words: Schema.String,
+              into: Schema.optionalKey(Schema.Literal(true)),
+              on: Schema.String,
+            }),
+          ),
+        ),
       }),
     ),
   ),

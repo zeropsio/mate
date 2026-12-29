@@ -190,6 +190,7 @@ import {
   backSaid,
   copyFileEnd,
   keptJoin,
+  agentLost,
   keptLines,
   type KeptWord,
   OWN_CONVERSATION,
@@ -3518,6 +3519,46 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         ...lostNotes(fresh, handOf, nameOf, tookBack, mate),
         ...lostNotes(builtOn, handOf, nameOf, tookBack, mate, true),
       ];
+      // Its own that does not stand, to an agent: at its conversation's next words, where its copy
+      // still stands (`agentLost`).
+      const agents = agentLost(
+        [...fresh, ...builtOn],
+        nameOf,
+        (one) => {
+          const hand = one.by === undefined ? undefined : handOf(one.by);
+          return hand === undefined
+            ? null
+            : hand.kind === "mate" && hand.id === mate.id
+              ? OWN_CONVERSATION
+              : hand.name;
+        },
+        (one) =>
+          tookBack(one)
+            ? "took back"
+            : steps
+                  .find((step) => step.seat === one.by?.seat && step.clock === one.by.clock)
+                  ?.ops.some((op) => op.op === "delete")
+              ? "deleted"
+              : "changed",
+      );
+      let words = kept;
+      if (agents.size > 0) {
+        const keys = yield* keysOf(kept);
+        const copies = { ...kept.copies };
+        for (const [conversation, files] of agents) {
+          const copy = copies[conversation];
+          if (copy === undefined) continue;
+          const notIn: Record<string, KeptWord> = { ...copy.kept };
+          for (const [file, losses] of files) {
+            const key = keys.get(file);
+            if (key == null) continue;
+            const was = notIn[key] ?? { who: [], cut: false, removal: false };
+            notIn[key] = { ...was, lost: [...(was.lost ?? []), ...losses] };
+          }
+          copies[conversation] = { ...copy, kept: notIn };
+        }
+        words = { ...kept, copies };
+      }
       // Said and kept as said in one go: a stop (an update's restart) waits for both, so a start
       // after it says nothing twice, however slow the disk. Said first on purpose: a process
       // killed between the two (a crash, no finalizer) says that note once more after its start,
@@ -3525,8 +3566,8 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       yield* Effect.uninterruptible(
         Effect.gen(function* () {
           if (clashes.length > 0) yield* PubSub.publish(clashed, { name, clashes, asides: [] });
-          if (told.size === Object.keys(toldBefore).length) return;
-          yield* keepRecord(name, kept, toldNow(told, toldBefore, kept.mine, at));
+          if (told.size === Object.keys(toldBefore).length && words === kept) return;
+          yield* keepRecord(name, words, toldNow(told, toldBefore, kept.mine, at));
         }),
       );
     });

@@ -6,6 +6,7 @@
  */
 import type { DesignBy, DesignClash } from "@t3tools/contracts";
 import type { NodeId, WordRun } from "@t3tools/shared/design/model";
+import { kindOfTag } from "@t3tools/shared/design/thingKind";
 import { type HoldsSaid, holdsSaid } from "@t3tools/shared/design/holds";
 import { readDeclarations } from "@t3tools/shared/design/edit";
 import { elementOrder, readScreen, writerKeyOf } from "@t3tools/shared/design/tree";
@@ -1772,6 +1773,23 @@ export type KeptWord = {
   readonly replaced?: ReadonlyArray<string>;
   /** Its write changed what these agents changed after it read the page; its write stands. */
   readonly over?: ReadonlyArray<string>;
+  /** What of its own steps does not stand, and why (`agentLost`): one line for the page. */
+  readonly lost?: ReadonlyArray<AgentLoss>;
+};
+
+/**
+ * One thing an agent wrote that does not stand: what took it (`how`, by `who`, null where the
+ * hand is not known here; `place` for nothing took it, it found no place), what it was on (`kind`
+ * as a person says it, `into` where its own new thing was to go in something), and its words.
+ */
+export type AgentLoss = {
+  readonly how: "deleted" | "took back" | "changed" | "place";
+  readonly who: string | null;
+  readonly kind: string;
+  readonly words: string;
+  readonly into?: true;
+  /** The thing it was on, by id: what one step took is one thing, however many ops were on it. */
+  readonly on: string;
 };
 
 /** A page's kept-out word joined with another on it: the names joined, a cut write and a removal each kept. */
@@ -1786,7 +1804,104 @@ export const keptJoin = (
   ...(was?.emptied === true ? { emptied: true } : {}),
   ...(was?.replaced === undefined ? {} : { replaced: was.replaced }),
   ...(was?.over === undefined ? {} : { over: was.over }),
+  ...(was?.lost === undefined ? {} : { lost: was.lost }),
 });
+
+/**
+ * What a conversation's agent is told at its next words of its own steps that do not stand
+ * (`lost`), by conversation and file: whatever the road (found no place, its thing deleted or
+ * taken back or set otherwise by one who had not seen it). One that saw it and took it anyway
+ * (its step later than the agent's) took it knowingly: nobody is told. A person hears hers on her
+ * canvas; an agent hears its own only so.
+ */
+export const agentLost = (
+  lost: ReadonlyArray<LostHere>,
+  nameOf: (one: LostHere) => ThingName | null,
+  /** Whose step took it, by name; null for a hand not known here. */
+  whoOf: (one: LostHere) => string | null,
+  /** What that step did to it. */
+  howOf: (one: LostHere) => "deleted" | "took back" | "changed",
+): ReadonlyMap<string, ReadonlyMap<string, ReadonlyArray<AgentLoss>>> => {
+  const out = new Map<string, Map<string, Array<AgentLoss>>>();
+  for (const one of lost) {
+    const { conversation } = one.mine;
+    if (conversation === undefined || one.mine.by !== undefined) continue;
+    if (one.by !== undefined && later(one.by, one.mine.step)) continue;
+    const { op } = one;
+    const name = nameOf(one);
+    const words =
+      op.op === "text"
+        ? op.to
+        : op.op === "runs"
+          ? wordsOf(op.to)
+          : op.op === "outer" && op.part.startsWith("in:")
+            ? (op.to ?? "")
+            : op.op === "insert"
+              ? (name?.label ?? "")
+              : "";
+    const files = out.get(conversation) ?? new Map<string, Array<AgentLoss>>();
+    out.set(conversation, files);
+    const losses = files.get(one.mine.step.file) ?? [];
+    files.set(one.mine.step.file, losses);
+    const into = op.op === "insert" || op.op === "outer";
+    const on =
+      into && "parent" in op && typeof op.parent === "string"
+        ? op.parent
+        : "id" in op && typeof op.id === "string"
+          ? op.id
+          : (one.id ?? "");
+    const loss: AgentLoss = {
+      how: one.by === undefined ? "place" : howOf(one),
+      who: one.by === undefined ? null : whoOf(one),
+      kind: kindOfTag(name?.tag ?? ""),
+      words: words.replace(/\s+/gu, " ").trim(),
+      on,
+      ...(into && op.op === "insert" ? { into: true as const } : {}),
+    };
+    // One thing once: its words where any op on it had words.
+    const at = losses.findIndex(
+      (was) => was.on === loss.on && was.how === loss.how && was.who === loss.who,
+    );
+    if (at < 0) losses.push(loss);
+    else if (losses[at]!.words === "" && loss.words !== "")
+      losses[at] = { ...losses[at]!, words: loss.words };
+  }
+  return out;
+};
+
+/** What an agent is told of its own that does not stand on one page: one line, by `agentLost`. */
+export const agentLostLine = (page: string, losses: ReadonlyArray<AgentLoss>): string | null => {
+  if (losses.length === 0) return null;
+  const quoted = (words: string) =>
+    `“${words.length > 40 ? `${words.slice(0, 39).trimEnd()}…` : words}”`;
+  const thing = ({ kind, words, into }: AgentLoss) =>
+    into === true
+      ? `what your ${words === "" ? "addition" : quoted(words)} went into`
+      : words === ""
+        ? `the ${kind} your change was on`
+        : `the ${kind} your ${quoted(words)} stood in`;
+  const clauses: Array<string> = [];
+  for (const how of ["deleted", "took back", "changed"] as const)
+    for (const who of new Set(losses.filter((one) => one.how === how).map((one) => one.who))) {
+      const here = losses.filter((one) => one.how === how && one.who === who);
+      const it = here.length > 1 ? "them" : "it";
+      clauses.push(
+        `${who ?? "someone not known here"} ${how} ${listOf(here.map(thing))}, before seeing ${it}${how === "changed" ? ", and that stands" : ""}`,
+      );
+    }
+  const placeless = losses.filter((one) => one.how === "place");
+  if (placeless.length > 0) {
+    const named = [...new Set(placeless.map(({ words }) => words).filter((words) => words !== ""))];
+    clauses.push(
+      `your ${named.length === 0 ? "addition" : listOf(named.map(quoted))} found no place`,
+    );
+  }
+  return `On ${page}, ${clauses.join("; ")}. Read the page again before you say what it holds.`;
+};
+
+/** Things listed as a sentence says them: "a", "a and b", "a, b and c". */
+const listOf = (all: ReadonlyArray<string>): string =>
+  all.length <= 1 ? (all[0] ?? "") : `${all.slice(0, -1).join(", ")} and ${all.at(-1)!}`;
 
 /** A line's first letter as a sentence starts it. */
 const upperFirst = (words: string) => `${words.slice(0, 1).toUpperCase()}${words.slice(1)}`;
@@ -1800,7 +1915,7 @@ export const keptLines = (
   kept: Readonly<Record<string, KeptWord>>,
   nameOf: (page: string) => string | null,
 ): ReadonlyArray<string> =>
-  Object.entries(kept).flatMap(([key, { who, cut, removal, emptied, replaced, over }]) => {
+  Object.entries(kept).flatMap(([key, { who, cut, removal, emptied, replaced, over, lost }]) => {
     const page = nameOf(key);
     if (page === null) return [];
     // A file that is no text (a picture, a font) has no page to read: what stands is the design's.
@@ -1832,6 +1947,8 @@ export const keptLines = (
     const changed = who.length === 0 ? "it was changed" : `${names} changed it`;
     if (removal)
       lines.push(`${page} was not deleted: ${changed} since it last came into your copy.`);
+    const gone = lost === undefined ? null : agentLostLine(page, lost);
+    if (gone !== null) lines.push(gone);
     if (cut)
       lines.push(
         who.length === 0

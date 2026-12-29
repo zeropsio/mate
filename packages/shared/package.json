@@ -604,6 +604,10 @@
       "types": "./src/design/holds.ts",
       "import": "./src/design/holds.ts"
     },
+    "./design/thingKind": {
+      "types": "./src/design/thingKind.ts",
+      "import": "./src/design/thingKind.ts"
+    },
     "./design/ops": {
       "types": "./src/design/ops.ts",
       "import": "./src/design/ops.ts"

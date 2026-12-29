@@ -127,10 +127,14 @@ const juno = Effect.gen(function* () {
       ),
     ),
   );
-  const act = (change: (text: string) => string) =>
+  /** Ana's act on Home; `at`: its stamp, where her step is older than what came before it. */
+  const act = (
+    change: (text: string) => string,
+    at?: (clock: number) => { readonly seat: string; readonly clock: number },
+  ) =>
     Effect.gen(function* () {
       const held = told.get("home.html")!;
-      const stamp = { seat: "id-Juno.tab", clock: ++clock };
+      const stamp = at === undefined ? { seat: "id-Juno.tab", clock: ++clock } : at(clock);
       const text = change(held.text);
       const ops = diffOps(
         { text: held.text, ids: new Map(held.ids.map((id, n) => [n, id])) },
@@ -435,4 +439,68 @@ it.live(
       );
     }).pipe(Effect.scoped, Effect.provide(layer)),
   90_000,
+);
+
+// witness: packages/shared/src/design/ops.ts |       lose(one, holderGone(one.op)); →       lose(one, null);
+it.live(
+  "DG-AGENTLOSTTOLD: What of an agent's write does not stand is told to the agent once at its next words, by whom and before seeing it: its class on a box Ana deleted after its copy was put in; its words put into such a box (one line, not two); its new words taken as the paragraph's own words, the paragraph deleted by Ana before she saw them, her deletion coming after its write; and nothing where Ana deleted its words having seen them; breaks: the agent's words stand nowhere and it is told nothing of its writes",
+  () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const mate = yield* juno;
+      const copy = `${mate.ws}/app-designs/.drawing/cA/design/shop/home.html`;
+      const said: Array<string> = [];
+      const write = (n: string, text: string) =>
+        Effect.andThen(fs.writeFileString(copy, text), () =>
+          mate.call("cA", n, "Bash", "command_execution", { command: `cat > ${copy}` }, true),
+        );
+      const card = (form: string) =>
+        `<div data-name="Card" class="absolute left-[320px]">Card ${form}</div>`;
+      for (const form of ["class", "insert", "words", "seen"]) {
+        yield* mate.act((text) => text.replace("</body>", `${card(form)}\n</body>`));
+        yield* mate.toldHome((text) => text.includes(`Card ${form}`));
+        yield* mate.words("cA", `Work on app-designs/design/shop please (${form})`);
+        const saw = yield* fs.readFileString(copy);
+        const gone = (text: string) =>
+          text.replace(/<div data-name="Card"[^>]*>[^<]*<\/div>\n/u, "");
+        if (form === "class" || form === "insert") {
+          yield* mate.act(gone);
+          yield* mate.toldHome((text) => !text.includes(`Card ${form}`));
+        }
+        const wrote =
+          form === "class"
+            ? saw.replace(`left-[320px]">Card ${form}`, `left-[320px] rounded">Card ${form}`)
+            : form === "insert"
+              ? saw.replace(`>Card ${form}</div>`, `>Card ${form}<p>Agent words</p></div>`)
+              : saw.replace(`>Card ${form}</div>`, `>Body ${form}</div>`);
+        yield* write(`w-${form}`, wrote);
+        yield* Effect.sleep("2500 millis");
+        // Her deletion stamped before its write, coming after it (she had not seen its words);
+        // or after its words came to her canvas (she had).
+        if (form === "words") {
+          yield* mate.act(gone, (clock) => ({ seat: "id-Juno.tab2", clock: clock - 1 }));
+          yield* mate.toldHome((text) => !text.includes(`Body ${form}`));
+        }
+        if (form === "seen") {
+          yield* mate.toldHome((text) => text.includes(`Body ${form}`));
+          yield* mate.act(gone);
+          yield* mate.toldHome((text) => !text.includes(`Body ${form}`));
+        }
+        yield* Effect.sleep("1500 millis");
+        said.push(
+          (yield* mate.words("cA", "Thanks"))
+            .split("\n")
+            .filter((line) => line.startsWith("On home.html"))
+            .join(" | "),
+        );
+      }
+      const read = "Read the page again before you say what it holds.";
+      assert.deepStrictEqual(said, [
+        `On home.html, Ana deleted the text your change was on, before seeing it. ${read}`,
+        `On home.html, Ana deleted the text your “Card insert” stood in, before seeing it. ${read}`,
+        `On home.html, Ana deleted the text your “Body words” stood in, before seeing it. ${read}`,
+        "",
+      ]);
+    }).pipe(Effect.scoped, Effect.provide(layer)),
+  120_000,
 );

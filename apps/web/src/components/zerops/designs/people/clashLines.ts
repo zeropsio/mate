@@ -15,7 +15,7 @@ import { screenNameIn } from "../screenName";
 import { variableWords } from "../system/variables.logic";
 
 import type { WorkTaken } from "./ownWork";
-import { kindOfTag } from "./wordsKept";
+import { kindOfTag } from "@t3tools/shared/design/thingKind";
 
 /** One clash as the design's source tells it. */
 type DesignClash = NonNullable<DesignSource["clashes"]>["list"][number];

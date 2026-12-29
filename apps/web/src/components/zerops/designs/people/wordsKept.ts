@@ -5,6 +5,7 @@
  * known. History takes their change back, as it does any.
  */
 import type { NodeId, ScreenTree } from "@t3tools/shared/design/model";
+import { kindOfTag } from "@t3tools/shared/design/thingKind";
 import { followNodes, readScreen } from "@t3tools/shared/design/tree";
 
 /**
@@ -52,14 +53,6 @@ function wordsSet(before: ScreenTree | null, after: ScreenTree): OwnWords {
 /** What an element is, in a person's words, for the line. */
 function kindOf(tree: ScreenTree, node: NodeId): string {
   return kindOfTag(tree.nodes.get(node)?.tag ?? "");
-}
-
-/** What an element with this tag is, in a person's words. */
-export function kindOfTag(tag: string): string {
-  if (/^h[1-6]$/u.test(tag)) return "heading";
-  if (tag === "p") return "paragraph";
-  if (tag === "a" || tag === "button" || tag.startsWith("x-")) return "button";
-  return "text";
 }
 
 /**

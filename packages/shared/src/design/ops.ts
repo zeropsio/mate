@@ -2782,6 +2782,17 @@ function foldPage(
   };
   const takerOf = (missing: Id): Stamp | undefined =>
     deleter.get(missing)?.stamp ?? undoOfMaking(missing);
+  // What an op that found no place was to go in, or was on, where that was taken away: so it is
+  // told with who took it, never as nobody's.
+  const holderGone = (op: Op): Id | null => {
+    const at =
+      "parent" in op && typeof op.parent === "string"
+        ? op.parent
+        : "id" in op && typeof op.id === "string"
+          ? op.id
+          : null;
+    return at === null ? null : fallen(at);
+  };
   const lose = (one: Placed, missing: Id | null) => {
     const by = missing === null ? undefined : takerOf(missing);
     lost.push({
@@ -3225,7 +3236,7 @@ function foldPage(
   }
   for (const id of failed) {
     const one = placer.get(id);
-    if (one !== undefined) lose(one, null);
+    if (one !== undefined) lose(one, holderGone(one.op));
   }
   // Values: per key the latest op that stands; every op on it taken back, what stood before.
   const values = new Map<string, { first: Placed; last?: Placed; all: Array<Placed> }>();
@@ -3674,7 +3685,7 @@ function foldPage(
     if (!one.live || told.has(one.op) || one.op.op === "delete" || one.op.op === "undo") continue;
     if (saysNothing(one.op)) continue;
     if (refused.has(one)) {
-      lose(one, null);
+      lose(one, holderGone(one.op));
       continue;
     }
     if (!("id" in one.op) || elOf(doc, one.op.id) !== undefined) continue;
