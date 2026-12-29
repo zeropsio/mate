@@ -9,7 +9,7 @@ import { expect, it } from "vite-plus/test";
 
 import { pressUnderWay } from "~/lib/pressWait";
 
-import { MATE_HOLD_WAIT_MS, pressOnMate, type PressedMates } from "./matePress";
+import { MATE_HOLD_WAIT_MS, pressOnMate, whileMateHeld, type PressedMates } from "./matePress";
 
 const ENV = EnvironmentId.make("env-a");
 const KEY = "project-1:service-1";
@@ -100,6 +100,23 @@ it("CDS-PRESS-WAITS-ONCE: A press made before the Mate connects waits for it and
   // Once it went, the same press is a new one.
   await pressOnMate(mates, ENV, "continue", send);
   expect(sent.times).toBe(2);
+});
+
+// witness: apps/web/src/zerops/matePress.ts | return await work(); → return work();
+it("CDS-PRESS-HELD-WHILE: A send that reads its pictures first holds its Mate from the press to its end, a failed one too; breaks: a message with a picture whose person leaves at once stays until they come back", async () => {
+  const { mates, state } = page(linked("connected"));
+  let read = () => {};
+  const went = whileMateHeld(mates, ENV, async () => {
+    await new Promise<void>((resolve) => (read = resolve));
+    return "went";
+  });
+  await settled();
+  expect(state.held).toBe(1);
+  read();
+  expect(await went).toBe("went");
+  expect(state.held).toBe(0);
+  await expect(whileMateHeld(mates, ENV, () => Promise.reject(new Error("no")))).rejects.toThrow();
+  expect(state.held).toBe(0);
 });
 
 // witness: apps/web/src/zerops/matePress.ts | waitOfPress(answer); → void answer;

@@ -710,6 +710,9 @@ interface MateDraftSource {
   >;
 }
 
+/** The drafts whose Send was pressed, by their key (`useHeldSendsByDraft`). */
+type PressedDrafts = Readonly<Record<string, unknown>>;
+
 /** Whose draft: the Mate's environment and, once it has one, its conversation. */
 export interface MateDraftOf {
   readonly environmentId?: string | undefined;
@@ -722,8 +725,12 @@ export interface MateDraftOf {
  * length; nothing where it holds no words to quote. A row's draft line reads this as the words
  * are typed, so a key draws that line again and not its row.
  */
-export function mateRowDraftQuote(source: MateDraftSource, mate: MateDraftOf): string | undefined {
-  const draft = mateRowDraft(source, mate);
+export function mateRowDraftQuote(
+  source: MateDraftSource,
+  mate: MateDraftOf,
+  pressed: PressedDrafts,
+): string | undefined {
+  const draft = mateRowDraft(source, mate, pressed);
   if (draft === undefined) return undefined;
   const at = quotedDrafts.findIndex((quoted) => quoted.draft === draft);
   if (at >= 0) return quotedDrafts[at]!.quote;
@@ -747,10 +754,16 @@ const QUOTED_DRAFTS_HELD = 8;
  * the draft its conversation was made from; with no conversation yet, the newest new one's in its
  * environment not sent yet. Its words trimmed; nothing where only blanks are typed. Read from
  * this browser alone: a socket down or reconnecting, a Mate stopped, still shows its draft —
- * a reload paints it with the row, never after.
+ * a reload paints it with the row, never after. Words whose Send was pressed are on their way
+ * (`composerHeldSends`), no draft.
  */
-export function mateRowDraft(source: MateDraftSource, mate: MateDraftOf): string | undefined {
+export function mateRowDraft(
+  source: MateDraftSource,
+  mate: MateDraftOf,
+  pressed: PressedDrafts,
+): string | undefined {
   const words = (key: string) => {
+    if (pressed[key] !== undefined) return undefined;
     const prompt = source.draftsByThreadKey[key]?.prompt.trim() ?? "";
     return prompt.length > 0 ? prompt : undefined;
   };

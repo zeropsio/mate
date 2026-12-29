@@ -36,8 +36,6 @@ import {
   type CodexFeedbackSubmission,
 } from "@t3tools/client-runtime/state/threads";
 import { createModelSelection } from "@t3tools/shared/model";
-import { isSlashCommand } from "@t3tools/shared/userAsk";
-import { conversationTitle } from "./conversationTitle";
 import {
   collapseExpandedComposerCursor,
   type ComposerSubmissionIntent,
@@ -70,7 +68,7 @@ import {
 import { composerAttachmentCount, optimisticFileAttachments } from "../../lib/composerFiles";
 import { optimisticPictureAttachments } from "../../lib/composerPictures";
 import type { createConversationSendFlights } from "../../lib/conversationSendFlights";
-import { formatTerminalContextLabel, type TerminalContextDraft } from "../../lib/terminalContext";
+import type { TerminalContextDraft } from "../../lib/terminalContext";
 import { newCommandId, newMessageId, newThreadId } from "../../lib/utils";
 import {
   beginQueuedSend,
@@ -90,11 +88,12 @@ import {
   type Thread,
   type ThreadShell,
 } from "../../types";
-import { useMateCommand } from "../../zerops/accountEnvironments";
+import { useMateCommand, useWhileMateHeld } from "../../zerops/accountEnvironments";
 import { captureAccountLifetime } from "../../zerops/accountLifetime";
 import { crewCommands } from "../../zerops/crew/crewCommands";
 import { crewFailureSentence } from "../../zerops/crew/useCrewCommand";
 import { useSendTurnReceipts } from "../../zerops/sentAsk";
+import { tellSendStayed } from "../../zerops/sendStayed";
 import {
   UNCONFIRMED_SEND_AFTER_MS,
   buildExpiredTerminalContextToastCopy,
@@ -114,6 +113,7 @@ import {
   heldByQuestion,
   savedSendOf,
   sendRoute,
+  sendTitle,
   type SendRoute,
 } from "./conversationSend.logic";
 import { failureWords } from "@t3tools/shared/failureWords";
@@ -287,6 +287,7 @@ export function useConversationSend(input: ConversationSendInput) {
     });
   };
   // The command holds its Mate until it answers, even when the person opens another conversation.
+  const whileMateHeld = useWhileMateHeld(environmentId);
   const startThreadTurn = useMateCommand(threadEnvironment.startTurn, { reportFailure: false });
   const sendCrewCommand = useMateCommand(crewCommands.command, { reportFailure: false });
   const uploadThreadFeedback = useMateCommand(threadEnvironment.uploadFeedback, {
@@ -621,7 +622,10 @@ export function useConversationSend(input: ConversationSendInput) {
       case "queue":
       case "turn":
         composer?.reportProviderInputValidation(null);
-        return performSend(route, submissionIntent, queuedMessage, sendIds, sentBy);
+        // Its person may leave while its pictures are read: the page's own hold on the Mate ends then.
+        return whileMateHeld(() =>
+          performSend(route, submissionIntent, queuedMessage, sendIds, sentBy),
+        );
     }
   };
 
@@ -733,6 +737,14 @@ export function useConversationSend(input: ConversationSendInput) {
         conversation = routeThreadRef,
       ) => {
         const stands = settleFailedSend({ draft: routeThreadRef, conversation, message, reason });
+        // Its person went on before it was refused: said here alone, they would believe it went.
+        if (!isShowingThisConversation())
+          tellSendStayed({
+            title: `Not sent to ${input.pageMateName ?? "the Mate"}`,
+            why: reason,
+            place: stands === "composer" ? "composer" : "conversation",
+            open: () => input.openThread(conversation),
+          });
         if (stands === "composer" && isShowingThisConversation()) {
           composerImagesRef.current = message.images;
           composerTerminalContextsRef.current = composerTerminalContextsSnapshot;
@@ -954,22 +966,7 @@ export function useConversationSend(input: ConversationSendInput) {
         fromPanel: attemptIds?.fromPanel === true,
       });
       if (sentAsk !== null) sendTurnReceipts?.requested(environmentId, sentAsk);
-      const firstComposerImageName = composerImagesSnapshot[0]?.name;
-      // A slash command is an instruction to the harness, not the thread's
-      // subject: the title waits for the first real ask.
-      let titleSeed = isSlashCommand(trimmed) ? "" : trimmed;
-      if (!titleSeed) {
-        if (firstComposerImageName) {
-          titleSeed = `Image: ${firstComposerImageName}`;
-        } else if (composerFilesSnapshot[0]) {
-          titleSeed = `File: ${composerFilesSnapshot[0].name}`;
-        } else if (composerTerminalContextsSnapshot.length > 0) {
-          titleSeed = formatTerminalContextLabel(composerTerminalContextsSnapshot[0]!);
-        } else {
-          titleSeed = "New thread";
-        }
-      }
-      const title = conversationTitle(titleSeed);
+      const title = sendTitle(route.message);
       const threadCreateModelSelection = createModelSelection(
         ctxSelectedModelSelection.instanceId,
         ctxSelectedModel || activeProjectDefaultModelSelection?.model || DEFAULT_MODEL,

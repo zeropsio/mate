@@ -295,10 +295,13 @@ function connectionPhase(environmentId: EnvironmentId): string | null {
   return Option.isSome(state) ? state.value.phase : null;
 }
 
-/** The Mate's socket is wanted and on its way back (down, reconnecting, waiting to retry). */
+/**
+ * The Mate's socket is on its way: a page just opened has not asked for it yet, or it is down,
+ * connecting or waiting to retry. An upload tried then fails, and takes a pressed Send with it.
+ */
 function awaitsConnection(environmentId: EnvironmentId): boolean {
   const phase = connectionPhase(environmentId);
-  return phase === "offline" || phase === "connecting" || phase === "backoff";
+  return phase !== "connected" && phase !== "blocked";
 }
 
 function pumpUploads(): void {

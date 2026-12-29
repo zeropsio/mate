@@ -45,7 +45,7 @@ import { useAtomCommand } from "../state/use-atom-command";
 import { hqMatesAtom, hqProjectAtom, hqProjectOf } from "../state/zerops";
 import { invalidateZerops } from "./accountInvalidations";
 import { captureAccountLifetime, onAccountLifetimeClose } from "./accountLifetime";
-import { pressOnMate, type PressedMates } from "./matePress";
+import { pressOnMate, whileMateHeld, type PressedMates } from "./matePress";
 import { useAccountDataOptional, useProjectServices } from "./ZeropsAccountData";
 import { useInventoryCandidates } from "./inventoryContext";
 import { batchedPerTask } from "./taskBatch";
@@ -333,6 +333,17 @@ export function useMateHeld(environmentId: EnvironmentId | null): void {
     if (environments === null || environmentId === null) return;
     return environments.hold(environmentId);
   }, [environments, environmentId]);
+}
+
+/** What holds a Mate connected from a press to its end, though the page that made it is left. */
+export function useWhileMateHeld(
+  environmentId: EnvironmentId,
+): <T>(work: () => Promise<T>) => Promise<T> {
+  const environments = useAccountEnvironments();
+  return useCallback(
+    (work) => (environments === null ? work() : whileMateHeld(environments, environmentId, work)),
+    [environments, environmentId],
+  );
 }
 
 /**

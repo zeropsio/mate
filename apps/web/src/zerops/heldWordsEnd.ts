@@ -17,6 +17,7 @@ import {
   stillHeld,
   type HeldWordsStep,
 } from "./heldWords";
+import { tellSendStayed } from "./sendStayed";
 import { notSentBesideDraft } from "./useAskMate";
 
 const WHY = {
@@ -46,16 +47,7 @@ export function endHeldWords(
     if (threadRef === null) return;
     handToDraft(held, () => placeInComposer(threadRef, held.text));
     takeFromBox(held)?.();
-    noticeDoor.add(
-      noticeDoor.stacked({
-        type: "error",
-        title,
-        description: `${why} Your words wait in its composer.`,
-        timeout: 0,
-        actionProps: { children: "Open", onClick: open },
-        data: { hideCopyButton: true },
-      }),
-    );
+    tellSendStayed({ title, why, open });
   };
   switch (step) {
     case "sent":

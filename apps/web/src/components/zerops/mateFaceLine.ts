@@ -23,6 +23,7 @@ import { asksPerson } from "@t3tools/shared/threadStatus";
 import { useCallback, useMemo } from "react";
 
 import { useComposerDraftStore } from "~/composerDraftStore";
+import { useHeldSendsByDraft } from "~/composerHeldSends";
 import { useChangedSinceShown } from "~/hooks/useChangedSinceShown";
 import { useStopPress, useStopPressStore } from "~/zerops/conversationStop";
 import { mateActivityAtom } from "~/zerops/mateActivityAtoms";
@@ -229,11 +230,12 @@ export function useMateFaceLine<T extends CandidateRow>({
   );
   // The row is drawn again when a draft starts or ends; its words, a key at a time, are its draft
   // line's own to read (`MateDraftWords`). A surface that says the words reads them here.
+  const pressed = useHeldSendsByDraft();
   const drafting = useComposerDraftStore(
-    (state) => mateRowDraftQuote(state, draftOf) !== undefined,
+    (state) => mateRowDraftQuote(state, draftOf, pressed) !== undefined,
   );
   const draft = useComposerDraftStore((state) =>
-    draftWords ? mateRowDraft(state, draftOf) : undefined,
+    draftWords ? mateRowDraft(state, draftOf, pressed) : undefined,
   );
   // What this browser just sent it, until its conversation says it (`mateRowSentAsk`).
   const sentAsk = usePendingSentAsk(candidate.environmentId);

@@ -337,7 +337,15 @@ export function CrewSectionHost({
   // A view that changes the crew opens only for one who may change what it changes.
   const viewLock = (view: CrewTabView) =>
     view.handle !== null ? access.crewmate(view.handle) : access.crew;
-  const view = asked === null || viewLock(asked) !== null ? null : asked;
+  const permitted = asked === null || viewLock(asked) !== null ? null : asked;
+  // Its page is drawn from the crew's files, or from the crew's feed until they are read: one that
+  // neither knows is gone once they are read, and the crew stands in its place, never a new one's page.
+  const viewKnown =
+    permitted === null ||
+    permitted.handle === null ||
+    definition.members.some((member) => member.handle === permitted.handle) ||
+    (created && snapshot?.crewmates.some((row) => row.handle === permitted.handle) === true);
+  const view = viewKnown || !home.read ? permitted : null;
   const changeLock = access.crew;
   const locked = changeLock !== null;
   const busy =
@@ -633,6 +641,7 @@ export function CrewSectionHost({
   useCrewLandingRead(environmentId, snapshot?.crewId, snapshot?.landing?.refusal ?? null);
 
   if (view !== null) {
+    if (!viewKnown) return null;
     return (
       <section className="flex min-h-0 flex-1 flex-col overflow-y-auto" data-zerops-crew>
         <div

@@ -1,11 +1,14 @@
 import type { ThreadId } from "@t3tools/contracts";
 import { parseCodexFeedbackCommand } from "@t3tools/client-runtime/state/threads";
 import { applyClaudePromptEffortPrefix, resolvePromptInjectedEffort } from "@t3tools/shared/model";
-import { IMAGE_ONLY_BOOTSTRAP_PROMPT } from "@t3tools/shared/userAsk";
+import { IMAGE_ONLY_BOOTSTRAP_PROMPT, isSlashCommand } from "@t3tools/shared/userAsk";
 import { isUsageLimitsCommand } from "@t3tools/shared/usageLimits";
 import { boardCommandWords, isStandaloneMcpCommand } from "../../composer-logic";
 import { materializePicturePrompt } from "../../lib/composerPictures";
-import { appendTerminalContextsToPrompt } from "../../lib/terminalContext";
+import {
+  appendTerminalContextsToPrompt,
+  formatTerminalContextLabel,
+} from "../../lib/terminalContext";
 import { getProviderModelCapabilities } from "../../providerModels";
 import type { QueuedComposerMessage } from "../../queuedMessageStore";
 import { appendReviewCommentsToPrompt } from "../../reviewCommentContext";
@@ -14,6 +17,7 @@ import { deriveComposerSendState } from "../ChatView.logic";
 import { crewMessageCommand, type CrewMessageCommand } from "../zerops/crew/crewComposerSend";
 import type { ChatComposerHandle } from "./ChatComposer";
 import { getComposerPromptLengthValidationMessage } from "./composerSubmission";
+import { conversationTitle } from "./conversationTitle";
 
 type SendComposer = Omit<
   ReturnType<ChatComposerHandle["getSendContext"]>,
@@ -61,6 +65,22 @@ export function savedSendOf<Id, Image, Kept, Attached, Terminal, Comment>(
       reviewComments,
     },
   };
+}
+
+/** What a conversation this message opens is called. */
+export function sendTitle(
+  message: Pick<PreparedSend, "trimmedPrompt" | "images" | "files" | "terminalContexts">,
+): string {
+  const { trimmedPrompt, images, files, terminalContexts } = message;
+  // A slash command is an instruction to the harness, not the thread's
+  // subject: the title waits for the first real ask.
+  if (trimmedPrompt !== "" && !isSlashCommand(trimmedPrompt))
+    return conversationTitle(trimmedPrompt);
+  if (images[0]?.name) return conversationTitle(`Image: ${images[0].name}`);
+  if (files[0]) return conversationTitle(`File: ${files[0].name}`);
+  if (terminalContexts[0])
+    return conversationTitle(formatTerminalContextLabel(terminalContexts[0]));
+  return "New thread";
 }
 
 /** Who sends a queued message: a call's is the person's own, mid-turn as they set theirs to go. */

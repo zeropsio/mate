@@ -7,8 +7,11 @@ import { createMemoryStorage } from "./lib/storage";
 import { closeAccountLifetime, openAccountLifetime } from "./zerops/accountLifetime";
 import {
   beginPictureReads,
+  HELD_SEND_WAIT_MS,
+  heldSendsKept,
   heldSendStep,
   holdSend,
+  leftSends,
   picturesBeingRead,
   takeHeldSend,
   type HeldSend,
@@ -18,7 +21,7 @@ const drafts = useComposerDraftStore.getState;
 const environmentId = EnvironmentId.make("mate");
 let threads = 0;
 const conversation = () => scopeThreadRef(environmentId, ThreadId.make(`held-send-${++threads}`));
-const PRESS: HeldSend = { intent: "foreground", settingsKey: null };
+const PRESS: HeldSend = { intent: "foreground", settingsKey: null, at: 0 };
 
 const picture = (id: string): ComposerImageAttachment => ({
   type: "image",
@@ -64,7 +67,7 @@ const OPENING = {
   settingsKey: "opus",
   blocked: false,
 };
-const ASKED_AS_OPUS: HeldSend = { intent: "foreground", settingsKey: "opus" };
+const ASKED_AS_OPUS: HeldSend = { intent: "foreground", settingsKey: "opus", at: 0 };
 const STATES: ReadonlyArray<{
   readonly state: string;
   readonly facts: Partial<Parameters<typeof heldSendStep>[0]>;
@@ -213,11 +216,11 @@ it("RP-WAITINGSENDEVENTS: A waiting send outlives its page and ends with the per
 it("RP-WAITINGSENDONCE: A waiting send is taken once, and only by its own conversation; breaks: words go twice, or to another Mate", () => {
   const target = pressed();
   expect(takeHeldSend(conversation())).toBeNull();
-  expect(takeHeldSend(target)).toEqual(PRESS);
+  expect(takeHeldSend(target)).toMatchObject({ intent: "foreground", settingsKey: null });
   expect(takeHeldSend(target)).toBeNull();
 });
 
-// witness: apps/web/src/composerHeldSends.ts | const next = (picturesRead[key] ?? 0) + by; → const next = by;
+// witness: apps/web/src/composerHeldSends.ts | const next = (record[key] ?? 0) + by; → const next = by;
 it("RP-WAITINGSENDPICTURES: Pictures being read are counted by their draft until each read is done once; breaks: a send goes without its picture", () => {
   const target = conversation();
   const first = beginPictureReads(target, 2);
@@ -228,4 +231,42 @@ it("RP-WAITINGSENDPICTURES: Pictures being read are counted by their draft until
   expect(picturesBeingRead(conversation())).toBe(false);
   first();
   expect(picturesBeingRead(target)).toBe(false);
+});
+
+// The table of who makes a waiting send: its composer where the page shows one, else the app's layout.
+// witness: apps/web/src/composerHeldSends.ts | (shown[key] ?? 0) === 0 → false
+it("RP-LEFTSENDWHO: A waiting send whose composer left the page is the layout's to make, whatever took the person away; breaks: words sent in the instant of leaving stay a draft", () => {
+  const rows = [
+    { state: "its composer is on the page", shown: { a: 1 }, layout: false },
+    { state: "two composers show it", shown: { a: 2 }, layout: false },
+    { state: "the menu, back or a link led away", shown: {}, layout: true },
+    { state: "another Mate's composer is on the page", shown: { b: 1 }, layout: true },
+  ];
+  const row = (state: string, layout: boolean) =>
+    `${state}: ${layout ? "the layout" : "its composer"}`;
+  expect(rows.map(({ state, shown }) => row(state, "a" in leftSends({ a: PRESS }, shown)))).toEqual(
+    rows.map(({ state, layout }) => row(state, layout)),
+  );
+});
+
+// The table of a closed page: which marks the next page makes good.
+// witness: apps/web/src/composerHeldSends.ts | nowMs - at <= HELD_SEND_WAIT_MS && → true &&
+it("RP-LEFTSENDCLOSED: The next page makes a fresh waiting send whose words it still has; breaks: closing the tab loses the send, or an old press goes by itself days later", () => {
+  const target = conversation();
+  drafts().setPrompt(target, "Fix the header");
+  const [key = ""] = Object.keys(drafts().draftsByThreadKey).slice(-1);
+  const kept = { [key]: { settingsKey: null, at: 1_000 } };
+  const made = (after: number, stand: ReturnType<typeof drafts>["draftsByThreadKey"]) =>
+    key in heldSendsKept(kept, stand, 1_000 + after);
+  expect([
+    ["opened again at once", made(0, drafts().draftsByThreadKey)],
+    ["a minute later", made(HELD_SEND_WAIT_MS, drafts().draftsByThreadKey)],
+    ["later still", made(HELD_SEND_WAIT_MS + 1, drafts().draftsByThreadKey)],
+    ["the words are gone", made(0, {})],
+  ]).toEqual([
+    ["opened again at once", true],
+    ["a minute later", true],
+    ["later still", false],
+    ["the words are gone", false],
+  ]);
 });

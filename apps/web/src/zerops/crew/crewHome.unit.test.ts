@@ -1,7 +1,13 @@
 import { renderCrewHome, type CrewDefinition } from "@t3tools/shared/crewHome";
 import { expect, it } from "vite-plus/test";
 
-import { crewHomeWritten, crewmatesChanged, crewmateSeated, withMember } from "./crewHome";
+import {
+  crewHomeWritten,
+  crewmateDraftOfStanding,
+  crewmatesChanged,
+  crewmateSeated,
+  withMember,
+} from "./crewHome";
 
 const blank: CrewDefinition = {
   crew: "crew",
@@ -52,4 +58,27 @@ it("CW-HOME-CREWMATES: A save sends the records of the crewmates it changed or a
     renderCrewHome({ ...read, members: [seat("sol", "Sola")] }).slice(0, 1),
   );
   expect(crewmatesChanged(read, read)).toEqual([]);
+});
+
+// witness: apps/web/src/zerops/crew/crewHome.ts | displayName: crewmate.displayName, → displayName: "",
+it("CW-HOME-STANDING: A crewmate's page opened before its files are read has the name, model and place the crew's feed says; breaks: Fix opens a page without a name and with another model", () => {
+  const sol = {
+    handle: "sol",
+    displayName: "Sol",
+    tint: "violet",
+    jobFirstLine: "Builds the shop",
+    login: { id: "claudeAgent" },
+    model: "claude-opus-5-5",
+    effort: "high",
+    readOnly: false,
+    part: "appdev",
+  } as unknown as Parameters<typeof crewmateDraftOfStanding>[0];
+  const shown = (devHosts: ReadonlyArray<string>) => {
+    const draft = crewmateDraftOfStanding(sol, devHosts);
+    return [draft.displayName, draft.model, draft.effort, draft.job, draft.host, draft.pool];
+  };
+  expect([shown(["appdev"]), shown([])]).toEqual([
+    ["Sol", "claude-opus-5-5", "high", "Builds the shop", "appdev", ""],
+    ["Sol", "claude-opus-5-5", "high", "Builds the shop", "", "appdev"],
+  ]);
 });

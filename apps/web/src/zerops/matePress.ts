@@ -82,6 +82,23 @@ const waiting = new Map<
 >();
 
 /**
+ * Runs `work` with the Mate of `environmentId` held connected, and lets it go however it ends. A
+ * send that reads its pictures first holds it so: its person may leave the page that held it.
+ */
+export async function whileMateHeld<T>(
+  mates: Pick<PressedMates, "hold">,
+  environmentId: EnvironmentId,
+  work: () => Promise<T>,
+): Promise<T> {
+  const release = mates.hold(environmentId);
+  try {
+    return await work();
+  } finally {
+    release();
+  }
+}
+
+/**
  * Runs `send` with the Mate of `environmentId` held connected — an action's lease (A9): a press
  * from outside the Mate's own view (a menu's Stop, a clone's Retry, a chat's rename) connects a
  * parked Mate, or one this browser never registered that HQ names, and is sent once its link is
@@ -97,16 +114,12 @@ export function pressOnMate<T>(
   press: string,
   send: () => Promise<T>,
 ): Promise<T> {
-  const held = async (wait: Promise<void> | null): Promise<T> => {
-    const release = mates.hold(environmentId);
-    try {
+  const held = (wait: Promise<void> | null): Promise<T> =>
+    whileMateHeld(mates, environmentId, async () => {
       if (wait !== null) await wait;
       if (waiting.get(environmentId)?.answer === answer) waiting.delete(environmentId);
       return await send();
-    } finally {
-      release();
-    }
-  };
+    });
   let answer: Promise<T> | undefined;
   if (readyToSend(mates, environmentId)) return held(null);
   const last = waiting.get(environmentId);

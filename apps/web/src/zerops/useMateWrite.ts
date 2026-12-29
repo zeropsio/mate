@@ -99,6 +99,37 @@ export function useMateWrite(
     useMemo(() => mateWriteWords(mateName), [mateName]),
   );
 
+  /**
+   * What the Mate has not been told, as a message of these words carries it, and what to call once
+   * the Mate took it; `named` are the notes of the Mates the words name (`mateMentionNotes`).
+   */
+  const contextFor = (text: string, named: ReadonlyArray<string> = [], board = false) => {
+    // When the agent last spoke: the line between what it knows and what landed since — the
+    // conversation's own reading of it. A slash command carries none.
+    // Fitted to the bound a send takes: a vault change a line, the rest counted and told later.
+    const spokeAt = agentLastSpokeAt(detail?.messages ?? []);
+    const context = agentContext(
+      [
+        ...agentTurnNotes(landed, spokeAt),
+        ...productionTurnNotes(production, spokeAt, releasesEnded),
+        ...addressTurn.lines,
+      ],
+      vaultTurn.changes,
+      named,
+      { text, board },
+    );
+    const notes = board ? context.lines : agentNotesFor(text, context.lines);
+    const toldVault = notes.length > 0 ? context.told : [];
+    return {
+      notes,
+      vaultChanges: toldVault,
+      told: () => {
+        vaultTurn.told(toldVault);
+        addressTurn.told(notes);
+      },
+    };
+  };
+
   /** Sends words as the person's next message; `onDone` once the Mate took them. */
   const send = (
     text: string,
@@ -108,20 +139,7 @@ export function useMateWrite(
   ) => {
     if (environmentId === null || threadId === null || detail === undefined || shell === undefined)
       return false;
-    // When the agent last spoke: the line between what it knows and what landed since — the
-    // conversation's own reading of it. A slash command carries none.
-    // Fitted to the bound a send takes: a vault change a line, the rest counted and told later.
-    const spokeAt = agentLastSpokeAt(detail.messages);
-    const context = agentContext(
-      [
-        ...agentTurnNotes(landed, spokeAt),
-        ...productionTurnNotes(production, spokeAt, releasesEnded),
-        ...addressTurn.lines,
-      ],
-      vaultTurn.changes,
-    );
-    const notes = agentNotesFor(text, context.lines);
-    const toldVault = notes.length > 0 ? context.told : [];
+    const { notes, told } = contextFor(text);
     return act.press(
       which,
       JSON.stringify(["send", text]),
@@ -141,8 +159,7 @@ export function useMateWrite(
           if (result._tag === "Success") {
             // Cancelled or refused later, its words come back in the conversation's composer.
             sentIn(`${environmentId}:${threadId}`).add(commandId);
-            vaultTurn.told(toldVault);
-            addressTurn.told(notes);
+            told();
           }
           return result;
         }),
@@ -212,6 +229,7 @@ export function useMateWrite(
     live: thread.status === "live",
     requests,
     act: { view: act.view, which: act.which },
+    contextFor,
     send,
     answer,
     answerAll,

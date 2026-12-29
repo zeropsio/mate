@@ -3556,15 +3556,23 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
   },
   {
     // A press on Send its composer could not make yet: it waits by the draft, not in the composer's
-    // view, and the conversation's composer makes it once it can.
+    // view, and the conversation's composer makes it once it can. Where the person left, the app's
+    // layout makes it (`LeftSendsSender`).
     concept: "a pressed send that waits for its composer",
-    owner: [`${WEB}/composerHeldSends.ts`],
+    owner: [
+      `${WEB}/composerHeldSends.ts`,
+      `${WEB}/components/chat/leftSend.logic.ts`,
+      `${WEB}/components/chat/LeftSend.tsx`,
+    ],
     answer: [
       "HeldSend",
       "holdSend",
       "takeHeldSend",
       "useHeldSend",
       "heldSendStep",
+      "leftSendStep",
+      "leftSends",
+      "useLeftSends",
       "beginPictureReads",
       "picturesBeingRead",
       "usePicturesBeingRead",

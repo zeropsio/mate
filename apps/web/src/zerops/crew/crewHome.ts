@@ -6,7 +6,7 @@
  * over from the crewmate as it was, and dropped with its copy of the code when
  * it becomes read only.
  */
-import type { CrewMemberKind, MatePersona } from "@t3tools/contracts";
+import type { Crewmate, CrewMemberKind, MatePersona } from "@t3tools/contracts";
 import type { MateTintId } from "@t3tools/shared/brand";
 import {
   CREWMATES_FILE,
@@ -110,6 +110,45 @@ export const crewmateDraftOf = (member: CrewMemberSpec): CrewmateDraft => ({
   restartAfterMerge: member.restartAfterMerge,
   afterLandRestart: member.afterLandRestart,
 });
+
+/**
+ * A crewmate of a standing crew as its page draws it before the crew's files are read: what the
+ * crew's feed says of it. Its job past the first line and what its copy runs stand in the files
+ * alone, and nothing is written before those are read (`useCrewHome`).
+ */
+export const crewmateDraftOfStanding = (
+  crewmate: Pick<
+    Crewmate,
+    | "handle"
+    | "displayName"
+    | "tint"
+    | "jobFirstLine"
+    | "login"
+    | "model"
+    | "effort"
+    | "persona"
+    | "readOnly"
+    | "part"
+  >,
+  devHosts: ReadonlyArray<string>,
+): CrewmateDraft => {
+  const onHost = crewmate.part !== undefined && devHosts.includes(crewmate.part);
+  return {
+    ...emptyCrewmateDraft(false),
+    displayName: crewmate.displayName,
+    handle: crewmate.handle,
+    tint: crewmate.tint,
+    job: crewmate.jobFirstLine,
+    login: crewmate.login.id,
+    model: crewmate.model,
+    effort: crewmate.effort,
+    persona: crewmate.persona ?? null,
+    readOnly: crewmate.readOnly,
+    host: onHost ? crewmate.part : "",
+    pool: onHost ? "" : (crewmate.part ?? ""),
+    pinned: crewmate.part !== undefined,
+  };
+};
 
 const optional = (value: string) => (value.trim() === "" ? undefined : value.trim());
 

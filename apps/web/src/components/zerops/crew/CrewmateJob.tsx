@@ -37,6 +37,7 @@ import { useState, type ReactNode } from "react";
 import { buildThreadRouteParams } from "../../../threadRoutes";
 import {
   crewmateDraftOf,
+  crewmateDraftOfStanding,
   crewmateSpecOf,
   emptyCrewmateDraft,
   withMember,
@@ -128,26 +129,38 @@ export function CrewmateJob({
   const navigate = useNavigate();
   const org = useOrgPersonaTemplates();
   const known = definition.members.find((member) => member.handle === target.handle);
-  const fresh = known === undefined;
+  const standing = crewmates.find((row) => row.handle === target.handle);
+  const fresh = target.handle === null;
   const mateModel = useMateModel(environmentId);
-  const [draft, setDraft] = useState<CrewmateDraft>(() =>
-    known === undefined
-      ? {
-          ...emptyCrewmateDraft(false),
-          // Someone new runs on what the Mate itself runs, until its Runs on is picked.
-          ...crewNewRunsOn(providers ?? [], target.seat === "lead", mateModel),
-          displayName: "",
-          handle: "",
-          // Someone new is given a face no crewmate of the Mate wears, at once.
-          tint: crewTints(
-            [...definition.members, { handle: NEW }],
-            mateTint,
-            mateCrewmates.map((crewmate) => crewmate.tint),
-          ).get(NEW),
-        }
-      : crewmateDraftOf(known),
-  );
-  const [seat, setSeat] = useState<CrewMemberKind>(known?.kind ?? target.seat);
+  const [someoneNew] = useState<CrewmateDraft>(() => ({
+    ...emptyCrewmateDraft(false),
+    // Someone new runs on what the Mate itself runs, until its Runs on is picked.
+    ...crewNewRunsOn(providers ?? [], target.seat === "lead", mateModel),
+    displayName: "",
+    handle: "",
+    // Someone new is given a face no crewmate of the Mate wears, at once.
+    tint: crewTints(
+      [...definition.members, { handle: NEW }],
+      mateTint,
+      mateCrewmates.map((crewmate) => crewmate.tint),
+    ).get(NEW),
+  }));
+  // What the person changed here lies over who it is, which the crew's files say once they are
+  // read and the crew's feed says until then: the page is never drawn as someone new's.
+  const [edits, setEdits] = useState<Partial<CrewmateDraft>>({});
+  const [seatPicked, setSeatPicked] = useState<CrewMemberKind | null>(null);
+  const draft: CrewmateDraft = {
+    ...(known !== undefined
+      ? crewmateDraftOf(known)
+      : standing !== undefined
+        ? crewmateDraftOfStanding(
+            standing,
+            devHosts.map((host) => host.host),
+          )
+        : someoneNew),
+    ...edits,
+  };
+  const seat = seatPicked ?? known?.kind ?? standing?.kind ?? target.seat;
   const [refused, setRefused] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const catalog = providers ?? [];
@@ -158,14 +171,13 @@ export function CrewmateJob({
     draft.tint ??
     (known === undefined ? undefined : crewTints(definition.members, mateTint).get(known.handle)) ??
     "slate";
-  const standing = crewmates.find((row) => row.handle === known?.handle);
   const page = crewmatePage({
     fresh,
     name: draft.displayName,
     seat,
     threadId: standing?.currentThreadId ?? null,
     otherLead:
-      definition.members.find((member) => member.kind === "lead" && member.handle !== known?.handle)
+      definition.members.find((member) => member.kind === "lead" && member.handle !== target.handle)
         ?.displayName ?? null,
     places: places.length,
     personaKept: crewPersonaKept(crewmates),
@@ -180,7 +192,7 @@ export function CrewmateJob({
       return;
     }
     const handle =
-      known?.handle ??
+      target.handle ??
       crewHandleFor(
         next.displayName,
         new Set([
@@ -223,8 +235,8 @@ export function CrewmateJob({
   /** A change: someone new keeps it until *Add*; one on the crew home is written at once. */
   const change = (fields: Partial<CrewmateDraft>, nextSeat = seat) => {
     const next = { ...draft, ...fields };
-    setDraft(next);
-    setSeat(nextSeat);
+    setEdits((current) => ({ ...current, ...fields }));
+    if (nextSeat !== seat) setSeatPicked(nextSeat);
     if (!fresh) void apply(next, nextSeat);
   };
 
@@ -259,7 +271,7 @@ export function CrewmateJob({
         }}
         onJob={(text) => {
           const [first = "", ...rest] = text.split("\n");
-          setDraft((current) => ({ ...current, job: first, howItWorks: rest.join("\n") }));
+          setEdits((current) => ({ ...current, job: first, howItWorks: rest.join("\n") }));
         }}
         onJobDone={() => change({})}
         onName={(displayName) => change({ displayName })}

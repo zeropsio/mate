@@ -110,12 +110,14 @@ import {
   resolveComposerProviderSelection,
   threadShellHasStarted,
 } from "../ChatView.logic";
+import { heldSettingsKey } from "./leftSend.logic";
 import {
   beginPictureReads,
   heldSendStep,
   holdSend,
   picturesBeingRead,
   takeHeldSend,
+  useComposerShown,
   useHeldSend,
   usePicturesBeingRead,
 } from "../../composerHeldSends";
@@ -995,7 +997,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   );
   const selectedModelForPicker = selectedModel;
   const sendSettingsKey = useMemo(
-    () => JSON.stringify([selectedModelSelection, runtimeMode]),
+    () => heldSettingsKey(selectedModelSelection, runtimeMode),
     [runtimeMode, selectedModelSelection],
   );
   // Instance-keyed option list so the picker can show each configured
@@ -1193,6 +1195,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   // A send asked for while the Mate cannot take it, or while its pictures are still read, prepared
   // or uploaded, waits with its draft (`composerHeldSends`) and goes from here once it can.
   const heldSend = useHeldSend(composerDraftTarget);
+  useComposerShown(composerDraftTarget);
   const readingPictures = usePicturesBeingRead(composerDraftTarget);
 
   const isComposerApprovalState = activePendingApproval !== null;

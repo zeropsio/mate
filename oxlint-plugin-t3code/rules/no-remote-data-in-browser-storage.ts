@@ -109,6 +109,8 @@ const ALLOWED_MODULES: ReadonlySet<string> = new Set([
   "apps/web/src/zerops/addressTurnMemory.ts",
   // Which messages this browser sent or took back, by id: what the person did here, never their words.
   "apps/web/src/composerWordsBack.ts",
+  // Which drafts' Send was pressed as their page went, for a minute: a press, never the words.
+  "apps/web/src/composerHeldSends.ts",
   // The names an inviter typed for invitations not joined yet, and whether a welcome was said.
   "apps/web/src/zerops/invitationMemory.ts",
   // Which Mates' conversations this browser opened last, by id: what the person did here.
