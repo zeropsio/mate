@@ -37,6 +37,27 @@ it("PJ303: A Draft's mark stands where its card stands for the reader, its stop,
   ]);
 });
 
+// witness: packages/client-runtime/src/data/projections/work/draftMark.ts | (running ?? workPhaseLine(line.step)) → workPhaseLine(line.step)
+it("PJ-DRAFT-MERGING: A change nothing holds and HQ merges by itself says in its mark what its card's seat says, Merging…; breaks: the menu says #98 ready to merge beside a card that is merging it", () => {
+  const row = {
+    ...navigationStandingLiteral(1, "Menu", {
+      ...standingLiterals.mergeableAuthor,
+      asks: false,
+      next: { who: null, move: "wait-merge" },
+    }),
+    automaticMerge: true,
+  };
+  const reading = handedReading({
+    rows: [row],
+    ended: [changeDetailLiteral(row)],
+    mate: { id: "mate", name: "Opal", tint: "violet" },
+    userId: "ada",
+    people: { ada: "Ada" },
+  });
+  const mark = draftMarkOf(reading, 1);
+  expect([mark?.word, mark?.waits]).toEqual(["Merging…", false]);
+});
+
 // witness: packages/client-runtime/src/data/projections/work/draftMark.ts |     action.kind === "reconnect" && → action.kind === "places" &&
 it("PJ-DRAFT-HOLD: A Draft's mark carries what holds it where the reader's one press frees every Draft its repository holds alike (GitHub's lost connection, its Reconnect), and none for any other step; breaks: a list of several Drafts held by GitHub's lost connection cannot say it once, and repeats it on every row", () => {
   const rows = [

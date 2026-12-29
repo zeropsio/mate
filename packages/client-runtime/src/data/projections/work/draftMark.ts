@@ -50,7 +50,10 @@ export function draftMarkOf(reading: WorkReading, own: number): DraftMark | unde
     .join(" · ");
   // Where the step is the reader's, an open card says it with its press alone, and the mark says
   // that it waits on them: it carries no word of the act (Ready to accept, Ready to merge).
-  const word = said === "" && open && !waits ? workPhaseLine(line.step) : said;
+  // While an Accept or a Merge runs, its card says that on its press alone, and the row in the same words.
+  const running =
+    card?.press !== undefined && "running" in card.press ? card.press.running : undefined;
+  const word = said === "" && open && !waits ? (running ?? workPhaseLine(line.step)) : said;
   // Its step's press is the reader's and frees every Draft its repository holds alike.
   const action = line.step.primary?.action;
   const repo = changeHoldRepo(change);
