@@ -117,6 +117,15 @@ export default {
         "Checked, its preview clashes with the merged code: Lark is fixing it by itself, no press",
     },
     {
+      id: "clash-merges",
+      label: "Accepted to merge, then a clash: Lark fixes it and it merges by itself",
+    },
+    {
+      id: "checks-merges",
+      label: "Accepted to merge, then GitHub's checks failed: Lark fixes them and it merges",
+    },
+    { id: "again-merges", label: "That fix handed over: checking again, then merges" },
+    {
       id: "clash-repos",
       label:
         "Checked, a change of several repositories that clashes with the merged code in two of them",

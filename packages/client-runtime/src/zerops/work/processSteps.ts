@@ -268,7 +268,7 @@ type WorkMoment =
       readonly check: ReadonlyArray<ProcessCheckPart>;
       /** When the check that runs began, its build's start: a recheck's is not its Accept's. */
       readonly checkFrom?: string | undefined;
-      /** HQ builds its preview again because main moved under it. */
+      /** A version of it was checked before: main moved under that one, or a newer one is checked. */
       readonly rebuilding?: true | undefined;
       /** Its build waits queued at HQ: no Mate took it yet, so nothing of it builds. */
       readonly queued?: true | undefined;
@@ -478,6 +478,10 @@ export type WorkProcess = {
   readonly clashes?: ClashTurn | undefined;
   /** HQ's next move is its Mate's, which asked a person something about it and waits. */
   readonly mateAsks?: true | undefined;
+  /** What HQ couldn't merge is its Mate's to fix, by HQ's next move. */
+  readonly mateFixes?: true | undefined;
+  /** HQ keeps its Accept and merge for its Mate's fix: checked, the fix merges by itself. */
+  readonly fixMerges?: true | undefined;
   /** Whom HQ names next (`changeWorkPeople`); absent where the host read no change. */
   readonly turn?: ProcessWho | undefined;
   /** Where it clashes with main, for a change of several repositories: "api and web". */

@@ -162,7 +162,7 @@ it('MN-ASSISTANT: A connected assistant\'s ask names the assistant by its own na
   expect(assistantForWords(null)).toBeNull();
 });
 
-// witness: apps/web/src/components/zerops/MateMessageRow.logic.ts | (settled === "merged" || settled === "closed" || settled === "not-asked"); → (settled === "merged" || settled === "closed");
+// witness: apps/web/src/components/zerops/MateMessageRow.logic.ts | settled !== undefined && → settled !== undefined && settled !== "not-asked" &&
 it("MN-REFUSALNOTASKED: A refusal notice settled as never its Mate's is not drawn, though its change still stands at the head HQ refused; breaks: a line under the change's card repeats that HQ couldn't merge it, beside the card that already says why", () => {
   const head = "a".repeat(40);
   const refusal = {
@@ -204,8 +204,8 @@ it('MN-APPROVEDBY: A request another Mate sent with a person\'s approval says "a
   expect(approvedByWords(null)).toBe("approved");
 });
 
-// witness: apps/web/src/components/zerops/MateMessageRow.logic.ts | (settled === "merged" || settled === "closed" || settled === "not-asked"); → (settled === "merged" || settled === "not-asked");
-it("MN-NOTICEENDED: A notice of a change that merged or was dropped is not drawn, whether it was settled so before its Mate was told or its change ended since, while GitHub's checks on a forced Merge stay said; breaks: a lone line under a merged change's card repeats that it merged", () => {
+// witness: apps/web/src/components/zerops/MateMessageRow.logic.ts | settled !== undefined && → settled !== undefined && settled !== "obsolete" &&
+it("MN-NOTICEENDED: A notice of a change that merged, was dropped or moved on is not drawn, whether it was settled so before its Mate was told or its change ended since, while GitHub's checks on a forced Merge stay said; breaks: a lone line under a merged change's card repeats that it merged", () => {
   const { item } = repairNotice;
   const checks = noticeStackLiterals.previewFailure.item;
   expect({
@@ -227,7 +227,7 @@ it("MN-NOTICEENDED: A notice of a change that merged or was dropped is not drawn
     droppedSince: true,
     checksMergedFirst: true,
     checksDroppedFirst: true,
-    movedOn: false,
+    movedOn: true,
     forcedMerge: false,
   });
 });

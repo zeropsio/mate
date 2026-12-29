@@ -565,6 +565,9 @@ export interface WorkChangeRecord {
       }
     | undefined;
   readonly previewBuild?: HqChange["previewBuild"];
+  /** How far the Accept that stands on it goes, one HQ keeps for its Mate's fix included. */
+  readonly acceptWish?: HqChange["acceptWish"];
+  readonly next?: HqChange["next"];
   readonly standing?:
     | {
         readonly draft?:
@@ -758,6 +761,14 @@ export function workMoment(frame: WorkFrame, change: WorkChangeFacts): WorkProce
     ...(change.clashes === undefined ? {} : { clashes: change.clashes }),
     ...(change.clashIn === undefined ? {} : { clashIn: change.clashIn }),
     ...(change.mateAsks === undefined ? {} : { mateAsks: change.mateAsks }),
+    ...(record.standing?.change?.kind === "not-merged" &&
+    record.next?.who === "mate" &&
+    record.next.move === "describe"
+      ? { mateFixes: true as const }
+      : {}),
+    ...(record.acceptWish === "merge" || record.acceptWish === "live"
+      ? { fixMerges: true as const }
+      : {}),
     ...(change.movedIn === undefined ? {} : { movedIn: change.movedIn }),
     ...(change.setup === true ? { setup: true as const } : {}),
     ...(change.design === true ? { design: true as const } : {}),
@@ -1142,7 +1153,10 @@ function runningCheck(change: WorkChangeRecord): {
     ...(open && build.wait === "unavailable"
       ? { retry: build.retryAt === undefined ? {} : { at: build.retryAt } }
       : {}),
-    ...(change.standing?.change?.kind === "rebuilding" ? { rebuilding: true as const } : {}),
+    ...(change.standing?.change?.kind === "rebuilding" ||
+    (change.standing?.draft?.kind === "accepting" && change.acceptedVersion !== undefined)
+      ? { rebuilding: true as const }
+      : {}),
   };
 }
 

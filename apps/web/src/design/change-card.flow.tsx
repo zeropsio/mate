@@ -791,6 +791,51 @@ export default defineFlow(states, {
         links: placedSites("preview", [part("api", API_PREVIEW)], [part("app", APP_PREVIEW)]),
       }),
     }),
+    // Accepted to merge, stopped by a clash or by GitHub's checks: Lark's fix merges by itself.
+    "clash-merges": signedIn({
+      process: { ...clashInReview, fixMerges: true },
+      facts: facts({
+        links: placedSites("preview", [part("api", API_PREVIEW)], [part("app", APP_PREVIEW)]),
+      }),
+    }),
+    "checks-merges": signedIn({
+      process: {
+        ...checked,
+        step: hqStep("checked", "not merged", { tone: "failed", cell: "C9" }),
+        mayMerge: undefined,
+        mateFixes: true,
+        fixMerges: true,
+        hold: {
+          word: "not merged",
+          failed: true,
+          merge: true,
+          who: { kind: "mate" },
+          reason: "GitHub's checks failed.",
+        },
+      },
+      facts: facts({
+        links: placedSites("preview", [part("api", API_PREVIEW)], [part("app", APP_PREVIEW)]),
+      }),
+    }),
+    // That fix handed over: checked again, and merged by itself.
+    "again-merges": signedIn({
+      process: {
+        ...work,
+        step: hqStep("checked", "checking", { tone: "busy", cell: "C2" }),
+        at: "checking",
+        accepted: { by: dana, at: at("16:39") },
+        check: [
+          { name: "app", state: "running" },
+          { name: "api", state: "queued" },
+        ],
+        checkFrom: at("16:39"),
+        rebuilding: true,
+      },
+      facts: facts({
+        checkUsualMs: 120_000,
+        links: ofBuild("building", part("app", APP_PREVIEW), part("api", API_PREVIEW)),
+      }),
+    }),
     // The same clash of a change across repositories: it says in which ones.
     "clash-repos": signedIn({
       process: { ...clashInReview, clashIn: "api and web" },

@@ -461,7 +461,7 @@ it("MN249: A Merge or Drop in the transcript also settles the repair notice for 
 });
 
 // witness: apps/web/src/components/chat/timelineRows/personRows.logic.ts | if (fromMate.kind === "notice" && noticeMoot(fromMate.about, fromMate.settled)) return null; → if (fromMate.kind === "answer") return null;
-it("MN-ENDEDNOROW: A notice settled because its change merged or was dropped before its Mate was told takes no row in the conversation, while one its change moved past keeps its line; breaks: a lone Merged #N, or its empty gap, stands under the card that already says it merged", () => {
+it("MN-ENDEDNOROW: A notice settled before its Mate was told, its change merged, dropped or moved on, takes no row in the conversation; breaks: a lone Merged #N or changed after it conflicted with main, or its empty gap, stands under the card that already says where the change is", () => {
   const [repair] = mergedRepair.props.timelineEntries;
   if (repair?.kind !== "message" || repair.message.mateMessage?.kind !== "notice")
     throw new Error("Expected a repair notice");
@@ -475,7 +475,7 @@ it("MN-ENDEDNOROW: A notice settled because its change merged or was dropped bef
       isWorking: false,
       activeTurnStartedAt: null,
     }).filter((row) => row.kind === "mate-message").length;
-  expect([rows("merged"), rows("closed"), rows("obsolete")]).toEqual([0, 0, 1]);
+  expect([rows("merged"), rows("closed"), rows("obsolete")]).toEqual([0, 0, 0]);
 });
 
 // witness: apps/web/src/components/chat/timelineRows/folds.logic.ts |   dropRows(rows, cardRanges, commentNotices(rows)); →

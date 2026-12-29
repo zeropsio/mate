@@ -43,6 +43,8 @@ export type ChangeTrouble =
       readonly is: "not-merged";
       readonly why?: string | undefined;
       readonly repo?: string | undefined;
+      /** It merges by itself once its Mate fixed it. */
+      readonly onceFixed?: true | undefined;
     };
 
 /** A quiet fact beside a press that is the reader's. */
@@ -242,7 +244,10 @@ function openNow(work: Open, reader: ProcessReader): ChangeNow {
     const does = wait?.on === "work" ? "busy" : work.at === "draft" ? "changing" : "fixing";
     return { is: "worked-on", does, trouble };
   }
-  if (trouble?.is === "clash" && work.clashes === "mate")
+  if (
+    (trouble?.is === "clash" && work.clashes === "mate") ||
+    (trouble?.is === "not-merged" && work.mateFixes === true)
+  )
     return { is: "worked-on", does: "fixing", trouble };
   if (trouble?.is === "clash" && work.clashes === "mate-away")
     return { is: "told", taken: false, trouble };
@@ -361,7 +366,13 @@ function troubleOf(work: Open): ChangeTrouble | undefined {
   if (work.clashes !== undefined || work.step.cell === "C8")
     return { is: "clash", ...(work.clashIn === undefined ? {} : { repo: work.clashIn }) };
   if (hold?.failed !== true) return undefined;
-  if (hold.merge === true) return { is: "not-merged", why: hold.reason, repo: hold.repo };
+  if (hold.merge === true)
+    return {
+      is: "not-merged",
+      why: hold.reason,
+      repo: hold.repo,
+      ...(work.fixMerges === true ? { onceFixed: true } : {}),
+    };
   const word = hold.word === CHECK_NOT_PASSED_WORD ? undefined : hold.word;
   return {
     is: "failed",

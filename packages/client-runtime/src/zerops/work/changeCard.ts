@@ -46,6 +46,8 @@ import {
 } from "./processSteps.ts";
 
 const MERGE = "Merge";
+/** In Merge's seat while HQ keeps the Accept and merge for its Mate's fix: nobody presses it again. */
+const MERGES_ONCE_FIXED = "Merges once fixed";
 const REVIEW_RELEASE = "Review release…";
 
 /** What the card's view says of its own, beside its status. */
@@ -316,7 +318,8 @@ const ROWS: {
     );
     return {
       moves: true,
-      press: { runs: merges ? `${lead}, ${THEN_MERGES}` : runs },
+      // The seat of a phone holds no more beside its clock.
+      press: { runs: merges ? `${again ? "Rechecks" : CHECKING_WORD}, ${THEN_MERGES}` : runs },
       status: {
         ...(several && !named ? { says: listWords(parts) } : {}),
         short: { says: runs },
@@ -486,7 +489,7 @@ function replyOf(
     "offers" in press &&
     press.offers?.some(({ act }) => act === "ask-to-fix" || act === "ask-to-change") === true;
   if (asks) return undefined;
-  if (work.at !== "draft") return repairsClash(now) ? "held" : "free";
+  if (work.at !== "draft") return repairsMerge(now) ? "held" : "free";
   return now.is === "yours" &&
     now.hold === undefined &&
     (press !== undefined || now.trouble?.is === "clash")
@@ -494,10 +497,14 @@ function replyOf(
     : "held";
 }
 
-/** Its Mate repairs its clash with main by itself: sent back now, it would lose its Accept under the repair. */
-const repairsClash = (now: ChangeNow): boolean =>
+/**
+ * Its Mate repairs by itself what stopped its merge, a clash with main or a check HQ keeps its merge
+ * for: sent back now, it would lose its Accept under the repair.
+ */
+const repairsMerge = (now: ChangeNow): boolean =>
   (now.is === "asks" || (now.is === "worked-on" && now.does === "fixing")) &&
-  now.trouble?.is === "clash";
+  (now.trouble?.is === "clash" ||
+    (now.trouble?.is === "not-merged" && now.trouble.onceFixed === true));
 
 /** The moments whose stop's press keeps its seat: Accept from the first request, then Merge. */
 const SEATED: ReadonlySet<WorkProcess["at"]> = new Set<WorkProcess["at"]>([
@@ -522,7 +529,8 @@ function heldPress(
   if (work.at === "merged")
     return releaseUnread(work) && gateUnsaid(gate) ? { held: REVIEW_RELEASE } : undefined;
   if (!SEATED.has(work.at) || stop > 1) return undefined;
-  return { held: stop === 0 ? WORK_PRESS_WORDS.accept : MERGE };
+  if (stop === 0) return { held: WORK_PRESS_WORDS.accept };
+  return { held: work.fixMerges === true ? MERGES_ONCE_FIXED : MERGE };
 }
 
 /** HQ stands it merged and has not read what its next release carries. */
@@ -783,7 +791,7 @@ export function pathStopOf(stop: WorkStop): PathStop {
  * ask to change it, which sends it back with their words. The sheet draws the card's presses only
  * on a step that holds them (`holdsCardPresses`): while a check runs, or while somebody the reader
  * may not ask is to merge, Send back is its one way back; with its foot (`footed`), the ask stands
- * there in every step. Neither stands while its Mate repairs its clash (`repairsClash`).
+ * there in every step. Neither stands while its Mate repairs what stopped its merge (`repairsMerge`).
  */
 export function sheetSendsBack(
   process: WorkProcess,
@@ -792,7 +800,7 @@ export function sheetSendsBack(
 ): boolean {
   if (process.maySendBack !== true || process.crew?.run !== undefined) return false;
   const { now, reply } = changeCard(process, reader);
-  if (repairsClash(now)) return false;
+  if (repairsMerge(now)) return false;
   return !(
     reply === "free" &&
     (footed || processSteps(process, reader, { sheet: true }).steps.some(holdsCardPresses))
@@ -874,6 +882,11 @@ function wrongWords(
         lead: trouble.repo === undefined ? "Clashes" : `Clashes in ${trouble.repo}`,
       };
     case "not-merged":
+      // Its merge still stands: what stopped it is said, never that it did not merge.
+      if (trouble.onceFixed === true && trouble.why !== undefined) {
+        const why = trouble.why.replace(/\.$/u, "");
+        return { whole: trouble.repo === undefined ? why : `${why} in ${trouble.repo}`, lead: why };
+      }
       return trouble.repo === undefined
         ? {
             whole: `Didn’t merge${trouble.why === undefined ? "" : `. ${trouble.why}`}`,

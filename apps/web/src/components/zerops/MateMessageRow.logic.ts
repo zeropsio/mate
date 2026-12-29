@@ -8,16 +8,18 @@ import type { HqChange } from "@t3tools/shared/hqChanges";
 export const noticePersonSentence = (mate: string): string => `${mate} was told.`;
 
 /**
- * A notice its change's card already answers for, so it draws nothing: the change merged or was
- * dropped, or HQ never asked its Mate (`not-asked`). A forced Merge's checks are said nowhere else
- * and stay, however the notice settled.
+ * A notice its change's card already answers for, so it draws nothing: the change merged, was
+ * dropped or moved on (`obsolete`) before its Mate was told, or HQ never asked its Mate
+ * (`not-asked`). A forced Merge's checks, however they settled, and a service that built since are
+ * said nowhere else and stay.
  */
 export const noticeMoot = (
   about: Extract<MateMessageItem, { kind: "notice" }>["about"],
   settled: Extract<MateMessageItem, { kind: "notice" }>["settled"],
 ): boolean =>
   !("mergedChecks" in about) &&
-  (settled === "merged" || settled === "closed" || settled === "not-asked");
+  settled !== undefined &&
+  !(settled === "obsolete" && "service" in about);
 
 /**
  * A conflict or refusal notice follows the change's current standing after it was delivered; it names the
