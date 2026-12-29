@@ -1056,6 +1056,71 @@ it.effect(
     ),
 );
 
+/** The Mate's one copy after zcp's status file said each state in turn, with no tool call between. */
+const toldInTurn = (...states: ReadonlyArray<string | undefined>) =>
+  withLifecycle((lifecycle) =>
+    Effect.gen(function* () {
+      yield* lifecycle.ingestCopies({ leases: [fileLease], devServices: null });
+      const servers = [
+        {
+          name: "web",
+          port: 3000,
+          status: "running",
+          url: "https://web-3000.example.app",
+          readAt: "2026-10-23T18:01:00Z",
+        },
+      ];
+      yield* lifecycle.ingest(
+        statusReading([{ ...fileLease, state: "held", unverified: true, devServers: servers }]),
+      );
+      const seen = [];
+      for (const state of states) {
+        const status = parseZcpStatus({
+          version: 1,
+          copies: {
+            leases: [{ ...fileLease, ...(state === undefined ? {} : { state }) }],
+            devServices: null,
+          },
+        });
+        yield* lifecycle.ingestCopies(status?.copies);
+        const [copy] = (yield* copiesOf(lifecycle)).leases ?? [];
+        seen.push({
+          state: copy?.state,
+          unverified: copy?.unverified,
+          url: copy?.devServers?.[0]?.url,
+        });
+      }
+      return seen;
+    }),
+  );
+
+// witness: apps/server/src/zerops/ZeropsLifecycle.ts | const word = leaseStateOf(state, last); → const word = leaseStateOf(undefined, last);
+it.effect(
+  "CD-COPYWOKEN: A parked copy that zcp's file says runs is held again with its address, with no tool call, and one zcp could not reach meanwhile keeps what was known; breaks: a Draft woken by its press shows no address until its Mate's next tool call",
+  () =>
+    Effect.gen(function* () {
+      const url = "https://web-3000.example.app";
+      expect(yield* toldInTurn("parked", "unknown", "running", "unknown")).toEqual([
+        { state: "parked", unverified: undefined, url },
+        { state: "parked", unverified: undefined, url },
+        { state: "held", unverified: undefined, url },
+        { state: "held", unverified: undefined, url },
+      ]);
+    }),
+);
+
+// witness: apps/server/src/zerops/ZeropsLifecycle.ts | const word = leaseStateOf(state, last); → const word = leaseStateOf(state === "parked" ? undefined : state, last);
+it.effect(
+  "CD-COPYPARKED: A held copy the file says is parked is parked; breaks: a Draft asleep offers an address that answers nothing",
+  () =>
+    Effect.gen(function* () {
+      expect((yield* toldInTurn("running", "parked")).map(({ state }) => state)).toEqual([
+        "held",
+        "parked",
+      ]);
+    }),
+);
+
 // witness: apps/server/src/zerops/ZeropsLifecycle.ts | yield* applyCopies(yield* options.readCopies); → yield* Effect.void;
 it.effect(
   "CD78: A tool result reads the current copy file before binding, so a late acquire cannot bind a released lease",

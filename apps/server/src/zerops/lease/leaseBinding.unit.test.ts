@@ -17,13 +17,14 @@ const changes = (
   owner: ThreadId,
   renewed: ReadonlyArray<string> = [],
   providerTurnId?: string,
+  complete = true,
 ) =>
   leaseChangesFor(
     leaseFactsOf(call, text, read, true, renewed, undefined, {
       conversation: owner,
       ...(providerTurnId === undefined ? {} : { providerTurnId }),
     }),
-    bindings,
+    { bindings, complete },
   );
 
 const ada = ThreadId.make("ada");
@@ -115,10 +116,22 @@ it("LB14: An acquire carries the tasks of the exact holdings it reused and of th
       ...origin,
     },
   };
+  const bound = (acquiredAt: string) => ({
+    _tag: "BindLease",
+    lease: { alias: old.alias, pool: old.pool, branch: old.branch, acquiredAt },
+  });
   const cases = [
     { leases: [reused], bindings: [binding], want: [reusedChange] },
-    { leases: [{ ...reused, task }], bindings: [], want: [reusedChange] },
-    { leases: [{ ...reused, acquiredAt: next.acquiredAt }], bindings: [binding], want: [] },
+    {
+      leases: [{ ...reused, task }],
+      bindings: [],
+      want: [{ conversation: bob, change: { ...bound(old.acquiredAt), heldTasks, ...origin } }],
+    },
+    {
+      leases: [{ ...reused, acquiredAt: next.acquiredAt }],
+      bindings: [binding],
+      want: [{ conversation: bob, change: { ...bound(next.acquiredAt), ...origin } }],
+    },
     { leases: [reused, next], bindings: [binding], want: [boundChange] },
     { leases: [next], bindings: [{ ...binding, repo: WEB }], want: [boundChange] },
   ];
@@ -350,7 +363,7 @@ it("LB3: An acquire whose result lists no lease of its own binds the one lease o
 });
 
 // witness: apps/server/src/zerops/lease/leaseBinding.ts | own.length > 0 → own.some((lease) => lease.reused !== true)
-it("LB4: An acquire that comes back with only leases zcp already held binds nothing and unbinds nothing", () => {
+it("LB4: An acquire that comes back with only leases conversations already hold binds nothing and unbinds nothing", () => {
   const read = [web3, hq2];
   expect(
     changes(
@@ -375,10 +388,53 @@ it("LB4: An acquire that comes back with only leases zcp already held binds noth
         ],
       }),
       read,
-      [adaOnWeb],
+      [adaOnWeb, { ...adaOnWeb, conversation: cid, alias: "hqpool-2" }],
       bob,
     ),
   ).toEqual([]);
+});
+
+// witness: apps/server/src/zerops/lease/leaseBinding.ts | !ended.includes(binding) && holds(binding, entry) → true
+it("LB-REUSEDUNHELD: A reused copy no conversation holds binds to the one that asked, while one another conversation holds, or takes over in the same call, stays its own, and none binds before every conversation's record was read; breaks: a Draft reopened from an archived chat's copy belongs to no conversation, so archiving never gives the copy back", () => {
+  const acquired = (at: string) => `2026-10-23T12:00:0${at}Z`;
+  const web = { ...web3, acquiredAt: acquired("1") };
+  const hq = { ...hq2, acquiredAt: acquired("2") };
+  const ask = (bindings: ReadonlyArray<LeaseBinding>, read = [web, hq], complete = true) =>
+    changes(
+      acquireGroup,
+      JSON.stringify({
+        action: "acquire",
+        leases: [
+          { ...web, reused: true },
+          { ...hq, reused: true },
+        ],
+      }),
+      read,
+      bindings,
+      bob,
+      [],
+      undefined,
+      complete,
+    ).filter(({ conversation }) => conversation === bob);
+  const bindHq = {
+    conversation: bob,
+    change: {
+      _tag: "BindLease",
+      lease: {
+        alias: "hqpool-2",
+        pool: "hqpool",
+        branch: "feat-x",
+        acquiredAt: hq.acquiredAt,
+      },
+    },
+  };
+  const adas = { ...adaOnWeb, acquiredAt: web.acquiredAt };
+  expect(ask([adas])).toEqual([bindHq]);
+  expect(ask([adas], undefined, false), "a record was not read").toEqual([]);
+  expect(
+    ask([{ ...adas, alias: "apipool-4" }]),
+    "ada's own copy ended, and hers is the earliest of the branch next",
+  ).toEqual([bindHq]);
 });
 
 // witness: apps/server/src/zerops/lease/leaseBinding.ts | .filter((lease) => !isZeropsLeaseHeld(lease.state)) → .filter((lease) => isZeropsLeaseHeld(lease.state))
@@ -508,6 +564,13 @@ it("LB7: A lease another conversation acquires unbinds the conversation bound to
       change: {
         _tag: "BindLease",
         lease: { alias: "webpool-3", pool: "webpool", branch: "feat-x" },
+      },
+    },
+    {
+      conversation: ada,
+      change: {
+        _tag: "BindLease",
+        lease: { alias: "apipool-4", pool: "apipool", branch: "feat-x" },
       },
     },
   ]);

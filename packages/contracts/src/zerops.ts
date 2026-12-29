@@ -441,6 +441,8 @@ export const ZeropsCopyStatus = Schema.Struct({
         pool: Schema.String,
         containerHostname: Schema.String,
         branch: Schema.String,
+        /** zcp's word of the copy and its servers, any string; absent from an older zcp. */
+        state: Schema.optional(Schema.String),
         repo: Schema.optional(Schema.String),
         acquiredAt: Schema.String,
         devServers: Schema.optional(ForwardCompatibleArray(ZeropsDevServer)),

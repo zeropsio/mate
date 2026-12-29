@@ -71,13 +71,20 @@ export interface LeaseBinding {
   readonly acquiredAt: string | undefined;
 }
 
+/** The conversations bound to a lease now, and whether every conversation's record was read. */
+export interface LeaseBindings {
+  readonly bindings: ReadonlyArray<LeaseBinding>;
+  /** False when a record could not be read: what it holds is not known, never none. */
+  readonly complete: boolean;
+}
+
 /** The tool a conversation's agent leases a pool container with. */
 const LEASE_TOOL = "zerops_lease";
 
 /**
  * A lease a `zerops_lease` call's own result lists: the envelope's, and whether an acquire returned
  * the lease zcp already held for its repository, branch and pool (zcp `docs/spec-workflows.md` §8
- * DP-17) — another conversation's acquire, which moves no binding.
+ * DP-17), which binds the conversation only where none holds it.
  */
 const ZeropsLeaseResult = Schema.Struct({
   ...ZeropsLease.fields,
@@ -234,7 +241,10 @@ export interface LeaseFacts {
   readonly checkpoint?: CheckedRead;
   /** The leases this call acquired, excluding holds zcp reused. */
   readonly acquired?: ReadonlyArray<ThreadLease>;
-  /** The holdings an acquire returned as already held, and the run that made the acquire. */
+  /**
+   * The holdings an acquire returned as already held, bound only where no conversation holds them,
+   * and the run that made the acquire.
+   */
   readonly reused?: ReadonlyArray<ZeropsLease>;
   readonly origin?: AcquireOrigin;
 }
@@ -291,11 +301,12 @@ export const leaseFactsOf = (
  * branch spanning several app parts holds one lease per part's pool, and its conversation goes on
  * showing the others; another app's lease of the same branch is another group), never one another
  * conversation acquired in this call, nor one its own acquire in this call binds; then the
- * acquiring conversation is bound to every newly acquired lease.
+ * acquiring conversation is bound to every newly acquired lease, and to every reused one no
+ * conversation holds, which only a read of every conversation's record can say (`complete`).
  */
 export const leaseChangesFor = (
   facts: LeaseFacts,
-  bindings: ReadonlyArray<LeaseBinding>,
+  { bindings, complete }: LeaseBindings,
 ): ReadonlyArray<{ readonly conversation: ThreadId; readonly change: LeaseChange }> => {
   const { acquired = [], origin, reused = [] } = facts;
   const acquiredAliases = new Set(acquired.map(({ alias }) => alias));
@@ -371,11 +382,26 @@ export const leaseChangesFor = (
       bindings.find((binding) => binding.taskId === taskId && binding.taskTitle !== null)
         ?.taskTitle ?? null,
   }));
+  const taken = ended.flatMap((binding) => {
+    const lease = boundNext(binding);
+    return lease === undefined ? [] : [{ binding, lease }];
+  });
+  const unheld = !complete
+    ? []
+    : reused.flatMap((entry) => {
+        const lease = threadLeaseOf(entry);
+        return lease === undefined ||
+          bindings.some((binding) => !ended.includes(binding) && holds(binding, entry)) ||
+          taken.some((next) => next.lease.alias === entry.alias)
+          ? []
+          : [lease];
+      });
+  const binds = [...acquired, ...unheld];
   const providerTurnId = origin?.providerTurnId;
   const acquireRun = providerTurnId === undefined ? {} : { providerTurnId };
   const acquisitions: ReadonlyArray<LeaseChange> =
-    acquired.length > 0
-      ? acquired.map((lease) => ({
+    binds.length > 0
+      ? binds.map((lease) => ({
           _tag: "BindLease",
           lease,
           ...acquireRun,
@@ -389,17 +415,10 @@ export const leaseChangesFor = (
       conversation,
       change: { _tag: "UnbindLease", ended: alias } as const,
     })),
-    ...ended.flatMap((binding) => {
-      const lease = boundNext(binding);
-      return lease === undefined
-        ? []
-        : [
-            {
-              conversation: binding.conversation,
-              change: { _tag: "BindLease", lease, task: binding.taskId } as const,
-            },
-          ];
-    }),
+    ...taken.map(({ binding, lease }) => ({
+      conversation: binding.conversation,
+      change: { _tag: "BindLease", lease, task: binding.taskId } as const,
+    })),
     ...(origin === undefined
       ? []
       : acquisitions.map((change) => ({ conversation: origin.conversation, change }))),

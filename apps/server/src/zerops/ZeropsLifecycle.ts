@@ -22,8 +22,8 @@
  * enrich only leases still present.
  * Which leases a conversation is bound to is the conversation's own fact: each
  * lease its agent acquires (`zerops_lease`) binds that
- * conversation's record (`recordLease`), excluding holds zcp reused — and any call that releases
- * a lease, acquires it again, or reads it no longer held unbinds every other
+ * conversation's record (`recordLease`), a hold zcp reused only where no
+ * conversation has it, and any call that releases a lease, acquires it again, or reads it no longer held unbinds every other
  * conversation bound to it (`leaseBindings`), each then bound to the
  * earliest-acquired lease of its repository and branch still held, if any — two
  * apps of one Mate both on `main` hold two groups. Every read of the
@@ -52,6 +52,7 @@ import {
   isZeropsLeaseHeld,
   ZEROPS_RECENT_TOOLS_LIMIT,
   ZeropsConversationEnvelope,
+  type ThreadLease,
   ZeropsLease,
   ZeropsMateCopies,
   ZeropsRecentTool,
@@ -77,10 +78,11 @@ import {
   leasesKey,
   renewedLeases,
   type CheckedRead,
-  type LeaseBinding,
+  type LeaseBindings,
   type LeaseChange,
   type LeaseFacts,
 } from "./lease/leaseBinding.ts";
+import { leaseStateOf } from "./lease/leaseState.ts";
 import { extractZeropsEnvelope } from "./zeropsEnvelope.ts";
 import { ZeropsLeaseRoster } from "./ZeropsRepositorySource.ts";
 import { readZeropsToolCall } from "./zeropsToolResult.ts";
@@ -247,13 +249,6 @@ const withLastLeases = (
       : withLastRead(lease, before);
   });
 };
-
-/** The conversations bound to a lease now, and whether every conversation's record was read. */
-export interface LeaseBindings {
-  readonly bindings: ReadonlyArray<LeaseBinding>;
-  /** False when a record could not be read: what it holds is not known, never none. */
-  readonly complete: boolean;
-}
 
 const INGEST_RESTART_FIRST = Duration.seconds(1);
 /** The longest wait between two restarts, and the run length that counts as healthy. */
@@ -579,7 +574,7 @@ export const make = (options: ZeropsLifecycleOptions) =>
         ) {
           return;
         }
-        const { bindings, complete } = yield* (
+        const bindings = yield* (
           options.leaseBindings ?? Effect.succeed<LeaseBindings>({ bindings: [], complete: true })
         );
         const changes = leaseChangesFor(facts, bindings);
@@ -601,7 +596,8 @@ export const make = (options: ZeropsLifecycleOptions) =>
           );
         }
         // A conversation whose record was not read is checked again by the next read.
-        if (complete && facts.checkpoint !== undefined) yield* Ref.set(checked, facts.checkpoint);
+        if (bindings.complete && facts.checkpoint !== undefined)
+          yield* Ref.set(checked, facts.checkpoint);
         const changedCheckouts = new Set([
           ...facts.released,
           ...facts.renewed,
@@ -627,7 +623,7 @@ export const make = (options: ZeropsLifecycleOptions) =>
             let facts: LeaseFacts | undefined;
             if (status.leases !== null) {
               yield* Ref.set(statusHasLeases, true);
-              leases = status.leases.map((lease): ZeropsLease => {
+              leases = status.leases.map(({ state, ...lease }): ZeropsLease => {
                 const last = before.leases?.find(
                   (old) =>
                     old.alias === lease.alias &&
@@ -636,9 +632,10 @@ export const make = (options: ZeropsLifecycleOptions) =>
                     old.containerHostname === lease.containerHostname &&
                     isZeropsLeaseHeld(old.state),
                 );
-                return last === undefined
-                  ? { ...lease, state: "held" }
-                  : withLastRead({ ...last, ...lease }, last);
+                const word = leaseStateOf(state, last);
+                if (last === undefined) return { ...lease, ...word };
+                const { unverified: _unverified, ...known } = last;
+                return withLastRead({ ...known, ...lease, ...word }, last);
               });
               yield* noteLeases(leases.map((lease) => lease.alias));
               const prior = yield* Ref.get(checked);
@@ -688,23 +685,24 @@ export const make = (options: ZeropsLifecycleOptions) =>
             let facts = yield* fold(event, call);
             if (facts !== undefined && (yield* Ref.get(statusHasLeases))) {
               const held = (yield* Ref.get(shared)).leases ?? [];
-              const { acquired, ...otherFacts } = facts;
-              const stillHeld = (acquired ?? []).filter(
-                (acquisition) =>
-                  acquisition.acquiredAt !== undefined &&
-                  held.some(
-                    (lease) =>
-                      lease.alias === acquisition.alias &&
-                      lease.acquiredAt === acquisition.acquiredAt &&
-                      lease.branch === acquisition.branch,
-                  ),
-              );
+              const { acquired = [], reused = [], ...otherFacts } = facts;
+              const isStillHeld = (answered: ThreadLease | ZeropsLease) =>
+                answered.acquiredAt !== undefined &&
+                held.some(
+                  (lease) =>
+                    lease.alias === answered.alias &&
+                    lease.acquiredAt === answered.acquiredAt &&
+                    lease.branch === answered.branch,
+                );
+              const stillHeld = acquired.filter(isStillHeld);
+              const stillReused = reused.filter(isStillHeld);
               facts = {
                 ...otherFacts,
                 released: facts.released.filter(
                   (alias) => !held.some((lease) => lease.alias === alias),
                 ),
                 ...(stillHeld.length === 0 ? {} : { acquired: stillHeld }),
+                ...(stillReused.length === 0 ? {} : { reused: stillReused }),
               };
             }
             yield* applyFacts(facts, event.eventId);
